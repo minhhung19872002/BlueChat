@@ -1479,6 +1479,9 @@
     "noChannel": "No channel"
   },
   "meetingOptions": {
+    "lobbyAdmitters": "Who can admit from the lobby?",
+    "admitters_OrganizersAndPresenters": "Organisers, co-organisers and presenters",
+    "admitters_Organizers": "Only organisers and co-organisers",
     "title": "Meeting options",
     "save": "Save",
     "lobbyBypass": "Who can bypass the lobby?",

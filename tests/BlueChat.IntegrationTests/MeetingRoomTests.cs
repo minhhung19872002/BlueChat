@@ -61,9 +61,9 @@ public sealed class MeetingRoomTests(StackFixture stack)
         var meeting = created.GetProperty("meeting");
         var (id, chat, code, passcode) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("conversationId").GetGuid(),
             meeting.GetProperty("joinCode").GetString()!, created.GetProperty("passcode").GetString()!);
-        object Options(string bypass, bool locked = false) => new
+        object Options(string bypass, bool locked = false, string admitters = "OrganizersAndPresenters") => new
         {
-            lobbyBypass = bypass, presenters = "Specific", presenterIds = new[] { an.Id }, attendeeMic = false, attendeeCamera = true,
+            lobbyBypass = bypass, lobbyAdmitters = admitters, presenters = "Specific", presenterIds = new[] { an.Id }, attendeeMic = false, attendeeCamera = true,
             chat = "On", reactions = true, recordAutomatically = false, locked, hideAttendeeNames = false, allowForwarding = true,
         };
         await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", Options("Invited")));
@@ -113,8 +113,14 @@ public sealed class MeetingRoomTests(StackFixture stack)
         await DataAsync(await dan.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
 
         // Only the organiser goes straight in: Eve waits, everyone waiting is let in or turned away.
-        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", Options("Organizers")));
+        // Only the organisers admit (T-368): the presenter in the room no longer can.
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", Options("Organizers", admitters: "Organizers")));
         await RefusedAsync(await eve.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null), HttpStatusCode.Conflict, "call_in_lobby");
+        await RefusedAsync(await an.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/lobby", new { userIds = new[] { eve.Id }, admit = true }),
+            HttpStatusCode.Forbidden, "lobby_admit_forbidden");
+        (await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{id}/options"))).GetProperty("lobbyAdmitters").GetString().Should().Be("Organizers");
+        await RefusedAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", Options("Organizers", admitters: "Everyone")),
+            HttpStatusCode.BadRequest, "bad_request");
         await RefusedAsync(await org.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/lobby", new { userIds = Array.Empty<Guid>(), admit = false }),
             HttpStatusCode.BadRequest, "validation_failed");
         await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/lobby", new { userIds = new[] { eve.Id }, admit = false }));

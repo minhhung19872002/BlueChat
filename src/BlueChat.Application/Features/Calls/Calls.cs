@@ -709,9 +709,10 @@ public sealed class AnswerLobbyHandler(BlueChatDbContext db, ICurrentUser curren
             throw AppException.Conflict("call_ended");
         }
 
-        // Organisers and presenters admit (Teams' default "who can admit from the lobby"): the organiser, or a presenter in the room.
+        // The organisers admit, and presenters in the room unless the meeting's options keep it to the organisers (T-368).
         var me = await db.CallParticipants.AsNoTracking().FirstOrDefaultAsync(p => p.CallId == call.Id && p.UserId == currentUser.UserId, ct);
-        if (!Organizers.Includes(meeting, currentUser.UserId) && me is not { Response: CallResponse.Joined, Role: CallRole.Presenter })
+        var presentersAdmit = MeetingOptionsDto.Read(meeting.Options).LobbyAdmitters == LobbyAdmitters.OrganizersAndPresenters;
+        if (!Organizers.Includes(meeting, currentUser.UserId) && !(presentersAdmit && me is { Response: CallResponse.Joined, Role: CallRole.Presenter }))
         {
             throw AppException.Forbidden("lobby_admit_forbidden");
         }

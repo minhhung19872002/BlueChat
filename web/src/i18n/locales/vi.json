@@ -1479,6 +1479,9 @@
     "noChannel": "Không có kênh"
   },
   "meetingOptions": {
+    "lobbyAdmitters": "Ai được cho người vào từ phòng chờ?",
+    "admitters_OrganizersAndPresenters": "Người tổ chức, đồng tổ chức và người trình bày",
+    "admitters_Organizers": "Chỉ người tổ chức và đồng tổ chức",
     "title": "Tuỳ chọn cuộc họp",
     "save": "Lưu",
     "lobbyBypass": "Ai được vào thẳng, không qua phòng chờ?",

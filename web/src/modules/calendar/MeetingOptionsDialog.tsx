@@ -6,6 +6,7 @@ import { PollDrafts } from "../chat/PollDrafts";
 import "./CalendarWorkspace.css";
 
 const BYPASS = ["Organizers", "Invited", "Organization", "Everyone"] as const;
+const ADMITTERS = ["OrganizersAndPresenters", "Organizers"] as const;
 const PRESENTERS = ["Organizers", "Specific", "Organization", "Everyone"] as const;
 const PRODUCTION = ["Organizers", "Presenters", "Specific"] as const;
 const ATTENDEE_VIEW = ["On", "Preview", "Off"] as const;
@@ -47,6 +48,11 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
         <label>{t("meetingOptions.lobbyBypass")}
           <select value={options.lobbyBypass} onChange={(e) => set({ lobbyBypass: e.target.value as MeetingOptions["lobbyBypass"] })}>
             {BYPASS.map((v) => <option key={v} value={v}>{t(`meetingOptions.bypass_${v}`)}</option>)}
+          </select>
+        </label>
+        <label>{t("meetingOptions.lobbyAdmitters")}
+          <select value={options.lobbyAdmitters ?? "OrganizersAndPresenters"} onChange={(e) => set({ lobbyAdmitters: e.target.value as NonNullable<MeetingOptions["lobbyAdmitters"]> })}>
+            {ADMITTERS.map((v) => <option key={v} value={v}>{t(`meetingOptions.admitters_${v}`)}</option>)}
           </select>
         </label>
         <label>{t("meetingOptions.presenters")}

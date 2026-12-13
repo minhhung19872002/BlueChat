@@ -283,6 +283,26 @@ describe("call view", () => {
     expect(screen.getByText("You're an attendee")).toBeTruthy();
   });
 
+  it("shows a presenter the lobby only when the meeting lets presenters admit (T-368)", async () => {
+    const call = {
+      id: "call-1", conversationId: "chat-1", video: true, state: 1, startedBy: "org", startedAt: "", answeredAt: "", endedAt: null,
+      participants: [
+        { userId: "pre", response: 1, joinedAt: "", role: 1, displayName: "Presenter" },
+        { userId: "carol", response: 4, joinedAt: null, role: 2, displayName: "Carol" },
+      ],
+    };
+    getOptions.mockResolvedValue({ producerIds: [], lobbyAdmitters: "Organizers" } as Awaited<ReturnType<typeof getOptions>>);
+    render(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={call} role={1} permissions={15} meetingId="m-1" me="pre" onHangUp={() => undefined} />);
+    await waitFor(() => expect(getOptions).toHaveBeenCalledWith("m-1"));
+    await waitFor(() => expect(screen.queryByRole("complementary", { name: "Waiting to join (1)" })).toBeNull());
+    cleanup();
+
+    getOptions.mockResolvedValue({ producerIds: [], lobbyAdmitters: "OrganizersAndPresenters" } as Awaited<ReturnType<typeof getOptions>>);
+    render(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={call} role={1} permissions={15} meetingId="m-1" me="pre" onHangUp={() => undefined} />);
+    expect(await screen.findByRole("complementary", { name: "Waiting to join (1)" })).toBeTruthy();
+    getOptions.mockResolvedValue({ producerIds: [] });
+  });
+
   it("lets the organiser mute, promote, remove and end, and follows rights the node changes during the meeting", () => {
     const org = "00000000-0000-0000-0000-0000000000aa";
     const bob = "00000000-0000-0000-0000-0000000000bb";

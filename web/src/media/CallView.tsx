@@ -160,8 +160,10 @@ function Lobby({ call }: { call: CallInfo }) {
  * Who is in a meeting's room (T-157) and, for moderators, what they can do to each: mute (organiser and presenters), remove,
  * and — for the organiser — make someone a presenter or an attendee (T-152, T-164, T-165). The organiser is never a target.
  */
-function People({ call, me, role, inRoom, snapshot, connection }: {
+function People({ call, me, role, inRoom, snapshot, connection, admits }: {
   call: CallInfo; me?: string; role: number | null; inRoom: string[]; snapshot: CallSnapshot; connection: CallConnection;
+  /** I let people in from the lobby (T-368). */
+  admits: boolean;
 }) {
   const { t } = useTranslation();
   const moderates = runsMeeting(role) || role === CallRole.Presenter;
@@ -176,7 +178,7 @@ function People({ call, me, role, inRoom, snapshot, connection }: {
   return (
     <aside className="bc-call-people" aria-label={t("call.people")}>
       {/* With the panel open, the people waiting are listed in it (they would cover it otherwise). */}
-      {moderates && <Lobby call={call} />}
+      {admits && <Lobby call={call} />}
       <h2>{t("call.people")}</h2>
       {moderates && <button type="button" onClick={() => act(callsApi.moderate(call.id, "Mute"))}>{t("call.muteEveryone")}</button>}
       <ul>
@@ -355,7 +357,16 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
     return () => window.removeEventListener("keydown", onKey);
   }, [connection, canMic, canCamera, handUp, snapshot.micOn, snapshot.cameraOn]);
   // Organisers and presenters let people in (Teams' default); a presenter must be in the room, which they are here.
-  const admits = runsMeeting(role) || role === CallRole.Presenter;
+  // Presenters let people in too unless the meeting's options keep it to the organisers (T-368); the API decides in the end.
+  const [presentersAdmit, setPresentersAdmit] = useState(true);
+  useEffect(() => {
+    setPresentersAdmit(true);
+    if (!meetingId || role !== CallRole.Presenter) return;
+    let live = true;
+    void meetingsApi.options(meetingId).then((o) => { if (live) setPresentersAdmit(o.lobbyAdmitters !== "Organizers"); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [meetingId, role]);
+  const admits = runsMeeting(role) || (role === CallRole.Presenter && presentersAdmit);
   useLobbyChime(call, admits);
   const [adding, setAdding] = useState(false);
   const [chatting, setChatting] = useState(false);
@@ -542,7 +553,7 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
       {role !== null && <p className="bc-call-role">{t(role === CallRole.Organizer ? "call.roleOrganizer" : role === CallRole.CoOrganizer ? "call.roleCoOrganizer"
         : role === CallRole.Presenter ? "call.rolePresenter" : "call.roleAttendee")}</p>}
       {admits && call && !listing && <Lobby call={call} />}
-      {listing && call && <People call={call} me={me} role={role} inRoom={[...snapshot.participants.map((p) => p.id), (me ?? "").replace(/-/g, "")]}
+      {listing && call && <People call={call} me={me} role={role} admits={admits} inRoom={[...snapshot.participants.map((p) => p.id), (me ?? "").replace(/-/g, "")]}
         snapshot={snapshot} connection={connection} />}
       <div className="bc-call-reactions" aria-live="polite">
         {snapshot.reactions.map((r) => {

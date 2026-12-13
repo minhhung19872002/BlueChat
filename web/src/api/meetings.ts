@@ -64,6 +64,8 @@ export interface MeetingInput {
 /** Meeting options (T-148); enums as the server names them. */
 export interface MeetingOptions {
   lobbyBypass: "Organizers" | "Invited" | "Organization" | "Everyone";
+  /** Who lets people in from the lobby (T-368); older meetings may not say: presenters too. */
+  lobbyAdmitters?: "OrganizersAndPresenters" | "Organizers";
   presenters: "Organizers" | "Specific" | "Organization" | "Everyone";
   presenterIds: string[];
   attendeeMic: boolean;

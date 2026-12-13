@@ -633,6 +633,17 @@ public sealed class JoinMeetingByCodeHandler(BlueChatDbContext db, ICurrentUser 
     }
 }
 
+/// <summary>
+/// Who lets people in from the lobby (T-368; Microsoft Support "Meeting options in Microsoft Teams", read 2026-12-14: "Who can admit from
+/// the lobby", "By default, organizers, co-organizers, and presenters can admit people from the lobby").
+/// </summary>
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<LobbyAdmitters>))]
+public enum LobbyAdmitters
+{
+    OrganizersAndPresenters,
+    Organizers,
+}
+
 [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<LobbyBypass>))]
 public enum LobbyBypass
 {
@@ -688,6 +699,8 @@ public enum MeetingChat
 public sealed record MeetingOptionsDto
 {
     public LobbyBypass LobbyBypass { get; init; } = LobbyBypass.Organization;
+
+    public LobbyAdmitters LobbyAdmitters { get; init; } = LobbyAdmitters.OrganizersAndPresenters;
 
     public Presenters Presenters { get; init; } = Presenters.Everyone;
 
@@ -808,6 +821,7 @@ public sealed class UpdateMeetingOptionsValidator : AbstractValidator<UpdateMeet
     {
         RuleFor(x => x.Options).NotNull();
         RuleFor(x => x.Options.LobbyBypass).IsInEnum().WithErrorCode("meeting_options_invalid");
+        RuleFor(x => x.Options.LobbyAdmitters).IsInEnum().WithErrorCode("meeting_options_invalid");
         RuleFor(x => x.Options.Presenters).IsInEnum().WithErrorCode("meeting_options_invalid");
         RuleFor(x => x.Options.Chat).IsInEnum().WithErrorCode("meeting_options_invalid");
         RuleFor(x => x.Options.ProductionControl).IsInEnum().WithErrorCode("meeting_options_invalid");
