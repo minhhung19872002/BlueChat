@@ -50,6 +50,12 @@ public static class MessagePaging
     /// <summary>Where a page or round stands: after this (time, id), up to this time, for this person or team.</summary>
     internal sealed record Cursor(long After, Guid AfterId, long UpTo, Guid Owner);
 
+    /// <summary>"gt" is strict: a message changed exactly at the time given is not after it.</summary>
+    internal static Guid AfterOf(DateTimeOffset? after) => after is null ? Guid.Empty : Guid.AllBitsSet;
+
+    /// <summary>"lt" is strict: up to just before the time given.</summary>
+    internal static long UpToOf(DateTimeOffset? before, TimeProvider clock) => before is { } at ? at.UtcTicks - 1 : clock.GetUtcNow().UtcTicks;
+
     internal static string Write(Cursor cursor) => Base64Url.EncodeToString(JsonSerializer.SerializeToUtf8Bytes(cursor));
 
     internal static Cursor Read(string token, Guid owner)
@@ -168,7 +174,7 @@ public sealed class GetUserChatMessagesDeltaHandler(BlueChatDbContext db, TimePr
         }
         else
         {
-            cursor = new MessagePaging.Cursor(modifiedAfter?.UtcTicks ?? oldest, Guid.Empty, (now - Settle).UtcTicks, owner);
+            cursor = new MessagePaging.Cursor(modifiedAfter?.UtcTicks ?? oldest, MessagePaging.AfterOf(modifiedAfter), (now - Settle).UtcTicks, owner);
         }
 
         if (cursor.After < oldest)
@@ -229,8 +235,8 @@ public sealed class GetUserChatMessagesHandler(BlueChatDbContext db, TimeProvide
         await MessagePaging.RequirePersonAsync(db, request.UserId, ct);
         var cursor = request.SkipToken is { } token
             ? MessagePaging.Read(token, request.UserId)
-            : new MessagePaging.Cursor(request.ModifiedAfter?.UtcTicks ?? MessagePaging.Beginning, Guid.Empty,
-                (request.ModifiedBefore ?? clock.GetUtcNow()).UtcTicks, request.UserId);
+            : new MessagePaging.Cursor(request.ModifiedAfter?.UtcTicks ?? MessagePaging.Beginning, MessagePaging.AfterOf(request.ModifiedAfter),
+                MessagePaging.UpToOf(request.ModifiedBefore, clock), request.UserId);
         var (value, next) = await MessagePaging.PageAsync(db, MessagePaging.PersonsChats(db, request.UserId), cursor,
             request.Top ?? MessagePaging.MaxTop, ct);
         return new OrganisationMessagePageDto(value, next is null ? null : MessagePaging.Write(next), null);
@@ -259,8 +265,8 @@ public sealed class GetTeamChannelMessagesHandler(BlueChatDbContext db, TimeProv
 
         var cursor = request.SkipToken is { } token
             ? MessagePaging.Read(token, request.TeamId)
-            : new MessagePaging.Cursor(request.ModifiedAfter?.UtcTicks ?? MessagePaging.Beginning, Guid.Empty,
-                (request.ModifiedBefore ?? clock.GetUtcNow()).UtcTicks, request.TeamId);
+            : new MessagePaging.Cursor(request.ModifiedAfter?.UtcTicks ?? MessagePaging.Beginning, MessagePaging.AfterOf(request.ModifiedAfter),
+                MessagePaging.UpToOf(request.ModifiedBefore, clock), request.TeamId);
         // Posts and their replies in the team's channels, public, private and shared: the application reads them whole.
         var rows =
             from message in db.Messages.AsNoTracking()

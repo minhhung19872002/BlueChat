@@ -724,6 +724,10 @@ public sealed class SendBotNotificationHandler(BlueChatDbContext db, BotCaller b
                 : await db.ConversationMembers.AsNoTracking().Where(m => m.ConversationId == place && m.LeftAt == null).Select(m => m.UserId).ToListAsync(ct)
             : request.UserIds?.Distinct().ToList() ?? [request.UserId!.Value];
         recipients.Remove(bot.BotUserId);
+        if (recipients.Count == 0)
+        {
+            throw AppException.BadRequest("bot_recipients_invalid");
+        }
         var targets = new List<(Guid User, Guid Conversation)>();
         if (place is { } at)
         {

@@ -399,8 +399,10 @@ public sealed class TeamChangeNotifications(TimeProvider clock) : SaveChangesInt
 
         var people = events.Where(e => e.Person is not null).Select(e => e.Person!.Value.User).Distinct().ToList();
         var users = await db.Users.IgnoreQueryFilters().AsNoTracking().Where(u => people.Contains(u.Id))
-            .Select(u => new { u.Id, u.DisplayName, u.TenantId }).ToDictionaryAsync(u => u.Id, ct);
-        var tenants = await db.Tenants.IgnoreQueryFilters().AsNoTracking().Where(t => meetings.Select(m => m.TenantId).Contains(t.Id))
+            .Select(u => new { u.Id, u.DisplayName, u.TenantId, u.ExternalTenantId }).ToDictionaryAsync(u => u.Id, ct);
+        var tenantIds = meetings.Select(m => m.TenantId).Concat(users.Values.Where(u => u.ExternalTenantId != null).Select(u => u.ExternalTenantId!.Value))
+            .Distinct().ToList();
+        var tenants = await db.Tenants.IgnoreQueryFilters().AsNoTracking().Where(t => tenantIds.Contains(t.Id))
             .ToDictionaryAsync(t => t.Id, t => t.BlueIdTenantId, ct);
         foreach (var e in events)
         {
@@ -427,7 +429,8 @@ public sealed class TeamChangeNotifications(TimeProvider clock) : SaveChangesInt
                                     ["user"] = new System.Text.Json.Nodes.JsonObject
                                     {
                                         ["id"] = person.User.ToString(), ["displayName"] = user?.DisplayName,
-                                        ["tenantId"] = tenants.GetValueOrDefault(meeting.TenantId),
+                                        // A person of another organisation is named with their own organisation.
+                                        ["tenantId"] = tenants.GetValueOrDefault(user?.ExternalTenantId ?? meeting.TenantId),
                                     },
                                 },
                             },

@@ -74,9 +74,14 @@ public sealed class CallEndings(BlueChatDbContext db, IMessageStore store, Activ
                 BlueChat.Media.Recording.RecorderAction.Stop, recording.Id, recording.TenantId, call.Id));
         }
 
+        // Whoever the node still had in the room left when the call ended (attendance, T-176); tracked, so the meeting's call events tell
+        // each departure (docs/00 D90).
+        foreach (var stretch in await db.CallAttendance.Where(a => a.CallId == call.Id && a.LeftAt == null).ToListAsync(ct))
+        {
+            stretch.LeftAt = endedAt;
+        }
+
         await db.SaveChangesAsync(ct);
-        // Whoever the node still had in the room left when the call ended (attendance, T-176).
-        await db.CallAttendance.Where(a => a.CallId == call.Id && a.LeftAt == null).ExecuteUpdateAsync(a => a.SetProperty(x => x.LeftAt, endedAt), ct);
         var members = await db.ConversationMembers.AsNoTracking().Where(m => m.ConversationId == call.ConversationId && m.LeftAt == null)
             .Select(m => m.UserId).ToListAsync(ct);
         var payload = JsonSerializer.SerializeToElement(new { callId = call.Id, conversationId = call.ConversationId, how, missed }, ValkeyUserEventPublisher.Json);
