@@ -18,12 +18,15 @@ public sealed class SdpNegotiationException(string code, string message) : Excep
     public string Code { get; } = code;
 }
 
-/// <summary>Input limits (spec principle 8). Browser offers are a few KB; the defaults leave ample room.</summary>
+/// <summary>
+/// Input limits (spec principle 8). Browser offers are about 4 KB a media section; a sixteen-tile page (about twenty video
+/// sections, T-375) stays well under the defaults.
+/// </summary>
 public sealed record SdpLimits
 {
     public static readonly SdpLimits Default = new();
 
-    public int MaxBytes { get; init; } = 64 * 1024;
+    public int MaxBytes { get; init; } = 128 * 1024;
 
     public int MaxLines { get; init; } = 4096;
 

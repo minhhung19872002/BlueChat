@@ -110,7 +110,7 @@ public class ParserTests
         act = () => SdpParser.Parse(Media("a=x", "a=y", "a=z"), limits with { MaxBytes = 10_000, MaxLines = 100 });
         act.Should().Throw<SdpParseException>().Which.Code.Should().Be("too_many_attributes");
         SdpParser.Parse(Media(), SdpLimits.Default).Media.Should().HaveCount(1);
-        var huge = Encoding.UTF8.GetBytes(new string('a', 70_000));
+        var huge = Encoding.UTF8.GetBytes(new string('a', 140_000));
         var big = () => SdpParser.Parse(huge);
         big.Should().Throw<SdpParseException>().Which.Code.Should().Be("too_large");
     }

@@ -40,8 +40,9 @@ public sealed record RosterEntry([property: JsonPropertyName("id")] string Id, [
 public static class Signals
 {
     public const int Version = 1;
-    public const int MaxMessageBytes = 64 * 1024;
-    public const int MaxSdpLength = 32 * 1024;
+    // A page of sixteen tiles means about twenty video sections; Chromium writes about 4 KB for each (T-375).
+    public const int MaxMessageBytes = 160 * 1024;
+    public const int MaxSdpLength = 128 * 1024;
     public const int MaxWatching = 49;
 
     private static readonly JsonSerializerOptions Json = new() { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };

@@ -453,6 +453,25 @@ describe("call view", () => {
     expect(screen.getAllByText("⭐")).toHaveLength(1);
   });
 
+  it("shows more people at a time when chosen, asking the node for the slots (T-375)", () => {
+    localStorage.removeItem("bc.call.perPage");
+    const useTiles = vi.fn(() => Promise.resolve());
+    const growing = { ...connection, useTiles, setView: vi.fn() } as unknown as CallConnection;
+    const ten = { ...snapshot, participants: Array.from({ length: 10 }, (_, i) => ({ id: `p${i}`, name: `P${i}` })) };
+    render(<CallView snapshot={ten} connection={growing} callId="call-1" permissions={7} onHangUp={() => undefined} />);
+    expect(useTiles).toHaveBeenLastCalledWith(4);
+    expect(screen.getByText("1 / 3")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "View" }));
+    fireEvent.change(screen.getByLabelText("People at a time"), { target: { value: "9" } });
+    expect(useTiles).toHaveBeenLastCalledWith(10); // nine people and a shared screen
+    expect(localStorage.getItem("bc.call.perPage")).toBe("9");
+    expect(screen.getByText("1 / 2")).toBeTruthy();
+    const view = (growing.setView as ReturnType<typeof vi.fn>).mock.lastCall![0] as { tiles: string[]; layers: number[] };
+    expect(view.tiles).toHaveLength(9);
+    expect(new Set(view.layers)).toEqual(new Set([0])); // the smallest layer for small tiles
+    localStorage.removeItem("bc.call.perPage");
+  });
+
   it("turns off incoming video: no camera is asked for, a shared screen still is (T-373)", () => {
     vi.stubGlobal("MediaStream", class { constructor(public tracks: unknown[]) {} });
     const track = {} as MediaStreamTrack;

@@ -93,7 +93,7 @@ public sealed class ModerationTests : IAsyncLifetime
         }
 
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-        var buffer = new byte[64 * 1024];
+        var buffer = new byte[256 * 1024];
         while (true)
         {
             var length = 0;
@@ -132,6 +132,31 @@ public sealed class ModerationTests : IAsyncLifetime
         }
 
         condition().Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task A_page_of_sixteen_tiles_offers_again_with_twenty_video_sections_and_gets_a_slot_for_each()
+    {
+        // T-375: the client grows from four tiles to sixteen and offers again; Chromium writes about 4 KB per video section, so
+        // the offer is far above the 32 KB the node once took.
+        var call = Guid.NewGuid();
+        var ann = await JoinAsync(call, "Ann");
+        var sdp = (await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Corpus", "chromium-audio-video.sdp"))).ReplaceLineEndings("\r\n");
+        var lines = sdp.Split("\r\n").ToList();
+        var start = lines.FindIndex(l => l.StartsWith("m=video", StringComparison.Ordinal));
+        var end = lines.FindIndex(start, l => l.StartsWith("a=ssrc", StringComparison.Ordinal));
+        var section = lines.GetRange(start, end - start).Where(l => !l.StartsWith("a=msid:", StringComparison.Ordinal)).ToList();
+        var more = Enumerable.Range(2, 19).SelectMany(mid => section.Select(l =>
+            l == "a=mid:1" ? $"a=mid:{mid}" : l == "a=sendrecv" ? "a=recvonly" : l));
+        var offer = string.Join("\r\n", lines.Where(l => l.Length > 0)
+            .Select(l => l == "a=group:BUNDLE 0 1" ? "a=group:BUNDLE " + string.Join(' ', Enumerable.Range(0, 21)) : l)
+            .Concat(more)) + "\r\n";
+        Encoding.UTF8.GetByteCount(offer).Should().BeGreaterThan(64 * 1024);
+
+        await SendAsync(ann.Socket, new { v = 1, type = "offer", sdp = offer });
+        var answer = (await NextAsync(ann.Socket, "answer")).GetProperty("sdp").GetString()!;
+        answer.Split("\r\n").Count(l => l.StartsWith("m=video", StringComparison.Ordinal) && !l.StartsWith("m=video 0 ", StringComparison.Ordinal))
+            .Should().Be(20);
     }
 
     [Fact]

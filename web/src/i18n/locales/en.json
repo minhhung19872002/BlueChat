@@ -1230,6 +1230,8 @@
     "prepare": "Prepare a poll"
   },
   "call": {
+    "perPage": "People at a time",
+    "perPageCount": "{count} people",
     "meetingOptions": "Meeting options",
     "incomingVideoOff": "Turn off incoming video",
     "lobbyClosed": "This meeting doesn't let people wait in the lobby. Ask the organiser to invite you.",

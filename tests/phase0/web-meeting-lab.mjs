@@ -64,9 +64,9 @@ try {
   // Bob turns his camera off: Ann learns it from the node (hide-camera-off then hides him).
   await bob.page.keyboard.press('Control+Shift+O');
   await ann.page.locator('.bc-call-controls button').filter({ has: ann.page.locator('.anticon-appstore') }).click();
-  await ann.page.locator('.bc-call-view-menu input[type=checkbox]').nth(1).check();
+  await ann.page.locator('.bc-call-view-menu input[type=checkbox]').nth(2).check();
   check(await wait(ann.page, () => document.querySelectorAll('.bc-call-grid .bc-call-tile').length === 0), 'Ann hides Bob once his camera is off');
-  await ann.page.locator('.bc-call-view-menu input[type=checkbox]').nth(1).uncheck();
+  await ann.page.locator('.bc-call-view-menu input[type=checkbox]').nth(2).uncheck();
 
   // Ann (organiser) spotlights Bob: the star appears once the node has sent the spotlight back to everyone.
   await ann.page.locator('.bc-call-tile').first().hover();
@@ -94,6 +94,18 @@ try {
   await bob.page.waitForTimeout(3000);
   check((await frames()) > before + 30, 'Bob receives Ann\'s video again');
   check(await wait(ann.page, () => document.querySelector('.bc-call-grid video') !== null), 'Ann sees Bob again');
+
+  // A bigger page (T-375): Bob shows sixteen people at a time; his client offers again with more receive-only video sections, the
+  // node answers with a slot for each, and Ann's video keeps playing.
+  const sections = () => bob.page.evaluate(() => (window.labConnection.pc.remoteDescription?.sdp.match(/^m=video/gm) ?? []).length);
+  const sectionsBefore = await sections();
+  await bob.page.locator('.bc-call-controls button').filter({ has: bob.page.locator('.anticon-appstore') }).click();
+  await bob.page.locator('.bc-call-view-menu select').selectOption('16');
+  check(await wait(bob.page, () => (window.labConnection.pc.remoteDescription?.sdp.match(/^m=video/gm) ?? []).length >= 18, undefined, 10000),
+    'Bob\'s client offers more video slots and the node answers them');
+  const framesBig = await frames();
+  await bob.page.waitForTimeout(3000);
+  check((await frames()) > framesBig + 30, `Bob still receives Ann's video with the bigger page (sections ${sectionsBefore} → ${await sections()})`);
 } finally {
   await Promise.all(browsers.map((b) => b.close()));
 }

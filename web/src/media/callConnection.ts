@@ -22,6 +22,11 @@ export interface FlyingReaction { key: number; participant: string; reaction: st
 
 /** Video slots each connection opens (D33: one per visible tile; the shared screen takes one of them). */
 export const VIDEO_TILES = 4;
+/** People a page of the grid may show (T-375), each with a slot (one more for a shared screen when more than four). */
+export const PAGE_SIZES = [4, 9, 16] as const;
+export type PageSize = (typeof PAGE_SIZES)[number];
+/** The slots a page of this size needs. */
+export const slotsFor = (perPage: PageSize): number => (perPage === 4 ? VIDEO_TILES : perPage + 1);
 
 /** How long a reaction stays on screen. */
 export const REACTION_MS = 3000;
@@ -114,7 +119,7 @@ export class CallConnection {
    * @param renew a new ticket for this call (the API's ticket endpoint): with it the connection comes back by itself after
    * the signalling or the network is lost (spec 9.3 "kết nối lại").
    */
-  constructor(private readonly self: string, private readonly tiles: number, video: boolean,
+  constructor(private readonly self: string, private tiles: number, video: boolean,
     private readonly renew?: () => Promise<{ signalUrl: string; ticket: string }>) {
     this.pc = this.newPeer();
     this.snapshot = { state: "connecting", participants: [], video: new Map(), audio: [], speaker: null, micOn: true, cameraOn: video, error: null,
@@ -140,6 +145,21 @@ export class CallConnection {
     };
     pc.ontrack = () => this.mapTracks();
     return pc;
+  }
+
+  /**
+   * More video slots for a bigger grid (T-375): new receive-only sections and a new offer; the node opens a slot for each (D33: only
+   * growing needs a renegotiation). Fewer tiles keep the slots, unused.
+   */
+  async useTiles(count: number): Promise<void> {
+    if (count <= this.tiles) return;
+    const more = count - this.tiles;
+    this.tiles = count;
+    if (!this.pc.localDescription) return; // not connected yet: connect() opens them all
+    for (let i = 0; i < more; i++) this.pc.addTransceiver("video", { direction: "recvonly" });
+    await this.pc.setLocalDescription(await this.pc.createOffer());
+    this.send({ type: "offer", sdp: this.pc.localDescription?.sdp, screen: this.screenTransceiver?.mid ?? undefined });
+    this.watch();
   }
 
   private async restartIce(): Promise<void> {
@@ -546,6 +566,8 @@ export class CallConnection {
         break;
       }
       case "error":
+        // An offer the node refused leaves no answer coming: take it back so the next one can go (T-375).
+        if (this.pc.signalingState === "have-local-offer") await this.pc.setLocalDescription({ type: "rollback" }).catch(() => undefined);
         this.update({ error: String(message.code) });
         break;
     }

@@ -473,3 +473,18 @@
 
 /* The meeting's options opened during the meeting (T-374): the app's colours, not the call's. */
 .bc-call-options .bc-meeting-dialog { color: var(--bc-text); }
+
+/* Bigger pages of the grid (T-375): three or four columns, rows sharing the height so nine or sixteen fit without scrolling (also under a shared screen). */
+.bc-call-grid:not([data-layout="speaker"]):is([data-count="5"], [data-count="6"], [data-count="7"], [data-count="8"], [data-count="9"]) {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.bc-call-grid:not([data-layout="speaker"]):is([data-count="10"], [data-count="11"], [data-count="12"], [data-count="13"], [data-count="14"], [data-count="15"], [data-count="16"]) {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.bc-call-grid:not([data-layout="speaker"]):is([data-count="5"], [data-count="6"], [data-count="7"], [data-count="8"], [data-count="9"], [data-count="10"],
+  [data-count="11"], [data-count="12"], [data-count="13"], [data-count="14"], [data-count="15"], [data-count="16"]) {
+  grid-auto-rows: minmax(0, 1fr);
+  align-content: stretch;
+}
+.bc-call-grid:not([data-layout="speaker"]):is([data-count="5"], [data-count="6"], [data-count="7"], [data-count="8"], [data-count="9"], [data-count="10"],
+  [data-count="11"], [data-count="12"], [data-count="13"], [data-count="14"], [data-count="15"], [data-count="16"]) .bc-call-tile { aspect-ratio: auto; min-block-size: 0; }

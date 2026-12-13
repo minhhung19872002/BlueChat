@@ -19,7 +19,7 @@ import { meetingsApi, type Meeting, type MeetingOptions } from "../api/meetings"
 import { townHallsApi } from "../api/townhalls";
 import { CallPermission, CallResponse, CallRole, callsApi, runsMeeting, type CallInfo } from "../api/calls";
 import { useTranslation } from "react-i18next";
-import { REACTIONS, VIDEO_TILES, type CallConnection, type CallSnapshot } from "./callConnection";
+import { PAGE_SIZES, REACTIONS, slotsFor, type CallConnection, type CallSnapshot, type PageSize } from "./callConnection";
 import { arrange, type Layout } from "./layout";
 import { onHost } from "../desktop/bridge";
 import { messageReportsApi } from "../api/messageReports";
@@ -271,9 +271,16 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
     return kept >= STRIP_MIN && kept <= STRIP_MAX ? kept : STRIP_DEFAULT;
   });
   const sizeShare = (value: number) => setShareSize(Math.round(Math.min(SHARE_MAX, Math.max(SHARE_MIN, value))));
+  // How many people a page of the grid shows (T-375; Microsoft Support "Use meeting controls in Microsoft Teams", read 2026-12-14: View
+  // "See more or fewer participants at a time"), kept on this device; a bigger page asks the node for more slots.
+  const [perPage, setPerPage] = useState<PageSize>(() => {
+    const kept = Number(localStorage.getItem("bc.call.perPage"));
+    return (PAGE_SIZES as readonly number[]).includes(kept) ? kept as PageSize : 4;
+  });
+  useEffect(() => { void connection.useTiles?.(slotsFor(perPage)).catch((e: unknown) => console.warn("more video slots failed", e)); }, [connection, perPage]);
   const cameraOff = useMemo(() => new Set(Object.entries(snapshot.states).filter(([, s]) => !s.camera).map(([id]) => id)), [snapshot.states]);
   const arrangement = arrange({ participants: snapshot.participants.map((p) => p.id), sharing: snapshot.sharing, speaker: snapshot.speaker,
-    spotlight: snapshot.spotlight, pinned, hideCameraOff, cameraOff, layout, page, slots: VIDEO_TILES });
+    spotlight: snapshot.spotlight, pinned, hideCameraOff, cameraOff, layout, page, slots: slotsFor(perPage), perPage });
   // "Turn off incoming video" (T-373; Microsoft Support "Use meeting controls in Microsoft Teams", read 2026-12-14: More actions > Turn off
   // incoming video): nobody's camera is asked for, a shared screen still is. For this meeting only.
   const [incomingOff, setIncomingOff] = useState(false);
@@ -511,6 +518,12 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
         <label><input type="checkbox" checked={mirrored} onChange={(e) => setMirrored(e.target.checked)} />{t("call.mirror")}</label>
         <label><input type="checkbox" checked={hideCameraOff} onChange={(e) => setHideCameraOff(e.target.checked)} />{t("call.hideCameraOff")}</label>
         <label><input type="checkbox" checked={incomingOff} onChange={(e) => setIncomingOff(e.target.checked)} />{t("call.incomingVideoOff")}</label>
+        <label>{t("call.perPage")}<select value={perPage} onChange={(e) => {
+          const value = Number(e.target.value) as PageSize;
+          setPerPage(value);
+          setPage(0);
+          localStorage.setItem("bc.call.perPage", String(value));
+        }}>{PAGE_SIZES.map((size) => <option key={size} value={size}>{t("call.perPageCount", { count: size })}</option>)}</select></label>
         {conversationId && <label><input type="checkbox" checked={!bubbles} onChange={(e) => {
           setBubbles(!e.target.checked);
           if (e.target.checked) localStorage.setItem("bc.call.bubbles", "off"); else localStorage.removeItem("bc.call.bubbles");

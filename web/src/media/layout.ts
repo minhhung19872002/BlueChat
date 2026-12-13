@@ -23,6 +23,8 @@ export interface ArrangeInput {
   page: number;
   /** Video slots on my connection (one per tile, the shared screen takes one). */
   slots: number;
+  /** At most this many people on a page (T-375); the slots when not said. */
+  perPage?: number;
 }
 
 export interface Arrangement {
@@ -42,7 +44,7 @@ export function arrange(input: ArrangeInput): Arrangement {
   // The spotlight first, then my pin, then everyone else as they came.
   const first = [input.spotlight, input.pinned].filter((id, i, all): id is string => !!id && kept.includes(id) && all.indexOf(id) === i);
   const ordered = [...first, ...kept.filter((id) => !first.includes(id))];
-  const room = Math.max(1, input.slots - (screen ? 1 : 0));
+  const room = Math.max(1, Math.min(input.perPage ?? input.slots, input.slots - (screen ? 1 : 0)));
 
   if (input.layout === "speaker" && ordered.length > 0) {
     const big = first[0] ?? (input.speaker && ordered.includes(input.speaker) ? input.speaker : ordered[0]!);

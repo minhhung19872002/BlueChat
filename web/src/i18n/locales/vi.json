@@ -1230,6 +1230,8 @@
     "prepare": "Soạn một thăm dò"
   },
   "call": {
+    "perPage": "Số người mỗi trang",
+    "perPageCount": "{count} người",
     "meetingOptions": "Tùy chọn cuộc họp",
     "incomingVideoOff": "Tắt video đến",
     "lobbyClosed": "Cuộc họp này không cho chờ ở phòng chờ. Hãy nhờ người tổ chức mời bạn.",
