@@ -421,6 +421,25 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [watchingScreen]);
+  // Full screen (T-387; Microsoft Support "Keyboard shortcuts for Microsoft Teams", read 2026-12-14: "Toggle full screen." F11): the call
+  // fills the screen, from F11 or the View menu; Esc (the browser's) or F11 again leaves.
+  const callRoot = useRef<HTMLElement>(null);
+  const [fullScreen, setFullScreen] = useState(false);
+  const toggleFullScreen = useCallback(() => {
+    if (document.fullscreenElement) void document.exitFullscreen?.().catch(() => undefined);
+    else void callRoot.current?.requestFullscreen?.().catch(() => undefined);
+  }, []);
+  useEffect(() => {
+    const onChange = () => setFullScreen(document.fullscreenElement !== null && document.fullscreenElement === callRoot.current);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.code !== "F11" || event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return;
+      event.preventDefault();
+      toggleFullScreen();
+    };
+    document.addEventListener("fullscreenchange", onChange);
+    window.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("fullscreenchange", onChange); window.removeEventListener("keydown", onKey); };
+  }, [toggleFullScreen]);
   // Hold Ctrl+Space to unmute for a moment (T-381; Microsoft Support "Keyboard shortcuts for Microsoft Teams", read 2026-12-14:
   // "Temporarily unmute. Ctrl+Spacebar"): only while muted by myself, not while typing; letting go mutes again.
   const talking = useRef(false);
@@ -496,7 +515,7 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
   const [choosing, setChoosing] = useState(false);
   const local = connection.localStream;
   return (
-    <section className={`bc-call${snapshot.sharingScreen ? " bc-call-presenting" : ""}`} aria-label={t("call.title")}>
+    <section ref={callRoot} className={`bc-call${snapshot.sharingScreen ? " bc-call-presenting" : ""}`} aria-label={t("call.title")}>
       {snapshot.sharingScreen && <div className="bc-call-presenting-bar" role="status">
         <span>{snapshot.sharingSound ? t("call.youShareWithSound") : t("call.youShare")}</span>
         <button type="button" aria-pressed={snapshot.annotation === connection.selfId} onClick={() => connection.annotate(snapshot.annotation !== connection.selfId)}>
@@ -610,6 +629,7 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
         <label><input type="checkbox" checked={hideSelf} onChange={(e) => setHideSelf(e.target.checked)} />{t("call.hideSelf")}</label>
         <label><input type="checkbox" checked={mirrored} onChange={(e) => setMirrored(e.target.checked)} />{t("call.mirror")}</label>
         <label><input type="checkbox" checked={hideCameraOff} onChange={(e) => setHideCameraOff(e.target.checked)} />{t("call.hideCameraOff")}</label>
+        <label><input type="checkbox" checked={fullScreen} onChange={toggleFullScreen} />{t("call.fullScreen")}</label>
         <label><input type="checkbox" checked={videoFirst} onChange={(e) => {
           setVideoFirst(e.target.checked);
           if (e.target.checked) localStorage.setItem("bc.call.videoFirst", "on"); else localStorage.removeItem("bc.call.videoFirst");

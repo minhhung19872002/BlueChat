@@ -153,6 +153,8 @@ internal sealed class MainForm : Form
                 : CoreWebView2PermissionState.Deny;
         };
         core.WebMessageReceived += (_, e) => OnWebMessage(e);
+        // A page asking for full screen (the call's F11, T-387) gets the whole screen: no border, maximised; back as it was after.
+        core.ContainsFullScreenElementChanged += (_, _) => FullScreen(core.ContainsFullScreenElement);
         core.Navigate(new Uri(_server, _pendingPath ?? "/").ToString());
         _pendingPath = null;
 
@@ -186,6 +188,26 @@ internal sealed class MainForm : Form
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
         {
             return null; // offline: the server's own pages still work
+        }
+    }
+
+    private (FormBorderStyle Border, FormWindowState State)? _beforeFullScreen;
+
+    private void FullScreen(bool on)
+    {
+        if (on && _beforeFullScreen is null)
+        {
+            _beforeFullScreen = (FormBorderStyle, WindowState);
+            FormBorderStyle = FormBorderStyle.None;
+            // Maximising again with no border covers the taskbar too.
+            WindowState = FormWindowState.Normal;
+            WindowState = FormWindowState.Maximized;
+        }
+        else if (!on && _beforeFullScreen is { } before)
+        {
+            _beforeFullScreen = null;
+            FormBorderStyle = before.Border;
+            WindowState = before.State;
         }
     }
 

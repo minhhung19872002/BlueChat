@@ -511,6 +511,28 @@ describe("call view", () => {
     expect(onHangUp).toHaveBeenCalledTimes(1);
   });
 
+  it("fills the screen with F11 or from the View menu, and leaves it the same way (T-387)", () => {
+    let full: Element | null = null;
+    const request = vi.fn(function (this: Element) { full = this; document.dispatchEvent(new Event("fullscreenchange")); return Promise.resolve(); });
+    const exit = vi.fn(() => { full = null; document.dispatchEvent(new Event("fullscreenchange")); return Promise.resolve(); });
+    Object.defineProperty(document, "fullscreenElement", { configurable: true, get: () => full });
+    Object.defineProperty(document, "exitFullscreen", { configurable: true, value: exit });
+    Object.defineProperty(HTMLElement.prototype, "requestFullscreen", { configurable: true, value: request });
+    render(<CallView snapshot={snapshot} connection={connection} callId="call-1" permissions={7} onHangUp={() => undefined} />);
+    fireEvent.keyDown(window, { code: "F11", key: "F11" });
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(full).toBe(screen.getByRole("region", { name: "Call" }));
+    fireEvent.click(screen.getByRole("button", { name: "View" }));
+    const box = screen.getByLabelText("Full screen") as HTMLInputElement;
+    expect(box.checked).toBe(true);
+    fireEvent.click(box);
+    expect(exit).toHaveBeenCalledTimes(1);
+    expect(box.checked).toBe(false);
+    delete (document as unknown as Record<string, unknown>).fullscreenElement;
+    delete (document as unknown as Record<string, unknown>).exitFullscreen;
+    delete (HTMLElement.prototype as unknown as Record<string, unknown>).requestFullscreen;
+  });
+
   it("unmutes while Ctrl+Space is held, and mutes again on letting go (T-381)", () => {
     const setMic = vi.fn();
     const mine = { ...connection, setMic } as unknown as CallConnection;
