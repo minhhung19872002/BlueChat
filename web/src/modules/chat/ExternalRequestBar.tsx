@@ -6,8 +6,10 @@ import { WarningOutlined } from "@ant-design/icons";
  * The answer bar of a chat someone of another organisation started (T-239). When the request may be someone posing as this
  * organisation or one of its people (T-330), it warns of high risk and accepting asks once more, after the messages were read.
  */
-export function ExternalRequestBar({ state, name, risk, onAnswer }: {
+export function ExternalRequestBar({ state, name, risk, onAnswer, onBlockAndReport }: {
   state: "pending" | "blocked"; name: string; risk: boolean; onAnswer: (blocked: boolean) => void;
+  /** At risk: block and send their latest message to the organisation's reports (T-330). */
+  onBlockAndReport?: () => Promise<void>;
 }) {
   const { t } = useTranslation();
   const [confirming, setConfirming] = useState(false);
@@ -23,6 +25,8 @@ export function ExternalRequestBar({ state, name, risk, onAnswer }: {
     {confirming
       ? <button type="button" className="bc-chat-request-anyway" onClick={() => onAnswer(false)}>{t("chat.externalRequest.acceptAnyway")}</button>
       : <button type="button" className={risk ? undefined : "bc-primary"} onClick={() => (risk ? setConfirming(true) : onAnswer(false))}>{t("chat.externalRequest.accept")}</button>}
-    <button type="button" className={risk ? "bc-primary" : undefined} onClick={() => onAnswer(true)}>{t("chat.externalRequest.block")}</button>
+    {risk && onBlockAndReport
+      ? <button type="button" className="bc-primary" onClick={() => void onBlockAndReport()}>{t("chat.externalRequest.blockReport")}</button>
+      : <button type="button" className={risk ? "bc-primary" : undefined} onClick={() => onAnswer(true)}>{t("chat.externalRequest.block")}</button>}
   </div>;
 }

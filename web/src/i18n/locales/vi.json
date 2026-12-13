@@ -735,7 +735,8 @@
       "unblock": "Bỏ chặn",
       "risk": "Cẩn thận: {name} có thể đang giả danh tổ chức của bạn hoặc một người trong tổ chức. Hãy kiểm tra tên và địa chỉ e-mail, đọc tin nhắn trước khi trả lời.",
       "confirm": "Chỉ chấp nhận nếu bạn biết {name} là ai. Đừng bao giờ gửi mật khẩu, mã xác nhận hay thông tin thanh toán trong cuộc trò chuyện này.",
-      "acceptAnyway": "Vẫn chấp nhận"
+      "acceptAnyway": "Vẫn chấp nhận",
+      "blockReport": "Chặn và báo cáo"
     },
     "cardAction": {
       "sending": "Đang gửi…",

@@ -31,4 +31,13 @@ describe("a message request from another organisation (T-330)", () => {
     fireEvent.click(screen.getByRole("button", { name: "chat.externalRequest.block" }));
     expect(onAnswer).toHaveBeenCalledWith(true);
   });
+
+  it("offers to block and report when at risk (T-330)", async () => {
+    const onAnswer = vi.fn();
+    const onBlockAndReport = vi.fn(() => Promise.resolve());
+    render(<ExternalRequestBar state="pending" name="Acme IT" risk onAnswer={onAnswer} onBlockAndReport={onBlockAndReport} />);
+    fireEvent.click(screen.getByRole("button", { name: "chat.externalRequest.blockReport" }));
+    expect(onBlockAndReport).toHaveBeenCalledOnce();
+    expect(onAnswer).not.toHaveBeenCalled();
+  });
 });

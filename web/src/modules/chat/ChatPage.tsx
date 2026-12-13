@@ -660,7 +660,16 @@ export default function ChatPage() {
     } : undefined} onDropChannel={combined ? moveChannel : undefined} forwardChannels={channelTargets}
     onSend={send} onTyping={notifyTyping} onEdit={canEditSent ? edit : undefined} onDelete={canDeleteSent ? remove : undefined} onRestore={canDeleteSent ? restore : undefined} onReact={react} onListAction={listAction} onMovePinned={movePinned} onReorderPinned={reorderPinned} hiddenChats={hiddenChats} onUnhide={unhide} onListSearching={setListSearching}
     onReply={setReplyingTo} onPin={(id) => pin(id)} onUnpin={() => pin(null)}
-    onAnswerExternal={(blocked) => { if (selectedId) void api.answerExternal(selectedId, blocked).then(() => queryClient.invalidateQueries({ queryKey: chatsKey })); }} onSave={saveMessage} onForward={selectedChat?.forwardingOff ? undefined : forward}
+    onAnswerExternal={(blocked) => { if (selectedId) void api.answerExternal(selectedId, blocked).then(() => queryClient.invalidateQueries({ queryKey: chatsKey })); }}
+    onBlockAndReport={(() => {
+      // A request that looks like impersonation (T-330): their latest message goes to the organisation's reports as phishing, then they are blocked.
+      const theirs = [...thread.messages].reverse().find((message) => message.senderId && message.senderId !== currentUserId && !message.isDeleted);
+      return selectedId && theirs ? async () => {
+        await messageReportsApi.report(selectedId, theirs.id, "phishing", "").catch(() => undefined);
+        await api.answerExternal(selectedId, true);
+        await queryClient.invalidateQueries({ queryKey: chatsKey });
+      } : undefined;
+    })()} onSave={saveMessage} onForward={selectedChat?.forwardingOff ? undefined : forward}
     pinnedMessage={pinnedView} replyingTo={replyMessage ? { author: person(replyMessage.senderId), text: replyMessage.bodyText } : null}
     onCancelReply={() => setReplyingTo(null)} draft={draft ? { html: draft.html ?? escapeDraft(draft.text), importance: draft.importance } : null} draftsReady={!drafts.isLoading} mentionItems={mentionItems} onDraftChange={saveDraft} draftClearedSignal={draftClearedSignal} urgentAlert={urgentAlert}
     scheduled={scheduledViews} onSchedule={schedule} onCancelScheduled={cancelScheduled} onUpdateScheduled={updateScheduled}

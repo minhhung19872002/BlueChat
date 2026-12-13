@@ -2915,5 +2915,6 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   người có lời mời chat bị đánh dấu và chưa trả lời mang `scamSuspected` trong `call.ringing` gửi về nhà; màn cuộc gọi đến ghi "Nghi lừa
   đảo" kèm lời nhắc. Cuộc họp: `CallParticipantDto.scamSuspected` cho người tổ chức khác mà một lời mời chat của họ tới người
   của tổ chức chủ trì đang bị đánh dấu và chưa trả lời; bảng Người tham gia ghi "Nghi lừa đảo" cạnh tên, mọi người trong cuộc họp đều thấy.
-  Chưa có: báo cáo riêng cho quản trị (đã có báo cáo tin nhắn T-324, cuộc gọi T-328).
+  Báo cáo: lời mời bị đánh dấu có "Chặn và báo cáo" thay cho Chặn — tin gần nhất của người đó vào danh sách báo cáo của tổ chức
+  (T-324, lý do lừa đảo) rồi chặn; khi họ chưa viết gì thì chỉ còn Chặn.
 - Thử: `ExternalChatsTests.A_request_from_someone_named_like_the_organisation…`, `ExternalRequestBar.test.tsx`, `IncomingCall.test.tsx`, `CallView.test.tsx`.

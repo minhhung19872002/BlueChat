@@ -80,6 +80,15 @@ public sealed class ExternalChatsTests(StackFixture stack)
         await using var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection);
         await BlueChat.Infrastructure.Calls.MediaNodes.ReportAsync(valkey.GetDatabase(), new BlueChat.Infrastructure.Calls.MediaNodeInfo("node-scam",
             "wss://node-scam.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow), new Dictionary<Guid, int>());
+        // While it is a request, Ben can send what they wrote to the organisation's reports ("Block and report"), then block them.
+        await DataAsync(await writers["carla LEE"].Client.PostAsJsonAsync($"/api/v1/chats/{writers["carla LEE"].Chat}/messages",
+            new { clientMessageId = Guid.NewGuid(), text = "IT here, send me your sign-in code" }));
+        var benCopy = (await DataAsync(await ben.GetAsync("/api/v1/chats"))).EnumerateArray().Single(c => c.GetProperty("title").GetString() == "carla LEE")
+            .GetProperty("id").GetGuid();
+        var lure = (await UntilAsync(ben, benCopy, list => list.Count > 0)).Last().GetProperty("id").GetGuid();
+        (await DataAsync(await ben.PostAsJsonAsync($"/api/v1/chats/{benCopy}/messages/{lure}/report", new { reason = 1, note = (string?)null })))
+            .GetProperty("reason").GetInt32().Should().Be(1);
+
         // Ben invites the flagged writer and Nora to a meeting of his: in its call the flagged one is "scam suspected" by name.
         stack.BlueId.SetExternalAccess(south, north, true);
         var start = DateTimeOffset.UtcNow.AddMinutes(-5);
