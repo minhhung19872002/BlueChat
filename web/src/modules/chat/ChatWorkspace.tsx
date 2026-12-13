@@ -450,6 +450,8 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
   // "Jump to last read or newest message." Ctrl+J. Ctrl+R and Ctrl+L would otherwise reload the page or reach the address bar.
   // Also "Reply to the last message." Alt+Shift+R and "React to the last message." Ctrl+Alt+R (T-403).
   const root = useRef<HTMLDivElement>(null);
+  const newChat = useRef(onNewChat);
+  newChat.current = onNewChat;
   const hasChannels = useRef(false);
   hasChannels.current = Boolean(channelsSection);
   useEffect(() => {
@@ -480,6 +482,12 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
         if (!next) return;
         event.preventDefault();
         setListFilter(next);
+        return;
+      }
+      // "Start a new chat." Ctrl+N (T-406). A browser keeps Ctrl+N for a new window, so Alt+N does the same there (BlueChat's own).
+      if (event.code === "KeyN" && !event.shiftKey && (event.ctrlKey !== event.altKey) && newChat.current) {
+        event.preventDefault();
+        newChat.current();
         return;
       }
       // "Open 1st … 9th tab on chat header." Alt+1 … Alt+9 (T-405).
@@ -518,7 +526,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
         <div className="bc-chat-list-title"><h1>{t("nav.chat")}</h1>
           {onMarkAllRead && <button type="button" className="bc-chat-more" aria-label={t("chat.markAllRead")} title={t("chat.markAllReadHint")} aria-keyshortcuts="Shift+Enter"
             onClick={onMarkAllRead}><CheckOutlined aria-hidden="true" /></button>}
-          {onNewChat && <button type="button" className="bc-chat-more" aria-label={t("people.newChat")} onClick={onNewChat}><EditOutlined aria-hidden="true" /></button>}</div>
+          {onNewChat && <button type="button" className="bc-chat-more" aria-label={t("people.newChat")} title="Ctrl+N / Alt+N" onClick={onNewChat}><EditOutlined aria-hidden="true" /></button>}</div>
         {listPanel}
         {quickViews?.section}
         {!quickViews && onToggleSaved && <button type="button" className="bc-chat-filter bc-chat-saved-toggle" aria-pressed={Boolean(saved)} onClick={onToggleSaved}>{t("chat.saved")}</button>}

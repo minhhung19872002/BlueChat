@@ -122,6 +122,15 @@ describe("chat workspace", () => {
     expect(onTabChange).not.toHaveBeenCalled();
   });
 
+  it("starts a new chat with Ctrl+N, or Alt+N in a browser (T-406)", () => {
+    const onNewChat = vi.fn();
+    render(<ChatWorkspace conversations={[{ id: "a", title: "Alpha" }]} selectedId={null} messages={[]} onNewChat={onNewChat} />);
+    fireEvent.keyDown(window, { code: "KeyN", ctrlKey: true });
+    fireEvent.keyDown(window, { code: "KeyN", altKey: true });
+    fireEvent.keyDown(window, { code: "KeyN", ctrlKey: true, altKey: true });
+    expect(onNewChat).toHaveBeenCalledTimes(2);
+  });
+
   it("filters the list and reports the chosen conversation", () => {
     const onSelect = vi.fn();
     render(<ChatWorkspace conversations={[{ id: "a", title: "Alpha" }, { id: "b", title: "Beta" }]} selectedId={null} messages={[]} onSelect={onSelect} />);
