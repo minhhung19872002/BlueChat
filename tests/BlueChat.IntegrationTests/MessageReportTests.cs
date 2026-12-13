@@ -1,0 +1,54 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using BlueChat.Domain;
+using BlueChat.TestSupport;
+using FluentAssertions;
+
+namespace BlueChat.IntegrationTests;
+
+[Collection(StackCollection.Name)]
+public sealed class MessageReportTests(StackFixture stack)
+{
+    [Fact]
+    public async Task A_reader_reports_a_message_and_a_compliance_officer_reviews_it()
+    {
+        var tenant = "report-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Ann")));
+        var bob = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Bob")));
+        var officer = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Officer") with { Roles = ["Chat.ComplianceReader"] }));
+        var admin = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Admin") with { Roles = ["Chat.Admin"] }));
+        async Task<Guid> IdAsync(HttpClient client) => (await StackFixture.DataAsync(await client.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        var annId = await IdAsync(ann);
+        var bobId = await IdAsync(bob);
+        await IdAsync(officer);
+        var chat = (await StackFixture.DataAsync(await bob.PostAsJsonAsync("/api/v1/chats/direct", new { userId = annId }))).GetProperty("id").GetGuid();
+        var message = (await StackFixture.DataAsync(await bob.PostAsJsonAsync($"/api/v1/chats/{chat}/messages",
+            new { clientMessageId = Guid.CreateVersion7(), text = "Verify your password at evil.example" }))).GetProperty("id").GetGuid();
+        var report = $"/api/v1/chats/{chat}/messages/{message}/report";
+
+        (await bob.PostAsJsonAsync(report, new { reason = 1 })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var outsider = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Cat")));
+        (await outsider.PostAsJsonAsync(report, new { reason = 1 })).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        var made = await StackFixture.DataAsync(await ann.PostAsJsonAsync(report, new { reason = (int)MessageReportReason.Phishing, note = "asks for a password" }));
+        made.GetProperty("senderId").GetGuid().Should().Be(bobId);
+        made.GetProperty("text").GetString().Should().Be("Verify your password at evil.example");
+        // Reporting again keeps one report.
+        await StackFixture.DataAsync(await ann.PostAsJsonAsync(report, new { reason = (int)MessageReportReason.Spam }));
+
+        (await ann.GetAsync("/api/v1/admin/message-reports")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        var open = (await StackFixture.DataAsync(await admin.GetAsync($"/api/v1/admin/message-reports?status={(int)MessageReportStatus.Open}"))).EnumerateArray().ToList();
+        open.Should().ContainSingle();
+        open[0].GetProperty("reason").GetInt32().Should().Be((int)MessageReportReason.Spam);
+        open[0].GetProperty("reporterName").GetString().Should().Be("Ann");
+        var id = open[0].GetProperty("id").GetGuid();
+        // Administrators see the queue; only compliance officers close reports (separation of duties).
+        (await admin.PostAsJsonAsync($"/api/v1/admin/message-reports/{id}/review", new { status = 2 })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await officer.PostAsJsonAsync($"/api/v1/admin/message-reports/{id}/review", new { status = 0 })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var reviewed = await StackFixture.DataAsync(await officer.PostAsJsonAsync($"/api/v1/admin/message-reports/{id}/review",
+            new { status = (int)MessageReportStatus.Actioned, note = "sender warned" }));
+        reviewed.GetProperty("status").GetInt32().Should().Be((int)MessageReportStatus.Actioned);
+        reviewed.GetProperty("reviewNote").GetString().Should().Be("sender warned");
+        (await StackFixture.DataAsync(await officer.GetAsync($"/api/v1/admin/message-reports?status={(int)MessageReportStatus.Open}"))).GetArrayLength().Should().Be(0);
+    }
+}

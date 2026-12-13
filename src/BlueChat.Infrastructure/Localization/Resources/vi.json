@@ -115,7 +115,7 @@
   "error.team_not_found": "Nhóm này không còn hoặc bạn không ở trong nhóm.",
   "error.team_owner_required": "Chỉ chủ nhóm làm được việc này.",
   "error.team_owner_invalid": "Hãy chỉ định một người đang hoạt động của tổ chức (không phải khách) làm chủ nhóm.",
-  "error.channel_owner_required": "Hãy chỉ định một thành viên của nhóm làm chủ kênh riêng tư hoặc kênh chia sẻ.",
+  "error.channel_owner_required": "Chỉ chủ kênh làm được việc này.",
   "error.team_permission_denied": "Chủ nhóm không cho thành viên làm việc này.",
   "error.team_name_invalid": "Tên nhóm cần có, tối đa 256 ký tự.",
   "error.team_description_invalid": "Mô tả tối đa 1.024 ký tự.",
@@ -180,7 +180,6 @@
   "error.channel_general_shown": "Kênh đầu tiên của nhóm luôn được hiện.",
   "error.channels_pinned_full": "Bạn ghim được tối đa 50 kênh.",
   "error.teams_order_invalid": "Thứ tự phải liệt kê đúng các nhóm hoặc kênh đã ghim của bạn.",
-  "error.channel_owner_required": "Chỉ chủ kênh làm được việc này.",
   "error.channel_type_invalid": "Không tạo được loại kênh này ở đây.",
   "error.channel_members_invalid": "Chỉ kênh riêng tư mới có danh sách người riêng.",
   "error.channel_members_not_in_team": "Người trong kênh riêng tư phải là thành viên nhóm trước.",
@@ -614,5 +613,7 @@
   "error.stickers_full": "Tổ chức đã có đủ 1.000 sticker.",
   "error.sticker_name_taken": "Đã có sticker trùng tên.",
   "error.sticker_not_found": "Không tìm thấy sticker.",
-  "admin_center.audit.sticker.delete": "Xoá sticker"
+  "admin_center.audit.sticker.delete": "Xoá sticker",
+  "error.report_own_message": "Bạn không thể báo cáo tin nhắn của chính mình.",
+  "error.message_report_not_found": "Báo cáo này không còn."
 }

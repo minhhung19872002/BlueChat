@@ -30,6 +30,7 @@ import { pollsApi } from "../../api/polls";
 import { useCalls } from "../../media/CallProvider";
 import { systemText } from "./systemText";
 import { useNavigate } from "react-router-dom";
+import { messageReportsApi } from "../../api/messageReports";
 
 const chatsKey = ["chats"] as const;
 const LINK = /https?:\/\//i;
@@ -680,6 +681,7 @@ export default function ChatPage() {
     onSearchChange={setSearchQuery} onSearchFilesChange={setSearchFiles}
     searchFilters={searchFilters} onSearchFiltersChange={setSearchFilters}
     searchPeople={[...names.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name))} onJumpTo={jumpTo}
+    onReport={(messageId, reason, note) => messageReportsApi.report(selectedId!, messageId, reason, note)}
     onMarkAllRead={() => void (async () => {
       // A batch per call; ask again while some were left (at most a few rounds).
       for (let round = 0; round < 10 && (await api.markAllChatsRead()).changed >= 200; round++);

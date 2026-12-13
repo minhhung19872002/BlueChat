@@ -115,7 +115,7 @@
   "error.team_not_found": "This team is unavailable.",
   "error.team_owner_required": "Only team owners can do this.",
   "error.team_owner_invalid": "Name an active person of the organisation (not a guest) as the team's owner.",
-  "error.channel_owner_required": "Name a member of the team as the owner of a private or shared channel.",
+  "error.channel_owner_required": "Only the channel's owners can do this.",
   "error.team_permission_denied": "The team owners do not allow members to do this.",
   "error.team_name_invalid": "Give the team a name of up to 256 characters.",
   "error.team_description_invalid": "The description can have up to 1,024 characters.",
@@ -180,7 +180,6 @@
   "error.channel_general_shown": "The team's first channel is always shown.",
   "error.channels_pinned_full": "You can pin up to 50 channels.",
   "error.teams_order_invalid": "The order must list exactly your teams or pinned channels.",
-  "error.channel_owner_required": "Only the channel's owners can do this.",
   "error.channel_type_invalid": "This kind of channel cannot be created here.",
   "error.channel_members_invalid": "Only private channels have their own people.",
   "error.channel_members_not_in_team": "People of a private channel must be members of the team first.",
@@ -614,5 +613,7 @@
   "error.stickers_full": "The organisation already has 1,000 stickers.",
   "error.sticker_name_taken": "A sticker with that name already exists.",
   "error.sticker_not_found": "Sticker not found.",
-  "admin_center.audit.sticker.delete": "Deleted a sticker"
+  "admin_center.audit.sticker.delete": "Deleted a sticker",
+  "error.report_own_message": "You cannot report your own message.",
+  "error.message_report_not_found": "This report is unavailable."
 }

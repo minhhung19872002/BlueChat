@@ -12,6 +12,7 @@ import { AttachmentList } from "./Attachments";
 import { PollCard } from "./PollCard";
 import { AdaptiveCard, type CardAction } from "./AdaptiveCard";
 import { RemindMe } from "./RemindMe";
+import { ReportMessage } from "./ReportMessage";
 
 /** Offered first when adding a reaction; any other single emoji can be added through the API. */
 export const QUICK_REACTIONS = ["👍", "❤️", "😄", "🎉", "👀", "✅"] as const;
@@ -33,6 +34,8 @@ export interface MessageActions {
   onCardAction?: (id: string, action: CardAction) => Promise<unknown>;
   /** "Remind me" on messages (T-046): sets the reminder and answers its due time. */
   onRemind?: (id: string, at: Date) => Promise<{ dueAt: string }>;
+  /** Reports someone else's message as suspicious (T-324). */
+  onReport?: (id: string, reason: "spam" | "phishing" | "harmful" | "other", note: string) => Promise<unknown>;
 }
 
 export function ChatMessageItem({ message, actions }: { message: ChatMessageView; actions: MessageActions }) {
@@ -125,6 +128,7 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
         {onPin && <button type="button" className="bc-chat-action" aria-label={t("chat.pinMessage")} onClick={() => void onPin(message.id)}><PushpinOutlined aria-hidden="true" /></button>}
         {onSave && <button type="button" className="bc-chat-action" aria-label={t("chat.saveMessage")} onClick={() => void onSave(message.id)}><BookOutlined aria-hidden="true" /></button>}
         {actions.onRemind && !message.poll && <RemindMe onSet={(at) => actions.onRemind!(message.id, at)} />}
+        {actions.onReport && !message.own && !message.system && <ReportMessage onReport={(reason, note) => actions.onReport!(message.id, reason, note)} />}
         {message.own && onEdit && <button type="button" className="bc-chat-action" aria-label={t("chat.edit")} onClick={startEditing}><EditOutlined aria-hidden="true" /></button>}
         {message.own && onDelete && <button type="button" className="bc-chat-action" aria-label={t("chat.delete")} onClick={() => void onDelete(message.id)}><DeleteOutlined aria-hidden="true" /></button>}
       </div>}

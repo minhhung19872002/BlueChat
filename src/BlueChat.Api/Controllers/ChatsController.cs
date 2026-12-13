@@ -79,6 +79,13 @@ public sealed class ChatsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<ConversationDto>> Unmute(Guid conversationId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new SetConversationMuted(conversationId, false, null), ct));
 
+    public sealed record ReportBody(MessageReportReason Reason, string? Note);
+
+    /// <summary>Reports a chat message as suspicious (T-324); channel posts go through the same route with their message id.</summary>
+    [HttpPost("{conversationId:guid}/messages/{messageId:guid}/report")]
+    public async Task<ApiResponse<MessageReportDto>> Report(Guid conversationId, Guid messageId, [FromBody] ReportBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new ReportMessage(messageId, body.Reason, body.Note), ct));
+
     /// <summary>Marks every chat read (T-319); <c>changed</c> is how many were unread, at most a batch per call.</summary>
     [HttpPost("read-all")]
     public async Task<ApiResponse<ReadAllResult>> ReadAll(CancellationToken ct) =>

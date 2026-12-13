@@ -1,0 +1,39 @@
+import { FlagOutlined } from "@ant-design/icons";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+
+/** Reasons in the server's order (T-324); kept here so this component needs no API import. */
+const REASONS = ["spam", "phishing", "harmful", "other"] as const;
+
+/**
+ * Report a message as suspicious (T-324): a reason and an optional note go to the organisation's compliance officers. The reporter is
+ * told it was sent; the sender is not told.
+ */
+export function ReportMessage({ onReport }: { onReport: (reason: (typeof REASONS)[number], note: string) => Promise<unknown> }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState<(typeof REASONS)[number]>("spam");
+  const [note, setNote] = useState("");
+  const [state, setState] = useState<"idle" | "sending" | "sent" | "failed">("idle");
+  return <span className="bc-report">
+    <button type="button" className="bc-chat-action" aria-label={t("report.open")} aria-expanded={open} onClick={() => { setOpen((value) => !value); setState("idle"); }}>
+      <FlagOutlined aria-hidden="true" /></button>
+    {open && <form className="bc-report-form" aria-label={t("report.title")} onSubmit={(event) => {
+      event.preventDefault();
+      setState("sending");
+      void onReport(reason, note).then(() => { setState("sent"); setNote(""); }, () => setState("failed"));
+    }}>
+      {state === "sent" ? <p role="status">{t("report.sent")}</p> : <>
+        <label>{t("report.reason")}<select value={reason} onChange={(event) => setReason(event.target.value as (typeof REASONS)[number])}>
+          {REASONS.map((value) => <option key={value} value={value}>{t(`report.reasons.${value}`)}</option>)}</select></label>
+        <label>{t("report.note")}<textarea value={note} maxLength={500} rows={2} onChange={(event) => setNote(event.target.value)} /></label>
+        <p className="bc-report-hint">{t("report.hint")}</p>
+        <div className="bc-report-actions">
+          <button type="submit" className="bc-chat-action" disabled={state === "sending"}>{t("report.send")}</button>
+          <button type="button" className="bc-chat-action" onClick={() => setOpen(false)}>{t("report.cancel")}</button>
+        </div>
+        {state === "failed" && <p role="alert" className="bc-composer-error">{t("report.failed")}</p>}
+      </>}
+    </form>}
+  </span>;
+}

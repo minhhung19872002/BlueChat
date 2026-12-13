@@ -745,6 +745,60 @@ public sealed class MessageReminder : Entity
     public DateTimeOffset? CompletedAt { get; set; }
 }
 
+/// <summary>Why a person reported a message (T-324).</summary>
+public enum MessageReportReason
+{
+    Spam = 0,
+    Phishing = 1,
+    Harmful = 2,
+    Other = 3,
+}
+
+public enum MessageReportStatus
+{
+    Open = 0,
+    /// <summary>Looked at; nothing wrong with the message.</summary>
+    Dismissed = 1,
+    /// <summary>Looked at and acted on (the note says how).</summary>
+    Actioned = 2,
+}
+
+public static class MessageReportRules
+{
+    /// <summary>The reporter's note and the reviewer's note.</summary>
+    public const int MaxNote = 500;
+
+    /// <summary>How much of the message text is copied into the report.</summary>
+    public const int MaxText = 4000;
+}
+
+/// <summary>chat.message_reports: a message a reader flagged as suspicious, for the compliance officers to review (T-324). The text is
+/// copied when reported, so the review sees what was reported even if the message changes later.</summary>
+public sealed class MessageReport : Entity
+{
+    public Guid ReporterId { get; set; }
+
+    public Guid ConversationId { get; set; }
+
+    public Guid MessageId { get; set; }
+
+    public Guid? SenderId { get; set; }
+
+    public MessageReportReason Reason { get; set; }
+
+    public string? Note { get; set; }
+
+    public required string Text { get; set; }
+
+    public MessageReportStatus Status { get; set; }
+
+    public Guid? ReviewedBy { get; set; }
+
+    public DateTimeOffset? ReviewedAt { get; set; }
+
+    public string? ReviewNote { get; set; }
+}
+
 /// <summary>chat.message_versions: every earlier body of an edited message, kept for compliance; members only see the
 /// current body and the edited mark. <c>CreatedAt</c>/<c>CreatedBy</c> say when and by whom it was replaced.</summary>
 public sealed class MessageVersion : Entity

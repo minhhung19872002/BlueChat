@@ -1971,6 +1971,23 @@
       "renewKey": "Khoá mới",
       "keyOnce": "Khoá của {name}, chỉ hiện lúc này:",
       "confirmDelete": "Xoá bot {name}? Bot rời khỏi mọi nhóm và chat."
+    },
+    "reports": {
+      "title": "Tin nhắn bị báo cáo",
+      "intro": "Tin nhắn người dùng báo là đáng ngờ, kèm nội dung lúc bị báo. Cán bộ tuân thủ đóng từng báo cáo.",
+      "show": "Hiển thị",
+      "all": "Tất cả",
+      "none": "Không có báo cáo.",
+      "by": "{reporter} báo cáo, {sender} gửi",
+      "note": "Ghi chú: {note}",
+      "reviewNote": "Ghi chú xét duyệt",
+      "dismiss": "Bỏ qua",
+      "actioned": "Đã xử lý",
+      "status": {
+        "open": "Đang mở",
+        "dismissed": "Đã bỏ qua",
+        "actioned": "Đã xử lý"
+      }
     }
   },
   "webinar": {
@@ -2212,6 +2229,23 @@
       "downloading": "Đang tải…",
       "done": "Đã tải xong",
       "failed": "Lỗi"
+    }
+  },
+  "report": {
+    "open": "Báo cáo tin nhắn này",
+    "title": "Báo cáo tin nhắn đáng ngờ",
+    "reason": "Lý do",
+    "note": "Ghi chú (không bắt buộc)",
+    "hint": "Bộ phận tuân thủ của tổ chức sẽ xem báo cáo. Người gửi không được báo.",
+    "send": "Gửi báo cáo",
+    "cancel": "Huỷ",
+    "sent": "Cảm ơn — đã gửi báo cáo.",
+    "failed": "Không gửi được báo cáo.",
+    "reasons": {
+      "spam": "Thư rác",
+      "phishing": "Lừa đảo, giả mạo",
+      "harmful": "Có hại hoặc xúc phạm",
+      "other": "Lý do khác"
     }
   }
 }

@@ -1971,6 +1971,23 @@
       "renewKey": "New key",
       "keyOnce": "Key for {name}, shown only now:",
       "confirmDelete": "Delete the bot {name}? It leaves every team and chat."
+    },
+    "reports": {
+      "title": "Reported messages",
+      "intro": "Messages people reported as suspicious, with the text as it was when reported. Compliance officers close each report.",
+      "show": "Show",
+      "all": "All",
+      "none": "No reports.",
+      "by": "reported by {reporter}, sent by {sender}",
+      "note": "Note: {note}",
+      "reviewNote": "Review note",
+      "dismiss": "Dismiss",
+      "actioned": "Mark as acted on",
+      "status": {
+        "open": "Open",
+        "dismissed": "Dismissed",
+        "actioned": "Acted on"
+      }
     }
   },
   "webinar": {
@@ -2212,6 +2229,23 @@
       "downloading": "Downloading…",
       "done": "Downloaded",
       "failed": "Failed"
+    }
+  },
+  "report": {
+    "open": "Report this message",
+    "title": "Report a suspicious message",
+    "reason": "Reason",
+    "note": "Note (optional)",
+    "hint": "Your organisation's compliance team sees the report. The sender is not told.",
+    "send": "Send report",
+    "cancel": "Cancel",
+    "sent": "Thanks — the report was sent.",
+    "failed": "The report could not be sent.",
+    "reasons": {
+      "spam": "Spam",
+      "phishing": "Phishing or scam",
+      "harmful": "Harmful or abusive",
+      "other": "Something else"
     }
   }
 }

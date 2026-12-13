@@ -2822,3 +2822,16 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   trạng thái Đang tải / Đã tải xong / Lỗi và giờ; Thử lại, Tải lại, bỏ khỏi danh sách, Xoá danh sách (giữ cái đang tải); tối đa 30 mục,
   mất khi tải lại trang. Mọi chỗ tải tệp (đính kèm chat/kênh, trình xem ảnh, màn Tệp, phiên bản tệp) đi qua `store/downloads.ts`; các bản
   xuất CSV/zip của quản trị không vào danh sách. Chưa xem bằng mắt trong trình duyệt (trang xem thử ẩn thanh trên cùng). Thử: `DownloadsButton.test.tsx`.
+
+## D110. Báo cáo tin nhắn đáng ngờ (2026-12-13, T-324)
+
+- Nguồn: Microsoft Support "What's new in Microsoft Teams" (https://support.microsoft.com/en-us/office/d7092a6d-c896-424c-b362-a472d5f105de,
+  mục January 2026 "Keep Teams safe from suspicious messages", đọc 2026-12-13): người dùng đánh dấu tin nhắn đáng ngờ.
+- Bảng `chat.message_reports` (người báo, tin, người gửi, lý do Spam/Phishing/Harmful/Other, ghi chú ≤ 500, bản sao nội dung ≤ 4000 ký tự lúc
+  báo, trạng thái Open/Dismissed/Actioned, người và lúc xét, ghi chú xét). Một người báo một tin một lần; báo lại thì cập nhật lý do và mở lại.
+- API: `POST /api/v1/chats/{id}/messages/{messageId}/report` (tin người đó đọc được — chat trong khoảng lịch sử, bài kênh với người đọc kênh;
+  không báo tin của chính mình: 400 `report_own_message`). `GET /api/v1/admin/message-reports?status=` (quyền compliance.view: quản trị viên và
+  cán bộ tuân thủ), `POST …/{id}/review` (compliance.edit: chỉ cán bộ tuân thủ, như tách quyền ở BUG-079), có ghi audit `message_report.review`.
+- Web: nút cờ trên tin của người khác (lý do, ghi chú, "người gửi không được báo"); trang Quản trị có mục "Tin nhắn bị báo cáo". Teams còn cho
+  xác nhận tin bị Teams tự đánh dấu là an toàn: BlueChat không tự đánh dấu tin, nên phần đó không có. Bài đăng kênh chưa có nút (API đã nhận).
+  Thử: `MessageReportTests`, `ReportMessage.test.tsx`, `MessageReportsAdmin.test.tsx`.
