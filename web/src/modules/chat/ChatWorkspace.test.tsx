@@ -67,7 +67,7 @@ describe("chat workspace", () => {
     const mutedSection = screen.getByRole("group", { name: "chat.mutedSection" });
     expect(within(mutedSection).getByRole("button", { name: /Muted one/ })).toBeTruthy();
     expect(within(mutedSection).queryByRole("button", { name: "Unread one" })).toBeNull();
-    // T-050: meeting chats too, apart from the other chats.
+    // T-311: meeting chats too, apart from the other chats.
     const meetingSection = screen.getByRole("group", { name: "chat.meetingSection" });
     expect(within(meetingSection).getByRole("button", { name: /Meeting one/ })).toBeTruthy();
     expect(within(meetingSection).queryByRole("button", { name: /Unread one/ })).toBeNull();
@@ -128,7 +128,7 @@ describe("chat workspace", () => {
     expect(onSearchChange).toHaveBeenLastCalledWith(null);
   });
 
-  it("filters a search by sender, kind of file and dates; any filter searches without words (T-051)", () => {
+  it("filters a search by sender, kind of file and dates; any filter searches without words (T-312)", () => {
     const onSearchFiltersChange = vi.fn();
     const props = { conversations: [{ id: "c", title: "Chat" }], selectedId: "c", messages: [], onSearchChange: vi.fn(), onSearchFiltersChange,
       searchPeople: [{ id: "u1", name: "Ann" }, { id: "u2", name: "Bob" }] };

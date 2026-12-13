@@ -2711,7 +2711,7 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   Mũi tên chọn, Enter/Tab chèn emoji thay cho ":tên", Esc đóng. Chỉ bật sau khoảng trắng hoặc đầu dòng nên "10:30" không bị đụng.
   Danh sách dùng chung cách hiển thị với gợi ý @tên. Thử: `EmojiShortcuts.test.tsx`.
 
-## D98. Nhóm "Chat cuộc họp" và ô tìm phím tắt (2026-12-13, T-050)
+## D98. Nhóm "Chat cuộc họp" và ô tìm phím tắt (2026-12-13, T-311)
 
 - Nguồn: Microsoft Support "What's new in Microsoft Teams" (https://support.microsoft.com/en-us/office/d7092a6d-c896-424c-b362-a472d5f105de,
   đọc 2026-12-13): tháng 6/2026 "Better chat organization" — chat đã tắt tiếng và chat cuộc họp gom vào nhóm riêng; tháng 7/2026 "Search for
@@ -2720,7 +2720,7 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   tiếng vẫn ở "Đã tắt tiếng" (T-011). Hộp phím tắt (Ctrl+.) có ô tìm theo tên việc hoặc phím. Thử: `ChatWorkspace.test.tsx`,
   `ShortcutsDialog.test.tsx`.
 
-## D99. Bộ lọc khi tìm trong chat: người gửi, ngày, loại tệp (2026-12-13, T-051)
+## D99. Bộ lọc khi tìm trong chat: người gửi, ngày, loại tệp (2026-12-13, T-312)
 
 - Nguồn: Microsoft Support "What's new in Microsoft Teams" (https://support.microsoft.com/en-us/office/d7092a6d-c896-424c-b362-a472d5f105de,
   mục June 2026 "Find files faster", đọc 2026-12-13): tìm trong chat và kênh "with filters for file type, sender and date", mở bằng Ctrl+F.
@@ -2730,15 +2730,15 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 - Web: hàng bộ lọc dưới ô tìm (Người gửi, Loại tệp, Từ ngày, Đến ngày — ngày theo giờ máy người dùng, cả hai ngày đều tính), nút "Xoá bộ
   lọc". Chưa làm cho tìm trong kênh. Thử: `ChatPagingAndSearchTests.Search_keeps_messages_of_one_sender…`, `ChatWorkspace.test.tsx`.
 
-## D100. Quay lại chat như lúc rời đi (2026-12-13, T-052)
+## D100. Quay lại chat như lúc rời đi (2026-12-13, T-313)
 
 - Nguồn: Microsoft Support "What's new in Microsoft Teams" (https://support.microsoft.com/en-us/office/d7092a6d-c896-424c-b362-a472d5f105de,
   mục June 2026 "Return to where you left off", đọc 2026-12-13): bố cục chat và các khung đang mở được giữ khi chuyển giữa các cuộc trò chuyện.
 - Web: mỗi chat nhớ thẻ đang mở (Chat, Tệp, Ảnh, thẻ ứng dụng) và khung Mọi người có đang mở không, trong phiên làm việc; chọn lại chat thì
   mở đúng như vậy (trước đây luôn về thẻ Chat, đóng khung Mọi người). Ô tìm trong chat và tin đang trả lời vẫn đóng khi đổi chat. Thử:
-  `ChatPage.test.tsx` (T-052).
+  `ChatPage.test.tsx` (T-313).
 
-## D101. Gửi tệp chạy nền (2026-12-13, T-053)
+## D101. Gửi tệp chạy nền (2026-12-13, T-314)
 
 - Nguồn: Microsoft Support "What's new in Microsoft Teams" (https://support.microsoft.com/en-us/office/d7092a6d-c896-424c-b362-a472d5f105de,
   mục August-September 2026 "Keep conversations moving while files upload", đọc 2026-12-13): tệp tải lên ở nền trong chat, kênh và cuộc họp;
@@ -2746,4 +2746,6 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 - Web, chat: gửi tin có tệp thì ô soạn trống và dùng được ngay; tin chờ ở dải "Đang gửi … %" trên ô soạn (theo từng chat), được gửi khi tệp
   đã lên hết. Mã tin phía máy khách cố định từ lúc bấm gửi, tệp đã lên không tải lại, nên "Thử lại" sau lỗi không gửi trùng; "Bỏ" huỷ tin
   chờ. Tin chờ sống trong phiên trang (tải lại trang thì mất, như bản nháp chưa gửi). Kênh và khung chat cuộc họp chưa đổi. Thử:
-  `ChatPage.test.tsx` (T-053).
+  `ChatPage.test.tsx` (T-314).
+- Ghi chú mã: D98–D101 lúc đầu mang T-050…T-053, trùng các mục nhóm 8.2; đã đổi thành T-311…T-314 (thông điệp commit a5405e4, 5435ff6,
+  5f582cf, 3dfc254 vẫn ghi mã cũ).

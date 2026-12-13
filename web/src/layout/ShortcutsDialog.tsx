@@ -8,7 +8,7 @@ const modifier = typeof navigator !== "undefined" && /Mac/.test(navigator.platfo
 /** Lists the shortcuts that exist (spec §7.1: Ctrl+. opens it). Only working shortcuts are listed. */
 export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t } = useTranslation();
-  // Search (T-050; Microsoft Support "What's new in Microsoft Teams", July 2026, read 2026-12-13: the shortcut dialog has a search).
+  // Search (T-311; Microsoft Support "What's new in Microsoft Teams", July 2026, read 2026-12-13: the shortcut dialog has a search).
   const [query, setQuery] = useState("");
   const all = [
     { key: "open", keys: `${modifier}+.`, action: t("shortcuts.open") },

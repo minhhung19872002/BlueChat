@@ -153,7 +153,7 @@ interface ChatWorkspaceProps extends MessageActions {
   onDropChannel?: (teamId: string, channelId: string, sectionId: string) => void;
   /** Bytes of the files being sent, while they upload. */
   uploadProgress?: { sent: number; total: number } | null;
-  /** Messages whose files are uploading in the background (T-053), each with its progress, or failed with a retry. */
+  /** Messages whose files are uploading in the background (T-314), each with its progress, or failed with a retry. */
   uploads?: { id: string; names: string[]; sent: number; total: number; failed: boolean; onRetry: () => void; onDismiss: () => void }[];
   onReadBy?: (id: string) => Promise<string[]>;
   onCardAction?: MessageActions["onCardAction"];
@@ -190,7 +190,7 @@ interface ChatWorkspaceProps extends MessageActions {
   onSearchChange?: (query: string | null) => void;
   /** Keep only messages with files; with it on, an empty query lists every message with files. */
   onSearchFilesChange?: (hasAttachment: boolean) => void;
-  /** Sender, dates and kind of file (T-051), with the people to choose the sender from. */
+  /** Sender, dates and kind of file (T-312), with the people to choose the sender from. */
   searchFilters?: SearchFilters;
   onSearchFiltersChange?: (filters: SearchFilters) => void;
   searchPeople?: { id: string; name: string }[];
@@ -215,7 +215,7 @@ function searchTooShort(search: { query: string; hasAttachment?: boolean; filter
   return search.hasAttachment || hasFilters(search.filters) ? length === 1 : length < 2;
 }
 
-/** Find-in-chat filters (T-051): one sender, a day range (dates as yyyy-mm-dd, both days included) and a kind of file. */
+/** Find-in-chat filters (T-312): one sender, a day range (dates as yyyy-mm-dd, both days included) and a kind of file. */
 export interface SearchFilters { senderId?: string; from?: string; to?: string; fileType?: string }
 export const SEARCH_FILE_TYPES = ["image", "video", "audio", "pdf", "document", "spreadsheet", "presentation"] as const;
 export function hasFilters(filters?: SearchFilters): boolean {
@@ -254,7 +254,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
   const unsorted = visible.filter((conversation) => !conversation.pinned && !sectionOf.has(conversation.id));
   // T-011: muted chats gather in their own "Muted" section under the others (the Muted filter lists only them anyway).
   const mutedApart = listFilter === "all" && !query;
-  // Meeting chats too (T-050; Microsoft Support "What's new in Microsoft Teams", June 2026, read 2026-12-13: "Muted chats and meeting
+  // Meeting chats too (T-311; Microsoft Support "What's new in Microsoft Teams", June 2026, read 2026-12-13: "Muted chats and meeting
   // chats are grouped in separate sections"); a muted meeting chat stays under Muted.
   const others = mutedApart ? unsorted.filter((conversation) => !conversation.muted && !conversation.meeting) : unsorted;
   const meetingOthers = mutedApart ? unsorted.filter((conversation) => !conversation.muted && conversation.meeting) : [];

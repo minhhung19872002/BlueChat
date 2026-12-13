@@ -17,7 +17,7 @@ describe("keyboard shortcuts (T-200)", () => {
     expect(within(dialog).getByText("Raise or lower your hand (in a meeting)")).toBeTruthy();
   });
 
-  it("finds shortcuts by what they do or by their keys (T-050)", () => {
+  it("finds shortcuts by what they do or by their keys (T-311)", () => {
     render(<ShortcutsDialog open onClose={() => undefined} />);
     const dialog = screen.getByRole("dialog");
     const search = within(dialog).getByRole("searchbox", { name: "Search shortcuts" });

@@ -68,7 +68,7 @@ describe("chat page", () => {
     await waitFor(() => expect(api.sendMessage).toHaveBeenCalledWith("self", expect.any(String), "A note", { html: "A note", draftRevision: expect.any(Number) }));
   });
 
-  it("sends files in the background: the box is free at once, the message goes when its files are in, a failure can be tried again (T-053)", async () => {
+  it("sends files in the background: the box is free at once, the message goes when its files are in, a failure can be tried again (T-314)", async () => {
     api.selfConversation.mockResolvedValue({ id: "self", title: null });
     api.conversations.mockResolvedValue([{ id: "self", type: 2, title: null, unreadCount: 0, lastReadSequence: 0, hasLeft: false,
       pinnedOrder: null, hidden: false, mutedUntil: null, markedUnread: false }]);
@@ -247,7 +247,7 @@ describe("reading the open chat", () => {
     expect(screen.getByRole("button", { name: "chat.jumpUnread" })).toBeTruthy();
   });
 
-  it("brings each chat back with the tab it was left on (T-052)", async () => {
+  it("brings each chat back with the tab it was left on (T-313)", async () => {
     window.history.replaceState(null, "", "/chat?c=ana");
     api.selfConversation.mockResolvedValue({ id: "self", title: null });
     const row = { type: 1, unreadCount: 0, lastReadSequence: 0, hasLeft: false, pinnedOrder: null, hidden: false, mutedUntil: null,

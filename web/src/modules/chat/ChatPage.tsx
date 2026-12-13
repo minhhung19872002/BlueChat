@@ -40,7 +40,7 @@ const MAX_UNREAD = 100;
 /** Page size of the saved list (the server default). */
 const SAVED_PAGE = 50;
 
-/** A message waiting for its files to finish uploading (T-053). */
+/** A message waiting for its files to finish uploading (T-314). */
 interface UploadJob { id: string; conversationId: string; names: string[]; sent: number; total: number; failed: boolean; retry?: () => void }
 
 export default function ChatPage() {
@@ -107,7 +107,7 @@ export default function ChatPage() {
   const [showMembers, setShowMembers] = useState(false);
   const [tab, setTab] = useState<ChatTab>("chat");
   const me = useSession((state) => state.me);
-  // Each chat comes back as it was left (T-052; Microsoft Support "What's new in Microsoft Teams", June 2026, read 2026-12-13: "Chat layout
+  // Each chat comes back as it was left (T-313; Microsoft Support "What's new in Microsoft Teams", June 2026, read 2026-12-13: "Chat layout
   // and open panels are kept when moving between conversations"): its open tab and whether its people panel was open, for this session.
   const leftAs = useRef(new Map<string, { tab: ChatTab; members: boolean }>());
   const current = useRef<{ id: string | null; tab: ChatTab; members: boolean }>({ id: null, tab: "chat", members: false });
@@ -121,7 +121,7 @@ export default function ChatPage() {
     setShowMembers(back?.members ?? false);
   }, [selectedId]);
   const photosOnly = tab === "photos";
-  // Messages whose files are still going up (T-053): the composer is free meanwhile; each is sent once its files are in.
+  // Messages whose files are still going up (T-314): the composer is free meanwhile; each is sent once its files are in.
   const [uploads, setUploads] = useState<UploadJob[]>([]);
   const selectedRef = useRef(selectedId);
   selectedRef.current = selectedId;
@@ -392,7 +392,7 @@ export default function ChatPage() {
   const send = useCallback(async ({ text, html, importance, files, draftRevision }: { text: string; html: string; importance: number; files: File[]; draftRevision: number }) => {
     if (!selectedId) return;
     if (files.length > 0) {
-      // Files go up in the background (T-053; Microsoft Support "What's new in Microsoft Teams", August-September 2026, read 2026-12-13:
+      // Files go up in the background (T-314; Microsoft Support "What's new in Microsoft Teams", August-September 2026, read 2026-12-13:
       // files upload in the background and appear in the conversation "as soon as they're ready"): the composer is free at once, and the
       // message is sent when its files are in, with its client id fixed now so a retry never sends it twice. A failure stays with a retry.
       const job: UploadJob = { id: crypto.randomUUID(), conversationId: selectedId, names: files.map((file) => file.name), sent: 0,

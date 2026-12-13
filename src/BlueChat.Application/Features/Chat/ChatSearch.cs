@@ -11,14 +11,14 @@ namespace BlueChat.Application.Features.Chat;
 /// <summary>Find messages in one chat (T-044), newest first, ignoring case and accents ("dang" finds "Đặng"). The text
 /// and the names of attached files are searched. <paramref name="HasAttachment"/> keeps only messages with files, and
 /// then the query may be empty (list every message with files). Only what the caller may read is searched; deleted
-/// messages and system notices are not. T-051 (Microsoft Support "What's new in Microsoft Teams", June 2026, read 2026-12-13: search in
+/// messages and system notices are not. T-312 (Microsoft Support "What's new in Microsoft Teams", June 2026, read 2026-12-13: search in
 /// chats "with filters for file type, sender and date"): <paramref name="SenderId"/>, a day range (<paramref name="From"/> inclusive,
 /// <paramref name="To"/> exclusive) and <paramref name="FileType"/> (a message with such a file); any filter lets the query be empty.</summary>
 public sealed record SearchMessages(Guid ConversationId, string Query, int Limit = 20, bool HasAttachment = false, Guid? SenderId = null,
     DateTimeOffset? From = null, DateTimeOffset? To = null, string? FileType = null)
     : IRequest<IReadOnlyList<MessageDto>>;
 
-/// <summary>The kinds of file a chat search can keep (T-051), by the detected content type or, for office files, the name's extension.</summary>
+/// <summary>The kinds of file a chat search can keep (T-312), by the detected content type or, for office files, the name's extension.</summary>
 public static class SearchFileTypes
 {
     /// <summary>Documents: .doc(x), .odt, .rtf, .txt, .md; spreadsheets: .xls(x), .ods, .csv; presentations: .ppt(x), .odp.</summary>
