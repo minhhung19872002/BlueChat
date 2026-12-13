@@ -7,6 +7,7 @@ import { ChatComposer, type ComposedMessage, type ComposerCommand } from "./Chat
 import { ChatMessageItem, type MessageActions } from "./ChatMessageItem";
 import { ChatAvatar } from "./ChatAvatar";
 import { ForwardBar, MAX_FORWARD } from "./ForwardBar";
+import { ImageLightbox, LightboxContext, type LightboxImage } from "./Lightbox";
 import { ScheduledList, type ScheduledView } from "./ScheduledList";
 import type { MentionItem } from "./RichEditor";
 import { highlightMatches } from "./searchHighlight";
@@ -242,6 +243,12 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
     .map(({ id, title }) => ({ id, title })), ...(forwardChannels ?? [])];
   // Forwarding picks up to five messages of this chat, then one target chat and an optional note.
   const [forwarding, setForwarding] = useState<string[] | null>(null);
+  // The image viewer walks every shown image of the loaded messages, in chat order (T-317).
+  const [viewing, setViewing] = useState<string | null>(null);
+  useEffect(() => setViewing(null), [selectedId]);
+  const images: LightboxImage[] = messages.flatMap((message) => message.deleted ? [] : (message.attachments ?? [])
+    .filter((file) => file.inline && file.contentType.startsWith("image/"))
+    .map((file) => ({ fileId: file.fileId, name: file.name, messageId: message.id, author: message.author })));
   useEffect(() => setForwarding(null), [selectedId]);
   const onStartForward = onForward && forwardTargets.length > 0 ? (id: string) => setForwarding([id]) : undefined;
   const actions: MessageActions = readOnly ? { onSave, onRemind: reminders?.onSet } : { onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onStartForward, mentionItems, onReadBy, onCardAction, onRemind: reminders?.onSet };
@@ -556,7 +563,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
                   <input type="checkbox" checked={forwarding.includes(message.id)} disabled={!forwarding.includes(message.id) && forwarding.length >= MAX_FORWARD}
                     onChange={(event) => setForwarding((current) => current && (event.target.checked ? [...current, message.id] : current.filter((id) => id !== message.id)))} />
                   {t("chat.forwardPick")}</label>}
-                <ChatMessageItem message={message} actions={actions} />
+                <LightboxContext.Provider value={setViewing}><ChatMessageItem message={message} actions={actions} /></LightboxContext.Provider>
               </div>)}
               {hasNewer && onLoadNewer && <button type="button" className="bc-chat-jump" onClick={onLoadNewer}>{t("chat.loadNewer")}</button>}
               {onJumpLatest && <button type="button" className="bc-chat-jump" onClick={onJumpLatest}>{t("chat.jumpLatest")}</button>}
@@ -564,6 +571,8 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
           </div>
           {typingText && <p aria-live="polite">{typingText}</p>}
           {!readOnly && (scheduled?.length ?? 0) > 0 && <ScheduledList items={scheduled!} onCancel={onCancelScheduled} onUpdate={onUpdateScheduled} />}
+          {viewing && images.some((image) => image.fileId === viewing) && <ImageLightbox images={images} startId={viewing} onClose={() => setViewing(null)}
+            onShowMessage={(id) => { const slot = document.getElementById(`bc-msg-${id}`); slot?.scrollIntoView?.({ block: "center" }); slot?.querySelector<HTMLElement>("[tabindex], button")?.focus(); }} />}
           {forwarding && onForward && <ForwardBar count={forwarding.length} targets={forwardTargets} onCancel={() => setForwarding(null)}
             onSend={async (target, note) => {
               // Keep the order of the chat, not the order of picking.

@@ -196,3 +196,14 @@ button.bc-chat-status-mark { border: 0; background: transparent; cursor: pointer
 .bc-chat-search-filters select, .bc-chat-search-filters label input { border: 1px solid var(--bc-border); border-radius: 0.5rem; padding: 0.25rem 0.4rem; background: var(--bc-bg); color: var(--bc-text); font: inherit; }
 .bc-chat-search-filters label { display: inline-flex; align-items: center; gap: 0.3rem; }
 .bc-chat-search-filters label input { flex: none; }
+/* Image viewer (T-317): the image fills the window over a dimmed chat, with previous/next at its sides. */
+.bc-attachment-open { padding: 0; border: 0; background: none; cursor: zoom-in; display: block; }
+.bc-lightbox { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; background: var(--bc-bg); color: var(--bc-text); }
+.bc-lightbox-bar { display: flex; align-items: center; gap: 0.5rem; padding: 0.6rem 1rem; border-block-end: 1px solid var(--bc-border); background: var(--bc-surfaceRaised); }
+.bc-lightbox-title { flex: 1; display: flex; gap: 0.75rem; align-items: baseline; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bc-lightbox-title span { color: var(--bc-textMuted); font-size: 0.875rem; }
+.bc-lightbox-stage { flex: 1; min-block-size: 0; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 0.5rem; padding: 1rem; }
+.bc-lightbox-stage img { max-inline-size: 100%; max-block-size: calc(100vh - 6rem); object-fit: contain; justify-self: center; }
+.bc-lightbox-stage p { justify-self: center; }
+.bc-lightbox-step { inline-size: 2.5rem; block-size: 2.5rem; border-radius: 50%; border: 1px solid var(--bc-border); background: var(--bc-surfaceRaised); color: var(--bc-text); cursor: pointer; }
+.bc-lightbox-step:disabled { opacity: 0.4; cursor: default; }

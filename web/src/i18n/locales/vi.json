@@ -248,7 +248,14 @@
     "deleteConfirm": "Xoá {name}? Tệp sẽ biến khỏi mọi tin đã gửi kèm.",
     "preview": "Xem trước",
     "previewOf": "Xem trước {name}",
-    "previewFailed": "Không hiện được tệp này."
+    "previewFailed": "Không hiện được tệp này.",
+    "viewImage": "Xem {name}",
+    "viewer": "Trình xem ảnh: {name}",
+    "viewerPosition": "{index} / {count}",
+    "showMessage": "Hiện tin nhắn",
+    "viewerClose": "Đóng trình xem",
+    "viewerPrevious": "Ảnh trước",
+    "viewerNext": "Ảnh sau"
   },
   "activity": {
     "workspace": "KHÔNG GIAN CỦA BẠN",

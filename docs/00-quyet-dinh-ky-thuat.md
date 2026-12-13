@@ -2759,3 +2759,11 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 - Web: khối mã từ hai dòng trở lên (chat, kênh, mọi nơi dùng `SafeHtml`) có cột số dòng bên trái. Cột được dựng khi hiển thị, không lấy từ
   HTML người gửi; `aria-hidden` và `user-select: none` nên trình đọc màn hình và việc chép mã không lấy số. Khối một dòng và mã trong dòng
   giữ nguyên. Thử: `SafeHtmlCode.test.tsx`.
+
+## D103. Trình xem ảnh trong chat (2026-12-13, T-317)
+
+- Nguồn: Microsoft Support "What's new in Microsoft Teams" (https://support.microsoft.com/en-us/office/d7092a6d-c896-424c-b362-a472d5f105de,
+  mục March 2026 "Enhanced image viewing", đọc 2026-12-13): Lightbox cho cuộn qua các ảnh trong chat; "Show message" về tin chứa ảnh.
+- Web: bấm ảnh trong tin chat mở trình xem toàn cửa sổ (tên, người gửi, "n / tổng"), Ảnh trước/Ảnh sau và phím mũi tên đi qua mọi ảnh của
+  các tin đã tải theo thứ tự chat, "Hiện tin nhắn" đóng trình xem và cuộn tới tin, tải xuống, Esc để đóng. Ảnh tải bằng phiên người dùng như
+  ảnh trong tin. Kênh và danh sách tệp vẫn hiện ảnh như cũ. Thử: `Lightbox.test.tsx`.

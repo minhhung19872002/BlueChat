@@ -1,7 +1,8 @@
 import { DownloadOutlined, FileOutlined } from "@ant-design/icons";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { fileObjectUrl } from "../../api/tus";
+import { LightboxContext } from "./Lightbox";
 
 interface AttachmentView { fileId: string; name: string; size: number; contentType: string; inline: boolean }
 
@@ -79,8 +80,11 @@ function InlineImage({ attachment }: { attachment: AttachmentView }) {
     }).catch(() => { if (live) setFailed(true); });
     return () => { live = false; if (created) URL.revokeObjectURL(created); };
   }, [attachment.fileId]);
+  const view = useContext(LightboxContext);
   if (failed) return <FileChip attachment={attachment} />;
-  return url ? <img className="bc-attachment-image" src={url} alt={attachment.name} /> : <span className="bc-chat-status">{t("app.loading")}</span>;
+  if (!url) return <span className="bc-chat-status">{t("app.loading")}</span>;
+  const image = <img className="bc-attachment-image" src={url} alt={attachment.name} />;
+  return view ? <button type="button" className="bc-attachment-open" aria-label={t("files.viewImage", { name: attachment.name })} onClick={() => view(attachment.fileId)}>{image}</button> : image;
 }
 
 /** `openable` files (PDF) open in the browser's own viewer in a new tab; the rest download. */

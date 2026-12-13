@@ -248,7 +248,14 @@
     "deleteConfirm": "Delete {name}? It leaves every message it was sent with.",
     "preview": "Preview",
     "previewOf": "Preview of {name}",
-    "previewFailed": "Could not show this file."
+    "previewFailed": "Could not show this file.",
+    "viewImage": "View {name}",
+    "viewer": "Image viewer: {name}",
+    "viewerPosition": "{index} of {count}",
+    "showMessage": "Show message",
+    "viewerClose": "Close the viewer",
+    "viewerPrevious": "Previous image",
+    "viewerNext": "Next image"
   },
   "activity": {
     "workspace": "YOUR WORKSPACE",
