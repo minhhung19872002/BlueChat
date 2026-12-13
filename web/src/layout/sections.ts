@@ -36,3 +36,14 @@ export function moveSection(direction: 1 | -1, doc: Document = document): HTMLEl
   target.focus();
   return target;
 }
+
+/** "Move focus to toast." Ctrl+Alt+T (T-415): the newest notification on screen, on its first button or link, else on itself. */
+export function focusToast(doc: Document = document): HTMLElement | null {
+  const notices = doc.querySelectorAll<HTMLElement>(".ant-notification-notice");
+  const notice = notices[notices.length - 1];
+  if (!notice) return null;
+  const target = notice.querySelector<HTMLElement>(FOCUSABLE) ?? notice;
+  if (target === notice && !notice.hasAttribute("tabindex")) notice.setAttribute("tabindex", "-1");
+  target.focus();
+  return target;
+}

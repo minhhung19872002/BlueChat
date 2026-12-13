@@ -85,6 +85,7 @@
     "selectSomething": "Nothing selected"
   },
   "shortcuts": {
+    "toast": "Go to the notification on screen",
     "filterBox": "Filter the chat list",
     "members": "Show the people of a group chat",
     "nextSection": "Go to the next part of the window",

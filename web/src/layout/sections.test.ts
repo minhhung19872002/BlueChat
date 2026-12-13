@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { moveSection, windowSections } from "./sections";
+import { focusToast, moveSection, windowSections } from "./sections";
 import { shellShortcut } from "./AppShell";
 
 afterEach(() => { document.body.innerHTML = ""; });
@@ -26,5 +26,15 @@ describe("moving between the parts of the window (T-413)", () => {
     const k = (shiftKey: boolean) => shellShortcut({ ctrlKey: true, metaKey: false, shiftKey, altKey: false, key: "F6", code: "F6" });
     expect(k(false)).toBe("nextSection");
     expect(k(true)).toBe("previousSection");
+  });
+  it("goes to the newest notification with Ctrl+Alt+T (T-415)", () => {
+    expect(focusToast()).toBeNull();
+    document.body.innerHTML = `
+      <div class="ant-notification-notice"><button>Old</button></div>
+      <div class="ant-notification-notice"><p>Ana is available</p></div>`;
+    const target = focusToast()!;
+    expect(target.textContent).toBe("Ana is available");
+    expect(document.activeElement).toBe(target);
+    expect(shellShortcut({ ctrlKey: true, metaKey: false, shiftKey: false, altKey: true, key: "t", code: "KeyT" })).toBe("toast");
   });
 });
