@@ -363,6 +363,16 @@ public sealed class MeetingRoomTests(StackFixture stack)
         viaApp.GetProperty("people").GetArrayLength().Should().Be(2);
         (await app.GetAsync($"/api/v1/users/{an.Id}/meetings/{id}/attendance-reports")).StatusCode.Should().Be(HttpStatusCode.NotFound, "An is only invited");
         (await app.GetAsync($"/api/v1/users/{org.Id}/meetings/{id}/attendance-reports/{Guid.NewGuid()}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        // The meeting's options turn the report off (T-369): neither the organiser nor the application gets it, nor the recap's link;
+        // turned on again, it is all there (who was in is still recorded).
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", new { attendanceReport = false }));
+        await RefusedAsync(await org.Client.GetAsync($"/api/v1/calls/{callId}/attendance"), HttpStatusCode.Forbidden, "attendance_report_off");
+        await RefusedAsync(await org.Client.GetAsync($"/api/v1/meetings/{id}/rooms"), HttpStatusCode.Forbidden, "attendance_report_off");
+        (await app.GetAsync($"/api/v1/users/{org.Id}/meetings/{id}/attendance-reports/{callId}")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{id}/recap"))).GetProperty("canSeeAttendance").GetBoolean().Should().BeFalse();
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", new { attendanceReport = true }));
+        (await DataAsync(await org.Client.GetAsync($"/api/v1/calls/{callId}/attendance"))).GetProperty("people").GetArrayLength().Should().Be(2);
     }
 
     [Fact]

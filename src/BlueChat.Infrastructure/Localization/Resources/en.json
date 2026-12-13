@@ -83,6 +83,7 @@
   "error.meeting_time_invalid": "The meeting must end after it starts, last at most 24 hours and start within two years.",
   "error.meeting_recurrence_invalid": "This repeat pattern is not supported.",
   "error.meeting_invitees_invalid": "The invitee list is not valid.",
+  "error.attendance_report_off": "Attendance reports are turned off in this meeting's options.",
   "error.meeting_organizer_only": "Only the organiser can change this meeting.",
   "error.meeting_qa_off": "The organiser has turned off Q&A for this meeting.",
   "error.meeting_cancelled": "This meeting has been cancelled.",

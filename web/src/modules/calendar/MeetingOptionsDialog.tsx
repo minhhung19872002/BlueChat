@@ -106,6 +106,8 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
         {SWITCHES.map((key) => (
           <label key={key} className="bc-meeting-switch"><input type="checkbox" checked={options[key] ?? false} onChange={(e) => set({ [key]: e.target.checked })} />{t(`meetingOptions.${key}`)}</label>
         ))}
+        <label className="bc-meeting-switch"><input type="checkbox" checked={options.attendanceReport ?? true}
+          onChange={(e) => set({ attendanceReport: e.target.checked })} />{t("meetingOptions.attendanceReport")}</label>
       </fieldset>}
       {canEdit && <PollDrafts meetingId={meeting.id} mode="prepare" />}
       {error && <p role="alert">{error}</p>}

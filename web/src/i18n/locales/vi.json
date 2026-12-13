@@ -1479,6 +1479,7 @@
     "noChannel": "Không có kênh"
   },
   "meetingOptions": {
+    "attendanceReport": "Cho phép báo cáo điểm danh",
     "lobbyAdmitters": "Ai được cho người vào từ phòng chờ?",
     "admitters_OrganizersAndPresenters": "Người tổ chức, đồng tổ chức và người trình bày",
     "admitters_Organizers": "Chỉ người tổ chức và đồng tổ chức",

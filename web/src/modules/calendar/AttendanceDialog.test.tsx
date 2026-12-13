@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../i18n";
+import { ApiError } from "../../api/errors";
 import type { Meeting } from "../../api/meetings";
 
 const rooms = vi.fn();
@@ -56,5 +57,12 @@ describe("attendance report", () => {
     rooms.mockResolvedValue([]);
     show();
     expect(await screen.findByText("Nobody has joined this meeting yet.")).toBeTruthy();
+  });
+
+  it("says why when the meeting's options turn the report off (T-369)", async () => {
+    rooms.mockRejectedValue(new ApiError(403, "attendance_report_off", "Attendance reports are turned off in this meeting's options."));
+    show();
+    expect(await screen.findByText("Attendance reports are turned off in this meeting's options.")).toBeTruthy();
+    expect(attendance).not.toHaveBeenCalled();
   });
 });

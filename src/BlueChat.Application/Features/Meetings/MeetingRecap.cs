@@ -48,7 +48,7 @@ public sealed class GetMeetingRecapHandler(BlueChatDbContext db, ICurrentUser cu
             .Select(r => new RecapRecordingDto(r.Id, r.CallId, r.Status, r.CreatedAt, r.DurationMs, r.ExpiresAt)).ToListAsync(ct);
         return new MeetingRecapDto(meeting.Id, meeting.Title, meeting.ConversationId, rooms, messages,
             note is null ? null : new MeetingNoteDto(note.Html, note.Text, note.Version, note.UpdatedBy, note.UpdatedAt),
-            questions?.Total ?? 0, questions?.Answered ?? 0, polls, runs, recordings);
+            questions?.Total ?? 0, questions?.Answered ?? 0, polls, runs && MeetingOptionsDto.Read(meeting.Options).AttendanceReport, recordings);
     }
 }
 

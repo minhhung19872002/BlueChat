@@ -76,6 +76,8 @@ export interface MeetingOptions {
   locked: boolean;
   hideAttendeeNames: boolean;
   allowForwarding: boolean;
+  /** The organisers get an attendance report (T-369); older meetings may not say: on. */
+  attendanceReport?: boolean;
   /** Q&A questions wait for the organiser (T-172). */
   qaModerated: boolean;
   /** Presenters manage the Q&A too (T-172). */

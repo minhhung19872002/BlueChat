@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ApiError } from "../../api/errors";
 import { meetingsApi, type Meeting } from "../../api/meetings";
 import { callDuration } from "../../media/duration";
 import "./CalendarWorkspace.css";
@@ -41,6 +42,8 @@ export function AttendanceDialog({ meeting, onClose }: { meeting: Meeting; onClo
     <div className="bc-meeting-dialog bc-attendance" role="dialog" aria-label={t("attendance.title", { title: meeting.title })}>
       <h2>{t("attendance.title", { title: meeting.title })}</h2>
       {rooms.data?.length === 0 && <p>{t("attendance.none")}</p>}
+      {/* Turned off in the meeting's options (T-369), or not mine: the API says why. */}
+      {rooms.error instanceof ApiError && <p role="status">{rooms.error.title}</p>}
       {rooms.data && rooms.data.length > 1 && <label>{t("attendance.when")}
         <select value={callId ?? ""} onChange={(e) => setChosen(e.target.value)}>
           {rooms.data.map((r) => <option key={r.callId} value={r.callId}>{when.format(new Date(r.startedAt))} · {t("attendance.people", { count: r.people })}</option>)}

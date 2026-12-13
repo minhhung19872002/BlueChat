@@ -723,6 +723,10 @@ public sealed record MeetingOptionsDto
 
     public bool AllowForwarding { get; init; } = true;
 
+    /// <summary>The organisers get an attendance report (T-369; Microsoft Support "Meeting options in Microsoft Teams", read 2026-12-14:
+    /// "Allow attendance report"). Off, the report is not offered; who was in is still recorded, so turning it on again shows it.</summary>
+    public bool AttendanceReport { get; init; } = true;
+
     /// <summary>Q&amp;A questions wait for the organiser before others see them (T-172).</summary>
     public bool QaModerated { get; init; }
 

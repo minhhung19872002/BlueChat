@@ -50,6 +50,11 @@ public sealed class GetAttendanceHandler(BlueChatDbContext db, ICurrentUser curr
             throw AppException.Forbidden("meeting_organizer_only");
         }
 
+        if (!BlueChat.Application.Features.Meetings.MeetingOptionsDto.Read(meeting.Options).AttendanceReport)
+        {
+            throw AppException.Forbidden("attendance_report_off");
+        }
+
         var stretches = await db.CallAttendance.AsNoTracking().Where(a => a.CallId == call.Id).OrderBy(a => a.JoinedAt).ToListAsync(ct);
         var ids = stretches.Select(s => s.UserId).Distinct().ToList();
         var users = await db.Users.AsNoTracking().Where(u => ids.Contains(u.Id)).ToDictionaryAsync(u => u.Id, ct);
@@ -97,6 +102,11 @@ public sealed class GetMeetingRoomsHandler(BlueChatDbContext db, ICurrentUser cu
         if (!BlueChat.Application.Features.Meetings.Organizers.Includes(meeting, currentUser.UserId))
         {
             throw AppException.Forbidden("meeting_organizer_only");
+        }
+
+        if (!BlueChat.Application.Features.Meetings.MeetingOptionsDto.Read(meeting.Options).AttendanceReport)
+        {
+            throw AppException.Forbidden("attendance_report_off");
         }
 
         return await db.Calls.AsNoTracking().Where(c => c.ConversationId == meeting.ConversationId).OrderByDescending(c => c.CreatedAt).Take(100)

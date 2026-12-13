@@ -1479,6 +1479,7 @@
     "noChannel": "No channel"
   },
   "meetingOptions": {
+    "attendanceReport": "Allow attendance report",
     "lobbyAdmitters": "Who can admit from the lobby?",
     "admitters_OrganizersAndPresenters": "Organisers, co-organisers and presenters",
     "admitters_Organizers": "Only organisers and co-organisers",
