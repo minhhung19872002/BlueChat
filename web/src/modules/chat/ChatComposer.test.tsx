@@ -14,6 +14,24 @@ vi.mock("../../api/stickers", async (original) => ({
 afterEach(cleanup);
 
 describe("chat composer", () => {
+  it("expands with Ctrl+Shift+X, attaches with Alt+Shift+O and marks important with Ctrl+Shift+I (T-420)", () => {
+    render(<ChatComposer onSend={vi.fn()} importanceEnabled />);
+    const input = screen.getByRole("textbox");
+    const toggle = screen.getByRole("button", { name: "composer.format.toggle" });
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.keyDown(input, { code: "KeyX", key: "X", ctrlKey: true, shiftKey: true });
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    const picker = document.querySelector<HTMLInputElement>("input[type=file]")!;
+    const click = vi.spyOn(picker, "click").mockImplementation(() => undefined);
+    fireEvent.keyDown(input, { code: "KeyO", key: "O", altKey: true, shiftKey: true });
+    expect(click).toHaveBeenCalledTimes(1);
+    const importance = screen.getByRole("combobox", { name: "composer.importance" }) as HTMLSelectElement;
+    fireEvent.keyDown(input, { code: "KeyI", key: "I", ctrlKey: true, shiftKey: true });
+    expect(importance.value).toBe("1");
+    fireEvent.keyDown(input, { code: "KeyI", key: "I", ctrlKey: true, shiftKey: true });
+    expect(importance.value).toBe("0");
+  });
+
   it("sends a picked sticker at once as its own message and keeps what is being typed (docs/00 D82)", async () => {
     const send = vi.fn().mockResolvedValue(undefined);
     render(<ChatComposer onSend={send} />);

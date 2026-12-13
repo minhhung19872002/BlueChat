@@ -234,7 +234,28 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
       // Ctrl+Enter sends from anywhere in the composer (the time field when scheduling, the importance list); the editor
       // handles it itself and marks the event as handled.
       onKeyDown={(event) => {
-        if (event.defaultPrevented || event.nativeEvent.isComposing || !(event.ctrlKey || event.metaKey) || event.key !== "Enter") return;
+        if (event.defaultPrevented || event.nativeEvent.isComposing) return;
+        // From the "Compose" list (T-420; Microsoft Support "Keyboard shortcuts for Microsoft Teams", read 2026-12-14): "Expand compose
+        // box." Ctrl+Shift+X, "Attach file." Alt+Shift+O, "Mark message as important." Ctrl+Shift+I (important, or back to standard).
+        const mod = event.ctrlKey || event.metaKey;
+        if (mod && event.shiftKey && !event.altKey && event.code === "KeyX") {
+          event.preventDefault();
+          setExpanded((value) => !value);
+          return;
+        }
+        if (event.altKey && event.shiftKey && !mod && event.code === "KeyO" && attachmentsEnabled && !sending) {
+          event.preventDefault();
+          fileInput.current?.click();
+          return;
+        }
+        if (mod && event.shiftKey && !event.altKey && event.code === "KeyI" && importanceEnabled && !sending) {
+          event.preventDefault();
+          const level = importance === 0 ? 1 : 0;
+          setImportance(level);
+          scheduleDraftSave(latest.current.text, level, latest.current.html);
+          return;
+        }
+        if (!mod || event.key !== "Enter") return;
         event.preventDefault();
         void send();
       }}>

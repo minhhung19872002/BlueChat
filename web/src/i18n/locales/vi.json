@@ -89,6 +89,9 @@
     "empty": "Cửa sổ này chưa mở nơi nào khác."
   },
   "shortcuts": {
+    "composeExpand": "Mở hoặc đóng thanh định dạng (ô soạn tin)",
+    "composeAttach": "Đính kèm tệp (ô soạn tin)",
+    "composeImportant": "Đánh dấu tin quan trọng hoặc bỏ (ô soạn tin)",
     "fmtStrike": "Gạch ngang (ô soạn tin)",
     "fmtQuote": "Trích dẫn (ô soạn tin)",
     "fmtCode": "Mã trong dòng (ô soạn tin)",
