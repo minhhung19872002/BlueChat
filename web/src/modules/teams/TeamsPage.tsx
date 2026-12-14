@@ -201,9 +201,18 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
       hostTeamId: channel.hostTeamId })),
   })), [list, privateAllowed]);
   // Opening a channel clears its share of the Teams badge (T-092: "The count clears when the channel is opened").
+  // The visit before this one (T-471) is kept for the "New messages" line, then this opening becomes the visit.
+  const [visit, setVisit] = useState<{ channelId: string; since: string | null } | null>(null);
+  // Visits in this window, newer than the list loaded at the start.
+  const visitedHere = useRef(new Map<string, string>());
   useEffect(() => {
-    if (selected) void markChannelActivityRead(selected.channelId).catch(() => undefined);
-  }, [selected?.channelId]);
+    if (!selected || !teams.isSuccess || visit?.channelId === selected.channelId) return;
+    const fromServer = locate(selected.teamId, selected.channelId)?.channel.lastVisitedAt ?? null;
+    const here = visitedHere.current.get(selected.channelId) ?? null;
+    setVisit({ channelId: selected.channelId, since: fromServer && here ? (Date.parse(fromServer) > Date.parse(here) ? fromServer : here) : fromServer ?? here });
+    visitedHere.current.set(selected.channelId, new Date().toISOString());
+    void markChannelActivityRead(selected.channelId).catch(() => undefined);
+  }, [selected?.channelId, teams.isSuccess]);
   // A channel or team that disappeared (deleted, left, removed) is no longer selected.
   useEffect(() => {
     if (selected && teams.isSuccess && !locate(selected.teamId, selected.channelId)) setSelected(embedded ?? null);
@@ -555,7 +564,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
           </>;
         }}
         files={(channelFiles.data ?? []).map((file) => ({ ...file, author: nameOf(file.sentBy), when: formatTime(file.sentAt) }))} /></>}
-    posts={<ChannelPosts layout={locate(selected.teamId, selected.channelId)?.channel.layout === 1 ? "threads" : "posts"} loading={posts.isLoading} nameOf={nameOf} formatTime={formatTime} trustOf={trustOf}
+    posts={<ChannelPosts newSince={visit?.channelId === selected.channelId ? visit.since : null} layout={locate(selected.teamId, selected.channelId)?.channel.layout === 1 ? "threads" : "posts"} loading={posts.isLoading} nameOf={nameOf} formatTime={formatTime} trustOf={trustOf}
     postLink={(postId, replyId) => `${window.location.origin}/teams?team=${encodeURIComponent(selected.teamId)}&channel=${encodeURIComponent(selected.channelId)}&post=${encodeURIComponent(postId)}${replyId ? `&reply=${encodeURIComponent(replyId)}` : ""}`}
     onJoinMeeting={calls.inCall ? undefined : (postId) => void api.joinChannelMeeting(selected.teamId, selected.channelId, postId)
       .then((m) => calls.prepare(m.postId, m.title)).catch(() => undefined)}

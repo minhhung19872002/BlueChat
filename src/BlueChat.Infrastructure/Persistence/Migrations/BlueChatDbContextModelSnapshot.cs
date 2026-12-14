@@ -1891,6 +1891,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("include_thread_replies");
 
+                    b.Property<DateTimeOffset?>("LastVisitedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_visited_at");
+
                     b.Property<bool>("NotifyBanner")
                         .HasColumnType("boolean")
                         .HasColumnName("notify_banner");

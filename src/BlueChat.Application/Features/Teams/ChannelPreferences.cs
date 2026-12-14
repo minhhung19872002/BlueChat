@@ -39,7 +39,8 @@ public static class ChannelPreferences
         ChannelMemberRole? role = roles is not null && roles.TryGetValue(channel.Id, out var found) ? found : null;
         return new ChannelDto(channel.Id, channel.Name, channel.Description, channel.IsGeneral, channel.SortOrder,
             !channel.IsGeneral && preference?.Hidden == true, preference?.PinnedOrder, channel.Type, role, channel.Layout,
-            Notifications: new ChannelNotificationsDto(preference?.NotifyNewPosts ?? false, preference?.NotifyBanner ?? true, preference?.IncludeThreadReplies ?? false));
+            Notifications: new ChannelNotificationsDto(preference?.NotifyNewPosts ?? false, preference?.NotifyBanner ?? true, preference?.IncludeThreadReplies ?? false),
+            LastVisitedAt: preference?.LastVisitedAt);
     }
 }
 

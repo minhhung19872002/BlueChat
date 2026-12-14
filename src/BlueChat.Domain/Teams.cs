@@ -119,6 +119,9 @@ public sealed class ChannelPreference : Entity
 
     /// <summary>"Include thread replies": every reply in the channel, not only in followed posts.</summary>
     public bool IncludeThreadReplies { get; set; }
+
+    /// <summary>When the person last opened the channel (T-471): posts and replies after it are new to them.</summary>
+    public DateTimeOffset? LastVisitedAt { get; set; }
 }
 
 /// <summary>team.post_follows: someone follows (or chose not to follow) a channel post. Microsoft: "You'll automatically

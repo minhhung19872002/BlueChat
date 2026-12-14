@@ -417,6 +417,8 @@ export interface TeamChannel {
   lastActivityAt?: string | null;
   /** A meeting in one of the channel's posts is going on now (T-326). */
   meetingLive?: boolean;
+  /** When the user last opened the channel (T-471); null if never. */
+  lastVisitedAt?: string | null;
   /** The user's notifications for this channel (T-082). */
   notifications?: { newPosts: boolean; banner: boolean; includeThreadReplies: boolean } | null;
 }

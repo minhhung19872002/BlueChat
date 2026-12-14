@@ -52,6 +52,8 @@ export const ANNOUNCEMENT_COLORS = ["blue", "teal", "green", "amber", "red", "vi
 
 interface ChannelPostsProps {
   posts: ChannelPostView[];
+  /** When the person last opened the channel before now (T-471): a "New messages" line goes above the posts since. */
+  newSince?: string | null;
   /** Guests and people of other organisations, for the trust badge by their names (T-329). */
   trustOf?: (userId: string) => TrustKind | undefined;
   /** Join the channel meeting a post announces (T-146). */
@@ -377,6 +379,26 @@ function useClipButton(editor: React.RefObject<RichEditorHandle | null>, attach:
 }
 
 /**
+ * The "New messages" line in a channel (T-471, as in a chat, T-441): posts by others since the person last opened the channel.
+ * Oldest first, it goes above the first of them (not above the very first post shown); newest first, below the oldest of them.
+ */
+function useNewLine(ordered: ChannelPostView[], since: string | null | undefined, me: string | undefined, newestFirst: boolean) {
+  const { t } = useTranslation();
+  const sinceMs = since ? Date.parse(since) : NaN;
+  const isNew = (item: ChannelPostView) => !Number.isNaN(sinceMs) && !isNotice(item.post) && item.post.senderId !== me && Date.parse(item.post.sentAt) > sinceMs;
+  let before: string | undefined;
+  if (newestFirst) {
+    const oldestNew = ordered.reduce((found, item, index) => isNew(item) ? index : found, -1);
+    before = oldestNew >= 0 ? ordered[oldestNew + 1]?.postId : undefined;
+  } else {
+    const firstNew = ordered.findIndex(isNew);
+    before = firstNew > 0 ? ordered[firstNew]!.postId : undefined;
+  }
+  const element = <div className="bc-chat-new-line" role="separator" aria-label={t("chat.newMessages")}><span>{t("chat.newMessages")}</span></div>;
+  return { before, element };
+}
+
+/**
  * The "/" commands in a channel compose box (T-467; Microsoft Support "Use commands in Teams", read again 2026-12-14: commands work in
  * "any chat, channel, meeting conversation, or the search bar"): the status ones, /code, /record, /shortcuts and /goto, as in a chat's.
  */
@@ -567,7 +589,7 @@ export function ChannelPosts(props: ChannelPostsProps) {
  * opens "the threaded conversation in a side panel"
  * (support.microsoft.com/en-us/teams/teams-channels/send-or-reply-to-a-channel-message-in-microsoft-teams, read 2026-11-29). */
 function ChannelThreads({ posts, loading, nameOf, formatTime, trustOf, canPost, canReply = canPost, onUpload, cloudFiles, onPost, onReply, onShowAllReplies, currentUserId,
-  onEdit, onDelete, onReact, onSave, postLink, mentionItems, onFollow, otherChannels, postChannels, onJoinMeeting }: ChannelPostsProps) {
+  onEdit, onDelete, onReact, onSave, postLink, mentionItems, onFollow, otherChannels, postChannels, onJoinMeeting, newSince }: ChannelPostsProps) {
   const { t } = useTranslation();
   const actions: MessageActions = { currentUserId, onEdit, onDelete, onReact, onSave, postLink, nameOf, formatTime, mentionItems, otherChannels, postChannels, trustOf };
   const { body, setBody, editor, reset } = useBody();
@@ -583,6 +605,7 @@ function ChannelThreads({ posts, loading, nameOf, formatTime, trustOf, canPost, 
   const commands = useChannelCommands(body.text, reset, editor, clip.open);
   const thread = posts.find((item) => item.postId === open);
   const ordered = [...posts].reverse();
+  const newLine = useNewLine(ordered, newSince, currentUserId ?? undefined, false);
   // Meetings on now in this channel (T-343), above the conversation: open their thread or join.
   const live = posts.filter((item) => item.meetingId && item.meetingLive);
   return <div className="bc-threads">
@@ -593,7 +616,7 @@ function ChannelThreads({ posts, loading, nameOf, formatTime, trustOf, canPost, 
         {onJoinMeeting && <button type="button" className="bc-people-primary" onClick={() => onJoinMeeting(item.postId)}>{t("meeting.join")}</button>}
       </li>)}</ul>}
       {loading ? <p className="bc-teams-status">{t("app.loading")}</p> : posts.length === 0 ? <div className="bc-teams-empty"><h3>{t("posts.emptyTitle")}</h3><p>{t("posts.emptyThreads")}</p></div>
-        : <ol className="bc-post-list">{ordered.map((item) => <li key={item.postId}>{isNotice(item.post) ? <Notice message={item.post} nameOf={nameOf} formatTime={formatTime} /> : <>
+        : <ol className="bc-post-list">{ordered.map((item) => <li key={item.postId}>{item.postId === newLine.before && newLine.element}{isNotice(item.post) ? <Notice message={item.post} nameOf={nameOf} formatTime={formatTime} /> : <>
           <article className={`bc-post bc-thread-root${open === item.postId ? " is-open" : ""}`} aria-label={t("posts.untitled", { name: nameOf(item.post.senderId) })}>
             {item.repliedInPostId && posts.some((other) => other.postId === item.repliedInPostId) && <button type="button" className="bc-post-replied-in"
               onClick={() => { setOpen(item.repliedInPostId!); onShowAllReplies(item.repliedInPostId!); }}>{t("posts.repliedInThread")}</button>}
@@ -647,7 +670,7 @@ function ChannelThreads({ posts, loading, nameOf, formatTime, trustOf, canPost, 
 }
 
 function ChannelPostList({ posts, loading, nameOf, formatTime, trustOf, canPost, canReply = canPost, otherChannels = [], onUpload, cloudFiles, onPost, onReply, onShowAllReplies, newestFirst, onOrderChange, currentUserId,
-  onEdit, onDelete, onReact, onSave, postLink, mentionItems, onFollow, onCreatePoll , onJoinMeeting, postChannels }: ChannelPostsProps) {
+  onEdit, onDelete, onReact, onSave, postLink, mentionItems, onFollow, onCreatePoll , onJoinMeeting, postChannels, newSince }: ChannelPostsProps) {
   const { t } = useTranslation();
   const actions: MessageActions = { currentUserId, onEdit, onDelete, onReact, onSave, postLink, nameOf, formatTime, mentionItems, otherChannels, postChannels, trustOf };
   const [composing, setComposing] = useState(false);
@@ -678,6 +701,7 @@ function ChannelPostList({ posts, loading, nameOf, formatTime, trustOf, canPost,
     try { setBannerImage({ id: await onUpload(file), name: file.name }); } finally { setUploading(false); }
   };
   const ordered = newestFirst ? posts : [...posts].reverse();
+  const newLine = useNewLine(ordered, newSince, currentUserId ?? undefined, newestFirst);
   const composer = canPost && (composing
     ? <form ref={form} className={`bc-post-new${fileDrop.over ? " bc-file-over" : ""}`} aria-label={t("posts.new")} {...fileDrop.props} onKeyDown={(event) => { format.onKeyDown(event); clip.onKeyDown(event); }} onSubmit={(event) => {
       event.preventDefault();
@@ -730,7 +754,7 @@ function ChannelPostList({ posts, loading, nameOf, formatTime, trustOf, canPost,
     </div>
     {newestFirst && composer}
     {loading ? <p className="bc-teams-status">{t("app.loading")}</p> : posts.length === 0 ? <div className="bc-teams-empty"><h3>{t("posts.emptyTitle")}</h3><p>{t("posts.emptyBody")}</p></div>
-      : <ol className="bc-post-list">{ordered.map((item) => <li key={item.postId}>{isNotice(item.post) ? <Notice message={item.post} nameOf={nameOf} formatTime={formatTime} /> : <>
+      : <ol className="bc-post-list">{ordered.map((item) => <li key={item.postId}>{item.postId === newLine.before && newLine.element}{isNotice(item.post) ? <Notice message={item.post} nameOf={nameOf} formatTime={formatTime} /> : <>
         <article className="bc-post" aria-label={item.subject ?? t("posts.untitled", { name: nameOf(item.post.senderId) })}>
           {item.announcementColor ? <Banner color={item.announcementColor} imageId={item.announcementImageId}><small>{t("posts.announcement")}</small>{item.subject}</Banner>
             : item.subject && <h3>{item.subject}</h3>}

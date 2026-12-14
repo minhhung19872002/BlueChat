@@ -149,6 +149,27 @@ public sealed class MarkChannelActivityReadHandler(BlueChatDbContext db, ICurren
         await db.ActivityItems.Where(item => item.UserId == currentUser.UserId && item.ChannelId == request.ChannelId && item.ReadAt == null
                 && (ActivityQueries.ChannelBadgeMentions.Contains(item.Kind) || item.Kind == ActivityKind.ThreadReply))
             .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.ReadAt, now).SetProperty(item => item.UpdatedAt, now), ct);
+
+        // The visit itself (T-471): what was posted after it is new next time. Only a channel the caller reads.
+        var channel = await ChannelReaders.Readable(db, currentUser.UserId).AsNoTracking().Where(item => item.Id == request.ChannelId)
+            .Select(item => new { item.Id, item.TeamId }).FirstOrDefaultAsync(ct);
+        if (channel is null)
+        {
+            return;
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await UserLock.AcquireAsync(db, currentUser.TenantId, currentUser.UserId, "channel-list", ct);
+        var preference = await db.ChannelPreferences.FirstOrDefaultAsync(item => item.UserId == currentUser.UserId && item.ChannelId == channel.Id, ct);
+        if (preference is null)
+        {
+            preference = new ChannelPreference { UserId = currentUser.UserId, TeamId = channel.TeamId, ChannelId = channel.Id };
+            db.ChannelPreferences.Add(preference);
+        }
+
+        preference.LastVisitedAt = now;
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
     }
 }
 

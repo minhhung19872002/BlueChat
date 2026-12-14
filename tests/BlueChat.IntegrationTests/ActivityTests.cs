@@ -94,8 +94,15 @@ public sealed class ActivityTests(StackFixture stack)
         }));
         (await TeamsBadgeAsync(cat)).Should().Be(1);
         (await TeamsBadgeAsync(ben)).Should().Be(0);
+        async Task<JsonElement> LastVisitedAsync(Person who) => (await StackFixture.DataAsync(await who.Client.GetAsync("/api/v1/teams")))
+            .EnumerateArray().Single(item => item.GetProperty("id").GetGuid() == teamId).GetProperty("channels")[0].GetProperty("lastVisitedAt");
+        (await LastVisitedAsync(cat)).ValueKind.Should().Be(JsonValueKind.Null);
+        var before = DateTimeOffset.UtcNow.AddSeconds(-5);
         await StackFixture.DataAsync(await cat.Client.PostAsync($"/api/v1/activity/channels/{channel}/read", null));
         (await TeamsBadgeAsync(cat)).Should().Be(0);
+        // Opening the channel is its visit (T-471): later posts are new to the person; nobody else's visit changes.
+        (await LastVisitedAsync(cat)).GetDateTimeOffset().Should().BeAfter(before);
+        (await LastVisitedAsync(ben)).ValueKind.Should().Be(JsonValueKind.Null);
         (await FeedAsync(cat, "mentions")).Should().OnlyContain(item => item.GetProperty("read").GetBoolean());
 
         // "Mark all as read" in the Teams list (T-319) reads every channel at once.
