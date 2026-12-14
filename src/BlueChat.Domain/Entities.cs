@@ -1572,6 +1572,9 @@ public sealed class Meeting : Entity
 
     public Guid? LogoFileId { get; set; }
 
+    /// <summary>An event's group chat for its organisers, co-organisers and presenters (T-497), made when one of them first opens it.</summary>
+    public Guid? EventChatId { get; set; }
+
     public string? ThemeColor { get; set; }
 }
 

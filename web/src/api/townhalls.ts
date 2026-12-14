@@ -16,4 +16,6 @@ export interface TownHallInput {
 export const townHallsApi = {
   create: (input: TownHallInput) => request<Meeting>("POST", "/api/v1/townhalls", input),
   start: (meetingId: string) => request<Meeting>("POST", `/api/v1/meetings/${meetingId}/townhall/start`),
+  /** The event's group chat for organisers and presenters (T-497, webinars too); made on first use. */
+  eventChat: (meetingId: string) => request<{ conversationId: string }>("POST", `/api/v1/meetings/${meetingId}/event-chat`),
 };

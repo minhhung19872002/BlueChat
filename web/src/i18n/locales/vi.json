@@ -2486,6 +2486,8 @@
     "didNotAttend": "Không dự"
   },
   "townHall": {
+    "eventChat": "Nhóm chat sự kiện",
+    "eventChatFailed": "Không mở được nhóm chat sự kiện. Hãy thử lại.",
     "title": "Town hall",
     "live": "Town hall · đang diễn ra",
     "new": "Town hall mới",

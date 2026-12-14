@@ -48,6 +48,8 @@ export interface Meeting {
   myShowAs?: number;
   /** Only this occurrence is cancelled, not the whole series (T-457). */
   occurrenceCancelled?: boolean;
+  /** A webinar or town hall I run or present in: its event group chat is open to me (T-497). */
+  eventStaff?: boolean;
 }
 
 export interface MeetingInput {

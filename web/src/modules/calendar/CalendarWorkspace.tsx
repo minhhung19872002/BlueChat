@@ -104,6 +104,7 @@ export function CalendarWorkspace() {
   const [themingOf, setThemingOf] = useState<Meeting | null>(null);
   const [optionsOf, setOptionsOf] = useState<Meeting | null>(null);
   const [forwarding, setForwarding] = useState<Meeting | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [attendanceOf, setAttendanceOf] = useState<Meeting | null>(null);
   const [recapOf, setRecapOf] = useState<Meeting | null>(null);
   // My past meetings and their recaps (T-346).
@@ -278,6 +279,8 @@ export function CalendarWorkspace() {
           {/* The day view's heading already names the day. */}
           {searching ? <div className="bc-calendar-agenda-title"><div><span>{t("calendar.searchResults")}</span><h3>{t("calendar.searchFor", { query: query.trim() })}</h3></div></div>
             : view !== "day" && <div className="bc-calendar-agenda-title"><div><span>{t("calendar.selectedDay")}</span><h3>{fullDate(selection)}</h3></div></div>}
+          {notice && <p className="bc-calendar-unavailable" role="alert">{notice}
+            <button type="button" onClick={() => setNotice(null)}>{t("call.dismiss")}</button></p>}
           {meetings.isError && <div className="bc-calendar-unavailable" role="alert"><h4>{t("calendar.loadFailed")}</h4>
             <button type="button" onClick={() => void meetings.refetch()}>{t("calendar.retry")}</button></div>}
           {meetings.isSuccess && dayMeetings.length === 0 && (
@@ -342,6 +345,8 @@ export function CalendarWorkspace() {
                   )}
                   <button type="button" className="bc-primary" disabled={calls.inCall} title="Alt+Shift+J" onClick={() => calls.prepare(m.conversationId, m.title)}>{t("meeting.join")}</button>
                   <button type="button" onClick={() => navigate(`/chat?c=${m.conversationId}`)}>{t("meeting.openChat")}</button>
+                  {m.eventStaff && <button type="button" onClick={() => void townHallsApi.eventChat(m.id)
+                    .then((chat) => navigate(`/chat?c=${chat.conversationId}`)).catch(() => setNotice(t("townHall.eventChatFailed")))}>{t("townHall.eventChat")}</button>}
                   <CopyMeetingLink joinCode={m.joinCode} />
                   {m.organizerId !== me && m.myResponse !== null && <button type="button" title="Ctrl+Alt+F" onClick={() => setForwarding(m)}>{t("meeting.forward")}</button>}
                   {/* How this meeting shows in my availability (T-349). */}

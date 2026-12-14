@@ -30,6 +30,52 @@ public sealed class TownHallTests(StackFixture stack)
         (r.StatusCode, (await r.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
 
     [Fact]
+    public async Task Organisers_and_presenters_have_an_event_group_chat_that_follows_who_presents()
+    {
+        // T-497: organisers, co-organisers and presenters chat before, during and after the event; attendees are not in it.
+        var tenant = "tc-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var speaker = await PersonAsync(tenant, "Speaker");
+        var ann = await PersonAsync(tenant, "Ann");
+        var meeting = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/townhalls", new
+        {
+            title = "Launch", startAt = DateTimeOffset.UtcNow.AddDays(1), endAt = DateTimeOffset.UtcNow.AddDays(1).AddHours(1), timeZone = "UTC",
+            presenterIds = new[] { speaker.Id }, @public = false,
+        }));
+        var (id, code) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("joinCode").GetString()!);
+        await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/meetings/by-code/{code}/join", new { }));
+        meeting.GetProperty("eventStaff").GetBoolean().Should().BeTrue();
+        (await DataAsync(await speaker.Client.GetAsync($"/api/v1/meetings/{id}"))).GetProperty("eventStaff").GetBoolean().Should().BeTrue();
+        (await DataAsync(await ann.Client.GetAsync($"/api/v1/meetings/{id}"))).GetProperty("eventStaff").GetBoolean().Should().BeFalse();
+
+        var chat = (await DataAsync(await speaker.Client.PostAsync($"/api/v1/meetings/{id}/event-chat", null))).GetProperty("conversationId").GetGuid();
+        (await DataAsync(await org.Client.PostAsync($"/api/v1/meetings/{id}/event-chat", null))).GetProperty("conversationId").GetGuid().Should().Be(chat);
+        (await RefusedAsync(await ann.Client.PostAsync($"/api/v1/meetings/{id}/event-chat", null))).Should().Be((HttpStatusCode.Forbidden, "event_chat_staff_only"));
+        await DataAsync(await speaker.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new { clientMessageId = Guid.NewGuid(), text = "Slides ready", importance = 0 }));
+        (await DataAsync(await org.Client.GetAsync($"/api/v1/chats/{chat}/messages?beforeSequence=999999"))).GetProperty("messages").EnumerateArray()
+            .Should().Contain(m => m.GetProperty("bodyText").GetString() == "Slides ready");
+        (await ann.Client.GetAsync($"/api/v1/chats/{chat}/messages?beforeSequence=999999")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        // No longer a presenter: out of the chat the next time it is opened; they keep what they saw, nothing after.
+        var options = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>((await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{id}/options"))).GetRawText())!;
+        options["presenterIds"] = JsonSerializer.SerializeToElement(Array.Empty<Guid>());
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", options));
+        await DataAsync(await org.Client.PostAsync($"/api/v1/meetings/{id}/event-chat", null));
+        await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new { clientMessageId = Guid.NewGuid(), text = "Plan B", importance = 0 }));
+        var seen = (await DataAsync(await speaker.Client.GetAsync($"/api/v1/chats/{chat}/messages?beforeSequence=999999"))).GetProperty("messages").EnumerateArray()
+            .Select(m => m.GetProperty("bodyText").GetString()).ToList();
+        seen.Should().Contain("Slides ready").And.NotContain("Plan B");
+        (await RefusedAsync(await speaker.Client.PostAsync($"/api/v1/meetings/{id}/event-chat", null))).Item1.Should().Be(HttpStatusCode.Forbidden);
+
+        // A plain meeting has none.
+        var plain = (await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Sync", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC", invitees = Array.Empty<object>(),
+        }))).GetProperty("meeting").GetProperty("id").GetGuid();
+        (await RefusedAsync(await org.Client.PostAsync($"/api/v1/meetings/{plain}/event-chat", null))).Should().Be((HttpStatusCode.BadRequest, "event_chat_events_only"));
+    }
+
+    [Fact]
     public async Task Someone_given_production_control_starts_and_ends_the_town_hall_but_changes_no_roles()
     {
         var tenant = "tp-" + Guid.NewGuid().ToString("N")[..10];

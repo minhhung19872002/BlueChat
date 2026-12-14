@@ -2486,6 +2486,8 @@
     "didNotAttend": "Did not attend"
   },
   "townHall": {
+    "eventChat": "Event group chat",
+    "eventChatFailed": "The event group chat couldn't be opened. Try again.",
     "title": "Town hall",
     "live": "Town hall · live",
     "new": "New town hall",

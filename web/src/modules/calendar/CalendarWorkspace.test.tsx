@@ -23,6 +23,8 @@ vi.mock("../../api/meetings", async (original) => ({
     cancelOccurrence: (id: string, at: string) => cancelOccurrence(id, at),
     moveOccurrence: (id: string, at: string, start: Date, end: Date) => moveOccurrence(id, at, start, end) },
 }));
+const eventChat = vi.fn((_id: string) => Promise.resolve({ conversationId: "staff-chat" }));
+vi.mock("../../api/townhalls", () => ({ townHallsApi: { start: vi.fn(), eventChat: (id: string) => eventChat(id) } }));
 const people = vi.fn((_q: string) => Promise.resolve([] as unknown[]));
 const chatWith = vi.fn((_user: string) => Promise.resolve({ id: "direct-1" }));
 vi.mock("../../api/search", () => ({ searchApi: { chatWith: (user: string) => chatWith(user) } }));
@@ -221,6 +223,20 @@ describe("calendar", () => {
       <Route path="/calendar" element={<CalendarWorkspace />} /><Route path="/chat" element={<Where />} /></Routes></MemoryRouter></QueryClientProvider>);
     fireEvent.keyDown(await screen.findByRole("button", { name: "Join" }), { code: "KeyR", key: "r", altKey: true, ctrlKey: true });
     expect(await screen.findByText("?c=chat-m1")).toBeTruthy();
+    vi.useRealTimers();
+  });
+
+  it("opens the event group chat for the event's organisers and presenters only (T-497)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-02T03:00:00Z") });
+    list.mockResolvedValue([meeting({ startAt: "2026-12-02T02:00:00Z", endAt: "2026-12-02T02:30:00Z", type: 5, eventStaff: true }),
+      meeting({ id: "m2", title: "All hands", startAt: "2026-12-02T04:00:00Z", endAt: "2026-12-02T05:00:00Z", type: 5 })]);
+    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={["/calendar"]}><Routes>
+      <Route path="/calendar" element={<CalendarWorkspace />} /><Route path="/chat" element={<Where />} /></Routes></MemoryRouter></QueryClientProvider>);
+    const buttons = await screen.findAllByRole("button", { name: "Event group chat" });
+    expect(buttons).toHaveLength(1);
+    fireEvent.click(buttons[0]!);
+    await waitFor(() => expect(eventChat).toHaveBeenCalledWith("m1"));
+    expect(await screen.findByText("?c=staff-chat")).toBeTruthy();
     vi.useRealTimers();
   });
 

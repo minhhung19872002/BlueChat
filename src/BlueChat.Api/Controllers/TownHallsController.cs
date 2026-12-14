@@ -19,6 +19,11 @@ public sealed class TownHallsController(IMediator mediator) : ControllerBase
         ApiResponse.Ok(await mediator.Send(new CreateTownHall(body.Title ?? "", body.DescriptionHtml, body.StartAt, body.EndAt, body.TimeZone ?? "",
             body.PresenterIds ?? [], body.Public), ct));
 
+    /// <summary>The event's group chat for its organisers and presenters (T-497); made on first use.</summary>
+    [HttpPost("meetings/{meetingId:guid}/event-chat")]
+    public async Task<ApiResponse<EventChatDto>> EventChat(Guid meetingId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new OpenEventChat(meetingId), ct));
+
     [HttpPost("meetings/{meetingId:guid}/townhall/start")]
     public async Task<ApiResponse<MeetingDto>> Start(Guid meetingId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new StartTownHall(meetingId), ct));

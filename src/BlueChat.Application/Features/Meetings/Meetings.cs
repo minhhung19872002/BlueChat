@@ -40,7 +40,9 @@ public sealed record MeetingDto(
     Guid? ChannelId = null,
     MeetingShowAs MyShowAs = MeetingShowAs.Busy,
     // This occurrence alone is cancelled, not the whole series (T-457): it cannot be removed from a calendar on its own.
-    bool OccurrenceCancelled = false);
+    bool OccurrenceCancelled = false,
+    // A webinar or town hall I run or present in: its event group chat is mine to open (T-497).
+    bool EventStaff = false);
 
 /// <summary>A new meeting and its passcode: shown to the organiser and put in the first invitations (only its hash is kept).</summary>
 public sealed record CreatedMeetingDto(MeetingDto Meeting, string Passcode);
@@ -230,7 +232,8 @@ public sealed class MeetingAccess(BlueChatDbContext db, ICurrentUser currentUser
                 shown.OrderByDescending(i => i.Required).ThenBy(i => i.Email).Select(i => new MeetingInviteeDto(i.UserId, i.Email,
                     i.UserId is { } id ? names.GetValueOrDefault(id) : null, i.Required, i.Response)).ToList(), EventStartedAt: m.EventStartedAt,
                 TeamId: m.ChannelId is { } channel && teams.TryGetValue(channel, out var team) ? team : null, ChannelId: m.ChannelId,
-                MyShowAs: showAs.GetValueOrDefault(m.Id, MeetingShowAs.Busy));
+                MyShowAs: showAs.GetValueOrDefault(m.Id, MeetingShowAs.Busy),
+                EventStaff: m.Type is MeetingType.Webinar or MeetingType.TownHall && OpenEventChatHandler.Staff(m).Contains(me));
         }).ToList();
     }
 
