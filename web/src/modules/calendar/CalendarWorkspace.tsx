@@ -43,6 +43,7 @@ import { ExternalMeetingsSection } from "./ExternalMeetings";
  * or are invited to on the chosen day — answer, cancel (organiser), open the meeting's chat — and a new meeting.
  */
 type CalendarView = "day" | "workweek" | "week" | "month" | "days";
+interface SavedView { name: string; view: CalendarView; dayCount: number; hiddenKinds: EventKind[]; showDeclined: boolean }
 
 /** Monday to Friday (T-361), the work week view; days are civil dates at UTC midnight. */
 function isWorkday(day: Date): boolean {
@@ -198,6 +199,27 @@ export function CalendarWorkspace() {
     return next;
   });
   const [filterOpen, setFilterOpen] = useState(false);
+  // Saved views (T-556; Microsoft Support "Customize your calendar in Microsoft Teams", read 2026-12-15): "Saved views > Save current
+  // view", name it, apply it later or delete it. A view keeps the layout, the day count, the filter and declined events, on this device.
+  const [savedViews, setSavedViewsState] = useState<SavedView[]>(() => {
+    try { return (JSON.parse(localStorage.getItem("bc.calendar.savedViews") ?? "[]") as SavedView[]).filter((v) => v && typeof v.name === "string"); } catch { return []; }
+  });
+  const keepViews = (next: SavedView[]) => { setSavedViewsState(next); localStorage.setItem("bc.calendar.savedViews", JSON.stringify(next)); };
+  const [viewsOpen, setViewsOpen] = useState(false);
+  const [viewName, setViewName] = useState("");
+  const saveView = () => {
+    const name = viewName.trim();
+    if (!name) return;
+    keepViews([...savedViews.filter((v) => v.name !== name), { name, view, dayCount, hiddenKinds, showDeclined }]);
+    setViewName("");
+  };
+  const applyView = (saved: SavedView) => {
+    if (saved.view === "days") showDays(saved.dayCount); else setView(saved.view);
+    setHiddenKindsState(saved.hiddenKinds.filter((k) => EVENT_KINDS.includes(k)));
+    localStorage.setItem("bc.calendar.hiddenKinds", JSON.stringify(saved.hiddenKinds));
+    setShowDeclined(saved.showDeclined);
+    setViewsOpen(false);
+  };
   const listed = (meetings.data ?? []).filter((m) => (showDeclined || m.myResponse !== MeetingResponse.Declined) && !hiddenKinds.includes(eventKind(m)));
   const onDay = (day: Date) => listed.filter((m) => {
     const start = civilDayOf(new Date(m.startAt), timeZone);
@@ -263,6 +285,18 @@ export function CalendarWorkspace() {
             {filterOpen && <span role="group" aria-label={t("calendar.filter")} className="bc-calendar-filter-menu">
               {EVENT_KINDS.map((kind) => <label key={kind}><input type="checkbox" checked={!hiddenKinds.includes(kind)} onChange={() => toggleKind(kind)} />
                 {t(`calendar.kind.${kind}`)}</label>)}
+            </span>}
+          </span>
+          <span className="bc-calendar-saved-views">
+            <button type="button" aria-expanded={viewsOpen} onClick={() => setViewsOpen((o) => !o)}>{t("calendar.savedViews")}</button>
+            {viewsOpen && <span role="group" aria-label={t("calendar.savedViews")} className="bc-calendar-filter-menu">
+              {savedViews.map((v) => <span key={v.name} className="bc-calendar-saved-view">
+                <button type="button" onClick={() => applyView(v)}>{v.name}</button>
+                <button type="button" aria-label={t("calendar.deleteView", { name: v.name })} onClick={() => keepViews(savedViews.filter((o) => o.name !== v.name))}>×</button>
+              </span>)}
+              <input aria-label={t("calendar.viewName")} placeholder={t("calendar.viewName")} maxLength={40} value={viewName}
+                onChange={(e) => setViewName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") saveView(); }} />
+              <button type="button" disabled={!viewName.trim()} onClick={saveView}>{t("calendar.saveView")}</button>
             </span>}
           </span>
           <label className="bc-calendar-declined"><input type="checkbox" checked={showDeclined} onChange={(e) => setShowDeclined(e.target.checked)} />

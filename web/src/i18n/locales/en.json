@@ -859,6 +859,10 @@
     "meetingLive": "Meeting going on now"
   },
   "calendar": {
+    "savedViews": "Saved views",
+    "saveView": "Save current view",
+    "viewName": "View name",
+    "deleteView": "Delete view {name}",
     "filter": "Filter",
     "filterCount": "Filter ({count} hidden)",
     "kind": {"meeting": "Meetings", "channel": "Channel meetings", "webinar": "Webinars", "townHall": "Town halls"},

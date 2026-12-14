@@ -91,6 +91,30 @@ describe("calendar", () => {
     }
   });
 
+  it("saves the current view by name, applies it later and deletes it (T-556)", async () => {
+    try {
+      list.mockResolvedValue([]);
+      renderCalendar();
+      fireEvent.click(await screen.findByRole("button", { name: "Month" }));
+      fireEvent.click(screen.getByRole("checkbox", { name: "Show declined events" }));
+      fireEvent.click(screen.getByRole("button", { name: "Saved views" }));
+      fireEvent.change(screen.getByRole("textbox", { name: "View name" }), { target: { value: "Overview" } });
+      fireEvent.click(screen.getByRole("button", { name: "Save current view" }));
+      fireEvent.click(screen.getByRole("button", { name: "Week" }));
+      fireEvent.click(screen.getByRole("checkbox", { name: "Show declined events" }));
+      fireEvent.click(screen.getByRole("button", { name: "Overview" }));
+      expect(screen.getByRole("button", { name: "Month" }).getAttribute("aria-pressed")).toBe("true");
+      expect((screen.getByRole("checkbox", { name: "Show declined events" }) as HTMLInputElement).checked).toBe(true);
+      fireEvent.click(screen.getByRole("button", { name: "Saved views" }));
+      fireEvent.click(screen.getByRole("button", { name: "Delete view Overview" }));
+      expect(screen.queryByRole("button", { name: "Overview" })).toBeNull();
+      expect(localStorage.getItem("bc.calendar.savedViews")).toBe("[]");
+    } finally {
+      localStorage.removeItem("bc.calendar.savedViews");
+      localStorage.removeItem("bc.calendar.declined");
+    }
+  });
+
   it("filters event kinds out of the calendar and remembers it (T-555)", async () => {
     vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-02T03:00:00Z") });
     try {
