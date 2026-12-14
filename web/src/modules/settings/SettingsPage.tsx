@@ -84,7 +84,7 @@ export default function SettingsPage({ saveSettings = api.saveSettings }: { save
             <Switch id="bc-app-bar-labels" checked={settings.appBarLabels !== false} onChange={(value) => change("appBarLabels", value)} />
           </Form.Item>
           <Form.Item label={t("settings.chatListPreviews")} extra={t("settings.chatListPreviewsHelp")} htmlFor="bc-list-previews">
-            <Switch id="bc-list-previews" checked={settings.chatListPreviews ?? settings.density !== "compact"} onChange={(value) => change("chatListPreviews", value)} />
+            <Switch id="bc-list-previews" checked={settings.chatListPreviews ?? (settings.density !== "compact" && settings.chatLayout !== "combined")} onChange={(value) => change("chatListPreviews", value)} />
           </Form.Item>
           <Form.Item label={t("settings.density")} htmlFor="bc-density">
             <Radio.Group

@@ -2,7 +2,7 @@ import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import ChatPage, { ChannelEntry, applyChangedNewest, applyNewMessage, toMessageView } from "./ChatPage";
+import ChatPage, { ChannelEntry, TeamsAndChannels, applyChangedNewest, applyNewMessage, toMessageView } from "./ChatPage";
 
 const { api } = vi.hoisted(() => ({
   api: {
@@ -24,6 +24,7 @@ const { api } = vi.hoisted(() => ({
     saveDraft: vi.fn().mockResolvedValue(null),
     receipts: vi.fn().mockResolvedValue({ available: false, seenUpTo: null }),
     savedMessages: vi.fn().mockResolvedValue([]),
+    saveSettings: vi.fn(),
   },
 }));
 
@@ -31,9 +32,10 @@ vi.mock("../../api/client", () => ({ api }));
 const tus = vi.hoisted(() => ({ uploadFile: vi.fn() }));
 vi.mock("../../api/tus", () => ({ uploadFile: tus.uploadFile, fileObjectUrl: vi.fn() }));
 vi.mock("../../realtime/gateway", () => ({ onEvent: () => () => undefined }));
-const session = vi.hoisted(() => ({ me: { userId: "me" } as Record<string, unknown>, settings: {}, setSettings: () => undefined }));
+const session = vi.hoisted(() => ({ me: { userId: "me" } as Record<string, unknown>, settings: {} as Record<string, unknown>,
+  setSettings: (settings: Record<string, unknown>) => { session.settings = settings; } }));
 vi.mock("../../store/session", () => ({
-  useSession: (select: (state: { me: Record<string, unknown> }) => unknown) => select(session),
+  useSession: Object.assign((select: (state: { me: Record<string, unknown> }) => unknown) => select(session), { getState: () => session }),
 }));
 vi.mock("./RichEditor", () => import("./richEditorStub"));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }) }));
@@ -141,8 +143,26 @@ describe("chat page", () => {
     expect(screen.getByText("Ops team")).toBeTruthy();
     cleanup();
     session.settings = { density: "compact" };
+    // A name several teams share keeps its team, previews or not.
     entry();
+    expect(screen.getByText("Ops team")).toBeTruthy();
+    cleanup();
+    const filed = [{ id: "s1", name: "Mine", conversationIds: ["c1"] }] as unknown as Parameters<typeof ChannelEntry>[0]["sections"];
+    render(<MemoryRouter><ChannelEntry team={team} channel={channel} sections={filed} /></MemoryRouter>);
     expect(screen.queryByText("Ops team")).toBeNull();
+    session.settings = {};
+  });
+
+  it("turns previews on from the combined list, where they start off (T-505)", async () => {
+    session.settings = { chatLayout: "combined" };
+    api.saveSettings.mockImplementation((settings: unknown) => Promise.resolve(settings));
+    const teams = [{ id: "t1", name: "Ops team", archived: false, channels: [{ id: "c1", name: "General" }] }] as unknown as Parameters<typeof TeamsAndChannels>[0]["teams"];
+    render(<MemoryRouter><TeamsAndChannels teams={teams} /></MemoryRouter>);
+    const button = screen.getByRole("button", { name: "chat.listPreviews" });
+    expect(button.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(button);
+    expect(api.saveSettings).toHaveBeenCalledWith({ chatLayout: "combined", chatListPreviews: true });
+    await waitFor(() => expect(session.settings).toEqual({ chatLayout: "combined", chatListPreviews: true }));
     session.settings = {};
   });
 

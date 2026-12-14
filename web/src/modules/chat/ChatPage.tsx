@@ -25,7 +25,7 @@ import { uploadFile } from "../../api/tus";
 import type { CloudFile } from "./CloudFilePicker";
 import { MembersPanel, NewChatPanel, type TagChoice } from "./ChatPeople";
 import { FilesPanel } from "./FilesPanel";
-import { useListPreviews } from "./listPreviews";
+import { toggleListPreviews, useListPreviews } from "./listPreviews";
 import { LinksPanel } from "./LinksPanel";
 import { isPopOutWindow, popOut } from "../../layout/popOut";
 import { PollDialog } from "./PollDialog";
@@ -917,6 +917,7 @@ export function TeamsAndChannels({ teams, sections = [], onMove, onOpen, openId 
   const [channelsOnly, setChannelsOnly] = useState(() => localStorage.getItem("bc.channelsOnly") === "true");
   const toggle = () => setChannelsOnly((on) => { localStorage.setItem("bc.channelsOnly", String(!on)); return !on; });
   const [byRecent, setByRecent] = useState(() => localStorage.getItem("bc.channelsByRecent") === "true");
+  const previews = useListPreviews();
   const toggleRecent = () => setByRecent((on) => { localStorage.setItem("bc.channelsByRecent", String(!on)); return !on; });
   const active = teams.filter((team) => !team.archived);
   const flat = active.flatMap((team) => team.channels.filter((channel) => !filed.has(channel.id)).map((channel) => ({ team, channel })))
@@ -926,7 +927,8 @@ export function TeamsAndChannels({ teams, sections = [], onMove, onOpen, openId 
   return <div className="bc-chat-custom-section" role="group" aria-label={t("chat.teamsAndChannels")}>
     <div className="bc-chat-section-label">{t("chat.teamsAndChannels")}
       <button type="button" className="bc-chat-more" aria-pressed={channelsOnly} onClick={toggle}>{t("chat.channelsOnly")}</button>
-      {channelsOnly && <button type="button" className="bc-chat-more" aria-pressed={byRecent} onClick={toggleRecent}>{t("chat.channelsByRecent")}</button>}</div>
+      {channelsOnly && <button type="button" className="bc-chat-more" aria-pressed={byRecent} onClick={toggleRecent}>{t("chat.channelsByRecent")}</button>}
+      <button type="button" className="bc-chat-more" aria-pressed={previews} onClick={() => toggleListPreviews(previews)}>{t("chat.listPreviews")}</button></div>
     {channelsOnly ? flat.map(({ team, channel }) => <ChannelEntry key={channel.id} team={team} channel={channel} sections={sections} onMove={onMove}
       onOpen={onOpen} open={openId === channel.id} showTeam={shared(channel.name)} />)
     : active.map((team) => <div key={team.id} className="bc-chat-team">
@@ -950,7 +952,8 @@ export function ChannelEntry({ team, channel, sections, onMove, onOpen, open = f
     onDragStart={onMove ? (event) => { event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData(CHANNEL_DRAG, `${team.id}:${channel.id}`); } : undefined}>
     <button type="button" className="bc-chat-conversation" aria-label={t("chat.openChannel", { channel: channel.name, team: team.name })} aria-current={open || undefined}
       onClick={() => onOpen ? onOpen(channel.hostTeamId ?? team.id, channel.id) : navigate(`/teams?team=${team.id}&channel=${channel.id}`)}>
-      <span className="bc-chat-conversation-copy"><strong># {channel.name}</strong>{(current || showTeam) && previews && <span>{team.name}</span>}</span>
+      <span className="bc-chat-conversation-copy"><strong># {channel.name}</strong>{/* The team names a channel in my own section when previews are on; a name several teams share always keeps it (T-504). */}
+        {((current && previews) || showTeam) && <span>{team.name}</span>}</span>
       {/* A meeting going on in one of its posts (T-326). */}
       {channel.meetingLive && <span className="bc-channel-live" role="img" aria-label={t("teams.meetingLive")}><VideoCameraOutlined aria-hidden="true" /></span>}</button>
     {onMove && sections.length > 0 && <button type="button" className="bc-chat-more" aria-label={t("chat.channelOptions", { channel: channel.name })} aria-haspopup="menu"
