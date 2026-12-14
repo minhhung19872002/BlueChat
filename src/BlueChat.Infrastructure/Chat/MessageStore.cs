@@ -47,6 +47,15 @@ public interface IMessageStore
     Task RefreshAsync(IReadOnlyCollection<Guid> messageIds, CancellationToken ct = default);
 }
 
+/// <summary>
+/// Hidden attendee names in a meeting chat (T-508): for someone in <c>conversationId</c>, the id each reader sees for them — a stand-in
+/// for readers they are hidden from, otherwise their own. Null when nobody's name is hidden there.
+/// </summary>
+public interface ISenderMask
+{
+    Task<Func<Guid, Guid>?> ForAsync(Guid conversationId, Guid userId, CancellationToken ct);
+}
+
 /// <summary>Told after a message is created, updated (edit, reaction, restore) or deleted and readers were notified (D90).</summary>
 public interface IMessageChangeListener
 {
@@ -175,7 +184,8 @@ public sealed class MessageStore(
     IServiceScopeFactory scopes,
     Storage.IObjectStore objects,
     Configuration.BcSettings settings,
-    IEnumerable<IMessageChangeListener> listeners) : IMessageStore
+    IEnumerable<IMessageChangeListener> listeners,
+    IEnumerable<ISenderMask> senderMasks) : IMessageStore
 {
     /// <summary>How much of an attached text file DLP reads (T-254); the rest of a larger file is not scanned.</summary>
     public const int DlpFileScanBytes = 1024 * 1024;
@@ -570,9 +580,11 @@ public sealed class MessageStore(
         var recipients = await db.ConversationMembers.AsNoTracking().Where(member => member.ConversationId == message.ConversationId
                 && member.LeftAt == null && member.UserId != currentUser.UserId && (member.MutedUntil == null || member.MutedUntil <= now))
             .Select(member => member.UserId).ToListAsync(ct);
+        // A hidden attendee is pushed to other attendees as their stand-in, which names nobody (T-508).
+        var seenAs = await SeenAsAsync(message.ConversationId, message.SenderId, ct);
         foreach (var recipient in recipients.Where(user => !reached.Contains(user)))
         {
-            push.Enqueue(currentUser.TenantId, recipient, PushKind.Message, currentUser.UserId, null, message.Id);
+            push.Enqueue(currentUser.TenantId, recipient, PushKind.Message, seenAs?.Invoke(recipient) ?? currentUser.UserId, null, message.Id);
         }
     }
 
@@ -982,12 +994,41 @@ public sealed class MessageStore(
             },
         }, JsonSerializerOptions.Web);
         var now = clock.GetUtcNow();
+        // Readers the sender's name is hidden from (T-508) get the sender's stand-in id and no name.
+        var seenAs = await SeenAsAsync(message.ConversationId, message.SenderId, ct);
+
+        JsonElement PayloadFor(Guid recipientId) => seenAs?.Invoke(recipientId) is { } seen && seen != message.SenderId
+            ? JsonSerializer.SerializeToElement(new
+            {
+                conversationId = message.ConversationId,
+                message = new
+                {
+                    message.Id, message.ConversationId, message.Sequence, message.ChangeSequence, SenderId = seen, message.Kind,
+                    message.SentAt, message.IsDeleted,
+                    preview = listPreview ? ListPreview(message.BodyText) : null,
+                    senderName = listPreview ? "" : null,
+                },
+            }, JsonSerializerOptions.Web)
+            : payload;
         await events.PublishManyAsync(recipients.Select(recipientId => new UserEvent(Guid.CreateVersion7(), currentUser.TenantId, recipientId, type,
-            payload, now)).ToList(), ct);
+            PayloadFor(recipientId), now)).ToList(), ct);
         foreach (var listener in listeners)
         {
             await listener.ChangedAsync(message, type == "chat.message.created" ? "created" : message.IsDeleted ? "deleted" : "updated", ct);
         }
+    }
+
+    private async Task<Func<Guid, Guid>?> SeenAsAsync(Guid conversationId, Guid userId, CancellationToken ct)
+    {
+        foreach (var mask in senderMasks)
+        {
+            if (await mask.ForAsync(conversationId, userId, ct) is { } seenAs)
+            {
+                return seenAs;
+            }
+        }
+
+        return null;
     }
 
     private static void AddParameter(System.Data.Common.DbCommand command, string name, object value)

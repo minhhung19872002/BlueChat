@@ -26,9 +26,10 @@ public sealed class MeetingQaTests(StackFixture stack)
         (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().Should().Be(code);
     }
 
+    // Hidden attendee names need chosen presenters (T-507): none are chosen then, so everyone invited attends.
     private static object Options(bool moderated, bool hideNames = false, bool anonymous = false, bool off = false) => new
     {
-        lobbyBypass = "Organization", presenters = "Everyone", presenterIds = Array.Empty<Guid>(), attendeeMic = true, attendeeCamera = true,
+        lobbyBypass = "Organization", presenters = hideNames ? "Specific" : "Everyone", presenterIds = Array.Empty<Guid>(), attendeeMic = true, attendeeCamera = true,
         chat = "On", reactions = true, recordAutomatically = false, locked = false, hideAttendeeNames = hideNames, allowForwarding = true,
         qaModerated = moderated, qaAnonymousPosts = anonymous, qaOff = off,
     };

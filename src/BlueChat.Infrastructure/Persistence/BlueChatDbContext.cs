@@ -633,6 +633,8 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.HasIndex(x => x.JoinCode).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasIndex(x => new { x.TenantId, x.StartAt });
             e.HasIndex(x => new { x.TenantId, x.ConversationId });
+            // Every chat request asks whether its chat is a meeting's hiding attendee names (T-508): only those few are indexed.
+            e.HasIndex(x => x.ConversationId).HasFilter("name_mask_key IS NOT NULL").HasDatabaseName("ix_meetings_conversation_id_name_mask");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

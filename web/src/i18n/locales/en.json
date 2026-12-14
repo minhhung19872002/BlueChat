@@ -1815,7 +1815,7 @@
     "recordAutomatically": "Record automatically",
     "locked": "Lock the meeting (no one else can join)",
     "hideAttendeeNames": "Hide attendee names",
-    "hideAttendeeNamesNote": "Attendees see no names of other attendees among the people in the meeting or in its Q&A; organisers and presenters still do. Names still show in the meeting chat. Once saved, this stays on.",
+    "hideAttendeeNamesNote": "Attendees see no names of other attendees among the people in the meeting, in its chat or in its Q&A; organisers and presenters still do. Once saved, this stays on.",
     "allowForwarding": "Allow forwarding messages from the meeting chat",
     "allowInviteForwarding": "Allow forwarding the invitation",
     "qaModerated": "Moderate Q&A (questions wait for the organiser)",

@@ -1576,6 +1576,12 @@ public sealed class Meeting : Entity
     public Guid? EventChatId { get; set; }
 
     public string? ThemeColor { get; set; }
+
+    /// <summary>
+    /// With hidden attendee names (T-508): a random key, known only to the server, from which each hidden attendee's stand-in id in the
+    /// meeting chat is derived (HMAC), so that nobody can work out from someone's real id which stand-in is theirs.
+    /// </summary>
+    public byte[]? NameMaskKey { get; set; }
 }
 
 public enum MeetingResponse

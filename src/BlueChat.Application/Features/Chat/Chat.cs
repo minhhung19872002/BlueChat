@@ -574,7 +574,7 @@ public sealed class MarkConversationReadHandler(BlueChatDbContext db, ICurrentUs
 }
 
 public sealed class NotifyTypingHandler(BlueChatDbContext db, ICurrentUser currentUser, IUserEventPublisher events, TimeProvider clock,
-    ExternalChatRelay external) : IRequestHandler<NotifyTyping>
+    ExternalChatRelay external, ISenderMask senderMask) : IRequestHandler<NotifyTyping>
 {
     public async Task Handle(NotifyTyping request, CancellationToken ct)
     {
@@ -586,10 +586,13 @@ public sealed class NotifyTypingHandler(BlueChatDbContext db, ICurrentUser curre
             throw AppException.NotFound("conversation_not_found");
         }
 
-        var payload = System.Text.Json.JsonSerializer.SerializeToElement(new { conversationId = request.ConversationId, userId = currentUser.UserId });
+        // An attendee whose name is hidden (T-508) types as their stand-in to other attendees.
+        var seenAs = await senderMask.ForAsync(request.ConversationId, currentUser.UserId, ct);
         var now = clock.GetUtcNow();
         await events.PublishManyAsync(recipients.Where(recipientId => recipientId != currentUser.UserId)
-            .Select(recipientId => new UserEvent(Guid.CreateVersion7(), currentUser.TenantId, recipientId, "chat.typing", payload, now)).ToList(), ct);
+            .Select(recipientId => new UserEvent(Guid.CreateVersion7(), currentUser.TenantId, recipientId, "chat.typing",
+                System.Text.Json.JsonSerializer.SerializeToElement(new { conversationId = request.ConversationId, userId = seenAs?.Invoke(recipientId) ?? currentUser.UserId }),
+                now)).ToList(), ct);
         await external.TypingAsync(request.ConversationId, ct);
     }
 }

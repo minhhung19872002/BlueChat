@@ -157,7 +157,7 @@ function ChatBody({ conversationId, meetingId = null, canPoll = false, runsMeeti
     void api.messages(conversationId, { before: Number.MAX_SAFE_INTEGER, limit: PAGE })
       .then((page) => { if (live) merge(page.messages); }).catch(() => undefined);
     void api.members(conversationId)
-      .then((members) => { if (live) setNames(new Map(members.map((m) => [m.userId, m.displayName]))); }).catch(() => undefined);
+      .then((members) => { if (live) setNames(new Map(members.map((m) => [m.userId, m.displayName || t("call.hiddenAttendee")]))); }).catch(() => undefined);
     const off = onEvent((event) => {
       const payload = event.payload as { conversationId?: unknown } | null;
       if (event.type === "chat.message.created" && payload?.conversationId === conversationId) {

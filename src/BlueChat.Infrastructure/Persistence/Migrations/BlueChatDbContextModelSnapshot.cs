@@ -3617,6 +3617,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("logo_file_id");
 
+                    b.Property<byte[]>("NameMaskKey")
+                        .HasColumnType("bytea")
+                        .HasColumnName("name_mask_key");
+
                     b.Property<string>("Options")
                         .IsRequired()
                         .HasColumnType("jsonb")
@@ -3678,6 +3682,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_meetings");
+
+                    b.HasIndex("ConversationId")
+                        .HasDatabaseName("ix_meetings_conversation_id_name_mask")
+                        .HasFilter("name_mask_key IS NOT NULL");
 
                     b.HasIndex("JoinCode")
                         .IsUnique()

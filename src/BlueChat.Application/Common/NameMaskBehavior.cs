@@ -1,0 +1,136 @@
+using BlueChat.Application.Features.Chat;
+using BlueChat.Application.Features.Meetings;
+using BlueChat.Infrastructure.Common;
+using BlueChat.Infrastructure.Identity;
+using BlueChat.Infrastructure.Persistence;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+
+namespace BlueChat.Application.Common;
+
+/// <summary>
+/// Hidden attendee names in the meeting chat (T-508): whatever a chat request answers with — messages, a page of them, pins, saved
+/// messages, the member lists, the chat list's last sender — goes through the reader's <see cref="NameMask"/> on the way out, so no
+/// handler can forget it. Most chats are no meeting's with hidden names, and pass through untouched.
+/// </summary>
+public sealed class NameMaskBehavior<TRequest, TResponse>(NameMasks masks, BlueChatDbContext db, ICurrentUser currentUser)
+    : IPipelineBehavior<TRequest, TResponse>
+    where TRequest : notnull
+{
+    public async Task<TResponse> Handle(TRequest request, RequestHandlerDelegate<TResponse> next, CancellationToken cancellationToken)
+    {
+        var response = await next(cancellationToken);
+        // Organisation-wide reads by an application (compliance, export) are not a person in the meeting.
+        if (!currentUser.IsResolved || currentUser.UserId == Guid.Empty
+            || request is GetChatMessage { AsOrganisation: true } or GetPinnedMessage { AsOrganisation: true })
+        {
+            return response;
+        }
+
+        object? masked = response switch
+        {
+            MessageDto message => (await MaskFor(message.ConversationId, cancellationToken)).Apply(message),
+            MessagePageDto page when page.Messages.Count > 0 => page with
+            {
+                Messages = (await MaskFor(page.Messages[0].ConversationId, cancellationToken)).Apply(page.Messages),
+            },
+            MessageChangesDto changes when changes.Messages.Count > 0 => changes with
+            {
+                Messages = (await MaskFor(changes.Messages[0].ConversationId, cancellationToken)).Apply(changes.Messages),
+            },
+            IReadOnlyList<MessageDto> messages => await ApplyAsync(messages, cancellationToken),
+            PinnedMessageDto pinned => pinned with { Message = (await MaskFor(pinned.Message.ConversationId, cancellationToken)).Apply(pinned.Message) },
+            IReadOnlyList<SavedMessageDto> saved => await ApplyAsync(saved, cancellationToken),
+            IReadOnlyList<ConversationMemberDto> members when request is GetConversationMembers asked =>
+                await MembersAsync(asked.ConversationId, members, cancellationToken),
+            IReadOnlyList<FormerMemberDto> former when request is GetFormerConversationMembers asked =>
+                await FormerAsync(asked.ConversationId, former, cancellationToken),
+            IReadOnlyList<ConversationDto> chats => await ChatsAsync(chats, cancellationToken),
+            IReadOnlyList<Guid> readers when request is GetReadBy asked => await ReadersAsync(asked.ConversationId, readers, cancellationToken),
+            _ => null,
+        };
+        return masked is TResponse result ? result : response;
+    }
+
+    private Task<NameMask> MaskFor(Guid conversationId, CancellationToken ct) => masks.ForAsync(conversationId, currentUser.UserId, ct);
+
+    /// <summary>The meeting chats among <paramref name="conversationIds"/> that hide attendee names: usually none, in one query.</summary>
+    private async Task<HashSet<Guid>> HidingAsync(IEnumerable<Guid> conversationIds, CancellationToken ct)
+    {
+        var ids = conversationIds.Distinct().ToList();
+        return [.. await db.Meetings.AsNoTracking().IgnoreQueryFilters()
+            .Where(m => ids.Contains(m.ConversationId) && m.NameMaskKey != null && m.DeletedAt == null).Select(m => m.ConversationId).ToListAsync(ct)];
+    }
+
+    private async Task<IReadOnlyList<MessageDto>> ApplyAsync(IReadOnlyList<MessageDto> messages, CancellationToken ct)
+    {
+        var hiding = await HidingAsync(messages.Select(m => m.ConversationId), ct);
+        if (hiding.Count == 0)
+        {
+            return messages;
+        }
+
+        var found = new Dictionary<Guid, NameMask>();
+        var result = new List<MessageDto>(messages.Count);
+        foreach (var message in messages)
+        {
+            if (!hiding.Contains(message.ConversationId))
+            {
+                result.Add(message);
+                continue;
+            }
+
+            if (!found.TryGetValue(message.ConversationId, out var mask))
+            {
+                found[message.ConversationId] = mask = await MaskFor(message.ConversationId, ct);
+            }
+
+            result.Add(mask.Apply(message));
+        }
+
+        return result;
+    }
+
+    private async Task<IReadOnlyList<SavedMessageDto>> ApplyAsync(IReadOnlyList<SavedMessageDto> saved, CancellationToken ct)
+    {
+        var masked = await ApplyAsync([.. saved.Select(s => s.Message)], ct);
+        return [.. saved.Select((s, i) => s with { Message = masked[i] })];
+    }
+
+    /// <summary>Hidden attendees stay in the list, as their stand-in id with no name or address: their messages still read as theirs.</summary>
+    private async Task<IReadOnlyList<ConversationMemberDto>> MembersAsync(Guid conversationId, IReadOnlyList<ConversationMemberDto> members, CancellationToken ct)
+    {
+        var mask = await MaskFor(conversationId, ct);
+        return !mask.Active ? members : [.. members.Select(m => mask.Hides(m.UserId) ? m with { UserId = mask.Id(m.UserId), DisplayName = "", Email = null } : m)];
+    }
+
+    private async Task<IReadOnlyList<FormerMemberDto>> FormerAsync(Guid conversationId, IReadOnlyList<FormerMemberDto> former, CancellationToken ct)
+    {
+        var mask = await MaskFor(conversationId, ct);
+        return !mask.Active ? former : [.. former.Select(m => mask.Hides(m.UserId) ? m with { UserId = mask.Id(m.UserId), DisplayName = "" } : m)];
+    }
+
+    private async Task<IReadOnlyList<Guid>> ReadersAsync(Guid conversationId, IReadOnlyList<Guid> readers, CancellationToken ct)
+    {
+        var mask = await MaskFor(conversationId, ct);
+        return !mask.Active ? readers : [.. readers.Select(mask.Id)];
+    }
+
+    private async Task<IReadOnlyList<ConversationDto>> ChatsAsync(IReadOnlyList<ConversationDto> chats, CancellationToken ct)
+    {
+        var hiding = await HidingAsync(chats.Where(c => c.LastSenderId is not null).Select(c => c.Id), ct);
+        if (hiding.Count == 0)
+        {
+            return chats;
+        }
+
+        var result = new List<ConversationDto>(chats.Count);
+        foreach (var chat in chats)
+        {
+            var mask = hiding.Contains(chat.Id) ? await MaskFor(chat.Id, ct) : NameMask.None;
+            result.Add(chat.LastSenderId is { } sender && mask.Hides(sender) ? chat with { LastSenderId = mask.Id(sender), LastSenderName = "" } : chat);
+        }
+
+        return result;
+    }
+}

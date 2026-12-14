@@ -1072,6 +1072,12 @@ public sealed class UpdateMeetingOptionsHandler(BlueChatDbContext db, ICurrentUs
         }
 
         meeting.Options = System.Text.Json.JsonSerializer.Serialize(options, MeetingOptionsDto.Json);
+        // The key hidden attendees' stand-in ids in the meeting chat come from (T-508), made once and never shown.
+        if (options.HideAttendeeNames && meeting.NameMaskKey is null)
+        {
+            meeting.NameMaskKey = System.Security.Cryptography.RandomNumberGenerator.GetBytes(32);
+        }
+
         await db.SaveChangesAsync(ct);
         // A meeting going on takes the new roles and rights at once; everyone sees them.
         if (await rooms.ApplyOptionsAsync(meeting, options, ct) is { } room)

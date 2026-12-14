@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using BlueChat.Domain;
 using BlueChat.Infrastructure.Calls;
+using BlueChat.Infrastructure.Realtime;
 using BlueChat.Media;
 using BlueChat.TestSupport;
 using Microsoft.Extensions.DependencyInjection;
@@ -107,6 +108,97 @@ public sealed class MeetingRoomTests(StackFixture stack)
         Permissions(await DataAsync(await dan.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null))).Should().HaveFlag(CallPermissions.Masked);
         Permissions(await DataAsync(await an.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null))).Should().NotHaveFlag(CallPermissions.Masked);
         Permissions(await DataAsync(await org.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null))).Should().NotHaveFlag(CallPermissions.Masked);
+    }
+
+    [Fact]
+    public async Task Hidden_attendee_names_give_other_attendees_a_stand_in_throughout_the_meeting_chat()
+    {
+        // T-508 (Microsoft Support "Hide attendee names in Microsoft Teams meetings and webinars", read 2026-12-14).
+        var tenant = "mask-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var dan = await PersonAsync(tenant, "Dan");
+        var carol = await PersonAsync(tenant, "Carol");
+        var created = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Open forum", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "Asia/Ho_Chi_Minh",
+            invitees = new object[] { new { userId = an.Id, required = true }, new { userId = dan.Id, required = true }, new { userId = carol.Id, required = true } },
+        }));
+        var meeting = created.GetProperty("meeting");
+        var (id, chat) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("conversationId").GetGuid());
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", new
+        {
+            lobbyBypass = "Invited", lobbyAdmitters = "OrganizersAndPresenters", presenters = "Specific", presenterIds = new[] { an.Id }, attendeeMic = true,
+            attendeeCamera = true, chat = "On", reactions = true, recordAutomatically = false, locked = false, hideAttendeeNames = true, allowForwarding = true,
+        }));
+
+        await using var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection);
+        var heard = new List<UserEvent>();
+        await valkey.GetSubscriber().SubscribeAsync(ValkeyUserEventPublisher.ChannelFor(carol.Id), (_, value) =>
+        {
+            var userEvent = JsonSerializer.Deserialize<UserEvent>((byte[])value!, ValkeyUserEventPublisher.Json)!;
+            if (userEvent.UserId == carol.Id) lock (heard) heard.Add(userEvent);
+        });
+
+        var fromDan = await DataAsync(await dan.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new { clientMessageId = Guid.CreateVersion7(), text = "A question" }));
+        await DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new { clientMessageId = Guid.CreateVersion7(), text = "An answer" }));
+        await DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new
+        {
+            clientMessageId = Guid.CreateVersion7(), text = "", html = $"<p>Thanks <span data-type=\"mention\" data-id=\"{dan.Id}\">@Dan</span></p>",
+        }));
+        await DataAsync(await dan.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages/{fromDan.GetProperty("id").GetGuid()}/reactions", new { emoji = "👍" }));
+        (await dan.Client.PostAsync($"/api/v1/chats/{chat}/typing", null)).IsSuccessStatusCode.Should().BeTrue();
+
+        async Task<Dictionary<string, Guid>> SendersAsync(Person reader) =>
+            (await DataAsync(await reader.Client.GetAsync($"/api/v1/chats/{chat}/messages"))).GetProperty("messages").EnumerateArray()
+                .Where(m => m.GetProperty("bodyText").GetString() is { Length: > 0 })
+                .ToDictionary(m => m.GetProperty("bodyText").GetString()!, m => m.GetProperty("senderId").GetGuid());
+
+        // Carol, an attendee, gets a stand-in for Dan everywhere and never his id or name; the presenter shows as himself.
+        var carolSees = await SendersAsync(carol);
+        var standIn = carolSees["A question"];
+        standIn.Should().NotBe(dan.Id);
+        carolSees["An answer"].Should().Be(an.Id);
+        // The presenter's mention of Dan names only an attendee, under the stand-in.
+        carolSees["Thanks @Attendee"].Should().Be(an.Id);
+        var page = (await DataAsync(await carol.Client.GetAsync($"/api/v1/chats/{chat}/messages"))).GetRawText();
+        page.Should().NotContain(dan.Id.ToString()).And.NotContain("Dan").And.Contain(standIn.ToString());
+        (await DataAsync(await carol.Client.GetAsync($"/api/v1/chats/{chat}/changes?after=0"))).GetRawText()
+            .Should().NotContain(dan.Id.ToString()).And.Contain(standIn.ToString());
+        var members = (await DataAsync(await carol.Client.GetAsync($"/api/v1/chats/{chat}/members"))).EnumerateArray().ToList();
+        members.Should().NotContain(m => m.GetProperty("userId").GetGuid() == dan.Id || m.GetProperty("displayName").GetString() == "Dan");
+        var hidden = members.Single(m => m.GetProperty("userId").GetGuid() == standIn);
+        hidden.GetProperty("displayName").GetString().Should().BeEmpty();
+        members.Should().Contain(m => m.GetProperty("userId").GetGuid() == an.Id && m.GetProperty("displayName").GetString() == "An");
+        members.Should().Contain(m => m.GetProperty("userId").GetGuid() == carol.Id);
+
+        // The reaction and the realtime notices name the same stand-in.
+        var reacted = (await DataAsync(await carol.Client.GetAsync($"/api/v1/chats/{chat}/messages"))).GetProperty("messages").EnumerateArray()
+            .Single(m => m.GetProperty("bodyText").GetString() == "A question").GetProperty("reactions").EnumerateArray().Single();
+        reacted.GetProperty("userIds").EnumerateArray().Select(u => u.GetGuid()).Should().Equal(standIn);
+        for (var i = 0; i < 50 && !heard.Any(e => e.Type == "chat.typing"); i++) await Task.Delay(100);
+        lock (heard)
+        {
+            heard.Should().Contain(e => e.Type == "chat.typing" && e.Payload.GetProperty("userId").GetGuid() == standIn);
+            heard.Where(e => e.Type == "chat.message.created").Select(e => e.Payload.GetProperty("message"))
+                .Should().Contain(m => m.GetProperty("senderId").GetGuid() == standIn && m.GetProperty("senderName").GetString() == "");
+            heard.Should().NotContain(e => e.Payload.GetRawText().Contains(dan.Id.ToString()));
+        }
+
+        // The organiser and Dan himself see the real ids; the stand-in is the same for every attendee.
+        (await SendersAsync(org))["A question"].Should().Be(dan.Id);
+        (await SendersAsync(org)).Should().ContainKey("Thanks @Dan");
+        (await SendersAsync(dan))["A question"].Should().Be(dan.Id);
+        (await SendersAsync(dan))["An answer"].Should().Be(an.Id);
+        (await SendersAsync(carol))["A question"].Should().Be(standIn);
+
+        // Dan reacting to Carol's message reaches her feed as the stand-in, with no name.
+        var fromCarol = await DataAsync(await carol.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new { clientMessageId = Guid.CreateVersion7(), text = "Me too" }));
+        await DataAsync(await dan.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages/{fromCarol.GetProperty("id").GetGuid()}/reactions", new { emoji = "👍" }));
+        var reaction = (await DataAsync(await carol.Client.GetAsync("/api/v1/activity?filter=all"))).EnumerateArray()
+            .Single(item => item.GetProperty("kind").GetInt32() == (int)ActivityKind.Reaction);
+        reaction.GetProperty("actorId").GetGuid().Should().Be(standIn);
+        reaction.GetProperty("actorName").ValueKind.Should().Be(JsonValueKind.Null);
     }
 
     [Fact]

@@ -66,7 +66,7 @@ public sealed class GetReadByHandler(ReadReceipts receipts, BlueChatDbContext db
 /// <summary>Microsoft: "everyone must have read receipts turned on"; "Read by" in group chats of "20 people or fewer"
 /// (support.microsoft.com/en-us/teams/chat/use-read-receipts-for-messages-in-microsoft-teams, read 2026-11-29).</summary>
 public sealed class ReadReceipts(BlueChatDbContext db, IPolicyResolver policies, ICurrentUser currentUser, IUserEventPublisher events,
-    TimeProvider clock)
+    TimeProvider clock, BlueChat.Infrastructure.Chat.ISenderMask senderMask)
 {
     public const int MaxMembers = 20;
 
@@ -125,9 +125,10 @@ public sealed class ReadReceipts(BlueChatDbContext db, IPolicyResolver policies,
             return;
         }
 
-        var payload = JsonSerializer.SerializeToElement(new { conversationId, userId = currentUser.UserId, sequence });
+        // An attendee whose name is hidden (T-508) reads as their stand-in to other attendees.
+        var seenAs = await senderMask.ForAsync(conversationId, currentUser.UserId, ct);
         var now = clock.GetUtcNow();
         await events.PublishManyAsync(others.Select(member => new UserEvent(Guid.CreateVersion7(), currentUser.TenantId, member.UserId, "chat.read",
-            payload, now)).ToList(), ct);
+            JsonSerializer.SerializeToElement(new { conversationId, userId = seenAs?.Invoke(member.UserId) ?? currentUser.UserId, sequence }), now)).ToList(), ct);
     }
 }

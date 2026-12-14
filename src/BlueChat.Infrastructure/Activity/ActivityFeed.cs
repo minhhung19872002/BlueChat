@@ -12,8 +12,25 @@ namespace BlueChat.Infrastructure.Activity;
 /// with what caused them; <see cref="PublishAsync"/> then tells each recipient, after the commit. Microsoft Support "Explore
 /// the Activity feed in Microsoft Teams" (read 2026-11-30): "@mentions of you", "@team mentions", "@channel mentions",
 /// "replies to your posts", "You were added to a team", "You were made a team owner"; items "remain in your feed for 30 days".</summary>
-public sealed class ActivityFeed(BlueChatDbContext db, ICurrentUser currentUser, IUserEventPublisher events, TimeProvider clock, Push.PushOutbox push)
+public sealed class ActivityFeed(BlueChatDbContext db, ICurrentUser currentUser, IUserEventPublisher events, TimeProvider clock, Push.PushOutbox push,
+    IEnumerable<Chat.ISenderMask> senderMasks)
 {
+    /// <summary>In a meeting chat hiding attendee names (T-508): the id each person told of the caller's message sees them as.</summary>
+    private (Guid Conversation, Func<Guid, Guid> SeenAs)? _mask;
+
+    private async Task MaskAsync(Guid conversationId, CancellationToken ct)
+    {
+        _mask = null;
+        foreach (var mask in senderMasks)
+        {
+            if (await mask.ForAsync(conversationId, currentUser.UserId, ct) is { } seenAs)
+            {
+                _mask = (conversationId, seenAs);
+                return;
+            }
+        }
+    }
+
     public static readonly TimeSpan Retention = TimeSpan.FromDays(30);
 
     /// <summary>The most specific reason wins when one person is reached several ways by one message.</summary>
@@ -36,6 +53,7 @@ public sealed class ActivityFeed(BlueChatDbContext db, ICurrentUser currentUser,
             return;
         }
 
+        await MaskAsync(message.ConversationId, ct);
         var conversation = await db.Conversations.AsNoTracking().SingleAsync(item => item.Id == message.ConversationId, ct);
         var reasons = new Dictionary<Guid, ActivityKind>();
         void Reach(IEnumerable<Guid> users, ActivityKind kind)
@@ -179,6 +197,7 @@ public sealed class ActivityFeed(BlueChatDbContext db, ICurrentUser currentUser,
             return;
         }
 
+        await MaskAsync(message.ConversationId, ct);
         Add(new ActivityItem { UserId = message.SenderId, Kind = ActivityKind.Reaction, ActorId = currentUser.UserId, ConversationId = conversation.Id,
             MessageId = message.Id, TeamId = conversation.TeamId, ChannelId = conversation.ChannelId, Detail = emoji });
     }
@@ -260,6 +279,12 @@ public sealed class ActivityFeed(BlueChatDbContext db, ICurrentUser currentUser,
     private void Add(ActivityItem item, bool banner = true)
     {
         item.TenantId = currentUser.TenantId;
+        // A hidden attendee reaches another attendee as their stand-in, whose name nobody can look up (T-508).
+        if (_mask is { } mask && item.ConversationId == mask.Conversation && item.ActorId == currentUser.UserId)
+        {
+            item.ActorId = mask.SeenAs(item.UserId);
+        }
+
         db.ActivityItems.Add(item);
         pending.Add(item);
         if (banner)

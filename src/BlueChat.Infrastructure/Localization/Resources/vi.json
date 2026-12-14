@@ -139,6 +139,7 @@
   "error.role_last_admin": "Tổ chức phải còn ít nhất một quản trị viên.",
   "audit.chain_valid": "Nhật ký kiểm toán còn nguyên vẹn (đã kiểm {count} mục).",
   "audit.chain_broken": "Nhật ký kiểm toán đã bị sửa tại mục {id}.",
+  "chat.hiddenAttendee": "Người dự",
   "chat.mention.everyone": "Mọi người",
   "error.team_not_found": "Nhóm này không còn hoặc bạn không ở trong nhóm.",
   "error.team_owner_required": "Chỉ chủ nhóm làm được việc này.",

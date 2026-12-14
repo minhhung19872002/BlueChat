@@ -15,6 +15,7 @@ public static class ApplicationServices
             c.RegisterServicesFromAssembly(typeof(ApplicationServices).Assembly);
             c.AddOpenBehavior(typeof(ValidationBehavior<,>));
             c.AddOpenBehavior(typeof(ChannelThreadGuard<,>));
+            c.AddOpenBehavior(typeof(NameMaskBehavior<,>));
         });
         services.AddValidatorsFromAssembly(typeof(ApplicationServices).Assembly, includeInternalTypes: true);
         services.AddScoped<ChatListEvents>();
@@ -25,6 +26,8 @@ public static class ApplicationServices
         services.AddScoped<BlueChat.Application.Features.Polls.PollAccess>();
         services.AddScoped<BlueChat.Application.Features.Calls.CallAccess>();
         services.AddScoped<BlueChat.Application.Features.Calls.MeetingRooms>();
+        services.AddScoped<BlueChat.Application.Features.Meetings.NameMasks>();
+        services.AddScoped<BlueChat.Infrastructure.Chat.ISenderMask, BlueChat.Application.Features.Meetings.MeetingSenderMask>();
         services.AddScoped<BlueChat.Application.Features.Calls.MeetingModeration>();
         services.AddScoped<BlueChat.Application.Features.Meetings.MeetingAccess>();
         services.AddScoped<BlueChat.Application.Features.Meetings.MeetingCodes>();

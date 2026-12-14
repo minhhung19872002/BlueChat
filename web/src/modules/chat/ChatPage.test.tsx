@@ -101,6 +101,22 @@ describe("chat page", () => {
     await waitFor(() => expect(screen.queryByText("chat.uploadingFiles")).toBeNull());
   });
 
+  it("names an attendee whose name a meeting chat hides as an attendee in the preview (T-508)", async () => {
+    window.history.replaceState(null, "", "/chat");
+    session.settings = {};
+    api.selfConversation.mockResolvedValue({ id: "self", title: null });
+    const row = { unreadCount: 0, lastReadSequence: 0, hasLeft: false, pinnedOrder: null, hidden: false, mutedUntil: null, markedUnread: false, imageVersion: null };
+    api.conversations.mockResolvedValue([{ ...row, id: "self", type: 2, title: null },
+      { ...row, id: "forum", type: 1, title: "Forum", lastSenderId: "stand-in", lastSenderName: "", lastPreview: "A question" }]);
+    api.messages.mockResolvedValue({ messages: [], hasMore: false, lastSequence: 0, changeCursor: 0, newestSequence: 0 });
+    api.markConversationRead.mockResolvedValue({ lastReadSequence: 0 });
+    render(<MemoryRouter><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ChatPage /></QueryClientProvider></MemoryRouter>);
+    expect(await screen.findByText("Forum")).toBeTruthy();
+    // Without a name the preview would be the text alone; it names the stand-in instead.
+    expect(await screen.findByText("chat.previewFrom")).toBeTruthy();
+    expect(screen.queryByText("A question")).toBeNull();
+  });
+
   it("shows the newest message under each chat unless previews are turned off (T-359)", async () => {
     window.history.replaceState(null, "", "/chat");
     api.selfConversation.mockResolvedValue({ id: "self", title: null });

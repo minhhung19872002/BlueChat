@@ -139,6 +139,7 @@
   "error.role_last_admin": "The organisation must keep at least one administrator.",
   "audit.chain_valid": "The audit log is intact ({count} entries checked).",
   "audit.chain_broken": "The audit log was altered at entry {id}.",
+  "chat.hiddenAttendee": "Attendee",
   "chat.mention.everyone": "everyone",
   "error.team_not_found": "This team is unavailable.",
   "error.team_owner_required": "Only team owners can do this.",

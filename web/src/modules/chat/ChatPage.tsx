@@ -192,8 +192,10 @@ export default function ChatPage() {
     // A message with no text carries files only.
     const text = conversation.lastPreview || t("chat.previewFile");
     if (conversation.lastSenderId === currentUserId) return t("chat.previewMine", { text });
-    if (conversation.type === ConversationType.OneOnOne || !conversation.lastSenderName) return text;
-    return t("chat.previewFrom", { name: conversation.lastSenderName.split(" ")[0], text });
+    // A meeting chat hiding attendee names gives an attendee's name as empty (T-508).
+    const name = conversation.lastSenderName === "" ? t("call.hiddenAttendee") : conversation.lastSenderName;
+    if (conversation.type === ConversationType.OneOnOne || !name) return text;
+    return t("chat.previewFrom", { name: name.split(" ")[0], text });
   }, [currentUserId, t]);
   const conversations = useMemo<ConversationSummary[]>(() => (chats.data ?? []).map((conversation) => ({
     id: conversation.id,
@@ -222,8 +224,8 @@ export default function ChatPage() {
   // People who left or were removed are named from the former members (BUG-096), current members win.
   const formerMembers = useQuery({ queryKey: ["chat", selectedId ?? "none", "former-members", members.data?.length], queryFn: () => api.formerMembers(selectedId!),
     enabled: selectedId !== null && members.data !== undefined });
-  const names = useMemo(() => new Map([...(formerMembers.data ?? []), ...(members.data ?? [])].map((member) => [member.userId, member.displayName])),
-    [members.data, formerMembers.data]);
+  const names = useMemo(() => new Map([...(formerMembers.data ?? []), ...(members.data ?? [])].map((member) => [member.userId, member.displayName || t("call.hiddenAttendee")])),
+    [members.data, formerMembers.data, t]);
   // Trust badges by the names of guests and people from other organisations (T-329).
   const trusts = useMemo(() => new Map((members.data ?? []).flatMap((member) => { const kind = trustOf(member); return kind ? [[member.userId, kind] as const] : []; })),
     [members.data]);
