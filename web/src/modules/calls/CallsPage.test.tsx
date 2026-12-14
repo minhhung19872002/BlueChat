@@ -68,6 +68,25 @@ describe("calls page", () => {
     expect(screen.getAllByRole("button", { name: "Video call Alice" })).toHaveLength(1);
   });
 
+  it("shows the shared line's calls on their own (T-544)", async () => {
+    history.mockResolvedValue([entry({ callId: "1", onBehalfOf: { userId: "b", displayName: "Bob" } }), entry({ callId: "2" }),
+      entry({ callId: "3", answeredBy: { userId: "c", displayName: "Cara" } })]);
+    render(<QueryClientProvider client={new QueryClient()}><CallsPage /></QueryClientProvider>);
+    await screen.findByText("For Bob");
+    expect(screen.getAllByRole("listitem").filter((li) => li.closest(".bc-calls-list"))).toHaveLength(3);
+    fireEvent.click(screen.getByRole("button", { name: "Shared line calls" }));
+    expect(screen.getAllByRole("listitem").filter((li) => li.closest(".bc-calls-list"))).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "All calls" }));
+    expect(screen.getAllByRole("listitem").filter((li) => li.closest(".bc-calls-list"))).toHaveLength(3);
+  });
+
+  it("offers no shared line filter without such calls (T-544)", async () => {
+    history.mockResolvedValue([entry({ callId: "2" })]);
+    render(<QueryClientProvider client={new QueryClient()}><CallsPage /></QueryClientProvider>);
+    await screen.findByRole("button", { name: "Video call Alice" });
+    expect(screen.queryByRole("button", { name: "Shared line calls" })).toBeNull();
+  });
+
   it("lists the people I take calls for and whom they are on a call with (T-532)", async () => {
     history.mockResolvedValue([]);
     delegators.mockResolvedValue([{ userId: "b", displayName: "Bob", onCallWith: [{ userId: "a", displayName: "Alice" }] },

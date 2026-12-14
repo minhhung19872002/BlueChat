@@ -271,6 +271,11 @@ export default function CallsPage() {
   // The calling policy can turn calling off (BUG-134): then nothing offers a call.
   const canCall = useSession((state) => state.me?.privateCalling) !== false;
   const history = useQuery({ queryKey: historyKey, queryFn: () => callsApi.history() });
+  // The shared line's calls on their own (T-544): taken or placed for someone, or answered by a delegate for me.
+  const [shared, setShared] = useState(false);
+  const delegated = (entry: { onBehalfOf?: unknown; answeredBy?: unknown }) => Boolean(entry.onBehalfOf || entry.answeredBy);
+  const hasShared = (history.data ?? []).some(delegated);
+  const shown = (history.data ?? []).filter((entry) => !shared || delegated(entry));
   const { refetch } = history;
   useEffect(() => onEvent((event) => {
     if (event.type === "call.ended" || event.type === "call.ringing") void refetch();
@@ -288,9 +293,13 @@ export default function CallsPage() {
       <ContactGroups />
       <Delegators />
       <h2>{t("calls.history")}</h2>
+      {(hasShared || shared) && <div className="bc-calls-filter" role="group" aria-label={t("calls.historyFilter")}>
+        <button type="button" aria-pressed={!shared} onClick={() => setShared(false)}>{t("calls.historyAll")}</button>
+        <button type="button" aria-pressed={shared} onClick={() => setShared(true)}>{t("calls.historyShared")}</button>
+      </div>}
       {history.isSuccess && history.data.length === 0 && <EmptyModule module="calls" />}
       <ul className="bc-calls-list">
-        {(history.data ?? []).map((entry) => (
+        {shown.map((entry) => (
           <li key={entry.callId} className={entry.myResponse === CallResponse.Missed ? "bc-calls-missed" : undefined}>
             <div className="bc-calls-who">
               {entry.others.length === 0 ? <strong>{t("calls.nobody")}</strong>
