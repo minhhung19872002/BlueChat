@@ -21,6 +21,9 @@ public sealed class CallRoom : IDisposable
 
     /// <summary>Who a town hall's view-only audience sees (T-334, "Manage what attendees see"); null: everyone on stage.</summary>
     private IReadOnlyList<string>? _onScreen;
+
+    /// <summary>How the audience sees shared content (T-502); null until a producer chooses.</summary>
+    private string? _stageLayout;
     /// <summary>On an edge: the origin's call is being recorded.</summary>
     private bool _remoteRecording;
     private readonly ConcurrentDictionary<string, MediaState> _states = new(StringComparer.Ordinal);
@@ -104,6 +107,11 @@ public sealed class CallRoom : IDisposable
         if (Volatile.Read(ref _onScreen) is { } shown)
         {
             channel.Send(Signals.OnScreen(shown));
+        }
+
+        if (Volatile.Read(ref _stageLayout) is { } stageLayout)
+        {
+            channel.Send(Signals.StageLayout(stageLayout));
         }
 
         // Screens already being shared show at once, not only when the next one starts or stops.
@@ -437,6 +445,24 @@ public sealed class CallRoom : IDisposable
         }
     }
 
+    /// <summary>How the audience sees shared content (T-502): organisers and producers, like who is on screen.</summary>
+    internal void StageLayout(CallSession session, string layout)
+    {
+        if ((session.Participant.Permissions & (CallPermissions.Moderate | CallPermissions.Produce)) == 0)
+        {
+            return;
+        }
+
+        if (Interlocked.Exchange(ref _stageLayout, layout) != layout)
+        {
+            Broadcast(Signals.StageLayout(layout));
+            foreach (var relay in _relays.Values)
+            {
+                relay.StageLayout(layout);
+            }
+        }
+    }
+
     private void SetOnScreen(IReadOnlyList<string>? participants)
     {
         Volatile.Write(ref _onScreen, participants);
@@ -631,6 +657,11 @@ public sealed class CallRoom : IDisposable
             relay.OnScreen(shown);
         }
 
+        if (Volatile.Read(ref _stageLayout) is { } stageLayout)
+        {
+            relay.StageLayout(stageLayout);
+        }
+
         if (_tap is not null)
         {
             relay.Recording(true);
@@ -743,6 +774,10 @@ public sealed class CallRoom : IDisposable
                 break;
             case "onscreen":
                 SetOnScreen(message.On == true ? message.Shown ?? [] : null);
+                break;
+            case "stagelayout" when message.Layout is { } layout && Signals.StageLayouts.Contains(layout):
+                Volatile.Write(ref _stageLayout, layout);
+                Broadcast(Signals.StageLayout(layout));
                 break;
             case "spotlight":
                 Volatile.Write(ref _spotlight, message.Participant);

@@ -19,7 +19,7 @@ import { meetingsApi, type Meeting, type MeetingOptions } from "../api/meetings"
 import { townHallsApi } from "../api/townhalls";
 import { CallPermission, CallResponse, CallRole, callsApi, runsMeeting, type CallInfo } from "../api/calls";
 import { useTranslation } from "react-i18next";
-import { PAGE_SIZES, REACTIONS, slotsFor, type CallConnection, type CallSnapshot, type PageSize } from "./callConnection";
+import { PAGE_SIZES, REACTIONS, STAGE_LAYOUTS, slotsFor, type CallConnection, type CallSnapshot, type PageSize } from "./callConnection";
 import { arrange, type Layout } from "./layout";
 import { onHost } from "../desktop/bridge";
 import { messageReportsApi } from "../api/messageReports";
@@ -231,6 +231,8 @@ function People({ call, me, role, inRoom, snapshot, connection, admits }: {
 /** The call over the app (T-130, T-131): one tile per other participant, my own picture small, controls at the bottom. */
 /** The shared screen's height limits with the divider (T-321), in % of the window. */
 const SHARE_MIN = 25;
+/** "Speaker focus" for a town hall's audience (T-502): the shared content smaller than the presenters, in % of the window. */
+const SPEAKERS_SHARE = 40;
 const SHARE_MAX = 85;
 
 /** The strip of small tiles in the speaker layout (T-353; Microsoft Support "What's new in Microsoft Teams", February 2026, read
@@ -302,8 +304,14 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
     const wanted = new Set(preferredSigners.map((id) => id.replace(/-/g, "")));
     return snapshot.participants.filter((p) => wanted.has(p.id) && !cameraOff.has(p.id)).slice(0, 2).map((p) => p.id);
   }, [signLanguage, preferredSigners, snapshot.participants, cameraOff]);
+  // A town hall's view-only audience sees shared content the way a producer chose (T-502; Microsoft Support "Manage what attendees see in
+  // Microsoft Teams", read 2026-12-14): the presenters emphasised (the speaker layout, the content smaller), the content larger, or the content only.
+  const viewOnly = ((snapshot.permissions ?? ticketPermissions) & (CallPermission.Microphone | CallPermission.Camera | CallPermission.ScreenShare)) === 0;
+  const eventLayout = viewOnly && snapshot.sharing.length > 0 ? snapshot.stageLayout ?? null : null;
+  const shownLayout: Layout = eventLayout === "speakers" ? "speaker" : eventLayout ? "content" : layout;
   const arrangement = arrange({ participants: snapshot.participants.map((p) => p.id), sharing: snapshot.sharing, speaker: snapshot.speaker,
-    spotlight: snapshot.spotlight, pinned, hideCameraOff, videoFirst, cameraOff, layout, page, slots: slotsFor(perPage), perPage, signers });
+    spotlight: snapshot.spotlight, pinned, hideCameraOff, videoFirst, cameraOff, layout: shownLayout, page, slots: slotsFor(perPage), perPage, signers,
+    contentOnly: eventLayout === "contentOnly" });
   // "Turn off incoming video" (T-373; Microsoft Support "Use meeting controls in Microsoft Teams", read 2026-12-14: More actions > Turn off
   // incoming video): nobody's camera is asked for, a shared screen still is. For this meeting only.
   const [incomingOff, setIncomingOff] = useState(false);
@@ -558,9 +566,10 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
         const id = arrangement.screen;
         const track = snapshot.video.get(`screen:${id}`);
         const name = snapshot.participants.find((p) => p.id === id)?.name ?? "";
-        const shown = shareSize ?? (layout === "content" ? 70 : 60);
-        return track && <><figure key={`screen-${id}`} className={`bc-call-tile bc-call-screen${layout === "content" ? " bc-call-screen-large" : ""}`}
-          style={shareSize === null ? undefined : { blockSize: `${shareSize}vh`, maxBlockSize: `${shareSize}vh` }}>
+        const size = shareSize ?? (eventLayout === "speakers" ? SPEAKERS_SHARE : null);
+        const shown = size ?? (shownLayout === "content" ? 70 : 60);
+        return track && <><figure key={`screen-${id}`} className={`bc-call-tile bc-call-screen${shownLayout === "content" ? " bc-call-screen-large" : ""}`}
+          data-stage={eventLayout ?? undefined} style={size === null ? undefined : { blockSize: `${size}vh`, maxBlockSize: `${size}vh` }}>
           <div className="bc-call-screen-scroll" data-zoomed={zoom > 1} ref={screenScroll}>
             <div className="bc-call-screen-picture" style={{ inlineSize: `${zoom * 100}%`, blockSize: `${zoom * 100}%` }}><TrackVideo track={track} label={t("call.screenOf", { name })} muted />
               {snapshot.annotation === id && <ScreenMarks marks={snapshot.marks} aspect={aspectOf(track)}
@@ -643,7 +652,13 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
       </nav>}
       {viewing && <div className="bc-call-view-menu" role="group" aria-label={t("call.view")}>
         {(["grid", "speaker", "content"] as const).map((l) => (
-          <button key={l} type="button" aria-pressed={layout === l} onClick={() => { setLayout(l); setPage(0); }}>{t(`call.layout_${l}`)}</button>))}
+          <button key={l} type="button" aria-pressed={shownLayout === l} disabled={eventLayout !== null}
+            onClick={() => { setLayout(l); setPage(0); }}>{t(`call.layout_${l}`)}</button>))}
+        {eventLayout && <p className="bc-call-view-note">{t("townHall.layoutChosen")}</p>}
+        {manages && <fieldset className="bc-call-stage-layout"><legend>{t("townHall.stageLayout")}</legend>
+          {STAGE_LAYOUTS.map((l) => <label key={l}><input type="radio" name="bc-stage-layout" checked={(snapshot.stageLayout ?? "content") === l}
+            onChange={() => connection.setStageLayout(l)} />{t(`townHall.stageLayout_${l}`)}</label>)}
+        </fieldset>}
         {/* The size of the strip of small tiles beside the speaker (T-353), kept on this device. */}
         <label>{t("call.galleryStrip")}<input type="range" min={STRIP_MIN} max={STRIP_MAX} step={0.5} value={stripSize}
           onChange={(e) => { const value = Number(e.target.value); setStripSize(value); localStorage.setItem("bc.call.strip", String(value)); }} /></label>

@@ -8,6 +8,13 @@ import { micConstraints, readDevicePrefs, saveDevicePrefs, withMusicBitrate } fr
 const SPEECH_BITRATE = 32_000;
 import { MutedSpeechDetector, QualityWindow, qualityOf, sampleOf, streamOf, type Quality, type QualitySummary } from "./callHealth";
 
+
+/**
+ * How a town hall's audience sees shared content (T-502; Microsoft Support "Manage what attendees see in Microsoft Teams", read 2026-12-14,
+ * "Focus on content"): "Speaker focus", "Content focus" or "Content only".
+ */
+export const STAGE_LAYOUTS = ["speakers", "content", "contentOnly"] as const;
+export type StageLayout = typeof STAGE_LAYOUTS[number];
 export interface CallParticipant { id: string; name: string }
 
 /** BlueChat's reactions (T-155): the node accepts only these names. */
@@ -76,6 +83,8 @@ export interface CallSnapshot {
   marks: ScreenMark[];
   /** Who a town hall's audience sees (T-334); null: everyone on stage. */
   onScreen: string[] | null;
+  /** How a town hall's audience sees shared content, chosen by a producer (T-502); null until chosen. */
+  stageLayout?: StageLayout | null;
   /** My connection to the node (T-166), from its round trip and loss; null until measured. */
   quality: Quality | null;
   /** My microphone hears me talking while I am muted (T-167). */
@@ -369,6 +378,11 @@ export class CallConnection {
     this.send({ type: "lowerhands" });
   }
 
+  /** A town hall's producer chooses how the audience sees shared content (T-502). */
+  setStageLayout(layout: StageLayout): void {
+    this.send({ type: "stagelayout", layout });
+  }
+
   /** A town hall's producer chooses who the audience sees, at most seven; null shows everyone on stage (T-334). */
   setOnScreen(participants: string[] | null): void {
     this.send({ type: "onscreen", participants });
@@ -599,6 +613,9 @@ export class CallConnection {
         break;
       case "onscreen":
         this.update({ onScreen: Array.isArray(message.participants) ? message.participants.filter((x): x is string => typeof x === "string") : null });
+        break;
+      case "stagelayout":
+        if (STAGE_LAYOUTS.includes(message.layout as StageLayout)) this.update({ stageLayout: message.layout as StageLayout });
         break;
       case "spotlight":
         this.update({ spotlight: typeof message.participant === "string" ? message.participant : null });

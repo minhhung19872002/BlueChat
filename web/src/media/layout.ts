@@ -27,6 +27,8 @@ export interface ArrangeInput {
   videoFirst?: boolean;
   /** At most this many people on a page (T-375); the slots when not said. */
   perPage?: number;
+  /** A town hall's audience with "Content only" (T-502): the shared screen and nobody else. */
+  contentOnly?: boolean;
   /** My preferred signers on screen (T-498, sign language mode): after the spotlight and my pin, always on the stage, at the full layer. */
   signers?: string[];
 }
@@ -60,7 +62,7 @@ export function arrange(input: ArrangeInput): Arrangement {
   }
 
   if (input.layout === "content" && screen) {
-    const tiles = ordered.slice(0, Math.min(room, Math.max(3, first.length)));
+    const tiles = input.contentOnly ? [] : ordered.slice(0, Math.min(room, Math.max(3, first.length)));
     return { screen, tiles, big: null, page: 0, pages: 1, layers: [2, ...tiles.map((id) => (signers.includes(id) ? 2 : 0))] };
   }
 

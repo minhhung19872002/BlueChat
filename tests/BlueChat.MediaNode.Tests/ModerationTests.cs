@@ -251,7 +251,9 @@ public sealed class ModerationTests : IAsyncLifetime
         var org = await JoinAsync(call, "Organiser", CallPermissions.Microphone | CallPermissions.Moderate);
         var lan = await JoinAsync(call, "Lan");
         var minh = await JoinAsync(call, "Minh");
+        // One after the other: two sockets sending at once reach the node in either order, and hands keep the order they went up.
         await SendAsync(minh.Socket, new { v = 1, type = "hand", up = true });
+        await HandsAsync(org.Socket, minh.Id);
         await SendAsync(lan.Socket, new { v = 1, type = "hand", up = true });
         await HandsAsync(org.Socket, minh.Id, lan.Id);
 
@@ -370,6 +372,15 @@ public sealed class ModerationTests : IAsyncLifetime
         (await NextAsync(producer.Socket, "error")).GetProperty("code").GetString().Should().Be("bad_message");
         await SendAsync(producer.Socket, new { v = 1, type = "onscreen", participants = (string[]?)null });
         await RosterAsync(viewer.Socket, producer.Id, lan.Id, minh.Id, viewer.Id);
+
+        // How the audience sees shared content (T-502): only production control chooses, everyone hears it, someone arriving too.
+        await SendAsync(minh.Socket, new { v = 1, type = "stagelayout", layout = "speakers" });
+        await SendAsync(producer.Socket, new { v = 1, type = "stagelayout", layout = "contentOnly" });
+        (await NextAsync(viewer.Socket, "stagelayout")).GetProperty("layout").GetString().Should().Be("contentOnly");
+        var later = await JoinAsync(call, "Later", CallPermissions.React);
+        (await NextAsync(later.Socket, "stagelayout")).GetProperty("layout").GetString().Should().Be("contentOnly", "someone arriving gets the layout");
+        await SendAsync(producer.Socket, new { v = 1, type = "stagelayout", layout = "sideways" });
+        (await NextAsync(producer.Socket, "error")).GetProperty("code").GetString().Should().Be("bad_message");
     }
 
     [Fact]

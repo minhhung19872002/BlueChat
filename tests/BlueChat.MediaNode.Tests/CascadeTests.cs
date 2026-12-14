@@ -206,6 +206,9 @@ public sealed class CascadeTests : IAsyncLifetime
         await NextAsync(second, "roster", m => m.GetProperty("participants").EnumerateArray().All(e => e.GetProperty("id").GetString() != p));
         await SendAsync(producer, new { v = 1, type = "onscreen", participants = new[] { p } });
         await NextAsync(second, "roster", m => m.GetProperty("participants").EnumerateArray().Any(e => e.GetProperty("id").GetString() == p));
+        // The audience's layout for shared content (T-502) reaches the edge's viewers too.
+        await SendAsync(producer, new { v = 1, type = "stagelayout", layout = "speakers" });
+        await NextAsync(second, "stagelayout", m => m.GetProperty("layout").GetString() == "speakers");
 
         // The presenter leaves: gone from the viewer's roster too.
         Kept.Remove(viewer); // only rosters sent from now on count

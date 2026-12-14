@@ -38,7 +38,7 @@ const snapshot: CallSnapshot = {
   permissions: null, mutedByOthers: false, closedReason: null, hands: [], reactions: [], states: {}, spotlight: null, annotation: null, marks: [], onScreen: null, quality: null, talkingWhileMuted: false, deviceProblem: null, recording: false,
 };
 const connection = { localStream: null, setHold: vi.fn(), setMic: vi.fn(), setCamera: vi.fn(() => Promise.resolve()), shareScreen: vi.fn(), stopSharing: vi.fn(() => Promise.resolve()),
-  setHand: vi.fn(), lowerHands: vi.fn(), react: vi.fn(), selfId: "me", setView: vi.fn(), setSpotlight: vi.fn(), setOnScreen: vi.fn() } as unknown as CallConnection;
+  setHand: vi.fn(), lowerHands: vi.fn(), react: vi.fn(), selfId: "me", setView: vi.fn(), setSpotlight: vi.fn(), setOnScreen: vi.fn(), setStageLayout: vi.fn() } as unknown as CallConnection;
 
 const reportCall = vi.fn((_callId: string, _reason: string, _note: string) => Promise.resolve({}));
 vi.mock("../api/messageReports", async (original) => ({ ...(await original<object>()),
@@ -141,6 +141,40 @@ describe("call view", () => {
     expect(connection.setOnScreen).toHaveBeenLastCalledWith(["pre", "screen:lan"]);
     fireEvent.click(screen.getByRole("button", { name: "Show everything to attendees" }));
     expect(connection.setOnScreen).toHaveBeenLastCalledWith(null);
+    vi.unstubAllGlobals();
+  });
+
+  it("lets a producer choose how the audience sees shared content, and the audience sees it that way (T-502)", async () => {
+    getMeeting.mockResolvedValue({ type: 5, eventStartedAt: "2026-12-13T00:00:00Z" });
+    getOptions.mockResolvedValue({ productionControl: "Presenters", producerIds: [] });
+    vi.stubGlobal("MediaStream", class { constructor(public readonly tracks: unknown[]) {} });
+    const people = { ...snapshot, participants: [{ id: "pre", name: "Pre" }, { id: "lan", name: "Lan" }], sharing: ["lan"],
+      video: new Map([["screen:lan", {} as MediaStreamTrack]]) };
+    const producing = render(<CallView snapshot={people} connection={connection} callId="call-1" me="pre" role={1} permissions={15 | 128}
+      meetingId="m1" onHangUp={() => undefined} />);
+    await waitFor(() => expect(getOptions).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole("button", { name: "View" }));
+    expect((await screen.findByLabelText("Content focus") as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(screen.getByLabelText("Content only"));
+    expect(connection.setStageLayout).toHaveBeenCalledWith("contentOnly");
+    producing.unmount();
+    // A view-only attendee: the shared screen alone, their own layout buttons locked.
+    const setView = vi.fn();
+    const watching = { ...connection, setView } as unknown as CallConnection;
+    const { rerender } = render(<CallView snapshot={{ ...people, stageLayout: "contentOnly" }} connection={watching} callId="call-1" permissions={0}
+      onHangUp={() => undefined} />);
+    expect(setView.mock.lastCall![0]).toMatchObject({ screen: "lan", tiles: [] });
+    fireEvent.click(screen.getByRole("button", { name: "View" }));
+    expect((screen.getByRole("button", { name: "Grid" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText("The organisers chose how you see shared content.")).toBeTruthy();
+    expect(screen.queryByLabelText("Content only")).toBeNull();
+    // Speaker focus: the presenters emphasised, the content smaller.
+    rerender(<CallView snapshot={{ ...people, stageLayout: "speakers" }} connection={watching} callId="call-1" permissions={0} onHangUp={() => undefined} />);
+    expect(setView.mock.lastCall![0]).toMatchObject({ screen: "lan", tiles: ["pre", "lan"] });
+    expect((document.querySelector(".bc-call-screen") as HTMLElement).style.blockSize).toBe("40vh");
+    // Without shared content their own layout is back.
+    rerender(<CallView snapshot={{ ...people, sharing: [], stageLayout: "speakers" }} connection={watching} callId="call-1" permissions={0} onHangUp={() => undefined} />);
+    expect((screen.getByRole("button", { name: "Grid" }) as HTMLButtonElement).disabled).toBe(false);
     vi.unstubAllGlobals();
   });
 

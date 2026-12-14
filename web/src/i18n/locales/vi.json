@@ -2503,6 +2503,11 @@
     "didNotAttend": "Không dự"
   },
   "townHall": {
+    "stageLayout": "Người dự xem nội dung chia sẻ theo",
+    "stageLayout_speakers": "Tập trung vào người nói",
+    "stageLayout_content": "Tập trung vào nội dung",
+    "stageLayout_contentOnly": "Chỉ nội dung",
+    "layoutChosen": "Ban tổ chức đã chọn cách bạn xem nội dung chia sẻ.",
     "eventChat": "Nhóm chat sự kiện",
     "eventChatFailed": "Không mở được nhóm chat sự kiện. Hãy thử lại.",
     "title": "Town hall",

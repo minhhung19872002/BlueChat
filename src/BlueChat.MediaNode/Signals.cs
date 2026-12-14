@@ -26,7 +26,8 @@ public sealed record RosterEntry([property: JsonPropertyName("id")] string Id, [
 /// <c>{"v":1,"type":"watch","participants":["…","screen:…"],"layers":[0]}</c> (visible tiles in order; layers optional, 0 smallest … 2 full);
 /// <c>{"v":1,"type":"unmute"}</c> (after an organiser muted me); <c>{"v":1,"type":"hand","up":true}</c> (organisers and presenters
 /// may add <c>"participant"</c> to lower someone else's); <c>{"v":1,"type":"react","reaction":"like"}</c>;
-/// <c>{"v":1,"type":"state","mic":true,"camera":false}</c>; <c>{"v":1,"type":"spotlight","participant":"…"}</c> (null ends it;
+/// <c>{"v":1,"type":"state","mic":true,"camera":false}</c>; <c>{"v":1,"type":"stagelayout","layout":"content"}</c> (how a town hall's audience sees shared content: speakers, content or
+/// contentOnly; organisers and producers, T-502); <c>{"v":1,"type":"spotlight","participant":"…"}</c> (null ends it;
 /// the organiser only); <c>{"v":1,"type":"onscreen","participants":["…"]}</c> (who a view-only audience sees, at most
 /// <see cref="MaxOnScreen"/>; null shows everyone on stage; organisers and producers, T-334); <c>{"v":1,"type":"annotate","on":true}</c>
 /// (the person sharing a screen lets others mark it, T-366); <c>{"v":1,"type":"mark","id":"…","color":0,"points":[x,y,…]}</c> (one stroke,
@@ -50,7 +51,8 @@ public static class Signals
 
     /// <summary>A validated client message, or an error code (<c>bad_message</c>, <c>bad_version</c>, <c>unknown_type</c>).</summary>
     public sealed record ClientMessage(string Type, string? Sdp, IReadOnlyList<string>? Participants, IReadOnlyList<int>? Layers = null,
-        string? ScreenMid = null, bool? On = null, string? Participant = null, string? Reaction = null, bool? Camera = null, Mark? Mark = null);
+        string? ScreenMid = null, bool? On = null, string? Participant = null, string? Reaction = null, bool? Camera = null, Mark? Mark = null,
+        string? Layout = null);
 
     /// <summary>One stroke on a shared screen (T-366): an id the drawer chose, one of <see cref="MarkColors"/> colours, and x,y pairs
     /// from 0 to <see cref="MarkScale"/> across the screen.</summary>
@@ -203,6 +205,14 @@ public static class Signals
                     return new ClientMessage("onscreen", null, shown.ValueKind == JsonValueKind.Null ? null : shown.EnumerateArray().Select(p => p.GetString()!).Distinct().ToList());
                 }
 
+                case "stagelayout":
+                    if (!root.TryGetProperty("layout", out var stage) || stage.ValueKind != JsonValueKind.String || !StageLayouts.Contains(stage.GetString()!))
+                    {
+                        error = "bad_message";
+                        return null;
+                    }
+
+                    return new ClientMessage("stagelayout", null, null, Layout: stage.GetString());
                 case "spotlight":
                 {
                     if (!root.TryGetProperty("participant", out var spot)
@@ -306,6 +316,15 @@ public static class Signals
     /// <summary>At most this many presenters on a town hall's screen at once (Microsoft Support "Customize your town hall": "Teams displays up
     /// to seven presenters at a time").</summary>
     public const int MaxOnScreen = 7;
+
+    /// <summary>
+    /// How a town hall's audience sees shared content (T-502; Microsoft Support "Manage what attendees see in Microsoft Teams", read
+    /// 2026-12-14, "Focus on content"): the presenters emphasised, the content larger than the presenters, or the content only.
+    /// </summary>
+    public static readonly IReadOnlySet<string> StageLayouts = new HashSet<string>(StringComparer.Ordinal) { "speakers", "content", "contentOnly" };
+
+    /// <summary>The layout a producer chose for the audience (T-502).</summary>
+    public static string StageLayout(string layout) => JsonSerializer.Serialize(new { v = Version, type = "stagelayout", layout });
 
     /// <summary>Who the view-only audience sees (T-334); null: everyone on stage.</summary>
     public static string OnScreen(IReadOnlyList<string>? participants) => JsonSerializer.Serialize(new { v = Version, type = "onscreen", participants });

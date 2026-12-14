@@ -2503,6 +2503,11 @@
     "didNotAttend": "Did not attend"
   },
   "townHall": {
+    "stageLayout": "Attendees see shared content as",
+    "stageLayout_speakers": "Speaker focus",
+    "stageLayout_content": "Content focus",
+    "stageLayout_contentOnly": "Content only",
+    "layoutChosen": "The organisers chose how you see shared content.",
     "eventChat": "Event group chat",
     "eventChatFailed": "The event group chat couldn't be opened. Try again.",
     "title": "Town hall",

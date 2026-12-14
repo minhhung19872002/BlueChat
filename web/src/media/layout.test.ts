@@ -49,6 +49,8 @@ describe("meeting layouts", () => {
     expect(arrange({ ...base, sharing: ["b"] })).toMatchObject({ screen: "b", tiles: ["a", "b", "c"], layers: [2, 0, 0, 0] });
     expect(arrange({ ...base, sharing: ["b"], layout: "content" })).toMatchObject({ screen: "b", tiles: ["a", "b", "c"], layers: [2, 0, 0, 0] });
     expect(arrange({ ...base, layout: "content" }).screen).toBeNull();
+    // A town hall's "Content only" (T-502): the shared screen and nobody else.
+    expect(arrange({ ...base, sharing: ["b"], layout: "content", contentOnly: true })).toMatchObject({ screen: "b", tiles: [], layers: [2] });
   });
 
   it("hides people with the camera off when asked, except the spotlight and my pin", () => {
