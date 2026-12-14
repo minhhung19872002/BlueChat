@@ -19,13 +19,22 @@ describe("praise dialog (T-537)", () => {
   it("sends a badge to the people chosen with a note, once both are chosen", async () => {
     const onSend = vi.fn((_praise: unknown, _id: string) => Promise.resolve());
     show(onSend);
-    const send = screen.getByRole("button", { name: "Send praise" });
-    expect((send as HTMLButtonElement).disabled).toBe(true);
+    const preview = screen.getByRole("button", { name: "Preview" });
+    expect((preview as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByLabelText(/Great teamwork/));
     fireEvent.click(screen.getByLabelText("Cat"));
     fireEvent.change(screen.getByLabelText(/Note/), { target: { value: " Shipped on time " } });
     expect(screen.getByText("483 characters left")).toBeTruthy();
-    fireEvent.click(send);
+    // "Select Preview" first (T-543): the badge, for whom and the note as they will go, with a way back to edit.
+    fireEvent.click(preview);
+    const shown = screen.getByRole("region", { name: "Praise preview" });
+    expect(shown.textContent).toContain("Great teamwork");
+    expect(shown.textContent).toContain("For Cat");
+    expect(shown.textContent).toContain("Shipped on time");
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    expect((screen.getByLabelText("Cat") as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send praise" }));
     await waitFor(() => expect(onSend).toHaveBeenCalledWith({ badge: "teamwork", recipientIds: ["c"], note: "Shipped on time" }, expect.any(String)));
   });
 
@@ -34,6 +43,7 @@ describe("praise dialog (T-537)", () => {
     show(onSend, [{ userId: "b", displayName: "Ben" }]);
     expect((screen.getByLabelText("Ben") as HTMLInputElement).checked).toBe(true);
     fireEvent.click(screen.getByLabelText(/Thank you/));
+    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
     fireEvent.click(screen.getByRole("button", { name: "Send praise" }));
     await waitFor(() => expect(onSend).toHaveBeenCalledTimes(1));
     expect(await screen.findByRole("alert")).toBeTruthy();

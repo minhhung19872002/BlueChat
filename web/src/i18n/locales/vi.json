@@ -1521,6 +1521,10 @@
     "reminderDue": "Lời nhắc"
   },
   "praise": {
+    "preview": "Xem trước",
+    "previewTitle": "Xem trước lời khen",
+    "previewFor": "Dành cho {names}",
+    "edit": "Sửa",
     "title": "Khen ngợi",
     "send": "Gửi lời khen",
     "badge": "Huy hiệu",

@@ -11,3 +11,7 @@
 .bc-praise-history { list-style: none; padding: 0; margin: 0.5rem 0 0; max-block-size: 14rem; overflow: auto; }
 .bc-praise-history li { padding: 0.3rem 0; border-block-end: 1px solid var(--bc-border, #d0d7de); }
 .bc-praise-history q { display: block; opacity: 0.8; }
+.bc-praise-preview { display: grid; gap: 0.4rem; justify-items: center; text-align: center; padding: 1rem;
+  border: 1px solid var(--bc-border, #d0d7de); border-radius: 0.75rem; margin-block-end: 0.75rem; }
+.bc-praise-preview-badge { font-size: 1.25rem; font-weight: 600; margin: 0; }
+.bc-praise-preview-badge span { font-size: 2.5rem; display: block; }

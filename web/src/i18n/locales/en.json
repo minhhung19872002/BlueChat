@@ -1521,6 +1521,10 @@
     "reminderDue": "Reminder"
   },
   "praise": {
+    "preview": "Preview",
+    "previewTitle": "Praise preview",
+    "previewFor": "For {names}",
+    "edit": "Edit",
     "title": "Praise",
     "send": "Send praise",
     "badge": "Badge",

@@ -8,7 +8,7 @@ import "./PraiseDialog.css";
 
 /**
  * Praise (T-537). Microsoft Support "Send Praise to people in Microsoft Teams" (read 2026-12-14): choose a badge, the people it is
- * for, an optional note (up to 500 characters), and send; "All praises" shows what was sent and received over the last six months.
+ * for, an optional note (up to 500 characters), "Select Preview", then Send (T-543); "All praises" shows what was sent and received over the last six months.
  */
 export function PraiseDialog({ open, people, onSend, onClose }: {
   open: boolean;
@@ -24,6 +24,7 @@ export function PraiseDialog({ open, people, onSend, onClose }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showHistory, setShowHistory] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
   // One id per praise being written: pressing Send again after a failure does not send it twice.
   const [clientId, setClientId] = useState(() => crypto.randomUUID());
   const history = useQuery({ queryKey: ["praise", "history"], queryFn: praiseApi.history, enabled: open && showHistory });
@@ -34,7 +35,7 @@ export function PraiseDialog({ open, people, onSend, onClose }: {
     setError(null);
     try {
       await onSend({ badge, recipientIds: chosen, ...(note.trim() ? { note: note.trim() } : {}) }, clientId);
-      setBadge(null); setChosen([]); setNote(""); setClientId(crypto.randomUUID());
+      setBadge(null); setChosen([]); setNote(""); setClientId(crypto.randomUUID()); setPreviewing(false);
       onClose();
     } catch (failure) {
       setError(failure instanceof ApiError ? failure.title : t("people.failed"));
@@ -45,8 +46,14 @@ export function PraiseDialog({ open, people, onSend, onClose }: {
   const date = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium" });
   const glyph = (key: string) => PRAISE_BADGES.find((b) => b.key === key)?.glyph ?? "";
   return (
-    <Modal open={open} title={t("praise.title")} onCancel={onClose} okText={t("praise.send")} cancelText={t("poll.cancel")}
-      okButtonProps={{ disabled: !valid, loading: busy }} onOk={() => void send()} destroyOnHidden>
+    <Modal open={open} title={t("praise.title")} onCancel={onClose} okText={previewing ? t("praise.send") : t("praise.preview")} cancelText={t("poll.cancel")}
+      okButtonProps={{ disabled: !valid, loading: busy }} onOk={() => { if (previewing) void send(); else setPreviewing(true); }} destroyOnHidden>
+      {previewing && badge ? <section className="bc-praise-preview" aria-label={t("praise.previewTitle")}>
+        <p className="bc-praise-preview-badge"><span aria-hidden="true">{glyph(badge)}</span> {t(`praise.badge_${badge}`)}</p>
+        <p>{t("praise.previewFor", { names: people.filter((p) => chosen.includes(p.userId)).map((p) => p.displayName).join(", ") })}</p>
+        {note.trim() && <q>{note.trim()}</q>}
+        <button type="button" onClick={() => setPreviewing(false)}>{t("praise.edit")}</button>
+      </section> : <>
       <fieldset className="bc-praise-badges">
         <legend>{t("praise.badge")}</legend>
         {PRAISE_BADGES.map((item) => (
@@ -70,6 +77,7 @@ export function PraiseDialog({ open, people, onSend, onClose }: {
         <textarea value={note} maxLength={PRAISE_MAX_NOTE} rows={3} onChange={(event) => setNote(event.target.value)} />
         <small>{t("praise.noteLeft", { count: PRAISE_MAX_NOTE - note.length })}</small>
       </label>
+      </>}
       {error && <p role="alert">{error}</p>}
       <button type="button" aria-expanded={showHistory} onClick={() => setShowHistory((value) => !value)}>{t("praise.history")}</button>
       {showHistory && <ul className="bc-praise-history">
