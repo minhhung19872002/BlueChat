@@ -2525,6 +2525,7 @@
       "intro": "Tin nhắn người dùng báo là đáng ngờ, kèm nội dung lúc bị báo. Cán bộ tuân thủ đóng từng báo cáo.",
       "show": "Hiển thị",
       "all": "Tất cả",
+      "download": "Tải CSV",
       "none": "Không có báo cáo.",
       "by": "{reporter} báo cáo, {sender} gửi",
       "note": "Ghi chú: {note}",

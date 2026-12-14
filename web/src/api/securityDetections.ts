@@ -21,15 +21,28 @@ export const securityDetectionsApi = {
   },
 };
 
-/** The list as CSV (RFC 4180), for "export detailed data for further investigation". */
+/** The list as CSV, for "export detailed data for further investigation". */
 export function detectionsCsv(items: SecurityDetection[], kindName: (kind: number) => string): string {
-  const cell = (value: string | null) => {
+  return csv([["time", "kind", "person", "subject", "detail", "chat", "call"],
+    ...items.map((item) => [item.at, kindName(item.kind), item.userName ?? item.userId, item.subject, item.detail, item.conversationId, item.callId])]);
+}
+
+/** Rows as CSV (RFC 4180); a cell starting with =, +, - or @ is prefixed with ' so a spreadsheet does not run it as a formula. */
+export function csv(rows: (string | null | undefined)[][]): string {
+  const cell = (value: string | null | undefined) => {
     const text = value ?? "";
-    // A leading =, +, - or @ would run as a formula in a spreadsheet.
     const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
     return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
   };
-  const rows = [["time", "kind", "person", "subject", "detail", "chat", "call"],
-    ...items.map((item) => [item.at, kindName(item.kind), item.userName ?? item.userId, item.subject, item.detail, item.conversationId, item.callId])];
   return rows.map((row) => row.map(cell).join(",")).join("\r\n") + "\r\n";
+}
+
+/** Has the browser save text as a CSV file. */
+export function saveCsv(text: string, name: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(url);
 }

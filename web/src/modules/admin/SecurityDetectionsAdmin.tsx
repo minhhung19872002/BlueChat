@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError } from "../../api/client";
-import { DETECTION_KINDS, detectionsCsv, securityDetectionsApi } from "../../api/securityDetections";
+import { DETECTION_KINDS, detectionsCsv, saveCsv, securityDetectionsApi } from "../../api/securityDetections";
 
 const day = (date: Date) => date.toISOString().slice(0, 10);
 
@@ -22,14 +22,7 @@ export function SecurityDetectionsAdmin() {
   const list = useQuery({ queryKey: ["admin", "security-detections", kind, from, end], queryFn: () => securityDetectionsApi.list(kind, from, end) });
   const when = new Intl.DateTimeFormat(i18n.language, { dateStyle: "short", timeStyle: "short" });
   const kindName = (value: number) => t(`admin.detections.kinds.${DETECTION_KINDS[value] ?? "blockedFile"}`);
-  const download = () => {
-    const url = URL.createObjectURL(new Blob([detectionsCsv(list.data?.items ?? [], kindName)], { type: "text/csv;charset=utf-8" }));
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `security-detections-${from}-${to}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
+  const download = () => saveCsv(detectionsCsv(list.data?.items ?? [], kindName), `security-detections-${from}-${to}.csv`);
   return <section className="bc-admin-section" aria-label={t("admin.detections.title")}>
     <h2>{t("admin.detections.title")}</h2>
     <p>{t("admin.detections.intro")}</p>

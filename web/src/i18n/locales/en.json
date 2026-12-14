@@ -2525,6 +2525,7 @@
       "intro": "Messages people reported as suspicious, with the text as it was when reported. Compliance officers close each report.",
       "show": "Show",
       "all": "All",
+      "download": "Download CSV",
       "none": "No reports.",
       "by": "reported by {reporter}, sent by {sender}",
       "note": "Note: {note}",

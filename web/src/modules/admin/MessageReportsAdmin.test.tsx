@@ -7,7 +7,7 @@ vi.mock("../../api/messageReports", async (original) => ({ ...(await original<ob
 vi.mock("../../api/client", () => ({ ApiError: class extends Error { title = ""; } }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }) }));
 afterEach(cleanup);
-const { MessageReportsAdmin } = await import("./MessageReportsAdmin");
+const { MessageReportsAdmin, reportsCsv } = await import("./MessageReportsAdmin");
 
 const report = { id: "r1", conversationId: "c", messageId: "m", reporterId: "u1", reporterName: "Ann", senderId: "u2", senderName: "Bob", reason: 1,
   note: "asks for a password", text: "Verify your password", status: 0, createdAt: "2026-12-13T05:00:00Z", reviewedBy: null, reviewedAt: null, reviewNote: null };
@@ -29,5 +29,18 @@ describe("reported messages (T-324)", () => {
     render(<QueryClientProvider client={new QueryClient()}><MessageReportsAdmin canEdit={false} /></QueryClientProvider>);
     expect(await screen.findByText("Verify your password")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "admin.reports.dismiss" })).toBeNull();
+  });
+  it("downloads the reports as CSV (T-526)", async () => {
+    list.mockResolvedValue([report, { ...report, id: "r2", callId: "k1", messageId: null, text: "", status: 1, reviewNote: "fine" }]);
+    const created = vi.fn(() => "blob:x");
+    Object.assign(URL, { createObjectURL: created, revokeObjectURL: vi.fn() });
+    render(<QueryClientProvider client={new QueryClient()}><MessageReportsAdmin canEdit={false} /></QueryClientProvider>);
+    await screen.findByText("Verify your password");
+    fireEvent.click(screen.getByRole("button", { name: "admin.reports.download" }));
+    expect(created).toHaveBeenCalled();
+    const lines = reportsCsv(await list.mock.results[0]!.value, (r) => `r${r}`, (s) => `s${s}`).split("\r\n");
+    expect(lines[0]).toBe("time,reason,reported by,sender,what,text,note,status,reviewed,review note");
+    expect(lines[1]).toBe("2026-12-13T05:00:00Z,r1,Ann,Bob,message,Verify your password,asks for a password,s0,,");
+    expect(lines[2]).toBe("2026-12-13T05:00:00Z,r1,Ann,Bob,call,,asks for a password,s1,,fine");
   });
 });

@@ -2,7 +2,16 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError } from "../../api/client";
-import { messageReportsApi, REPORT_REASONS, REPORT_STATUSES } from "../../api/messageReports";
+import { messageReportsApi, REPORT_REASONS, REPORT_STATUSES, type MessageReport } from "../../api/messageReports";
+import { csv, saveCsv } from "../../api/securityDetections";
+
+/** The reports as CSV (T-526): Microsoft Tech Community "What's new in Microsoft Teams | October - December 2026", read 2026-12-14:
+ * "Admins can now view and download signals from messages users report as a security concern". */
+export function reportsCsv(reports: MessageReport[], reason: (value: number) => string, status: (value: number) => string): string {
+  return csv([["time", "reason", "reported by", "sender", "what", "text", "note", "status", "reviewed", "review note"],
+    ...reports.map((report) => [report.createdAt, reason(report.reason), report.reporterName ?? report.reporterId, report.senderName ?? report.senderId,
+      report.callId ? "call" : "message", report.callId ? "" : report.text, report.note, status(report.status), report.reviewedAt, report.reviewNote])]);
+}
 
 /**
  * Reported messages (T-324): what people flagged as suspicious, newest first, with the text as it was when reported. Compliance officers
@@ -27,6 +36,9 @@ export function MessageReportsAdmin({ canEdit }: { canEdit: boolean }) {
         {REPORT_STATUSES.map((name, index) => <option key={name} value={index}>{t(`admin.reports.status.${name}`)}</option>)}
         <option value="all">{t("admin.reports.all")}</option>
       </select></label>
+      <button type="button" disabled={(list.data ?? []).length === 0} onClick={() => saveCsv(reportsCsv(list.data ?? [],
+        (value) => t(`report.reasons.${REPORT_REASONS[value] ?? "other"}`), (value) => t(`admin.reports.status.${REPORT_STATUSES[value] ?? "open"}`)),
+        "reported-messages.csv")}>{t("admin.reports.download")}</button>
     </div>
     {list.isLoading ? <p>{t("app.loading")}</p> : (list.data ?? []).length === 0 ? <p>{t("admin.reports.none")}</p>
       : <ul className="bc-admin-reports">{list.data!.map((report) => <li key={report.id}>
