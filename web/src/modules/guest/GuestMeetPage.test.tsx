@@ -33,12 +33,23 @@ describe("joining a meeting without an account", () => {
     expect(screen.getByText(/marked "Unverified"/)).toBeTruthy();
     fill();
     expect(await screen.findByText(/has not started yet/)).toBeTruthy();
-    expect(guestJoin).toHaveBeenCalledWith("123456789012", "Vy", "abc123");
+    expect(guestJoin).toHaveBeenCalledWith("123456789012", "Vy", "abc123", undefined, false);
     await act(async () => { await vi.advanceTimersByTimeAsync(GUEST_POLL_MS); });
     expect(await screen.findByText("Someone in the meeting will let you in soon.")).toBeTruthy();
     await act(async () => { await vi.advanceTimersByTimeAsync(GUEST_POLL_MS); });
     expect(await screen.findByText("You weren't let into the meeting.")).toBeTruthy();
     expect(guestJoin).toHaveBeenCalledTimes(3);
+  });
+
+  it("shows the meeting's consent message and asks again agreeing to it (T-495)", async () => {
+    guestJoin.mockResolvedValueOnce({ pass: "p", state: 4, title: "Open day", ticket: null, consentMessage: "Recorded for training." })
+      .mockResolvedValueOnce({ pass: "p", state: 1, title: "Open day", ticket: null });
+    show();
+    fill();
+    expect(await screen.findByText("Recorded for training.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Agree and join" }));
+    expect(await screen.findByText("Someone in the meeting will let you in soon.")).toBeTruthy();
+    expect(guestJoin).toHaveBeenLastCalledWith("123456789012", "Vy", "abc123", undefined, true);
   });
 
   it("says why it could not join and offers signing in instead", async () => {

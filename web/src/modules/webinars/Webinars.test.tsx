@@ -113,7 +113,7 @@ describe("webinar registration page", () => {
     open("/webinar/123456789012?t=secret");
     fireEvent.click(await screen.findByRole("button", { name: "Join the webinar" }));
     expect(await screen.findByText(/has not started yet/)).toBeTruthy();
-    expect(guestJoin).toHaveBeenCalledWith("123456789012", "", "", "secret");
+    expect(guestJoin).toHaveBeenCalledWith("123456789012", "", "", "secret", false);
     cleanup();
 
     calls.cancel.mockResolvedValue(true);

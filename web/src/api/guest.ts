@@ -4,9 +4,11 @@ import { ApiError } from "./client";
 import type { CallTicket } from "./calls";
 
 /** Where an anonymous guest stands, as numbered by the server (T-178). */
-export const GuestState = { NotStarted: 0, Lobby: 1, Admitted: 2, Denied: 3 } as const;
+export const GuestState = { NotStarted: 0, Lobby: 1, Admitted: 2, Denied: 3, ConsentRequired: 4 } as const;
 
-export interface GuestJoin { pass: string; state: number; title: string; ticket: CallTicket | null }
+export interface GuestJoin { pass: string; state: number; title: string; ticket: CallTicket | null;
+  /** The meeting's consent message when it asks for consent first (T-495); null: BlueChat's default text. */
+  consentMessage?: string | null }
 
 /** The guest's pass for one meeting, kept for this tab only (a reload keeps their place in the lobby). */
 const passKey = (code: string) => `bc.guest.${code}`;
@@ -15,12 +17,12 @@ const passKey = (code: string) => `bc.guest.${code}`;
  * Joins a meeting without an account (T-178, docs/00 D47): no session cookie, the pass in its own header. Called again while
  * the guest waits; the answer says where they stand and, once let in, carries a call ticket.
  */
-export async function guestJoin(code: string, name: string, passcode: string, webinarToken?: string): Promise<GuestJoin> {
+export async function guestJoin(code: string, name: string, passcode: string, webinarToken?: string, consent = false): Promise<GuestJoin> {
   const headers: Record<string, string> = { Accept: "application/json", "Content-Type": "application/json", "Accept-Language": i18n.language || "en" };
   const pass = sessionStorage.getItem(passKey(code));
   if (pass) headers["X-BC-Guest"] = pass;
   const res = await fetch(`${config().apiUrl}/api/v1/guest/meetings/${encodeURIComponent(code)}/join`, {
-    method: "POST", headers, body: JSON.stringify(webinarToken ? { webinarToken } : { name, passcode }), credentials: "omit",
+    method: "POST", headers, body: JSON.stringify({ ...(webinarToken ? { webinarToken } : { name, passcode }), ...(consent ? { consent } : {}) }), credentials: "omit",
   });
   const json = (await res.json().catch(() => null)) as { data?: GuestJoin; code?: string; title?: string } | null;
   if (!res.ok || !json?.data) throw new ApiError(res.status, json?.code ?? `http_${res.status}`, json?.title ?? res.statusText);

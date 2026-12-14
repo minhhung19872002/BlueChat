@@ -35,11 +35,13 @@ public sealed class GuestJoinTests(StackFixture stack)
     {
         public string? Pass { get; private set; }
 
+        public bool Consent { get; set; }
+
         public async Task<HttpResponseMessage> TryJoinAsync(string? withPasscode = null)
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/guest/meetings/{code}/join")
             {
-                Content = JsonContent.Create(new { name, passcode = withPasscode ?? passcode }),
+                Content = JsonContent.Create(new { name, passcode = withPasscode ?? passcode, consent = Consent }),
             };
             if (Pass is not null)
             {
@@ -123,6 +125,38 @@ public sealed class GuestJoinTests(StackFixture stack)
 
         var call = await DataAsync(await org.Client.GetAsync($"/api/v1/calls/{callId}"));
         call.GetProperty("participants").EnumerateArray().Count(p => p.TryGetProperty("guest", out var g) && g.GetBoolean()).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task A_guest_agrees_to_the_meetings_consent_message_before_the_lobby()
+    {
+        // T-495: the organiser's meeting policy asks for consent; a guest agrees before knocking, once per call.
+        var tenant = "guest-" + Guid.NewGuid().ToString("N")[..10];
+        var admin = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Admin") with { Roles = ["Chat.Admin"] }), "en");
+        var org = await PersonAsync(tenant, "Organiser");
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-guest-consent");
+        await DataAsync(await admin.PostAsJsonAsync("/api/v1/admin/policies", new { type = 1, name = "Global",
+            settings = new { requirePreMeetingConsent = true, preMeetingConsentMessage = "Recorded for training." } }));
+        var created = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Open day", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC", invitees = Array.Empty<object>(),
+        }));
+        var meeting = created.GetProperty("meeting");
+        var (chat, code, passcode) = (meeting.GetProperty("conversationId").GetGuid(), meeting.GetProperty("joinCode").GetString()!,
+            created.GetProperty("passcode").GetString()!);
+        var callId = (await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }))).GetProperty("id").GetGuid();
+        await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/ticket", new { consent = true }));
+
+        var guest = new Guest(stack.Client(language: "en"), code, passcode, "Visitor Vy");
+        var asked = await guest.JoinAsync();
+        (State(asked), asked.GetProperty("consentMessage").GetString()).Should().Be((GuestState.ConsentRequired, "Recorded for training."));
+        (await DataAsync(await org.Client.GetAsync($"/api/v1/calls/{callId}"))).GetProperty("participants").EnumerateArray()
+            .Any(p => p.GetProperty("guest").GetBoolean()).Should().BeFalse("nobody knocks before agreeing");
+
+        guest.Consent = true;
+        State(await guest.JoinAsync()).Should().Be(GuestState.Lobby);
+        guest.Consent = false;
+        State(await guest.JoinAsync()).Should().Be(GuestState.Lobby, "agreed once for this call");
     }
 
     [Fact]

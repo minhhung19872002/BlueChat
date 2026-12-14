@@ -19,17 +19,20 @@ public enum GuestState
     Lobby,
     Admitted,
     Denied,
+
+    /// <summary>The organiser's meeting policy asks for consent first (T-495): agree to <c>ConsentMessage</c>, then ask again.</summary>
+    ConsentRequired,
 }
 
 /// <summary>The guest's pass (kept by the browser for the next call) and, once let in, the call ticket.</summary>
-public sealed record GuestJoinDto(string Pass, GuestState State, string Title, CallTicketDto? Ticket);
+public sealed record GuestJoinDto(string Pass, GuestState State, string Title, CallTicketDto? Ticket, string? ConsentMessage = null);
 
 /// <summary>
 /// Someone without an account joins a meeting by its link with a name (T-178, docs/00 D47). The browser calls this again
 /// (with its pass) while it waits; each call answers where they stand and, once let in, gives a fresh ticket.
 /// </summary>
-public sealed record GuestJoinMeeting(string Code, string Name, string Passcode, string? Pass, string? WebinarToken = null, string? ClientAddress = null)
-    : IRequest<GuestJoinDto>;
+public sealed record GuestJoinMeeting(string Code, string Name, string Passcode, string? Pass, string? WebinarToken = null, string? ClientAddress = null,
+    bool Consent = false) : IRequest<GuestJoinDto>;
 
 public sealed class GuestJoinMeetingValidator : AbstractValidator<GuestJoinMeeting>
 {
@@ -84,7 +87,8 @@ public sealed class GuestJoinMeetingHandler(BlueChatDbContext db, ITenantContext
         // "Anonymous users can join a meeting unverified": the organiser's meeting policy decides; for webinars and town halls
         // their events policy must let everyone in too (docs/00 D63).
         var events = meeting.Type is MeetingType.Webinar or MeetingType.TownHall ? await policies.EventsAsync(meeting.OrganizerId, ct) : null;
-        if (!(await policies.MeetingAsync(meeting.OrganizerId, ct)).AllowAnonymousUsersToJoinMeeting
+        var meetingPolicy = await policies.MeetingAsync(meeting.OrganizerId, ct);
+        if (!meetingPolicy.AllowAnonymousUsersToJoinMeeting
             || (meeting.Type == MeetingType.TownHall && events!.TownhallEventAttendeeAccess != EventAccess.Everyone)
             || (meeting.Type == MeetingType.Webinar && events!.EventAccessType != EventAccess.Everyone))
         {
@@ -119,6 +123,19 @@ public sealed class GuestJoinMeetingHandler(BlueChatDbContext db, ITenantContext
 
         var options = MeetingOptionsDto.Read(meeting.Options);
         var participant = await db.CallParticipants.FirstOrDefaultAsync(p => p.CallId == call.Id && p.UserId == pass.GuestId, ct);
+        // Pre-meeting consent (T-495), as for people with accounts (T-494): asked before the lobby, once per call.
+        var consentNeeded = meetingPolicy.RequirePreMeetingConsent && participant?.ConsentedAt is null;
+        if (consentNeeded && !request.Consent)
+        {
+            return new GuestJoinDto(sealedPass, GuestState.ConsentRequired, meeting.Title, null, meetingPolicy.PreMeetingConsentMessage);
+        }
+
+        if (consentNeeded && participant is not null)
+        {
+            participant.ConsentedAt = clock.GetUtcNow();
+            await db.SaveChangesAsync(ct);
+        }
+
         if (participant is null)
         {
             if (options.Locked)
@@ -133,7 +150,7 @@ public sealed class GuestJoinMeetingHandler(BlueChatDbContext db, ITenantContext
             var waitsForStart = meeting.Type == MeetingType.TownHall && meeting.EventStartedAt is null;
             participant = new CallParticipant
             {
-                CallId = call.Id, UserId = pass.GuestId, GuestName = name, Role = GuestRole(options),
+                CallId = call.Id, UserId = pass.GuestId, GuestName = name, Role = GuestRole(options), ConsentedAt = consentNeeded ? clock.GetUtcNow() : null,
                 Response = options.LobbyBypass == LobbyBypass.Everyone && !guestsCurbed && !waitsForStart ? CallResponse.Admitted
                     // Nobody waits in the lobby (T-370): turned away at once.
                     : options.RejectLobby && !waitsForStart ? CallResponse.Denied : CallResponse.Lobby,
