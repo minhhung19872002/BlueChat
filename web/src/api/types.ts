@@ -208,7 +208,9 @@ export interface ChatMessage {
 /** A profile card's person with their place in the organisation (T-344): managers nearest first, direct reports. */
 export interface OrgPerson { userId: string; displayName: string; jobTitle: string | null }
 export interface PersonProfile { userId: string; displayName: string; email: string | null; isGuest: boolean; department: string | null;
-  jobTitle: string | null; managers: OrgPerson[]; directReports: OrgPerson[] }
+  jobTitle: string | null; managers: OrgPerson[]; directReports: OrgPerson[];
+  /** Their time zone (T-480): their own setting, else their organisation's. */
+  timeZone?: string | null }
 
 /** A link shared in a chat or channel (T-345). */
 export interface SharedLink { url: string; messageId: string; sequence: number; conversationId: string; sentBy: string; sentAt: string }

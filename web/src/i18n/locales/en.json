@@ -2671,6 +2671,9 @@
     "logoOf": "Logo of {name}"
   },
   "person": {
+    "localTime": "{time} local time",
+    "hoursAhead": "{hours} h ahead of you",
+    "hoursBehind": "{hours} h behind you",
     "notifyAvailable": "Notify me when available",
     "orgChart": "Organisation",
     "directReports": "Direct reports ({count})",

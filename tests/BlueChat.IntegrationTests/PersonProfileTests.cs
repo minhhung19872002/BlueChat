@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using BlueChat.TestSupport;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
@@ -60,5 +61,21 @@ public sealed class PersonProfileTests(StackFixture stack)
         var headProfile = await StackFixture.DataAsync(await viewer.Client.GetAsync($"/api/v1/people/{head.Id}"));
         headProfile.GetProperty("directReports").EnumerateArray().Select(r => r.GetProperty("displayName").GetString()).Should().Equal("Lan Dev", "Minh Dev");
         (await viewer.Client.GetAsync($"/api/v1/people/{Guid.NewGuid()}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task A_profile_gives_the_persons_time_zone_or_else_their_organisations()
+    {
+        // T-480: the card shows the person's local time from their own time zone setting.
+        var tenant = "tz-" + Guid.NewGuid().ToString("N")[..10];
+        var lan = await PersonAsync(tenant, "Lan");
+        var viewer = await PersonAsync(tenant, "Viewer");
+        (await StackFixture.DataAsync(await viewer.Client.GetAsync($"/api/v1/people/{lan.Id}"))).GetProperty("timeZone").GetString().Should().Be("UTC");
+
+        var settings = await StackFixture.DataAsync(await lan.Client.GetAsync("/api/v1/me/settings"));
+        var mine = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(settings.GetRawText())!;
+        mine["timeZone"] = JsonSerializer.SerializeToElement("Asia/Ho_Chi_Minh");
+        await StackFixture.DataAsync(await lan.Client.PutAsJsonAsync("/api/v1/me/settings", mine));
+        (await StackFixture.DataAsync(await viewer.Client.GetAsync($"/api/v1/people/{lan.Id}"))).GetProperty("timeZone").GetString().Should().Be("Asia/Ho_Chi_Minh");
     }
 }

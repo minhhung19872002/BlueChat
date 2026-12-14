@@ -2671,6 +2671,9 @@
     "logoOf": "Logo của {name}"
   },
   "person": {
+    "localTime": "{time} giờ địa phương",
+    "hoursAhead": "sớm hơn bạn {hours} giờ",
+    "hoursBehind": "muộn hơn bạn {hours} giờ",
     "notifyAvailable": "Báo tôi khi người này sẵn sàng",
     "orgChart": "Sơ đồ tổ chức",
     "directReports": "Báo cáo trực tiếp ({count})",

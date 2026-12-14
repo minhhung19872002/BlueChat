@@ -8,13 +8,13 @@ const { presenceApi } = vi.hoisted(() => ({ presenceApi: { get: vi.fn() } }));
 vi.mock("../api/presence", () => ({ presenceApi, Availability: { Available: 0, Busy: 1, DoNotDisturb: 2, BeRightBack: 3, Away: 4, Offline: 5 }, WorkLocation: { Office: 1, Remote: 2 } }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
-const { PersonCardProvider, PersonName } = await import("./PersonCard");
+const { PersonCardProvider, PersonName, hoursAhead } = await import("./PersonCard");
 
 describe("profile card (T-344)", () => {
   it("opens from a name with availability, notes and email, and chats or calls the person", async () => {
     presenceApi.get.mockResolvedValue([{ userId: "u1", availability: 1, message: "Heads down until 3", showMessageWhenMessaging: false, outOfOffice: true,
       outOfOfficeMessage: "Back Monday", workLocation: 2 }]);
-    const actions = { load: vi.fn().mockResolvedValue({ userId: "u1", displayName: "Lan Pham", email: "lan@acme.test", isGuest: false, department: null, jobTitle: null, managers: [], directReports: [] }), chat: vi.fn(), call: vi.fn() };
+    const actions = { load: vi.fn().mockResolvedValue({ userId: "u1", displayName: "Lan Pham", email: "lan@acme.test", isGuest: false, department: null, jobTitle: null, managers: [], directReports: [], timeZone: "Asia/Ho_Chi_Minh" }), chat: vi.fn(), call: vi.fn() };
     render(<PersonCardProvider actions={actions}><PersonName userId="u1" name="Lan" /><PersonName name="App" /></PersonCardProvider>);
     expect(screen.queryByRole("button", { name: "person.open:App" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "person.open:Lan" }));
@@ -25,6 +25,8 @@ describe("profile card (T-344)", () => {
     expect(screen.getByText("presence.outOfOffice: Back Monday")).toBeTruthy();
     // Where they work today (T-476).
     expect(screen.getByText("presence.workRemote")).toBeTruthy();
+    // Their local time (T-480).
+    expect(await screen.findByText(/person.localTime/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "lan@acme.test" }).getAttribute("href")).toBe("mailto:lan@acme.test");
     fireEvent.click(screen.getByRole("button", { name: /person.videoCall/ }));
     expect(actions.call).toHaveBeenCalledWith("u1", true);
@@ -75,5 +77,12 @@ describe("profile card (T-344)", () => {
     render(<PersonName userId="u1" name="Lan" />);
     expect(screen.queryByRole("button")).toBeNull();
     expect(screen.getByText("Lan")).toBeTruthy();
+  });
+
+  it("counts how far another time zone is from mine, half hours too (T-480)", () => {
+    const now = new Date(Date.UTC(2026, 11, 14, 6, 0));
+    expect(hoursAhead(Intl.DateTimeFormat().resolvedOptions().timeZone, now)).toBe(0);
+    expect(hoursAhead("Asia/Kolkata", now) - hoursAhead("UTC", now)).toBe(5.5);
+    expect(hoursAhead("America/New_York", now) - hoursAhead("UTC", now)).toBe(-5);
   });
 });

@@ -67,8 +67,11 @@ public sealed record OrgPersonDto(Guid UserId, string DisplayName, string? JobTi
 /// March 2026 (read 2026-12-13): profile cards gain "Navigate to org chart". Managers and reports follow the same visibility rules as the
 /// person (active, this organisation, not across an information barrier).
 /// </summary>
+/// <para><c>TimeZone</c> (T-480): the person's own time zone (Settings), else their organisation's, so the card shows their local time.
+/// Microsoft Support "Show your hybrid-work location, availability to meet, work hours, and more" (read 2026-12-14): the card's local
+/// time follows the cardholder's time zone setting.</para>
 public sealed record PersonProfileDto(Guid UserId, string DisplayName, string? Email, bool IsGuest, string? Department, string? JobTitle,
-    IReadOnlyList<OrgPersonDto> Managers, IReadOnlyList<OrgPersonDto> DirectReports);
+    IReadOnlyList<OrgPersonDto> Managers, IReadOnlyList<OrgPersonDto> DirectReports, string? TimeZone = null);
 
 public sealed class GetPersonHandler(BlueChatDbContext db, ICurrentUser currentUser, BlueChat.Infrastructure.Compliance.InformationBarriers barriers)
     : IRequestHandler<GetPerson, PersonProfileDto>
@@ -113,6 +116,9 @@ public sealed class GetPersonHandler(BlueChatDbContext db, ICurrentUser currentU
 
         var reports = await visible.Where(user => user.ManagerId == person.Id).OrderBy(user => user.DisplayName).ThenBy(user => user.Id).Take(50)
             .Select(user => new OrgPersonDto(user.Id, user.DisplayName, user.JobTitle)).ToListAsync(ct);
-        return new PersonProfileDto(person.Id, person.DisplayName, person.Email, person.IsGuest, person.Department, person.JobTitle, managers, reports);
+        var settings = await db.UserSettings.AsNoTracking().Where(item => item.UserId == person.Id).Select(item => item.Settings).FirstOrDefaultAsync(ct);
+        var own = settings is null ? null : System.Text.Json.JsonSerializer.Deserialize<Me.UserSettingsDto>(settings, Me.UserSettingsDto.Json)?.TimeZone;
+        var zone = own ?? await db.Tenants.AsNoTracking().Where(tenant => tenant.Id == currentUser.TenantId).Select(tenant => tenant.DefaultTimeZone).SingleOrDefaultAsync(ct);
+        return new PersonProfileDto(person.Id, person.DisplayName, person.Email, person.IsGuest, person.Department, person.JobTitle, managers, reports, zone);
     }
 }

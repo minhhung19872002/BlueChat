@@ -80,6 +80,7 @@ export function PersonCard({ userId, name, actions, onClose, onOpen }: { userId:
       </div>
       <button type="button" className="bc-person-close" aria-label={t("person.close")} onClick={onClose} autoFocus>×</button>
     </header>
+    {person?.timeZone && <LocalTime timeZone={person.timeZone} />}
     {presence?.workLocation ? <p className="bc-person-place">{t(workLocationLabelKey(presence.workLocation))}</p> : null}
     {presence?.message && <p className="bc-person-note">{presence.message}</p>}
     {presence?.outOfOffice && <p className="bc-person-note">{t("presence.outOfOffice")}{presence.outOfOfficeMessage ? `: ${presence.outOfOfficeMessage}` : ""}</p>}
@@ -110,4 +111,36 @@ export function PersonCard({ userId, name, actions, onClose, onOpen }: { userId:
 function OrgButton({ person, onOpen }: { person: OrgPerson; onOpen?: (userId: string, name: string) => void }) {
   const label = <>{person.displayName}{person.jobTitle && <small> · {person.jobTitle}</small>}</>;
   return onOpen ? <button type="button" className="bc-person-org-link" onClick={() => onOpen(person.userId, person.displayName)}>{label}</button> : <span>{label}</span>;
+}
+
+/** Hours from my clock to theirs at `now`, e.g. 7 or -3.5 (T-480). */
+export function hoursAhead(timeZone: string, now = new Date()): number {
+  const wall = (zone?: string) => {
+    const parts = new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric",
+      hour: "numeric", minute: "numeric" }).formatToParts(now);
+    const part = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
+    return Date.UTC(part("year"), part("month") - 1, part("day"), part("hour"), part("minute"));
+  };
+  return Math.round((wall(timeZone) - wall(undefined)) / 900_000) / 4;
+}
+
+/** Their local time on the card, and how far it is from mine (T-480); it keeps time while the card is open. */
+function LocalTime({ timeZone }: { timeZone: string }) {
+  const { t, i18n } = useTranslation();
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  let time: string;
+  try {
+    time = now.toLocaleTimeString(i18n?.language, { timeZone, hour: "numeric", minute: "2-digit" });
+  } catch {
+    return null; // a time zone this browser does not know
+  }
+  const ahead = hoursAhead(timeZone, now);
+  const hours = String(Math.abs(ahead));
+  return <p className="bc-person-time">
+    {[t("person.localTime", { time }), ahead !== 0 ? t(ahead > 0 ? "person.hoursAhead" : "person.hoursBehind", { hours }) : null].filter(Boolean).join(" · ")}
+  </p>;
 }
