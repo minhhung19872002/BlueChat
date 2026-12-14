@@ -19,6 +19,24 @@ describe("channel view", () => {
     expect(screen.getByRole("tabpanel").textContent).toBe("the posts");
   });
 
+  it("opens the tab a link names, once an app tab has loaded too, and copies a link to the open tab (T-591)", () => {
+    const onFilesShown = vi.fn();
+    const onCopyTabLink = vi.fn();
+    const { unmount } = render(<ChannelView posts={<p>the posts</p>} files={<p>the files</p>} onFilesShown={onFilesShown} initialTab="files" onCopyTabLink={onCopyTabLink} />);
+    expect(screen.getByRole("tabpanel").textContent).toBe("the files");
+    expect(onFilesShown).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "posts.copyTabLink" }));
+    expect(onCopyTabLink).toHaveBeenCalledWith("files");
+    fireEvent.contextMenu(screen.getByRole("tab", { name: "posts.tabFiles" }));
+    expect(onCopyTabLink).toHaveBeenCalledTimes(2);
+    unmount();
+    const app = { id: "a1", name: "Board", url: "", app: { contentUrl: "https://apps.example/board" } as never };
+    const { rerender } = render(<ChannelView posts={<p>the posts</p>} files={<p>f</p>} initialTab="app:a1" />);
+    expect(screen.getByRole("tabpanel").textContent).toBe("the posts");
+    rerender(<ChannelView posts={<p>the posts</p>} files={<p>f</p>} initialTab="app:a1" websiteTabs={[app]} />);
+    expect(screen.getByRole("tab", { name: "Board" }).getAttribute("aria-selected")).toBe("true");
+  });
+
   it("shows the Links tab, loading it when first shown, and goes back to the posts from a link (T-345)", () => {
     const onLinksShown = vi.fn();
     render(<ChannelView posts={<p>the posts</p>} files={<p>files</p>} onLinksShown={onLinksShown}

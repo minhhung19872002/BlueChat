@@ -1432,6 +1432,8 @@
     "customDelete": "Xoá :{name}:"
   },
   "posts": {
+    "copyTabLink": "Sao chép liên kết tới tab {name}",
+    "tabLinkCopied": "Đã sao chép liên kết tới tab",
     "calendarAddMine": "Thêm {title} vào lịch của tôi",
     "calendarAddMineShort": "Thêm vào lịch",
     "calendarAdded": "Đã có trong lịch của bạn",

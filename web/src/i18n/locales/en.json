@@ -1432,6 +1432,8 @@
     "customDelete": "Delete :{name}:"
   },
   "posts": {
+    "copyTabLink": "Copy link to the {name} tab",
+    "tabLinkCopied": "Link to the tab copied",
     "calendarAddMine": "Add {title} to my calendar",
     "calendarAddMineShort": "Add to calendar",
     "calendarAdded": "In your calendar",

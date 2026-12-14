@@ -110,6 +110,8 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     const params = linkParams;
     return params?.get("team") ? { team: params.get("team")!, channel: params.get("channel"), post: params.get("post"), reply: params.get("reply") } : null;
   });
+  // A link to a channel's tab (T-591): ?team=…&channel=…&tab=files (read once, for that channel only).
+  const linkedTab = useRef(linkParams?.get("tab") ? { channel: linkParams.get("channel"), tab: linkParams.get("tab")! } : null);
   const [openPost, setOpenPost] = useState<string | null>(null);
   // A linked reply (T-440): shown and focused once its post is open with all its replies.
   const linkedReply = useRef<string | null>(null);
@@ -515,6 +517,11 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     onMeetNow={!selectedTeam.archived && !calls.inCall && canMeetNow ? (title) => void api.meetNow(selected.teamId, selected.channelId, title)
       .then((m) => calls.prepare(m.postId, m.title)).catch(() => undefined) : undefined}
     websiteTabs={channelTabs.data ?? []}
+    initialTab={linkedTab.current?.channel === selected.channelId ? linkedTab.current.tab : undefined}
+    onCopyTabLink={(tab) => {
+      const link = `${window.location.origin}/teams?team=${encodeURIComponent(selected.teamId)}&channel=${encodeURIComponent(selected.channelId)}&tab=${encodeURIComponent(tab)}`;
+      void navigator.clipboard?.writeText(link).then(() => message.success(t("posts.tabLinkCopied")), () => message.error(t("teams.channelLinkFailed")));
+    }}
     apps={apps.data ?? []}
     canAddWebsite={websiteAllowed}
     appContext={{ user: { displayName: me?.displayName ?? "", loginHint: me?.email ?? null }, tenant: { name: me?.tenantName ?? "" },
