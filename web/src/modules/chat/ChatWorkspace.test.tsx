@@ -7,6 +7,19 @@ vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => k
 afterEach(cleanup);
 
 describe("chat workspace", () => {
+  it("in a meeting chat with copying turned off, says so and stops copying and cutting its messages (T-595)", () => {
+    const messages = [{ id: "m", author: "a", text: "the numbers", files: [], own: false }];
+    const { container, rerender } = render(<ChatWorkspace conversations={[{ id: "c", title: "Board" }]} selectedId="c" messages={messages} copyOff />);
+    expect(screen.getByRole("note").textContent).toBe("chat.copyOff");
+    const body = container.querySelector(".bc-chat-thread-body")!;
+    expect(body.classList.contains("bc-chat-nocopy")).toBe(true);
+    expect(fireEvent.copy(screen.getByText("the numbers"))).toBe(false);
+    expect(fireEvent.cut(screen.getByText("the numbers"))).toBe(false);
+    rerender(<ChatWorkspace conversations={[{ id: "c", title: "Board" }]} selectedId="c" messages={messages} />);
+    expect(screen.queryByRole("note")).toBeNull();
+    expect(fireEvent.copy(screen.getByText("the numbers"))).toBe(true);
+  });
+
   it("explains when conversations are unavailable instead of showing an empty data set", () => {
     render(<ChatWorkspace conversations={[]} selectedId={null} messages={[]} unavailable />);
     expect(screen.getByRole("heading", { name: "chat.unavailableTitle" })).toBeTruthy();

@@ -291,3 +291,7 @@ button.bc-chat-status-mark { border: 0; background: transparent; cursor: pointer
 .bc-catchup-more { display: inline-flex; align-items: center; gap: 0.4rem; justify-self: start; }
 .bc-catchup-dot { inline-size: 0.5rem; block-size: 0.5rem; border-radius: 50%; background: var(--bc-primary); }
 @media (forced-colors: active) { .bc-catchup-dot { background: Highlight; } }
+
+/* A meeting that turned off copying its chat (T-595). */
+.bc-chat-nocopy .bc-chat-messages { user-select: none; -webkit-user-select: none; }
+.bc-chat-nocopy-note { margin: 0.25rem 1.75rem 0; font-size: 0.8rem; color: var(--bc-textMuted); }

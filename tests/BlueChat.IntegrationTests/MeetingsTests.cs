@@ -458,6 +458,16 @@ public sealed class MeetingsTests(StackFixture stack)
             .GetProperty("forwardingOff").GetBoolean().Should().BeTrue();
         (await StackFixture.DataAsync(await an.Client.GetAsync("/api/v1/chats"))).EnumerateArray().Single(c => c.GetProperty("id").GetGuid() == direct)
             .GetProperty("forwardingOff").GetBoolean().Should().BeFalse();
+
+        // "Turn off copying and forwarding of meeting chat" (T-595): forwarding stays refused even with forwarding allowed, and the
+        // list says copying is off too.
+        await StackFixture.DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", new { allowForwarding = true, preventCopying = true }));
+        (await ForwardAsync(an.Client)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        var listed = (await StackFixture.DataAsync(await an.Client.GetAsync("/api/v1/chats"))).EnumerateArray().Single(c => c.GetProperty("id").GetGuid() == chat);
+        listed.GetProperty("copyOff").GetBoolean().Should().BeTrue();
+        listed.GetProperty("forwardingOff").GetBoolean().Should().BeTrue();
+        await StackFixture.DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", new { allowForwarding = true, preventCopying = false }));
+        (await ForwardAsync(an.Client)).StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
     [Fact]

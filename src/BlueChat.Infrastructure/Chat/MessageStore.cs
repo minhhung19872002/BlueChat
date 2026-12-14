@@ -656,8 +656,10 @@ public sealed class MessageStore(
         try
         {
             using var document = JsonDocument.Parse(string.IsNullOrWhiteSpace(options) ? "{}" : options);
-            return document.RootElement.ValueKind == JsonValueKind.Object && document.RootElement.TryGetProperty("allowForwarding", out var allow)
-                && allow.ValueKind == JsonValueKind.False;
+            // "preventCopying" (T-595) turns forwarding off too.
+            return document.RootElement.ValueKind == JsonValueKind.Object
+                && ((document.RootElement.TryGetProperty("allowForwarding", out var allow) && allow.ValueKind == JsonValueKind.False)
+                    || (document.RootElement.TryGetProperty("preventCopying", out var prevent) && prevent.ValueKind == JsonValueKind.True));
         }
         catch (JsonException)
         {

@@ -993,6 +993,11 @@ public sealed record MeetingOptionsDto
 
     public bool AllowForwarding { get; init; } = true;
 
+    /// <summary>"Turn off copying and forwarding of meeting chat and transcripts" (T-595; Microsoft Support "Meeting options in Microsoft Teams", read 2026-12-15: right-click to copy,
+    /// Ctrl + C, "Forward message", "Share to Outlook" and "Copy link" are not available; "This doesn't prevent screen capture or third-party
+    /// software"). Off by default; on, forwarding is refused whatever <see cref="AllowForwarding"/> says.</summary>
+    public bool PreventCopying { get; init; }
+
     /// <summary>Invitees may forward the meeting to others (T-458; Microsoft Support "Invite people to a meeting in Microsoft Teams", read
     /// 2026-12-14: "If the organizer turned off Allow forwarding in Response options, you won't be able to forward the meeting or series").
     /// Separate from <see cref="AllowForwarding"/>, which is about the meeting chat's messages.</summary>

@@ -744,7 +744,7 @@ export default function ChatPage() {
     } : undefined} onDropChannel={combined ? moveChannel : undefined} forwardChannels={channelTargets}
     onSend={send} onTyping={notifyTyping} onEdit={canEditSent ? edit : undefined} onDelete={canDeleteSent ? remove : undefined} onRestore={canDeleteSent ? restore : undefined} onReact={react} onListAction={listAction} onMovePinned={movePinned} onReorderPinned={reorderPinned} hiddenChats={hiddenChats} onUnhide={unhide} onListSearching={setListSearching}
     onReply={setReplyingTo} onPin={(id) => pin(id)} onUnpin={() => pin(null)}
-    onCopyLink={async (id) => {
+    onCopyLink={selectedChat?.copyOff ? undefined : async (id) => {
       const message = thread.messages.find((item) => item.id === id);
       if (!message || !selectedId || !navigator.clipboard) throw new Error("copy");
       await navigator.clipboard.writeText(messageLink(selectedId, message.sequence, id));
@@ -758,7 +758,7 @@ export default function ChatPage() {
         await api.answerExternal(selectedId, true);
         await queryClient.invalidateQueries({ queryKey: chatsKey });
       } : undefined;
-    })()} onSave={saveMessage} onForward={selectedChat?.forwardingOff ? undefined : forward}
+    })()} onSave={saveMessage} copyOff={selectedChat?.copyOff === true} onForward={selectedChat?.forwardingOff ? undefined : forward}
       onShareImage={selectedChat?.forwardingOff ? undefined : shareImage}
     pinnedMessage={pinnedView} replyingTo={replyMessage ? { author: person(replyMessage.senderId), text: replyMessage.bodyText } : null}
     onCancelReply={() => setReplyingTo(null)} draft={draft ? { html: draft.html ?? escapeDraft(draft.text), importance: draft.importance } : null} draftsReady={!drafts.isLoading} mentionItems={mentionItems} onDraftChange={saveDraft} draftClearedSignal={draftClearedSignal} urgentAlert={urgentAlert}

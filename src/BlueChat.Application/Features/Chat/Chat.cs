@@ -39,7 +39,9 @@ public sealed record ConversationDto(
     /// <summary>The newest text message the person can see in the chat (T-359): who sent it and its first words, for the chat list.</summary>
     Guid? LastSenderId = null,
     string? LastSenderName = null,
-    string? LastPreview = null);
+    string? LastPreview = null,
+    /// <summary>The meeting turned off copying its chat (T-595): no copying, no copy link, no forwarding.</summary>
+    bool CopyOff = false);
 
 public sealed record MessageDto(
     Guid Id,
@@ -233,10 +235,11 @@ public sealed class GetMyConversationsHandler(BlueChatDbContext db, ICurrentUser
         var meetingChats = list.Where(c => c.Type == ConversationType.Meeting).Select(c => c.Id).ToList();
         if (meetingChats.Count > 0)
         {
-            var off = (await db.Meetings.AsNoTracking().Where(m => meetingChats.Contains(m.ConversationId)).Select(m => new { m.ConversationId, m.Options })
+            var options = (await db.Meetings.AsNoTracking().Where(m => meetingChats.Contains(m.ConversationId)).Select(m => new { m.ConversationId, m.Options })
                     .ToListAsync(ct))
-                .Where(m => !BlueChat.Application.Features.Meetings.MeetingOptionsDto.Read(m.Options).AllowForwarding).Select(m => m.ConversationId).ToHashSet();
-            list = list.Select(c => off.Contains(c.Id) ? c with { ForwardingOff = true } : c).ToList();
+                .ToDictionary(m => m.ConversationId, m => BlueChat.Application.Features.Meetings.MeetingOptionsDto.Read(m.Options));
+            list = list.Select(c => options.TryGetValue(c.Id, out var o) && (!o.AllowForwarding || o.PreventCopying)
+                ? c with { ForwardingOff = true, CopyOff = o.PreventCopying } : c).ToList();
         }
 
         return await ConversationNames.FillAsync(db, currentUser.UserId, list, ct);

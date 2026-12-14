@@ -94,6 +94,8 @@ export interface MeetingOptions {
   hideAttendeeNames: boolean;
   /** Prevent screen captures (T-592). */
   preventScreenCapture?: boolean;
+  /** Turn off copying and forwarding of the meeting chat (T-595). */
+  preventCopying?: boolean;
   allowForwarding: boolean;
   /** Invitees may forward the meeting to others (T-458). */
   allowInviteForwarding?: boolean;

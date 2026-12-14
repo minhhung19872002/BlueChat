@@ -1055,6 +1055,7 @@
     "more": "+{count} cuộc họp khác"
   },
   "chat": {
+    "copyOff": "Cuộc họp này đã tắt sao chép và chuyển tiếp chat.",
     "leaveMeetingChat": "Rời chat cuộc họp",
     "leaveMeetingChatConfirm": "Rời chat của cuộc họp này? Lịch sử vẫn còn nhưng bạn không gửi tin trong đó được nữa.",
     "codeWrap": "Ngắt dòng",
@@ -2118,6 +2119,8 @@
     "noChannel": "Không có kênh"
   },
   "meetingOptions": {
+    "preventCopying": "Tắt sao chép và chuyển tiếp chat cuộc họp",
+    "preventCopyingNote": "Tin trong chat cuộc họp không sao chép, chuyển tiếp hay lấy liên kết được. Vẫn chụp màn hình được.",
     "preventScreenCapture": "Ngăn chụp màn hình",
     "preventScreenCaptureNote": "Ứng dụng BlueChat cho Windows không cho chụp hay quay cửa sổ cuộc họp; ai vào từ trình duyệt hoặc ứng dụng khác chỉ nghe được. Bật giữa cuộc họp thì áp dụng cho người vào từ lúc đó.",
     "recordingAccess": "Ai được xem bản ghi?",

@@ -199,6 +199,8 @@ export interface Conversation {
   imageVersion: string | null;
   /** A meeting chat whose organiser turned off forwarding (T-148). */
   forwardingOff?: boolean;
+  /** The meeting turned off copying its chat (T-595): no copying, copy link or forwarding. */
+  copyOff?: boolean;
   /** A chat with a person of another organisation (external access, D88): each organisation keeps its own copy; no files. */
   external?: boolean;
   /** For an external chat (T-239): 1 a message request to accept or block, 2 the other person blocked. */
