@@ -1576,6 +1576,9 @@ public sealed class MeetingInvitee : Entity
     public bool Required { get; set; } = true;
 
     public MeetingResponse Response { get; set; } = MeetingResponse.None;
+
+    /// <summary>The invitee took the cancelled meeting off their own calendar (T-456).</summary>
+    public bool RemovedFromCalendar { get; set; }
 }
 
 /// <summary>

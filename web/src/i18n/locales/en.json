@@ -1576,6 +1576,7 @@
     "speedDialRemove": "Remove {name} from speed dial"
   },
   "meeting": {
+    "removeFromCalendar": "Remove from calendar",
     "discardDraft": "Discard this meeting? What you typed will be lost.",
     "showAs": "Show as",
     "showAs_busy": "Busy",

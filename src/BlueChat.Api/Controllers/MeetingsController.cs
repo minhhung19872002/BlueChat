@@ -216,6 +216,14 @@ public sealed class MeetingsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<MeetingDto>> Cancel(Guid meetingId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new CancelMeeting(meetingId), ct));
 
+    /// <summary>Takes a cancelled meeting off my own calendar (T-456).</summary>
+    [HttpPost("{meetingId:guid}/remove-from-calendar")]
+    public async Task<ApiResponse<bool>> RemoveFromCalendar(Guid meetingId, CancellationToken ct)
+    {
+        await mediator.Send(new RemoveMeetingFromCalendar(meetingId), ct);
+        return ApiResponse.Ok(true);
+    }
+
     [HttpPost("{meetingId:guid}/response")]
     public async Task<ApiResponse<MeetingDto>> Respond(Guid meetingId, ResponseBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new RespondToMeeting(meetingId, body.Response), ct));

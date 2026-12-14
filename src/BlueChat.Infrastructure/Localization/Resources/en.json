@@ -128,6 +128,7 @@
   "error.meeting_range_invalid": "Choose a range of at most 62 days.",
   "error.meeting_response_invalid": "Answer accept, tentative or decline.",
   "error.meeting_not_invited": "You are not invited to this meeting.",
+  "error.meeting_not_cancelled": "The meeting has not been cancelled.",
   "error.meeting_passcode_wrong": "The passcode is not right.",
   "error.meeting_options_invalid": "These meeting options are not valid.",
   "error.role_last_admin": "The organisation must keep at least one administrator.",

@@ -128,6 +128,7 @@
   "error.meeting_range_invalid": "Chọn khoảng thời gian tối đa 62 ngày.",
   "error.meeting_response_invalid": "Hãy trả lời chấp nhận, có thể hoặc từ chối.",
   "error.meeting_not_invited": "Bạn không được mời vào cuộc họp này.",
+  "error.meeting_not_cancelled": "Cuộc họp chưa bị huỷ.",
   "error.meeting_passcode_wrong": "Mật mã không đúng.",
   "error.meeting_options_invalid": "Các tuỳ chọn cuộc họp này không hợp lệ.",
   "error.role_last_admin": "Tổ chức phải còn ít nhất một quản trị viên.",

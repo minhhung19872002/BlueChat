@@ -1576,6 +1576,7 @@
     "speedDialRemove": "Bỏ {name} khỏi quay số nhanh"
   },
   "meeting": {
+    "removeFromCalendar": "Xoá khỏi lịch",
     "discardDraft": "Bỏ cuộc họp này? Những gì bạn đã nhập sẽ mất.",
     "showAs": "Hiện là",
     "showAs_busy": "Bận",

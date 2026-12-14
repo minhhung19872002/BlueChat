@@ -170,6 +170,9 @@ export function CalendarWorkspace() {
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["meetings"] });
   const answer = (m: Meeting, response: number) => void meetingsApi.respond(m.id, response).then(refresh).catch(() => undefined);
   const cancel = (m: Meeting) => { if (window.confirm(t("meeting.confirmCancel", { title: m.title }))) void meetingsApi.cancel(m.id).then(refresh).catch(() => undefined); };
+  // "Remove from calendar" (T-456): an invitee's cancelled meeting, not a recurring one (a single cancelled occurrence looks the same).
+  const removable = (m: Meeting) => m.cancelled && !m.recurrence && m.organizerId !== me;
+  const removeFromCalendar = (m: Meeting) => void meetingsApi.removeFromCalendar(m.id).then(refresh).catch(() => undefined);
   const cancelOne = (m: Meeting) => {
     if (m.occurrenceStart && window.confirm(t("meeting.confirmCancelOne", { title: m.title }))) void meetingsApi.cancelOccurrence(m.id, m.occurrenceStart).then(refresh).catch(() => undefined);
   };
@@ -271,6 +274,11 @@ export function CalendarWorkspace() {
                 // On the meeting whose row has the focus (Microsoft Support "Keyboard shortcuts for Microsoft Teams", read 2026-12-14):
                 // "Join from meeting details." Alt+Shift+J (T-395) and "Join event" Ctrl+J; "Delete an event." Delete — the organiser
                 // cancels it, after the usual question (T-399).
+                if (event.key === "Delete" && !event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey && removable(m)) {
+                  event.preventDefault();
+                  removeFromCalendar(m);
+                  return;
+                }
                 if (m.cancelled || event.metaKey) return;
                 const joinKey = event.code === "KeyJ" && ((event.altKey && event.shiftKey && !event.ctrlKey) || (event.ctrlKey && !event.altKey && !event.shiftKey));
                 if (joinKey && !calls.inCall) {
@@ -291,6 +299,8 @@ export function CalendarWorkspace() {
                   {m.cancelled && <span className="bc-calendar-tag">{t("meeting.cancelled")}</span>}
                   {!m.cancelled && m.organizerId !== me && m.myResponse !== null && <span className="bc-calendar-tag">{t(`meeting.response${m.myResponse}`)}</span>}
                 </div>
+                {removable(m) && <div className="bc-calendar-meeting-actions">
+                  <button type="button" onClick={() => removeFromCalendar(m)}>{t("meeting.removeFromCalendar")}</button></div>}
                 {!m.cancelled && <div className="bc-calendar-meeting-actions">
                   {m.organizerId !== me && m.myResponse !== null && (
                     <>

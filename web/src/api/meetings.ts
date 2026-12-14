@@ -255,4 +255,6 @@ export const meetingsApi = {
     request<Meeting>("PUT", `/api/v1/meetings/${id}/occurrences?occurrence=${encodeURIComponent(occurrence)}`,
       { startAt: startAt.toISOString(), endAt: endAt.toISOString() }),
   respond: (id: string, response: number) => request<Meeting>("POST", `/api/v1/meetings/${id}/response`, { response }),
+  /** Takes a cancelled meeting off my own calendar (T-456). */
+  removeFromCalendar: (id: string) => request<boolean>("POST", `/api/v1/meetings/${id}/remove-from-calendar`),
 };

@@ -458,7 +458,7 @@ public sealed class GetMyMeetingsHandler(BlueChatDbContext db, ICurrentUser curr
         // Single meetings that overlap the range, and recurring ones that started before its end (expanded below).
         var meetings = await db.Meetings.AsNoTracking()
             .Where(m => m.Type != MeetingType.Breakout && (m.Recurrence == null ? m.StartAt < to && m.EndAt > from : m.StartAt < to)
-                && (m.OrganizerId == me || db.MeetingInvitees.Any(i => i.MeetingId == m.Id && i.UserId == me)))
+                && (m.OrganizerId == me || db.MeetingInvitees.Any(i => i.MeetingId == m.Id && i.UserId == me && !i.RemovedFromCalendar)))
             .OrderBy(m => m.StartAt).ThenBy(m => m.Id).Take(500).ToListAsync(ct);
         var dtos = await access.DtosAsync(meetings, ct);
         var recurringIds = meetings.Where(m => m.Recurrence is not null).Select(m => m.Id).ToList();
@@ -544,6 +544,30 @@ public sealed class RespondToMeetingHandler(BlueChatDbContext db, ICurrentUser c
         invitee.Response = request.Response;
         await db.SaveChangesAsync(ct);
         return await access.DtoAsync(meeting, ct);
+    }
+}
+
+/// <summary>
+/// "Remove from calendar" (T-456): an invitee takes a cancelled meeting off their own calendar; the organiser's and the other
+/// invitees' calendars keep it. Only a cancelled meeting: one still on is declined instead.
+/// </summary>
+public sealed record RemoveMeetingFromCalendar(Guid MeetingId) : IRequest;
+
+public sealed class RemoveMeetingFromCalendarHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access)
+    : IRequestHandler<RemoveMeetingFromCalendar>
+{
+    public async Task Handle(RemoveMeetingFromCalendar request, CancellationToken ct)
+    {
+        var meeting = await access.RequireAsync(request.MeetingId, ct);
+        var invitee = await db.MeetingInvitees.FirstOrDefaultAsync(i => i.MeetingId == meeting.Id && i.UserId == currentUser.UserId, ct)
+            ?? throw AppException.Forbidden("meeting_not_invited");
+        if (meeting.CancelledAt is null)
+        {
+            throw AppException.Conflict("meeting_not_cancelled");
+        }
+
+        invitee.RemovedFromCalendar = true;
+        await db.SaveChangesAsync(ct);
     }
 }
 

@@ -175,6 +175,36 @@ public sealed class MeetingsTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task An_invitee_takes_a_cancelled_meeting_off_their_own_calendar_only()
+    {
+        // T-456: "Remove from calendar" for a cancelled meeting; the organiser and the other invitees keep it.
+        var tenant = "meet-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var binh = await PersonAsync(tenant, "Binh");
+        var start = new DateTimeOffset(DateTime.UtcNow.Date.AddDays(3).AddHours(3), TimeSpan.Zero);
+        var created = await StackFixture.DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings",
+            Body("Planning", start, [new { userId = an.Id, required = true }, new { userId = binh.Id, required = true }])));
+        var id = created.GetProperty("meeting").GetProperty("id").GetGuid();
+        var range = $"/api/v1/meetings?from={Uri.EscapeDataString(start.AddDays(-1).ToString("O"))}&to={Uri.EscapeDataString(start.AddDays(1).ToString("O"))}";
+        async Task<bool> Sees(Person who) =>
+            (await StackFixture.DataAsync(await who.Client.GetAsync(range))).EnumerateArray().Any(m => m.GetProperty("id").GetGuid() == id);
+
+        // Not while it is still on, and never for the organiser, who is not an invitee.
+        var early = await an.Client.PostAsync($"/api/v1/meetings/{id}/remove-from-calendar", null);
+        (early.StatusCode, (await early.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString())
+            .Should().Be((HttpStatusCode.Conflict, "meeting_not_cancelled"));
+        await StackFixture.DataAsync(await org.Client.PostAsync($"/api/v1/meetings/{id}/cancel", null));
+        (await org.Client.PostAsync($"/api/v1/meetings/{id}/remove-from-calendar", null)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        (await Sees(an)).Should().BeTrue();
+        await StackFixture.DataAsync(await an.Client.PostAsync($"/api/v1/meetings/{id}/remove-from-calendar", null));
+        (await Sees(an)).Should().BeFalse();
+        (await Sees(binh)).Should().BeTrue();
+        (await Sees(org)).Should().BeTrue();
+    }
+
+    [Fact]
     public async Task Invitees_get_icalendar_requests_and_cancellations_by_mail_with_the_passcode_only_once()
     {
         var tenant = "meet-" + Guid.NewGuid().ToString("N")[..10];

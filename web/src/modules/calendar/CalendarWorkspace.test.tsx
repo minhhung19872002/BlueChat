@@ -13,9 +13,10 @@ const cancelOccurrence = vi.fn((_id: string, _at: string) => Promise.resolve({})
 const moveOccurrence = vi.fn((_id: string, _at: string, _start: Date, _end: Date) => Promise.resolve({}));
 const setShowAs = vi.fn();
 const cancelMeeting = vi.fn((_id: string) => Promise.resolve({}));
+const removeFromCalendar = vi.fn((_id: string) => Promise.resolve(true));
 vi.mock("../../api/meetings", async (original) => ({
   ...(await original<typeof import("../../api/meetings")>()),
-  meetingsApi: { setShowAs: (id: string, v: number) => setShowAs(id, v), availability: vi.fn().mockResolvedValue([]), list: (from: Date, to: Date) => list(from, to), respond: (id: string, r: number) => respond(id, r), create: (i: unknown) => create(i), cancel: (id: string) => cancelMeeting(id),
+  meetingsApi: { setShowAs: (id: string, v: number) => setShowAs(id, v), availability: vi.fn().mockResolvedValue([]), list: (from: Date, to: Date) => list(from, to), respond: (id: string, r: number) => respond(id, r), create: (i: unknown) => create(i), cancel: (id: string) => cancelMeeting(id), removeFromCalendar: (id: string) => removeFromCalendar(id),
     options: () => options(), setOptions: (id: string, o: unknown) => setOptions(id, o),
     cancelOccurrence: (id: string, at: string) => cancelOccurrence(id, at),
     moveOccurrence: (id: string, at: string, start: Date, end: Date) => moveOccurrence(id, at, start, end) },
@@ -142,6 +143,23 @@ describe("calendar", () => {
     expect(screen.getByText("No meetings match")).toBeTruthy();
     fireEvent.keyDown(box, { key: "Escape" });
     expect(titles()).toEqual(["Budget planning"]);
+    vi.useRealTimers();
+  });
+
+  it("takes a cancelled meeting off my calendar, from its button or Delete (T-456)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-02T03:00:00Z") });
+    list.mockResolvedValue([
+      meeting({ id: "gone", title: "Retro", cancelled: true, startAt: "2026-12-02T02:00:00Z", endAt: "2026-12-02T02:30:00Z" }),
+      meeting({ id: "series", title: "Standup", cancelled: true, recurrence: "FREQ=DAILY", startAt: "2026-12-02T04:00:00Z", endAt: "2026-12-02T04:15:00Z" }),
+    ]);
+    renderCalendar();
+    const remove = await screen.findByRole("button", { name: "Remove from calendar" });
+    expect(screen.getAllByRole("button", { name: "Remove from calendar" })).toHaveLength(1); // not a recurring one
+    fireEvent.click(remove);
+    await waitFor(() => expect(removeFromCalendar).toHaveBeenCalledWith("gone"));
+    removeFromCalendar.mockClear();
+    fireEvent.keyDown(remove, { key: "Delete", code: "Delete" });
+    await waitFor(() => expect(removeFromCalendar).toHaveBeenCalledWith("gone"));
     vi.useRealTimers();
   });
 

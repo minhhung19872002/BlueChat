@@ -3707,6 +3707,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("meeting_id");
 
+                    b.Property<bool>("RemovedFromCalendar")
+                        .HasColumnType("boolean")
+                        .HasColumnName("removed_from_calendar");
+
                     b.Property<bool>("Required")
                         .HasColumnType("boolean")
                         .HasColumnName("required");
