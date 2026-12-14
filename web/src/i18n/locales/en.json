@@ -876,6 +876,17 @@
     "meetingLive": "Meeting going on now"
   },
   "calendar": {
+    "printView": "View",
+    "printView_agenda": "Agenda",
+    "printView_day": "Day",
+    "printView_workWeek": "Work week",
+    "printView_week": "Week",
+    "printView_month": "Month",
+    "printLayout": "Layout",
+    "printPortrait": "Portrait",
+    "printLandscape": "Landscape",
+    "printHoursFrom": "Hours from",
+    "printHoursTo": "Hours to",
     "editFor": "Edit for {name}",
     "editEvent": "Change the event",
     "saveEvent": "Save",

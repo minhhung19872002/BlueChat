@@ -4,7 +4,19 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { calendarsApi, type SharedEvent } from "../../api/calendars";
 import { meetingsApi } from "../../api/meetings";
-import { addDays, civilDayOf, monthGrid, sameDay, zonedInstant } from "./calendarDates";
+import { addDays, addMonths, civilDayOf, monthGrid, sameDay, startOfWeek, zonedInstant } from "./calendarDates";
+
+/** What to print (T-568): a list of the chosen days, or one day, work week, week or month from the first chosen day. */
+export const PRINT_VIEWS = ["agenda", "day", "workWeek", "week", "month"] as const;
+export type PrintView = (typeof PRINT_VIEWS)[number];
+
+/** The days a view prints, from the first chosen day (the agenda prints first..last). */
+export function printDays(view: PrintView, first: Date, last: Date): Date[] {
+  const [from, count] = view === "day" ? [first, 1] : view === "workWeek" ? [startOfWeek(first, 1), 5] : view === "week" ? [startOfWeek(first, 1), 7]
+    : view === "month" ? [new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth(), 1)), 0] : [first, Math.round((last.getTime() - first.getTime()) / 86_400_000) + 1];
+  const days = view === "month" ? Math.round((addMonths(from, 1).getTime() - from.getTime()) / 86_400_000) : count;
+  return Array.from({ length: days }, (_, i) => addDays(from, i));
+}
 
 interface Row { at: string; end: string; title: string; owner: string | null; details: string | null }
 
@@ -13,7 +25,8 @@ const iso = (day: Date) => day.toISOString().slice(0, 10);
 
 /**
  * Print the calendar (T-563; Microsoft Support "Share your calendar in Microsoft Teams", read 2026-12-15): choose the calendar or
- * "Selected calendars", the time range, and the checkboxes "Mini month" and "Print detailed agenda", then "Print".
+ * "Selected calendars", the time range, and the checkboxes "Mini month" and "Print detailed agenda", then "Print". T-568: the "View"; for Week
+ * or Work week, "Layout to choose the orientation of your calendar"; and "Time range", which hours of the schedule to print.
  */
 export function PrintCalendarDialog({ from, to, timeZone, onClose }: { from: Date; to: Date; timeZone: string; onClose: () => void }) {
   const { t, i18n } = useTranslation();
@@ -23,7 +36,10 @@ export function PrintCalendarDialog({ from, to, timeZone, onClose }: { from: Dat
   const [others, setOthers] = useState<string[]>([]);
   const [miniMonth, setMiniMonth] = useState(false);
   const [detailed, setDetailed] = useState(false);
-  const [sheet, setSheet] = useState<{ days: { day: Date; rows: Row[] }[]; first: Date } | null>(null);
+  const [view, setView] = useState<PrintView>("agenda");
+  const [landscape, setLandscape] = useState(false);
+  const [hours, setHours] = useState<[number, number]>([0, 24]);
+  const [sheet, setSheet] = useState<{ days: { day: Date; rows: Row[] }[]; first: Date; columns: boolean; landscape: boolean } | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     if (!sheet) return;
@@ -36,9 +52,11 @@ export function PrintCalendarDialog({ from, to, timeZone, onClose }: { from: Dat
   const dayName = new Intl.DateTimeFormat(i18n.language, { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
   const print = async () => {
     setFailed(false);
-    const first = new Date(`${start}T00:00:00Z`);
-    const last = new Date(`${end}T00:00:00Z`);
-    if (Number.isNaN(first.getTime()) || Number.isNaN(last.getTime()) || last < first) { setFailed(true); return; }
+    const chosen = new Date(`${start}T00:00:00Z`);
+    const chosenLast = view === "agenda" ? new Date(`${end}T00:00:00Z`) : chosen;
+    if (Number.isNaN(chosen.getTime()) || Number.isNaN(chosenLast.getTime()) || chosenLast < chosen || hours[1] <= hours[0]) { setFailed(true); return; }
+    const printed = printDays(view, chosen, chosenLast);
+    const [first, last] = [printed[0]!, printed[printed.length - 1]!];
     const [rangeFrom, rangeTo] = [zonedInstant(first, 0, timeZone), zonedInstant(addDays(last, 1), 0, timeZone)];
     try {
       const mine = await meetingsApi.list(rangeFrom, rangeTo);
@@ -49,11 +67,14 @@ export function PrintCalendarDialog({ from, to, timeZone, onClose }: { from: Dat
       const rows: Row[] = [...mine.filter((m) => !m.cancelled).map((m) => ({ at: m.startAt, end: m.endAt, title: m.title, owner: null,
         details: m.invitees.map((i) => i.displayName ?? i.email ?? "").filter(Boolean).join(", ") || null })), ...theirs.flat()]
         .sort((a, b) => a.at.localeCompare(b.at));
-      const days = [];
-      for (let day = first; day <= last; day = addDays(day, 1)) {
-        days.push({ day, rows: rows.filter((r) => sameDay(civilDayOf(new Date(r.at), timeZone), day)) });
-      }
-      setSheet({ days, first });
+      // Only what falls in the chosen hours of each day.
+      const days = printed.map((day) => {
+        const [opens, closes] = [zonedInstant(day, hours[0] * 60, timeZone).getTime(), zonedInstant(day, hours[1] * 60, timeZone).getTime()];
+        return { day, rows: rows.filter((r) => sameDay(civilDayOf(new Date(r.at), timeZone), day)
+          && new Date(r.end).getTime() > opens && new Date(r.at).getTime() < closes) };
+      });
+      const weekly = view === "week" || view === "workWeek";
+      setSheet({ days, first, columns: weekly, landscape: weekly && landscape });
     } catch {
       setFailed(true);
     }
@@ -66,13 +87,24 @@ export function PrintCalendarDialog({ from, to, timeZone, onClose }: { from: Dat
         {(shared.data ?? []).map((c) => <label key={c.userId}><input type="checkbox" checked={others.includes(c.userId)}
           onChange={() => setOthers((list) => list.includes(c.userId) ? list.filter((o) => o !== c.userId) : [...list, c.userId])} />{c.displayName}</label>)}
       </fieldset>
+      <label>{t("calendar.printView")}<select value={view} onChange={(e) => setView(e.target.value as PrintView)}>
+        {PRINT_VIEWS.map((v) => <option key={v} value={v}>{t(`calendar.printView_${v}`)}</option>)}</select></label>
+      {(view === "week" || view === "workWeek") && <label>{t("calendar.printLayout")}<select value={landscape ? "landscape" : "portrait"}
+        onChange={(e) => setLandscape(e.target.value === "landscape")}>
+        <option value="portrait">{t("calendar.printPortrait")}</option><option value="landscape">{t("calendar.printLandscape")}</option></select></label>}
       <label>{t("calendar.printFrom")}<input type="date" value={start} onChange={(e) => setStart(e.target.value)} /></label>
-      <label>{t("calendar.printTo")}<input type="date" value={end} onChange={(e) => setEnd(e.target.value)} /></label>
+      {view === "agenda" && <label>{t("calendar.printTo")}<input type="date" value={end} onChange={(e) => setEnd(e.target.value)} /></label>}
+      <label>{t("calendar.printHoursFrom")}<select value={hours[0]} onChange={(e) => setHours([Number(e.target.value), hours[1]])}>
+        {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{`${String(h).padStart(2, "0")}:00`}</option>)}</select></label>
+      <label>{t("calendar.printHoursTo")}<select value={hours[1]} onChange={(e) => setHours([hours[0], Number(e.target.value)])}>
+        {Array.from({ length: 24 }, (_, h) => h + 1).map((h) => <option key={h} value={h}>{`${String(h).padStart(2, "0")}:00`}</option>)}</select></label>
       <label><input type="checkbox" checked={miniMonth} onChange={(e) => setMiniMonth(e.target.checked)} />{t("calendar.miniMonth")}</label>
       <label><input type="checkbox" checked={detailed} onChange={(e) => setDetailed(e.target.checked)} />{t("calendar.detailedAgenda")}</label>
       {failed && <p role="alert">{t("calendar.printFailed")}</p>}
     </Modal>
-    {sheet && <div className="bc-print-sheet" aria-label={t("calendar.printTitle")} role="document">
+    {sheet && <div className={`bc-print-sheet${sheet.columns ? " is-columns" : ""}`} aria-label={t("calendar.printTitle")} role="document"
+      data-orientation={sheet.landscape ? "landscape" : "portrait"}>
+      {sheet.landscape && <style>{"@page { size: landscape; }"}</style>}
       {miniMonth && <table className="bc-print-minimonth"><tbody>
         {Array.from({ length: 6 }, (_, week) => <tr key={week}>{monthGrid(sheet.first, 1).slice(week * 7, week * 7 + 7).map((d) =>
           <td key={d.toISOString()} className={d.getUTCMonth() === sheet.first.getUTCMonth() ? "" : "is-other"}>{d.getUTCDate()}</td>)}</tr>)}

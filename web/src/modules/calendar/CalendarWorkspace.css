@@ -175,4 +175,6 @@
   .bc-print-details { font-size: 9pt; color: #333; margin-inline-start: 1rem; }
   .bc-print-minimonth td { padding: 0 0.3rem; text-align: end; }
   .bc-print-minimonth td.is-other { color: #999; }
+  .bc-print-sheet.is-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 0 0.5rem; }
+  .bc-print-sheet.is-columns .bc-print-minimonth { grid-column: 1 / -1; }
 }

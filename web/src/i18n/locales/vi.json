@@ -876,6 +876,17 @@
     "meetingLive": "Đang có cuộc họp"
   },
   "calendar": {
+    "printView": "Dạng xem",
+    "printView_agenda": "Danh sách",
+    "printView_day": "Ngày",
+    "printView_workWeek": "Tuần làm việc",
+    "printView_week": "Tuần",
+    "printView_month": "Tháng",
+    "printLayout": "Bố cục",
+    "printPortrait": "Dọc",
+    "printLandscape": "Ngang",
+    "printHoursFrom": "Từ giờ",
+    "printHoursTo": "Đến giờ",
     "editFor": "Sửa thay {name}",
     "editEvent": "Sửa sự kiện",
     "saveEvent": "Lưu",
