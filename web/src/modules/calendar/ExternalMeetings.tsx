@@ -16,7 +16,7 @@ export function ExternalMeetingsSection({ timeZone }: { timeZone: string }) {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const list = useQuery({ queryKey: ["external-meetings"], queryFn: externalMeetingsApi.list, refetchInterval: 60_000 });
-  const [room, setRoom] = useState<{ connection: CallConnection; ticket: CallTicket } | null>(null);
+  const [room, setRoom] = useState<{ connection: CallConnection; ticket: CallTicket; suspectedOrganizer: string | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
   // A meeting whose organiser is suspected of posing as someone else (T-518): "Join anyway" or "Cancel" first.
   const [warned, setWarned] = useState<string | null>(null);
@@ -28,9 +28,9 @@ export function ExternalMeetingsSection({ timeZone }: { timeZone: string }) {
   const join = async (m: Invitation) => {
     const call = await externalMeetingsApi.join(m);
     const ticket = await externalChannelsApi.ticket(m, call.id);
-    setRoom({ connection: enterExternalMeeting(m, ticket), ticket });
+    setRoom({ connection: enterExternalMeeting(m, ticket), ticket, suspectedOrganizer: m.scamSuspected ? m.organizer : null });
   };
-  if (room) return <ExternalMeeting connection={room.connection} ticket={room.ticket} onLeave={() => setRoom(null)} />;
+  if (room) return <ExternalMeeting connection={room.connection} ticket={room.ticket} onLeave={() => setRoom(null)} suspectedOrganizer={room.suspectedOrganizer} />;
   const meetings = list.data ?? [];
   if (meetings.length === 0) return null;
   return (

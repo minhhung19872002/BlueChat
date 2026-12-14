@@ -837,6 +837,8 @@
     "externalJoin": "Join",
     "externalScamHint": "{name} wrote to you first under a name like someone you know. Join only once you are sure who they are.",
     "externalJoinAnyway": "Join anyway",
+    "externalScamInMeeting": "This meeting's organiser, {name}, may be posing as someone else. Leave unless you are sure who they are; never share passwords or codes.",
+    "externalLeave": "Leave",
     "externalCancel": "Cancel",
     "externalFailed": "That didn't work. Try again.",
     "workspace": "YOUR WORKSPACE",

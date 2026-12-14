@@ -10,7 +10,8 @@ vi.mock("../../api/externalMeetings", () => ({ externalMeetingsApi: meetings }))
 vi.mock("../../api/externalChannels", () => ({ externalChannelsApi: channels }));
 vi.mock("../teams/ExternalMeeting", () => ({
   enterExternalMeeting: enter,
-  ExternalMeeting: ({ ticket }: { ticket: { callId: string } }) => <p>{`in room ${ticket.callId}`}</p>,
+  ExternalMeeting: ({ ticket, suspectedOrganizer }: { ticket: { callId: string }; suspectedOrganizer?: string | null }) =>
+    <p>{`in room ${ticket.callId}${suspectedOrganizer ? `, warned about ${suspectedOrganizer}` : ""}`}</p>,
 }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
@@ -51,7 +52,8 @@ describe("meetings of other organisations in the calendar (T-239)", () => {
     expect(screen.queryByRole("button", { name: "Join anyway" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Join" }));
     fireEvent.click(screen.getByRole("button", { name: "Join anyway" }));
-    expect(await screen.findByText("in room call2")).toBeTruthy();
+    // The warning stays in the meeting (T-520).
+    expect(await screen.findByText("in room call2, warned about IT Helpdesk")).toBeTruthy();
   });
 
   it("shows nothing when there are no such meetings", async () => {

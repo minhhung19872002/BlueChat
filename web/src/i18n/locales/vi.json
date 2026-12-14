@@ -837,6 +837,8 @@
     "externalJoin": "Tham gia",
     "externalScamHint": "{name} nhắn cho bạn trước bằng một cái tên giống người bạn biết. Chỉ tham gia khi bạn chắc họ là ai.",
     "externalJoinAnyway": "Vẫn tham gia",
+    "externalScamInMeeting": "Người tổ chức cuộc họp này, {name}, có thể đang giả danh người khác. Hãy rời đi nếu bạn không chắc họ là ai; đừng đưa mật khẩu hay mã.",
+    "externalLeave": "Rời họp",
     "externalCancel": "Huỷ",
     "externalFailed": "Không thực hiện được. Hãy thử lại.",
     "workspace": "KHÔNG GIAN CỦA BẠN",
