@@ -533,3 +533,15 @@
 /* Interpreters in the people list (T-599): their badge and the two languages picked for a new one. */
 .bc-call-interpreter-badge { margin-inline-start: 0.35rem; padding: 0 0.35rem; border-radius: 0.25rem; background: rgba(120, 170, 255, 0.18); font-size: 0.75rem; }
 .bc-call-interpreter-pick { display: flex; flex-wrap: wrap; gap: 0.3rem; width: 100%; margin-top: 0.3rem; }
+
+/* Controls I arrange (T-603): each pinned one can be dragged; the rest wait under "More". */
+.bc-call-control-slot, .bc-call-control-more { display: inline-flex; position: relative; }
+.bc-call-control-slot.bc-dragging { opacity: 0.4; }
+.bc-call-more-panel { position: absolute; bottom: calc(100% + 0.5rem); inset-inline-end: 0; z-index: 5; display: grid; gap: 0.5rem; min-width: 16rem;
+  max-height: 60vh; overflow: auto; padding: 0.6rem; border-radius: 0.6rem; background: #1b2433; color: #f2f4f8; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35); }
+.bc-call-more-unpinned { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.bc-call-more-panel ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.2rem; }
+.bc-call-more-panel li { display: flex; align-items: center; gap: 0.3rem; }
+.bc-call-more-panel li label { flex: 1; display: flex; gap: 0.4rem; align-items: center; }
+.bc-call-more-panel li button { width: 1.9rem; height: 1.9rem; min-width: 0; padding: 0; font-size: 0.9rem; }
+.bc-call-more-panel .bc-call-more-reset { width: auto; height: auto; min-width: 0; padding: 0.3rem 0.8rem; border-radius: 0.4rem; justify-self: start; font-size: 0.85rem; }

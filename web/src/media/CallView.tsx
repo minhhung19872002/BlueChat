@@ -31,6 +31,7 @@ import { TrustBadge } from "../modules/chat/TrustBadge";
 import { MicLevel } from "./MicLevel";
 import { Watermark, type CallWatermark } from "./Watermark";
 import { choosableLanguages, INTERPRETATION_LANGUAGES, interpretingNow, languageName, voiceVolume, type MeetingInterpreter } from "./interpretation";
+import { ArrangedControls } from "./ArrangedControls";
 
 /** Meeting type of a town hall (docs/00 D61). */
 const TOWN_HALL = 5;
@@ -850,49 +851,51 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
           onClick={() => void connection.setCamera(!snapshot.cameraOn).catch(() => undefined)}>
           <VideoCameraOutlined aria-hidden="true" />
         </button>
-        {canShare && "getDisplayMedia" in (navigator.mediaDevices ?? {}) && <button type="button" aria-pressed={snapshot.sharingScreen}
+        {/* My own arrangement of the controls (T-603); someone else's call can be reported as suspicious (T-328). */}
+        <ArrangedControls items={[
+          ["share", canShare && "getDisplayMedia" in (navigator.mediaDevices ?? {}) && <button type="button" aria-pressed={snapshot.sharingScreen}
           aria-label={snapshot.sharingScreen ? t("call.stopSharing") : t("call.shareScreen")}
           onClick={() => void (snapshot.sharingScreen ? connection.stopSharing() : connection.shareScreen()).catch(() => undefined)}>
           <DesktopOutlined aria-hidden="true" />
-        </button>}
-        <button type="button" aria-pressed={viewing} aria-label={t("call.view")} onClick={() => setViewing((open) => !open)}>
-          <AppstoreOutlined aria-hidden="true" /></button>
-        <button type="button" aria-pressed={handUp} aria-label={handUp ? t("call.lowerHand") : t("call.raiseHand")} title="Ctrl+Shift+K"
-          onClick={() => connection.setHand(!handUp)}><span aria-hidden="true">✋</span></button>
-        {canReact && <button type="button" aria-pressed={reacting} aria-label={t("call.reactions")} onClick={() => setReacting((open) => !open)}>
-          <LikeOutlined aria-hidden="true" /></button>}
-        <button type="button" aria-pressed={snapshot.onHold} aria-label={snapshot.onHold ? t("call.resume") : t("call.hold")}
-          onClick={() => { connection.setHold(!snapshot.onHold); void callsApi.hold(callId, !snapshot.onHold).catch(() => undefined); }}><PauseCircleOutlined aria-hidden="true" /></button>
-        {!meetingId && call && call.state === 1 && !call.parked && <button type="button" aria-label={t("call.park")}
-          onClick={() => void callsApi.park(callId).then((parked) => setParkCode(parked.code)).catch(() => undefined)}><HourglassOutlined aria-hidden="true" /></button>}
-        {!meetingId && call && hasDelegates && <button type="button" aria-pressed={!!call.delegatesLocked}
+        </button>],
+          ["view", <button type="button" aria-pressed={viewing} aria-label={t("call.view")} onClick={() => setViewing((open) => !open)}>
+          <AppstoreOutlined aria-hidden="true" /></button>],
+          ["hand", <button type="button" aria-pressed={handUp} aria-label={handUp ? t("call.lowerHand") : t("call.raiseHand")} title="Ctrl+Shift+K"
+          onClick={() => connection.setHand(!handUp)}><span aria-hidden="true">✋</span></button>],
+          ["react", canReact && <button type="button" aria-pressed={reacting} aria-label={t("call.reactions")} onClick={() => setReacting((open) => !open)}>
+          <LikeOutlined aria-hidden="true" /></button>],
+          ["hold", <button type="button" aria-pressed={snapshot.onHold} aria-label={snapshot.onHold ? t("call.resume") : t("call.hold")}
+          onClick={() => { connection.setHold(!snapshot.onHold); void callsApi.hold(callId, !snapshot.onHold).catch(() => undefined); }}><PauseCircleOutlined aria-hidden="true" /></button>],
+          ["park", !meetingId && call && call.state === 1 && !call.parked && <button type="button" aria-label={t("call.park")}
+          onClick={() => void callsApi.park(callId).then((parked) => setParkCode(parked.code)).catch(() => undefined)}><HourglassOutlined aria-hidden="true" /></button>],
+          ["lock", !meetingId && call && hasDelegates && <button type="button" aria-pressed={!!call.delegatesLocked}
           aria-label={t(call.delegatesLocked ? "call.unlockCall" : "call.lockCall")}
-          onClick={() => void callsApi.setDelegatesLocked(callId, !call.delegatesLocked).catch(() => undefined)}><LockOutlined aria-hidden="true" /></button>}
-        {conversationId && <button type="button" aria-pressed={chatting} aria-label={t("call.chat")} onClick={() => setChatting((open) => !open)}>
+          onClick={() => void callsApi.setDelegatesLocked(callId, !call.delegatesLocked).catch(() => undefined)}><LockOutlined aria-hidden="true" /></button>],
+          ["chat", conversationId && <button type="button" aria-pressed={chatting} aria-label={t("call.chat")} onClick={() => setChatting((open) => !open)}>
           <MessageOutlined aria-hidden="true" />
-        </button>}
-        {breakoutMeeting && !townHall && runsMeeting(role) && onSwitch && call && <button type="button" aria-pressed={breaking} aria-label={t("breakout.title")}
-          onClick={() => setBreaking((open) => !open)}><ApartmentOutlined aria-hidden="true" /></button>}
-        {meetingId && runsMeeting(role) && <button type="button" aria-pressed={optionsOf !== null} aria-label={t("call.meetingOptions")}
-          onClick={openOptions}><SettingOutlined aria-hidden="true" /></button>}
-        {choosable && <button type="button" aria-pressed={choosing} aria-label={t("breakout.chooseTitle")}
-          onClick={() => setChoosing((open) => !open)}><ApartmentOutlined aria-hidden="true" /></button>}
-        {call && (call.recording ? mayStopRecording : recordAllowed && mayRecord) && <button type="button" aria-pressed={!!call.recording}
+        </button>],
+          ["breakout", breakoutMeeting && !townHall && runsMeeting(role) && onSwitch && call && <button type="button" aria-pressed={breaking} aria-label={t("breakout.title")}
+          onClick={() => setBreaking((open) => !open)}><ApartmentOutlined aria-hidden="true" /></button>],
+          ["options", meetingId && runsMeeting(role) && <button type="button" aria-pressed={optionsOf !== null} aria-label={t("call.meetingOptions")}
+          onClick={openOptions}><SettingOutlined aria-hidden="true" /></button>],
+          ["choose", choosable && <button type="button" aria-pressed={choosing} aria-label={t("breakout.chooseTitle")}
+          onClick={() => setChoosing((open) => !open)}><ApartmentOutlined aria-hidden="true" /></button>],
+          ["record", call && (call.recording ? mayStopRecording : recordAllowed && mayRecord) && <button type="button" aria-pressed={!!call.recording}
           aria-label={t(call.recording ? "recording.stop" : "recording.start")}
           onClick={() => { setRecordingError(null); void callsApi.setRecording(callId, !call.recording)
-            .catch((error: unknown) => setRecordingError(error instanceof ApiError && error.code === "recording_disabled" ? "recording.disabled" : "recording.failed")); }}><VideoCameraAddOutlined aria-hidden="true" /></button>}
-        {meetingId && <button type="button" aria-pressed={noting} aria-label={t("meetingNotes.title")} onClick={() => setNoting((open) => !open)}>
-          <FileTextOutlined aria-hidden="true" /></button>}
-        {meetingId && <button type="button" aria-pressed={asking} aria-label={t("qa.title")} onClick={() => setAsking((open) => !open)}>
-          <QuestionCircleOutlined aria-hidden="true" /></button>}
-        {role !== null && call && <button type="button" aria-pressed={listing} aria-label={t("call.people")} onClick={() => setListing((open) => !open)}>
-          <TeamOutlined aria-hidden="true" /></button>}
-        {(runsMeeting(role) || producer) && <button type="button" className="bc-call-hangup" aria-label={t("call.endForEveryone")}
+            .catch((error: unknown) => setRecordingError(error instanceof ApiError && error.code === "recording_disabled" ? "recording.disabled" : "recording.failed")); }}><VideoCameraAddOutlined aria-hidden="true" /></button>],
+          ["notes", meetingId && <button type="button" aria-pressed={noting} aria-label={t("meetingNotes.title")} onClick={() => setNoting((open) => !open)}>
+          <FileTextOutlined aria-hidden="true" /></button>],
+          ["qa", meetingId && <button type="button" aria-pressed={asking} aria-label={t("qa.title")} onClick={() => setAsking((open) => !open)}>
+          <QuestionCircleOutlined aria-hidden="true" /></button>],
+          ["people", role !== null && call && <button type="button" aria-pressed={listing} aria-label={t("call.people")} onClick={() => setListing((open) => !open)}>
+          <TeamOutlined aria-hidden="true" /></button>],
+          ["endAll", (runsMeeting(role) || producer) && <button type="button" className="bc-call-hangup" aria-label={t("call.endForEveryone")}
           onClick={() => { if (window.confirm(t("call.endConfirm"))) void callsApi.end(callId).catch(() => undefined); }}>
-          <StopOutlined aria-hidden="true" /></button>}
-        {/* Someone else's call can be reported as suspicious (T-328). */}
-        {call && me && call.startedBy !== me && <ReportMessage call onReport={(reason, note) => messageReportsApi.reportCall(callId, reason, note)} />}
-        <button type="button" aria-pressed={adding} aria-label={t("call.addPeople")} onClick={() => setAdding((open) => !open)}><UserAddOutlined aria-hidden="true" /></button>
+          <StopOutlined aria-hidden="true" /></button>],
+          ["report", call && me && call.startedBy !== me && <ReportMessage call onReport={(reason, note) => messageReportsApi.reportCall(callId, reason, note)} />],
+          ["add", <button type="button" aria-pressed={adding} aria-label={t("call.addPeople")} onClick={() => setAdding((open) => !open)}><UserAddOutlined aria-hidden="true" /></button>],
+        ]} />
         <button type="button" className="bc-call-hangup" aria-label={t("call.hangUp")} onClick={onHangUp}><PhoneOutlined aria-hidden="true" /></button>
       </div>
       {role !== null && <p className="bc-call-role">{t(role === CallRole.Organizer ? "call.roleOrganizer" : role === CallRole.CoOrganizer ? "call.roleCoOrganizer"
