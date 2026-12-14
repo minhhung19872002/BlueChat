@@ -639,4 +639,44 @@ public sealed class MeetingsTests(StackFixture stack)
         (await AnswersAsync()).Should().Equal(2, 2, 2);
     }
 
+
+    [Fact]
+    public async Task Someone_a_meeting_was_forwarded_to_loses_its_chat_when_the_meeting_ends()
+    {
+        // T-553: the forwarded attendee is in the chat (muted, not answered) until the meeting ends, then out of it with what was said;
+        // the invitees the organiser chose stay. A series without an end keeps them.
+        var tenant = "fwdchat-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var binh = await PersonAsync(tenant, "Binh");
+        var start = DateTimeOffset.UtcNow.AddHours(1);
+        var meeting = (await StackFixture.DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings",
+            Body("Roadmap", start, [new { userId = an.Id, required = true }])))).GetProperty("meeting");
+        var (id, chat) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("conversationId").GetGuid());
+        await StackFixture.DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/forward", new { userIds = new[] { binh.Id } }));
+        var endless = (await StackFixture.DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings",
+            Body("Daily", start, [new { userId = an.Id, required = true }], "FREQ=DAILY")))).GetProperty("meeting");
+        await StackFixture.DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/meetings/{endless.GetProperty("id").GetGuid()}/forward", new { userIds = new[] { binh.Id } }));
+
+        var (scope, db) = stack.Db();
+        await using (scope)
+        {
+            var rows = await db.ConversationMembers.IgnoreQueryFilters().Where(m => m.ConversationId == chat).ToListAsync();
+            rows.Single(m => m.UserId == binh.Id).AccessEndsAt.Should().BeCloseTo(start.AddMinutes(30), TimeSpan.FromMilliseconds(1));
+            rows.Single(m => m.UserId == an.Id).AccessEndsAt.Should().BeNull();
+            var sweep = scope.ServiceProvider.GetRequiredService<MeetingChatAccess>();
+            await sweep.RunAsync(start.AddMinutes(29), CancellationToken.None);
+            (await db.ConversationMembers.IgnoreQueryFilters().AsNoTracking().SingleAsync(m => m.ConversationId == chat && m.UserId == binh.Id)).LeftAt.Should().BeNull("not over yet");
+            await sweep.RunAsync(start.AddMinutes(31), CancellationToken.None);
+            var after = await db.ConversationMembers.IgnoreQueryFilters().AsNoTracking().Where(m => m.ConversationId == chat).ToListAsync();
+            after.Single(m => m.UserId == binh.Id).LeftAt.Should().NotBeNull();
+            after.Single(m => m.UserId == an.Id).LeftAt.Should().BeNull();
+            (await db.ConversationMembers.IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(m => m.ConversationId == endless.GetProperty("conversationId").GetGuid() && m.UserId == binh.Id)).AccessEndsAt.Should().BeNull();
+        }
+
+        (await binh.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new { clientMessageId = Guid.NewGuid(), text = "Late" }))
+            .IsSuccessStatusCode.Should().BeFalse("out of the chat after the meeting");
+    }
+
 }

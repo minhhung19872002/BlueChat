@@ -77,6 +77,7 @@ public static class InfrastructureServices
         services.AddSingleton<Meetings.MeetingResponseLinks>();
         services.AddHttpClient<Push.PushSender>(client => client.Timeout = TimeSpan.FromSeconds(10));
         services.AddScoped<UrgentReminders>();
+        services.AddScoped<Meetings.MeetingChatAccess>();
         services.AddSingleton<Calls.CallTicketKeys>();
         services.AddSingleton<Calls.GuestPasses>();
         services.AddSingleton<Chat.WebhookRateLimit>();

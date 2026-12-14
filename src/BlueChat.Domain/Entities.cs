@@ -245,6 +245,9 @@ public sealed class ConversationMember : Entity
     /// send a message, join the call, or (hidden) are @mentioned.</summary>
     public int RsvpMuted { get; set; }
 
+    /// <summary>Someone a meeting was forwarded to (T-553) keeps its chat only until the meeting (or the series) ends.</summary>
+    public DateTimeOffset? AccessEndsAt { get; set; }
+
     /// <summary>In a chat someone of another organisation started (T-239, D88): a message request until accepted, or blocked.</summary>
     public ExternalChatState ExternalState { get; set; }
 

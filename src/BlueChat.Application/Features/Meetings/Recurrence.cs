@@ -1,4 +1,5 @@
 using System.Globalization;
+using BlueChat.Domain;
 
 namespace BlueChat.Application.Features.Meetings;
 
@@ -9,6 +10,27 @@ namespace BlueChat.Application.Features.Meetings;
 /// </summary>
 public static class Recurrence
 {
+    /// <summary>When a meeting's chat ends for someone it was forwarded to: the meeting's end, the last occurrence's for a series with an
+    /// end, none for a series without one.</summary>
+    public static DateTimeOffset? EndOf(Meeting meeting)
+    {
+        if (meeting.Recurrence is null)
+        {
+            return meeting.EndAt;
+        }
+
+        var rule = meeting.Recurrence.ToUpperInvariant();
+        if (!rule.Contains("COUNT=", StringComparison.Ordinal) && !rule.Contains("UNTIL=", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var last = Occurrences(meeting.StartAt, meeting.TimeZone, meeting.Recurrence, meeting.StartAt, meeting.StartAt.AddYears(10))
+            .DefaultIfEmpty(meeting.StartAt).Max();
+        return last + (meeting.EndAt - meeting.StartAt);
+    }
+
+
     private sealed record Rule(string Freq, int Interval, int? Count, DateTime? Until, List<(int Nth, DayOfWeek Day)> ByDay, int? ByMonthDay, int? BySetPos);
 
     /// <summary>Occurrence starts (UTC) in [from, to), at most <paramref name="limit"/>; the first is the meeting's own start.</summary>

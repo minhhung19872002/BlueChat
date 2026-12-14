@@ -726,10 +726,14 @@ public sealed class ForwardMeetingHandler(BlueChatDbContext db, ICurrentUser cur
             added.Add(invitee);
             if (!chatMembers.Contains(userId))
             {
-                db.ConversationMembers.Add(new ConversationMember
+                // Unanswered, so muted (T-550); theirs only until the meeting ends (T-553).
+                var member = new ConversationMember
                 {
                     ConversationId = meeting.ConversationId, UserId = userId, Role = ConversationMemberRole.Member, JoinedAt = now,
-                });
+                    AccessEndsAt = Recurrence.EndOf(meeting),
+                };
+                BlueChat.Infrastructure.Meetings.MeetingChatNotifications.MuteNew(member);
+                db.ConversationMembers.Add(member);
             }
 
             activity.MeetingInvite(userId, meeting.ConversationId, meeting.Title, note);
