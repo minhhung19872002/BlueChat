@@ -2,7 +2,7 @@ import { insufficientClaims, sessionHeaders, signIn } from "../auth/auth";
 import { config } from "../config";
 import i18n from "../i18n";
 import type { FeedbackBody } from "./types";
-import type { ChatMessage, ChatSection, SharedFile, SharedLink, PersonProfile, Conversation, ConversationMember, LinkPreview, Me, Person, MessageChanges, MessagePage, Draft, PinnedMessage, ReadReceipts, SavedMessage, MessageReminder, FollowedPost, ScheduledMessage, UserSettings, Team, TeamChannel, TeamMember, TeamSettings, PublicTeam, DeletedChannel, ChannelPost, TeamJoinRequest, PrivateChannelMember, PrivateChannelSummary, ChannelModeration, TeamTag, ChannelNote, ChannelShare, ChannelInvite, TeamTemplate, TeamCodeJoin, TeamLink, ChannelFolder, ChannelMentions, ActivityEntry, FileHit, FileVersion } from "./types";
+import type { TeamAnalytics, TeamAnalyticsRow, ChatMessage, ChatSection, SharedFile, SharedLink, PersonProfile, Conversation, ConversationMember, LinkPreview, Me, Person, MessageChanges, MessagePage, Draft, PinnedMessage, ReadReceipts, SavedMessage, MessageReminder, FollowedPost, ScheduledMessage, UserSettings, Team, TeamChannel, TeamMember, TeamSettings, PublicTeam, DeletedChannel, ChannelPost, TeamJoinRequest, PrivateChannelMember, PrivateChannelSummary, ChannelModeration, TeamTag, ChannelNote, ChannelShare, ChannelInvite, TeamTemplate, TeamCodeJoin, TeamLink, ChannelFolder, ChannelMentions, ActivityEntry, FileHit, FileVersion } from "./types";
 import { DRAFT_DEVICE } from "./draftRevision";
 
 // All HTTP calls go through this module (spec §13): it adds the session's CSRF header and the UI language, unwraps the
@@ -148,6 +148,9 @@ export const api = {
   joinTeam: (teamId: string) => request<Team>("POST", `/api/v1/teams/${teamId}/join`),
   leaveTeam: (teamId: string) => request<unknown>("POST", `/api/v1/teams/${teamId}/leave`),
   teamMembers: (teamId: string) => request<TeamMember[]>("GET", `/api/v1/teams/${teamId}/members`),
+  /** Analytics across my teams, and for one team (T-593): the last 7, 30 or 90 days. */
+  teamsAnalytics: (days: number) => request<TeamAnalyticsRow[]>("GET", `/api/v1/teams/analytics?days=${days}`),
+  teamAnalytics: (teamId: string, days: number) => request<TeamAnalytics>("GET", `/api/v1/teams/${teamId}/analytics?days=${days}`),
   addTeamMembers: (teamId: string, userIds: string[], role: number) => request<TeamMember[]>("POST", `/api/v1/teams/${teamId}/members`, { userIds, role }),
   inviteTeamGuest: (teamId: string, email: string, displayName: string | null) => request<TeamMember[]>("POST", `/api/v1/teams/${teamId}/guests`, { email, displayName }),
   setTeamRole: (teamId: string, userId: string, role: number) => request<TeamMember[]>("PUT", `/api/v1/teams/${teamId}/members/${userId}`, { role }),

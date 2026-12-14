@@ -224,6 +224,7 @@
   "error.team_last_owner": "Hãy đặt người khác làm chủ nhóm trước: nhóm cần ít nhất một chủ nhóm.",
   "error.team_archived": "Nhóm đã lưu trữ, chỉ đọc.",
   "error.team_channels_full": "Nhóm đã dùng hết 1.000 kênh, kể cả kênh đã xoá.",
+  "error.analytics_period_invalid": "Thống kê chỉ theo 7, 30 hoặc 90 ngày gần nhất.",
   "error.channel_name_invalid": "Tên kênh tối đa 50 ký tự, không có ~ # % & * { } + / \\ : < > ? | ' \" , hoặc .., không bắt đầu bằng _ hay . và không kết thúc bằng .",
   "error.channel_name_taken": "Đã có kênh tên này, hoặc kênh tên này mới bị xoá chưa đầy 30 ngày.",
   "error.channel_not_found": "Kênh này không còn.",

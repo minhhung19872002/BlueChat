@@ -19,6 +19,16 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
         ? Ok(ApiResponse.Ok(await mediator.Send(new GetOrganisationTeams(), ct)))
         : Ok(ApiResponse.Ok(await mediator.Send(new GetMyTeams(), ct)));
 
+    /// <summary>Analytics across my teams for the last <c>days</c> (7, 30 or 90; T-593): people, active people and guests, posts, replies.</summary>
+    [HttpGet("analytics")]
+    public async Task<ApiResponse<IReadOnlyList<TeamAnalyticsRowDto>>> Analytics([FromQuery] int days = 30, CancellationToken ct = default) =>
+        ApiResponse.Ok(await mediator.Send(new GetTeamsAnalytics(days), ct));
+
+    /// <summary>One team's analytics (T-593): users, active people, posts, replies, mentions, reactions, meetings, and each channel I read.</summary>
+    [HttpGet("{teamId:guid}/analytics")]
+    public async Task<ApiResponse<TeamAnalyticsDto>> TeamAnalytics(Guid teamId, [FromQuery] int days = 30, CancellationToken ct = default) =>
+        ApiResponse.Ok(await mediator.Send(new GetTeamAnalytics(teamId, days), ct));
+
     [HttpPost]
     public async Task<IActionResult> Create(CreateTeamRequest request, CancellationToken ct) => OrganisationApps.IsApp(User)
         ? Ok(ApiResponse.Ok(await mediator.Send(new CreateOrganisationTeam(request.OwnerId ?? Guid.Empty, request.Name, request.Description,

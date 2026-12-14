@@ -1,4 +1,4 @@
-import { PlusOutlined, UsergroupAddOutlined, CheckOutlined } from "@ant-design/icons";
+import { BarChartOutlined, PlusOutlined, UsergroupAddOutlined, CheckOutlined } from "@ant-design/icons";
 import { App as AntApp } from "antd";
 import { OutgoingWebhooksSection } from "./OutgoingWebhooksSection";
 import { TeamBotsSection } from "./TeamBotsSection";
@@ -36,6 +36,7 @@ import { ChannelFolders, MoveToFolder } from "./ChannelFolders";
 import { FileVersions } from "../files/FileVersions";
 import { uploadFile } from "../../api/tus";
 import { ChannelMembersPanel, ChannelNotificationsPanel, ChannelPanel, CreateTeamPanel, JoinTeamPanel, ModerationPanel, TagsSection, TeamLinkPanel, TeamManagePanel } from "./TeamPanels";
+import { TeamAnalyticsPanel } from "./TeamAnalyticsPanel";
 import { TeamsWorkspace, type ChannelAction, type ChannelSelection, type TeamAction, type TeamSummary } from "./TeamsWorkspace";
 import { markAllChannelActivityRead, markChannelActivityRead } from "../../api/activityBadge";
 import type { TrustKind } from "../chat/TrustBadge";
@@ -48,6 +49,8 @@ type Panel =
   | { kind: "join" }
   | { kind: "link"; teamId: string }
   | { kind: "manage"; teamId: string }
+  /** Team analytics (T-593): one team, or null for all my teams. */
+  | { kind: "analytics"; teamId: string | null }
   | { kind: "addChannel"; teamId: string }
   | { kind: "editChannel"; teamId: string; channelId: string }
   | { kind: "channelMembers"; teamId: string; channelId: string }
@@ -404,11 +407,14 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
         await api.removeChannelMember(teamId, channelId, userId);
         if (userId === currentUserId) { setPanel(null); await refresh(); } else await reloadPeople();
       }} />;
+  } else if (panel?.kind === "analytics") {
+    panelView = <TeamAnalyticsPanel key={panel.teamId ?? "all"} teamId={panel.teamId} onTeam={(teamId) => setPanel({ kind: "analytics", teamId })}
+      onClose={() => setPanel(null)} />;
   } else if (panel?.kind === "manage") {
     const team = find(panel.teamId);
     if (team) {
       panelView = <TeamManagePanel key={team.id} team={team} members={members.data ?? []} deleted={deleted.data ?? []} currentUserId={currentUserId} search={api.people}
-        onClose={() => setPanel(null)}
+        onClose={() => setPanel(null)} onAnalytics={() => setPanel({ kind: "analytics", teamId: team.id })}
         onRename={async (name, description) => { await api.updateTeam(team.id, name, description); await refresh(); }}
         onSettings={async (settings) => { await api.updateTeamSettings(team.id, settings); await refresh(); }}
         onAdd={async (userIds) => { await api.addTeamMembers(team.id, userIds, TeamRole.Member); await reloadManaged(team.id); }}
@@ -698,6 +704,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     actions={isGuest ? null : <>
       {createAllowed && <button type="button" onClick={() => setPanel({ kind: "create" })}><PlusOutlined aria-hidden="true" />{t("teams.create")}</button>}
       <button type="button" onClick={() => setPanel({ kind: "join" })}><UsergroupAddOutlined aria-hidden="true" />{t("teams.join")}</button>
+      <button type="button" onClick={() => { setShowExternal(false); setPanel({ kind: "analytics", teamId: null }); }}><BarChartOutlined aria-hidden="true" />{t("teams.analytics.open")}</button>
       <button type="button" title={t("teams.markAllReadHint")} aria-keyshortcuts="Shift+Enter" onClick={() => void markAllChannelActivityRead().catch(() => undefined)}>
         <CheckOutlined aria-hidden="true" />{t("teams.markAllRead")}</button>
       {externalCount > 0 && <button type="button" onClick={() => { setPanel(null); setShowExternal(true); }}>

@@ -458,7 +458,7 @@ export function ChannelMembersPanel({ channelName, members, teamMembers, current
 }
 
 /** Team management: name and description, member permissions, members and roles, deleted channels, leaving. */
-export function TeamManagePanel({ team, members, currentUserId, deleted, search, onRename, onSettings, onAdd, onInviteGuest, onRole, onRemove, onRestore, onLeave, onArchive, onDelete, onCode, requests = [], onRequest, onAnswer, privateChannels = [], onDeletePrivate, tagsSection, appsSection, onImage, onAvatar, channelInvites = [], onAnswerInvite, onClose }: {
+export function TeamManagePanel({ team, members, currentUserId, deleted, search, onRename, onSettings, onAdd, onInviteGuest, onRole, onRemove, onRestore, onLeave, onArchive, onDelete, onCode, requests = [], onRequest, onAnswer, privateChannels = [], onDeletePrivate, tagsSection, appsSection, onImage, onAvatar, channelInvites = [], onAnswerInvite, onAnalytics, onClose }: {
   team: Team;
   members: TeamMember[];
   currentUserId: string | null;
@@ -496,6 +496,8 @@ export function TeamManagePanel({ team, members, currentUserId, deleted, search,
   /** Team owners: invites for this team to join shared channels of other teams. */
   channelInvites?: ChannelInvite[];
   onAnswerInvite?: (channelId: string, accept: boolean) => Promise<void>;
+  /** Opens the team's analytics (T-593). */
+  onAnalytics?: () => void;
   onClose: () => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -510,6 +512,7 @@ export function TeamManagePanel({ team, members, currentUserId, deleted, search,
   const day = (iso: string) => new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium" }).format(new Date(iso));
   return <Panel title={t("teams.manage", { name: team.name })} onClose={onClose}>
     {team.archived && <p className="bc-teams-archived" role="status">{t("teams.archivedNotice")}</p>}
+    {onAnalytics && <button type="button" className="bc-chat-action" onClick={onAnalytics}>{t("teams.analytics.open")}</button>}
     {editable && <>
       <h3>{t("teams.about")}</h3>
       <input aria-label={t("teams.name")} value={name} maxLength={256} onChange={(event) => setName(event.target.value)} />

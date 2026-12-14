@@ -534,6 +534,48 @@ export interface Team {
   sharedOnly?: boolean;
 }
 
+/** One team in the analytics across teams (T-593). */
+export interface TeamAnalyticsRow {
+  teamId: string;
+  name: string;
+  private: boolean;
+  people: number;
+  activeUsers: number;
+  activeGuests: number;
+  posts: number;
+  replies: number;
+}
+
+/** One channel of a team's analytics (T-593). */
+export interface ChannelAnalytics {
+  channelId: string;
+  name: string;
+  type: number;
+  users: number;
+  activeUsers: number;
+  posts: number;
+  replies: number;
+  mentions: number;
+  reactions: number;
+  meetings: number;
+}
+
+/** A team's analytics for the last `days` days (T-593): counted in the channels I read. */
+export interface TeamAnalytics {
+  teamId: string;
+  name: string;
+  days: number;
+  users: number;
+  activeUsers: number;
+  activeGuests: number;
+  posts: number;
+  replies: number;
+  mentions: number;
+  reactions: number;
+  meetings: number;
+  channels: ChannelAnalytics[];
+}
+
 export interface TeamMember {
   userId: string;
   displayName: string;
