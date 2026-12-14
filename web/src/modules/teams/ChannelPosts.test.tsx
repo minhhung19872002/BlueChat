@@ -272,6 +272,20 @@ describe("channel posts", () => {
     expect(await screen.findByText("posts.uploadFailed")).toBeTruthy();
   });
 
+  it("attaches a file to a reply and sends it with no text (T-442)", async () => {
+    const onReply = vi.fn().mockResolvedValue(undefined);
+    const onUpload = vi.fn().mockResolvedValue("f7");
+    render(<ChannelPosts {...base} posts={posts} newestFirst onPost={vi.fn()} onReply={onReply} onUpload={onUpload} />);
+    const first = screen.getByRole("article", { name: "Plan" });
+    fireEvent.click(within(first).getByRole("button", { name: "posts.reply" }));
+    const send = within(first).getByRole("button", { name: "posts.sendReply" });
+    expect((send as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(first.querySelector<HTMLInputElement>(".bc-post-reply .bc-post-attach input")!, { target: { files: [new File(["x"], "notes.pdf")] } });
+    await waitFor(() => expect((send as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(send);
+    await waitFor(() => expect(onReply).toHaveBeenCalledWith("p1", "", "", false, ["f7"]));
+  });
+
   it("opens a post's image in the viewer and walks on to a reply's image (T-317)", async () => {
     fileObjectUrl.mockImplementation((id: string) => Promise.resolve(`blob:${id}`));
     window.URL.revokeObjectURL = vi.fn();

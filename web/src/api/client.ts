@@ -256,8 +256,9 @@ export const api = {
   crossPost: (clientMessageId: string, channels: { teamId: string; channelId: string }[], subject: string | null, text: string, html: string | null = null) =>
     request<ChannelPost[]>("POST", "/api/v1/teams/cross-post", { clientMessageId, channels, subject, text, html }),
   replyToPost: (teamId: string, channelId: string, postId: string, clientMessageId: string, text: string, html: string | null = null, dlpOverrideReason?: string,
-    alsoToChannel = false) =>
-    request<ChatMessage>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}/replies`, { clientMessageId, text, html, dlpOverrideReason, alsoToChannel }),
+    alsoToChannel = false, attachmentIds: string[] = []) =>
+    request<ChatMessage>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}/replies`,
+      { clientMessageId, text, html, dlpOverrideReason, alsoToChannel, ...(attachmentIds.length ? { attachmentIds } : {}) }),
   directConversation: (userId: string) => request<Conversation>("POST", "/api/v1/chats/direct", { userId }),
   /** A chat with a member of another organisation, by e-mail address (external access, D88). */
   externalConversation: (address: string) => request<Conversation>("POST", "/api/v1/chats/external", { address }),

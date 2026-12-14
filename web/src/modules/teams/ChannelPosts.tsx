@@ -68,7 +68,7 @@ interface ChannelPostsProps {
   /** Other channels the user is in, offered for cross-posting (id and "channel · team" label). */
   otherChannels?: { id: string; label: string }[];
   /** `alsoToChannel`: "Thread and channel" in the threads layout (T-078). */
-  onReply: (postId: string, text: string, html?: string | null, alsoToChannel?: boolean) => Promise<void>;
+  onReply: (postId: string, text: string, html?: string | null, alsoToChannel?: boolean, attachmentIds?: string[]) => Promise<void>;
   /** Offers starting a poll as a post (T-041). */
   onCreatePoll?: () => void;
   /** Follows or stops following a post (its replies land in the feed). */
@@ -377,17 +377,25 @@ function useBody() {
   return { body, setBody, editor, reset };
 }
 
-function ReplyBox({ postId, onReply, startOpen = false, mentionItems, offerChannel = false }: { postId: string;
-  onReply: (postId: string, text: string, html?: string | null, alsoToChannel?: boolean) => Promise<void>;
-  startOpen?: boolean; mentionItems?: MentionItem[]; offerChannel?: boolean }) {
+function ReplyBox({ postId, onReply, startOpen = false, mentionItems, offerChannel = false, onUpload, cloudFiles }: { postId: string;
+  onReply: (postId: string, text: string, html?: string | null, alsoToChannel?: boolean, attachmentIds?: string[]) => Promise<void>;
+  startOpen?: boolean; mentionItems?: MentionItem[]; offerChannel?: boolean;
+  /** Files with a reply (T-442), from this device or from BlueChat, as with a post. */
+  onUpload?: ChannelPostsProps["onUpload"]; cloudFiles?: ChannelPostsProps["cloudFiles"] }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(startOpen);
   const [alsoToChannel, setAlsoToChannel] = useState(false);
   const { body, setBody, editor, reset } = useBody();
   const form = useRef<HTMLFormElement>(null);
-  const { error, busy, send } = useSend((value, html) => alsoToChannel ? onReply(postId, value, html, true) : onReply(postId, value, html));
+  const attachments = useAttachments(onUpload, cloudFiles?.copy);
+  const withFiles = attachments.files.length > 0 || attachments.pending.length > 0;
+  const { error, busy, send } = useSend(async (value, html) => {
+    const fileIds = await attachments.ready();
+    if (fileIds.length > 0) return onReply(postId, value, html, alsoToChannel, fileIds);
+    return alsoToChannel ? onReply(postId, value, html, true) : onReply(postId, value, html);
+  });
   if (!open) return <button type="button" className="bc-post-reply-link" data-action="reply" onClick={() => setOpen(true)}>{t("posts.reply")}</button>;
-  return <form ref={form} className="bc-post-reply" onSubmit={(event) => { event.preventDefault(); void send(body.text.trim(), body.html).then((sent) => { if (sent) reset(); }); }}>
+  return <form ref={form} className="bc-post-reply" onSubmit={(event) => { event.preventDefault(); void send(body.text.trim(), body.html).then((sent) => { if (sent) { reset(); attachments.clear(); } }); }}>
     {offerChannel && <label className="bc-post-reply-where">{t("posts.replyWhere")}
       <select value={alsoToChannel ? "both" : "thread"} onChange={(event) => setAlsoToChannel(event.target.value === "both")}>
         <option value="thread">{t("posts.threadOnly")}</option>
@@ -395,8 +403,18 @@ function ReplyBox({ postId, onReply, startOpen = false, mentionItems, offerChann
       </select></label>}
     <RichEditor ref={editor} label={t("posts.replyLabel")} placeholder={t("posts.replyLabel")} mentionItems={mentionItems} enterSends
       onChange={(html, text) => setBody({ html, text })} onSubmit={() => form.current?.requestSubmit()} />
-    <button type="submit" className="bc-people-primary" disabled={busy || !body.text.trim()} aria-label={t("posts.sendReply")}><SendOutlined aria-hidden="true" /></button>
-    {error && <p className="bc-composer-error" role="alert">{error}</p>}
+    <AttachmentChips attachments={attachments} />
+    {(onUpload || cloudFiles) && <div className="bc-post-new-actions">
+      {onUpload && <label className="bc-chat-action bc-post-attach"><PaperClipOutlined aria-hidden="true" />{t("posts.attach")}
+        <input type="file" multiple className="bc-teams-sr" onChange={(event) => {
+          const chosen = Array.from(event.target.files ?? []);
+          event.target.value = "";
+          attachments.attach(chosen);
+        }} /></label>}
+      {cloudFiles && <CloudAttach cloud={cloudFiles} attachments={attachments} />}
+    </div>}
+    <button type="submit" className="bc-people-primary" disabled={busy || (!body.text.trim() && !withFiles)} aria-label={t("posts.sendReply")}><SendOutlined aria-hidden="true" /></button>
+    {(error || attachments.failed) && <p className="bc-composer-error" role="alert">{error ?? attachments.failed}</p>}
   </form>;
 }
 
@@ -481,7 +499,8 @@ function ChannelThreads({ posts, loading, nameOf, formatTime, trustOf, canPost, 
       <ul className="bc-post-replies" aria-label={t("posts.replies")}>{thread.replies.map((reply) => <li key={reply.id}>
         <MessageBlock postId={thread.postId} message={reply} actions={actions} />
       </li>)}</ul>
-      {canReply && <ReplyBox key={thread.postId} postId={thread.postId} onReply={onReply} startOpen mentionItems={mentionItems} offerChannel={canPost} />}
+      {canReply && <ReplyBox key={thread.postId} postId={thread.postId} onReply={onReply} startOpen mentionItems={mentionItems} offerChannel={canPost}
+        onUpload={onUpload} cloudFiles={cloudFiles} />}
     </aside>}
   </div>;
 }
@@ -571,7 +590,7 @@ function ChannelPostList({ posts, loading, nameOf, formatTime, trustOf, canPost,
           {item.replies.length > 0 && <ul className="bc-post-replies" aria-label={t("posts.replies")}>{item.replies.map((reply) => <li key={reply.id}>
             <MessageBlock postId={item.postId} message={reply} actions={actions} />
           </li>)}</ul>}
-          {canReply && <ReplyBox postId={item.postId} onReply={onReply} mentionItems={mentionItems} />}
+          {canReply && <ReplyBox postId={item.postId} onReply={onReply} mentionItems={mentionItems} onUpload={onUpload} cloudFiles={cloudFiles} />}
           {onFollow && <button type="button" className="bc-post-reply-link" aria-pressed={Boolean(item.following)}
             onClick={() => void onFollow(item.postId, !item.following)}>{t(item.following ? "posts.following" : "posts.follow")}</button>}
         </article></>}

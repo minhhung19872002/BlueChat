@@ -111,6 +111,7 @@ export function TeamsPreview() {
   const channelPosts = selected ? posts[selected.channelId] ?? [] : [];
   const content = selected ? <ChannelPosts layout={find(selected.teamId)?.channels.find((channel) => channel.id === selected.channelId)?.layout === 1 ? "threads" : "posts"} posts={channelPosts} loading={false} nameOf={(id) => names[id] ?? id} formatTime={() => "Vừa xong"} canPost={!find(selected.teamId)?.archived}
     newestFirst={newestFirst} onOrderChange={setNewestFirst} onShowAllReplies={() => undefined}
+    onUpload={async (file) => `preview-${file.name}`}
     otherChannels={teams.flatMap((team) => team.channels.filter((channel) => channel.id !== selected.channelId).map((channel) => ({ id: channel.id, label: `${channel.name} · ${team.name}` })))}
     onPost={async (subject, text, announcementColor, alsoIn, _attachmentIds) => {
       const id = crypto.randomUUID();
