@@ -47,6 +47,13 @@ public sealed class CallsController(IMediator mediator) : ControllerBase
 
     public sealed record InviteBody(Guid UserId);
 
+    /// <summary>A delegate calls someone on a delegator's behalf (T-539); a ticket follows as usual.</summary>
+    [HttpPost("calls/on-behalf")]
+    public async Task<ApiResponse<CallDto>> CallOnBehalf(OnBehalfBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new CallOnBehalf(body.DelegatorId, body.UserId, body.Video), ct));
+
+    public sealed record OnBehalfBody(Guid DelegatorId, Guid UserId, bool Video);
+
     /// <summary>Parks a call (T-535): returns the code that picks it up.</summary>
     [HttpPost("calls/{callId:guid}/park")]
     public async Task<ApiResponse<ParkedCallDto>> Park(Guid callId, CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new ParkCall(callId), ct));

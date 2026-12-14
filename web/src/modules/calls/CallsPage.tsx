@@ -197,7 +197,37 @@ function Delegators() {
         ))}
       </ul>
       {failed && <p role="alert">{t("calls.joinForFailed")}</p>}
+      {!calls.inCall && <CallFor delegators={list.data} />}
     </>
+  );
+}
+
+/** Calling someone on a delegator's behalf (T-539): whose line, then the person, found by name. */
+function CallFor({ delegators }: { delegators: { userId: string; displayName: string }[] }) {
+  const { t } = useTranslation();
+  const calls = useCalls();
+  const [delegator, setDelegator] = useState(delegators[0]!.userId);
+  const [query, setQuery] = useState("");
+  const [failed, setFailed] = useState(false);
+  const found = usePeopleSearch(query).filter((person) => person.userId !== delegator);
+  const forName = delegators.find((d) => d.userId === delegator)?.displayName ?? "";
+  return (
+    <div className="bc-calls-for">
+      {delegators.length > 1 && <label>{t("calls.callForWhose")}
+        <select value={delegator} onChange={(event) => setDelegator(event.target.value)}>
+          {delegators.map((d) => <option key={d.userId} value={d.userId}>{d.displayName}</option>)}
+        </select></label>}
+      <input aria-label={t("calls.callForSearch", { name: forName })} placeholder={t("calls.callForSearch", { name: forName })} value={query}
+        onChange={(event) => setQuery(event.target.value)} />
+      <ul>
+        {found.map((person) => <li key={person.userId}>
+          <button type="button" onClick={() => { setFailed(false); void callsApi.callOnBehalf(delegator, person.userId, false)
+            .then((call) => { setQuery(""); return calls.joinCall(call); }).catch(() => setFailed(true)); }}>
+            <PhoneOutlined aria-hidden="true" /> {t("calls.callFor", { name: person.displayName, delegator: forName })}</button>
+        </li>)}
+      </ul>
+      {failed && <p role="alert">{t("calls.callForFailed")}</p>}
+    </div>
   );
 }
 

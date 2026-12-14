@@ -10,6 +10,7 @@ using BlueChat.Media;
 using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace BlueChat.Application.Features.Calls;
 
@@ -1434,4 +1435,63 @@ public sealed class PickUpParkedCallHandler(BlueChatDbContext db, ICurrentUser c
 public sealed class ParkedCallRinger(CallAccess access) : BlueChat.Infrastructure.Calls.IParkedCallRinger
 {
     public Task RingAgainAsync(Call call, CancellationToken ct) => access.PublishAsync(call, "call.ringing", ct);
+}
+
+/// <summary>A delegate calls someone on behalf of a person who made them a delegate (T-539; Microsoft Support "Share a phone line with a
+/// delegate in Microsoft Teams", read 2026-12-14: "you can make and receive calls on someone else's behalf"). The call is the delegator's:
+/// placed from their one-on-one chat with the person called, as if they called, so their line shows busy and the history is theirs; the
+/// delegate is the one in it.</summary>
+public sealed record CallOnBehalf(Guid DelegatorId, Guid UserId, bool Video) : IRequest<CallDto>;
+
+public sealed class CallOnBehalfHandler(BlueChatDbContext db, ICurrentUser currentUser, CallAccess access, IServiceScopeFactory scopes,
+    BlueChat.Infrastructure.Policies.IPolicyResolver policies) : IRequestHandler<CallOnBehalf, CallDto>
+{
+    public async Task<CallDto> Handle(CallOnBehalf request, CancellationToken ct)
+    {
+        var mine = currentUser.UserId.ToString();
+        var isDelegate = await db.UserSettings.FromSqlInterpolated($"SELECT * FROM org.user_settings WHERE settings -> 'delegates' ? {mine}")
+            .AsNoTracking().AnyAsync(s => s.UserId == request.DelegatorId, ct);
+        if (!isDelegate || !await db.Users.AnyAsync(u => u.Id == request.DelegatorId && u.Status == UserStatus.Active, ct))
+        {
+            throw AppException.NotFound("user_not_found");
+        }
+
+        if (request.UserId == currentUser.UserId || request.UserId == request.DelegatorId
+            || !await db.Users.AnyAsync(u => u.Id == request.UserId && u.Status == UserStatus.Active && !u.IsGuest && u.ExternalTenantId == null
+                && u.BotId == null && u.ApplicationClientId == null, ct))
+        {
+            throw AppException.NotFound("user_not_found");
+        }
+
+        // My own calling policy too: someone who may not call does not call for others.
+        if (!(await policies.CallingAsync(currentUser.UserId, ct)).AllowPrivateCalling)
+        {
+            throw AppException.Forbidden("calling_disabled");
+        }
+
+        Guid callId;
+        await using (var scope = scopes.CreateAsyncScope())
+        {
+            if (await scope.ServiceProvider.GetRequiredService<JobIdentity>().ActAsAsync(currentUser.TenantId, request.DelegatorId, ct) != ResolveFailure.None)
+            {
+                throw AppException.NotFound("user_not_found");
+            }
+
+            var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
+            var chat = await mediator.Send(new BlueChat.Application.Features.Chat.GetOrCreateDirectConversation(request.UserId), ct);
+            // A call already going on there is theirs to share (T-533), not a new one to place.
+            if (await scope.ServiceProvider.GetRequiredService<BlueChatDbContext>().Calls.AnyAsync(c => c.ConversationId == chat.Id && c.State != CallState.Ended, ct))
+            {
+                throw AppException.Conflict("call_in_progress");
+            }
+
+            callId = (await mediator.Send(new StartCall(chat.Id, request.Video), ct)).Id;
+        }
+
+        var call = await db.Calls.SingleAsync(c => c.Id == callId, ct);
+        db.CallParticipants.Add(new CallParticipant { CallId = call.Id, UserId = currentUser.UserId, OnBehalfOf = request.DelegatorId });
+        await db.SaveChangesAsync(ct);
+        await access.PublishAsync(call, "call.changed", ct);
+        return await access.DtoAsync(call, ct);
+    }
 }

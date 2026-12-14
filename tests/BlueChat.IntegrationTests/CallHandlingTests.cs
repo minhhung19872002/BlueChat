@@ -98,6 +98,24 @@ public sealed class CallHandlingTests(StackFixture stack)
         Responses(await DataAsync(await alice.Client.GetAsync($"/api/v1/calls/{callId}")))[cara.Id].Should().Be(((int)CallResponse.Joined, "Bob"));
         await EndAsync(alice, call);
         (await DataAsync(await cara.Client.GetAsync("/api/v1/me/delegators")))[0].GetProperty("onCallWith").ValueKind.Should().Be(JsonValueKind.Null);
+
+        // Cara calls Dan on Bob's behalf (T-539): the call is in Bob and Dan's chat, rings Dan, and Cara is in it for Bob.
+        // Dan, nobody's delegate, cannot call for Bob; nor can Cara call for someone who did not make her a delegate.
+        (await dan.Client.PostAsJsonAsync("/api/v1/calls/on-behalf", new { delegatorId = bob.Id, userId = alice.Id, video = false }))
+            .StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await cara.Client.PostAsJsonAsync("/api/v1/calls/on-behalf", new { delegatorId = alice.Id, userId = dan.Id, video = false }))
+            .StatusCode.Should().Be(HttpStatusCode.NotFound);
+        var placed = await DataAsync(await cara.Client.PostAsJsonAsync("/api/v1/calls/on-behalf", new { delegatorId = bob.Id, userId = dan.Id, video = false }));
+        placed.GetProperty("startedBy").GetGuid().Should().Be(bob.Id);
+        Responses(placed)[dan.Id].Item1.Should().Be((int)CallResponse.Pending);
+        Responses(placed)[cara.Id].Should().Be(((int)CallResponse.Pending, "Bob"));
+        await DataAsync(await cara.Client.PostAsync($"/api/v1/calls/{placed.GetProperty("id").GetGuid()}/ticket", null));
+        var bobDan = (await DataAsync(await bob.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = dan.Id }))).GetProperty("id").GetGuid();
+        placed.GetProperty("conversationId").GetGuid().Should().Be(bobDan);
+        // A second call while that one goes on is refused.
+        (await cara.Client.PostAsJsonAsync("/api/v1/calls/on-behalf", new { delegatorId = bob.Id, userId = dan.Id, video = false }))
+            .StatusCode.Should().Be(HttpStatusCode.Conflict);
+        await EndAsync(bob, placed);
         await SettingsAsync(bob, new() { ["callTarget"] = "callGroup" });
 
         // Forwarding to nobody who can take it leaves the call ringing Bob; a call group of more than 25 is refused.

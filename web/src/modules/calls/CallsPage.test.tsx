@@ -8,6 +8,7 @@ const start = vi.fn(() => Promise.resolve());
 const joinCall = vi.fn((_call: unknown) => Promise.resolve());
 vi.mock("../../media/CallProvider", () => ({ useCalls: () => ({ start, joinCall, inCall: false }) }));
 const pickUp = vi.fn((code: string) => code === "123456" ? Promise.resolve({ id: "parked-1" }) : Promise.reject(new Error("no")));
+const callOnBehalf = vi.fn((_d: string, userId: string, _v: boolean) => Promise.resolve({ id: `for-${userId}` }));
 const delegateJoin = vi.fn((id: string) => Promise.resolve({ id }));
 const history = vi.fn();
 const speedDial = vi.fn(() => Promise.resolve([] as { userId: string; displayName: string }[]));
@@ -22,7 +23,7 @@ const setContactGroups = vi.fn((groups: { name: string; userIds: string[] }[]) =
 vi.mock("../../api/calls", async (original) => ({
   ...(await original<typeof import("../../api/calls")>()),
   callsApi: { history: () => history(), speedDial: () => speedDial(), setSpeedDial: (ids: string[]) => setSpeedDial(ids),
-    people: (q: string) => people(q), direct: (id: string) => direct(id), contactGroups: () => contactGroups(), delegators: () => delegators(), delegateJoin: (id: string) => delegateJoin(id), pickUp: (code: string) => pickUp(code),
+    people: (q: string) => people(q), direct: (id: string) => direct(id), contactGroups: () => contactGroups(), delegators: () => delegators(), delegateJoin: (id: string) => delegateJoin(id), callOnBehalf: (d: string, u: string, v: boolean) => callOnBehalf(d, u, v), pickUp: (code: string) => pickUp(code),
     setContactGroups: (groups: { name: string; userIds: string[] }[]) => setContactGroups(groups) },
 }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
@@ -81,6 +82,16 @@ describe("calls page", () => {
     fireEvent.change(input, { target: { value: "123456" } });
     fireEvent.click(screen.getByRole("button", { name: "Pick up" }));
     await waitFor(() => expect(joinCall).toHaveBeenCalledWith({ id: "parked-1" }));
+  });
+
+  it("calls someone on a delegator's behalf, found by name (T-539)", async () => {
+    history.mockResolvedValue([]);
+    delegators.mockResolvedValue([{ userId: "b", displayName: "Bob", onCallWith: null }]);
+    render(<QueryClientProvider client={new QueryClient()}><CallsPage /></QueryClientProvider>);
+    fireEvent.change(await screen.findByLabelText("Call someone for Bob"), { target: { value: "an" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Call An for Bob" }, { timeout: 2000 }));
+    await waitFor(() => expect(callOnBehalf).toHaveBeenCalledWith("b", "a", false));
+    await waitFor(() => expect(joinCall).toHaveBeenCalledWith({ id: "for-a" }));
   });
 
   it("joins a delegator's call, unless they locked it (T-533)", async () => {

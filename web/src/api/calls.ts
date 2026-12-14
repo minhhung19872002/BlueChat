@@ -141,6 +141,8 @@ export const callsApi = {
     request<boolean>("POST", `/api/v1/calls/${callId}/quality`, summary),
   /** Start or stop recording the call (T-174). */
   setRecording: (callId: string, on: boolean) => request<CallInfo>("POST", `/api/v1/calls/${callId}/recording`, { on }),
+  /** Calls someone on behalf of a person who made me their delegate (T-539); a ticket follows. */
+  callOnBehalf: (delegatorId: string, userId: string, video: boolean) => request<CallInfo>("POST", "/api/v1/calls/on-behalf", { delegatorId, userId, video }),
   /** "Call park" (T-535): the code that picks the call up. */
   park: (callId: string) => request<{ code: string }>("POST", `/api/v1/calls/${callId}/park`),
   /** Picks up a parked call with its code; a ticket follows (T-535). */
