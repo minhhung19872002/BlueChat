@@ -42,4 +42,11 @@ public static class DesktopLinks
     /// <summary>Whether a navigation stays in the app (same server); anything else opens in the default browser.</summary>
     public static bool IsInside(Uri target, Uri server) =>
         Uri.Compare(target, server, UriComponents.SchemeAndServer, UriFormat.Unescaped, StringComparison.OrdinalIgnoreCase) == 0;
+
+    /// <summary>
+    /// A chat popped out on its own (T-351, T-450): the server's page with <c>popout=1</c>, which gets a window of its own instead of
+    /// replacing the main window's page.
+    /// </summary>
+    public static bool IsPopOut(Uri target, Uri server) =>
+        IsInside(target, server) && target.Query.TrimStart('?').Split('&').Any(part => part == "popout=1");
 }

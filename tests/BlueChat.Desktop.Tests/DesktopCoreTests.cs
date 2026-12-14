@@ -28,6 +28,11 @@ public sealed class DesktopCoreTests
         DesktopLinks.IsInside(new Uri("https://chat.acme.test/teams"), Server).Should().BeTrue();
         DesktopLinks.IsInside(new Uri("https://id.acme.test/login"), Server).Should().BeFalse();
         DesktopLinks.IsInside(new Uri("http://chat.acme.test/"), Server).Should().BeFalse();
+        // A popped-out chat gets its own window (T-450); only the server's own page with popout=1.
+        DesktopLinks.IsPopOut(new Uri("https://chat.acme.test/chat?c=abc&popout=1"), Server).Should().BeTrue();
+        DesktopLinks.IsPopOut(new Uri("https://chat.acme.test/chat?c=abc"), Server).Should().BeFalse();
+        DesktopLinks.IsPopOut(new Uri("https://chat.acme.test/chat?c=abc&popout=10"), Server).Should().BeFalse();
+        DesktopLinks.IsPopOut(new Uri("https://evil.test/chat?popout=1"), Server).Should().BeFalse();
     }
 
     private static (ECDsa Key, UpdateManifest Manifest) Release(string version = "1.4.0", string platform = "windows-x64")

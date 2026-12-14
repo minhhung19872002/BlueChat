@@ -100,8 +100,8 @@ internal sealed class MainForm : Form
         try
         {
             var data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BlueChat", "WebView2");
-            var environment = await CoreWebView2Environment.CreateAsync(null, data);
-            await _web.EnsureCoreWebView2Async(environment);
+            _environment = await CoreWebView2Environment.CreateAsync(null, data);
+            await _web.EnsureCoreWebView2Async(_environment);
         }
         catch (WebView2RuntimeNotFoundException)
         {
@@ -115,7 +115,7 @@ internal sealed class MainForm : Form
         core.Settings.IsStatusBarEnabled = false;
         // The window shows the organisation's server and its sign-in (BlueID) only: it has no address bar, so anything else
         // opens in the default browser instead of passing for BlueChat (security review, BUG-077).
-        var signIn = await SignInOriginAsync();
+        var signIn = _signIn = await SignInOriginAsync();
         core.NavigationStarting += (_, e) =>
         {
             if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var target) || DesktopLinks.IsInside(target, _server)
@@ -133,7 +133,11 @@ internal sealed class MainForm : Form
             e.Handled = true;
             if (Uri.TryCreate(e.Uri, UriKind.Absolute, out var target))
             {
-                if (DesktopLinks.IsInside(target, _server))
+                if (DesktopLinks.IsPopOut(target, _server))
+                {
+                    OpenPopOut(target);
+                }
+                else if (DesktopLinks.IsInside(target, _server))
                 {
                     core.Navigate(target.ToString());
                 }
@@ -166,8 +170,40 @@ internal sealed class MainForm : Form
         _ = UpdateLoopAsync();
     }
 
+    private CoreWebView2Environment? _environment;
+    private Uri? _signIn;
+    private readonly Dictionary<string, PopOutForm> _popOuts = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// A popped-out chat in a window of its own (T-351, T-450), as the web app opens one in a browser; the same chat again brings its
+    /// window forward. It shares the main window's web view profile, so it is signed in already.
+    /// </summary>
+    private void OpenPopOut(Uri target)
+    {
+        if (_environment is null)
+        {
+            return;
+        }
+
+        var key = target.PathAndQuery;
+        if (_popOuts.TryGetValue(key, out var open) && !open.IsDisposed)
+        {
+            open.WindowState = open.WindowState == FormWindowState.Minimized ? FormWindowState.Normal : open.WindowState;
+            open.Activate();
+            return;
+        }
+
+        var window = new PopOutForm(_environment, target, _server, _signIn, Icon, TopMost,
+            openPopOut: OpenPopOut,
+            openInMain: uri => { ShowWindow(); _web.CoreWebView2?.Navigate(uri.ToString()); },
+            openOutside: OpenOutside);
+        _popOuts[key] = window;
+        window.FormClosed += (_, _) => _popOuts.Remove(key);
+        window.Show();
+    }
+
     /// <summary>Web links and mail in the default browser or mail app; nothing else is started.</summary>
-    private static void OpenOutside(Uri target)
+    internal static void OpenOutside(Uri target)
     {
         if (target.Scheme == Uri.UriSchemeHttps || target.Scheme == Uri.UriSchemeHttp || target.Scheme == Uri.UriSchemeMailto)
         {

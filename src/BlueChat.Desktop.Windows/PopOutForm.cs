@@ -1,0 +1,69 @@
+using BlueChat.Desktop.Core;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+
+namespace BlueChat.Desktop.Windows;
+
+/// <summary>
+/// A popped-out chat (T-351, T-450): one conversation in a small window of its own, as the web app opens one in a browser. It uses
+/// the main window's web view profile (so it is signed in) and keeps the main window's rules: the organisation's server and its
+/// sign-in only, everything else in the default browser; another page of the app goes to the main window.
+/// </summary>
+internal sealed class PopOutForm : Form
+{
+    private readonly WebView2 _web = new() { Dock = DockStyle.Fill };
+
+    public PopOutForm(CoreWebView2Environment environment, Uri target, Uri server, Uri? signIn, Icon? icon, bool topMost,
+        Action<Uri> openPopOut, Action<Uri> openInMain, Action<Uri> openOutside)
+    {
+        Text = "BlueChat";
+        Icon = icon;
+        TopMost = topMost;
+        MinimumSize = new Size(360, 420);
+        Size = new Size(520, 760);
+        StartPosition = FormStartPosition.CenterScreen;
+        Controls.Add(_web);
+        Load += async (_, _) =>
+        {
+            await _web.EnsureCoreWebView2Async(environment);
+            var core = _web.CoreWebView2;
+            core.Settings.AreDevToolsEnabled = false;
+            core.Settings.IsStatusBarEnabled = false;
+            core.NavigationStarting += (_, e) =>
+            {
+                if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri) || DesktopLinks.IsInside(uri, server)
+                    || (signIn is not null && DesktopLinks.IsInside(uri, signIn)) || uri.Scheme == "about")
+                {
+                    return;
+                }
+
+                e.Cancel = true;
+                openOutside(uri);
+            };
+            core.NewWindowRequested += (_, e) =>
+            {
+                e.Handled = true;
+                if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri))
+                {
+                    return;
+                }
+
+                if (DesktopLinks.IsPopOut(uri, server))
+                {
+                    openPopOut(uri);
+                }
+                else if (DesktopLinks.IsInside(uri, server))
+                {
+                    openInMain(uri);
+                }
+                else
+                {
+                    openOutside(uri);
+                }
+            };
+            // The page's title (the chat's name) names the window.
+            core.DocumentTitleChanged += (_, _) => Text = string.IsNullOrWhiteSpace(core.DocumentTitle) ? "BlueChat" : core.DocumentTitle;
+            core.Navigate(target.ToString());
+        };
+    }
+}
