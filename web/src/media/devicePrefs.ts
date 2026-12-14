@@ -6,10 +6,12 @@ export interface DevicePrefs { microphone: string; camera: string; speaker: stri
   /** High-fidelity music mode (T-499): no noise suppression or gain control, a higher Opus bitrate. */
   musicMode: boolean;
   /** With music mode: echo cancellation stays on unless turned off (headphones, a controlled room). */
-  echoCancellation: boolean }
+  echoCancellation: boolean;
+  /** Spatial audio (T-587): voices from where their tiles are; off until turned on. */
+  spatialAudio: boolean }
 
 const KEY = "bc.devices";
-const DEFAULTS: DevicePrefs = { microphone: "", camera: "", speaker: "", noiseSuppression: true, musicMode: false, echoCancellation: true };
+const DEFAULTS: DevicePrefs = { microphone: "", camera: "", speaker: "", noiseSuppression: true, musicMode: false, echoCancellation: true, spatialAudio: false };
 
 export function readDevicePrefs(): DevicePrefs {
   try {
@@ -21,6 +23,7 @@ export function readDevicePrefs(): DevicePrefs {
       noiseSuppression: saved.noiseSuppression !== false,
       musicMode: saved.musicMode === true,
       echoCancellation: saved.echoCancellation !== false,
+      spatialAudio: saved.spatialAudio === true,
     };
   } catch {
     return { ...DEFAULTS };

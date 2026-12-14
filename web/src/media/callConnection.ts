@@ -55,6 +55,8 @@ export interface CallSnapshot {
   video: Map<string, MediaStreamTrack>;
   /** The three audio slots' tracks: all of them play (the node fills them with the loudest others). */
   audio: MediaStreamTrack[];
+  /** Who each audio slot carries now, by track id (T-587), from the node's "slots". */
+  audioOwners?: Map<string, string>;
   speaker: string | null;
   /** I spoke with my hand raised and the microphone on (T-378): the view offers to lower it. */
   spokeWithHandUp?: boolean;
@@ -134,6 +136,7 @@ export class CallConnection {
   private listeners = new Set<(s: CallSnapshot) => void>();
   private slotTracks = new Map<number, MediaStreamTrack>(); // slot ssrc → remote track
   private videoSlots: SlotInfo[] = [];
+  private audioSlots: SlotInfo[] = [];
   private snapshot: CallSnapshot;
   private cameraSender: RTCRtpSender | null = null;
   private screenTransceiver: RTCRtpTransceiver | null = null;
@@ -619,6 +622,7 @@ export class CallConnection {
       }
       case "slots":
         this.videoSlots = (message.video as SlotInfo[]) ?? [];
+        this.audioSlots = (message.audio as SlotInfo[]) ?? [];
         this.mapTracks();
         break;
       case "layers":
@@ -732,7 +736,12 @@ export class CallConnection {
       const track = this.slotTracks.get(slot.ssrc);
       if (slot.participant && track) video.set(slot.participant, track);
     }
-    this.update({ video, audio });
+    const audioOwners = new Map<string, string>();
+    for (const slot of this.audioSlots) {
+      const track = this.slotTracks.get(slot.ssrc);
+      if (slot.participant && track) audioOwners.set(track.id, slot.participant);
+    }
+    this.update({ video, audio, audioOwners });
   }
 
   private update(change: Partial<CallSnapshot>): void {

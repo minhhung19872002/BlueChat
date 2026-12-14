@@ -159,6 +159,8 @@
     "noMicrophone": "The microphone could not be used."
   },
   "devices": {
+    "spatialAudio": "Spatial audio",
+    "spatialAudioHelp": "Hear each voice from where the person's tile is, with more than two people in the gallery. Needs stereo headphones or speakers; not in music mode.",
     "musicMode": "High-fidelity music mode",
     "musicModeHelp": "For playing music: no noise suppression or volume levelling, and more bandwidth. Not for talking.",
     "echoCancellation": "Echo cancellation",

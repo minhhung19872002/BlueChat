@@ -1,5 +1,7 @@
 import { useSession } from "../store/session";
 import { scopedPalette } from "../theme/tokens";
+import { spatialApplies, useSpatialAudio } from "./spatialAudio";
+import { readDevicePrefs, saveDevicePrefs } from "./devicePrefs";
 import { ScreenMarks } from "./ScreenMarks";
 import { useMirror } from "./mirror";
 import { useMeetingEnd } from "./useMeetingEnd";
@@ -445,6 +447,12 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   const [handsSaid, setHandsSaid] = useState("");
   // My speaker off: I hear nobody, the others still hear me (T-391; "Toggle speaker." Ctrl+Shift+U on the same page).
   const [speakerOff, setSpeakerOff] = useState(false);
+  // Spatial audio (T-587): with more than two in the call, in the gallery, not in music mode.
+  const [spatialOn, setSpatialOn] = useState(() => readDevicePrefs().spatialAudio);
+  const gallery = useRef<HTMLDivElement>(null);
+  const spatial = !speakerOff && spatialApplies(spatialOn, snapshot.participants.length + 1, !arrangement.big && shownLayout === "grid"
+    && snapshot.sharing.length === 0, snapshot.musicMode === true);
+  useSpatialAudio(spatial && !snapshot.onHold, snapshot.audio, snapshot.audioOwners, speaker, gallery);
   const handNames = snapshot.hands.map((id) => id === connection.selfId ? t("call.you") : snapshot.participants.find((p) => p.id === id)?.name ?? "")
     .filter(Boolean).join(", ");
   useEffect(() => {
@@ -662,7 +670,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
             window.addEventListener("pointerup", up);
           }} /></>;
       })()}
-      <div className="bc-call-grid" data-count={Math.max(1, arrangement.tiles.length)} data-layout={arrangement.big ? "speaker" : layout}
+      <div ref={gallery} className="bc-call-grid" data-count={Math.max(1, arrangement.tiles.length)} data-layout={arrangement.big ? "speaker" : layout}
         style={{ "--bc-call-strip": `${stripSize}rem` } as CSSProperties}>
         {arrangement.tiles.map((id) => {
           const p = snapshot.participants.find((x) => x.id === id);
@@ -672,7 +680,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
           const classes = ["bc-call-tile", snapshot.speaker === p.id ? "bc-call-speaking" : "", arrangement.big === p.id ? "bc-call-big" : "",
             signers.includes(p.id) ? "bc-call-signer" : ""].filter(Boolean).join(" ");
           return (
-            <figure key={p.id} className={classes}>
+            <figure key={p.id} className={classes} data-participant={p.id}>
               {track ? <TrackVideo track={track} label={p.name} muted /> : <span className="bc-call-initials" aria-hidden="true">{p.name.slice(0, 1).toUpperCase()}</span>}
               {/* Microsoft Support "Express yourself in Teams meetings with live reactions" (read 2026-12-14): reactions "also appear on the
                   profile pictures of participants who send reactions" (T-379); the flying one above already says it to screen readers. */}
@@ -726,6 +734,9 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
         {/* High-fidelity music mode during the call (T-500); not while my screen's sound is mixed into my microphone. */}
         <label><input type="checkbox" checked={snapshot.musicMode === true} disabled={snapshot.sharingSound}
           onChange={(e) => void connection.setMusicMode?.(e.target.checked).catch(() => undefined)} />{t("devices.musicMode")}</label>
+        {/* Spatial audio (T-587): kept for later calls too, as in Settings. */}
+        <label><input type="checkbox" checked={spatialOn} onChange={(e) => { saveDevicePrefs({ spatialAudio: e.target.checked }); setSpatialOn(e.target.checked); }} />
+          {t("devices.spatialAudio")}</label>
         <label><input type="checkbox" checked={videoFirst} onChange={(e) => {
           setVideoFirst(e.target.checked);
           if (e.target.checked) localStorage.setItem("bc.call.videoFirst", "on"); else localStorage.removeItem("bc.call.videoFirst");
@@ -744,7 +755,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
       </div>}
       {local && snapshot.cameraOn && !hideSelf && <div className={`bc-call-self${mirrored ? "" : " is-unmirrored"}`}><TrackVideo track={local} muted label={t("call.you")} />
         <TileReaction reactions={snapshot.reactions} participant={connection.selfId} branded={branded} /></div>}
-      {!snapshot.onHold && snapshot.audio.map((track) => <TrackAudio key={track.id} track={track} speaker={speaker} muted={speakerOff} />)}
+      {!snapshot.onHold && snapshot.audio.map((track) => <TrackAudio key={track.id} track={track} speaker={speaker} muted={speakerOff || spatial} />)}
       {!snapshot.onHold && snapshot.participants.length > 0 && snapshot.participants.every((p) => snapshot.held.includes(p.id)) && <HoldTone />}
       <div className="bc-call-controls">
         <button type="button" aria-pressed={!snapshot.micOn} disabled={!canMic} title={canMic ? undefined : t("call.micLocked")}

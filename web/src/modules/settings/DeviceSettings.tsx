@@ -97,6 +97,11 @@ export function DeviceSettings() {
         onChange={(noiseSuppression) => change({ noiseSuppression })} />
     </Form.Item>
     {/* High-fidelity music mode (T-499): for playing music, not for talking (it uses more bandwidth). */}
+    {/* Spatial audio (T-587; Microsoft Support "Spatial audio in Microsoft Teams meetings", read 2026-12-15: Settings > Devices >
+        Audio settings, "Spatial audio" toggle; "applied to all future Teams meetings"). */}
+    <Form.Item label={t("devices.spatialAudio")} extra={t("devices.spatialAudioHelp")}>
+      <Switch aria-label={t("devices.spatialAudio")} checked={prefs.spatialAudio} onChange={(spatialAudio) => change({ spatialAudio })} />
+    </Form.Item>
     <Form.Item label={t("devices.musicMode")} extra={t("devices.musicModeHelp")}>
       <Switch aria-label={t("devices.musicMode")} checked={prefs.musicMode} onChange={(musicMode) => change({ musicMode })} />
     </Form.Item>
