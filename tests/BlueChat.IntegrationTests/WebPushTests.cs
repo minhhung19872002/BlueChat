@@ -199,6 +199,26 @@ public sealed class WebPushTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Muting_all_notifications_still_lets_meetings_through()
+    {
+        // T-572: "Mute all notifications (except for calls and meetings)".
+        var (ann, ben, _) = await PeopleAsync();
+        var browser = await SubscribeAsync(ben, $"muteall/{Guid.NewGuid():N}");
+        await StackFixture.DataAsync(await ben.Client.PutAsJsonAsync("/api/v1/me/settings", new { muteAllNotifications = true }));
+        var chat = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = ben.Id }))).GetProperty("id").GetGuid();
+        await SendAsync(ann, chat, "im lặng");
+        await DrainAsync(ben.Id);
+        stack.Push.Received.Count(item => item.Path == browser.Path).Should().Be(0);
+        var start = DateTimeOffset.UtcNow.AddDays(1);
+        await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Họp", descriptionHtml = (string?)null, startAt = start, endAt = start.AddHours(1), timeZone = "UTC", recurrence = (string?)null,
+            invitees = new[] { new { userId = ben.Id, required = true } },
+        }));
+        Decrypt((await NextPushAsync(browser.Path, 1)).Body, browser.Key, browser.Auth).GetProperty("url").GetString().Should().Be("/calendar");
+    }
+
+    [Fact]
     public async Task A_subscription_the_push_service_dropped_is_dropped_too()
     {
         var (ann, ben, _) = await PeopleAsync();

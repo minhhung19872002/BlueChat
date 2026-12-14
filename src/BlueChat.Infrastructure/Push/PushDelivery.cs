@@ -144,11 +144,33 @@ public sealed class PushSender(BlueChatDbContext db, HttpClient http, BcSettings
             return true;
         }
 
+        // "Mute all notifications (except for calls and meetings)" (T-572): calls, missed calls and the calendar still come.
+        if (MutedAll(personal) && message.Kind != PushKind.Call && !await CallOrMeetingAsync(message))
+        {
+            return true;
+        }
+
         var set = await db.PresenceSettings.IgnoreQueryFilters().AsNoTracking()
             .FirstOrDefaultAsync(item => item.TenantId == to.TenantId && item.UserId == to.UserId && item.DeletedAt == null);
         var dnd = set?.Status == PresenceAvailability.DoNotDisturb && (set.StatusUntil is null || set.StatusUntil > now);
         return dnd && (message.ActorId is not { } actor || !(JsonSerializer.Deserialize<List<Guid>>(set!.PriorityAccess) ?? []).Contains(actor));
     }
+
+    private static bool MutedAll(string? settingsJson)
+    {
+        if (settingsJson is null)
+        {
+            return false;
+        }
+
+        using var doc = JsonDocument.Parse(settingsJson);
+        return doc.RootElement.TryGetProperty("muteAllNotifications", out var value) && value.ValueKind == JsonValueKind.True;
+    }
+
+    private async Task<bool> CallOrMeetingAsync(PushMessage message) =>
+        message.Kind == PushKind.Activity && message.ActivityId is { } id && await db.ActivityItems.IgnoreQueryFilters().AnyAsync(a => a.Id == id
+            && (a.Kind == ActivityKind.MissedCall || a.Kind == ActivityKind.MeetingInvite || a.Kind == ActivityKind.MeetingForwarded
+                || a.Kind == ActivityKind.MeetingResponse || a.Kind == ActivityKind.MeetingUpdated || a.Kind == ActivityKind.MeetingCancelled));
 
     /// <summary>True when every subscription took the message (or none is left).</summary>
     private async Task<bool> SendAsync(PushMessage message, (Guid TenantId, Guid UserId) to, PushOptions options, ECDsa key, DateTimeOffset now,

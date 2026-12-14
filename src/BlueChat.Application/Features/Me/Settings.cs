@@ -47,6 +47,10 @@ public sealed record UserSettingsDto
     /// contact notifications" — urgent messages sound even with the other sounds off.</summary>
     public bool UrgentSound { get; init; } = true;
 
+    /// <summary>"Mute all notifications (except for calls and meetings)" (T-572; Microsoft Support "Manage notifications in Microsoft
+    /// Teams", read 2026-12-15).</summary>
+    public bool MuteAllNotifications { get; init; }
+
     /// <summary>T-571: "Play sound with incoming calls, requests to join, and meeting start notifications".</summary>
     public bool CallSounds { get; init; } = true;
 

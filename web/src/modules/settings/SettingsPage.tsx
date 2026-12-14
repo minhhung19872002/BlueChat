@@ -363,6 +363,9 @@ function NotificationsCard({ settings, change }: { settings: UserSettings; chang
     <Form.Item label={t("settings.sound")} htmlFor="bc-sound">
       <Switch id="bc-sound" checked={settings.notificationSound} onChange={(value) => change("notificationSound", value)} />
     </Form.Item>
+    <Form.Item label={t("settings.muteAll")} htmlFor="bc-mute-all">
+      <Switch id="bc-mute-all" checked={settings.muteAllNotifications === true} onChange={(value) => change("muteAllNotifications", value)} />
+    </Form.Item>
     <Form.Item label={t("settings.urgentSound")} htmlFor="bc-urgent-sound">
       <Switch id="bc-urgent-sound" checked={settings.urgentSound !== false} onChange={(value) => change("urgentSound", value)} />
     </Form.Item>
