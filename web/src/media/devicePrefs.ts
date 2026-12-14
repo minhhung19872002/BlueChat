@@ -2,10 +2,14 @@
  * The devices chosen in Settings > Devices (T-468), kept on this device: a microphone, camera or speaker of one computer means nothing on
  * another. Empty means the system's default. The screen before a meeting starts with them, and a choice made there is kept too.
  */
-export interface DevicePrefs { microphone: string; camera: string; speaker: string; noiseSuppression: boolean }
+export interface DevicePrefs { microphone: string; camera: string; speaker: string; noiseSuppression: boolean;
+  /** High-fidelity music mode (T-499): no noise suppression or gain control, a higher Opus bitrate. */
+  musicMode: boolean;
+  /** With music mode: echo cancellation stays on unless turned off (headphones, a controlled room). */
+  echoCancellation: boolean }
 
 const KEY = "bc.devices";
-const DEFAULTS: DevicePrefs = { microphone: "", camera: "", speaker: "", noiseSuppression: true };
+const DEFAULTS: DevicePrefs = { microphone: "", camera: "", speaker: "", noiseSuppression: true, musicMode: false, echoCancellation: true };
 
 export function readDevicePrefs(): DevicePrefs {
   try {
@@ -15,6 +19,8 @@ export function readDevicePrefs(): DevicePrefs {
       camera: typeof saved.camera === "string" ? saved.camera : "",
       speaker: typeof saved.speaker === "string" ? saved.speaker : "",
       noiseSuppression: saved.noiseSuppression !== false,
+      musicMode: saved.musicMode === true,
+      echoCancellation: saved.echoCancellation !== false,
     };
   } catch {
     return { ...DEFAULTS };
@@ -29,3 +35,52 @@ export function saveDevicePrefs(change: Partial<DevicePrefs>): DevicePrefs {
 
 /** Browsers that can route audio to a chosen device (HTMLMediaElement.setSinkId). */
 export const canChooseSpeaker = typeof HTMLMediaElement !== "undefined" && "setSinkId" in HTMLMediaElement.prototype;
+
+/**
+ * The microphone as the settings ask (T-499; Microsoft Support "Use high-fidelity music mode to play music in Microsoft Teams", read
+ * 2026-12-14: speech filters "can dramatically alter music"; echo cancellation is on by default and can be turned off, noise suppression
+ * and gain control are not applied). Speech: the browser's echo cancellation, gain control and the chosen noise suppression.
+ */
+export function micConstraints(prefs: DevicePrefs, microphone = prefs.microphone): MediaTrackConstraints {
+  const music = prefs.musicMode;
+  return {
+    echoCancellation: music ? prefs.echoCancellation : true,
+    noiseSuppression: music ? false : prefs.noiseSuppression,
+    autoGainControl: !music,
+    ...(music ? { channelCount: { ideal: 2 } } : {}),
+    ...(microphone ? { deviceId: { ideal: microphone } } : {}),
+  };
+}
+
+/** Opus at this average bitrate in music mode (speech uses the browser's default, around 32 kbit/s). */
+export const MUSIC_BITRATE = 128_000;
+
+/** Lets my Opus encoder use the music bitrate and stereo: the parameters go on the Opus format lines of the node's answer (RFC 7587). */
+export function withMusicBitrate(sdp: string): string {
+  const newline = sdp.includes("\r\n") ? "\r\n" : "\n";
+  const lines = sdp.split(newline);
+  const opus = new Set(lines.map((line) => /^a=rtpmap:(\d+) opus\/48000/i.exec(line)?.[1]).filter((pt): pt is string => !!pt));
+  const extra = `maxaveragebitrate=${MUSIC_BITRATE};stereo=1;sprop-stereo=1`;
+  const out: string[] = [];
+  lines.forEach((line, index) => {
+    const fmtp = /^a=fmtp:(\d+) (.*)$/.exec(line);
+    if (fmtp && opus.has(fmtp[1]!)) {
+      const kept = fmtp[2]!.split(";").map((p) => p.trim()).filter((p) => p && !/^(maxaveragebitrate|stereo|sprop-stereo)=/.test(p));
+      out.push(`a=fmtp:${fmtp[1]} ${[...kept, extra].join(";")}`);
+      return;
+    }
+    out.push(line);
+    // An Opus format without a format line in its section gets one.
+    const rtpmap = /^a=rtpmap:(\d+) opus\/48000/i.exec(line);
+    if (rtpmap) {
+      let next = index + 1;
+      let found = false;
+      while (next < lines.length && !lines[next]!.startsWith("m=")) {
+        if (lines[next]!.startsWith(`a=fmtp:${rtpmap[1]} `)) found = true;
+        next++;
+      }
+      if (!found) out.push(`a=fmtp:${rtpmap[1]} ${extra}`);
+    }
+  });
+  return out.join(newline);
+}

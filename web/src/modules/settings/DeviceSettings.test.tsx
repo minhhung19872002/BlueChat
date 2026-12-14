@@ -8,6 +8,23 @@ Object.defineProperty(window, "matchMedia", { writable: true, value: () => ({ ma
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.removeItem("bc.devices"); });
 
 describe("Settings > Devices (T-468)", () => {
+  it("turns on high-fidelity music mode: no noise suppression, echo cancellation can be turned off (T-499)", async () => {
+    const enumerateDevices = vi.fn(() => Promise.resolve([] as MediaDeviceInfo[]));
+    vi.stubGlobal("navigator", { mediaDevices: { getUserMedia: vi.fn(), enumerateDevices } });
+    render(<DeviceSettings />);
+    await waitFor(() => expect(enumerateDevices).toHaveBeenCalled());
+    expect(screen.queryByRole("switch", { name: "Echo cancellation" })).toBeNull();
+    fireEvent.click(screen.getByRole("switch", { name: "High-fidelity music mode" }));
+    expect(readDevicePrefs().musicMode).toBe(true);
+    const noise = screen.getByRole("switch", { name: "Noise suppression" });
+    expect(noise.getAttribute("aria-checked")).toBe("false");
+    expect((noise as HTMLButtonElement).disabled).toBe(true);
+    const echo = screen.getByRole("switch", { name: "Echo cancellation" });
+    expect(echo.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(echo);
+    expect(readDevicePrefs().echoCancellation).toBe(false);
+  });
+
   it("keeps the chosen microphone and noise suppression, and opens the devices only to check them", async () => {
     const stop = vi.fn();
     const getUserMedia = vi.fn((_c: MediaStreamConstraints) => Promise.resolve({ getTracks: () => [{ stop }], getAudioTracks: () => [] } as unknown as MediaStream));

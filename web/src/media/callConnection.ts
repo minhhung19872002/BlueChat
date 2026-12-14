@@ -2,6 +2,7 @@
 // up on the first audio and video sections; every section brings one "slot" down (three audio slots for the loudest
 // others, one video slot per visible tile). The node says which participant each slot carries; tiles follow that.
 
+import { micConstraints, readDevicePrefs, withMusicBitrate } from "./devicePrefs";
 import { MutedSpeechDetector, QualityWindow, qualityOf, sampleOf, streamOf, type Quality, type QualitySummary } from "./callHealth";
 
 export interface CallParticipant { id: string; name: string }
@@ -180,7 +181,7 @@ export class CallConnection {
   async join(signalUrl: string, ticket: string, media?: MediaStream): Promise<void> {
     // Echo cancellation, noise suppression and gain control are the browser's (spec §6.8).
     this.media = media ?? await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      audio: micConstraints(readDevicePrefs()),
       video: this.snapshot.cameraOn ? { width: { ideal: 1280 }, height: { ideal: 720 } } : false,
     });
     const audio = this.media.getAudioTracks()[0];
@@ -506,7 +507,8 @@ export class CallConnection {
   private async onSignal(message: Record<string, unknown>): Promise<void> {
     switch (message.type) {
       case "answer":
-        await this.pc.setRemoteDescription({ type: "answer", sdp: String(message.sdp) });
+        // Music mode (T-499): my Opus encoder may use the music bitrate and stereo.
+        await this.pc.setRemoteDescription({ type: "answer", sdp: readDevicePrefs().musicMode ? withMusicBitrate(String(message.sdp)) : String(message.sdp) });
         this.mapTracks();
         break;
       case "roster": {

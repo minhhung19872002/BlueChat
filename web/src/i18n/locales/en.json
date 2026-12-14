@@ -158,6 +158,10 @@
     "noMicrophone": "The microphone could not be used."
   },
   "devices": {
+    "musicMode": "High-fidelity music mode",
+    "musicModeHelp": "For playing music: no noise suppression or volume levelling, and more bandwidth. Not for talking.",
+    "echoCancellation": "Echo cancellation",
+    "echoCancellationHelp": "Turn off only with headphones and a quiet room.",
     "testCall": "Make a test call",
     "testStop": "Stop test",
     "testRecording": "Recording… say something ({seconds} s)",

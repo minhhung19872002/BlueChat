@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "../../i18n";
 import { TEST_SECONDS, TestCall } from "./TestCall";
 
-const prefs = { microphone: "mic-2", camera: "", speaker: "spk-1", noiseSuppression: true };
+const prefs = { microphone: "mic-2", camera: "", speaker: "spk-1", noiseSuppression: true, musicMode: false, echoCancellation: true };
 let recorder: { state: string; ondataavailable?: (e: { data: Blob }) => void; onstop?: () => void; start: () => void; stop: () => void; mimeType: string };
 const played: { src: string; sink?: string; onended?: () => void }[] = [];
 const stopTrack = vi.fn();
@@ -33,7 +33,7 @@ describe("test call (T-483)", () => {
   it("records a few seconds from my microphone, plays them back on my speaker and keeps nothing", async () => {
     render(<TestCall prefs={prefs} />);
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Make a test call" })); });
-    expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledWith({ audio: expect.objectContaining({ deviceId: { ideal: "mic-2" }, noiseSuppression: true }) });
+    expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledWith({ audio: expect.objectContaining({ deviceId: { ideal: "mic-2" }, noiseSuppression: true, echoCancellation: true, autoGainControl: true }) });
     expect(screen.getByRole("status").textContent).toContain(`(${TEST_SECONDS} s)`);
     await act(async () => { vi.advanceTimersByTime(TEST_SECONDS * 1000 + 300); });
     expect(recorder.state).toBe("inactive");

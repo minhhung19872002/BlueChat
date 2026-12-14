@@ -1,7 +1,7 @@
 import { Button } from "antd";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { DevicePrefs } from "../../media/devicePrefs";
+import { micConstraints, type DevicePrefs } from "../../media/devicePrefs";
 
 /** How long the test records me (BlueChat's choice). */
 export const TEST_SECONDS = 5;
@@ -27,7 +27,7 @@ export function TestCall({ prefs }: { prefs: DevicePrefs }) {
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({
-        audio: { noiseSuppression: prefs.noiseSuppression, echoCancellation: true, ...(prefs.microphone ? { deviceId: { ideal: prefs.microphone } } : {}) },
+        audio: micConstraints(prefs),
       });
     } catch {
       setPhase("failed");

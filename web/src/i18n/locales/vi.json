@@ -158,6 +158,10 @@
     "noMicrophone": "Không dùng được micrô."
   },
   "devices": {
+    "musicMode": "Chế độ nhạc chất lượng cao",
+    "musicModeHelp": "Dùng khi chơi nhạc: không lọc tiếng ồn, không tự cân âm lượng, tốn băng thông hơn. Không dùng khi nói chuyện.",
+    "echoCancellation": "Khử tiếng vang",
+    "echoCancellationHelp": "Chỉ tắt khi dùng tai nghe và phòng yên tĩnh.",
     "testCall": "Gọi thử",
     "testStop": "Dừng thử",
     "testRecording": "Đang thu… hãy nói gì đó ({seconds} giây)",

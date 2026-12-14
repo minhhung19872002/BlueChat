@@ -1,6 +1,6 @@
 import { AudioMutedOutlined, AudioOutlined, VideoCameraOutlined } from "@ant-design/icons";
 import { useMirror } from "./mirror";
-import { canChooseSpeaker, readDevicePrefs, saveDevicePrefs } from "./devicePrefs";
+import { canChooseSpeaker, micConstraints, readDevicePrefs, saveDevicePrefs } from "./devicePrefs";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -41,8 +41,7 @@ export function PreJoin({ title, onJoin, onCancel }: { title: string; onJoin: (c
   useEffect(() => {
     let live = true;
     let opened: MediaStream | null = null;
-    const audio: MediaTrackConstraints = { echoCancellation: true, noiseSuppression: prefs.noiseSuppression, autoGainControl: true,
-      ...(microphone ? { deviceId: { ideal: microphone } } : {}) };
+    const audio = micConstraints(prefs, microphone);
     const videoWanted: MediaTrackConstraints | false = cameraOn
       ? { width: { ideal: 1280 }, height: { ideal: 720 }, ...(camera ? { deviceId: { ideal: camera } } : {}) } : false;
     const open = async () => {

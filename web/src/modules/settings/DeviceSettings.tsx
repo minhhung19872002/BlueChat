@@ -1,7 +1,7 @@
 import { Button, Card, Form, Select, Switch } from "antd";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { canChooseSpeaker, readDevicePrefs, saveDevicePrefs, type DevicePrefs } from "../../media/devicePrefs";
+import { canChooseSpeaker, micConstraints, readDevicePrefs, saveDevicePrefs, type DevicePrefs } from "../../media/devicePrefs";
 import { useMirror } from "../../media/mirror";
 import { TestCall } from "./TestCall";
 import "./DeviceSettings.css";
@@ -42,7 +42,7 @@ export function DeviceSettings() {
     void (async () => {
       try {
         stream = await navigator.mediaDevices.getUserMedia({
-          audio: { noiseSuppression: prefs.noiseSuppression, echoCancellation: true, ...(prefs.microphone ? { deviceId: { ideal: prefs.microphone } } : {}) },
+          audio: micConstraints(prefs),
           video: prefs.camera ? { deviceId: { ideal: prefs.camera } } : true,
         });
       } catch {
@@ -93,8 +93,16 @@ export function DeviceSettings() {
       <Select aria-label={t("devices.microphone")} value={prefs.microphone} options={options(devices.microphones, "call.microphoneN")} onChange={(microphone) => change({ microphone })} />
     </Form.Item>
     <Form.Item label={t("devices.noiseSuppression")}>
-      <Switch aria-label={t("devices.noiseSuppression")} checked={prefs.noiseSuppression} onChange={(noiseSuppression) => change({ noiseSuppression })} />
+      <Switch aria-label={t("devices.noiseSuppression")} checked={prefs.noiseSuppression && !prefs.musicMode} disabled={prefs.musicMode}
+        onChange={(noiseSuppression) => change({ noiseSuppression })} />
     </Form.Item>
+    {/* High-fidelity music mode (T-499): for playing music, not for talking (it uses more bandwidth). */}
+    <Form.Item label={t("devices.musicMode")} extra={t("devices.musicModeHelp")}>
+      <Switch aria-label={t("devices.musicMode")} checked={prefs.musicMode} onChange={(musicMode) => change({ musicMode })} />
+    </Form.Item>
+    {prefs.musicMode && <Form.Item label={t("devices.echoCancellation")} extra={t("devices.echoCancellationHelp")}>
+      <Switch aria-label={t("devices.echoCancellation")} checked={prefs.echoCancellation} onChange={(echoCancellation) => change({ echoCancellation })} />
+    </Form.Item>}
     <TestCall prefs={prefs} />
     <Form.Item label={t("devices.camera")}>
       <Select aria-label={t("devices.camera")} value={prefs.camera} options={options(devices.cameras, "call.cameraN")} onChange={(camera) => change({ camera })} />
