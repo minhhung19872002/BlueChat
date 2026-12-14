@@ -38,7 +38,8 @@ public static class ChannelPreferences
         var preference = preferences.GetValueOrDefault(channel.Id);
         ChannelMemberRole? role = roles is not null && roles.TryGetValue(channel.Id, out var found) ? found : null;
         return new ChannelDto(channel.Id, channel.Name, channel.Description, channel.IsGeneral, channel.SortOrder,
-            !channel.IsGeneral && preference?.Hidden == true, preference?.PinnedOrder, channel.Type, role, channel.Layout,
+            // Any channel may be hidden, the first one too: "Hiding all of the channels in a team will also hide the team" (T-594).
+            preference?.Hidden == true, preference?.PinnedOrder, channel.Type, role, channel.Layout,
             Notifications: new ChannelNotificationsDto(preference?.NotifyNewPosts ?? false, preference?.NotifyBanner ?? true, preference?.IncludeThreadReplies ?? false,
                 preference?.Muted ?? false, preference?.NotifyTagMentions ?? true),
             LastVisitedAt: preference?.LastVisitedAt);
@@ -109,11 +110,6 @@ public sealed class SetChannelPreferenceHandler(BlueChatDbContext db, ICurrentUs
         var channel = await ChannelReaders.Readable(db, currentUser.UserId).AsNoTracking()
             .FirstOrDefaultAsync(item => item.Id == request.ChannelId && item.TeamId == request.TeamId, ct) ?? throw AppException.NotFound("channel_not_found");
         var roles = await PrivateChannels.MyRolesAsync(db, currentUser.UserId, [channel.TeamId], ct);
-
-        if (request.Hidden == true && channel.IsGeneral)
-        {
-            throw AppException.BadRequest("channel_general_shown");
-        }
 
         // One person's list changes run one at a time, so pinned positions stay distinct.
         await using var transaction = await db.Database.BeginTransactionAsync(ct);

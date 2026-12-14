@@ -77,7 +77,11 @@ export function TeamsWorkspace({ teams, onMarkAllRead, selected, onSelect, unava
     const teamMatches = team.name.toLocaleLowerCase(i18n.language).includes(query);
     return { ...team, channels: teamMatches ? team.channels : team.channels.filter((channel) => channel.name.toLocaleLowerCase(i18n.language).includes(query)), teamMatches };
   }).filter((team) => team.teamMatches || team.channels.length > 0);
-  const active = groups.filter((team) => !team.archived);
+  // "Hiding all of the channels in a team will also hide the team" (T-594; Microsoft Support "Show, hide, or favorite a channel in
+  // Microsoft Teams", read 2026-12-15): such a team goes to its own section below my other teams.
+  const allHidden = (team: (typeof groups)[number]) => !query && team.channels.length > 0 && team.channels.every((channel) => channel.hidden);
+  const active = groups.filter((team) => !team.archived && !allHidden(team));
+  const hiddenTeams = groups.filter((team) => !team.archived && allHidden(team));
   const archived = groups.filter((team) => team.archived);
   const selectedTeam = teams.find((team) => team.channels.some((channel) => isSelected(selected, team, channel)));
   const selectedChannel = selectedTeam?.channels.find((channel) => isSelected(selected, selectedTeam, channel));
@@ -216,9 +220,10 @@ export function TeamsWorkspace({ teams, onMarkAllRead, selected, onSelect, unava
             </>;
           })()}
           <p className="bc-teams-section">{t("teams.groups")}</p>
-          {groups.length === 0 ? <p className="bc-teams-status">{query ? t("teams.noResults") : t("empty.teams.title")}</p> : [...active, ...archived].map((team, index) => {
+          {groups.length === 0 ? <p className="bc-teams-status">{query ? t("teams.noResults") : t("empty.teams.title")}</p> : [...active, ...hiddenTeams, ...archived].map((team, index) => {
             const expanded = Boolean(query) || !collapsed.has(team.id);
-            const movable = Boolean(onMoveTeam) && !team.sharedOnly && !team.archived && !query;
+            const hiddenTeam = hiddenTeams.includes(team);
+            const movable = Boolean(onMoveTeam) && !team.sharedOnly && !team.archived && !query && !hiddenTeam;
             return <div key={team.id} className={`bc-team-group${dropOn === team.id ? " is-drop-target" : ""}`} draggable={movable || undefined}
               onDragStart={movable ? (event) => { event.dataTransfer.setData(TEAM_DRAG, team.id); event.dataTransfer.effectAllowed = "move"; } : undefined}
               onDragOver={movable ? (event) => { if (event.dataTransfer.types.includes(TEAM_DRAG)) { event.preventDefault(); setDropOn(team.id); } } : undefined}
@@ -229,7 +234,8 @@ export function TeamsWorkspace({ teams, onMarkAllRead, selected, onSelect, unava
                 const dragged = event.dataTransfer.getData(TEAM_DRAG);
                 if (dragged && dragged !== team.id) onMoveTeam?.(dragged, team.id);
               } : undefined}>
-              {team.archived && index === active.length && <p className="bc-teams-section">{t("teams.archivedSection")}</p>}
+              {hiddenTeam && index === active.length && <p className="bc-teams-section">{t("teams.hiddenSection")}</p>}
+              {team.archived && index === active.length + hiddenTeams.length && <p className="bc-teams-section">{t("teams.archivedSection")}</p>}
               <div className="bc-team-row">
                 <button type="button" className="bc-team-heading" onClick={() => toggle(team.id)} disabled={Boolean(query)} aria-expanded={expanded}
                   data-team={team.id} onKeyDown={movable ? (event) => {
@@ -244,12 +250,12 @@ export function TeamsWorkspace({ teams, onMarkAllRead, selected, onSelect, unava
                   {expanded ? <DownOutlined aria-hidden="true" /> : <RightOutlined aria-hidden="true" />}<TeamAvatar teamId={team.id} imageKey={team.imageKey} /><strong>{team.name}</strong>{team.archived && <span className="bc-team-badge">{t("teams.archivedBadge")}</span>}{team.sharedOnly && <span className="bc-team-badge">{t("teams.sharedOnlyBadge")}</span>}
                 </button>
                 {onTeamAction && !team.sharedOnly && (team.canEditChannels || team.canCreatePrivate) && <button type="button" className="bc-team-tool" aria-label={t("teams.addChannelTo", { name: team.name })} onClick={() => onTeamAction(team.id, "addChannel")}><PlusOutlined aria-hidden="true" /></button>}
-                {onTeamAction && !team.sharedOnly && !query && !team.archived && index > 0 && <button type="button" className="bc-team-tool" aria-label={t("teams.moveUp", { name: team.name })} onClick={() => onTeamAction(team.id, "moveUp")}><ArrowUpOutlined aria-hidden="true" /></button>}
+                {onTeamAction && !team.sharedOnly && !query && !team.archived && !hiddenTeam && index > 0 && <button type="button" className="bc-team-tool" aria-label={t("teams.moveUp", { name: team.name })} onClick={() => onTeamAction(team.id, "moveUp")}><ArrowUpOutlined aria-hidden="true" /></button>}
                 {onTeamAction && !team.sharedOnly && !query && !team.archived && index < active.length - 1 && <button type="button" className="bc-team-tool" aria-label={t("teams.moveDown", { name: team.name })} onClick={() => onTeamAction(team.id, "moveDown")}><ArrowDownOutlined aria-hidden="true" /></button>}
                 {onTeamAction && !team.sharedOnly && <button type="button" className="bc-team-tool" aria-label={t("teams.manage", { name: team.name })} onClick={() => onTeamAction(team.id, "manage")}><SettingOutlined aria-hidden="true" /></button>}
               </div>
-              {expanded && <ul className="bc-channel-list">{team.channels.filter((channel) => !channel.hidden || Boolean(query) || showHidden.has(team.id) || selected?.channelId === channel.id).map((channel) => <li key={channel.id}><button type="button" className={isSelected(selected, team, channel) ? "is-selected" : ""} aria-current={isSelected(selected, team, channel) ? "true" : undefined} onClick={() => { onSelect?.({ teamId: homeOf(team, channel), channelId: channel.id }); setMobileDetail(true); }}>{channel.isShared ? <ShareAltOutlined aria-label={t("teams.sharedChannel")} /> : channel.isPrivate ? <LockOutlined aria-label={t("teams.privateChannel")} /> : <span aria-hidden="true">#</span>}{channel.name}{channel.meetingLive && <span className="bc-channel-live" role="img" aria-label={t("teams.meetingLive")}><VideoCameraOutlined aria-hidden="true" /></span>}{channel.hidden && <small className="bc-channel-hidden"> {t("teams.hiddenBadge")}</small>}</button></li>)}</ul>}
-              {expanded && !query && team.channels.some((channel) => channel.hidden) && <button type="button" className="bc-channel-more" aria-expanded={showHidden.has(team.id)}
+              {expanded && <ul className="bc-channel-list">{team.channels.filter((channel) => !channel.hidden || hiddenTeam || Boolean(query) || showHidden.has(team.id) || selected?.channelId === channel.id).map((channel) => <li key={channel.id}><button type="button" className={isSelected(selected, team, channel) ? "is-selected" : ""} aria-current={isSelected(selected, team, channel) ? "true" : undefined} onClick={() => { onSelect?.({ teamId: homeOf(team, channel), channelId: channel.id }); setMobileDetail(true); }}>{channel.isShared ? <ShareAltOutlined aria-label={t("teams.sharedChannel")} /> : channel.isPrivate ? <LockOutlined aria-label={t("teams.privateChannel")} /> : <span aria-hidden="true">#</span>}{channel.name}{channel.meetingLive && <span className="bc-channel-live" role="img" aria-label={t("teams.meetingLive")}><VideoCameraOutlined aria-hidden="true" /></span>}{channel.hidden && <small className="bc-channel-hidden"> {t("teams.hiddenBadge")}</small>}</button></li>)}</ul>}
+              {expanded && !query && !hiddenTeam && team.channels.some((channel) => channel.hidden) && <button type="button" className="bc-channel-more" aria-expanded={showHidden.has(team.id)}
                 onClick={() => setShowHidden((previous) => { const next = new Set(previous); if (next.has(team.id)) next.delete(team.id); else next.add(team.id); return next; })}>
                 {t(showHidden.has(team.id) ? "teams.hideHidden" : "teams.showHidden", { count: team.channels.filter((channel) => channel.hidden).length })}</button>}
             </div>;
@@ -272,7 +278,7 @@ export function TeamsWorkspace({ teams, onMarkAllRead, selected, onSelect, unava
               onClick={() => onChannelAction({ teamId: homeOf(selectedTeam, selectedChannel), channelId: selectedChannel.id }, "notifications")}><BellOutlined aria-hidden="true" /></button>}
             {onChannelAction && <button type="button" className="bc-team-tool" aria-pressed={selectedChannel.pinnedOrder != null} aria-label={t(selectedChannel.pinnedOrder != null ? "teams.unpinChannel" : "teams.pinChannel", { name: selectedChannel.name })}
               onClick={() => onChannelAction({ teamId: homeOf(selectedTeam, selectedChannel), channelId: selectedChannel.id }, selectedChannel.pinnedOrder != null ? "unpin" : "pin")}><PushpinOutlined aria-hidden="true" /></button>}
-            {onChannelAction && !selectedChannel.isGeneral && <button type="button" className="bc-team-tool" aria-label={t(selectedChannel.hidden ? "teams.showChannel" : "teams.hideChannel", { name: selectedChannel.name })}
+            {onChannelAction && <button type="button" className="bc-team-tool" aria-label={t(selectedChannel.hidden ? "teams.showChannel" : "teams.hideChannel", { name: selectedChannel.name })}
               onClick={() => onChannelAction({ teamId: homeOf(selectedTeam, selectedChannel), channelId: selectedChannel.id }, selectedChannel.hidden ? "show" : "hide")}>{selectedChannel.hidden ? <EyeOutlined aria-hidden="true" /> : <EyeInvisibleOutlined aria-hidden="true" />}</button>}
             {onChannelAction && selectedTeam.isOwner && !selectedTeam.archived && !selectedChannel.isPrivate && !selectedChannel.isGeneral && <button type="button" className="bc-team-tool"
               aria-label={t("teams.moderation", { name: selectedChannel.name })} onClick={() => onChannelAction({ teamId: homeOf(selectedTeam, selectedChannel), channelId: selectedChannel.id }, "moderation")}><AuditOutlined aria-hidden="true" /></button>}

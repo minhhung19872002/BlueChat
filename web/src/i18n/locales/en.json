@@ -773,6 +773,7 @@
     "editChannel": "Edit {name}",
     "deleteChannel": "Delete {name}",
     "deleteConfirm": "Delete the channel {name}? It can be restored for 30 days.",
+    "hiddenSection": "Hidden teams",
     "archivedSection": "ARCHIVED TEAMS",
     "archivedBadge": "Archived",
     "archivedNotice": "This team is archived: you can read it, but nothing new can be posted.",

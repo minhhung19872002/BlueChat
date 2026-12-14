@@ -174,6 +174,22 @@ describe("teams workspace actions", () => {
     expect(screen.getByRole("status").textContent).toBe("teams.archivedNotice");
   });
 
+  it("moves a team whose channels are all hidden to its own section below my teams, where its channels show (T-594)", () => {
+    const onChannelAction = vi.fn();
+    const mine = [
+      { id: "t1", name: "Archive work", channels: [{ id: "c1", name: "General", isGeneral: true, hidden: true }, { id: "c2", name: "Old", hidden: true }] },
+      { id: "t2", name: "Readers", channels: [{ id: "c3", name: "News", isGeneral: true }] },
+    ];
+    const { container } = render(<TeamsWorkspace teams={mine} selected={{ teamId: "t1", channelId: "c1" }} onChannelAction={onChannelAction} onTeamAction={vi.fn()} />);
+    const order = Array.from(container.querySelectorAll(".bc-teams-section, .bc-team-heading strong")).map((node) => node.textContent);
+    expect(order).toEqual(["teams.groups", "Readers", "teams.hiddenSection", "Archive work"]);
+    expect(screen.getByRole("button", { name: /Old/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "teams.showHidden" })).toBeNull();
+    // The first channel can be shown again (and hidden) like any other.
+    fireEvent.click(screen.getByRole("button", { name: "teams.showChannel" }));
+    expect(onChannelAction).toHaveBeenLastCalledWith({ teamId: "t1", channelId: "c1" }, "show");
+  });
+
   it("lists pinned channels first, keeps hidden ones behind a toggle, and offers pin, hide and order", () => {
     const onChannelAction = vi.fn();
     const onTeamAction = vi.fn();

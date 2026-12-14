@@ -391,7 +391,9 @@ public sealed class TeamsTests(StackFixture stack)
         var talk = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{t2}/channels", new { name = "Bàn" }))).GetProperty("id").GetGuid();
 
         string Url(Guid team, Guid channel) => $"/api/v1/teams/{team}/channels/{channel}/preference";
-        await ExpectAsync(await ann.Client.PutAsJsonAsync(Url(t1, general), new { hidden = true }), HttpStatusCode.BadRequest, "channel_general_shown");
+        // The first channel may be hidden too (T-594): "Hiding all of the channels in a team will also hide the team".
+        (await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync(Url(t1, general), new { hidden = true }))).GetProperty("hidden").GetBoolean().Should().BeTrue();
+        (await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync(Url(t1, general), new { hidden = false }))).GetProperty("hidden").GetBoolean().Should().BeFalse();
         (await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync(Url(t1, news), new { hidden = true }))).GetProperty("hidden").GetBoolean().Should().BeTrue();
         await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync(Url(t2, talk), new { pinned = true }));
         await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync(Url(t1, general), new { pinned = true }));
