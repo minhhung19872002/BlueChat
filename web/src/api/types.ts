@@ -37,6 +37,8 @@ export interface UserSettings {
   announceDelegateJoins?: boolean;
   /** Delegates I let change my call and delegate settings (T-540); some of <c>delegates</c>. */
   delegatesWhoManage?: string[];
+  /** Delegates who may not pick up my held calls (T-545); some of <c>delegates</c>. */
+  delegatesWithoutHeldPickUp?: string[];
   callTargetUserId?: string | null;
   callGroup?: string[];
   /** Rung for the call groups I am in (off by default). */

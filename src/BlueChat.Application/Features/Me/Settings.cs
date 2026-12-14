@@ -107,6 +107,9 @@ public sealed record UserSettingsDto
     /// Always some of <see cref="Delegates"/>.</summary>
     public IReadOnlyList<Guid> DelegatesWhoManage { get; init; } = [];
 
+    /// <summary>Delegates I took "Pick up held calls" away from (T-545): they cannot resume my held calls. Some of <see cref="Delegates"/>.</summary>
+    public IReadOnlyList<Guid> DelegatesWithoutHeldPickUp { get; init; } = [];
+
     public const int MaxCallGroup = 25;
 
     /// <summary>My own app bar (T-237), used while my app setup policy allows user pinning: apps I pinned, in my order, below the
@@ -290,6 +293,8 @@ public sealed class UpdateMySettingsValidator : AbstractValidator<UpdateMySettin
         RuleFor(x => x.Settings.ChatLayout).Must(value => value is "separate" or "combined").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.CallHandling).Must(value => value is "ring" or "forward" or "alsoRing").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.CallTarget).Must(value => value is "person" or "callGroup" or "delegates").WithErrorCode("settings_invalid");
+        RuleFor(x => x.Settings.DelegatesWithoutHeldPickUp).Must((request, ids) => ids is not null && ids.Distinct().Count() == ids.Count
+            && ids.All(id => request.Settings.Delegates.Contains(id))).WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.DelegatesWhoManage).Must((request, ids) => ids is not null && ids.Distinct().Count() == ids.Count
             && ids.All(id => request.Settings.Delegates.Contains(id))).WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.Delegates).Must(ids => ids is not null && ids.Count <= UserSettingsDto.MaxDelegates && ids.Distinct().Count() == ids.Count
@@ -554,7 +559,9 @@ public sealed record DelegatorDto(Guid UserId, string DisplayName, IReadOnlyList
     /// <summary>They let me change their call and delegate settings (T-540).</summary>
     bool CanManage = false,
     /// <summary>They put that call on hold (T-541): I can resume it for them.</summary>
-    bool OnHold = false);
+    bool OnHold = false,
+    /// <summary>They let me pick up their held calls (T-545).</summary>
+    bool CanPickUpHeld = true);
 
 public sealed record DelegatorCallPerson(Guid UserId, string DisplayName);
 
@@ -569,6 +576,8 @@ public sealed class GetMyDelegatorsHandler(BlueChatDbContext db, ICurrentUser me
         var owners = await db.UserSettings.FromSqlInterpolated($"SELECT * FROM org.user_settings WHERE settings -> 'delegates' ? {mine}")
             .AsNoTracking().Select(s => s.UserId).ToListAsync(ct);
         var managing = await db.UserSettings.FromSqlInterpolated($"SELECT * FROM org.user_settings WHERE settings -> 'delegatesWhoManage' ? {mine}")
+            .AsNoTracking().Select(s => s.UserId).ToListAsync(ct);
+        var noPickUp = await db.UserSettings.FromSqlInterpolated($"SELECT * FROM org.user_settings WHERE settings -> 'delegatesWithoutHeldPickUp' ? {mine}")
             .AsNoTracking().Select(s => s.UserId).ToListAsync(ct);
         var people = await db.Users.AsNoTracking().Where(u => owners.Contains(u.Id) && u.Status == UserStatus.Active).OrderBy(u => u.DisplayName)
             .Select(u => new { u.Id, u.DisplayName }).ToListAsync(ct);
@@ -587,7 +596,7 @@ public sealed class GetMyDelegatorsHandler(BlueChatDbContext db, ICurrentUser me
             var call = inCalls.FirstOrDefault(x => x.UserId == p.Id);
             return new DelegatorDto(p.Id, p.DisplayName, call is null ? null
                 : joined.Where(j => j.CallId == call.Id && j.Id != p.Id).Select(j => new DelegatorCallPerson(j.Id, j.DisplayName)).ToList(),
-                call?.Id, call?.DelegatesLocked == true, managing.Contains(p.Id), call?.Held == true);
+                call?.Id, call?.DelegatesLocked == true, managing.Contains(p.Id), call?.Held == true, !noPickUp.Contains(p.Id));
         }).ToList();
     }
 }
@@ -596,10 +605,10 @@ public sealed class GetMyDelegatorsHandler(BlueChatDbContext db, ICurrentUser me
 /// manage call handling and forwarding, call group and call delegation settings" (Microsoft Support, share-a-phone-line-with-a-delegate,
 /// read 2026-12-14). Changed as the delegator would change them, with the same checks and notices.</summary>
 public sealed record DelegatorCallSettingsDto(string CallHandling, string CallTarget, Guid? CallTargetUserId, IReadOnlyList<Guid> CallGroup,
-    IReadOnlyList<Guid> Delegates, IReadOnlyList<Guid> DelegatesWhoManage, bool AnnounceDelegateJoins)
+    IReadOnlyList<Guid> Delegates, IReadOnlyList<Guid> DelegatesWhoManage, bool AnnounceDelegateJoins, IReadOnlyList<Guid>? DelegatesWithoutHeldPickUp = null)
 {
     public static DelegatorCallSettingsDto From(UserSettingsDto s) =>
-        new(s.CallHandling, s.CallTarget, s.CallTargetUserId, s.CallGroup, s.Delegates, s.DelegatesWhoManage, s.AnnounceDelegateJoins);
+        new(s.CallHandling, s.CallTarget, s.CallTargetUserId, s.CallGroup, s.Delegates, s.DelegatesWhoManage, s.AnnounceDelegateJoins, s.DelegatesWithoutHeldPickUp);
 }
 
 public sealed record GetDelegatorCallSettings(Guid DelegatorId) : IRequest<DelegatorCallSettingsDto>;
@@ -649,6 +658,7 @@ public sealed class UpdateDelegatorCallSettingsHandler(DelegatorSettingsAccess a
             {
                 CallHandling = s.CallHandling, CallTarget = s.CallTarget, CallTargetUserId = s.CallTargetUserId, CallGroup = s.CallGroup ?? [],
                 Delegates = s.Delegates ?? [], DelegatesWhoManage = s.DelegatesWhoManage ?? [], AnnounceDelegateJoins = s.AnnounceDelegateJoins,
+                DelegatesWithoutHeldPickUp = s.DelegatesWithoutHeldPickUp ?? theirs.DelegatesWithoutHeldPickUp.Where(id => (s.Delegates ?? []).Contains(id)).ToList(),
             };
             return DelegatorCallSettingsDto.From(await mediator.Send(new UpdateMySettings(changed), ct));
         }, ct);

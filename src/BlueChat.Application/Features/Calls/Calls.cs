@@ -1544,6 +1544,14 @@ public sealed class ResumeForDelegatorHandler(BlueChatDbContext db, ICurrentUser
             throw AppException.Forbidden("call_locked");
         }
 
+        // "Delegators can turn off this permission by de-selecting Pick up held calls" (T-545).
+        var mineText = currentUser.UserId.ToString();
+        if (await db.UserSettings.FromSqlInterpolated($"SELECT * FROM org.user_settings WHERE settings -> 'delegatesWithoutHeldPickUp' ? {mineText}")
+            .AsNoTracking().AnyAsync(s => s.UserId == held.UserId, ct))
+        {
+            throw AppException.Forbidden("call_pick_up_not_allowed");
+        }
+
         if (held.HeldAt is null)
         {
             throw AppException.Conflict("call_not_held");

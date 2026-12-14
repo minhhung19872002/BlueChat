@@ -148,6 +148,11 @@ public sealed class CallHandlingTests(StackFixture stack)
         await DataAsync(await bob.Client.PutAsJsonAsync($"/api/v1/calls/{placedId}/delegates-locked", new { locked = true }));
         (await cara.Client.PostAsync($"/api/v1/calls/{placedId}/delegate-resume", null)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         await DataAsync(await bob.Client.PutAsJsonAsync($"/api/v1/calls/{placedId}/delegates-locked", new { locked = false }));
+        // Without "Pick up held calls" (T-545) Cara cannot resume it, and her list says so.
+        await SettingsAsync(bob, new() { ["delegatesWithoutHeldPickUp"] = new[] { cara.Id } });
+        (await DataAsync(await cara.Client.GetAsync("/api/v1/me/delegators")))[0].GetProperty("canPickUpHeld").GetBoolean().Should().BeFalse();
+        (await cara.Client.PostAsync($"/api/v1/calls/{placedId}/delegate-resume", null)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        await SettingsAsync(bob, new() { ["delegatesWithoutHeldPickUp"] = Array.Empty<Guid>() });
         var resumed = await DataAsync(await cara.Client.PostAsync($"/api/v1/calls/{placedId}/delegate-resume", null));
         resumed.GetProperty("participants").EnumerateArray().Single(p => p.GetProperty("userId").GetGuid() == bob.Id)
             .GetProperty("handedOverToName").GetString().Should().Be("Cara");

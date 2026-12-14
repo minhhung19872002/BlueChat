@@ -404,6 +404,8 @@
     "announceDelegateJoins": "Báo khi người được ủy quyền vào cuộc gọi",
     "delegateManages": "{name} được đổi cài đặt cuộc gọi và ủy quyền của tôi",
     "delegateManagesShort": "Được đổi cài đặt cuộc gọi",
+    "delegatePicksUp": "{name} được nhận cuộc gọi đang giữ của tôi",
+    "delegatePicksUpShort": "Được nhận cuộc gọi đang giữ",
     "delegateFor": "Bạn nhận cuộc gọi thay cho: {names}",
     "delegates": "Người được ủy quyền ({count}/{max})",
     "contact": "Người nhận",

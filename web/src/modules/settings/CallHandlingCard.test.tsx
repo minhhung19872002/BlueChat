@@ -48,7 +48,7 @@ describe("call handling (T-528)", () => {
     const finders = screen.getAllByLabelText("Find a person");
     fireEvent.change(finders[1]!, { target: { value: "da" } });
     fireEvent.click(await screen.findByRole("button", { name: "Add Dan" }, { timeout: 2000 }));
-    expect(apply).toHaveBeenCalledWith({ delegates: ["u1", "u2"], delegatesWhoManage: [] });
+    expect(apply).toHaveBeenCalledWith({ delegates: ["u1", "u2"], delegatesWhoManage: [], delegatesWithoutHeldPickUp: [] });
     // A tone when they join (T-534), offered once there are delegates.
     fireEvent.click(screen.getByRole("switch", { name: "Announce when delegates join the call" }));
     expect(apply).toHaveBeenCalledWith({ announceDelegateJoins: true });
@@ -64,12 +64,22 @@ describe("call handling (T-528)", () => {
     fireEvent.click(await screen.findByLabelText("Cara can change my call and delegate settings"));
     expect(apply).toHaveBeenCalledWith({ delegatesWhoManage: ["u2", "u1"] });
     fireEvent.click(screen.getByRole("button", { name: "Remove Dan" }));
-    expect(apply).toHaveBeenCalledWith({ delegates: ["u1"], delegatesWhoManage: [] });
+    expect(apply).toHaveBeenCalledWith({ delegates: ["u1"], delegatesWhoManage: [], delegatesWithoutHeldPickUp: [] });
   });
 
   it("shows only someone else's call settings when a delegate manages them (T-540)", () => {
     render(<QueryClientProvider client={new QueryClient()}><CallHandlingCard settings={{} as UserSettings} apply={vi.fn()} own={false} /></QueryClientProvider>);
     expect(screen.queryByRole("switch", { name: "Ring me for call groups I'm in" })).toBeNull();
     expect(delegators).not.toHaveBeenCalled();
+  });
+
+  it("takes Pick up held calls away from a delegate and gives it back (T-545)", async () => {
+    const apply = show({ delegates: ["u1", "u2"], delegatesWithoutHeldPickUp: ["u2"] });
+    const cara = await screen.findByLabelText("Cara can pick up my held calls");
+    expect((cara as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(cara);
+    expect(apply).toHaveBeenCalledWith({ delegatesWithoutHeldPickUp: ["u2", "u1"] });
+    fireEvent.click(await screen.findByLabelText("Dan can pick up my held calls"));
+    expect(apply).toHaveBeenCalledWith({ delegatesWithoutHeldPickUp: [] });
   });
 });

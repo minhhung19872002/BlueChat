@@ -124,6 +124,8 @@ export interface Delegator {
   canManage?: boolean;
   /** They put that call on hold (T-541): I can resume it for them. */
   onHold?: boolean;
+  /** They let me pick up their held calls (T-545). */
+  canPickUpHeld?: boolean;
 }
 
 export const callsApi = {

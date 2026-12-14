@@ -140,6 +140,14 @@ describe("calls page", () => {
     await waitFor(() => expect(joinCall).toHaveBeenCalledWith({ id: "c1" }));
   });
 
+  it("offers no resume when the delegator took Pick up held calls away (T-545)", async () => {
+    history.mockResolvedValue([]);
+    delegators.mockResolvedValue([{ userId: "b", displayName: "Bob", onCallWith: [], callId: "c1", onHold: true, canPickUpHeld: false } as never]);
+    render(<QueryClientProvider client={new QueryClient()}><CallsPage /></QueryClientProvider>);
+    expect(await screen.findByRole("button", { name: "Join for Bob" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Resume for Bob" })).toBeNull();
+  });
+
   it("joins a delegator's call, unless they locked it (T-533)", async () => {
     history.mockResolvedValue([]);
     delegators.mockResolvedValue([{ userId: "b", displayName: "Bob", onCallWith: [], callId: "k1", callLocked: false } as never,

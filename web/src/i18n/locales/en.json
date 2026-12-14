@@ -404,6 +404,8 @@
     "announceDelegateJoins": "Announce when delegates join the call",
     "delegateManages": "{name} can change my call and delegate settings",
     "delegateManagesShort": "Can change call settings",
+    "delegatePicksUp": "{name} can pick up my held calls",
+    "delegatePicksUpShort": "Can pick up held calls",
     "delegateFor": "You take calls for: {names}",
     "delegates": "Manage delegates ({count} of {max})",
     "contact": "Contact",

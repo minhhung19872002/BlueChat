@@ -130,6 +130,7 @@
   "error.praise_recipients_invalid": "Praise can only go to people who can read this chat or channel.",
   "error.call_in_progress": "A call is already going on there.",
   "error.call_not_held": "That call isn't on hold.",
+  "error.call_pick_up_not_allowed": "You can't pick up this person's held calls.",
   "error.meeting_producer_not_invited": "Only people added to the town hall can control its production tools.",
   "error.teams_per_person_full": "Someone here is already in 1,000 teams, the most a person can be in.",
   "error.call_full": "This call is full: a call from a chat holds up to 20 people. Start a meeting for more.",

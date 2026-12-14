@@ -25,6 +25,7 @@ export function CallHandlingCard({ settings, apply, own = true }: { settings: Us
   const contact = settings.callTargetUserId ?? null;
   const delegates = settings.delegates ?? [];
   const managers = settings.delegatesWhoManage ?? [];
+  const noPickUp = settings.delegatesWithoutHeldPickUp ?? [];
   const delegators = useQuery({ queryKey: ["me", "delegators"], queryFn: api.delegators, enabled: own });
   return <Card title={<h2 className="bc-card-title">{t("settings.callHandling")}</h2>}>
     <Form.Item label={t("settings.whenCalled")} htmlFor="bc-call-handling">
@@ -42,12 +43,18 @@ export function CallHandlingCard({ settings, apply, own = true }: { settings: Us
       onChange={(ids) => apply({ callGroup: ids })} />
     {/* Delegates (T-529): "people who make and receive calls on someone else's behalf"; here, who forwarding can ring. */}
     <People legend={t("settings.delegates", { count: delegates.length, max: MAX_CALL_GROUP })} chosen={delegates} max={MAX_CALL_GROUP}
-      onChange={(ids) => apply({ delegates: ids, delegatesWhoManage: managers.filter((id) => ids.includes(id)) })}
+      onChange={(ids) => apply({ delegates: ids, delegatesWhoManage: managers.filter((id) => ids.includes(id)),
+        delegatesWithoutHeldPickUp: noPickUp.filter((id) => ids.includes(id)) })}
       // "Change call and delegate settings" (T-540), for each delegate.
       extra={(id, name) => <label className="bc-settings-permission"><input type="checkbox" checked={managers.includes(id)}
         aria-label={t("settings.delegateManages", { name })}
         onChange={(event) => apply({ delegatesWhoManage: event.target.checked ? [...managers, id] : managers.filter((other) => other !== id) })} />
-        {t("settings.delegateManagesShort")}</label>} />
+        {t("settings.delegateManagesShort")}</label>}
+      // "Pick up held calls" (T-545), on unless taken away.
+      extraPickUp={(id, name) => <label className="bc-settings-permission"><input type="checkbox" checked={!noPickUp.includes(id)}
+        aria-label={t("settings.delegatePicksUp", { name })}
+        onChange={(event) => apply({ delegatesWithoutHeldPickUp: event.target.checked ? noPickUp.filter((other) => other !== id) : [...noPickUp, id] })} />
+        {t("settings.delegatePicksUpShort")}</label>} />
     {/* T-530: whose calls reach me as their delegate. */}
     {own && (delegators.data ?? []).length > 0 && <p>{t("settings.delegateFor", { names: delegators.data!.map((d) => d.displayName).join(", ") })}</p>}
     {delegates.length > 0 && <Form.Item label={t("settings.announceDelegateJoins")} htmlFor="bc-announce-delegates">
@@ -61,8 +68,8 @@ export function CallHandlingCard({ settings, apply, own = true }: { settings: Us
 }
 
 /** A short list of people of the organisation, found by name. */
-function People({ legend, chosen, max, onChange, extra }: { legend: string; chosen: string[]; max: number; onChange: (ids: string[]) => void;
-  extra?: (id: string, name: string) => React.ReactNode }) {
+function People({ legend, chosen, max, onChange, extra, extraPickUp }: { legend: string; chosen: string[]; max: number; onChange: (ids: string[]) => void;
+  extra?: (id: string, name: string) => React.ReactNode; extraPickUp?: (id: string, name: string) => React.ReactNode }) {
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
   const found = usePeopleSearch(query).filter((p) => !chosen.includes(p.userId));
@@ -72,6 +79,7 @@ function People({ legend, chosen, max, onChange, extra }: { legend: string; chos
     <legend>{legend}</legend>
     {chosen.length > 0 && <ul>{chosen.map((id, index) => <li key={id}>{nameOf(index)}
       {extra?.(id, nameOf(index))}
+      {extraPickUp?.(id, nameOf(index))}
       <button type="button" aria-label={t("settings.removeSigner", { name: nameOf(index) })}
         onClick={() => onChange(chosen.filter((other) => other !== id))}>{t("settings.remove")}</button></li>)}</ul>}
     {(chosen.length < max || max === 1) && <>
