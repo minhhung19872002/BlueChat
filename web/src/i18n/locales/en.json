@@ -1785,6 +1785,10 @@
     "roomTaken": "{name} is booked at this time: choose another room or time.",
     "addRoom": "Add room",
     "changeRoom": "Change room",
+    "roomBuilding": "Building",
+    "anyBuilding": "Any building",
+    "roomSeats": "Seats at least",
+    "noRoomFits": "No room fits: change the filters",
     "inRoom": "Room: {name}",
     "noChannel": "No channel"
   },

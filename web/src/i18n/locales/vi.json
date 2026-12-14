@@ -1785,6 +1785,10 @@
     "roomTaken": "{name} đã được đặt vào giờ này: chọn phòng hoặc giờ khác.",
     "addRoom": "Đặt phòng",
     "changeRoom": "Đổi phòng",
+    "roomBuilding": "Toà nhà",
+    "anyBuilding": "Mọi toà nhà",
+    "roomSeats": "Số chỗ tối thiểu",
+    "noRoomFits": "Không phòng nào phù hợp: đổi bộ lọc",
     "inRoom": "Phòng: {name}",
     "noChannel": "Không có kênh"
   },

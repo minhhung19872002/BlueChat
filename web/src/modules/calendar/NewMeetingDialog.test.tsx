@@ -44,4 +44,23 @@ describe("booking a room when scheduling (T-511)", () => {
     await waitFor(() => expect(setRoom).toHaveBeenCalledWith("m1", "lotus"));
     expect(await screen.findByText("Lotus")).toBeTruthy();
   });
+
+  it("narrows the rooms by building and seats (T-513)", async () => {
+    bookableRooms.mockResolvedValue([
+      { id: "lotus", name: "Lotus", building: "Tower A", capacity: 8, available: true },
+      { id: "orchid", name: "Orchid", building: "Tower B", capacity: 4, available: true },
+      { id: "iris", name: "Iris", building: "Tower A", capacity: 20, available: true },
+    ]);
+    render(<QueryClientProvider client={new QueryClient()}>
+      <NewMeetingDialog day={new Date("2027-03-01T00:00:00Z")} timeZone="UTC" onClose={() => undefined} onCreated={() => undefined} />
+    </QueryClientProvider>);
+    await screen.findByRole("option", { name: /Orchid/ });
+    fireEvent.change(screen.getByLabelText("Building"), { target: { value: "Tower A" } });
+    expect(screen.queryByRole("option", { name: /Orchid/ })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Seats at least"), { target: { value: "10" } });
+    expect(screen.queryByRole("option", { name: /Lotus/ })).toBeNull();
+    expect(screen.getByRole("option", { name: /Iris/ })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Seats at least"), { target: { value: "50" } });
+    expect(screen.getByRole("option", { name: "No room fits: change the filters" })).toBeTruthy();
+  });
 });
