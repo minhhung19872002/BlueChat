@@ -275,3 +275,16 @@ button.bc-chat-status-mark { border: 0; background: transparent; cursor: pointer
   background: var(--bc-surfaceRaised); color: var(--bc-text); box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 25%); font-size: 0.85rem; }
 .bc-qr-notice button { justify-self: start; border: 1px solid var(--bc-border); border-radius: 0.375rem; padding: 0.25rem 0.75rem; background: transparent;
   color: inherit; cursor: pointer; }
+
+/* Catch up (T-516): one card at a time, the answers under it. */
+.bc-catchup { display: grid; gap: 0.75rem; padding: 1rem; align-content: start; }
+.bc-catchup > header { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.bc-catchup > header h2 { margin: 0; margin-inline-end: auto; font-size: 1.1rem; }
+.bc-catchup-card { display: grid; gap: 0.5rem; padding: 1rem; border: 1px solid var(--bc-border, #d0d7e2); border-radius: 0.75rem;
+  background: var(--bc-surface, #fff); touch-action: pan-y; user-select: none; max-inline-size: 40rem; }
+.bc-catchup-card h3 { margin: 0; font-size: 1rem; }
+.bc-catchup-card ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem; max-block-size: 50vh; overflow: auto; overflow-wrap: anywhere; }
+.bc-catchup-card form { display: flex; gap: 0.5rem; }
+.bc-catchup-card form input { flex: 1; min-inline-size: 0; }
+.bc-catchup > footer { display: flex; gap: 0.5rem; justify-content: center; max-inline-size: 40rem; }
+.bc-catchup-open { inline-size: 100%; text-align: start; }

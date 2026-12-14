@@ -1068,7 +1068,26 @@
     "uploadDismiss": "Discard",
     "markAllRead": "Mark all as read",
     "markAllReadHint": "Mark all chats as read (Shift+Enter in the chat list)",
-    "mentionedMark": "You were mentioned"
+    "mentionedMark": "You were mentioned",
+    "catchUp": {
+      "open": "Catch up ({count})",
+      "title": "Catch up",
+      "undo": "Undo",
+      "sortBy": "Sort by",
+      "mentionsFirst": "@Mentions first",
+      "recent": "Recent",
+      "close": "Close",
+      "allCaughtUp": "You're all caught up.",
+      "left": "{count} to go",
+      "goTo": "Go to chat",
+      "mute": "Mute",
+      "loading": "Loading…",
+      "reply": "Reply",
+      "send": "Send",
+      "keepUnread": "Keep unread",
+      "markRead": "Mark as read",
+      "failed": "That did not work. Try again."
+    }
   },
   "composer": {
     "suggestSchedule": "{name} is outside their work hours. Schedule it for {time}, when they are back?",

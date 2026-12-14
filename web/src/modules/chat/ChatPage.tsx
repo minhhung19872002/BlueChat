@@ -1,6 +1,7 @@
 import { RemindersPanel, useReminders } from "./Reminders";
 import { messageLink } from "./messageLink";
 import { DraftsPanel, FollowedPanel, MentionsPanel, QuickViewsSection, type QuickView } from "./QuickViews";
+import { CatchUp, catchUpDeck } from "./CatchUp";
 import { botsApi } from "../../api/bots";
 import { TeamBotsSection } from "../teams/TeamBotsSection";
 // The bots dialog is drawn as a meeting dialog (BUG-130).
@@ -138,6 +139,7 @@ export default function ChatPage() {
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
   // The open quick view (T-047); Saved and Reminders are two of them.
   const [quickView, setQuickView] = useState<QuickView | null>(null);
+  const [catchingUp, setCatchingUp] = useState(false);
   const showSaved = quickView === "saved";
   const showReminders = quickView === "reminders";
   const reminderList = useReminders();
@@ -732,8 +734,14 @@ export default function ChatPage() {
       ? () => void calls.startSharing(selectedId) : undefined}
     saved={savedViews} hasMoreSaved={saved.hasNextPage} onLoadMoreSaved={() => void saved.fetchNextPage()} onToggleSaved={() => setQuickView((open) => open === "saved" ? null : "saved")}
     quickViews={{
-      section: <QuickViewsSection selected={quickView} onSelect={setQuickView} drafts={drafts.data ?? []} />,
-      panel: quickView === "mentions" ? <MentionsPanel /> : quickView === "tagMentions" ? <MentionsPanel tagsOnly /> : quickView === "followed" ? <FollowedPanel />
+      section: <>
+        {catchUpDeck(chats.data ?? [], "recent").length > 0 && <button type="button" className="bc-catchup-open" aria-pressed={catchingUp}
+          onClick={() => { setQuickView(null); setCatchingUp((open) => !open); }}>{t("chat.catchUp.open", { count: catchUpDeck(chats.data ?? [], "recent").length })}</button>}
+        <QuickViewsSection selected={quickView} onSelect={(view) => { setCatchingUp(false); setQuickView(view); }} drafts={drafts.data ?? []} />
+      </>,
+      panel: catchingUp ? <CatchUp conversations={chats.data ?? []} titleOf={(id) => titles.get(id) ?? t("chat.conversation")} nameOf={person}
+          onOpen={(id) => { setCatchingUp(false); setSelectedId(id); }} onClose={() => setCatchingUp(false)} />
+        : quickView === "mentions" ? <MentionsPanel /> : quickView === "tagMentions" ? <MentionsPanel tagsOnly /> : quickView === "followed" ? <FollowedPanel />
         : quickView === "reminders" ? <RemindersPanel nameOf={person} />
         : quickView === "drafts" ? <DraftsPanel drafts={drafts.data ?? []} titleOf={(id) => titles.get(id) ?? t("chat.conversation")} onOpen={(id) => { setQuickView(null); setSelectedId(id); }} />
         : null,

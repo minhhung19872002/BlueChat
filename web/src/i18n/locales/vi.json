@@ -1068,7 +1068,26 @@
     "uploadDismiss": "Bỏ",
     "markAllRead": "Đánh dấu tất cả đã đọc",
     "markAllReadHint": "Đánh dấu mọi chat đã đọc (Shift+Enter trong danh sách chat)",
-    "mentionedMark": "Bạn được nhắc tên"
+    "mentionedMark": "Bạn được nhắc tên",
+    "catchUp": {
+      "open": "Bắt kịp ({count})",
+      "title": "Bắt kịp",
+      "undo": "Hoàn tác",
+      "sortBy": "Sắp xếp",
+      "mentionsFirst": "@Nhắc tới trước",
+      "recent": "Mới nhất",
+      "close": "Đóng",
+      "allCaughtUp": "Bạn đã xem hết.",
+      "left": "Còn {count}",
+      "goTo": "Mở chat",
+      "mute": "Tắt tiếng",
+      "loading": "Đang tải…",
+      "reply": "Trả lời",
+      "send": "Gửi",
+      "keepUnread": "Để chưa đọc",
+      "markRead": "Đánh dấu đã đọc",
+      "failed": "Không thực hiện được. Hãy thử lại."
+    }
   },
   "composer": {
     "suggestSchedule": "{name} đang ngoài giờ làm việc. Hẹn gửi lúc {time}, khi họ quay lại?",

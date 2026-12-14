@@ -1,0 +1,60 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import "../../i18n";
+
+const api = { messages: vi.fn(), markConversationRead: vi.fn(), listAction: vi.fn(), sendMessage: vi.fn() };
+vi.mock("../../api/client", () => ({ api }));
+afterEach(() => { cleanup(); vi.clearAllMocks(); });
+
+const { CatchUp, catchUpDeck } = await import("./CatchUp");
+const chat = (id: string, more: object) => ({ id, type: 1, title: id, lastReadSequence: 1, unreadCount: 1, lastMessageAt: "2026-12-14T08:00:00Z", hasLeft: false,
+  hidden: false, mutedUntil: null, markedUnread: false, mentionedUnread: false, ...more }) as never;
+const chats = [
+  chat("Design", { lastMessageAt: "2026-12-14T09:00:00Z" }),
+  chat("Budget", { mentionedUnread: true }),
+  chat("Muted group", { mutedUntil: "9999-12-31T00:00:00Z" }),
+  chat("Muted but names me", { mutedUntil: "9999-12-31T00:00:00Z", mentionedUnread: true, lastMessageAt: "2026-12-14T07:00:00Z" }),
+  chat("Read", { unreadCount: 0 }),
+];
+
+describe("Catch up (T-516)", () => {
+  it("holds the chats needing me, mentions first or most recent first", () => {
+    expect(catchUpDeck(chats, "mentions").map((c: { id: string }) => c.id)).toEqual(["Budget", "Muted but names me", "Design"]);
+    expect(catchUpDeck(chats, "recent").map((c: { id: string }) => c.id)).toEqual(["Design", "Budget", "Muted but names me"]);
+  });
+
+  it("marks a card read, keeps one unread, undoes, replies, and ends caught up", async () => {
+    api.messages.mockImplementation((id: string) => Promise.resolve({ messages: [
+      { id: `${id}-1`, sequence: 2, senderId: "ann", bodyText: `News in ${id}`, isDeleted: false, event: null },
+    ], newestSequence: 2 }));
+    api.markConversationRead.mockResolvedValue({ lastReadSequence: 2 });
+    api.listAction.mockResolvedValue({});
+    api.sendMessage.mockResolvedValue({});
+    render(<QueryClientProvider client={new QueryClient()}>
+      <CatchUp conversations={chats} titleOf={(id) => id} nameOf={() => "Ann"} onOpen={() => undefined} onClose={() => undefined} />
+    </QueryClientProvider>);
+    expect(await screen.findByText("News in Budget")).toBeTruthy();
+    expect(screen.getByText("3 to go")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Mark as read" }));
+    expect(api.markConversationRead).toHaveBeenCalledWith("Budget", 2);
+    expect(await screen.findByText("News in Muted but names me")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(api.listAction).toHaveBeenCalledWith("Budget", "markUnread"));
+    expect(await screen.findByText("News in Budget")).toBeTruthy();
+    // Swiping left keeps it unread; nothing is marked.
+    const card = screen.getByRole("article", { name: "Budget" });
+    fireEvent.pointerDown(card, { clientX: 300 });
+    fireEvent.pointerUp(card, { clientX: 100 });
+    expect(await screen.findByText("News in Muted but names me")).toBeTruthy();
+    expect(api.markConversationRead).toHaveBeenCalledTimes(1);
+
+    fireEvent.change(screen.getByLabelText("Reply"), { target: { value: "On it" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(api.sendMessage).toHaveBeenCalledWith("Muted but names me", expect.any(String), "On it"));
+    expect(await screen.findByText("News in Design")).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole("article", { name: "Design" }), { key: "ArrowRight" });
+    expect(await screen.findByText("You're all caught up.")).toBeTruthy();
+  });
+});
