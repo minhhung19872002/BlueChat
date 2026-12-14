@@ -1,6 +1,7 @@
 import DOMPurify from "dompurify";
 import hljs from "highlight.js/lib/common";
 import { useEffect, useMemo, useRef } from "react";
+import { useTranslation } from "react-i18next";
 import { customEmojiImage } from "../../api/customEmojis";
 import { stickerImage } from "../../api/stickers";
 import { usePersonCardOpener } from "../../presence/PersonCard";
@@ -76,6 +77,7 @@ export function sanitizeMessageHtml(html: string): string {
 }
 
 export function SafeHtml({ html, className }: { html: string; className?: string }) {
+  const { t } = useTranslation();
   const clean = useMemo(() => sanitizeMessageHtml(html), [html]);
   const box = useRef<HTMLDivElement>(null);
   // A person mentioned opens their profile card (T-344), by click or Enter, where the page provides cards.
@@ -109,6 +111,22 @@ export function SafeHtml({ html, className }: { html: string; className?: string
       pre.classList.add("has-line-numbers");
       pre.prepend(gutter);
     }
+    // "Wrap text" (T-583; Microsoft Support "Use code blocks in Microsoft Teams", read 2026-12-15: More options inside the code block,
+    // Display option, Wrap text): long lines wrap in this view of the block, for this reader only. Numbers are left out while wrapped, as a
+    // wrapped line would no longer sit beside its number.
+    for (const pre of box.current?.querySelectorAll<HTMLElement>("pre") ?? []) {
+      if (!pre.querySelector("code") || pre.querySelector(".bc-code-wrap")) continue;
+      const wrap = document.createElement("button");
+      wrap.type = "button";
+      wrap.className = "bc-code-wrap";
+      wrap.textContent = t("chat.codeWrap");
+      wrap.setAttribute("aria-pressed", "false");
+      wrap.addEventListener("click", () => {
+        const on = pre.classList.toggle("is-wrapped");
+        wrap.setAttribute("aria-pressed", String(on));
+      });
+      pre.append(wrap);
+    }
     const spans = [...(box.current?.querySelectorAll<HTMLElement>("span[data-type='emoji']") ?? [])];
     if (spans.length === 0 && !box.current?.querySelector("span[data-type='sticker']")) return;
     let live = true;
@@ -137,7 +155,7 @@ export function SafeHtml({ html, className }: { html: string; className?: string
       }).catch(() => undefined);
     }
     return () => { live = false; };
-  }, [clean]);
+  }, [clean, t]);
   return <div ref={box} className={className} dangerouslySetInnerHTML={{ __html: clean }}
     onClick={openPerson ? (event) => { const found = personMention(event.target); if (found) openPerson(found.id, found.name); } : undefined}
     onKeyDown={openPerson ? (event) => {

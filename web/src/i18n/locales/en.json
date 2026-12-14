@@ -1020,6 +1020,7 @@
     "more": "+{count} more"
   },
   "chat": {
+    "codeWrap": "Wrap text",
     "removeHistory": "Remove chat history",
     "removeHistoryConfirm": "Remove this chat's history for you? It leaves your chat list and search; the other person keeps it. New messages start a fresh history.",
     "shareScreen": "Share screen",

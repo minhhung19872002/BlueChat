@@ -27,6 +27,14 @@
 .bc-inline-emoji { padding: 0 0.15em; border-radius: 0.25em; background: var(--bc-surfaceRaised); }
 /* Line numbers beside a shown code block (T-316): a gutter column that is not selectable, so a copy takes only the code. */
 pre.has-line-numbers { display: grid; grid-template-columns: auto 1fr; column-gap: 0.8rem; }
+/* "Wrap text" (T-583): a small switch in the block's corner; wrapped lines leave out the numbers. */
+.bc-message-body pre:has(> .bc-code-wrap) { position: relative; padding-block-start: 1.9rem; }
+.bc-code-wrap { position: absolute; inset-block-start: 0.3rem; inset-inline-end: 0.3rem; font: inherit; font-size: 0.75rem; padding: 0.1rem 0.5rem;
+  border: 1px solid var(--bc-border); border-radius: 0.3rem; background: var(--bc-surface); color: var(--bc-text); cursor: pointer; user-select: none; }
+.bc-code-wrap[aria-pressed="true"] { background: var(--bc-surfaceRaised); border-color: var(--bc-primary); }
+pre.is-wrapped { display: block; }
+pre.is-wrapped code { white-space: pre-wrap; overflow-wrap: anywhere; }
+pre.is-wrapped .bc-code-lines { display: none; }
 .bc-code-lines { text-align: end; color: var(--bc-textMuted); user-select: none; white-space: pre; border-inline-end: 1px solid var(--bc-border); padding-inline-end: 0.6rem; }
 /* Highlighted text (T-336): the highlight colours are light in every theme, so text on them is always dark, even when a dark or
    high-contrast theme makes the surrounding text light. With the system's forced colours the highlight becomes Mark/MarkText. */
