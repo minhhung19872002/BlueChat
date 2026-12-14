@@ -1761,6 +1761,10 @@
     "prepare": "Soạn một thăm dò"
   },
   "call": {
+    "interpreting": "Bạn đang phiên dịch từ {from} sang {to}.",
+    "listenIn": "Nghe cuộc họp bằng",
+    "originalAudio": "Âm thanh gốc",
+    "balanceVolume": "Cân bằng âm lượng (âm thanh gốc)",
     "audioOnlyCapture": "Cuộc họp này ngăn chụp màn hình: ở đây bạn chỉ nghe; muốn xem video và màn hình chia sẻ, hãy dùng ứng dụng BlueChat cho Windows.",
     "handedOver": "{name} đã tiếp tục cuộc gọi này thay bạn.",
     "park": "Gửi cuộc gọi vào chỗ chờ",
@@ -2119,6 +2123,15 @@
     "noChannel": "Không có kênh"
   },
   "meetingOptions": {
+    "interpretation": "Bật phiên dịch ngôn ngữ",
+    "interpreters": "Phiên dịch viên",
+    "interpreter": "Phiên dịch viên",
+    "interpreterPick": "Chọn một người được mời",
+    "interpretFrom": "Ngôn ngữ nói",
+    "interpretTo": "Dịch sang",
+    "interpreterRemove": "Bỏ",
+    "interpreterAdd": "Thêm phiên dịch viên",
+    "interpreterNone": "Hãy mời phiên dịch viên vào cuộc họp trước.",
     "watermarkSharedContent": "In hình mờ lên nội dung chia sẻ",
     "watermarkVideo": "In hình mờ lên video của mọi người",
     "watermarkNote": "Mỗi người thấy địa chỉ email của chính mình in mờ trên nội dung chia sẻ hoặc video của cuộc họp. Khách vào bằng liên kết chỉ nghe được.",

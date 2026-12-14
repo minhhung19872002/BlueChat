@@ -178,3 +178,7 @@
   .bc-print-sheet.is-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 0 0.5rem; }
   .bc-print-sheet.is-columns .bc-print-minimonth { grid-column: 1 / -1; }
 }
+
+/* Interpreters of a meeting (T-597): one row per interpreter. */
+.bc-meeting-interpreters { display: grid; gap: 0.4rem; border: 1px solid var(--bc-border); border-radius: 0.5rem; padding: 0.5rem 0.6rem; }
+.bc-meeting-interpreter { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }

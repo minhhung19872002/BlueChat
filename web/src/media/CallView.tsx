@@ -30,6 +30,7 @@ import { ReportMessage } from "../modules/chat/ReportMessage";
 import { TrustBadge } from "../modules/chat/TrustBadge";
 import { MicLevel } from "./MicLevel";
 import { Watermark, type CallWatermark } from "./Watermark";
+import { languageName, listenLanguages, voiceVolume, type MeetingInterpreter } from "./interpretation";
 
 /** Meeting type of a town hall (docs/00 D61). */
 const TOWN_HALL = 5;
@@ -89,11 +90,15 @@ function HoldTone() {
   return null;
 }
 
-function TrackAudio({ track, speaker = "", muted = false }: { track: MediaStreamTrack; speaker?: string; muted?: boolean }) {
+function TrackAudio({ track, speaker = "", muted = false, volume = 1 }: { track: MediaStreamTrack; speaker?: string; muted?: boolean; volume?: number }) {
   const ref = useRef<HTMLAudioElement>(null);
   useEffect(() => {
     if (ref.current) ref.current.srcObject = new MediaStream([track]);
   }, [track]);
+  // Language interpretation (T-597): each voice at its own volume.
+  useEffect(() => {
+    if (ref.current) ref.current.volume = volume;
+  }, [volume]);
   // The speaker chosen before joining (T-150); browsers without setSinkId play on the default one.
   useEffect(() => {
     const element = ref.current as (HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> }) | null;
@@ -290,7 +295,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   watermark?: CallWatermark | null;
   onSwitch?: (conversationId: string, parentMeeting: string | null) => void; onHangUp: () => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   // An attendee whose name the meeting hides from other attendees has none: they show as "Attendee" (T-507).
   const snapshot = useMemo(() => given.participants.some((p) => !p.name)
     ? { ...given, participants: namedRoster(given.participants, connection.selfId, t("call.hiddenAttendee")) } : given, [given, connection.selfId, t]);
@@ -554,13 +559,24 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   // The meeting's options, changed during the meeting by those who run it (T-374): read again when the dialog closes.
   const [optionsOf, setOptionsOf] = useState<Meeting | null>(null);
   const [optionsRead, setOptionsRead] = useState(0);
+  // Language interpretation (T-597): the meeting's interpreters, read with the options by everyone in a meeting.
+  const [interpreters, setInterpreters] = useState<MeetingInterpreter[]>([]);
   useEffect(() => {
     setRoomOptions(null);
-    if (!meetingId || !(runsMeeting(role) || role === CallRole.Presenter)) return;
+    setInterpreters([]);
+    if (!meetingId) return;
     let live = true;
-    void meetingsApi.options(meetingId).then((o) => { if (live) setRoomOptions(o); }).catch(() => undefined);
+    void meetingsApi.options(meetingId).then((o) => {
+      if (!live) return;
+      if (runsMeeting(role) || role === CallRole.Presenter) setRoomOptions(o);
+      setInterpreters(o.interpretation ? o.interpreters ?? [] : []);
+    }).catch(() => undefined);
     return () => { live = false; };
   }, [meetingId, role, optionsRead]);
+  // What I listen in (T-597) and how loud the original is beside it, kept on this device.
+  const [listen, setListen] = useState(() => localStorage.getItem("bc.call.listen") ?? "");
+  const [balance, setBalance] = useState(() => { const kept = Number(localStorage.getItem("bc.call.balance") ?? "0.25"); return kept >= 0 && kept <= 1 ? kept : 0.25; });
+  const myInterpreting = interpreters.filter((i) => me !== undefined && i.userId.replace(/-/g, "").toLowerCase() === me.replace(/-/g, "").toLowerCase());
   const openOptions = () => {
     if (!meetingId) return;
     void meetingsApi.get(meetingId).then(setOptionsOf).catch(() => undefined);
@@ -741,6 +757,16 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
         {/* High-fidelity music mode during the call (T-500); not while my screen's sound is mixed into my microphone. */}
         <label><input type="checkbox" checked={snapshot.musicMode === true} disabled={snapshot.sharingSound}
           onChange={(e) => void connection.setMusicMode?.(e.target.checked).catch(() => undefined)} />{t("devices.musicMode")}</label>
+        {/* Language interpretation (T-597): "Listen to the meeting in" the original or an interpreter's language, with "Balance volume". */}
+        {interpreters.length > 0 && (myInterpreting.length > 0
+          ? <p className="bc-call-interpreting" role="note">{t("call.interpreting", { from: languageName(myInterpreting[0]!.from, i18n.language), to: languageName(myInterpreting[0]!.to, i18n.language) })}</p>
+          : <><label>{t("call.listenIn")}
+            <select value={listenLanguages(interpreters).includes(listen) ? listen : ""} onChange={(e) => { setListen(e.target.value); localStorage.setItem("bc.call.listen", e.target.value); }}>
+              <option value="">{t("call.originalAudio")}</option>
+              {listenLanguages(interpreters).map((tag) => <option key={tag} value={tag}>{languageName(tag, i18n.language)}</option>)}
+            </select></label>
+            {listenLanguages(interpreters).includes(listen) && <label>{t("call.balanceVolume")}<input type="range" min={0} max={1} step={0.05} value={balance}
+              onChange={(e) => { const value = Number(e.target.value); setBalance(value); localStorage.setItem("bc.call.balance", String(value)); }} /></label>}</>)}
         {/* Spatial audio (T-587): kept for later calls too, as in Settings. */}
         <label><input type="checkbox" checked={spatialOn} onChange={(e) => { saveDevicePrefs({ spatialAudio: e.target.checked }); setSpatialOn(e.target.checked); }} />
           {t("devices.spatialAudio")}</label>
@@ -762,7 +788,8 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
       </div>}
       {local && snapshot.cameraOn && !hideSelf && <div className={`bc-call-self${mirrored ? "" : " is-unmirrored"}`}><TrackVideo track={local} muted label={t("call.you")} />
         <TileReaction reactions={snapshot.reactions} participant={connection.selfId} branded={branded} /></div>}
-      {!snapshot.onHold && snapshot.audio.map((track) => <TrackAudio key={track.id} track={track} speaker={speaker} muted={speakerOff || spatial} />)}
+      {!snapshot.onHold && snapshot.audio.map((track) => <TrackAudio key={track.id} track={track} speaker={speaker} muted={speakerOff || spatial}
+        volume={voiceVolume(snapshot.audioOwners?.get(track.id), interpreters, listen, balance, me)} />)}
       {!snapshot.onHold && snapshot.participants.length > 0 && snapshot.participants.every((p) => snapshot.held.includes(p.id)) && <HoldTone />}
       <div className="bc-call-controls">
         <button type="button" aria-pressed={!snapshot.micOn} disabled={!canMic} title={canMic ? undefined : t("call.micLocked")}

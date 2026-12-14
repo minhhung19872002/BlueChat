@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { meetingsApi, type Meeting, type MeetingOptions } from "../../api/meetings";
 import { PollDrafts } from "../chat/PollDrafts";
 import "./CalendarWorkspace.css";
+import { INTERPRETATION_LANGUAGES, languageName } from "../../media/interpretation";
 
 const BYPASS = ["Organizers", "Invited", "Organization", "Everyone"] as const;
 const ADMITTERS = ["OrganizersAndPresenters", "Organizers"] as const;
@@ -136,6 +137,8 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
         {options.preventScreenCapture && <p className="bc-meeting-note">{t("meetingOptions.preventScreenCaptureNote")}</p>}
         {options.preventCopying && <p className="bc-meeting-note">{t("meetingOptions.preventCopyingNote")}</p>}
         {(options.watermarkSharedContent || options.watermarkVideo) && <p className="bc-meeting-note">{t("meetingOptions.watermarkNote")}</p>}
+        <InterpretationOptions options={options} set={set} members={members.filter((i) => i.userId !== meeting.organizerId
+          && !(options.coOrganizerIds ?? []).includes(i.userId!)).map((i) => ({ userId: i.userId!, name: i.displayName ?? i.userId! }))} />
         <label className="bc-meeting-switch"><input type="checkbox" checked={options.attendanceReport ?? true}
           onChange={(e) => set({ attendanceReport: e.target.checked })} />{t("meetingOptions.attendanceReport")}</label>
       </fieldset>}
@@ -147,4 +150,35 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
       </div>
     </div>
   );
+}
+
+/**
+ * "Enable language interpretation" (T-597; Microsoft Support "Use language interpretation in Microsoft Teams meetings", read 2026-12-15):
+ * interpreters are picked among the invitees (not the organiser or co-organisers), each with "Language" from and into.
+ */
+function InterpretationOptions({ options, set, members }: { options: MeetingOptions; set: (change: Partial<MeetingOptions>) => void;
+  members: { userId: string; name: string }[] }) {
+  const { t, i18n } = useTranslation();
+  const rows = options.interpreters ?? [];
+  const change = (index: number, row: Partial<NonNullable<MeetingOptions["interpreters"]>[number]>) =>
+    set({ interpreters: rows.map((r, i) => (i === index ? { ...r, ...row } : r)) });
+  const languages = INTERPRETATION_LANGUAGES.map((tag) => <option key={tag} value={tag}>{languageName(tag, i18n?.language ?? "en")}</option>);
+  return <>
+    <label className="bc-meeting-switch"><input type="checkbox" checked={options.interpretation ?? false}
+      onChange={(e) => set({ interpretation: e.target.checked })} />{t("meetingOptions.interpretation")}</label>
+    {options.interpretation && <fieldset className="bc-meeting-interpreters"><legend>{t("meetingOptions.interpreters")}</legend>
+      {rows.map((row, index) => <div key={index} className="bc-meeting-interpreter">
+        <select aria-label={t("meetingOptions.interpreter")} value={row.userId} onChange={(e) => change(index, { userId: e.target.value })}>
+          <option value="" disabled>{t("meetingOptions.interpreterPick")}</option>
+          {members.map((m) => <option key={m.userId} value={m.userId}>{m.name}</option>)}
+        </select>
+        <select aria-label={t("meetingOptions.interpretFrom")} value={row.from} onChange={(e) => change(index, { from: e.target.value })}>{languages}</select>
+        <select aria-label={t("meetingOptions.interpretTo")} value={row.to} onChange={(e) => change(index, { to: e.target.value })}>{languages}</select>
+        <button type="button" onClick={() => set({ interpreters: rows.filter((_, i) => i !== index) })}>{t("meetingOptions.interpreterRemove")}</button>
+      </div>)}
+      {members.length > 0 && <button type="button" onClick={() => set({ interpreters: [...rows, { userId: members[0]!.userId, from: "en", to: "vi" }] })}>
+        {t("meetingOptions.interpreterAdd")}</button>}
+      {members.length === 0 && <p className="bc-meeting-note">{t("meetingOptions.interpreterNone")}</p>}
+    </fieldset>}
+  </>;
 }

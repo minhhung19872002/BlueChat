@@ -1761,6 +1761,10 @@
     "prepare": "Prepare a poll"
   },
   "call": {
+    "interpreting": "You are interpreting from {from} into {to}.",
+    "listenIn": "Listen to the meeting in",
+    "originalAudio": "Original audio",
+    "balanceVolume": "Balance volume (original audio)",
     "audioOnlyCapture": "This meeting prevents screen captures: you hear it here, and see video and shared screens in the BlueChat app for Windows.",
     "handedOver": "{name} picked up this call for you.",
     "park": "Park call",
@@ -2119,6 +2123,15 @@
     "noChannel": "No channel"
   },
   "meetingOptions": {
+    "interpretation": "Enable language interpretation",
+    "interpreters": "Interpreters",
+    "interpreter": "Interpreter",
+    "interpreterPick": "Choose an invitee",
+    "interpretFrom": "Language spoken",
+    "interpretTo": "Interpret into",
+    "interpreterRemove": "Remove",
+    "interpreterAdd": "Add an interpreter",
+    "interpreterNone": "Invite the interpreters to the meeting first.",
     "watermarkSharedContent": "Apply a watermark to shared content",
     "watermarkVideo": "Apply a watermark to everyone's video feed",
     "watermarkNote": "Everyone sees their own email address across the meeting's shared content or video. Guests joining by link hear the meeting only.",

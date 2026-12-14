@@ -1006,6 +1006,13 @@ public sealed record MeetingOptionsDto
     /// <summary>"Apply a watermark to everyone's video feed" (T-596), the same for the video of everyone in the meeting.</summary>
     public bool WatermarkVideo { get; init; }
 
+    /// <summary>"Enable language interpretation" (T-597; Microsoft Support "Use language interpretation in Microsoft Teams meetings", read 2026-12-15): interpreters among the invitees, each with the language
+    /// spoken and the language they interpret into; attendees choose to hear the meeting in one of those, or the original audio.</summary>
+    public bool Interpretation { get; init; }
+
+    /// <summary>With <see cref="Interpretation"/>: who interprets from which language into which, at most 16 language pairs.</summary>
+    public IReadOnlyList<MeetingInterpreter> Interpreters { get; init; } = [];
+
     /// <summary>Invitees may forward the meeting to others (T-458; Microsoft Support "Invite people to a meeting in Microsoft Teams", read
     /// 2026-12-14: "If the organizer turned off Allow forwarding in Response options, you won't be able to forward the meeting or series").
     /// Separate from <see cref="AllowForwarding"/>, which is about the meeting chat's messages.</summary>
@@ -1117,6 +1124,25 @@ public static class Organizers
 
 public sealed record GetMeetingOptions(Guid MeetingId) : IRequest<MeetingOptionsDto>;
 
+/// <summary>An interpreter of a meeting (T-597): an invitee who hears <c>From</c> and speaks <c>To</c> (language tags such as "en", "vi",
+/// "pt-BR").</summary>
+public sealed record MeetingInterpreter(Guid UserId, string From, string To);
+
+public static class Interpretation
+{
+    /// <summary>"Up to 16 language pairs" (French to Spanish counts as one pair), "with as many interpreters as needed per pair".</summary>
+    public const int MaxPairs = 16;
+
+    private static readonly System.Text.RegularExpressions.Regex Tag = new("^[a-z]{2,3}(-[A-Z]{2})?$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    public static bool IsLanguage(string? tag) => tag is not null && Tag.IsMatch(tag);
+
+    public static bool Valid(IReadOnlyList<MeetingInterpreter>? interpreters) => interpreters is not null && interpreters.Count <= 100
+        && interpreters.All(i => IsLanguage(i.From) && IsLanguage(i.To) && i.From != i.To)
+        && interpreters.Select(i => (i.UserId, i.From, i.To)).Distinct().Count() == interpreters.Count
+        && interpreters.Select(i => (i.From, i.To)).Distinct().Count() <= MaxPairs;
+}
+
 public sealed record UpdateMeetingOptions(Guid MeetingId, MeetingOptionsDto Options) : IRequest<MeetingOptionsDto>;
 
 public sealed class UpdateMeetingOptionsValidator : AbstractValidator<UpdateMeetingOptions>
@@ -1142,6 +1168,7 @@ public sealed class UpdateMeetingOptionsValidator : AbstractValidator<UpdateMeet
         RuleFor(x => x.Options.ProducerIds).NotNull()
             .Must(ids => ids is not null && ids.Count <= Organizers.MaxCoOrganizers && ids.Distinct().Count() == ids.Count)
             .WithErrorCode("meeting_options_invalid");
+        RuleFor(x => x.Options.Interpreters).Must(Interpretation.Valid).WithErrorCode("meeting_interpreters_invalid");
     }
 }
 
@@ -1208,6 +1235,16 @@ public sealed class UpdateMeetingOptionsHandler(BlueChatDbContext db, ICurrentUs
         else if (options.ProducerIds.Any(id => !options.PresenterIds.Contains(id) && !invited.Contains(id)))
         {
             throw AppException.BadRequest("meeting_producer_not_invited");
+        }
+
+        // Interpreters (T-597) are chosen among the invitees; "an interpreter can't be an organizer or co-organizer". Off, the list goes.
+        if (!options.Interpretation)
+        {
+            options = options with { Interpreters = [] };
+        }
+        else if (options.Interpreters.Any(i => !invited.Contains(i.UserId) || i.UserId == meeting.OrganizerId || coOrganizers.Contains(i.UserId)))
+        {
+            throw AppException.BadRequest("meeting_interpreter_not_attendee");
         }
 
         if (meeting.Type == MeetingType.TownHall)

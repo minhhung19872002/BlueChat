@@ -4,12 +4,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Meeting } from "../../api/meetings";
 import { MeetingOptionsDialog } from "./MeetingOptionsDialog";
 
-const { options } = vi.hoisted(() => ({ options: vi.fn() }));
+const { options, setOptions } = vi.hoisted(() => ({ options: vi.fn(), setOptions: vi.fn() }));
 vi.mock("../../api/meetings", () => ({
-  meetingsApi: { options: () => options(), setOptions: vi.fn().mockResolvedValue(undefined) },
+  meetingsApi: { options: () => options(), setOptions: (...args: unknown[]) => setOptions(...args) },
 }));
 vi.mock("../chat/PollDrafts", () => ({ PollDrafts: () => null }));
-vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }) }));
 afterEach(cleanup);
 
 const base = { lobbyBypass: "Organization", presenters: "Specific", presenterIds: [], attendeeMic: true, attendeeCamera: true, chat: "On",
@@ -36,5 +36,22 @@ describe("meeting options: hidden attendee names (T-507)", () => {
     options.mockResolvedValue({ ...base, presenters: "Everyone" });
     open();
     expect((await screen.findByLabelText("meetingOptions.hideAttendeeNames") as HTMLInputElement).disabled).toBe(true);
+  });
+});
+
+describe("meeting options: language interpretation (T-597)", () => {
+  it("picks interpreters among the invitees, not the organiser, each with the language spoken and the one interpreted into", async () => {
+    setOptions.mockResolvedValue(undefined);
+    options.mockResolvedValue(base);
+    const invited = { ...meeting, invitees: [{ userId: "me", displayName: "Me" }, { userId: "lan", displayName: "Lan" }] } as unknown as Meeting;
+    render(<QueryClientProvider client={new QueryClient()}><MeetingOptionsDialog meeting={invited} me="me" onClose={() => undefined} /></QueryClientProvider>);
+    fireEvent.click(await screen.findByLabelText("meetingOptions.interpretation"));
+    fireEvent.click(screen.getByRole("button", { name: "meetingOptions.interpreterAdd" }));
+    const who = screen.getByLabelText("meetingOptions.interpreter") as HTMLSelectElement;
+    expect([...who.options].map((o) => o.textContent)).toEqual(["meetingOptions.interpreterPick", "Lan"]);
+    fireEvent.change(screen.getByLabelText("meetingOptions.interpretTo"), { target: { value: "fr" } });
+    fireEvent.click(screen.getByRole("button", { name: /save/i }));
+    await vi.waitFor(() => expect(setOptions).toHaveBeenCalled());
+    expect(setOptions.mock.calls[0]![1]).toMatchObject({ interpretation: true, interpreters: [{ userId: "lan", from: "en", to: "fr" }] });
   });
 });

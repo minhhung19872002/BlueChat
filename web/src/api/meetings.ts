@@ -99,6 +99,9 @@ export interface MeetingOptions {
   /** Watermarks (T-596): the viewer's address over shared content, and over everyone's video. */
   watermarkSharedContent?: boolean;
   watermarkVideo?: boolean;
+  /** Language interpretation (T-597): interpreters among the invitees, each from one language into another. */
+  interpretation?: boolean;
+  interpreters?: { userId: string; from: string; to: string }[];
   allowForwarding: boolean;
   /** Invitees may forward the meeting to others (T-458). */
   allowInviteForwarding?: boolean;

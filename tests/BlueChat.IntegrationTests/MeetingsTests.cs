@@ -428,6 +428,52 @@ public sealed class MeetingsTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Interpreters_are_invitees_with_a_language_pair_and_go_when_interpretation_is_turned_off()
+    {
+        // T-597 (Microsoft Support "Use language interpretation in Microsoft Teams meetings", read 2026-12-15).
+        var tenant = "meet-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var co = await PersonAsync(tenant, "Co");
+        var outsider = await PersonAsync(tenant, "Out");
+        var created = await StackFixture.DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings",
+            Body("Summit", DateTimeOffset.UtcNow.AddDays(1), [new { userId = an.Id, required = true }, new { userId = co.Id, required = true }])));
+        var id = created.GetProperty("meeting").GetProperty("id").GetGuid();
+        var current = await StackFixture.DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{id}/options"));
+        current.GetProperty("interpretation").GetBoolean().Should().BeFalse();
+        System.Text.Json.Nodes.JsonObject With(bool on, params object[] interpreters)
+        {
+            var body = System.Text.Json.Nodes.JsonNode.Parse(current.GetRawText())!.AsObject();
+            body["interpretation"] = on;
+            body["coOrganizerIds"] = new System.Text.Json.Nodes.JsonArray(co.Id.ToString());
+            body["interpreters"] = System.Text.Json.Nodes.JsonNode.Parse(JsonSerializer.Serialize(interpreters));
+            return body;
+        }
+
+        var saved = await StackFixture.DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options",
+            With(true, new { userId = an.Id, from = "en", to = "vi" })));
+        saved.GetProperty("interpreters")[0].GetProperty("to").GetString().Should().Be("vi");
+        (await StackFixture.DataAsync(await an.Client.GetAsync($"/api/v1/meetings/{id}/options"))).GetProperty("interpreters").GetArrayLength().Should().Be(1);
+
+        foreach (var who in new[] { outsider.Id, co.Id, org.Id })
+        {
+            var refused = await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", With(true, new { userId = who, from = "en", to = "vi" }));
+            refused.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+            (await refused.Content.ReadAsStringAsync()).Should().Contain("meeting_interpreter_not_attendee");
+        }
+
+        (await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", With(true, new { userId = an.Id, from = "en", to = "en" })))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", With(true, new { userId = an.Id, from = "English", to = "vi" })))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var seventeen = Enumerable.Range(0, 17).Select(i => (object)new { userId = an.Id, from = "en", to = $"{(char)('a' + i)}{(char)('a' + i)}" }).ToArray();
+        (await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", With(true, seventeen))).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        (await StackFixture.DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", With(false, new { userId = an.Id, from = "en", to = "vi" }))))
+            .GetProperty("interpreters").GetArrayLength().Should().Be(0);
+    }
+
+    [Fact]
     public async Task With_forwarding_off_the_meeting_chat_is_not_forwarded_out_by_anyone()
     {
         var tenant = "meet-" + Guid.NewGuid().ToString("N")[..10];

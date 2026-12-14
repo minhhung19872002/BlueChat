@@ -29,6 +29,8 @@
   "error.emoji_invalid": "Hãy chọn một emoji.",
   "error.reply_target_invalid": "Chỉ trả lời được tin nhắn còn khả dụng trong chat này.",
   "error.forward_source_invalid": "Hãy chọn tối đa năm tin nhắn bạn xem được để chuyển tiếp.",
+  "error.meeting_interpreters_invalid": "Mỗi phiên dịch viên cần một ngôn ngữ nghe và một ngôn ngữ nói khác nhau, tối đa 16 cặp ngôn ngữ.",
+  "error.meeting_interpreter_not_attendee": "Phiên dịch viên phải là người được mời, không phải người tổ chức hay đồng tổ chức.",
   "error.meeting_forwarding_off": "Người tổ chức đã tắt chuyển tiếp cho chat của cuộc họp này.",
   "error.announcement_image_invalid": "Hãy chọn một ảnh bạn đã tải lên kênh này làm nền.",
   "error.breakout_choose_denied": "Phòng nhóm của cuộc họp này do người tổ chức xếp.",
