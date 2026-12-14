@@ -214,8 +214,17 @@ public sealed class ActivityFeed(BlueChatDbContext db, ICurrentUser currentUser,
             .ToListAsync(ct);
         foreach (var follower in followers.Where(id => id != currentUser.UserId && !pending.Any(item => item.UserId == id && item.MessageId == reply.Id)))
         {
+            // T-577 (Microsoft Support "Manage channel notifications in Microsoft Teams", read 2026-12-15): "replies to followed threads and
+            // posts" on or off, in the "Activity feed and banner" or only the "Activity feed".
+            var choice = await ChatChoiceAsync(follower, "followed", ct);
+            if (choice == "off")
+            {
+                continue;
+            }
+
             Add(new ActivityItem { UserId = follower, Kind = ActivityKind.ThreadReply, ActorId = currentUser.UserId, ConversationId = conversation.Id,
-                MessageId = reply.Id, TeamId = conversation.TeamId, ChannelId = channelId }, await BannerAsync(follower, channelId, ActivityKind.ThreadReply, ct));
+                MessageId = reply.Id, TeamId = conversation.TeamId, ChannelId = channelId },
+                choice != "feed" && await BannerAsync(follower, channelId, ActivityKind.ThreadReply, ct));
         }
 
         // Replying is following.

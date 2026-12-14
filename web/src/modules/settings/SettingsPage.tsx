@@ -314,7 +314,7 @@ function NotificationsCard({ settings, change }: { settings: UserSettings; chang
     {/* Chat and channel notifications (T-576). */}
     <Form.Item label={t("settings.chatNotifications")} extra={t("settings.chatNotificationsHelp")}>
       <div className="bc-calendar-notifications">
-        {(["mentions", "teamMentions", "tags", "replies", "reactions"] as const).map((kind) => <label key={kind}>{t(`settings.chat_${kind}`)}
+        {(["mentions", "teamMentions", "tags", "replies", "reactions", "followed"] as const).map((kind) => <label key={kind}>{t(`settings.chat_${kind}`)}
           <Select aria-label={t(`settings.chat_${kind}`)} value={settings.chatNotifications?.[kind] ?? "both"} style={{ minWidth: 200 }}
             onChange={(value) => change("chatNotifications", { ...settings.chatNotifications, [kind]: value })}
             options={(["both", "feed", "off"] as const).map((value) => ({ value, label: t(`settings.calendarShow_${value}`) }))} /></label>)}

@@ -48,6 +48,17 @@ public sealed class ChannelNotificationsTests(StackFixture stack)
         await ReplyAsync(ben, Channel(), first, "lại theo dõi");
         // Ann also heard of Cat's reply to her second post; following the first again adds this one.
         Kinds(await FeedAsync(ann)).Should().HaveCount(4);
+
+        // T-577: replies to followed threads and posts turned off for Dan, only in the feed for Cat (no push).
+        await StackFixture.DataAsync(await dan.Client.PutAsJsonAsync("/api/v1/me/settings", new { chatNotifications = new { followed = "off" } }));
+        await StackFixture.DataAsync(await cat.Client.PutAsync($"{Channel()}/posts/{first}/follow", null));
+        await StackFixture.DataAsync(await cat.Client.PutAsJsonAsync("/api/v1/me/settings", new { chatNotifications = new { followed = "feed" } }));
+        var danBefore = (await FeedAsync(dan)).Count;
+        var catPushes = await PushesAsync(cat.Id);
+        await ReplyAsync(ben, Channel(), first, "đã tắt");
+        (await FeedAsync(dan)).Should().HaveCount(danBefore);
+        Kinds(await FeedAsync(cat)).First().Should().Be(ActivityKind.ThreadReply);
+        (await PushesAsync(cat.Id)).Should().Be(catPushes);
     }
 
     [Fact]

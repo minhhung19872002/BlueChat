@@ -225,10 +225,10 @@ public sealed record UserSettingsDto
     public static readonly string[] CalendarNotificationKinds = ["invites", "updates", "cancellations", "forwarded"];
 
     /// <summary>Chat and channel notifications (T-576): where each kind shows — keys "mentions", "teamMentions" (team, channel and
-    /// everyone), "tags", "replies" (to my channel posts), "reactions"; values "both" (the default), "feed" or "off".</summary>
+    /// everyone), "tags", "replies" (to my channel posts), "reactions", "followed" (replies to followed threads and posts, T-577); values "both" (the default), "feed" or "off".</summary>
     public IReadOnlyDictionary<string, string> ChatNotifications { get; init; } = new Dictionary<string, string>();
 
-    public static readonly string[] ChatNotificationKinds = ["mentions", "teamMentions", "tags", "replies", "reactions"];
+    public static readonly string[] ChatNotificationKinds = ["mentions", "teamMentions", "tags", "replies", "reactions", "followed"];
 
     /// <summary>Where banners show (T-570): "Position on the screen", "Bottom right, Top right, Bottom left or Top left".</summary>
     public string BannerPosition { get; init; } = "bottomRight";
