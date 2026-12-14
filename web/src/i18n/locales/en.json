@@ -2119,6 +2119,9 @@
     "noChannel": "No channel"
   },
   "meetingOptions": {
+    "watermarkSharedContent": "Apply a watermark to shared content",
+    "watermarkVideo": "Apply a watermark to everyone's video feed",
+    "watermarkNote": "Everyone sees their own email address across the meeting's shared content or video. Guests joining by link hear the meeting only.",
     "preventCopying": "Turn off copying and forwarding of the meeting chat",
     "preventCopyingNote": "Messages in the meeting chat cannot be copied, forwarded or linked. Screenshots are still possible.",
     "preventScreenCapture": "Prevent screen captures",

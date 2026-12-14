@@ -2119,6 +2119,9 @@
     "noChannel": "Không có kênh"
   },
   "meetingOptions": {
+    "watermarkSharedContent": "In hình mờ lên nội dung chia sẻ",
+    "watermarkVideo": "In hình mờ lên video của mọi người",
+    "watermarkNote": "Mỗi người thấy địa chỉ email của chính mình in mờ trên nội dung chia sẻ hoặc video của cuộc họp. Khách vào bằng liên kết chỉ nghe được.",
     "preventCopying": "Tắt sao chép và chuyển tiếp chat cuộc họp",
     "preventCopyingNote": "Tin trong chat cuộc họp không sao chép, chuyển tiếp hay lấy liên kết được. Vẫn chụp màn hình được.",
     "preventScreenCapture": "Ngăn chụp màn hình",

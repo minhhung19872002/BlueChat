@@ -525,3 +525,7 @@
 /* My preferred signers on the stage (T-498). */
 .bc-call-signer { outline: 0.2rem solid var(--bc-primary); outline-offset: -0.2rem; }
 .bc-call-signer-tag { margin-inline-start: 0.4rem; padding: 0 0.35rem; border-radius: 0.25rem; background: var(--bc-primary); color: var(--bc-onPrimary); font-size: 0.75em; }
+
+/* Watermarks (T-596): the viewer's address over shared content and video, faint, letting clicks through. */
+.bc-call-watermark { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; pointer-events: none; z-index: 1; }
+.bc-call-watermark text { fill: #fff; fill-opacity: 0.22; stroke: #000; stroke-opacity: 0.12; stroke-width: 0.5; }

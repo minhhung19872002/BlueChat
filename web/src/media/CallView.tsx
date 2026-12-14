@@ -29,6 +29,7 @@ import { messageReportsApi } from "../api/messageReports";
 import { ReportMessage } from "../modules/chat/ReportMessage";
 import { TrustBadge } from "../modules/chat/TrustBadge";
 import { MicLevel } from "./MicLevel";
+import { Watermark, type CallWatermark } from "./Watermark";
 
 /** Meeting type of a town hall (docs/00 D61). */
 const TOWN_HALL = 5;
@@ -278,13 +279,15 @@ const STRIP_DEFAULT = 7.5;
 export const HAND_LOWER_MS = 5000;
 
 export function CallView({ snapshot: given, connection, callId, conversationId, call, role: ticketRole = null, permissions: ticketPermissions = 7, me, meetingId = null,
-  speaker = "", breakoutOf = null, branded = [], onSwitch, onHangUp }: {
+  speaker = "", breakoutOf = null, branded = [], watermark = null, onSwitch, onHangUp }: {
   snapshot: CallSnapshot; connection: CallConnection; callId: string; conversationId?: string; call?: CallInfo; role?: number | null;
   permissions?: number; me?: string; meetingId?: string | null; speaker?: string;
   /** In a breakout room: the meeting it belongs to (its rooms are managed from there). */
   breakoutOf?: string | null;
   /** The organisation's branded reactions (T-341), offered beside BlueChat's. */
   branded?: ShownReaction[];
+  /** The meeting's watermarks (T-596). */
+  watermark?: CallWatermark | null;
   onSwitch?: (conversationId: string, parentMeeting: string | null) => void; onHangUp: () => void;
 }) {
   const { t } = useTranslation();
@@ -635,6 +638,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
           })()}
           <div className="bc-call-screen-scroll" data-zoomed={zoom > 1} ref={screenScroll}>
             <div className="bc-call-screen-picture" style={{ inlineSize: `${zoom * 100}%`, blockSize: `${zoom * 100}%` }}><TrackVideo track={track} label={t("call.screenOf", { name })} muted />
+              {watermark?.sharedContent && <Watermark text={watermark.text} />}
               {snapshot.annotation === id && <ScreenMarks marks={snapshot.marks} aspect={aspectOf(track)}
                 onMark={canReact ? (markId, color, points) => connection.mark(markId, color, points) : undefined}
                 onClear={canClearMarks ? () => connection.clearMarks() : undefined} />}</div>
@@ -684,6 +688,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
           return (
             <figure key={p.id} className={classes} data-participant={p.id}>
               {track ? <TrackVideo track={track} label={p.name} muted /> : <span className="bc-call-initials" aria-hidden="true">{p.name.slice(0, 1).toUpperCase()}</span>}
+              {track && watermark?.video && <Watermark text={watermark.text} />}
               {/* Microsoft Support "Express yourself in Teams meetings with live reactions" (read 2026-12-14): reactions "also appear on the
                   profile pictures of participants who send reactions" (T-379); the flying one above already says it to screen readers. */}
               <TileReaction reactions={snapshot.reactions} participant={p.id} branded={branded} />

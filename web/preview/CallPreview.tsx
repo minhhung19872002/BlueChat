@@ -71,6 +71,8 @@ export function CallPreview() {
     states: face ? { ...snapshot.states, p1: { mic: true, camera: true, beside: true } } : snapshot.states } : { ...snapshot, spotlight };
   // ?call&options: a meeting's call, so its options open from the controls (T-374; the page routes the API).
   const meetingId = new URLSearchParams(window.location.search).has("options") ? "preview-meeting" : null;
+  // "&watermark" draws the meeting watermarks (T-596) over shared content and video.
+  const watermark = new URLSearchParams(window.location.search).has("watermark") ? { sharedContent: true, video: true, text: "ban@vidu.test" } : null;
   return <CallView snapshot={shown} connection={connection} callId="preview" call={call} role={0} permissions={31} me="me" meetingId={meetingId}
-    onHangUp={() => undefined} />;
+    watermark={watermark} onHangUp={() => undefined} />;
 }

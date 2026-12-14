@@ -115,6 +115,38 @@ public sealed class MeetingRoomTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Watermarks_reach_each_person_with_their_own_address()
+    {
+        // T-596 (Microsoft Learn "Require a watermark for sensitive Teams meetings", updated 2026-07-09, read 2026-12-15).
+        var tenant = "mark-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        await NodeUpAsync("node-mark");
+        var created = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Figures", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC",
+            invitees = new object[] { new { userId = an.Id, required = true } },
+        }));
+        var meeting = created.GetProperty("meeting");
+        var (id, chat) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("conversationId").GetGuid());
+        var callId = (await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = true }))).GetProperty("id").GetGuid();
+        var plain = await DataAsync(await an.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        plain.GetProperty("watermark").ValueKind.Should().Be(System.Text.Json.JsonValueKind.Null);
+
+        var options = System.Text.Json.Nodes.JsonNode.Parse((await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{id}/options"))).GetRawText())!.AsObject();
+        options["watermarkSharedContent"] = true;
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", options));
+        var email = (await DataAsync(await an.Client.GetAsync("/api/v1/me"))).GetProperty("email").GetString();
+        var marked = (await DataAsync(await an.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null))).GetProperty("watermark");
+        marked.GetProperty("sharedContent").GetBoolean().Should().BeTrue();
+        marked.GetProperty("video").GetBoolean().Should().BeFalse();
+        // Their address, or their name when the directory has none.
+        marked.GetProperty("text").GetString().Should().Be(email ?? "An");
+        var organiser = (await DataAsync(await org.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null))).GetProperty("watermark");
+        organiser.GetProperty("text").GetString().Should().NotBe(marked.GetProperty("text").GetString(), "each person sees their own");
+    }
+
+    [Fact]
     public async Task Hidden_attendee_names_mark_attendees_tickets_stay_hidden_and_need_chosen_presenters()
     {
         // T-507 (Microsoft Support "Hide attendee names in Microsoft Teams meetings and webinars", read 2026-12-14).

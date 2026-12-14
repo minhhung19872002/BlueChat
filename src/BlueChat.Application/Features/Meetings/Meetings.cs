@@ -998,6 +998,14 @@ public sealed record MeetingOptionsDto
     /// software"). Off by default; on, forwarding is refused whatever <see cref="AllowForwarding"/> says.</summary>
     public bool PreventCopying { get; init; }
 
+    /// <summary>"Apply a watermark to shared content" (T-596; Microsoft Learn "Require a watermark for sensitive Teams meetings", updated 2026-07-09, read 2026-12-15): the watermark "displays the email address" of
+    /// each participant, everyone seeing their own; "Users joining meetings from unsupported platforms have an audio-only experience",
+    /// anonymous participants among them.</summary>
+    public bool WatermarkSharedContent { get; init; }
+
+    /// <summary>"Apply a watermark to everyone's video feed" (T-596), the same for the video of everyone in the meeting.</summary>
+    public bool WatermarkVideo { get; init; }
+
     /// <summary>Invitees may forward the meeting to others (T-458; Microsoft Support "Invite people to a meeting in Microsoft Teams", read
     /// 2026-12-14: "If the organizer turned off Allow forwarding in Response options, you won't be able to forward the meeting or series").
     /// Separate from <see cref="AllowForwarding"/>, which is about the meeting chat's messages.</summary>

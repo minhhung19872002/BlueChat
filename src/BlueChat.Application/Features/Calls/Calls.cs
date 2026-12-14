@@ -42,7 +42,10 @@ public sealed record CallParticipantDto(Guid UserId, CallResponse Response, Date
 /// <summary>What a browser needs to join: the ticket and the node's signalling WebSocket.</summary>
 public sealed record CallTicketDto(Guid CallId, string Ticket, string SignalUrl, string Participant, DateTimeOffset ExpiresAt,
     CallRole? Role = null, CallPermissions Permissions = CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare | CallPermissions.React,
-    Guid? MeetingId = null, bool PreventScreenCapture = false);
+    Guid? MeetingId = null, bool PreventScreenCapture = false, CallWatermarkDto? Watermark = null);
+
+/// <summary>A meeting's watermarks (T-596): on shared content, on video, and the text drawn — the viewer's own email address.</summary>
+public sealed record CallWatermarkDto(bool SharedContent, bool Video, string Text);
 
 /// <summary><c>ScreenShare</c> (T-481): started from "Share screen" in the chat, so the others are invited to watch a screen.</summary>
 public sealed record StartCall(Guid ConversationId, bool Video, bool ScreenShare = false) : IRequest<CallDto>;
@@ -663,6 +666,7 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
         var permissions = CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare | CallPermissions.React;
         Guid? meetingId = null;
         var preventCapture = false;
+        CallWatermarkDto? watermark = null;
         var meeting = await rooms.ForChatAsync(call.ConversationId, ct);
         if (meeting is not null)
         {
@@ -689,6 +693,13 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
             // Prevent screen captures (T-592): only for a scheduled meeting; an app that cannot keep captures out hears it only.
             preventCapture = options.PreventScreenCapture && meeting.Type == MeetingType.Scheduled;
             participant.AudioOnly = preventCapture && !request.CaptureProtected;
+            if (options.WatermarkSharedContent || options.WatermarkVideo)
+            {
+                // Everyone sees their own email address (or their name when they have none) over the meeting's video and shared content.
+                var self = await db.Users.AsNoTracking().Where(u => u.Id == currentUser.UserId).Select(u => new { u.Email, u.DisplayName }).FirstAsync(ct);
+                watermark = new CallWatermarkDto(options.WatermarkSharedContent, options.WatermarkVideo, self.Email ?? self.DisplayName);
+            }
+
             permissions = MeetingRooms.PermissionsFor(participant, options);
         }
         else if (!(await policies.CallingAsync(currentUser.UserId, ct)).AllowPrivateCalling)
@@ -771,7 +782,7 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
         var ticket = await keys.SignAsync(new CallTicketClaims(call.Id, currentUser.TenantId, currentUser.UserId, name, permissions, node.Id,
             now.ToUnixTimeSeconds(), expires.ToUnixTimeSeconds(), Guid.NewGuid().ToString("N")));
         await RecordAutomaticallyAsync(call, meeting, participant, ct);
-        return new CallTicketDto(call.Id, ticket, node.SignalUrl, currentUser.UserId.ToString("N"), expires, participant.Role, permissions, meetingId, preventCapture);
+        return new CallTicketDto(call.Id, ticket, node.SignalUrl, currentUser.UserId.ToString("N"), expires, participant.Role, permissions, meetingId, preventCapture, watermark);
     }
 
     /// <summary>

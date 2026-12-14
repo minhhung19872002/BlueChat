@@ -67,6 +67,8 @@ export interface CallTicket {
   meetingId?: string | null;
   /** The meeting prevents screen captures (T-592): the Windows app keeps its windows out of them; elsewhere only voices come. */
   preventScreenCapture?: boolean;
+  /** The meeting's watermarks (T-596): on shared content, on video, and my own address to draw. */
+  watermark?: { sharedContent: boolean; video: boolean; text: string } | null;
 }
 
 /** Calls of another organisation I am in (an external chat or a shared channel, T-239/T-073): their routes go through that host. */

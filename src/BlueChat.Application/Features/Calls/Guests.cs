@@ -218,9 +218,11 @@ public sealed class GuestJoinMeetingHandler(BlueChatDbContext db, ITenantContext
 
         // A guest joins from a browser, which cannot keep captures out (T-592): voices only when the meeting prevents captures.
         var preventCapture = options.PreventScreenCapture && meeting.Type == MeetingType.Scheduled;
-        if (participant.AudioOnly != preventCapture)
+        // Watermarks (T-596): "anonymous participants" have "an audio-only experience" — a guest has no address to draw.
+        var audioOnly = preventCapture || options.WatermarkSharedContent || options.WatermarkVideo;
+        if (participant.AudioOnly != audioOnly)
         {
-            participant.AudioOnly = preventCapture;
+            participant.AudioOnly = audioOnly;
             await db.SaveChangesAsync(ct);
         }
 

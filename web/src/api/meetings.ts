@@ -96,6 +96,9 @@ export interface MeetingOptions {
   preventScreenCapture?: boolean;
   /** Turn off copying and forwarding of the meeting chat (T-595). */
   preventCopying?: boolean;
+  /** Watermarks (T-596): the viewer's address over shared content, and over everyone's video. */
+  watermarkSharedContent?: boolean;
+  watermarkVideo?: boolean;
   allowForwarding: boolean;
   /** Invitees may forward the meeting to others (T-458). */
   allowInviteForwarding?: boolean;

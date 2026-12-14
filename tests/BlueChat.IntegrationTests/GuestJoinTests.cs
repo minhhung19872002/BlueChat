@@ -377,6 +377,17 @@ public sealed class GuestJoinTests(StackFixture stack)
         ((CallPermissions)join.GetProperty("ticket").GetProperty("permissions").GetInt32()).Should().HaveFlag(CallPermissions.ScreenShare)
             .And.NotHaveFlag(CallPermissions.Moderate);
 
+        // With a watermark (T-596), a guest by link has no address to draw: they hear the meeting only.
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", new
+        {
+            lobbyBypass = "Everyone", presenters = "Everyone", presenterIds = Array.Empty<Guid>(), attendeeMic = true, attendeeCamera = true,
+            chat = "On", reactions = true, recordAutomatically = false, locked = false, hideAttendeeNames = false, allowForwarding = true, watermarkVideo = true,
+        }));
+        var marked = await new Guest(stack.Client(language: "en"), meeting.GetProperty("joinCode").GetString()!, created.GetProperty("passcode").GetString()!,
+            "Watcher").JoinAsync();
+        ((CallPermissions)marked.GetProperty("ticket").GetProperty("permissions").GetInt32()).Should().HaveFlag(CallPermissions.AudioOnly)
+            .And.NotHaveFlag(CallPermissions.Camera).And.NotHaveFlag(CallPermissions.ScreenShare);
+
         // Locked meetings take no new guest.
         await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", new
         {
