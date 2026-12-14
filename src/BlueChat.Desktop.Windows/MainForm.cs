@@ -78,6 +78,12 @@ internal sealed class MainForm : Form
     private void SetKeepOnTop(bool on)
     {
         TopMost = on;
+        // Popped-out chats follow the main window (T-455).
+        foreach (var window in _popOuts.Values.Where(window => !window.IsDisposed))
+        {
+            window.TopMost = on;
+        }
+
         if (_keepOnTop.Checked != on)
         {
             _keepOnTop.Checked = on;
