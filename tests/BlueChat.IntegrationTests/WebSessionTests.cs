@@ -147,13 +147,25 @@ public sealed class WebSessionTests(StackFixture stack)
         answer.Headers.WwwAuthenticate.ToString().Should().Contain("error=\"insufficient_claims\"").And.Contain("claims=\"");
     }
 
+    [Fact]
+    public async Task Staying_signed_in_keeps_the_session_cookie_past_the_browser_and_otherwise_it_ends_with_it()
+    {
+        // T-519: the choice made at sign-in decides whether the session cookie has an expiry (outlives the browser) or not.
+        var tenant = "stay-" + Guid.NewGuid().ToString("N")[..10];
+        var (_, _, once) = await SignInAsync(TestUser.New(tenant, "Once"));
+        once.Should().NotContain("expires=").And.NotContain("max-age=");
+        var (browser, _, stays) = await SignInAsync(TestUser.New(tenant, "Stays"), stay: true);
+        stays.Should().Contain("expires=");
+        (await browser.GetAsync("/api/v1/me")).StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
     /// <summary>Signs <paramref name="user"/> in the way a browser does: API → BlueID (test issuer) → API callback.</summary>
-    private async Task<(Browser Browser, Uri Authorize, string SessionCookie)> SignInAsync(TestUser user, string? login = null)
+    private async Task<(Browser Browser, Uri Authorize, string SessionCookie)> SignInAsync(TestUser user, string? login = null, bool stay = false)
     {
         login ??= user.Subject;
         stack.BlueId.AddUser(login, user);
         var browser = new Browser(stack.Api.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = false }));
-        var start = await browser.GetAsync("/auth/signin?returnTo=%2Fchat&lang=vi");
+        var start = await browser.GetAsync("/auth/signin?returnTo=%2Fchat&lang=vi" + (stay ? "&stay=1" : ""));
         start.StatusCode.Should().Be(HttpStatusCode.Redirect);
         var authorize = start.Headers.Location!;
         authorize.AbsoluteUri.Should().StartWith(stack.BlueId.Authority + "/connect/authorize");

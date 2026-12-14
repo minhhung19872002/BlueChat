@@ -19,10 +19,13 @@ public static class AuthEndpoints
 
     public static void MapBlueChatAuth(this WebApplication app, BcSettings settings)
     {
-        // /auth/signin?returnTo=/chat&lang=vi[&claims=<base64url of insufficient_claims>]
-        app.MapGet("/auth/signin", (string? returnTo, string? lang, string? claims) =>
+        // /auth/signin?returnTo=/chat&lang=vi[&claims=<base64url of insufficient_claims>][&stay=1]
+        // "stay": the person chose to stay signed in (T-519; Microsoft Support "What's new in Microsoft Teams", July 2026, read 2026-12-14:
+        // Teams for web "honors your sign-in preference across browser sessions"). The session cookie then outlives the browser; without
+        // it, closing the browser ends the session here.
+        app.MapGet("/auth/signin", (string? returnTo, string? lang, string? claims, string? stay) =>
         {
-            var properties = new AuthenticationProperties { RedirectUri = BlueChatSessions.SafeReturnPath(returnTo) };
+            var properties = new AuthenticationProperties { RedirectUri = BlueChatSessions.SafeReturnPath(returnTo), IsPersistent = stay is "1" or "true" };
             if (claims is { Length: > 0 and < 2048 })
             {
                 properties.Items["claims"] = claims;

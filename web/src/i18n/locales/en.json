@@ -27,7 +27,8 @@
     "body": "Chat, calls and meetings for your organisation. Sign in with your BlueID account to continue.",
     "button": "Sign in with BlueID",
     "redirecting": "Taking you to BlueID…",
-    "sessionEnded": "Your session has ended. Sign in again to continue."
+    "sessionEnded": "Your session has ended. Sign in again to continue.",
+    "stay": "Stay signed in on this browser"
   },
   "callback": {
     "working": "Finishing sign-in…",

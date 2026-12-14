@@ -27,7 +27,8 @@
     "body": "Trò chuyện, gọi và họp cho tổ chức của bạn. Hãy đăng nhập bằng tài khoản BlueID để tiếp tục.",
     "button": "Đăng nhập bằng BlueID",
     "redirecting": "Đang chuyển tới BlueID…",
-    "sessionEnded": "Phiên làm việc đã hết. Hãy đăng nhập lại để tiếp tục."
+    "sessionEnded": "Phiên làm việc đã hết. Hãy đăng nhập lại để tiếp tục.",
+    "stay": "Duy trì đăng nhập trên trình duyệt này"
   },
   "callback": {
     "working": "Đang hoàn tất đăng nhập…",

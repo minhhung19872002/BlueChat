@@ -9,11 +9,21 @@ export function sessionHeaders(): Record<string, string> {
   return { [CSRF_HEADER]: "1" };
 }
 
+/** Whether to stay signed in after the browser closes (T-519): chosen on the sign-in page, remembered by this browser. */
+const STAY_KEY = "bc.staySignedIn";
+export function staysSignedIn(): boolean {
+  try { return localStorage.getItem(STAY_KEY) === "1"; } catch { return false; }
+}
+export function setStaysSignedIn(stay: boolean): void {
+  try { if (stay) localStorage.setItem(STAY_KEY, "1"); else localStorage.removeItem(STAY_KEY); } catch { /* storage off: asked again next time */ }
+}
+
 /** Goes to BlueID through the API; comes back to the current page. `claims` repeats an insufficient_claims demand (7.6). */
 export function signIn(uiLocale?: string, claims?: string): Promise<void> {
   const query = new URLSearchParams({ returnTo: safeReturnPath(window.location.pathname + window.location.search) });
   if (uiLocale) query.set("lang", uiLocale);
   if (claims) query.set("claims", claims);
+  if (staysSignedIn()) query.set("stay", "1");
   window.location.assign(`/auth/signin?${query.toString()}`);
   return Promise.resolve();
 }

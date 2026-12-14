@@ -1,7 +1,7 @@
-import { Alert, Button, Result, Spin, Typography } from "antd";
+import { Alert, Button, Checkbox, Result, Spin, Typography } from "antd";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { signIn } from "../auth/auth";
+import { setStaysSignedIn, signIn, staysSignedIn } from "../auth/auth";
 import i18n from "../i18n";
 import { Logo } from "../layout/Logo";
 
@@ -24,6 +24,7 @@ export function NotConfiguredPage() {
 export function SignInPage({ sessionEnded = false, failed = false }: { sessionEnded?: boolean; failed?: boolean }) {
   const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
+  const [stay, setStay] = useState(staysSignedIn);
   return (
     <main className="bc-center" id="bc-main">
       <Logo />
@@ -42,6 +43,9 @@ export function SignInPage({ sessionEnded = false, failed = false }: { sessionEn
       >
         {busy ? t("signIn.redirecting") : t("signIn.button")}
       </Button>
+      {/* Remembered by this browser and used for later sign-ins too (T-519). */}
+      <Checkbox checked={stay} onChange={(event) => { setStay(event.target.checked); setStaysSignedIn(event.target.checked); }}>
+        {t("signIn.stay")}</Checkbox>
     </main>
   );
 }
