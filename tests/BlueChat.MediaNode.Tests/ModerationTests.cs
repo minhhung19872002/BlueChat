@@ -328,6 +328,30 @@ public sealed class ModerationTests : IAsyncLifetime
         entry.GetProperty("id").GetString().Should().Be(minh.Id);
         entry.GetProperty("mic").GetBoolean().Should().BeFalse();
         entry.GetProperty("camera").GetBoolean().Should().BeTrue();
+        entry.TryGetProperty("beside", out _).Should().BeFalse("only someone showing their video beside their content says so");
+    }
+
+    [Fact]
+    public async Task Someone_sharing_shows_their_video_beside_the_content_only_with_the_camera_on_and_the_right_to_share()
+    {
+        // T-503 (Microsoft Support "Present content in Microsoft Teams meetings", read 2026-12-14: Layout "Side-by-side").
+        var call = Guid.NewGuid();
+        var lan = await JoinAsync(call, "Lan", CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare);
+        var minh = await JoinAsync(call, "Minh");
+        await SendAsync(minh.Socket, new { v = 1, type = "state", mic = true, camera = true, beside = true }); // may not share: ignored
+        await SendAsync(lan.Socket, new { v = 1, type = "state", mic = true, camera = false, beside = true }); // camera off: ignored
+        await SendAsync(lan.Socket, new { v = 1, type = "state", mic = true, camera = true, beside = true });
+        static bool Beside(JsonElement states, string id) => states.GetProperty("participants").EnumerateArray()
+            .Any(e => e.GetProperty("id").GetString() == id && e.TryGetProperty("beside", out var b) && b.GetBoolean());
+        var seen = await NextAsync(minh.Socket, "states");
+        while (!Beside(seen, lan.Id))
+        {
+            seen = await NextAsync(minh.Socket, "states");
+        }
+
+        Beside(seen, minh.Id).Should().BeFalse();
+        await SendAsync(lan.Socket, new { v = 1, type = "state", mic = true, camera = true, beside = "yes" });
+        (await NextAsync(lan.Socket, "error")).GetProperty("code").GetString().Should().Be("bad_message");
     }
 
     [Fact]

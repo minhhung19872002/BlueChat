@@ -311,7 +311,7 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
   const shownLayout: Layout = eventLayout === "speakers" ? "speaker" : eventLayout ? "content" : layout;
   const arrangement = arrange({ participants: snapshot.participants.map((p) => p.id), sharing: snapshot.sharing, speaker: snapshot.speaker,
     spotlight: snapshot.spotlight, pinned, hideCameraOff, videoFirst, cameraOff, layout: shownLayout, page, slots: slotsFor(perPage), perPage, signers,
-    contentOnly: eventLayout === "contentOnly" });
+    contentOnly: eventLayout === "contentOnly", beside: !!snapshot.sharing[0] && snapshot.states[snapshot.sharing[0]]?.beside === true });
   // "Turn off incoming video" (T-373; Microsoft Support "Use meeting controls in Microsoft Teams", read 2026-12-14: More actions > Turn off
   // incoming video): nobody's camera is asked for, a shared screen still is. For this meeting only.
   const [incomingOff, setIncomingOff] = useState(false);
@@ -547,6 +547,9 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
         <span>{snapshot.sharingSound ? t("call.youShareWithSound") : t("call.youShare")}</span>
         <button type="button" aria-pressed={snapshot.annotation === connection.selfId} onClick={() => connection.annotate(snapshot.annotation !== connection.selfId)}>
           {t(snapshot.annotation === connection.selfId ? "call.marksStop" : "call.marksStart")}</button>
+        {/* My video beside my content for everyone (T-503), with my camera on. */}
+        <button type="button" aria-pressed={snapshot.besideContent === true} disabled={!snapshot.cameraOn}
+          onClick={() => connection.setBesideContent(snapshot.besideContent !== true)}>{t("call.besideContent")}</button>
         <button type="button" onClick={() => void connection.stopSharing().catch(() => undefined)}>{t("call.stopSharing")}</button>
       </div>}
       {snapshot.sharingScreen && snapshot.annotation === connection.selfId && connection.localScreen && <figure className="bc-call-tile bc-call-screen bc-call-own-screen">
@@ -568,8 +571,13 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
         const name = snapshot.participants.find((p) => p.id === id)?.name ?? "";
         const size = shareSize ?? (eventLayout === "speakers" ? SPEAKERS_SHARE : null);
         const shown = size ?? (shownLayout === "content" ? 70 : 60);
-        return track && <><figure key={`screen-${id}`} className={`bc-call-tile bc-call-screen${shownLayout === "content" ? " bc-call-screen-large" : ""}`}
+        return track && <><figure key={`screen-${id}`} className={`bc-call-tile bc-call-screen${shownLayout === "content" ? " bc-call-screen-large" : ""}${arrangement.beside === id ? " bc-call-screen-beside" : ""}`}
           data-stage={eventLayout ?? undefined} style={size === null ? undefined : { blockSize: `${size}vh`, maxBlockSize: `${size}vh` }}>
+          {arrangement.beside === id && (() => {
+            const face = incomingOff ? undefined : snapshot.video.get(id);
+            return <div className="bc-call-beside">{face ? <TrackVideo track={face} label={name} muted />
+              : <span className="bc-call-initials" aria-hidden="true">{name.slice(0, 1).toUpperCase()}</span>}</div>;
+          })()}
           <div className="bc-call-screen-scroll" data-zoomed={zoom > 1} ref={screenScroll}>
             <div className="bc-call-screen-picture" style={{ inlineSize: `${zoom * 100}%`, blockSize: `${zoom * 100}%` }}><TrackVideo track={track} label={t("call.screenOf", { name })} muted />
               {snapshot.annotation === id && <ScreenMarks marks={snapshot.marks} aspect={aspectOf(track)}
@@ -613,7 +621,8 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
         style={{ "--bc-call-strip": `${stripSize}rem` } as CSSProperties}>
         {arrangement.tiles.map((id) => {
           const p = snapshot.participants.find((x) => x.id === id);
-          if (!p) return null;
+          // Their video is drawn beside their shared screen (T-503).
+          if (!p || id === arrangement.beside) return null;
           const track = incomingOff ? undefined : snapshot.video.get(p.id);
           const classes = ["bc-call-tile", snapshot.speaker === p.id ? "bc-call-speaking" : "", arrangement.big === p.id ? "bc-call-big" : "",
             signers.includes(p.id) ? "bc-call-signer" : ""].filter(Boolean).join(" ");

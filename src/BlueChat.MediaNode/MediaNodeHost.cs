@@ -512,7 +512,7 @@ public sealed class MediaNodeHost(MediaNodeSettings settings, BlueChat.Media.Tra
                 }
                 else if (message.Type == "state" && session is not null)
                 {
-                    room.State(session, message.On == true, message.Camera == true);
+                    room.State(session, message.On == true, message.Camera == true, message.Beside == true);
                 }
                 else if (message.Type == "watch" && session is not null)
                 {

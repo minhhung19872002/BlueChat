@@ -13,8 +13,9 @@ public interface ISignalChannel
 
 public sealed record SlotInfo([property: JsonPropertyName("ssrc")] uint Ssrc, [property: JsonPropertyName("participant")] string? Participant);
 
+/// <summary>Someone's microphone and camera (T-157); <c>beside</c>: while sharing, they show their video beside the content (T-503).</summary>
 public sealed record MediaState([property: JsonPropertyName("id")] string Id, [property: JsonPropertyName("mic")] bool Mic,
-    [property: JsonPropertyName("camera")] bool Camera);
+    [property: JsonPropertyName("camera")] bool Camera, [property: JsonPropertyName("beside")] bool? Beside = null);
 
 public sealed record RosterEntry([property: JsonPropertyName("id")] string Id, [property: JsonPropertyName("name")] string Name);
 
@@ -26,7 +27,7 @@ public sealed record RosterEntry([property: JsonPropertyName("id")] string Id, [
 /// <c>{"v":1,"type":"watch","participants":["…","screen:…"],"layers":[0]}</c> (visible tiles in order; layers optional, 0 smallest … 2 full);
 /// <c>{"v":1,"type":"unmute"}</c> (after an organiser muted me); <c>{"v":1,"type":"hand","up":true}</c> (organisers and presenters
 /// may add <c>"participant"</c> to lower someone else's); <c>{"v":1,"type":"react","reaction":"like"}</c>;
-/// <c>{"v":1,"type":"state","mic":true,"camera":false}</c>; <c>{"v":1,"type":"stagelayout","layout":"content"}</c> (how a town hall's audience sees shared content: speakers, content or
+/// <c>{"v":1,"type":"state","mic":true,"camera":false}</c> (optional <c>"beside":true</c>: my video beside my shared content, T-503); <c>{"v":1,"type":"stagelayout","layout":"content"}</c> (how a town hall's audience sees shared content: speakers, content or
 /// contentOnly; organisers and producers, T-502); <c>{"v":1,"type":"spotlight","participant":"…"}</c> (null ends it;
 /// the organiser only); <c>{"v":1,"type":"onscreen","participants":["…"]}</c> (who a view-only audience sees, at most
 /// <see cref="MaxOnScreen"/>; null shows everyone on stage; organisers and producers, T-334); <c>{"v":1,"type":"annotate","on":true}</c>
@@ -52,7 +53,7 @@ public static class Signals
     /// <summary>A validated client message, or an error code (<c>bad_message</c>, <c>bad_version</c>, <c>unknown_type</c>).</summary>
     public sealed record ClientMessage(string Type, string? Sdp, IReadOnlyList<string>? Participants, IReadOnlyList<int>? Layers = null,
         string? ScreenMid = null, bool? On = null, string? Participant = null, string? Reaction = null, bool? Camera = null, Mark? Mark = null,
-        string? Layout = null);
+        string? Layout = null, bool? Beside = null);
 
     /// <summary>One stroke on a shared screen (T-366): an id the drawer chose, one of <see cref="MarkColors"/> colours, and x,y pairs
     /// from 0 to <see cref="MarkScale"/> across the screen.</summary>
@@ -260,7 +261,16 @@ public static class Signals
                         return null;
                     }
 
-                    return new ClientMessage("state", null, null, On: mic.GetBoolean(), Camera: camera.GetBoolean());
+                    // "beside" (T-503) is optional: true while the person sharing shows their video beside the content.
+                    var beside = root.TryGetProperty("beside", out var side) ? side : default;
+                    if (beside.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.True or JsonValueKind.False))
+                    {
+                        error = "bad_message";
+                        return null;
+                    }
+
+                    return new ClientMessage("state", null, null, On: mic.GetBoolean(), Camera: camera.GetBoolean(),
+                        Beside: beside.ValueKind == JsonValueKind.True);
                 default:
                     error = "unknown_type";
                     return null;

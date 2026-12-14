@@ -34,6 +34,22 @@ function sharedScreen(): MediaStreamTrack {
   return canvas.captureStream(5).getVideoTracks()[0]!;
 }
 
+/** ?call&share&beside: Lan's camera (a coloured canvas) beside her shared screen (T-503). */
+function camera(): MediaStreamTrack {
+  const canvas = document.createElement("canvas");
+  canvas.width = 640;
+  canvas.height = 480;
+  const g = canvas.getContext("2d")!;
+  g.fillStyle = "#3d6b8f";
+  g.fillRect(0, 0, 640, 480);
+  g.fillStyle = "#e9c46a";
+  g.beginPath();
+  g.arc(320, 200, 110, 0, Math.PI * 2);
+  g.fill();
+  g.fillRect(170, 330, 300, 150);
+  return canvas.captureStream(5).getVideoTracks()[0]!;
+}
+
 export function CallPreview() {
   const [spotlight, setSpotlight] = useState<string | null>(null);
   const [share] = useState(() => (new URLSearchParams(window.location.search).has("share") ? sharedScreen() : null));
@@ -49,8 +65,10 @@ export function CallPreview() {
     annotate: () => undefined, clearMarks: () => setMarks([]), localScreen: null,
     mark: (id: string, color: number, points: number[]) => setMarks((current) => [...current, { participant: "me", id, color, points }]),
   } as unknown as CallConnection;
-  const shown = share ? { ...snapshot, spotlight, sharing: ["p1"], video: new Map([["screen:p1", share]]), sharingScreen: true,
-    annotation: marking ? "p1" : null, marks } : { ...snapshot, spotlight };
+  const [face] = useState(() => (new URLSearchParams(window.location.search).has("beside") ? camera() : null));
+  const shown = share ? { ...snapshot, spotlight, sharing: ["p1"], video: new Map([["screen:p1", share], ...(face ? [["p1", face] as const] : [])]),
+    sharingScreen: true, annotation: marking ? "p1" : null, marks,
+    states: face ? { ...snapshot.states, p1: { mic: true, camera: true, beside: true } } : snapshot.states } : { ...snapshot, spotlight };
   // ?call&options: a meeting's call, so its options open from the controls (T-374; the page routes the API).
   const meetingId = new URLSearchParams(window.location.search).has("options") ? "preview-meeting" : null;
   return <CallView snapshot={shown} connection={connection} callId="preview" call={call} role={0} permissions={31} me="me" meetingId={meetingId}

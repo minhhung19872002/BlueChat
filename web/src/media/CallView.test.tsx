@@ -38,7 +38,7 @@ const snapshot: CallSnapshot = {
   permissions: null, mutedByOthers: false, closedReason: null, hands: [], reactions: [], states: {}, spotlight: null, annotation: null, marks: [], onScreen: null, quality: null, talkingWhileMuted: false, deviceProblem: null, recording: false,
 };
 const connection = { localStream: null, setHold: vi.fn(), setMic: vi.fn(), setCamera: vi.fn(() => Promise.resolve()), shareScreen: vi.fn(), stopSharing: vi.fn(() => Promise.resolve()),
-  setHand: vi.fn(), lowerHands: vi.fn(), react: vi.fn(), selfId: "me", setView: vi.fn(), setSpotlight: vi.fn(), setOnScreen: vi.fn(), setStageLayout: vi.fn() } as unknown as CallConnection;
+  setHand: vi.fn(), lowerHands: vi.fn(), react: vi.fn(), selfId: "me", setView: vi.fn(), setSpotlight: vi.fn(), setOnScreen: vi.fn(), setStageLayout: vi.fn(), setBesideContent: vi.fn() } as unknown as CallConnection;
 
 const reportCall = vi.fn((_callId: string, _reason: string, _note: string) => Promise.resolve({}));
 vi.mock("../api/messageReports", async (original) => ({ ...(await original<object>()),
@@ -175,6 +175,27 @@ describe("call view", () => {
     // Without shared content their own layout is back.
     rerender(<CallView snapshot={{ ...people, sharing: [], stageLayout: "speakers" }} connection={watching} callId="call-1" permissions={0} onHangUp={() => undefined} />);
     expect((screen.getByRole("button", { name: "Grid" }) as HTMLButtonElement).disabled).toBe(false);
+    vi.unstubAllGlobals();
+  });
+
+  it("puts my video beside my shared content with my camera on, and shows others' that way (T-503)", () => {
+    vi.stubGlobal("MediaStream", class { constructor(public readonly tracks: unknown[]) {} });
+    const mine = { ...snapshot, sharingScreen: true, cameraOn: false };
+    const { rerender } = render(<CallView snapshot={mine} connection={connection} callId="call-1" permissions={7} onHangUp={() => undefined} />);
+    expect((screen.getByRole("button", { name: "Me beside my content" }) as HTMLButtonElement).disabled).toBe(true);
+    rerender(<CallView snapshot={{ ...mine, cameraOn: true }} connection={connection} callId="call-1" permissions={7} onHangUp={() => undefined} />);
+    fireEvent.click(screen.getByRole("button", { name: "Me beside my content" }));
+    expect(connection.setBesideContent).toHaveBeenCalledWith(true);
+    // Lan shares beside her content: her video inside the screen's frame, not again among the tiles.
+    const lan = { ...snapshot, participants: [{ id: "lan", name: "Lan" }, { id: "ann", name: "Ann" }], sharing: ["lan"],
+      states: { lan: { mic: true, camera: true, beside: true } }, video: new Map([["screen:lan", {} as MediaStreamTrack], ["lan", {} as MediaStreamTrack]]) };
+    rerender(<CallView snapshot={lan} connection={connection} callId="call-1" permissions={7} onHangUp={() => undefined} />);
+    const frame = document.querySelector(".bc-call-screen") as HTMLElement;
+    expect(frame.classList.contains("bc-call-screen-beside")).toBe(true);
+    expect(frame.querySelector(".bc-call-beside video")).toBeTruthy();
+    const tiles = [...document.querySelectorAll(".bc-call-grid > figure figcaption")].map((c) => c.textContent ?? "");
+    expect(tiles.some((name) => name.includes("Ann"))).toBe(true);
+    expect(tiles.some((name) => name.includes("Lan"))).toBe(false);
     vi.unstubAllGlobals();
   });
 

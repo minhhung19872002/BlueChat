@@ -49,6 +49,11 @@ describe("meeting layouts", () => {
     expect(arrange({ ...base, sharing: ["b"] })).toMatchObject({ screen: "b", tiles: ["a", "b", "c"], layers: [2, 0, 0, 0] });
     expect(arrange({ ...base, sharing: ["b"], layout: "content" })).toMatchObject({ screen: "b", tiles: ["a", "b", "c"], layers: [2, 0, 0, 0] });
     expect(arrange({ ...base, layout: "content" }).screen).toBeNull();
+    // The person sharing beside their content (T-503): kept, at the full layer, even with "Content only"; nobody else gains.
+    expect(arrange({ ...base, sharing: ["c"], layout: "content", beside: true })).toMatchObject({ screen: "c", beside: "c", tiles: ["c", "a", "b"],
+      layers: [2, 2, 0, 0] });
+    expect(arrange({ ...base, sharing: ["c"], layout: "content", contentOnly: true, beside: true })).toMatchObject({ tiles: ["c"], layers: [2, 2] });
+    expect(arrange({ ...base, sharing: ["c"], layout: "content" }).beside).toBeNull();
     // A town hall's "Content only" (T-502): the shared screen and nobody else.
     expect(arrange({ ...base, sharing: ["b"], layout: "content", contentOnly: true })).toMatchObject({ screen: "b", tiles: [], layers: [2] });
   });

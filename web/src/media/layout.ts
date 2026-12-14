@@ -27,6 +27,8 @@ export interface ArrangeInput {
   videoFirst?: boolean;
   /** At most this many people on a page (T-375); the slots when not said. */
   perPage?: number;
+  /** The person sharing shows their video beside the content (T-503): kept on the stage at the full layer, even with "Content only". */
+  beside?: boolean;
   /** A town hall's audience with "Content only" (T-502): the shared screen and nobody else. */
   contentOnly?: boolean;
   /** My preferred signers on screen (T-498, sign language mode): after the spotlight and my pin, always on the stage, at the full layer. */
@@ -35,6 +37,8 @@ export interface ArrangeInput {
 
 export interface Arrangement {
   screen: string | null;
+  /** Whose video shows beside the shared screen (T-503); their tile stays watched but is drawn inside the screen. */
+  beside: string | null;
   /** People on screen now, in order; the large one first when there is one. */
   tiles: string[];
   big: string | null;
@@ -46,7 +50,9 @@ export interface Arrangement {
 
 export function arrange(input: ArrangeInput): Arrangement {
   const screen = input.sharing[0] ?? null;
-  const signers = input.signers ?? [];
+  const beside = screen && input.beside ? screen : null;
+  // The video beside the content needs the full layer and a place on every page, as a signer does.
+  const signers = beside && !(input.signers ?? []).includes(beside) ? [...(input.signers ?? []), beside] : input.signers ?? [];
   const kept = input.participants.filter((id) => !input.hideCameraOff || !input.cameraOff.has(id) || id === input.spotlight || id === input.pinned
     || signers.includes(id));
   // The spotlight first, then my pin, then my signers, then everyone else as they came.
@@ -58,12 +64,12 @@ export function arrange(input: ArrangeInput): Arrangement {
   if (input.layout === "speaker" && ordered.length > 0) {
     const big = first[0] ?? (input.speaker && ordered.includes(input.speaker) ? input.speaker : ordered[0]!);
     const tiles = [big, ...ordered.filter((id) => id !== big)].slice(0, room);
-    return { screen, tiles, big, page: 0, pages: 1, layers: [...(screen ? [2] : []), ...tiles.map((id) => (id === big || signers.includes(id) ? 2 : 0))] };
+    return { screen, beside, tiles, big, page: 0, pages: 1, layers: [...(screen ? [2] : []), ...tiles.map((id) => (id === big || signers.includes(id) ? 2 : 0))] };
   }
 
   if (input.layout === "content" && screen) {
-    const tiles = input.contentOnly ? [] : ordered.slice(0, Math.min(room, Math.max(3, first.length)));
-    return { screen, tiles, big: null, page: 0, pages: 1, layers: [2, ...tiles.map((id) => (signers.includes(id) ? 2 : 0))] };
+    const tiles = input.contentOnly ? (beside && ordered.includes(beside) ? [beside] : []) : ordered.slice(0, Math.min(room, Math.max(3, first.length)));
+    return { screen, beside, tiles, big: null, page: 0, pages: 1, layers: [2, ...tiles.map((id) => (signers.includes(id) ? 2 : 0))] };
   }
 
   // My signers stay on every page ("Signers stay on center stage while their video is on"); the others page through the rest of the room.
@@ -75,5 +81,5 @@ export function arrange(input: ArrangeInput): Arrangement {
   const page = Math.min(Math.max(0, input.page), pages - 1);
   const tiles = [...fixed, ...others.slice(page * roomLeft, page * roomLeft + roomLeft)];
   const layer = layerFor(tiles.length + (screen ? 4 : 0));
-  return { screen, tiles, big: null, page, pages, layers: [...(screen ? [2] : []), ...tiles.map((id) => (signers.includes(id) ? 2 : layer))] };
+  return { screen, beside, tiles, big: null, page, pages, layers: [...(screen ? [2] : []), ...tiles.map((id) => (signers.includes(id) ? 2 : layer))] };
 }

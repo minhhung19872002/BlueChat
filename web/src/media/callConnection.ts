@@ -75,7 +75,7 @@ export interface CallSnapshot {
   /** Reactions on screen now (T-155). */
   reactions: FlyingReaction[];
   /** Others' microphone and camera as they say (T-157), by participant id. */
-  states: Record<string, { mic: boolean; camera: boolean }>;
+  states: Record<string, { mic: boolean; camera: boolean; beside?: boolean }>;
   /** In the spotlight for everyone (T-162). */
   spotlight: string | null;
   /** Whose shared screen takes marks now (T-366), and the strokes on it. */
@@ -83,6 +83,8 @@ export interface CallSnapshot {
   marks: ScreenMark[];
   /** Who a town hall's audience sees (T-334); null: everyone on stage. */
   onScreen: string[] | null;
+  /** While I share: my video beside my content for everyone (T-503). */
+  besideContent?: boolean;
   /** How a town hall's audience sees shared content, chosen by a producer (T-502); null until chosen. */
   stageLayout?: StageLayout | null;
   /** My connection to the node (T-166), from its round trip and loss; null until measured. */
@@ -432,7 +434,8 @@ export class CallConnection {
   get localScreen(): MediaStreamTrack | null { return this.screen; }
 
   private sendState(): void {
-    this.send({ type: "state", mic: this.snapshot.micOn, camera: this.snapshot.cameraOn });
+    this.send({ type: "state", mic: this.snapshot.micOn, camera: this.snapshot.cameraOn,
+      beside: this.snapshot.sharingScreen && this.snapshot.besideContent === true });
   }
 
   get localStream(): MediaStream | null { return this.media; }
@@ -554,7 +557,18 @@ export class CallConnection {
       this.screenSound = null;
       await this.audioSender?.replaceTrack(this.media?.getAudioTracks()[0] ?? null);
     }
-    this.update({ sharingScreen: false, sharingSound: false });
+    const wasBeside = this.snapshot.besideContent === true;
+    this.update({ sharingScreen: false, sharingSound: false, besideContent: false });
+    if (wasBeside) this.sendState();
+  }
+
+  /**
+   * While sharing, show my video beside my content for everyone (T-503; Microsoft Support "Present content in Microsoft Teams meetings",
+   * read 2026-12-14: Layout "Side-by-side", chosen "while your camera is turned on and you're sharing content").
+   */
+  setBesideContent(on: boolean): void {
+    this.update({ besideContent: on });
+    this.sendState();
   }
 
   leave(): void {
@@ -645,7 +659,8 @@ export class CallConnection {
       }
       case "states": {
         const states: CallSnapshot["states"] = {};
-        for (const s of (message.participants as { id: string; mic: boolean; camera: boolean }[]) ?? []) states[s.id] = { mic: s.mic, camera: s.camera };
+        for (const s of (message.participants as { id: string; mic: boolean; camera: boolean; beside?: boolean }[]) ?? [])
+          states[s.id] = s.beside === true ? { mic: s.mic, camera: s.camera, beside: true } : { mic: s.mic, camera: s.camera };
         this.update({ states });
         break;
       }
