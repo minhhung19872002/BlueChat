@@ -35,15 +35,19 @@ describe("channel posts", () => {
     expect(screen.getAllByText("Second reply").length).toBeGreaterThan(1);
   });
 
-  it("copies a link to a post, not to its replies (T-354)", async () => {
+  it("copies a link to a post, and to a reply (T-354, T-440)", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-    render(<ChannelPosts {...base} posts={posts} newestFirst onPost={vi.fn()} onReply={vi.fn()} postLink={(id) => `https://chat.test/teams?post=${id}`} />);
+    render(<ChannelPosts {...base} posts={posts} newestFirst onPost={vi.fn()} onReply={vi.fn()}
+      postLink={(id, reply) => `https://chat.test/teams?post=${id}${reply ? `&reply=${reply}` : ""}`} />);
     const first = screen.getByRole("article", { name: "Plan" });
-    expect(within(first).getAllByRole("button", { name: "chat.copyLink" })).toHaveLength(1);
-    fireEvent.click(within(first).getByRole("button", { name: "chat.copyLink" }));
-    expect((await within(first).findByRole("status")).textContent).toBe("chat.linkCopied");
+    const copy = within(first).getAllByRole("button", { name: "chat.copyLink" });
+    expect(copy).toHaveLength(2); // the post and its live reply, not the deleted one
+    fireEvent.click(copy[0]!);
+    expect((await within(first).findAllByRole("status"))[0]!.textContent).toBe("chat.linkCopied");
     expect(writeText).toHaveBeenCalledWith("https://chat.test/teams?post=p1");
+    fireEvent.click(copy[1]!);
+    await vi.waitFor(() => expect(writeText).toHaveBeenLastCalledWith(expect.stringMatching(/^https:\/\/chat\.test\/teams\?post=p1&reply=.+/)));
   });
 
   it("saves a channel message for oneself (T-027)", async () => {

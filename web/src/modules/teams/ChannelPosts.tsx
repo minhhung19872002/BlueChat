@@ -85,7 +85,8 @@ interface ChannelPostsProps {
   /** Saves a message for oneself (T-027); it then shows in the chat list's Saved view. */
   onSave?: (postId: string, messageId: string) => Promise<void>;
   /** "Copy link" on a post (T-354): the address that opens the channel at it. */
-  postLink?: (postId: string) => string;
+  /** A link to a post, or to one of its replies (T-440). */
+  postLink?: (postId: string, replyId?: string) => string;
   /** "threads" (T-078): messages flow like a chat, newest at the bottom, and replies open in a side panel. */
   layout?: "posts" | "threads";
   /** The channels one's own post is in, and changing them (T-080: add or remove channels, or cross-post an existing post). */
@@ -229,7 +230,8 @@ function MessageBlock({ postId, message, actions, root = false }: { postId: stri
     event.preventDefault();
     run();
   };
-  return <div className="bc-post-message" tabIndex={0} onKeyDown={onKey} aria-keyshortcuts="E Delete S ArrowUp ArrowDown" data-root={root || undefined}>
+  return <div className="bc-post-message" tabIndex={0} onKeyDown={onKey} aria-keyshortcuts="E Delete S ArrowUp ArrowDown" data-root={root || undefined}
+    id={`bc-post-msg-${message.id}`}>
     <Byline message={message} nameOf={nameOf} formatTime={formatTime} trustOf={trustOf} />
     {!editing && !message.isDeleted && message.attachments.length > 0 && <div data-message-id={message.id}><AttachmentList attachments={message.attachments} /></div>}
     {editing ? <form ref={form} className="bc-post-reply" onSubmit={(event) => { event.preventDefault(); void send(body.text.trim(), body.html).then((sent) => { if (sent) setEditing(false); }); }}
@@ -249,16 +251,16 @@ function MessageBlock({ postId, message, actions, root = false }: { postId: stri
         onClick={() => void onReact(postId, message.id, reaction.emoji, !by)}><EmojiGlyph value={reaction.emoji} /> {reaction.userIds.length}</button>
         : <span key={reaction.emoji} title={who}><EmojiGlyph value={reaction.emoji} /> {reaction.userIds.length}</span>;
     })}</p>}
-    {!editing && (onReact || onSave || (postLink && root) || (!message.isDeleted && message.bodyText.trim() !== "") || (own && (onEdit || onDelete || postChannels))) && <div className="bc-post-tools">
+    {!editing && (onReact || onSave || postLink || (!message.isDeleted && message.bodyText.trim() !== "") || (own && (onEdit || onDelete || postChannels))) && <div className="bc-post-tools">
       {onReact && !message.isDeleted && <button type="button" aria-pressed={mine} aria-label={t("posts.like")} onClick={() => void onReact(postId, message.id, QUICK_REACTION, !mine)}>{QUICK_REACTION}</button>}
       {onReact && !message.isDeleted && <button type="button" data-action="react" aria-expanded={picking} aria-label={t("chat.addReaction")}
         onClick={(event) => { pickedByKey.current = event.detail === 0; setPicking((open) => !open); }}><SmileOutlined aria-hidden="true" /></button>}
       {onSave && !message.isDeleted && message.kind === 0 && <button type="button" disabled={saved}
         onClick={() => void onSave(postId, message.id).then(() => setSaved(true)).catch(() => undefined)}>{t(saved ? "posts.saved" : "posts.save")}</button>}
       {!message.isDeleted && message.kind === 0 && message.bodyText.trim() !== "" && <ReadingView author={message.senderId ? nameOf(message.senderId) : ""} text={message.bodyText} />}
-      {postLink && root && !message.isDeleted && <CopyMessageLink asText onCopy={async () => {
+      {postLink && !message.isDeleted && <CopyMessageLink asText onCopy={async () => {
         if (!navigator.clipboard) throw new Error("copy");
-        await navigator.clipboard.writeText(postLink(postId));
+        await navigator.clipboard.writeText(postLink(postId, root ? undefined : message.id));
       }} />}
       {onSave && !message.isDeleted && message.kind === 0 && <RemindMe onSet={(at) => api.setReminder(message.id, at.toISOString())} label={t("reminders.remindMe")} />}
       {/* Someone else's post or reply can be reported as suspicious (T-324). */}

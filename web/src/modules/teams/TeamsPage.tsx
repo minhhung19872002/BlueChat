@@ -8,7 +8,7 @@ import { useAppAllowed } from "../apps/appAccess";
 import { appsApi } from "../../api/apps";
 import { WebhooksDialog } from "../chat/WebhooksDialog";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import { withDlpReason } from "../../api/dlp";
@@ -103,9 +103,11 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
   const linkParams = useLinkParams();
   const [link, setLink] = useState(() => {
     const params = linkParams;
-    return params?.get("team") ? { team: params.get("team")!, channel: params.get("channel"), post: params.get("post") } : null;
+    return params?.get("team") ? { team: params.get("team")!, channel: params.get("channel"), post: params.get("post"), reply: params.get("reply") } : null;
   });
   const [openPost, setOpenPost] = useState<string | null>(null);
+  // A linked reply (T-440): shown and focused once its post is open with all its replies.
+  const linkedReply = useRef<string | null>(null);
   // The open channel stays in the address, so reloading or copying it keeps the channel (the link above is read once).
   useEffect(() => {
     if (embedded || link || !selected || window.location.pathname !== "/teams") return;
@@ -186,6 +188,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     if (channelId && locate(link.team, channelId)) {
       setSelected({ teamId: link.team, channelId });
       if (link.post) setOpenPost(link.post);
+      linkedReply.current = link.post ? link.reply : null;
     } else if (!list.some((team) => team.id === link.team)) {
       // A link to a team the person is not in (T-056): offer to join it, or to ask its owners.
       setPanel({ kind: "link", teamId: link.team });
@@ -443,7 +446,18 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
   useEffect(() => {
     if (!openPost || !selected) return;
     setOpenPost(null);
-    void loadFull(openPost);
+    const reply = linkedReply.current;
+    linkedReply.current = null;
+    void loadFull(openPost).then(() => {
+      if (!reply) return;
+      let tries = 0;
+      const show = () => {
+        const found = document.getElementById(`bc-post-msg-${reply}`);
+        if (found) { found.scrollIntoView?.({ block: "center" }); found.focus({ preventScroll: true }); }
+        else if (++tries < 20) window.setTimeout(show, 100);
+      };
+      show();
+    });
   }, [openPost, selected]);
   const reloadPost = async (postId: string) => {
     if (fullPosts[postId]) await loadFull(postId);
@@ -551,7 +565,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
         }}
         files={(channelFiles.data ?? []).map((file) => ({ ...file, author: nameOf(file.sentBy), when: formatTime(file.sentAt) }))} /></>}
     posts={<ChannelPosts layout={locate(selected.teamId, selected.channelId)?.channel.layout === 1 ? "threads" : "posts"} loading={posts.isLoading} nameOf={nameOf} formatTime={formatTime} trustOf={trustOf}
-    postLink={(postId) => `${window.location.origin}/teams?team=${encodeURIComponent(selected.teamId)}&channel=${encodeURIComponent(selected.channelId)}&post=${encodeURIComponent(postId)}`}
+    postLink={(postId, replyId) => `${window.location.origin}/teams?team=${encodeURIComponent(selected.teamId)}&channel=${encodeURIComponent(selected.channelId)}&post=${encodeURIComponent(postId)}${replyId ? `&reply=${encodeURIComponent(replyId)}` : ""}`}
     onJoinMeeting={calls.inCall ? undefined : (postId) => void api.joinChannelMeeting(selected.teamId, selected.channelId, postId)
       .then((m) => calls.prepare(m.postId, m.title)).catch(() => undefined)}
     posts={(posts.data ?? []).map((post) => fullPosts[post.postId] && fullPosts[post.postId]!.replyCount >= post.replyCount ? fullPosts[post.postId]! : post)}
