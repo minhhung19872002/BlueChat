@@ -1,5 +1,8 @@
 import { AudioMutedOutlined, AudioOutlined, VideoCameraOutlined } from "@ant-design/icons";
 import { useMirror } from "./mirror";
+import { MeetingThemeHeader } from "./MeetingThemeHeader";
+import { themeStyle } from "../api/meetingThemes";
+import { useMeetingTheme } from "./useMeetingTheme";
 import { canChooseSpeaker, micConstraints, readDevicePrefs, saveDevicePrefs } from "./devicePrefs";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -19,8 +22,11 @@ interface Devices { microphones: MediaDeviceInfo[]; cameras: MediaDeviceInfo[]; 
  * Before joining a meeting (T-150): see myself, pick the microphone and camera, choose whether they start on or off, then
  * join. The stream opened here is the one the call uses, so the browser asks for the devices only once.
  */
-export function PreJoin({ title, onJoin, onCancel }: { title: string; onJoin: (choice: PreJoinChoice) => void; onCancel: () => void }) {
+export function PreJoin({ title, conversationId, onJoin, onCancel }: { title: string; conversationId?: string; onJoin: (choice: PreJoinChoice) => void;
+  onCancel: () => void }) {
   const { t } = useTranslation();
+  // The meeting's theme (T-606): its colour, brand image and logo.
+  const theme = useMeetingTheme(conversationId);
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [devices, setDevices] = useState<Devices>({ microphones: [], cameras: [], speakers: [] });
   // The devices chosen in Settings > Devices (T-468) start here; a choice made here is kept for the next time too.
@@ -79,7 +85,8 @@ export function PreJoin({ title, onJoin, onCancel }: { title: string; onJoin: (c
 
   const [mirrored, setMirrored] = useMirror();
   return (
-    <section className="bc-call bc-prejoin" aria-label={t("call.prejoinTitle", { title })}>
+    <section className="bc-call bc-prejoin" aria-label={t("call.prejoinTitle", { title })} style={themeStyle(theme) as React.CSSProperties | undefined}>
+      <MeetingThemeHeader theme={theme} />
       <h1 className="bc-call-status">{title}</h1>
       <div className={`bc-prejoin-preview${mirrored ? "" : " is-unmirrored"}`}>
         {cameraOn && stream?.getVideoTracks().length ? <video ref={video} autoPlay playsInline muted aria-label={t("call.preview")} />

@@ -113,6 +113,9 @@ export interface MeetingOptions {
   showJoinInfo?: boolean;
   /** "Require unverified participants to verify their info before joining" (T-605). */
   verifyGuests?: boolean;
+  /** "Meeting theme" (T-606): on by default; `themeId` null applies the organisation's first theme. */
+  theme?: boolean;
+  themeId?: string | null;
   interpreters?: { userId: string; from: string; to: string }[];
   allowForwarding: boolean;
   /** Invitees may forward the meeting to others (T-458). */

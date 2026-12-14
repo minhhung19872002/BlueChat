@@ -545,3 +545,12 @@
 .bc-call-more-panel li label { flex: 1; display: flex; gap: 0.4rem; align-items: center; }
 .bc-call-more-panel li button { width: 1.9rem; height: 1.9rem; min-width: 0; padding: 0; font-size: 0.9rem; }
 .bc-call-more-panel .bc-call-more-reset { width: auto; height: auto; min-width: 0; padding: 0.3rem 0.8rem; border-radius: 0.4rem; justify-self: start; font-size: 0.85rem; }
+
+/* A meeting theme (T-606): the brand image as a banner with the logo over its corner; the logo in the call's corner. */
+.bc-meeting-theme { position: relative; width: 100%; max-width: 40rem; margin: 0 auto 0.75rem; min-height: 3rem; }
+.bc-meeting-theme-image { display: block; width: 100%; max-height: 8rem; object-fit: cover; border-radius: 0.5rem; }
+.bc-meeting-theme-logo { position: absolute; inset-inline-start: 0.75rem; bottom: -1rem; width: 3rem; height: 3rem; object-fit: contain;
+  border-radius: 0.5rem; background: var(--bc-surface, #fff); padding: 0.2rem; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12); }
+.bc-meeting-theme-logo:only-child { position: static; display: block; margin: 0 auto; }
+.bc-call-theme-logo { position: absolute; inset-block-start: 0.5rem; inset-inline-start: 0.5rem; z-index: 2; width: 2rem; height: 2rem;
+  object-fit: contain; pointer-events: none; opacity: 0.9; }

@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Meeting } from "../../api/meetings";
 import { MeetingOptionsDialog } from "./MeetingOptionsDialog";
 
@@ -9,8 +9,11 @@ vi.mock("../../api/meetings", () => ({
   meetingsApi: { options: () => options(), setOptions: (...args: unknown[]) => setOptions(...args) },
 }));
 vi.mock("../chat/PollDrafts", () => ({ PollDrafts: () => null }));
+const { themes } = vi.hoisted(() => ({ themes: vi.fn() }));
+vi.mock("../../api/meetingThemes", () => ({ meetingThemesApi: { list: () => themes() } }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }) }));
-afterEach(cleanup);
+afterEach(() => { cleanup(); themes.mockReset(); });
+beforeEach(() => themes.mockResolvedValue([]));
 
 const base = { lobbyBypass: "Organization", presenters: "Specific", presenterIds: [], attendeeMic: true, attendeeCamera: true, chat: "On",
   reactions: true, recordAutomatically: false, locked: false, hideAttendeeNames: false, allowForwarding: true, qaModerated: false, coOrganizerIds: [] };
@@ -53,5 +56,31 @@ describe("meeting options: language interpretation (T-597)", () => {
     fireEvent.click(screen.getByRole("button", { name: /save/i }));
     await vi.waitFor(() => expect(setOptions).toHaveBeenCalled());
     expect(setOptions.mock.calls[0]![1]).toMatchObject({ interpretation: true, interpreters: [{ userId: "lan", from: "en", to: "fr" }] });
+  });
+});
+
+describe("meeting options: meeting theme (T-606)", () => {
+  it("is on with the organisation's first theme, and the organiser applies another or none", async () => {
+    options.mockResolvedValue(base);
+    setOptions.mockResolvedValue(base);
+    themes.mockResolvedValue([{ id: "t1", name: "Blue", color: "#1d4ed8", logo: true, image: false }, { id: "t2", name: "Green", color: "#14532d", logo: false, image: false }]);
+    open();
+    const toggle = await screen.findByLabelText("meetingOptions.theme") as HTMLInputElement;
+    expect(toggle.checked).toBe(true);
+    const applied = screen.getByLabelText("meetingOptions.appliedTheme") as HTMLSelectElement;
+    expect(applied.value).toBe("t1");
+    fireEvent.change(applied, { target: { value: "t2" } });
+    fireEvent.click(screen.getByRole("button", { name: "meetingOptions.save" }));
+    await vi.waitFor(() => expect(setOptions).toHaveBeenCalled());
+    expect(setOptions.mock.calls.at(-1)?.[1]).toMatchObject({ themeId: "t2" });
+    fireEvent.click(toggle);
+    expect(screen.queryByLabelText("meetingOptions.appliedTheme")).toBeNull();
+  });
+
+  it("is not offered when the organisation has no themes", async () => {
+    options.mockResolvedValue(base);
+    open();
+    await screen.findByLabelText("meetingOptions.hideAttendeeNames");
+    expect(screen.queryByLabelText("meetingOptions.theme")).toBeNull();
   });
 });

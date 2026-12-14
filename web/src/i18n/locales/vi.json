@@ -2164,6 +2164,8 @@
     "noChannel": "Không có kênh"
   },
   "meetingOptions": {
+    "theme": "Chủ đề cuộc họp",
+    "appliedTheme": "Chủ đề áp dụng",
     "verifyGuests": "Yêu cầu khách xác minh email trước khi vào",
     "showJoinInfo": "Hiện thông tin cuộc họp ở màn hình vào",
     "manageAttendeeView": "Quản lý những gì người dự thấy",
@@ -2429,6 +2431,20 @@
       "building": "Toà nhà",
       "capacity": "Số chỗ",
       "confirmDelete": "Xoá {name}? Các cuộc họp đã đặt phòng này sẽ không còn phòng."
+    },
+    "meetingThemes": {
+      "title": "Chủ đề cuộc họp",
+      "hint": "Logo, ảnh thương hiệu và màu của tổ chức ở màn hình trước khi vào, phòng chờ và nút điều khiển cuộc họp. Chủ đề đầu tiên áp cho mọi cuộc họp trừ khi người tổ chức chọn chủ đề khác hoặc tắt đi.",
+      "default": "Áp dụng mặc định",
+      "none": "Chưa có chủ đề cuộc họp.",
+      "add": "Thêm chủ đề",
+      "name": "Tên",
+      "color": "Màu",
+      "logo": "Logo",
+      "image": "Ảnh thương hiệu",
+      "remove_logo": "Bỏ logo",
+      "remove_image": "Bỏ ảnh thương hiệu",
+      "confirmDelete": "Xoá chủ đề cuộc họp \"{name}\"?"
     },
     "brandedReactions": {
       "title": "Biểu cảm thương hiệu trong cuộc họp",

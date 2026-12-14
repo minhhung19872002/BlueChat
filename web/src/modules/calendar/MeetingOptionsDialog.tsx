@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { meetingThemesApi } from "../../api/meetingThemes";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { meetingsApi, type Meeting, type MeetingOptions } from "../../api/meetings";
@@ -148,6 +149,7 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
           onChange={(e) => set(e.target.checked ? { manageAttendeeView: true, attendeeMic: false, attendeeCamera: false } : { manageAttendeeView: false })} />
           {t("meetingOptions.manageAttendeeView")}</label>}
         {options.manageAttendeeView && <p className="bc-meeting-note">{t("meetingOptions.manageAttendeeViewNote")}</p>}
+        <ThemeOptions options={options} set={set} />
         <InterpretationOptions options={options} set={set} members={members.filter((i) => i.userId !== meeting.organizerId
           && !(options.coOrganizerIds ?? []).includes(i.userId!)).map((i) => ({ userId: i.userId!, name: i.displayName ?? i.userId! }))} />
         <label className="bc-meeting-switch"><input type="checkbox" checked={options.attendanceReport ?? true}
@@ -161,6 +163,27 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
       </div>
     </div>
   );
+}
+
+/**
+ * "Meeting theme" and "Applied meeting theme" (T-606; Microsoft Support "Use meeting themes in Microsoft Teams", read 2026-12-15): shown
+ * only when the organisation has themes; on by default with its first theme.
+ */
+function ThemeOptions({ options, set }: { options: MeetingOptions; set: (change: Partial<MeetingOptions>) => void }) {
+  const { t } = useTranslation();
+  const themes = useQuery({ queryKey: ["meeting-themes"], queryFn: meetingThemesApi.list });
+  const list = themes.data ?? [];
+  const first = list[0];
+  if (!first) return null;
+  const on = options.theme ?? true;
+  const applied = list.some((theme) => theme.id === options.themeId) ? options.themeId! : first.id;
+  return <>
+    <label className="bc-meeting-switch"><input type="checkbox" checked={on} onChange={(e) => set({ theme: e.target.checked })} />{t("meetingOptions.theme")}</label>
+    {on && <label>{t("meetingOptions.appliedTheme")}
+      <select value={applied} onChange={(e) => set({ themeId: e.target.value === first.id ? null : e.target.value })}>
+        {list.map((theme) => <option key={theme.id} value={theme.id}>{theme.name}</option>)}
+      </select></label>}
+  </>;
 }
 
 /**

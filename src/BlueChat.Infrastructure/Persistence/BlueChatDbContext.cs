@@ -112,6 +112,8 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
     public DbSet<CustomEmoji> CustomEmojis => Set<CustomEmoji>();
 
     public DbSet<BrandedReaction> BrandedReactions => Set<BrandedReaction>();
+
+    public DbSet<MeetingTheme> MeetingThemes => Set<MeetingTheme>();
     public DbSet<BookableRoom> BookableRooms => Set<BookableRoom>();
 
     public DbSet<Sticker> Stickers => Set<Sticker>();
@@ -851,6 +853,19 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
         {
             e.ToTable("branded_reactions", "meeting");
             e.Property(x => x.Name).HasMaxLength(32);
+            e.HasIndex(x => new { x.TenantId, x.Name }).IsUnique().HasFilter("deleted_at IS NULL");
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<MeetingTheme>(e =>
+        {
+            e.ToTable("themes", "meeting");
+            e.Property(x => x.Name).HasMaxLength(64);
+            e.Property(x => x.Color).HasMaxLength(7);
+            e.Property(x => x.LogoKey).HasMaxLength(200);
+            e.Property(x => x.LogoType).HasMaxLength(64);
+            e.Property(x => x.ImageKey).HasMaxLength(200);
+            e.Property(x => x.ImageType).HasMaxLength(64);
             e.HasIndex(x => new { x.TenantId, x.Name }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });

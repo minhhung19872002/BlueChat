@@ -1181,6 +1181,23 @@ public sealed class BrandedReaction : Entity
     public required string ContentType { get; set; }
 }
 
+/// <summary>meeting.themes: an organisation's meeting theme (T-606): a colour, and a logo and brand image in the object store.</summary>
+public sealed class MeetingTheme : Entity
+{
+    public required string Name { get; set; }
+
+    /// <summary>"#rrggbb", dark enough for white text.</summary>
+    public required string Color { get; set; }
+
+    public string? LogoKey { get; set; }
+
+    public string? LogoType { get; set; }
+
+    public string? ImageKey { get; set; }
+
+    public string? ImageType { get; set; }
+}
+
 public sealed class CustomEmoji : Entity
 {
     public required string Name { get; set; }

@@ -12,6 +12,9 @@ const CallView = lazy(() => import("./CallView").then((m) => ({ default: m.CallV
 import { breakoutTarget } from "./breakoutTarget";
 import { RoomCountdown } from "./RoomCountdown";
 import { IncomingCall } from "./IncomingCall";
+import { MeetingThemeHeader } from "./MeetingThemeHeader";
+import { themeStyle } from "../api/meetingThemes";
+import { useMeetingTheme } from "./useMeetingTheme";
 import { PreJoin, type PreJoinChoice } from "./PreJoin";
 import "./calls.css";
 import { useActiveCall } from "./activeCall";
@@ -64,6 +67,8 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
   // A meeting that asks for consent before joining (T-494): its message, and how to go on once I agree.
   const [consent, setConsent] = useState<{ message: string; agree: () => void; cancel: () => void } | null>(null);
   const [preJoin, setPreJoin] = useState<{ conversationId: string; title: string } | null>(null);
+  // The meeting's theme in its lobby (T-606).
+  const lobbyTheme = useMeetingTheme(lobby?.call.conversationId);
   const lobbyRef = useRef(lobby);
   lobbyRef.current = lobby;
   const [snapshot, setSnapshot] = useState<CallSnapshot | null>(null);
@@ -343,7 +348,7 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
             .then(() => api.sendMessage(conversationId, crypto.randomUUID(), text))
             .catch(() => setError(t("call.replyFailed")));
         }} />}
-      {preJoin && !active && <PreJoin title={preJoin.title} onCancel={() => setPreJoin(null)} onJoin={(choice) => {
+      {preJoin && !active && <PreJoin title={preJoin.title} conversationId={preJoin.conversationId} onCancel={() => setPreJoin(null)} onJoin={(choice) => {
         const { conversationId } = preJoin;
         setPreJoin(null);
         void start(conversationId, choice.cameraOn, choice);
@@ -356,7 +361,8 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
           <button type="button" onClick={consent.cancel}>{t("call.consentCancel")}</button>
         </div>
       </div>}
-      {lobby && !active && <section className="bc-call bc-call-lobby" aria-label={t("call.lobbyTitle")}>
+      {lobby && !active && <section className="bc-call bc-call-lobby" aria-label={t("call.lobbyTitle")} style={themeStyle(lobbyTheme) as React.CSSProperties | undefined}>
+        <MeetingThemeHeader theme={lobbyTheme} />
         <p className="bc-call-status" role="status">{t("call.lobbyTitle")}</p>
         <p>{t("call.lobbyWaiting")}</p>
         <div className="bc-call-controls">

@@ -2164,6 +2164,8 @@
     "noChannel": "No channel"
   },
   "meetingOptions": {
+    "theme": "Meeting theme",
+    "appliedTheme": "Applied meeting theme",
     "verifyGuests": "Require guests to verify their email before joining",
     "showJoinInfo": "Show meeting info on join screen",
     "manageAttendeeView": "Manage what attendees see",
@@ -2429,6 +2431,20 @@
       "building": "Building",
       "capacity": "Seats",
       "confirmDelete": "Delete {name}? Meetings that booked it will show no room."
+    },
+    "meetingThemes": {
+      "title": "Meeting themes",
+      "hint": "Your organization's logo, brand image and colour on the pre-join screen, the lobby and the meeting controls. The first theme applies to every meeting unless its organizer picks another or turns it off.",
+      "default": "Applied by default",
+      "none": "No meeting themes yet.",
+      "add": "Add theme",
+      "name": "Name",
+      "color": "Colour",
+      "logo": "Logo",
+      "image": "Brand image",
+      "remove_logo": "Remove logo",
+      "remove_image": "Remove brand image",
+      "confirmDelete": "Delete the meeting theme \"{name}\"?"
     },
     "brandedReactions": {
       "title": "Branded meeting reactions",

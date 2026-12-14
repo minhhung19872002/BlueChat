@@ -1049,6 +1049,12 @@ public sealed record MeetingOptionsDto
     /// get a one-time code by mail and enter it before they wait in the lobby.</summary>
     public bool VerifyGuests { get; init; }
 
+    /// <summary>"Meeting theme" (T-606; Microsoft Support "Use meeting themes in Microsoft Teams", read 2026-12-15): the organisation's theme
+    /// applies "by default"; the organiser turns it off or picks another under "Applied meeting theme" (<see cref="ThemeId"/>, null: the first).</summary>
+    public bool Theme { get; init; } = true;
+
+    public Guid? ThemeId { get; init; }
+
     /// <summary>Invitees may forward the meeting to others (T-458; Microsoft Support "Invite people to a meeting in Microsoft Teams", read
     /// 2026-12-14: "If the organizer turned off Allow forwarding in Response options, you won't be able to forward the meeting or series").
     /// Separate from <see cref="AllowForwarding"/>, which is about the meeting chat's messages.</summary>
@@ -1267,6 +1273,12 @@ public sealed class UpdateMeetingOptionsHandler(BlueChatDbContext db, ICurrentUs
         if (request.Options.ManageAttendeeView && meeting.Type == MeetingType.Scheduled && request.Options.Presenters != Presenters.Specific)
         {
             throw AppException.BadRequest("meeting_attendee_view_presenters");
+        }
+
+        // The applied theme (T-606) is one of the organisation's.
+        if (request.Options.ThemeId is { } themeId && !await db.MeetingThemes.AnyAsync(t => t.Id == themeId, ct))
+        {
+            throw AppException.BadRequest("meeting_theme_not_found");
         }
 
         // Specific presenters only make sense with that choice; otherwise the list is dropped.
