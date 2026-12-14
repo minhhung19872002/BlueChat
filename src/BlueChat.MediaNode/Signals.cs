@@ -17,6 +17,9 @@ public sealed record SlotInfo([property: JsonPropertyName("ssrc")] uint Ssrc, [p
 public sealed record MediaState([property: JsonPropertyName("id")] string Id, [property: JsonPropertyName("mic")] bool Mic,
     [property: JsonPropertyName("camera")] bool Camera, [property: JsonPropertyName("beside")] bool? Beside = null);
 
+/// <summary>A town hall's layout for shared content (T-502) and the name of the producer who chose it (T-506).</summary>
+public sealed record StageChoice(string Layout, string By);
+
 public sealed record RosterEntry([property: JsonPropertyName("id")] string Id, [property: JsonPropertyName("name")] string Name);
 
 /// <summary>
@@ -28,7 +31,7 @@ public sealed record RosterEntry([property: JsonPropertyName("id")] string Id, [
 /// <c>{"v":1,"type":"unmute"}</c> (after an organiser muted me); <c>{"v":1,"type":"hand","up":true}</c> (organisers and presenters
 /// may add <c>"participant"</c> to lower someone else's); <c>{"v":1,"type":"react","reaction":"like"}</c>;
 /// <c>{"v":1,"type":"state","mic":true,"camera":false}</c> (optional <c>"beside":true</c>: my video beside my shared content, T-503); <c>{"v":1,"type":"stagelayout","layout":"content"}</c> (how a town hall's audience sees shared content: speakers, content or
-/// contentOnly; organisers and producers, T-502); <c>{"v":1,"type":"spotlight","participant":"…"}</c> (null ends it;
+/// contentOnly; organisers and producers, T-502; the node adds <c>"by"</c>, the name of who chose it, T-506); <c>{"v":1,"type":"spotlight","participant":"…"}</c> (null ends it;
 /// the organiser only); <c>{"v":1,"type":"onscreen","participants":["…"]}</c> (who a view-only audience sees, at most
 /// <see cref="MaxOnScreen"/>; null shows everyone on stage; organisers and producers, T-334); <c>{"v":1,"type":"annotate","on":true}</c>
 /// (the person sharing a screen lets others mark it, T-366); <c>{"v":1,"type":"mark","id":"…","color":0,"points":[x,y,…]}</c> (one stroke,
@@ -333,8 +336,8 @@ public static class Signals
     /// </summary>
     public static readonly IReadOnlySet<string> StageLayouts = new HashSet<string>(StringComparer.Ordinal) { "speakers", "content", "contentOnly" };
 
-    /// <summary>The layout a producer chose for the audience (T-502).</summary>
-    public static string StageLayout(string layout) => JsonSerializer.Serialize(new { v = Version, type = "stagelayout", layout });
+    /// <summary>The layout a producer chose for the audience (T-502), and who chose it last (T-506, "Last updated by").</summary>
+    public static string StageLayout(StageChoice choice) => JsonSerializer.Serialize(new { v = Version, type = "stagelayout", layout = choice.Layout, by = choice.By });
 
     /// <summary>Who the view-only audience sees (T-334); null: everyone on stage.</summary>
     public static string OnScreen(IReadOnlyList<string>? participants) => JsonSerializer.Serialize(new { v = Version, type = "onscreen", participants });

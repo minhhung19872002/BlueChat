@@ -87,6 +87,8 @@ export interface CallSnapshot {
   besideContent?: boolean;
   /** How a town hall's audience sees shared content, chosen by a producer (T-502); null until chosen. */
   stageLayout?: StageLayout | null;
+  /** Who chose it last (T-506). */
+  stageLayoutBy?: string | null;
   /** My connection to the node (T-166), from its round trip and loss; null until measured. */
   quality: Quality | null;
   /** My microphone hears me talking while I am muted (T-167). */
@@ -629,7 +631,9 @@ export class CallConnection {
         this.update({ onScreen: Array.isArray(message.participants) ? message.participants.filter((x): x is string => typeof x === "string") : null });
         break;
       case "stagelayout":
-        if (STAGE_LAYOUTS.includes(message.layout as StageLayout)) this.update({ stageLayout: message.layout as StageLayout });
+        if (STAGE_LAYOUTS.includes(message.layout as StageLayout)) {
+          this.update({ stageLayout: message.layout as StageLayout, stageLayoutBy: typeof message.by === "string" && message.by ? message.by : null });
+        }
         break;
       case "spotlight":
         this.update({ spotlight: typeof message.participant === "string" ? message.participant : null });

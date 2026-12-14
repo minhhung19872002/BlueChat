@@ -400,7 +400,9 @@ public sealed class ModerationTests : IAsyncLifetime
         // How the audience sees shared content (T-502): only production control chooses, everyone hears it, someone arriving too.
         await SendAsync(minh.Socket, new { v = 1, type = "stagelayout", layout = "speakers" });
         await SendAsync(producer.Socket, new { v = 1, type = "stagelayout", layout = "contentOnly" });
-        (await NextAsync(viewer.Socket, "stagelayout")).GetProperty("layout").GetString().Should().Be("contentOnly");
+        var chosen = await NextAsync(viewer.Socket, "stagelayout");
+        chosen.GetProperty("layout").GetString().Should().Be("contentOnly");
+        chosen.GetProperty("by").GetString().Should().Be("Producer", "who changed it last shows (T-506)");
         var later = await JoinAsync(call, "Later", CallPermissions.React);
         (await NextAsync(later.Socket, "stagelayout")).GetProperty("layout").GetString().Should().Be("contentOnly", "someone arriving gets the layout");
         await SendAsync(producer.Socket, new { v = 1, type = "stagelayout", layout = "sideways" });

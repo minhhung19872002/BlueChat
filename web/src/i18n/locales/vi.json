@@ -2507,6 +2507,7 @@
   },
   "townHall": {
     "stageLayout": "Người dự xem nội dung chia sẻ theo",
+    "stageLayoutBy": "Thay đổi gần nhất bởi {name}",
     "stageLayout_speakers": "Tập trung vào người nói",
     "stageLayout_content": "Tập trung vào nội dung",
     "stageLayout_contentOnly": "Chỉ nội dung",

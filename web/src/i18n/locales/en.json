@@ -2507,6 +2507,7 @@
   },
   "townHall": {
     "stageLayout": "Attendees see shared content as",
+    "stageLayoutBy": "Last changed by {name}",
     "stageLayout_speakers": "Speaker focus",
     "stageLayout_content": "Content focus",
     "stageLayout_contentOnly": "Content only",

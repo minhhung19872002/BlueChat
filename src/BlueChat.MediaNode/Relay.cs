@@ -43,7 +43,8 @@ public static class RelayProtocol
         [property: JsonPropertyName("shown")] IReadOnlyList<string>? Shown = null,
         [property: JsonPropertyName("mark")] Signals.Mark? Mark = null,
         [property: JsonPropertyName("marks")] IReadOnlyList<MarkEntry>? Marks = null,
-        [property: JsonPropertyName("layout")] string? Layout = null);
+        [property: JsonPropertyName("layout")] string? Layout = null,
+        [property: JsonPropertyName("by")] string? By = null);
 
     /// <summary>A stroke on the shared screen and who drew it (T-366).</summary>
     public sealed record MarkEntry([property: JsonPropertyName("participant")] string Participant, [property: JsonPropertyName("mark")] Signals.Mark Mark);
@@ -183,8 +184,8 @@ public sealed class RelayTap
         _sendText(RelayProtocol.Write(new RelayProtocol.Message(RelayProtocol.Version, "onscreen", Shown: shown, On: shown is not null)));
 
     /// <summary>How the audience sees shared content (T-502): the edge's viewers get the same.</summary>
-    public void StageLayout(string layout) =>
-        _sendText(RelayProtocol.Write(new RelayProtocol.Message(RelayProtocol.Version, "stagelayout", Layout: layout)));
+    public void StageLayout(StageChoice choice) =>
+        _sendText(RelayProtocol.Write(new RelayProtocol.Message(RelayProtocol.Version, "stagelayout", Layout: choice.Layout, By: choice.By)));
 
     public void Spotlight(string? participantId) => _sendText(JsonSerializer.Serialize(new { v = RelayProtocol.Version, type = "spotlight", participant = participantId }));
 

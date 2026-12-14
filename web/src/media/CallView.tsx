@@ -667,6 +667,8 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
         {manages && <fieldset className="bc-call-stage-layout"><legend>{t("townHall.stageLayout")}</legend>
           {STAGE_LAYOUTS.map((l) => <label key={l}><input type="radio" name="bc-stage-layout" checked={(snapshot.stageLayout ?? "content") === l}
             onChange={() => connection.setStageLayout(l)} />{t(`townHall.stageLayout_${l}`)}</label>)}
+          {/* "Last updated by" (T-506): producers see who changed the audience's layout last. */}
+          {snapshot.stageLayoutBy && <small>{t("townHall.stageLayoutBy", { name: snapshot.stageLayoutBy })}</small>}
         </fieldset>}
         {/* The size of the strip of small tiles beside the speaker (T-353), kept on this device. */}
         <label>{t("call.galleryStrip")}<input type="range" min={STRIP_MIN} max={STRIP_MAX} step={0.5} value={stripSize}

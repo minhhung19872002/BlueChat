@@ -23,7 +23,7 @@ public sealed class CallRoom : IDisposable
     private IReadOnlyList<string>? _onScreen;
 
     /// <summary>How the audience sees shared content (T-502); null until a producer chooses.</summary>
-    private string? _stageLayout;
+    private StageChoice? _stageLayout;
     /// <summary>On an edge: the origin's call is being recorded.</summary>
     private bool _remoteRecording;
     private readonly ConcurrentDictionary<string, MediaState> _states = new(StringComparer.Ordinal);
@@ -453,12 +453,13 @@ public sealed class CallRoom : IDisposable
             return;
         }
 
-        if (Interlocked.Exchange(ref _stageLayout, layout) != layout)
+        var choice = new StageChoice(layout, session.DisplayName);
+        if (Interlocked.Exchange(ref _stageLayout, choice) != choice)
         {
-            Broadcast(Signals.StageLayout(layout));
+            Broadcast(Signals.StageLayout(choice));
             foreach (var relay in _relays.Values)
             {
-                relay.StageLayout(layout);
+                relay.StageLayout(choice);
             }
         }
     }
@@ -778,8 +779,9 @@ public sealed class CallRoom : IDisposable
                 SetOnScreen(message.On == true ? message.Shown ?? [] : null);
                 break;
             case "stagelayout" when message.Layout is { } layout && Signals.StageLayouts.Contains(layout):
-                Volatile.Write(ref _stageLayout, layout);
-                Broadcast(Signals.StageLayout(layout));
+                var chosen = new StageChoice(layout, message.By ?? "");
+                Volatile.Write(ref _stageLayout, chosen);
+                Broadcast(Signals.StageLayout(chosen));
                 break;
             case "spotlight":
                 Volatile.Write(ref _spotlight, message.Participant);

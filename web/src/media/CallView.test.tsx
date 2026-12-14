@@ -157,6 +157,9 @@ describe("call view", () => {
     expect((await screen.findByLabelText("Content focus") as HTMLInputElement).checked).toBe(true);
     fireEvent.click(screen.getByLabelText("Content only"));
     expect(connection.setStageLayout).toHaveBeenCalledWith("contentOnly");
+    producing.rerender(<CallView snapshot={{ ...people, stageLayout: "contentOnly", stageLayoutBy: "Mai" }} connection={connection} callId="call-1" me="pre"
+      role={1} permissions={15 | 128} meetingId="m1" onHangUp={() => undefined} />);
+    expect(screen.getByText("Last changed by Mai")).toBeTruthy();
     producing.unmount();
     // A view-only attendee: the shared screen alone, their own layout buttons locked.
     const setView = vi.fn();
