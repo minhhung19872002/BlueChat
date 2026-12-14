@@ -761,7 +761,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
         {canReact && <button type="button" aria-pressed={reacting} aria-label={t("call.reactions")} onClick={() => setReacting((open) => !open)}>
           <LikeOutlined aria-hidden="true" /></button>}
         <button type="button" aria-pressed={snapshot.onHold} aria-label={snapshot.onHold ? t("call.resume") : t("call.hold")}
-          onClick={() => connection.setHold(!snapshot.onHold)}><PauseCircleOutlined aria-hidden="true" /></button>
+          onClick={() => { connection.setHold(!snapshot.onHold); void callsApi.hold(callId, !snapshot.onHold).catch(() => undefined); }}><PauseCircleOutlined aria-hidden="true" /></button>
         {!meetingId && call && call.state === 1 && !call.parked && <button type="button" aria-label={t("call.park")}
           onClick={() => void callsApi.park(callId).then((parked) => setParkCode(parked.code)).catch(() => undefined)}><HourglassOutlined aria-hidden="true" /></button>}
         {!meetingId && call && hasDelegates && <button type="button" aria-pressed={!!call.delegatesLocked}

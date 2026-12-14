@@ -552,7 +552,9 @@ public sealed record DelegatorDto(Guid UserId, string DisplayName, IReadOnlyList
     /// <summary>That call, to join it (T-533), and whether it is locked against delegates.</summary>
     Guid? CallId = null, bool CallLocked = false,
     /// <summary>They let me change their call and delegate settings (T-540).</summary>
-    bool CanManage = false);
+    bool CanManage = false,
+    /// <summary>They put that call on hold (T-541): I can resume it for them.</summary>
+    bool OnHold = false);
 
 public sealed record DelegatorCallPerson(Guid UserId, string DisplayName);
 
@@ -572,19 +574,20 @@ public sealed class GetMyDelegatorsHandler(BlueChatDbContext db, ICurrentUser me
             .Select(u => new { u.Id, u.DisplayName }).ToListAsync(ct);
         var ids = people.Select(p => p.Id).ToList();
         // Their calls going on (one-on-one or group chats; meetings are not shared), with the others in them.
-        var inCalls = await db.CallParticipants.AsNoTracking().Where(p => ids.Contains(p.UserId) && p.Response == CallResponse.Joined)
-            .Join(db.Calls.AsNoTracking().Where(c => c.State != CallState.Ended), p => p.CallId, c => c.Id, (p, c) => new { p.UserId, c.Id, c.ConversationId, c.DelegatesLocked })
+        var inCalls = await db.CallParticipants.AsNoTracking().Where(p => ids.Contains(p.UserId) && p.Response == CallResponse.Joined && p.HandedOverTo == null)
+            .Join(db.Calls.AsNoTracking().Where(c => c.State != CallState.Ended), p => p.CallId, c => c.Id,
+                (p, c) => new { p.UserId, c.Id, c.ConversationId, c.DelegatesLocked, Held = p.HeldAt != null })
             .Where(x => db.Conversations.Any(c => c.Id == x.ConversationId && (c.Type == ConversationType.OneOnOne || c.Type == ConversationType.Group)))
             .ToListAsync(ct);
         var callIds = inCalls.Select(x => x.Id).Distinct().ToList();
-        var joined = await db.CallParticipants.AsNoTracking().Where(p => callIds.Contains(p.CallId) && p.Response == CallResponse.Joined)
+        var joined = await db.CallParticipants.AsNoTracking().Where(p => callIds.Contains(p.CallId) && p.Response == CallResponse.Joined && p.HandedOverTo == null)
             .Join(db.Users.AsNoTracking(), p => p.UserId, u => u.Id, (p, u) => new { p.CallId, u.Id, u.DisplayName }).ToListAsync(ct);
         return people.Select(p =>
         {
             var call = inCalls.FirstOrDefault(x => x.UserId == p.Id);
             return new DelegatorDto(p.Id, p.DisplayName, call is null ? null
                 : joined.Where(j => j.CallId == call.Id && j.Id != p.Id).Select(j => new DelegatorCallPerson(j.Id, j.DisplayName)).ToList(),
-                call?.Id, call?.DelegatesLocked == true, managing.Contains(p.Id));
+                call?.Id, call?.DelegatesLocked == true, managing.Contains(p.Id), call?.Held == true);
         }).ToList();
     }
 }

@@ -1570,6 +1570,7 @@
     "prepare": "Soạn một thăm dò"
   },
   "call": {
+    "handedOver": "{name} đã tiếp tục cuộc gọi này thay bạn.",
     "park": "Gửi cuộc gọi vào chỗ chờ",
     "parkedCode": "Cuộc gọi đang chờ. Mã để nhận lại: {code}",
     "copyParkCode": "Sao chép mã",
@@ -1803,6 +1804,7 @@
     "callForFailed": "Không gọi được cuộc gọi đó.",
     "manageFor": "Cài đặt cuộc gọi của {name}",
     "manageFailed": "Không lưu được cài đặt của họ.",
+    "resumeFor": "Tiếp tục thay {name}",
     "forWhom": "Nhận thay {name}",
     "answeredBy": "{name} đã nhận thay",
     "nobody": "Không có ai khác",

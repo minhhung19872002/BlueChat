@@ -1087,6 +1087,14 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(64)")
                         .HasColumnName("guest_name");
 
+                    b.Property<Guid?>("HandedOverTo")
+                        .HasColumnType("uuid")
+                        .HasColumnName("handed_over_to");
+
+                    b.Property<DateTimeOffset?>("HeldAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("held_at");
+
                     b.Property<DateTimeOffset?>("JoinedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("joined_at");

@@ -196,6 +196,10 @@ function Delegators() {
               : t("calls.notOnCall")}</span>
             {person.canManage && <button type="button" onClick={() => setManaging(person)}>{t("calls.manageFor", { name: person.displayName })}</button>}
             {/* Joining makes it a conference call (T-533); "a delegator has locked a call": no joining then. */}
+            {/* Held (T-541): resuming takes the call over for them. */}
+            {person.callId && person.onHold && !person.callLocked && !calls.inCall && <button type="button"
+              onClick={() => { setFailed(false); void callsApi.delegateResume(person.callId!).then(calls.joinCall).catch(() => setFailed(true)); }}>
+              {t("calls.resumeFor", { name: person.displayName })}</button>}
             {person.callId && (person.callLocked ? <span>{t("calls.callLocked")}</span>
               : !calls.inCall && <button type="button" onClick={() => { setFailed(false); void callsApi.delegateJoin(person.callId!).then(calls.joinCall).catch(() => setFailed(true)); }}>
                 {t("calls.joinFor", { name: person.displayName })}</button>)}

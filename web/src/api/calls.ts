@@ -37,6 +37,8 @@ export interface CallInfo {
   participants: { userId: string; response: number; joinedAt: string | null; role?: number | null; displayName?: string | null;
     /** Rung for this person's one-on-one call (T-528): forwarded to me, or also ringing me. */
     onBehalfOfName?: string | null;
+    /** A delegate resumed my held call (T-541): who; my own leg ends. */
+    handedOverToName?: string | null;
     /** An anonymous guest (T-178): shown as unverified. */
     guest?: boolean;
     /** Microphone or camera turned off for this person by those running the meeting (T-164). */
@@ -120,6 +122,8 @@ export interface Delegator {
   callLocked?: boolean;
   /** They let me change their call and delegate settings (T-540). */
   canManage?: boolean;
+  /** They put that call on hold (T-541): I can resume it for them. */
+  onHold?: boolean;
 }
 
 export const callsApi = {
@@ -150,6 +154,10 @@ export const callsApi = {
   /** Picks up a parked call with its code; a ticket follows (T-535). */
   pickUp: (code: string) => request<CallInfo>("POST", `/api/v1/calls/parked/${encodeURIComponent(code)}/pick-up`),
   /** Joins, as their delegate, the call someone who made me a delegate is in (T-533). */
+  /** My hold, told to the API besides the node, so delegates can resume the call (T-541). */
+  hold: (callId: string, on: boolean) => request<unknown>("PUT", `/api/v1/calls/${callId}/hold`, { on }),
+  /** Resumes a delegator's held call: I take it over (T-541). */
+  delegateResume: (callId: string) => request<CallInfo>("POST", `/api/v1/calls/${callId}/delegate-resume`),
   delegateJoin: (callId: string) => request<CallInfo>("POST", `/api/v1/calls/${callId}/delegate-join`),
   /** "Lock call" (T-533): delegates may not join it. */
   setDelegatesLocked: (callId: string, locked: boolean) => request<CallInfo>("PUT", `/api/v1/calls/${callId}/delegates-locked`, { locked }),

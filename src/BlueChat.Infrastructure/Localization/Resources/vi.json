@@ -129,6 +129,7 @@
   "error.praise_invalid": "Chọn một huy hiệu và ít nhất một người (tối đa 20), lời nhắn tối đa 500 ký tự.",
   "error.praise_recipients_invalid": "Chỉ khen được người đọc được chat hoặc kênh này.",
   "error.call_in_progress": "Ở đó đang có một cuộc gọi.",
+  "error.call_not_held": "Cuộc gọi đó không ở trạng thái giữ máy.",
   "error.meeting_producer_not_invited": "Chỉ người đã được thêm vào town hall mới điều khiển được sự kiện.",
   "error.teams_per_person_full": "Có người đã ở trong 1.000 nhóm, mức tối đa cho một người.",
   "error.call_full": "Cuộc gọi đã đủ người: cuộc gọi từ chat tối đa 20 người. Hãy mở cuộc họp nếu cần nhiều hơn.",

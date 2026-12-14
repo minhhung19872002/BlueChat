@@ -65,6 +65,18 @@ describe("call provider", () => {
     expect(connections).toHaveLength(1);
   });
 
+  it("leaves my held call once a delegate resumed it for me, and says who (T-541)", async () => {
+    ticket.mockResolvedValue({ callId: "call-1", participant: "p-me", signalUrl: "wss://node/ws", ticket: "t", role: 2, permissions: 16 });
+    joined = () => Promise.resolve();
+    const view = render(<CallProvider me="me"><Starter /></CallProvider>);
+    await waitFor(() => expect(connections).toHaveLength(1));
+    const leave = vi.spyOn(connections[0] as { leave: () => void }, "leave");
+    const taken = { ...call, participants: [{ userId: "me", response: 1, joinedAt: null, role: 2, handedOverToName: "Cara" }] };
+    act(() => handlers.forEach((h) => h({ type: "call.changed", payload: { call: taken, callerName: "" } })));
+    expect(leave).toHaveBeenCalled();
+    expect((await view.findByRole("alert")).textContent).toContain("Cara picked up this call for you.");
+  });
+
   it("shows the meeting's consent message and joins only once I agree (T-494)", async () => {
     ticket.mockRejectedValueOnce(new ApiError(403, "meeting_consent_required", "Forbidden"))
       .mockResolvedValue({ callId: "call-1", participant: "p-me", signalUrl: "wss://node/ws", ticket: "t", role: 2, permissions: 16, meetingId: "m1" });

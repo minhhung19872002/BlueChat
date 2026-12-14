@@ -137,6 +137,21 @@ public sealed class CallHandlingTests(StackFixture stack)
         // A second call while that one goes on is refused.
         (await cara.Client.PostAsJsonAsync("/api/v1/calls/on-behalf", new { delegatorId = bob.Id, userId = dan.Id, video = false }))
             .StatusCode.Should().Be(HttpStatusCode.Conflict);
+
+        // Bob puts the call on hold and Cara resumes it for him (T-541): she comes in for Bob, whose own leg ends. Not while it is not
+        // held, not while it is locked, never for someone who is not a delegate.
+        var placedId = placed.GetProperty("id").GetGuid();
+        (await cara.Client.PostAsync($"/api/v1/calls/{placedId}/delegate-resume", null)).StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await bob.Client.PutAsJsonAsync($"/api/v1/calls/{placedId}/hold", new { on = true })).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await DataAsync(await cara.Client.GetAsync("/api/v1/me/delegators")))[0].GetProperty("onHold").GetBoolean().Should().BeTrue();
+        (await dan.Client.PostAsync($"/api/v1/calls/{placedId}/delegate-resume", null)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        await DataAsync(await bob.Client.PutAsJsonAsync($"/api/v1/calls/{placedId}/delegates-locked", new { locked = true }));
+        (await cara.Client.PostAsync($"/api/v1/calls/{placedId}/delegate-resume", null)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        await DataAsync(await bob.Client.PutAsJsonAsync($"/api/v1/calls/{placedId}/delegates-locked", new { locked = false }));
+        var resumed = await DataAsync(await cara.Client.PostAsync($"/api/v1/calls/{placedId}/delegate-resume", null));
+        resumed.GetProperty("participants").EnumerateArray().Single(p => p.GetProperty("userId").GetGuid() == bob.Id)
+            .GetProperty("handedOverToName").GetString().Should().Be("Cara");
+        (await DataAsync(await cara.Client.GetAsync("/api/v1/me/delegators")))[0].GetProperty("onCallWith").ValueKind.Should().Be(JsonValueKind.Null);
         await EndAsync(bob, placed);
         await SettingsAsync(bob, new() { ["callTarget"] = "callGroup" });
 

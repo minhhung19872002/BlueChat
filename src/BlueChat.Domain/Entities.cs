@@ -1798,6 +1798,12 @@ public sealed class CallParticipant : Entity
     /// <summary>Rung for someone else's one-on-one call (T-528): forwarded to, or also rung for, this person.</summary>
     public Guid? OnBehalfOf { get; set; }
 
+    /// <summary>Put the call on hold (T-541), so a delegate can resume it for them.</summary>
+    public DateTimeOffset? HeldAt { get; set; }
+
+    /// <summary>The delegate who resumed this person's held call (T-541): their own leg ends there.</summary>
+    public Guid? HandedOverTo { get; set; }
+
     /// <summary>When this person agreed to the meeting's consent message (T-494); a new ticket for the same call does not ask again.</summary>
     public DateTimeOffset? ConsentedAt { get; set; }
 

@@ -1570,6 +1570,7 @@
     "prepare": "Prepare a poll"
   },
   "call": {
+    "handedOver": "{name} picked up this call for you.",
     "park": "Park call",
     "parkedCode": "Call parked. Code to pick it up: {code}",
     "copyParkCode": "Copy code",
@@ -1803,6 +1804,7 @@
     "callForFailed": "Couldn't place that call.",
     "manageFor": "{name}'s call settings",
     "manageFailed": "Couldn't save their settings.",
+    "resumeFor": "Resume for {name}",
     "forWhom": "For {name}",
     "answeredBy": "Answered by {name}",
     "nobody": "Nobody else",

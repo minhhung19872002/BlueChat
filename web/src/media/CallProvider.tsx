@@ -235,6 +235,13 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
       // Answered (or declined) on another of my devices: this one stops ringing.
       const mine = call.participants.find((p) => p.userId === self);
       if (mine && mine.response !== CallResponse.Pending) setRinging((current) => current?.call.id === call.id ? null : current);
+      // A delegate resumed my held call (T-541): it is theirs now, my leg ends.
+      if (mine?.handedOverToName && activeRef.current?.call.id === call.id) {
+        activeRef.current.connection.leave();
+        setActive(null);
+        setError(t("call.handedOver", { name: mine.handedOverToName }));
+        return;
+      }
       // The room I am in: who is in and who waits in its lobby.
       setActive((current) => current?.call.id === call.id ? { ...current, call } : current);
       const waiting = lobbyRef.current;

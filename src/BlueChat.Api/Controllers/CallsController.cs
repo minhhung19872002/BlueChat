@@ -47,6 +47,21 @@ public sealed class CallsController(IMediator mediator) : ControllerBase
 
     public sealed record InviteBody(Guid UserId);
 
+    /// <summary>My hold (T-541), besides the media node's, so delegates see the call held.</summary>
+    [HttpPut("calls/{id:guid}/hold")]
+    public async Task<ApiResponse<object>> Hold(Guid id, HoldBody body, CancellationToken ct)
+    {
+        await mediator.Send(new SetMyHold(id, body.On), ct);
+        return ApiResponse.Ok<object>(new { onHold = body.On });
+    }
+
+    public sealed record HoldBody(bool On);
+
+    /// <summary>A delegate resumes a delegator's held call (T-541); a ticket follows as usual.</summary>
+    [HttpPost("calls/{id:guid}/delegate-resume")]
+    public async Task<ApiResponse<CallDto>> DelegateResume(Guid id, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new ResumeForDelegator(id), ct));
+
     /// <summary>A delegate calls someone on a delegator's behalf (T-539); a ticket follows as usual.</summary>
     [HttpPost("calls/on-behalf")]
     public async Task<ApiResponse<CallDto>> CallOnBehalf(OnBehalfBody body, CancellationToken ct) =>

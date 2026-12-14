@@ -35,7 +35,9 @@ public sealed record CallParticipantDto(Guid UserId, CallResponse Response, Date
     /// <summary>A guest whose browser looked automated (T-515): "suspected bot" by their name.</summary>
     bool SuspectedBot = false,
     /// <summary>Rung for someone else's one-on-one call (T-528): whose.</summary>
-    string? OnBehalfOfName = null);
+    string? OnBehalfOfName = null,
+    /// <summary>A delegate resumed this person's held call (T-541): who; their own leg ends.</summary>
+    string? HandedOverToName = null);
 
 /// <summary>What a browser needs to join: the ticket and the node's signalling WebSocket.</summary>
 public sealed record CallTicketDto(Guid CallId, string Ticket, string SignalUrl, string Participant, DateTimeOffset ExpiresAt,
@@ -127,10 +129,11 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
                 p, DisplayName = p.GuestName ?? db.Users.Where(u => u.Id == p.UserId).Select(u => u.DisplayName).FirstOrDefault(),
                 Trust = p.GuestName != null ? 0 : db.Users.Where(u => u.Id == p.UserId).Select(u => u.ExternalTenantId != null ? 2 : u.IsGuest ? 1 : 0).FirstOrDefault(),
                 OnBehalfOfName = p.OnBehalfOf == null ? null : db.Users.Where(u => u.Id == p.OnBehalfOf).Select(u => u.DisplayName).FirstOrDefault(),
+                HandedOverToName = p.HandedOverTo == null ? null : db.Users.Where(u => u.Id == p.HandedOverTo).Select(u => u.DisplayName).FirstOrDefault(),
             })
             .Where(x => x.DisplayName != null).OrderBy(x => x.p.CreatedAt)
             .Select(x => new CallParticipantDto(x.p.UserId, x.p.Response, x.p.JoinedAt, x.p.Role, x.DisplayName, x.p.GuestName != null,
-                x.p.MicDisabled, x.p.CameraDisabled, x.Trust, false, x.p.SuspectedBot, x.OnBehalfOfName)).ToListAsync(ct);
+                x.p.MicDisabled, x.p.CameraDisabled, x.Trust, false, x.p.SuspectedBot, x.OnBehalfOfName, x.HandedOverToName)).ToListAsync(ct);
         var outsiders = participants.Where(p => p.Trust == 2).Select(p => p.UserId).ToList();
         if (outsiders.Count > 0)
         {
@@ -1270,7 +1273,8 @@ public sealed class JoinAsDelegateHandler(BlueChatDbContext db, ICurrentUser cur
     public async Task<CallDto> Handle(JoinAsDelegate request, CancellationToken ct)
     {
         var call = await db.Calls.FirstOrDefaultAsync(c => c.Id == request.CallId, ct) ?? throw AppException.NotFound("call_not_found");
-        var inCall = await db.CallParticipants.AsNoTracking().Where(p => p.CallId == call.Id && p.Response == CallResponse.Joined && p.UserId != currentUser.UserId)
+        var inCall = await db.CallParticipants.AsNoTracking().Where(p => p.CallId == call.Id && p.Response == CallResponse.Joined && p.HandedOverTo == null
+                && p.UserId != currentUser.UserId)
             .Select(p => p.UserId).ToListAsync(ct);
         var mine = currentUser.UserId.ToString();
         var delegators = await db.UserSettings.FromSqlInterpolated($"SELECT * FROM org.user_settings WHERE settings -> 'delegates' ? {mine}")
@@ -1490,6 +1494,74 @@ public sealed class CallOnBehalfHandler(BlueChatDbContext db, ICurrentUser curre
 
         var call = await db.Calls.SingleAsync(c => c.Id == callId, ct);
         db.CallParticipants.Add(new CallParticipant { CallId = call.Id, UserId = currentUser.UserId, OnBehalfOf = request.DelegatorId });
+        await db.SaveChangesAsync(ct);
+        await access.PublishAsync(call, "call.changed", ct);
+        return await access.DtoAsync(call, ct);
+    }
+}
+
+/// <summary>My own hold (T-541), told to the API besides the media node so a delegate sees the call held and can resume it.</summary>
+public sealed record SetMyHold(Guid CallId, bool On) : IRequest;
+
+public sealed class SetMyHoldHandler(BlueChatDbContext db, ICurrentUser currentUser, TimeProvider clock) : IRequestHandler<SetMyHold>
+{
+    public async Task Handle(SetMyHold request, CancellationToken ct)
+    {
+        var mine = await db.CallParticipants.FirstOrDefaultAsync(p => p.CallId == request.CallId && p.UserId == currentUser.UserId
+            && p.Response == CallResponse.Joined && db.Calls.Any(c => c.Id == p.CallId && c.State != CallState.Ended), ct)
+            ?? throw AppException.NotFound("call_not_found");
+        mine.HeldAt = request.On ? mine.HeldAt ?? clock.GetUtcNow() : null;
+        await db.SaveChangesAsync(ct);
+    }
+}
+
+/// <summary>A delegate resumes a call a delegator put on hold (T-541; Microsoft Support "Share a phone line with a delegate in Microsoft
+/// Teams", read 2026-12-14: delegates "can resume" a held shared call, unless it is locked: "Lock active calls to prevent delegates from
+/// joining or resuming the call"). The delegate takes the call over: they come in for the delegator, whose own leg ends.</summary>
+public sealed record ResumeForDelegator(Guid CallId) : IRequest<CallDto>;
+
+public sealed class ResumeForDelegatorHandler(BlueChatDbContext db, ICurrentUser currentUser, CallAccess access) : IRequestHandler<ResumeForDelegator, CallDto>
+{
+    public async Task<CallDto> Handle(ResumeForDelegator request, CancellationToken ct)
+    {
+        var call = await db.Calls.FirstOrDefaultAsync(c => c.Id == request.CallId && c.State != CallState.Ended, ct)
+            ?? throw AppException.NotFound("call_not_found");
+        var mine = currentUser.UserId.ToString();
+        var delegators = await db.UserSettings.FromSqlInterpolated($"SELECT * FROM org.user_settings WHERE settings -> 'delegates' ? {mine}")
+            .AsNoTracking().Select(s => s.UserId).ToListAsync(ct);
+        var chat = await db.Conversations.AsNoTracking().Where(c => c.Id == call.ConversationId).Select(c => (ConversationType?)c.Type).FirstOrDefaultAsync(ct);
+        var held = chat is ConversationType.OneOnOne or ConversationType.Group
+            ? await db.CallParticipants.Where(p => p.CallId == call.Id && p.Response == CallResponse.Joined && p.HandedOverTo == null
+                && delegators.Contains(p.UserId)).OrderBy(p => p.HeldAt == null).FirstOrDefaultAsync(ct)
+            : null;
+        if (held is null || !await db.Users.AnyAsync(u => u.Id == held.UserId && u.Status == UserStatus.Active, ct))
+        {
+            throw AppException.NotFound("call_not_found");
+        }
+
+        if (call.DelegatesLocked)
+        {
+            throw AppException.Forbidden("call_locked");
+        }
+
+        if (held.HeldAt is null)
+        {
+            throw AppException.Conflict("call_not_held");
+        }
+
+        held.HandedOverTo = currentUser.UserId;
+        held.HeldAt = null;
+        var participant = await db.CallParticipants.FirstOrDefaultAsync(p => p.CallId == call.Id && p.UserId == currentUser.UserId, ct);
+        if (participant is null)
+        {
+            db.CallParticipants.Add(new CallParticipant { CallId = call.Id, UserId = currentUser.UserId, OnBehalfOf = held.UserId });
+        }
+        else if (participant.Response != CallResponse.Joined)
+        {
+            participant.Response = CallResponse.Pending;
+            participant.OnBehalfOf ??= held.UserId;
+        }
+
         await db.SaveChangesAsync(ct);
         await access.PublishAsync(call, "call.changed", ct);
         return await access.DtoAsync(call, ct);
