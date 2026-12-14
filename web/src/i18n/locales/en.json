@@ -859,6 +859,13 @@
     "meetingLive": "Meeting going on now"
   },
   "calendar": {
+    "printTitle": "Print calendar",
+    "printCalendars": "Calendars",
+    "printFrom": "From",
+    "printTo": "To",
+    "miniMonth": "Mini month",
+    "detailedAgenda": "Print detailed agenda",
+    "printFailed": "The calendar couldn't be prepared for printing. Check the dates.",
     "showTimeline": "Show on a time grid",
     "timeScale": "Time scale",
     "timeline": "Day on a time grid",

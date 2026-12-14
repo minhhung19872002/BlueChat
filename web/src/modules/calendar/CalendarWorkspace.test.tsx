@@ -456,8 +456,12 @@ describe("calendar", () => {
     const print = vi.fn();
     vi.stubGlobal("print", print);
     fireEvent.keyDown(window, { code: "KeyP", key: "p", ctrlKey: true });
+    expect(print).toHaveBeenCalledTimes(1); // T-400
+    // The Print button opens the print options instead (T-563).
     fireEvent.click(screen.getByRole("button", { name: "Print" }));
-    expect(print).toHaveBeenCalledTimes(2); // T-400
+    expect(await screen.findByRole("dialog", { name: "Print calendar" })).toBeTruthy();
+    expect(print).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     vi.unstubAllGlobals();
     const opened = vi.fn();
     window.addEventListener("bc:open-shortcuts", opened);

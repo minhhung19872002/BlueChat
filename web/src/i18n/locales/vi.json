@@ -859,6 +859,13 @@
     "meetingLive": "Đang có cuộc họp"
   },
   "calendar": {
+    "printTitle": "In lịch",
+    "printCalendars": "Lịch",
+    "printFrom": "Từ ngày",
+    "printTo": "Đến ngày",
+    "miniMonth": "Lịch tháng nhỏ",
+    "detailedAgenda": "In chương trình chi tiết",
+    "printFailed": "Không chuẩn bị được lịch để in. Hãy kiểm tra ngày.",
     "showTimeline": "Hiện theo lưới giờ",
     "timeScale": "Thang thời gian",
     "timeline": "Ngày theo lưới giờ",

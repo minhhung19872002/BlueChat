@@ -38,6 +38,7 @@ const SHOW_AS = ["busy", "free", "tentative", "outOfOffice"];
 import "./CalendarWorkspace.css";
 import { OtherCalendars, ShareCalendarDialog } from "./SharedCalendars";
 import { DayTimeline, TIME_SCALES, type TimeScale } from "./DayTimeline";
+import { PrintCalendarDialog } from "./PrintCalendarDialog";
 import { ExternalMeetingsSection } from "./ExternalMeetings";
 
 /**
@@ -202,6 +203,7 @@ export function CalendarWorkspace() {
   });
   const [filterOpen, setFilterOpen] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [printing, setPrinting] = useState(false);
   // The day on a time grid, at a chosen time scale (T-562), kept on this device.
   const [timeline, setTimelineState] = useState(() => localStorage.getItem("bc.calendar.timeline") === "1");
   const setTimeline = (on: boolean) => { setTimelineState(on); localStorage.setItem("bc.calendar.timeline", on ? "1" : "0"); };
@@ -289,7 +291,7 @@ export function CalendarWorkspace() {
             {policy?.townHalls !== false && <button type="button" onClick={() => setCreatingTownHall(true)}>{t("townHall.new")}</button>}
           </>}
           <button type="button" onClick={() => setRecapsOpen(true)}>{t("recaps.title")}</button>
-          <button type="button" title="Ctrl+P" onClick={() => window.print()}>{t("calendar.print")}</button>
+          <button type="button" title="Ctrl+P" onClick={() => setPrinting(true)}>{t("calendar.print")}</button>
           <span className="bc-calendar-filter">
             <button type="button" aria-expanded={filterOpen} onClick={() => setFilterOpen((o) => !o)}>
               {hiddenKinds.length ? t("calendar.filterCount", { count: hiddenKinds.length }) : t("calendar.filter")}</button>
@@ -336,6 +338,7 @@ export function CalendarWorkspace() {
       </header>
       <ExternalMeetingsSection timeZone={timeZone} />
       {sharing && <ShareCalendarDialog onClose={() => setSharing(false)} />}
+      {printing && <PrintCalendarDialog from={range.from} to={range.to} timeZone={timeZone} onClose={() => setPrinting(false)} />}
       {!isGuest && <OtherCalendars from={range.from} to={range.to} timeZone={timeZone} day={selection} mine={onDay(selection)} onDay={(e) => {
         const start = civilDayOf(new Date(e.startAt), timeZone);
         const end = civilDayOf(new Date(new Date(e.endAt).getTime() - 1), timeZone);

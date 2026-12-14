@@ -164,3 +164,15 @@
 .bc-calendar-filter-menu { position: absolute; z-index: 5; inset-block-start: 100%; inset-inline-start: 0; display: grid; gap: 0.35rem; min-inline-size: 14rem; padding: 0.6rem;
   background: var(--bc-surface, #fff); border: 1px solid var(--bc-border, #c9d2dd); border-radius: 0.5rem; box-shadow: 0 6px 18px rgb(0 0 0 / 12%); }
 .bc-calendar-filter-menu label { display: flex; gap: 0.4rem; align-items: center; }
+/* The print sheet (T-563): only it is printed while it is there. */
+.bc-print-sheet { display: none; }
+@media print {
+  body:has(.bc-print-sheet) * { visibility: hidden !important; }
+  body:has(.bc-print-sheet) .bc-print-sheet, body:has(.bc-print-sheet) .bc-print-sheet * { visibility: visible !important; }
+  .bc-print-sheet { display: block; position: absolute; inset: 0 auto auto 0; inline-size: 100%; color: #000; background: #fff; font-size: 11pt; }
+  .bc-print-sheet h2 { font-size: 12pt; margin: 0.8rem 0 0.3rem; border-block-end: 1px solid #999; }
+  .bc-print-sheet ul { list-style: none; margin: 0; padding: 0; }
+  .bc-print-details { font-size: 9pt; color: #333; margin-inline-start: 1rem; }
+  .bc-print-minimonth td { padding: 0 0.3rem; text-align: end; }
+  .bc-print-minimonth td.is-other { color: #999; }
+}
