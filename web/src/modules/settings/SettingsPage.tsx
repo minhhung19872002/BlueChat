@@ -15,6 +15,7 @@ import { MAX_QUICK_REACTIONS, QUICK_REACTIONS } from "../chat/ChatMessageItem";
 import { EmojiGlyph } from "../chat/EmojiGlyph";
 import { EmojiPicker } from "../chat/EmojiPicker";
 import { DeviceSettings } from "./DeviceSettings";
+import { SignLanguageCard } from "./SignLanguageCard";
 
 /**
  * Personal settings, stored on the server (org.user_settings) so they follow the user to every device; each change
@@ -186,6 +187,7 @@ export default function SettingsPage({ saveSettings = api.saveSettings }: { save
 
         <NotificationsCard settings={settings} change={change} />
         <DeviceSettings />
+        <SignLanguageCard settings={settings} apply={changeMany} />
 
         <AppBarCard settings={settings} setup={appSetup} apply={changeMany} />
 

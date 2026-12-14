@@ -256,6 +256,8 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
   // The meeting policy's cloud recording (BUG-134): without it the start button is not offered; a running recording can still be stopped.
   const recordAllowed = useSession((state) => state.me?.cloudRecording) !== false;
   const sideChats = useSession((state) => state.settings?.meetingSideChats) !== false;
+  const signLanguage = useSession((state) => state.settings?.signLanguage) === true;
+  const preferredSigners = useSession((state) => state.settings?.preferredSigners);
   const [listing, setListing] = useState(false);
   const [reacting, setReacting] = useState(false);
   // Layouts (T-159–T-163): mine only, except the spotlight the organiser sets for everyone.
@@ -294,8 +296,14 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
   });
   useEffect(() => { void connection.useTiles?.(slotsFor(perPage)).catch((e: unknown) => console.warn("more video slots failed", e)); }, [connection, perPage]);
   const cameraOff = useMemo(() => new Set(Object.entries(snapshot.states).filter(([, s]) => !s.camera).map(([id]) => id)), [snapshot.states]);
+  // Sign language mode (T-498): my preferred signers with their camera on, the first two to join, stay on the stage.
+  const signers = useMemo(() => {
+    if (!signLanguage || !preferredSigners?.length) return [];
+    const wanted = new Set(preferredSigners.map((id) => id.replace(/-/g, "")));
+    return snapshot.participants.filter((p) => wanted.has(p.id) && !cameraOff.has(p.id)).slice(0, 2).map((p) => p.id);
+  }, [signLanguage, preferredSigners, snapshot.participants, cameraOff]);
   const arrangement = arrange({ participants: snapshot.participants.map((p) => p.id), sharing: snapshot.sharing, speaker: snapshot.speaker,
-    spotlight: snapshot.spotlight, pinned, hideCameraOff, videoFirst, cameraOff, layout, page, slots: slotsFor(perPage), perPage });
+    spotlight: snapshot.spotlight, pinned, hideCameraOff, videoFirst, cameraOff, layout, page, slots: slotsFor(perPage), perPage, signers });
   // "Turn off incoming video" (T-373; Microsoft Support "Use meeting controls in Microsoft Teams", read 2026-12-14: More actions > Turn off
   // incoming video): nobody's camera is asked for, a shared screen still is. For this meeting only.
   const [incomingOff, setIncomingOff] = useState(false);
@@ -598,7 +606,8 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
           const p = snapshot.participants.find((x) => x.id === id);
           if (!p) return null;
           const track = incomingOff ? undefined : snapshot.video.get(p.id);
-          const classes = ["bc-call-tile", snapshot.speaker === p.id ? "bc-call-speaking" : "", arrangement.big === p.id ? "bc-call-big" : ""].filter(Boolean).join(" ");
+          const classes = ["bc-call-tile", snapshot.speaker === p.id ? "bc-call-speaking" : "", arrangement.big === p.id ? "bc-call-big" : "",
+            signers.includes(p.id) ? "bc-call-signer" : ""].filter(Boolean).join(" ");
           return (
             <figure key={p.id} className={classes}>
               {track ? <TrackVideo track={track} label={p.name} muted /> : <span className="bc-call-initials" aria-hidden="true">{p.name.slice(0, 1).toUpperCase()}</span>}
@@ -607,6 +616,7 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
               <TileReaction reactions={snapshot.reactions} participant={p.id} branded={branded} />
               <figcaption>{snapshot.spotlight === p.id && <StarOutlined aria-label={t("call.inSpotlight")} />}
                 {snapshot.hands.includes(p.id) && <HandBadge order={snapshot.hands.indexOf(p.id) + 1} />}{p.name}
+                {signers.includes(p.id) && <span className="bc-call-signer-tag">{t("call.signer")}</span>}
                 {snapshot.states[p.id]?.mic === false && <AudioMutedOutlined aria-label={t("call.micOffOf", { name: p.name })} />}</figcaption>
               <div className="bc-call-tile-actions">
                 <button type="button" aria-pressed={pinned === p.id} aria-label={t(pinned === p.id ? "call.unpin" : "call.pin", { name: p.name })}

@@ -5,28 +5,16 @@ import { CloseOutlined, PhoneOutlined, VideoCameraOutlined } from "@ant-design/i
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { callsApi, CallResponse, type CallHistoryEntry, type ContactGroup, type SpeedDialEntry } from "../../api/calls";
+import { callsApi, CallResponse, type CallHistoryEntry, type ContactGroup } from "../../api/calls";
 import { EmptyModule } from "../../layout/EmptyModule";
 import { useCalls } from "../../media/CallProvider";
 import { callDuration } from "../../media/duration";
 import { onEvent } from "../../realtime/gateway";
+import { usePeopleSearch } from "./peopleSearch";
 import "./CallsPage.css";
 
 const historyKey = ["calls", "history"] as const;
 const speedDialKey = ["calls", "speedDial"] as const;
-
-/** People of the organisation matching what I type (two letters at least). */
-function usePeopleSearch(query: string): SpeedDialEntry[] {
-  const [found, setFound] = useState<SpeedDialEntry[]>([]);
-  useEffect(() => {
-    if (query.trim().length < 2) { setFound([]); return; }
-    let live = true;
-    const timer = window.setTimeout(() => void callsApi.people(query.trim())
-      .then((people) => { if (live) setFound(people.map((p) => ({ userId: p.userId, displayName: p.displayName }))); }).catch(() => undefined), 250);
-    return () => { live = false; window.clearTimeout(timer); };
-  }, [query]);
-  return found;
-}
 
 const contactGroupsKey = ["calls", "contactGroups"] as const;
 const MAX_GROUPS = 64;

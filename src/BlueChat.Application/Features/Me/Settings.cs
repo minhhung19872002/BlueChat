@@ -131,6 +131,15 @@ public sealed record UserSettingsDto
 
     public static readonly IReadOnlyList<string> Ringtones = ["classic", "rise", "pulse", "soft"];
 
+    /// <summary>Sign language mode (T-498; Microsoft Support "Use Sign Language Mode in Microsoft Teams meetings", read 2026-12-14): in
+    /// meetings my preferred signers with their camera on (two at most) stay on the stage at high quality. Mine only.</summary>
+    public bool SignLanguage { get; init; }
+
+    /// <summary>"Manage preferred signers": the interpreters I work with, kept for every meeting.</summary>
+    public IReadOnlyList<Guid> PreferredSigners { get; init; } = [];
+
+    public const int MaxPreferredSigners = 20;
+
     public static readonly IReadOnlyList<string> QuickViewKeys = ["mentions", "tagMentions", "followed", "drafts", "saved", "reminders"];
 
     public static readonly IReadOnlyList<string> QuickViewModes = ["auto", "always", "unread", "hide"];
@@ -215,6 +224,8 @@ public sealed class UpdateMySettingsValidator : AbstractValidator<UpdateMySettin
             && list.Distinct().Count() == list.Count && list.All(emoji => !string.IsNullOrWhiteSpace(emoji) && emoji.Length <= 64))
             .WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.Ringtone).Must(value => UserSettingsDto.Ringtones.Contains(value)).WithErrorCode("settings_invalid");
+        RuleFor(x => x.Settings.PreferredSigners).Must(ids => ids is not null && ids.Count <= UserSettingsDto.MaxPreferredSigners
+            && ids.Distinct().Count() == ids.Count && !ids.Contains(Guid.Empty)).WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.ChatLayout).Must(value => value is "separate" or "combined").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.BusyOnBusy).Must(value => value is "Disabled" or "Enabled" or "Unanswered").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.PinnedApps).Must(RailApps.Valid).WithErrorCode("settings_invalid");

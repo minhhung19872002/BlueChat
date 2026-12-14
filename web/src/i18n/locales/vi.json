@@ -282,6 +282,16 @@
     "msgMove": "Sang tin trước hoặc sau"
   },
   "settings": {
+    "accessibility": "Trợ năng",
+    "signLanguage": "Ngôn ngữ ký hiệu",
+    "signLanguageHelp": "Trong cuộc họp, tối đa hai người ký hiệu ưu tiên đang bật video được giữ trên sân khấu, với khung lớn hơn. Chỉ màn hình của bạn thay đổi.",
+    "preferredSigners": "Người ký hiệu ưu tiên",
+    "noSigners": "Chưa có người ký hiệu ưu tiên.",
+    "addSigner": "Thêm người ký hiệu",
+    "addSignerNamed": "Thêm {name}",
+    "removeSigner": "Bỏ {name}",
+    "signerResults": "Người tìm được",
+    "remove": "Bỏ",
     "scheduleSuggestions": "Gợi ý hẹn giờ gửi tin",
     "scheduleSuggestionsHelp": "Trong chat 1:1, gợi ý gửi sau khi người kia đang ngoài giờ làm việc.",
     "keyboardUnmute": "Phím tắt để bật mic",
@@ -1470,6 +1480,7 @@
     "prepare": "Soạn một thăm dò"
   },
   "call": {
+    "signer": "Người ký hiệu",
     "consentTitle": "Trước khi tham gia",
     "consentDefault": "Khi tham gia, bạn đồng ý rằng cuộc họp này có thể được ghi lại và nội dung có thể được lưu theo chính sách của tổ chức bạn.",
     "consentAgree": "Đồng ý và tham gia",

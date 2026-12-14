@@ -282,6 +282,16 @@
     "msgMove": "Move to the previous or next message"
   },
   "settings": {
+    "accessibility": "Accessibility",
+    "signLanguage": "Sign language",
+    "signLanguageHelp": "In meetings, up to two of your preferred signers with their video on stay on the stage, at a larger size. Only your view changes.",
+    "preferredSigners": "Preferred signers",
+    "noSigners": "No preferred signers yet.",
+    "addSigner": "Add a signer",
+    "addSignerNamed": "Add {name}",
+    "removeSigner": "Remove {name}",
+    "signerResults": "People found",
+    "remove": "Remove",
     "scheduleSuggestions": "Suggest scheduling messages",
     "scheduleSuggestionsHelp": "In a one-on-one chat, suggest sending later while the other person is outside their work hours.",
     "keyboardUnmute": "Keyboard shortcut to unmute",
@@ -1470,6 +1480,7 @@
     "prepare": "Prepare a poll"
   },
   "call": {
+    "signer": "Signer",
     "consentTitle": "Before you join",
     "consentDefault": "By joining, you agree that this meeting may be recorded and that its content may be kept under your organisation's policies.",
     "consentAgree": "Agree and join",

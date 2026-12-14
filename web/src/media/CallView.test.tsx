@@ -571,6 +571,25 @@ describe("call view", () => {
     delete (HTMLElement.prototype as unknown as Record<string, unknown>).requestFullscreen;
   });
 
+  it("keeps my preferred signers with their video on at the front, marked, in sign language mode (T-498)", async () => {
+    const { useSession } = await import("../store/session");
+    const before = useSession.getState().settings;
+    const signer = "0b7d6c1e-1111-4222-8333-444455556666";
+    const nodeId = signer.replace(/-/g, "");
+    const people = { ...snapshot, participants: [{ id: "bob", name: "Bob" }, { id: "carl", name: "Carl" }, { id: nodeId, name: "Lan" }],
+      states: { bob: { mic: true, camera: true }, carl: { mic: true, camera: true }, [nodeId]: { mic: false, camera: true } } as CallSnapshot["states"] };
+    const view = (s: CallSnapshot) => <CallView snapshot={s} connection={connection} callId="call-1" permissions={7} onHangUp={() => undefined} />;
+    const { rerender, container } = render(view(people));
+    expect(screen.queryByText("Signer")).toBeNull(); // off until turned on
+    act(() => useSession.setState({ settings: { ...before!, signLanguage: true, preferredSigners: [signer] } }));
+    expect(screen.getByText("Signer")).toBeTruthy();
+    expect(container.querySelector(".bc-call-tile")?.classList.contains("bc-call-signer")).toBe(true);
+    // With their camera off they are not prioritised.
+    rerender(view({ ...people, states: { ...people.states, [nodeId]: { mic: false, camera: false } } }));
+    expect(screen.queryByText("Signer")).toBeNull();
+    act(() => useSession.setState({ settings: before }));
+  });
+
   it("unmutes while Ctrl+Space is held, and mutes again on letting go (T-381), once turned on in Settings (T-432)", async () => {
     const { useSession } = await import("../store/session");
     const before = useSession.getState().settings;

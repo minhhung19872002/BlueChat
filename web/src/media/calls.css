@@ -512,3 +512,7 @@
 .bc-call-consent .bc-call-controls { display: flex; gap: 0.5rem; justify-content: flex-end; padding-block-end: 1rem; border-end-start-radius: 0.75rem; border-end-end-radius: 0.75rem; }
 .bc-call-consent button { border: 1px solid var(--bc-border); border-radius: 0.5rem; padding: 0.4rem 0.9rem; cursor: pointer; background: transparent; color: inherit; }
 .bc-call-consent .bc-call-accept { border: 0; color: #fff; }
+
+/* My preferred signers on the stage (T-498). */
+.bc-call-signer { outline: 0.2rem solid var(--bc-primary); outline-offset: -0.2rem; }
+.bc-call-signer-tag { margin-inline-start: 0.4rem; padding: 0 0.35rem; border-radius: 0.25rem; background: var(--bc-primary); color: var(--bc-onPrimary); font-size: 0.75em; }

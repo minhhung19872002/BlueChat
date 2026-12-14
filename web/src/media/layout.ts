@@ -27,6 +27,8 @@ export interface ArrangeInput {
   videoFirst?: boolean;
   /** At most this many people on a page (T-375); the slots when not said. */
   perPage?: number;
+  /** My preferred signers on screen (T-498, sign language mode): after the spotlight and my pin, always on the stage, at the full layer. */
+  signers?: string[];
 }
 
 export interface Arrangement {
@@ -42,9 +44,11 @@ export interface Arrangement {
 
 export function arrange(input: ArrangeInput): Arrangement {
   const screen = input.sharing[0] ?? null;
-  const kept = input.participants.filter((id) => !input.hideCameraOff || !input.cameraOff.has(id) || id === input.spotlight || id === input.pinned);
-  // The spotlight first, then my pin, then everyone else as they came.
-  const first = [input.spotlight, input.pinned].filter((id, i, all): id is string => !!id && kept.includes(id) && all.indexOf(id) === i);
+  const signers = input.signers ?? [];
+  const kept = input.participants.filter((id) => !input.hideCameraOff || !input.cameraOff.has(id) || id === input.spotlight || id === input.pinned
+    || signers.includes(id));
+  // The spotlight first, then my pin, then my signers, then everyone else as they came.
+  const first = [input.spotlight, input.pinned, ...signers].filter((id, i, all): id is string => !!id && kept.includes(id) && all.indexOf(id) === i);
   const rest = kept.filter((id) => !first.includes(id));
   const ordered = [...first, ...(input.videoFirst ? [...rest.filter((id) => !input.cameraOff.has(id)), ...rest.filter((id) => input.cameraOff.has(id))] : rest)];
   const room = Math.max(1, Math.min(input.perPage ?? input.slots, input.slots - (screen ? 1 : 0)));
@@ -52,17 +56,22 @@ export function arrange(input: ArrangeInput): Arrangement {
   if (input.layout === "speaker" && ordered.length > 0) {
     const big = first[0] ?? (input.speaker && ordered.includes(input.speaker) ? input.speaker : ordered[0]!);
     const tiles = [big, ...ordered.filter((id) => id !== big)].slice(0, room);
-    return { screen, tiles, big, page: 0, pages: 1, layers: [...(screen ? [2] : []), ...tiles.map((id) => (id === big ? 2 : 0))] };
+    return { screen, tiles, big, page: 0, pages: 1, layers: [...(screen ? [2] : []), ...tiles.map((id) => (id === big || signers.includes(id) ? 2 : 0))] };
   }
 
   if (input.layout === "content" && screen) {
-    const tiles = ordered.slice(0, Math.min(room, 3));
-    return { screen, tiles, big: null, page: 0, pages: 1, layers: [2, ...tiles.map(() => 0)] };
+    const tiles = ordered.slice(0, Math.min(room, Math.max(3, first.length)));
+    return { screen, tiles, big: null, page: 0, pages: 1, layers: [2, ...tiles.map((id) => (signers.includes(id) ? 2 : 0))] };
   }
 
-  const pages = Math.max(1, Math.ceil(ordered.length / room));
+  // My signers stay on every page ("Signers stay on center stage while their video is on"); the others page through the rest of the room.
+  // (with the spotlight and my pin before them, in that order).
+  const fixed = first.some((id) => signers.includes(id)) ? first.slice(0, Math.max(0, room - 1)) : [];
+  const others = ordered.filter((id) => !fixed.includes(id));
+  const roomLeft = Math.max(1, room - fixed.length);
+  const pages = Math.max(1, Math.ceil(others.length / roomLeft));
   const page = Math.min(Math.max(0, input.page), pages - 1);
-  const tiles = ordered.slice(page * room, page * room + room);
+  const tiles = [...fixed, ...others.slice(page * roomLeft, page * roomLeft + roomLeft)];
   const layer = layerFor(tiles.length + (screen ? 4 : 0));
-  return { screen, tiles, big: null, page, pages, layers: [...(screen ? [2] : []), ...tiles.map(() => layer)] };
+  return { screen, tiles, big: null, page, pages, layers: [...(screen ? [2] : []), ...tiles.map((id) => (signers.includes(id) ? 2 : layer))] };
 }

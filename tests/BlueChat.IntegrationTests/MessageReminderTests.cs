@@ -168,6 +168,20 @@ public sealed class MessageReminderTests(StackFixture stack)
         changed["ringtone"] = JsonSerializer.SerializeToElement("../alarm.mp3");
         (await ben.Client.PutAsJsonAsync("/api/v1/me/settings", changed)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
         changed["ringtone"] = JsonSerializer.SerializeToElement("soft");
+        // Sign language mode and preferred signers (T-498): off and none by default; at most 20 people, each once.
+        settings.GetProperty("signLanguage").GetBoolean().Should().BeFalse();
+        settings.GetProperty("preferredSigners").GetArrayLength().Should().Be(0);
+        var signer = Guid.NewGuid();
+        changed["signLanguage"] = JsonSerializer.SerializeToElement(true);
+        changed["preferredSigners"] = JsonSerializer.SerializeToElement(new[] { signer, signer });
+        (await ben.Client.PutAsJsonAsync("/api/v1/me/settings", changed)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        changed["preferredSigners"] = JsonSerializer.SerializeToElement(Enumerable.Range(0, 21).Select(_ => Guid.NewGuid()).ToArray());
+        (await ben.Client.PutAsJsonAsync("/api/v1/me/settings", changed)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        changed["preferredSigners"] = JsonSerializer.SerializeToElement(new[] { signer });
+        await StackFixture.DataAsync(await ben.Client.PutAsJsonAsync("/api/v1/me/settings", changed));
+        var signing = await StackFixture.DataAsync(await ben.Client.GetAsync("/api/v1/me/settings"));
+        signing.GetProperty("signLanguage").GetBoolean().Should().BeTrue();
+        signing.GetProperty("preferredSigners").EnumerateArray().Select(x => x.GetGuid()).Should().Equal(signer);
         // Names under the app bar's icons (T-365): shown by default, kept when turned off.
         settings.GetProperty("appBarLabels").GetBoolean().Should().BeTrue();
         changed["appBarLabels"] = JsonSerializer.SerializeToElement(false);

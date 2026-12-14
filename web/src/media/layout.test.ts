@@ -14,6 +14,18 @@ describe("meeting layouts", () => {
     expect(arrange({ ...base, participants: ["a"] }).layers).toEqual([2]);
   });
 
+  it("keeps my signers on the stage on every page, at the full layer, in every layout (T-498)", () => {
+    const signing = { ...base, signers: ["e", "f"] };
+    expect(arrange(signing)).toMatchObject({ tiles: ["e", "f", "a", "b"], pages: 2, layers: [2, 2, 1, 1] });
+    expect(arrange({ ...signing, page: 1 }).tiles).toEqual(["e", "f", "c", "d"]);
+    // After the organiser's spotlight; with a shared screen they still come before the others in the strip.
+    expect(arrange({ ...signing, spotlight: "c" }).tiles.slice(0, 3)).toEqual(["c", "e", "f"]);
+    expect(arrange({ ...signing, layout: "content", sharing: ["a"] })).toMatchObject({ tiles: ["e", "f", "a"], layers: [2, 2, 2, 0] });
+    expect(arrange({ ...signing, layout: "speaker", speaker: "b" })).toMatchObject({ big: "e", layers: [2, 2, 0, 0] });
+    // Shown even when people with their camera off are hidden.
+    expect(arrange({ ...signing, hideCameraOff: true, cameraOff: new Set(["f"]) }).tiles).toContain("f");
+  });
+
   it("puts the spotlight before my pin and both before everyone else", () => {
     expect(arrange({ ...base, spotlight: "e", pinned: "f" }).tiles).toEqual(["e", "f", "a", "b"]);
     expect(arrange({ ...base, spotlight: "x", pinned: "c" }).tiles).toEqual(["c", "a", "b", "d"]);
