@@ -85,6 +85,8 @@ export interface UserSettings {
   skinTone?: number;
   /** Hold Ctrl+Space to unmute for a moment in a call (T-432); off until turned on. */
   keyboardUnmute?: boolean;
+  /** The call screen always dark (T-585); off until turned on. */
+  darkCalls?: boolean;
   /** My single-character shortcuts on a selected message (T-536): action → key, "" off; missing ones keep the default. */
   messageShortcuts?: Record<string, string>;
   /** The newest message's first words in the chat list (T-359). */

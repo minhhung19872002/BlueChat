@@ -287,6 +287,7 @@
     "msgMove": "Sang tin trước hoặc sau"
   },
   "settings": {
+    "darkCalls": "Luôn dùng giao diện tối cho cuộc gọi và cuộc họp",
     "search": "Tìm trong cài đặt",
     "searchNone": "Không có cài đặt nào khớp.",
     "availabilityAlertAdd": "Thêm người để được báo khi họ sẵn sàng",

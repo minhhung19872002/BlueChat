@@ -52,3 +52,14 @@ describe("colour channels", () => {
     expect(colourChannels("red")).toBe("");
   });
 });
+
+describe("the call screen kept dark (T-585)", () => {
+  it("gives the dark palette to the call screen on a light page only", async () => {
+    const { scopedPalette, palettes } = await import("./tokens");
+    const vars = scopedPalette("dark", "light")!;
+    expect(vars["--bc-bg"]).toBe(palettes.dark.bg);
+    expect(vars["colorScheme"]).toBe("dark");
+    expect(scopedPalette("dark", "dark")).toBeUndefined();
+    expect(scopedPalette("dark", "contrast")).toBeUndefined();
+  });
+});

@@ -97,6 +97,9 @@ export default function SettingsPage({ saveSettings = api.saveSettings }: { save
               ]}
             />
           </Form.Item>
+          <Form.Item label={t("settings.darkCalls")} htmlFor="bc-dark-calls">
+            <Switch id="bc-dark-calls" checked={settings.darkCalls === true} onChange={(v) => change("darkCalls", v)} />
+          </Form.Item>
           <Form.Item label={t("settings.appBarLabels")} htmlFor="bc-app-bar-labels" extra={t("settings.appBarLabelsHelp")}>
             <Switch id="bc-app-bar-labels" checked={settings.appBarLabels !== false} onChange={(value) => change("appBarLabels", value)} />
           </Form.Item>

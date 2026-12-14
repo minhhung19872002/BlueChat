@@ -1,4 +1,5 @@
 import { useSession } from "../store/session";
+import { scopedPalette } from "../theme/tokens";
 import { ScreenMarks } from "./ScreenMarks";
 import { useMirror } from "./mirror";
 import { useMeetingEnd } from "./useMeetingEnd";
@@ -291,6 +292,10 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   // The meeting policy's cloud recording (BUG-134): without it the start button is not offered; a running recording can still be stopped.
   const recordAllowed = useSession((state) => state.me?.cloudRecording) !== false;
   const sideChats = useSession((state) => state.settings?.meetingSideChats) !== false;
+  // "Always use dark theme for calls and meetings" (T-585).
+  const darkCalls = useSession((state) => state.settings?.darkCalls === true);
+  const pageTheme = useSession((state) => state.settings?.theme ?? "light");
+  const callPalette = darkCalls ? scopedPalette("dark", pageTheme) : undefined;
   const signLanguage = useSession((state) => state.settings?.signLanguage) === true;
   // Someone with delegates can lock a call against them joining (T-533).
   const hasDelegates = (useSession((state) => state.settings?.delegates)?.length ?? 0) > 0;
@@ -581,7 +586,8 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   const [choosing, setChoosing] = useState(false);
   const local = connection.localStream;
   return (
-    <section ref={callRoot} className={`bc-call${snapshot.sharingScreen ? " bc-call-presenting" : ""}`} aria-label={t("call.title")}>
+    <section ref={callRoot} className={`bc-call${snapshot.sharingScreen ? " bc-call-presenting" : ""}`} aria-label={t("call.title")}
+      style={callPalette as React.CSSProperties | undefined} data-theme={callPalette ? "dark" : undefined}>
       {snapshot.sharingScreen && <div className="bc-call-presenting-bar" role="status">
         <span>{snapshot.sharingSound ? t("call.youShareWithSound") : t("call.youShare")}</span>
         <button type="button" aria-pressed={snapshot.annotation === connection.selfId} onClick={() => connection.annotate(snapshot.annotation !== connection.selfId)}>

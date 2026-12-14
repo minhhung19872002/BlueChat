@@ -186,6 +186,10 @@ public sealed record UserSettingsDto
     /// Privacy): off until I turn it on.</summary>
     public bool KeyboardUnmute { get; init; }
 
+    /// <summary>"Always use dark theme for calls and meetings" (T-585; Microsoft Support "Change settings in Microsoft Teams", read
+    /// 2026-12-15, Settings &gt; Appearance): the call screen is dark whatever the app's theme. Off until I turn it on.</summary>
+    public bool DarkCalls { get; init; }
+
     /// <summary>My single-character shortcuts on a selected message (T-536; Microsoft Support "What's new in Microsoft Teams",
     /// August-September 2026, read 2026-12-14: "Predefine single-character shortcuts in Teams to quickly take common messaging actions,
     /// like editing, deleting, replying, and more"). Action → key; an action left out keeps its default, "" turns it off.</summary>

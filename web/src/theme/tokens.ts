@@ -164,6 +164,17 @@ export const fontStack =
   'system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Sans CJK SC", "Noto Sans CJK JP", "Noto Sans CJK KR", ' +
   '"Noto Sans Arabic", "Noto Sans Hebrew", "Noto Sans Thai", "Helvetica Neue", Arial, sans-serif';
 
+/**
+ * A palette as --bc-* variables for one part of the page (T-585: the call screen kept dark): set on that element, they win over the
+ * page's own for everything inside it. Nothing when the page already uses a dark or high-contrast palette.
+ */
+export function scopedPalette(name: ThemeName, pageTheme: ThemeName): Record<string, string> | undefined {
+  if (pageTheme !== "light" || name === "light") return undefined;
+  const vars: Record<string, string> = Object.fromEntries(Object.entries(palettes[name]).map(([k, v]) => [`--bc-${k}`, v]));
+  vars["colorScheme"] = "dark";
+  return vars;
+}
+
 /** Writes the palette as --bc-* variables, the colour scheme and the root font size (text-size setting). */
 export function applyAppearance(name: ThemeName, density: Density, fontScale: FontScale): void {
   const root = document.documentElement;
