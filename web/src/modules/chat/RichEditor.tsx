@@ -7,7 +7,7 @@ import { TableKit } from "@tiptap/extension-table";
 import { TextStyleKit } from "@tiptap/extension-text-style";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import { Extension, type Editor } from "@tiptap/core";
+import { Extension, markInputRule, textblockTypeInputRule, type Editor } from "@tiptap/core";
 import { PluginKey } from "@tiptap/pm/state";
 import Suggestion, { type SuggestionKeyDownProps, type SuggestionProps } from "@tiptap/suggestion";
 import { common, createLowlight } from "lowlight";
@@ -20,6 +20,45 @@ import { customEmojiImage, loadCustomEmojis } from "../../api/customEmojis";
 import { colourChannels, highlights, type HighlightName } from "../../theme/tokens";
 
 const lowlight = createLowlight(common);
+
+// "Code Block remembers the last language you used." (T-582; Microsoft Support "Use code blocks in Microsoft Teams", read 2026-12-15).
+const CODE_LANGUAGE_KEY = "bc.codeLanguage";
+export function lastCodeLanguage(): string | null {
+  try { return window.localStorage.getItem(CODE_LANGUAGE_KEY) || null; } catch { return null; }
+}
+function codeAttributes(): { language: string } | undefined {
+  const language = lastCodeLanguage();
+  return language ? { language } : undefined;
+}
+function rememberCodeLanguage(language: string | null) {
+  try {
+    if (language) window.localStorage.setItem(CODE_LANGUAGE_KEY, language); else window.localStorage.removeItem(CODE_LANGUAGE_KEY);
+  } catch { /* storage unavailable: nothing to remember */ }
+}
+
+/** A code block that starts in the last language chosen, also from ``` typed in the box (``` with a language name keeps that one). */
+const RememberingCodeBlock = CodeBlockLowlight.extend({
+  addInputRules() {
+    return [/^```([a-z]+)?[\s\n]$/, /^~~~([a-z]+)?[\s\n]$/].map((find) =>
+      textblockTypeInputRule({ find, type: this.type, getAttributes: (match) => ({ language: match[1] || lastCodeLanguage() }) }));
+  },
+});
+
+/**
+ * Teams' Markdown (T-582; Microsoft Support "Use Markdown formatting in Microsoft Teams", read 2026-12-15, "Available markdown actions in
+ * Teams"): *bold text* is bold, _italic text_ italic and ~strikethrough~ struck through. Ahead of the editor's own rules, so a single
+ * star is bold rather than italic; **bold**, __bold__ and ~~struck~~ still work.
+ */
+export const teamsMarkdown = Extension.create({
+  name: "teamsMarkdown",
+  priority: 1000,
+  addInputRules() {
+    return [
+      markInputRule({ find: /(?:^|\s)(\*(?!\s+\*)((?:[^*]+))\*(?!\s+\*))$/, type: this.editor.schema.marks.bold! }),
+      markInputRule({ find: /(?:^|\s)(~(?!\s+~)((?:[^~]+))~(?!\s+~))$/, type: this.editor.schema.marks.strike! }),
+    ];
+  },
+});
 /** The languages highlighting knows; the server keeps the class only when it is a plain language name. */
 const CODE_LANGUAGES = lowlight.listLanguages().sort();
 
@@ -48,8 +87,11 @@ export function teamsFormatKeys(linkPrompt: () => string) {
         "Mod-Alt-x": () => this.editor.chain().focus().toggleStrike().run(),
         "Mod-Alt-4": () => this.editor.chain().focus().toggleBlockquote().run(),
         "Mod-Shift-c": () => this.editor.chain().focus().toggleCode().run(),
-        "Mod-Shift-b": () => this.editor.chain().focus().toggleCodeBlock().run(),
-        "Mod-Alt-5": () => this.editor.chain().focus().toggleCodeBlock().run(),
+        "Mod-Shift-b": () => this.editor.chain().focus().toggleCodeBlock(codeAttributes()).run(),
+        "Mod-Alt-5": () => this.editor.chain().focus().toggleCodeBlock(codeAttributes()).run(),
+        // "Ctrl + Shift + Alt + B" (Microsoft Support "Use code blocks in Microsoft Teams", read 2026-12-15).
+        // With Ctrl and Alt both held (AltGr on Windows) ProseMirror keeps the shifted key name, so "B" here, not "b".
+        "Mod-Shift-Alt-B": () => this.editor.chain().focus().toggleCodeBlock(codeAttributes()).run(),
         "Mod-Alt-p": () => this.editor.chain().focus().setParagraph().run(),
         "Mod-k": () => { askLink(this.editor, linkPrompt()); return true; },
       };
@@ -87,7 +129,7 @@ interface RichEditorProps {
   onFiles?: (files: File[]) => void;
 }
 
-/** TipTap editor (spec §1). Markdown-style shortcuts come from StarterKit's input rules: **bold**, *italic*, # heading,
+/** TipTap editor (spec §1). Markdown-style shortcuts come from StarterKit's input rules and teamsMarkdown: *bold*, _italic_, ~struck~, # heading,
  * - list, 1. list, > quote, ``` code block. The server sanitises whatever this produces. */
 export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEditor(
   { label, placeholder, initialHtml = "", disabled = false, mentionItems = [], showToolbar = false, onChange, onSubmit, onFiles, enterSends = false }, ref) {
@@ -114,7 +156,8 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
   const editor = useEditor({
     extensions: [
       StarterKit.configure({ codeBlock: false, link: { openOnClick: false, autolink: true, protocols: ["http", "https", "mailto"] } }),
-      CodeBlockLowlight.configure({ lowlight }),
+      RememberingCodeBlock.configure({ lowlight }),
+      teamsMarkdown,
       TextStyleKit.configure({ fontFamily: false, lineHeight: false }),
       TableKit.configure({ table: { resizable: false } }),
       Placeholder.configure({ placeholder: placeholder ?? "" }),
@@ -152,7 +195,7 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
     },
     clear: () => { editor?.commands.clearContent(true); },
     focus: () => { editor?.commands.focus(); },
-    codeBlock: () => { editor?.chain().focus().setCodeBlock().run(); },
+    codeBlock: () => { editor?.chain().focus().setCodeBlock(codeAttributes()).run(); },
   }), [editor]);
 
   // "Move focus to the toolbar in an edit field." Alt+F10 (T-435; Microsoft Support "Keyboard shortcuts for Microsoft Teams", read
@@ -252,10 +295,10 @@ function Toolbar({ editor, t }: { editor: Editor; t: (key: string) => string }) 
       {button("bulletList", <UnorderedListOutlined />, editor.isActive("bulletList"), () => chain().toggleBulletList().run())}
       {button("orderedList", <OrderedListOutlined />, editor.isActive("orderedList"), () => chain().toggleOrderedList().run())}
       {button("quote", <span aria-hidden="true">❝</span>, editor.isActive("blockquote"), () => chain().toggleBlockquote().run())}
-      {button("codeBlock", <CodeOutlined />, editor.isActive("codeBlock"), () => chain().toggleCodeBlock().run())}
+      {button("codeBlock", <CodeOutlined />, editor.isActive("codeBlock"), () => chain().toggleCodeBlock(codeAttributes()).run())}
       {editor.isActive("codeBlock") && <select className="bc-rich-select" aria-label={t("composer.format.codeLanguage")}
         value={(editor.getAttributes("codeBlock").language as string | null) ?? ""}
-        onChange={(event) => chain().updateAttributes("codeBlock", { language: event.target.value || null }).run()}>
+        onChange={(event) => { rememberCodeLanguage(event.target.value || null); chain().updateAttributes("codeBlock", { language: event.target.value || null }).run(); }}>
         <option value="">{t("composer.format.codeAuto")}</option>
         {CODE_LANGUAGES.map((language) => <option key={language} value={language}>{language}</option>)}
       </select>}

@@ -18,6 +18,26 @@ test("markdown shortcuts format text and @ offers people to mention", async ({ p
   await expect(sent.locator('span[data-type="mention"]')).toHaveText("@Minh");
 });
 
+test("Teams-style markdown: *bold*, _italic_ and ~struck~ (T-582)", async ({ page }) => {
+  await page.goto("/preview.html");
+  const editor = page.getByRole("textbox", { name: "Soạn tin nhắn" });
+  await editor.click();
+  await editor.pressSequentially("*đậm* _nghiêng_ ~gạch~ ");
+  await expect(editor.locator("strong")).toHaveText("đậm");
+  await expect(editor.locator("em")).toHaveText("nghiêng");
+  await expect(editor.locator("s")).toHaveText("gạch");
+});
+
+test("a code block remembers the last language chosen (T-582)", async ({ page }) => {
+  await page.goto("/preview.html");
+  await page.evaluate(() => window.localStorage.setItem("bc.codeLanguage", "python"));
+  const editor = page.getByRole("textbox", { name: "Soạn tin nhắn" });
+  await editor.click();
+  await page.keyboard.press("Control+Shift+Alt+B");
+  await editor.pressSequentially("x = 1");
+  await expect(editor.locator("pre code")).toHaveClass(/language-python/);
+});
+
 test("the format bar applies a code block that is shown with syntax colours", async ({ page }) => {
   await page.goto("/preview.html");
   await page.getByRole("button", { name: "Định dạng" }).first().click();
