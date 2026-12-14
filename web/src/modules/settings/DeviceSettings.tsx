@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { canChooseSpeaker, readDevicePrefs, saveDevicePrefs, type DevicePrefs } from "../../media/devicePrefs";
 import { useMirror } from "../../media/mirror";
+import { TestCall } from "./TestCall";
 import "./DeviceSettings.css";
 
 interface Devices { microphones: MediaDeviceInfo[]; cameras: MediaDeviceInfo[]; speakers: MediaDeviceInfo[] }
@@ -94,6 +95,7 @@ export function DeviceSettings() {
     <Form.Item label={t("devices.noiseSuppression")}>
       <Switch aria-label={t("devices.noiseSuppression")} checked={prefs.noiseSuppression} onChange={(noiseSuppression) => change({ noiseSuppression })} />
     </Form.Item>
+    <TestCall prefs={prefs} />
     <Form.Item label={t("devices.camera")}>
       <Select aria-label={t("devices.camera")} value={prefs.camera} options={options(devices.cameras, "call.cameraN")} onChange={(camera) => change({ camera })} />
     </Form.Item>

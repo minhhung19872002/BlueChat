@@ -158,6 +158,11 @@
     "noMicrophone": "The microphone could not be used."
   },
   "devices": {
+    "testCall": "Make a test call",
+    "testStop": "Stop test",
+    "testRecording": "Recording… say something ({seconds} s)",
+    "testPlaying": "Playing back what you said",
+    "testHint": "Records a few seconds and plays them back; nothing is kept.",
     "title": "Devices",
     "speaker": "Speaker",
     "microphone": "Microphone",

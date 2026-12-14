@@ -3,3 +3,6 @@
 .bc-devices-preview.is-mirrored { transform: scaleX(-1); }
 .bc-devices-level { inline-size: min(100%, 22rem); block-size: 0.5rem; border-radius: 999px; background: var(--bc-border); overflow: hidden; }
 .bc-devices-level span { display: block; block-size: 100%; background: var(--bc-primary); transition: inline-size 80ms linear; }
+/* Test call (T-483). */
+.bc-devices-test { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; margin-block-end: 1.25rem; }
+.bc-devices-test-status { margin: 0; color: var(--bc-textMuted); }

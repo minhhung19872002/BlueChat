@@ -158,6 +158,11 @@
     "noMicrophone": "Không dùng được micrô."
   },
   "devices": {
+    "testCall": "Gọi thử",
+    "testStop": "Dừng thử",
+    "testRecording": "Đang thu… hãy nói gì đó ({seconds} giây)",
+    "testPlaying": "Đang phát lại lời bạn nói",
+    "testHint": "Thu vài giây rồi phát lại; không lưu lại gì.",
     "title": "Thiết bị",
     "speaker": "Loa",
     "microphone": "Micrô",
