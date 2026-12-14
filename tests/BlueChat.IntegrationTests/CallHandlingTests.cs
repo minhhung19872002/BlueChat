@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using BlueChat.Domain;
@@ -79,6 +80,20 @@ public sealed class CallHandlingTests(StackFixture stack)
         await DataAsync(await bob.Client.PostAsync($"/api/v1/calls/{call.GetProperty("id").GetGuid()}/ticket", null));
         (await DataAsync(await cara.Client.GetAsync("/api/v1/me/delegators")))[0].GetProperty("onCallWith").EnumerateArray()
             .Select(p => p.GetProperty("displayName").GetString()).Should().Equal("Alice");
+        // Bob locks the call: Cara cannot join it; unlocked, she joins as his delegate and gets a ticket (T-533). Dan, nobody's delegate, cannot.
+        var callId = call.GetProperty("id").GetGuid();
+        (await cara.Client.PutAsJsonAsync($"/api/v1/calls/{callId}/delegates-locked", new { locked = true })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await DataAsync(await bob.Client.PutAsJsonAsync($"/api/v1/calls/{callId}/delegates-locked", new { locked = true }))).GetProperty("delegatesLocked")
+            .GetBoolean().Should().BeTrue();
+        (await DataAsync(await cara.Client.GetAsync("/api/v1/me/delegators")))[0].GetProperty("callLocked").GetBoolean().Should().BeTrue();
+        var locked = await cara.Client.PostAsync($"/api/v1/calls/{callId}/delegate-join", null);
+        locked.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await locked.Content.ReadAsStringAsync()).Should().Contain("call_locked");
+        await DataAsync(await bob.Client.PutAsJsonAsync($"/api/v1/calls/{callId}/delegates-locked", new { locked = false }));
+        (await dan.Client.PostAsync($"/api/v1/calls/{callId}/delegate-join", null)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        await DataAsync(await cara.Client.PostAsync($"/api/v1/calls/{callId}/delegate-join", null));
+        await DataAsync(await cara.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        Responses(await DataAsync(await alice.Client.GetAsync($"/api/v1/calls/{callId}")))[cara.Id].Should().Be(((int)CallResponse.Joined, "Bob"));
         await EndAsync(alice, call);
         (await DataAsync(await cara.Client.GetAsync("/api/v1/me/delegators")))[0].GetProperty("onCallWith").ValueKind.Should().Be(JsonValueKind.Null);
         await SettingsAsync(bob, new() { ["callTarget"] = "callGroup" });

@@ -1538,6 +1538,8 @@
     "prepare": "Soạn một thăm dò"
   },
   "call": {
+    "lockCall": "Khoá cuộc gọi",
+    "unlockCall": "Mở khoá cuộc gọi",
     "signer": "Người ký hiệu",
     "consentTitle": "Trước khi tham gia",
     "consentDefault": "Khi tham gia, bạn đồng ý rằng cuộc họp này có thể được ghi lại và nội dung có thể được lưu theo chính sách của tổ chức bạn.",
@@ -1753,6 +1755,9 @@
     "onCallWith": "Đang gọi với {names}",
     "onCall": "Đang trong cuộc gọi",
     "notOnCall": "Không trong cuộc gọi",
+    "callLocked": "Đã khoá",
+    "joinFor": "Vào thay {name}",
+    "joinForFailed": "Không vào được cuộc gọi đó.",
     "forWhom": "Nhận thay {name}",
     "answeredBy": "{name} đã nhận thay",
     "nobody": "Không có ai khác",

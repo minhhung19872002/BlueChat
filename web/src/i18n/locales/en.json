@@ -1538,6 +1538,8 @@
     "prepare": "Prepare a poll"
   },
   "call": {
+    "lockCall": "Lock call",
+    "unlockCall": "Unlock call",
     "signer": "Signer",
     "consentTitle": "Before you join",
     "consentDefault": "By joining, you agree that this meeting may be recorded and that its content may be kept under your organisation's policies.",
@@ -1753,6 +1755,9 @@
     "onCallWith": "On a call with {names}",
     "onCall": "On a call",
     "notOnCall": "Not on a call",
+    "callLocked": "Locked",
+    "joinFor": "Join for {name}",
+    "joinForFailed": "Couldn't join that call.",
     "forWhom": "For {name}",
     "answeredBy": "Answered by {name}",
     "nobody": "Nobody else",

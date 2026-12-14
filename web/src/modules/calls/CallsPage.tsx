@@ -155,6 +155,8 @@ function SpeedDial() {
  * through no event of mine, so the list refreshes itself. */
 function Delegators() {
   const { t } = useTranslation();
+  const calls = useCalls();
+  const [failed, setFailed] = useState(false);
   const list = useQuery({ queryKey: ["calls", "delegators"], queryFn: () => callsApi.delegators(), refetchInterval: 15_000 });
   if (!list.data?.length) return null;
   return (
@@ -167,9 +169,14 @@ function Delegators() {
             <span>{person.onCallWith
               ? person.onCallWith.length ? t("calls.onCallWith", { names: person.onCallWith.map((p) => p.displayName).join(", ") }) : t("calls.onCall")
               : t("calls.notOnCall")}</span>
+            {/* Joining makes it a conference call (T-533); "a delegator has locked a call": no joining then. */}
+            {person.callId && (person.callLocked ? <span>{t("calls.callLocked")}</span>
+              : !calls.inCall && <button type="button" onClick={() => { setFailed(false); void callsApi.delegateJoin(person.callId!).then(calls.joinCall).catch(() => setFailed(true)); }}>
+                {t("calls.joinFor", { name: person.displayName })}</button>)}
           </li>
         ))}
       </ul>
+      {failed && <p role="alert">{t("calls.joinForFailed")}</p>}
     </>
   );
 }

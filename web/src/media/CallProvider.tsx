@@ -26,10 +26,13 @@ interface CallContextValue {
   startSharing: (conversationId: string) => Promise<void>;
   /** Joins a meeting through the screen before joining (T-150): devices, preview, mic and camera on or off. */
   prepare: (conversationId: string, title: string) => void;
+  /** Joins a call I am already a participant of (a delegate joining, T-533). */
+  joinCall: (call: CallInfo) => Promise<void>;
   inCall: boolean;
 }
 
-const CallContext = createContext<CallContextValue>({ start: async () => undefined, startSharing: async () => undefined, prepare: () => undefined, inCall: false });
+const CallContext = createContext<CallContextValue>({ start: async () => undefined, startSharing: async () => undefined, prepare: () => undefined,
+  joinCall: async () => undefined, inCall: false });
 
 export function useCalls(): CallContextValue {
   return useContext(CallContext);
@@ -306,7 +309,8 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
       if (target !== here) void switchTo(target, target === state.mainConversationId ? null : meetingId);
     }).catch(() => undefined);
   }), [switchTo]);
-  const value = useMemo(() => ({ start, startSharing, prepare, inCall: active !== null }), [start, startSharing, prepare, active]);
+  const joinCall = useCallback((call: CallInfo) => join(call, false), [join]);
+  const value = useMemo(() => ({ start, startSharing, prepare, joinCall, inCall: active !== null }), [start, startSharing, prepare, joinCall, active]);
   return (
     <CallContext.Provider value={value}>
       {children}

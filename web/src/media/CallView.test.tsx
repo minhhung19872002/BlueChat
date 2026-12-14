@@ -11,13 +11,15 @@ const moderate = vi.fn((_callId: string, _action: string, _userIds?: string[]) =
 const setRole = vi.fn((_callId: string, _userId: string, _role: number) => Promise.resolve({}));
 const end = vi.fn((_callId: string) => Promise.resolve({}));
 const setRecording = vi.fn((_callId: string, _on: boolean): Promise<unknown> => Promise.resolve({}));
+const setDelegatesLocked = vi.fn((_callId: string, _locked: boolean) => Promise.resolve({}));
 const notBot = vi.fn((_callId: string, _userId: string) => Promise.resolve({}));
 vi.mock("../api/calls", async (original) => ({
   ...(await original<typeof import("../api/calls")>()),
   callsApi: { people: (q: string) => people(q), invite: (c: string, u: string) => invite(c, u),
     lobby: (c: string, u: string[], a: boolean) => lobby(c, u, a), moderate: (c: string, a: string, u?: string[]) => moderate(c, a, u),
     setRole: (c: string, u: string, r: number) => setRole(c, u, r), end: (c: string) => end(c),
-    setRecording: (c: string, on: boolean) => setRecording(c, on), notBot: (c: string, u: string) => notBot(c, u) },
+    setRecording: (c: string, on: boolean) => setRecording(c, on), notBot: (c: string, u: string) => notBot(c, u),
+    setDelegatesLocked: (c: string, l: boolean) => setDelegatesLocked(c, l) },
 }));
 const getOptions = vi.fn((_id: string): Promise<{ productionControl?: string; attendeeView?: string; producerIds: string[] }> => Promise.resolve({ producerIds: [] }));
 const getMeeting = vi.fn((_id: string): Promise<{ type: number; eventStartedAt: string | null }> => Promise.resolve({ type: 0, eventStartedAt: null }));
@@ -280,6 +282,24 @@ describe("call view", () => {
     setRecording.mockRejectedValueOnce(new ApiError(503, "recorder_unavailable", "Service Unavailable"));
     fireEvent.click(screen.getByRole("button", { name: "Start recording" }));
     expect(await screen.findByText("Recording could not start. Try again in a moment.")).toBeTruthy();
+  });
+
+  it("lets someone with delegates lock a call against them, and unlock it (T-533)", async () => {
+    const { useSession } = await import("../store/session");
+    const before = useSession.getState().settings;
+    const call = { id: "call-1", conversationId: "chat-1", video: true, state: 1, startedBy: "me", startedAt: "", answeredAt: "", endedAt: null,
+      participants: [{ userId: "me", response: 1, joinedAt: "", displayName: "Me" }] };
+    const view = (locked: boolean) => <CallView snapshot={snapshot} connection={connection} callId="call-1" call={{ ...call, delegatesLocked: locked }}
+      permissions={15} onHangUp={() => undefined} />;
+    const { rerender } = render(view(false));
+    expect(screen.queryByRole("button", { name: "Lock call" })).toBeNull(); // no delegates: nothing to lock
+    act(() => useSession.setState({ settings: { ...before!, delegates: ["d1"] } }));
+    fireEvent.click(screen.getByRole("button", { name: "Lock call" }));
+    expect(setDelegatesLocked).toHaveBeenCalledWith("call-1", true);
+    rerender(view(true));
+    fireEvent.click(screen.getByRole("button", { name: "Unlock call" }));
+    expect(setDelegatesLocked).toHaveBeenCalledWith("call-1", false);
+    act(() => useSession.setState({ settings: before }));
   });
 
   it("offers no recording to someone whose meeting policy does not allow it, but lets a running one be stopped (BUG-134)", async () => {

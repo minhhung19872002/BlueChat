@@ -47,6 +47,18 @@ public sealed class CallsController(IMediator mediator) : ControllerBase
 
     public sealed record InviteBody(Guid UserId);
 
+    /// <summary>A delegate joins a delegator's call going on (T-533); a ticket follows as usual.</summary>
+    [HttpPost("calls/{callId:guid}/delegate-join")]
+    public async Task<ApiResponse<CallDto>> JoinAsDelegate(Guid callId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new JoinAsDelegate(callId), ct));
+
+    /// <summary>Locks or unlocks a call against delegates joining (T-533).</summary>
+    [HttpPut("calls/{callId:guid}/delegates-locked")]
+    public async Task<ApiResponse<CallDto>> SetDelegatesLocked(Guid callId, LockBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SetDelegatesLocked(callId, body.Locked), ct));
+
+    public sealed record LockBody(bool Locked);
+
     [HttpPost("calls/{callId:guid}/participants")]
     public async Task<ApiResponse<CallDto>> Invite(Guid callId, InviteBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new InviteToCall(callId, body.UserId), ct));

@@ -1433,6 +1433,9 @@ public sealed class Call : Entity
 
     /// <summary>The last time the node reported someone in the call; an answered call with nobody for 30 s ends.</summary>
     public DateTimeOffset? LastOccupiedAt { get; set; }
+
+    /// <summary>Locked by a delegator in it (T-533): delegates may not join it.</summary>
+    public bool DelegatesLocked { get; set; }
 }
 
 public enum CallResponse

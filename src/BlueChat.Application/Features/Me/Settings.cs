@@ -515,7 +515,9 @@ internal static class SpeedDialPeople
 
 /// <summary>Someone who made me one of their delegates (T-530), and whom they are on a call with now (T-532): "Delegates can see when
 /// you're on a call and who it's with" (Microsoft Support, share-a-phone-line-with-a-delegate, read 2026-12-14). Calls only, not meetings.</summary>
-public sealed record DelegatorDto(Guid UserId, string DisplayName, IReadOnlyList<DelegatorCallPerson>? OnCallWith = null);
+public sealed record DelegatorDto(Guid UserId, string DisplayName, IReadOnlyList<DelegatorCallPerson>? OnCallWith = null,
+    /// <summary>That call, to join it (T-533), and whether it is locked against delegates.</summary>
+    Guid? CallId = null, bool CallLocked = false);
 
 public sealed record DelegatorCallPerson(Guid UserId, string DisplayName);
 
@@ -534,7 +536,7 @@ public sealed class GetMyDelegatorsHandler(BlueChatDbContext db, ICurrentUser me
         var ids = people.Select(p => p.Id).ToList();
         // Their calls going on (one-on-one or group chats; meetings are not shared), with the others in them.
         var inCalls = await db.CallParticipants.AsNoTracking().Where(p => ids.Contains(p.UserId) && p.Response == CallResponse.Joined)
-            .Join(db.Calls.AsNoTracking().Where(c => c.State != CallState.Ended), p => p.CallId, c => c.Id, (p, c) => new { p.UserId, c.Id, c.ConversationId })
+            .Join(db.Calls.AsNoTracking().Where(c => c.State != CallState.Ended), p => p.CallId, c => c.Id, (p, c) => new { p.UserId, c.Id, c.ConversationId, c.DelegatesLocked })
             .Where(x => db.Conversations.Any(c => c.Id == x.ConversationId && (c.Type == ConversationType.OneOnOne || c.Type == ConversationType.Group)))
             .ToListAsync(ct);
         var callIds = inCalls.Select(x => x.Id).Distinct().ToList();
@@ -544,7 +546,8 @@ public sealed class GetMyDelegatorsHandler(BlueChatDbContext db, ICurrentUser me
         {
             var call = inCalls.FirstOrDefault(x => x.UserId == p.Id);
             return new DelegatorDto(p.Id, p.DisplayName, call is null ? null
-                : joined.Where(j => j.CallId == call.Id && j.Id != p.Id).Select(j => new DelegatorCallPerson(j.Id, j.DisplayName)).ToList());
+                : joined.Where(j => j.CallId == call.Id && j.Id != p.Id).Select(j => new DelegatorCallPerson(j.Id, j.DisplayName)).ToList(),
+                call?.Id, call?.DelegatesLocked == true);
         }).ToList();
     }
 }

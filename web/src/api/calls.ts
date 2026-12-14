@@ -28,6 +28,8 @@ export interface CallInfo {
   endedAt: string | null;
   /** A town hall's attendee sees the stage and this count of those watching, not who they are (T-189). */
   audience?: number | null;
+  /** Locked by a delegator in it (T-533): delegates may not join. */
+  delegatesLocked?: boolean;
   participants: { userId: string; response: number; joinedAt: string | null; role?: number | null; displayName?: string | null;
     /** Rung for this person's one-on-one call (T-528): forwarded to me, or also ringing me. */
     onBehalfOfName?: string | null;
@@ -109,6 +111,9 @@ export interface Delegator {
   userId: string;
   displayName: string;
   onCallWith?: { userId: string; displayName: string }[] | null;
+  /** That call (T-533) and whether it is locked against delegates. */
+  callId?: string | null;
+  callLocked?: boolean;
 }
 
 export const callsApi = {
@@ -132,6 +137,10 @@ export const callsApi = {
     request<boolean>("POST", `/api/v1/calls/${callId}/quality`, summary),
   /** Start or stop recording the call (T-174). */
   setRecording: (callId: string, on: boolean) => request<CallInfo>("POST", `/api/v1/calls/${callId}/recording`, { on }),
+  /** Joins, as their delegate, the call someone who made me a delegate is in (T-533). */
+  delegateJoin: (callId: string) => request<CallInfo>("POST", `/api/v1/calls/${callId}/delegate-join`),
+  /** "Lock call" (T-533): delegates may not join it. */
+  setDelegatesLocked: (callId: string, locked: boolean) => request<CallInfo>("PUT", `/api/v1/calls/${callId}/delegates-locked`, { locked }),
   /** A meeting's lobby (T-151): let people in (none named: everyone waiting) or turn them away. */
   lobby: (callId: string, userIds: string[], admit: boolean) => request<CallInfo>("POST", `/api/v1/calls/${callId}/lobby`, { userIds, admit }),
   /** "This is not a bot" (T-515): an organiser clears the suspected-bot mark. */

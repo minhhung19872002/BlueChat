@@ -122,6 +122,8 @@
   "error.custom_role_name_taken": "Đã có vai trò cùng tên.",
   "error.custom_role_permission_not_allowed": "Vai trò tuỳ chỉnh chỉ mang được các quyền chính bạn đang có, và không bao giờ có quyền quản lý vai trò.",
   "error.custom_role_users_invalid": "Chỉ người trong tổ chức mới được gán vai trò.",
+  "error.call_locked": "Cuộc gọi đã khoá: người được ủy quyền không vào được.",
+  "error.call_lock_not_allowed": "Chỉ người đang trong cuộc gọi bằng đường dây của mình mới khoá được.",
   "error.meeting_producer_not_invited": "Chỉ người đã được thêm vào town hall mới điều khiển được sự kiện.",
   "error.teams_per_person_full": "Có người đã ở trong 1.000 nhóm, mức tối đa cho một người.",
   "error.call_full": "Cuộc gọi đã đủ người: cuộc gọi từ chat tối đa 20 người. Hãy mở cuộc họp nếu cần nhiều hơn.",

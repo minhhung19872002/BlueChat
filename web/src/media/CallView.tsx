@@ -3,7 +3,7 @@ import { ScreenMarks } from "./ScreenMarks";
 import { useMirror } from "./mirror";
 import { useMeetingEnd } from "./useMeetingEnd";
 import type { ShownReaction } from "../api/brandedReactions";
-import { SettingOutlined, AppstoreOutlined, AudioMutedOutlined, AudioOutlined, DesktopOutlined, LeftOutlined, LikeOutlined, PushpinOutlined, RightOutlined, StarOutlined, MessageOutlined, PauseCircleOutlined, PhoneOutlined, StopOutlined, TeamOutlined, ApartmentOutlined, FileTextOutlined, QuestionCircleOutlined, VideoCameraAddOutlined, UserAddOutlined, VideoCameraOutlined, EyeOutlined, EyeInvisibleOutlined } from "@ant-design/icons";
+import { LockOutlined, SettingOutlined, AppstoreOutlined, AudioMutedOutlined, AudioOutlined, DesktopOutlined, LeftOutlined, LikeOutlined, PushpinOutlined, RightOutlined, StarOutlined, MessageOutlined, PauseCircleOutlined, PhoneOutlined, StopOutlined, TeamOutlined, ApartmentOutlined, FileTextOutlined, QuestionCircleOutlined, VideoCameraAddOutlined, UserAddOutlined, VideoCameraOutlined, EyeOutlined, EyeInvisibleOutlined } from "@ant-design/icons";
 import { CallChat } from "./CallChat";
 import { ChatBubbles } from "./ChatBubbles";
 import { QaPanel } from "./QaPanel";
@@ -276,6 +276,8 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   const recordAllowed = useSession((state) => state.me?.cloudRecording) !== false;
   const sideChats = useSession((state) => state.settings?.meetingSideChats) !== false;
   const signLanguage = useSession((state) => state.settings?.signLanguage) === true;
+  // Someone with delegates can lock a call against them joining (T-533).
+  const hasDelegates = (useSession((state) => state.settings?.delegates)?.length ?? 0) > 0;
   const preferredSigners = useSession((state) => state.settings?.preferredSigners);
   const [listing, setListing] = useState(false);
   const [reacting, setReacting] = useState(false);
@@ -742,6 +744,9 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
           <LikeOutlined aria-hidden="true" /></button>}
         <button type="button" aria-pressed={snapshot.onHold} aria-label={snapshot.onHold ? t("call.resume") : t("call.hold")}
           onClick={() => connection.setHold(!snapshot.onHold)}><PauseCircleOutlined aria-hidden="true" /></button>
+        {!meetingId && call && hasDelegates && <button type="button" aria-pressed={!!call.delegatesLocked}
+          aria-label={t(call.delegatesLocked ? "call.unlockCall" : "call.lockCall")}
+          onClick={() => void callsApi.setDelegatesLocked(callId, !call.delegatesLocked).catch(() => undefined)}><LockOutlined aria-hidden="true" /></button>}
         {conversationId && <button type="button" aria-pressed={chatting} aria-label={t("call.chat")} onClick={() => setChatting((open) => !open)}>
           <MessageOutlined aria-hidden="true" />
         </button>}

@@ -5,7 +5,9 @@ import "../../i18n";
 
 vi.mock("../../realtime/gateway", () => ({ onEvent: () => () => undefined }));
 const start = vi.fn(() => Promise.resolve());
-vi.mock("../../media/CallProvider", () => ({ useCalls: () => ({ start, inCall: false }) }));
+const joinCall = vi.fn((_call: unknown) => Promise.resolve());
+vi.mock("../../media/CallProvider", () => ({ useCalls: () => ({ start, joinCall, inCall: false }) }));
+const delegateJoin = vi.fn((id: string) => Promise.resolve({ id }));
 const history = vi.fn();
 const speedDial = vi.fn(() => Promise.resolve([] as { userId: string; displayName: string }[]));
 const setSpeedDial = vi.fn((ids: string[]) => Promise.resolve(ids.map((id) => ({ userId: id, displayName: id === "b" ? "Binh" : "An" }))));
@@ -19,7 +21,7 @@ const setContactGroups = vi.fn((groups: { name: string; userIds: string[] }[]) =
 vi.mock("../../api/calls", async (original) => ({
   ...(await original<typeof import("../../api/calls")>()),
   callsApi: { history: () => history(), speedDial: () => speedDial(), setSpeedDial: (ids: string[]) => setSpeedDial(ids),
-    people: (q: string) => people(q), direct: (id: string) => direct(id), contactGroups: () => contactGroups(), delegators: () => delegators(),
+    people: (q: string) => people(q), direct: (id: string) => direct(id), contactGroups: () => contactGroups(), delegators: () => delegators(), delegateJoin: (id: string) => delegateJoin(id),
     setContactGroups: (groups: { name: string; userIds: string[] }[]) => setContactGroups(groups) },
 }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
@@ -64,6 +66,17 @@ describe("calls page", () => {
     expect(await screen.findByText("People you take calls for")).toBeTruthy();
     expect(screen.getByText("On a call with Alice")).toBeTruthy();
     expect(screen.getByText("Not on a call")).toBeTruthy();
+  });
+
+  it("joins a delegator's call, unless they locked it (T-533)", async () => {
+    history.mockResolvedValue([]);
+    delegators.mockResolvedValue([{ userId: "b", displayName: "Bob", onCallWith: [], callId: "k1", callLocked: false } as never,
+      { userId: "e", displayName: "Eve", onCallWith: [], callId: "k2", callLocked: true } as never]);
+    render(<QueryClientProvider client={new QueryClient()}><CallsPage /></QueryClientProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: "Join for Bob" }));
+    await waitFor(() => expect(joinCall).toHaveBeenCalledWith({ id: "k1" }));
+    expect(screen.getByText("Locked")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Join for Eve" })).toBeNull();
   });
 
   it("opens a person's profile card from their name in the history (T-344)", async () => {

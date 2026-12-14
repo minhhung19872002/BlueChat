@@ -17,7 +17,7 @@ namespace BlueChat.Application.Features.Calls;
 /// <param name="Recording">Being recorded now (spec §6.7): everyone in the call shows the banner, latecomers too.</param>
 public sealed record CallDto(Guid Id, Guid ConversationId, bool Video, CallState State, Guid StartedBy, DateTimeOffset StartedAt,
     DateTimeOffset? AnsweredAt, DateTimeOffset? EndedAt, IReadOnlyList<CallParticipantDto> Participants, bool Recording = false, int? Audience = null,
-    bool ScreenShare = false);
+    bool ScreenShare = false, bool DelegatesLocked = false);
 
 /// <summary><see cref="Guest"/>: an anonymous guest (T-178) — shown with an "Unverified" label.</summary>
 public sealed record CallParticipantDto(Guid UserId, CallResponse Response, DateTimeOffset? JoinedAt, CallRole? Role = null, string? DisplayName = null,
@@ -135,7 +135,7 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
 
         var recording = await db.Recordings.AsNoTracking().AnyAsync(r => r.CallId == call.Id && r.Status == RecordingStatus.Recording, ct);
         return new CallDto(call.Id, call.ConversationId, call.Video, call.State, call.StartedBy, call.CreatedAt, call.AnsweredAt, call.EndedAt, participants,
-            recording, ScreenShare: call.ScreenShare);
+            recording, ScreenShare: call.ScreenShare, DelegatesLocked: call.DelegatesLocked);
     }
 
     /// <summary>
@@ -1235,4 +1235,85 @@ public static class CallRules
 {
     /// <summary>People in a call from a chat (T-332).</summary>
     public const int MaxChatCallPeople = 20;
+}
+
+/// <summary>A delegate joins the call that someone who made them a delegate is in (T-533). Microsoft Support (share-a-phone-line-with-a-
+/// delegate, read 2026-12-14): "Anyone with the proper permissions can join an active call, unless a delegator has locked a call";
+/// "Joining an in-progress call will make it a conference call". Calls in one-on-one and group chats only, not meetings. The client
+/// then takes a ticket as for any call it was rung for.</summary>
+public sealed record JoinAsDelegate(Guid CallId) : IRequest<CallDto>;
+
+public sealed class JoinAsDelegateHandler(BlueChatDbContext db, ICurrentUser currentUser, CallAccess access) : IRequestHandler<JoinAsDelegate, CallDto>
+{
+    public async Task<CallDto> Handle(JoinAsDelegate request, CancellationToken ct)
+    {
+        var call = await db.Calls.FirstOrDefaultAsync(c => c.Id == request.CallId, ct) ?? throw AppException.NotFound("call_not_found");
+        var inCall = await db.CallParticipants.AsNoTracking().Where(p => p.CallId == call.Id && p.Response == CallResponse.Joined && p.UserId != currentUser.UserId)
+            .Select(p => p.UserId).ToListAsync(ct);
+        var mine = currentUser.UserId.ToString();
+        var delegators = await db.UserSettings.FromSqlInterpolated($"SELECT * FROM org.user_settings WHERE settings -> 'delegates' ? {mine}")
+            .AsNoTracking().Select(s => s.UserId).ToListAsync(ct);
+        var forWhom = inCall.FirstOrDefault(delegators.Contains);
+        var chat = await db.Conversations.AsNoTracking().Where(c => c.Id == call.ConversationId).Select(c => (ConversationType?)c.Type).FirstOrDefaultAsync(ct);
+        if (forWhom == Guid.Empty || chat is not (ConversationType.OneOnOne or ConversationType.Group)
+            || !await db.Users.AnyAsync(u => u.Id == forWhom && u.Status == UserStatus.Active, ct))
+        {
+            throw AppException.NotFound("call_not_found"); // nothing of a delegator's to join: as if there were no call
+        }
+
+        if (call.State == CallState.Ended)
+        {
+            throw AppException.Conflict("call_ended");
+        }
+
+        if (call.DelegatesLocked)
+        {
+            throw AppException.Forbidden("call_locked");
+        }
+
+        var participant = await db.CallParticipants.FirstOrDefaultAsync(p => p.CallId == call.Id && p.UserId == currentUser.UserId, ct);
+        if (participant is null)
+        {
+            db.CallParticipants.Add(new CallParticipant { CallId = call.Id, UserId = currentUser.UserId, OnBehalfOf = forWhom });
+        }
+        else if (participant.Response != CallResponse.Joined)
+        {
+            participant.Response = CallResponse.Pending;
+            participant.OnBehalfOf ??= forWhom;
+        }
+
+        await db.SaveChangesAsync(ct);
+        return await access.DtoAsync(call, ct);
+    }
+}
+
+/// <summary>"Lock call" / "Unlock call" (T-533): someone in the call keeps delegates from joining it; "delegates can still see the call,
+/// but they cannot participate in it until it is unlocked". Only one who is in the call on their own line, not a delegate.</summary>
+public sealed record SetDelegatesLocked(Guid CallId, bool Locked) : IRequest<CallDto>;
+
+public sealed class SetDelegatesLockedHandler(BlueChatDbContext db, ICurrentUser currentUser, CallAccess access) : IRequestHandler<SetDelegatesLocked, CallDto>
+{
+    public async Task<CallDto> Handle(SetDelegatesLocked request, CancellationToken ct)
+    {
+        var call = await access.RequireAsync(request.CallId, ct);
+        if (call.State == CallState.Ended)
+        {
+            throw AppException.Conflict("call_ended");
+        }
+
+        if (!await db.CallParticipants.AnyAsync(p => p.CallId == call.Id && p.UserId == currentUser.UserId && p.Response == CallResponse.Joined
+                && p.OnBehalfOf == null, ct))
+        {
+            throw AppException.Forbidden("call_lock_not_allowed");
+        }
+
+        if (call.DelegatesLocked != request.Locked)
+        {
+            call.DelegatesLocked = request.Locked;
+            await db.SaveChangesAsync(ct);
+            await access.PublishAsync(call, "call.changed", ct);
+        }
+
+        return await access.DtoAsync(call, ct);
+    }
 }

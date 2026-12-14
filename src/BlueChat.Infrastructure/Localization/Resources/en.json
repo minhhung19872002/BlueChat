@@ -122,6 +122,8 @@
   "error.custom_role_name_taken": "A role with this name already exists.",
   "error.custom_role_permission_not_allowed": "A custom role can only carry permissions you hold yourself, and never managing roles.",
   "error.custom_role_users_invalid": "Only people of your organisation can be given a role.",
+  "error.call_locked": "This call is locked: delegates can't join it.",
+  "error.call_lock_not_allowed": "Only someone in the call on their own line can lock it.",
   "error.meeting_producer_not_invited": "Only people added to the town hall can control its production tools.",
   "error.teams_per_person_full": "Someone here is already in 1,000 teams, the most a person can be in.",
   "error.call_full": "This call is full: a call from a chat holds up to 20 people. Start a meeting for more.",
