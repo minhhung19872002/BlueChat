@@ -91,6 +91,23 @@ describe("calendar", () => {
     }
   });
 
+  it("keeps declined meetings off the calendar unless declined events are shown (T-551)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-02T03:00:00Z") });
+    try {
+      list.mockResolvedValue([meeting({ startAt: "2026-12-02T02:00:00Z", endAt: "2026-12-02T02:30:00Z" }),
+        meeting({ id: "m9", title: "Skipped sync", myResponse: 3, startAt: "2026-12-02T04:00:00Z", endAt: "2026-12-02T04:30:00Z" })]);
+      renderCalendar();
+      expect(await screen.findByText("Sprint review")).toBeTruthy();
+      expect(screen.queryByText("Skipped sync")).toBeNull();
+      fireEvent.click(screen.getByRole("checkbox", { name: "Show declined events" }));
+      expect(await screen.findByText("Skipped sync")).toBeTruthy();
+      expect(localStorage.getItem("bc.calendar.declined")).toBe("1");
+    } finally {
+      localStorage.removeItem("bc.calendar.declined");
+      vi.useRealTimers();
+    }
+  });
+
   it("answers with a note for the organiser (T-549)", async () => {
     vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-02T03:00:00Z") });
     try {

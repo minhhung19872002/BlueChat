@@ -179,7 +179,12 @@ export function CalendarWorkspace() {
   const range = { from: zonedInstant(grid[0]!, 0, timeZone), to: zonedInstant(addDays(grid[grid.length - 1]!, 1), 0, timeZone) };
   const key = ["meetings", range.from.toISOString(), range.to.toISOString()] as const;
   const meetings = useQuery({ queryKey: key, queryFn: () => meetingsApi.list(range.from, range.to) });
-  const onDay = (day: Date) => (meetings.data ?? []).filter((m) => {
+  // Declined meetings stay off the calendar unless "Show declined events" is on (T-551; Microsoft Support "Chat in Microsoft Teams meetings",
+  // read 2026-12-14: "find it in your calendar by turning on Show declined events").
+  const [showDeclined, setShowDeclinedState] = useState(() => localStorage.getItem("bc.calendar.declined") === "1");
+  const setShowDeclined = (on: boolean) => { setShowDeclinedState(on); localStorage.setItem("bc.calendar.declined", on ? "1" : "0"); };
+  const listed = (meetings.data ?? []).filter((m) => showDeclined || m.myResponse !== MeetingResponse.Declined);
+  const onDay = (day: Date) => listed.filter((m) => {
     const start = civilDayOf(new Date(m.startAt), timeZone);
     const end = civilDayOf(new Date(new Date(m.endAt).getTime() - 1), timeZone);
     return start.getTime() <= day.getTime() && day.getTime() <= end.getTime();
@@ -213,7 +218,7 @@ export function CalendarWorkspace() {
   // loaded for the days shown whose title holds the words typed, in time order, each with its day.
   const searching = query.trim().toLocaleLowerCase(i18n.language);
   const dayMeetings = searching
-    ? (meetings.data ?? []).filter((m) => searching.split(/\s+/).every((word) => m.title.toLocaleLowerCase(i18n.language).includes(word)))
+    ? listed.filter((m) => searching.split(/\s+/).every((word) => m.title.toLocaleLowerCase(i18n.language).includes(word)))
       .sort((a, b) => a.startAt.localeCompare(b.startAt))
     : onDay(selection);
   const dayOf = (m: Meeting) => format(civilDayOf(new Date(m.startAt), timeZone), { weekday: "short", day: "numeric", month: "short" });
@@ -233,6 +238,8 @@ export function CalendarWorkspace() {
           </>}
           <button type="button" onClick={() => setRecapsOpen(true)}>{t("recaps.title")}</button>
           <button type="button" title="Ctrl+P" onClick={() => window.print()}>{t("calendar.print")}</button>
+          <label className="bc-calendar-declined"><input type="checkbox" checked={showDeclined} onChange={(e) => setShowDeclined(e.target.checked)} />
+            {t("calendar.showDeclined")}</label>
           <input ref={searchBox} type="search" className="bc-calendar-search" aria-label={t("calendar.search")} placeholder={t("calendar.search")}
             title="Alt+Q" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape" && query) { e.stopPropagation(); setQuery(""); } }} />
           <span className="bc-calendar-nav">

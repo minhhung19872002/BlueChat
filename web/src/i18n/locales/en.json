@@ -859,6 +859,7 @@
     "meetingLive": "Meeting going on now"
   },
   "calendar": {
+    "showDeclined": "Show declined events",
     "search": "Search meetings",
     "searchResults": "Search",
     "searchFor": "Meetings matching “{query}”",

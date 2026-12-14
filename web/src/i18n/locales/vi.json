@@ -859,6 +859,7 @@
     "meetingLive": "Đang có cuộc họp"
   },
   "calendar": {
+    "showDeclined": "Hiện sự kiện đã từ chối",
     "search": "Tìm cuộc họp",
     "searchResults": "Tìm kiếm",
     "searchFor": "Cuộc họp khớp “{query}”",
