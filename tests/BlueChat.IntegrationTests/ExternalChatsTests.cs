@@ -76,6 +76,13 @@ public sealed class ExternalChatsTests(StackFixture stack)
         }
 
         flagged.Should().Equal(new Dictionary<string, bool> { ["carla LEE"] = true, [$"{south} Helpdesk"] = true, ["Nora"] = false });
+        // Both flagged requests are on Southwind's security detections report (T-525), with the sender's address; none on North's.
+        var southAdmin = stack.Client(stack.BlueId.Token(TestUser.New(south, "South admin") with { Roles = ["Chat.Admin"] }), "en");
+        (await DataAsync(await southAdmin.GetAsync("/api/v1/admin/security-detections?kind=1"))).GetProperty("items").EnumerateArray()
+            .Select(item => (item.GetProperty("subject").GetString(), item.GetProperty("detail").GetString(), item.GetProperty("userName").GetString()))
+            .Should().BeEquivalentTo(new[] { ("carla LEE", emails["carla LEE"], "Ben"), ($"{south} Helpdesk", emails[$"{south} Helpdesk"], "Ben") });
+        var northAdmin = stack.Client(stack.BlueId.Token(TestUser.New(north, "North admin") with { Roles = ["Chat.Admin"] }), "en");
+        (await DataAsync(await northAdmin.GetAsync("/api/v1/admin/security-detections"))).GetProperty("items").GetArrayLength().Should().Be(0);
 
         await using var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection);
         await BlueChat.Infrastructure.Calls.MediaNodes.ReportAsync(valkey.GetDatabase(), new BlueChat.Infrastructure.Calls.MediaNodeInfo("node-scam",

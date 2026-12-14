@@ -6,6 +6,7 @@ import { CallQualityAdmin } from "./CallQualityAdmin";
 import { ComplianceAdmin } from "./ComplianceAdmin";
 import { EDiscoveryAdmin } from "./EDiscoveryAdmin";
 import { MessageReportsAdmin } from "./MessageReportsAdmin";
+import { SecurityDetectionsAdmin } from "./SecurityDetectionsAdmin";
 import { TeamsAdmin } from "./TeamsAdmin";
 import { TemplatesAdmin } from "./TemplatesAdmin";
 import { UsageAdmin } from "./UsageAdmin";
@@ -43,6 +44,7 @@ export default function AdminPage() {
     {compliance && <ComplianceAdmin canEdit={permissions.includes("chat.admin.compliance.edit")} />}
     {compliance && <BarriersDlpAdmin canEdit={permissions.includes("chat.admin.compliance.edit")} canSeeMatches={audit} />}
     {compliance && <MessageReportsAdmin canEdit={permissions.includes("chat.admin.compliance.edit")} />}
+    {compliance && <SecurityDetectionsAdmin />}
     {ediscovery && <EDiscoveryAdmin />}
     {audit && <AuditAdmin />}
   </div>;

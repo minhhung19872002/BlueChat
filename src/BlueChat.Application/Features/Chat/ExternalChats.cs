@@ -87,6 +87,16 @@ public sealed class StartExternalChatHandler(BlueChatDbContext db, ICurrentUser 
                     var theirMember = await theirDb.ConversationMembers.SingleAsync(m => m.ConversationId == theirConversation.Id && m.UserId == them.Id, ct);
                     theirMember.ExternalState = ExternalChatState.Pending;
                     theirMember.ImpersonationSuspected = await ExternalPeople.ImpersonationSuspectedAsync(theirDb, me.DisplayName, ct);
+                    if (theirMember.ImpersonationSuspected)
+                    {
+                        // On their organisation's detections report (T-525).
+                        theirDb.SecurityDetections.Add(new SecurityDetection
+                        {
+                            Kind = SecurityDetectionKind.ExternalImpersonation, UserId = them.Id, ConversationId = theirConversation.Id,
+                            Subject = SecurityDetection.Cut(me.DisplayName, SecurityDetectionRules.MaxSubject),
+                            Detail = me.Email is { } email ? SecurityDetection.Cut(email, SecurityDetectionRules.MaxDetail) : null,
+                        });
+                    }
                 }
 
                 theirConversation.FederationId = federationId;

@@ -12,6 +12,8 @@
 .bc-admin-form label { display: grid; gap: 0.2rem; }
 .bc-admin-table { border-collapse: collapse; inline-size: 100%; }
 .bc-admin-table th, .bc-admin-table td { text-align: start; padding: 0.3rem 0.5rem; border-block-end: 1px solid var(--bc-border); }
+.bc-admin-counts { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; list-style: none; padding: 0; margin: 0.5rem 0; }
+.bc-admin-counts strong { font-size: 1.25rem; margin-inline-end: 0.25rem; }
 .bc-admin-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 0.6rem; }
 
 /* Reported messages (T-324). */

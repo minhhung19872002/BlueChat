@@ -2498,6 +2498,28 @@
       "keyOnce": "Key for {name}, shown only now:",
       "confirmDelete": "Delete the bot {name}? It leaves every team and chat."
     },
+    "detections": {
+      "title": "Security detections",
+      "intro": "What the protections caught: files of blocked types, message requests from other organisations that look like someone posing as yours, and meeting guests that look automated.",
+      "kind": "Kind",
+      "allKinds": "All kinds",
+      "from": "From",
+      "to": "To",
+      "download": "Download CSV",
+      "counts": "Detections by kind",
+      "none": "Nothing was detected in this period.",
+      "time": "Time",
+      "person": "Person",
+      "subject": "What",
+      "detail": "Details",
+      "truncated": "Only the newest 1,000 are listed; narrow the period to see the rest.",
+      "kinds": {
+        "blockedFile": "Blocked file type",
+        "impersonation": "Possible impersonation",
+        "suspectedBot": "Suspected bot held in the lobby",
+        "blockedBot": "Suspected bot turned away"
+      }
+    },
     "reports": {
       "title": "Reported messages",
       "intro": "Messages people reported as suspicious, with the text as it was when reported. Compliance officers close each report.",

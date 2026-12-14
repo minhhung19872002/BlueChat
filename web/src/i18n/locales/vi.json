@@ -2498,6 +2498,28 @@
       "keyOnce": "Khoá của {name}, chỉ hiện lúc này:",
       "confirmDelete": "Xoá bot {name}? Bot rời khỏi mọi nhóm và chat."
     },
+    "detections": {
+      "title": "Phát hiện bảo mật",
+      "intro": "Những gì các lớp bảo vệ đã chặn hoặc gắn cờ: tệp thuộc loại bị chặn, yêu cầu nhắn tin từ tổ chức khác có vẻ mạo danh tổ chức mình, và khách dự họp có vẻ là bot.",
+      "kind": "Loại",
+      "allKinds": "Mọi loại",
+      "from": "Từ ngày",
+      "to": "Đến ngày",
+      "download": "Tải CSV",
+      "counts": "Số phát hiện theo loại",
+      "none": "Không có phát hiện nào trong khoảng này.",
+      "time": "Thời điểm",
+      "person": "Người",
+      "subject": "Đối tượng",
+      "detail": "Chi tiết",
+      "truncated": "Chỉ liệt kê 1.000 phát hiện mới nhất; thu hẹp khoảng ngày để xem phần còn lại.",
+      "kinds": {
+        "blockedFile": "Loại tệp bị chặn",
+        "impersonation": "Có thể mạo danh",
+        "suspectedBot": "Nghi là bot, giữ ở phòng chờ",
+        "blockedBot": "Nghi là bot, đã từ chối"
+      }
+    },
     "reports": {
       "title": "Tin nhắn bị báo cáo",
       "intro": "Tin nhắn người dùng báo là đáng ngờ, kèm nội dung lúc bị báo. Cán bộ tuân thủ đóng từng báo cáo.",

@@ -145,9 +145,22 @@ public sealed class GuestJoinMeetingHandler(BlueChatDbContext db, ITenantContext
 
             // Automated participants (T-515): the organiser's policy decides whether they are looked for, wait to be let in, or are refused.
             var suspectedBot = meetingPolicy.ExternalBotAccessMode != ExternalBotAccessMode.AllowBots && BotSignals.Suspected(request.UserAgent, request.Automated);
-            if (suspectedBot && meetingPolicy.ExternalBotAccessMode == ExternalBotAccessMode.BlockDetectedBots)
+            if (suspectedBot)
             {
-                throw AppException.Forbidden("meeting_bots_blocked");
+                // On the organisation's detections report (T-525).
+                var blocked = meetingPolicy.ExternalBotAccessMode == ExternalBotAccessMode.BlockDetectedBots;
+                db.SecurityDetections.Add(new SecurityDetection
+                {
+                    Kind = blocked ? SecurityDetectionKind.BlockedBot : SecurityDetectionKind.SuspectedBot, CallId = call.Id,
+                    Subject = SecurityDetection.Cut(name, SecurityDetectionRules.MaxSubject),
+                    Detail = request.UserAgent is { Length: > 0 } agent ? SecurityDetection.Cut(agent, SecurityDetectionRules.MaxDetail)
+                        : request.Automated ? "automated" : null,
+                });
+                if (blocked)
+                {
+                    await db.SaveChangesAsync(ct);
+                    throw AppException.Forbidden("meeting_bots_blocked");
+                }
             }
 
             // Only "Everyone" lets anonymous people past the lobby — and not once a guest has been removed or had their mic or

@@ -93,6 +93,17 @@ public sealed class FileUploads(
         return await CopyAsync(source, channelId, channelId, ct);
     }
 
+    /// <summary>A refused file goes on the detections report (T-525), saved on its own since the request then fails.</summary>
+    private async Task BlockedAsync(string name, Guid conversationId, CancellationToken ct)
+    {
+        db.SecurityDetections.Add(new SecurityDetection
+        {
+            Kind = SecurityDetectionKind.BlockedFileType, UserId = currentUser.UserId, ConversationId = conversationId,
+            Subject = SecurityDetection.Cut(name, SecurityDetectionRules.MaxSubject),
+        });
+        await db.SaveChangesAsync(ct);
+    }
+
     private async Task<FileItem> CopyAsync(FileItem source, Guid conversationId, Guid? channelId, CancellationToken ct)
     {
         var messaging = await policies.MessagingAsync(currentUser.UserId, ct);
@@ -104,6 +115,7 @@ public sealed class FileUploads(
 
         if (messaging.Blocks(source.Name))
         {
+            await BlockedAsync(source.Name, conversationId, ct);
             throw AppException.BadRequest("file_type_blocked");
         }
 
@@ -168,6 +180,7 @@ public sealed class FileUploads(
         // A type the organisation blocks (T-493) is refused before any byte is sent.
         if (messaging.Blocks(name))
         {
+            await BlockedAsync(name, conversationId, ct);
             throw AppException.BadRequest("file_type_blocked");
         }
 

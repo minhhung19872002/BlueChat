@@ -199,6 +199,14 @@ public sealed class GuestJoinTests(StackFixture stack)
         await RefusedAsync(await new Guest(stack.Client(language: "en"), code, passcode, "Scraper") { UserAgent = "python-requests/2.32" }.TryJoinAsync(),
             HttpStatusCode.Forbidden, "meeting_bots_blocked");
         State(await new Guest(stack.Client(language: "en"), code, passcode, "Visitor Vu") { UserAgent = Browser }.JoinAsync()).Should().Be(GuestState.Admitted);
+
+        // All three are on the security detections report (T-525), with the browser that gave them away.
+        var report = await DataAsync(await admin.GetAsync("/api/v1/admin/security-detections"));
+        report.GetProperty("items").EnumerateArray().Select(item => (item.GetProperty("kind").GetInt32(), item.GetProperty("subject").GetString(),
+                item.GetProperty("callId").GetGuid() == callId))
+            .Should().Equal((3, "Scraper", true), (2, "Recorder", true), (2, "Note taker", true));
+        report.GetProperty("items")[0].GetProperty("detail").GetString().Should().Be("python-requests/2.32");
+        report.GetProperty("items")[1].GetProperty("detail").GetString().Should().Be(Browser);
     }
 
     [Fact]

@@ -111,6 +111,13 @@ public sealed class FileUploadTests(StackFixture stack)
             .Should().Be((HttpStatusCode.BadRequest, "file_type_blocked"));
         (await CreateRawAsync(alice.Client, chat, "backup.7Z", 4)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await CreateRawAsync(alice.Client, chat, "notes.txt", 4)).StatusCode.Should().Be(HttpStatusCode.Created);
+
+        // Each refusal is on the security detections report (T-525), with who sent it; people cannot read the report.
+        var report = await StackFixture.DataAsync(await admin.GetAsync("/api/v1/admin/security-detections?kind=0"));
+        report.GetProperty("items").EnumerateArray().Select(item => (item.GetProperty("subject").GetString(), item.GetProperty("userName").GetString()))
+            .Should().Equal(("backup.7Z", "Alice"), ("archive.zip", "Alice"));
+        report.GetProperty("counts").EnumerateArray().Single(count => count.GetProperty("kind").GetInt32() == 0).GetProperty("count").GetInt32().Should().Be(2);
+        (await alice.Client.GetAsync("/api/v1/admin/security-detections")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 
     [Fact]

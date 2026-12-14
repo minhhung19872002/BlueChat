@@ -775,6 +775,46 @@ public static class MessageReportRules
     public const int MaxText = 4000;
 }
 
+/// <summary>What a security detection caught (T-525).</summary>
+public enum SecurityDetectionKind
+{
+    /// <summary>A file of a type the organisation blocks (T-493) was refused.</summary>
+    BlockedFileType,
+    /// <summary>A message request from another organisation looked like someone posing as this one or its people (T-330).</summary>
+    ExternalImpersonation,
+    /// <summary>A meeting guest looked automated and was held in the lobby (T-515).</summary>
+    SuspectedBot,
+    /// <summary>A meeting guest looked automated and was refused (T-515).</summary>
+    BlockedBot,
+}
+
+public static class SecurityDetectionRules
+{
+    public const int MaxSubject = 300;
+    public const int MaxDetail = 500;
+}
+
+/// <summary>chat.security_detections (T-525): one row per thing a protection caught, for the administrators' detections report.</summary>
+public sealed class SecurityDetection : Entity
+{
+    public SecurityDetectionKind Kind { get; set; }
+
+    /// <summary>The person of this organisation it concerns: who sent the file, or who got the message request.</summary>
+    public Guid? UserId { get; set; }
+
+    /// <summary>The file name, the outside sender's name or the guest's name.</summary>
+    public required string Subject { get; set; }
+
+    /// <summary>The outside sender's e-mail or the guest's browser.</summary>
+    public string? Detail { get; set; }
+
+    public Guid? ConversationId { get; set; }
+
+    public Guid? CallId { get; set; }
+
+    public static string Cut(string value, int max) => value.Length <= max ? value : value[..max];
+}
+
 /// <summary>chat.message_reports: a message a reader flagged as suspicious, for the compliance officers to review (T-324). The text is
 /// copied when reported, so the review sees what was reported even if the message changes later.</summary>
 public sealed class MessageReport : Entity

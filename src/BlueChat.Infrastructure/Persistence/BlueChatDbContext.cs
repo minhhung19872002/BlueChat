@@ -49,6 +49,8 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<MessageReport> MessageReports => Set<MessageReport>();
 
+    public DbSet<SecurityDetection> SecurityDetections => Set<SecurityDetection>();
+
     public DbSet<Draft> Drafts => Set<Draft>();
 
     public DbSet<FileItem> Files => Set<FileItem>();
@@ -1000,6 +1002,15 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.ToTable("message_reminders", "chat");
             e.HasIndex(x => new { x.TenantId, x.UserId, x.MessageId }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasIndex(x => x.DueAt).HasFilter("deleted_at IS NULL AND notified_at IS NULL AND completed_at IS NULL");
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<SecurityDetection>(e =>
+        {
+            e.ToTable("security_detections", "chat");
+            e.Property(x => x.Subject).HasMaxLength(SecurityDetectionRules.MaxSubject);
+            e.Property(x => x.Detail).HasMaxLength(SecurityDetectionRules.MaxDetail);
+            e.HasIndex(x => new { x.TenantId, x.CreatedAt });
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 
