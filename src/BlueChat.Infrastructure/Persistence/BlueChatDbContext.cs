@@ -19,6 +19,10 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<RoleAssignment> RoleAssignments => Set<RoleAssignment>();
 
+    public DbSet<CustomAdminRole> CustomAdminRoles => Set<CustomAdminRole>();
+
+    public DbSet<CustomRoleAssignment> CustomRoleAssignments => Set<CustomRoleAssignment>();
+
     public DbSet<Conversation> Conversations => Set<Conversation>();
 
     public DbSet<FederationOutboxItem> FederationOutbox => Set<FederationOutboxItem>();
@@ -248,6 +252,23 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.ToTable("user_settings", "org");
             e.Property(x => x.Settings).HasColumnType("jsonb");
             e.HasIndex(x => new { x.TenantId, x.UserId }).IsUnique().HasFilter("deleted_at IS NULL");
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<CustomAdminRole>(e =>
+        {
+            e.ToTable("custom_roles", "admin");
+            e.Property(x => x.Name).HasMaxLength(CustomAdminRole.MaxName);
+            e.Property(x => x.Description).HasMaxLength(CustomAdminRole.MaxDescription);
+            e.HasIndex(x => new { x.TenantId, x.Name }).IsUnique().HasFilter("deleted_at IS NULL");
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<CustomRoleAssignment>(e =>
+        {
+            e.ToTable("custom_role_assignments", "admin");
+            e.HasIndex(x => new { x.TenantId, x.RoleId, x.UserId }).IsUnique().HasFilter("deleted_at IS NULL");
+            e.HasIndex(x => new { x.TenantId, x.UserId });
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

@@ -7,6 +7,7 @@ import { ComplianceAdmin } from "./ComplianceAdmin";
 import { EDiscoveryAdmin } from "./EDiscoveryAdmin";
 import { MessageReportsAdmin } from "./MessageReportsAdmin";
 import { SecurityDetectionsAdmin } from "./SecurityDetectionsAdmin";
+import { CustomRolesAdmin } from "./CustomRolesAdmin";
 import { TeamsAdmin } from "./TeamsAdmin";
 import { TemplatesAdmin } from "./TemplatesAdmin";
 import { UsageAdmin } from "./UsageAdmin";
@@ -30,7 +31,8 @@ export default function AdminPage() {
   const compliance = permissions.includes("chat.admin.compliance.view");
   const ediscovery = permissions.includes("chat.admin.ediscovery.run");
   const templates = permissions.includes("chat.admin.teams.templates.edit");
-  if (!policies && !audit && !reports && !teams && !compliance && !ediscovery && !templates) return <EmptyModule module="admin" />;
+  const roles = permissions.includes("chat.admin.roles.view");
+  if (!policies && !audit && !reports && !teams && !compliance && !ediscovery && !templates && !roles) return <EmptyModule module="admin" />;
   return <div className="bc-admin">
     {teams && <TeamsAdmin canEdit={permissions.includes("chat.admin.teams.edit")} />}
     {templates && <TemplatesAdmin />}
@@ -45,6 +47,7 @@ export default function AdminPage() {
     {compliance && <BarriersDlpAdmin canEdit={permissions.includes("chat.admin.compliance.edit")} canSeeMatches={audit} />}
     {compliance && <MessageReportsAdmin canEdit={permissions.includes("chat.admin.compliance.edit")} />}
     {compliance && <SecurityDetectionsAdmin />}
+    {roles && <CustomRolesAdmin canEdit={permissions.includes("chat.admin.roles.edit")} />}
     {ediscovery && <EDiscoveryAdmin />}
     {audit && <AuditAdmin />}
   </div>;

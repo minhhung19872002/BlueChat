@@ -113,7 +113,7 @@ public sealed class IdentityResolver(
         var email = principal.FindFirstValue(BlueIdClaims.Email)?.ToLowerInvariant();
         var guest = BlueIdClaims.IsGuest(principal);
         var appRoles = BlueIdClaims.AdminRoles(principal);
-        var key = $"bc:identity:{tid}:{sub}:{name}:{email}:{guest}:{string.Join(',', appRoles)}";
+        var key = $"bc:identity:{IdentityCacheGeneration.Current(cache)}:{tid}:{sub}:{name}:{email}:{guest}:{string.Join(',', appRoles)}";
 
         if (!cache.TryGetValue(key, out CachedResolution? resolved) || resolved is null)
         {
@@ -193,6 +193,14 @@ public sealed class IdentityResolver(
         foreach (var role in roles)
         {
             permissions.UnionWith(RolePermissions.Of(role));
+        }
+
+        // Custom admin roles (T-527) add what they carry, never more than a custom role may.
+        var custom = await db.CustomRoleAssignments.Where(a => a.UserId == user.Id)
+            .Join(db.CustomAdminRoles, a => a.RoleId, r => r.Id, (_, r) => r.Permissions).ToListAsync(ct);
+        foreach (var granted in custom)
+        {
+            permissions.UnionWith(granted.Where(Permissions.Grantable.Contains));
         }
 
         if (settings.PlatformTenants.Contains(tid) && roles.Contains(AdminRole.TenantAdmin))
@@ -318,4 +326,15 @@ public sealed class IdentityResolver(
         e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation };
 
     private sealed record CachedResolution(ResolveFailure Failure, ResolvedIdentity? Identity);
+}
+
+/// <summary>Resolved identities are cached for a minute; a change of who holds which permissions (T-527) starts a new generation so
+/// this server stops using what it cached before (other servers catch up when their entries expire).</summary>
+public static class IdentityCacheGeneration
+{
+    private const string Key = "bc:identity-generation";
+
+    public static long Current(IMemoryCache cache) => cache.TryGetValue(Key, out long generation) ? generation : 0;
+
+    public static void Bump(IMemoryCache cache) => cache.Set(Key, Current(cache) + 1);
 }

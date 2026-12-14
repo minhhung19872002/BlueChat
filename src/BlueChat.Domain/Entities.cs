@@ -1064,6 +1064,28 @@ public sealed class RoleAssignment : Entity
     public AdminRole Role { get; set; }
 }
 
+/// <summary>admin.custom_roles (T-527): a role the organisation's administrators made from chosen permissions.</summary>
+public sealed class CustomAdminRole : Entity
+{
+    public const int MaxName = 64;
+    public const int MaxDescription = 300;
+
+    public required string Name { get; set; }
+
+    public string? Description { get; set; }
+
+    /// <summary>Permission names (<see cref="Permissions"/>); only <see cref="Permissions.Grantable"/> ones count.</summary>
+    public List<string> Permissions { get; set; } = [];
+}
+
+/// <summary>admin.custom_role_assignments (T-527): who holds a custom role.</summary>
+public sealed class CustomRoleAssignment : Entity
+{
+    public Guid RoleId { get; set; }
+
+    public Guid UserId { get; set; }
+}
+
 public enum AuditResult
 {
     Success,

@@ -210,7 +210,7 @@ function PolicyEditor({ type, policy, onSave, onCancel }: { type: number; policy
   );
 }
 
-function PersonSearch({ onPick, label }: { onPick: (p: Person) => void; label: string }) {
+export function PersonSearch({ onPick, label }: { onPick: (p: Person) => void; label: string }) {
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
   const found = useQuery({ queryKey: ["admin-people", query], queryFn: () => api.people(query), enabled: query.trim().length >= 2 });

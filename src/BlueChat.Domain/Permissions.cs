@@ -39,6 +39,14 @@ public static class Permissions
     /// <summary>Platform operator (all tenants).</summary>
     public const string PlatformTenants = "chat.platform.tenants.edit";
 
+    /// <summary>What a custom admin role (T-527) may carry: everything but managing roles and running the platform, so a custom
+    /// role never hands out more roles.</summary>
+    public static readonly IReadOnlyList<string> Grantable =
+    [
+        AuditView, TenantView, TenantEdit, RolesView, TeamTemplatesEdit, CustomEmojisDelete, PoliciesView, PoliciesEdit, ReportsView, TeamsView, TeamsEdit,
+        ComplianceView, ComplianceEdit, EDiscovery,
+    ];
+
     public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal)
     {
         AuditView, TenantView, TenantEdit, RolesView, RolesEdit, TeamTemplatesEdit, CustomEmojisDelete, PoliciesView, PoliciesEdit, ReportsView, TeamsView, TeamsEdit, ComplianceView, ComplianceEdit, EDiscovery, PlatformTenants,
