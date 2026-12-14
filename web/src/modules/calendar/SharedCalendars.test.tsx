@@ -12,7 +12,11 @@ const sharedWithMe = vi.fn();
 const events = vi.fn();
 vi.mock("../../api/client", () => ({ api: { saveSettings: (s: unknown) => saveSettings(s), person: (id: string) => Promise.resolve({ displayName: id === "u2" ? "Binh" : "Chi" }) } }));
 const getCalendar = vi.fn();
-vi.mock("../../api/calendars", () => ({ calendarsApi: { sharedWithMe: () => sharedWithMe(), events: (...args: unknown[]) => events(...args), get: (id: string) => getCalendar(id) } }));
+const cancelMeeting = vi.fn((_o: string, _m: string) => Promise.resolve({}));
+const respond = vi.fn((_o: string, _m: string, _r: number) => Promise.resolve({}));
+vi.mock("../../api/calendars", () => ({ calendarsApi: { sharedWithMe: () => sharedWithMe(), events: (...args: unknown[]) => events(...args), get: (id: string) => getCalendar(id),
+  cancelMeeting: (o: string, m: string) => cancelMeeting(o, m), respond: (o: string, m: string, r: number) => respond(o, m, r) } }));
+vi.mock("./NewMeetingDialog", () => ({ NewMeetingDialog: (props: { owner: { name: string } }) => <p>new event on {props.owner.name}</p> }));
 vi.mock("../calls/peopleSearch", () => ({ usePeopleSearch: (q: string) => q.length >= 2 ? [{ userId: "u3", displayName: "Chi" }] : [] }));
 vi.mock("../../store/session", () => ({
   useSession: (pick: (s: unknown) => unknown) => pick({ settings: { theme: "light", calendarShares: { u2: "busy" } }, setSettings }),
@@ -79,5 +83,25 @@ describe("shared calendars (T-557)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Delete group Design" }));
     expect(screen.queryByRole("group", { name: "Design" })).toBeNull();
     expect(screen.getByRole("checkbox", { name: "Chi" })).toBeTruthy();
+  });
+
+  it("cancels for an owner I may edit, answers for one I act for, and schedules on their calendar (T-560)", async () => {
+    sharedWithMe.mockResolvedValue([{ userId: "u2", displayName: "Binh", access: "edit" }, { userId: "u3", displayName: "Chi", access: "delegate" }]);
+    events.mockImplementation((owner: string) => Promise.resolve(owner === "u2"
+      ? [{ startAt: "2026-12-02T02:00:00Z", endAt: "2026-12-02T03:00:00Z", showAs: 0, title: "Sync", location: null, descriptionHtml: null, attendees: [],
+        meetingId: "m1", ownerOrganizes: true, ownerResponse: null }]
+      : [{ startAt: "2026-12-02T04:00:00Z", endAt: "2026-12-02T05:00:00Z", showAs: 0, title: "Plan", location: null, descriptionHtml: null, attendees: [],
+        meetingId: "m2", ownerOrganizes: false, ownerResponse: 0 }]));
+    localStorage.setItem("bc.calendar.others", JSON.stringify(["u2", "u3"]));
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    wrap(<OtherCalendars from={new Date("2026-11-30T00:00:00Z")} to={new Date("2026-12-07T00:00:00Z")} timeZone="UTC" onDay={() => true}
+      day={new Date("2026-12-02T00:00:00Z")} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Cancel for Binh" }));
+    await waitFor(() => expect(cancelMeeting).toHaveBeenCalledWith("u2", "m1"));
+    fireEvent.click(screen.getByRole("button", { name: "Declined for Chi: Plan" }));
+    await waitFor(() => expect(respond).toHaveBeenCalledWith("u3", "m2", 3));
+    expect(screen.queryByRole("button", { name: "Cancel for Chi" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "New event for Binh" }));
+    expect(screen.getByText("new event on Binh")).toBeTruthy();
   });
 });

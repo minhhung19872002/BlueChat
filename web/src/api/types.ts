@@ -42,7 +42,7 @@ export interface UserSettings {
   /** People I share my calendar with and how much they see (T-557). */
   calendarShares?: Record<string, CalendarAccess>;
   /** What everyone else in my organisation sees of my calendar (T-558). */
-  calendarOrgAccess?: "none" | CalendarAccess;
+  calendarOrgAccess?: "none" | "busy" | "titles" | "details";
   callTargetUserId?: string | null;
   callGroup?: string[];
   /** Rung for the call groups I am in (off by default). */
@@ -716,4 +716,4 @@ export interface FeedbackBody {
 }
 
 /** How much of my calendar someone sees (T-557): busy times, titles and locations, or all details. */
-export type CalendarAccess = "busy" | "titles" | "details";
+export type CalendarAccess = "busy" | "titles" | "details" | "edit" | "delegate";

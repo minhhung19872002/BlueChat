@@ -859,6 +859,10 @@
     "meetingLive": "Meeting going on now"
   },
   "calendar": {
+    "newEventFor": "New event for {name}",
+    "cancelFor": "Cancel for {name}",
+    "answerFor": "{answer} for {name}: {title}",
+    "onCalendarOf": "On {name}'s calendar, organised by them.",
     "newGroup": "New calendar group",
     "createGroup": "Create group",
     "deleteGroup": "Delete group {name}",
@@ -876,6 +880,8 @@
     "stopSharing": "Stop sharing with {name}",
     "shareFailed": "Your calendar sharing couldn't be saved.",
     "access": {"none": "Not shared",
+      "edit": "Can edit",
+      "delegate": "Can delegate",
       "busy": "Can view when I'm busy", "titles": "Can view titles and locations", "details": "Can view all details"},
     "otherCalendars": "Other calendars",
     "otherFree": "Nothing scheduled",

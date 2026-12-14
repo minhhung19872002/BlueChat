@@ -26,6 +26,7 @@ public static class ApplicationServices
         services.AddScoped<BlueChat.Application.Features.Polls.PollAccess>();
         services.AddScoped<BlueChat.Application.Features.Calls.CallAccess>();
         services.AddScoped<BlueChat.Application.Features.Me.DelegatorSettingsAccess>();
+        services.AddScoped<BlueChat.Application.Features.Meetings.SharedCalendarEditor>();
         services.AddScoped<BlueChat.Infrastructure.Calls.IParkedCallRinger, BlueChat.Application.Features.Calls.ParkedCallRinger>();
         services.AddScoped<BlueChat.Application.Features.Calls.MeetingRooms>();
         services.AddScoped<BlueChat.Application.Features.Meetings.NameMasks>();

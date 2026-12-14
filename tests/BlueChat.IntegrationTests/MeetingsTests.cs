@@ -764,4 +764,45 @@ public sealed class MeetingsTests(StackFixture stack)
         (await an.Client.GetAsync($"/api/v1/calendars/{an.Id}")).StatusCode.Should().Be(HttpStatusCode.NotFound, "my own calendar is not a shared one");
     }
 
+
+    [Fact]
+    public async Task Someone_who_may_edit_or_act_for_a_calendar_schedules_cancels_and_answers_for_its_owner()
+    {
+        // T-560: Binh may edit An's calendar, Chi is her delegate. Binh schedules and cancels a meeting An organises, but may not answer
+        // for her; Chi answers an invitation for her. Editing is never given to the whole organisation.
+        var tenant = "caledit-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var binh = await PersonAsync(tenant, "Binh");
+        var chi = await PersonAsync(tenant, "Chi");
+        var settings = (await StackFixture.DataAsync(await an.Client.GetAsync("/api/v1/me/settings"))).Deserialize<Dictionary<string, object?>>()!;
+        settings["calendarOrgAccess"] = "edit";
+        (await an.Client.PutAsJsonAsync("/api/v1/me/settings", settings)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        settings["calendarOrgAccess"] = "none";
+        settings["calendarShares"] = new Dictionary<string, string> { [binh.Id.ToString()] = "edit", [chi.Id.ToString()] = "delegate" };
+        await StackFixture.DataAsync(await an.Client.PutAsJsonAsync("/api/v1/me/settings", settings));
+
+        var start = DateTimeOffset.UtcNow.AddDays(3);
+        var made = (await StackFixture.DataAsync(await binh.Client.PostAsJsonAsync($"/api/v1/calendars/{an.Id}/meetings",
+            Body("One-on-one", start, [new { userId = chi.Id, required = true }])))).GetProperty("meeting");
+        made.GetProperty("organizerId").GetGuid().Should().Be(an.Id);
+        var mine = (await StackFixture.DataAsync(await an.Client.GetAsync($"/api/v1/meetings/{made.GetProperty("id").GetGuid()}")));
+        mine.GetProperty("title").GetString().Should().Be("One-on-one");
+        await StackFixture.DataAsync(await binh.Client.PostAsync($"/api/v1/calendars/{an.Id}/meetings/{made.GetProperty("id").GetGuid()}/cancel", null));
+        (await StackFixture.DataAsync(await an.Client.GetAsync($"/api/v1/meetings/{made.GetProperty("id").GetGuid()}"))).GetProperty("cancelled").GetBoolean().Should().BeTrue();
+
+        var invite = (await StackFixture.DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings",
+            Body("Quarterly plan", start, [new { userId = an.Id, required = true }])))).GetProperty("meeting").GetProperty("id").GetGuid();
+        (await binh.Client.PostAsJsonAsync($"/api/v1/calendars/{an.Id}/meetings/{invite}/response", new { response = 1 })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        await StackFixture.DataAsync(await chi.Client.PostAsJsonAsync($"/api/v1/calendars/{an.Id}/meetings/{invite}/response", new { response = 1 }));
+        (await StackFixture.DataAsync(await an.Client.GetAsync($"/api/v1/meetings/{invite}"))).GetProperty("myResponse").GetInt32().Should().Be(1);
+        var seen = (await StackFixture.DataAsync(await chi.Client.GetAsync(
+            $"/api/v1/calendars/{an.Id}/events?from={Uri.EscapeDataString(start.AddHours(-1).ToString("O"))}&to={Uri.EscapeDataString(start.AddDays(1).ToString("O"))}")))
+            .EnumerateArray().Single();
+        seen.GetProperty("meetingId").GetGuid().Should().Be(invite);
+        seen.GetProperty("ownerResponse").GetInt32().Should().Be(1);
+        seen.GetProperty("ownerOrganizes").GetBoolean().Should().BeFalse();
+        (await org.Client.PostAsJsonAsync($"/api/v1/calendars/{an.Id}/meetings", Body("Nope", start, []))).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
 }

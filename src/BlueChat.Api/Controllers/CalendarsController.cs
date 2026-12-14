@@ -1,5 +1,6 @@
 using BlueChat.Api.Web;
 using BlueChat.Application.Features.Meetings;
+using BlueChat.Domain;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 
@@ -18,6 +19,21 @@ public sealed class CalendarsController(IMediator mediator) : ControllerBase
     [HttpGet("{ownerId:guid}")]
     public async Task<ApiResponse<SharedCalendarDto>> Get(Guid ownerId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new GetSharedCalendarInfo(ownerId), ct));
+
+    /// <summary>"Can edit" or "Can delegate" (T-560): a meeting on the owner's calendar, organised by them.</summary>
+    [HttpPost("{ownerId:guid}/meetings")]
+    public async Task<ApiResponse<CreatedMeetingDto>> Create(Guid ownerId, MeetingsController.MeetingBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new CreateMeetingFor(ownerId, new CreateMeeting(body.Title ?? "", body.DescriptionHtml, body.StartAt, body.EndAt,
+            body.TimeZone ?? "", body.Recurrence, body.Invitees ?? [])), ct));
+
+    [HttpPost("{ownerId:guid}/meetings/{meetingId:guid}/cancel")]
+    public async Task<ApiResponse<MeetingDto>> Cancel(Guid ownerId, Guid meetingId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new CancelMeetingFor(ownerId, meetingId), ct));
+
+    /// <summary>"Can delegate" only: answer the owner's invitation for them.</summary>
+    [HttpPost("{ownerId:guid}/meetings/{meetingId:guid}/response")]
+    public async Task<ApiResponse<MeetingDto>> Respond(Guid ownerId, Guid meetingId, MeetingsController.ResponseBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new RespondToMeetingFor(ownerId, new RespondToMeeting(meetingId, body.Response, body.Note, body.OccurrenceStart)), ct));
 
     [HttpGet("{ownerId:guid}/events")]
     public async Task<ApiResponse<IReadOnlyList<SharedEventDto>>> Events(Guid ownerId, [FromQuery] DateTimeOffset from, [FromQuery] DateTimeOffset to,

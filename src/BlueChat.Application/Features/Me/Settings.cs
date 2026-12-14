@@ -118,7 +118,7 @@ public sealed record UserSettingsDto
     public string CalendarOrgAccess { get; init; } = "none";
 
     public const int MaxCalendarShares = 100;
-    public static readonly string[] CalendarAccessLevels = ["busy", "titles", "details"];
+    public static readonly string[] CalendarAccessLevels = ["busy", "titles", "details", "edit", "delegate"];
 
     public const int MaxCallGroup = 25;
 
@@ -305,7 +305,8 @@ public sealed class UpdateMySettingsValidator : AbstractValidator<UpdateMySettin
         RuleFor(x => x.Settings.CallTarget).Must(value => value is "person" or "callGroup" or "delegates").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.DelegatesWithoutHeldPickUp).Must((request, ids) => ids is not null && ids.Distinct().Count() == ids.Count
             && ids.All(id => request.Settings.Delegates.Contains(id))).WithErrorCode("settings_invalid");
-        RuleFor(x => x.Settings.CalendarOrgAccess).Must(value => value == "none" || UserSettingsDto.CalendarAccessLevels.Contains(value))
+        // Editing or acting for me is given to named people only, never to the whole organisation (T-560).
+        RuleFor(x => x.Settings.CalendarOrgAccess).Must(value => value is "none" or "busy" or "titles" or "details")
             .WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.CalendarShares).Must(shares => shares is not null && shares.Count <= UserSettingsDto.MaxCalendarShares
             && shares.All(s => s.Key != Guid.Empty && UserSettingsDto.CalendarAccessLevels.Contains(s.Value))).WithErrorCode("settings_invalid");

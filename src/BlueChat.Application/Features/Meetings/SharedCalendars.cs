@@ -19,7 +19,8 @@ public sealed record SharedCalendarDto(Guid UserId, string DisplayName, string A
 
 /// <summary>One event of someone else's calendar, with only what their share lets me see.</summary>
 public sealed record SharedEventDto(DateTimeOffset StartAt, DateTimeOffset EndAt, MeetingShowAs ShowAs, string? Title, string? Location,
-    string? DescriptionHtml, IReadOnlyList<string>? Attendees);
+    string? DescriptionHtml, IReadOnlyList<string>? Attendees, Guid? MeetingId = null, bool OwnerOrganizes = false,
+    MeetingResponse? OwnerResponse = null, DateTimeOffset? OccurrenceStart = null);
 
 public sealed record GetCalendarsSharedWithMe : IRequest<IReadOnlyList<SharedCalendarDto>>;
 
@@ -111,10 +112,67 @@ public sealed class GetSharedCalendarHandler(BlueChatDbContext db, ICurrentUser 
 
         var meetings = await scope.ServiceProvider.GetRequiredService<IMediator>().Send(new GetMyMeetings(request.From, request.To), ct);
         var shown = meetings.Where(m => !m.Cancelled && m.MyResponse != MeetingResponse.Declined).ToList();
-        var titles = access is "titles" or "details";
-        var details = access == "details";
+        var titles = access is "titles" or "details" or "edit" or "delegate";
+        var details = access is "details" or "edit" or "delegate";
+        var editing = access is "edit" or "delegate";
         return shown.Select(m => new SharedEventDto(m.StartAt, m.EndAt, m.MyShowAs, titles ? m.Title : null, titles ? m.RoomName : null,
             details ? m.DescriptionHtml : null,
-            details ? m.Invitees.Select(i => i.DisplayName ?? i.Email ?? "").Where(n => n.Length > 0).ToList() : null)).ToList();
+            details ? m.Invitees.Select(i => i.DisplayName ?? i.Email ?? "").Where(n => n.Length > 0).ToList() : null,
+            editing ? m.Id : null, editing && m.OrganizerId == request.OwnerId, access == "delegate" ? m.MyResponse : null,
+            editing ? m.OccurrenceStart : null)).ToList();
     }
+}
+
+/// <summary>
+/// "Can edit": "Can view, edit, and delete events." "Can delegate": also "create meeting requests and respond to invitations on your
+/// behalf" (T-560; Microsoft Support "Share your calendar in Microsoft Teams", read 2026-12-15). The work runs as the calendar's owner.
+/// </summary>
+public sealed class SharedCalendarEditor(BlueChatDbContext db, ICurrentUser currentUser, IServiceScopeFactory scopes)
+{
+    public async Task<T> AsOwnerAsync<T>(Guid ownerId, bool delegateOnly, Func<IMediator, Task<T>> work, CancellationToken ct)
+    {
+        var settings = await db.UserSettings.AsNoTracking().Where(s => s.UserId == ownerId).Select(s => s.Settings).FirstOrDefaultAsync(ct);
+        var access = settings is null || ownerId == currentUser.UserId ? null : SharedCalendarAccess.Level(settings, currentUser.UserId);
+        if (access is null || !await db.Users.AnyAsync(u => u.Id == ownerId && u.Status == UserStatus.Active, ct))
+        {
+            throw AppException.NotFound("calendar_not_found");
+        }
+
+        if (delegateOnly ? access != "delegate" : access is not ("edit" or "delegate"))
+        {
+            throw AppException.Forbidden("calendar_edit_forbidden");
+        }
+
+        await using var scope = scopes.CreateAsyncScope();
+        if (await scope.ServiceProvider.GetRequiredService<JobIdentity>().ActAsAsync(currentUser.TenantId, ownerId, ct) != ResolveFailure.None)
+        {
+            throw AppException.NotFound("calendar_not_found");
+        }
+
+        return await work(scope.ServiceProvider.GetRequiredService<IMediator>());
+    }
+}
+
+public sealed record CreateMeetingFor(Guid OwnerId, CreateMeeting Meeting) : IRequest<CreatedMeetingDto>;
+
+public sealed record CancelMeetingFor(Guid OwnerId, Guid MeetingId) : IRequest<MeetingDto>;
+
+public sealed record RespondToMeetingFor(Guid OwnerId, RespondToMeeting Response) : IRequest<MeetingDto>;
+
+public sealed class CreateMeetingForHandler(SharedCalendarEditor editor) : IRequestHandler<CreateMeetingFor, CreatedMeetingDto>
+{
+    public Task<CreatedMeetingDto> Handle(CreateMeetingFor request, CancellationToken ct) =>
+        editor.AsOwnerAsync(request.OwnerId, false, mediator => mediator.Send(request.Meeting, ct), ct);
+}
+
+public sealed class CancelMeetingForHandler(SharedCalendarEditor editor) : IRequestHandler<CancelMeetingFor, MeetingDto>
+{
+    public Task<MeetingDto> Handle(CancelMeetingFor request, CancellationToken ct) =>
+        editor.AsOwnerAsync(request.OwnerId, false, mediator => mediator.Send(new CancelMeeting(request.MeetingId), ct), ct);
+}
+
+public sealed class RespondToMeetingForHandler(SharedCalendarEditor editor) : IRequestHandler<RespondToMeetingFor, MeetingDto>
+{
+    public Task<MeetingDto> Handle(RespondToMeetingFor request, CancellationToken ct) =>
+        editor.AsOwnerAsync(request.OwnerId, true, mediator => mediator.Send(request.Response, ct), ct);
 }

@@ -1,4 +1,5 @@
 import { request } from "./client";
+import type { Meeting, MeetingInput } from "./meetings";
 import type { CalendarAccess } from "./types";
 
 export interface SharedCalendar { userId: string; displayName: string; access: CalendarAccess }
@@ -12,10 +13,18 @@ export interface SharedEvent {
   location: string | null;
   descriptionHtml: string | null;
   attendees: string[] | null;
+  /** With "Can edit" or "Can delegate" (T-560). */
+  meetingId?: string | null;
+  ownerOrganizes?: boolean;
+  ownerResponse?: number | null;
+  occurrenceStart?: string | null;
 }
 
 export const calendarsApi = {
   get: (ownerId: string) => request<SharedCalendar>("GET", `/api/v1/calendars/${ownerId}`),
+  createMeeting: (ownerId: string, input: MeetingInput) => request<{ meeting: Meeting; passcode: string }>("POST", `/api/v1/calendars/${ownerId}/meetings`, input),
+  cancelMeeting: (ownerId: string, meetingId: string) => request<Meeting>("POST", `/api/v1/calendars/${ownerId}/meetings/${meetingId}/cancel`),
+  respond: (ownerId: string, meetingId: string, response: number) => request<Meeting>("POST", `/api/v1/calendars/${ownerId}/meetings/${meetingId}/response`, { response }),
   sharedWithMe: () => request<SharedCalendar[]>("GET", "/api/v1/calendars/shared-with-me"),
   events: (ownerId: string, from: Date, to: Date) => request<SharedEvent[]>("GET",
     `/api/v1/calendars/${ownerId}/events?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}`),

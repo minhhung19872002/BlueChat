@@ -859,6 +859,10 @@
     "meetingLive": "Đang có cuộc họp"
   },
   "calendar": {
+    "newEventFor": "Sự kiện mới cho {name}",
+    "cancelFor": "Huỷ thay {name}",
+    "answerFor": "{answer} thay {name}: {title}",
+    "onCalendarOf": "Trên lịch của {name}, do họ tổ chức.",
     "newGroup": "Nhóm lịch mới",
     "createGroup": "Tạo nhóm",
     "deleteGroup": "Xoá nhóm {name}",
@@ -876,6 +880,8 @@
     "stopSharing": "Ngừng chia sẻ với {name}",
     "shareFailed": "Không lưu được cài đặt chia sẻ lịch.",
     "access": {"none": "Không chia sẻ",
+      "edit": "Có thể sửa",
+      "delegate": "Có thể uỷ quyền",
       "busy": "Xem khi tôi bận", "titles": "Xem tiêu đề và địa điểm", "details": "Xem mọi chi tiết"},
     "otherCalendars": "Lịch khác",
     "otherFree": "Không có lịch",

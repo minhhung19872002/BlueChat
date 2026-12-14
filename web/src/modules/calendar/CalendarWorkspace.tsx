@@ -327,7 +327,7 @@ export function CalendarWorkspace() {
       </header>
       <ExternalMeetingsSection timeZone={timeZone} />
       {sharing && <ShareCalendarDialog onClose={() => setSharing(false)} />}
-      {!isGuest && <OtherCalendars from={range.from} to={range.to} timeZone={timeZone} onDay={(e) => {
+      {!isGuest && <OtherCalendars from={range.from} to={range.to} timeZone={timeZone} day={selection} onDay={(e) => {
         const start = civilDayOf(new Date(e.startAt), timeZone);
         const end = civilDayOf(new Date(new Date(e.endAt).getTime() - 1), timeZone);
         return start.getTime() <= selection.getTime() && selection.getTime() <= end.getTime();

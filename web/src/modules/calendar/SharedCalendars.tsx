@@ -1,4 +1,6 @@
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { MeetingResponse } from "../../api/meetings";
+import { NewMeetingDialog } from "./NewMeetingDialog";
 import { Modal } from "antd";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -8,7 +10,8 @@ import type { CalendarAccess } from "../../api/types";
 import { useSession } from "../../store/session";
 import { usePeopleSearch } from "../calls/peopleSearch";
 
-const LEVELS: CalendarAccess[] = ["busy", "titles", "details"];
+const LEVELS: CalendarAccess[] = ["busy", "titles", "details", "edit", "delegate"];
+const ORG_LEVELS = ["busy", "titles", "details"] as const;
 
 interface CalendarGroup { name: string; members: string[] }
 
@@ -22,7 +25,7 @@ export function ShareCalendarDialog({ onClose }: { onClose: () => void }) {
   const setSettings = useSession((s) => s.setSettings);
   const [shares, setShares] = useState<Record<string, CalendarAccess>>(settings.calendarShares ?? {});
   // General access for everyone in my organisation (T-558): "You can also adjust general access permissions for people in your org."
-  const [orgAccess, setOrgAccess] = useState<"none" | CalendarAccess>(settings.calendarOrgAccess ?? "none");
+  const [orgAccess, setOrgAccess] = useState<"none" | "busy" | "titles" | "details">(settings.calendarOrgAccess ?? "none");
   const [query, setQuery] = useState("");
   const [failed, setFailed] = useState(false);
   const ids = Object.keys(shares);
@@ -44,9 +47,9 @@ export function ShareCalendarDialog({ onClose }: { onClose: () => void }) {
           onClick={() => setShares((all) => Object.fromEntries(Object.entries(all).filter(([other]) => other !== id)))}>×</button>
       </li>;
     })}</ul>}
-    <label>{t("calendar.orgAccess")}<select value={orgAccess} onChange={(e) => setOrgAccess(e.target.value as "none" | CalendarAccess)}>
+    <label>{t("calendar.orgAccess")}<select value={orgAccess} onChange={(e) => setOrgAccess(e.target.value as "none" | "busy" | "titles" | "details")}>
       <option value="none">{t("calendar.access.none")}</option>
-      {LEVELS.map((level) => <option key={level} value={level}>{t(`calendar.access.${level}`)}</option>)}
+      {ORG_LEVELS.map((level) => <option key={level} value={level}>{t(`calendar.access.${level}`)}</option>)}
     </select></label>
     <label>{t("calendar.shareWith")}<input value={query} onChange={(e) => setQuery(e.target.value)} /></label>
     {found.length > 0 && <ul>{found.slice(0, 8).map((p) => <li key={p.userId}>
@@ -61,9 +64,14 @@ export function ShareCalendarDialog({ onClose }: { onClose: () => void }) {
  * Teams", read 2026-12-15: "select multiple different calendars to view those schedules alongside your own"). The ones I tick are
  * remembered on this device.
  */
-export function OtherCalendars({ from, to, timeZone, onDay }: { from: Date; to: Date; timeZone: string; onDay: (e: SharedEvent) => boolean }) {
+export function OtherCalendars({ from, to, timeZone, onDay, day }: { from: Date; to: Date; timeZone: string; onDay: (e: SharedEvent) => boolean;
+  /** The selected day, for a new event on a calendar I may edit (T-560). */
+  day?: Date }) {
   const { t, i18n } = useTranslation();
   const shared = useQuery({ queryKey: ["calendars", "shared"], queryFn: calendarsApi.sharedWithMe, staleTime: 60_000 });
+  const queryClient = useQueryClient();
+  const [creatingFor, setCreatingFor] = useState<SharedCalendar | null>(null);
+  const reload = () => void queryClient.invalidateQueries({ queryKey: ["calendars"] });
   const [shown, setShownState] = useState<string[]>(() => {
     try { return JSON.parse(localStorage.getItem("bc.calendar.others") ?? "[]") as string[]; } catch { return []; }
   });
@@ -129,6 +137,8 @@ export function OtherCalendars({ from, to, timeZone, onDay }: { from: Date; to: 
     queryKey: ["calendars", c.userId, from.toISOString(), to.toISOString()], queryFn: () => calendarsApi.events(c.userId, from, to) })) });
   const time = new Intl.DateTimeFormat(i18n.language, { hour: "2-digit", minute: "2-digit", timeZone });
   return <section className="bc-calendar-others" aria-label={t("calendar.otherCalendars")}>
+    {creatingFor && day && <NewMeetingDialog day={day} timeZone={timeZone} owner={{ userId: creatingFor.userId, name: creatingFor.displayName }}
+      onClose={() => setCreatingFor(null)} onCreated={reload} />}
     <h2>{t("calendar.otherCalendars")}</h2>
     <div role="group" aria-label={t("calendar.otherCalendars")}>
       {all.filter((c) => !groupOf(c.userId)).map(entry)}
@@ -151,13 +161,22 @@ export function OtherCalendars({ from, to, timeZone, onDay }: { from: Date; to: 
     {notShared && <p role="alert">{t("calendar.notShared", { name: notShared })}</p>}
     {calendars.map((c, index) => {
       const day = (events[index]?.data ?? []).filter(onDay);
+      const editing = c.access === "edit" || c.access === "delegate";
       return <div key={c.userId} className="bc-calendar-other">
         <h3>{c.displayName}</h3>
+        {editing && day && <button type="button" onClick={() => setCreatingFor(c)}>{t("calendar.newEventFor", { name: c.displayName })}</button>}
         {day.length === 0 ? <p>{t("calendar.otherFree")}</p> : <ul>{day.map((e) => <li key={`${e.startAt}|${e.title ?? ""}`}>
           <span>{time.format(new Date(e.startAt))}–{time.format(new Date(e.endAt))}</span>{" "}
           <strong>{e.title ?? t("calendar.otherBusy")}</strong>
           {e.location && <span> · {e.location}</span>}
           {e.attendees && e.attendees.length > 0 && <span> · {e.attendees.join(", ")}</span>}
+          {editing && e.meetingId && e.ownerOrganizes && <button type="button" onClick={() => {
+            if (window.confirm(t("meeting.confirmCancel", { title: e.title ?? "" }))) void calendarsApi.cancelMeeting(c.userId, e.meetingId!).then(reload).catch(() => undefined);
+          }}>{t("calendar.cancelFor", { name: c.displayName })}</button>}
+          {c.access === "delegate" && e.meetingId && !e.ownerOrganizes && [MeetingResponse.Accepted, MeetingResponse.Tentative, MeetingResponse.Declined].map((r) =>
+            <button key={r} type="button" aria-pressed={e.ownerResponse === r}
+              aria-label={t("calendar.answerFor", { answer: t(`meeting.response${r}`), name: c.displayName, title: e.title ?? "" })}
+              onClick={() => void calendarsApi.respond(c.userId, e.meetingId!, r).then(reload).catch(() => undefined)}>{t(`meeting.response${r}`)}</button>)}
         </li>)}</ul>}
       </div>;
     })}

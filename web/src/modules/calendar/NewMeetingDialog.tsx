@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { calendarsApi } from "../../api/calendars";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
@@ -38,8 +39,10 @@ export function withEnd(rule: string | null, end: RepeatEnd, timeZone: string): 
  * A new meeting (T-140): title, day and time in the person's time zone, length, people from the organisation or by
  * e-mail (required or optional), details. Once created, its join code and passcode are shown (the passcode only now).
  */
-export function NewMeetingDialog({ day, timeZone, onClose, onCreated, initialChannel = "" }: {
+export function NewMeetingDialog({ day, timeZone, onClose, onCreated, initialChannel = "", owner }: {
   day: Date; timeZone: string; onClose: () => void; onCreated: (meeting: Meeting) => void;
+  /** Scheduled on someone else's calendar I may edit (T-560): theirs, without a channel or room. */
+  owner?: { userId: string; name: string };
   /** "teamId/channelId": scheduled from that channel's calendar (T-547). */
   initialChannel?: string;
 }) {
@@ -99,15 +102,16 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated, initialCha
     const [hours, mins] = time.split(":").map(Number);
     const start = zonedInstant(new Date(`${date}T00:00:00Z`), (hours ?? 0) * 60 + (mins ?? 0), timeZone);
     try {
-      const result = await meetingsApi.create({
+      const input = {
         title: title.trim(), descriptionHtml: details.trim() ? `<p>${escapeHtml(details.trim())}</p>` : null,
         startAt: start.toISOString(), endAt: new Date(start.getTime() + minutes * 60_000).toISOString(), timeZone,
         recurrence: withEnd(REPEATS[repeat]!(new Date(`${date}T00:00:00Z`)), end, timeZone),
         invitees: invitees.map((i) => (i.userId ? { userId: i.userId, required: i.required } : { email: i.email, required: i.required })),
-        ...(channel ? { teamId: channel.split("/")[0], channelId: channel.split("/")[1] } : {}),
-      });
+        ...(channel && !owner ? { teamId: channel.split("/")[0], channelId: channel.split("/")[1] } : {}),
+      };
+      const result = owner ? await calendarsApi.createMeeting(owner.userId, input) : await meetingsApi.create(input);
       // The room is booked once the meeting exists; if someone took it meanwhile, the meeting stays without it and says so.
-      const meeting = await bookChosenRoom(result.meeting, room, setError, t("meeting.failed"));
+      const meeting = owner ? result.meeting : await bookChosenRoom(result.meeting, room, setError, t("meeting.failed"));
       setCreated({ ...result, meeting });
       onCreated(meeting);
     } catch (failure) {
@@ -207,8 +211,9 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated, initialCha
       </ul>}
       <Scheduler date={date} timeZone={timeZone} time={time} minutes={minutes} onPick={setTime}
         people={schedulerPeople} />
-      {roomChoice.view}
-      {channelAllowed && <label>{t("meeting.channel")}
+      {!owner && roomChoice.view}
+      {owner && <p>{t("calendar.onCalendarOf", { name: owner.name })}</p>}
+      {channelAllowed && !owner && <label>{t("meeting.channel")}
         <select value={channel} onChange={(e) => setChannel(e.target.value)}>
           {privateAllowed && <option value="">{t("meeting.noChannel")}</option>}
           {channels.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
