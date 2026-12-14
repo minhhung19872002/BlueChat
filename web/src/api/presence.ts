@@ -44,6 +44,8 @@ export interface MyPresence {
   workStartMinute?: number | null;
   workEndMinute?: number | null;
   workDays?: number | null;
+  /** Different hours each day (T-490): start and end minute per day, Sunday first (14 numbers). */
+  workHoursByDay?: number[] | null;
 }
 
 // Presence calls go out without the full API client: the shell and its heartbeat load early and on every page.
@@ -68,7 +70,7 @@ export const presenceApi = {
   setWorkLocation: (location: number | null, until: string | null) => call<MyPresence>("PUT", "/api/v1/presence/work-location", { location, until }),
   setWorkPlan: (days: (number | null)[] | null, timeZone: string | null) =>
     call<MyPresence>("PUT", "/api/v1/presence/work-plan", { days, timeZone }),
-  setWorkHours: (startMinute: number | null, endMinute: number | null, days: number | null, timeZone: string | null) =>
-    call<MyPresence>("PUT", "/api/v1/presence/work-hours", { startMinute, endMinute, days, timeZone }),
+  setWorkHours: (startMinute: number | null, endMinute: number | null, days: number | null, timeZone: string | null, byDay?: number[] | null) =>
+    call<MyPresence>("PUT", "/api/v1/presence/work-hours", byDay ? { startMinute, endMinute, days, timeZone, byDay } : { startMinute, endMinute, days, timeZone }),
   setPriority: (userIds: string[]) => call<MyPresence>("PUT", "/api/v1/presence/priority", { userIds }),
 };

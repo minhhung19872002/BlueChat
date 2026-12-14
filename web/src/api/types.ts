@@ -216,7 +216,7 @@ export interface PersonProfile { userId: string; displayName: string; email: str
   /** Their time zone (T-480): their own setting, else their organisation's. */
   timeZone?: string | null;
   /** Their work hours (T-484), in the time zone they set them in. */
-  workHours?: { startMinute: number; endMinute: number; days: number; timeZone: string } | null }
+  workHours?: { startMinute: number; endMinute: number; days: number; timeZone: string; byDay?: number[] | null } | null }
 
 /** A link shared in a chat or channel (T-345). */
 export interface SharedLink { url: string; messageId: string; sequence: number; conversationId: string; sentBy: string; sentAt: string }

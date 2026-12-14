@@ -129,8 +129,7 @@ public sealed class GetAvailabilityHandler(BlueChatDbContext db, ICurrentUser cu
     /// <summary>The parts of [from, to) outside the person's work hours, in the time zone they set them in.</summary>
     public static IEnumerable<BusySlotDto> OutsideWorkHours(PresenceSettings settings, DateTimeOffset from, DateTimeOffset to)
     {
-        if (settings is not { WorkStartMinute: { } start, WorkEndMinute: { } end, WorkDays: { } days }
-            || !TimeZoneInfo.TryFindSystemTimeZoneById(settings.WorkPlanTimeZone ?? "UTC", out var zone))
+        if (BlueChat.Application.Features.Presence.PresenceRules.WorkZone(settings) is not { } zone)
         {
             yield break;
         }
@@ -139,7 +138,7 @@ public sealed class GetAvailabilityHandler(BlueChatDbContext db, ICurrentUser cu
         var day = TimeZoneInfo.ConvertTime(from, zone).Date.AddDays(-1);
         while (cursor < to && day <= TimeZoneInfo.ConvertTime(to, zone).Date)
         {
-            if ((days & (1 << (int)day.DayOfWeek)) != 0)
+            if (BlueChat.Application.Features.Presence.PresenceRules.WorkSpan(settings, day.DayOfWeek) is var (start, end))
             {
                 var workStart = new DateTimeOffset(day.AddMinutes(start), zone.GetUtcOffset(day.AddMinutes(start))).ToUniversalTime();
                 var workEnd = new DateTimeOffset(day.AddMinutes(end), zone.GetUtcOffset(day.AddMinutes(end))).ToUniversalTime();

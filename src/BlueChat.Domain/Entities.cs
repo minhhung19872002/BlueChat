@@ -1226,6 +1226,10 @@ public sealed class PresenceSettings : Entity
     public int? WorkEndMinute { get; set; }
 
     public int? WorkDays { get; set; }
+
+    /// <summary>Different hours each day (T-490): JSON of 14 numbers, start and end minute per day from Sunday; null when every day
+    /// keeps <see cref="WorkStartMinute"/>–<see cref="WorkEndMinute"/>.</summary>
+    public string? WorkHoursByDay { get; set; }
 }
 
 /// <summary>Where someone works for the day (T-476). Microsoft: set "your work location for the day" from the profile picture; it lasts

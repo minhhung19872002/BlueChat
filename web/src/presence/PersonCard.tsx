@@ -126,24 +126,39 @@ export function hoursAhead(timeZone: string, now = new Date()): number {
   return Math.round((wall(timeZone) - wall(undefined)) / 900_000) / 4;
 }
 
-/** Their work hours as words (T-484): the days, a run of three or more as "Mon–Fri", then the hours and the time zone they are in. */
-export function workHoursLabel(hours: { startMinute: number; endMinute: number; days: number; timeZone: string }, language?: string): string {
+/** Their work hours as words (T-484): the days, a run of three or more as "Mon–Fri", then the hours and the time zone they are in.
+ * With different hours each day (T-490), the days that share hours are written together: "Mon–Thu 9:00–17:00, Fri 9:00–12:00". */
+export function workHoursLabel(hours: { startMinute: number; endMinute: number; days: number; timeZone: string; byDay?: number[] | null }, language?: string): string {
   // 2023-01-01 was a Sunday: day i of the week is 2023-01-(1+i).
   const day = (index: number) => new Date(Date.UTC(2023, 0, 1 + index)).toLocaleDateString(language, { weekday: "short", timeZone: "UTC" });
   const clock = (minute: number) => new Date(Date.UTC(2023, 0, 1, 0, minute)).toLocaleTimeString(language, { hour: "numeric", minute: "2-digit", timeZone: "UTC" });
-  // The week from Monday, so Mon–Fri reads as one run.
-  const order = [1, 2, 3, 4, 5, 6, 0].filter((index) => (hours.days & (1 << index)) !== 0);
-  const runs: number[][] = [];
-  for (const index of order) {
-    const last = runs[runs.length - 1];
-    const previous = last?.[last.length - 1];
-    if (last && previous !== undefined && (previous + 1) % 7 === index) last.push(index);
-    else runs.push([index]);
+  const daysText = (bits: number) => {
+    // The week from Monday, so Mon–Fri reads as one run.
+    const order = [1, 2, 3, 4, 5, 6, 0].filter((index) => (bits & (1 << index)) !== 0);
+    const runs: number[][] = [];
+    for (const index of order) {
+      const last = runs[runs.length - 1];
+      const previous = last?.[last.length - 1];
+      if (last && previous !== undefined && (previous + 1) % 7 === index) last.push(index);
+      else runs.push([index]);
+    }
+    // A run ending on Sunday goes on into one starting on Monday (Sat–Mon).
+    if (runs.length > 1 && runs[0]![0] === 1 && runs[runs.length - 1]!.at(-1) === 0) runs.unshift([...runs.pop()!, ...runs.shift()!]);
+    return runs.flatMap((run) => run.length >= 3 ? [`${day(run[0]!)}–${day(run[run.length - 1]!)}`] : run.map(day)).join(", ");
+  };
+  const byDay = hours.byDay?.length === 14 ? hours.byDay : null;
+  // Days grouped by their hours, in the order the week shows them.
+  const groups = new Map<string, number>();
+  for (const index of [1, 2, 3, 4, 5, 6, 0]) {
+    if ((hours.days & (1 << index)) === 0) continue;
+    const span = byDay ? `${byDay[index * 2]}-${byDay[index * 2 + 1]}` : `${hours.startMinute}-${hours.endMinute}`;
+    groups.set(span, (groups.get(span) ?? 0) | (1 << index));
   }
-  // A run ending on Sunday goes on into one starting on Monday (Sat–Mon).
-  if (runs.length > 1 && runs[0]![0] === 1 && runs[runs.length - 1]!.at(-1) === 0) runs.unshift([...runs.pop()!, ...runs.shift()!]);
-  const days = runs.flatMap((run) => run.length >= 3 ? [`${day(run[0]!)}–${day(run[run.length - 1]!)}`] : run.map(day)).join(", ");
-  return `${days} ${clock(hours.startMinute)}–${clock(hours.endMinute)} (${hours.timeZone})`;
+  const parts = [...groups].map(([span, bits]) => {
+    const [from, to] = span.split("-").map(Number);
+    return `${daysText(bits)} ${clock(from!)}–${clock(to!)}`;
+  });
+  return `${parts.join(", ")} (${hours.timeZone})`;
 }
 
 /** Their local time on the card, and how far it is from mine (T-480); it keeps time while the card is open. */

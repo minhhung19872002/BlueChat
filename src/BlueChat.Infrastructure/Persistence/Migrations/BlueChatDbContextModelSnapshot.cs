@@ -5361,6 +5361,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("work_end_minute");
 
+                    b.Property<string>("WorkHoursByDay")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("work_hours_by_day");
+
                     b.Property<int?>("WorkLocation")
                         .HasColumnType("integer")
                         .HasColumnName("work_location");

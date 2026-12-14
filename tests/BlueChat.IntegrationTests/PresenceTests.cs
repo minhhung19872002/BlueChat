@@ -176,6 +176,26 @@ public sealed class PresenceTests(StackFixture stack)
             .StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await ann.Client.PutAsJsonAsync("/api/v1/presence/work-hours", new { startMinute = 540, endMinute = 600, days = 0, timeZone = "UTC" }))
             .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        // T-490: different hours each day. All day long, except today, which has hours away from now.
+        var byDay = Enumerable.Repeat(new[] { 0, 1440 }, 7).SelectMany(span => span).ToArray();
+        var today = (int)DateTime.UtcNow.DayOfWeek;
+        (byDay[today * 2], byDay[today * 2 + 1]) = (start, end);
+        var mine = await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync("/api/v1/presence/work-hours",
+            new { startMinute = 0, endMinute = 1440, days = 127, timeZone = "UTC", byDay }));
+        mine.GetProperty("workHoursByDay").EnumerateArray().Select(x => x.GetInt32()).Should().Equal(byDay);
+        (await OutsideAsync()).Should().BeTrue("today's own hours count");
+        byDay[today * 2] = 0;
+        byDay[today * 2 + 1] = 1440;
+        await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync("/api/v1/presence/work-hours", new { startMinute = start, endMinute = end, days = 127, timeZone = "UTC", byDay }));
+        (await OutsideAsync()).Should().BeFalse("the day's own hours win over the common ones");
+        (await StackFixture.DataAsync(await ben.Client.GetAsync($"/api/v1/people/{ann.Id}"))).GetProperty("workHours").GetProperty("byDay").GetArrayLength().Should().Be(14);
+        byDay[today * 2] = 600;
+        byDay[today * 2 + 1] = 540;
+        (await ann.Client.PutAsJsonAsync("/api/v1/presence/work-hours", new { startMinute = 0, endMinute = 1440, days = 127, timeZone = "UTC", byDay }))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await ann.Client.PutAsJsonAsync("/api/v1/presence/work-hours", new { startMinute = 0, endMinute = 1440, days = 127, timeZone = "UTC", byDay = new[] { 1, 2 } }))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
         var cleared = await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync("/api/v1/presence/work-hours", new { days = (int?)null }));
         cleared.GetProperty("workDays").ValueKind.Should().Be(JsonValueKind.Null);
         (await OutsideAsync()).Should().BeFalse();

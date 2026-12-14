@@ -771,6 +771,7 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.Property(x => x.OutOfOfficeMessage).HasMaxLength(280);
             e.Property(x => x.PriorityAccess).HasColumnType("jsonb");
             e.Property(x => x.WorkPlan).HasColumnType("jsonb");
+            e.Property(x => x.WorkHoursByDay).HasColumnType("jsonb");
             e.Property(x => x.WorkPlanTimeZone).HasMaxLength(64);
             e.HasIndex(x => new { x.TenantId, x.UserId }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);

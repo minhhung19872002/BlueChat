@@ -75,6 +75,23 @@ describe("status settings", () => {
     expect(screen.getByRole("alert").textContent).toBe("Choose a start before the end and at least one day.");
     fireEvent.change(screen.getByLabelText("End"), { target: { value: "17:00" } });
     fireEvent.click(screen.getByRole("button", { name: "Save work hours" }));
-    await waitFor(() => expect(presence.setWorkHours).toHaveBeenCalledWith(480, 1020, 0b0111110, expect.any(String)));
+    await waitFor(() => expect(presence.setWorkHours).toHaveBeenCalledWith(480, 1020, 0b0111110, expect.any(String), null));
+  });
+
+  it("sets different hours each day (T-490)", async () => {
+    presence.me.mockResolvedValue(mine());
+    presence.setWorkHours.mockResolvedValue(mine());
+    render(<PresenceSettingsDialog onClose={() => undefined} />);
+    fireEvent.click(await screen.findByRole("tab", { name: "Usual week" }));
+    fireEvent.click(await screen.findByLabelText("Set my work hours"));
+    fireEvent.click(screen.getByLabelText("Different hours each day"));
+    fireEvent.change(screen.getByLabelText("Friday end"), { target: { value: "12:00" } });
+    fireEvent.change(screen.getByLabelText("Monday start"), { target: { value: "10:00" } });
+    fireEvent.change(screen.getByLabelText("Monday end"), { target: { value: "09:00" } });
+    expect(screen.getByRole("alert")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Monday end"), { target: { value: "17:00" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save work hours" }));
+    await waitFor(() => expect(presence.setWorkHours).toHaveBeenCalledWith(600, 1020, 0b0111110, expect.any(String),
+      [540, 1020, 600, 1020, 540, 1020, 540, 1020, 540, 1020, 540, 720, 540, 1020]));
   });
 });

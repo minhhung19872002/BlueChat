@@ -1296,6 +1296,9 @@
     "lastEdit": "Lưu lần cuối bởi {name}, {time}"
   },
   "presence": {
+    "workHoursPerDay": "Mỗi ngày một giờ khác",
+    "workHoursDayStart": "Giờ bắt đầu {day}",
+    "workHoursDayEnd": "Giờ kết thúc {day}",
     "workHours": "Giờ làm việc",
     "workHoursOn": "Đặt giờ làm việc",
     "workHoursStart": "Bắt đầu",

@@ -74,7 +74,7 @@ public sealed record PersonProfileDto(Guid UserId, string DisplayName, string? E
     IReadOnlyList<OrgPersonDto> Managers, IReadOnlyList<OrgPersonDto> DirectReports, string? TimeZone = null, WorkHoursDto? WorkHours = null);
 
 /// <summary>Their work hours (T-484): minutes after midnight, the days as bits (Sunday bit 0), in the time zone they set them in.</summary>
-public sealed record WorkHoursDto(int StartMinute, int EndMinute, int Days, string TimeZone);
+public sealed record WorkHoursDto(int StartMinute, int EndMinute, int Days, string TimeZone, IReadOnlyList<int>? ByDay = null);
 
 public sealed class GetPersonHandler(BlueChatDbContext db, ICurrentUser currentUser, BlueChat.Infrastructure.Compliance.InformationBarriers barriers)
     : IRequestHandler<GetPerson, PersonProfileDto>
@@ -123,9 +123,11 @@ public sealed class GetPersonHandler(BlueChatDbContext db, ICurrentUser currentU
         var own = settings is null ? null : System.Text.Json.JsonSerializer.Deserialize<Me.UserSettingsDto>(settings, Me.UserSettingsDto.Json)?.TimeZone;
         var zone = own ?? await db.Tenants.AsNoTracking().Where(tenant => tenant.Id == currentUser.TenantId).Select(tenant => tenant.DefaultTimeZone).SingleOrDefaultAsync(ct);
         var hours = await db.PresenceSettings.AsNoTracking().Where(item => item.UserId == person.Id && item.WorkDays != null)
-            .Select(item => new { item.WorkStartMinute, item.WorkEndMinute, item.WorkDays, item.WorkPlanTimeZone }).FirstOrDefaultAsync(ct);
+            .Select(item => new { item.WorkStartMinute, item.WorkEndMinute, item.WorkDays, item.WorkPlanTimeZone, item.WorkHoursByDay }).FirstOrDefaultAsync(ct);
         var workHours = hours is { WorkStartMinute: { } start, WorkEndMinute: { } end, WorkDays: { } days }
-            ? new WorkHoursDto(start, end, days, hours.WorkPlanTimeZone ?? "UTC") : null;
+            ? new WorkHoursDto(start, end, days, hours.WorkPlanTimeZone ?? "UTC",
+                BlueChat.Application.Features.Presence.PresenceRules.ReadHoursByDay(new PresenceSettings { WorkHoursByDay = hours.WorkHoursByDay }))
+            : null;
         return new PersonProfileDto(person.Id, person.DisplayName, person.Email, person.IsGuest, person.Department, person.JobTitle, managers, reports, zone,
             workHours);
     }

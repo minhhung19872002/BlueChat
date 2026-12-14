@@ -151,26 +151,53 @@ function WorkWeekTab({ mine, apply }: Tab) {
 const toClock = (minute: number) => `${String(Math.floor(minute / 60) % 24).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
 const fromClock = (value: string) => { const [h, m] = value.split(":").map(Number); return (h ?? 0) * 60 + (m ?? 0); };
 
-/** My work hours (T-482): the same hours on the days I tick; others see when it is outside them. */
+/** My work hours (T-482): the same hours on the days I tick, or different hours each day (T-490); others see when it is outside them. */
 function WorkHoursForm({ mine, apply, dayName, order }: Tab & { dayName: (index: number) => string; order: number[] }) {
   const { t } = useTranslation();
   const [on, setOn] = useState(mine.workDays != null);
   const [start, setStart] = useState(toClock(mine.workStartMinute ?? 9 * 60));
   const [end, setEnd] = useState(mine.workEndMinute === 1440 ? "24:00" : toClock(mine.workEndMinute ?? 17 * 60));
   const [days, setDays] = useState(mine.workDays ?? 0b0111110);
-  const endMinute = end === "00:00" || end === "24:00" ? 1440 : fromClock(end);
-  const invalid = on && (fromClock(start) >= endMinute || days === 0);
+  const [perDay, setPerDay] = useState(mine.workHoursByDay?.length === 14);
+  // Each day's own start and end as clock text; a new day starts from the common hours.
+  const [spans, setSpans] = useState<[string, string][]>(() => Array.from({ length: 7 }, (_, day) => {
+    const own = mine.workHoursByDay?.length === 14 ? mine.workHoursByDay : null;
+    return own ? [toClock(own[day * 2]!), own[day * 2 + 1] === 1440 ? "24:00" : toClock(own[day * 2 + 1]!)] : [start, end];
+  }));
+  const minuteEnd = (value: string) => value === "00:00" || value === "24:00" ? 1440 : fromClock(value);
+  const endMinute = minuteEnd(end);
+  const working = order.filter((index) => (days & (1 << index)) !== 0);
+  const invalid = on && (days === 0 || (perDay ? working.some((index) => fromClock(spans[index]![0]) >= minuteEnd(spans[index]![1]))
+    : fromClock(start) >= endMinute));
+  const setSpan = (index: number, part: 0 | 1, value: string) =>
+    setSpans((current) => current.map((span, i) => i === index ? (part === 0 ? [value, span[1]] : [span[0], value]) : span));
   return <form className="bc-presence-form" aria-label={t("presence.workHours")} onSubmit={(e) => {
     e.preventDefault();
-    void apply(on ? presenceApi.setWorkHours(fromClock(start), endMinute, days, localTimeZone()) : presenceApi.setWorkHours(null, null, null, null));
+    if (!on) { void apply(presenceApi.setWorkHours(null, null, null, null)); return; }
+    const byDay = perDay ? spans.flatMap(([from, to]) => [fromClock(from), minuteEnd(to)]) : null;
+    // With different hours each day the common hours are those of the first working day, for older readers.
+    const first = perDay ? working[0] ?? 1 : null;
+    void apply(presenceApi.setWorkHours(first === null ? fromClock(start) : byDay![first * 2]!, first === null ? endMinute : byDay![first * 2 + 1]!,
+      days, localTimeZone(), byDay));
   }}>
     <label className="bc-presence-check"><input type="checkbox" checked={on} onChange={(e) => setOn(e.target.checked)} />{t("presence.workHoursOn")}</label>
     {on && <>
-      <label>{t("presence.workHoursStart")}<input type="time" value={start} onChange={(e) => setStart(e.target.value)} /></label>
-      <label>{t("presence.workHoursEnd")}<input type="time" value={end === "24:00" ? "00:00" : end} onChange={(e) => setEnd(e.target.value)} /></label>
-      <fieldset className="bc-presence-days"><legend>{t("presence.workHoursDays")}</legend>
-        {order.map((index) => <label key={index} className="bc-presence-check"><input type="checkbox" checked={(days & (1 << index)) !== 0}
-          onChange={(e) => setDays((current) => e.target.checked ? current | (1 << index) : current & ~(1 << index))} />{dayName(index)}</label>)}
+      <label className="bc-presence-check"><input type="checkbox" checked={perDay} onChange={(e) => setPerDay(e.target.checked)} />{t("presence.workHoursPerDay")}</label>
+      {!perDay && <>
+        <label>{t("presence.workHoursStart")}<input type="time" value={start} onChange={(e) => setStart(e.target.value)} /></label>
+        <label>{t("presence.workHoursEnd")}<input type="time" value={end === "24:00" ? "00:00" : end} onChange={(e) => setEnd(e.target.value)} /></label>
+      </>}
+      <fieldset className={`bc-presence-days${perDay ? " is-per-day" : ""}`}><legend>{t("presence.workHoursDays")}</legend>
+        {order.map((index) => <div key={index} className="bc-presence-day">
+          <label className="bc-presence-check"><input type="checkbox" checked={(days & (1 << index)) !== 0}
+            onChange={(e) => setDays((current) => e.target.checked ? current | (1 << index) : current & ~(1 << index))} />{dayName(index)}</label>
+          {perDay && (days & (1 << index)) !== 0 && <>
+            <input type="time" aria-label={t("presence.workHoursDayStart", { day: dayName(index) })} value={spans[index]![0]}
+              onChange={(e) => setSpan(index, 0, e.target.value)} />
+            <input type="time" aria-label={t("presence.workHoursDayEnd", { day: dayName(index) })} value={spans[index]![1] === "24:00" ? "00:00" : spans[index]![1]}
+              onChange={(e) => setSpan(index, 1, e.target.value)} />
+          </>}
+        </div>)}
       </fieldset>
     </>}
     {invalid && <p role="alert">{t("presence.workHoursInvalid")}</p>}

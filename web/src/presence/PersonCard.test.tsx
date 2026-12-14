@@ -94,5 +94,9 @@ describe("profile card (T-344)", () => {
       .toBe("Sat–Mon 8:00–12:00 (UTC)");
     expect(workHoursLabel({ startMinute: 480, endMinute: 720, days: 0b0001010, timeZone: "UTC" }, "en-GB"))
       .toBe("Mon, Wed 8:00–12:00 (UTC)");
+    // Different hours each day (T-490): Friday is shorter.
+    const byDay = [0, 0, 540, 1020, 540, 1020, 540, 1020, 540, 1020, 540, 720, 0, 0];
+    expect(workHoursLabel({ startMinute: 540, endMinute: 1020, days: 0b0111110, timeZone: "UTC", byDay }, "en-GB"))
+      .toBe("Mon–Thu 9:00–17:00, Fri 9:00–12:00 (UTC)");
   });
 });

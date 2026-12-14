@@ -1296,6 +1296,9 @@
     "lastEdit": "Last saved by {name}, {time}"
   },
   "presence": {
+    "workHoursPerDay": "Different hours each day",
+    "workHoursDayStart": "{day} start",
+    "workHoursDayEnd": "{day} end",
     "workHours": "Work hours",
     "workHoursOn": "Set my work hours",
     "workHoursStart": "Start",

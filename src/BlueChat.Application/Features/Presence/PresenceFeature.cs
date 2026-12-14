@@ -102,7 +102,7 @@ public sealed record MyPresenceDto(PresenceDto Presence, PresenceAvailability? S
     DateTimeOffset? OutOfOfficeStart, DateTimeOffset? OutOfOfficeEnd, IReadOnlyList<Guid> PriorityAccess,
     IReadOnlyDictionary<Guid, string>? PriorityNames = null, DateTimeOffset? WorkLocationUntil = null,
     IReadOnlyList<WorkLocation?>? WorkPlan = null, string? WorkPlanTimeZone = null, int? WorkStartMinute = null, int? WorkEndMinute = null,
-    int? WorkDays = null);
+    int? WorkDays = null, IReadOnlyList<int>? WorkHoursByDay = null);
 
 public static class PresenceRules
 {
@@ -178,8 +178,7 @@ public static class PresenceRules
     /// <summary>When the person's next work hours start after <c>now</c> (T-486), within a week; null without work hours.</summary>
     public static DateTimeOffset? WorkResumesAt(PresenceSettings? settings, DateTimeOffset now)
     {
-        if (settings is not { WorkStartMinute: { } start, WorkDays: { } days }
-            || !TimeZoneInfo.TryFindSystemTimeZoneById(settings.WorkPlanTimeZone ?? "UTC", out var zone))
+        if (WorkZone(settings) is not { } zone)
         {
             return null;
         }
@@ -188,12 +187,12 @@ public static class PresenceRules
         for (var offset = 0; offset <= 7; offset++)
         {
             var day = today.AddDays(offset);
-            if ((days & (1 << (int)day.DayOfWeek)) == 0)
+            if (WorkSpan(settings!, day.DayOfWeek) is not { } span)
             {
                 continue;
             }
 
-            var local = day.AddMinutes(start);
+            var local = day.AddMinutes(span.Start);
             var at = new DateTimeOffset(local, zone.GetUtcOffset(local)).ToUniversalTime();
             if (at > now)
             {
@@ -207,16 +206,35 @@ public static class PresenceRules
     /// <summary>Whether <c>now</c> is outside the person's work hours (T-482), in the time zone they were set in.</summary>
     public static bool OutsideWorkHours(PresenceSettings? settings, DateTimeOffset now)
     {
-        if (settings is not { WorkStartMinute: { } start, WorkEndMinute: { } end, WorkDays: { } days }
-            || !TimeZoneInfo.TryFindSystemTimeZoneById(settings.WorkPlanTimeZone ?? "UTC", out var zone))
+        if (WorkZone(settings) is not { } zone)
         {
             return false;
         }
 
         var local = TimeZoneInfo.ConvertTime(now, zone);
         var minute = local.Hour * 60 + local.Minute;
-        return (days & (1 << (int)local.DayOfWeek)) == 0 || minute < start || minute >= end;
+        return WorkSpan(settings!, local.DayOfWeek) is not { } span || minute < span.Start || minute >= span.End;
     }
+
+    /// <summary>The time zone of the person's work hours, or null when they set none.</summary>
+    public static TimeZoneInfo? WorkZone(PresenceSettings? settings) =>
+        settings is { WorkStartMinute: not null, WorkEndMinute: not null, WorkDays: not null }
+            && TimeZoneInfo.TryFindSystemTimeZoneById(settings.WorkPlanTimeZone ?? "UTC", out var zone) ? zone : null;
+
+    /// <summary>The work hours on one day of the week (T-482, T-490): the day's own when set, else the same for every day; null on a day off.</summary>
+    public static (int Start, int End)? WorkSpan(PresenceSettings settings, DayOfWeek day)
+    {
+        if (settings is not { WorkStartMinute: { } start, WorkEndMinute: { } end, WorkDays: { } days } || (days & (1 << (int)day)) == 0)
+        {
+            return null;
+        }
+
+        var byDay = ReadHoursByDay(settings);
+        return byDay is null ? (start, end) : (byDay[(int)day * 2], byDay[(int)day * 2 + 1]);
+    }
+
+    public static IReadOnlyList<int>? ReadHoursByDay(PresenceSettings? settings) =>
+        settings?.WorkHoursByDay is { } json && JsonSerializer.Deserialize<List<int>>(json, Json) is { Count: 14 } list ? list : null;
 
     /// <summary>Where my usual week puts me today (T-479), in the time zone the plan was made in.</summary>
     public static WorkLocation? PlannedLocation(PresenceSettings? settings, DateTimeOffset now)
@@ -313,7 +331,8 @@ public sealed record SetWorkPlan(IReadOnlyList<WorkLocation?>? Days, string? Tim
 
 /// <summary>My work hours (T-482): the same start and end (minutes after midnight) on the days in <c>Days</c> (a bit per day, Sunday
 /// bit 0), in <c>TimeZone</c>; <c>Days</c> null clears them.</summary>
-public sealed record SetWorkHours(int? StartMinute, int? EndMinute, int? Days, string? TimeZone) : IRequest<MyPresenceDto>;
+public sealed record SetWorkHours(int? StartMinute, int? EndMinute, int? Days, string? TimeZone, IReadOnlyList<int>? ByDay = null)
+    : IRequest<MyPresenceDto>;
 
 public sealed record SetOutOfOffice(DateTimeOffset? Start, DateTimeOffset? End, string? Message) : IRequest<MyPresenceDto>;
 
@@ -482,7 +501,7 @@ internal static class MyPresence
             settings?.OutOfOfficeStart, settings?.OutOfOfficeEnd, priority, names,
             settings?.WorkLocation is not null && settings.WorkLocationUntil > presence.Now ? settings.WorkLocationUntil : null,
             PresenceRules.ReadPlan(settings), settings?.WorkPlan is null && settings?.WorkDays is null ? null : settings!.WorkPlanTimeZone,
-            settings?.WorkStartMinute, settings?.WorkEndMinute, settings?.WorkDays);
+            settings?.WorkStartMinute, settings?.WorkEndMinute, settings?.WorkDays, PresenceRules.ReadHoursByDay(settings));
     }
 }
 
@@ -574,6 +593,11 @@ public sealed class SetWorkHoursValidator : AbstractValidator<SetWorkHours>
         RuleFor(request => request).Must(request => request.StartMinute is >= 0 and < 1440 && request.EndMinute is > 0 and <= 1440
                 && request.StartMinute < request.EndMinute && request.Days is > 0 and < 128)
             .When(request => request.Days is not null).WithErrorCode("work_hours_invalid");
+        // Different hours each day (T-490): start and end for each of the 7 days, Sunday first; each working day a real span.
+        RuleFor(request => request.ByDay).Must((request, byDay) => byDay!.Count == 14 && Enumerable.Range(0, 7)
+                .All(day => (request.Days!.Value & (1 << day)) == 0 || byDay[day * 2] is >= 0 and < 1440 && byDay[day * 2 + 1] is > 0 and <= 1440
+                    && byDay[day * 2] < byDay[day * 2 + 1]))
+            .When(request => request.Days is not null && request.ByDay is not null).WithErrorCode("work_hours_invalid");
         RuleFor(request => request.TimeZone).Must(zone => zone is { Length: <= 64 } && TimeZoneInfo.TryFindSystemTimeZoneById(zone, out _))
             .When(request => request.Days is not null).WithErrorCode("unknown_time_zone");
     }
@@ -590,6 +614,7 @@ public sealed class SetWorkHoursHandler(BlueChatDbContext db, ICurrentUser curre
             settings.WorkStartMinute = set ? request.StartMinute : null;
             settings.WorkEndMinute = set ? request.EndMinute : null;
             settings.WorkDays = set ? request.Days : null;
+            settings.WorkHoursByDay = set && request.ByDay is not null ? JsonSerializer.Serialize(request.ByDay) : null;
             // One time zone for my week and my hours: the latest one I saved from.
             if (set)
             {
