@@ -111,7 +111,8 @@ export default function ChatPage() {
   const [searchTerm, setSearchTerm] = useState("");
   const [searchFiles, setSearchFiles] = useState(false);
   const [searchFilters, setSearchFilters] = useState<SearchFilters>({});
-  const [newChat, setNewChat] = useState(false);
+  // ?new=1 (T-451): a window opened to start a chat opens on "New chat".
+  const [newChat, setNewChat] = useState(() => params?.get("new") === "1" && !params.get("c"));
   const [showMembers, setShowMembers] = useState(false);
   const [tab, setTab] = useState<ChatTab>("chat");
   const me = useSession((state) => state.me);

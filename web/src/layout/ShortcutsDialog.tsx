@@ -22,7 +22,8 @@ export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () 
     { key: "history", keys: `${modifier}+H`, action: t("shortcuts.history") },
     { key: "toast", keys: `${modifier}+Alt+T`, action: t("shortcuts.toast") },
     { key: "goto", keys: `${modifier}+G`, action: t("shortcuts.goto") },
-    ...(inDesktopApp() ? [{ key: "keepOnTop", keys: `${modifier}+Shift+T`, action: t("shortcuts.keepOnTop") }] : []),
+    ...(inDesktopApp() ? [{ key: "keepOnTop", keys: `${modifier}+Shift+T`, action: t("shortcuts.keepOnTop") },
+      { key: "newChatWindow", keys: `${modifier}+Shift+N`, action: t("shortcuts.newChatWindow") }] : []),
     { key: "feedback", keys: `${modifier}+Alt+Shift+R`, action: t("shortcuts.feedback") },
     ...railApps.map((a, i) => ({
       key: a.key,

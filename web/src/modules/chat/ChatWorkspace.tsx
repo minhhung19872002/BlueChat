@@ -610,7 +610,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
   }, []);
 
   return (
-    <div ref={root} className={`bc-chat ${mobileThread && (selected || mainOverride) ? "bc-chat-thread-open" : ""}`}
+    <div ref={root} className={`bc-chat ${mobileThread && (selected || mainOverride) ? "bc-chat-thread-open" : ""}${listPanel ? " bc-chat-has-panel" : ""}`}
       style={listWidth === null ? undefined : { ["--bc-chat-list-width" as string]: `${listWidth}rem` }}>
       <aside className="bc-chat-list" aria-label={t("chat.listLabel")} onKeyDown={onMarkAllRead ? (event) => {
         const typing = event.target instanceof HTMLElement && (event.target.matches("input, textarea, select") || event.target.isContentEditable);

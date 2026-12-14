@@ -18,7 +18,7 @@ import { PresenceHeartbeat } from "../presence/PresenceHeartbeat";
 import { InAppNotifications } from "../notify/InAppNotifications";
 import { MeetingStartAlerts } from "../notify/MeetingStartAlerts";
 import { AvailabilityAlerts } from "../notify/AvailabilityAlerts";
-import { isPopOutWindow } from "./popOut";
+import { isPopOutWindow, popOutNewChat } from "./popOut";
 import { SETTABLE, chooseStatus, statusLabelKey } from "../presence/StatusMenu";
 // The status message dialog (antd select, input, modal) loads when first opened (docs/00 D71).
 const StatusMessageDialog = lazy(() => import("../presence/StatusMessageDialog").then((m) => ({ default: m.StatusMessageDialog })));
@@ -40,7 +40,7 @@ import { HistoryMenu } from "./HistoryMenu";
 /** The shell's own shortcuts: Ctrl+. or Alt+/ the list of shortcuts, Ctrl+E the search box (spec 8.6), Ctrl+G straight to a chat or
  *  channel through /goto (T-407; Microsoft Support "Keyboard shortcuts for Microsoft Teams", read 2026-12-14: "Show keyboard shortcuts."
  *  Ctrl+Period (.) or Alt+/, "Go to a specific chat or channel." Ctrl+G) and Ctrl+, the settings. */
-export function shellShortcut(e: Pick<KeyboardEvent, "ctrlKey" | "metaKey" | "shiftKey" | "altKey" | "key" | "code">, desktop = false): "shortcuts" | "help" | "search" | "goto" | "settings" | "feedback" | "keepOnTop" | "nextSection" | "previousSection" | "toast" | null {
+export function shellShortcut(e: Pick<KeyboardEvent, "ctrlKey" | "metaKey" | "shiftKey" | "altKey" | "key" | "code">, desktop = false): "shortcuts" | "help" | "search" | "goto" | "settings" | "feedback" | "keepOnTop" | "newChatWindow" | "nextSection" | "previousSection" | "toast" | null {
   const mod = e.ctrlKey || e.metaKey;
   // "Open Help." F1 in the desktop app, Ctrl+F1 in the web app (T-422); a browser keeps F1 for its own help.
   if (e.key === "F1" && !e.shiftKey && !e.altKey) return mod || desktop ? "help" : null;
@@ -50,6 +50,8 @@ export function shellShortcut(e: Pick<KeyboardEvent, "ctrlKey" | "metaKey" | "sh
   if (mod && !e.altKey && e.key === "F6") return e.shiftKey ? "previousSection" : "nextSection";
   // "Pin a window on top." Ctrl+Shift+T (T-410): only the desktop app has a window to pin.
   if (mod && e.shiftKey && !e.altKey && e.code === "KeyT") return "keepOnTop";
+  // "Start a chat in a new window." Ctrl+Shift+N (T-451): the desktop app only, a browser keeps it for a private window.
+  if (desktop && mod && e.shiftKey && !e.altKey && e.code === "KeyN") return "newChatWindow";
   // "Report a problem." Ctrl+Alt+Shift+R (T-409): the feedback form, which starts on "problem".
   if (mod && e.altKey && e.shiftKey && e.code === "KeyR") return "feedback";
   if (!mod && e.altKey && !e.shiftKey && e.code === "Slash") return "shortcuts";
@@ -122,6 +124,7 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
         else if (action === "goto") search.current?.start("/goto ");
         else if (action === "feedback") setFeedbackOpen(true);
         else if (action === "keepOnTop") toggleKeepOnTopHost();
+        else if (action === "newChatWindow") popOutNewChat();
         else if (action === "nextSection" || action === "previousSection") moveSection(action === "nextSection" ? 1 : -1);
         else if (action === "toast") focusToast();
         else navigate("/settings");

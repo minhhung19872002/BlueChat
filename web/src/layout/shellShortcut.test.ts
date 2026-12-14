@@ -17,6 +17,9 @@ describe("shell shortcuts", () => {
     expect(shellShortcut(key({ ctrlKey: true, altKey: true, key: "r", code: "KeyR" }))).toBeNull();
     // "Pin a window on top." Ctrl+Shift+T (T-410), acted on only in the desktop app.
     expect(shellShortcut(key({ ctrlKey: true, shiftKey: true, key: "T", code: "KeyT" }))).toBe("keepOnTop");
+    // T-451: a new chat in its own window, in the desktop app only (a browser keeps Ctrl+Shift+N).
+    expect(shellShortcut(key({ ctrlKey: true, shiftKey: true, key: "N", code: "KeyN" }), true)).toBe("newChatWindow");
+    expect(shellShortcut(key({ ctrlKey: true, shiftKey: true, key: "N", code: "KeyN" }))).toBeNull();
     expect(shellShortcut(key({ key: "g", code: "KeyG" }))).toBeNull();
   });
   it("opens Help with F1 in the desktop app and Ctrl+F1 anywhere (T-422)", () => {
