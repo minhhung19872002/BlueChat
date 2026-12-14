@@ -876,6 +876,8 @@
     "meetingLive": "Đang có cuộc họp"
   },
   "calendar": {
+    "eventDetails": "Nội dung",
+    "addPeople": "Thêm người",
     "printView": "Dạng xem",
     "printView_agenda": "Danh sách",
     "printView_day": "Ngày",

@@ -177,8 +177,10 @@ public sealed class RespondToMeetingForHandler(SharedCalendarEditor editor) : IR
         editor.AsOwnerAsync(request.OwnerId, true, mediator => mediator.Send(request.Response, ct), ct);
 }
 
-/// <summary>"Can edit" (T-564): change the title or the time of a meeting the owner organises; the rest stays as it is.</summary>
-public sealed record UpdateMeetingFor(Guid OwnerId, Guid MeetingId, string Title, DateTimeOffset StartAt, DateTimeOffset EndAt) : IRequest<MeetingDto>;
+/// <summary>"Can edit" (T-564): change the title or the time of a meeting the owner organises; T-569: its description (when given) and
+/// people added to it. The rest stays as it is.</summary>
+public sealed record UpdateMeetingFor(Guid OwnerId, Guid MeetingId, string Title, DateTimeOffset StartAt, DateTimeOffset EndAt,
+    string? DescriptionHtml = null, IReadOnlyList<Guid>? AddUserIds = null) : IRequest<MeetingDto>;
 
 public sealed class UpdateMeetingForHandler(SharedCalendarEditor editor) : IRequestHandler<UpdateMeetingFor, MeetingDto>
 {
@@ -186,7 +188,10 @@ public sealed class UpdateMeetingForHandler(SharedCalendarEditor editor) : IRequ
         editor.AsOwnerAsync(request.OwnerId, false, async mediator =>
         {
             var meeting = await mediator.Send(new GetMeeting(request.MeetingId), ct);
-            return await mediator.Send(new UpdateMeeting(meeting.Id, request.Title, meeting.DescriptionHtml, request.StartAt, request.EndAt, meeting.TimeZone,
-                meeting.Recurrence, meeting.Invitees.Select(i => new MeetingInviteeInput(i.UserId, i.UserId is null ? i.Email : null, i.Required)).ToList()), ct);
+            var invitees = meeting.Invitees.Select(i => new MeetingInviteeInput(i.UserId, i.UserId is null ? i.Email : null, i.Required)).ToList();
+            invitees.AddRange((request.AddUserIds ?? []).Distinct().Where(id => id != request.OwnerId && invitees.All(i => i.UserId != id))
+                .Select(id => new MeetingInviteeInput(id, null, true)));
+            return await mediator.Send(new UpdateMeeting(meeting.Id, request.Title, request.DescriptionHtml ?? meeting.DescriptionHtml, request.StartAt,
+                request.EndAt, meeting.TimeZone, meeting.Recurrence, invitees), ct);
         }, ct);
 }

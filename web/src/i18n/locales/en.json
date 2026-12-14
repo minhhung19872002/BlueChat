@@ -876,6 +876,8 @@
     "meetingLive": "Meeting going on now"
   },
   "calendar": {
+    "eventDetails": "Details",
+    "addPeople": "Add people",
     "printView": "View",
     "printView_agenda": "Agenda",
     "printView_day": "Day",

@@ -106,8 +106,10 @@ describe("shared calendars (T-557)", () => {
     // T-564: change the time of Binh's meeting for him; the length stays.
     fireEvent.click(screen.getByRole("button", { name: "Edit for Binh" }));
     fireEvent.change(screen.getByLabelText("Start"), { target: { value: "09:30" } });
+    fireEvent.change(screen.getByLabelText("Details"), { target: { value: "Bring <notes>" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(updateMeeting).toHaveBeenCalledWith("u2", "m1", { title: "Sync", startAt: "2026-12-02T09:30:00.000Z", endAt: "2026-12-02T10:30:00.000Z" }));
+    await waitFor(() => expect(updateMeeting).toHaveBeenCalledWith("u2", "m1", { title: "Sync", startAt: "2026-12-02T09:30:00.000Z", endAt: "2026-12-02T10:30:00.000Z",
+      descriptionHtml: "<p>Bring &lt;notes&gt;</p>" }));
     fireEvent.click(screen.getByRole("button", { name: "New event for Binh" }));
     expect(screen.getByText("new event on Binh")).toBeTruthy();
   });
