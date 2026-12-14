@@ -1028,6 +1028,8 @@
     "more": "+{count} cuộc họp khác"
   },
   "chat": {
+    "leaveMeetingChat": "Rời chat cuộc họp",
+    "leaveMeetingChatConfirm": "Rời chat của cuộc họp này? Lịch sử vẫn còn nhưng bạn không gửi tin trong đó được nữa.",
     "codeWrap": "Ngắt dòng",
     "removeHistory": "Xoá lịch sử chat",
     "removeHistoryConfirm": "Xoá lịch sử chat này với bạn? Chat sẽ rời danh sách và kết quả tìm kiếm của bạn; người kia vẫn giữ. Tin nhắn mới sẽ bắt đầu lịch sử mới.",

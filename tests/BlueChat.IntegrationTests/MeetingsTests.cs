@@ -248,6 +248,27 @@ public sealed class MeetingsTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task An_invitee_leaves_the_meeting_chat_and_the_organiser_cannot()
+    {
+        // T-589: "If you're a meeting owner, you can't delete or leave the meeting chat. However, if you're a participant ... you can".
+        var tenant = "meet-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var start = new DateTimeOffset(DateTime.UtcNow.Date.AddDays(3).AddHours(3), TimeSpan.Zero);
+        var created = await StackFixture.DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings",
+            Body("Planning", start, [new { userId = an.Id, required = true }])));
+        var chat = created.GetProperty("meeting").GetProperty("conversationId").GetGuid();
+        var refused = await org.Client.PostAsync($"/api/v1/chats/{chat}/leave", null);
+        (refused.StatusCode, (await refused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString())
+            .Should().Be((HttpStatusCode.BadRequest, "meeting_chat_organizer_leave"));
+        await StackFixture.DataAsync(await an.Client.PostAsync($"/api/v1/chats/{chat}/leave", null));
+        var sent = await an.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new { clientMessageId = Guid.NewGuid(), text = "still here?" });
+        sent.IsSuccessStatusCode.Should().BeFalse();
+        // The history stays readable for them.
+        (await an.Client.GetAsync($"/api/v1/chats/{chat}/messages?limit=5")).StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
     public async Task An_invitee_takes_a_cancelled_meeting_off_their_own_calendar_only()
     {
         // T-456: "Remove from calendar" for a cancelled meeting; the organiser and the other invitees keep it.

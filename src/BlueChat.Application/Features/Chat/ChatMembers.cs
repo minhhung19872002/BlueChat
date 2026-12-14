@@ -247,7 +247,16 @@ public sealed class LeaveConversationHandler(BlueChatDbContext db, ICurrentUser 
     public async Task<MessageDto> Handle(LeaveConversation request, CancellationToken ct)
     {
         var conversation = await GroupMembership.RequireActiveGroupMemberAsync(db, currentUser, request.ConversationId, ct,
-            notGroupCode: "leave_not_allowed");
+            notGroupCode: "leave_not_allowed", allowMeeting: true);
+        // A meeting's chat can be left by those invited, not by its organiser (T-589; Microsoft Support "Hide a chat, remove chat history or
+        // leave a chat thread in Microsoft Teams", read 2026-12-15: "If you're a meeting owner, you can't delete or leave the meeting chat.
+        // However, if you're a participant in the meeting chat, you can delete or leave it.").
+        if (conversation.Type == ConversationType.Meeting
+            && await db.Meetings.AnyAsync(m => m.ConversationId == conversation.Id && m.OrganizerId == currentUser.UserId, ct))
+        {
+            throw AppException.BadRequest("meeting_chat_organizer_leave");
+        }
+
         var stored = await store.StoreSystemAsync(conversation.Id,
             new SystemEvent(SystemEventTypes.MemberLeft, currentUser.UserId, [currentUser.UserId]),
             async sequence =>
@@ -297,7 +306,7 @@ internal static class GroupMembership
     /// <summary>Returns the tracked group conversation if the caller is an active member. Non-members get 404 so that
     /// membership is not disclosed.</summary>
     public static async Task<Conversation> RequireActiveGroupMemberAsync(BlueChatDbContext db, ICurrentUser currentUser,
-        Guid conversationId, CancellationToken ct, string notGroupCode = "group_members_invalid")
+        Guid conversationId, CancellationToken ct, string notGroupCode = "group_members_invalid", bool allowMeeting = false)
     {
         var isMember = await db.ConversationMembers.AnyAsync(member => member.ConversationId == conversationId
             && member.UserId == currentUser.UserId && member.LeftAt == null, ct);
@@ -307,7 +316,7 @@ internal static class GroupMembership
             throw AppException.NotFound("conversation_not_found");
         }
 
-        if (conversation.Type != ConversationType.Group)
+        if (conversation.Type != ConversationType.Group && !(allowMeeting && conversation.Type == ConversationType.Meeting))
         {
             throw AppException.BadRequest(notGroupCode);
         }

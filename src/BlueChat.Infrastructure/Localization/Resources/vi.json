@@ -325,6 +325,7 @@
   "error.presence_message_invalid": "Lời nhắn trạng thái tối đa 280 ký tự.",
   "error.presence_until_invalid": "Hãy chọn một thời điểm trong tương lai.",
   "error.chat_history_remove_invalid": "Chỉ xoá được lịch sử của chat 1-1.",
+  "error.meeting_chat_organizer_leave": "Người tổ chức không thể rời chat của cuộc họp.",
   "error.work_location_invalid": "Hãy chọn Văn phòng hoặc Từ xa.",
   "error.work_hours_invalid": "Giờ làm việc cần giờ bắt đầu trước giờ kết thúc và ít nhất một ngày.",
   "error.out_of_office_invalid": "Thời gian vắng mặt phải kết thúc sau khi bắt đầu.",

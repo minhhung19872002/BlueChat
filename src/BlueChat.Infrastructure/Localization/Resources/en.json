@@ -325,6 +325,7 @@
   "error.presence_message_invalid": "A status message has at most 280 characters.",
   "error.presence_until_invalid": "Choose a time in the future.",
   "error.chat_history_remove_invalid": "Only a one-on-one chat's history can be removed.",
+  "error.meeting_chat_organizer_leave": "The organiser can't leave the meeting's chat.",
   "error.work_location_invalid": "Choose Office or Remote.",
   "error.work_hours_invalid": "Work hours need a start before the end and at least one day.",
   "error.out_of_office_invalid": "The out-of-office period must end after it starts.",

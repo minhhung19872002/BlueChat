@@ -36,7 +36,7 @@ export interface ConversationSummary {
   /** A message request that may be impersonation (T-330): a high-risk warning, and accepting asks once more. */
   externalRisk?: boolean;
 }
-export type ListAction = "pin" | "unpin" | "hide" | "mute" | "unmute" | "markUnread" | "removeHistory";
+export type ListAction = "pin" | "unpin" | "hide" | "mute" | "unmute" | "markUnread" | "removeHistory" | "leave";
 /** Changes to the user's own sections of the chat list. */
 export type SectionAction =
   | { type: "create"; conversationId?: string }
@@ -418,6 +418,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
           <button type="button" role="menuitem" onClick={() => act(conversation.id, "markUnread")}>{t("chat.markUnread")}</button>
           <button type="button" role="menuitem" onClick={() => act(conversation.id, "hide")}>{t("chat.hide")}</button>
           {conversation.direct && <button type="button" role="menuitem" onClick={() => act(conversation.id, "removeHistory")}>{t("chat.removeHistory")}</button>}
+          {conversation.meeting && !conversation.readOnlyNotice && <button type="button" role="menuitem" onClick={() => act(conversation.id, "leave")}>{t("chat.leaveMeetingChat")}</button>}
           {onWebhooks && <button type="button" role="menuitem" onClick={() => { setMenuFor(null); onWebhooks(conversation.id); }}>{t("webhooks.open")}</button>}
           {onBots && conversation.group && <button type="button" role="menuitem" onClick={() => { setMenuFor(null); onBots(conversation.id); }}>{t("bots.openInChat")}</button>}
           {onSectionAction && <>

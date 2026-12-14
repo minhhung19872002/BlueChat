@@ -293,6 +293,11 @@ describe("chat workspace", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: "chat.unmute" }));
     expect(onListAction).toHaveBeenCalledWith("m", "unmute");
     expect(screen.queryByRole("menu")).toBeNull();
+    // T-589: a meeting chat can be left from its menu; other chats have no such item.
+    fireEvent.click(screen.getByRole("button", { name: "chat.filter.meetings" }));
+    fireEvent.click(screen.getByRole("button", { name: "chat.moreOptions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "chat.leaveMeetingChat" }));
+    expect(onListAction).toHaveBeenCalledWith("x", "leave");
   });
 
   it("shows a channel filed in a section among its chats, in the section's order (T-014)", () => {

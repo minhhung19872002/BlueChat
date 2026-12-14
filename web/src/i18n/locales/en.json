@@ -1028,6 +1028,8 @@
     "more": "+{count} more"
   },
   "chat": {
+    "leaveMeetingChat": "Leave the meeting chat",
+    "leaveMeetingChatConfirm": "Leave this meeting's chat? Its history stays, but you can no longer send messages in it.",
     "codeWrap": "Wrap text",
     "removeHistory": "Remove chat history",
     "removeHistoryConfirm": "Remove this chat's history for you? It leaves your chat list and search; the other person keeps it. New messages start a fresh history.",

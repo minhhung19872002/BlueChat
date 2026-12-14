@@ -676,6 +676,18 @@ export default function ChatPage() {
   const listAction = useCallback(async (id: string, action: ListAction) => {
     // Removing a chat's history (T-478) cannot be undone: asked once more.
     if (action === "removeHistory" && !window.confirm(t("chat.removeHistoryConfirm"))) return;
+    // Leaving a meeting's chat (T-589); its organiser is refused by the server, with the reason shown.
+    if (action === "leave") {
+      if (!window.confirm(t("chat.leaveMeetingChatConfirm"))) return;
+      try {
+        await api.leave(id);
+      } catch (error) {
+        const refusal = error as { title?: string; code?: string };
+        window.alert(refusal.title || refusal.code || String(error));
+      }
+      await queryClient.invalidateQueries({ queryKey: chatsKey });
+      return;
+    }
     await api.listAction(id, action);
     await queryClient.invalidateQueries({ queryKey: chatsKey });
   }, [queryClient, t]);
