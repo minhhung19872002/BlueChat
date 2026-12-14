@@ -1783,6 +1783,8 @@
     "roomBusy": "đã có người đặt",
     "roomCapacity": "{count} chỗ",
     "roomTaken": "{name} đã được đặt vào giờ này: chọn phòng hoặc giờ khác.",
+    "addRoom": "Đặt phòng",
+    "changeRoom": "Đổi phòng",
     "inRoom": "Phòng: {name}",
     "noChannel": "Không có kênh"
   },

@@ -16,6 +16,7 @@ import { RecapsDialog } from "./RecapsDialog";
 import { Scheduler } from "./Scheduler";
 import { CopyMeetingLink } from "./CopyMeetingLink";
 import { NewMeetingDialog } from "./NewMeetingDialog";
+import { MeetingRoomPicker } from "./MeetingRoomPicker";
 import { NewWebinarDialog } from "../webinars/NewWebinarDialog";
 import { RegistrationsDialog } from "../webinars/RegistrationsDialog";
 import { EventThemingDialog } from "../webinars/EventThemingDialog";
@@ -356,6 +357,7 @@ export function CalendarWorkspace() {
                       {SHOW_AS.map((name, value) => <option key={name} value={value}>{t(`meeting.showAs_${name}`)}</option>)}
                     </select></label>}
                   <button type="button" onClick={() => setOptionsOf(m)}>{t("meetingOptions.title")}</button>
+                  {m.organizerId === me && <MeetingRoomPicker meeting={m} onChanged={refresh} onError={setNotice} />}
                   {m.organizerId === me && m.recurrence && m.occurrenceStart && <>
                     <button type="button" onClick={() => startMoving(m)}>{t("meeting.moveOne")}</button>
                     <button type="button" onClick={() => cancelOne(m)}>{t("meeting.cancelOne")}</button>

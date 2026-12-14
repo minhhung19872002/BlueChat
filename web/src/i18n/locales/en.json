@@ -1783,6 +1783,8 @@
     "roomBusy": "busy",
     "roomCapacity": "{count} seats",
     "roomTaken": "{name} is booked at this time: choose another room or time.",
+    "addRoom": "Add room",
+    "changeRoom": "Change room",
     "inRoom": "Room: {name}",
     "noChannel": "No channel"
   },
