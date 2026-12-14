@@ -39,6 +39,8 @@
     "configMissing": "BlueChat could not load its configuration."
   },
   "shell": {
+    "pinWindow": "Pin window on top",
+    "unpinWindow": "Unpin window",
     "diagnostics": "Download diagnostic logs",
     "skipToContent": "Skip to content",
     "userMenu": "Account menu for {name}",

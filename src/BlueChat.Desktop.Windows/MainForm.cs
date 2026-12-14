@@ -94,7 +94,12 @@ internal sealed class MainForm : Form
             _settings = _settings with { KeepOnTop = on };
             _settings.Save();
         }
+
+        PostKeptOnTop();
     }
+
+    /// <summary>Tells the page whether the window is pinned, so its menu reads "Pin" or "Unpin" (T-469).</summary>
+    private void PostKeptOnTop() => _web.CoreWebView2?.PostWebMessageAsJson(new BridgeMessage("keptOnTop", On: TopMost).ToJson());
 
     private async Task StartAsync(bool background)
     {
@@ -286,6 +291,10 @@ internal sealed class MainForm : Form
             // "Pin a window on top." Ctrl+Shift+T): the same switch as the tray's "Keep window on top" (T-318).
             case { Type: "keepOnTop" }:
                 SetKeepOnTop(!TopMost);
+                break;
+            // The page asks once it starts listening (T-469).
+            case { Type: "keepOnTopState" }:
+                PostKeptOnTop();
                 break;
             case { Type: "badge", Count: { } count }:
                 Text = count > 0 ? $"({count}) BlueChat" : "BlueChat";

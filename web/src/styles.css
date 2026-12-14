@@ -623,6 +623,9 @@ html[data-density="compact"] .bc-page {
 
 /* Download manager in the top bar (T-323): a button at the bar's end and a panel under it. */
 .bc-topbar { position: relative; }
+/* Shown while the desktop window is pinned on top; a click unpins it (T-469). */
+.bc-topbar-pin { position: absolute; inset-inline-start: 0.75rem; inset-block-start: 50%; transform: translateY(-50%); inline-size: 2.2rem; block-size: 2.2rem;
+  border: 1px solid var(--bc-border); border-radius: 0.5rem; background: var(--bc-surface); color: var(--bc-primary); cursor: pointer; }
 .bc-downloads { position: absolute; inset-inline-end: 0.75rem; inset-block-start: 50%; transform: translateY(-50%); }
 .bc-downloads-button { inline-size: 2.2rem; block-size: 2.2rem; border: 1px solid var(--bc-border); border-radius: 0.5rem; background: var(--bc-surface); color: var(--bc-text); cursor: pointer; }
 .bc-downloads-button[aria-expanded="true"] { background: var(--bc-selected); color: var(--bc-onSelected); }

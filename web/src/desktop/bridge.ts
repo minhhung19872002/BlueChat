@@ -2,9 +2,9 @@
  * The desktop app's bridge (spec Phase 13, docs/00 D69). Inside the Windows app the page runs in WebView2, which gives it
  * `window.chrome.webview`; in a browser there is none and every call here does nothing. Messages are the JSON of
  * BlueChat.Desktop.Core.BridgeMessage: to the host `notify` (title, body, path), `badge` (count) and `keepOnTop`; from the host
- * `navigate` (a path on this server) and `toggleMute`.
+ * `navigate` (a path on this server), `toggleMute` and `keptOnTop` (whether the window is pinned on top, T-469).
  */
-export type HostMessage = { type: "navigate"; path: string } | { type: "toggleMute" };
+export type HostMessage = { type: "navigate"; path: string } | { type: "toggleMute" } | { type: "keptOnTop"; on: boolean };
 
 interface WebView {
   postMessage(message: unknown): void;
@@ -28,6 +28,11 @@ export function toggleKeepOnTopHost(): void {
   webview()?.postMessage(JSON.stringify({ type: "keepOnTop" }));
 }
 
+/** Asks the host whether the window is pinned; it answers with `keptOnTop` (T-469). */
+export function askKeptOnTopHost(): void {
+  webview()?.postMessage(JSON.stringify({ type: "keepOnTopState" }));
+}
+
 /** The unread count in the window title and the tray. */
 export function badgeHost(count: number): void {
   webview()?.postMessage(JSON.stringify({ type: "badge", count }));
@@ -42,6 +47,7 @@ export function onHost(handler: (message: HostMessage) => void): () => void {
     if (!data || typeof data !== "object") return;
     const message = data as { type?: unknown; path?: unknown };
     if (message.type === "toggleMute") handler({ type: "toggleMute" });
+    else if (message.type === "keptOnTop") handler({ type: "keptOnTop", on: (data as { on?: unknown }).on === true });
     else if (message.type === "navigate" && typeof message.path === "string" && message.path.startsWith("/") && !message.path.startsWith("//")) {
       handler({ type: "navigate", path: message.path });
     }

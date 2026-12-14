@@ -86,6 +86,8 @@ public sealed class DesktopCoreTests
         BridgeMessage.Parse("not json").Should().BeNull();
         new BridgeMessage("toggleMute").ToJson().Should().Be("""{"type":"toggleMute"}""");
         BridgeMessage.Parse("""{"type":"keepOnTop"}""")!.Type.Should().Be("keepOnTop"); // T-410
+        BridgeMessage.Parse("""{"type":"keepOnTopState"}""")!.Type.Should().Be("keepOnTopState"); // T-469
+        new BridgeMessage("keptOnTop", On: true).ToJson().Should().Be("""{"type":"keptOnTop","on":true}""");
     }
 }
 

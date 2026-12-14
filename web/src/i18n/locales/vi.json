@@ -39,6 +39,8 @@
     "configMissing": "BlueChat không tải được cấu hình."
   },
   "shell": {
+    "pinWindow": "Ghim cửa sổ lên trên cùng",
+    "unpinWindow": "Bỏ ghim cửa sổ",
     "diagnostics": "Tải nhật ký chẩn đoán",
     "skipToContent": "Chuyển tới nội dung",
     "userMenu": "Trình đơn tài khoản của {name}",

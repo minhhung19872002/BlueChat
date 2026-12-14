@@ -1,4 +1,4 @@
-import { EllipsisOutlined, LogoutOutlined, SettingOutlined, SafetyOutlined, UserOutlined } from "@ant-design/icons";
+import { EllipsisOutlined, LogoutOutlined, PushpinFilled, PushpinOutlined, SafetyOutlined, SettingOutlined, UserOutlined } from "@ant-design/icons";
 import { Avatar, Dropdown, Tooltip, type MenuProps } from "antd";
 import { useEffect, useRef, useState, type ReactNode, lazy, Suspense } from "react";
 import { useTranslation } from "react-i18next";
@@ -30,6 +30,7 @@ const HelpDialog = lazy(() => import("./HelpDialog").then((m) => ({ default: m.H
 const FeedbackDialog = lazy(() => import("./FeedbackDialog").then((m) => ({ default: m.FeedbackDialog })));
 import { appBar, appForShortcut, type RailApp } from "./apps";
 import { inDesktopApp, toggleKeepOnTopHost } from "../desktop/bridge";
+import { useKeptOnTop } from "../desktop/keptOnTop";
 import { focusToast, moveSection } from "./sections";
 import { HistoryMenu } from "./HistoryMenu";
 import { downloadDiagnostics } from "../diagnostics";
@@ -144,6 +145,7 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
     return () => window.removeEventListener("keydown", onKey);
   }, [navigate]);
 
+  const keptOnTop = useKeptOnTop();
   const menu: MenuProps["items"] = [
     {
       key: "status", label: t("presence.status"),
@@ -155,6 +157,9 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
     { key: "status-message", label: t("presence.setMessage"), onClick: () => setMessageOpen(true) },
     { key: "status-settings", label: t("presence.settings"), onClick: () => setPresenceSettingsOpen(true) },
     { type: "divider" },
+    // The desktop app only (T-469): "Pin window on top" / "Unpin window", as Teams' "Settings and more".
+    ...(inDesktopApp() ? [{ key: "keepOnTop", icon: keptOnTop ? <PushpinFilled /> : <PushpinOutlined />, label: t(keptOnTop ? "shell.unpinWindow" : "shell.pinWindow"),
+      extra: "Ctrl+Shift+T", onClick: () => toggleKeepOnTopHost() }] : []),
     { key: "settings", icon: <SettingOutlined />, label: t("shell.settings"), onClick: () => navigate("/settings") },
     ...(isAdmin ? [{ key: "admin", icon: <SafetyOutlined />, label: t("nav.admin"), onClick: () => navigate("/admin") }] : []),
     { key: "help", label: t("help.title"), extra: inDesktopApp() ? "F1" : "Ctrl+F1", onClick: () => setHelpOpen(true) },
@@ -193,6 +198,9 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
         {!preview && <GlobalSearch ref={search} />}
         {/* Needs no server until something is downloaded: the preview shows it with sample downloads. */}
         <DownloadsButton />
+        {keptOnTop && <Tooltip title={t("shell.unpinWindow")}>
+          <button type="button" className="bc-topbar-pin" aria-label={t("shell.unpinWindow")} onClick={() => toggleKeepOnTopHost()}><PushpinFilled /></button>
+        </Tooltip>}
         {!preview && userButton}
         {!preview && me && <PresenceHeartbeat />}
         {!preview && me && <InAppNotifications />}
