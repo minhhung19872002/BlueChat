@@ -20,7 +20,10 @@ public sealed record SharedCalendarDto(Guid UserId, string DisplayName, string A
 /// <summary>One event of someone else's calendar, with only what their share lets me see.</summary>
 public sealed record SharedEventDto(DateTimeOffset StartAt, DateTimeOffset EndAt, MeetingShowAs ShowAs, string? Title, string? Location,
     string? DescriptionHtml, IReadOnlyList<string>? Attendees, Guid? MeetingId = null, bool OwnerOrganizes = false,
-    MeetingResponse? OwnerResponse = null, DateTimeOffset? OccurrenceStart = null);
+    MeetingResponse? OwnerResponse = null, DateTimeOffset? OccurrenceStart = null, IReadOnlyList<SharedInviteeDto>? Invitees = null);
+
+/// <summary>Someone invited to the owner's meeting, for whoever may edit it (T-581): who, to take them off.</summary>
+public sealed record SharedInviteeDto(Guid UserId, string Name);
 
 public sealed record GetCalendarsSharedWithMe : IRequest<IReadOnlyList<SharedCalendarDto>>;
 
@@ -119,7 +122,9 @@ public sealed class GetSharedCalendarHandler(BlueChatDbContext db, ICurrentUser 
             details ? m.DescriptionHtml : null,
             details ? m.Invitees.Select(i => i.DisplayName ?? i.Email ?? "").Where(n => n.Length > 0).ToList() : null,
             editing ? m.Id : null, editing && m.OrganizerId == request.OwnerId, access == "delegate" ? m.MyResponse : null,
-            editing ? m.OccurrenceStart : null)).ToList();
+            editing ? m.OccurrenceStart : null,
+            editing && m.OrganizerId == request.OwnerId
+                ? m.Invitees.Where(i => i.UserId is not null).Select(i => new SharedInviteeDto(i.UserId!.Value, i.DisplayName ?? "")).ToList() : null)).ToList();
     }
 }
 
@@ -180,7 +185,7 @@ public sealed class RespondToMeetingForHandler(SharedCalendarEditor editor) : IR
 /// <summary>"Can edit" (T-564): change the title or the time of a meeting the owner organises; T-569: its description (when given) and
 /// people added to it. The rest stays as it is.</summary>
 public sealed record UpdateMeetingFor(Guid OwnerId, Guid MeetingId, string Title, DateTimeOffset StartAt, DateTimeOffset EndAt,
-    string? DescriptionHtml = null, IReadOnlyList<Guid>? AddUserIds = null) : IRequest<MeetingDto>;
+    string? DescriptionHtml = null, IReadOnlyList<Guid>? AddUserIds = null, IReadOnlyList<Guid>? RemoveUserIds = null) : IRequest<MeetingDto>;
 
 public sealed class UpdateMeetingForHandler(SharedCalendarEditor editor) : IRequestHandler<UpdateMeetingFor, MeetingDto>
 {
@@ -188,7 +193,10 @@ public sealed class UpdateMeetingForHandler(SharedCalendarEditor editor) : IRequ
         editor.AsOwnerAsync(request.OwnerId, false, async mediator =>
         {
             var meeting = await mediator.Send(new GetMeeting(request.MeetingId), ct);
-            var invitees = meeting.Invitees.Select(i => new MeetingInviteeInput(i.UserId, i.UserId is null ? i.Email : null, i.Required)).ToList();
+            // T-581: people taken off it.
+            var removed = request.RemoveUserIds ?? [];
+            var invitees = meeting.Invitees.Where(i => i.UserId is null || !removed.Contains(i.UserId.Value))
+                .Select(i => new MeetingInviteeInput(i.UserId, i.UserId is null ? i.Email : null, i.Required)).ToList();
             invitees.AddRange((request.AddUserIds ?? []).Distinct().Where(id => id != request.OwnerId && invitees.All(i => i.UserId != id))
                 .Select(id => new MeetingInviteeInput(id, null, true)));
             return await mediator.Send(new UpdateMeeting(meeting.Id, request.Title, request.DescriptionHtml ?? meeting.DescriptionHtml, request.StartAt,

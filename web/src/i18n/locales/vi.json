@@ -911,6 +911,7 @@
     "meetingLive": "Đang có cuộc họp"
   },
   "calendar": {
+    "invitedPeople": "Người được mời",
     "eventDetails": "Nội dung",
     "addPeople": "Thêm người",
     "printView": "Dạng xem",

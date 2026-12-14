@@ -77,7 +77,8 @@ export function OtherCalendars({ from, to, timeZone, onDay, day, mine }: { from:
   const reload = () => void queryClient.invalidateQueries({ queryKey: ["calendars"] });
   // Changing the title or time of a meeting the owner organises (T-564), in their time zone as I see it.
   const [editing, setEditing] = useState<{ ownerId: string; meetingId: string; title: string; date: string; time: string; length: number;
-    details: string; originalDetails: string; added: { userId: string; displayName: string }[] } | null>(null);
+    details: string; originalDetails: string; added: { userId: string; displayName: string }[]; invited: { userId: string; name: string }[];
+    removed: string[] } | null>(null);
   // People to add to the meeting (T-569).
   const [personQuery, setPersonQuery] = useState("");
   const personFound = usePeopleSearch(editing ? personQuery : "");
@@ -87,7 +88,8 @@ export function OtherCalendars({ from, to, timeZone, onDay, day, mine }: { from:
     const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "00";
     const details = e.descriptionHtml ? new DOMParser().parseFromString(e.descriptionHtml, "text/html").body.textContent?.trim() ?? "" : "";
     setEditing({ ownerId, meetingId: e.meetingId!, title: e.title ?? "", date: `${part("year")}-${part("month")}-${part("day")}`,
-      time: `${part("hour")}:${part("minute")}`, length: new Date(e.endAt).getTime() - new Date(e.startAt).getTime(), details, originalDetails: details, added: [] });
+      time: `${part("hour")}:${part("minute")}`, length: new Date(e.endAt).getTime() - new Date(e.startAt).getTime(), details, originalDetails: details, added: [],
+      invited: e.invitees ?? [], removed: [] });
     setPersonQuery("");
   };
   const saveEdit = () => {
@@ -98,7 +100,8 @@ export function OtherCalendars({ from, to, timeZone, onDay, day, mine }: { from:
     void calendarsApi.updateMeeting(editing.ownerId, editing.meetingId, { title: editing.title.trim(), startAt: start.toISOString(),
       endAt: new Date(start.getTime() + editing.length).toISOString(),
       ...(editing.details !== editing.originalDetails ? { descriptionHtml: editing.details.trim() ? `<p>${escapeHtml(editing.details.trim())}</p>` : "" } : {}),
-      ...(editing.added.length > 0 ? { addUserIds: editing.added.map((p) => p.userId) } : {}) }).then(() => { setEditing(null); reload(); }).catch(() => undefined);
+      ...(editing.added.length > 0 ? { addUserIds: editing.added.map((p) => p.userId) } : {}),
+      ...(editing.removed.length > 0 ? { removeUserIds: editing.removed } : {}) }).then(() => { setEditing(null); reload(); }).catch(() => undefined);
   };
   const [shown, setShownState] = useState<string[]>(() => {
     try { return JSON.parse(localStorage.getItem("bc.calendar.others") ?? "[]") as string[]; } catch { return []; }
@@ -193,6 +196,9 @@ export function OtherCalendars({ from, to, timeZone, onDay, day, mine }: { from:
       <label>{t("meeting.date")}<input type="date" value={editing.date} onChange={(e) => setEditing({ ...editing, date: e.target.value })} /></label>
       <label>{t("meeting.time")}<input type="time" value={editing.time} onChange={(e) => setEditing({ ...editing, time: e.target.value })} /></label>
       <label>{t("calendar.eventDetails")}<textarea value={editing.details} maxLength={4000} onChange={(e) => setEditing({ ...editing, details: e.target.value })} /></label>
+      {editing.invited.length > 0 && <ul aria-label={t("calendar.invitedPeople")}>{editing.invited.filter((p) => !editing.removed.includes(p.userId)).map((p) =>
+        <li key={p.userId}>{p.name}<button type="button" aria-label={t("meeting.remove", { name: p.name })}
+          onClick={() => setEditing({ ...editing, removed: [...editing.removed, p.userId] })}>×</button></li>)}</ul>}
       <label>{t("calendar.addPeople")}<input value={personQuery} onChange={(e) => setPersonQuery(e.target.value)} /></label>
       {personFound.length > 0 && <ul className="bc-meeting-found">{personFound.filter((p) => !editing.added.some((a) => a.userId === p.userId)).map((p) =>
         <li key={p.userId}><button type="button" onClick={() => { setEditing({ ...editing, added: [...editing.added, p] }); setPersonQuery(""); }}>{p.displayName}</button></li>)}</ul>}

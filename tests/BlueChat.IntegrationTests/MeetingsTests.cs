@@ -801,6 +801,14 @@ public sealed class MeetingsTests(StackFixture stack)
             new { title = "x", startAt = start, endAt = start.AddMinutes(30), descriptionHtml = "<p>Agenda</p>", addUserIds = new[] { binh.Id, chi.Id } }));
         described.GetProperty("descriptionHtml").GetString().Should().Contain("Agenda");
         described.GetProperty("invitees").EnumerateArray().Select(i => i.GetProperty("userId").GetGuid()).Should().Contain([binh.Id, chi.Id]);
+        // T-581: the editor sees who is invited and takes Binh off again.
+        var listed = (await StackFixture.DataAsync(await chi.Client.GetAsync(
+                $"/api/v1/calendars/{an.Id}/events?from={Uri.EscapeDataString(start.AddDays(-1).ToString("O"))}&to={Uri.EscapeDataString(start.AddDays(1).ToString("O"))}")))
+            .EnumerateArray().Single(e => e.GetProperty("meetingId").GetGuid() == made.GetProperty("id").GetGuid());
+        listed.GetProperty("invitees").EnumerateArray().Select(i => i.GetProperty("userId").GetGuid()).Should().Contain(binh.Id);
+        var shorter = await StackFixture.DataAsync(await chi.Client.PutAsJsonAsync($"/api/v1/calendars/{an.Id}/meetings/{made.GetProperty("id").GetGuid()}",
+            new { title = "x", startAt = start, endAt = start.AddMinutes(30), removeUserIds = new[] { binh.Id } }));
+        shorter.GetProperty("invitees").EnumerateArray().Select(i => i.GetProperty("userId").GetGuid()).Should().NotContain(binh.Id).And.Contain(chi.Id);
         await StackFixture.DataAsync(await binh.Client.PostAsync($"/api/v1/calendars/{an.Id}/meetings/{made.GetProperty("id").GetGuid()}/cancel", null));
         (await StackFixture.DataAsync(await an.Client.GetAsync($"/api/v1/meetings/{made.GetProperty("id").GetGuid()}"))).GetProperty("cancelled").GetBoolean().Should().BeTrue();
 

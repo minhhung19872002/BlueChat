@@ -911,6 +911,7 @@
     "meetingLive": "Meeting going on now"
   },
   "calendar": {
+    "invitedPeople": "Invited",
     "eventDetails": "Details",
     "addPeople": "Add people",
     "printView": "View",

@@ -91,7 +91,7 @@ describe("shared calendars (T-557)", () => {
     sharedWithMe.mockResolvedValue([{ userId: "u2", displayName: "Binh", access: "edit" }, { userId: "u3", displayName: "Chi", access: "delegate" }]);
     events.mockImplementation((owner: string) => Promise.resolve(owner === "u2"
       ? [{ startAt: "2026-12-02T02:00:00Z", endAt: "2026-12-02T03:00:00Z", showAs: 0, title: "Sync", location: null, descriptionHtml: null, attendees: [],
-        meetingId: "m1", ownerOrganizes: true, ownerResponse: null }]
+        meetingId: "m1", ownerOrganizes: true, ownerResponse: null, invitees: [{ userId: "u9", name: "Dung" }] }]
       : [{ startAt: "2026-12-02T04:00:00Z", endAt: "2026-12-02T05:00:00Z", showAs: 0, title: "Plan", location: null, descriptionHtml: null, attendees: [],
         meetingId: "m2", ownerOrganizes: false, ownerResponse: 0 }]));
     localStorage.setItem("bc.calendar.others", JSON.stringify(["u2", "u3"]));
@@ -107,9 +107,11 @@ describe("shared calendars (T-557)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Edit for Binh" }));
     fireEvent.change(screen.getByLabelText("Start"), { target: { value: "09:30" } });
     fireEvent.change(screen.getByLabelText("Details"), { target: { value: "Bring <notes>" } });
+    // T-581: Dung taken off.
+    fireEvent.click(screen.getByRole("button", { name: "Remove Dung" }));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(updateMeeting).toHaveBeenCalledWith("u2", "m1", { title: "Sync", startAt: "2026-12-02T09:30:00.000Z", endAt: "2026-12-02T10:30:00.000Z",
-      descriptionHtml: "<p>Bring &lt;notes&gt;</p>" }));
+      descriptionHtml: "<p>Bring &lt;notes&gt;</p>", removeUserIds: ["u9"] }));
     fireEvent.click(screen.getByRole("button", { name: "New event for Binh" }));
     expect(screen.getByText("new event on Binh")).toBeTruthy();
   });
