@@ -162,7 +162,9 @@ public sealed record GetChannelMeetings(Guid TeamId, Guid ChannelId, DateTimeOff
 public sealed record CancelMeeting(Guid MeetingId) : IRequest<MeetingDto>;
 
 /// <summary>Accept, tentative or decline; "RSVP with note" (T-549) adds a note the organiser reads with the answer.</summary>
-public sealed record RespondToMeeting(Guid MeetingId, MeetingResponse Response, string? Note = null) : IRequest<MeetingDto>;
+/// <summary>An answer to the meeting, or with <paramref name="OccurrenceStart"/> to that one occurrence of a series only (T-552).</summary>
+public sealed record RespondToMeeting(Guid MeetingId, MeetingResponse Response, string? Note = null, DateTimeOffset? OccurrenceStart = null)
+    : IRequest<MeetingDto>;
 
 public abstract class MeetingInputValidator<T> : AbstractValidator<T>
     where T : MeetingInput
@@ -196,6 +198,8 @@ public sealed class UpdateMeetingValidator(TimeProvider clock) : MeetingInputVal
 /// <summary>Who may see a meeting, and the DTO as one of them sees it.</summary>
 public sealed class MeetingAccess(BlueChatDbContext db, ICurrentUser currentUser)
 {
+    public Guid UserId => currentUser.UserId;
+
     public async Task<Meeting> RequireAsync(Guid meetingId, CancellationToken ct)
     {
         var meeting = await db.Meetings.FirstOrDefaultAsync(m => m.Id == meetingId, ct) ?? throw AppException.NotFound("meeting_not_found");
@@ -500,6 +504,12 @@ public sealed class GetMyMeetingsHandler(BlueChatDbContext db, ICurrentUser curr
         var dtos = await access.DtosAsync(meetings, ct);
         var recurringIds = meetings.Where(m => m.Recurrence is not null).Select(m => m.Id).ToList();
         var exceptions = await db.MeetingOccurrences.AsNoTracking().Where(o => recurringIds.Contains(o.MeetingId)).ToListAsync(ct);
+        // My own answers to single occurrences (T-552) show on those occurrences.
+        var me = access.UserId;
+        var mine = (await db.MeetingOccurrenceResponses.AsNoTracking().Where(r => recurringIds.Contains(r.MeetingId) && r.UserId == me).ToListAsync(ct))
+            .ToDictionary(r => (r.MeetingId, r.OriginalStart), r => r.Response);
+        MeetingResponse? AnswerTo(MeetingDto dto, DateTimeOffset start) =>
+            dto.MyResponse is not null && mine.TryGetValue((dto.Id, start), out var own) ? own : dto.MyResponse;
         var occurrences = new List<MeetingDto>();
         foreach (var (meeting, dto) in meetings.Zip(dtos))
         {
@@ -522,13 +532,14 @@ public sealed class GetMyMeetingsHandler(BlueChatDbContext db, ICurrentUser curr
 
                 if (start + length > from)
                 {
-                    occurrences.Add(dto with { StartAt = start, EndAt = start + length, OccurrenceStart = start });
+                    occurrences.Add(dto with { StartAt = start, EndAt = start + length, OccurrenceStart = start, MyResponse = AnswerTo(dto, start) });
                 }
             }
 
             foreach (var exception in changed.Values.Where(o => o.StartAt < to && o.EndAt > from))
             {
                 occurrences.Add(dto with { StartAt = exception.StartAt, EndAt = exception.EndAt, OccurrenceStart = exception.OriginalStart,
+                    MyResponse = AnswerTo(dto, exception.OriginalStart),
                     Cancelled = dto.Cancelled || exception.Cancelled, OccurrenceCancelled = exception.Cancelled && !dto.Cancelled });
             }
         }
@@ -573,7 +584,7 @@ public sealed class RespondToMeetingValidator : AbstractValidator<RespondToMeeti
     }
 }
 
-public sealed class RespondToMeetingHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access,
+public sealed partial class RespondToMeetingHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access,
     BlueChat.Infrastructure.Activity.ActivityFeed activity) : IRequestHandler<RespondToMeeting, MeetingDto>
 {
     public async Task<MeetingDto> Handle(RespondToMeeting request, CancellationToken ct)
@@ -583,16 +594,60 @@ public sealed class RespondToMeetingHandler(BlueChatDbContext db, ICurrentUser c
             ?? throw AppException.Forbidden("meeting_not_invited");
         // The organiser is told of a new answer, and of any answer with a note (T-549).
         var note = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim();
-        if (invitee.Response != request.Response || note is not null)
+        if (request.OccurrenceStart is not null || invitee.Response != request.Response || note is not null)
         {
             activity.MeetingResponded(meeting.OrganizerId, meeting.ConversationId, meeting.Title, (int)request.Response, note);
         }
 
+        if (request.OccurrenceStart is { } occurrenceStart)
+        {
+            await AnswerOccurrenceAsync(meeting, occurrenceStart.ToUniversalTime(), request.Response, ct);
+            await db.SaveChangesAsync(ct);
+            await activity.PublishAsync(ct);
+            return await access.DtoAsync(meeting, ct);
+        }
+
         invitee.Response = request.Response;
+        // A new answer to the series replaces the answers to its single occurrences.
+        await db.MeetingOccurrenceResponses.Where(r => r.MeetingId == meeting.Id && r.UserId == currentUser.UserId).ExecuteDeleteAsync(ct);
         await BlueChat.Infrastructure.Meetings.MeetingChatNotifications.ApplyAsync(db, meeting.ConversationId, currentUser.UserId, request.Response, ct);
         await db.SaveChangesAsync(ct);
         await activity.PublishAsync(ct);
         return await access.DtoAsync(meeting, ct);
+    }
+}
+
+public sealed partial class RespondToMeetingHandler
+{
+    /// <summary>
+    /// One occurrence's answer (T-552). Declining it mutes the chat, never hides it: "If you decline a single instance of a series, the
+    /// chat will be muted unless you send a message or join the meeting" (Microsoft Support "Chat in Microsoft Teams meetings", read
+    /// 2026-12-14).
+    /// </summary>
+    private async Task AnswerOccurrenceAsync(Meeting meeting, DateTimeOffset original, MeetingResponse response, CancellationToken ct)
+    {
+        if (meeting.Recurrence is null)
+        {
+            throw AppException.BadRequest("meeting_not_recurring");
+        }
+
+        if (!Recurrence.Occurrences(meeting.StartAt, meeting.TimeZone, meeting.Recurrence, original.AddMinutes(-1), original.AddMinutes(1)).Any(o => o == original))
+        {
+            throw AppException.NotFound("occurrence_not_found");
+        }
+
+        var row = await db.MeetingOccurrenceResponses.FirstOrDefaultAsync(r => r.MeetingId == meeting.Id && r.UserId == currentUser.UserId && r.OriginalStart == original, ct);
+        if (row is null)
+        {
+            row = new MeetingOccurrenceResponse { MeetingId = meeting.Id, UserId = currentUser.UserId, OriginalStart = original };
+            db.MeetingOccurrenceResponses.Add(row);
+        }
+
+        row.Response = response;
+        if (response == MeetingResponse.Declined)
+        {
+            await BlueChat.Infrastructure.Meetings.MeetingChatNotifications.ApplyAsync(db, meeting.ConversationId, currentUser.UserId, MeetingResponse.Tentative, ct);
+        }
     }
 }
 

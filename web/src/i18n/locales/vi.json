@@ -1853,6 +1853,7 @@
     "speedDialRemove": "Bỏ {name} khỏi quay số nhanh"
   },
   "meeting": {
+    "onlyThisOccurrence": "Chỉ lần này",
     "response4": "Đang theo dõi",
     "follow": "Theo dõi",
     "rsvpWithNote": "Trả lời kèm lời nhắn",

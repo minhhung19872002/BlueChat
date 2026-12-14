@@ -1801,6 +1801,20 @@ public sealed class MeetingOccurrence : Entity
     public bool Cancelled { get; set; }
 }
 
+/// <summary>meeting.occurrence_responses: an invitee's own answer to one occurrence of a recurring meeting (T-552), over their answer to
+/// the series.</summary>
+public sealed class MeetingOccurrenceResponse : Entity
+{
+    public Guid MeetingId { get; set; }
+
+    public Guid UserId { get; set; }
+
+    /// <summary>The occurrence's identity: when the rule puts it (UTC).</summary>
+    public DateTimeOffset OriginalStart { get; set; }
+
+    public MeetingResponse Response { get; set; }
+}
+
 /// <summary>chat.call_participants: one row per person invited to a call (the caller included, as joined).</summary>
 public sealed class CallParticipant : Entity
 {

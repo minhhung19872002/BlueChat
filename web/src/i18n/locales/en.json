@@ -1853,6 +1853,7 @@
     "speedDialRemove": "Remove {name} from speed dial"
   },
   "meeting": {
+    "onlyThisOccurrence": "Only this occurrence",
     "response4": "Following",
     "follow": "Follow",
     "rsvpWithNote": "RSVP with note",

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../i18n";
 
 const list = vi.fn();
-const respond = vi.fn((_id: string, _r: number, _note?: string) => Promise.resolve({}));
+const respond = vi.fn((_id: string, _r: number, _note?: string, _occurrence?: string) => Promise.resolve({}));
 const create = vi.fn();
 const options = vi.fn();
 const setOptions = vi.fn((_id: string, o: unknown) => Promise.resolve(o));
@@ -17,7 +17,7 @@ const removeFromCalendar = vi.fn((_id: string) => Promise.resolve(true));
 const forward = vi.fn((_id: string, _ids: string[], _note: string | null) => Promise.resolve({}));
 vi.mock("../../api/meetings", async (original) => ({
   ...(await original<typeof import("../../api/meetings")>()),
-  meetingsApi: { setShowAs: (id: string, v: number) => setShowAs(id, v), availability: vi.fn().mockResolvedValue([]), list: (from: Date, to: Date) => list(from, to), respond: (id: string, r: number, note?: string) => note === undefined ? respond(id, r) : respond(id, r, note), create: (i: unknown) => create(i), cancel: (id: string) => cancelMeeting(id), removeFromCalendar: (id: string) => removeFromCalendar(id),
+  meetingsApi: { setShowAs: (id: string, v: number) => setShowAs(id, v), availability: vi.fn().mockResolvedValue([]), list: (from: Date, to: Date) => list(from, to), respond: (id: string, r: number, note?: string, occurrence?: string) => occurrence ? respond(id, r, note, occurrence) : note === undefined ? respond(id, r) : respond(id, r, note), create: (i: unknown) => create(i), cancel: (id: string) => cancelMeeting(id), removeFromCalendar: (id: string) => removeFromCalendar(id),
     forward: (id: string, ids: string[], note: string | null) => forward(id, ids, note),
     options: () => options(), setOptions: (id: string, o: unknown) => setOptions(id, o),
     cancelOccurrence: (id: string, at: string) => cancelOccurrence(id, at),
@@ -104,6 +104,22 @@ describe("calendar", () => {
       expect(localStorage.getItem("bc.calendar.declined")).toBe("1");
     } finally {
       localStorage.removeItem("bc.calendar.declined");
+      vi.useRealTimers();
+    }
+  });
+
+  it("answers one occurrence of a series on its own when asked (T-552)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-02T03:00:00Z") });
+    try {
+      list.mockResolvedValue([meeting({ recurrence: "FREQ=WEEKLY;BYDAY=WE", occurrenceStart: "2026-12-02T02:00:00Z",
+        startAt: "2026-12-02T02:00:00Z", endAt: "2026-12-02T02:30:00Z" })]);
+      renderCalendar();
+      fireEvent.click(await screen.findByRole("button", { name: "Decline" }));
+      await waitFor(() => expect(respond).toHaveBeenCalledWith("m1", 3));
+      fireEvent.click(screen.getByRole("checkbox", { name: "Only this occurrence" }));
+      fireEvent.click(screen.getByRole("button", { name: "Decline" }));
+      await waitFor(() => expect(respond).toHaveBeenCalledWith("m1", 3, undefined, "2026-12-02T02:00:00Z"));
+    } finally {
       vi.useRealTimers();
     }
   });

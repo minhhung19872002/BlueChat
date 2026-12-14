@@ -601,4 +601,42 @@ public sealed class MeetingsTests(StackFixture stack)
         Muted(back).Should().BeFalse();
     }
 
+
+    [Fact]
+    public async Task An_invitee_answers_one_occurrence_of_a_series_on_its_own()
+    {
+        // T-552: declining one occurrence shows on that occurrence only and mutes the chat without hiding it; a new answer to the
+        // series replaces it; a time the rule does not make is 404, a single meeting 400.
+        var tenant = "occans-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var first = new DateTimeOffset(2027, 2, 1, 2, 0, 0, TimeSpan.Zero); // Mondays 09:00 in Hanoi
+        var meeting = (await StackFixture.DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings",
+            Body("Weekly sync", first, [new { userId = an.Id, required = true }], "FREQ=WEEKLY;BYDAY=MO;COUNT=3")))).GetProperty("meeting");
+        var (id, chat) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("conversationId").GetGuid());
+        string At(DateTimeOffset t) => Uri.EscapeDataString(t.ToString("O"));
+        async Task<List<int>> AnswersAsync() => (await StackFixture.DataAsync(await an.Client.GetAsync($"/api/v1/meetings?from={At(first.AddDays(-1))}&to={At(first.AddDays(20))}")))
+            .EnumerateArray().Where(m => m.GetProperty("id").GetGuid() == id).Select(m => m.GetProperty("myResponse").GetInt32()).ToList();
+        async Task<JsonElement?> ChatAsync() => (await StackFixture.DataAsync(await an.Client.GetAsync("/api/v1/chats")))
+            .EnumerateArray().Where(c => c.GetProperty("id").GetGuid() == chat).Select(c => (JsonElement?)c).FirstOrDefault();
+
+        await StackFixture.DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/response", new { response = (int)MeetingResponse.Accepted }));
+        await StackFixture.DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/response",
+            new { response = (int)MeetingResponse.Declined, occurrenceStart = first.AddDays(7) }));
+        (await AnswersAsync()).Should().Equal(1, 3, 1);
+        var listed = await ChatAsync();
+        listed.Should().NotBeNull("one declined occurrence does not hide the chat");
+        listed!.Value.GetProperty("mutedUntil").ValueKind.Should().Be(JsonValueKind.String);
+
+        (await an.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/response", new { response = 3, occurrenceStart = first.AddDays(8) }))
+            .StatusCode.Should().Be(HttpStatusCode.NotFound);
+        var single = (await StackFixture.DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings",
+            Body("One-off", first, [new { userId = an.Id, required = true }])))).GetProperty("meeting").GetProperty("id").GetGuid();
+        (await an.Client.PostAsJsonAsync($"/api/v1/meetings/{single}/response", new { response = 3, occurrenceStart = first }))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        await StackFixture.DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/response", new { response = (int)MeetingResponse.Tentative }));
+        (await AnswersAsync()).Should().Equal(2, 2, 2);
+    }
+
 }

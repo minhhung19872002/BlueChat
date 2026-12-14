@@ -190,7 +190,11 @@ export function CalendarWorkspace() {
     return start.getTime() <= day.getTime() && day.getTime() <= end.getTime();
   });
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["meetings"] });
-  const answer = (m: Meeting, response: number) => void meetingsApi.respond(m.id, response).then(refresh).catch(() => undefined);
+  // A series is answered as a whole unless "Only this occurrence" is ticked on that row (T-552).
+  const [onlyOccurrence, setOnlyOccurrence] = useState<Record<string, boolean>>({});
+  const rowKey = (m: Meeting) => `${m.id}|${m.occurrenceStart ?? ""}`;
+  const answer = (m: Meeting, response: number) => void (onlyOccurrence[rowKey(m)] && m.occurrenceStart
+    ? meetingsApi.respond(m.id, response, undefined, m.occurrenceStart) : meetingsApi.respond(m.id, response)).then(refresh).catch(() => undefined);
   const cancel = (m: Meeting) => { if (window.confirm(t("meeting.confirmCancel", { title: m.title }))) void meetingsApi.cancel(m.id).then(refresh).catch(() => undefined); };
   // "Remove from calendar" (T-456): an invitee's cancelled meeting, a whole cancelled series too, not one cancelled occurrence (T-457).
   const removable = (m: Meeting) => m.cancelled && !m.occurrenceCancelled && m.organizerId !== me;
@@ -357,6 +361,8 @@ export function CalendarWorkspace() {
                       {/* "Follow" (T-550): not attending, the meeting kept with its chat muted. */}
                       <button type="button" aria-pressed={m.myResponse === MeetingResponse.Follow} onClick={() => answer(m, MeetingResponse.Follow)}>{t("meeting.follow")}</button>
                       <RsvpWithNote meeting={m} onDone={refresh} />
+                      {m.occurrenceStart && <label className="bc-calendar-occurrence-only"><input type="checkbox" checked={!!onlyOccurrence[rowKey(m)]}
+                        onChange={(e) => setOnlyOccurrence((all) => ({ ...all, [rowKey(m)]: e.target.checked }))} />{t("meeting.onlyThisOccurrence")}</label>}
                     </>
                   )}
                   <button type="button" className="bc-primary" disabled={calls.inCall} title="Alt+Shift+J" onClick={() => calls.prepare(m.conversationId, m.title)}>{t("meeting.join")}</button>
