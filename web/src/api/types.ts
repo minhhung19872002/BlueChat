@@ -48,6 +48,8 @@ export interface UserSettings {
   meetingChatTentative?: MeetingChatChoice;
   /** Calendar notifications (T-567): where invites, updates, cancellations and forwards of my meetings show. */
   calendarNotifications?: Partial<Record<CalendarNotificationKind, "both" | "feed" | "off">>;
+  /** The sound of each kind of notification (T-574). */
+  notificationSounds?: Partial<Record<"messages" | "activity" | "urgent" | "meetings", "chime" | "bright" | "low" | "tap">>;
   /** "Mute all notifications (except for calls and meetings)" (T-572). */
   muteAllNotifications?: boolean;
   /** Urgent messages' sound, and the sound of calls, requests to join and meeting starts (T-571). */

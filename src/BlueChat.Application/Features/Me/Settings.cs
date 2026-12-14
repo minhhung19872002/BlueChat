@@ -47,6 +47,10 @@ public sealed record UserSettingsDto
     /// contact notifications" — urgent messages sound even with the other sounds off.</summary>
     public bool UrgentSound { get; init; } = true;
 
+    /// <summary>The sound of each kind of notification (T-574): keys "messages", "activity", "urgent", "meetings"; values BlueChat's own
+    /// "chime" (the default), "bright", "low" or "tap".</summary>
+    public IReadOnlyDictionary<string, string> NotificationSounds { get; init; } = new Dictionary<string, string>();
+
     /// <summary>"Mute all notifications (except for calls and meetings)" (T-572; Microsoft Support "Manage notifications in Microsoft
     /// Teams", read 2026-12-15).</summary>
     public bool MuteAllNotifications { get; init; }
@@ -346,6 +350,8 @@ public sealed class UpdateMySettingsValidator : AbstractValidator<UpdateMySettin
             .WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.CalendarNotifications).Must(map => map is not null && map.All(e => UserSettingsDto.CalendarNotificationKinds.Contains(e.Key)
             && e.Value is "both" or "feed" or "off")).WithErrorCode("settings_invalid");
+        RuleFor(x => x.Settings.NotificationSounds).Must(map => map is not null && map.All(e => e.Key is "messages" or "activity" or "urgent" or "meetings"
+            && e.Value is "chime" or "bright" or "low" or "tap")).WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.BannerPosition).Must(value => value is "bottomRight" or "topRight" or "bottomLeft" or "topLeft").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.BannerSize).Must(value => value is "comfy" or "compact").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.MeetingChatAccepted).Must(value => UserSettingsDto.MeetingChatChoices.Contains(value)).WithErrorCode("settings_invalid");

@@ -47,6 +47,9 @@ describe("settings persistence", { timeout: 20_000 }, () => {
     expect(screen.getByText("settings.meetingChat_muteUntilJoin")).toBeTruthy();
     // T-567: each kind of calendar notification, banner and feed by default.
     expect(screen.getAllByText("settings.calendarShow_both")).toHaveLength(4);
+    // T-574: a sound per kind, each one can be heard.
+    expect(screen.getAllByText("settings.chime_chime")).toHaveLength(4);
+    expect(screen.getAllByRole("button", { name: "settings.playSound" })).toHaveLength(4);
     // T-573: a sample banner.
     fireEvent.click(screen.getByRole("button", { name: "settings.testNotification" }));
     expect(await screen.findByText("settings.testNotificationText")).toBeTruthy();

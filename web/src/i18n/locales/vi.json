@@ -287,6 +287,16 @@
     "msgMove": "Sang tin trước hoặc sau"
   },
   "settings": {
+    "notificationSounds": "Âm thanh thông báo theo loại",
+    "soundKind_messages": "Tin nhắn",
+    "soundKind_activity": "Hoạt động",
+    "soundKind_urgent": "Tin khẩn cấp",
+    "soundKind_meetings": "Cuộc họp bắt đầu",
+    "chime_chime": "Chuông",
+    "chime_bright": "Trong",
+    "chime_low": "Trầm",
+    "chime_tap": "Gõ",
+    "playSound": "Nghe âm của {name}",
     "testNotification": "Thử thông báo",
     "testNotificationTitle": "BlueChat",
     "testNotificationText": "Thông báo của bạn sẽ trông như thế này.",

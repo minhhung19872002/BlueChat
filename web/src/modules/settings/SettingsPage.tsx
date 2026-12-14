@@ -2,7 +2,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { setAvailabilityAlert, useAlertPeople } from "../../notify/AvailabilityAlerts";
 import { RINGTONES, startRing, type RingtoneName } from "../../media/ringtone";
 import { App as AntApp, Button, Card, Form, notification, Radio, Select, Switch, Typography } from "antd";
-import { playChime } from "../../notify/chime";
+import { CHIMES, playChime, SOUND_KINDS, type ChimeName } from "../../notify/chime";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, api } from "../../api/client";
@@ -369,6 +369,19 @@ function NotificationsCard({ settings, change }: { settings: UserSettings; chang
     </Form.Item>
     <Form.Item label={t("settings.sound")} htmlFor="bc-sound">
       <Switch id="bc-sound" checked={settings.notificationSound} onChange={(value) => change("notificationSound", value)} />
+    </Form.Item>
+    {/* A sound per kind of notification (T-574). */}
+    <Form.Item label={t("settings.notificationSounds")}>
+      <div className="bc-notification-sounds">
+        {SOUND_KINDS.map((kind) => <div key={kind}>
+          <label htmlFor={`bc-sound-${kind}`}>{t(`settings.soundKind_${kind}`)}</label>
+          <Select id={`bc-sound-${kind}`} value={settings.notificationSounds?.[kind] ?? "chime"} style={{ minWidth: 160 }}
+            onChange={(value) => change("notificationSounds", { ...settings.notificationSounds, [kind]: value })}
+            options={(Object.keys(CHIMES) as ChimeName[]).map((value) => ({ value, label: t(`settings.chime_${value}`) }))} />
+          <Button aria-label={t("settings.playSound", { name: t(`settings.soundKind_${kind}`) })}
+            onClick={() => playChime(settings.notificationSounds?.[kind] ?? "chime")}>{t("settings.ringtonePlay")}</Button>
+        </div>)}
+      </div>
     </Form.Item>
     <Form.Item label={t("settings.muteAll")} htmlFor="bc-mute-all">
       <Switch id="bc-mute-all" checked={settings.muteAllNotifications === true} onChange={(value) => change("muteAllNotifications", value)} />

@@ -287,6 +287,16 @@
     "msgMove": "Move to the previous or next message"
   },
   "settings": {
+    "notificationSounds": "Notification sounds",
+    "soundKind_messages": "Chat messages",
+    "soundKind_activity": "Activity",
+    "soundKind_urgent": "Urgent messages",
+    "soundKind_meetings": "Meeting start",
+    "chime_chime": "Chime",
+    "chime_bright": "Bright",
+    "chime_low": "Low",
+    "chime_tap": "Tap",
+    "playSound": "Play the sound for {name}",
     "testNotification": "Test notification",
     "testNotificationTitle": "BlueChat",
     "testNotificationText": "This is how your notifications look.",

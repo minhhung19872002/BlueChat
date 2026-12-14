@@ -25,6 +25,7 @@ export function InAppNotifications() {
   const sound = useSession((state) => state.settings.notificationSound ?? true);
   // Urgent messages may sound on their own (T-571).
   const urgentSound = useSession((state) => state.settings.urgentSound ?? true);
+  const sounds = useSession((state) => state.settings.notificationSounds);
   // With previews off (T-358) a notification says who and where, not what.
   const showText = useSession((state) => state.settings.notificationPreview ?? true);
   const me = useSession((state) => state.me?.userId ?? null);
@@ -44,33 +45,34 @@ export function InAppNotifications() {
       const text = showText ? notice.text : t("notify.newMessage");
       notifyHost(notice.sender || t("notify.newMessage"), text, path);
       if (onChat) return;
-      if (sound || (urgentSound && payload.message.importance === Importance.Urgent)) playChime();
+      const urgent = payload.message.importance === Importance.Urgent;
+      if (sound || (urgentSound && urgent)) playChime(urgent ? sounds?.urgent : sounds?.messages);
       const key = `${payload.conversationId}:${payload.message.sequence}`;
       notification.open({
         key, message: notice.sender || t("notify.newMessage"), description: text.length > 140 ? `${text.slice(0, 140)}…` : text,
         onClick: () => { notification.destroy(key); navigate(path); },
       });
     });
-  }), [location.pathname, me, navigate, showText, sound, t, urgentSound]);
+  }), [location.pathname, me, navigate, showText, sound, sounds, t, urgentSound]);
   // An urgent message still unread rings again with every reminder (T-032); on Chat its warning bar shows it, elsewhere a pop-up.
   useEffect(() => onEvent((event) => {
     if (event.type !== "chat.urgent.reminder") return;
     const payload = event.payload as { conversationId?: string; messageId?: string } | undefined;
     if (!payload?.conversationId || mutedAll()) return;
-    if (sound || urgentSound) playChime();
+    if (sound || urgentSound) playChime(sounds?.urgent);
     if (location.pathname.startsWith("/chat")) return;
     const key = `urgent:${payload.messageId ?? payload.conversationId}`;
     notification.open({
       key, message: t("notify.urgentReminder"),
       onClick: () => { notification.destroy(key); navigate(`/chat?c=${payload.conversationId}`); },
     });
-  }), [location.pathname, navigate, sound, t, urgentSound]);
+  }), [location.pathname, navigate, sound, sounds, t, urgentSound]);
   // A message reminder that came due (T-046), as a banner when the person keeps banners on for reminders; the feed entry, if any, is quiet.
   useEffect(() => onEvent((event) => {
     if (event.type !== "reminder.due") return;
     const payload = event.payload as { messageId: string; conversationId: string; teamId?: string | null; channelId?: string | null; preview?: string; banner?: boolean };
     if (!payload?.messageId || payload.banner === false || quietInCall() || mutedAll()) return;
-    if (sound) playChime();
+    if (sound) playChime(sounds?.activity);
     const path = payload.teamId && payload.channelId
       ? `/teams?team=${payload.teamId}&channel=${payload.channelId}&post=${payload.conversationId}`
       : `/chat?c=${payload.conversationId}&m=${payload.messageId}`;
@@ -81,7 +83,7 @@ export function InAppNotifications() {
       key, message: t("notify.reminderDue"), description: preview,
       onClick: () => { notification.destroy(key); navigate(path); },
     });
-  }), [navigate, showText, sound, t]);
+  }), [navigate, showText, sound, sounds, t]);
   useEffect(() => onEvent((event) => {
     if (event.type !== "activity.new" || location.pathname.startsWith("/activity")) return;
     const payload = event.payload as { id?: string; banner?: boolean } | undefined;
@@ -96,7 +98,7 @@ export function InAppNotifications() {
       if (quietInCall() && entry.kind !== 11) return;
       // All muted (T-572): only calls and meetings still come.
       if (mutedAll() && ![11, 12, 16, 18, 19, 20].includes(entry.kind)) return;
-      if (sound) playChime();
+      if (sound) playChime(sounds?.activity);
       const title = t(`activity.text.${TEXT_KEYS[entry.kind] ?? "other"}`, { name: entry.actorName ?? t("posts.someone"), place: entry.place ?? "", emoji: entry.detail ?? "",
         title: entry.detail ?? "" });
       const description = [entry.place, showText ? entry.preview : null].filter(Boolean).join(" — ");
@@ -108,6 +110,6 @@ export function InAppNotifications() {
         onClick: () => { notification.destroy(entry.id); navigate("/activity"); },
       });
     }).catch(() => undefined);
-  }), [location.pathname, navigate, showText, sound, t]);
+  }), [location.pathname, navigate, showText, sound, sounds, t]);
   return null;
 }
