@@ -11,7 +11,7 @@ import { railApps } from "../../layout/apps";
 
 /** One setting of a policy type, as the form shows it; an absent key means "the platform's value". */
 type Field = { key: string; kind: "bool" } | { key: string; kind: "number"; min: number; max: number } | { key: string; kind: "choice"; options: string[] }
-  | { key: string; kind: "list" } | { key: string; kind: "set"; options: readonly string[] }
+  | { key: string; kind: "list" } | { key: string; kind: "set"; options: readonly string[] } | { key: string; kind: "text"; max: number }
   | { key: string; kind: "order"; options: readonly string[]; label: (option: string) => string };
 
 /** The settings of each type BlueChat applies (server: PolicySettingsSchemas, docs/00 D51). */
@@ -34,6 +34,7 @@ export const POLICY_FIELDS: Record<number, Field[]> = {
     { key: "installedBots", kind: "set", options: [] }],
   [PolicyType.Meeting]: [
     { key: "allowCloudRecording", kind: "bool" }, { key: "newMeetingRecordingExpirationDays", kind: "number", min: -1, max: 99999 },
+    { key: "requirePreMeetingConsent", kind: "bool" }, { key: "preMeetingConsentMessage", kind: "text", max: 1500 },
     { key: "allowAnonymousUsersToJoinMeeting", kind: "bool" }, { key: "allowMeetNow", kind: "bool" },
     { key: "allowPrivateMeetingScheduling", kind: "bool" }, { key: "allowChannelMeetingScheduling", kind: "bool" },
     { key: "autoAdmittedUsers", kind: "choice", options: ["OrganizerOnly", "InvitedUsers", "EveryoneInCompany", "Everyone"] },
@@ -151,6 +152,11 @@ function PolicyEditor({ type, policy, onSave, onCancel }: { type: number; policy
           return <label key={f.key}>{label}
             <input type="number" min={f.min} max={f.max} placeholder={t("admin.policies.platform")} value={value === undefined ? "" : String(value)}
               onChange={(e) => set(f.key, e.target.value === "" ? undefined : Number(e.target.value))} /></label>;
+        }
+        if (f.kind === "text") {
+          return <label key={f.key}>{label}
+            <textarea maxLength={f.max} rows={4} placeholder={t("admin.policies.platform")} value={typeof value === "string" ? value : ""}
+              onChange={(e) => set(f.key, e.target.value.trim() === "" ? undefined : e.target.value)} /></label>;
         }
         if (f.kind === "order") {
           // Ticked apps are pinned, in the order shown; arrows move a pinned app.

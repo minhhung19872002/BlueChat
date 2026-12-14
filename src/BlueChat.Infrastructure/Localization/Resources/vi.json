@@ -352,6 +352,7 @@
   "error.call_denied": "Bạn không thể vào cuộc họp này.",
   "error.call_in_lobby": "Bạn đang chờ trong phòng chờ đến khi có người cho vào.",
   "error.meeting_locked": "Cuộc họp đã khoá: không ai mới vào được.",
+  "error.meeting_consent_required": "Hãy đồng ý với thông báo của cuộc họp để tham gia.",
   "error.lobby_admit_forbidden": "Chỉ người tổ chức và người trình bày được cho người khác vào.",
   "error.lobby_people_invalid": "Hãy chọn người cần cho vào hoặc từ chối.",
   "error.call_moderation_forbidden": "Bạn không thể làm việc đó trong cuộc họp này.",

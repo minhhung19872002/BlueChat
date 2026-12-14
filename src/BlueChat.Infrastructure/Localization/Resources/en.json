@@ -352,6 +352,7 @@
   "error.call_denied": "You can't join this meeting.",
   "error.call_in_lobby": "You're waiting in the lobby until someone lets you in.",
   "error.meeting_locked": "This meeting is locked: nobody new can join.",
+  "error.meeting_consent_required": "Agree to the meeting's consent message to join.",
   "error.lobby_admit_forbidden": "Only the organiser and presenters can let people in.",
   "error.lobby_people_invalid": "Choose who to let in or turn away.",
   "error.call_moderation_forbidden": "You can't do that in this meeting.",

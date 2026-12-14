@@ -49,6 +49,8 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
   const branded = useBrandedReactions(active !== null);
   /** Waiting in a meeting's lobby (T-151) until someone lets me in. */
   const [lobby, setLobby] = useState<{ call: CallInfo; video: boolean; prepared?: PreJoinChoice } | null>(null);
+  // A meeting that asks for consent before joining (T-494): its message, and how to go on once I agree.
+  const [consent, setConsent] = useState<{ message: string; agree: () => void; cancel: () => void } | null>(null);
   const [preJoin, setPreJoin] = useState<{ conversationId: string; title: string } | null>(null);
   const lobbyRef = useRef(lobby);
   lobbyRef.current = lobby;
@@ -95,16 +97,26 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
     }
   }, [me, t]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function joinNow(call: CallInfo, video: boolean, prepared?: PreJoinChoice, screen?: MediaStream) {
+  async function joinNow(call: CallInfo, video: boolean, prepared?: PreJoinChoice, screen?: MediaStream, consented = false) {
     setError(null);
     let ticket;
     const dropScreen = () => screen?.getTracks().forEach((track) => track.stop());
     try {
-      ticket = await callsApi.ticket(call.id);
+      ticket = await callsApi.ticket(call.id, consented);
     } catch (failure) {
       setRinging(null);
-      dropScreen();
       const code = failure instanceof ApiError ? failure.code : "";
+      if (code === "meeting_consent_required" && !consented) {
+        // The organisation's message first; the devices stay open while I read it.
+        const asked = await callsApi.consent(call.id).catch(() => null);
+        setConsent({
+          message: asked?.message || t("call.consentDefault"),
+          agree: () => { setConsent(null); void joinNow(call, video, prepared, screen, true); },
+          cancel: () => { setConsent(null); dropScreen(); prepared?.media.getTracks().forEach((track) => track.stop()); },
+        });
+        return;
+      }
+      dropScreen();
       if (code === "call_in_lobby") {
         setLobby({ call, video, prepared }); // the devices stay open for when I am let in
         return;
@@ -312,6 +324,14 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
         setPreJoin(null);
         void start(conversationId, choice.cameraOn, choice);
       }} />}
+      {consent && !active && <div className="bc-call-consent" role="dialog" aria-modal="true" aria-labelledby="bc-call-consent-title">
+        <h2 id="bc-call-consent-title">{t("call.consentTitle")}</h2>
+        <p className="bc-call-consent-text">{consent.message}</p>
+        <div className="bc-call-controls">
+          <button type="button" className="bc-call-accept" autoFocus onClick={consent.agree}>{t("call.consentAgree")}</button>
+          <button type="button" onClick={consent.cancel}>{t("call.consentCancel")}</button>
+        </div>
+      </div>}
       {lobby && !active && <section className="bc-call bc-call-lobby" aria-label={t("call.lobbyTitle")}>
         <p className="bc-call-status" role="status">{t("call.lobbyTitle")}</p>
         <p>{t("call.lobbyWaiting")}</p>

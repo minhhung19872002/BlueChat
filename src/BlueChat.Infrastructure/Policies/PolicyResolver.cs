@@ -133,6 +133,15 @@ public sealed record MeetingPolicySettings
     /// to record the meeting or event." Microsoft does not state the default there; BlueChat's platform value is on.</summary>
     public bool AllowCloudRecording { get; init; } = true;
 
+    /// <summary>"Enable pre-meeting participant consent" (learn.microsoft.com/microsoftteams/pre-meeting-consent, read 2026-12-14): people
+    /// agree to a message before joining a meeting this policy's organiser holds (T-494). Off by default.</summary>
+    public bool RequirePreMeetingConsent { get; init; }
+
+    /// <summary>The organisation's own wording of that message, "up to 1,500 characters"; null: BlueChat's default text.</summary>
+    public string? PreMeetingConsentMessage { get; init; }
+
+    public const int MaxConsentMessage = 1500;
+
     /// <summary>"a default expiration time of 120 days"; "Minimum value: 1", "Maximum value: 99999", "-1 … never expire".
     /// "Any changes to this setting only affect newly created recordings."</summary>
     public int NewMeetingRecordingExpirationDays { get; init; } = 120;

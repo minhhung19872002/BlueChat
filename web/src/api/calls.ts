@@ -103,7 +103,9 @@ export const callsApi = {
   start: (conversationId: string, video: boolean, screenShare = false) =>
     request<CallInfo>("POST", `/api/v1/chats/${conversationId}/calls`, screenShare ? { video, screenShare } : { video }),
   get: (callId: string) => request<CallInfo>("GET", `/api/v1/calls/${callId}`),
-  ticket: (callId: string) => request<CallTicket>("POST", `/api/v1/calls/${callId}/ticket`),
+  ticket: (callId: string, consent = false) => request<CallTicket>("POST", `/api/v1/calls/${callId}/ticket`, consent ? { consent: true } : undefined),
+  /** Whether joining this meeting asks for consent first, and the organisation's message (T-494). */
+  consent: (callId: string) => request<{ required: boolean; message: string | null }>("GET", `/api/v1/calls/${callId}/consent`),
   /** Mute people (none named: everyone but me) or remove them from a meeting's room (T-164, T-165). */
   moderate: (callId: string, action: "Mute" | "Remove" | "DisableMic" | "AllowMic" | "DisableCamera" | "AllowCamera", userIds: string[] = []) =>
     request<CallInfo>("POST", `/api/v1/calls/${callId}/moderate`, { action, userIds }),

@@ -1,4 +1,4 @@
-import { act, cleanup, render, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { useEffect } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../i18n";
@@ -11,11 +11,13 @@ vi.mock("../realtime/gateway", () => ({
 const call = { id: "call-1", conversationId: "town-hall", video: false, state: 1, startedBy: "me", startedAt: "", answeredAt: null, endedAt: null,
   participants: [{ userId: "me", response: 4, joinedAt: null, role: 2 }] };
 const ticket = vi.fn();
+const consentOf = vi.fn();
 const started = vi.fn();
 let joined: () => Promise<void> = () => new Promise(() => undefined);
 vi.mock("../api/calls", async (original) => ({
   ...(await original<typeof import("../api/calls")>()),
-  callsApi: { start: (...args: unknown[]) => { started(...args); return Promise.resolve(call); }, ticket: (id: string) => ticket(id), reportQuality: () => Promise.resolve(), history: () => Promise.resolve([]) },
+  callsApi: { start: (...args: unknown[]) => { started(...args); return Promise.resolve(call); }, ticket: (id: string, consent?: boolean) => ticket(id, consent),
+    consent: (id: string) => consentOf(id), reportQuality: () => Promise.resolve(), history: () => Promise.resolve([]) },
 }));
 const connections: unknown[] = [];
 vi.mock("./callConnection", () => ({
@@ -61,6 +63,31 @@ describe("call provider", () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(ticket).toHaveBeenCalledTimes(2);
     expect(connections).toHaveLength(1);
+  });
+
+  it("shows the meeting's consent message and joins only once I agree (T-494)", async () => {
+    ticket.mockRejectedValueOnce(new ApiError(403, "meeting_consent_required", "Forbidden"))
+      .mockResolvedValue({ callId: "call-1", participant: "p-me", signalUrl: "wss://node/ws", ticket: "t", role: 2, permissions: 16, meetingId: "m1" });
+    consentOf.mockResolvedValue({ required: true, message: "This meeting may be recorded for compliance." });
+    const view = render(<CallProvider me="me"><Starter /></CallProvider>);
+    const dialog = await view.findByRole("dialog", { name: "Before you join" });
+    expect(dialog.textContent).toContain("This meeting may be recorded for compliance.");
+    expect(connections).toHaveLength(0);
+    fireEvent.click(view.getByRole("button", { name: "Agree and join" }));
+    await waitFor(() => expect(connections).toHaveLength(1));
+    expect(ticket).toHaveBeenLastCalledWith("call-1", true);
+    expect(view.queryByRole("dialog", { name: "Before you join" })).toBeNull();
+  });
+
+  it("does not join when I do not agree (T-494)", async () => {
+    ticket.mockRejectedValueOnce(new ApiError(403, "meeting_consent_required", "Forbidden"));
+    consentOf.mockResolvedValue({ required: true, message: null });
+    const view = render(<CallProvider me="me"><Starter /></CallProvider>);
+    expect((await view.findByRole("dialog", { name: "Before you join" })).textContent).toContain("By joining, you agree");
+    fireEvent.click(view.getByRole("button", { name: "Don't join" }));
+    expect(view.queryByRole("dialog")).toBeNull();
+    expect(ticket).toHaveBeenCalledTimes(1);
+    expect(connections).toHaveLength(0);
   });
 
   it("says so when the meeting turns away whoever cannot bypass its lobby (T-370)", async () => {

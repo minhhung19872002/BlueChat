@@ -38,7 +38,31 @@ public sealed record StartCall(Guid ConversationId, bool Video, bool ScreenShare
 
 public sealed record GetCall(Guid CallId) : IRequest<CallDto>;
 
-public sealed record GetCallTicket(Guid CallId) : IRequest<CallTicketDto>;
+/// <summary>A ticket for the media node; <c>Consent</c>: I agree to the meeting's consent message (T-494).</summary>
+public sealed record GetCallTicket(Guid CallId, bool Consent = false) : IRequest<CallTicketDto>;
+
+/// <summary>The consent message of a meeting's call before joining (T-494): required or not, and its text (null: BlueChat's default).</summary>
+public sealed record MeetingConsentDto(bool Required, string? Message);
+
+public sealed record GetMeetingConsent(Guid CallId) : IRequest<MeetingConsentDto>;
+
+public sealed class GetMeetingConsentHandler(CallAccess access, MeetingRooms rooms, BlueChat.Infrastructure.Policies.IPolicyResolver policies)
+    : IRequestHandler<GetMeetingConsent, MeetingConsentDto>
+{
+    public async Task<MeetingConsentDto> Handle(GetMeetingConsent request, CancellationToken ct)
+    {
+        var call = await access.RequireAsync(request.CallId, ct);
+        var meeting = await rooms.ForChatAsync(call.ConversationId, ct);
+        if (meeting is null)
+        {
+            return new MeetingConsentDto(false, null);
+        }
+
+        // The organiser's meeting policy decides, as for the meetings they hold.
+        var policy = await policies.MeetingAsync(meeting.OrganizerId, ct);
+        return new MeetingConsentDto(policy.RequirePreMeetingConsent, policy.RequirePreMeetingConsent ? policy.PreMeetingConsentMessage : null);
+    }
+}
 
 public sealed record DeclineCall(Guid CallId) : IRequest<CallDto>;
 
@@ -532,6 +556,17 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
         {
             meetingId = meeting.Id;
             var options = MeetingOptionsDto.Read(meeting.Options);
+            // Pre-meeting consent (T-494): asked once per call, before the lobby and the ticket.
+            if (participant.ConsentedAt is null && (await policies.MeetingAsync(meeting.OrganizerId, ct)).RequirePreMeetingConsent)
+            {
+                if (!request.Consent)
+                {
+                    throw AppException.Forbidden("meeting_consent_required");
+                }
+
+                participant.ConsentedAt = now;
+            }
+
             await PastTheDoorAsync(call, meeting, options, participant, ct);
             // A role the organiser set during the meeting stays; otherwise the options decide (BUG-079).
             if (!participant.RoleSetInMeeting || participant.Role is null)

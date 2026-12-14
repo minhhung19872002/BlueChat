@@ -1673,6 +1673,9 @@ public sealed class CallParticipant : Entity
 {
     public Guid CallId { get; set; }
 
+    /// <summary>When this person agreed to the meeting's consent message (T-494); a new ticket for the same call does not ask again.</summary>
+    public DateTimeOffset? ConsentedAt { get; set; }
+
     public Guid UserId { get; set; }
 
     public CallResponse Response { get; set; } = CallResponse.Pending;

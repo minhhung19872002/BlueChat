@@ -44,6 +44,38 @@ public sealed class MeetingRoomTests(StackFixture stack)
         .Single(p => p.GetProperty("userId").GetGuid() == userId).GetProperty("response").GetInt32();
 
     [Fact]
+    public async Task The_organisers_meeting_policy_asks_for_consent_before_anyone_joins()
+    {
+        // T-494: "Enable pre-meeting participant consent" with the organisation's own message; asked once per call.
+        var tenant = "room-" + Guid.NewGuid().ToString("N")[..10];
+        var admin = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Admin") with { Roles = ["Chat.Admin"] }), "en");
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        await NodeUpAsync("node-consent");
+        var created = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Board", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC",
+            invitees = new object[] { new { userId = an.Id, required = true } },
+        }));
+        var chat = created.GetProperty("meeting").GetProperty("conversationId").GetGuid();
+        var callId = (await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }))).GetProperty("id").GetGuid();
+        (await DataAsync(await an.Client.GetAsync($"/api/v1/calls/{callId}/consent"))).GetProperty("required").GetBoolean().Should().BeFalse();
+
+        (await admin.PostAsJsonAsync("/api/v1/admin/policies", new { type = 1, name = "Global",
+            settings = new { requirePreMeetingConsent = true, preMeetingConsentMessage = new string('x', 1501) } })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        await DataAsync(await admin.PostAsJsonAsync("/api/v1/admin/policies", new { type = 1, name = "Global",
+            settings = new { requirePreMeetingConsent = true, preMeetingConsentMessage = "This meeting may be recorded for compliance." } }));
+        var consent = await DataAsync(await an.Client.GetAsync($"/api/v1/calls/{callId}/consent"));
+        consent.GetProperty("required").GetBoolean().Should().BeTrue();
+        consent.GetProperty("message").GetString().Should().Be("This meeting may be recorded for compliance.");
+
+        await RefusedAsync(await an.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null), HttpStatusCode.Forbidden, "meeting_consent_required");
+        await DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/ticket", new { consent = true }));
+        // A new ticket for the same call (reconnecting) does not ask again.
+        await DataAsync(await an.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+    }
+
+    [Fact]
     public async Task The_options_decide_roles_what_each_may_send_who_waits_in_the_lobby_and_whether_anyone_new_gets_in()
     {
         var tenant = "room-" + Guid.NewGuid().ToString("N")[..10];
