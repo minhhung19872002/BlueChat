@@ -22,7 +22,9 @@ export async function guestJoin(code: string, name: string, passcode: string, we
   const pass = sessionStorage.getItem(passKey(code));
   if (pass) headers["X-BC-Guest"] = pass;
   const res = await fetch(`${config().apiUrl}/api/v1/guest/meetings/${encodeURIComponent(code)}/join`, {
-    method: "POST", headers, body: JSON.stringify({ ...(webinarToken ? { webinarToken } : { name, passcode }), ...(consent ? { consent } : {}) }), credentials: "omit",
+    method: "POST", headers, body: JSON.stringify({ ...(webinarToken ? { webinarToken } : { name, passcode }), ...(consent ? { consent } : {}),
+      // A browser under automation says so (T-515): the meeting may keep it waiting apart or turn it away.
+      ...(navigator.webdriver ? { automated: true } : {}) }), credentials: "omit",
   });
   const json = (await res.json().catch(() => null)) as { data?: GuestJoin; code?: string; title?: string } | null;
   if (!res.ok || !json?.data) throw new ApiError(res.status, json?.code ?? `http_${res.status}`, json?.title ?? res.statusText);

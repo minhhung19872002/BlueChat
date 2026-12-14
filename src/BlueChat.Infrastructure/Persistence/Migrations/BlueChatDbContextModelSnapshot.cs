@@ -1092,6 +1092,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("role_set_in_meeting");
 
+                    b.Property<bool>("SuspectedBot")
+                        .HasColumnType("boolean")
+                        .HasColumnName("suspected_bot");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")
                         .HasColumnName("tenant_id");

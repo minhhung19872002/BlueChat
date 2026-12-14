@@ -1726,6 +1726,10 @@ public sealed class CallParticipant : Entity
     public int PolicyDenied { get; set; }
 
     public string? GuestName { get; set; }
+
+    /// <summary>The guest's browser showed signs of being driven by a program (T-515): kept apart in the lobby and marked in the meeting
+    /// until an organiser says it is not a bot.</summary>
+    public bool SuspectedBot { get; set; }
 }
 
 public enum QuestionState

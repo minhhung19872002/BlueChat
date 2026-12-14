@@ -37,12 +37,22 @@ public sealed class GuestJoinTests(StackFixture stack)
 
         public bool Consent { get; set; }
 
+        /// <summary>What the guest's browser says about itself (T-515): its user agent, and whether it is under automation.</summary>
+        public string? UserAgent { get; init; }
+
+        public bool Automated { get; init; }
+
         public async Task<HttpResponseMessage> TryJoinAsync(string? withPasscode = null)
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/guest/meetings/{code}/join")
             {
-                Content = JsonContent.Create(new { name, passcode = withPasscode ?? passcode, consent = Consent }),
+                Content = JsonContent.Create(new { name, passcode = withPasscode ?? passcode, consent = Consent, automated = Automated }),
             };
+            if (UserAgent is not null)
+            {
+                request.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
+            }
+
             if (Pass is not null)
             {
                 request.Headers.Add(GuestPasses.Header, Pass);
@@ -125,6 +135,70 @@ public sealed class GuestJoinTests(StackFixture stack)
 
         var call = await DataAsync(await org.Client.GetAsync($"/api/v1/calls/{callId}"));
         call.GetProperty("participants").EnumerateArray().Count(p => p.TryGetProperty("guest", out var g) && g.GetBoolean()).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Guests_whose_browser_looks_automated_wait_apart_in_the_lobby_or_are_turned_away_as_the_organisers_policy_says()
+    {
+        // T-515: by default a suspected bot waits whatever the lobby settings say and is let in only by name, then marked until an
+        // organiser says it is a person; a policy may turn suspected bots away, or not look for them at all.
+        var tenant = "guest-" + Guid.NewGuid().ToString("N")[..10];
+        var admin = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Admin") with { Roles = ["Chat.Admin"] }), "en");
+        var org = await PersonAsync(tenant, "Organiser");
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-guest-bots");
+        var created = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Open day", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC", invitees = Array.Empty<object>(),
+        }));
+        var meeting = created.GetProperty("meeting");
+        var (id, chat, code, passcode) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("conversationId").GetGuid(),
+            meeting.GetProperty("joinCode").GetString()!, created.GetProperty("passcode").GetString()!);
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", new
+        {
+            lobbyBypass = "Everyone", presenters = "Organization", presenterIds = Array.Empty<Guid>(), attendeeMic = true, attendeeCamera = true,
+            chat = "On", reactions = true, recordAutomatically = false, locked = false, hideAttendeeNames = false, allowForwarding = true,
+        }));
+        var callId = (await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }))).GetProperty("id").GetGuid();
+        await DataAsync(await org.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+
+        const string Browser = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36";
+        var person = new Guest(stack.Client(language: "en"), code, passcode, "Visitor Vy") { UserAgent = Browser };
+        State(await person.JoinAsync()).Should().Be(GuestState.Admitted, "the lobby lets everyone past it");
+        var headless = new Guest(stack.Client(language: "en"), code, passcode, "Note taker")
+        {
+            UserAgent = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/140.0 Safari/537.36",
+        };
+        State(await headless.JoinAsync()).Should().Be(GuestState.Lobby, "a suspected bot waits whatever the lobby settings say");
+        var driven = new Guest(stack.Client(language: "en"), code, passcode, "Recorder") { UserAgent = Browser, Automated = true };
+        State(await driven.JoinAsync()).Should().Be(GuestState.Lobby);
+
+        async Task<Dictionary<string, JsonElement>> GuestsAsync() =>
+            (await DataAsync(await org.Client.GetAsync($"/api/v1/calls/{callId}"))).GetProperty("participants").EnumerateArray()
+                .Where(p => p.GetProperty("guest").GetBoolean()).ToDictionary(p => p.GetProperty("displayName").GetString()!);
+        var guests = await GuestsAsync();
+        guests.ToDictionary(g => g.Key, g => g.Value.GetProperty("suspectedBot").GetBoolean())
+            .Should().BeEquivalentTo(new Dictionary<string, bool> { ["Visitor Vy"] = false, ["Note taker"] = true, ["Recorder"] = true });
+
+        // "Let everyone in" leaves them waiting; letting one in by name works, and an organiser can then clear the mark.
+        await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/lobby", new { userIds = Array.Empty<Guid>(), admit = true }));
+        State(await headless.JoinAsync()).Should().Be(GuestState.Lobby);
+        var noteTaker = guests["Note taker"].GetProperty("userId").GetGuid();
+        await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/lobby", new { userIds = new[] { noteTaker }, admit = true }));
+        State(await headless.JoinAsync()).Should().Be(GuestState.Admitted);
+        var attendee = await PersonAsync(tenant, "Attendee");
+        await RefusedAsync(await attendee.Client.PostAsync($"/api/v1/calls/{callId}/participants/{noteTaker}/not-bot", null),
+            HttpStatusCode.NotFound, "call_not_found");
+        await DataAsync(await org.Client.PostAsync($"/api/v1/calls/{callId}/participants/{noteTaker}/not-bot", null));
+        (await GuestsAsync())["Note taker"].GetProperty("suspectedBot").GetBoolean().Should().BeFalse();
+        await RefusedAsync(await org.Client.PostAsync($"/api/v1/calls/{callId}/participants/{noteTaker}/not-bot", null),
+            HttpStatusCode.NotFound, "call_participant_not_found");
+
+        // The policy turns suspected bots away; a person still comes in.
+        await DataAsync(await admin.PostAsJsonAsync("/api/v1/admin/policies", new { type = 1, name = "Global",
+            settings = new { externalBotAccessMode = "BlockDetectedBots" } }));
+        await RefusedAsync(await new Guest(stack.Client(language: "en"), code, passcode, "Scraper") { UserAgent = "python-requests/2.32" }.TryJoinAsync(),
+            HttpStatusCode.Forbidden, "meeting_bots_blocked");
+        State(await new Guest(stack.Client(language: "en"), code, passcode, "Visitor Vu") { UserAgent = Browser }.JoinAsync()).Should().Be(GuestState.Admitted);
     }
 
     [Fact]

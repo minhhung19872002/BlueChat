@@ -36,7 +36,9 @@ export interface CallInfo {
     /** Trust badge (T-329): 1 a guest account of the organisation, 2 someone from another organisation. */
     trust?: number;
     /** Someone of another organisation whose message request here looked like impersonation (T-330): "scam suspected". */
-    scamSuspected?: boolean }[];
+    scamSuspected?: boolean;
+    /** A guest whose browser looked driven by a program (T-515): kept apart in the lobby, marked until an organiser clears it. */
+    suspectedBot?: boolean }[];
   /** Being recorded now (T-174): everyone shows the banner. */
   recording?: boolean;
 }
@@ -120,6 +122,8 @@ export const callsApi = {
   setRecording: (callId: string, on: boolean) => request<CallInfo>("POST", `/api/v1/calls/${callId}/recording`, { on }),
   /** A meeting's lobby (T-151): let people in (none named: everyone waiting) or turn them away. */
   lobby: (callId: string, userIds: string[], admit: boolean) => request<CallInfo>("POST", `/api/v1/calls/${callId}/lobby`, { userIds, admit }),
+  /** "This is not a bot" (T-515): an organiser clears the suspected-bot mark. */
+  notBot: (callId: string, userId: string) => request<CallInfo>("POST", `/api/v1/calls/${callId}/participants/${userId}/not-bot`),
   decline: (callId: string) => request<CallInfo>("POST", `/api/v1/calls/${callId}/decline`),
   /** Adds someone to the call (T-134): they ring and may join. */
   invite: (callId: string, userId: string) => request<CallInfo>("POST", `/api/v1/calls/${callId}/participants`, { userId }),

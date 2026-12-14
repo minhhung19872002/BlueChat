@@ -32,7 +32,7 @@ public sealed record GuestJoinDto(string Pass, GuestState State, string Title, C
 /// (with its pass) while it waits; each call answers where they stand and, once let in, gives a fresh ticket.
 /// </summary>
 public sealed record GuestJoinMeeting(string Code, string Name, string Passcode, string? Pass, string? WebinarToken = null, string? ClientAddress = null,
-    bool Consent = false) : IRequest<GuestJoinDto>;
+    bool Consent = false, string? UserAgent = null, bool Automated = false) : IRequest<GuestJoinDto>;
 
 public sealed class GuestJoinMeetingValidator : AbstractValidator<GuestJoinMeeting>
 {
@@ -143,6 +143,13 @@ public sealed class GuestJoinMeetingHandler(BlueChatDbContext db, ITenantContext
                 throw AppException.Forbidden("meeting_locked");
             }
 
+            // Automated participants (T-515): the organiser's policy decides whether they are looked for, wait to be let in, or are refused.
+            var suspectedBot = meetingPolicy.ExternalBotAccessMode != ExternalBotAccessMode.AllowBots && BotSignals.Suspected(request.UserAgent, request.Automated);
+            if (suspectedBot && meetingPolicy.ExternalBotAccessMode == ExternalBotAccessMode.BlockDetectedBots)
+            {
+                throw AppException.Forbidden("meeting_bots_blocked");
+            }
+
             // Only "Everyone" lets anonymous people past the lobby — and not once a guest has been removed or had their mic or
             // camera taken in this call: a guest who drops their pass comes back as someone new, so new guests wait (BUG-086).
             var guestsCurbed = await db.CallParticipants.AnyAsync(p => p.CallId == call.Id && p.GuestName != null
@@ -151,7 +158,10 @@ public sealed class GuestJoinMeetingHandler(BlueChatDbContext db, ITenantContext
             participant = new CallParticipant
             {
                 CallId = call.Id, UserId = pass.GuestId, GuestName = name, Role = GuestRole(options), ConsentedAt = consentNeeded ? clock.GetUtcNow() : null,
-                Response = options.LobbyBypass == LobbyBypass.Everyone && !guestsCurbed && !waitsForStart ? CallResponse.Admitted
+                SuspectedBot = suspectedBot,
+                // A suspected bot waits whatever the lobby settings say.
+                Response = suspectedBot ? CallResponse.Lobby
+                    : options.LobbyBypass == LobbyBypass.Everyone && !guestsCurbed && !waitsForStart ? CallResponse.Admitted
                     // Nobody waits in the lobby (T-370): turned away at once.
                     : options.RejectLobby && !waitsForStart ? CallResponse.Denied : CallResponse.Lobby,
             };

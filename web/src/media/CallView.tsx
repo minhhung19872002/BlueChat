@@ -147,19 +147,27 @@ function Lobby({ call }: { call: CallInfo }) {
   const waiting = call.participants.filter((p) => p.response === CallResponse.Lobby);
   if (waiting.length === 0) return null;
   const answer = (userIds: string[], admit: boolean) => void callsApi.lobby(call.id, userIds, admit).catch(() => undefined);
+  // Suspected bots wait apart, with a warning, and are let in only one by one (T-515): "Let everyone in" leaves them out.
+  const people = waiting.filter((p) => !p.suspectedBot);
+  const bots = waiting.filter((p) => p.suspectedBot);
+  const row = (p: (typeof waiting)[number]) => (
+    <li key={p.userId}>
+      <span>{p.displayName ?? ""}</span>{p.guest && <small className="bc-call-unverified">{t("call.unverified")}</small>}
+      {p.suspectedBot && <small className="bc-call-scam-badge">{t("call.suspectedBot")}</small>}
+      <button type="button" onClick={() => answer([p.userId], true)} aria-label={t("call.letIn", { name: p.displayName ?? "" })}>{t("call.letInShort")}</button>
+      <button type="button" onClick={() => answer([p.userId], false)} aria-label={t("call.turnAway", { name: p.displayName ?? "" })}>{t("call.turnAwayShort")}</button>
+    </li>
+  );
   return (
     <aside className="bc-call-lobby-list" aria-label={t("call.lobbyList", { count: waiting.length })}>
       <h2>{t("call.lobbyList", { count: waiting.length })}</h2>
-      <ul>
-        {waiting.map((p) => (
-          <li key={p.userId}>
-            <span>{p.displayName ?? ""}</span>{p.guest && <small className="bc-call-unverified">{t("call.unverified")}</small>}
-            <button type="button" onClick={() => answer([p.userId], true)} aria-label={t("call.letIn", { name: p.displayName ?? "" })}>{t("call.letInShort")}</button>
-            <button type="button" onClick={() => answer([p.userId], false)} aria-label={t("call.turnAway", { name: p.displayName ?? "" })}>{t("call.turnAwayShort")}</button>
-          </li>
-        ))}
-      </ul>
-      {waiting.length > 1 && <button type="button" onClick={() => answer([], true)}>{t("call.letEveryoneIn")}</button>}
+      {people.length > 0 && <ul>{people.map(row)}</ul>}
+      {people.length > 1 && <button type="button" onClick={() => answer([], true)}>{t("call.letEveryoneIn")}</button>}
+      {bots.length > 0 && <section aria-label={t("call.suspectedBots", { count: bots.length })}>
+        <h3>{t("call.suspectedBots", { count: bots.length })}</h3>
+        <p className="bc-call-scam">{t("call.suspectedBotsHint")}</p>
+        <ul>{bots.map(row)}</ul>
+      </section>}
     </aside>
   );
 }
@@ -200,7 +208,10 @@ function People({ call, me, role, inRoom, snapshot, connection, admits }: {
             <li key={p.userId}>
               <span>{name}</span>{p.guest && <small className="bc-call-unverified">{t("call.unverified")}</small>}
               {p.trust === 1 && <TrustBadge kind="guest" />}{p.trust === 2 && <TrustBadge kind="external" />}
-              {p.scamSuspected && <small className="bc-call-scam-badge">{t("call.scamSuspected")}</small>}<small>{roleName(p.role)}</small>
+              {p.scamSuspected && <small className="bc-call-scam-badge">{t("call.scamSuspected")}</small>}
+              {p.suspectedBot && <small className="bc-call-scam-badge">{t("call.suspectedBot")}</small>}<small>{roleName(p.role)}</small>
+              {p.suspectedBot && runsMeeting(role) && <button type="button" aria-label={t("call.notBotOf", { name })}
+                onClick={() => act(callsApi.notBot(call.id, p.userId))}>{t("call.notBot")}</button>}
               {p.hand > 0 && <HandBadge order={p.hand} />}
               {snapshot.states[nodeId(p.userId)]?.mic === false && <AudioMutedOutlined aria-label={t("call.micOffOf", { name })} />}
               {snapshot.states[nodeId(p.userId)]?.camera === false && <span className="bc-call-cam-off" aria-label={t("call.cameraOffOf", { name })}>

@@ -181,6 +181,23 @@ public sealed record MeetingPolicySettings
     /// <summary>"ScreenSharingMode: Determines the mode in which a user can share a screen in calls or meetings": SingleApplication,
     /// EntireScreen, Disabled. The browser lets the person pick what to share, so both share values allow sharing.</summary>
     public ScreenSharingMode ScreenSharingMode { get; init; } = ScreenSharingMode.EntireScreen;
+
+    /// <summary>"Manage external bots and their access to meetings" (learn.microsoft.com/microsoftteams/manage-external-bots, updated
+    /// 2026-11-24, read 2026-12-14; T-515): ExternalBotAccessMode, by default "When detected, require approval before joining".</summary>
+    public ExternalBotAccessMode ExternalBotAccessMode { get; init; } = ExternalBotAccessMode.RequireApprovalWhenDetected;
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<ExternalBotAccessMode>))]
+public enum ExternalBotAccessMode
+{
+    /// <summary>"Bots aren't detected or marked": they follow the meeting's lobby settings like anyone joining by the link.</summary>
+    AllowBots,
+
+    /// <summary>Detected bots wait in the lobby whatever the meeting's lobby settings, until someone lets them in one by one.</summary>
+    RequireApprovalWhenDetected,
+
+    /// <summary>Detected bots are turned away; nobody can let them in.</summary>
+    BlockDetectedBots,
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<AutoAdmittedUsers>))]

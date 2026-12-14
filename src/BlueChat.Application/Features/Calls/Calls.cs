@@ -26,7 +26,9 @@ public sealed record CallParticipantDto(Guid UserId, CallResponse Response, Date
     int Trust = 0,
     /// <summary>Someone of another organisation whose message request to someone here looked like impersonation and is unanswered
     /// (T-330): "scam suspected" by their name.</summary>
-    bool ScamSuspected = false);
+    bool ScamSuspected = false,
+    /// <summary>A guest whose browser looked automated (T-515): "suspected bot" by their name.</summary>
+    bool SuspectedBot = false);
 
 /// <summary>What a browser needs to join: the ticket and the node's signalling WebSocket.</summary>
 public sealed record CallTicketDto(Guid CallId, string Ticket, string SignalUrl, string Participant, DateTimeOffset ExpiresAt,
@@ -120,7 +122,7 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
             })
             .Where(x => x.DisplayName != null).OrderBy(x => x.p.CreatedAt)
             .Select(x => new CallParticipantDto(x.p.UserId, x.p.Response, x.p.JoinedAt, x.p.Role, x.DisplayName, x.p.GuestName != null,
-                x.p.MicDisabled, x.p.CameraDisabled, x.Trust)).ToListAsync(ct);
+                x.p.MicDisabled, x.p.CameraDisabled, x.Trust, false, x.p.SuspectedBot)).ToListAsync(ct);
         var outsiders = participants.Where(p => p.Trust == 2).Select(p => p.UserId).ToList();
         if (outsiders.Count > 0)
         {
@@ -762,8 +764,9 @@ public sealed class AnswerLobbyHandler(BlueChatDbContext db, ICurrentUser curren
             throw AppException.Forbidden("lobby_admit_forbidden");
         }
 
+        // "Let everyone in" leaves suspected bots waiting (T-515): they are let in only by name, so not by accident.
         var waiting = await db.CallParticipants.Where(p => p.CallId == call.Id && p.Response == CallResponse.Lobby
-            && (request.UserIds.Count == 0 || request.UserIds.Contains(p.UserId))).ToListAsync(ct);
+            && (request.UserIds.Count == 0 ? !p.SuspectedBot || !request.Admit : request.UserIds.Contains(p.UserId))).ToListAsync(ct);
         foreach (var participant in waiting)
         {
             participant.Response = request.Admit ? CallResponse.Admitted : CallResponse.Denied;

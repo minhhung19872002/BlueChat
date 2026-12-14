@@ -11,12 +11,13 @@ const moderate = vi.fn((_callId: string, _action: string, _userIds?: string[]) =
 const setRole = vi.fn((_callId: string, _userId: string, _role: number) => Promise.resolve({}));
 const end = vi.fn((_callId: string) => Promise.resolve({}));
 const setRecording = vi.fn((_callId: string, _on: boolean): Promise<unknown> => Promise.resolve({}));
+const notBot = vi.fn((_callId: string, _userId: string) => Promise.resolve({}));
 vi.mock("../api/calls", async (original) => ({
   ...(await original<typeof import("../api/calls")>()),
   callsApi: { people: (q: string) => people(q), invite: (c: string, u: string) => invite(c, u),
     lobby: (c: string, u: string[], a: boolean) => lobby(c, u, a), moderate: (c: string, a: string, u?: string[]) => moderate(c, a, u),
     setRole: (c: string, u: string, r: number) => setRole(c, u, r), end: (c: string) => end(c),
-    setRecording: (c: string, on: boolean) => setRecording(c, on) },
+    setRecording: (c: string, on: boolean) => setRecording(c, on), notBot: (c: string, u: string) => notBot(c, u) },
 }));
 const getOptions = vi.fn((_id: string): Promise<{ productionControl?: string; attendeeView?: string; producerIds: string[] }> => Promise.resolve({ producerIds: [] }));
 const getMeeting = vi.fn((_id: string): Promise<{ type: number; eventStartedAt: string | null }> => Promise.resolve({ type: 0, eventStartedAt: null }));
@@ -438,6 +439,40 @@ describe("call view", () => {
     render(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={call} role={1} permissions={15} meetingId="m-1" me="pre" onHangUp={() => undefined} />);
     expect(await screen.findByRole("complementary", { name: "Waiting to join (1)" })).toBeTruthy();
     getOptions.mockResolvedValue({ producerIds: [] });
+  });
+
+  it("keeps suspected bots apart in the lobby and lets the organiser say one in the meeting is not a bot (T-515)", () => {
+    const org = "00000000-0000-0000-0000-0000000000aa";
+    const taker = "00000000-0000-0000-0000-0000000000cc";
+    const lobbyCall = {
+      id: "call-1", conversationId: "chat-1", video: true, state: 1, startedBy: org, startedAt: "", answeredAt: "", endedAt: null,
+      participants: [
+        { userId: org, response: 1, joinedAt: "", role: 0, displayName: "Organiser" },
+        { userId: "carol", response: 4, joinedAt: null, role: 2, displayName: "Carol", guest: true },
+        { userId: "dan", response: 4, joinedAt: null, role: 2, displayName: "Dan", guest: true },
+        { userId: taker, response: 4, joinedAt: null, role: 2, displayName: "Note taker", guest: true, suspectedBot: true },
+      ],
+    };
+    const inRoom = { ...snapshot, participants: [{ id: taker.replace(/-/g, ""), name: "Note taker" }] };
+    const { rerender } = render(<CallView snapshot={inRoom} connection={connection} callId="call-1" call={lobbyCall} role={0} permissions={15} me={org}
+      onHangUp={() => undefined} />);
+    const bots = screen.getByRole("region", { name: "Suspected bots (1)" });
+    expect(bots.textContent).toContain("Note taker");
+    expect(bots.textContent).toContain("leaves them waiting");
+    fireEvent.click(screen.getByRole("button", { name: "Let Note taker in" }));
+    expect(lobby).toHaveBeenCalledWith("call-1", [taker], true);
+    fireEvent.click(screen.getByRole("button", { name: "Let everyone in" }));
+    expect(lobby).toHaveBeenLastCalledWith("call-1", [], true);
+
+    const joined = { ...lobbyCall, participants: [lobbyCall.participants[0]!, { ...lobbyCall.participants[3]!, response: 1, joinedAt: "" }] };
+    rerender(<CallView snapshot={inRoom} connection={connection} callId="call-1" call={joined} role={0} permissions={15} me={org} onHangUp={() => undefined} />);
+    fireEvent.click(screen.getByRole("button", { name: "People" }));
+    expect(screen.getByRole("complementary", { name: "People" }).textContent).toContain("Suspected bot");
+    fireEvent.click(screen.getByRole("button", { name: "Note taker is not a bot" }));
+    expect(notBot).toHaveBeenCalledWith("call-1", taker);
+    // A presenter sees the mark but cannot clear it.
+    rerender(<CallView snapshot={inRoom} connection={connection} callId="call-1" call={joined} role={1} permissions={15} me="someone" onHangUp={() => undefined} />);
+    expect(screen.queryByRole("button", { name: "Note taker is not a bot" })).toBeNull();
   });
 
   it("lets the organiser mute, promote, remove and end, and follows rights the node changes during the meeting", () => {

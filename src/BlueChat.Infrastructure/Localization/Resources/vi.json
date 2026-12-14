@@ -117,6 +117,7 @@
   "error.room_name_taken": "Đã có phòng mang tên này.",
   "error.room_not_found": "Không tìm thấy phòng.",
   "error.meeting_room_busy": "Một cuộc họp khác đã đặt phòng này vào giờ đó.",
+  "error.meeting_bots_blocked": "Thiết lập của người tổ chức không nhận người dự được nhận diện là máy tự động.",
   "error.meeting_producer_not_invited": "Chỉ người đã được thêm vào town hall mới điều khiển được sự kiện.",
   "error.teams_per_person_full": "Có người đã ở trong 1.000 nhóm, mức tối đa cho một người.",
   "error.call_full": "Cuộc gọi đã đủ người: cuộc gọi từ chat tối đa 20 người. Hãy mở cuộc họp nếu cần nhiều hơn.",

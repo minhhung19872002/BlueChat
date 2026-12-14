@@ -117,6 +117,7 @@
   "error.room_name_taken": "A room with this name exists already.",
   "error.room_not_found": "The room was not found.",
   "error.meeting_room_busy": "Another meeting has booked this room at that time.",
+  "error.meeting_bots_blocked": "The organiser's settings turn away participants detected as automated.",
   "error.meeting_producer_not_invited": "Only people added to the town hall can control its production tools.",
   "error.teams_per_person_full": "Someone here is already in 1,000 teams, the most a person can be in.",
   "error.call_full": "This call is full: a call from a chat holds up to 20 people. Start a meeting for more.",
