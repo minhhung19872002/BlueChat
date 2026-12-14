@@ -158,7 +158,7 @@ describe("a new town hall", () => {
   it("schedules it for the organisation or everyone and shows the link to share", async () => {
     createTownHall.mockResolvedValue({ id: "m9", title: "All hands", joinCode: "555566667777" });
     const onCreated = vi.fn();
-    render(<NewTownHallDialog day={new Date("2026-12-10T00:00:00Z")} timeZone="UTC" onClose={() => undefined} onCreated={onCreated} />);
+    render(<QueryClientProvider client={client()}><NewTownHallDialog day={new Date("2026-12-10T00:00:00Z")} timeZone="UTC" onClose={() => undefined} onCreated={onCreated} /></QueryClientProvider>);
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: " All hands " } });
     fireEvent.click(screen.getByLabelText("Also people without an account"));
     fireEvent.click(screen.getByRole("button", { name: "Schedule" }));
@@ -171,7 +171,7 @@ describe("a new town hall", () => {
     useSession.setState({ me: { userId: "me", publicTownHalls: false } as Me });
     try {
       createTownHall.mockResolvedValue({ id: "m8", title: "Inside", joinCode: "555566668888" });
-      render(<NewTownHallDialog day={new Date("2026-12-10T00:00:00Z")} timeZone="UTC" onClose={() => undefined} onCreated={() => undefined} />);
+      render(<QueryClientProvider client={client()}><NewTownHallDialog day={new Date("2026-12-10T00:00:00Z")} timeZone="UTC" onClose={() => undefined} onCreated={() => undefined} /></QueryClientProvider>);
       expect(screen.queryByLabelText("Also people without an account")).toBeNull();
       fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Inside" } });
       fireEvent.click(screen.getByRole("button", { name: "Schedule" }));
