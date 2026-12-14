@@ -102,6 +102,10 @@ describe("calendar", () => {
       fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
       await waitFor(() => expect(respond).toHaveBeenCalledWith("m1", 3, "Away that day"));
       await waitFor(() => expect(screen.queryByRole("button", { name: "Confirm" })).toBeNull());
+      // "Follow" (T-550) is an answer of its own.
+      fireEvent.click(screen.getByRole("button", { name: "Follow" }));
+      await waitFor(() => expect(respond).toHaveBeenCalledWith("m1", 4));
+      await waitFor(() => expect(screen.queryByRole("button", { name: "Confirm" })).toBeNull());
     } finally {
       vi.useRealTimers();
     }

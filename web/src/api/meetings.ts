@@ -4,7 +4,7 @@ import { request } from "./client";
 import { ApiError } from "./errors";
 
 /** Meeting answers as numbered by the server (spec §5 meeting.invitees). */
-export const MeetingResponse = { None: 0, Accepted: 1, Tentative: 2, Declined: 3 } as const;
+export const MeetingResponse = { None: 0, Accepted: 1, Tentative: 2, Declined: 3, Follow: 4 } as const;
 
 export interface MeetingInvitee {
   userId: string | null;

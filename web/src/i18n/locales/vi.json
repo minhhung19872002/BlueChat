@@ -586,6 +586,7 @@
       "meetingAccepted": "{name} đã chấp nhận {title}",
       "meetingTentative": "{name} đã tạm chấp nhận {title}",
       "meetingDeclined": "{name} đã từ chối {title}",
+      "meetingFollowed": "{name} đang theo dõi {title}",
       "meetingForwarded": "{name} đã chuyển tiếp cuộc họp: {title}",
       "addedAsDelegate": "{name} đã chọn bạn làm người được ủy quyền: cuộc gọi tới họ có thể đổ chuông cho bạn",
       "appNotification": "{name}: {title}",
@@ -1851,6 +1852,8 @@
     "speedDialRemove": "Bỏ {name} khỏi quay số nhanh"
   },
   "meeting": {
+    "response4": "Đang theo dõi",
+    "follow": "Theo dõi",
     "rsvpWithNote": "Trả lời kèm lời nhắn",
     "rsvpNote": "Lời nhắn cho người tổ chức",
     "rsvpAnswer": "Câu trả lời",

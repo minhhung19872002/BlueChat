@@ -422,7 +422,12 @@ public sealed class MessageStore(
                 await SaveMessagesAsync(ct);
                 // A hidden chat comes back for everyone "until someone posts a new message to it" (Microsoft support,
                 // hide-unhide-mute-add-a-chat-to-favorites-or-mark-a-chat-as-unread-in-microsoft-teams, read 2026-11-29).
-                await db.ConversationMembers.Where(member => member.ConversationId == request.ConversationId && member.Hidden)
+                // A meeting chat its sender had muted by their answer is theirs again; one hidden by declining comes back only for its sender
+                // and for whoever is @mentioned directly (T-550).
+                var direct = (body.Mentions ?? []).Where(m => m.Kind == MessageMention.User && m.UserId is not null).Select(m => m.UserId!.Value).ToList();
+                await BlueChat.Infrastructure.Meetings.MeetingChatNotifications.ClearAsync(db, request.ConversationId, [currentUser.UserId, .. direct], sentAt, ct);
+                await db.ConversationMembers.Where(member => member.ConversationId == request.ConversationId && member.Hidden
+                        && member.RsvpMuted != BlueChat.Infrastructure.Meetings.MeetingChatNotifications.Hidden)
                     .ExecuteUpdateAsync(update => update.SetProperty(member => member.Hidden, false)
                         .SetProperty(member => member.UpdatedAt, sentAt).SetProperty(member => member.UpdatedBy, currentUser.UserId), ct);
                 await transaction.CommitAsync(ct);

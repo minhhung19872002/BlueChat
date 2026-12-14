@@ -241,6 +241,10 @@ public sealed class ConversationMember : Entity
     /// <summary>Set by "mark as unread"; cleared when the member next reads the chat.</summary>
     public bool MarkedUnread { get; set; }
 
+    /// <summary>A meeting chat muted (1), or muted and hidden (2), because of the person's answer to the meeting (T-550); cleared once they
+    /// send a message, join the call, or (hidden) are @mentioned.</summary>
+    public int RsvpMuted { get; set; }
+
     /// <summary>In a chat someone of another organisation started (T-239, D88): a message request until accepted, or blocked.</summary>
     public ExternalChatState ExternalState { get; set; }
 
@@ -1707,6 +1711,9 @@ public enum MeetingResponse
     Accepted,
     Tentative,
     Declined,
+
+    /// <summary>"Follow" (T-550): not attending, but keeps the meeting; its chat stays muted like tentative.</summary>
+    Follow,
 }
 
 /// <summary>meeting.invitees: someone invited, from the organisation (UserId) or outside it (Email); required or optional.</summary>

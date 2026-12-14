@@ -347,6 +347,8 @@ export function CalendarWorkspace() {
                       <button type="button" aria-pressed={m.myResponse === MeetingResponse.Accepted} onClick={() => answer(m, MeetingResponse.Accepted)}>{t("meeting.accept")}</button>
                       <button type="button" aria-pressed={m.myResponse === MeetingResponse.Tentative} onClick={() => answer(m, MeetingResponse.Tentative)}>{t("meeting.tentative")}</button>
                       <button type="button" aria-pressed={m.myResponse === MeetingResponse.Declined} onClick={() => answer(m, MeetingResponse.Declined)}>{t("meeting.decline")}</button>
+                      {/* "Follow" (T-550): not attending, the meeting kept with its chat muted. */}
+                      <button type="button" aria-pressed={m.myResponse === MeetingResponse.Follow} onClick={() => answer(m, MeetingResponse.Follow)}>{t("meeting.follow")}</button>
                       <RsvpWithNote meeting={m} onDone={refresh} />
                     </>
                   )}
@@ -429,6 +431,7 @@ function RsvpWithNote({ meeting, onDone }: { meeting: Meeting; onDone: () => voi
         <option value={MeetingResponse.Accepted}>{t("meeting.accept")}</option>
         <option value={MeetingResponse.Tentative}>{t("meeting.tentative")}</option>
         <option value={MeetingResponse.Declined}>{t("meeting.decline")}</option>
+        <option value={MeetingResponse.Follow}>{t("meeting.follow")}</option>
       </select></label>
     <label>{t("meeting.rsvpNote")}<textarea value={note} maxLength={500} rows={2} onChange={(event) => setNote(event.target.value)} /></label>
     <button type="submit">{t("meeting.rsvpConfirm")}</button>

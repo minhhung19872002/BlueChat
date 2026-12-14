@@ -323,10 +323,16 @@ public sealed class CreateMeetingHandler(BlueChatDbContext db, ICurrentUser curr
                 : await db.ConversationMembers.Where(m => m.ConversationId == conversationId).Select(m => m.UserId).ToListAsync(ct);
             foreach (var invitee in request.Invitees.Where(i => i.UserId is not null && !already.Contains(i.UserId!.Value)))
             {
-                db.ConversationMembers.Add(new ConversationMember
+                var member = new ConversationMember
                 {
                     ConversationId = conversationId, UserId = invitee.UserId!.Value, Role = ConversationMemberRole.Member, JoinedAt = now,
-                });
+                };
+                if (post is null)
+                {
+                    BlueChat.Infrastructure.Meetings.MeetingChatNotifications.MuteNew(member); // no answer yet (T-550)
+                }
+
+                db.ConversationMembers.Add(member);
             }
 
             var meeting = new Meeting
@@ -561,7 +567,7 @@ public sealed class RespondToMeetingValidator : AbstractValidator<RespondToMeeti
 {
     public RespondToMeetingValidator()
     {
-        RuleFor(x => x.Response).Must(r => r is MeetingResponse.Accepted or MeetingResponse.Tentative or MeetingResponse.Declined)
+        RuleFor(x => x.Response).Must(r => r is MeetingResponse.Accepted or MeetingResponse.Tentative or MeetingResponse.Declined or MeetingResponse.Follow)
             .WithErrorCode("meeting_response_invalid");
         RuleFor(x => x.Note).MaximumLength(500).WithErrorCode("meeting_response_invalid");
     }
@@ -583,6 +589,7 @@ public sealed class RespondToMeetingHandler(BlueChatDbContext db, ICurrentUser c
         }
 
         invitee.Response = request.Response;
+        await BlueChat.Infrastructure.Meetings.MeetingChatNotifications.ApplyAsync(db, meeting.ConversationId, currentUser.UserId, request.Response, ct);
         await db.SaveChangesAsync(ct);
         await activity.PublishAsync(ct);
         return await access.DtoAsync(meeting, ct);

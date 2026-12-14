@@ -34,7 +34,7 @@ const TEXT_KEYS: Record<number, string> = {
 /** An answer to my meeting (T-549): "1|Title" — which answer, and the meeting's title. */
 function responseText(entry: ActivityEntry): { key: string; title: string } {
   const [answer, ...rest] = (entry.detail ?? "").split("|");
-  const key = answer === "1" ? "meetingAccepted" : answer === "2" ? "meetingTentative" : answer === "3" ? "meetingDeclined" : "other";
+  const key = answer === "1" ? "meetingAccepted" : answer === "2" ? "meetingTentative" : answer === "3" ? "meetingDeclined" : answer === "4" ? "meetingFollowed" : "other";
   return { key, title: rest.join("|") };
 }
 

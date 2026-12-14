@@ -586,6 +586,7 @@
       "meetingAccepted": "{name} accepted {title}",
       "meetingTentative": "{name} tentatively accepted {title}",
       "meetingDeclined": "{name} declined {title}",
+      "meetingFollowed": "{name} is following {title}",
       "meetingForwarded": "{name} forwarded {title}",
       "addedAsDelegate": "{name} made you their delegate: their calls can ring you",
       "appNotification": "{name}: {title}",
@@ -1851,6 +1852,8 @@
     "speedDialRemove": "Remove {name} from speed dial"
   },
   "meeting": {
+    "response4": "Following",
+    "follow": "Follow",
     "rsvpWithNote": "RSVP with note",
     "rsvpNote": "Note to the organiser",
     "rsvpAnswer": "Answer",

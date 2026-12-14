@@ -96,6 +96,8 @@ public sealed class WebPushTests(StackFixture stack)
             lobbyBypass = "Organization", presenters = "Specific", presenterIds = Array.Empty<Guid>(), attendeeMic = true, attendeeCamera = true,
             chat = "On", reactions = true, recordAutomatically = false, locked = false, hideAttendeeNames = true, allowForwarding = true,
         }));
+        // Ben accepts: an unanswered meeting's chat is muted (T-550).
+        await StackFixture.DataAsync(await ben.Client.PostAsJsonAsync($"/api/v1/meetings/{meeting.GetProperty("id").GetGuid()}/response", new { response = 1 }));
         await DrainAsync(ben.Id);
         var browser = await SubscribeAsync(ben, $"ben/{Guid.NewGuid():N}");
 

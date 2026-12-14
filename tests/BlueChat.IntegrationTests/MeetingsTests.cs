@@ -553,4 +553,52 @@ public sealed class MeetingsTests(StackFixture stack)
     [InlineData("FREQ=DAILY;FREQ=WEEKLY", false)]
     [InlineData("FREQ=HOURLY", false)]
     public void Recurrence_rules_are_the_supported_rfc5545_subset(string rule, bool ok) => MeetingRules.IsRecurrence(rule).Should().Be(ok);
+
+    [Fact]
+    public async Task A_meeting_chat_is_muted_or_hidden_by_the_answer_until_its_invitee_takes_part()
+    {
+        // T-550: unanswered, tentative or follow mute the meeting chat; decline mutes and hides it; accept unmutes; a message of
+        // one's own gives it back; a hidden one comes back for a direct @mention, not for anyone else's message.
+        var tenant = "rsvpchat-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var binh = await PersonAsync(tenant, "Binh");
+        var start = DateTimeOffset.UtcNow.AddDays(2);
+        var created = await StackFixture.DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings",
+            Body("Design review", start, [new { userId = an.Id, required = true }, new { userId = binh.Id, required = true }])));
+        var meeting = created.GetProperty("meeting");
+        var (id, chat) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("conversationId").GetGuid());
+
+        async Task<JsonElement?> ChatOf(Person who) => (await StackFixture.DataAsync(await who.Client.GetAsync("/api/v1/chats")))
+            .EnumerateArray().Where(c => c.GetProperty("id").GetGuid() == chat).Select(c => (JsonElement?)c).FirstOrDefault();
+        bool Muted(JsonElement? c) => c is { } v && v.TryGetProperty("mutedUntil", out var m) && m.ValueKind == JsonValueKind.String;
+
+        Muted(await ChatOf(an)).Should().BeTrue("not answered yet");
+        Muted(await ChatOf(org)).Should().BeFalse("the organiser's own chat");
+
+        await StackFixture.DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/response", new { response = (int)MeetingResponse.Accepted }));
+        Muted(await ChatOf(an)).Should().BeFalse();
+        await StackFixture.DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/response", new { response = (int)MeetingResponse.Follow }));
+        Muted(await ChatOf(an)).Should().BeTrue();
+        // Her own message gives it back; then following again leaves it on, as she took part.
+        await StackFixture.DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new { clientMessageId = Guid.NewGuid(), text = "Agenda?" }));
+        Muted(await ChatOf(an)).Should().BeFalse();
+        await StackFixture.DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/response", new { response = (int)MeetingResponse.Tentative }));
+        Muted(await ChatOf(an)).Should().BeFalse();
+
+        // Binh declines: muted and hidden; An's message does not bring it back, a direct @mention does.
+        await StackFixture.DataAsync(await binh.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/response", new { response = (int)MeetingResponse.Declined }));
+        (await ChatOf(binh)).Should().BeNull("hidden from the chat list");
+        await StackFixture.DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new { clientMessageId = Guid.NewGuid(), text = "Starting soon" }));
+        (await ChatOf(binh)).Should().BeNull();
+        await StackFixture.DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new
+        {
+            clientMessageId = Guid.NewGuid(), text = "Binh, one question",
+            html = $"<p><span data-type=\"mention\" data-id=\"{binh.Id}\">Binh</span>, one question</p>",
+        }));
+        var back = await ChatOf(binh);
+        back.Should().NotBeNull();
+        Muted(back).Should().BeFalse();
+    }
+
 }
