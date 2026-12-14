@@ -103,14 +103,41 @@ public sealed class ActivityFeed(BlueChatDbContext db, ICurrentUser currentUser,
         foreach (var (user, kind) in reasons.Where(reason => reason.Key != currentUser.UserId
             && !(quiet.TryGetValue(reason.Key, out var muted) && reason.Value != ActivityKind.Mention && (muted || reason.Value == ActivityKind.TagMention))))
         {
+            var choice = await ChatChoiceAsync(user, kind switch
+            {
+                ActivityKind.Mention => "mentions",
+                ActivityKind.TagMention => "tags",
+                _ => "teamMentions",
+            }, ct);
+            if (choice == "off")
+            {
+                continue;
+            }
+
             Add(new ActivityItem { UserId = user, Kind = kind, ActorId = currentUser.UserId, ConversationId = conversation.Id, MessageId = message.Id,
-                TeamId = conversation.TeamId, ChannelId = conversation.ChannelId }, await BannerAsync(user, conversation.ChannelId, kind, ct));
+                TeamId = conversation.TeamId, ChannelId = conversation.ChannelId }, choice != "feed" && await BannerAsync(user, conversation.ChannelId, kind, ct));
             // Someone mentioned in a post follows it from then on.
             if (conversation.ChannelId is { } mentionedIn && kind == ActivityKind.Mention)
             {
                 await FollowAsync(conversation.Id, mentionedIn, user, ct);
             }
         }
+    }
+
+    /// <summary>Where a kind of chat and channel notification shows for a person (T-576; Microsoft Support "Manage notifications in
+    /// Microsoft Teams", read 2026-12-15: "Next to each notification type, select the dropdown menu to choose where you want the
+    /// notifications to appear or select Off"): "both" (the default), "feed" or "off".</summary>
+    private async Task<string> ChatChoiceAsync(Guid userId, string kind, CancellationToken ct)
+    {
+        var json = await db.UserSettings.AsNoTracking().Where(s => s.UserId == userId).Select(s => s.Settings).FirstOrDefaultAsync(ct);
+        if (json is null)
+        {
+            return "both";
+        }
+
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+        return doc.RootElement.TryGetProperty("chatNotifications", out var map) && map.ValueKind == System.Text.Json.JsonValueKind.Object
+            && map.TryGetProperty(kind, out var value) && value.GetString() is "feed" or "off" ? value.GetString()! : "both";
     }
 
     private Task<bool> MutedAsync(Guid userId, Guid? channelId, CancellationToken ct) =>
@@ -163,10 +190,10 @@ public sealed class ActivityFeed(BlueChatDbContext db, ICurrentUser currentUser,
         if (author is { } user && user != currentUser.UserId && !pending.Any(item => item.UserId == user && item.MessageId == reply.Id)
             && !await MutedAsync(user, conversation.ChannelId, ct)
             && !await db.PostFollows.AnyAsync(item => item.PostId == conversation.Id && item.UserId == user && !item.Following, ct)
-            && await ReadsAsync(user, conversation, reply, ct))
+            && await ReadsAsync(user, conversation, reply, ct) && await ChatChoiceAsync(user, "replies", ct) is var replies && replies != "off")
         {
             Add(new ActivityItem { UserId = user, Kind = ActivityKind.Reply, ActorId = currentUser.UserId, ConversationId = conversation.Id,
-                MessageId = reply.Id, TeamId = conversation.TeamId, ChannelId = conversation.ChannelId });
+                MessageId = reply.Id, TeamId = conversation.TeamId, ChannelId = conversation.ChannelId }, replies != "feed");
         }
 
         if (conversation.ChannelId is not { } channelId)
@@ -205,14 +232,15 @@ public sealed class ActivityFeed(BlueChatDbContext db, ICurrentUser currentUser,
         }
 
         var conversation = await db.Conversations.AsNoTracking().SingleAsync(item => item.Id == message.ConversationId, ct);
-        if (!await ReadsAsync(message.SenderId, conversation, message, ct))
+        var choice = await ChatChoiceAsync(message.SenderId, "reactions", ct);
+        if (choice == "off" || !await ReadsAsync(message.SenderId, conversation, message, ct))
         {
             return;
         }
 
         await MaskAsync(message.ConversationId, ct);
         Add(new ActivityItem { UserId = message.SenderId, Kind = ActivityKind.Reaction, ActorId = currentUser.UserId, ConversationId = conversation.Id,
-            MessageId = message.Id, TeamId = conversation.TeamId, ChannelId = conversation.ChannelId, Detail = emoji });
+            MessageId = message.Id, TeamId = conversation.TeamId, ChannelId = conversation.ChannelId, Detail = emoji }, choice != "feed");
     }
 
     /// <summary>Whether <paramref name="userId"/> still reads <paramref name="message"/>: nobody hears (by feed, push or email)

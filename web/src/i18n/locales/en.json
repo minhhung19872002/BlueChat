@@ -287,6 +287,13 @@
     "msgMove": "Move to the previous or next message"
   },
   "settings": {
+    "chatNotifications": "Chats and channels",
+    "chatNotificationsHelp": "Where each kind of notification shows, or Off.",
+    "chat_mentions": "@mentions of me",
+    "chat_teamMentions": "Team, channel and everyone mentions",
+    "chat_tags": "Tag mentions",
+    "chat_replies": "Replies to my channel posts",
+    "chat_reactions": "Reactions",
     "appShowIn": "Where {name} notifies you",
     "notificationSounds": "Notification sounds",
     "soundKind_messages": "Chat messages",

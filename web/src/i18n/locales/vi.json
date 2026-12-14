@@ -287,6 +287,13 @@
     "msgMove": "Sang tin trước hoặc sau"
   },
   "settings": {
+    "chatNotifications": "Chat và kênh",
+    "chatNotificationsHelp": "Nơi hiện từng loại thông báo, hoặc Tắt.",
+    "chat_mentions": "@nhắc đến tôi",
+    "chat_teamMentions": "Nhắc cả nhóm, kênh hoặc mọi người",
+    "chat_tags": "Nhắc thẻ",
+    "chat_replies": "Trả lời bài đăng kênh của tôi",
+    "chat_reactions": "Cảm xúc",
     "appShowIn": "Nơi {name} thông báo",
     "notificationSounds": "Âm thanh thông báo theo loại",
     "soundKind_messages": "Tin nhắn",

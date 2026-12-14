@@ -46,6 +46,8 @@ export interface UserSettings {
   /** Meeting chat notifications for meetings I accepted, and for tentative or unanswered ones (T-565). */
   meetingChatAccepted?: MeetingChatChoice;
   meetingChatTentative?: MeetingChatChoice;
+  /** Chat and channel notifications (T-576): where each kind shows. */
+  chatNotifications?: Partial<Record<"mentions" | "teamMentions" | "tags" | "replies" | "reactions", "both" | "feed" | "off">>;
   /** Calendar notifications (T-567): where invites, updates, cancellations and forwards of my meetings show. */
   calendarNotifications?: Partial<Record<CalendarNotificationKind, "both" | "feed" | "off">>;
   /** The sound of each kind of notification (T-574). */

@@ -224,6 +224,12 @@ public sealed record UserSettingsDto
 
     public static readonly string[] CalendarNotificationKinds = ["invites", "updates", "cancellations", "forwarded"];
 
+    /// <summary>Chat and channel notifications (T-576): where each kind shows — keys "mentions", "teamMentions" (team, channel and
+    /// everyone), "tags", "replies" (to my channel posts), "reactions"; values "both" (the default), "feed" or "off".</summary>
+    public IReadOnlyDictionary<string, string> ChatNotifications { get; init; } = new Dictionary<string, string>();
+
+    public static readonly string[] ChatNotificationKinds = ["mentions", "teamMentions", "tags", "replies", "reactions"];
+
     /// <summary>Where banners show (T-570): "Position on the screen", "Bottom right, Top right, Bottom left or Top left".</summary>
     public string BannerPosition { get; init; } = "bottomRight";
 
@@ -352,6 +358,8 @@ public sealed class UpdateMySettingsValidator : AbstractValidator<UpdateMySettin
         // Editing or acting for me is given to named people only, never to the whole organisation (T-560).
         RuleFor(x => x.Settings.CalendarOrgAccess).Must(value => value is "none" or "busy" or "titles" or "details")
             .WithErrorCode("settings_invalid");
+        RuleFor(x => x.Settings.ChatNotifications).Must(map => map is not null && map.All(e => UserSettingsDto.ChatNotificationKinds.Contains(e.Key)
+            && e.Value is "both" or "feed" or "off")).WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.CalendarNotifications).Must(map => map is not null && map.All(e => UserSettingsDto.CalendarNotificationKinds.Contains(e.Key)
             && e.Value is "both" or "feed" or "off")).WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.NotificationSounds).Must(map => map is not null && map.All(e => e.Key is "messages" or "activity" or "urgent" or "meetings"

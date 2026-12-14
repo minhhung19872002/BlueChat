@@ -60,6 +60,32 @@ public sealed class ActivityTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Each_kind_of_chat_notification_goes_where_the_person_chose()
+    {
+        // T-576: Ben turns everyone mentions off; Ann keeps reactions only in the feed.
+        var (ann, ben, cat) = await PeopleAsync();
+        await StackFixture.DataAsync(await ben.Client.PutAsJsonAsync("/api/v1/me/settings", new { chatNotifications = new { teamMentions = "off" } }));
+        await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync("/api/v1/me/settings", new { chatNotifications = new { reactions = "feed" } }));
+        var chat = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/group",
+            new { title = "Kho", participantIds = new[] { ben.Id, cat.Id } }))).GetProperty("id").GetGuid();
+        await SendAsync(ann, chat, """<p><span data-type="mention" data-id="everyone">@everyone</span> kiểm kho</p>""");
+        var mine = await SendAsync(ann, chat, $"""<p><span data-type="mention" data-id="{ben.Id}">@Ben</span> nhé</p>""");
+        (await FeedAsync(ben)).Select(item => item.GetProperty("kind").GetInt32()).Should().Equal((int)ActivityKind.Mention);
+        (await FeedAsync(cat)).Select(item => item.GetProperty("kind").GetInt32()).Should().Equal((int)ActivityKind.EveryoneMention);
+        await StackFixture.DataAsync(await ben.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages/{mine}/reactions", new { emoji = "👍" }));
+        var reaction = (await FeedAsync(ann, "reactions")).Should().ContainSingle().Subject.GetProperty("id").GetGuid();
+        var (scope, db) = stack.Db();
+        await using (scope)
+        {
+            (await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.AnyAsync(
+                Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.IgnoreQueryFilters(db.PushMessages), m => m.ActivityId == reaction))
+                .Should().BeFalse("only in the feed: no push");
+        }
+
+        (await ben.Client.PutAsJsonAsync("/api/v1/me/settings", new { chatNotifications = new { likes = "off" } })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
     public async Task Teams_and_channels_feed_membership_replies_and_group_mentions()
     {
         var (ann, ben, cat) = await PeopleAsync();

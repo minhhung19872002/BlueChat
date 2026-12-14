@@ -46,7 +46,7 @@ describe("settings persistence", { timeout: 20_000 }, () => {
     expect(screen.getByText("settings.meetingChat_on")).toBeTruthy();
     expect(screen.getByText("settings.meetingChat_muteUntilJoin")).toBeTruthy();
     // T-567: each kind of calendar notification, banner and feed by default.
-    expect(screen.getAllByText("settings.calendarShow_both")).toHaveLength(4);
+    expect(screen.getAllByText("settings.calendarShow_both")).toHaveLength(9); // T-567 calendar (4) and T-576 chats and channels (5)
     // T-574: a sound per kind, each one can be heard.
     expect(screen.getAllByText("settings.chime_chime")).toHaveLength(4);
     expect(screen.getAllByRole("button", { name: "settings.playSound" })).toHaveLength(4);
