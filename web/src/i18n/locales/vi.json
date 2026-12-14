@@ -1293,6 +1293,10 @@
     "customDelete": "Xoá :{name}:"
   },
   "posts": {
+    "calendarAddMine": "Thêm {title} vào lịch của tôi",
+    "calendarAddMineShort": "Thêm vào lịch",
+    "calendarAdded": "Đã có trong lịch của bạn",
+    "calendarAddFailed": "Không thêm được vào lịch của bạn.",
     "calendar": "Lịch",
     "calendarPrevious": "Tuần trước",
     "calendarNext": "Tuần sau",

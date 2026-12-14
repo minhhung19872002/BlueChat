@@ -1293,6 +1293,10 @@
     "customDelete": "Delete :{name}:"
   },
   "posts": {
+    "calendarAddMine": "Add {title} to my calendar",
+    "calendarAddMineShort": "Add to calendar",
+    "calendarAdded": "In your calendar",
+    "calendarAddFailed": "Couldn't add it to your calendar.",
     "calendar": "Calendar",
     "calendarPrevious": "Previous week",
     "calendarNext": "Next week",

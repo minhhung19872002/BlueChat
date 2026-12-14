@@ -1176,3 +1176,50 @@ public sealed class GetChannelMeetingsHandler(BlueChatDbContext db, BlueChat.App
         return await GetMyMeetingsHandler.ExpandAsync(db, access, meetings, from, to, ct);
     }
 }
+
+/// <summary>"To add a channel event to your personal calendar, open the event and select Add to calendar" (T-548; Microsoft Support "See all
+/// your meetings in Microsoft Teams", read 2026-12-14): a reader of the meeting's channel puts it in their own calendar, as an optional
+/// invitee. Taken back off it, it comes back.</summary>
+public sealed record AddChannelMeetingToCalendar(Guid MeetingId) : IRequest<MeetingDto>;
+
+public sealed class AddChannelMeetingToCalendarHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access,
+    BlueChat.Application.Features.Teams.ChannelPostAccess channels) : IRequestHandler<AddChannelMeetingToCalendar, MeetingDto>
+{
+    public async Task<MeetingDto> Handle(AddChannelMeetingToCalendar request, CancellationToken ct)
+    {
+        var meeting = await db.Meetings.AsNoTracking().FirstOrDefaultAsync(m => m.Id == request.MeetingId && m.ChannelId != null, ct)
+            ?? throw AppException.NotFound("meeting_not_found");
+        var teamId = await db.Channels.AsNoTracking().Where(c => c.Id == meeting.ChannelId).Select(c => (Guid?)c.TeamId).FirstOrDefaultAsync(ct)
+            ?? throw AppException.NotFound("meeting_not_found");
+        try
+        {
+            await channels.RequireChannelAsync(teamId, meeting.ChannelId!.Value, write: false, ct);
+        }
+        catch (AppException)
+        {
+            throw AppException.NotFound("meeting_not_found"); // someone outside the channel learns nothing of its meetings
+        }
+
+        if (meeting.CancelledAt is not null)
+        {
+            throw AppException.Conflict("meeting_cancelled");
+        }
+
+        if (meeting.OrganizerId != currentUser.UserId)
+        {
+            var mine = await db.MeetingInvitees.FirstOrDefaultAsync(i => i.MeetingId == meeting.Id && i.UserId == currentUser.UserId, ct);
+            if (mine is null)
+            {
+                db.MeetingInvitees.Add(new MeetingInvitee { MeetingId = meeting.Id, UserId = currentUser.UserId, Required = false });
+            }
+            else
+            {
+                mine.RemovedFromCalendar = false;
+            }
+
+            await db.SaveChangesAsync(ct);
+        }
+
+        return await access.DtoAsync(meeting, ct);
+    }
+}

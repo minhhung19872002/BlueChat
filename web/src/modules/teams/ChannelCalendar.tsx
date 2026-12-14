@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { meetingsApi } from "../../api/meetings";
 import { NewMeetingDialog } from "../calendar/NewMeetingDialog";
+import { useSession } from "../../store/session";
 
 const DAY_MS = 86_400_000;
 
@@ -21,6 +22,9 @@ export function ChannelCalendar({ teamId, channelId, timeZone, onJoin, canSchedu
   const queryClient = useQueryClient();
   const [start, setStart] = useState(() => { const day = new Date(); day.setHours(0, 0, 0, 0); return day; });
   const [adding, setAdding] = useState(false);
+  const [added, setAdded] = useState<string[]>([]);
+  const [addFailed, setAddFailed] = useState(false);
+  const me = useSession((s) => s.me?.userId);
   const end = new Date(start.getTime() + 7 * DAY_MS);
   const key = ["channel-meetings", teamId, channelId, start.toISOString()];
   const meetings = useQuery({ queryKey: key, queryFn: () => meetingsApi.channel(teamId, channelId, start, end) });
@@ -36,6 +40,7 @@ export function ChannelCalendar({ teamId, channelId, timeZone, onJoin, canSchedu
         {canSchedule && <button type="button" className="bc-people-primary" onClick={() => setAdding(true)}>{t("posts.calendarAdd")}</button>}
       </div>
       {meetings.isError && <p role="alert">{t("posts.calendarFailed")}</p>}
+      {addFailed && <p role="alert">{t("posts.calendarAddFailed")}</p>}
       {meetings.isSuccess && meetings.data.length === 0 && <p>{t("posts.calendarEmpty")}</p>}
       {days.map((day) => {
         const items = (meetings.data ?? []).filter((m) => { const at = new Date(m.startAt); return at >= day && at.getTime() < day.getTime() + DAY_MS; });
@@ -48,6 +53,12 @@ export function ChannelCalendar({ teamId, channelId, timeZone, onJoin, canSchedu
             {m.cancelled ? <span>{t("posts.calendarCancelled")}</span>
               : onJoin && new Date(m.endAt).getTime() > now && <button type="button" aria-label={t("posts.calendarJoin", { title: m.title })}
                 onClick={() => onJoin(m.conversationId)}>{t("meeting.join")}</button>}
+            {/* "To add a channel event to your personal calendar … select Add to calendar" (T-548). */}
+            {!m.cancelled && m.organizerId !== me && (m.myResponse === null || m.myResponse === undefined) && (added.includes(m.id)
+              ? <span role="status">{t("posts.calendarAdded")}</span>
+              : <button type="button" aria-label={t("posts.calendarAddMine", { title: m.title })}
+                onClick={() => { setAddFailed(false); void meetingsApi.addToCalendar(m.id).then(() => setAdded((list) => [...list, m.id]), () => setAddFailed(true)); }}>
+                {t("posts.calendarAddMineShort")}</button>)}
           </li>)}</ul>
         </div>;
       })}

@@ -4,7 +4,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../i18n";
 
 const channel = vi.fn();
-vi.mock("../../api/meetings", () => ({ meetingsApi: { channel: (...args: unknown[]) => channel(...args) } }));
+const addToCalendar = vi.fn((id: string) => Promise.resolve({ id }));
+vi.mock("../../api/meetings", () => ({ meetingsApi: { channel: (...args: unknown[]) => channel(...args), addToCalendar: (id: string) => addToCalendar(id) } }));
+vi.mock("../../store/session", () => ({ useSession: (pick: (s: { me: { userId: string } }) => unknown) => pick({ me: { userId: "me" } }) }));
 vi.mock("../calendar/NewMeetingDialog", () => ({
   NewMeetingDialog: (props: { initialChannel: string }) => <p>new meeting in {props.initialChannel}</p>,
 }));
@@ -14,7 +16,7 @@ const { ChannelCalendar } = await import("./ChannelCalendar");
 
 const at = (days: number, hours: number) => { const d = new Date(); d.setHours(0, 0, 0, 0); return new Date(d.getTime() + days * 86_400_000 + hours * 3_600_000); };
 const meeting = (id: string, title: string, start: Date, cancelled = false) => ({ id, title, startAt: start.toISOString(),
-  endAt: new Date(start.getTime() + 3_600_000).toISOString(), conversationId: `post-${id}`, cancelled });
+  endAt: new Date(start.getTime() + 3_600_000).toISOString(), conversationId: `post-${id}`, cancelled, organizerId: "ann", myResponse: null as number | null });
 const show = (onJoin = vi.fn(), canSchedule = true) => render(<QueryClientProvider client={new QueryClient()}>
   <ChannelCalendar teamId="t1" channelId="c1" timeZone="UTC" onJoin={onJoin} canSchedule={canSchedule} /></QueryClientProvider>);
 
@@ -45,5 +47,16 @@ describe("channel calendar (T-547)", () => {
     show(vi.fn(), false);
     await waitFor(() => expect(channel).toHaveBeenCalled());
     expect(screen.queryByRole("button", { name: "Add new event" })).toBeNull();
+  });
+
+  it("puts a channel meeting in my own calendar, unless it is already there or mine (T-548)", async () => {
+    channel.mockResolvedValue([meeting("m1", "Planning", at(1, 10)), { ...meeting("m3", "Invited", at(1, 12)), myResponse: 0 },
+      { ...meeting("m4", "Mine", at(1, 14)), organizerId: "me" }]);
+    show();
+    fireEvent.click(await screen.findByRole("button", { name: "Add Planning to my calendar" }));
+    await waitFor(() => expect(addToCalendar).toHaveBeenCalledWith("m1"));
+    expect(await screen.findByText("In your calendar")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Add Invited to my calendar" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add Mine to my calendar" })).toBeNull();
   });
 });

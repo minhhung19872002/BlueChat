@@ -155,6 +155,16 @@ public sealed class ChannelMeetingTests(StackFixture stack)
         }));
         var calendar = await DataAsync(await ben.Client.GetAsync($"{channel}/meetings?{range}"));
         calendar.EnumerateArray().Select(m => m.GetProperty("title").GetString()).Should().Equal("Planning");
+        // Ben puts it in his own calendar (T-548); the guest outside the channel cannot.
+        var mine = $"/api/v1/meetings?{range}";
+        (await DataAsync(await ben.Client.GetAsync(mine))).EnumerateArray().Any(m => m.GetProperty("title").GetString() == "Planning").Should().BeFalse();
+        var meetingId = meeting.GetProperty("id").GetGuid();
+        await DataAsync(await ben.Client.PostAsync($"/api/v1/meetings/{meetingId}/add-to-calendar", null));
+        (await DataAsync(await ben.Client.GetAsync(mine))).EnumerateArray().Any(m => m.GetProperty("title").GetString() == "Planning").Should().BeTrue();
+        await DataAsync(await ben.Client.PostAsync($"/api/v1/meetings/{meetingId}/add-to-calendar", null));
+        (await DataAsync(await ben.Client.GetAsync(mine))).EnumerateArray().Count(m => m.GetProperty("title").GetString() == "Planning").Should().Be(1);
+        var outsider = await PersonAsync(tenant, "Outsider");
+        (await outsider.Client.PostAsync($"/api/v1/meetings/{meetingId}/add-to-calendar", null)).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await guest.Client.GetAsync($"{channel}/meetings?{range}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
         await RefusedAsync(await ann.Client.GetAsync($"/api/v1/teams/{teamId}/channels/{priv.GetProperty("id").GetGuid()}/meetings?{range}"),
             HttpStatusCode.NotFound, "channel_calendar_unavailable");

@@ -63,6 +63,11 @@ public sealed class MeetingsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<MeetingDto>> Join(string code, JoinBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new JoinMeetingByCode(code, body.Passcode), ct));
 
+    /// <summary>A channel meeting into my own calendar (T-548).</summary>
+    [HttpPost("{meetingId:guid}/add-to-calendar")]
+    public async Task<ApiResponse<MeetingDto>> AddToCalendar(Guid meetingId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new AddChannelMeetingToCalendar(meetingId), ct));
+
     [HttpGet("{meetingId:guid}")]
     public async Task<ApiResponse<MeetingDto>> Get(Guid meetingId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new GetMeeting(meetingId), ct));

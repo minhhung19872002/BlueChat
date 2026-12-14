@@ -259,6 +259,8 @@ export const meetingsApi = {
   byCode: (code: string) => request<MeetingLobby>("GET", `/api/v1/meetings/by-code/${encodeURIComponent(code)}`),
   /** Joins by code; the passcode only when not invited. Returns the meeting, whose chat holds its call. */
   join: (code: string, passcode: string | null) => request<Meeting>("POST", `/api/v1/meetings/by-code/${encodeURIComponent(code)}/join`, { passcode }),
+  /** A channel meeting into my own calendar (T-548). */
+  addToCalendar: (meetingId: string) => request<Meeting>("POST", `/api/v1/meetings/${meetingId}/add-to-calendar`),
   /** A channel's calendar (T-547): its meetings that overlap [from, to). */
   channel: (teamId: string, channelId: string, from: Date, to: Date) => request<Meeting[]>("GET",
     `/api/v1/teams/${teamId}/channels/${channelId}/meetings?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}`),
