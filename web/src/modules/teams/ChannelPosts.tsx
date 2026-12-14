@@ -1,3 +1,4 @@
+import { CommandList, exactCommand, matchingCommands, statusCommands, windowCommands, type ComposerCommand } from "../chat/composerCommands";
 import { ClipRecorder } from "../chat/ClipRecorder";
 import { StickerPicker } from "../chat/StickerPicker";
 import { stickerMessage } from "../../api/stickers";
@@ -370,7 +371,30 @@ function useClipButton(editor: React.RefObject<RichEditorHandle | null>, attach:
     event.preventDefault();
     setOpen(true);
   };
-  return { button, recorder, onKeyDown };
+  return { button, recorder, onKeyDown, open: attach ? () => setOpen(true) : undefined };
+}
+
+/**
+ * The "/" commands in a channel compose box (T-467; Microsoft Support "Use commands in Teams", read again 2026-12-14: commands work in
+ * "any chat, channel, meeting conversation, or the search bar"): the status ones, /code, /record, /shortcuts and /goto, as in a chat's.
+ */
+function useChannelCommands(text: string, reset: () => void, editor: React.RefObject<RichEditorHandle | null>, openClip: (() => void) | undefined) {
+  const { t } = useTranslation();
+  const all: ComposerCommand[] = [
+    ...statusCommands(t),
+    { name: "code", label: t("composer.command.code"), run: () => editor.current?.codeBlock() },
+    ...(openClip ? [{ name: "record", label: t("composer.command.record"), run: openClip }] : []),
+    ...windowCommands(t),
+  ];
+  const run = (command: ComposerCommand) => { reset(); command.run(); };
+  const list = <CommandList commands={matchingCommands(text, all)} onRun={run} />;
+  const takeExact = () => {
+    const command = exactCommand(text, all);
+    if (!command) return false;
+    run(command);
+    return true;
+  };
+  return { list, takeExact };
 }
 
 /** An emoji for a channel compose box (T-447), as in a chat's: the whole list, the pick goes in where the text cursor is. */
@@ -492,14 +516,16 @@ function ReplyBox({ postId, onReply, startOpen = false, mentionItems, offerChann
   });
   const sticker = useStickerButton((text, html) => onReply(postId, text, html));
   const clip = useClipButton(editor, onUpload ? attachments.attach : undefined);
+  const commands = useChannelCommands(body.text, reset, editor, clip.open);
   if (!open) return <button type="button" className="bc-post-reply-link" data-action="reply" onClick={() => setOpen(true)}>{t("posts.reply")}</button>;
   return <form ref={form} className={`bc-post-reply${fileDrop.over ? " bc-file-over" : ""}`} {...fileDrop.props} onKeyDown={(event) => { format.onKeyDown(event); clip.onKeyDown(event); }}
-    onSubmit={(event) => { event.preventDefault(); void send(body.text.trim(), body.html).then((sent) => { if (sent) { reset(); attachments.clear(); } }); }}>
+    onSubmit={(event) => { event.preventDefault(); if (commands.takeExact()) return; void send(body.text.trim(), body.html).then((sent) => { if (sent) { reset(); attachments.clear(); } }); }}>
     {offerChannel && <label className="bc-post-reply-where">{t("posts.replyWhere")}
       <select value={alsoToChannel ? "both" : "thread"} onChange={(event) => setAlsoToChannel(event.target.value === "both")}>
         <option value="thread">{t("posts.threadOnly")}</option>
         <option value="both">{t("posts.threadAndChannel")}</option>
       </select></label>}
+    {commands.list}
     <RichEditor ref={editor} label={t("posts.replyLabel")} placeholder={t("posts.replyLabel")} mentionItems={mentionItems} enterSends
       onFiles={onUpload ? attachments.attach : undefined} showToolbar={format.on}
       onChange={(html, text) => setBody({ html, text })} onSubmit={() => form.current?.requestSubmit()} />
@@ -552,6 +578,7 @@ function ChannelThreads({ posts, loading, nameOf, formatTime, trustOf, canPost, 
   const { error, busy, send } = useSend(async (value, html) => onPost(null, value, null, [], await attachments.ready(), html));
   const sticker = useStickerButton((text, html) => onPost(null, text, null, [], [], html));
   const clip = useClipButton(editor, onUpload ? attachments.attach : undefined);
+  const commands = useChannelCommands(body.text, reset, editor, clip.open);
   const thread = posts.find((item) => item.postId === open);
   const ordered = [...posts].reverse();
   // Meetings on now in this channel (T-343), above the conversation: open their thread or join.
@@ -578,8 +605,10 @@ function ChannelThreads({ posts, loading, nameOf, formatTime, trustOf, canPost, 
         </li>)}</ol>}
       {canPost && <form ref={form} className={`bc-thread-compose${fileDrop.over ? " bc-file-over" : ""}`} aria-label={t("posts.new")} {...fileDrop.props} onKeyDown={(event) => { format.onKeyDown(event); clip.onKeyDown(event); }} onSubmit={(event) => {
         event.preventDefault();
+        if (commands.takeExact()) return;
         void send(body.text.trim(), body.html).then((sent) => { if (sent) { reset(); attachments.clear(); } });
       }}>
+        {commands.list}
         <RichEditor ref={editor} label={t("posts.message")} placeholder={t("posts.threadPlaceholder")} mentionItems={mentionItems} enterSends
           onFiles={onUpload ? attachments.attach : undefined} showToolbar={format.on}
           onChange={(html, text) => setBody({ html, text })} onSubmit={() => form.current?.requestSubmit()} />
@@ -639,6 +668,7 @@ function ChannelPostList({ posts, loading, nameOf, formatTime, trustOf, canPost,
   });
   const sticker = useStickerButton((text, html) => onPost(null, text, null, [], [], html));
   const clip = useClipButton(editor, onUpload ? attachments.attach : undefined);
+  const commands = useChannelCommands(body.text, reset, editor, clip.open);
   const uploadBanner = async (chosen: FileList | null) => {
     const file = chosen?.[0];
     if (!file || !onUpload) return;
@@ -649,6 +679,7 @@ function ChannelPostList({ posts, loading, nameOf, formatTime, trustOf, canPost,
   const composer = canPost && (composing
     ? <form ref={form} className={`bc-post-new${fileDrop.over ? " bc-file-over" : ""}`} aria-label={t("posts.new")} {...fileDrop.props} onKeyDown={(event) => { format.onKeyDown(event); clip.onKeyDown(event); }} onSubmit={(event) => {
       event.preventDefault();
+      if (commands.takeExact()) return;
       void send(body.text.trim(), body.html).then((sent) => { if (sent) { setSubject(""); reset(); setAnnouncement(null); setBannerImage(null); setAlsoIn(null); attachments.clear(); setComposing(false); } });
     }}>
       <label className="bc-team-toggle"><input type="checkbox" checked={announcement !== null} onChange={(event) => setAnnouncement(event.target.checked ? "blue" : null)} />{t("posts.announcement")}</label>
@@ -665,6 +696,7 @@ function ChannelPostList({ posts, loading, nameOf, formatTime, trustOf, canPost,
       </p>}
       <input aria-label={t(announcement ? "posts.headline" : "posts.subject")} placeholder={t(announcement ? "posts.headline" : "posts.subject")} value={subject} maxLength={200}
         className={announcement ? `bc-post-headline-input bc-banner-${announcement}` : undefined} onChange={(event) => setSubject(event.target.value)} />
+      {commands.list}
       <RichEditor ref={editor} label={t("posts.message")} placeholder={t("posts.message")} mentionItems={mentionItems}
         onFiles={onUpload ? attachments.attach : undefined} showToolbar={format.on}
         onChange={(html, text) => setBody({ html, text })} onSubmit={() => form.current?.requestSubmit()} />

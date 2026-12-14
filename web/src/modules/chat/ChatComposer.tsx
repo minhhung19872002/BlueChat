@@ -8,10 +8,9 @@ import { isCustomEmoji, useCustomEmojis } from "../../api/customEmojis";
 import { stickerMessage, type Sticker } from "../../api/stickers";
 import { StickerPicker } from "./StickerPicker";
 import { ClipRecorder } from "./ClipRecorder";
+import { CommandList, exactCommand, matchingCommands, statusCommands, windowCommands, type ComposerCommand } from "./composerCommands";
 import { RichEditor, type MentionItem, type RichEditorHandle } from "./RichEditor";
 import { MentionedStatusNotes } from "../../presence/PeerStatusNote";
-import { chooseStatus } from "../../presence/StatusMenu";
-import { Availability } from "../../api/presence";
 import { useSession } from "../../store/session";
 import { ApiError } from "../../api/errors";
 import "./ChatComposer.css";
@@ -32,16 +31,8 @@ export interface ComposedMessage {
   draftRevision: number;
 }
 
-/** One command of the "/" menu: its name, what it does, and doing it. */
-export interface ComposerCommand { name: string; label: string; run: () => void }
+export { OPEN_SHORTCUTS, type ComposerCommand } from "./composerCommands";
 
-/** The window event that opens the keyboard shortcuts (the /shortcuts command). */
-export const OPEN_SHORTCUTS = "bc:open-shortcuts";
-
-const STATUS_COMMANDS = [
-  { name: "available", status: Availability.Available }, { name: "away", status: Availability.Away }, { name: "brb", status: Availability.BeRightBack },
-  { name: "busy", status: Availability.Busy }, { name: "dnd", status: Availability.DoNotDisturb }, { name: "offline", status: Availability.Offline },
-] as const;
 
 interface ChatComposerProps {
   onSend: (message: ComposedMessage) => void | Promise<void>;
@@ -134,18 +125,15 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
   // available commands" (support.microsoft.com/en-us/article/use-commands-in-teams-88f61508-284d-417f-a53d-9e082164050b,
   // read 2026-12-06).
   const allCommands: ComposerCommand[] = [
-    ...STATUS_COMMANDS.map(({ name, status }) => ({ name, label: t(`search.command.${name}`), run: () => void chooseStatus(status).catch(() => undefined) })),
-    { name: "reset", label: t("composer.command.reset"), run: () => void chooseStatus(null).catch(() => undefined) },
+    ...statusCommands(t),
     { name: "code", label: t("composer.command.code"), run: () => editor.current?.codeBlock() },
     // "/record": "Record a video clip" (same page, read again 2026-12-14; T-466).
     ...(attachmentsEnabled ? [{ name: "record", label: t("composer.command.record"), run: () => setRecordingClip(true) }] : []),
     ...(onSchedule ? [{ name: "schedulemessage", label: t("composer.command.schedulemessage"), run: () => setScheduling(true) }] : []),
-    { name: "shortcuts", label: t("composer.command.shortcuts"), run: () => window.dispatchEvent(new Event(OPEN_SHORTCUTS)) },
-    { name: "goto", label: t("search.command.goto"), run: () => window.dispatchEvent(new Event("bc:goto")) },
+    ...windowCommands(t),
     ...commands,
   ];
-  const typed = /^\/(\w*)$/.exec(body.text.trim())?.[1]?.toLowerCase();
-  const matching = typed === undefined ? [] : allCommands.filter((command) => command.name.startsWith(typed));
+  const matching = matchingCommands(body.text, allCommands);
   function runCommand(command: ComposerCommand) {
     editor.current?.clear();
     setBody({ html: "", text: "" });
@@ -154,7 +142,7 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
 
   async function send() {
     const text = latest.current.text.trim();
-    const exact = allCommands.find((command) => `/${command.name}` === text.toLowerCase());
+    const exact = exactCommand(text, allCommands);
     if (exact && files.length === 0) { runCommand(exact); return; }
     if (inFlight.current || (!text && (!attachmentsEnabled || files.length + cloud.length === 0))) return;
     inFlight.current = true;
@@ -274,11 +262,7 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
         event.preventDefault();
         void send();
       }}>
-      {matching.length > 0 && <ul className="bc-composer-commands" role="listbox" aria-label={t("composer.commands")}>
-        {matching.map((command) => <li key={command.name} role="option" aria-selected="false">
-          <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => runCommand(command)}><strong>/{command.name}</strong><span>{command.label}</span></button>
-        </li>)}
-      </ul>}
+      <CommandList commands={matching} onRun={runCommand} />
       <MentionedStatusNotes html={body.html} nameOf={(userId) => mentionItems?.find((item) => item.id === userId)?.label ?? ""} />
       <RichEditor ref={editor} label={t("composer.label")} placeholder={t("composer.placeholder")} initialHtml={initialHtml} disabled={sending}
         mentionItems={mentionItems} showToolbar={expanded} enterSends={!expanded} onChange={changeBody} onSubmit={() => void send()}

@@ -31,8 +31,9 @@ describe("a shared channel's posts (T-329)", () => {
   it("names a person of another organisation from the channel's people and marks them external", async () => {
     window.history.replaceState(null, "", "/teams?team=t1&channel=c1");
     render(<QueryClientProvider client={new QueryClient()}><TeamsPage /></QueryClientProvider>);
-    expect(await screen.findByText("Hello from South")).toBeTruthy();
-    expect(await screen.findByText("Zoe")).toBeTruthy();
+    // The whole Teams page renders here: under a full parallel run it can take longer than findBy's default second.
+    expect(await screen.findByText("Hello from South", undefined, { timeout: 5000 })).toBeTruthy();
+    expect(await screen.findByText("Zoe", undefined, { timeout: 5000 })).toBeTruthy();
     expect(screen.getByText("trust.external")).toBeTruthy();
   });
 });
