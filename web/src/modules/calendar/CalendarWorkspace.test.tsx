@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../i18n";
 
@@ -24,6 +24,8 @@ vi.mock("../../api/meetings", async (original) => ({
     moveOccurrence: (id: string, at: string, start: Date, end: Date) => moveOccurrence(id, at, start, end) },
 }));
 const people = vi.fn((_q: string) => Promise.resolve([] as unknown[]));
+const chatWith = vi.fn((_user: string) => Promise.resolve({ id: "direct-1" }));
+vi.mock("../../api/search", () => ({ searchApi: { chatWith: (user: string) => chatWith(user) } }));
 vi.mock("../../api/client", () => ({ api: { people: (q: string) => people(q), teams: () => Promise.resolve([
   { id: "t1", name: "Ops", archived: false, channels: [{ id: "c1", name: "General", type: 0 }, { id: "c2", name: "Secret", type: 1 }] },
 ]) } }));
@@ -42,6 +44,7 @@ const meeting = (over: object) => ({
   organizerId: "boss", conversationId: "chat-m1", joinCode: "123456789012", sequence: 0, cancelled: false, myResponse: 0, invitees: [], ...over,
 });
 
+const Where = () => <p>{useLocation().search}</p>;
 const renderCalendar = () => render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><CalendarWorkspace /></MemoryRouter></QueryClientProvider>);
 
 describe("calendar", () => {
@@ -201,6 +204,23 @@ describe("calendar", () => {
     fireEvent.click(button);
     fireEvent.keyDown(await screen.findByRole("dialog", { name: "Forward meeting" }), { key: "Escape" });
     expect(screen.queryByRole("dialog", { name: "Forward meeting" })).toBeNull();
+    vi.useRealTimers();
+  });
+
+  it("replies to a meeting: Alt+R chats with the organiser, Ctrl+Alt+R opens its chat (T-460)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-02T03:00:00Z") });
+    list.mockResolvedValue([meeting({ startAt: "2026-12-02T02:00:00Z", endAt: "2026-12-02T02:30:00Z" })]);
+    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={["/calendar"]}><Routes>
+      <Route path="/calendar" element={<CalendarWorkspace />} /><Route path="/chat" element={<Where />} /></Routes></MemoryRouter></QueryClientProvider>);
+    const join = await screen.findByRole("button", { name: "Join" });
+    fireEvent.keyDown(join, { code: "KeyR", key: "r", altKey: true });
+    await waitFor(() => expect(chatWith).toHaveBeenCalledWith("boss"));
+    expect(await screen.findByText("?c=direct-1")).toBeTruthy();
+    cleanup();
+    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={["/calendar"]}><Routes>
+      <Route path="/calendar" element={<CalendarWorkspace />} /><Route path="/chat" element={<Where />} /></Routes></MemoryRouter></QueryClientProvider>);
+    fireEvent.keyDown(await screen.findByRole("button", { name: "Join" }), { code: "KeyR", key: "r", altKey: true, ctrlKey: true });
+    expect(await screen.findByText("?c=chat-m1")).toBeTruthy();
     vi.useRealTimers();
   });
 

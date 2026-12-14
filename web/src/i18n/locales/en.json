@@ -128,6 +128,8 @@
     }
   },
   "shortcuts": {
+    "replyMeeting": "Chat with the meeting's organiser (in the Calendar)",
+    "replyAllMeeting": "Open the meeting's chat (in the Calendar)",
     "calendarAgenda": "Month view with the chosen day's meetings (in the Calendar)",
     "calendarWeekMonth": "Week or Month view (in the Calendar)",
     "forwardMeeting": "Forward the meeting (in the Calendar)",

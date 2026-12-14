@@ -100,6 +100,8 @@ export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () 
     { key: "joinMeetingCtrl", keys: `${modifier}+J`, action: t("shortcuts.joinMeeting") },
     { key: "cancelMeeting", keys: "Delete", action: t("shortcuts.cancelMeeting") },
     { key: "forwardMeeting", keys: `${modifier}+Alt+F`, action: t("shortcuts.forwardMeeting") },
+    { key: "replyMeeting", keys: "Alt+R", action: t("shortcuts.replyMeeting") },
+    { key: "replyAllMeeting", keys: "Ctrl+Alt+R", action: t("shortcuts.replyAllMeeting") },
     { key: "sendMeeting", keys: `${modifier}+S`, action: t("shortcuts.sendMeeting") },
     { key: "sendMeetingEnter", keys: `${modifier}+Enter`, action: t("shortcuts.sendMeeting") },
     { key: "discardMeeting", keys: "Esc", action: t("shortcuts.discardMeeting") },

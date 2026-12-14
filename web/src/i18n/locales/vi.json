@@ -128,6 +128,8 @@
     }
   },
   "shortcuts": {
+    "replyMeeting": "Nhắn người tổ chức cuộc họp (trong Lịch)",
+    "replyAllMeeting": "Mở chat cuộc họp (trong Lịch)",
     "calendarAgenda": "Xem tháng kèm cuộc họp của ngày đã chọn (trong Lịch)",
     "calendarWeekMonth": "Xem tuần hoặc tháng (trong Lịch)",
     "forwardMeeting": "Chuyển tiếp cuộc họp (trong Lịch)",

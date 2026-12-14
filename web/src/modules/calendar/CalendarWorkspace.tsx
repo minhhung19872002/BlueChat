@@ -21,6 +21,7 @@ import { RegistrationsDialog } from "../webinars/RegistrationsDialog";
 import { EventThemingDialog } from "../webinars/EventThemingDialog";
 import { NewTownHallDialog } from "../webinars/NewTownHallDialog";
 import { townHallsApi } from "../../api/townhalls";
+import { searchApi } from "../../api/search";
 
 /** The server's number for a webinar meeting (docs/00 D60). */
 const WEBINAR = 4;
@@ -289,6 +290,18 @@ export function CalendarWorkspace() {
                 if (event.key === "Delete" && !event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey && removable(m)) {
                   event.preventDefault();
                   removeFromCalendar(m);
+                  return;
+                }
+                // "Reply to meeting." Alt+R: a chat with the organiser; "Reply all to meeting." Ctrl+Alt+R: the meeting's chat (T-460).
+                if (event.code === "KeyR" && event.altKey && !event.shiftKey && !event.metaKey
+                  && !(event.target instanceof HTMLSelectElement || event.target instanceof HTMLInputElement)) {
+                  if (event.ctrlKey) {
+                    event.preventDefault();
+                    navigate(`/chat?c=${m.conversationId}`);
+                  } else if (m.organizerId !== me) {
+                    event.preventDefault();
+                    void searchApi.chatWith(m.organizerId).then((chat) => navigate(`/chat?c=${chat.id}`)).catch(() => undefined);
+                  }
                   return;
                 }
                 if (m.cancelled || event.metaKey) return;
