@@ -546,6 +546,19 @@ export default function ChatPage() {
     await queryClient.invalidateQueries({ queryKey: chatsKey });
   }, [queryClient, selectedId]);
 
+  // One image to another chat or channel (T-542): a copy of the file there, sent with the note.
+  const shareImage = useCallback(async (fileId: string, targetId: string, note: string) => {
+    const [kind, teamId, channelId] = targetId.split(":");
+    if (kind === "channel" && teamId && channelId) {
+      const copy = await api.copyFileToChannel(teamId, channelId, fileId);
+      await api.createPost(teamId, channelId, crypto.randomUUID(), null, note, null, [copy.id]);
+      return;
+    }
+    const copy = await api.copyFileToChat(targetId, fileId);
+    await api.sendMessage(targetId, crypto.randomUUID(), note, { attachmentIds: [copy.id] });
+    await queryClient.invalidateQueries({ queryKey: chatsKey });
+  }, [queryClient]);
+
   const scheduledViews = useMemo(() => (scheduled.data ?? []).map((item) => ({ id: item.id, text: item.text, when: formatWhen(item.sendAt), sendAt: item.sendAt, failed: item.status === 2 })),
     [formatWhen, scheduled.data]);
   const schedule = useCallback(async ({ text, html, importance }: { text: string; html: string; importance: number }, sendAt: Date) => {
@@ -730,6 +743,7 @@ export default function ChatPage() {
         await queryClient.invalidateQueries({ queryKey: chatsKey });
       } : undefined;
     })()} onSave={saveMessage} onForward={selectedChat?.forwardingOff ? undefined : forward}
+      onShareImage={selectedChat?.forwardingOff ? undefined : shareImage}
     pinnedMessage={pinnedView} replyingTo={replyMessage ? { author: person(replyMessage.senderId), text: replyMessage.bodyText } : null}
     onCancelReply={() => setReplyingTo(null)} draft={draft ? { html: draft.html ?? escapeDraft(draft.text), importance: draft.importance } : null} draftsReady={!drafts.isLoading} mentionItems={mentionItems} onDraftChange={saveDraft} draftClearedSignal={draftClearedSignal} urgentAlert={urgentAlert}
     scheduled={scheduledViews} onSchedule={schedule} onCancelScheduled={cancelScheduled} onUpdateScheduled={updateScheduled}

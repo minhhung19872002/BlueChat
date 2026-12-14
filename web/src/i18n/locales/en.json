@@ -427,6 +427,8 @@
     "sideChatsHelp": "Chat one-on-one or with a few people from the meeting chat without leaving the meeting. The chats stay in Chat."
   },
   "files": {
+    "shareImageTo": "Share to a chat or channel",
+    "sharingImage": "Share {name}",
     "qrHidden": "This image has a QR code from someone outside your organisation. It's hidden to keep you safe, which doesn't mean it's harmful. Only scan codes you trust.",
     "qrShow": "Show image",
     "qrShowNamed": "Show image {name}",

@@ -7,6 +7,7 @@ import { ChatWorkspace } from "./ChatWorkspace";
 
 vi.mock("../../api/client", () => ({ api: {} }));
 vi.mock("../../realtime/gateway", () => ({ onEvent: () => () => undefined }));
+vi.mock("../../api/tus", () => ({ fileObjectUrl: () => Promise.resolve("blob:photo"), fileBlob: () => Promise.resolve(new Blob()) }));
 vi.mock("../../store/session", () => ({ useSession: () => undefined }));
 vi.mock("./RichEditor", () => import("./richEditorStub"));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }) }));
@@ -104,6 +105,19 @@ describe("chat messages", () => {
       forwarded: [{ conversationId: "c0", messageId: "f", senderId: "u3", sentAt: base.sentAt, bodyHtml: "x", bodyText: "x" }] }, "me", t);
     expect(view.quote).toEqual({ author: "chat.you {}", text: "lunch?", deleted: false });
     expect(view.forwarded).toEqual([{ author: "u3", text: "x" }]);
+  });
+
+  it("shares one image of a message to another chat with a note (T-542)", async () => {
+    const onShareImage = vi.fn(() => Promise.resolve());
+    const conversations = [{ id: "c1", title: "Chat" }, { id: "c2", title: "Other chat" }];
+    const messages = [{ id: "m", author: "u2", text: "look", files: [], own: false,
+      attachments: [{ fileId: "f1", name: "photo.png", size: 10, contentType: "image/png", inline: true }] }];
+    render(<ChatWorkspace conversations={conversations} selectedId="c1" messages={messages} onShareImage={onShareImage} />);
+    fireEvent.click(await screen.findByRole("button", { name: "files.shareImageTo" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "chat.forwardNote" }), { target: { value: " nice " } });
+    fireEvent.click(screen.getByRole("button", { name: "chat.forwardSend" }));
+    await vi.waitFor(() => expect(onShareImage).toHaveBeenCalledWith("f1", "c2", "nice"));
+    await vi.waitFor(() => expect(screen.queryByRole("group", { name: "chat.forward" })).toBeNull());
   });
 
   it("replies, forwards, pins, saves and shows the pinned banner and saved list", async () => {

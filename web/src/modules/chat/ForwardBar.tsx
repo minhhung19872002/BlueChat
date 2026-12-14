@@ -4,8 +4,10 @@ import { useTranslation } from "react-i18next";
 /** Microsoft: "You can forward up to five messages at a time" (the server enforces the same limit). */
 export const MAX_FORWARD = 5;
 
-export function ForwardBar({ count, targets, onSend, onCancel }: {
+export function ForwardBar({ count, targets, onSend, onCancel, label }: {
   count: number;
+  /** In place of "n of 5 messages": what goes (one image, T-542). */
+  label?: string;
   targets: { id: string; title: string }[];
   onSend: (targetConversationId: string, note: string) => Promise<void>;
   onCancel: () => void;
@@ -24,7 +26,7 @@ export function ForwardBar({ count, targets, onSend, onCancel }: {
   };
   return (
     <div className="bc-chat-replying bc-forward-bar" role="group" aria-label={t("chat.forward")}>
-      <span>{t("chat.forwardCount", { count, max: MAX_FORWARD })}</span>
+      <span>{label ?? t("chat.forwardCount", { count, max: MAX_FORWARD })}</span>
       <select aria-label={t("chat.forwardTo")} value={target} onChange={(event) => setChosen(event.target.value)}>
         {targets.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
       </select>

@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AttachmentList } from "./Attachments";
+import { AttachmentList, ImageShareContext } from "./Attachments";
 import { qrScreening } from "./qrScreen";
 
 const { fileObjectUrl, fileBlob } = vi.hoisted(() => ({ fileObjectUrl: vi.fn(), fileBlob: vi.fn() }));
@@ -73,6 +73,24 @@ describe("attachments", () => {
     await waitFor(() => expect(screen.getByAltText("other.png")).toBeTruthy());
     expect(detect).not.toHaveBeenCalled();
     detect.mockRestore();
+  });
+
+  it("shares an image to another chat or channel from its bar or its menu, where sharing is offered (T-542)", async () => {
+    fileObjectUrl.mockResolvedValue("blob:photo");
+    const share = vi.fn();
+    const attachments = [{ fileId: "i", name: "photo.png", size: 1000, contentType: "image/png", inline: true }];
+    render(<ImageShareContext.Provider value={share}><AttachmentList attachments={attachments} /></ImageShareContext.Provider>);
+    const image = await screen.findByAltText("photo.png");
+    fireEvent.click(screen.getByRole("button", { name: "files.shareImageTo" }));
+    expect(share).toHaveBeenCalledWith({ fileId: "i", name: "photo.png" });
+    fireEvent.contextMenu(image);
+    fireEvent.click(screen.getByRole("menuitem", { name: "files.shareImageTo" }));
+    expect(share).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("menu")).toBeNull();
+    cleanup();
+    render(<AttachmentList attachments={attachments} />);
+    await screen.findByAltText("photo.png");
+    expect(screen.queryByRole("button", { name: "files.shareImageTo" })).toBeNull();
   });
 
   it("shares an image from its bar or its right-click menu: copy it, copy a link, download it (T-491)", async () => {

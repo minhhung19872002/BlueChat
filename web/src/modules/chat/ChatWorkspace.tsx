@@ -9,6 +9,7 @@ import { ChatComposer, type ComposedMessage, type ComposerCommand } from "./Chat
 import { ChatMessageItem, type MessageActions } from "./ChatMessageItem";
 import { ChatAvatar } from "./ChatAvatar";
 import { ForwardBar, MAX_FORWARD } from "./ForwardBar";
+import { ImageShareContext } from "./Attachments";
 import { ImageLightbox, LightboxContext, type LightboxImage } from "./Lightbox";
 import { ScheduledList, type ScheduledView } from "./ScheduledList";
 import type { MentionItem } from "./RichEditor";
@@ -161,6 +162,8 @@ interface ChatWorkspaceProps extends MessageActions {
   onSectionAction?: (action: SectionAction) => void | Promise<void>;
   /** Forwards the chosen messages (in chat order) to another chat with an optional note. */
   onForward?: (ids: string[], targetConversationId: string, note: string) => void | Promise<void>;
+  /** Shares one image of this chat to another chat or channel, as a copy with an optional note (T-542). */
+  onShareImage?: (fileId: string, targetId: string, note: string) => Promise<void>;
   /** "Copy link" on a message (T-354). */
   onCopyLink?: (id: string) => Promise<unknown>;
   /** Channels offered as forward targets after the chats (T-024); their ids are `channel:<team>:<channel>`. */
@@ -261,7 +264,7 @@ export function hasFilters(filters?: SearchFilters): boolean {
 /** The browser can let me pick a screen to share (not on most phones). */
 const canPickScreen = () => typeof navigator !== "undefined" && typeof navigator.mediaDevices?.getDisplayMedia === "function";
 
-export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, onCopyLink, forwardChannels, onListAction, onWebhooks, onBots, onReorderPinned, onMovePinned, hiddenChats = [], onUnhide, onListSearching, pinnedMessage, onUnpin, onAnswerExternal, onBlockAndReport, replyingTo, onCancelReply, saved, reminders, quickViews, hasMoreSaved, onLoadMoreSaved, onToggleSaved, onUnsave, savedWhere = "All", onSavedWhereChange, draft, draftClearedSignal, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onPraise, onCreatePoll, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, channelsSection, mainOverride, sectionChannel, onDropChannel, uploadProgress, uploads = [], onMarkAllRead, onReport, onReadBy, onCardAction, onShowFiles, onPopOut, onShareScreen, onCall, tab = "chat", onTabChange, tabsExtra, tabContent, onShowMembers, composerCommands = [], threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, firstUnreadId, focusMessageId, search, onSearchChange, onSearchFilesChange, searchFilters = {}, onSearchFiltersChange, searchPeople = [], onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, loadCloudFiles, typingText, previewHint }: ChatWorkspaceProps) {
+export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, onShareImage, onCopyLink, forwardChannels, onListAction, onWebhooks, onBots, onReorderPinned, onMovePinned, hiddenChats = [], onUnhide, onListSearching, pinnedMessage, onUnpin, onAnswerExternal, onBlockAndReport, replyingTo, onCancelReply, saved, reminders, quickViews, hasMoreSaved, onLoadMoreSaved, onToggleSaved, onUnsave, savedWhere = "All", onSavedWhereChange, draft, draftClearedSignal, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onPraise, onCreatePoll, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, channelsSection, mainOverride, sectionChannel, onDropChannel, uploadProgress, uploads = [], onMarkAllRead, onReport, onReadBy, onCardAction, onShowFiles, onPopOut, onShareScreen, onCall, tab = "chat", onTabChange, tabsExtra, tabContent, onShowMembers, composerCommands = [], threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, firstUnreadId, focusMessageId, search, onSearchChange, onSearchFilesChange, searchFilters = {}, onSearchFiltersChange, searchPeople = [], onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, loadCloudFiles, typingText, previewHint }: ChatWorkspaceProps) {
   const { t, i18n } = useTranslation();
   const [filter, setFilter] = useState("");
   const searching = filter.trim().length > 0;
@@ -281,6 +284,8 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
     .map(({ id, title }) => ({ id, title })), ...(forwardChannels ?? [])];
   // Forwarding picks up to five messages of this chat, then one target chat and an optional note.
   const [forwarding, setForwarding] = useState<string[] | null>(null);
+  const [sharingImage, setSharingImage] = useState<{ fileId: string; name: string } | null>(null);
+  useEffect(() => setSharingImage(null), [selectedId]);
   // The image viewer walks every shown image of the loaded messages, in chat order (T-317).
   const [viewing, setViewing] = useState<string | null>(null);
   useEffect(() => setViewing(null), [selectedId]);
@@ -793,7 +798,8 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
                   <input type="checkbox" checked={forwarding.includes(message.id)} disabled={!forwarding.includes(message.id) && forwarding.length >= MAX_FORWARD}
                     onChange={(event) => setForwarding((current) => current && (event.target.checked ? [...current, message.id] : current.filter((id) => id !== message.id)))} />
                   {t("chat.forwardPick")}</label>}
-                <LightboxContext.Provider value={setViewing}><ChatMessageItem message={message} actions={actions} /></LightboxContext.Provider>
+                <LightboxContext.Provider value={setViewing}><ImageShareContext.Provider value={onShareImage && forwardTargets.length > 0 ? setSharingImage : null}>
+                  <ChatMessageItem message={message} actions={actions} /></ImageShareContext.Provider></LightboxContext.Provider>
               </div></Fragment>)}
               {hasNewer && onLoadNewer && <button type="button" className="bc-chat-jump" onClick={onLoadNewer}>{t("chat.loadNewer")}</button>}
               {onJumpLatest && <button type="button" className="bc-chat-jump" onClick={onJumpLatest}>{t("chat.jumpLatest")}</button>}
@@ -803,6 +809,8 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
           {!readOnly && (scheduled?.length ?? 0) > 0 && <ScheduledList items={scheduled!} onCancel={onCancelScheduled} onUpdate={onUpdateScheduled} />}
           {viewing && images.some((image) => image.fileId === viewing) && <ImageLightbox images={images} startId={viewing} onClose={() => setViewing(null)}
             onShowMessage={(id) => { const slot = document.getElementById(`bc-msg-${id}`); slot?.scrollIntoView?.({ block: "center" }); slot?.querySelector<HTMLElement>("[tabindex], button")?.focus(); }} />}
+          {sharingImage && onShareImage && <ForwardBar count={1} label={t("files.sharingImage", { name: sharingImage.name })} targets={forwardTargets}
+            onCancel={() => setSharingImage(null)} onSend={async (target, note) => { await onShareImage(sharingImage.fileId, target, note); setSharingImage(null); }} />}
           {forwarding && onForward && <ForwardBar count={forwarding.length} targets={forwardTargets} onCancel={() => setForwarding(null)}
             onSend={async (target, note) => {
               // Keep the order of the chat, not the order of picking.

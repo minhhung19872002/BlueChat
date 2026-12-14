@@ -1,10 +1,13 @@
-import { CopyOutlined, DownloadOutlined, FileOutlined, LinkOutlined } from "@ant-design/icons";
-import { useContext, useEffect, useRef, useState } from "react";
+import { CopyOutlined, DownloadOutlined, FileOutlined, LinkOutlined, ShareAltOutlined } from "@ant-design/icons";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { fileBlob, fileObjectUrl } from "../../api/tus";
 import { LightboxContext } from "./Lightbox";
 import { downloadFile } from "../../store/downloads";
 import { useQrScreen } from "./qrScreen";
+
+/** Sharing one image to another chat or channel (T-542): opens the picker for that image. */
+export const ImageShareContext = createContext<((image: { fileId: string; name: string }) => void) | null>(null);
 
 interface AttachmentView { fileId: string; name: string; size: number; contentType: string; inline: boolean }
 
@@ -100,6 +103,7 @@ function ImageShare({ attachment, url, onCopyLink, menu, onCloseMenu }: { attach
   onCopyLink?: () => Promise<unknown>; menu: boolean; onCloseMenu: () => void }) {
   const { t } = useTranslation();
   const [state, setState] = useState<string | null>(null);
+  const shareTo = useContext(ImageShareContext);
   useEffect(() => {
     if (!state) return;
     const timer = window.setTimeout(() => setState(null), 2500);
@@ -109,6 +113,8 @@ function ImageShare({ attachment, url, onCopyLink, menu, onCloseMenu }: { attach
   const items = [
     typeof ClipboardItem !== "undefined" && typeof navigator.clipboard?.write === "function"
       ? { key: "copy", label: t("files.copyImage"), icon: <CopyOutlined aria-hidden="true" />, act: () => run(() => copyImageToClipboard(attachment.fileId, url), "files.imageCopied") } : null,
+    shareTo ? { key: "share", label: t("files.shareImageTo"), icon: <ShareAltOutlined aria-hidden="true" />,
+      act: () => { onCloseMenu(); shareTo({ fileId: attachment.fileId, name: attachment.name }); } } : null,
     onCopyLink ? { key: "link", label: t("chat.copyLink"), icon: <LinkOutlined aria-hidden="true" />, act: () => run(onCopyLink, "chat.linkCopied") } : null,
     { key: "download", label: t("files.download", { name: attachment.name }), icon: <DownloadOutlined aria-hidden="true" />,
       act: () => run(() => downloadFile(attachment.fileId, attachment.name), "files.downloadStarted") },
