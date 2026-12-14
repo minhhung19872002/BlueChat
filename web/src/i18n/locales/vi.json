@@ -1777,6 +1777,13 @@
     "repeatOn": "Vào ngày",
     "repeatUntil": "Ngày cuối",
     "channel": "Thêm kênh",
+    "room": "Phòng",
+    "noRoom": "Không đặt phòng",
+    "roomFree": "còn trống",
+    "roomBusy": "đã có người đặt",
+    "roomCapacity": "{count} chỗ",
+    "roomTaken": "{name} đã được đặt vào giờ này: chọn phòng hoặc giờ khác.",
+    "inRoom": "Phòng: {name}",
     "noChannel": "Không có kênh"
   },
   "meetingOptions": {
@@ -2004,6 +2011,16 @@
     "confirmDelete": "Gỡ webhook đi {name}?"
   },
   "admin": {
+    "rooms": {
+      "title": "Phòng họp",
+      "hint": "Các phòng mọi người có thể đặt khi lên lịch họp. Mỗi lúc một phòng chỉ thuộc về một cuộc họp.",
+      "none": "Chưa có phòng nào.",
+      "add": "Thêm phòng",
+      "name": "Tên",
+      "building": "Toà nhà",
+      "capacity": "Số chỗ",
+      "confirmDelete": "Xoá {name}? Các cuộc họp đã đặt phòng này sẽ không còn phòng."
+    },
     "brandedReactions": {
       "title": "Biểu cảm thương hiệu trong cuộc họp",
       "hint": "Tối đa 10 ảnh (PNG, GIF, JPEG hoặc WebP, tối đa 256 KB) mà mọi người trong tổ chức dùng để bày tỏ cảm xúc trong cuộc họp, cạnh các biểu cảm của BlueChat.",

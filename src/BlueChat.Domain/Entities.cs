@@ -1582,6 +1582,22 @@ public sealed class Meeting : Entity
     /// meeting chat is derived (HMAC), so that nobody can work out from someone's real id which stand-in is theirs.
     /// </summary>
     public byte[]? NameMaskKey { get; set; }
+
+    /// <summary>The organisation's meeting room booked for it (T-511), or none.</summary>
+    public Guid? RoomId { get; set; }
+}
+
+/// <summary>
+/// A meeting room of the organisation that meetings can book (T-511; Exchange room mailboxes: a name, an optional capacity, grouped by
+/// building). A room is booked by one meeting at a time: a meeting overlapping another booking of it is refused.
+/// </summary>
+public sealed class BookableRoom : Entity
+{
+    public required string Name { get; set; }
+
+    public string? Building { get; set; }
+
+    public int? Capacity { get; set; }
 }
 
 public enum MeetingResponse

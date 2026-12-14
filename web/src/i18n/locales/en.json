@@ -1777,6 +1777,13 @@
     "repeatOn": "On",
     "repeatUntil": "Last day",
     "channel": "Add channel",
+    "room": "Room",
+    "noRoom": "No room",
+    "roomFree": "available",
+    "roomBusy": "busy",
+    "roomCapacity": "{count} seats",
+    "roomTaken": "{name} is booked at this time: choose another room or time.",
+    "inRoom": "Room: {name}",
     "noChannel": "No channel"
   },
   "meetingOptions": {
@@ -2004,6 +2011,16 @@
     "confirmDelete": "Remove the outgoing webhook {name}?"
   },
   "admin": {
+    "rooms": {
+      "title": "Meeting rooms",
+      "hint": "Rooms people can book when they schedule a meeting. A room is booked by one meeting at a time.",
+      "none": "No rooms yet.",
+      "add": "Add room",
+      "name": "Name",
+      "building": "Building",
+      "capacity": "Seats",
+      "confirmDelete": "Delete {name}? Meetings that booked it will show no room."
+    },
     "brandedReactions": {
       "title": "Branded meeting reactions",
       "hint": "Up to 10 images (PNG, GIF, JPEG or WebP, at most 256 KB) that everyone in the organisation can react with in meetings, beside BlueChat's reactions.",

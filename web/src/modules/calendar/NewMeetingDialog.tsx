@@ -68,6 +68,14 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated }: {
   const [found, setFound] = useState<{ userId: string; displayName: string }[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<{ meeting: Meeting; passcode: string } | null>(null);
+  // A room of the organisation (T-511): each shows whether it is free at the chosen time, before the meeting is sent.
+  const [room, setRoom] = useState("");
+  const [roomHours, roomMinutes] = time.split(":").map(Number);
+  const startAt = date && time ? zonedInstant(new Date(`${date}T00:00:00Z`), (roomHours ?? 0) * 60 + (roomMinutes ?? 0), timeZone) : null;
+  const from = startAt && !Number.isNaN(startAt.getTime()) ? startAt.toISOString() : "";
+  const to = from ? new Date(new Date(from).getTime() + minutes * 60_000).toISOString() : "";
+  const rooms = useQuery({ queryKey: ["meeting-rooms", from, to], queryFn: () => meetingsApi.bookableRooms(from, to), enabled: from !== "" });
+  const chosenRoom = (rooms.data ?? []).find((r) => r.id === room);
 
   useEffect(() => {
     if (query.trim().length < 2 || query.includes("@")) { setFound([]); return; }
@@ -99,8 +107,17 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated }: {
         invitees: invitees.map((i) => (i.userId ? { userId: i.userId, required: i.required } : { email: i.email, required: i.required })),
         ...(channel ? { teamId: channel.split("/")[0], channelId: channel.split("/")[1] } : {}),
       });
-      setCreated(result);
-      onCreated(result.meeting);
+      // The room is booked once the meeting exists; if someone took it meanwhile, the meeting stays without it and says so.
+      let meeting = result.meeting;
+      if (room) {
+        try {
+          meeting = await meetingsApi.setRoom(meeting.id, room);
+        } catch (failure) {
+          setError(failure instanceof Error ? failure.message : t("meeting.failed"));
+        }
+      }
+      setCreated({ ...result, meeting });
+      onCreated(meeting);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : t("meeting.failed"));
     } finally {
@@ -134,9 +151,11 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated }: {
       <div className="bc-meeting-dialog" role="dialog" aria-label={t("meeting.created")}>
         <h2>{t("meeting.created")}</h2>
         <p>{created.meeting.title}</p>
+        {error && <p role="alert">{error}</p>}
         <dl>
           <dt>{t("meeting.joinCode")}</dt><dd>{created.meeting.joinCode.replace(/(\d{3})(?=\d)/g, "$1 ")}</dd>
           <dt>{t("meeting.passcode")}</dt><dd>{created.passcode}</dd>
+          {created.meeting.roomName && <><dt>{t("meeting.room")}</dt><dd>{created.meeting.roomName}</dd></>}
           <dt>{t("meeting.link")}</dt><dd><code>{meetingLink(created.meeting.joinCode)}</code> <CopyMeetingLink joinCode={created.meeting.joinCode} /></dd>
         </dl>
         <p className="bc-meeting-hint">{t("meeting.passcodeOnce")}</p>
@@ -196,6 +215,15 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated }: {
       </ul>}
       <Scheduler date={date} timeZone={timeZone} time={time} minutes={minutes} onPick={setTime}
         people={schedulerPeople} />
+      {(rooms.data?.length ?? 0) > 0 && <label>{t("meeting.room")}
+        <select value={room} onChange={(e) => setRoom(e.target.value)}>
+          <option value="">{t("meeting.noRoom")}</option>
+          {rooms.data!.map((r) => <option key={r.id} value={r.id} disabled={r.available === false && r.id !== room}>
+            {[r.name, r.building, r.capacity ? t("meeting.roomCapacity", { count: r.capacity }) : null].filter(Boolean).join(" · ")}
+            {" — "}{t(r.available === false ? "meeting.roomBusy" : "meeting.roomFree")}</option>)}
+        </select>
+      </label>}
+      {chosenRoom?.available === false && <p role="alert">{t("meeting.roomTaken", { name: chosenRoom.name })}</p>}
       {channelAllowed && <label>{t("meeting.channel")}
         <select value={channel} onChange={(e) => setChannel(e.target.value)}>
           {privateAllowed && <option value="">{t("meeting.noChannel")}</option>}
@@ -206,7 +234,7 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated }: {
       {error && <p role="alert">{error}</p>}
       <div className="bc-meeting-actions">
         <button type="button" onClick={onClose}>{t("meeting.cancelEdit")}</button>
-        <button type="button" className="bc-primary" disabled={!title.trim()} title="Ctrl+S" onClick={() => void create()}>{t("meeting.send")}</button>
+        <button type="button" className="bc-primary" disabled={!title.trim() || chosenRoom?.available === false} title="Ctrl+S" onClick={() => void create()}>{t("meeting.send")}</button>
       </div>
     </div>
   );

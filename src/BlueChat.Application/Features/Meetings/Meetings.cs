@@ -42,7 +42,10 @@ public sealed record MeetingDto(
     // This occurrence alone is cancelled, not the whole series (T-457): it cannot be removed from a calendar on its own.
     bool OccurrenceCancelled = false,
     // A webinar or town hall I run or present in: its event group chat is mine to open (T-497).
-    bool EventStaff = false);
+    bool EventStaff = false,
+    // The organisation's room it booked (T-511): everyone invited sees where it is.
+    Guid? RoomId = null,
+    string? RoomName = null);
 
 /// <summary>A new meeting and its passcode: shown to the organiser and put in the first invitations (only its hash is kept).</summary>
 public sealed record CreatedMeetingDto(MeetingDto Meeting, string Passcode);
@@ -220,6 +223,9 @@ public sealed class MeetingAccess(BlueChatDbContext db, ICurrentUser currentUser
         var me = currentUser.UserId;
         var showAs = await db.MeetingShowAs.AsNoTracking().Where(s => ids.Contains(s.MeetingId) && s.UserId == me)
             .ToDictionaryAsync(s => s.MeetingId, s => s.ShowAs, ct);
+        var roomIds = meetings.Where(m => m.RoomId is not null).Select(m => m.RoomId!.Value).Distinct().ToList();
+        var rooms = roomIds.Count == 0 ? new Dictionary<Guid, string>()
+            : await db.BookableRooms.AsNoTracking().Where(r => roomIds.Contains(r.Id)).ToDictionaryAsync(r => r.Id, r => r.Name, ct);
         return meetings.Select(m =>
         {
             var mine = invitees.Where(i => i.MeetingId == m.Id).ToList();
@@ -233,7 +239,8 @@ public sealed class MeetingAccess(BlueChatDbContext db, ICurrentUser currentUser
                     i.UserId is { } id ? names.GetValueOrDefault(id) : null, i.Required, i.Response)).ToList(), EventStartedAt: m.EventStartedAt,
                 TeamId: m.ChannelId is { } channel && teams.TryGetValue(channel, out var team) ? team : null, ChannelId: m.ChannelId,
                 MyShowAs: showAs.GetValueOrDefault(m.Id, MeetingShowAs.Busy),
-                EventStaff: m.Type is MeetingType.Webinar or MeetingType.TownHall && OpenEventChatHandler.Staff(m).Contains(me));
+                EventStaff: m.Type is MeetingType.Webinar or MeetingType.TownHall && OpenEventChatHandler.Staff(m).Contains(me),
+                RoomId: m.RoomId is { } room && rooms.ContainsKey(room) ? room : null, RoomName: m.RoomId is { } named ? rooms.GetValueOrDefault(named) : null);
         }).ToList();
     }
 
@@ -364,7 +371,7 @@ public sealed class CreateMeetingHandler(BlueChatDbContext db, ICurrentUser curr
 }
 
 public sealed class UpdateMeetingHandler(BlueChatDbContext db, MeetingAccess access, TimeProvider clock, ExternalInvitees external,
-    BlueChat.Infrastructure.Activity.ActivityFeed activity) : IRequestHandler<UpdateMeeting, MeetingDto>
+    BlueChat.Infrastructure.Activity.ActivityFeed activity, RoomBookings bookings) : IRequestHandler<UpdateMeeting, MeetingDto>
 {
     public async Task<MeetingDto> Handle(UpdateMeeting request, CancellationToken ct)
     {
@@ -384,6 +391,12 @@ public sealed class UpdateMeetingHandler(BlueChatDbContext db, MeetingAccess acc
         meeting.EndAt = request.EndAt.ToUniversalTime();
         meeting.TimeZone = request.TimeZone;
         meeting.Recurrence = request.Recurrence;
+        // Its room must still be free at the new times (T-511).
+        if (meeting.RoomId is { } roomId && await db.BookableRooms.AnyAsync(r => r.Id == roomId, ct))
+        {
+            await RoomCheck.FreeAsync(bookings, meeting, roomId, clock.GetUtcNow(), ct);
+        }
+
         meeting.IcsSequence++; // iTIP (RFC 5546 §2.1.4): every change the invitees' calendars must take raises SEQUENCE
 
         // Invitees: keep the answers of those still invited, add the new, remove the dropped.

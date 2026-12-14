@@ -13,6 +13,7 @@ import { PoliciesAdmin } from "./PoliciesAdmin";
 import { AppsAdmin } from "./AppsAdmin";
 import { BotsAdmin } from "./BotsAdmin";
 import { BrandedReactionsAdmin } from "./BrandedReactionsAdmin";
+import { RoomsAdmin } from "./RoomsAdmin";
 import "./AdminPage.css";
 
 /** Admin (spec §10.2): what the signed-in person's permissions allow; the rest arrives in its phase (spec §14). */
@@ -36,6 +37,7 @@ export default function AdminPage() {
     {policies && <AppsAdmin canEdit={permissions.includes("chat.admin.policies.edit")} />}
     {policies && <BotsAdmin canEdit={permissions.includes("chat.admin.policies.edit")} />}
     {policies && <BrandedReactionsAdmin canEdit={permissions.includes("chat.admin.policies.edit")} />}
+    {policies && <RoomsAdmin canEdit={permissions.includes("chat.admin.policies.edit")} />}
     {reports && <UsageAdmin />}
     {reports && <CallQualityAdmin />}
     {compliance && <ComplianceAdmin canEdit={permissions.includes("chat.admin.compliance.edit")} />}

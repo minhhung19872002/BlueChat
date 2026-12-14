@@ -106,6 +106,7 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
     public DbSet<CustomEmoji> CustomEmojis => Set<CustomEmoji>();
 
     public DbSet<BrandedReaction> BrandedReactions => Set<BrandedReaction>();
+    public DbSet<BookableRoom> BookableRooms => Set<BookableRoom>();
 
     public DbSet<Sticker> Stickers => Set<Sticker>();
 
@@ -635,6 +636,7 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.HasIndex(x => new { x.TenantId, x.ConversationId });
             // Every chat request asks whether its chat is a meeting's hiding attendee names (T-508): only those few are indexed.
             e.HasIndex(x => x.ConversationId).HasFilter("name_mask_key IS NOT NULL").HasDatabaseName("ix_meetings_conversation_id_name_mask");
+            e.HasIndex(x => x.RoomId).HasFilter("room_id IS NOT NULL");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 
@@ -783,6 +785,15 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
         {
             e.ToTable("seen", "activity");
             e.HasIndex(x => new { x.TenantId, x.UserId }).IsUnique().HasFilter("deleted_at IS NULL");
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<BookableRoom>(e =>
+        {
+            e.ToTable("rooms", "meeting");
+            e.Property(x => x.Name).HasMaxLength(100);
+            e.Property(x => x.Building).HasMaxLength(100);
+            e.HasIndex(x => new { x.TenantId, x.Name }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

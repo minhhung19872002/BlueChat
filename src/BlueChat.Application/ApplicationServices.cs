@@ -27,6 +27,7 @@ public static class ApplicationServices
         services.AddScoped<BlueChat.Application.Features.Calls.CallAccess>();
         services.AddScoped<BlueChat.Application.Features.Calls.MeetingRooms>();
         services.AddScoped<BlueChat.Application.Features.Meetings.NameMasks>();
+        services.AddScoped<BlueChat.Application.Features.Meetings.RoomBookings>();
         services.AddScoped<BlueChat.Infrastructure.Chat.ISenderMask, BlueChat.Application.Features.Meetings.MeetingSenderMask>();
         services.AddScoped<BlueChat.Application.Features.Calls.MeetingModeration>();
         services.AddScoped<BlueChat.Application.Features.Meetings.MeetingAccess>();

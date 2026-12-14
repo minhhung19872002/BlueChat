@@ -1,0 +1,47 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import "../../i18n";
+
+const bookableRooms = vi.fn();
+const create = vi.fn();
+const setRoom = vi.fn();
+vi.mock("../../api/meetings", () => ({
+  meetingsApi: {
+    bookableRooms: (from?: string, to?: string) => bookableRooms(from, to), create: (body: unknown) => create(body),
+    setRoom: (id: string, room: string | null) => setRoom(id, room), availability: vi.fn().mockResolvedValue([]),
+  },
+}));
+vi.mock("../../api/client", () => ({ api: { people: vi.fn().mockResolvedValue([]), teams: () => Promise.resolve([]) } }));
+const session = vi.hoisted(() => ({ me: { userId: "me" } as Record<string, unknown>, settings: {} }));
+vi.mock("../../store/session", () => ({ useSession: (select: (s: unknown) => unknown) => select(session) }));
+afterEach(() => { cleanup(); vi.clearAllMocks(); });
+
+const { NewMeetingDialog } = await import("./NewMeetingDialog");
+
+const meeting = { id: "m1", title: "Plan", joinCode: "123456789012", roomName: null };
+
+describe("booking a room when scheduling (T-511)", () => {
+  it("shows whether each room is free, keeps a busy one out of reach and books the chosen one", async () => {
+    bookableRooms.mockResolvedValue([
+      { id: "lotus", name: "Lotus", building: "Tower A", capacity: 8, available: true },
+      { id: "orchid", name: "Orchid", building: null, capacity: null, available: false },
+    ]);
+    create.mockResolvedValue({ meeting, passcode: "abc123" });
+    setRoom.mockResolvedValue({ ...meeting, roomName: "Lotus" });
+    render(<QueryClientProvider client={new QueryClient()}>
+      <NewMeetingDialog day={new Date("2027-03-01T00:00:00Z")} timeZone="UTC" onClose={() => undefined} onCreated={() => undefined} />
+    </QueryClientProvider>);
+    const lotus = await screen.findByRole("option", { name: /Lotus · Tower A · 8 seats — available/ });
+    const orchid = screen.getByRole<HTMLOptionElement>("option", { name: /Orchid — busy/ });
+    expect(orchid.disabled).toBe(true);
+    // The rooms are asked for the chosen time: 09:00 for 30 minutes.
+    expect(bookableRooms).toHaveBeenCalledWith("2027-03-01T09:00:00.000Z", "2027-03-01T09:30:00.000Z");
+
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Plan" } });
+    fireEvent.change(lotus.closest("select")!, { target: { value: "lotus" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(setRoom).toHaveBeenCalledWith("m1", "lotus"));
+    expect(await screen.findByText("Lotus")).toBeTruthy();
+  });
+});

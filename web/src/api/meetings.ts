@@ -50,7 +50,13 @@ export interface Meeting {
   occurrenceCancelled?: boolean;
   /** A webinar or town hall I run or present in: its event group chat is open to me (T-497). */
   eventStaff?: boolean;
+  /** The organisation's room it booked (T-511). */
+  roomId?: string | null;
+  roomName?: string | null;
 }
+
+/** One of the organisation's meeting rooms (T-511); `available` when asked for a time: whether no other meeting books it then. */
+export interface BookableRoom { id: string; name: string; building: string | null; capacity: number | null; available?: boolean | null }
 
 export interface MeetingInput {
   title: string;
@@ -203,6 +209,13 @@ export const meetingsApi = {
   recap: (id: string) => request<MeetingRecap>("GET", `/api/v1/meetings/${id}/recap`),
   /** My own "Show as" for a meeting (T-349). */
   setShowAs: (id: string, showAs: number) => request<Meeting>("PUT", `/api/v1/meetings/${id}/show-as`, { showAs }),
+  /** The organisation's rooms (T-511); with a time, whether each is free then (the meeting being edited aside). */
+  bookableRooms: (from?: string, to?: string, meetingId?: string) => request<BookableRoom[]>("GET", "/api/v1/meeting-rooms"
+    + (from && to ? `?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}${meetingId ? `&meetingId=${meetingId}` : ""}` : "")),
+  /** Books a room for a meeting, or frees it (null); refused with `meeting_room_busy` while another meeting has it. */
+  setRoom: (id: string, roomId: string | null) => request<Meeting>("PUT", `/api/v1/meetings/${id}/room`, { roomId }),
+  addRoom: (room: { name: string; building: string | null; capacity: number | null }) => request<BookableRoom>("POST", "/api/v1/admin/meeting-rooms", room),
+  removeRoom: (id: string) => request<unknown>("DELETE", `/api/v1/admin/meeting-rooms/${id}`),
   /** When people are busy (0), tentative (1) or out of office (2) in a period, for the scheduler of a new meeting (T-347): times only. */
   availability: (userIds: string[], from: string, to: string, except?: string) =>
     request<PersonAvailability[]>("POST", "/api/v1/meetings/availability", { userIds, from, to, ...(except ? { except } : {}) }),
