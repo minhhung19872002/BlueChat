@@ -284,7 +284,8 @@ export const api = {
   addMembers: (conversationId: string, userIds: string[], history: number, historyDays: number | null) =>
     request<ChatMessage>("POST", `/api/v1/chats/${conversationId}/members`, { userIds, history, historyDays }),
   removeMember: (conversationId: string, userId: string) => request<ChatMessage>("DELETE", `/api/v1/chats/${conversationId}/members/${userId}`),
-  leave: (conversationId: string) => request<ChatMessage>("POST", `/api/v1/chats/${conversationId}/leave`),
+  leave: (conversationId: string, removeHistory = false) =>
+    request<ChatMessage>("POST", `/api/v1/chats/${conversationId}/leave${removeHistory ? "?removeHistory=true" : ""}`),
   setConversationImage: (conversationId: string, fileId: string | null) =>
     request<ChatMessage>("PUT", `/api/v1/chats/${conversationId}/image`, { fileId }),
   rename: (conversationId: string, title: string) => request<ChatMessage>("PUT", `/api/v1/chats/${conversationId}/title`, { title }),

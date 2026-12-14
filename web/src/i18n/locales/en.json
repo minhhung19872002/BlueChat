@@ -1353,6 +1353,9 @@
     "vi": "Tiếng Việt"
   },
   "people": {
+    "leaveRemoveHistory": "Also remove the chat history from my chat and search lists",
+    "leaveConfirm": "Leave",
+    "leaveCancel": "Cancel",
     "newChat": "New chat",
     "close": "Close",
     "search": "Find people",

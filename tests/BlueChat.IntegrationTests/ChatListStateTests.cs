@@ -85,6 +85,15 @@ public sealed class ChatListStateTests(StackFixture stack)
         var group = (await DataAsync(await me.Client.PostAsJsonAsync("/api/v1/chats/group",
             new { title = "Desk", participantIds = new[] { others[0].Id, others[1].Id } }))).GetProperty("id").GetGuid();
         await ExpectCodeAsync(await me.Client.DeleteAsync($"/api/v1/chats/{group}/history"), HttpStatusCode.BadRequest, "chat_history_remove_invalid");
+
+        // T-588: leaving with "remove chat history" takes the group out of my list and my search; leaving without it keeps both.
+        await SendAsync(others[0].Client, group, "group plan beta");
+        await DataAsync(await others[1].Client.PostAsync($"/api/v1/chats/{group}/leave", null));
+        (await IdsAsync(others[1].Client)).Should().Contain(group);
+        await DataAsync(await me.Client.PostAsync($"/api/v1/chats/{group}/leave?removeHistory=true", null));
+        (await IdsAsync(me.Client)).Should().NotContain(group);
+        (await DataAsync(await me.Client.GetAsync("/api/v1/search?q=beta&scope=messages"))).GetRawText().Should().NotContain("group plan");
+        (await DataAsync(await others[1].Client.GetAsync("/api/v1/search?q=beta&scope=messages"))).GetRawText().Should().Contain("group plan");
     }
 
     [Fact]

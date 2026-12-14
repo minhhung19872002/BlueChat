@@ -39,7 +39,10 @@ public sealed record AddConversationMembers(Guid ConversationId, IReadOnlyList<G
 
 public sealed record RemoveConversationMember(Guid ConversationId, Guid UserId) : IRequest<MessageDto>;
 
-public sealed record LeaveConversation(Guid ConversationId) : IRequest<MessageDto>;
+/// <summary><c>RemoveHistory</c> (T-588; Microsoft Support "Hide a chat, remove chat history or leave a chat thread in Microsoft Teams",
+/// read 2026-12-15: "Select the check box to confirm that you want to remove chat history from your chat and search lists when you
+/// leave"): without it the chat stays in my list to read, as "When you leave a conversation, the chat history stays".</summary>
+public sealed record LeaveConversation(Guid ConversationId, bool RemoveHistory = false) : IRequest<MessageDto>;
 
 public sealed record RenameConversation(Guid ConversationId, string Title) : IRequest<MessageDto>;
 
@@ -252,6 +255,14 @@ public sealed class LeaveConversationHandler(BlueChatDbContext db, ICurrentUser 
                 var member = (await GroupMembership.ActiveMembersAsync(db, conversation.Id, ct))
                     .FirstOrDefault(item => item.UserId == currentUser.UserId) ?? throw AppException.NotFound("conversation_not_found");
                 GroupMembership.End(member, sequence, clock);
+                if (request.RemoveHistory)
+                {
+                    // Nothing of it is mine to read or find any more, and it leaves my list.
+                    member.HistoryFromSequence = sequence + 1;
+                    member.Hidden = true;
+                    member.PinnedOrder = null;
+                    member.MarkedUnread = false;
+                }
             }, ct);
         await relay.RosterAsync(conversation.Id, add: [], remove: [], ct);
         return SendMessageHandler.ToDto(stored);

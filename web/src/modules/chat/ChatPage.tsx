@@ -617,7 +617,11 @@ export default function ChatPage() {
     onAddExternal={async (address) => { await api.addExternalMember(selectedId, address); await refreshMembers(); }}
     onRemove={canRemoveMembers ? async (userId) => { await api.removeMember(selectedId, userId); await refreshMembers(); } : undefined}
     onRename={async (title) => { await api.rename(selectedId, title); await refreshMembers(); }}
-    onLeave={async () => { await api.leave(selectedId); setShowMembers(false); await refreshMembers(); }}
+    onLeave={async (removeHistory) => {
+      await api.leave(selectedId, removeHistory);
+      setShowMembers(false);
+      if (removeHistory) await queryClient.invalidateQueries({ queryKey: chatsKey }); else await refreshMembers();
+    }}
     onImage={async (file) => {
       const fileId = file ? await uploadFile(selectedId, file) : null;
       await api.setConversationImage(selectedId, fileId);

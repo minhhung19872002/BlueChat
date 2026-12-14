@@ -135,7 +135,8 @@ export function MembersPanel({ title, members, search, onAdd, onAddExternal, onR
   /** Absent when the messaging policy does not let the person remove people (BUG-097). */
   onRemove?: (userId: string) => Promise<void>;
   onRename: (title: string) => Promise<void>;
-  onLeave: () => Promise<void>;
+  /** Leaves; with removeHistory the chat also leaves my list and search (T-588). */
+  onLeave: (removeHistory: boolean) => Promise<void>;
   onClose: () => void;
 }) {
   const [choosingEmoji, setChoosingEmoji] = useState(false);
@@ -147,6 +148,9 @@ export function MembersPanel({ title, members, search, onAdd, onAddExternal, onR
   const [name, setName] = useState(title);
   const [address, setAddress] = useState("");
   const [error, setError] = useState<string | null>(null);
+  // Leaving asks first, with the choice to remove the chat's history from my lists (T-588).
+  const [leaving, setLeaving] = useState(false);
+  const [removeHistory, setRemoveHistory] = useState(false);
   const run = async (action: () => Promise<void>, failure: string) => {
     setError(null);
     // The server's own message (for example "your organisation's policy does not allow this") is the most useful.
@@ -203,7 +207,12 @@ export function MembersPanel({ title, members, search, onAdd, onAddExternal, onR
           onClick={() => void run(async () => { await onAddExternal(address.trim()); setAddress(""); }, "people.addFailed")}>{t("people.addExternal")}</button>
       </div>}
       {error && <p className="bc-composer-error" role="alert">{error}</p>}
-      <button type="button" className="bc-chat-action bc-people-leave" onClick={() => void run(onLeave, "people.leaveFailed")}>{t("people.leave")}</button>
+      {leaving ? <div className="bc-people-leave-confirm" role="group" aria-label={t("people.leave")}>
+        <label><input type="checkbox" checked={removeHistory} onChange={(event) => setRemoveHistory(event.target.checked)} />{t("people.leaveRemoveHistory")}</label>
+        <button type="button" className="bc-chat-action bc-people-leave" onClick={() => void run(() => onLeave(removeHistory), "people.leaveFailed")}>{t("people.leaveConfirm")}</button>
+        <button type="button" className="bc-chat-action" onClick={() => { setLeaving(false); setRemoveHistory(false); }}>{t("people.leaveCancel")}</button>
+      </div>
+        : <button type="button" className="bc-chat-action bc-people-leave" onClick={() => setLeaving(true)}>{t("people.leave")}</button>}
     </section>
   );
 }

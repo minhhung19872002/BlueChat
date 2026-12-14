@@ -96,6 +96,16 @@ describe("people panels", () => {
     expect((await screen.findByRole("alert")).textContent).toBe("One other organisation per group chat");
   });
 
+  it("asks before leaving, with the choice to remove the chat history from my lists (T-588)", async () => {
+    const onLeave = vi.fn().mockResolvedValue(undefined);
+    render(<MembersPanel title="Team" members={[]} search={search} onAdd={vi.fn()} onRename={vi.fn()} onLeave={onLeave} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "people.leave" }));
+    expect(onLeave).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByLabelText("people.leaveRemoveHistory"));
+    fireEvent.click(screen.getByRole("button", { name: "people.leaveConfirm" }));
+    await waitFor(() => expect(onLeave).toHaveBeenCalledWith(true));
+  });
+
   it("offers no address field where adding other organisations is not offered", () => {
     render(<MembersPanel title="Team" members={[]} search={search} onAdd={vi.fn()} onRename={vi.fn()} onLeave={vi.fn()} onClose={vi.fn()} />);
     expect(screen.queryByLabelText("people.externalAddress")).toBeNull();

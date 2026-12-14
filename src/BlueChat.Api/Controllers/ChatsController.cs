@@ -176,8 +176,8 @@ public sealed class ChatsController(IMediator mediator) : ControllerBase
         ApiResponse.Ok(await mediator.Send(new RemoveConversationMember(conversationId, userId), ct));
 
     [HttpPost("{conversationId:guid}/leave")]
-    public async Task<ApiResponse<MessageDto>> Leave(Guid conversationId, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new LeaveConversation(conversationId), ct));
+    public async Task<ApiResponse<MessageDto>> Leave(Guid conversationId, [FromQuery] bool removeHistory = false, CancellationToken ct = default) =>
+        ApiResponse.Ok(await mediator.Send(new LeaveConversation(conversationId, removeHistory), ct));
 
     [HttpPut("{conversationId:guid}/image")]
     public async Task<ApiResponse<MessageDto>> SetImage(Guid conversationId, ChatImageRequest request, CancellationToken ct) =>

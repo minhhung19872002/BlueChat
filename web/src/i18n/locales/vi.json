@@ -1353,6 +1353,9 @@
     "vi": "Tiếng Việt"
   },
   "people": {
+    "leaveRemoveHistory": "Xoá luôn lịch sử chat khỏi danh sách chat và kết quả tìm của tôi",
+    "leaveConfirm": "Rời",
+    "leaveCancel": "Huỷ",
     "newChat": "Chat mới",
     "close": "Đóng",
     "search": "Tìm người",
