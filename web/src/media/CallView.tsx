@@ -132,14 +132,16 @@ function AddPeople({ callId, inCall, onClose }: { callId: string; inCall: string
 /** Those who let people in hear BlueChat's chime when someone new starts waiting in the lobby (T-151). */
 export function useLobbyChime(call: CallInfo | undefined, admits: boolean) {
   const known = useRef<Set<string> | null>(null);
+  // "Requests to join" sound with calls and meeting starts (T-571).
+  const callSounds = useSession((state) => state.settings.callSounds ?? true);
   const waiting = (call?.participants ?? []).filter((p) => p.response === CallResponse.Lobby).map((p) => p.userId);
   const key = waiting.join(",");
   useEffect(() => {
     const now = new Set(key ? key.split(",") : []);
     // The first look only learns who is already waiting; the sound is for newcomers.
-    if (admits && known.current && [...now].some((id) => !known.current!.has(id))) playChime();
+    if (admits && callSounds && known.current && [...now].some((id) => !known.current!.has(id))) playChime();
     known.current = now;
-  }, [key, admits]);
+  }, [key, admits, callSounds]);
 }
 
 /** A tone when a delegate joins (T-534), once someone in the call on their own line asked for it in Settings. */

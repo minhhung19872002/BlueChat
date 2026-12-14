@@ -287,6 +287,8 @@
     "msgMove": "Move to the previous or next message"
   },
   "settings": {
+    "urgentSound": "Play sounds with urgent notifications",
+    "callSounds": "Play sound with incoming calls, requests to join, and meeting start notifications",
     "bannerPosition": "Position on the screen",
     "bannerPosition_bottomRight": "Bottom right",
     "bannerPosition_topRight": "Top right",

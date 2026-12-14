@@ -43,6 +43,13 @@ public sealed record UserSettingsDto
     /// <summary>A sound with notifications shown inside the app (T-094).</summary>
     public bool NotificationSound { get; init; } = true;
 
+    /// <summary>T-571 (Microsoft Support "Manage notifications in Microsoft Teams", read 2026-12-15): "Play sounds with urgent and priority
+    /// contact notifications" — urgent messages sound even with the other sounds off.</summary>
+    public bool UrgentSound { get; init; } = true;
+
+    /// <summary>T-571: "Play sound with incoming calls, requests to join, and meeting start notifications".</summary>
+    public bool CallSounds { get; init; } = true;
+
     /// <summary>The newest message's first words under each chat in the chat list (T-359).</summary>
     public bool ChatListPreviews { get; init; } = true;
 

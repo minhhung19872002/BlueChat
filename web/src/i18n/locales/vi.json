@@ -287,6 +287,8 @@
     "msgMove": "Sang tin trước hoặc sau"
   },
   "settings": {
+    "urgentSound": "Phát âm thanh với thông báo khẩn cấp",
+    "callSounds": "Phát âm thanh với cuộc gọi đến, yêu cầu tham gia và thông báo cuộc họp bắt đầu",
     "bannerPosition": "Vị trí trên màn hình",
     "bannerPosition_bottomRight": "Dưới bên phải",
     "bannerPosition_topRight": "Trên bên phải",

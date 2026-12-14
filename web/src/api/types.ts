@@ -48,6 +48,9 @@ export interface UserSettings {
   meetingChatTentative?: MeetingChatChoice;
   /** Calendar notifications (T-567): where invites, updates, cancellations and forwards of my meetings show. */
   calendarNotifications?: Partial<Record<CalendarNotificationKind, "both" | "feed" | "off">>;
+  /** Urgent messages' sound, and the sound of calls, requests to join and meeting starts (T-571). */
+  urgentSound?: boolean;
+  callSounds?: boolean;
   /** Banner position and size (T-570). */
   bannerPosition?: "bottomRight" | "topRight" | "bottomLeft" | "topLeft";
   bannerSize?: "comfy" | "compact";

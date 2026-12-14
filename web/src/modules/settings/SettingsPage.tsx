@@ -363,6 +363,12 @@ function NotificationsCard({ settings, change }: { settings: UserSettings; chang
     <Form.Item label={t("settings.sound")} htmlFor="bc-sound">
       <Switch id="bc-sound" checked={settings.notificationSound} onChange={(value) => change("notificationSound", value)} />
     </Form.Item>
+    <Form.Item label={t("settings.urgentSound")} htmlFor="bc-urgent-sound">
+      <Switch id="bc-urgent-sound" checked={settings.urgentSound !== false} onChange={(value) => change("urgentSound", value)} />
+    </Form.Item>
+    <Form.Item label={t("settings.callSounds")} htmlFor="bc-call-sounds">
+      <Switch id="bc-call-sounds" checked={settings.callSounds !== false} onChange={(value) => change("callSounds", value)} />
+    </Form.Item>
     <Form.Item label={t("settings.quiet")} extra={t("settings.quietHelp")} htmlFor="bc-quiet">
       <Switch id="bc-quiet" checked={quiet.enabled} onChange={(value) => change("quietHours", { ...quiet, enabled: value })} />
     </Form.Item>

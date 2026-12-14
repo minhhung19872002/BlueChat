@@ -21,7 +21,9 @@ export function IncomingCall({ callerName, video, screenShare = false, scamSuspe
   const [text, setText] = useState("");
   const ringtone = useSession((state) => state.settings.ringtone ?? "classic");
   const accept = inDesktopApp() ? "Ctrl+Shift" : "Alt+Shift";
-  useEffect(() => startRing(ringtone), [ringtone]);
+  // "Play sound with incoming calls" (T-571): off, the call shows without ringing.
+  const callSounds = useSession((state) => state.settings.callSounds ?? true);
+  useEffect(() => callSounds ? startRing(ringtone) : undefined, [ringtone, callSounds]);
   // Microsoft Support "Keyboard shortcuts for Microsoft Teams" (read 2026-12-14): "Accept video call." Ctrl+Shift+A, "Accept audio
   // call." Ctrl+Shift+S, "Decline call." Ctrl+Shift+D (T-389); the web app accepts with Alt+Shift+A and Alt+Shift+S (T-433), which a
   // browser does not keep for itself. Both work everywhere; the buttons name the one for where BlueChat runs.

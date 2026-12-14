@@ -1,3 +1,4 @@
+import { Importance } from "../api/types";
 import { notification } from "antd";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
@@ -22,6 +23,8 @@ export function InAppNotifications() {
   const navigate = useNavigate();
   const location = useLocation();
   const sound = useSession((state) => state.settings.notificationSound ?? true);
+  // Urgent messages may sound on their own (T-571).
+  const urgentSound = useSession((state) => state.settings.urgentSound ?? true);
   // With previews off (T-358) a notification says who and where, not what.
   const showText = useSession((state) => state.settings.notificationPreview ?? true);
   const me = useSession((state) => state.me?.userId ?? null);
@@ -30,7 +33,7 @@ export function InAppNotifications() {
     // On Chat the list shows it; the desktop app still hears of it, for when its window is hidden (docs/00 D69).
     const onChat = location.pathname.startsWith("/chat");
     if (event.type !== "chat.message.created" || !me || (onChat && !inDesktopApp())) return;
-    const payload = event.payload as { conversationId: string; message: { sequence: number; senderId: string; kind: number; isDeleted: boolean } };
+    const payload = event.payload as { conversationId: string; message: { sequence: number; senderId: string; kind: number; isDeleted: boolean; importance?: number } };
     if (payload.message.senderId === me || payload.message.kind !== 0 || payload.message.isDeleted) return;
     // The chat of the call the person is in shows in the call itself; a pop-up there would only cover the call's controls (BUG-112).
     if (payload.conversationId === useActiveCall.getState().conversationId || quietInCall()) return;
@@ -41,27 +44,27 @@ export function InAppNotifications() {
       const text = showText ? notice.text : t("notify.newMessage");
       notifyHost(notice.sender || t("notify.newMessage"), text, path);
       if (onChat) return;
-      if (sound) playChime();
+      if (sound || (urgentSound && payload.message.importance === Importance.Urgent)) playChime();
       const key = `${payload.conversationId}:${payload.message.sequence}`;
       notification.open({
         key, message: notice.sender || t("notify.newMessage"), description: text.length > 140 ? `${text.slice(0, 140)}…` : text,
         onClick: () => { notification.destroy(key); navigate(path); },
       });
     });
-  }), [location.pathname, me, navigate, showText, sound, t]);
+  }), [location.pathname, me, navigate, showText, sound, t, urgentSound]);
   // An urgent message still unread rings again with every reminder (T-032); on Chat its warning bar shows it, elsewhere a pop-up.
   useEffect(() => onEvent((event) => {
     if (event.type !== "chat.urgent.reminder") return;
     const payload = event.payload as { conversationId?: string; messageId?: string } | undefined;
     if (!payload?.conversationId) return;
-    if (sound) playChime();
+    if (sound || urgentSound) playChime();
     if (location.pathname.startsWith("/chat")) return;
     const key = `urgent:${payload.messageId ?? payload.conversationId}`;
     notification.open({
       key, message: t("notify.urgentReminder"),
       onClick: () => { notification.destroy(key); navigate(`/chat?c=${payload.conversationId}`); },
     });
-  }), [location.pathname, navigate, sound, t]);
+  }), [location.pathname, navigate, sound, t, urgentSound]);
   // A message reminder that came due (T-046), as a banner when the person keeps banners on for reminders; the feed entry, if any, is quiet.
   useEffect(() => onEvent((event) => {
     if (event.type !== "reminder.due") return;

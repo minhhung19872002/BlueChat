@@ -10,11 +10,11 @@ type Handler = (event: { type: string; payload?: unknown }) => void;
 const handlers = new Set<Handler>();
 const handler = { call: (event: Parameters<Handler>[0]) => handlers.forEach((item) => item(event)) };
 vi.mock("../realtime/gateway", () => ({ onEvent: (next: Handler) => { handlers.add(next); return () => { handlers.delete(next); }; } }));
-const { latestActivity, chatMessageNotice, playChime, sound } = vi.hoisted(() => ({ latestActivity: vi.fn(), chatMessageNotice: vi.fn(), playChime: vi.fn(), sound: { on: true, preview: true, duringCalls: true } }));
+const { latestActivity, chatMessageNotice, playChime, sound } = vi.hoisted(() => ({ latestActivity: vi.fn(), chatMessageNotice: vi.fn(), playChime: vi.fn(), sound: { on: true, urgent: true, preview: true, duringCalls: true } }));
 vi.mock("../api/activityBadge", () => ({ latestActivity, chatMessageNotice }));
 vi.mock("./chime", () => ({ playChime }));
 vi.mock("../store/session", () => {
-  const state = () => ({ me: { userId: "me" }, settings: { notificationSound: sound.on, notificationPreview: sound.preview, notificationsDuringCalls: sound.duringCalls } });
+  const state = () => ({ me: { userId: "me" }, settings: { notificationSound: sound.on, urgentSound: sound.urgent, notificationPreview: sound.preview, notificationsDuringCalls: sound.duringCalls } });
   return { useSession: Object.assign((pick: (s: ReturnType<typeof state>) => unknown) => pick(state()), { getState: state }) };
 });
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
@@ -91,6 +91,20 @@ describe("in-app notifications", () => {
     render(<MemoryRouter initialEntries={["/chat"]}><InAppNotifications /></MemoryRouter>);
     await act(async () => { handler.call({ type: "chat.urgent.reminder", payload: { conversationId: "c1", messageId: "m1", remaining: 8 } }); await Promise.resolve(); });
     expect(playChime).toHaveBeenCalledTimes(2);
+  });
+
+  it("sound urgent reminders with other sounds off, unless urgent sounds are off too (T-571)", async () => {
+    sound.on = false;
+    render(<MemoryRouter initialEntries={["/teams"]}><InAppNotifications /></MemoryRouter>);
+    await act(async () => { handler.call({ type: "chat.urgent.reminder", payload: { conversationId: "c1", messageId: "m1", remaining: 9 } }); await Promise.resolve(); });
+    expect(playChime).toHaveBeenCalledTimes(1);
+    cleanup();
+    sound.urgent = false;
+    render(<MemoryRouter initialEntries={["/teams"]}><InAppNotifications /></MemoryRouter>);
+    await act(async () => { handler.call({ type: "chat.urgent.reminder", payload: { conversationId: "c1", messageId: "m2", remaining: 9 } }); await Promise.resolve(); });
+    expect(playChime).toHaveBeenCalledTimes(1);
+    sound.on = true;
+    sound.urgent = true;
   });
 
   it("show a chat message from someone else outside Chat, but not one that mentions the user", async () => {

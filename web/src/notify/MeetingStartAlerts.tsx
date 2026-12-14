@@ -28,7 +28,8 @@ export function dueMeetings(meetings: Meeting[], now: number, told: ReadonlySet<
 export function MeetingStartAlerts() {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
-  const sound = useSession((state) => state.settings.notificationSound ?? true);
+  // Meeting start notifications have their own sound setting (T-571).
+  const sound = useSession((state) => state.settings.callSounds ?? true);
   const told = useRef(new Set<string>(JSON.parse(sessionStorage.getItem("bc.meetingAlerts") ?? "[]") as string[]));
   // The meeting told last (T-434; Microsoft Support "Keyboard shortcuts for Microsoft Teams", read 2026-12-14: "Join from meeting started
   // toast." Ctrl+Shift+J, "Open meeting chat from meeting notification." Ctrl+Shift+R, desktop app only — the web app has "No shortcut"
