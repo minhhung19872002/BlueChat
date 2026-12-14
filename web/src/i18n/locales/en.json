@@ -154,6 +154,19 @@
     "noCamera": "The camera or microphone could not be used.",
     "noMicrophone": "The microphone could not be used."
   },
+  "devices": {
+    "title": "Devices",
+    "speaker": "Speaker",
+    "microphone": "Microphone",
+    "camera": "Camera",
+    "noiseSuppression": "Noise suppression",
+    "systemDefault": "System default",
+    "check": "Check my devices",
+    "stopCheck": "Stop checking",
+    "preview": "Camera preview",
+    "level": "Microphone level",
+    "failed": "The camera or microphone could not be used. Check the browser's permission for this site."
+  },
   "shortcuts": {
     "composeClip": "Record a video clip",
     "diagnostics": "Download diagnostic logs",

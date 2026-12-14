@@ -154,6 +154,19 @@
     "noCamera": "Không dùng được camera hoặc micrô.",
     "noMicrophone": "Không dùng được micrô."
   },
+  "devices": {
+    "title": "Thiết bị",
+    "speaker": "Loa",
+    "microphone": "Micrô",
+    "camera": "Camera",
+    "noiseSuppression": "Lọc tiếng ồn",
+    "systemDefault": "Mặc định của hệ thống",
+    "check": "Kiểm tra thiết bị",
+    "stopCheck": "Dừng kiểm tra",
+    "preview": "Xem trước camera",
+    "level": "Mức micrô",
+    "failed": "Không dùng được camera hoặc micrô. Hãy xem quyền của trình duyệt cho trang này."
+  },
   "shortcuts": {
     "composeClip": "Quay clip video",
     "diagnostics": "Tải nhật ký chẩn đoán",

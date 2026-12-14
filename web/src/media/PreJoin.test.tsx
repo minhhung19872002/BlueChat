@@ -13,7 +13,7 @@ function stream(tracks: MediaStreamTrack[]) {
   } as unknown as MediaStream;
 }
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.removeItem("bc.devices"); });
 
 describe("before joining a meeting", () => {
   it("opens the devices, lists them, and hands over the stream with the microphone as chosen", async () => {
@@ -32,7 +32,9 @@ describe("before joining a meeting", () => {
     // Choosing another microphone opens it (and closes the first stream).
     await act(async () => { fireEvent.change(screen.getByLabelText("Microphone"), { target: { value: "mic-2" } }); });
     await waitFor(() => expect(getUserMedia).toHaveBeenCalledTimes(2));
-    expect((getUserMedia.mock.calls[1]![0].audio as MediaTrackConstraints).deviceId).toEqual({ exact: "mic-2" });
+    expect((getUserMedia.mock.calls[1]![0].audio as MediaTrackConstraints).deviceId).toEqual({ ideal: "mic-2" });
+    // The choice is kept for the next time (T-468).
+    expect(JSON.parse(localStorage.getItem("bc.devices")!).microphone).toBe("mic-2");
     expect(mic.stop).toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "Mute" }));
@@ -51,5 +53,17 @@ describe("before joining a meeting", () => {
     await waitFor(() => expect((screen.getByRole("button", { name: "Join now" }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByRole("button", { name: "Join now" }));
     expect(onJoin).toHaveBeenCalledWith(expect.objectContaining({ micOn: true, cameraOn: false }));
+  });
+
+  it("starts with the devices chosen in Settings, without failing when one is gone (T-468)", async () => {
+    localStorage.setItem("bc.devices", JSON.stringify({ microphone: "mic-9", camera: "cam-9", speaker: "", noiseSuppression: false }));
+    const getUserMedia = vi.fn((_c: MediaStreamConstraints) => Promise.resolve(stream([track("audio"), track("video")])));
+    vi.stubGlobal("navigator", { mediaDevices: { getUserMedia, enumerateDevices: () => Promise.resolve([]) } });
+    render(<PreJoin title="Standup" onJoin={vi.fn()} onCancel={() => undefined} />);
+    await waitFor(() => expect(getUserMedia).toHaveBeenCalled());
+    const asked = getUserMedia.mock.calls[0]![0];
+    expect((asked.audio as MediaTrackConstraints).deviceId).toEqual({ ideal: "mic-9" });
+    expect((asked.audio as MediaTrackConstraints).noiseSuppression).toBe(false);
+    expect((asked.video as MediaTrackConstraints).deviceId).toEqual({ ideal: "cam-9" });
   });
 });

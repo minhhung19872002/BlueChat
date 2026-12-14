@@ -1,5 +1,6 @@
 import { AudioMutedOutlined, AudioOutlined, VideoCameraOutlined } from "@ant-design/icons";
 import { useMirror } from "./mirror";
+import { canChooseSpeaker, readDevicePrefs, saveDevicePrefs } from "./devicePrefs";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -13,8 +14,6 @@ export interface PreJoinChoice {
 
 interface Devices { microphones: MediaDeviceInfo[]; cameras: MediaDeviceInfo[]; speakers: MediaDeviceInfo[] }
 
-/** Browsers that can route audio to a chosen device (HTMLMediaElement.setSinkId). */
-const canChooseSpeaker = typeof HTMLMediaElement !== "undefined" && "setSinkId" in HTMLMediaElement.prototype;
 
 /**
  * Before joining a meeting (T-150): see myself, pick the microphone and camera, choose whether they start on or off, then
@@ -24,9 +23,14 @@ export function PreJoin({ title, onJoin, onCancel }: { title: string; onJoin: (c
   const { t } = useTranslation();
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [devices, setDevices] = useState<Devices>({ microphones: [], cameras: [], speakers: [] });
-  const [speaker, setSpeaker] = useState<string>("");
-  const [microphone, setMicrophone] = useState<string>("");
-  const [camera, setCamera] = useState<string>("");
+  // The devices chosen in Settings > Devices (T-468) start here; a choice made here is kept for the next time too.
+  const [prefs] = useState(readDevicePrefs);
+  const [speaker, setSpeakerState] = useState<string>(prefs.speaker);
+  const [microphone, setMicrophoneState] = useState<string>(prefs.microphone);
+  const [camera, setCameraState] = useState<string>(prefs.camera);
+  const setSpeaker = (value: string) => { setSpeakerState(value); saveDevicePrefs({ speaker: value }); };
+  const setMicrophone = (value: string) => { setMicrophoneState(value); saveDevicePrefs({ microphone: value }); };
+  const setCamera = (value: string) => { setCameraState(value); saveDevicePrefs({ camera: value }); };
   const [micOn, setMicOn] = useState(true);
   const [cameraOn, setCameraOn] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -37,10 +41,10 @@ export function PreJoin({ title, onJoin, onCancel }: { title: string; onJoin: (c
   useEffect(() => {
     let live = true;
     let opened: MediaStream | null = null;
-    const audio: MediaTrackConstraints = { echoCancellation: true, noiseSuppression: true, autoGainControl: true,
-      ...(microphone ? { deviceId: { exact: microphone } } : {}) };
+    const audio: MediaTrackConstraints = { echoCancellation: true, noiseSuppression: prefs.noiseSuppression, autoGainControl: true,
+      ...(microphone ? { deviceId: { ideal: microphone } } : {}) };
     const videoWanted: MediaTrackConstraints | false = cameraOn
-      ? { width: { ideal: 1280 }, height: { ideal: 720 }, ...(camera ? { deviceId: { exact: camera } } : {}) } : false;
+      ? { width: { ideal: 1280 }, height: { ideal: 720 }, ...(camera ? { deviceId: { ideal: camera } } : {}) } : false;
     const open = async () => {
       try {
         opened = await navigator.mediaDevices.getUserMedia({ audio, video: videoWanted });

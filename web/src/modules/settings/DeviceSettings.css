@@ -1,0 +1,5 @@
+.bc-devices-check { display: grid; gap: 0.5rem; margin-block-start: 0.75rem; }
+.bc-devices-preview { inline-size: min(100%, 22rem); aspect-ratio: 16 / 9; border-radius: 8px; background: #000; object-fit: cover; }
+.bc-devices-preview.is-mirrored { transform: scaleX(-1); }
+.bc-devices-level { inline-size: min(100%, 22rem); block-size: 0.5rem; border-radius: 999px; background: var(--bc-border); overflow: hidden; }
+.bc-devices-level span { display: block; block-size: 100%; background: var(--bc-primary); transition: inline-size 80ms linear; }
