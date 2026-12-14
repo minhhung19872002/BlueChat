@@ -19,11 +19,15 @@ type Phase = "idle" | "recording" | "paused" | "done";
  * Record a video or audio clip for a message (T-462; Microsoft Support "Record a video or audio clip in Microsoft Teams", read 2026-12-14):
  * "you can record up to a minute of video or audio"; "Start recording"; "You can pause and continue the recording as many times as you
  * need"; "Camera" turns on audio-only recording; the clip is reviewed, can be deleted to record again, and "Continue" puts it in the
- * message box to be sent. The clip goes as an ordinary attachment, played in the conversation.
+ * message box to be sent. The clip goes as an ordinary attachment, played in the conversation. "Screen" records the screen instead of the
+ * camera (T-464): "Start screen recording", then the screen or window to share; the microphone is recorded with it.
  */
 export function ClipRecorder({ onDone, onClose }: { onDone: (file: File) => void; onClose: () => void }) {
   const { t } = useTranslation();
   const [camera, setCamera] = useState(true);
+  const [screen, setScreen] = useState(false);
+  const canShareScreen = typeof navigator.mediaDevices?.getDisplayMedia === "function";
+  const video = camera || screen;
   const [phase, setPhase] = useState<Phase>("idle");
   const [elapsed, setElapsed] = useState(0);
   const [clip, setClip] = useState<{ blob: Blob; url: string } | null>(null);
@@ -42,7 +46,8 @@ export function ClipRecorder({ onDone, onClose }: { onDone: (file: File) => void
     let gone = false;
     setFailed(false);
     setReady(false);
-    navigator.mediaDevices.getUserMedia({ audio: true, video: camera }).then((media) => {
+    // Recording the screen takes only the microphone here; the screen is chosen when the recording starts.
+    navigator.mediaDevices.getUserMedia({ audio: true, video: camera && !screen }).then((media) => {
       if (gone) { media.getTracks().forEach((track) => track.stop()); return; }
       stream.current = media;
       setReady(true);
@@ -56,7 +61,7 @@ export function ClipRecorder({ onDone, onClose }: { onDone: (file: File) => void
       stream.current?.getTracks().forEach((track) => track.stop());
       stream.current = null;
     };
-  }, [camera, take]);
+  }, [camera, screen, take]);
 
   useEffect(() => () => { if (clip) URL.revokeObjectURL(clip.url); }, [clip]);
 
@@ -71,19 +76,31 @@ export function ClipRecorder({ onDone, onClose }: { onDone: (file: File) => void
     return () => window.clearInterval(timer);
   }, [phase]);
 
-  const start = () => {
-    const media = stream.current;
-    if (!media) return;
-    const type = recorderType(camera);
+  const start = async () => {
+    const microphone = stream.current;
+    if (!microphone) return;
+    let shared: MediaStream | null = null;
+    if (screen) {
+      try {
+        shared = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+      } catch {
+        return; // the person did not pick anything to share
+      }
+    }
+    const media = shared ? new MediaStream([...shared.getVideoTracks(), ...microphone.getAudioTracks()]) : microphone;
+    const type = recorderType(video);
     const next = type ? new MediaRecorder(media, { mimeType: type }) : new MediaRecorder(media);
     const chunks: Blob[] = [];
     next.ondataavailable = (event) => { if (event.data.size > 0) chunks.push(event.data); };
     next.onstop = () => {
-      const blob = new Blob(chunks, { type: (next.mimeType || type || (camera ? "video/webm" : "audio/webm")).split(";")[0] });
+      const blob = new Blob(chunks, { type: (next.mimeType || type || (video ? "video/webm" : "audio/webm")).split(";")[0] });
       setClip({ blob, url: URL.createObjectURL(blob) });
       setPhase("done");
       media.getTracks().forEach((track) => track.stop());
+      microphone.getTracks().forEach((track) => track.stop());
     };
+    // Sharing stopped from the browser's own bar ends the recording too.
+    shared?.getVideoTracks()[0]?.addEventListener("ended", () => { if (next.state !== "inactive") stopRef.current(); });
     recorder.current = next;
     clock.current = { before: 0, since: Date.now() };
     setElapsed(0);
@@ -105,12 +122,14 @@ export function ClipRecorder({ onDone, onClose }: { onDone: (file: File) => void
     setElapsed(Math.min(clock.current.before, CLIP_MAX_MS));
     recorder.current?.stop();
   };
+  const stopRef = useRef(stop);
+  stopRef.current = stop;
   const again = () => { setClip(null); setElapsed(0); setPhase("idle"); setTake((n) => n + 1); };
   const finish = () => {
     if (!clip) return;
     const extension = clip.blob.type.endsWith("mp4") ? "mp4" : "webm";
     const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
-    onDone(new File([clip.blob], `${camera ? "video" : "audio"}-clip-${stamp}.${extension}`, { type: clip.blob.type }));
+    onDone(new File([clip.blob], `${screen ? "screen" : camera ? "video" : "audio"}-clip-${stamp}.${extension}`, { type: clip.blob.type }));
     onClose();
   };
   const close = () => {
@@ -126,16 +145,18 @@ export function ClipRecorder({ onDone, onClose }: { onDone: (file: File) => void
     }}>
       <h3>{t("clip.title")}</h3>
       {failed && <p role="alert">{t(camera ? "clip.noCamera" : "clip.noMicrophone")}</p>}
-      {phase !== "done" && camera && <video ref={live} className="bc-clip-view" muted playsInline aria-label={t("clip.preview")} />}
-      {phase !== "done" && !camera && <p className="bc-clip-audio">{t("clip.audioOnly")}</p>}
-      {phase === "done" && clip && (camera
+      {phase !== "done" && screen && <p className="bc-clip-audio">{t("clip.screenNote")}</p>}
+      {phase !== "done" && camera && !screen && <video ref={live} className="bc-clip-view" muted playsInline aria-label={t("clip.preview")} />}
+      {phase !== "done" && !camera && !screen && <p className="bc-clip-audio">{t("clip.audioOnly")}</p>}
+      {phase === "done" && clip && (video
         ? <video className="bc-clip-view" src={clip.url} controls playsInline aria-label={t("clip.review")} />
         : <audio src={clip.url} controls aria-label={t("clip.review")} />)}
       <p className="bc-clip-time" aria-live="polite">{time}</p>
       <div className="bc-clip-actions">
         {phase === "idle" && <>
-          <button type="button" aria-pressed={camera} onClick={() => setCamera((on) => !on)}>{t("clip.camera")}</button>
-          <button type="button" className="bc-primary" disabled={failed || !ready} onClick={start}>{t("clip.start")}</button>
+          {!screen && <button type="button" aria-pressed={camera} onClick={() => setCamera((on) => !on)}>{t("clip.camera")}</button>}
+          {canShareScreen && <button type="button" aria-pressed={screen} onClick={() => setScreen((on) => !on)}>{t("clip.screen")}</button>}
+          <button type="button" className="bc-primary" disabled={failed || !ready} onClick={() => void start()}>{t(screen ? "clip.startScreen" : "clip.start")}</button>
         </>}
         {phase === "recording" && <button type="button" onClick={pause}>{t("clip.pause")}</button>}
         {phase === "paused" && <button type="button" onClick={resume}>{t("clip.resume")}</button>}

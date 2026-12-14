@@ -129,6 +129,9 @@
     }
   },
   "clip": {
+    "screen": "Screen",
+    "startScreen": "Start screen recording",
+    "screenNote": "You choose the screen or window when the recording starts. Your microphone is recorded too.",
     "title": "Record a video clip",
     "start": "Start recording",
     "pause": "Pause",

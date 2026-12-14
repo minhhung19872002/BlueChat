@@ -129,6 +129,9 @@
     }
   },
   "clip": {
+    "screen": "Màn hình",
+    "startScreen": "Bắt đầu quay màn hình",
+    "screenNote": "Bạn chọn màn hình hoặc cửa sổ khi bắt đầu quay. Micrô cũng được ghi.",
     "title": "Quay clip video",
     "start": "Bắt đầu quay",
     "pause": "Tạm dừng",

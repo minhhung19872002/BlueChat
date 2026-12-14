@@ -32,7 +32,9 @@ describe("ClipRecorder (T-462)", () => {
     Object.defineProperty(navigator, "mediaDevices", { value: { getUserMedia }, configurable: true });
     URL.createObjectURL = vi.fn(() => "blob:clip");
     URL.revokeObjectURL = vi.fn();
-    getUserMedia.mockClear();
+    getUserMedia.mockReset();
+    getUserMedia.mockImplementation(() => Promise.resolve({ getTracks: () => [{ stop: stopTrack }], getAudioTracks: () => [] } as unknown as MediaStream));
+    FakeRecorder.last = null;
     stopTrack.mockClear();
   });
   afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); });
@@ -72,6 +74,31 @@ describe("ClipRecorder (T-462)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Delete and record again" }));
     await waitFor(() => expect(getUserMedia.mock.calls.length).toBe(calls + 1));
     expect(screen.getByRole("button", { name: "Start recording" })).toBeTruthy();
+  });
+
+  it("records the screen with the microphone, and stops when sharing ends (T-464)", async () => {
+    const listeners: Record<string, () => void> = {};
+    const screenTrack = { kind: "video", stop: vi.fn(), addEventListener: (name: string, fn: () => void) => { listeners[name] = fn; } };
+    const getDisplayMedia = vi.fn(() => Promise.resolve({ getVideoTracks: () => [screenTrack], getTracks: () => [screenTrack] } as unknown as MediaStream));
+    Object.defineProperty(navigator, "mediaDevices", { value: { getUserMedia, getDisplayMedia }, configurable: true });
+    vi.stubGlobal("MediaStream", class { constructor(public tracks: unknown[]) {} getTracks() { return this.tracks; } });
+    getUserMedia.mockImplementation(() => Promise.resolve({ getTracks: () => [{ stop: stopTrack }], getAudioTracks: () => [{ kind: "audio", stop: stopTrack }] } as unknown as MediaStream));
+    const onDone = vi.fn();
+    render(<ClipRecorder onDone={onDone} onClose={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Screen" }));
+    expect(screen.queryByRole("button", { name: "Camera" })).toBeNull();
+    await waitFor(() => expect(getUserMedia).toHaveBeenLastCalledWith({ audio: true, video: false }));
+    const start = screen.getByRole("button", { name: "Start screen recording" }) as HTMLButtonElement;
+    await waitFor(() => expect(start.disabled).toBe(false));
+    fireEvent.click(start);
+    await waitFor(() => expect(FakeRecorder.last?.state).toBe("recording"));
+    expect(getDisplayMedia).toHaveBeenCalledWith({ video: true, audio: false });
+    expect((FakeRecorder.last!.stream as { tracks: { kind: string }[] }).tracks.map((track) => track.kind)).toEqual(["video", "audio"]);
+    act(() => listeners.ended!()); // "Stop sharing" in the browser's bar
+    expect(FakeRecorder.last!.calls).toContain("stop");
+    expect(screenTrack.stop).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect((onDone.mock.calls[0]![0] as File).name).toMatch(/^screen-clip-.*\.webm$/);
   });
 
   it("stops by itself at one minute", async () => {
