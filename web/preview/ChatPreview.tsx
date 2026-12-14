@@ -67,7 +67,7 @@ export function ChatPreview({ messages, onMessage }: { messages: ChatMessageView
       unread: action === "markUnread" ? true : conversation.unread,
     }));
 
-  return <PersonCardProvider actions={previewPeople}><ChatWorkspace conversations={conversations} selectedId="notes" messages={views} previewHint="Chỉ xem thử · Ctrl+Enter để gửi"
+  return <PersonCardProvider actions={previewPeople}><ChatWorkspace conversations={conversations} selectedId="notes" messages={views} firstUnreadId={views[1]?.id ?? null} previewHint="Chỉ xem thử · Ctrl+Enter để gửi"
     sections={[{ id: "project", name: "Dự án", conversationIds: ["design"] }]}
     mentionItems={[{ id: "everyone", label: "Mọi người" }, { id: "00000000-0000-7000-8000-000000000001", label: "Minh" }]}
     onSend={({ text, html, files }) => {

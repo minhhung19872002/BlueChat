@@ -83,6 +83,12 @@ describe("chat workspace", () => {
     const items = () => [...container.querySelectorAll<HTMLElement>(".bc-chat-thread-body .bc-chat-message")];
     fireEvent.keyDown(window, { code: "KeyJ", ctrlKey: true });
     expect(document.activeElement).toBe(items()[1]);
+    // T-441: a line marks where they begin, just before that message.
+    const line = container.querySelectorAll(".bc-chat-new-line");
+    expect(line).toHaveLength(1);
+    expect(line[0]!.nextElementSibling?.id).toBe("bc-msg-m2");
+    rerender(<ChatWorkspace {...props} firstUnreadId="m1" />);
+    expect(container.querySelector(".bc-chat-new-line")).toBeNull(); // not above the very first message
     const unreadJump = vi.fn();
     rerender(<ChatWorkspace {...props} firstUnreadId={null} unreadJump={unreadJump} />);
     fireEvent.keyDown(window, { code: "KeyJ", ctrlKey: true });

@@ -769,6 +769,7 @@
     "more": "+{count} more"
   },
   "chat": {
+    "newMessages": "New messages",
     "customizeReactions": "Customize…",
     "reactionWho": "{label}: {names}",
     "reactionMore": "and {count} more",

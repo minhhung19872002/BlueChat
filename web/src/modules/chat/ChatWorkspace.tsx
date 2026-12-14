@@ -773,13 +773,16 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
           <div className="bc-chat-thread-body" ref={threadBody} onScroll={(event) => { const body = event.currentTarget; nearBottom.current = body.scrollHeight - body.scrollTop - body.clientHeight < 80; }} aria-live="polite">
             {messages.length === 0 ? <div className="bc-chat-intro"><span className="bc-chat-intro-icon"><MessageOutlined aria-hidden="true" /></span><h3>{t("chat.startTitle")}</h3><p>{t("chat.startBody")}</p></div> : <div className="bc-chat-messages">
               {hasOlder && onLoadOlder && <button type="button" className="bc-chat-jump" onClick={onLoadOlder}>{t("chat.loadOlder")}</button>}
-              {messages.map((message) => <div key={message.id} id={`bc-msg-${message.id}`} className="bc-chat-message-slot">
+              {messages.map((message) => <Fragment key={message.id}>
+                {/* Where the unread messages begin, as when the chat was opened (T-441); not before the very first message. */}
+                {message.id === firstUnreadId && message.id !== messages[0]?.id && <div className="bc-chat-new-line" role="separator" aria-label={t("chat.newMessages")}><span>{t("chat.newMessages")}</span></div>}
+                <div id={`bc-msg-${message.id}`} className="bc-chat-message-slot">
                 {forwarding && !message.system && !message.deleted && <label className="bc-forward-pick">
                   <input type="checkbox" checked={forwarding.includes(message.id)} disabled={!forwarding.includes(message.id) && forwarding.length >= MAX_FORWARD}
                     onChange={(event) => setForwarding((current) => current && (event.target.checked ? [...current, message.id] : current.filter((id) => id !== message.id)))} />
                   {t("chat.forwardPick")}</label>}
                 <LightboxContext.Provider value={setViewing}><ChatMessageItem message={message} actions={actions} /></LightboxContext.Provider>
-              </div>)}
+              </div></Fragment>)}
               {hasNewer && onLoadNewer && <button type="button" className="bc-chat-jump" onClick={onLoadNewer}>{t("chat.loadNewer")}</button>}
               {onJumpLatest && <button type="button" className="bc-chat-jump" onClick={onJumpLatest}>{t("chat.jumpLatest")}</button>}
             </div>}
