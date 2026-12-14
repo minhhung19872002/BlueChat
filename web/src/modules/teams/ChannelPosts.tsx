@@ -338,6 +338,17 @@ function useAttachments(onUpload?: (file: File) => Promise<string>, copy?: (file
     remove: (id: string) => keep(done.current.filter((file) => file.id !== id)) };
 }
 
+/** An emoji for a channel compose box (T-447), as in a chat's: the whole list, the pick goes in where the text cursor is. */
+function useEmojiButton(editor: React.RefObject<RichEditorHandle | null>) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const button = <button type="button" className="bc-chat-action bc-post-format" aria-label={t("composer.chooseEmoji")} aria-expanded={open}
+    onClick={() => setOpen((value) => !value)}><SmileOutlined aria-hidden="true" /></button>;
+  const picker = open ? <EmojiPicker label={t("composer.chooseEmoji")} onClose={() => { setOpen(false); editor.current?.focus(); }}
+    onPick={(emoji) => { editor.current?.insertText(emoji); setOpen(false); editor.current?.focus(); }} /> : null;
+  return { button, picker };
+}
+
 /**
  * The formatting toolbar of a channel compose box (T-446), as in a chat's (T-420, T-435): a button shows or hides it, Ctrl+Shift+X
  * toggles it, Alt+F10 opens it and goes to it (the editor itself moves there when it is already shown).
@@ -430,6 +441,7 @@ function ReplyBox({ postId, onReply, startOpen = false, mentionItems, offerChann
   const attachments = useAttachments(onUpload, cloudFiles?.copy);
   const fileDrop = useFileDrop<HTMLFormElement>(onUpload ? attachments.attach : undefined);
   const format = useFormatBar();
+  const emoji = useEmojiButton(editor);
   const withFiles = attachments.files.length > 0 || attachments.pending.length > 0;
   const { error, busy, send } = useSend(async (value, html) => {
     const fileIds = await attachments.ready();
@@ -449,7 +461,7 @@ function ReplyBox({ postId, onReply, startOpen = false, mentionItems, offerChann
       onChange={(html, text) => setBody({ html, text })} onSubmit={() => form.current?.requestSubmit()} />
     <AttachmentChips attachments={attachments} />
     <div className="bc-post-new-actions">
-      {format.button}
+      {format.button}{emoji.button}
       {onUpload && <label className="bc-chat-action bc-post-attach"><PaperClipOutlined aria-hidden="true" />{t("posts.attach")}
         <input type="file" multiple className="bc-teams-sr" onChange={(event) => {
           const chosen = Array.from(event.target.files ?? []);
@@ -458,6 +470,7 @@ function ReplyBox({ postId, onReply, startOpen = false, mentionItems, offerChann
         }} /></label>}
       {cloudFiles && <CloudAttach cloud={cloudFiles} attachments={attachments} />}
     </div>
+    {emoji.picker}
     <button type="submit" className="bc-people-primary" disabled={busy || (!body.text.trim() && !withFiles)} aria-label={t("posts.sendReply")}><SendOutlined aria-hidden="true" /></button>
     {(error || attachments.failed) && <p className="bc-composer-error" role="alert">{error ?? attachments.failed}</p>}
   </form>;
@@ -491,6 +504,7 @@ function ChannelThreads({ posts, loading, nameOf, formatTime, trustOf, canPost, 
   const attachments = useAttachments(onUpload, cloudFiles?.copy);
   const fileDrop = useFileDrop<HTMLFormElement>(onUpload ? attachments.attach : undefined);
   const format = useFormatBar();
+  const emoji = useEmojiButton(editor);
   const { error, busy, send } = useSend(async (value, html) => onPost(null, value, null, [], await attachments.ready(), html));
   const thread = posts.find((item) => item.postId === open);
   const ordered = [...posts].reverse();
@@ -525,7 +539,7 @@ function ChannelThreads({ posts, loading, nameOf, formatTime, trustOf, canPost, 
           onChange={(html, text) => setBody({ html, text })} onSubmit={() => form.current?.requestSubmit()} />
         <AttachmentChips attachments={attachments} />
         <div className="bc-post-new-actions">
-          {format.button}
+          {format.button}{emoji.button}
           {onUpload && <label className="bc-chat-action bc-post-attach"><PaperClipOutlined aria-hidden="true" />{t("posts.attach")}
             <input type="file" multiple className="bc-teams-sr" onChange={(event) => {
               const chosen = Array.from(event.target.files ?? []);
@@ -535,6 +549,7 @@ function ChannelThreads({ posts, loading, nameOf, formatTime, trustOf, canPost, 
           {cloudFiles && <CloudAttach cloud={cloudFiles} attachments={attachments} />}
           <button type="submit" className="bc-people-primary" disabled={busy || (!body.text.trim() && attachments.files.length === 0 && attachments.pending.length === 0)} aria-label={t("posts.send")}><SendOutlined aria-hidden="true" /></button>
         </div>
+        {emoji.picker}
         {(error || attachments.failed) && <p className="bc-composer-error" role="alert">{error ?? attachments.failed}</p>}
       </form>}
     </div>
@@ -567,6 +582,7 @@ function ChannelPostList({ posts, loading, nameOf, formatTime, trustOf, canPost,
   const attachments = useAttachments(onUpload, cloudFiles?.copy);
   const fileDrop = useFileDrop<HTMLFormElement>(onUpload ? attachments.attach : undefined);
   const format = useFormatBar();
+  const emoji = useEmojiButton(editor);
   const [bannerImage, setBannerImage] = useState<{ id: string; name: string } | null>(null);
   const [uploading, setUploading] = useState(false);
   const withFiles = attachments.files.length > 0 || attachments.pending.length > 0;
@@ -610,7 +626,7 @@ function ChannelPostList({ posts, loading, nameOf, formatTime, trustOf, canPost,
           onChange={(event) => setAlsoIn((current) => { const next = new Set(current); if (event.target.checked) next.add(channel.id); else next.delete(channel.id); return next; })} />{channel.label}</label>)}
       </fieldset>}
       <div className="bc-post-new-actions">
-        {format.button}
+        {format.button}{emoji.button}
         {onUpload && <label className="bc-chat-action bc-post-attach"><PaperClipOutlined aria-hidden="true" />{t("posts.attach")}
           <input type="file" multiple className="bc-teams-sr" onChange={(event) => { attachments.attach(event.target.files ? Array.from(event.target.files) : null); event.target.value = ""; }} /></label>}
         {cloudFiles && <CloudAttach cloud={cloudFiles} attachments={attachments} />}
@@ -620,6 +636,7 @@ function ChannelPostList({ posts, loading, nameOf, formatTime, trustOf, canPost,
         <button type="button" className="bc-chat-action" onClick={() => setComposing(false)}>{t("posts.cancel")}</button>
         <button type="submit" className="bc-people-primary" disabled={busy || uploading || (!body.text.trim() && !withFiles) || (announcement !== null && !subject.trim())}>{t("posts.publish")}</button>
       </div>
+      {emoji.picker}
       {(error || attachments.failed) && <p className="bc-composer-error" role="alert">{error ?? attachments.failed}</p>}
     </form>
     : <button type="button" className="bc-post-start" onClick={() => setComposing(true)}><MessageOutlined aria-hidden="true" />{t("posts.start")}</button>);

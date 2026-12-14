@@ -321,6 +321,19 @@ describe("channel posts", () => {
     expect(toggle.getAttribute("aria-pressed")).toBe("true");
   });
 
+  it("puts an emoji from the list into a reply (T-447)", async () => {
+    render(<ChannelPosts {...base} posts={posts} newestFirst onPost={vi.fn()} onReply={vi.fn()} />);
+    const first = screen.getByRole("article", { name: "Plan" });
+    fireEvent.click(within(first).getByRole("button", { name: "posts.reply" }));
+    const button = within(first).getByRole("button", { name: "composer.chooseEmoji" });
+    fireEvent.click(button);
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+    const picker = await within(first).findByRole("dialog", { name: "composer.chooseEmoji" });
+    await waitFor(() => expect(picker.querySelector(".bc-emoji-grid button")).not.toBeNull());
+    fireEvent.click(picker.querySelector(".bc-emoji-grid button")!);
+    expect(within(first).queryByRole("dialog", { name: "composer.chooseEmoji" })).toBeNull();
+  });
+
   it("opens a post's image in the viewer and walks on to a reply's image (T-317)", async () => {
     fileObjectUrl.mockImplementation((id: string) => Promise.resolve(`blob:${id}`));
     window.URL.revokeObjectURL = vi.fn();

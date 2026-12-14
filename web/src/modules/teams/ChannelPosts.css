@@ -20,7 +20,7 @@
 .bc-post-reply { display: grid; grid-template-columns: 1fr auto; gap: 0.4rem; align-items: end; }
 /* A reply's files (T-442): the chips under the text across the row, "Attach" beside Send. */
 .bc-post-reply:has(> .bc-post-new-actions) { grid-template-columns: 1fr auto auto; }
-.bc-post-reply:has(> .bc-post-new-actions) > :is(.bc-rich, ul, p) { grid-column: 1 / -1; }
+.bc-post-reply:has(> .bc-post-new-actions) > :is(.bc-rich, ul, p, [role="dialog"]) { grid-column: 1 / -1; }
 .bc-post-reply:has(> .bc-post-new-actions) > .bc-post-new-actions { grid-column: 2; }
 .bc-post-reply textarea { min-block-size: 2.6rem; resize: vertical; }
 .bc-post-reply .bc-composer-error { grid-column: 1 / -1; }
