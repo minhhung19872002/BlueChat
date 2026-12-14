@@ -1212,6 +1212,12 @@ public sealed class PresenceSettings : Entity
     public WorkLocation? WorkLocation { get; set; }
 
     public DateTimeOffset? WorkLocationUntil { get; set; }
+
+    /// <summary>My usual week (T-479): jsonb array of seven work locations (or null), Sunday first, read in
+    /// <see cref="WorkPlanTimeZone"/>; a location set for today wins over it.</summary>
+    public string? WorkPlan { get; set; }
+
+    public string? WorkPlanTimeZone { get; set; }
 }
 
 /// <summary>Where someone works for the day (T-476). Microsoft: set "your work location for the day" from the profile picture; it lasts

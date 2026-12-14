@@ -116,6 +116,38 @@ public sealed class PresenceTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task A_usual_week_gives_todays_work_location_unless_one_is_set_for_today()
+    {
+        // T-479: "Work hours and location", a location for each workday; the location set for the day wins.
+        var (ann, ben) = await PeopleAsync();
+        async Task<JsonElement> SeenAsync() => (await StackFixture.DataAsync(await ben.Client.GetAsync($"/api/v1/presence?ids={ann.Id}"))).EnumerateArray().Single();
+        var remote = (int)WorkLocation.Remote;
+        var mine = await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync("/api/v1/presence/work-plan",
+            new { days = new int?[] { remote, remote, remote, remote, remote, remote, remote }, timeZone = "Asia/Ho_Chi_Minh" }));
+        mine.GetProperty("workPlan").GetArrayLength().Should().Be(7);
+        mine.GetProperty("workPlanTimeZone").GetString().Should().Be("Asia/Ho_Chi_Minh");
+        (await SeenAsync()).GetProperty("workLocation").GetInt32().Should().Be(remote);
+
+        await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync("/api/v1/presence/work-location",
+            new { location = (int)WorkLocation.Office, until = DateTimeOffset.UtcNow.AddHours(3) }));
+        (await SeenAsync()).GetProperty("workLocation").GetInt32().Should().Be((int)WorkLocation.Office);
+        await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync("/api/v1/presence/work-location", new { location = (int?)null }));
+        (await SeenAsync()).GetProperty("workLocation").GetInt32().Should().Be(remote);
+
+        // Not seven days, a place that is not one, or a time zone that is not known: refused.
+        (await ann.Client.PutAsJsonAsync("/api/v1/presence/work-plan", new { days = new int?[] { remote }, timeZone = "UTC" }))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await ann.Client.PutAsJsonAsync("/api/v1/presence/work-plan", new { days = new int?[] { 9, null, null, null, null, null, null }, timeZone = "UTC" }))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await ann.Client.PutAsJsonAsync("/api/v1/presence/work-plan", new { days = new int?[] { remote, null, null, null, null, null, null }, timeZone = "Mars/Base" }))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        var cleared = await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync("/api/v1/presence/work-plan", new { days = (int?[]?)null }));
+        cleared.GetProperty("workPlan").ValueKind.Should().Be(JsonValueKind.Null);
+        (await SeenAsync()).GetProperty("workLocation").ValueKind.Should().Be(JsonValueKind.Null);
+    }
+
+    [Fact]
     public async Task A_meeting_on_the_calendar_makes_its_people_in_a_meeting_unless_they_declined()
     {
         var tenant = "pr-" + Guid.NewGuid().ToString("N")[..10];

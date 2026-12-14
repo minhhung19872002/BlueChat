@@ -5357,6 +5357,15 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("work_location_until");
 
+                    b.Property<string>("WorkPlan")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("work_plan");
+
+                    b.Property<string>("WorkPlanTimeZone")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("work_plan_time_zone");
+
                     b.HasKey("Id")
                         .HasName("pk_settings");
 

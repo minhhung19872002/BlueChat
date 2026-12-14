@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import "../i18n";
 import type { MyPresence } from "../api/presence";
 
-const presence = { me: vi.fn(), setStatus: vi.fn(), setOutOfOffice: vi.fn(), setPriority: vi.fn() };
+const presence = { me: vi.fn(), setStatus: vi.fn(), setOutOfOffice: vi.fn(), setPriority: vi.fn(), setWorkPlan: vi.fn() };
 const people = vi.fn();
 vi.mock("../api/presence", async (original) => ({ ...(await original<typeof import("../api/presence")>()), presenceApi: presence }));
 vi.mock("../api/client", async (original) => ({ ...(await original<typeof import("../api/client")>()), api: { people: (q: string) => people(q) } }));
@@ -47,5 +47,19 @@ describe("status settings", () => {
     fireEvent.change(screen.getByLabelText("Add someone"), { target: { value: "Cy" } });
     fireEvent.click(await screen.findByRole("button", { name: "Add" }));
     await waitFor(() => expect(presence.setPriority).toHaveBeenCalledWith(["b", "c"]));
+  });
+
+  it("keeps a usual week of work locations, Monday shown first and Sunday first to the API (T-479)", async () => {
+    presence.me.mockResolvedValue(mine({ workPlan: [null, 1, null, null, null, null, null], workPlanTimeZone: "Asia/Ho_Chi_Minh" }));
+    presence.setWorkPlan.mockResolvedValue(mine());
+    render(<PresenceSettingsDialog onClose={() => undefined} />);
+    fireEvent.click(await screen.findByRole("tab", { name: "Usual week" }));
+    const monday = await screen.findByRole("combobox", { name: "Monday" }) as HTMLSelectElement;
+    expect(monday.value).toBe("1");
+    expect(screen.getAllByRole("combobox")[0]).toBe(monday);
+    expect(screen.getByText("Days follow the time zone Asia/Ho_Chi_Minh.")).toBeTruthy();
+    fireEvent.change(screen.getByRole("combobox", { name: "Friday" }), { target: { value: "2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(presence.setWorkPlan).toHaveBeenCalledWith([null, 1, null, null, null, 2, null], expect.any(String)));
   });
 });

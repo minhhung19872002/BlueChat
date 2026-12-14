@@ -99,7 +99,8 @@ public static class PresenceActivities
 /// <summary>The caller's own presence and what they set.</summary>
 public sealed record MyPresenceDto(PresenceDto Presence, PresenceAvailability? SetStatus, DateTimeOffset? SetStatusUntil, DateTimeOffset? MessageUntil,
     DateTimeOffset? OutOfOfficeStart, DateTimeOffset? OutOfOfficeEnd, IReadOnlyList<Guid> PriorityAccess,
-    IReadOnlyDictionary<Guid, string>? PriorityNames = null, DateTimeOffset? WorkLocationUntil = null);
+    IReadOnlyDictionary<Guid, string>? PriorityNames = null, DateTimeOffset? WorkLocationUntil = null,
+    IReadOnlyList<WorkLocation?>? WorkPlan = null, string? WorkPlanTimeZone = null);
 
 public static class PresenceRules
 {
@@ -168,8 +169,29 @@ public static class PresenceRules
         var locationLive = settings?.WorkLocation is not null && settings.WorkLocationUntil > now;
         return new PresenceDto(userId, availability, messageLive ? settings!.Message : null,
             messageLive && settings!.ShowMessageWhenMessaging, outOfOffice, outOfOffice ? settings!.OutOfOfficeMessage : null,
-            shown ? activity : null, locationLive ? settings!.WorkLocation : null);
+            shown ? activity : null, locationLive ? settings!.WorkLocation : outOfOffice ? null : PlannedLocation(settings, now));
     }
+
+    /// <summary>Where my usual week puts me today (T-479), in the time zone the plan was made in.</summary>
+    public static WorkLocation? PlannedLocation(PresenceSettings? settings, DateTimeOffset now)
+    {
+        if (settings?.WorkPlan is not { } json || !TimeZoneInfo.TryFindSystemTimeZoneById(settings.WorkPlanTimeZone ?? "UTC", out var zone))
+        {
+            return null;
+        }
+
+        var days = JsonSerializer.Deserialize<List<WorkLocation?>>(json, Json);
+        var today = (int)TimeZoneInfo.ConvertTime(now, zone).DayOfWeek;
+        return days is { Count: 7 } ? days[today] : null;
+    }
+
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    /// <summary>The plan as stored and sent: seven entries, Sunday first.</summary>
+    public static IReadOnlyList<WorkLocation?>? ReadPlan(PresenceSettings? settings) =>
+        settings?.WorkPlan is { } json ? JsonSerializer.Deserialize<List<WorkLocation?>>(json, Json) : null;
+
+    public static string WritePlan(IReadOnlyList<WorkLocation?> days) => JsonSerializer.Serialize(days, Json);
 }
 
 /// <summary>Reads presence and tells watchers of changes.</summary>
@@ -237,6 +259,11 @@ public sealed record SetPresenceMessage(string? Message, DateTimeOffset? Until, 
 /// <summary>Sets (or with null clears) where the caller works today (T-476), until the end of their day: <c>Until</c> is required with a
 /// location and at most a day ahead.</summary>
 public sealed record SetWorkLocation(WorkLocation? Location, DateTimeOffset? Until) : IRequest<MyPresenceDto>;
+
+/// <summary>My usual week (T-479): seven work locations or nulls, Sunday first, in <c>TimeZone</c>; null days clear the plan.
+/// Microsoft: in calendar settings, "Work hours and location", a location for each workday (support.microsoft.com, "Set your work
+/// location in Microsoft Teams", read 2026-12-14).</summary>
+public sealed record SetWorkPlan(IReadOnlyList<WorkLocation?>? Days, string? TimeZone) : IRequest<MyPresenceDto>;
 
 public sealed record SetOutOfOffice(DateTimeOffset? Start, DateTimeOffset? End, string? Message) : IRequest<MyPresenceDto>;
 
@@ -403,7 +430,8 @@ internal static class MyPresence
         var names = await db.Users.AsNoTracking().Where(u => priority.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.DisplayName, ct);
         return new MyPresenceDto(await presence.OfAsync(currentUser.UserId, ct), settings?.Status, settings?.StatusUntil, settings?.MessageUntil,
             settings?.OutOfOfficeStart, settings?.OutOfOfficeEnd, priority, names,
-            settings?.WorkLocation is not null && settings.WorkLocationUntil > presence.Now ? settings.WorkLocationUntil : null);
+            settings?.WorkLocation is not null && settings.WorkLocationUntil > presence.Now ? settings.WorkLocationUntil : null,
+            PresenceRules.ReadPlan(settings), settings?.WorkPlan is null ? null : settings.WorkPlanTimeZone);
     }
 }
 
@@ -475,6 +503,34 @@ public sealed class SetPresenceMessageHandler(BlueChatDbContext db, ICurrentUser
 public sealed class SetWorkLocationValidator : AbstractValidator<SetWorkLocation>
 {
     public SetWorkLocationValidator() => RuleFor(request => request.Location).IsInEnum().WithErrorCode("work_location_invalid");
+}
+
+public sealed class SetWorkPlanValidator : AbstractValidator<SetWorkPlan>
+{
+    public SetWorkPlanValidator()
+    {
+        RuleFor(request => request.Days).Must(days => days is null || (days.Count == 7 && days.All(day => day is null || Enum.IsDefined(day.Value))))
+            .WithErrorCode("work_location_invalid");
+        RuleFor(request => request.TimeZone).Must(zone => zone is { Length: <= 64 } && TimeZoneInfo.TryFindSystemTimeZoneById(zone, out _))
+            .When(request => request.Days is not null).WithErrorCode("unknown_time_zone");
+    }
+}
+
+public sealed class SetWorkPlanHandler(BlueChatDbContext db, ICurrentUser currentUser, PresenceService presence) : IRequestHandler<SetWorkPlan, MyPresenceDto>
+{
+    public async Task<MyPresenceDto> Handle(SetWorkPlan request, CancellationToken ct)
+    {
+        await presence.ChangeAsync(async () =>
+        {
+            var settings = await presence.SettingsForUpdateAsync(ct);
+            // A week with no place at all is no plan.
+            var plan = request.Days is { } days && days.Any(day => day is not null) ? days : null;
+            settings.WorkPlan = plan is null ? null : PresenceRules.WritePlan(plan);
+            settings.WorkPlanTimeZone = plan is null ? null : request.TimeZone;
+            await db.SaveChangesAsync(ct);
+        }, ct);
+        return await MyPresence.LoadAsync(db, currentUser, presence, ct);
+    }
 }
 
 public sealed class SetWorkLocationHandler(BlueChatDbContext db, ICurrentUser currentUser, PresenceService presence, TimeProvider clock)

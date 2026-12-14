@@ -33,6 +33,9 @@ export interface MyPresence {
   priorityNames?: Record<string, string>;
   /** When today's work location ends (T-476). */
   workLocationUntil?: string | null;
+  /** My usual week (T-479): seven locations or nulls, Sunday first, and the time zone it is read in. */
+  workPlan?: (number | null)[] | null;
+  workPlanTimeZone?: string | null;
 }
 
 // Presence calls go out without the full API client: the shell and its heartbeat load early and on every page.
@@ -55,5 +58,7 @@ export const presenceApi = {
   setOutOfOffice: (start: string | null, end: string | null, message: string | null) =>
     call<MyPresence>("PUT", "/api/v1/presence/out-of-office", { start, end, message }),
   setWorkLocation: (location: number | null, until: string | null) => call<MyPresence>("PUT", "/api/v1/presence/work-location", { location, until }),
+  setWorkPlan: (days: (number | null)[] | null, timeZone: string | null) =>
+    call<MyPresence>("PUT", "/api/v1/presence/work-plan", { days, timeZone }),
   setPriority: (userIds: string[]) => call<MyPresence>("PUT", "/api/v1/presence/priority", { userIds }),
 };

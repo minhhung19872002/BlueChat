@@ -1286,6 +1286,10 @@
     "lastEdit": "Lưu lần cuối bởi {name}, {time}"
   },
   "presence": {
+    "workWeek": "Tuần thường lệ",
+    "workWeekIntro": "Nơi bạn thường làm việc mỗi ngày. Vị trí bạn đặt cho hôm nay từ ảnh hồ sơ sẽ thay cho nó.",
+    "workNone": "Chưa đặt",
+    "workWeekZone": "Các ngày tính theo múi giờ {zone}.",
     "workLocation": "Vị trí làm việc",
     "workOffice": "Ở văn phòng",
     "workRemote": "Làm từ xa",

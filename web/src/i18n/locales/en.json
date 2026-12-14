@@ -1286,6 +1286,10 @@
     "lastEdit": "Last saved by {name}, {time}"
   },
   "presence": {
+    "workWeek": "Usual week",
+    "workWeekIntro": "Where you usually work each day. A work location you set for today from your profile picture takes its place.",
+    "workNone": "Not set",
+    "workWeekZone": "Days follow the time zone {zone}.",
     "workLocation": "Work location",
     "workOffice": "In the office",
     "workRemote": "Working remotely",

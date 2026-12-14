@@ -5,7 +5,7 @@ import { api } from "../api/client";
 import { presenceApi, type MyPresence } from "../api/presence";
 import type { Person } from "../api/types";
 import { rememberPresence } from "./presenceStore";
-import { SETTABLE, statusLabelKey } from "./StatusMenu";
+import { SETTABLE, WORK_LOCATIONS, statusLabelKey, workLocationLabelKey } from "./StatusMenu";
 
 const DURATIONS = ["30m", "1h", "2h", "today", "week"] as const;
 
@@ -47,6 +47,7 @@ export function PresenceSettingsDialog({ onClose }: { onClose: () => void }) {
       { key: "duration", label: t("presence.duration"), children: <DurationTab mine={mine} apply={apply} /> },
       { key: "ooo", label: t("presence.outOfOffice"), children: <OutOfOfficeTab mine={mine} apply={apply} /> },
       { key: "priority", label: t("presence.priority"), children: <PriorityTab mine={mine} apply={apply} /> },
+      { key: "week", label: t("presence.workWeek"), children: <WorkWeekTab mine={mine} apply={apply} /> },
     ]} />}
   </Modal>;
 }
@@ -115,4 +116,32 @@ function PriorityTab({ mine, apply }: Tab) {
       <button type="button" onClick={() => { setNames((n) => ({ ...n, [p.userId]: p.displayName })); setQuery(""); void save([...mine.priorityAccess, p.userId]); }}>
         {t("presence.add")}</button></li>)}</ul>
   </div>;
+}
+
+/** This device's time zone, which my usual week is read in (T-479). */
+const localTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+
+/**
+ * My usual week (T-479): a work location for each day, shown from Monday, kept Sunday first as the API keeps it. A location set
+ * for today from the profile menu wins over it.
+ */
+function WorkWeekTab({ mine, apply }: Tab) {
+  const { t, i18n } = useTranslation();
+  const [days, setDays] = useState<(number | null)[]>(() => mine.workPlan?.length === 7 ? [...mine.workPlan] : Array<number | null>(7).fill(null));
+  // 4 January 2026 is a Sunday: its week names the days in the app's language.
+  const dayName = (index: number) => new Date(2026, 0, 4 + index).toLocaleDateString(i18n.language, { weekday: "long" });
+  const order = [1, 2, 3, 4, 5, 6, 0];
+  return <form className="bc-presence-form" onSubmit={(e) => {
+    e.preventDefault();
+    void apply(presenceApi.setWorkPlan(days.some((day) => day !== null) ? days : null, localTimeZone()));
+  }}>
+    <p>{t("presence.workWeekIntro")}</p>
+    {order.map((index) => <label key={index}>{dayName(index)}
+      <select value={days[index] ?? ""} onChange={(e) => setDays((current) => current.map((day, at) => at === index ? (e.target.value ? Number(e.target.value) : null) : day))}>
+        <option value="">{t("presence.workNone")}</option>
+        {WORK_LOCATIONS.map((location) => <option key={location} value={location}>{t(workLocationLabelKey(location))}</option>)}
+      </select></label>)}
+    {mine.workPlanTimeZone && <p className="bc-presence-hint">{t("presence.workWeekZone", { zone: mine.workPlanTimeZone })}</p>}
+    <button type="submit" className="bc-primary">{t("presence.save")}</button>
+  </form>;
 }
