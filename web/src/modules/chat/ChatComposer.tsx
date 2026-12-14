@@ -137,6 +137,8 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
     ...STATUS_COMMANDS.map(({ name, status }) => ({ name, label: t(`search.command.${name}`), run: () => void chooseStatus(status).catch(() => undefined) })),
     { name: "reset", label: t("composer.command.reset"), run: () => void chooseStatus(null).catch(() => undefined) },
     { name: "code", label: t("composer.command.code"), run: () => editor.current?.codeBlock() },
+    // "/record": "Record a video clip" (same page, read again 2026-12-14; T-466).
+    ...(attachmentsEnabled ? [{ name: "record", label: t("composer.command.record"), run: () => setRecordingClip(true) }] : []),
     ...(onSchedule ? [{ name: "schedulemessage", label: t("composer.command.schedulemessage"), run: () => setScheduling(true) }] : []),
     { name: "shortcuts", label: t("composer.command.shortcuts"), run: () => window.dispatchEvent(new Event(OPEN_SHORTCUTS)) },
     { name: "goto", label: t("search.command.goto"), run: () => window.dispatchEvent(new Event("bc:goto")) },

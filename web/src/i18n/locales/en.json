@@ -1021,6 +1021,7 @@
   "composer": {
     "commands": "Commands",
     "command": {
+      "record": "Record a video clip",
       "apps": "Go to your apps",
       "notifications": "Change your notification settings",
       "window": "Open this chat in a new window",

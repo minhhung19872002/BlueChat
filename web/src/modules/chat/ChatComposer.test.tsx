@@ -28,6 +28,15 @@ describe("chat composer", () => {
     expect(screen.getByRole("dialog", { name: "clip.title" })).toBeTruthy();
   });
 
+  it("opens the clip recorder with /record (T-466)", () => {
+    const send = vi.fn();
+    render(<ChatComposer onSend={send} />);
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "/rec" } });
+    fireEvent.click(screen.getByRole("button", { name: /\/record/ }));
+    expect(screen.getByRole("dialog", { name: "clip.title" })).toBeTruthy();
+    expect(send).not.toHaveBeenCalled();
+  });
+
   it("expands with Ctrl+Shift+X, attaches with Alt+Shift+O and marks important with Ctrl+Shift+I (T-420)", () => {
     render(<ChatComposer onSend={vi.fn()} importanceEnabled />);
     const input = screen.getByRole("textbox");
