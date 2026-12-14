@@ -57,6 +57,24 @@ describe("chat workspace", () => {
     expect(onCall).not.toHaveBeenCalled();
   });
 
+  it("shares my screen from the chat's header where the browser can pick a screen (T-477)", () => {
+    const onShareScreen = vi.fn();
+    const devices = Object.getOwnPropertyDescriptor(navigator, "mediaDevices");
+    Object.defineProperty(navigator, "mediaDevices", { value: { getDisplayMedia: vi.fn() }, configurable: true });
+    try {
+      const { rerender } = render(<ChatWorkspace conversations={[{ id: "a", title: "Alpha" }]} selectedId="a" messages={[]} onCall={vi.fn()} onShareScreen={onShareScreen} />);
+      fireEvent.click(screen.getByRole("button", { name: "chat.shareScreen" }));
+      expect(onShareScreen).toHaveBeenCalledTimes(1);
+      // A browser that cannot pick a screen (most phones) shows no button.
+      Object.defineProperty(navigator, "mediaDevices", { value: {}, configurable: true });
+      rerender(<ChatWorkspace conversations={[{ id: "a", title: "Alpha" }]} selectedId="a" messages={[]} onCall={vi.fn()} onShareScreen={onShareScreen} />);
+      expect(screen.queryByRole("button", { name: "chat.shareScreen" })).toBeNull();
+    } finally {
+      if (devices) Object.defineProperty(navigator, "mediaDevices", devices);
+      else delete (navigator as { mediaDevices?: unknown }).mediaDevices;
+    }
+  });
+
   it("moves to the list, the messages, the message box and the newest message with Ctrl+L, M, R and J (T-402)", () => {
     const messages = [1, 2, 3].map((n) => ({ id: `m${n}`, author: "a", text: `Message ${n}`, files: [], own: false }));
     const { container } = render(<ChatWorkspace conversations={[{ id: "a", title: "Alpha" }, { id: "b", title: "Beta" }]} selectedId="b"

@@ -821,6 +821,7 @@
     "more": "+{count} cuộc họp khác"
   },
   "chat": {
+    "shareScreen": "Chia sẻ màn hình",
     "newMessages": "Tin nhắn mới",
     "customizeReactions": "Tuỳ chỉnh…",
     "reactionWho": "{label}: {names}",

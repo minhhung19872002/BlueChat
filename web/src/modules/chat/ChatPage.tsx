@@ -721,6 +721,9 @@ export default function ChatPage() {
     onCall={canCall && selectedId && !calls.inCall && selectedChat && !selectedChat.hasLeft
       && (selectedChat.type === ConversationType.OneOnOne || selectedChat.type === ConversationType.Group)
       ? (video) => void calls.start(selectedId, video) : undefined}
+    onShareScreen={canCall && selectedId && !calls.inCall && selectedChat && !selectedChat.hasLeft
+      && (selectedChat.type === ConversationType.OneOnOne || selectedChat.type === ConversationType.Group)
+      ? () => void calls.startSharing(selectedId) : undefined}
     saved={savedViews} hasMoreSaved={saved.hasNextPage} onLoadMoreSaved={() => void saved.fetchNextPage()} onToggleSaved={() => setQuickView((open) => open === "saved" ? null : "saved")}
     quickViews={{
       section: <QuickViewsSection selected={quickView} onSelect={setQuickView} drafts={drafts.data ?? []} />,

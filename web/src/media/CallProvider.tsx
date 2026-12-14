@@ -21,12 +21,15 @@ interface Ringing { call: CallInfo; callerName: string; scamSuspected?: boolean 
 interface CallContextValue {
   /** Starts a call in a chat, or joins the one going on there (T-130). */
   start: (conversationId: string, video: boolean) => Promise<void>;
+  /** Shares my screen in a chat (T-477): the screen is chosen first (the browser asks right after the click), then a call starts by
+   * voice with my microphone off, and the screen goes out once I am in. */
+  startSharing: (conversationId: string) => Promise<void>;
   /** Joins a meeting through the screen before joining (T-150): devices, preview, mic and camera on or off. */
   prepare: (conversationId: string, title: string) => void;
   inCall: boolean;
 }
 
-const CallContext = createContext<CallContextValue>({ start: async () => undefined, prepare: () => undefined, inCall: false });
+const CallContext = createContext<CallContextValue>({ start: async () => undefined, startSharing: async () => undefined, prepare: () => undefined, inCall: false });
 
 export function useCalls(): CallContextValue {
   return useContext(CallContext);
@@ -77,27 +80,30 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
   const joiningRef = useRef<string | null>(null);
   // The newest state of each room heard of: a change that comes while its ticket is fetched is not lost (BUG-128).
   const latestRef = useRef(new Map<string, CallInfo>());
-  const join = useCallback(async (call: CallInfo, video: boolean, prepared?: PreJoinChoice) => {
+  const join = useCallback(async (call: CallInfo, video: boolean, prepared?: PreJoinChoice, screen?: MediaStream) => {
     if (joiningRef.current === call.id) return;
     if (!me || activeRef.current) {
       prepared?.media.getTracks().forEach((track) => track.stop());
+      screen?.getTracks().forEach((track) => track.stop());
       return;
     }
     joiningRef.current = call.id;
     try {
-      await joinNow(call, video, prepared);
+      await joinNow(call, video, prepared, screen);
     } finally {
       joiningRef.current = null;
     }
   }, [me, t]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function joinNow(call: CallInfo, video: boolean, prepared?: PreJoinChoice) {
+  async function joinNow(call: CallInfo, video: boolean, prepared?: PreJoinChoice, screen?: MediaStream) {
     setError(null);
     let ticket;
+    const dropScreen = () => screen?.getTracks().forEach((track) => track.stop());
     try {
       ticket = await callsApi.ticket(call.id);
     } catch (failure) {
       setRinging(null);
+      dropScreen();
       const code = failure instanceof ApiError ? failure.code : "";
       if (code === "call_in_lobby") {
         setLobby({ call, video, prepared }); // the devices stay open for when I am let in
@@ -129,8 +135,13 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
     setRinging(null);
     try {
       await connection.join(ticket.signalUrl, ticket.ticket, prepared?.media);
-      if ((permissions & CallPermission.Microphone) === 0 || prepared?.micOn === false) connection.setMic(false);
+      // Sharing from a chat (T-477) opens the call muted, as Microsoft describes it; unmuting is up to me.
+      if ((permissions & CallPermission.Microphone) === 0 || prepared?.micOn === false || screen) connection.setMic(false);
+      // The screen chosen before the call (T-477) goes out once I am in, where sharing is allowed.
+      if (screen && (permissions & CallPermission.ScreenShare) !== 0) await connection.shareScreen(screen);
+      else dropScreen();
     } catch (failure) {
+      dropScreen();
       connection.leave();
       setActive(null);
       setError(failure instanceof Error && failure.message === "signal_unreachable" ? t("call.unreachable") : t("call.deviceFailed"));
@@ -169,14 +180,25 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
       .catch(() => setError(t("call.failed")));
   }, [answerFromLink, me, join, t]);
 
-  const start = useCallback(async (conversationId: string, video: boolean, prepared?: PreJoinChoice) => {
+  const start = useCallback(async (conversationId: string, video: boolean, prepared?: PreJoinChoice, screen?: MediaStream) => {
     try {
       const call = await callsApi.start(conversationId, video);
-      await join(call, video, prepared);
+      await join(call, video, prepared, screen);
     } catch (failure) {
+      screen?.getTracks().forEach((track) => track.stop());
       setError(failure instanceof Error ? failure.message : t("call.failed"));
     }
   }, [join, t]);
+
+  const startSharing = useCallback(async (conversationId: string) => {
+    let screen: MediaStream;
+    try {
+      screen = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 15 } }, audio: true });
+    } catch {
+      return; // the person closed the browser's picker: nothing starts
+    }
+    await start(conversationId, false, undefined, screen);
+  }, [start]);
 
   useEffect(() => onEvent((event) => {
     const payload = event.payload as { call?: CallInfo; callerName?: string; callId?: string; hostId?: string; meId?: string; scamSuspected?: boolean };
@@ -269,7 +291,7 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
       if (target !== here) void switchTo(target, target === state.mainConversationId ? null : meetingId);
     }).catch(() => undefined);
   }), [switchTo]);
-  const value = useMemo(() => ({ start, prepare, inCall: active !== null }), [start, prepare, active]);
+  const value = useMemo(() => ({ start, startSharing, prepare, inCall: active !== null }), [start, startSharing, prepare, active]);
   return (
     <CallContext.Provider value={value}>
       {children}

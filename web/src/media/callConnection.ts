@@ -435,10 +435,14 @@ export class CallConnection {
    * Shares a screen or window (T-136), sharp rather than smooth ("detail"); ends when the browser's own "stop" is used.
    * When the person lets the browser share the sound too, it goes out mixed with their microphone on the same audio track
    * (no new stream for the node to route); muting then silences only the microphone.
+   * A screen already chosen (sharing from a chat starts the call after the choice, T-477) is passed in.
    */
-  async shareScreen(): Promise<void> {
-    if (this.screen || !this.screenTransceiver) return;
-    const stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 15 } }, audio: true });
+  async shareScreen(chosen?: MediaStream): Promise<void> {
+    if (this.screen || !this.screenTransceiver) {
+      chosen?.getTracks().forEach((track) => track.stop());
+      return;
+    }
+    const stream = chosen ?? await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 15 } }, audio: true });
     const track = stream.getVideoTracks()[0];
     if (!track) return;
     track.contentHint = "detail";

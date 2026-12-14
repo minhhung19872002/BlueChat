@@ -11,9 +11,11 @@ vi.mock("../realtime/gateway", () => ({
 const call = { id: "call-1", conversationId: "town-hall", video: false, state: 1, startedBy: "me", startedAt: "", answeredAt: null, endedAt: null,
   participants: [{ userId: "me", response: 4, joinedAt: null, role: 2 }] };
 const ticket = vi.fn();
+const started = vi.fn();
+let joined: () => Promise<void> = () => new Promise(() => undefined);
 vi.mock("../api/calls", async (original) => ({
   ...(await original<typeof import("../api/calls")>()),
-  callsApi: { start: () => Promise.resolve(call), ticket: (id: string) => ticket(id), reportQuality: () => Promise.resolve(), history: () => Promise.resolve([]) },
+  callsApi: { start: (...args: unknown[]) => { started(...args); return Promise.resolve(call); }, ticket: (id: string) => ticket(id), reportQuality: () => Promise.resolve(), history: () => Promise.resolve([]) },
 }));
 const connections: unknown[] = [];
 vi.mock("./callConnection", () => ({
@@ -21,16 +23,17 @@ vi.mock("./callConnection", () => ({
   CallConnection: class {
     constructor() { connections.push(this); }
     subscribe(listener: (snapshot: unknown) => void) { listener({ state: "connecting", participants: [], held: [], video: new Map() }); return () => undefined; }
-    join() { return new Promise(() => undefined); }
+    join() { return joined(); }
+    shareScreen = vi.fn(() => Promise.resolve());
     leave() { return undefined; }
-    setMic() { return undefined; }
+    setMic = vi.fn();
   },
 }));
 const shown: { audience?: number | null }[] = [];
 const rang: string[] = [];
 vi.mock("./IncomingCall", () => ({ IncomingCall: (props: { callerName: string }) => { rang.push(props.callerName); return <p>ringing {props.callerName}</p>; } }));
 vi.mock("./CallView", () => ({ CallView: (props: { call: { audience?: number | null } }) => { shown.push(props.call); return null; } }));
-afterEach(() => { cleanup(); vi.clearAllMocks(); handlers.clear(); connections.length = 0; shown.length = 0; });
+afterEach(() => { cleanup(); vi.clearAllMocks(); handlers.clear(); connections.length = 0; shown.length = 0; joined = () => new Promise(() => undefined); });
 
 const { ApiError } = await import("../api/errors");
 const { CallProvider, useCalls } = await import("./CallProvider");
@@ -88,5 +91,36 @@ describe("call provider", () => {
     const answered = { ...far, participants: [far.participants[0], { userId: "me-there", response: 1, joinedAt: null, role: null }] };
     act(() => handlers.forEach((h) => h({ type: "call.changed", payload: { call: answered, callerName: "Ann", hostId: "north", meId: "me-there" } })));
     await waitFor(() => expect(view.queryByText("ringing Ann")).toBeNull());
+  });
+
+  it("shares my screen from a chat: the screen is picked first, then a voice call starts and the screen goes out (T-477)", async () => {
+    const stop = vi.fn();
+    const screen = { getTracks: () => [{ stop }] } as unknown as MediaStream;
+    const pick = vi.fn().mockResolvedValueOnce(screen).mockRejectedValueOnce(new DOMException("closed", "NotAllowedError"));
+    Object.defineProperty(navigator, "mediaDevices", { value: { getDisplayMedia: pick }, configurable: true });
+    joined = () => Promise.resolve();
+    ticket.mockResolvedValue({ callId: "call-1", participant: "p-me", signalUrl: "wss://node/ws", ticket: "t", role: 2, permissions: 1 | 2 | 4 | 16, meetingId: null });
+    let share: (id: string) => Promise<void> = async () => undefined;
+    function Sharer() { share = useCalls().startSharing; return null; }
+    render(<CallProvider me="me"><Sharer /></CallProvider>);
+    await act(async () => { await share("chat-1"); });
+    expect(pick).toHaveBeenCalledTimes(1);
+    expect(started).toHaveBeenCalledWith("chat-1", false);
+    const connection = connections[0] as { shareScreen: ReturnType<typeof vi.fn> };
+    await waitFor(() => expect(connection.shareScreen).toHaveBeenCalledWith(screen));
+    // A muted call, as Microsoft's "Share your screen in a chat" describes.
+    expect((connections[0] as { setMic: ReturnType<typeof vi.fn> }).setMic).toHaveBeenCalledWith(false);
+    expect(stop).not.toHaveBeenCalled();
+  });
+
+  it("starts nothing when the person closes the screen picker (T-477)", async () => {
+    Object.defineProperty(navigator, "mediaDevices", { value: { getDisplayMedia: vi.fn().mockRejectedValue(new DOMException("closed", "NotAllowedError")) },
+      configurable: true });
+    let share: (id: string) => Promise<void> = async () => undefined;
+    function Sharer() { share = useCalls().startSharing; return null; }
+    render(<CallProvider me="me"><Sharer /></CallProvider>);
+    await act(async () => { await share("chat-1"); });
+    expect(started).not.toHaveBeenCalled();
+    expect(connections).toHaveLength(0);
   });
 });

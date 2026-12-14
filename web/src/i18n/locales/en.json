@@ -821,6 +821,7 @@
     "more": "+{count} more"
   },
   "chat": {
+    "shareScreen": "Share screen",
     "newMessages": "New messages",
     "customizeReactions": "Customize…",
     "reactionWho": "{label}: {names}",
