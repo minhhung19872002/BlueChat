@@ -287,6 +287,9 @@
     "msgMove": "Move to the previous or next message"
   },
   "settings": {
+    "desktopApp": "Desktop app",
+    "startWithWindows": "Auto-start BlueChat",
+    "startWithWindowsHelp": "Open BlueChat in the background when you sign in to Windows.",
     "darkCalls": "Always use the dark theme for calls and meetings",
     "search": "Search settings",
     "searchNone": "No settings match these words.",

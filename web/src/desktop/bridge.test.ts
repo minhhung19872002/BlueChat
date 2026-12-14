@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { badgeHost, inDesktopApp, notifyHost, onHost } from "./bridge";
+import { askStartWithWindowsHost, badgeHost, inDesktopApp, notifyHost, onHost, startWithWindowsHost } from "./bridge";
 
 type Listener = (event: { data: unknown }) => void;
 
@@ -36,5 +36,16 @@ describe("desktop bridge (docs/00 D69)", () => {
     expect(heard.mock.calls.map((c) => c[0])).toEqual([{ type: "navigate", path: "/teams?team=t" }, { type: "toggleMute" }]);
     stop();
     expect(listeners).toHaveLength(0);
+  });
+
+  it("turns auto-start on and off and hears whether the app starts with Windows (T-586)", () => {
+    const { view, send } = fakeWebView();
+    askStartWithWindowsHost();
+    startWithWindowsHost(false);
+    expect(view.postMessage.mock.calls.map((c) => JSON.parse(c[0] as string))).toEqual([{ type: "startWithWindowsState" }, { type: "startWithWindows", on: false }]);
+    const heard = vi.fn();
+    onHost(heard);
+    send({ type: "startsWithWindows", on: true });
+    expect(heard).toHaveBeenCalledWith({ type: "startsWithWindows", on: true });
   });
 });

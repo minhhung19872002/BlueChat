@@ -21,6 +21,7 @@ import { MessageShortcutsCard } from "./MessageShortcutsCard";
 import { CallHandlingCard } from "./CallHandlingCard";
 import { usePeopleSearch } from "../calls/peopleSearch";
 import { filterSettings } from "./settingsSearch";
+import { askStartWithWindowsHost, inDesktopApp, onHost, startWithWindowsHost } from "../../desktop/bridge";
 
 /**
  * Personal settings, stored on the server (org.user_settings) so they follow the user to every device; each change
@@ -83,6 +84,7 @@ export default function SettingsPage({ saveSettings = api.saveSettings }: { save
       {search.trim() !== "" && found === 0 && <p role="status">{t("settings.searchNone")}</p>}
       <div ref={form}>
       <Form layout="vertical" className="bc-settings" disabled={save.isPending}>
+        {inDesktopApp() && <DesktopAppCard />}
         <Card title={<h2 className="bc-card-title">{t("settings.appearance")}</h2>}>
           <Form.Item label={t("settings.theme")} htmlFor="bc-theme">
             <Radio.Group
@@ -473,4 +475,21 @@ export function QuickReactionsSetting({ value, onChange }: { value: string[]; on
       if (!shown.includes(emoji)) onChange([...shown, emoji]);
     }} />}
   </div>;
+}
+
+/** The Windows app's own choices (T-586), shown only inside it: auto-start with Windows, kept by the app, not by the server. */
+function DesktopAppCard() {
+  const { t } = useTranslation();
+  const [starts, setStarts] = useState<boolean | null>(null);
+  useEffect(() => {
+    const off = onHost((message) => { if (message.type === "startsWithWindows") setStarts(message.on); });
+    askStartWithWindowsHost();
+    return off;
+  }, []);
+  return <Card title={<h2 className="bc-card-title">{t("settings.desktopApp")}</h2>}>
+    <Form.Item label={t("settings.startWithWindows")} htmlFor="bc-start-with-windows" extra={t("settings.startWithWindowsHelp")}>
+      <Switch id="bc-start-with-windows" checked={starts === true} loading={starts === null} disabled={starts === null}
+        onChange={(on) => { setStarts(on); startWithWindowsHost(on); }} />
+    </Form.Item>
+  </Card>;
 }

@@ -4,7 +4,8 @@
  * BlueChat.Desktop.Core.BridgeMessage: to the host `notify` (title, body, path), `badge` (count) and `keepOnTop`; from the host
  * `navigate` (a path on this server), `toggleMute` and `keptOnTop` (whether the window is pinned on top, T-469).
  */
-export type HostMessage = { type: "navigate"; path: string } | { type: "toggleMute" } | { type: "keptOnTop"; on: boolean };
+export type HostMessage = { type: "navigate"; path: string } | { type: "toggleMute" } | { type: "keptOnTop"; on: boolean }
+  | { type: "startsWithWindows"; on: boolean };
 
 interface WebView {
   postMessage(message: unknown): void;
@@ -33,6 +34,16 @@ export function askKeptOnTopHost(): void {
   webview()?.postMessage(JSON.stringify({ type: "keepOnTopState" }));
 }
 
+/** Auto-start (T-586): the app starts with Windows, or no longer; the host answers with `startsWithWindows`. */
+export function startWithWindowsHost(on: boolean): void {
+  webview()?.postMessage(JSON.stringify({ type: "startWithWindows", on }));
+}
+
+/** Asks the host whether the app starts with Windows; it answers with `startsWithWindows`. */
+export function askStartWithWindowsHost(): void {
+  webview()?.postMessage(JSON.stringify({ type: "startWithWindowsState" }));
+}
+
 /** The language the person's web app shows, so the desktop app's own words follow it (English until one is chosen). */
 export function languageHost(language: string): void {
   webview()?.postMessage(JSON.stringify({ type: "language", language }));
@@ -53,6 +64,7 @@ export function onHost(handler: (message: HostMessage) => void): () => void {
     const message = data as { type?: unknown; path?: unknown };
     if (message.type === "toggleMute") handler({ type: "toggleMute" });
     else if (message.type === "keptOnTop") handler({ type: "keptOnTop", on: (data as { on?: unknown }).on === true });
+    else if (message.type === "startsWithWindows") handler({ type: "startsWithWindows", on: (data as { on?: unknown }).on === true });
     else if (message.type === "navigate" && typeof message.path === "string" && message.path.startsWith("/") && !message.path.startsWith("//")) {
       handler({ type: "navigate", path: message.path });
     }

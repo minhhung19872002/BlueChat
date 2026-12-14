@@ -50,6 +50,7 @@ internal sealed class MainForm : Form
             _settings = _settings with { StartWithWindows = _startWithWindows.Checked };
             _settings.Save();
             WindowsIntegration.SetStartWithWindows(_startWithWindows.Checked);
+            PostStartsWithWindows();
         };
         menu.Items.Add(_startWithWindows);
         // Pin the window above other windows (T-318; Microsoft Support "What's new in Microsoft Teams", January 2026, read 2026-12-13:
@@ -99,6 +100,10 @@ internal sealed class MainForm : Form
     }
 
     /// <summary>Tells the page whether the window is pinned, so its menu reads "Pin" or "Unpin" (T-469).</summary>
+    /// <summary>Tells the page whether the app starts with Windows, for its Settings switch (T-586).</summary>
+    private void PostStartsWithWindows() =>
+        _web.CoreWebView2?.PostWebMessageAsJson(new BridgeMessage("startsWithWindows", On: _startWithWindows.Checked).ToJson());
+
     private void PostKeptOnTop() => _web.CoreWebView2?.PostWebMessageAsJson(new BridgeMessage("keptOnTop", On: TopMost).ToJson());
 
     private async Task StartAsync(bool background)
@@ -295,6 +300,15 @@ internal sealed class MainForm : Form
             // The page asks once it starts listening (T-469).
             case { Type: "keepOnTopState" }:
                 PostKeptOnTop();
+                break;
+            // "Auto-start" in the web app's Settings (T-586; Microsoft Support "Change settings in Microsoft Teams", read 2026-12-15:
+            // Settings > General > System, "Auto-start Teams"): the same switch as the tray's "Start with Windows".
+            case { Type: "startWithWindows", On: { } on }:
+                _startWithWindows.Checked = on;
+                PostStartsWithWindows();
+                break;
+            case { Type: "startWithWindowsState" }:
+                PostStartsWithWindows();
                 break;
             // The web app's language, for the app's own words from the next start (tray menu, messages).
             case { Type: "language", Language: "en" or "vi" } message when message.Language != _settings.Language:
