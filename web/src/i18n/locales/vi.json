@@ -591,6 +591,7 @@
     "layoutGrid": "Dạng lưới"
   },
   "activity": {
+    "notificationSettings": "Cài đặt thông báo",
     "from": "Từ",
     "workspace": "KHÔNG GIAN CỦA BẠN",
     "listLabel": "Dòng hoạt động",

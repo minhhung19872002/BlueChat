@@ -591,6 +591,7 @@
     "layoutGrid": "Grid view"
   },
   "activity": {
+    "notificationSettings": "Notification settings",
     "from": "From",
     "workspace": "YOUR WORKSPACE",
     "listLabel": "Activity feed",

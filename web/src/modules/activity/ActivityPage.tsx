@@ -91,5 +91,6 @@ export default function ActivityPage() {
     onSelect={(id) => { setSelectedId(id); if (!entries.find((entry) => entry.id === id)?.read) void markRead(id); }}
     onMarkRead={(id) => void markRead(id)}
     onMarkAllRead={() => void api.activityReadAll().then(reload)}
+    onSettings={() => navigate({ pathname: "/settings", hash: "#notifications" })}
     onOpen={(id) => { const entry = entries.find((item) => item.id === id); const target = entry && activityTarget(entry); if (target) navigate(target); }} /></PersonCardProvider>;
 }

@@ -30,6 +30,13 @@ describe("activity workspace", () => {
     expect(document.activeElement).toBe(filter);
   });
 
+  it("opens the notification settings from the feed (T-580)", () => {
+    const onSettings = vi.fn();
+    render(<ActivityWorkspace items={items} selectedId={null} onSettings={onSettings} />);
+    fireEvent.click(screen.getByRole("button", { name: "activity.notificationSettings" }));
+    expect(onSettings).toHaveBeenCalledTimes(1);
+  });
+
   it("shows an unavailable state without claiming the feed is empty", () => {
     render(<ActivityWorkspace items={[]} selectedId={null} unavailable />);
     expect(screen.getByRole("heading", { name: "activity.unavailableTitle" })).toBeTruthy();
