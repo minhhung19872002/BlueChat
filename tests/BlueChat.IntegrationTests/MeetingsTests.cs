@@ -128,6 +128,17 @@ public sealed class MeetingsTests(StackFixture stack)
         times.Should().HaveCount(6).And.BeInAscendingOrder().And.OnlyContain(t => t.DayOfWeek == DayOfWeek.Monday || t.DayOfWeek == DayOfWeek.Wednesday);
         var answered = await StackFixture.DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/response", new { response = (int)MeetingResponse.Tentative }));
         answered.GetProperty("myResponse").GetInt32().Should().Be((int)MeetingResponse.Tentative);
+        // "RSVP with note" (T-549): the organiser is told of the answer, with the note; a note over 500 characters is refused.
+        await StackFixture.DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/response",
+            new { response = (int)MeetingResponse.Declined, note = " Out that week " }));
+        var told = (await StackFixture.DataAsync(await org.Client.GetAsync("/api/v1/activity"))).EnumerateArray()
+            .Where(e => e.GetProperty("kind").GetInt32() == (int)ActivityKind.MeetingResponse).ToList();
+        told.Should().HaveCount(2);
+        told.Select(e => e.GetProperty("detail").GetString()).Should().Contain($"{(int)MeetingResponse.Declined}|Sprint review");
+        told.Select(e => e.TryGetProperty("preview", out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null).Should().Contain("Out that week");
+        (await an.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/response", new { response = (int)MeetingResponse.Accepted, note = new string('x', 501) }))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        await StackFixture.DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/response", new { response = (int)MeetingResponse.Tentative }));
         (await outsider.Client.GetAsync($"/api/v1/meetings/{id}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await an.Client.PutAsJsonAsync($"/api/v1/meetings/{id}", Body("Taken over", start, []))).StatusCode.Should().Be(HttpStatusCode.Forbidden);
 

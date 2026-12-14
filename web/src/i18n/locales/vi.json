@@ -583,6 +583,9 @@
       "threadReply": "{name} đã trả lời trong bài bạn theo dõi",
       "missedCall": "Cuộc gọi nhỡ từ {name}",
       "meetingInvite": "{name} mời bạn họp: {title}",
+      "meetingAccepted": "{name} đã chấp nhận {title}",
+      "meetingTentative": "{name} đã tạm chấp nhận {title}",
+      "meetingDeclined": "{name} đã từ chối {title}",
       "meetingForwarded": "{name} đã chuyển tiếp cuộc họp: {title}",
       "addedAsDelegate": "{name} đã chọn bạn làm người được ủy quyền: cuộc gọi tới họ có thể đổ chuông cho bạn",
       "appNotification": "{name}: {title}",
@@ -1848,6 +1851,11 @@
     "speedDialRemove": "Bỏ {name} khỏi quay số nhanh"
   },
   "meeting": {
+    "rsvpWithNote": "Trả lời kèm lời nhắn",
+    "rsvpNote": "Lời nhắn cho người tổ chức",
+    "rsvpAnswer": "Câu trả lời",
+    "rsvpConfirm": "Xác nhận",
+    "rsvpFailed": "Không gửi được câu trả lời.",
     "forward": "Chuyển tiếp",
     "forwardTitle": "Chuyển tiếp cuộc họp",
     "forwardSeries": "mọi buổi trong chuỗi",

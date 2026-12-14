@@ -51,4 +51,14 @@ describe("activity page", () => {
     expect(await screen.findByRole("button", { name: /activity.text.appNotification:HelpBot/ })).toBeTruthy();
     expect(screen.getAllByText(/Printer on floor 3/).length).toBeGreaterThan(0);
   });
+
+  it("tells the organiser how an invitee answered, with their note, and opens the calendar (T-549)", async () => {
+    const answered = { ...entry, id: "a3", kind: 18, messageId: null, sequence: null, place: null, detail: "3|Planning", preview: "Away that day" };
+    expect(activityTarget(answered)).toBe("/calendar");
+    api.activity.mockResolvedValue([answered]);
+    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={["/activity"]}><Routes>
+      <Route path="/activity" element={<ActivityPage />} /></Routes></MemoryRouter></QueryClientProvider>);
+    expect(await screen.findByRole("button", { name: /activity.text.meetingDeclined:Ann/ })).toBeTruthy();
+    expect(screen.getAllByText(/Away that day/).length).toBeGreaterThan(0);
+  });
 });

@@ -347,6 +347,7 @@ export function CalendarWorkspace() {
                       <button type="button" aria-pressed={m.myResponse === MeetingResponse.Accepted} onClick={() => answer(m, MeetingResponse.Accepted)}>{t("meeting.accept")}</button>
                       <button type="button" aria-pressed={m.myResponse === MeetingResponse.Tentative} onClick={() => answer(m, MeetingResponse.Tentative)}>{t("meeting.tentative")}</button>
                       <button type="button" aria-pressed={m.myResponse === MeetingResponse.Declined} onClick={() => answer(m, MeetingResponse.Declined)}>{t("meeting.decline")}</button>
+                      <RsvpWithNote meeting={m} onDone={refresh} />
                     </>
                   )}
                   <button type="button" className="bc-primary" disabled={calls.inCall} title="Alt+Shift+J" onClick={() => calls.prepare(m.conversationId, m.title)}>{t("meeting.join")}</button>
@@ -407,4 +408,31 @@ export function CalendarWorkspace() {
       {creating && <NewMeetingDialog day={selection} timeZone={timeZone} onClose={() => setCreating(false)} onCreated={refresh} />}
     </div>
   );
+}
+
+/** "RSVP with note" (T-549; Microsoft Support "Manage your calendar in Microsoft Teams", read 2026-12-14): an answer and a note the
+ * organiser reads with it, then "Confirm". */
+function RsvpWithNote({ meeting, onDone }: { meeting: Meeting; onDone: () => void }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const [answer, setAnswer] = useState<number>(meeting.myResponse && meeting.myResponse !== MeetingResponse.None ? meeting.myResponse : MeetingResponse.Accepted);
+  const [note, setNote] = useState("");
+  const [failed, setFailed] = useState(false);
+  if (!open) return <button type="button" onClick={() => setOpen(true)}>{t("meeting.rsvpWithNote")}</button>;
+  return <form className="bc-calendar-rsvp" aria-label={t("meeting.rsvpWithNote")} onSubmit={(event) => {
+    event.preventDefault();
+    setFailed(false);
+    void meetingsApi.respond(meeting.id, answer, note.trim() || undefined).then(() => { setOpen(false); setNote(""); onDone(); }, () => setFailed(true));
+  }}>
+    <label>{t("meeting.rsvpAnswer")}
+      <select value={answer} onChange={(event) => setAnswer(Number(event.target.value))}>
+        <option value={MeetingResponse.Accepted}>{t("meeting.accept")}</option>
+        <option value={MeetingResponse.Tentative}>{t("meeting.tentative")}</option>
+        <option value={MeetingResponse.Declined}>{t("meeting.decline")}</option>
+      </select></label>
+    <label>{t("meeting.rsvpNote")}<textarea value={note} maxLength={500} rows={2} onChange={(event) => setNote(event.target.value)} /></label>
+    <button type="submit">{t("meeting.rsvpConfirm")}</button>
+    <button type="button" onClick={() => setOpen(false)}>{t("chat.cancel")}</button>
+    {failed && <p role="alert">{t("meeting.rsvpFailed")}</p>}
+  </form>;
 }

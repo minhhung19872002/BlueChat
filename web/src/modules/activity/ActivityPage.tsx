@@ -18,7 +18,7 @@ function viewKind(kind: number): ViewKind {
   if (kind === ActivityKind.Reply || kind === ActivityKind.ThreadReply) return "reply";
   if (kind === ActivityKind.Reaction) return "reaction";
   if (kind === ActivityKind.MissedCall || kind === ActivityKind.AddedAsDelegate) return "call";
-  if (kind === ActivityKind.MeetingInvite || kind === ActivityKind.MeetingForwarded) return "meeting";
+  if (kind === ActivityKind.MeetingInvite || kind === ActivityKind.MeetingForwarded || kind === ActivityKind.MeetingResponse) return "meeting";
   return "other";
 }
 
@@ -31,9 +31,16 @@ const TEXT_KEYS: Record<number, string> = {
   [ActivityKind.MeetingForwarded]: "meetingForwarded", [ActivityKind.AddedAsDelegate]: "addedAsDelegate",
 };
 
+/** An answer to my meeting (T-549): "1|Title" — which answer, and the meeting's title. */
+function responseText(entry: ActivityEntry): { key: string; title: string } {
+  const [answer, ...rest] = (entry.detail ?? "").split("|");
+  const key = answer === "1" ? "meetingAccepted" : answer === "2" ? "meetingTentative" : answer === "3" ? "meetingDeclined" : "other";
+  return { key, title: rest.join("|") };
+}
+
 /** Where an entry leads: a chat at the message, a channel post, or a team. */
 export function activityTarget(entry: ActivityEntry): string | null {
-  if (entry.kind === ActivityKind.MeetingInvite || entry.kind === ActivityKind.MeetingForwarded) return "/calendar";
+  if (entry.kind === ActivityKind.MeetingInvite || entry.kind === ActivityKind.MeetingForwarded || entry.kind === ActivityKind.MeetingResponse) return "/calendar";
   // Made someone's delegate (T-530): where the people I take calls for are listed.
   if (entry.kind === ActivityKind.AddedAsDelegate) return "/settings";
   if (entry.channelId && entry.teamId) {
@@ -65,7 +72,9 @@ export default function ActivityPage() {
   const items: ActivityItem[] = useMemo(() => entries.map((entry) => ({
     id: entry.id,
     kind: viewKind(entry.kind),
-    title: t(`activity.text.${TEXT_KEYS[entry.kind] ?? "other"}`, { name: entry.actorName ?? t("posts.someone"), place: entry.place ?? "", emoji: entry.detail ?? "", title: entry.detail ?? "" }),
+    title: entry.kind === ActivityKind.MeetingResponse
+      ? t(`activity.text.${responseText(entry).key}`, { name: entry.actorName ?? t("posts.someone"), title: responseText(entry).title })
+      : t(`activity.text.${TEXT_KEYS[entry.kind] ?? "other"}`, { name: entry.actorName ?? t("posts.someone"), place: entry.place ?? "", emoji: entry.detail ?? "", title: entry.detail ?? "" }),
     description: [entry.place, entry.preview].filter(Boolean).join(" — "),
     occurredAt: entry.createdAt,
     read: entry.read,

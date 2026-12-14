@@ -278,7 +278,8 @@ export const meetingsApi = {
   moveOccurrence: (id: string, occurrence: string, startAt: Date, endAt: Date) =>
     request<Meeting>("PUT", `/api/v1/meetings/${id}/occurrences?occurrence=${encodeURIComponent(occurrence)}`,
       { startAt: startAt.toISOString(), endAt: endAt.toISOString() }),
-  respond: (id: string, response: number) => request<Meeting>("POST", `/api/v1/meetings/${id}/response`, { response }),
+  /** An answer, with a note for the organiser when given ("RSVP with note", T-549). */
+  respond: (id: string, response: number, note?: string) => request<Meeting>("POST", `/api/v1/meetings/${id}/response`, note ? { response, note } : { response }),
   /** Forwards a meeting I was invited to (T-458): the people come as optional invitees. */
   forward: (id: string, userIds: string[], note: string | null) => request<Meeting>("POST", `/api/v1/meetings/${id}/forward`, { userIds, note }),
   /** Takes a cancelled meeting off my own calendar (T-456). */

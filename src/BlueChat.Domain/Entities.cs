@@ -1217,6 +1217,10 @@ public enum ActivityKind
 
     /// <summary>The actor made this person one of their delegates (T-530): "They're notified".</summary>
     AddedAsDelegate,
+
+    /// <summary>An invitee answered this person's meeting (T-549): the answer (as a number) and the title in <c>Detail</c>
+    /// ("1|Title"), their note in <c>Preview</c>.</summary>
+    MeetingResponse,
 }
 
 /// <summary>activity.items: one entry of a person's activity feed (spec 8.4). What it points at (conversation, message,

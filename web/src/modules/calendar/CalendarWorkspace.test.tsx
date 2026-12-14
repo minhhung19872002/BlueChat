@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../i18n";
 
 const list = vi.fn();
-const respond = vi.fn((_id: string, _r: number) => Promise.resolve({}));
+const respond = vi.fn((_id: string, _r: number, _note?: string) => Promise.resolve({}));
 const create = vi.fn();
 const options = vi.fn();
 const setOptions = vi.fn((_id: string, o: unknown) => Promise.resolve(o));
@@ -17,7 +17,7 @@ const removeFromCalendar = vi.fn((_id: string) => Promise.resolve(true));
 const forward = vi.fn((_id: string, _ids: string[], _note: string | null) => Promise.resolve({}));
 vi.mock("../../api/meetings", async (original) => ({
   ...(await original<typeof import("../../api/meetings")>()),
-  meetingsApi: { setShowAs: (id: string, v: number) => setShowAs(id, v), availability: vi.fn().mockResolvedValue([]), list: (from: Date, to: Date) => list(from, to), respond: (id: string, r: number) => respond(id, r), create: (i: unknown) => create(i), cancel: (id: string) => cancelMeeting(id), removeFromCalendar: (id: string) => removeFromCalendar(id),
+  meetingsApi: { setShowAs: (id: string, v: number) => setShowAs(id, v), availability: vi.fn().mockResolvedValue([]), list: (from: Date, to: Date) => list(from, to), respond: (id: string, r: number, note?: string) => note === undefined ? respond(id, r) : respond(id, r, note), create: (i: unknown) => create(i), cancel: (id: string) => cancelMeeting(id), removeFromCalendar: (id: string) => removeFromCalendar(id),
     forward: (id: string, ids: string[], note: string | null) => forward(id, ids, note),
     options: () => options(), setOptions: (id: string, o: unknown) => setOptions(id, o),
     cancelOccurrence: (id: string, at: string) => cancelOccurrence(id, at),
@@ -88,6 +88,22 @@ describe("calendar", () => {
       expect(screen.queryByRole("combobox", { name: "Add channel" })).toBeNull();
     } finally {
       session.me = { userId: "me" };
+    }
+  });
+
+  it("answers with a note for the organiser (T-549)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-02T03:00:00Z") });
+    try {
+      list.mockResolvedValue([meeting({ startAt: "2026-12-02T02:00:00Z", endAt: "2026-12-02T02:30:00Z" })]);
+      renderCalendar();
+      fireEvent.click(await screen.findByRole("button", { name: "RSVP with note" }));
+      fireEvent.change(screen.getByRole("combobox", { name: "Answer" }), { target: { value: "3" } });
+      fireEvent.change(screen.getByRole("textbox", { name: "Note to the organiser" }), { target: { value: " Away that day " } });
+      fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+      await waitFor(() => expect(respond).toHaveBeenCalledWith("m1", 3, "Away that day"));
+      await waitFor(() => expect(screen.queryByRole("button", { name: "Confirm" })).toBeNull());
+    } finally {
+      vi.useRealTimers();
     }
   });
 

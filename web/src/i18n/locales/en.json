@@ -583,6 +583,9 @@
       "threadReply": "{name} replied in a post you follow",
       "missedCall": "Missed call from {name}",
       "meetingInvite": "{name} invited you to {title}",
+      "meetingAccepted": "{name} accepted {title}",
+      "meetingTentative": "{name} tentatively accepted {title}",
+      "meetingDeclined": "{name} declined {title}",
       "meetingForwarded": "{name} forwarded {title}",
       "addedAsDelegate": "{name} made you their delegate: their calls can ring you",
       "appNotification": "{name}: {title}",
@@ -1848,6 +1851,11 @@
     "speedDialRemove": "Remove {name} from speed dial"
   },
   "meeting": {
+    "rsvpWithNote": "RSVP with note",
+    "rsvpNote": "Note to the organiser",
+    "rsvpAnswer": "Answer",
+    "rsvpConfirm": "Confirm",
+    "rsvpFailed": "Couldn't send your answer.",
     "forward": "Forward",
     "forwardTitle": "Forward meeting",
     "forwardSeries": "every meeting in the series",

@@ -248,7 +248,7 @@ public sealed class PushSender(BlueChatDbContext db, HttpClient http, BcSettings
             : message.Kind == PushKind.Call && message.ConversationId is { } callChat ? $"/chat?c={callChat}"
             : reminderPost is not null ? $"/teams?team={reminderPost.TeamId}&channel={reminderPost.ChannelId}&post={text!.ConversationId}"
             : activity is { Kind: ActivityKind.MissedCall, ConversationId: { } missedChat } ? $"/chat?c={missedChat}"
-            : activity is { Kind: ActivityKind.MeetingInvite or ActivityKind.MeetingForwarded } ? "/calendar"
+            : activity is { Kind: ActivityKind.MeetingInvite or ActivityKind.MeetingForwarded or ActivityKind.MeetingResponse } ? "/calendar"
             : activity is { Kind: ActivityKind.AppNotification, ChannelId: null, ConversationId: { } appChat } ? $"/chat?c={appChat}"
             : activity is { ChannelId: { } channel, TeamId: { } team } ? $"/teams?team={team}&channel={channel}&post={activity.ConversationId}"
             : text is not null ? $"/chat?c={text.ConversationId}&s={text.Sequence}&m={message.MessageId}"

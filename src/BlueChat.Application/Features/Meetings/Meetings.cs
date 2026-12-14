@@ -161,7 +161,8 @@ public sealed record GetChannelMeetings(Guid TeamId, Guid ChannelId, DateTimeOff
 
 public sealed record CancelMeeting(Guid MeetingId) : IRequest<MeetingDto>;
 
-public sealed record RespondToMeeting(Guid MeetingId, MeetingResponse Response) : IRequest<MeetingDto>;
+/// <summary>Accept, tentative or decline; "RSVP with note" (T-549) adds a note the organiser reads with the answer.</summary>
+public sealed record RespondToMeeting(Guid MeetingId, MeetingResponse Response, string? Note = null) : IRequest<MeetingDto>;
 
 public abstract class MeetingInputValidator<T> : AbstractValidator<T>
     where T : MeetingInput
@@ -558,21 +559,32 @@ public sealed class CancelMeetingHandler(BlueChatDbContext db, MeetingAccess acc
 
 public sealed class RespondToMeetingValidator : AbstractValidator<RespondToMeeting>
 {
-    public RespondToMeetingValidator() =>
+    public RespondToMeetingValidator()
+    {
         RuleFor(x => x.Response).Must(r => r is MeetingResponse.Accepted or MeetingResponse.Tentative or MeetingResponse.Declined)
             .WithErrorCode("meeting_response_invalid");
+        RuleFor(x => x.Note).MaximumLength(500).WithErrorCode("meeting_response_invalid");
+    }
 }
 
-public sealed class RespondToMeetingHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access)
-    : IRequestHandler<RespondToMeeting, MeetingDto>
+public sealed class RespondToMeetingHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access,
+    BlueChat.Infrastructure.Activity.ActivityFeed activity) : IRequestHandler<RespondToMeeting, MeetingDto>
 {
     public async Task<MeetingDto> Handle(RespondToMeeting request, CancellationToken ct)
     {
         var meeting = await access.RequireAsync(request.MeetingId, ct);
         var invitee = await db.MeetingInvitees.FirstOrDefaultAsync(i => i.MeetingId == meeting.Id && i.UserId == currentUser.UserId, ct)
             ?? throw AppException.Forbidden("meeting_not_invited");
+        // The organiser is told of a new answer, and of any answer with a note (T-549).
+        var note = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim();
+        if (invitee.Response != request.Response || note is not null)
+        {
+            activity.MeetingResponded(meeting.OrganizerId, meeting.ConversationId, meeting.Title, (int)request.Response, note);
+        }
+
         invitee.Response = request.Response;
         await db.SaveChangesAsync(ct);
+        await activity.PublishAsync(ct);
         return await access.DtoAsync(meeting, ct);
     }
 }

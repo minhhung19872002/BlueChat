@@ -15,7 +15,7 @@ public sealed class MeetingsController(IMediator mediator) : ControllerBase
     public sealed record MeetingBody(string Title, string? DescriptionHtml, DateTimeOffset StartAt, DateTimeOffset EndAt, string TimeZone,
         string? Recurrence, IReadOnlyList<MeetingInviteeInput>? Invitees, Guid? TeamId = null, Guid? ChannelId = null);
 
-    public sealed record ResponseBody(MeetingResponse Response);
+    public sealed record ResponseBody(MeetingResponse Response, string? Note = null);
 
     [HttpPost]
     public async Task<ApiResponse<CreatedMeetingDto>> Create(MeetingBody body, CancellationToken ct) =>
@@ -236,7 +236,7 @@ public sealed class MeetingsController(IMediator mediator) : ControllerBase
 
     [HttpPost("{meetingId:guid}/response")]
     public async Task<ApiResponse<MeetingDto>> Respond(Guid meetingId, ResponseBody body, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new RespondToMeeting(meetingId, body.Response), ct));
+        ApiResponse.Ok(await mediator.Send(new RespondToMeeting(meetingId, body.Response, body.Note), ct));
 }
 
 public sealed record ForwardMeetingRequest(IReadOnlyList<Guid>? UserIds, string? Note);

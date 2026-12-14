@@ -268,6 +268,16 @@ public sealed class ActivityFeed(BlueChatDbContext db, ICurrentUser currentUser,
         }
     }
 
+    /// <summary>An invitee answered the organiser's meeting (T-549; "the organizer will be notified of your response"), with their note.</summary>
+    public void MeetingResponded(Guid organizerId, Guid conversationId, string title, int response, string? note)
+    {
+        if (organizerId != currentUser.UserId)
+        {
+            Add(new ActivityItem { UserId = organizerId, Kind = ActivityKind.MeetingResponse, ActorId = currentUser.UserId, ConversationId = conversationId,
+                Detail = $"{response}|{(title.Length > 61 ? title[..60] + "…" : title)}", Preview = Clip(note) });
+        }
+    }
+
     private static string Short(string title) => title.Length > 64 ? title[..63] + "…" : title;
 
     private static string? Clip(string? text) => text is { Length: > 150 } ? text[..149] + "…" : text; // the preview column holds 150
