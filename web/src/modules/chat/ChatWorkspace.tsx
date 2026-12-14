@@ -153,6 +153,8 @@ interface ChatWorkspaceProps extends MessageActions {
   onSchedule?: (message: ComposedMessage, sendAt: Date) => void | Promise<void>;
   /** Offers making a poll in the selected chat (T-041). */
   onCreatePoll?: () => void;
+  /** Offers sending praise in the selected chat (T-537). */
+  onPraise?: () => void;
   onCancelScheduled?: (id: string) => void | Promise<void>;
   /** The user's sections, in order; chats not in any section (and not pinned) are listed after them. */
   sections?: { id: string; name: string; conversationIds: string[] }[];
@@ -259,7 +261,7 @@ export function hasFilters(filters?: SearchFilters): boolean {
 /** The browser can let me pick a screen to share (not on most phones). */
 const canPickScreen = () => typeof navigator !== "undefined" && typeof navigator.mediaDevices?.getDisplayMedia === "function";
 
-export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, onCopyLink, forwardChannels, onListAction, onWebhooks, onBots, onReorderPinned, onMovePinned, hiddenChats = [], onUnhide, onListSearching, pinnedMessage, onUnpin, onAnswerExternal, onBlockAndReport, replyingTo, onCancelReply, saved, reminders, quickViews, hasMoreSaved, onLoadMoreSaved, onToggleSaved, onUnsave, savedWhere = "All", onSavedWhereChange, draft, draftClearedSignal, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCreatePoll, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, channelsSection, mainOverride, sectionChannel, onDropChannel, uploadProgress, uploads = [], onMarkAllRead, onReport, onReadBy, onCardAction, onShowFiles, onPopOut, onShareScreen, onCall, tab = "chat", onTabChange, tabsExtra, tabContent, onShowMembers, composerCommands = [], threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, firstUnreadId, focusMessageId, search, onSearchChange, onSearchFilesChange, searchFilters = {}, onSearchFiltersChange, searchPeople = [], onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, loadCloudFiles, typingText, previewHint }: ChatWorkspaceProps) {
+export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, onCopyLink, forwardChannels, onListAction, onWebhooks, onBots, onReorderPinned, onMovePinned, hiddenChats = [], onUnhide, onListSearching, pinnedMessage, onUnpin, onAnswerExternal, onBlockAndReport, replyingTo, onCancelReply, saved, reminders, quickViews, hasMoreSaved, onLoadMoreSaved, onToggleSaved, onUnsave, savedWhere = "All", onSavedWhereChange, draft, draftClearedSignal, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onPraise, onCreatePoll, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, channelsSection, mainOverride, sectionChannel, onDropChannel, uploadProgress, uploads = [], onMarkAllRead, onReport, onReadBy, onCardAction, onShowFiles, onPopOut, onShareScreen, onCall, tab = "chat", onTabChange, tabsExtra, tabContent, onShowMembers, composerCommands = [], threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, firstUnreadId, focusMessageId, search, onSearchChange, onSearchFilesChange, searchFilters = {}, onSearchFiltersChange, searchPeople = [], onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, loadCloudFiles, typingText, previewHint }: ChatWorkspaceProps) {
   const { t, i18n } = useTranslation();
   const [filter, setFilter] = useState("");
   const searching = filter.trim().length > 0;
@@ -826,7 +828,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
             risk={selected.externalRisk === true} onAnswer={(blocked) => onAnswerExternal?.(blocked)} onBlockAndReport={onBlockAndReport} />
           : selected.readOnlyNotice ? <p className="bc-chat-readonly" role="status">{selected.readOnlyNotice}</p> : onSend && <ChatComposer key={`${selected.id}:${draftsReady}`} hint={previewHint} attachmentsEnabled={attachmentsEnabled} loadCloudFiles={attachmentsEnabled ? loadCloudFiles : undefined} onSend={onSend} onTyping={onTyping}
             initialHtml={draft?.html} initialImportance={draft?.importance} draftClearedSignal={draftClearedSignal} onDraftChange={onDraftChange} importanceEnabled={Boolean(onDraftChange)} onSchedule={onSchedule}
-            suggestScheduleFor={selected.presenceUserId ? { userId: selected.presenceUserId, name: selected.title } : undefined} onCreatePoll={onCreatePoll}
+            suggestScheduleFor={selected.presenceUserId ? { userId: selected.presenceUserId, name: selected.title } : undefined} onCreatePoll={onCreatePoll} onPraise={onPraise}
             mentionItems={mentionItems} commands={(onListAction ? [
               selected.muted ? { name: "unmute", label: t("composer.command.unmute"), run: () => act(selected.id, "unmute") }
                 : { name: "mute", label: t("composer.command.mute"), run: () => act(selected.id, "mute") },

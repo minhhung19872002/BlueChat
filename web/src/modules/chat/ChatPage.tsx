@@ -30,6 +30,8 @@ import { toggleListPreviews, useListPreviews } from "./listPreviews";
 import { LinksPanel } from "./LinksPanel";
 import { isPopOutWindow, popOut } from "../../layout/popOut";
 import { PollDialog } from "./PollDialog";
+import { PraiseDialog } from "./PraiseDialog";
+import { praiseApi } from "../../api/praise";
 import { useAppAllowed } from "../apps/appAccess";
 import { ChatWebsiteTabs } from "./ChatWebsiteTabs";
 import { pollsApi } from "../../api/polls";
@@ -104,6 +106,7 @@ export default function ChatPage() {
   const [webhooksFor, setWebhooksFor] = useState<string | null>(null);
   const [botsFor, setBotsFor] = useState<string | null>(null);
   const [pollOpen, setPollOpen] = useState(false);
+  const [praiseOpen, setPraiseOpen] = useState(false);
   const calls = useCalls();
   const pendingJump = useRef(link?.sequence != null ? { sequence: link.sequence, message: link.message } : null);
   const [typing, setTyping] = useState<{ conversationId: string; userId: string } | null>(null);
@@ -158,6 +161,9 @@ export default function ChatPage() {
     enabled: self.isSuccess && listSearching });
   const sections = useQuery({ queryKey: ["chat", "sections"], queryFn: api.sections, enabled: self.isSuccess });
   const members = useQuery({ queryKey: ["chat", selectedId ?? "none", "members"], queryFn: () => api.members(selectedId!), enabled: selectedId !== null });
+  // Who praise here can be for (T-537): the others in the chat.
+  const praisePeople = useMemo(() => (members.data ?? []).filter((member) => member.userId !== currentUserId)
+    .map((member) => ({ userId: member.userId, displayName: member.displayName })), [members.data, currentUserId]);
   const sharedFiles = useQuery({
     queryKey: ["chat", selectedId ?? "none", "files", photosOnly],
     queryFn: () => api.chatFiles(selectedId!, photosOnly),
@@ -728,6 +734,7 @@ export default function ChatPage() {
     onCancelReply={() => setReplyingTo(null)} draft={draft ? { html: draft.html ?? escapeDraft(draft.text), importance: draft.importance } : null} draftsReady={!drafts.isLoading} mentionItems={mentionItems} onDraftChange={saveDraft} draftClearedSignal={draftClearedSignal} urgentAlert={urgentAlert}
     scheduled={scheduledViews} onSchedule={schedule} onCancelScheduled={cancelScheduled} onUpdateScheduled={updateScheduled}
     onCreatePoll={selectedId && pollsAllowed ? () => setPollOpen(true) : undefined}
+    onPraise={selectedId && praisePeople.length > 0 ? () => setPraiseOpen(true) : undefined}
     onCall={canCall && selectedId && !calls.inCall && selectedChat && !selectedChat.hasLeft
       && (selectedChat.type === ConversationType.OneOnOne || selectedChat.type === ConversationType.Group)
       ? (video) => void calls.start(selectedId, video) : undefined}
@@ -803,6 +810,8 @@ export default function ChatPage() {
       files={(sharedFiles.data ?? []).map((file) => ({ ...file, author: person(file.sentBy), when: formatWhen(file.sentAt) }))} />}
     threadPanel={membersPanel}
     loading={self.isLoading || chats.isLoading || thread.loading} />
+    {selectedId && praiseOpen && <PraiseDialog open people={praisePeople} onClose={() => setPraiseOpen(false)}
+      onSend={(praise, clientMessageId) => praiseApi.inChat(selectedId, praise, clientMessageId).then(() => queryClient.invalidateQueries({ queryKey: chatsKey }))} />}
     {selectedId && <PollDialog open={pollOpen} onClose={() => setPollOpen(false)} onCreate={async (poll) => { await pollsApi.createInChat(selectedId, poll); }} />}
   </PersonCardProvider>;
 }

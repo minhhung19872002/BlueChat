@@ -794,6 +794,28 @@ public static class SecurityDetectionRules
     public const int MaxDetail = 500;
 }
 
+/// <summary>chat.praises (T-537): praise someone sent to people in a chat or channel, kept for each one's praise history.</summary>
+public sealed class Praise : Entity
+{
+    public Guid SenderId { get; set; }
+
+    public List<Guid> RecipientIds { get; set; } = [];
+
+    /// <summary>One of BlueChat's badges (PraiseBadges in the application layer).</summary>
+    public required string Badge { get; set; }
+
+    public string? Note { get; set; }
+
+    /// <summary>The message that carries it: in a chat, or a channel post.</summary>
+    public Guid ConversationId { get; set; }
+
+    public Guid MessageId { get; set; }
+
+    public Guid? TeamId { get; set; }
+
+    public Guid? ChannelId { get; set; }
+}
+
 /// <summary>chat.security_detections (T-525): one row per thing a protection caught, for the administrators' detections report.</summary>
 public sealed class SecurityDetection : Entity
 {

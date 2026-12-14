@@ -1516,6 +1516,25 @@
     "urgentReminder": "An urgent message is waiting for you",
     "reminderDue": "Reminder"
   },
+  "praise": {
+    "title": "Praise",
+    "send": "Send praise",
+    "badge": "Badge",
+    "forWhom": "For",
+    "note": "Note (optional)",
+    "noteLeft": "{count} characters left",
+    "history": "All praise (last six months)",
+    "historyEmpty": "No praise sent or received yet.",
+    "fromTo": "{from} to {to}",
+    "badge_thanks": "Thank you",
+    "badge_teamwork": "Great teamwork",
+    "badge_idea": "Bright idea",
+    "badge_helper": "Always there to help",
+    "badge_guide": "Shows the way",
+    "badge_growth": "Keeps growing",
+    "badge_finisher": "Gets it done",
+    "badge_kindness": "Kindness"
+  },
   "poll": {
     "label": "Poll: {question}",
     "closed": "Closed",

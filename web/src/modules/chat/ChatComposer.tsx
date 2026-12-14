@@ -1,6 +1,6 @@
 import { useFileDrop } from "./useFileDrop";
 import { usePresence } from "../../presence/presenceStore";
-import { ClockCircleOutlined, CloudOutlined, FontSizeOutlined, PaperClipOutlined, SendOutlined, SmileOutlined, BarChartOutlined, PictureOutlined, VideoCameraOutlined } from "@ant-design/icons";
+import { ClockCircleOutlined, CloudOutlined, FontSizeOutlined, PaperClipOutlined, SendOutlined, SmileOutlined, BarChartOutlined, TrophyOutlined, PictureOutlined, VideoCameraOutlined } from "@ant-design/icons";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { nextDraftRevision } from "../../api/draftRevision";
@@ -60,6 +60,8 @@ interface ChatComposerProps {
   commands?: ComposerCommand[];
   /** Offers making a poll (T-041). */
   onCreatePoll?: () => void;
+  /** Offers sending praise here (T-537). */
+  onPraise?: () => void;
   /** Offers files already in BlueChat besides those on this device (T-335): how to list them. */
   loadCloudFiles?: () => Promise<FileHit[]>;
 }
@@ -72,7 +74,7 @@ const DRAFT_SAVE_DELAY_MS = 800;
 const emojis = ["😀", "😊", "👍", "❤️", "🎉", "👀"];
 
 /** Reusable composer. The caller owns delivery; a failed delivery leaves the draft intact. */
-export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true, initialHtml = "", initialImportance = 0, draftClearedSignal = 0, onDraftChange, importanceEnabled = false, onSchedule, mentionItems, suggestScheduleFor, onCreatePoll, commands = [], loadCloudFiles }: ChatComposerProps) {
+export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true, initialHtml = "", initialImportance = 0, draftClearedSignal = 0, onDraftChange, importanceEnabled = false, onSchedule, mentionItems, suggestScheduleFor, onCreatePoll, onPraise, commands = [], loadCloudFiles }: ChatComposerProps) {
   const [cloud, setCloud] = useState<CloudFile[]>([]);
   const [showCloud, setShowCloud] = useState(false);
   // Urgent messages, as the messaging policy allows (BUG-133).
@@ -311,6 +313,7 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
             {urgentAllowed && <option value={2}>{t("composer.urgent")}</option>}
           </select>}
           {onCreatePoll && <button className="bc-composer-icon" type="button" disabled={sending} aria-label={t("poll.new")} onClick={onCreatePoll}><BarChartOutlined aria-hidden="true" /></button>}
+          {onPraise && <button className="bc-composer-icon" type="button" disabled={sending} aria-label={t("praise.title")} onClick={onPraise}><TrophyOutlined aria-hidden="true" /></button>}
           {onSchedule && <button className="bc-composer-icon" type="button" disabled={sending} aria-label={t("composer.sendLater")} aria-pressed={scheduling} onClick={() => setScheduling((value) => !value)}><ClockCircleOutlined aria-hidden="true" /></button>}
           {scheduling && <input className="bc-composer-importance" type="datetime-local" aria-label={t("composer.sendAt")} value={sendAt} disabled={sending} onChange={(event) => setSendAt(event.target.value)} />}
           {hint && <span>{hint}</span>}

@@ -132,6 +132,8 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<Poll> Polls => Set<Poll>();
 
+    public DbSet<Praise> Praises => Set<Praise>();
+
     public DbSet<ChannelTab> ChannelTabs => Set<ChannelTab>();
 
     public DbSet<ChatTab> ChatTabs => Set<ChatTab>();
@@ -1026,6 +1028,16 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.ToTable("message_reminders", "chat");
             e.HasIndex(x => new { x.TenantId, x.UserId, x.MessageId }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasIndex(x => x.DueAt).HasFilter("deleted_at IS NULL AND notified_at IS NULL AND completed_at IS NULL");
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<Praise>(e =>
+        {
+            e.ToTable("praises", "chat");
+            e.Property(x => x.Badge).HasMaxLength(30);
+            e.Property(x => x.Note).HasMaxLength(500);
+            e.HasIndex(x => new { x.TenantId, x.SenderId, x.CreatedAt });
+            e.HasIndex(x => x.RecipientIds).HasMethod("gin");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

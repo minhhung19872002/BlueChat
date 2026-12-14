@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace BlueChat.Api.Controllers;
 
-/// <summary>Polls in chats and channels (T-041).</summary>
+/// <summary>Polls (T-041) and praise (T-537) in chats and channels.</summary>
 [ApiController]
 [Route("api/v1")]
 [SelfGuarded("Creating checks the chat or channel rights; reading and voting need the poll's message to be readable (handlers).")]
@@ -17,6 +17,22 @@ public sealed class PollsController(IMediator mediator) : ControllerBase
         bool ShareResults = true, DateTimeOffset? ClosesAt = null);
 
     public sealed record VoteBody(IReadOnlyList<int> Choices);
+
+    public sealed record PraiseBody(Guid ClientMessageId, string Badge, IReadOnlyList<Guid> RecipientIds, string? Note);
+
+    /// <summary>Praise in a chat (T-537): a card with the badge, the people it is for and an optional note.</summary>
+    [HttpPost("chats/{conversationId:guid}/praise")]
+    public async Task<ApiResponse<PraiseDto>> PraiseInChat(Guid conversationId, PraiseBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SendPraise(body.ClientMessageId, conversationId, null, null, body.Badge ?? "", body.RecipientIds ?? [], body.Note), ct));
+
+    /// <summary>Praise as a new post in a channel (T-537).</summary>
+    [HttpPost("teams/{teamId:guid}/channels/{channelId:guid}/praise")]
+    public async Task<ApiResponse<PraiseDto>> PraiseInChannel(Guid teamId, Guid channelId, PraiseBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SendPraise(body.ClientMessageId, null, teamId, channelId, body.Badge ?? "", body.RecipientIds ?? [], body.Note), ct));
+
+    /// <summary>Praise I sent and got over the last six months (T-537).</summary>
+    [HttpGet("me/praise")]
+    public async Task<ApiResponse<IReadOnlyList<PraiseDto>>> PraiseHistory(CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new GetPraiseHistory(), ct));
 
     [HttpPost("chats/{conversationId:guid}/polls")]
     public async Task<ApiResponse<MessageDto>> CreateInChat(Guid conversationId, PollBody body, CancellationToken ct) =>

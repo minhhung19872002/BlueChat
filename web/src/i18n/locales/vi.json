@@ -1516,6 +1516,25 @@
     "urgentReminder": "Có tin khẩn đang chờ bạn đọc",
     "reminderDue": "Lời nhắc"
   },
+  "praise": {
+    "title": "Khen ngợi",
+    "send": "Gửi lời khen",
+    "badge": "Huy hiệu",
+    "forWhom": "Dành cho",
+    "note": "Lời nhắn (không bắt buộc)",
+    "noteLeft": "Còn {count} ký tự",
+    "history": "Mọi lời khen (6 tháng qua)",
+    "historyEmpty": "Chưa gửi hoặc nhận lời khen nào.",
+    "fromTo": "{from} gửi {to}",
+    "badge_thanks": "Cảm ơn bạn",
+    "badge_teamwork": "Phối hợp tuyệt vời",
+    "badge_idea": "Ý tưởng sáng",
+    "badge_helper": "Luôn sẵn lòng giúp",
+    "badge_guide": "Người dẫn đường",
+    "badge_growth": "Không ngừng tiến bộ",
+    "badge_finisher": "Làm đến nơi đến chốn",
+    "badge_kindness": "Tấm lòng tử tế"
+  },
   "poll": {
     "label": "Thăm dò: {question}",
     "closed": "Đã đóng",

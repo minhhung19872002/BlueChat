@@ -5516,6 +5516,89 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                     b.ToTable("post_follows", "team");
                 });
 
+            modelBuilder.Entity("BlueChat.Domain.Praise", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Badge")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("badge");
+
+                    b.Property<Guid?>("ChannelId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("channel_id");
+
+                    b.Property<Guid>("ConversationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("conversation_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("message_id");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("note");
+
+                    b.PrimitiveCollection<List<Guid>>("RecipientIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("recipient_ids");
+
+                    b.Property<Guid>("SenderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("sender_id");
+
+                    b.Property<Guid?>("TeamId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("team_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_praises");
+
+                    b.HasIndex("RecipientIds")
+                        .HasDatabaseName("ix_praises_recipient_ids");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("RecipientIds"), "gin");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_praises_tenant_id");
+
+                    b.HasIndex("TenantId", "SenderId", "CreatedAt")
+                        .HasDatabaseName("ix_praises_tenant_id_sender_id_created_at");
+
+                    b.ToTable("praises", "chat");
+                });
+
             modelBuilder.Entity("BlueChat.Domain.PresenceSettings", b =>
                 {
                     b.Property<Guid>("Id")

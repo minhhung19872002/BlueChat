@@ -1,0 +1,13 @@
+.bc-praise-badges, .bc-praise-people { border: 0; padding: 0; margin: 0 0 0.75rem; display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.bc-praise-badges legend, .bc-praise-people legend { font-weight: 600; margin-block-end: 0.35rem; }
+.bc-praise-badges label { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.3rem 0.6rem; border: 1px solid var(--bc-border, #d0d7de);
+  border-radius: 999px; cursor: pointer; }
+.bc-praise-badges label.is-chosen { border-color: var(--bc-primary); box-shadow: 0 0 0 1px var(--bc-primary); }
+.bc-praise-badges input { position: absolute; opacity: 0; pointer-events: none; }
+.bc-praise-badges label:focus-within { outline: 2px solid var(--bc-primary); outline-offset: 2px; }
+.bc-praise-people label { display: inline-flex; align-items: center; gap: 0.3rem; margin-inline-end: 0.75rem; }
+.bc-praise-note { display: grid; gap: 0.25rem; margin-block-end: 0.75rem; }
+.bc-praise-note textarea { inline-size: 100%; }
+.bc-praise-history { list-style: none; padding: 0; margin: 0.5rem 0 0; max-block-size: 14rem; overflow: auto; }
+.bc-praise-history li { padding: 0.3rem 0; border-block-end: 1px solid var(--bc-border, #d0d7de); }
+.bc-praise-history q { display: block; opacity: 0.8; }
