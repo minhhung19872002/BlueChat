@@ -17,7 +17,9 @@ namespace BlueChat.Application.Features.Calls;
 /// <param name="Recording">Being recorded now (spec §6.7): everyone in the call shows the banner, latecomers too.</param>
 public sealed record CallDto(Guid Id, Guid ConversationId, bool Video, CallState State, Guid StartedBy, DateTimeOffset StartedAt,
     DateTimeOffset? AnsweredAt, DateTimeOffset? EndedAt, IReadOnlyList<CallParticipantDto> Participants, bool Recording = false, int? Audience = null,
-    bool ScreenShare = false, bool DelegatesLocked = false);
+    bool ScreenShare = false, bool DelegatesLocked = false,
+    /// <summary>Someone in the call on their own line asked for a tone when a delegate joins (T-534).</summary>
+    bool AnnounceDelegates = false);
 
 /// <summary><see cref="Guest"/>: an anonymous guest (T-178) — shown with an "Unverified" label.</summary>
 public sealed record CallParticipantDto(Guid UserId, CallResponse Response, DateTimeOffset? JoinedAt, CallRole? Role = null, string? DisplayName = null,
@@ -135,7 +137,23 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
 
         var recording = await db.Recordings.AsNoTracking().AnyAsync(r => r.CallId == call.Id && r.Status == RecordingStatus.Recording, ct);
         return new CallDto(call.Id, call.ConversationId, call.Video, call.State, call.StartedBy, call.CreatedAt, call.AnsweredAt, call.EndedAt, participants,
-            recording, ScreenShare: call.ScreenShare, DelegatesLocked: call.DelegatesLocked);
+            recording, ScreenShare: call.ScreenShare, DelegatesLocked: call.DelegatesLocked, AnnounceDelegates: participants.Any(p => p.OnBehalfOfName != null) && await AnnounceDelegatesAsync(call, ct));
+    }
+
+    private async Task<bool> AnnounceDelegatesAsync(Call call, CancellationToken ct)
+    {
+        // Only calls a delegate may join (T-533): one-on-one and group chats.
+        var own = await db.CallParticipants.AsNoTracking().Where(p => p.CallId == call.Id && p.Response == CallResponse.Joined && p.OnBehalfOf == null)
+            .Select(p => p.UserId).ToArrayAsync(ct);
+        if (own.Length == 0 || !await db.Conversations.AnyAsync(c => c.Id == call.ConversationId
+                && (c.Type == ConversationType.OneOnOne || c.Type == ConversationType.Group), ct))
+        {
+            return false;
+        }
+
+        return await db.UserSettings.FromSqlInterpolated(
+                $"SELECT * FROM org.user_settings WHERE user_id = ANY({own}) AND (settings ->> 'announceDelegateJoins') = 'true'")
+            .AnyAsync(ct);
     }
 
     /// <summary>

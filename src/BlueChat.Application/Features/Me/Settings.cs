@@ -99,6 +99,9 @@ public sealed record UserSettingsDto
 
     public const int MaxDelegates = 25;
 
+    /// <summary>"Announce when delegates join the call" (T-534): a tone in my calls when one of my delegates joins.</summary>
+    public bool AnnounceDelegateJoins { get; init; }
+
     public const int MaxCallGroup = 25;
 
     /// <summary>My own app bar (T-237), used while my app setup policy allows user pinning: apps I pinned, in my order, below the

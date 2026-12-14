@@ -49,6 +49,9 @@ describe("call handling (T-528)", () => {
     fireEvent.change(finders[1]!, { target: { value: "da" } });
     fireEvent.click(await screen.findByRole("button", { name: "Add Dan" }, { timeout: 2000 }));
     expect(apply).toHaveBeenCalledWith({ delegates: ["u1", "u2"] });
+    // A tone when they join (T-534), offered once there are delegates.
+    fireEvent.click(screen.getByRole("switch", { name: "Announce when delegates join the call" }));
+    expect(apply).toHaveBeenCalledWith({ announceDelegateJoins: true });
   });
   it("says whose calls I take as their delegate (T-530)", async () => {
     delegators.mockResolvedValueOnce([{ userId: "b", displayName: "Bob" }, { userId: "e", displayName: "Eve" }]);

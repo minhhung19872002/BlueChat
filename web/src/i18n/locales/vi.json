@@ -391,6 +391,7 @@
     "aContact": "Một người",
     "myCallGroup": "Nhóm gọi của tôi",
     "myDelegates": "Người được ủy quyền",
+    "announceDelegateJoins": "Báo khi người được ủy quyền vào cuộc gọi",
     "delegateFor": "Bạn nhận cuộc gọi thay cho: {names}",
     "delegates": "Người được ủy quyền ({count}/{max})",
     "contact": "Người nhận",

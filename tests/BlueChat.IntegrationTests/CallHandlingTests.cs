@@ -91,7 +91,9 @@ public sealed class CallHandlingTests(StackFixture stack)
         (await locked.Content.ReadAsStringAsync()).Should().Contain("call_locked");
         await DataAsync(await bob.Client.PutAsJsonAsync($"/api/v1/calls/{callId}/delegates-locked", new { locked = false }));
         (await dan.Client.PostAsync($"/api/v1/calls/{callId}/delegate-join", null)).StatusCode.Should().Be(HttpStatusCode.NotFound);
-        await DataAsync(await cara.Client.PostAsync($"/api/v1/calls/{callId}/delegate-join", null));
+        // Bob asks for a tone when his delegates join (T-534): the call says so once a delegate is in it.
+        await SettingsAsync(bob, new() { ["announceDelegateJoins"] = true });
+        (await DataAsync(await cara.Client.PostAsync($"/api/v1/calls/{callId}/delegate-join", null))).GetProperty("announceDelegates").GetBoolean().Should().BeTrue();
         await DataAsync(await cara.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
         Responses(await DataAsync(await alice.Client.GetAsync($"/api/v1/calls/{callId}")))[cara.Id].Should().Be(((int)CallResponse.Joined, "Bob"));
         await EndAsync(alice, call);

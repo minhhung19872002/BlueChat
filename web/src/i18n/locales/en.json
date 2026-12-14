@@ -391,6 +391,7 @@
     "aContact": "A contact",
     "myCallGroup": "My call group",
     "myDelegates": "My delegates",
+    "announceDelegateJoins": "Announce when delegates join the call",
     "delegateFor": "You take calls for: {names}",
     "delegates": "Manage delegates ({count} of {max})",
     "contact": "Contact",

@@ -142,6 +142,20 @@ export function useLobbyChime(call: CallInfo | undefined, admits: boolean) {
   }, [key, admits]);
 }
 
+/** A tone when a delegate joins (T-534), once someone in the call on their own line asked for it in Settings. */
+export function useDelegateJoinTone(call: CallInfo | undefined) {
+  const known = useRef<Set<string> | null>(null);
+  const delegates = (call?.participants ?? []).filter((p) => p.response === CallResponse.Joined && p.onBehalfOfName).map((p) => p.userId);
+  const key = delegates.join(",");
+  const announce = call?.announceDelegates === true;
+  useEffect(() => {
+    const now = new Set(key ? key.split(",") : []);
+    // As with the lobby: the first look learns who is in already; the tone is for those joining after.
+    if (announce && known.current && [...now].some((id) => !known.current!.has(id))) playChime();
+    known.current = now;
+  }, [key, announce]);
+}
+
 function Lobby({ call }: { call: CallInfo }) {
   const { t } = useTranslation();
   const waiting = call.participants.filter((p) => p.response === CallResponse.Lobby);
@@ -547,6 +561,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   const mayRecord = role === null || (recorders !== "NoOne" && (runsMeeting(role) || (role === CallRole.Presenter && recorders === "OrganizersAndPresenters")));
   const mayStopRecording = role === null || runsMeeting(role) || (role === CallRole.Presenter && recorders === "OrganizersAndPresenters");
   useLobbyChime(call, admits);
+  useDelegateJoinTone(call);
   const [adding, setAdding] = useState(false);
   const [chatting, setChatting] = useState(false);
   // New chat messages float over the call while the chat is closed, unless turned off on this device (T-367).

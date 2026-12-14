@@ -33,6 +33,8 @@ export interface UserSettings {
   callTarget?: "person" | "callGroup" | "delegates";
   /** My delegates (T-529): a choice for forwarding and also ringing. */
   delegates?: string[];
+  /** "Announce when delegates join the call" (T-534). */
+  announceDelegateJoins?: boolean;
   callTargetUserId?: string | null;
   callGroup?: string[];
   /** Rung for the call groups I am in (off by default). */

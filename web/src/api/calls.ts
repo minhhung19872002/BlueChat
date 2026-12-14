@@ -30,6 +30,8 @@ export interface CallInfo {
   audience?: number | null;
   /** Locked by a delegator in it (T-533): delegates may not join. */
   delegatesLocked?: boolean;
+  /** Someone in it on their own line wants a tone when a delegate joins (T-534). */
+  announceDelegates?: boolean;
   participants: { userId: string; response: number; joinedAt: string | null; role?: number | null; displayName?: string | null;
     /** Rung for this person's one-on-one call (T-528): forwarded to me, or also ringing me. */
     onBehalfOfName?: string | null;

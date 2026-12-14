@@ -42,6 +42,9 @@ export function CallHandlingCard({ settings, apply }: { settings: UserSettings; 
       onChange={(ids) => apply({ delegates: ids })} />
     {/* T-530: whose calls reach me as their delegate. */}
     {(delegators.data ?? []).length > 0 && <p>{t("settings.delegateFor", { names: delegators.data!.map((d) => d.displayName).join(", ") })}</p>}
+    {delegates.length > 0 && <Form.Item label={t("settings.announceDelegateJoins")} htmlFor="bc-announce-delegates">
+      <Switch id="bc-announce-delegates" checked={settings.announceDelegateJoins === true} onChange={(value) => apply({ announceDelegateJoins: value })} />
+    </Form.Item>}
     <Form.Item label={t("settings.callGroupCalls")} extra={t("settings.callGroupCallsHelp")} htmlFor="bc-call-group-calls">
       <Switch id="bc-call-group-calls" checked={settings.callGroupCalls === true} onChange={(value) => apply({ callGroupCalls: value })} />
     </Form.Item>
