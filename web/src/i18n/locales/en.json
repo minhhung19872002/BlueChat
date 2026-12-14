@@ -1789,6 +1789,12 @@
     "anyBuilding": "Any building",
     "roomSeats": "Seats at least",
     "noRoomFits": "No room fits: change the filters",
+    "meetNow": "Meet now",
+    "meetNowName": "Instant meeting",
+    "meetNowNameLabel": "Meeting name",
+    "getLink": "Get a link to share",
+    "configureOptions": "Configure meeting options",
+    "startMeeting": "Start meeting",
     "inRoom": "Room: {name}",
     "noChannel": "No channel"
   },

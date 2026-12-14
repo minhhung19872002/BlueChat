@@ -16,6 +16,7 @@ import { RecapsDialog } from "./RecapsDialog";
 import { Scheduler } from "./Scheduler";
 import { CopyMeetingLink } from "./CopyMeetingLink";
 import { NewMeetingDialog } from "./NewMeetingDialog";
+import { MeetNowDialog } from "./MeetNowDialog";
 import { MeetingRoomPicker } from "./MeetingRoomPicker";
 import { NewWebinarDialog } from "../webinars/NewWebinarDialog";
 import { RegistrationsDialog } from "../webinars/RegistrationsDialog";
@@ -86,6 +87,7 @@ export function CalendarWorkspace() {
   const policy = useSession((s) => s.me);
   const [creatingWebinar, setCreatingWebinar] = useState(false);
   const [creatingTownHall, setCreatingTownHall] = useState(false);
+  const [meetingNow, setMeetingNow] = useState(false);
   // "Schedule a meeting." Alt+N (T-393; Microsoft Support "Keyboard shortcuts for Microsoft Teams", read 2026-12-14).
   const maySchedule = !isGuest && (policy?.scheduleMeetings !== false || policy?.scheduleChannelMeetings !== false);
   useEffect(() => {
@@ -224,6 +226,8 @@ export function CalendarWorkspace() {
           {!isGuest && <>
             {(policy?.scheduleMeetings !== false || policy?.scheduleChannelMeetings !== false) &&
               <button type="button" className="bc-primary" title="Alt+N" onClick={() => setCreating(true)}><PlusOutlined aria-hidden="true" /> {t("meeting.new")}</button>}
+            {policy?.scheduleMeetings !== false && policy?.meetNow !== false &&
+              <button type="button" onClick={() => setMeetingNow(true)}>{t("meeting.meetNow")}</button>}
             {policy?.webinars !== false && <button type="button" onClick={() => setCreatingWebinar(true)}>{t("webinar.new")}</button>}
             {policy?.townHalls !== false && <button type="button" onClick={() => setCreatingTownHall(true)}>{t("townHall.new")}</button>}
           </>}
@@ -397,6 +401,9 @@ export function CalendarWorkspace() {
       {themingOf && <EventThemingDialog meeting={themingOf} onClose={() => setThemingOf(null)} />}
       {creatingTownHall && <NewTownHallDialog day={selection} timeZone={timeZone} onClose={() => setCreatingTownHall(false)} onCreated={refresh} />}
       {creatingWebinar && <NewWebinarDialog day={selection} timeZone={timeZone} onClose={() => setCreatingWebinar(false)} onCreated={refresh} />}
+      {meetingNow && <MeetNowDialog timeZone={timeZone} onClose={() => setMeetingNow(false)} onCreated={refresh}
+        onOptions={(made) => setOptionsOf(made)}
+        onStart={(made) => { setMeetingNow(false); calls.prepare(made.conversationId, made.title); }} />}
       {creating && <NewMeetingDialog day={selection} timeZone={timeZone} onClose={() => setCreating(false)} onCreated={refresh} />}
     </div>
   );

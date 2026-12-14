@@ -1789,6 +1789,12 @@
     "anyBuilding": "Mọi toà nhà",
     "roomSeats": "Số chỗ tối thiểu",
     "noRoomFits": "Không phòng nào phù hợp: đổi bộ lọc",
+    "meetNow": "Họp ngay",
+    "meetNowName": "Cuộc họp tức thì",
+    "meetNowNameLabel": "Tên cuộc họp",
+    "getLink": "Lấy liên kết để chia sẻ",
+    "configureOptions": "Đặt tùy chọn cuộc họp",
+    "startMeeting": "Bắt đầu họp",
     "inRoom": "Phòng: {name}",
     "noChannel": "Không có kênh"
   },
