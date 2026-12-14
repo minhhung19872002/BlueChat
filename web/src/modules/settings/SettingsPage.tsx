@@ -340,6 +340,15 @@ function NotificationsCard({ settings, change }: { settings: UserSettings; chang
         <Button onClick={() => { const stop = startRing(settings.ringtone ?? "classic", true); window.setTimeout(stop, 2500); }}>{t("settings.ringtonePlay")}</Button>
       </div>
     </Form.Item>
+    {/* Banner position and size (T-570). */}
+    <Form.Item label={t("settings.bannerPosition")} htmlFor="bc-banner-position">
+      <Select id="bc-banner-position" value={settings.bannerPosition ?? "bottomRight"} style={{ minWidth: 200 }} onChange={(value) => change("bannerPosition", value)}
+        options={(["bottomRight", "topRight", "bottomLeft", "topLeft"] as const).map((value) => ({ value, label: t(`settings.bannerPosition_${value}`) }))} />
+    </Form.Item>
+    <Form.Item label={t("settings.bannerSize")} htmlFor="bc-banner-size">
+      <Select id="bc-banner-size" value={settings.bannerSize ?? "comfy"} style={{ minWidth: 200 }} onChange={(value) => change("bannerSize", value)}
+        options={(["comfy", "compact"] as const).map((value) => ({ value, label: t(`settings.bannerSize_${value}`) }))} />
+    </Form.Item>
     <Form.Item label={t("settings.notificationPreview")} extra={t("settings.notificationPreviewHelp")} htmlFor="bc-preview">
       <Switch id="bc-preview" checked={settings.notificationPreview !== false} onChange={(value) => change("notificationPreview", value)} />
     </Form.Item>

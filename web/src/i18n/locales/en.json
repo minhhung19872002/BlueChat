@@ -287,6 +287,14 @@
     "msgMove": "Move to the previous or next message"
   },
   "settings": {
+    "bannerPosition": "Position on the screen",
+    "bannerPosition_bottomRight": "Bottom right",
+    "bannerPosition_topRight": "Top right",
+    "bannerPosition_bottomLeft": "Bottom left",
+    "bannerPosition_topLeft": "Top left",
+    "bannerSize": "Banner size",
+    "bannerSize_comfy": "Comfortable",
+    "bannerSize_compact": "Compact",
     "calendarNotifications": "Calendar notifications",
     "calendarNotificationsHelp": "Where you see meeting invites, updates, cancellations, and forwards of meetings you organized.",
     "calendar_invites": "Meeting invites",

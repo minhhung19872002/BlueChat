@@ -287,6 +287,14 @@
     "msgMove": "Sang tin trước hoặc sau"
   },
   "settings": {
+    "bannerPosition": "Vị trí trên màn hình",
+    "bannerPosition_bottomRight": "Dưới bên phải",
+    "bannerPosition_topRight": "Trên bên phải",
+    "bannerPosition_bottomLeft": "Dưới bên trái",
+    "bannerPosition_topLeft": "Trên bên trái",
+    "bannerSize": "Cỡ banner",
+    "bannerSize_comfy": "Thoáng",
+    "bannerSize_compact": "Gọn",
     "calendarNotifications": "Thông báo lịch",
     "calendarNotificationsHelp": "Nơi bạn thấy lời mời họp, cập nhật, huỷ, và khi cuộc họp bạn tổ chức được chuyển tiếp.",
     "calendar_invites": "Lời mời họp",

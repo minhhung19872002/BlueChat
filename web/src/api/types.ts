@@ -48,6 +48,9 @@ export interface UserSettings {
   meetingChatTentative?: MeetingChatChoice;
   /** Calendar notifications (T-567): where invites, updates, cancellations and forwards of my meetings show. */
   calendarNotifications?: Partial<Record<CalendarNotificationKind, "both" | "feed" | "off">>;
+  /** Banner position and size (T-570). */
+  bannerPosition?: "bottomRight" | "topRight" | "bottomLeft" | "topLeft";
+  bannerSize?: "comfy" | "compact";
   /** "Meeting start notifications" (T-566). */
   meetingStartNotifications?: boolean;
   callTargetUserId?: string | null;

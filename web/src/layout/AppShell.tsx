@@ -17,6 +17,7 @@ import { PresenceDot } from "../presence/PresenceDot";
 import { PresenceHeartbeat } from "../presence/PresenceHeartbeat";
 import { InAppNotifications } from "../notify/InAppNotifications";
 import { MeetingStartAlerts } from "../notify/MeetingStartAlerts";
+import { useBannerStyle } from "../notify/bannerStyle";
 import { AvailabilityAlerts } from "../notify/AvailabilityAlerts";
 import { isPopOutWindow, popOutNewChat } from "./popOut";
 import { SETTABLE, WORK_LOCATIONS, chooseStatus, chooseWorkLocation, statusLabelKey, workLocationLabelKey } from "../presence/StatusMenu";
@@ -87,6 +88,7 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
   // Combined chats and channels (T-015): the channels are in Chat, so Teams leaves the rail.
   const combined = useSession((s) => s.settings?.chatLayout) === "combined";
   const settings = useSession((s) => s.settings);
+  useBannerStyle();
   const appBarLabels = settings?.appBarLabels !== false;
   // The app bar as the app setup policy and my own pins make it (T-237); unpinned apps are under "More apps".
   const bar = appBar(me?.appSetup, settings ?? {});

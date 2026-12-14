@@ -205,6 +205,12 @@ public sealed record UserSettingsDto
 
     public static readonly string[] CalendarNotificationKinds = ["invites", "updates", "cancellations", "forwarded"];
 
+    /// <summary>Where banners show (T-570): "Position on the screen", "Bottom right, Top right, Bottom left or Top left".</summary>
+    public string BannerPosition { get; init; } = "bottomRight";
+
+    /// <summary>Banner size (T-570): "Comfy or Compact".</summary>
+    public string BannerSize { get; init; } = "comfy";
+
     /// <summary>"Meeting start notifications" (T-566): "can be turned on or off using the toggle".</summary>
     public bool MeetingStartNotifications { get; init; } = true;
 
@@ -329,6 +335,8 @@ public sealed class UpdateMySettingsValidator : AbstractValidator<UpdateMySettin
             .WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.CalendarNotifications).Must(map => map is not null && map.All(e => UserSettingsDto.CalendarNotificationKinds.Contains(e.Key)
             && e.Value is "both" or "feed" or "off")).WithErrorCode("settings_invalid");
+        RuleFor(x => x.Settings.BannerPosition).Must(value => value is "bottomRight" or "topRight" or "bottomLeft" or "topLeft").WithErrorCode("settings_invalid");
+        RuleFor(x => x.Settings.BannerSize).Must(value => value is "comfy" or "compact").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.MeetingChatAccepted).Must(value => UserSettingsDto.MeetingChatChoices.Contains(value)).WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.MeetingChatTentative).Must(value => UserSettingsDto.MeetingChatChoices.Contains(value)).WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.CalendarShares).Must(shares => shares is not null && shares.Count <= UserSettingsDto.MaxCalendarShares

@@ -69,7 +69,7 @@ export function MeetingStartAlerts() {
         if (inDesktopApp()) continue;
         if (sound) playChime();
         notification.open({
-          key, message: meeting.title, description, placement: "bottomRight", duration: 0,
+          key, message: meeting.title, description, duration: 0,
           actions: <>
             {chat && <button type="button" onClick={() => { notification.destroy(key); navigate(chat); }}>{t("notify.meetingChat")}</button>}
             <button type="button" className="bc-primary" onClick={() => { notification.destroy(key); navigate(path); }}>{t("meeting.join")}</button>

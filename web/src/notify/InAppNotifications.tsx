@@ -45,7 +45,6 @@ export function InAppNotifications() {
       const key = `${payload.conversationId}:${payload.message.sequence}`;
       notification.open({
         key, message: notice.sender || t("notify.newMessage"), description: text.length > 140 ? `${text.slice(0, 140)}…` : text,
-        placement: "bottomRight",
         onClick: () => { notification.destroy(key); navigate(path); },
       });
     });
@@ -59,7 +58,7 @@ export function InAppNotifications() {
     if (location.pathname.startsWith("/chat")) return;
     const key = `urgent:${payload.messageId ?? payload.conversationId}`;
     notification.open({
-      key, message: t("notify.urgentReminder"), placement: "bottomRight",
+      key, message: t("notify.urgentReminder"),
       onClick: () => { notification.destroy(key); navigate(`/chat?c=${payload.conversationId}`); },
     });
   }), [location.pathname, navigate, sound, t]);
@@ -76,7 +75,7 @@ export function InAppNotifications() {
     notifyHost(t("notify.reminderDue"), preview, path);
     const key = `reminder:${payload.messageId}`;
     notification.open({
-      key, message: t("notify.reminderDue"), description: preview, placement: "bottomRight",
+      key, message: t("notify.reminderDue"), description: preview,
       onClick: () => { notification.destroy(key); navigate(path); },
     });
   }), [navigate, showText, sound, t]);
@@ -101,7 +100,6 @@ export function InAppNotifications() {
         key: entry.id,
         message: title,
         description,
-        placement: "bottomRight",
         onClick: () => { notification.destroy(entry.id); navigate("/activity"); },
       });
     }).catch(() => undefined);

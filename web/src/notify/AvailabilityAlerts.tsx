@@ -70,7 +70,7 @@ export function AvailabilityAlerts() {
         notifyHost(message, "", `/chat`);
         if (inDesktopApp()) continue;
         if (sound) playChime();
-        notification.open({ key: `available:${person.userId}`, message, placement: "bottomRight" });
+        notification.open({ key: `available:${person.userId}`, message });
       }
     };
     check();
