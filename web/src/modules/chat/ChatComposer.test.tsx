@@ -4,6 +4,10 @@ import { ChatComposer } from "./ChatComposer";
 
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock("./RichEditor", () => import("./richEditorStub"));
+vi.mock("./ClipRecorder", () => ({
+  ClipRecorder: ({ onDone, onClose }: { onDone: (file: File) => void; onClose: () => void }) => (
+    <div role="dialog" aria-label="clip.title"><button type="button" onClick={() => { onDone(new File(["x"], "video-clip.webm", { type: "video/webm" })); onClose(); }}>done</button></div>),
+}));
 const { chooseStatus } = vi.hoisted(() => ({ chooseStatus: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("../../presence/StatusMenu", () => ({ chooseStatus }));
 vi.mock("../../api/stickers", async (original) => ({
@@ -14,6 +18,16 @@ vi.mock("../../api/stickers", async (original) => ({
 afterEach(cleanup);
 
 describe("chat composer", () => {
+  it("opens the clip recorder with Alt+Shift+E or its button, and attaches the clip (T-462)", () => {
+    render(<ChatComposer onSend={vi.fn()} />);
+    fireEvent.keyDown(screen.getByRole("textbox"), { code: "KeyE", key: "E", altKey: true, shiftKey: true });
+    fireEvent.click(screen.getByRole("button", { name: "done" }));
+    expect(screen.queryByRole("dialog", { name: "clip.title" })).toBeNull();
+    expect(screen.getByText("video-clip.webm")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "clip.title" }));
+    expect(screen.getByRole("dialog", { name: "clip.title" })).toBeTruthy();
+  });
+
   it("expands with Ctrl+Shift+X, attaches with Alt+Shift+O and marks important with Ctrl+Shift+I (T-420)", () => {
     render(<ChatComposer onSend={vi.fn()} importanceEnabled />);
     const input = screen.getByRole("textbox");

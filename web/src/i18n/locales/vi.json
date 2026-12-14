@@ -128,7 +128,24 @@
       }
     }
   },
+  "clip": {
+    "title": "Quay clip video",
+    "start": "Bắt đầu quay",
+    "pause": "Tạm dừng",
+    "resume": "Quay tiếp",
+    "stop": "Dừng",
+    "again": "Xoá và quay lại",
+    "continue": "Tiếp tục",
+    "cancel": "Huỷ",
+    "camera": "Camera",
+    "audioOnly": "Chỉ âm thanh: camera đang tắt.",
+    "preview": "Camera",
+    "review": "Clip đã quay",
+    "noCamera": "Không dùng được camera hoặc micrô.",
+    "noMicrophone": "Không dùng được micrô."
+  },
   "shortcuts": {
+    "composeClip": "Quay clip video",
     "diagnostics": "Tải nhật ký chẩn đoán",
     "replyMeeting": "Nhắn người tổ chức cuộc họp (trong Lịch)",
     "replyAllMeeting": "Mở chat cuộc họp (trong Lịch)",

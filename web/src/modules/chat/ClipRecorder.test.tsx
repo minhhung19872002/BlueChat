@@ -1,0 +1,86 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import "../../i18n";
+import { ClipRecorder } from "./ClipRecorder";
+
+class FakeRecorder {
+  static last: FakeRecorder | null = null;
+  static isTypeSupported = (type: string) => type.startsWith("video/webm") || type.startsWith("audio/webm");
+  state: "inactive" | "recording" | "paused" = "inactive";
+  mimeType: string;
+  ondataavailable: ((event: { data: Blob }) => void) | null = null;
+  onstop: (() => void) | null = null;
+  calls: string[] = [];
+  constructor(public stream: unknown, options?: { mimeType?: string }) { this.mimeType = options?.mimeType ?? ""; FakeRecorder.last = this; }
+  start() { this.state = "recording"; this.calls.push("start"); }
+  pause() { this.state = "paused"; this.calls.push("pause"); }
+  resume() { this.state = "recording"; this.calls.push("resume"); }
+  stop() {
+    this.state = "inactive";
+    this.calls.push("stop");
+    this.ondataavailable?.({ data: new Blob(["clip"], { type: this.mimeType }) });
+    this.onstop?.();
+  }
+}
+
+const stopTrack = vi.fn();
+const getUserMedia = vi.fn((_c: MediaStreamConstraints) => Promise.resolve({ getTracks: () => [{ stop: stopTrack }] } as unknown as MediaStream));
+
+describe("ClipRecorder (T-462)", () => {
+  beforeEach(() => {
+    vi.stubGlobal("MediaRecorder", FakeRecorder);
+    Object.defineProperty(navigator, "mediaDevices", { value: { getUserMedia }, configurable: true });
+    URL.createObjectURL = vi.fn(() => "blob:clip");
+    URL.revokeObjectURL = vi.fn();
+    getUserMedia.mockClear();
+    stopTrack.mockClear();
+  });
+  afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); });
+
+  it("records, pauses, continues and stops a video clip, then hands it over as a file", async () => {
+    const onDone = vi.fn();
+    const onClose = vi.fn();
+    render(<ClipRecorder onDone={onDone} onClose={onClose} />);
+    await waitFor(() => expect(getUserMedia).toHaveBeenCalledWith({ audio: true, video: true }));
+    await waitFor(() => expect((screen.getByRole("button", { name: "Start recording" }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole("button", { name: "Start recording" }));
+    expect(FakeRecorder.last!.mimeType).toBe("video/webm;codecs=vp8,opus");
+    fireEvent.click(screen.getByRole("button", { name: "Pause" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue recording" }));
+    expect(stopTrack).not.toHaveBeenCalled(); // the camera stays on while recording
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    expect(FakeRecorder.last!.calls).toEqual(["start", "pause", "resume", "stop"]);
+    expect(stopTrack).toHaveBeenCalled();
+    expect(screen.getByLabelText("Recorded clip")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    const file = onDone.mock.calls[0]![0] as File;
+    expect(file.type).toBe("video/webm");
+    expect(file.name).toMatch(/^video-clip-.*\.webm$/);
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("records audio only with the camera off, and records again after deleting a take", async () => {
+    render(<ClipRecorder onDone={vi.fn()} onClose={vi.fn()} />);
+    await waitFor(() => expect(getUserMedia).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("button", { name: "Camera" }));
+    await waitFor(() => expect(getUserMedia).toHaveBeenLastCalledWith({ audio: true, video: false }));
+    await waitFor(() => expect((screen.getByRole("button", { name: "Start recording" }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole("button", { name: "Start recording" }));
+    expect(FakeRecorder.last!.mimeType).toBe("audio/webm;codecs=opus");
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    const calls = getUserMedia.mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "Delete and record again" }));
+    await waitFor(() => expect(getUserMedia.mock.calls.length).toBe(calls + 1));
+    expect(screen.getByRole("button", { name: "Start recording" })).toBeTruthy();
+  });
+
+  it("stops by itself at one minute", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    render(<ClipRecorder onDone={vi.fn()} onClose={vi.fn()} />);
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    fireEvent.click(screen.getByRole("button", { name: "Start recording" }));
+    act(() => { vi.advanceTimersByTime(60_200); });
+    expect(FakeRecorder.last!.calls).toContain("stop");
+    expect(screen.getByText("1:00 / 1:00")).toBeTruthy();
+  });
+});

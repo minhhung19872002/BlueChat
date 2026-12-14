@@ -128,7 +128,24 @@
       }
     }
   },
+  "clip": {
+    "title": "Record a video clip",
+    "start": "Start recording",
+    "pause": "Pause",
+    "resume": "Continue recording",
+    "stop": "Stop",
+    "again": "Delete and record again",
+    "continue": "Continue",
+    "cancel": "Cancel",
+    "camera": "Camera",
+    "audioOnly": "Audio only: the camera is off.",
+    "preview": "Camera",
+    "review": "Recorded clip",
+    "noCamera": "The camera or microphone could not be used.",
+    "noMicrophone": "The microphone could not be used."
+  },
   "shortcuts": {
+    "composeClip": "Record a video clip",
     "diagnostics": "Download diagnostic logs",
     "replyMeeting": "Chat with the meeting's organiser (in the Calendar)",
     "replyAllMeeting": "Open the meeting's chat (in the Calendar)",
