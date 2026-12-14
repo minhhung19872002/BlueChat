@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../i18n";
 import type { CallConnection, CallSnapshot } from "./callConnection";
@@ -14,13 +14,18 @@ const setRecording = vi.fn((_callId: string, _on: boolean): Promise<unknown> => 
 const park = vi.fn((_callId: string) => Promise.resolve({ code: "123456" }));
 const setDelegatesLocked = vi.fn((_callId: string, _locked: boolean) => Promise.resolve({}));
 const notBot = vi.fn((_callId: string, _userId: string) => Promise.resolve({}));
+const makeInterpreter = vi.fn((_callId: string, _userId: string, _from: string, _to: string) => Promise.resolve({}));
+const makeAttendee = vi.fn((_callId: string, _userId: string) => Promise.resolve({}));
+const setInterpreting = vi.fn((_callId: string, _language: string) => Promise.resolve({}));
 vi.mock("../api/calls", async (original) => ({
   ...(await original<typeof import("../api/calls")>()),
   callsApi: { people: (q: string) => people(q), invite: (c: string, u: string) => invite(c, u),
     lobby: (c: string, u: string[], a: boolean) => lobby(c, u, a), moderate: (c: string, a: string, u?: string[]) => moderate(c, a, u),
     setRole: (c: string, u: string, r: number) => setRole(c, u, r), end: (c: string) => end(c),
     setRecording: (c: string, on: boolean) => setRecording(c, on), notBot: (c: string, u: string) => notBot(c, u),
-    setDelegatesLocked: (c: string, l: boolean) => setDelegatesLocked(c, l), park: (c: string) => park(c) },
+    setDelegatesLocked: (c: string, l: boolean) => setDelegatesLocked(c, l), park: (c: string) => park(c),
+    makeInterpreter: (c: string, u: string, f: string, t: string) => makeInterpreter(c, u, f, t), makeAttendee: (c: string, u: string) => makeAttendee(c, u),
+    setInterpreting: (c: string, l: string) => setInterpreting(c, l) },
 }));
 const getOptions = vi.fn((_id: string): Promise<{ productionControl?: string; attendeeView?: string; producerIds: string[] }> => Promise.resolve({ producerIds: [] }));
 const getMeeting = vi.fn((_id: string): Promise<{ type: number; eventStartedAt: string | null }> => Promise.resolve({ type: 0, eventStartedAt: null }));
@@ -513,6 +518,35 @@ describe("call view", () => {
     // A presenter sees the mark but cannot clear it.
     rerender(<CallView snapshot={inRoom} connection={connection} callId="call-1" call={joined} role={1} permissions={15} me="someone" onHangUp={() => undefined} />);
     expect(screen.queryByRole("button", { name: "Note taker is not a bot" })).toBeNull();
+  });
+
+  it("lets the organiser make someone an interpreter and an attendee again, only with interpretation on (T-599)", () => {
+    const org = "00000000-0000-0000-0000-0000000000aa";
+    const bob = "00000000-0000-0000-0000-0000000000bb";
+    const call = {
+      id: "call-1", conversationId: "chat-1", video: true, state: 1, startedBy: org, startedAt: "", answeredAt: "", endedAt: null,
+      participants: [
+        { userId: org, response: 1, joinedAt: "", role: 0, displayName: "Organiser" },
+        { userId: bob, response: 1, joinedAt: "", role: 2, displayName: "Bob" },
+      ],
+    };
+    const inRoom = { ...snapshot, participants: [{ id: bob.replace(/-/g, ""), name: "Bob" }] };
+    const { rerender } = render(<CallView snapshot={inRoom} connection={connection} callId="call-1" call={call} role={0} permissions={15} me={org}
+      onHangUp={() => undefined} />);
+    fireEvent.click(screen.getByRole("button", { name: "People" }));
+    expect(screen.queryByRole("button", { name: "Make Bob an interpreter" })).toBeNull();
+    rerender(<CallView snapshot={inRoom} connection={connection} callId="call-1" call={{ ...call, interpreters: [] }} role={0} permissions={15} me={org}
+      onHangUp={() => undefined} />);
+    fireEvent.click(screen.getByRole("button", { name: "Make Bob an interpreter" }));
+    const pick = screen.getByRole("group", { name: "Make Bob an interpreter" });
+    fireEvent.change(within(pick).getByLabelText("Language spoken"), { target: { value: "fr" } });
+    fireEvent.click(within(pick).getByRole("button", { name: "Confirm" }));
+    expect(makeInterpreter).toHaveBeenCalledWith("call-1", bob, "fr", "vi");
+    rerender(<CallView snapshot={inRoom} connection={connection} callId="call-1" call={{ ...call, interpreters: [{ userId: bob, from: "fr", to: "vi" }] }}
+      role={0} permissions={15} me={org} onHangUp={() => undefined} />);
+    expect(screen.getByRole("complementary", { name: "People" }).textContent).toContain("Interpreter");
+    fireEvent.click(screen.getByRole("button", { name: "Make Bob an attendee again" }));
+    expect(makeAttendee).toHaveBeenCalledWith("call-1", bob);
   });
 
   it("lets the organiser mute, promote, remove and end, and follows rights the node changes during the meeting", () => {

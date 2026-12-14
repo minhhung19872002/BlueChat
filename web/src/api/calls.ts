@@ -35,6 +35,8 @@ export interface CallInfo {
   announceDelegates?: boolean;
   /** Parked (T-535): waiting for someone to pick it up with its code. */
   parked?: boolean;
+  /** A meeting with language interpretation (T-597, T-599): its interpreters; absent or null when it has none. */
+  interpreters?: { userId: string; from: string; to: string }[] | null;
   participants: { userId: string; response: number; joinedAt: string | null; role?: number | null; displayName?: string | null;
     /** Rung for this person's one-on-one call (T-528): forwarded to me, or also ringing me. */
     onBehalfOfName?: string | null;
@@ -176,6 +178,10 @@ export const callsApi = {
   setDelegatesLocked: (callId: string, locked: boolean) => request<CallInfo>("PUT", `/api/v1/calls/${callId}/delegates-locked`, { locked }),
   /** An interpreter switches the language they interpret into (T-598): one of their two. */
   setInterpreting: (callId: string, language: string) => request<CallInfo>("PUT", `/api/v1/calls/${callId}/interpreting`, { language }),
+  /** "Make an interpreter" and "Make an attendee" (T-599), by those who run the meeting. */
+  makeInterpreter: (callId: string, userId: string, from: string, to: string) =>
+    request<CallInfo>("PUT", `/api/v1/calls/${callId}/participants/${userId}/interpreter`, { from, to }),
+  makeAttendee: (callId: string, userId: string) => request<CallInfo>("DELETE", `/api/v1/calls/${callId}/participants/${userId}/interpreter`),
   /** A meeting's lobby (T-151): let people in (none named: everyone waiting) or turn them away. */
   lobby: (callId: string, userIds: string[], admit: boolean) => request<CallInfo>("POST", `/api/v1/calls/${callId}/lobby`, { userIds, admit }),
   /** "This is not a bot" (T-515): an organiser clears the suspected-bot mark. */

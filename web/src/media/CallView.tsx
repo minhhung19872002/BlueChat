@@ -30,7 +30,7 @@ import { ReportMessage } from "../modules/chat/ReportMessage";
 import { TrustBadge } from "../modules/chat/TrustBadge";
 import { MicLevel } from "./MicLevel";
 import { Watermark, type CallWatermark } from "./Watermark";
-import { choosableLanguages, interpretingNow, languageName, voiceVolume, type MeetingInterpreter } from "./interpretation";
+import { choosableLanguages, INTERPRETATION_LANGUAGES, interpretingNow, languageName, voiceVolume, type MeetingInterpreter } from "./interpretation";
 
 /** Meeting type of a town hall (docs/00 D61). */
 const TOWN_HALL = 5;
@@ -217,6 +217,7 @@ function People({ call, me, role, inRoom, snapshot, connection, admits }: {
     .map((p) => ({ ...p, hand: snapshot.hands.indexOf(nodeId(p.userId)) + 1 }))
     .sort((a, b) => (a.hand || Infinity) - (b.hand || Infinity));
   const act = (promise: Promise<unknown>) => void promise.catch(() => undefined);
+  const [interpreterFor, setInterpreterFor] = useState<string | null>(null);
   const roleName = (r: number | null | undefined) => t(r === CallRole.Organizer ? "call.organizer" : r === CallRole.CoOrganizer ? "call.coOrganizer"
     : r === CallRole.Presenter ? "call.presenter" : "call.attendee");
   return (
@@ -235,6 +236,7 @@ function People({ call, me, role, inRoom, snapshot, connection, admits }: {
           return (
             <li key={p.userId}>
               <span>{name}</span>{p.guest && <small className="bc-call-unverified">{t("call.unverified")}</small>}
+              {call.interpreters?.some((i) => i.userId === p.userId) && <small className="bc-call-interpreter-badge">{t("call.interpreter")}</small>}
               {p.trust === 1 && <TrustBadge kind="guest" />}{p.trust === 2 && <TrustBadge kind="external" />}
               {p.scamSuspected && <small className="bc-call-scam-badge">{t("call.scamSuspected")}</small>}
               {p.suspectedBot && <small className="bc-call-scam-badge">{t("call.suspectedBot")}</small>}<small>{roleName(p.role)}</small>
@@ -257,6 +259,13 @@ function People({ call, me, role, inRoom, snapshot, connection, admits }: {
               {target && runsMeeting(role) && !runsMeeting(p.role) && <button type="button"
                 onClick={() => act(callsApi.setRole(call.id, p.userId, p.role === CallRole.Presenter ? CallRole.Attendee : CallRole.Presenter))}>
                 {t(p.role === CallRole.Presenter ? "call.makeAttendee" : "call.makePresenter")}</button>}
+              {/* "Make an interpreter" / "Make an attendee" (T-599): only in a meeting scheduled with interpretation. */}
+              {target && runsMeeting(role) && !runsMeeting(p.role) && call.interpreters && (call.interpreters.some((i) => i.userId === p.userId)
+                ? <button type="button" aria-label={t("call.stopInterpreterOf", { name })} onClick={() => act(callsApi.makeAttendee(call.id, p.userId))}>
+                  {t("call.stopInterpreter")}</button>
+                : <button type="button" aria-label={t("call.makeInterpreterOf", { name })} onClick={() => setInterpreterFor(p.userId)}>{t("call.makeInterpreter")}</button>)}
+              {interpreterFor === p.userId && <InterpreterPicker name={name} onCancel={() => setInterpreterFor(null)}
+                onConfirm={(from, to) => { setInterpreterFor(null); act(callsApi.makeInterpreter(call.id, p.userId, from, to)); }} />}
               {target && <button type="button" aria-label={t("call.removeOne", { name })} onClick={() => act(callsApi.moderate(call.id, "Remove", [p.userId]))}>
                 {t("call.remove")}</button>}
             </li>
@@ -264,6 +273,22 @@ function People({ call, me, role, inRoom, snapshot, connection, admits }: {
         })}
       </ul>
     </aside>
+  );
+}
+
+/** The two languages of a new interpreter (T-599): the one spoken and the one they interpret into, then "Confirm". */
+function InterpreterPicker({ name, onConfirm, onCancel }: { name: string; onConfirm: (from: string, to: string) => void; onCancel: () => void }) {
+  const { t, i18n } = useTranslation();
+  const [from, setFrom] = useState("en");
+  const [to, setTo] = useState("vi");
+  const options = INTERPRETATION_LANGUAGES.map((tag) => <option key={tag} value={tag}>{languageName(tag, i18n.language)}</option>);
+  return (
+    <div className="bc-call-interpreter-pick" role="group" aria-label={t("call.makeInterpreterOf", { name })}>
+      <select aria-label={t("meetingOptions.interpretFrom")} value={from} onChange={(e) => setFrom(e.target.value)}>{options}</select>
+      <select aria-label={t("meetingOptions.interpretTo")} value={to} onChange={(e) => setTo(e.target.value)}>{options}</select>
+      <button type="button" disabled={from === to} onClick={() => onConfirm(from, to)}>{t("call.confirm")}</button>
+      <button type="button" onClick={onCancel}>{t("call.cancelPick")}</button>
+    </div>
   );
 }
 
@@ -559,20 +584,15 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   // The meeting's options, changed during the meeting by those who run it (T-374): read again when the dialog closes.
   const [optionsOf, setOptionsOf] = useState<Meeting | null>(null);
   const [optionsRead, setOptionsRead] = useState(0);
-  // Language interpretation (T-597): the meeting's interpreters, read with the options by everyone in a meeting.
-  const [interpreters, setInterpreters] = useState<MeetingInterpreter[]>([]);
   useEffect(() => {
     setRoomOptions(null);
-    setInterpreters([]);
-    if (!meetingId) return;
+    if (!meetingId || !(runsMeeting(role) || role === CallRole.Presenter)) return;
     let live = true;
-    void meetingsApi.options(meetingId).then((o) => {
-      if (!live) return;
-      if (runsMeeting(role) || role === CallRole.Presenter) setRoomOptions(o);
-      setInterpreters(o.interpretation ? o.interpreters ?? [] : []);
-    }).catch(() => undefined);
+    void meetingsApi.options(meetingId).then((o) => { if (live) setRoomOptions(o); }).catch(() => undefined);
     return () => { live = false; };
   }, [meetingId, role, optionsRead]);
+  // Language interpretation (T-597, T-599): the meeting's interpreters come with the call, so a change reaches everyone at once.
+  const interpreters: MeetingInterpreter[] = call?.interpreters ?? [];
   // What I listen in (T-597) and how loud the original is beside it, kept on this device.
   const [listen, setListen] = useState(() => localStorage.getItem("bc.call.listen") ?? "");
   const [balance, setBalance] = useState(() => { const kept = Number(localStorage.getItem("bc.call.balance") ?? "0.25"); return kept >= 0 && kept <= 1 ? kept : 0.25; });

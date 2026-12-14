@@ -152,6 +152,53 @@ public sealed class MeetingRoomTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Those_running_the_meeting_make_someone_in_it_an_interpreter_and_an_attendee_again()
+    {
+        // T-599 (Microsoft Support "Use language interpretation in Microsoft Teams meetings", read 2026-12-15).
+        var tenant = "interp-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var bo = await PersonAsync(tenant, "Bo");
+        await NodeUpAsync("node-interp2");
+        var created = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Summit", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC",
+            invitees = new object[] { new { userId = an.Id, required = true }, new { userId = bo.Id, required = true } },
+        }));
+        var meeting = created.GetProperty("meeting");
+        var (id, chat) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("conversationId").GetGuid());
+        var callId = (await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = true }))).GetProperty("id").GetGuid();
+        await DataAsync(await an.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        await DataAsync(await bo.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        var url = $"/api/v1/calls/{callId}/participants/{bo.Id}/interpreter";
+
+        // Only in a meeting scheduled with interpretation.
+        await RefusedAsync(await org.Client.PutAsJsonAsync(url, new { from = "en", to = "vi" }), HttpStatusCode.Conflict, "meeting_interpretation_off");
+        var options = System.Text.Json.Nodes.JsonNode.Parse((await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{id}/options"))).GetRawText())!.AsObject();
+        options["interpretation"] = true;
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", options));
+        (await DataAsync(await bo.Client.GetAsync($"/api/v1/calls/{callId}"))).GetProperty("interpreters").GetArrayLength().Should().Be(0);
+
+        var made = await DataAsync(await org.Client.PutAsJsonAsync(url, new { from = "en", to = "vi" }));
+        made.GetProperty("interpreters").EnumerateArray().Single().GetProperty("userId").GetGuid().Should().Be(bo.Id);
+        var seen = await DataAsync(await an.Client.GetAsync($"/api/v1/calls/{callId}"));
+        seen.GetProperty("interpreters")[0].GetProperty("to").GetString().Should().Be("vi", "everyone in the meeting sees it");
+        // Bo now switches direction as interpreters do.
+        await DataAsync(await bo.Client.PutAsJsonAsync($"/api/v1/calls/{callId}/interpreting", new { language = "en" }));
+
+        await RefusedAsync(await an.Client.PutAsJsonAsync($"/api/v1/calls/{callId}/participants/{an.Id}/interpreter", new { from = "en", to = "fr" }),
+            HttpStatusCode.Forbidden, "meeting_organizer_only");
+        await RefusedAsync(await org.Client.PutAsJsonAsync($"/api/v1/calls/{callId}/participants/{org.Id}/interpreter", new { from = "en", to = "fr" }),
+            HttpStatusCode.BadRequest, "meeting_interpreter_not_attendee");
+        await RefusedAsync(await org.Client.PutAsJsonAsync(url, new { from = "vi", to = "vi" }), HttpStatusCode.BadRequest, "meeting_interpreters_invalid");
+
+        var back = await DataAsync(await org.Client.DeleteAsync(url));
+        back.GetProperty("interpreters").GetArrayLength().Should().Be(0);
+        await RefusedAsync(await bo.Client.PutAsJsonAsync($"/api/v1/calls/{callId}/interpreting", new { language = "en" }), HttpStatusCode.Forbidden,
+            "call_not_interpreter");
+    }
+
+    [Fact]
     public async Task Watermarks_reach_each_person_with_their_own_address()
     {
         // T-596 (Microsoft Learn "Require a watermark for sensitive Teams meetings", updated 2026-07-09, read 2026-12-15).

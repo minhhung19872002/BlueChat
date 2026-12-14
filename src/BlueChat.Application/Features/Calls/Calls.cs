@@ -22,7 +22,9 @@ public sealed record CallDto(Guid Id, Guid ConversationId, bool Video, CallState
     /// <summary>Someone in the call on their own line asked for a tone when a delegate joins (T-534).</summary>
     bool AnnounceDelegates = false,
     /// <summary>Parked (T-535): waiting for someone to pick it up with its code.</summary>
-    bool Parked = false);
+    bool Parked = false,
+    /// <summary>A meeting with language interpretation (T-597, T-599): its interpreters, so everyone hears a change at once.</summary>
+    IReadOnlyList<BlueChat.Application.Features.Meetings.MeetingInterpreter>? Interpreters = null);
 
 /// <summary><see cref="Guest"/>: an anonymous guest (T-178) — shown with an "Unverified" label.</summary>
 public sealed record CallParticipantDto(Guid UserId, CallResponse Response, DateTimeOffset? JoinedAt, CallRole? Role = null, string? DisplayName = null,
@@ -150,7 +152,13 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
         var recording = await db.Recordings.AsNoTracking().AnyAsync(r => r.CallId == call.Id && r.Status == RecordingStatus.Recording, ct);
         return new CallDto(call.Id, call.ConversationId, call.Video, call.State, call.StartedBy, call.CreatedAt, call.AnsweredAt, call.EndedAt, participants,
             recording, ScreenShare: call.ScreenShare, DelegatesLocked: call.DelegatesLocked, AnnounceDelegates: participants.Any(p => p.OnBehalfOfName != null) && await AnnounceDelegatesAsync(call, ct),
-            Parked: call.ParkCode != null);
+            Parked: call.ParkCode != null, Interpreters: await InterpretersAsync(call, ct));
+    }
+
+    private async Task<IReadOnlyList<BlueChat.Application.Features.Meetings.MeetingInterpreter>?> InterpretersAsync(Call call, CancellationToken ct)
+    {
+        var options = await db.Meetings.AsNoTracking().Where(m => m.ConversationId == call.ConversationId).Select(m => m.Options).FirstOrDefaultAsync(ct);
+        return options is null ? null : BlueChat.Application.Features.Meetings.MeetingOptionsDto.Read(options) is { Interpretation: true } o ? o.Interpreters : null;
     }
 
     private async Task<bool> AnnounceDelegatesAsync(Call call, CancellationToken ct)
@@ -1427,6 +1435,62 @@ public sealed class SetInterpretingHandler(BlueChatDbContext db, ICurrentUser cu
             await access.PublishAsync(call, "call.changed", ct);
         }
 
+        return await access.DtoAsync(call, ct);
+    }
+}
+
+/// <summary>
+/// "Make an interpreter" and "Make an attendee" in the meeting (T-599; Microsoft Support "Use language interpretation in Microsoft Teams
+/// meetings", read 2026-12-15): those who run a meeting scheduled with interpretation turn someone in it into an interpreter with their
+/// two languages, or back. People from outside the organisation too ("External or guest interpreters" are designated in the meeting);
+/// never the organiser or a co-organiser. <c>From</c> null makes them an attendee again.
+/// </summary>
+public sealed record SetInterpreter(Guid CallId, Guid UserId, string? From, string? To) : IRequest<CallDto>;
+
+public sealed class SetInterpreterHandler(BlueChatDbContext db, ICurrentUser currentUser, CallAccess access) : IRequestHandler<SetInterpreter, CallDto>
+{
+    public async Task<CallDto> Handle(SetInterpreter request, CancellationToken ct)
+    {
+        var call = await access.RequireAsync(request.CallId, ct);
+        if (call.State == CallState.Ended)
+        {
+            throw AppException.Conflict("call_ended");
+        }
+
+        var meeting = await db.Meetings.FirstOrDefaultAsync(m => m.ConversationId == call.ConversationId, ct);
+        if (meeting is null || !BlueChat.Application.Features.Meetings.Organizers.Includes(meeting, currentUser.UserId))
+        {
+            throw AppException.Forbidden("meeting_organizer_only");
+        }
+
+        var options = BlueChat.Application.Features.Meetings.MeetingOptionsDto.Read(meeting.Options);
+        // "Only available in meetings scheduled with language interpretation enabled."
+        if (!options.Interpretation)
+        {
+            throw AppException.Conflict("meeting_interpretation_off");
+        }
+
+        if (BlueChat.Application.Features.Meetings.Organizers.Includes(meeting, request.UserId))
+        {
+            throw AppException.BadRequest("meeting_interpreter_not_attendee");
+        }
+
+        var target = await db.CallParticipants.FirstOrDefaultAsync(p => p.CallId == call.Id && p.UserId == request.UserId && p.Response == CallResponse.Joined, ct)
+            ?? throw AppException.NotFound("call_participant_not_found");
+
+        var others = options.Interpreters.Where(i => i.UserId != request.UserId).ToList();
+        var interpreters = request.From is null ? others
+            : [.. others, new BlueChat.Application.Features.Meetings.MeetingInterpreter(request.UserId, request.From, request.To ?? "")];
+        if (!BlueChat.Application.Features.Meetings.Interpretation.Valid(interpreters))
+        {
+            throw AppException.BadRequest("meeting_interpreters_invalid");
+        }
+
+        meeting.Options = System.Text.Json.JsonSerializer.Serialize(options with { Interpreters = interpreters },
+            BlueChat.Application.Features.Meetings.MeetingOptionsDto.Json);
+        target.InterpretingInto = null;
+        await db.SaveChangesAsync(ct);
+        await access.PublishAsync(call, "call.changed", ct);
         return await access.DtoAsync(call, ct);
     }
 }

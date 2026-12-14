@@ -1761,6 +1761,13 @@
     "prepare": "Prepare a poll"
   },
   "call": {
+    "interpreter": "Interpreter",
+    "makeInterpreter": "Make an interpreter",
+    "makeInterpreterOf": "Make {name} an interpreter",
+    "stopInterpreter": "Make an attendee",
+    "stopInterpreterOf": "Make {name} an attendee again",
+    "confirm": "Confirm",
+    "cancelPick": "Cancel",
     "interpreting": "You are interpreting from {from} into {to}.",
     "interpretInto": "Interpret into",
     "listenIn": "Listen to the meeting in",

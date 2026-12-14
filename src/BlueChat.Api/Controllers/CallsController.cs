@@ -101,6 +101,18 @@ public sealed class CallsController(IMediator mediator) : ControllerBase
 
     public sealed record InterpretingBody(string? Language);
 
+    /// <summary>"Make an interpreter" (T-599): someone in the meeting interprets from one language into another.</summary>
+    [HttpPut("calls/{callId:guid}/participants/{userId:guid}/interpreter")]
+    public async Task<ApiResponse<CallDto>> MakeInterpreter(Guid callId, Guid userId, InterpreterBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SetInterpreter(callId, userId, body.From ?? "", body.To ?? ""), ct));
+
+    /// <summary>"Make an attendee" (T-599): the interpreter goes back to listening.</summary>
+    [HttpDelete("calls/{callId:guid}/participants/{userId:guid}/interpreter")]
+    public async Task<ApiResponse<CallDto>> MakeAttendee(Guid callId, Guid userId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SetInterpreter(callId, userId, null, null), ct));
+
+    public sealed record InterpreterBody(string? From, string? To);
+
     [HttpPost("calls/{callId:guid}/participants")]
     public async Task<ApiResponse<CallDto>> Invite(Guid callId, InviteBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new InviteToCall(callId, body.UserId), ct));

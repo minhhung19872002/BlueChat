@@ -1761,6 +1761,13 @@
     "prepare": "Soạn một thăm dò"
   },
   "call": {
+    "interpreter": "Phiên dịch viên",
+    "makeInterpreter": "Chỉ định phiên dịch",
+    "makeInterpreterOf": "Chỉ định {name} làm phiên dịch viên",
+    "stopInterpreter": "Đặt lại làm người dự",
+    "stopInterpreterOf": "Đặt {name} lại làm người dự",
+    "confirm": "Xác nhận",
+    "cancelPick": "Huỷ",
     "interpreting": "Bạn đang phiên dịch từ {from} sang {to}.",
     "interpretInto": "Dịch sang",
     "listenIn": "Nghe cuộc họp bằng",
