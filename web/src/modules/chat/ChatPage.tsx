@@ -25,6 +25,7 @@ import { uploadFile } from "../../api/tus";
 import type { CloudFile } from "./CloudFilePicker";
 import { MembersPanel, NewChatPanel, type TagChoice } from "./ChatPeople";
 import { FilesPanel } from "./FilesPanel";
+import { useListPreviews } from "./listPreviews";
 import { LinksPanel } from "./LinksPanel";
 import { isPopOutWindow, popOut } from "../../layout/popOut";
 import { PollDialog } from "./PollDialog";
@@ -186,7 +187,7 @@ export default function ChatPage() {
   const draftOf = useMemo(() => new Map((drafts.data ?? []).filter((draft) => draft.text.trim())
     .map((draft) => [draft.conversationId, draft.text.trim().slice(0, 60)])), [drafts.data]);
   // The newest message under each chat (T-359): "You: …" for mine, the sender's first name in a group, the text alone one-on-one.
-  const listPreviews = useSession((state) => state.settings.chatListPreviews ?? true);
+  const listPreviews = useListPreviews();
   const listPreview = useCallback((conversation: Conversation) => {
     // A message with no text carries files only.
     const text = conversation.lastPreview || t("chat.previewFile");
@@ -942,13 +943,14 @@ export function ChannelEntry({ team, channel, sections, onMove, onOpen, open = f
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [menu, setMenu] = useState(false);
+  const previews = useListPreviews();
   const current = sections.find((section) => section.conversationIds.includes(channel.id));
   const move = (sectionId: string | null) => { setMenu(false); onMove?.(team.id, channel.id, sectionId); };
   return <div className="bc-chat-conversation-row" draggable={onMove ? true : undefined}
     onDragStart={onMove ? (event) => { event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData(CHANNEL_DRAG, `${team.id}:${channel.id}`); } : undefined}>
     <button type="button" className="bc-chat-conversation" aria-label={t("chat.openChannel", { channel: channel.name, team: team.name })} aria-current={open || undefined}
       onClick={() => onOpen ? onOpen(channel.hostTeamId ?? team.id, channel.id) : navigate(`/teams?team=${team.id}&channel=${channel.id}`)}>
-      <span className="bc-chat-conversation-copy"><strong># {channel.name}</strong>{(current || showTeam) && <span>{team.name}</span>}</span>
+      <span className="bc-chat-conversation-copy"><strong># {channel.name}</strong>{(current || showTeam) && previews && <span>{team.name}</span>}</span>
       {/* A meeting going on in one of its posts (T-326). */}
       {channel.meetingLive && <span className="bc-channel-live" role="img" aria-label={t("teams.meetingLive")}><VideoCameraOutlined aria-hidden="true" /></span>}</button>
     {onMove && sections.length > 0 && <button type="button" className="bc-chat-more" aria-label={t("chat.channelOptions", { channel: channel.name })} aria-haspopup="menu"

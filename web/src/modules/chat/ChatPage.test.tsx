@@ -2,7 +2,7 @@ import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import ChatPage, { applyChangedNewest, applyNewMessage, toMessageView } from "./ChatPage";
+import ChatPage, { ChannelEntry, applyChangedNewest, applyNewMessage, toMessageView } from "./ChatPage";
 
 const { api } = vi.hoisted(() => ({
   api: {
@@ -120,6 +120,29 @@ describe("chat page", () => {
     view();
     expect(await screen.findByText("Crew")).toBeTruthy();
     expect(screen.queryByText("See you at nine")).toBeNull();
+    cleanup();
+    // Compact spacing hides them unless turned on (T-504); turned on, they show again.
+    session.settings = { density: "compact" };
+    view();
+    expect(await screen.findByText("Crew")).toBeTruthy();
+    expect(screen.queryByText("See you at nine")).toBeNull();
+    cleanup();
+    session.settings = { density: "compact", chatListPreviews: true };
+    view();
+    expect(await screen.findByText("See you at nine")).toBeTruthy();
+    session.settings = {};
+  });
+
+  it("names a channel's team under it unless previews are off, as compact spacing has them by default (T-504)", () => {
+    const team = { id: "t1", name: "Ops team", channels: [] } as unknown as Parameters<typeof ChannelEntry>[0]["team"];
+    const channel = { id: "c1", name: "General" } as unknown as Parameters<typeof ChannelEntry>[0]["channel"];
+    const entry = () => render(<MemoryRouter><ChannelEntry team={team} channel={channel} sections={[]} showTeam /></MemoryRouter>);
+    entry();
+    expect(screen.getByText("Ops team")).toBeTruthy();
+    cleanup();
+    session.settings = { density: "compact" };
+    entry();
+    expect(screen.queryByText("Ops team")).toBeNull();
     session.settings = {};
   });
 
