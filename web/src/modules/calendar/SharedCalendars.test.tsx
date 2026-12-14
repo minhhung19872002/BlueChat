@@ -17,7 +17,7 @@ vi.mock("../calls/peopleSearch", () => ({ usePeopleSearch: (q: string) => q.leng
 vi.mock("../../store/session", () => ({
   useSession: (pick: (s: unknown) => unknown) => pick({ settings: { theme: "light", calendarShares: { u2: "busy" } }, setSettings }),
 }));
-afterEach(() => { cleanup(); vi.clearAllMocks(); localStorage.removeItem("bc.calendar.others"); localStorage.removeItem("bc.calendar.added"); });
+afterEach(() => { cleanup(); vi.clearAllMocks(); localStorage.removeItem("bc.calendar.others"); localStorage.removeItem("bc.calendar.added"); localStorage.removeItem("bc.calendar.groups"); });
 
 const { OtherCalendars, ShareCalendarDialog } = await import("./SharedCalendars");
 const wrap = (node: React.ReactNode) => render(<QueryClientProvider client={new QueryClient()}>{node}</QueryClientProvider>);
@@ -62,5 +62,22 @@ describe("shared calendars (T-557)", () => {
     expect(((await screen.findByRole("checkbox", { name: "Chi" })) as HTMLInputElement).checked).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Remove Chi's calendar" }));
     await waitFor(() => expect(screen.queryByRole("checkbox", { name: "Chi" })).toBeNull());
+  });
+
+  it("groups calendars, shows a whole group at once and deletes a group (T-559)", async () => {
+    sharedWithMe.mockResolvedValue([{ userId: "u2", displayName: "Binh", access: "busy" }, { userId: "u3", displayName: "Chi", access: "titles" }]);
+    events.mockResolvedValue([]);
+    wrap(<OtherCalendars from={new Date("2026-11-30T00:00:00Z")} to={new Date("2026-12-07T00:00:00Z")} timeZone="UTC" onDay={() => true} />);
+    await screen.findByRole("checkbox", { name: "Binh" });
+    fireEvent.change(screen.getByRole("textbox", { name: "New calendar group" }), { target: { value: "Design" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create group" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Move Binh to" }), { target: { value: "Design" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Move Chi to" }), { target: { value: "Design" } });
+    const group = screen.getByRole("group", { name: "Design" });
+    fireEvent.click(group.querySelector("input[type=checkbox]")!);
+    expect(JSON.parse(localStorage.getItem("bc.calendar.others")!)).toEqual(["u2", "u3"]);
+    fireEvent.click(screen.getByRole("button", { name: "Delete group Design" }));
+    expect(screen.queryByRole("group", { name: "Design" })).toBeNull();
+    expect(screen.getByRole("checkbox", { name: "Chi" })).toBeTruthy();
   });
 });

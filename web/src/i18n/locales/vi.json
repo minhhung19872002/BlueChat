@@ -859,6 +859,11 @@
     "meetingLive": "Đang có cuộc họp"
   },
   "calendar": {
+    "newGroup": "Nhóm lịch mới",
+    "createGroup": "Tạo nhóm",
+    "deleteGroup": "Xoá nhóm {name}",
+    "moveTo": "Chuyển {name} vào",
+    "noGroup": "Không thuộc nhóm",
     "orgAccess": "Mọi người trong tổ chức",
     "addCalendar": "Thêm lịch",
     "removeCalendar": "Bỏ lịch của {name}",

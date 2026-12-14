@@ -859,6 +859,11 @@
     "meetingLive": "Meeting going on now"
   },
   "calendar": {
+    "newGroup": "New calendar group",
+    "createGroup": "Create group",
+    "deleteGroup": "Delete group {name}",
+    "moveTo": "Move {name} to",
+    "noGroup": "No group",
     "orgAccess": "People in my organization",
     "addCalendar": "Add a calendar",
     "removeCalendar": "Remove {name}'s calendar",

@@ -10,6 +10,8 @@ import { usePeopleSearch } from "../calls/peopleSearch";
 
 const LEVELS: CalendarAccess[] = ["busy", "titles", "details"];
 
+interface CalendarGroup { name: string; members: string[] }
+
 /**
  * Share my calendar (T-557; Microsoft Support "Share your calendar in Microsoft Teams", read 2026-12-15): people in my organisation,
  * each with "Can view when I'm busy", "Can view titles and locations" or "Can view all details".
@@ -92,18 +94,57 @@ export function OtherCalendars({ from, to, timeZone, onDay }: { from: Date; to: 
     return next;
   });
   const calendars = all.filter((c) => shown.includes(c.userId));
+  // Calendar groups (T-559; Microsoft Support "View multiple calendars in Microsoft Teams", read 2026-12-15): "New calendar group",
+  // "Move to" a group, delete it; "People can only belong to one calendar group at a time." Kept on this device.
+  const [groups, setGroupsState] = useState<CalendarGroup[]>(() => {
+    try { return (JSON.parse(localStorage.getItem("bc.calendar.groups") ?? "[]") as CalendarGroup[]).filter((g) => g && typeof g.name === "string"); } catch { return []; }
+  });
+  const keepGroups = (next: CalendarGroup[]) => { setGroupsState(next); localStorage.setItem("bc.calendar.groups", JSON.stringify(next)); };
+  const [groupName, setGroupName] = useState("");
+  const newGroup = () => {
+    const name = groupName.trim();
+    if (!name || groups.some((g) => g.name === name)) return;
+    keepGroups([...groups, { name, members: [] }]);
+    setGroupName("");
+  };
+  const moveTo = (userId: string, name: string) =>
+    keepGroups(groups.map((g) => ({ ...g, members: g.name === name ? [...g.members.filter((m) => m !== userId), userId] : g.members.filter((m) => m !== userId) })));
+  const groupOf = (userId: string) => groups.find((g) => g.members.includes(userId))?.name ?? "";
+  const toggleGroup = (group: CalendarGroup, on: boolean) => setShownState((list) => {
+    const members = group.members.filter((m) => all.some((c) => c.userId === m));
+    const next = on ? [...list.filter((o) => !members.includes(o)), ...members] : list.filter((o) => !members.includes(o));
+    localStorage.setItem("bc.calendar.others", JSON.stringify(next));
+    return next;
+  });
+  const entry = (c: SharedCalendar) => <span key={c.userId}><label><input type="checkbox" checked={shown.includes(c.userId)} onChange={() => toggle(c.userId)} />
+    {c.displayName}</label>
+    {groups.length > 0 && <select aria-label={t("calendar.moveTo", { name: c.displayName })} value={groupOf(c.userId)} onChange={(e) => moveTo(c.userId, e.target.value)}>
+      <option value="">{t("calendar.noGroup")}</option>
+      {groups.map((g) => <option key={g.name} value={g.name}>{g.name}</option>)}
+    </select>}
+    {added.some((a) => a.userId === c.userId) && !(shared.data ?? []).some((s) => s.userId === c.userId) &&
+      <button type="button" aria-label={t("calendar.removeCalendar", { name: c.displayName })} onClick={() => remove(c.userId)}>×</button>}
+  </span>;
   const events = useQueries({ queries: calendars.map((c) => ({
     queryKey: ["calendars", c.userId, from.toISOString(), to.toISOString()], queryFn: () => calendarsApi.events(c.userId, from, to) })) });
   const time = new Intl.DateTimeFormat(i18n.language, { hour: "2-digit", minute: "2-digit", timeZone });
   return <section className="bc-calendar-others" aria-label={t("calendar.otherCalendars")}>
     <h2>{t("calendar.otherCalendars")}</h2>
     <div role="group" aria-label={t("calendar.otherCalendars")}>
-      {all.map((c) => <span key={c.userId}><label><input type="checkbox" checked={shown.includes(c.userId)} onChange={() => toggle(c.userId)} />
-        {c.displayName}</label>
-        {added.some((a) => a.userId === c.userId) && !(shared.data ?? []).some((s) => s.userId === c.userId) &&
-          <button type="button" aria-label={t("calendar.removeCalendar", { name: c.displayName })} onClick={() => remove(c.userId)}>×</button>}
-      </span>)}
+      {all.filter((c) => !groupOf(c.userId)).map(entry)}
     </div>
+    {groups.map((g) => {
+      const members = all.filter((c) => g.members.includes(c.userId));
+      return <div key={g.name} role="group" aria-label={g.name} className="bc-calendar-group">
+        <label><input type="checkbox" checked={members.length > 0 && members.every((c) => shown.includes(c.userId))}
+          onChange={(e) => toggleGroup(g, e.target.checked)} /><strong>{g.name}</strong></label>
+        <button type="button" aria-label={t("calendar.deleteGroup", { name: g.name })} onClick={() => keepGroups(groups.filter((o) => o.name !== g.name))}>×</button>
+        {members.map(entry)}
+      </div>;
+    })}
+    <label>{t("calendar.newGroup")}<input value={groupName} maxLength={40} onChange={(e) => setGroupName(e.target.value)}
+      onKeyDown={(e) => { if (e.key === "Enter") newGroup(); }} /></label>
+    <button type="button" disabled={!groupName.trim()} onClick={newGroup}>{t("calendar.createGroup")}</button>
     <label>{t("calendar.addCalendar")}<input value={query} onChange={(e) => setQuery(e.target.value)} /></label>
     {found.length > 0 && <ul>{found.slice(0, 8).map((p) => <li key={p.userId}>
       <button type="button" onClick={() => add(p.userId, p.displayName)}>{t("calendar.addPerson", { name: p.displayName })}</button></li>)}</ul>}
