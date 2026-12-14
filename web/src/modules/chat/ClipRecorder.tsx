@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import "./ClipRecorder.css";
 
 /** A clip is at most a minute long (Microsoft Support "Record a video or audio clip in Microsoft Teams", read 2026-12-14). */
 export const CLIP_MAX_MS = 60_000;

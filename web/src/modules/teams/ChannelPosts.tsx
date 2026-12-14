@@ -1,3 +1,4 @@
+import { ClipRecorder } from "../chat/ClipRecorder";
 import { StickerPicker } from "../chat/StickerPicker";
 import { stickerMessage } from "../../api/stickers";
 import { isCustomEmoji, useCustomEmojis } from "../../api/customEmojis";
@@ -7,7 +8,7 @@ import { ReadingView } from "../chat/ReadingView";
 import { CopyMessageLink, reactorNames, useQuickReactions } from "../chat/ChatMessageItem";
 import { EmojiPicker } from "../chat/EmojiPicker";
 import { PersonName } from "../../presence/PersonCard";
-import { CloseOutlined, CloudOutlined, FontSizeOutlined, MessageOutlined, PictureOutlined, PaperClipOutlined, SendOutlined, SmileOutlined } from "@ant-design/icons";
+import { CloseOutlined, CloudOutlined, FontSizeOutlined, MessageOutlined, PictureOutlined, PaperClipOutlined, SendOutlined, SmileOutlined, VideoCameraOutlined } from "@ant-design/icons";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, ApiError } from "../../api/client";
@@ -353,6 +354,25 @@ function useStickerButton(post: (text: string, html: string) => Promise<void>) {
   return { button, picker, error };
 }
 
+/**
+ * A video or audio clip for a channel compose box (T-463), as in a chat's (T-462): the recorder opens from its button or Alt+Shift+E,
+ * and the clip is attached like any file (it starts uploading at once).
+ */
+function useClipButton(editor: React.RefObject<RichEditorHandle | null>, attach: ((files: File[]) => void) | undefined) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const button = attach ? <button type="button" className="bc-chat-action bc-post-format" aria-label={t("clip.title")} title="Alt+Shift+E"
+    aria-expanded={open} onClick={() => setOpen((value) => !value)}><VideoCameraOutlined aria-hidden="true" /></button> : null;
+  const recorder = open && attach
+    ? <ClipRecorder onDone={(file) => attach([file])} onClose={() => { setOpen(false); editor.current?.focus(); }} /> : null;
+  const onKeyDown = (event: React.KeyboardEvent<HTMLFormElement>) => {
+    if (!attach || event.code !== "KeyE" || !event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey) return;
+    event.preventDefault();
+    setOpen(true);
+  };
+  return { button, recorder, onKeyDown };
+}
+
 /** An emoji for a channel compose box (T-447), as in a chat's: the whole list, the pick goes in where the text cursor is. */
 function useEmojiButton(editor: React.RefObject<RichEditorHandle | null>) {
   const { t } = useTranslation();
@@ -471,8 +491,9 @@ function ReplyBox({ postId, onReply, startOpen = false, mentionItems, offerChann
     return alsoToChannel ? onReply(postId, value, html, true) : onReply(postId, value, html);
   });
   const sticker = useStickerButton((text, html) => onReply(postId, text, html));
+  const clip = useClipButton(editor, onUpload ? attachments.attach : undefined);
   if (!open) return <button type="button" className="bc-post-reply-link" data-action="reply" onClick={() => setOpen(true)}>{t("posts.reply")}</button>;
-  return <form ref={form} className={`bc-post-reply${fileDrop.over ? " bc-file-over" : ""}`} {...fileDrop.props} onKeyDown={format.onKeyDown}
+  return <form ref={form} className={`bc-post-reply${fileDrop.over ? " bc-file-over" : ""}`} {...fileDrop.props} onKeyDown={(event) => { format.onKeyDown(event); clip.onKeyDown(event); }}
     onSubmit={(event) => { event.preventDefault(); void send(body.text.trim(), body.html).then((sent) => { if (sent) { reset(); attachments.clear(); } }); }}>
     {offerChannel && <label className="bc-post-reply-where">{t("posts.replyWhere")}
       <select value={alsoToChannel ? "both" : "thread"} onChange={(event) => setAlsoToChannel(event.target.value === "both")}>
@@ -484,7 +505,7 @@ function ReplyBox({ postId, onReply, startOpen = false, mentionItems, offerChann
       onChange={(html, text) => setBody({ html, text })} onSubmit={() => form.current?.requestSubmit()} />
     <AttachmentChips attachments={attachments} />
     <div className="bc-post-new-actions">
-      {format.button}{emoji.button}{sticker.button}
+      {format.button}{emoji.button}{sticker.button}{clip.button}
       {onUpload && <label className="bc-chat-action bc-post-attach"><PaperClipOutlined aria-hidden="true" />{t("posts.attach")}
         <input type="file" multiple className="bc-teams-sr" onChange={(event) => {
           const chosen = Array.from(event.target.files ?? []);
@@ -493,7 +514,7 @@ function ReplyBox({ postId, onReply, startOpen = false, mentionItems, offerChann
         }} /></label>}
       {cloudFiles && <CloudAttach cloud={cloudFiles} attachments={attachments} />}
     </div>
-    {emoji.picker}{sticker.picker}
+    {emoji.picker}{sticker.picker}{clip.recorder}
     <button type="submit" className="bc-people-primary" disabled={busy || (!body.text.trim() && !withFiles)} aria-label={t("posts.sendReply")}><SendOutlined aria-hidden="true" /></button>
     {(error || sticker.error || attachments.failed) && <p className="bc-composer-error" role="alert">{error ?? sticker.error ?? attachments.failed}</p>}
   </form>;
@@ -530,6 +551,7 @@ function ChannelThreads({ posts, loading, nameOf, formatTime, trustOf, canPost, 
   const emoji = useEmojiButton(editor);
   const { error, busy, send } = useSend(async (value, html) => onPost(null, value, null, [], await attachments.ready(), html));
   const sticker = useStickerButton((text, html) => onPost(null, text, null, [], [], html));
+  const clip = useClipButton(editor, onUpload ? attachments.attach : undefined);
   const thread = posts.find((item) => item.postId === open);
   const ordered = [...posts].reverse();
   // Meetings on now in this channel (T-343), above the conversation: open their thread or join.
@@ -554,7 +576,7 @@ function ChannelThreads({ posts, loading, nameOf, formatTime, trustOf, canPost, 
               {item.replyCount > 0 ? t("posts.threadReplies", { count: item.replyCount }) : t("posts.replyInThread")}</button>
           </article></>}
         </li>)}</ol>}
-      {canPost && <form ref={form} className={`bc-thread-compose${fileDrop.over ? " bc-file-over" : ""}`} aria-label={t("posts.new")} {...fileDrop.props} onKeyDown={format.onKeyDown} onSubmit={(event) => {
+      {canPost && <form ref={form} className={`bc-thread-compose${fileDrop.over ? " bc-file-over" : ""}`} aria-label={t("posts.new")} {...fileDrop.props} onKeyDown={(event) => { format.onKeyDown(event); clip.onKeyDown(event); }} onSubmit={(event) => {
         event.preventDefault();
         void send(body.text.trim(), body.html).then((sent) => { if (sent) { reset(); attachments.clear(); } });
       }}>
@@ -563,7 +585,7 @@ function ChannelThreads({ posts, loading, nameOf, formatTime, trustOf, canPost, 
           onChange={(html, text) => setBody({ html, text })} onSubmit={() => form.current?.requestSubmit()} />
         <AttachmentChips attachments={attachments} />
         <div className="bc-post-new-actions">
-          {format.button}{emoji.button}{sticker.button}
+          {format.button}{emoji.button}{sticker.button}{clip.button}
           {onUpload && <label className="bc-chat-action bc-post-attach"><PaperClipOutlined aria-hidden="true" />{t("posts.attach")}
             <input type="file" multiple className="bc-teams-sr" onChange={(event) => {
               const chosen = Array.from(event.target.files ?? []);
@@ -573,7 +595,7 @@ function ChannelThreads({ posts, loading, nameOf, formatTime, trustOf, canPost, 
           {cloudFiles && <CloudAttach cloud={cloudFiles} attachments={attachments} />}
           <button type="submit" className="bc-people-primary" disabled={busy || (!body.text.trim() && attachments.files.length === 0 && attachments.pending.length === 0)} aria-label={t("posts.send")}><SendOutlined aria-hidden="true" /></button>
         </div>
-        {emoji.picker}{sticker.picker}
+        {emoji.picker}{sticker.picker}{clip.recorder}
         {(error || sticker.error || attachments.failed) && <p className="bc-composer-error" role="alert">{error ?? sticker.error ?? attachments.failed}</p>}
       </form>}
     </div>
@@ -616,6 +638,7 @@ function ChannelPostList({ posts, loading, nameOf, formatTime, trustOf, canPost,
       fileIds, html, ...(announcement && bannerImage ? [bannerImage.id] : []));
   });
   const sticker = useStickerButton((text, html) => onPost(null, text, null, [], [], html));
+  const clip = useClipButton(editor, onUpload ? attachments.attach : undefined);
   const uploadBanner = async (chosen: FileList | null) => {
     const file = chosen?.[0];
     if (!file || !onUpload) return;
@@ -624,7 +647,7 @@ function ChannelPostList({ posts, loading, nameOf, formatTime, trustOf, canPost,
   };
   const ordered = newestFirst ? posts : [...posts].reverse();
   const composer = canPost && (composing
-    ? <form ref={form} className={`bc-post-new${fileDrop.over ? " bc-file-over" : ""}`} aria-label={t("posts.new")} {...fileDrop.props} onKeyDown={format.onKeyDown} onSubmit={(event) => {
+    ? <form ref={form} className={`bc-post-new${fileDrop.over ? " bc-file-over" : ""}`} aria-label={t("posts.new")} {...fileDrop.props} onKeyDown={(event) => { format.onKeyDown(event); clip.onKeyDown(event); }} onSubmit={(event) => {
       event.preventDefault();
       void send(body.text.trim(), body.html).then((sent) => { if (sent) { setSubject(""); reset(); setAnnouncement(null); setBannerImage(null); setAlsoIn(null); attachments.clear(); setComposing(false); } });
     }}>
@@ -651,7 +674,7 @@ function ChannelPostList({ posts, loading, nameOf, formatTime, trustOf, canPost,
           onChange={(event) => setAlsoIn((current) => { const next = new Set(current); if (event.target.checked) next.add(channel.id); else next.delete(channel.id); return next; })} />{channel.label}</label>)}
       </fieldset>}
       <div className="bc-post-new-actions">
-        {format.button}{emoji.button}{sticker.button}
+        {format.button}{emoji.button}{sticker.button}{clip.button}
         {onUpload && <label className="bc-chat-action bc-post-attach"><PaperClipOutlined aria-hidden="true" />{t("posts.attach")}
           <input type="file" multiple className="bc-teams-sr" onChange={(event) => { attachments.attach(event.target.files ? Array.from(event.target.files) : null); event.target.value = ""; }} /></label>}
         {cloudFiles && <CloudAttach cloud={cloudFiles} attachments={attachments} />}
@@ -661,7 +684,7 @@ function ChannelPostList({ posts, loading, nameOf, formatTime, trustOf, canPost,
         <button type="button" className="bc-chat-action" onClick={() => setComposing(false)}>{t("posts.cancel")}</button>
         <button type="submit" className="bc-people-primary" disabled={busy || uploading || (!body.text.trim() && !withFiles) || (announcement !== null && !subject.trim())}>{t("posts.publish")}</button>
       </div>
-      {emoji.picker}{sticker.picker}
+      {emoji.picker}{sticker.picker}{clip.recorder}
       {(error || sticker.error || attachments.failed) && <p className="bc-composer-error" role="alert">{error ?? sticker.error ?? attachments.failed}</p>}
     </form>
     : <button type="button" className="bc-post-start" onClick={() => setComposing(true)}><MessageOutlined aria-hidden="true" />{t("posts.start")}</button>);
