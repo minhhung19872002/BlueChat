@@ -51,7 +51,7 @@ export function PersonName({ userId, name }: { userId?: string | null; name: str
 export function PersonCard({ userId, name, actions, onClose, onOpen }: { userId: string; name: string; actions: PersonCardActions; onClose: () => void;
   /** Shows another person's card: someone in this one's organisation chart. */
   onOpen?: (userId: string, name: string) => void }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const presence = usePresence(userId);
   const alerting = useAvailabilityAlert(userId);
   const [person, setPerson] = useState<PersonProfile | null>(null);
@@ -81,6 +81,7 @@ export function PersonCard({ userId, name, actions, onClose, onOpen }: { userId:
       <button type="button" className="bc-person-close" aria-label={t("person.close")} onClick={onClose} autoFocus>×</button>
     </header>
     {person?.timeZone && <LocalTime timeZone={person.timeZone} />}
+    {person?.workHours && <p className="bc-person-time">{t("person.workHours", { hours: workHoursLabel(person.workHours, i18n?.language) })}</p>}
     {presence?.outsideWorkHours && <p className="bc-person-time">{t("presence.outsideWorkHours")}</p>}
     {presence?.workLocation ? <p className="bc-person-place">{t(workLocationLabelKey(presence.workLocation))}</p> : null}
     {presence?.message && <p className="bc-person-note">{presence.message}</p>}
@@ -123,6 +124,26 @@ export function hoursAhead(timeZone: string, now = new Date()): number {
     return Date.UTC(part("year"), part("month") - 1, part("day"), part("hour"), part("minute"));
   };
   return Math.round((wall(timeZone) - wall(undefined)) / 900_000) / 4;
+}
+
+/** Their work hours as words (T-484): the days, a run of three or more as "Mon–Fri", then the hours and the time zone they are in. */
+export function workHoursLabel(hours: { startMinute: number; endMinute: number; days: number; timeZone: string }, language?: string): string {
+  // 2023-01-01 was a Sunday: day i of the week is 2023-01-(1+i).
+  const day = (index: number) => new Date(Date.UTC(2023, 0, 1 + index)).toLocaleDateString(language, { weekday: "short", timeZone: "UTC" });
+  const clock = (minute: number) => new Date(Date.UTC(2023, 0, 1, 0, minute)).toLocaleTimeString(language, { hour: "numeric", minute: "2-digit", timeZone: "UTC" });
+  // The week from Monday, so Mon–Fri reads as one run.
+  const order = [1, 2, 3, 4, 5, 6, 0].filter((index) => (hours.days & (1 << index)) !== 0);
+  const runs: number[][] = [];
+  for (const index of order) {
+    const last = runs[runs.length - 1];
+    const previous = last?.[last.length - 1];
+    if (last && previous !== undefined && (previous + 1) % 7 === index) last.push(index);
+    else runs.push([index]);
+  }
+  // A run ending on Sunday goes on into one starting on Monday (Sat–Mon).
+  if (runs.length > 1 && runs[0]![0] === 1 && runs[runs.length - 1]!.at(-1) === 0) runs.unshift([...runs.pop()!, ...runs.shift()!]);
+  const days = runs.flatMap((run) => run.length >= 3 ? [`${day(run[0]!)}–${day(run[run.length - 1]!)}`] : run.map(day)).join(", ");
+  return `${days} ${clock(hours.startMinute)}–${clock(hours.endMinute)} (${hours.timeZone})`;
 }
 
 /** Their local time on the card, and how far it is from mine (T-480); it keeps time while the card is open. */

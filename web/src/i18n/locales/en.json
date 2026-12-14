@@ -2686,6 +2686,7 @@
     "logoOf": "Logo of {name}"
   },
   "person": {
+    "workHours": "Work hours: {hours}",
     "localTime": "{time} local time",
     "hoursAhead": "{hours} h ahead of you",
     "hoursBehind": "{hours} h behind you",

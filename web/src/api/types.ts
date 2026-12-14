@@ -210,7 +210,9 @@ export interface OrgPerson { userId: string; displayName: string; jobTitle: stri
 export interface PersonProfile { userId: string; displayName: string; email: string | null; isGuest: boolean; department: string | null;
   jobTitle: string | null; managers: OrgPerson[]; directReports: OrgPerson[];
   /** Their time zone (T-480): their own setting, else their organisation's. */
-  timeZone?: string | null }
+  timeZone?: string | null;
+  /** Their work hours (T-484), in the time zone they set them in. */
+  workHours?: { startMinute: number; endMinute: number; days: number; timeZone: string } | null }
 
 /** A link shared in a chat or channel (T-345). */
 export interface SharedLink { url: string; messageId: string; sequence: number; conversationId: string; sentBy: string; sentAt: string }

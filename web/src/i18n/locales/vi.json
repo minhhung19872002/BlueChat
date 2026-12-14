@@ -2686,6 +2686,7 @@
     "logoOf": "Logo của {name}"
   },
   "person": {
+    "workHours": "Giờ làm việc: {hours}",
     "localTime": "{time} giờ địa phương",
     "hoursAhead": "sớm hơn bạn {hours} giờ",
     "hoursBehind": "muộn hơn bạn {hours} giờ",

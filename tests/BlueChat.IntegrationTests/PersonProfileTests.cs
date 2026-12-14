@@ -78,4 +78,23 @@ public sealed class PersonProfileTests(StackFixture stack)
         await StackFixture.DataAsync(await lan.Client.PutAsJsonAsync("/api/v1/me/settings", mine));
         (await StackFixture.DataAsync(await viewer.Client.GetAsync($"/api/v1/people/{lan.Id}"))).GetProperty("timeZone").GetString().Should().Be("Asia/Ho_Chi_Minh");
     }
+
+    [Fact]
+    public async Task A_profile_gives_the_persons_work_hours()
+    {
+        // T-484: the card shows the work hours the person set (T-482), in the time zone they set them in.
+        var tenant = "wh-" + Guid.NewGuid().ToString("N")[..10];
+        var lan = await PersonAsync(tenant, "Lan");
+        var viewer = await PersonAsync(tenant, "Viewer");
+        (await StackFixture.DataAsync(await viewer.Client.GetAsync($"/api/v1/people/{lan.Id}"))).GetProperty("workHours").ValueKind
+            .Should().Be(JsonValueKind.Null);
+
+        await StackFixture.DataAsync(await lan.Client.PutAsJsonAsync("/api/v1/presence/work-hours",
+            new { startMinute = 540, endMinute = 1020, days = 0b0111110, timeZone = "Asia/Ho_Chi_Minh" }));
+        var hours = (await StackFixture.DataAsync(await viewer.Client.GetAsync($"/api/v1/people/{lan.Id}"))).GetProperty("workHours");
+        hours.GetProperty("startMinute").GetInt32().Should().Be(540);
+        hours.GetProperty("endMinute").GetInt32().Should().Be(1020);
+        hours.GetProperty("days").GetInt32().Should().Be(0b0111110);
+        hours.GetProperty("timeZone").GetString().Should().Be("Asia/Ho_Chi_Minh");
+    }
 }

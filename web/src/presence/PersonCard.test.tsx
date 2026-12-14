@@ -8,7 +8,7 @@ const { presenceApi } = vi.hoisted(() => ({ presenceApi: { get: vi.fn() } }));
 vi.mock("../api/presence", () => ({ presenceApi, Availability: { Available: 0, Busy: 1, DoNotDisturb: 2, BeRightBack: 3, Away: 4, Offline: 5 }, WorkLocation: { Office: 1, Remote: 2 } }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
-const { PersonCardProvider, PersonName, hoursAhead } = await import("./PersonCard");
+const { PersonCardProvider, PersonName, hoursAhead, workHoursLabel } = await import("./PersonCard");
 
 describe("profile card (T-344)", () => {
   it("opens from a name with availability, notes and email, and chats or calls the person", async () => {
@@ -85,5 +85,14 @@ describe("profile card (T-344)", () => {
     expect(hoursAhead(Intl.DateTimeFormat().resolvedOptions().timeZone, now)).toBe(0);
     expect(hoursAhead("Asia/Kolkata", now) - hoursAhead("UTC", now)).toBe(5.5);
     expect(hoursAhead("America/New_York", now) - hoursAhead("UTC", now)).toBe(-5);
+  });
+
+  it("writes work hours with a run of days as one range (T-484)", () => {
+    expect(workHoursLabel({ startMinute: 540, endMinute: 1020, days: 0b0111110, timeZone: "Asia/Bangkok" }, "en-GB"))
+      .toBe("Mon–Fri 9:00–17:00 (Asia/Bangkok)");
+    expect(workHoursLabel({ startMinute: 480, endMinute: 720, days: 0b1000011, timeZone: "UTC" }, "en-GB"))
+      .toBe("Sat–Mon 8:00–12:00 (UTC)");
+    expect(workHoursLabel({ startMinute: 480, endMinute: 720, days: 0b0001010, timeZone: "UTC" }, "en-GB"))
+      .toBe("Mon, Wed 8:00–12:00 (UTC)");
   });
 });

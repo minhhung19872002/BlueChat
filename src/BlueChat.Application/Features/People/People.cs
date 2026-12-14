@@ -71,7 +71,10 @@ public sealed record OrgPersonDto(Guid UserId, string DisplayName, string? JobTi
 /// Microsoft Support "Show your hybrid-work location, availability to meet, work hours, and more" (read 2026-12-14): the card's local
 /// time follows the cardholder's time zone setting.</para>
 public sealed record PersonProfileDto(Guid UserId, string DisplayName, string? Email, bool IsGuest, string? Department, string? JobTitle,
-    IReadOnlyList<OrgPersonDto> Managers, IReadOnlyList<OrgPersonDto> DirectReports, string? TimeZone = null);
+    IReadOnlyList<OrgPersonDto> Managers, IReadOnlyList<OrgPersonDto> DirectReports, string? TimeZone = null, WorkHoursDto? WorkHours = null);
+
+/// <summary>Their work hours (T-484): minutes after midnight, the days as bits (Sunday bit 0), in the time zone they set them in.</summary>
+public sealed record WorkHoursDto(int StartMinute, int EndMinute, int Days, string TimeZone);
 
 public sealed class GetPersonHandler(BlueChatDbContext db, ICurrentUser currentUser, BlueChat.Infrastructure.Compliance.InformationBarriers barriers)
     : IRequestHandler<GetPerson, PersonProfileDto>
@@ -119,6 +122,11 @@ public sealed class GetPersonHandler(BlueChatDbContext db, ICurrentUser currentU
         var settings = await db.UserSettings.AsNoTracking().Where(item => item.UserId == person.Id).Select(item => item.Settings).FirstOrDefaultAsync(ct);
         var own = settings is null ? null : System.Text.Json.JsonSerializer.Deserialize<Me.UserSettingsDto>(settings, Me.UserSettingsDto.Json)?.TimeZone;
         var zone = own ?? await db.Tenants.AsNoTracking().Where(tenant => tenant.Id == currentUser.TenantId).Select(tenant => tenant.DefaultTimeZone).SingleOrDefaultAsync(ct);
-        return new PersonProfileDto(person.Id, person.DisplayName, person.Email, person.IsGuest, person.Department, person.JobTitle, managers, reports, zone);
+        var hours = await db.PresenceSettings.AsNoTracking().Where(item => item.UserId == person.Id && item.WorkDays != null)
+            .Select(item => new { item.WorkStartMinute, item.WorkEndMinute, item.WorkDays, item.WorkPlanTimeZone }).FirstOrDefaultAsync(ct);
+        var workHours = hours is { WorkStartMinute: { } start, WorkEndMinute: { } end, WorkDays: { } days }
+            ? new WorkHoursDto(start, end, days, hours.WorkPlanTimeZone ?? "UTC") : null;
+        return new PersonProfileDto(person.Id, person.DisplayName, person.Email, person.IsGuest, person.Department, person.JobTitle, managers, reports, zone,
+            workHours);
     }
 }
