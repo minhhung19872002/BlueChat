@@ -111,6 +111,8 @@
   "error.person_not_found": "Người này không có trong danh bạ tổ chức của bạn.",
   "error.availability_invalid": "Chọn từ 1 đến 20 người và khoảng thời gian tối đa 14 ngày.",
   "error.breakouts_open": "Hãy đóng các phòng nhóm trước.",
+  "error.meeting_hidden_names_stay": "Tên người dự đã ẩn thì không hiện lại được",
+  "error.meeting_hidden_names_presenters": "Không thể ẩn tên người dự khi mọi người đều trình bày",
   "error.meeting_producer_not_invited": "Chỉ người đã được thêm vào town hall mới điều khiển được sự kiện.",
   "error.teams_per_person_full": "Có người đã ở trong 1.000 nhóm, mức tối đa cho một người.",
   "error.call_full": "Cuộc gọi đã đủ người: cuộc gọi từ chat tối đa 20 người. Hãy mở cuộc họp nếu cần nhiều hơn.",

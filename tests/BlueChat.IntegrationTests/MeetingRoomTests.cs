@@ -76,6 +76,40 @@ public sealed class MeetingRoomTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Hidden_attendee_names_mark_attendees_tickets_stay_hidden_and_need_chosen_presenters()
+    {
+        // T-507 (Microsoft Support "Hide attendee names in Microsoft Teams meetings and webinars", read 2026-12-14).
+        var tenant = "hide-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var dan = await PersonAsync(tenant, "Dan");
+        await NodeUpAsync("node-hide");
+        var created = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Town meeting", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "Asia/Ho_Chi_Minh",
+            invitees = new object[] { new { userId = an.Id, required = true }, new { userId = dan.Id, required = true } },
+        }));
+        var meeting = created.GetProperty("meeting");
+        var (id, chat) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("conversationId").GetGuid());
+        object Options(bool hide, string presenters = "Specific") => new
+        {
+            lobbyBypass = "Invited", lobbyAdmitters = "OrganizersAndPresenters", presenters, presenterIds = new[] { an.Id }, attendeeMic = true,
+            attendeeCamera = true, chat = "On", reactions = true, recordAutomatically = false, locked = false, hideAttendeeNames = hide, allowForwarding = true,
+        };
+        await RefusedAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", Options(true, "Everyone")),
+            HttpStatusCode.BadRequest, "meeting_hidden_names_presenters");
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", Options(true)));
+        await RefusedAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", Options(false)),
+            HttpStatusCode.BadRequest, "meeting_hidden_names_stay");
+
+        // The attendee's ticket carries the mark; the organiser's and the presenter's do not.
+        var callId = (await DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = true }))).GetProperty("id").GetGuid();
+        Permissions(await DataAsync(await dan.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null))).Should().HaveFlag(CallPermissions.Masked);
+        Permissions(await DataAsync(await an.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null))).Should().NotHaveFlag(CallPermissions.Masked);
+        Permissions(await DataAsync(await org.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null))).Should().NotHaveFlag(CallPermissions.Masked);
+    }
+
+    [Fact]
     public async Task The_options_decide_roles_what_each_may_send_who_waits_in_the_lobby_and_whether_anyone_new_gets_in()
     {
         var tenant = "room-" + Guid.NewGuid().ToString("N")[..10];

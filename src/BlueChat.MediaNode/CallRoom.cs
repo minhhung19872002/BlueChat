@@ -905,7 +905,8 @@ public sealed class CallRoom : IDisposable
         }
     }
 
-    private List<RosterEntry> LocalRoster() => _members.Values.Select(m => new RosterEntry(m.Session.Participant.Id, m.Session.DisplayName)).ToList();
+    private List<RosterEntry> LocalRoster() => _members.Values.Select(m => new RosterEntry(m.Session.Participant.Id, m.Session.DisplayName,
+        m.Session.Participant.Permissions.HasFlag(CallPermissions.Masked) ? true : null)).ToList();
 
     /// <summary>The recorder waits for a key frame of someone's camera or screen (its PLI, docs/00 D45).</summary>
     internal void RecorderWantsKeyFrame(bool screen, string participantId) => _tap?.KeyFrameFor(screen, participantId);
@@ -947,8 +948,15 @@ public sealed class CallRoom : IDisposable
                 target.Channel.Send(Signals.Muted());
                 break;
             case NodeAction.Permissions:
+                var wasMasked = target.Session.Participant.Permissions.HasFlag(CallPermissions.Masked);
                 Room.SetPermissions(id, command.Permissions!.Value);
                 target.Channel.Send(Signals.Permissions(command.Permissions.Value));
+                // Made a presenter in a meeting that hides attendee names (T-507): their name shows, and they see everyone's.
+                if (wasMasked != command.Permissions.Value.HasFlag(CallPermissions.Masked))
+                {
+                    BroadcastRoster();
+                }
+
                 break;
             case NodeAction.Remove:
                 Disconnect(target, "removed");
@@ -1109,8 +1117,10 @@ public sealed class CallRoom : IDisposable
         foreach (var member in _members.Values)
         {
             var participant = member.Session.Participant;
-            member.Channel.Send(CanSend(participant) ? fullMessage
-                : Signals.Roster([.. stage, .. roster.Where(r => r.Id == participant.Id && !stage.Contains(r))]));
+            var seen = CanSend(participant) ? roster : [.. stage, .. roster.Where(r => r.Id == participant.Id && !stage.Contains(r))];
+            // Hidden attendee names (T-507): an attendee gets no name for the other hidden attendees.
+            member.Channel.Send(participant.Permissions.HasFlag(CallPermissions.Masked) ? Signals.Roster([.. seen.Select(r => r.For(participant))])
+                : ReferenceEquals(seen, roster) ? fullMessage : Signals.Roster(seen));
         }
 
     }

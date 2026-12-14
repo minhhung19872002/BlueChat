@@ -1038,6 +1038,18 @@ public sealed class UpdateMeetingOptionsHandler(BlueChatDbContext db, ICurrentUs
             throw AppException.NotFound("user_not_found");
         }
 
+        // Hidden attendee names (T-507; Microsoft Support "Hide attendee names in Microsoft Teams meetings and webinars", read 2026-12-14):
+        // "Once Hide attendee names is on, it can't be turned off", and "Who can present" cannot be everyone, who would all be attendees.
+        if (MeetingOptionsDto.Read(meeting.Options).HideAttendeeNames && !request.Options.HideAttendeeNames)
+        {
+            throw AppException.BadRequest("meeting_hidden_names_stay");
+        }
+
+        if (request.Options.HideAttendeeNames && request.Options.Presenters == Presenters.Everyone)
+        {
+            throw AppException.BadRequest("meeting_hidden_names_presenters");
+        }
+
         // Specific presenters only make sense with that choice; otherwise the list is dropped.
         var options = request.Options.Presenters == Presenters.Specific ? request.Options : request.Options with { PresenterIds = [] };
         // Production control is a town hall's (T-334); specific controllers are people already added to it.

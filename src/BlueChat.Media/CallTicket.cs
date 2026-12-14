@@ -29,6 +29,13 @@ public enum CallPermissions
 
     /// <summary>Controls a town hall's production (T-334): chooses which presenters attendees see ("Manage what attendees see").</summary>
     Produce = 128,
+
+    /// <summary>
+    /// An attendee of a meeting that hides attendee names (T-507; Microsoft Support "Hide attendee names in Microsoft Teams meetings and
+    /// webinars", read 2026-12-14: "Attendees can't see names and details of other attendees"): other such attendees get no name for
+    /// them; organisers and presenters, who carry no such mark, still do.
+    /// </summary>
+    Masked = 256,
 }
 
 /// <summary>The claims of a call ticket (docs/00 D33): short-lived, for one call session on one media node.</summary>

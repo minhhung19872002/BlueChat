@@ -202,6 +202,14 @@ describe("call view", () => {
     vi.unstubAllGlobals();
   });
 
+  it("shows an attendee whose name the meeting hides as an attendee (T-507)", () => {
+    const hidden = { ...snapshot, participants: [{ id: "a", name: "An" }, { id: "b", name: "" }] };
+    render(<CallView snapshot={hidden} connection={connection} callId="call-1" permissions={7} onHangUp={() => undefined} />);
+    const names = [...document.querySelectorAll(".bc-call-grid > figure figcaption")].map((c) => c.textContent ?? "");
+    expect(names.some((name) => name.includes("Attendee"))).toBe(true);
+    expect(names.some((name) => name.includes("An"))).toBe(true);
+  });
+
   it("queues on-screen changes in preview and sends them live together (T-334)", async () => {
     getMeeting.mockResolvedValue({ type: 5, eventStartedAt: "2026-12-13T00:00:00Z" });
     getOptions.mockResolvedValue({ productionControl: "Presenters", attendeeView: "Preview", producerIds: [] });

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using BlueChat.Media;
 
 namespace BlueChat.MediaNode;
 
@@ -20,7 +21,14 @@ public sealed record MediaState([property: JsonPropertyName("id")] string Id, [p
 /// <summary>A town hall's layout for shared content (T-502) and the name of the producer who chose it (T-506).</summary>
 public sealed record StageChoice(string Layout, string By);
 
-public sealed record RosterEntry([property: JsonPropertyName("id")] string Id, [property: JsonPropertyName("name")] string Name);
+/// <summary>Someone in the call; <c>masked</c>: an attendee whose name other attendees do not get (T-507).</summary>
+public sealed record RosterEntry([property: JsonPropertyName("id")] string Id, [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("masked")] bool? Masked = null)
+{
+    /// <summary>The entry as <paramref name="viewer"/> may see it: an attendee hidden from another hidden attendee has no name.</summary>
+    public RosterEntry For(Participant viewer) =>
+        Masked == true && Id != viewer.Id && viewer.Permissions.HasFlag(CallPermissions.Masked) ? this with { Name = "" } : this;
+}
 
 /// <summary>
 /// Media signalling, version 1 (spec §6.5: "giao thức JSON riêng có phiên bản, mọi thông điệp có kiểm lược đồ"). One JSON

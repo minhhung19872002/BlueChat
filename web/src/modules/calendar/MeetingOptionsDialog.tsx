@@ -61,7 +61,8 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
           onChange={(e) => set({ rejectLobby: e.target.checked })} />{t("meetingOptions.rejectLobby")}</label>
         <label>{t("meetingOptions.presenters")}
           <select value={options.presenters} onChange={(e) => set({ presenters: e.target.value as MeetingOptions["presenters"] })}>
-            {PRESENTERS.map((v) => <option key={v} value={v}>{t(`meetingOptions.presenters_${v}`)}</option>)}
+            {/* Hidden attendee names need chosen presenters, not everyone (T-507). */}
+            {PRESENTERS.map((v) => <option key={v} value={v} disabled={v === "Everyone" && options.hideAttendeeNames}>{t(`meetingOptions.presenters_${v}`)}</option>)}
           </select>
         </label>
         {options.presenters === "Specific" && <ul aria-label={t("meetingOptions.presenters")}>
@@ -126,8 +127,12 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
           })}
         </ul>}
         {SWITCHES.map((key) => (
-          <label key={key} className="bc-meeting-switch"><input type="checkbox" checked={options[key] ?? key === "allowInviteForwarding"} onChange={(e) => set({ [key]: e.target.checked })} />{t(`meetingOptions.${key}`)}</label>
+          <label key={key} className="bc-meeting-switch"><input type="checkbox" checked={options[key] ?? key === "allowInviteForwarding"}
+            // Once saved on, attendee names stay hidden (T-507); not with everyone presenting.
+            disabled={key === "hideAttendeeNames" && (loaded.data?.hideAttendeeNames === true || options.presenters === "Everyone")}
+            onChange={(e) => set({ [key]: e.target.checked })} />{t(`meetingOptions.${key}`)}</label>
         ))}
+        {options.hideAttendeeNames && <p className="bc-meeting-note">{t("meetingOptions.hideAttendeeNamesNote")}</p>}
         <label className="bc-meeting-switch"><input type="checkbox" checked={options.attendanceReport ?? true}
           onChange={(e) => set({ attendanceReport: e.target.checked })} />{t("meetingOptions.attendanceReport")}</label>
       </fieldset>}

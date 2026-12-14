@@ -13,6 +13,12 @@ import { MutedSpeechDetector, QualityWindow, qualityOf, sampleOf, streamOf, type
  * How a town hall's audience sees shared content (T-502; Microsoft Support "Manage what attendees see in Microsoft Teams", read 2026-12-14,
  * "Focus on content"): "Speaker focus", "Content focus" or "Content only".
  */
+
+/** The others in the call; an attendee whose name the meeting hides from other attendees comes without one and shows as one (T-507). */
+export function namedRoster(participants: CallParticipant[], self: string, hidden: string): CallParticipant[] {
+  return participants.filter((p) => p.id !== self).map((p) => (p.name ? p : { ...p, name: hidden }));
+}
+
 export const STAGE_LAYOUTS = ["speakers", "content", "contentOnly"] as const;
 export type StageLayout = typeof STAGE_LAYOUTS[number];
 export interface CallParticipant { id: string; name: string }
@@ -605,6 +611,7 @@ export class CallConnection {
         this.mapTracks();
         break;
       case "roster": {
+        // Names the meeting hides come empty (T-507); the call's view shows those as "Attendee".
         const participants = (message.participants as CallParticipant[]).filter((p) => p.id !== this.self);
         this.update({ participants });
         this.watch();

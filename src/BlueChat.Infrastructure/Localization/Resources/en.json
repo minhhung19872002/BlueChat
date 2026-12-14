@@ -111,6 +111,8 @@
   "error.person_not_found": "This person is not in your organisation's directory.",
   "error.availability_invalid": "Choose 1 to 20 people and a period of at most 14 days.",
   "error.breakouts_open": "Close the breakout rooms first.",
+  "error.meeting_hidden_names_stay": "Attendee names stay hidden once hidden",
+  "error.meeting_hidden_names_presenters": "Attendee names can't be hidden while everyone presents",
   "error.meeting_producer_not_invited": "Only people added to the town hall can control its production tools.",
   "error.teams_per_person_full": "Someone here is already in 1,000 teams, the most a person can be in.",
   "error.call_full": "This call is full: a call from a chat holds up to 20 people. Start a meeting for more.",

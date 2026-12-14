@@ -19,7 +19,7 @@ import { meetingsApi, type Meeting, type MeetingOptions } from "../api/meetings"
 import { townHallsApi } from "../api/townhalls";
 import { CallPermission, CallResponse, CallRole, callsApi, runsMeeting, type CallInfo } from "../api/calls";
 import { useTranslation } from "react-i18next";
-import { PAGE_SIZES, REACTIONS, STAGE_LAYOUTS, slotsFor, type CallConnection, type CallSnapshot, type PageSize } from "./callConnection";
+import { PAGE_SIZES, REACTIONS, STAGE_LAYOUTS, namedRoster, slotsFor, type CallConnection, type CallSnapshot, type PageSize } from "./callConnection";
 import { arrange, type Layout } from "./layout";
 import { onHost } from "../desktop/bridge";
 import { messageReportsApi } from "../api/messageReports";
@@ -244,7 +244,7 @@ const STRIP_DEFAULT = 7.5;
 /** How long the "your hand will be lowered" notice stays before it does (T-378). */
 export const HAND_LOWER_MS = 5000;
 
-export function CallView({ snapshot, connection, callId, conversationId, call, role: ticketRole = null, permissions: ticketPermissions = 7, me, meetingId = null,
+export function CallView({ snapshot: given, connection, callId, conversationId, call, role: ticketRole = null, permissions: ticketPermissions = 7, me, meetingId = null,
   speaker = "", breakoutOf = null, branded = [], onSwitch, onHangUp }: {
   snapshot: CallSnapshot; connection: CallConnection; callId: string; conversationId?: string; call?: CallInfo; role?: number | null;
   permissions?: number; me?: string; meetingId?: string | null; speaker?: string;
@@ -255,6 +255,9 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
   onSwitch?: (conversationId: string, parentMeeting: string | null) => void; onHangUp: () => void;
 }) {
   const { t } = useTranslation();
+  // An attendee whose name the meeting hides from other attendees has none: they show as "Attendee" (T-507).
+  const snapshot = useMemo(() => given.participants.some((p) => !p.name)
+    ? { ...given, participants: namedRoster(given.participants, connection.selfId, t("call.hiddenAttendee")) } : given, [given, connection.selfId, t]);
   // The meeting policy's cloud recording (BUG-134): without it the start button is not offered; a running recording can still be stopped.
   const recordAllowed = useSession((state) => state.me?.cloudRecording) !== false;
   const sideChats = useSession((state) => state.settings?.meetingSideChats) !== false;

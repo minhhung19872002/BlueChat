@@ -441,7 +441,9 @@ public sealed class MeetingRooms(BlueChatDbContext db, MediaNodes nodes)
     /// </summary>
     /// <summary>A person's rights in the room: their role's, less a microphone or camera turned off for them (T-164).</summary>
     public static CallPermissions PermissionsFor(CallParticipant participant, MeetingOptionsDto options) =>
-        (PermissionsOf(participant.Role ?? CallRole.Attendee, options) | ProduceOf(participant, options))
+        (PermissionsOf(participant.Role ?? CallRole.Attendee, options) | ProduceOf(participant, options)
+            // Hidden attendee names (T-507): an attendee's name goes only to organisers and presenters; made a presenter, it shows.
+            | (options.HideAttendeeNames && (participant.Role ?? CallRole.Attendee) == CallRole.Attendee ? CallPermissions.Masked : CallPermissions.None))
         & ~(participant.MicDisabled ? CallPermissions.Microphone : CallPermissions.None)
         & ~(participant.CameraDisabled ? CallPermissions.Camera : CallPermissions.None)
         & ~(CallPermissions)participant.PolicyDenied;

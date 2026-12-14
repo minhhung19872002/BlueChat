@@ -332,6 +332,45 @@ public sealed class ModerationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Attendees_of_a_meeting_hiding_their_names_get_none_for_each_other_and_a_presenter_s_shows()
+    {
+        // T-507 (Microsoft Support "Hide attendee names in Microsoft Teams meetings and webinars", read 2026-12-14).
+        var call = Guid.NewGuid();
+        const CallPermissions attendee = CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.Masked;
+        var host = await JoinAsync(call, "Host", CallPermissions.Microphone | CallPermissions.Moderate);
+        var ann = await JoinAsync(call, "Ann", attendee);
+        var bob = await JoinAsync(call, "Bob", attendee);
+        static async Task<Dictionary<string, string>> NamesAsync(WebSocket socket, int count)
+        {
+            var roster = await NextAsync(socket, "roster");
+            while (roster.GetProperty("participants").GetArrayLength() != count)
+            {
+                roster = await NextAsync(socket, "roster");
+            }
+
+            return roster.GetProperty("participants").EnumerateArray().ToDictionary(e => e.GetProperty("id").GetString()!, e => e.GetProperty("name").GetString()!);
+        }
+
+        var annSees = await NamesAsync(ann.Socket, 3);
+        annSees[bob.Id].Should().BeEmpty("another attendee's name is hidden");
+        annSees[ann.Id].Should().Be("Ann", "her own name is hers");
+        annSees[host.Id].Should().Be("Host", "organisers and presenters keep their names");
+        (await NamesAsync(host.Socket, 3))[bob.Id].Should().Be("Bob", "the organiser sees attendees' names");
+
+        // Bob made a presenter: his name shows to Ann, and he sees hers.
+        Host.Apply(new NodeCommand(call, NodeAction.Permissions, bob.Id, CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare));
+        static async Task UntilAsync(WebSocket socket, string id, string name)
+        {
+            while ((await NamesAsync(socket, 3)).GetValueOrDefault(id) != name)
+            {
+            }
+        }
+
+        await UntilAsync(ann.Socket, bob.Id, "Bob");
+        await UntilAsync(bob.Socket, ann.Id, "Ann");
+    }
+
+    [Fact]
     public async Task Someone_sharing_shows_their_video_beside_the_content_only_with_the_camera_on_and_the_right_to_share()
     {
         // T-503 (Microsoft Support "Present content in Microsoft Teams meetings", read 2026-12-14: Layout "Side-by-side").
