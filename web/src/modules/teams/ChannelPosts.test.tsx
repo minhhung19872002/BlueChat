@@ -50,6 +50,19 @@ describe("channel posts", () => {
     await vi.waitFor(() => expect(writeText).toHaveBeenLastCalledWith(expect.stringMatching(/^https:\/\/chat\.test\/teams\?post=p1&reply=.+/)));
   });
 
+  it("copies a link to a post from its image too (T-492)", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    fileObjectUrl.mockResolvedValue("blob:photo");
+    const withImage: ChannelPostView[] = [{ postId: "p3", subject: "Photo", replyCount: 0, replies: [],
+      post: message("m3", "ann", "Look", { attachments: [{ fileId: "f", name: "photo.png", size: 10, contentType: "image/png", inline: true }] }) }];
+    render(<ChannelPosts {...base} posts={withImage} newestFirst onPost={vi.fn()} onReply={vi.fn()}
+      postLink={(id) => `https://chat.test/teams?post=${id}`} />);
+    fireEvent.contextMenu(await screen.findByAltText("photo.png"));
+    fireEvent.click(screen.getByRole("menuitem", { name: "chat.copyLink" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("https://chat.test/teams?post=p3"));
+  });
+
   it("saves a channel message for oneself (T-027)", async () => {
     const onSave = vi.fn().mockResolvedValue(undefined);
     render(<ChannelPosts {...base} posts={posts} newestFirst onPost={vi.fn()} onReply={vi.fn()} onSave={onSave} />);

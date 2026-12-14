@@ -240,10 +240,16 @@ function MessageBlock({ postId, message, actions, root = false }: { postId: stri
     event.preventDefault();
     run();
   };
+  // A link to this post or reply, also offered from its images (T-492).
+  const copyLink = async () => {
+    if (!navigator.clipboard || !postLink) throw new Error("copy");
+    await navigator.clipboard.writeText(postLink(postId, root ? undefined : message.id));
+  };
   return <div className="bc-post-message" tabIndex={0} onKeyDown={onKey} aria-keyshortcuts="E Delete S ArrowUp ArrowDown" data-root={root || undefined}
     id={`bc-post-msg-${message.id}`}>
     <Byline message={message} nameOf={nameOf} formatTime={formatTime} trustOf={trustOf} />
-    {!editing && !message.isDeleted && message.attachments.length > 0 && <div data-message-id={message.id}><AttachmentList attachments={message.attachments} /></div>}
+    {!editing && !message.isDeleted && message.attachments.length > 0 && <div data-message-id={message.id}><AttachmentList attachments={message.attachments}
+      onCopyLink={postLink ? copyLink : undefined} /></div>}
     {editing ? <form ref={form} className="bc-post-reply" onSubmit={(event) => { event.preventDefault(); void send(body.text.trim(), body.html).then((sent) => { if (sent) setEditing(false); }); }}
       onKeyDown={(event) => { if (event.key === "Escape") setEditing(false); }}>
       <RichEditor ref={editor} label={t("posts.editLabel")} initialHtml={message.bodyHtml || plainHtml(message.bodyText)} mentionItems={mentionItems}
@@ -269,10 +275,7 @@ function MessageBlock({ postId, message, actions, root = false }: { postId: stri
       {onSave && !message.isDeleted && message.kind === 0 && <button type="button" disabled={saved}
         onClick={() => void onSave(postId, message.id).then(() => setSaved(true)).catch(() => undefined)}>{t(saved ? "posts.saved" : "posts.save")}</button>}
       {!message.isDeleted && message.kind === 0 && message.bodyText.trim() !== "" && <ReadingView author={message.senderId ? nameOf(message.senderId) : ""} text={message.bodyText} />}
-      {postLink && !message.isDeleted && <CopyMessageLink asText onCopy={async () => {
-        if (!navigator.clipboard) throw new Error("copy");
-        await navigator.clipboard.writeText(postLink(postId, root ? undefined : message.id));
-      }} />}
+      {postLink && !message.isDeleted && <CopyMessageLink asText onCopy={copyLink} />}
       {onSave && !message.isDeleted && message.kind === 0 && <RemindMe onSet={(at) => api.setReminder(message.id, at.toISOString())} label={t("reminders.remindMe")} />}
       {/* Someone else's post or reply can be reported as suspicious (T-324). */}
       {onSave && !own && currentUserId != null && !message.isDeleted && message.kind === 0 && !message.byApp
