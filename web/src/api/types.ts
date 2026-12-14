@@ -69,6 +69,8 @@ export interface UserSettings {
   unpinnedApps?: string[];
   /** Apps (bots) whose activity notifications I turned off (T-090). */
   mutedApps?: string[];
+  /** Apps whose notifications show only in Activity (T-575). */
+  feedOnlyApps?: string[];
   /** How a message reminder that comes due is told (T-046). */
   reminderNotifications?: "both" | "feed" | "banner";
   /** What Enter does in a compose box (T-339): send (Shift+Enter: new line) or a new line (Ctrl+Enter sends). */

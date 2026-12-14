@@ -287,6 +287,7 @@
     "msgMove": "Move to the previous or next message"
   },
   "settings": {
+    "appShowIn": "Where {name} notifies you",
     "notificationSounds": "Notification sounds",
     "soundKind_messages": "Chat messages",
     "soundKind_activity": "Activity",

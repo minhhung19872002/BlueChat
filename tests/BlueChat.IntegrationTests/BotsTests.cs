@@ -221,6 +221,18 @@ public sealed class BotsTests(StackFixture stack) : IAsyncLifetime
         await DataAsync(await bot.PostAsJsonAsync("/api/v1/bot/notifications", new { userId = annId, text = "Muted one" }));
         (await DataAsync(await ann.GetAsync("/api/v1/activity"))).EnumerateArray().Should().NotContain(a => a.GetProperty("detail").GetString() == "Muted one");
         (await DataAsync(await ann.GetAsync("/api/v1/me/notifying-apps"))).EnumerateArray().Single().GetProperty("muted").GetBoolean().Should().BeTrue();
+        // T-575: only in Activity — in the feed, with no banner or push.
+        mine["mutedApps"] = new System.Text.Json.Nodes.JsonArray();
+        mine["feedOnlyApps"] = new System.Text.Json.Nodes.JsonArray(System.Text.Json.Nodes.JsonValue.Create(botId));
+        await DataAsync(await ann.PutAsJsonAsync("/api/v1/me/settings", mine));
+        await DataAsync(await bot.PostAsJsonAsync("/api/v1/bot/notifications", new { userId = annId, text = "Feed only" }));
+        var feedOnly = (await DataAsync(await ann.GetAsync("/api/v1/activity"))).EnumerateArray().Single(a => a.GetProperty("detail").GetString() == "Feed only")
+            .GetProperty("id").GetGuid();
+        var (pushScope, pushDb) = stack.Db();
+        await using (pushScope)
+        {
+            (await pushDb.PushMessages.IgnoreQueryFilters().AnyAsync(m => m.ActivityId == feedOnly)).Should().BeFalse();
+        }
 
         // A group chat (T-212): a member adds it; it hears only @mentions and answers as the app, written under who added it.
         var carl = stack.Client(stack.BlueId.Token(TestUser.New(tid, "Carl")), "en");

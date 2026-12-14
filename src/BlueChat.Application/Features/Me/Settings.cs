@@ -148,6 +148,10 @@ public sealed record UserSettingsDto
     /// notification", and a person can turn an app's notifications off.</summary>
     public IReadOnlyList<Guid> MutedApps { get; init; } = [];
 
+    /// <summary>Apps whose notifications show only in Activity, without a banner (T-575; Microsoft Support "Manage notifications in Microsoft
+    /// Teams", read 2026-12-15: "show notifications in Activity, in Activity and banner, or to turn these notifications off").</summary>
+    public IReadOnlyList<Guid> FeedOnlyApps { get; init; } = [];
+
     /// <summary>How a message reminder that comes due is told (T-046; Microsoft Support "Set reminders for messages in Microsoft Teams",
     /// read 2026-12-13: "the Activity feed, a banner, or both"): "both", "feed" or "banner".</summary>
     public string ReminderNotifications { get; init; } = "both";
@@ -368,6 +372,8 @@ public sealed class UpdateMySettingsValidator : AbstractValidator<UpdateMySettin
         RuleFor(x => x.Settings.PinnedApps).Must(RailApps.Valid).WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.UnpinnedApps).Must(RailApps.Valid).WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.MutedApps).Must(apps => apps is not null && apps.Count <= UserSettingsDto.MaxMutedApps && apps.Distinct().Count() == apps.Count
+            && !apps.Contains(Guid.Empty)).WithErrorCode("settings_invalid");
+        RuleFor(x => x.Settings.FeedOnlyApps).Must(apps => apps is not null && apps.Count <= UserSettingsDto.MaxMutedApps && apps.Distinct().Count() == apps.Count
             && !apps.Contains(Guid.Empty)).WithErrorCode("settings_invalid");
     }
 }

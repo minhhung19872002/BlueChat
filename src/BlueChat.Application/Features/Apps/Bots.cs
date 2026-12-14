@@ -758,8 +758,10 @@ public sealed class SendBotNotificationHandler(BlueChatDbContext db, BotCaller b
         // Turned off by the person (Settings, T-090): nothing reaches their feed. The bot hears success either way.
         var users = targets.Select(t => t.User).ToList();
         var settings = await db.UserSettings.AsNoTracking().Where(s => users.Contains(s.UserId)).Select(s => new { s.UserId, s.Settings }).ToListAsync(ct);
-        var muted = settings.Where(s => JsonSerializer.Deserialize<Me.UserSettingsDto>(s.Settings, Me.UserSettingsDto.Json)!.MutedApps.Contains(bot.BotId))
-            .Select(s => s.UserId).ToHashSet();
+        var chosen = settings.Select(s => (s.UserId, Dto: JsonSerializer.Deserialize<Me.UserSettingsDto>(s.Settings, Me.UserSettingsDto.Json)!)).ToList();
+        var muted = chosen.Where(s => s.Dto.MutedApps.Contains(bot.BotId)).Select(s => s.UserId).ToHashSet();
+        // "Only in Activity" (T-575): in the feed without a banner.
+        var feedOnly = chosen.Where(s => s.Dto.FeedOnlyApps.Contains(bot.BotId)).Select(s => s.UserId).ToHashSet();
         targets.RemoveAll(t => muted.Contains(t.User));
         if (targets.Count == 0)
         {
@@ -784,7 +786,8 @@ public sealed class SendBotNotificationHandler(BlueChatDbContext db, BotCaller b
 
         foreach (var (user, conversation) in targets)
         {
-            activity.AppNotification(user, bot.BotUserId, conversation, teamId, channelId, request.Text!.Trim(), preview, request.ChainId);
+            activity.AppNotification(user, bot.BotUserId, conversation, teamId, channelId, request.Text!.Trim(), preview, request.ChainId,
+                banner: !feedOnly.Contains(user));
         }
 
         await db.SaveChangesAsync(ct);

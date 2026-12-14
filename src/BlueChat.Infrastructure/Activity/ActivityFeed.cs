@@ -337,12 +337,12 @@ public sealed class ActivityFeed(BlueChatDbContext db, ICurrentUser currentUser,
 
     /// <summary>An app's notification (T-090): the actor is the bot's user; the entry opens the chat or channel post it is about.</summary>
     public void AppNotification(Guid userId, Guid botUserId, Guid conversationId, Guid? teamId, Guid? channelId, string reason, string? preview,
-        long? chainId = null) =>
+        long? chainId = null, bool banner = true) =>
         Add(new ActivityItem
         {
             UserId = userId, Kind = ActivityKind.AppNotification, ActorId = botUserId, ConversationId = conversationId, TeamId = teamId, ChannelId = channelId,
             Detail = reason, Preview = preview, ChainId = chainId,
-        });
+        }, banner);
 
     /// <summary>A reminder the person set on a message came due (T-046): only in the feed here; a banner, if wanted, goes on its own.</summary>
     public void Reminder(Guid userId, Guid conversationId, Guid messageId, Guid? teamId, Guid? channelId, string? preview) =>

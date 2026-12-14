@@ -269,6 +269,7 @@ function NotificationsCard({ settings, change }: { settings: UserSettings; chang
   // Apps appear once they have notified the person (T-090); turning one off keeps its notifications out of the feed.
   const apps = useQuery({ queryKey: ["notifying-apps"], queryFn: api.notifyingApps, retry: false });
   const muted = settings.mutedApps ?? [];
+  const feedOnly = settings.feedOnlyApps ?? [];
   useEffect(() => { void pushEnabled().then(setEnabled).catch(() => setEnabled(false)); }, []);
   const toggle = async (on: boolean) => {
     setBusy(true);
@@ -408,7 +409,11 @@ function NotificationsCard({ settings, change }: { settings: UserSettings; chang
     </>}
     {(apps.data ?? []).length > 0 && <fieldset className="bc-quiet-days"><legend>{t("settings.appNotifications")}</legend>
       {apps.data!.map((app) => <label key={app.botId}><Switch size="small" checked={!muted.includes(app.botId)} aria-label={app.name}
-        onChange={(on) => change("mutedApps", on ? muted.filter((id) => id !== app.botId) : [...muted, app.botId])} /> {app.name}</label>)}
+        onChange={(on) => change("mutedApps", on ? muted.filter((id) => id !== app.botId) : [...muted, app.botId])} /> {app.name}
+        {!muted.includes(app.botId) && <Select size="small" aria-label={t("settings.appShowIn", { name: app.name })} style={{ minWidth: 180 }}
+          value={feedOnly.includes(app.botId) ? "feed" : "both"}
+          onChange={(value) => change("feedOnlyApps", value === "feed" ? [...feedOnly, app.botId] : feedOnly.filter((id) => id !== app.botId))}
+          options={(["both", "feed"] as const).map((value) => ({ value, label: t(`settings.calendarShow_${value}`) }))} />}</label>)}
     </fieldset>}
   </Card>;
 }
