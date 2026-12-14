@@ -28,6 +28,13 @@ export interface UserSettings {
   missedActivityEmail: "hourly" | "daily" | "off";
   /** While I am in a call (T-233), when my calling policy lets me choose: ring me, a busy signal, or treat as unanswered. */
   busyOnBusy?: "Disabled" | "Enabled" | "Unanswered";
+  /** Call handling (T-528): one-on-one calls ring me, are forwarded, or also ring a contact or my call group. */
+  callHandling?: "ring" | "forward" | "alsoRing";
+  callTarget?: "person" | "callGroup";
+  callTargetUserId?: string | null;
+  callGroup?: string[];
+  /** Rung for the call groups I am in (off by default). */
+  callGroupCalls?: boolean;
   /** My own app bar (T-237), while my app setup policy allows user pinning: apps I pinned (my order) and admin pins I removed. */
   pinnedApps?: string[];
   unpinnedApps?: string[];

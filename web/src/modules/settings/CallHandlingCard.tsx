@@ -1,0 +1,63 @@
+import { useQueries } from "@tanstack/react-query";
+import { Card, Form, Select, Switch } from "antd";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { api } from "../../api/client";
+import type { UserSettings } from "../../api/types";
+import { usePeopleSearch } from "../calls/peopleSearch";
+import "./SignLanguageCard.css";
+
+/** As many people as a call group holds (UserSettingsDto.MaxCallGroup): "A call group can contain up to 25 people." */
+export const MAX_CALL_GROUP = 25;
+
+/**
+ * Call handling (T-528). Microsoft Support "Call forwarding, call groups, and simultaneous ring in Microsoft Teams" (read 2026-12-14):
+ * one-on-one calls to me ring only me, are forwarded to a contact or my call group, or also ring them ("simultaneous ring"); "Call
+ * group members can receive calls on your behalf"; "call group notifications are off by default" for the members.
+ */
+export function CallHandlingCard({ settings, apply }: { settings: UserSettings; apply: (values: Partial<UserSettings>) => void }) {
+  const { t } = useTranslation();
+  const handling = settings.callHandling ?? "ring";
+  const target = settings.callTarget ?? "person";
+  const group = settings.callGroup ?? [];
+  const contact = settings.callTargetUserId ?? null;
+  return <Card title={<h2 className="bc-card-title">{t("settings.callHandling")}</h2>}>
+    <Form.Item label={t("settings.whenCalled")} htmlFor="bc-call-handling">
+      <Select id="bc-call-handling" value={handling} onChange={(value: "ring" | "forward" | "alsoRing") => apply({ callHandling: value })}
+        options={[{ value: "ring", label: t("settings.ringMe") }, { value: "forward", label: t("settings.forwardTo") }, { value: "alsoRing", label: t("settings.alsoRing") }]} />
+    </Form.Item>
+    {handling !== "ring" && <Form.Item label={t("settings.ringWhom")} htmlFor="bc-call-target">
+      <Select id="bc-call-target" value={target} onChange={(value: "person" | "callGroup") => apply({ callTarget: value })}
+        options={[{ value: "person", label: t("settings.aContact") }, { value: "callGroup", label: t("settings.myCallGroup") }]} />
+    </Form.Item>}
+    {handling !== "ring" && target === "person" && <People legend={t("settings.contact")} chosen={contact ? [contact] : []} max={1}
+      onChange={(ids) => apply({ callTargetUserId: ids[0] ?? null })} />}
+    <People legend={t("settings.callGroup", { count: group.length, max: MAX_CALL_GROUP })} chosen={group} max={MAX_CALL_GROUP}
+      onChange={(ids) => apply({ callGroup: ids })} />
+    <Form.Item label={t("settings.callGroupCalls")} extra={t("settings.callGroupCallsHelp")} htmlFor="bc-call-group-calls">
+      <Switch id="bc-call-group-calls" checked={settings.callGroupCalls === true} onChange={(value) => apply({ callGroupCalls: value })} />
+    </Form.Item>
+    <p><small>{t("settings.callHandlingHint")}</small></p>
+  </Card>;
+}
+
+/** A short list of people of the organisation, found by name. */
+function People({ legend, chosen, max, onChange }: { legend: string; chosen: string[]; max: number; onChange: (ids: string[]) => void }) {
+  const { t } = useTranslation();
+  const [query, setQuery] = useState("");
+  const found = usePeopleSearch(query).filter((p) => !chosen.includes(p.userId));
+  const names = useQueries({ queries: chosen.map((id) => ({ queryKey: ["people", id], queryFn: () => api.person(id), staleTime: 300_000 })) });
+  const nameOf = (index: number) => names[index]?.data?.displayName ?? t("app.loading");
+  return <fieldset className="bc-settings-signers">
+    <legend>{legend}</legend>
+    {chosen.length > 0 && <ul>{chosen.map((id, index) => <li key={id}>{nameOf(index)}
+      <button type="button" aria-label={t("settings.removeSigner", { name: nameOf(index) })}
+        onClick={() => onChange(chosen.filter((other) => other !== id))}>{t("settings.remove")}</button></li>)}</ul>}
+    {(chosen.length < max || max === 1) && <>
+      <label>{t("settings.findPerson")}<input value={query} onChange={(event) => setQuery(event.target.value)} /></label>
+      {found.length > 0 && <ul>{found.slice(0, 8).map((p) => <li key={p.userId}>
+        <button type="button" onClick={() => { onChange(max === 1 ? [p.userId] : [...chosen, p.userId]); setQuery(""); }}>
+          {t("settings.addSignerNamed", { name: p.displayName })}</button></li>)}</ul>}
+    </>}
+  </fieldset>;
+}

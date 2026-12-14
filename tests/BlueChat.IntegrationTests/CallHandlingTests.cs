@@ -1,0 +1,109 @@
+using System.Net.Http.Json;
+using System.Text.Json;
+using BlueChat.Domain;
+using BlueChat.Infrastructure.Calls;
+using BlueChat.TestSupport;
+using Microsoft.Extensions.DependencyInjection;
+using StackExchange.Redis;
+using static BlueChat.IntegrationTests.StackFixture;
+
+namespace BlueChat.IntegrationTests;
+
+/// <summary>Forwarding, also ringing and call groups for one-on-one calls (T-528).</summary>
+[Collection(StackCollection.Name)]
+public sealed class CallHandlingTests(StackFixture stack)
+{
+    private sealed record Person(HttpClient Client, Guid Id);
+
+    [Fact]
+    public async Task A_call_is_forwarded_or_also_rings_a_contact_or_the_call_group()
+    {
+        var tenant = "fwd-" + Guid.NewGuid().ToString("N")[..10];
+        var alice = await PersonAsync(tenant, "Alice");
+        var bob = await PersonAsync(tenant, "Bob");
+        var cara = await PersonAsync(tenant, "Cara");
+        var dan = await PersonAsync(tenant, "Dan");
+        await using (var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection))
+        {
+            await MediaNodes.ReportAsync(valkey.GetDatabase(), new MediaNodeInfo("node-fwd", "wss://node-fwd.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow),
+                new Dictionary<Guid, int>());
+        }
+
+        var chat = (await DataAsync(await alice.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = bob.Id }))).GetProperty("id").GetGuid();
+
+        // Bob forwards his calls to Cara: she is rung for him, he is not; she answers from outside the chat.
+        await SettingsAsync(bob, new() { ["callHandling"] = "forward", ["callTarget"] = "person", ["callTargetUserId"] = cara.Id });
+        var call = await CallAsync(alice, chat);
+        Responses(call).Should().BeEquivalentTo(new Dictionary<Guid, (int, string?)>
+        {
+            [alice.Id] = ((int)CallResponse.Joined, null), [bob.Id] = ((int)CallResponse.Missed, null), [cara.Id] = ((int)CallResponse.Pending, "Bob"),
+        });
+        await DataAsync(await cara.Client.PostAsync($"/api/v1/calls/{call.GetProperty("id").GetGuid()}/ticket", null));
+        await EndAsync(alice, call);
+
+        // "Also ring": Bob and Cara ring together; Bob answering stops Cara's ringing, with no missed call for her.
+        await SettingsAsync(bob, new() { ["callHandling"] = "alsoRing" });
+        call = await CallAsync(alice, chat);
+        Responses(call)[bob.Id].Should().Be(((int)CallResponse.Pending, null));
+        Responses(call)[cara.Id].Should().Be(((int)CallResponse.Pending, "Bob"));
+        await DataAsync(await bob.Client.PostAsync($"/api/v1/calls/{call.GetProperty("id").GetGuid()}/ticket", null));
+        Responses(await DataAsync(await alice.Client.GetAsync($"/api/v1/calls/{call.GetProperty("id").GetGuid()}")))[cara.Id].Item1.Should().Be((int)CallResponse.Declined);
+        await EndAsync(alice, call);
+
+        // The call group rings only members who turned call group calls on: Dan, not Cara.
+        await SettingsAsync(bob, new() { ["callTarget"] = "callGroup", ["callGroup"] = new[] { cara.Id, dan.Id } });
+        await SettingsAsync(dan, new() { ["callGroupCalls"] = true });
+        call = await CallAsync(alice, chat);
+        Responses(call).Keys.Should().BeEquivalentTo([alice.Id, bob.Id, dan.Id]);
+        Responses(call)[dan.Id].Should().Be(((int)CallResponse.Pending, "Bob"));
+        await EndAsync(alice, call);
+
+        // Forwarding to nobody who can take it leaves the call ringing Bob; a call group of more than 25 is refused.
+        await SettingsAsync(bob, new() { ["callHandling"] = "forward", ["callGroup"] = new[] { cara.Id } });
+        call = await CallAsync(alice, chat);
+        Responses(call).Keys.Should().BeEquivalentTo([alice.Id, bob.Id]);
+        Responses(call)[bob.Id].Item1.Should().Be((int)CallResponse.Pending);
+        await EndAsync(alice, call);
+        var tooMany = await bob.Client.PutAsJsonAsync("/api/v1/me/settings", await MergedAsync(bob, new() { ["callGroup"] = Enumerable.Range(0, 26).Select(_ => Guid.NewGuid()) }));
+        tooMany.StatusCode.Should().Be(System.Net.HttpStatusCode.BadRequest);
+    }
+
+    private static Dictionary<Guid, (int, string?)> Responses(JsonElement call) => call.GetProperty("participants").EnumerateArray().ToDictionary(
+        p => p.GetProperty("userId").GetGuid(),
+        p => (p.GetProperty("response").GetInt32(), p.TryGetProperty("onBehalfOfName", out var name) && name.ValueKind == JsonValueKind.String ? name.GetString() : null));
+
+    private static async Task<JsonElement> CallAsync(Person caller, Guid chat)
+    {
+        var call = await DataAsync(await caller.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }));
+        return await DataAsync(await caller.Client.GetAsync($"/api/v1/calls/{call.GetProperty("id").GetGuid()}"));
+    }
+
+    /// <summary>Ends the call as ringing does after 30 seconds, or as everyone hanging up does once it was answered.</summary>
+    private async Task EndAsync(Person caller, JsonElement call)
+    {
+        await using var scope = stack.Api.Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<CallSweep>().RunAsync(call.GetProperty("startedAt").GetDateTimeOffset().AddMinutes(10), CancellationToken.None);
+        (await DataAsync(await caller.Client.GetAsync($"/api/v1/calls/{call.GetProperty("id").GetGuid()}"))).GetProperty("state").GetInt32().Should().Be((int)CallState.Ended);
+    }
+
+    private static async Task<Dictionary<string, JsonElement>> MergedAsync(Person person, Dictionary<string, object> change)
+    {
+        var mine = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>((await DataAsync(await person.Client.GetAsync("/api/v1/me/settings"))).GetRawText())!;
+        foreach (var (key, value) in change)
+        {
+            mine[key] = JsonSerializer.SerializeToElement(value);
+        }
+
+        return mine;
+    }
+
+    private static async Task SettingsAsync(Person person, Dictionary<string, object> change) =>
+        await DataAsync(await person.Client.PutAsJsonAsync("/api/v1/me/settings", await MergedAsync(person, change)));
+
+    private async Task<Person> PersonAsync(string tenant, string name)
+    {
+        var client = stack.Client(stack.BlueId.Token(TestUser.New(tenant, name)));
+        var me = await DataAsync(await client.GetAsync("/api/v1/me"));
+        return new Person(client, me.GetProperty("userId").GetGuid());
+    }
+}

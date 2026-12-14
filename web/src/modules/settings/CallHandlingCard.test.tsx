@@ -1,0 +1,43 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import "../../i18n";
+import type { UserSettings } from "../../api/types";
+
+const person = vi.fn((id: string) => Promise.resolve({ userId: id, displayName: id === "u1" ? "Cara" : "Dan" }));
+vi.mock("../../api/client", () => ({ api: { person: (id: string) => person(id) } }));
+const people = vi.fn((_q: string) => Promise.resolve([{ userId: "u1", displayName: "Cara" }, { userId: "u2", displayName: "Dan" }]));
+vi.mock("../../api/calls", () => ({ callsApi: { people: (q: string) => people(q) } }));
+Object.defineProperty(window, "matchMedia", { writable: true, value: () => ({ matches: false, addListener: () => undefined, removeListener: () => undefined,
+  addEventListener: () => undefined, removeEventListener: () => undefined }) });
+afterEach(() => { cleanup(); vi.clearAllMocks(); });
+
+const { CallHandlingCard } = await import("./CallHandlingCard");
+
+const show = (settings: Partial<UserSettings>, apply = vi.fn()) => {
+  render(<QueryClientProvider client={new QueryClient()}><CallHandlingCard settings={settings as UserSettings} apply={apply} /></QueryClientProvider>);
+  return apply;
+};
+
+describe("call handling (T-528)", () => {
+  it("rings only me by default and turns call group calls on", () => {
+    const apply = show({});
+    expect(screen.queryByText("Contact")).toBeNull();
+    fireEvent.click(screen.getByRole("switch", { name: "Ring me for call groups I'm in" }));
+    expect(apply).toHaveBeenCalledWith({ callGroupCalls: true });
+  });
+
+  it("forwards to a contact found by name, and fills the call group", async () => {
+    const apply = show({ callHandling: "forward", callTarget: "person", callGroup: ["u1"] });
+    expect(await screen.findByText("Cara")).toBeTruthy();
+    expect(screen.getByText("My call group (1 of 25)")).toBeTruthy();
+    const [contact, group] = screen.getAllByLabelText("Find a person");
+    fireEvent.change(contact!, { target: { value: "da" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Add Dan" }, { timeout: 2000 }));
+    expect(apply).toHaveBeenCalledWith({ callTargetUserId: "u2" });
+    fireEvent.change(group!, { target: { value: "da" } });
+    const adds = await screen.findAllByRole("button", { name: "Add Dan" }, { timeout: 2000 });
+    fireEvent.click(adds[adds.length - 1]!);
+    expect(apply).toHaveBeenLastCalledWith({ callGroup: ["u1", "u2"] });
+  });
+});

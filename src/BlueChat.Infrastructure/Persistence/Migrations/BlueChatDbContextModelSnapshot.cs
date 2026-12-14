@@ -1073,6 +1073,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("mic_disabled");
 
+                    b.Property<Guid?>("OnBehalfOf")
+                        .HasColumnType("uuid")
+                        .HasColumnName("on_behalf_of");
+
                     b.Property<int>("PolicyDenied")
                         .HasColumnType("integer")
                         .HasColumnName("policy_denied");

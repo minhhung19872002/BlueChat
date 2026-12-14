@@ -29,6 +29,8 @@ export interface CallInfo {
   /** A town hall's attendee sees the stage and this count of those watching, not who they are (T-189). */
   audience?: number | null;
   participants: { userId: string; response: number; joinedAt: string | null; role?: number | null; displayName?: string | null;
+    /** Rung for this person's one-on-one call (T-528): forwarded to me, or also ringing me. */
+    onBehalfOfName?: string | null;
     /** An anonymous guest (T-178): shown as unverified. */
     guest?: boolean;
     /** Microphone or camera turned off for this person by those running the meeting (T-164). */

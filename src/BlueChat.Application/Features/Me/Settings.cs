@@ -75,6 +75,24 @@ public sealed record UserSettingsDto
     /// "Disabled" (ring me), "Enabled" (busy signal) or "Unanswered" (missed, the caller is not told busy).</summary>
     public string BusyOnBusy { get; init; } = "Disabled";
 
+    /// <summary>Call handling (T-528; Microsoft Support "Call forwarding, call groups, and simultaneous ring in Microsoft Teams", read
+    /// 2026-12-14): for one-on-one calls to me, "ring" (only me), "forward" (ring <see cref="CallTarget"/> instead of me) or "alsoRing"
+    /// (ring me and them at once).</summary>
+    public string CallHandling { get; init; } = "ring";
+
+    /// <summary>Who <see cref="CallHandling"/> rings: "person" (<see cref="CallTargetUserId"/>) or "callGroup" (<see cref="CallGroup"/>).</summary>
+    public string CallTarget { get; init; } = "person";
+
+    public Guid? CallTargetUserId { get; init; }
+
+    /// <summary>My call group: "Call group members can receive calls on your behalf"; "up to 25 people", of my organisation.</summary>
+    public IReadOnlyList<Guid> CallGroup { get; init; } = [];
+
+    /// <summary>Rung for the call groups I am in: "call group notifications are off by default".</summary>
+    public bool CallGroupCalls { get; init; }
+
+    public const int MaxCallGroup = 25;
+
     /// <summary>My own app bar (T-237), used while my app setup policy allows user pinning: apps I pinned, in my order, below the
     /// admin's; and admin-pinned apps I unpinned.</summary>
     public IReadOnlyList<string> PinnedApps { get; init; } = [];
@@ -231,6 +249,10 @@ public sealed class UpdateMySettingsValidator : AbstractValidator<UpdateMySettin
         RuleFor(x => x.Settings.PreferredSigners).Must(ids => ids is not null && ids.Count <= UserSettingsDto.MaxPreferredSigners
             && ids.Distinct().Count() == ids.Count && !ids.Contains(Guid.Empty)).WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.ChatLayout).Must(value => value is "separate" or "combined").WithErrorCode("settings_invalid");
+        RuleFor(x => x.Settings.CallHandling).Must(value => value is "ring" or "forward" or "alsoRing").WithErrorCode("settings_invalid");
+        RuleFor(x => x.Settings.CallTarget).Must(value => value is "person" or "callGroup").WithErrorCode("settings_invalid");
+        RuleFor(x => x.Settings.CallGroup).Must(ids => ids is not null && ids.Count <= UserSettingsDto.MaxCallGroup && ids.Distinct().Count() == ids.Count
+            && !ids.Contains(Guid.Empty)).WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.BusyOnBusy).Must(value => value is "Disabled" or "Enabled" or "Unanswered").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.PinnedApps).Must(RailApps.Valid).WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.UnpinnedApps).Must(RailApps.Valid).WithErrorCode("settings_invalid");

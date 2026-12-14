@@ -1760,6 +1760,9 @@ public sealed class CallParticipant : Entity
 {
     public Guid CallId { get; set; }
 
+    /// <summary>Rung for someone else's one-on-one call (T-528): forwarded to, or also rung for, this person.</summary>
+    public Guid? OnBehalfOf { get; set; }
+
     /// <summary>When this person agreed to the meeting's consent message (T-494); a new ticket for the same call does not ask again.</summary>
     public DateTimeOffset? ConsentedAt { get; set; }
 

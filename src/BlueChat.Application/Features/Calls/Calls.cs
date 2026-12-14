@@ -28,7 +28,9 @@ public sealed record CallParticipantDto(Guid UserId, CallResponse Response, Date
     /// (T-330): "scam suspected" by their name.</summary>
     bool ScamSuspected = false,
     /// <summary>A guest whose browser looked automated (T-515): "suspected bot" by their name.</summary>
-    bool SuspectedBot = false);
+    bool SuspectedBot = false,
+    /// <summary>Rung for someone else's one-on-one call (T-528): whose.</summary>
+    string? OnBehalfOfName = null);
 
 /// <summary>What a browser needs to join: the ticket and the node's signalling WebSocket.</summary>
 public sealed record CallTicketDto(Guid CallId, string Ticket, string SignalUrl, string Participant, DateTimeOffset ExpiresAt,
@@ -119,10 +121,11 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
             {
                 p, DisplayName = p.GuestName ?? db.Users.Where(u => u.Id == p.UserId).Select(u => u.DisplayName).FirstOrDefault(),
                 Trust = p.GuestName != null ? 0 : db.Users.Where(u => u.Id == p.UserId).Select(u => u.ExternalTenantId != null ? 2 : u.IsGuest ? 1 : 0).FirstOrDefault(),
+                OnBehalfOfName = p.OnBehalfOf == null ? null : db.Users.Where(u => u.Id == p.OnBehalfOf).Select(u => u.DisplayName).FirstOrDefault(),
             })
             .Where(x => x.DisplayName != null).OrderBy(x => x.p.CreatedAt)
             .Select(x => new CallParticipantDto(x.p.UserId, x.p.Response, x.p.JoinedAt, x.p.Role, x.DisplayName, x.p.GuestName != null,
-                x.p.MicDisabled, x.p.CameraDisabled, x.Trust, false, x.p.SuspectedBot)).ToListAsync(ct);
+                x.p.MicDisabled, x.p.CameraDisabled, x.Trust, false, x.p.SuspectedBot, x.OnBehalfOfName)).ToListAsync(ct);
         var outsiders = participants.Where(p => p.Trust == 2).Select(p => p.UserId).ToList();
         if (outsiders.Count > 0)
         {
@@ -345,12 +348,22 @@ public sealed class StartCallHandler(BlueChatDbContext db, ICurrentUser currentU
             throw AppException.Conflict("call_nobody_available");
         }
 
+        // A one-on-one call also rings, or rings instead, whom the person called set up to take it (T-528).
+        (Guid For, bool Forward, List<Guid> Targets) handled = (Guid.Empty, false, []);
+        if (members.Count == 2 && members.Single(u => u != currentUser.UserId) is var called && !notRung.Contains(called)
+            && await db.Conversations.AnyAsync(c => c.Id == request.ConversationId && c.Type == ConversationType.OneOnOne, ct))
+        {
+            var (forward, targets) = await CallHandlingAsync(called, ct);
+            handled = (called, forward && targets.Count > 0, targets);
+        }
+
         var now = clock.GetUtcNow();
         var call = new Call { ConversationId = request.ConversationId, Video = request.Video, ScreenShare = request.ScreenShare, StartedBy = currentUser.UserId, NodeId = node.Id };
         db.Calls.Add(call);
         foreach (var userId in members)
         {
-            if (userId != currentUser.UserId && !notRung.Contains(userId))
+            var forwarded = handled.Forward && userId == handled.For;
+            if (userId != currentUser.UserId && !notRung.Contains(userId) && !forwarded)
             {
                 // Devices where BlueChat is not open ring through Web Push (T-132); open ones get call.ringing.
                 push.Enqueue(currentUser.TenantId, userId, PushKind.Call, currentUser.UserId, null, null, request.ConversationId);
@@ -359,7 +372,7 @@ public sealed class StartCallHandler(BlueChatDbContext db, ICurrentUser currentU
             db.CallParticipants.Add(new CallParticipant
             {
                 CallId = call.Id, UserId = userId,
-                Response = userId == currentUser.UserId ? CallResponse.Joined : notRung.Contains(userId) ? CallResponse.Missed : CallResponse.Pending,
+                Response = userId == currentUser.UserId ? CallResponse.Joined : notRung.Contains(userId) || forwarded ? CallResponse.Missed : CallResponse.Pending,
                 JoinedAt = userId == currentUser.UserId ? now : null,
             });
         }
@@ -367,6 +380,12 @@ public sealed class StartCallHandler(BlueChatDbContext db, ICurrentUser currentU
         foreach (var userId in unanswered)
         {
             activity.MissedCall(userId, currentUser.UserId, request.ConversationId);
+        }
+
+        foreach (var target in handled.Targets)
+        {
+            push.Enqueue(currentUser.TenantId, target, PushKind.Call, currentUser.UserId, null, null, request.ConversationId);
+            db.CallParticipants.Add(new CallParticipant { CallId = call.Id, UserId = target, OnBehalfOf = handled.For });
         }
 
         try
@@ -385,6 +404,45 @@ public sealed class StartCallHandler(BlueChatDbContext db, ICurrentUser currentU
         await activity.PublishAsync(ct);
         await access.PublishAsync(call, "call.ringing", ct);
         return await access.DtoAsync(call, ct);
+    }
+
+    /// <summary>
+    /// Whom a one-on-one call to <paramref name="called"/> also rings, and whether instead of them (T-528): their contact, or their call
+    /// group's members who turned call group calls on. Only active people of the organisation who may take calls, not the caller, not
+    /// anyone an information barrier keeps from the caller. Nobody to ring leaves the call ringing the person called.
+    /// </summary>
+    private async Task<(bool Forward, List<Guid> Targets)> CallHandlingAsync(Guid called, CancellationToken ct)
+    {
+        var json = await db.UserSettings.AsNoTracking().Where(s => s.UserId == called).Select(s => s.Settings).FirstOrDefaultAsync(ct);
+        var own = json is null ? null : System.Text.Json.JsonSerializer.Deserialize<BlueChat.Application.Features.Me.UserSettingsDto>(json, BlueChat.Application.Features.Me.UserSettingsDto.Json);
+        if (own is null || own.CallHandling is not ("forward" or "alsoRing"))
+        {
+            return (false, []);
+        }
+
+        var wanted = own.CallTarget == "callGroup" ? own.CallGroup.ToList() : own.CallTargetUserId is { } person ? [person] : [];
+        wanted.RemoveAll(id => id == called || id == currentUser.UserId);
+        var people = await db.Users.AsNoTracking().Where(u => wanted.Contains(u.Id) && u.Status == UserStatus.Active && u.ExternalTenantId == null
+            && !u.IsGuest && u.BotId == null && u.ApplicationClientId == null).Select(u => u.Id).ToListAsync(ct);
+        if (own.CallTarget == "callGroup")
+        {
+            // Call group calls reach only members who turned them on.
+            var settings = await db.UserSettings.AsNoTracking().Where(s => people.Contains(s.UserId)).Select(s => new { s.UserId, s.Settings }).ToListAsync(ct);
+            people = settings.Where(s => System.Text.Json.JsonSerializer.Deserialize<BlueChat.Application.Features.Me.UserSettingsDto>(s.Settings,
+                BlueChat.Application.Features.Me.UserSettingsDto.Json)?.CallGroupCalls == true).Select(s => s.UserId).ToList();
+        }
+
+        var blocked = await barriers.BlockedForAsync(currentUser.UserId, ct);
+        var targets = new List<Guid>();
+        foreach (var target in wanted.Where(people.Contains).Where(id => !blocked.Contains(id)))
+        {
+            if ((await policies.CallingAsync(target, ct)).AllowPrivateCalling)
+            {
+                targets.Add(target);
+            }
+        }
+
+        return (own.CallHandling == "forward", targets);
     }
 
     /// <summary>The person's own busy option (Settings, T-233), when their policy lets them choose.</summary>
@@ -641,6 +699,17 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
         {
             call.State = CallState.Active;
             call.AnsweredAt = now;
+        }
+
+        // One of those rung for the same person answered (T-528): the others stop ringing, without a missed call.
+        if (answered && (participant.OnBehalfOf is not null || await db.CallParticipants.AnyAsync(p => p.CallId == call.Id && p.OnBehalfOf == currentUser.UserId, ct)))
+        {
+            var forWhom = participant.OnBehalfOf ?? currentUser.UserId;
+            foreach (var other in await db.CallParticipants.Where(p => p.CallId == call.Id && p.Id != participant.Id && p.Response == CallResponse.Pending
+                && (p.UserId == forWhom || p.OnBehalfOf == forWhom)).ToListAsync(ct))
+            {
+                other.Response = CallResponse.Declined;
+            }
         }
 
         await db.SaveChangesAsync(ct);

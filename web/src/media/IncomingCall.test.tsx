@@ -9,6 +9,11 @@ afterEach(cleanup);
 const noop = () => undefined;
 
 describe("an incoming call", () => {
+  it("says for whom it rings when the call was forwarded or rings a call group (T-528)", () => {
+    render(<IncomingCall callerName="Alice" video={false} onBehalfOf="Bob" onAccept={noop} onDecline={noop} onReply={noop} />);
+    expect(screen.getByText("call.onBehalfOf")).toBeTruthy();
+  });
+
   it("rings without a warning from someone not suspected", () => {
     render(<IncomingCall callerName="Ben" video={false} onAccept={noop} onDecline={noop} onReply={noop} />);
     expect(screen.queryByText("call.scamSuspected")).toBeNull();
