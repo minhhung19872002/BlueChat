@@ -1293,6 +1293,14 @@
     "customDelete": "Xoá :{name}:"
   },
   "posts": {
+    "calendar": "Lịch",
+    "calendarPrevious": "Tuần trước",
+    "calendarNext": "Tuần sau",
+    "calendarAdd": "Thêm sự kiện",
+    "calendarEmpty": "Tuần này kênh không có cuộc họp nào.",
+    "calendarFailed": "Không tải được cuộc họp của kênh.",
+    "calendarCancelled": "Đã huỷ",
+    "calendarJoin": "Tham gia {title}",
     "newReplies": "Trả lời mới: {count}",
     "reactionCount": "{emoji} {count}, chọn để thêm hoặc bỏ của bạn",
     "liveMeetings": "Cuộc họp đang diễn ra",

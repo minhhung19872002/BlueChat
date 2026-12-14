@@ -144,5 +144,21 @@ public sealed class ChannelMeetingTests(StackFixture stack)
             title = "Half", startAt = DateTimeOffset.UtcNow.AddDays(1), endAt = DateTimeOffset.UtcNow.AddDays(1).AddHours(1), timeZone = "UTC",
             invitees = Array.Empty<object>(), teamId,
         })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        // The channel calendar (T-547): the channel's meetings for its readers, none of anywhere else; not someone outside the team, not a
+        // private channel, not more than 62 days.
+        var range = $"from={Uri.EscapeDataString(DateTimeOffset.UtcNow.ToString("O"))}&to={Uri.EscapeDataString(DateTimeOffset.UtcNow.AddDays(7).ToString("O"))}";
+        await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Elsewhere", startAt = DateTimeOffset.UtcNow.AddDays(2), endAt = DateTimeOffset.UtcNow.AddDays(2).AddHours(1), timeZone = "UTC",
+            invitees = new object[] { new { userId = ben.Id, required = true } },
+        }));
+        var calendar = await DataAsync(await ben.Client.GetAsync($"{channel}/meetings?{range}"));
+        calendar.EnumerateArray().Select(m => m.GetProperty("title").GetString()).Should().Equal("Planning");
+        (await guest.Client.GetAsync($"{channel}/meetings?{range}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        await RefusedAsync(await ann.Client.GetAsync($"/api/v1/teams/{teamId}/channels/{priv.GetProperty("id").GetGuid()}/meetings?{range}"),
+            HttpStatusCode.NotFound, "channel_calendar_unavailable");
+        (await ben.Client.GetAsync($"{channel}/meetings?from={Uri.EscapeDataString(DateTimeOffset.UtcNow.ToString("O"))}&to={Uri.EscapeDataString(DateTimeOffset.UtcNow.AddDays(90).ToString("O"))}"))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 }

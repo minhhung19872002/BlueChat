@@ -38,8 +38,10 @@ export function withEnd(rule: string | null, end: RepeatEnd, timeZone: string): 
  * A new meeting (T-140): title, day and time in the person's time zone, length, people from the organisation or by
  * e-mail (required or optional), details. Once created, its join code and passcode are shown (the passcode only now).
  */
-export function NewMeetingDialog({ day, timeZone, onClose, onCreated }: {
+export function NewMeetingDialog({ day, timeZone, onClose, onCreated, initialChannel = "" }: {
   day: Date; timeZone: string; onClose: () => void; onCreated: (meeting: Meeting) => void;
+  /** "teamId/channelId": scheduled from that channel's calendar (T-547). */
+  initialChannel?: string;
 }) {
   const { t } = useTranslation();
   const [title, setTitle] = useState("");
@@ -51,7 +53,7 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated }: {
   const [details, setDetails] = useState("");
   const [invitees, setInvitees] = useState<Invitee[]>([]);
   // "Add channel" (T-142): one standard or shared channel of a team I am in; private channels cannot hold meetings.
-  const [channel, setChannel] = useState("");
+  const [channel, setChannel] = useState(initialChannel);
   const teams = useQuery({ queryKey: ["teams"], queryFn: () => api.teams() });
   const channels = (teams.data ?? []).filter((team) => !team.archived).flatMap((team) => team.channels
     .filter((c) => c.type !== ChannelType.Private).map((c) => ({ key: `${team.id}/${c.id}`, label: `${team.name} › ${c.name}` })));

@@ -96,3 +96,9 @@
 .bc-post-reaction:focus-visible, .bc-post-reaction-picker button:focus-visible { outline: 3px solid var(--bc-focus); outline-offset: 1px; }
 .bc-post-reaction-picker { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-top: 0.25rem; }
 .bc-post-reaction-picker button { border: 1px solid var(--bc-border); border-radius: 0.4rem; background: var(--bc-surface); color: var(--bc-text); font: inherit; padding: 0.15rem 0.45rem; cursor: pointer; }
+.bc-channel-calendar { display: grid; gap: 0.5rem; padding: 0.75rem; }
+.bc-channel-calendar-bar { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.bc-channel-calendar h3 { margin: 0.5rem 0 0.25rem; font-size: 0.95rem; }
+.bc-channel-calendar ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.3rem; }
+.bc-channel-calendar li { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; }
+.bc-channel-calendar li.is-cancelled span:first-of-type { text-decoration: line-through; }

@@ -1293,6 +1293,14 @@
     "customDelete": "Delete :{name}:"
   },
   "posts": {
+    "calendar": "Calendar",
+    "calendarPrevious": "Previous week",
+    "calendarNext": "Next week",
+    "calendarAdd": "Add new event",
+    "calendarEmpty": "No meetings in this channel this week.",
+    "calendarFailed": "Couldn't load the channel's meetings.",
+    "calendarCancelled": "Cancelled",
+    "calendarJoin": "Join {title}",
     "newReplies": "New replies: {count}",
     "reactionCount": "{emoji} {count}, select to add or remove yours",
     "liveMeetings": "Meetings on now",

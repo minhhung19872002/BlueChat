@@ -23,6 +23,7 @@ import { pollsApi } from "../../api/polls";
 import { useLinkParams } from "../deepLink";
 import { ChannelView } from "./ChannelView";
 import { useCalls } from "../../media/CallProvider";
+import { ChannelCalendar } from "./ChannelCalendar";
 import { PersonCardProvider } from "../../presence/PersonCard";
 import { usePersonActions } from "../../presence/usePersonActions";
 import { LinksPanel } from "../chat/LinksPanel";
@@ -516,6 +517,11 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
       await api.addChannelTab(selected.teamId, selected.channelId, name, url, appId); await queryClient.invalidateQueries({ queryKey: tabsKey }); } : undefined}
     onRenameTab={mayManageTabs ? async (id, name) => { await api.renameChannelTab(selected.teamId, selected.channelId, id, name); await queryClient.invalidateQueries({ queryKey: tabsKey }); } : undefined}
     onRemoveTab={mayManageTabs ? async (id) => { await api.removeChannelTab(selected.teamId, selected.channelId, id); await queryClient.invalidateQueries({ queryKey: tabsKey }); } : undefined}
+    calendar={locate(selected.teamId, selected.channelId)?.channel.type === ChannelType.Private ? undefined
+      : <ChannelCalendar teamId={selected.teamId} channelId={selected.channelId} timeZone={Intl.DateTimeFormat().resolvedOptions().timeZone}
+        canSchedule={!selectedTeam.archived}
+        onJoin={calls.inCall ? undefined : (postId) => void api.joinChannelMeeting(selected.teamId, selected.channelId, postId)
+          .then((m) => calls.prepare(m.postId, m.title)).catch(() => undefined)} />}
     notes={<ChannelNotePanel note={channelNote.data} loading={channelNote.isLoading} canEdit={!selectedTeam.archived} nameOf={nameOf} formatTime={formatTime}
       onReload={() => void channelNote.refetch()}
       onSave={async (html, baseVersion) => {

@@ -154,6 +154,11 @@ public sealed record GetMeeting(Guid MeetingId) : IRequest<MeetingDto>;
 /// <summary>The meetings I organise or am invited to that overlap [From, To); a recurring meeting once per occurrence.</summary>
 public sealed record GetMyMeetings(DateTimeOffset From, DateTimeOffset To) : IRequest<IReadOnlyList<MeetingDto>>;
 
+/// <summary>A channel's calendar (T-547; Microsoft Support "See all your meetings in Microsoft Teams", read 2026-12-14): "you and other
+/// channel members will be able to view and join channel meetings"; it "only shows the events for a specific channel". Not for private
+/// channels ("Channel calendars aren't currently available in private channels").</summary>
+public sealed record GetChannelMeetings(Guid TeamId, Guid ChannelId, DateTimeOffset From, DateTimeOffset To) : IRequest<IReadOnlyList<MeetingDto>>;
+
 public sealed record CancelMeeting(Guid MeetingId) : IRequest<MeetingDto>;
 
 public sealed record RespondToMeeting(Guid MeetingId, MeetingResponse Response) : IRequest<MeetingDto>;
@@ -478,6 +483,13 @@ public sealed class GetMyMeetingsHandler(BlueChatDbContext db, ICurrentUser curr
             .Where(m => m.Type != MeetingType.Breakout && (m.Recurrence == null ? m.StartAt < to && m.EndAt > from : m.StartAt < to)
                 && (m.OrganizerId == me || db.MeetingInvitees.Any(i => i.MeetingId == m.Id && i.UserId == me && !i.RemovedFromCalendar)))
             .OrderBy(m => m.StartAt).ThenBy(m => m.Id).Take(500).ToListAsync(ct);
+        return await ExpandAsync(db, access, meetings, from, to, ct);
+    }
+
+    /// <summary>The meetings as shown in [from, to): a recurring one once per occurrence, each moved or cancelled one as it is now.</summary>
+    public static async Task<IReadOnlyList<MeetingDto>> ExpandAsync(BlueChatDbContext db, MeetingAccess access, IReadOnlyList<Meeting> meetings,
+        DateTimeOffset from, DateTimeOffset to, CancellationToken ct)
+    {
         var dtos = await access.DtosAsync(meetings, ct);
         var recurringIds = meetings.Where(m => m.Recurrence is not null).Select(m => m.Id).ToList();
         var exceptions = await db.MeetingOccurrences.AsNoTracking().Where(o => recurringIds.Contains(o.MeetingId)).ToListAsync(ct);
@@ -1137,5 +1149,30 @@ public sealed class SetMeetingShowAsHandler(BlueChatDbContext db, ICurrentUser c
 
         await db.SaveChangesAsync(ct);
         return await access.DtoAsync(meeting, ct);
+    }
+}
+
+public sealed class GetChannelMeetingsValidator : AbstractValidator<GetChannelMeetings>
+{
+    public GetChannelMeetingsValidator() =>
+        RuleFor(x => x.To).Must((x, to) => to > x.From && to - x.From <= TimeSpan.FromDays(62)).WithErrorCode("meeting_range_invalid");
+}
+
+public sealed class GetChannelMeetingsHandler(BlueChatDbContext db, BlueChat.Application.Features.Teams.ChannelPostAccess channels, MeetingAccess access)
+    : IRequestHandler<GetChannelMeetings, IReadOnlyList<MeetingDto>>
+{
+    public async Task<IReadOnlyList<MeetingDto>> Handle(GetChannelMeetings request, CancellationToken ct)
+    {
+        var (_, channel) = await channels.RequireChannelAsync(request.TeamId, request.ChannelId, write: false, ct);
+        if (channel.Type == ChannelType.Private)
+        {
+            throw AppException.NotFound("channel_calendar_unavailable");
+        }
+
+        var (from, to) = (request.From.ToUniversalTime(), request.To.ToUniversalTime());
+        var meetings = await db.Meetings.AsNoTracking()
+            .Where(m => m.ChannelId == channel.Id && m.Type != MeetingType.Breakout && (m.Recurrence == null ? m.StartAt < to && m.EndAt > from : m.StartAt < to))
+            .OrderBy(m => m.StartAt).ThenBy(m => m.Id).Take(500).ToListAsync(ct);
+        return await GetMyMeetingsHandler.ExpandAsync(db, access, meetings, from, to, ct);
     }
 }

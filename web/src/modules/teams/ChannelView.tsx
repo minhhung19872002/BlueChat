@@ -6,11 +6,13 @@ import { AppTabFrame, type AppTabContext } from "../apps/AppTabFrame";
 import "./ChannelPosts.css";
 
 /** A channel's tabs: its posts, the files sent in them (T-083), notes, and tabs of the organisation's apps (D87). Arrow keys move. */
-type ChannelTab = "posts" | "files" | "links" | "notes" | `app:${string}`;
+type ChannelTab = "posts" | "files" | "links" | "notes" | "calendar" | `app:${string}`;
 
-export function ChannelView({ posts, files, links, onLinksShown, notes, onFilesShown, onNotesShown, websiteTabs = [], onAddTab, onRemoveTab, onRenameTab, onMeetNow, onWebhooks,
+export function ChannelView({ posts, files, calendar, links, onLinksShown, notes, onFilesShown, onNotesShown, websiteTabs = [], onAddTab, onRemoveTab, onRenameTab, onMeetNow, onWebhooks,
   apps = [], canAddWebsite = true, appContext }: {
   posts: ReactNode; files: ReactNode; notes?: ReactNode;
+  /** The channel calendar (T-547); none for private channels. */
+  calendar?: ReactNode;
   /** The links shared in the channel's posts (T-345). */
   links?: (showPosts: () => void) => ReactNode; onLinksShown?: () => void; onFilesShown?: () => void; onNotesShown?: () => void;
   /** Meet now in this channel (T-146). */
@@ -46,6 +48,7 @@ export function ChannelView({ posts, files, links, onLinksShown, notes, onFilesS
   const sites = websiteTabs.filter((item) => !item.app);
   const tabs: [ChannelTab, string][] = [["posts", t("posts.tabPosts")], ["files", t("posts.tabFiles")],
     ...(links ? [["links", t("chat.tab.links")] as [ChannelTab, string]] : []), ...(notes ? [["notes", t("posts.tabNotes")] as [ChannelTab, string]] : []),
+    ...(calendar ? [["calendar", t("posts.calendar")] as [ChannelTab, string]] : []),
     ...appTabs.map((item) => [`app:${item.id}`, item.name] as [ChannelTab, string])];
   const shownApp = tab.startsWith("app:") ? appTabs.find((item) => `app:${item.id}` === tab) : undefined;
   if (tab.startsWith("app:") && !shownApp) setTab("posts");
@@ -120,7 +123,7 @@ export function ChannelView({ posts, files, links, onLinksShown, notes, onFilesS
     <div role="tabpanel" id={`bc-channel-panel-${tab}`} aria-labelledby={`bc-channel-tab-${tab}`}
       className={tab === "posts" ? "bc-channel-panel" : shownApp ? "bc-channel-app" : "bc-channel-files"}>
       {shownApp?.app ? <AppTabFrame key={shownApp.id} name={shownApp.name} app={shownApp.app} context={appContext ?? { user: { displayName: "", loginHint: null }, tenant: { name: "" } }} />
-        : tab === "posts" ? posts : tab === "files" ? files : tab === "links" ? links?.(() => choose("posts")) : notes}
+        : tab === "posts" ? posts : tab === "files" ? files : tab === "links" ? links?.(() => choose("posts")) : tab === "calendar" ? calendar : notes}
     </div>
   </>;
 }

@@ -1,0 +1,58 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { meetingsApi } from "../../api/meetings";
+import { NewMeetingDialog } from "../calendar/NewMeetingDialog";
+
+const DAY_MS = 86_400_000;
+
+/**
+ * A channel's calendar (T-547). Microsoft Support "See all your meetings in Microsoft Teams" (read 2026-12-14): "you and other channel
+ * members will be able to view and join channel meetings"; it "only shows the events for a specific channel"; "Channel calendars aren't
+ * currently available in private channels". Here: a week of the channel's meetings, a week back or on, join, and a new event in it.
+ */
+export function ChannelCalendar({ teamId, channelId, timeZone, onJoin, canSchedule = true }: {
+  teamId: string; channelId: string; timeZone: string;
+  /** Joins a meeting from its post (its chat). */
+  onJoin?: (postId: string) => void;
+  canSchedule?: boolean;
+}) {
+  const { t, i18n } = useTranslation();
+  const queryClient = useQueryClient();
+  const [start, setStart] = useState(() => { const day = new Date(); day.setHours(0, 0, 0, 0); return day; });
+  const [adding, setAdding] = useState(false);
+  const end = new Date(start.getTime() + 7 * DAY_MS);
+  const key = ["channel-meetings", teamId, channelId, start.toISOString()];
+  const meetings = useQuery({ queryKey: key, queryFn: () => meetingsApi.channel(teamId, channelId, start, end) });
+  const dayFormat = new Intl.DateTimeFormat(i18n.language, { weekday: "long", day: "numeric", month: "long" });
+  const time = new Intl.DateTimeFormat(i18n.language, { hour: "2-digit", minute: "2-digit" });
+  const days = Array.from({ length: 7 }, (_, index) => new Date(start.getTime() + index * DAY_MS));
+  const now = Date.now();
+  return (
+    <section className="bc-channel-calendar" aria-label={t("posts.calendar")}>
+      <div className="bc-channel-calendar-bar">
+        <button type="button" onClick={() => setStart(new Date(start.getTime() - 7 * DAY_MS))}>{t("posts.calendarPrevious")}</button>
+        <button type="button" onClick={() => setStart(new Date(start.getTime() + 7 * DAY_MS))}>{t("posts.calendarNext")}</button>
+        {canSchedule && <button type="button" className="bc-people-primary" onClick={() => setAdding(true)}>{t("posts.calendarAdd")}</button>}
+      </div>
+      {meetings.isError && <p role="alert">{t("posts.calendarFailed")}</p>}
+      {meetings.isSuccess && meetings.data.length === 0 && <p>{t("posts.calendarEmpty")}</p>}
+      {days.map((day) => {
+        const items = (meetings.data ?? []).filter((m) => { const at = new Date(m.startAt); return at >= day && at.getTime() < day.getTime() + DAY_MS; });
+        if (items.length === 0) return null;
+        return <div key={day.toISOString()}>
+          <h3>{dayFormat.format(day)}</h3>
+          <ul>{items.map((m) => <li key={`${m.id}-${m.startAt}`} className={m.cancelled ? "is-cancelled" : undefined}>
+            <time dateTime={m.startAt}>{time.format(new Date(m.startAt))}–{time.format(new Date(m.endAt))}</time>
+            <span>{m.title}</span>
+            {m.cancelled ? <span>{t("posts.calendarCancelled")}</span>
+              : onJoin && new Date(m.endAt).getTime() > now && <button type="button" aria-label={t("posts.calendarJoin", { title: m.title })}
+                onClick={() => onJoin(m.conversationId)}>{t("meeting.join")}</button>}
+          </li>)}</ul>
+        </div>;
+      })}
+      {adding && <NewMeetingDialog day={start} timeZone={timeZone} initialChannel={`${teamId}/${channelId}`} onClose={() => setAdding(false)}
+        onCreated={() => { setAdding(false); void queryClient.invalidateQueries({ queryKey: ["channel-meetings", teamId, channelId] }); }} />}
+    </section>
+  );
+}

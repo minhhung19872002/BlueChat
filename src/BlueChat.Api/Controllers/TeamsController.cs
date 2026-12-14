@@ -41,6 +41,12 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
     }
 
     /// <summary>Puts a channel the caller reads into one of their chat list sections, or (null) takes it out (T-014).</summary>
+    /// <summary>The channel calendar (T-547): the channel's meetings that overlap [from, to) (at most 62 days); not for private channels.</summary>
+    [HttpGet("{teamId:guid}/channels/{channelId:guid}/meetings")]
+    public async Task<ApiResponse<IReadOnlyList<BlueChat.Application.Features.Meetings.MeetingDto>>> ChannelMeetings(Guid teamId, Guid channelId,
+        [FromQuery] DateTimeOffset from, [FromQuery] DateTimeOffset to, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new BlueChat.Application.Features.Meetings.GetChannelMeetings(teamId, channelId, from, to), ct));
+
     [HttpPut("{teamId:guid}/channels/{channelId:guid}/section")]
     public async Task<ApiResponse<IReadOnlyList<ChatSectionDto>>> MoveChannelToSection(Guid teamId, Guid channelId, MoveToSectionRequest request, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new MoveChatToSection(channelId, request.SectionId, Channel: true), ct));
