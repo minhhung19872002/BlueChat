@@ -287,6 +287,9 @@
     "msgMove": "Move to the previous or next message"
   },
   "settings": {
+    "testNotification": "Test notification",
+    "testNotificationTitle": "BlueChat",
+    "testNotificationText": "This is how your notifications look.",
     "muteAll": "Mute all notifications (except for calls and meetings)",
     "urgentSound": "Play sounds with urgent notifications",
     "callSounds": "Play sound with incoming calls, requests to join, and meeting start notifications",

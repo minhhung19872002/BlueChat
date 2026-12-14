@@ -287,6 +287,9 @@
     "msgMove": "Sang tin trước hoặc sau"
   },
   "settings": {
+    "testNotification": "Thử thông báo",
+    "testNotificationTitle": "BlueChat",
+    "testNotificationText": "Thông báo của bạn sẽ trông như thế này.",
     "muteAll": "Tắt mọi thông báo (trừ cuộc gọi và cuộc họp)",
     "urgentSound": "Phát âm thanh với thông báo khẩn cấp",
     "callSounds": "Phát âm thanh với cuộc gọi đến, yêu cầu tham gia và thông báo cuộc họp bắt đầu",

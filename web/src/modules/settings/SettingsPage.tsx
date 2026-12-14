@@ -1,7 +1,8 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { setAvailabilityAlert, useAlertPeople } from "../../notify/AvailabilityAlerts";
 import { RINGTONES, startRing, type RingtoneName } from "../../media/ringtone";
-import { App as AntApp, Button, Card, Form, Radio, Select, Switch, Typography } from "antd";
+import { App as AntApp, Button, Card, Form, notification, Radio, Select, Switch, Typography } from "antd";
+import { playChime } from "../../notify/chime";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, api } from "../../api/client";
@@ -348,6 +349,12 @@ function NotificationsCard({ settings, change }: { settings: UserSettings; chang
     <Form.Item label={t("settings.bannerSize")} htmlFor="bc-banner-size">
       <Select id="bc-banner-size" value={settings.bannerSize ?? "comfy"} style={{ minWidth: 200 }} onChange={(value) => change("bannerSize", value)}
         options={(["comfy", "compact"] as const).map((value) => ({ value, label: t(`settings.bannerSize_${value}`) }))} />
+    </Form.Item>
+    {/* "Test notification" (T-573): a sample banner where and as big as chosen, with the sound if it is on. */}
+    <Form.Item>
+      <Button onClick={() => { if (settings.notificationSound && settings.muteAllNotifications !== true) playChime();
+        notification.open({ key: "bc-test-notification", message: t("settings.testNotificationTitle"), description: t("settings.testNotificationText") }); }}>
+        {t("settings.testNotification")}</Button>
     </Form.Item>
     <Form.Item label={t("settings.notificationPreview")} extra={t("settings.notificationPreviewHelp")} htmlFor="bc-preview">
       <Switch id="bc-preview" checked={settings.notificationPreview !== false} onChange={(value) => change("notificationPreview", value)} />

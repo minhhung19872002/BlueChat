@@ -38,7 +38,7 @@ describe("settings persistence", { timeout: 20_000 }, () => {
     expect(screen.queryByText("settings.appBar")).toBeNull();
   });
 
-  it("shows the meeting chat notification choices with their defaults (T-565)", () => {
+  it("shows the meeting chat notification choices with their defaults (T-565)", async () => {
     useSession.getState().setMe({ userId: "u", tenantId: "t", tenantName: "T", displayName: "U", email: null, isGuest: false, permissions: [], settings: defaultSettings });
     render(<QueryClientProvider client={new QueryClient()}><App><SettingsPage saveSettings={vi.fn()} /></App></QueryClientProvider>);
     expect(screen.getByText("settings.meetingChatAccepted")).toBeTruthy();
@@ -47,6 +47,9 @@ describe("settings persistence", { timeout: 20_000 }, () => {
     expect(screen.getByText("settings.meetingChat_muteUntilJoin")).toBeTruthy();
     // T-567: each kind of calendar notification, banner and feed by default.
     expect(screen.getAllByText("settings.calendarShow_both")).toHaveLength(4);
+    // T-573: a sample banner.
+    fireEvent.click(screen.getByRole("button", { name: "settings.testNotification" }));
+    expect(await screen.findByText("settings.testNotificationText")).toBeTruthy();
     // T-571: urgent sounds and call sounds, on by default.
     expect(screen.getByRole("switch", { name: "settings.urgentSound" }).getAttribute("aria-checked")).toBe("true");
     expect(screen.getByRole("switch", { name: "settings.callSounds" }).getAttribute("aria-checked")).toBe("true");
