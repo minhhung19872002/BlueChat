@@ -2719,6 +2719,8 @@
     "hasNotes": "Notes"
   },
   "scheduler": {
+    "someoneOff": "Someone is outside their work hours at this time.",
+    "off": "Outside work hours",
     "away": "Out of office",
     "organizer": "Organiser",
     "title": "Scheduler",

@@ -2719,6 +2719,8 @@
     "hasNotes": "Ghi chú"
   },
   "scheduler": {
+    "someoneOff": "Có người đang ngoài giờ làm việc vào lúc này.",
+    "off": "Ngoài giờ làm việc",
     "away": "Vắng mặt",
     "organizer": "Người tổ chức",
     "title": "Lịch rảnh",

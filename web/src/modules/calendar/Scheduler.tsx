@@ -13,6 +13,7 @@ const clock = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(
  * The scheduler of a new meeting (T-347): one row per person, half hours from 07:00 to 20:00 of the chosen day in the meeting's time zone;
  * busy and tentative times shaded, the meeting's own time marked; choosing a free half hour moves the meeting there. Microsoft Support
  * "Schedule a meeting in Microsoft Teams" (read 2026-12-13): "Shaded areas show when attendees are busy or have tentative meetings."
+ * Time outside someone's work hours (T-485) is greyed and does not count as free.
  */
 export function Scheduler({ date, timeZone, time, minutes, people, onPick, load = meetingsApi.availability, except }: {
   date: string; timeZone: string; time: string; minutes: number;
@@ -38,16 +39,17 @@ export function Scheduler({ date, timeZone, time, minutes, people, onPick, load 
   }, [ids, date, timeZone, load, except]);
   const [hours, mins] = time.split(":").map(Number);
   const chosen = (hours ?? 0) * 60 + (mins ?? 0);
-  const stateOf = (userId: string, slot: number): "busy" | "tentative" | "away" | "free" => {
+  const stateOf = (userId: string, slot: number): "busy" | "tentative" | "away" | "off" | "free" => {
     const start = dayStart.getTime() + slot * 60_000;
     const end = start + SLOT * 60_000;
     const overlapping = busy?.find((person) => person.userId === userId)?.busy
       .filter((item) => new Date(item.startAt).getTime() < end && new Date(item.endAt).getTime() > start) ?? [];
-    // Out of office first, then busy, then tentative (T-349).
+    // Out of office first, then busy, then tentative (T-349), then outside their work hours (T-485).
     return overlapping.some((item) => item.kind === 2) ? "away" : overlapping.some((item) => item.kind === 0) ? "busy"
-      : overlapping.length > 0 ? "tentative" : "free";
+      : overlapping.some((item) => item.kind === 1) ? "tentative" : overlapping.length > 0 ? "off" : "free";
   };
   const allFree = (slot: number) => people.every((person) => stateOf(person.userId, slot) === "free");
+  const meetingSlots = slots.filter((slot) => slot >= chosen && slot < chosen + minutes);
   if (people.length === 0) return null;
   return <section className="bc-scheduler" aria-label={t("scheduler.title")}>
     <h3>{t("scheduler.title")}</h3>
@@ -73,10 +75,11 @@ export function Scheduler({ date, timeZone, time, minutes, people, onPick, load 
         </table>
       </div>
       <p className="bc-scheduler-legend"><span className="is-busy" /> {t("scheduler.busy")} <span className="is-tentative" /> {t("scheduler.tentative")}
-        <span className="is-away" /> {t("scheduler.away")}
+        <span className="is-away" /> {t("scheduler.away")} <span className="is-off" /> {t("scheduler.off")}
         <span className="is-free" /> {t("scheduler.free")}</p>
-      <p className="bc-meeting-hint" role="status">{people.length > 0 && slots.filter((slot) => slot >= chosen && slot < chosen + minutes).every(allFree)
-        ? t("scheduler.everyoneFree") : t("scheduler.someoneBusy")}</p>
+      <p className="bc-meeting-hint" role="status">{t(meetingSlots.every(allFree) ? "scheduler.everyoneFree"
+        : meetingSlots.every((slot) => people.every((person) => ["free", "off"].includes(stateOf(person.userId, slot)))) ? "scheduler.someoneOff"
+        : "scheduler.someoneBusy")}</p>
     </>}
   </section>;
 }

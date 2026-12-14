@@ -14,6 +14,9 @@ public enum BusyKind
     Busy,
     Tentative,
     OutOfOffice,
+
+    /// <summary>Outside the work hours the person set (T-485).</summary>
+    OutsideWorkHours,
 }
 
 public sealed record BusySlotDto(DateTimeOffset StartAt, DateTimeOffset EndAt, BusyKind Kind);
@@ -112,8 +115,52 @@ public sealed class GetAvailabilityHandler(BlueChatDbContext db, ICurrentUser cu
             }
         }
 
+        // Outside each person's work hours (T-485), from the hours they set (T-482).
+        var hours = await db.PresenceSettings.AsNoTracking().Where(s => people.Contains(s.UserId) && s.WorkDays != null).ToListAsync(ct);
+        foreach (var setting in hours)
+        {
+            slots[setting.UserId].AddRange(OutsideWorkHours(setting, from, to));
+        }
+
         return request.UserIds.Where(slots.ContainsKey)
             .Select(id => new PersonAvailabilityDto(id, slots[id].OrderBy(slot => slot.StartAt).ThenBy(slot => slot.Kind).ToList())).ToList();
+    }
+
+    /// <summary>The parts of [from, to) outside the person's work hours, in the time zone they set them in.</summary>
+    public static IEnumerable<BusySlotDto> OutsideWorkHours(PresenceSettings settings, DateTimeOffset from, DateTimeOffset to)
+    {
+        if (settings is not { WorkStartMinute: { } start, WorkEndMinute: { } end, WorkDays: { } days }
+            || !TimeZoneInfo.TryFindSystemTimeZoneById(settings.WorkPlanTimeZone ?? "UTC", out var zone))
+        {
+            yield break;
+        }
+
+        var cursor = from;
+        var day = TimeZoneInfo.ConvertTime(from, zone).Date.AddDays(-1);
+        while (cursor < to && day <= TimeZoneInfo.ConvertTime(to, zone).Date)
+        {
+            if ((days & (1 << (int)day.DayOfWeek)) != 0)
+            {
+                var workStart = new DateTimeOffset(day.AddMinutes(start), zone.GetUtcOffset(day.AddMinutes(start))).ToUniversalTime();
+                var workEnd = new DateTimeOffset(day.AddMinutes(end), zone.GetUtcOffset(day.AddMinutes(end))).ToUniversalTime();
+                if (workEnd > cursor && workStart < to)
+                {
+                    if (workStart > cursor)
+                    {
+                        yield return new BusySlotDto(cursor, workStart, BusyKind.OutsideWorkHours);
+                    }
+
+                    cursor = workEnd > cursor ? workEnd : cursor;
+                }
+            }
+
+            day = day.AddDays(1);
+        }
+
+        if (cursor < to)
+        {
+            yield return new BusySlotDto(cursor, to, BusyKind.OutsideWorkHours);
+        }
     }
 
     /// <summary>The meeting's times in the range: itself, or each occurrence of a series as it is now (moved, not cancelled).</summary>

@@ -37,6 +37,19 @@ describe("scheduler (T-347)", () => {
     expect(screen.getByRole("status").textContent).toBe("Everyone is free at this time.");
   });
 
+  it("greys the time outside someone's work hours and says so (T-485)", async () => {
+    availability.mockResolvedValue([
+      { userId: "an", busy: [{ startAt: "2027-03-01T00:00:00Z", endAt: "2027-03-01T09:00:00Z", kind: 3 },
+        { startAt: "2027-03-01T17:00:00Z", endAt: "2027-03-02T00:00:00Z", kind: 3 }] },
+    ]);
+    const { rerender } = render(<Scheduler date="2027-03-01" timeZone="UTC" time="08:00" minutes={30} onPick={vi.fn()} people={[{ userId: "an", label: "An" }]} />);
+    expect(await screen.findByRole("button", { name: "08:00, An: Outside work hours. Start the meeting at 08:00" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "09:00, An: Free. Start the meeting at 09:00" })).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe("Someone is outside their work hours at this time.");
+    rerender(<Scheduler date="2027-03-01" timeZone="UTC" time="09:00" minutes={30} onPick={vi.fn()} people={[{ userId: "an", label: "An" }]} />);
+    expect(screen.getByRole("status").textContent).toBe("Everyone is free at this time.");
+  });
+
   it("shows nothing until someone is invited", () => {
     const { container } = render(<Scheduler date="2027-03-01" timeZone="UTC" time="09:00" minutes={30} onPick={vi.fn()} people={[]} />);
     expect(container.textContent).toBe("");

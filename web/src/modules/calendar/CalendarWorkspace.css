@@ -125,6 +125,7 @@
 .bc-scheduler-legend span { display: inline-block; inline-size: 0.9rem; block-size: 0.9rem; border: 1px solid var(--bc-border); border-radius: 0.15rem; }
 .bc-scheduler-legend span + span, .bc-scheduler-legend span:not(:first-child) { margin-inline-start: 0.6rem; }
 .bc-scheduler .is-away, .bc-scheduler-legend .is-away { background: var(--bc-danger); }
+.bc-scheduler .is-off, .bc-scheduler-legend .is-off { background: repeating-linear-gradient(135deg, var(--bc-border) 0 3px, transparent 3px 6px); }
 .bc-calendar-showas { display: inline-flex; align-items: center; gap: 0.3rem; }
 /* Printing the calendar (T-400): only the range, the days and the meetings shown, without buttons for actions. */
 @media print {

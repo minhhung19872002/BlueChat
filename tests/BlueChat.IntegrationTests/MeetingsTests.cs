@@ -28,6 +28,25 @@ public sealed class MeetingsTests(StackFixture stack)
     };
 
     [Fact]
+    public async Task The_scheduler_shades_the_time_outside_someones_work_hours()
+    {
+        // T-485: Binh works 09:00-17:00 Monday to Friday in Vietnam (02:00-10:00 UTC); the weekend and the evening are outside them.
+        var tenant = "meet-" + Guid.NewGuid().ToString("N")[..10];
+        var binh = await PersonAsync(tenant, "Binh");
+        var me = await PersonAsync(tenant, "Me");
+        await StackFixture.DataAsync(await binh.Client.PutAsJsonAsync("/api/v1/presence/work-hours",
+            new { startMinute = 540, endMinute = 1020, days = 0b0111110, timeZone = "Asia/Ho_Chi_Minh" }));
+        var saturday = new DateTimeOffset(2027, 2, 27, 0, 0, 0, TimeSpan.Zero);
+        var found = await StackFixture.DataAsync(await me.Client.PostAsJsonAsync("/api/v1/meetings/availability",
+            new { userIds = new[] { binh.Id, me.Id }, from = saturday, to = saturday.AddDays(3) }));
+        var people = found.EnumerateArray().ToDictionary(p => p.GetProperty("userId").GetGuid(), p => p.GetProperty("busy"));
+        people[binh.Id].EnumerateArray().Select(slot => (slot.GetProperty("startAt").GetDateTimeOffset(), slot.GetProperty("endAt").GetDateTimeOffset(),
+            slot.GetProperty("kind").GetInt32())).Should().Equal(
+            (saturday, saturday.AddDays(2).AddHours(2), 3), (saturday.AddDays(2).AddHours(10), saturday.AddDays(3), 3));
+        people[me.Id].GetArrayLength().Should().Be(0, "no work hours set");
+    }
+
+    [Fact]
     public async Task The_scheduler_shows_when_people_are_busy_or_tentative_and_nothing_else()
     {
         // T-347: organiser and accepted = busy; tentative or unanswered = tentative; declined and cancelled = free; series expanded.
