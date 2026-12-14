@@ -25,6 +25,7 @@ export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () 
     ...(inDesktopApp() ? [{ key: "keepOnTop", keys: `${modifier}+Shift+T`, action: t("shortcuts.keepOnTop") },
       { key: "newChatWindow", keys: `${modifier}+Shift+N`, action: t("shortcuts.newChatWindow") }] : []),
     { key: "feedback", keys: `${modifier}+Alt+Shift+R`, action: t("shortcuts.feedback") },
+    { key: "diagnostics", keys: `${modifier}+Alt+Shift+1`, action: t("shortcuts.diagnostics") },
     ...railApps.map((a, i) => ({
       key: a.key,
       // In the desktop app Ctrl+<n> works as well (T-408).

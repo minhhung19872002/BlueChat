@@ -39,6 +39,7 @@
     "configMissing": "BlueChat không tải được cấu hình."
   },
   "shell": {
+    "diagnostics": "Tải nhật ký chẩn đoán",
     "skipToContent": "Chuyển tới nội dung",
     "userMenu": "Trình đơn tài khoản của {name}",
     "signOut": "Đăng xuất",
@@ -128,6 +129,7 @@
     }
   },
   "shortcuts": {
+    "diagnostics": "Tải nhật ký chẩn đoán",
     "replyMeeting": "Nhắn người tổ chức cuộc họp (trong Lịch)",
     "replyAllMeeting": "Mở chat cuộc họp (trong Lịch)",
     "calendarAgenda": "Xem tháng kèm cuộc họp của ngày đã chọn (trong Lịch)",

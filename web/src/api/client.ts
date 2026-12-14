@@ -9,6 +9,7 @@ import { DRAFT_DEVICE } from "./draftRevision";
 // { success, data } envelope and turns RFC 7807 problems into ApiError with a stable code.
 
 import { ApiError, type ApiFieldError } from "./errors";
+import { recordApiFailure } from "../diagnostics";
 
 export { ApiError, type ApiFieldError };
 
@@ -52,6 +53,7 @@ export async function request<T>(method: string, path: string, body?: unknown, e
   const json: unknown = text ? JSON.parse(text) : null;
   if (!res.ok) {
     const p = (json ?? {}) as Problem;
+    recordApiFailure(method, path, res.status, p.code ?? `http_${res.status}`);
     throw new ApiError(res.status, p.code ?? `http_${res.status}`, p.title ?? res.statusText, p.errors ?? []);
   }
   return (json as Envelope<T>).data;

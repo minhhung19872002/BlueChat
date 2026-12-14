@@ -32,6 +32,7 @@ import { appBar, appForShortcut, type RailApp } from "./apps";
 import { inDesktopApp, toggleKeepOnTopHost } from "../desktop/bridge";
 import { focusToast, moveSection } from "./sections";
 import { HistoryMenu } from "./HistoryMenu";
+import { downloadDiagnostics } from "../diagnostics";
 
 /**
  * Collaboration-app navigation (spec §7.1): app rail on the inline-start side, list pane, content. On narrow screens
@@ -40,7 +41,7 @@ import { HistoryMenu } from "./HistoryMenu";
 /** The shell's own shortcuts: Ctrl+. or Alt+/ the list of shortcuts, Ctrl+E the search box (spec 8.6), Ctrl+G straight to a chat or
  *  channel through /goto (T-407; Microsoft Support "Keyboard shortcuts for Microsoft Teams", read 2026-12-14: "Show keyboard shortcuts."
  *  Ctrl+Period (.) or Alt+/, "Go to a specific chat or channel." Ctrl+G) and Ctrl+, the settings. */
-export function shellShortcut(e: Pick<KeyboardEvent, "ctrlKey" | "metaKey" | "shiftKey" | "altKey" | "key" | "code">, desktop = false): "shortcuts" | "help" | "search" | "goto" | "settings" | "feedback" | "keepOnTop" | "newChatWindow" | "nextSection" | "previousSection" | "toast" | null {
+export function shellShortcut(e: Pick<KeyboardEvent, "ctrlKey" | "metaKey" | "shiftKey" | "altKey" | "key" | "code">, desktop = false): "shortcuts" | "help" | "search" | "goto" | "settings" | "feedback" | "diagnostics" | "keepOnTop" | "newChatWindow" | "nextSection" | "previousSection" | "toast" | null {
   const mod = e.ctrlKey || e.metaKey;
   // "Open Help." F1 in the desktop app, Ctrl+F1 in the web app (T-422); a browser keeps F1 for its own help.
   if (e.key === "F1" && !e.shiftKey && !e.altKey) return mod || desktop ? "help" : null;
@@ -54,6 +55,8 @@ export function shellShortcut(e: Pick<KeyboardEvent, "ctrlKey" | "metaKey" | "sh
   if (desktop && mod && e.shiftKey && !e.altKey && e.code === "KeyN") return "newChatWindow";
   // "Report a problem." Ctrl+Alt+Shift+R (T-409): the feedback form, which starts on "problem".
   if (mod && e.altKey && e.shiftKey && e.code === "KeyR") return "feedback";
+  // "Download diagnostic logs." Ctrl+Alt+Shift+1 (T-461).
+  if (mod && e.altKey && e.shiftKey && e.code === "Digit1") return "diagnostics";
   if (!mod && e.altKey && !e.shiftKey && e.code === "Slash") return "shortcuts";
   if (!mod || e.shiftKey || e.altKey) return null;
   if (e.key === ".") return "shortcuts";
@@ -123,6 +126,7 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
         else if (action === "search") search.current?.focus();
         else if (action === "goto") search.current?.start("/goto ");
         else if (action === "feedback") setFeedbackOpen(true);
+        else if (action === "diagnostics") downloadDiagnostics();
         else if (action === "keepOnTop") toggleKeepOnTopHost();
         else if (action === "newChatWindow") popOutNewChat();
         else if (action === "nextSection" || action === "previousSection") moveSection(action === "nextSection" ? 1 : -1);
@@ -155,6 +159,7 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
     ...(isAdmin ? [{ key: "admin", icon: <SafetyOutlined />, label: t("nav.admin"), onClick: () => navigate("/admin") }] : []),
     { key: "help", label: t("help.title"), extra: inDesktopApp() ? "F1" : "Ctrl+F1", onClick: () => setHelpOpen(true) },
     { key: "shortcuts", label: t("shell.shortcuts"), onClick: () => setShortcutsOpen(true) },
+    { key: "diagnostics", label: t("shell.diagnostics"), extra: "Ctrl+Alt+Shift+1", onClick: () => downloadDiagnostics() },
     ...(me?.feedback !== false ? [{ key: "feedback", label: t("shell.feedback"), onClick: () => setFeedbackOpen(true) }] : []),
     { type: "divider" },
     {

@@ -39,6 +39,7 @@
     "configMissing": "BlueChat could not load its configuration."
   },
   "shell": {
+    "diagnostics": "Download diagnostic logs",
     "skipToContent": "Skip to content",
     "userMenu": "Account menu for {name}",
     "signOut": "Sign out",
@@ -128,6 +129,7 @@
     }
   },
   "shortcuts": {
+    "diagnostics": "Download diagnostic logs",
     "replyMeeting": "Chat with the meeting's organiser (in the Calendar)",
     "replyAllMeeting": "Open the meeting's chat (in the Calendar)",
     "calendarAgenda": "Month view with the chosen day's meetings (in the Calendar)",
