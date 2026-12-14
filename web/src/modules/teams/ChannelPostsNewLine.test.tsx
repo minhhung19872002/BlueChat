@@ -4,7 +4,7 @@ import type { ChatMessage } from "../../api/types";
 import { ChannelPosts, type ChannelPostView } from "./ChannelPosts";
 
 vi.mock("../../api/client", () => ({ ApiError: class ApiError extends Error {} }));
-vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }) }));
+vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string, values?: { count?: number }) => values?.count !== undefined ? `${key}:${values.count}` : key, i18n: { language: "en" } }) }));
 vi.mock("../chat/RichEditor", () => import("../chat/richEditorStub"));
 afterEach(cleanup);
 
@@ -47,5 +47,15 @@ describe("the \"New messages\" line in a channel (T-471)", () => {
   it("works in the threads layout too", () => {
     render(<ChannelPosts {...base} layout="threads" newestFirst={false} newSince="2026-12-14T08:30:00Z" />);
     expect(items()).toEqual(["First", "Mine", "Third", "--Fourth"].map((s) => s.startsWith("--") ? "--posts.untitled" : "posts.untitled"));
+  });
+
+  it("says how many replies by others came since, in an older post (T-473)", () => {
+    const withReplies = posts.map((item) => item.postId !== "p1" ? item : { ...item, replyCount: 4, replies: [
+      message("r1", "ben", "2026-12-13T09:00:00Z"), message("r2", "ben", "2026-12-14T08:10:00Z"),
+      message("r3", "me", "2026-12-14T08:20:00Z"), message("r4", "cat", "2026-12-14T08:30:00Z")] });
+    render(<ChannelPosts {...base} posts={withReplies} newestFirst={false} newSince="2026-12-14T08:00:00Z" />);
+    const first = screen.getByRole("article", { name: "First" });
+    expect(first.querySelector(".bc-post-new-replies")?.textContent).toBe("posts.newReplies:2");
+    expect(screen.getByRole("article", { name: "Fourth" }).querySelector(".bc-post-new-replies")).toBeNull(); // new itself
   });
 });

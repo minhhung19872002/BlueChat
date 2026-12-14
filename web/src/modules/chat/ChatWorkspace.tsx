@@ -1,3 +1,4 @@
+import "./NewMessagesLine.css";
 import { PaneDivider, usePaneWidth } from "../../layout/PaneDivider";
 import { PresenceDot } from "../../presence/PresenceDot";
 import { PeerStatusNote } from "../../presence/PeerStatusNote";

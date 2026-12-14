@@ -244,5 +244,3 @@ button.bc-chat-status-mark { border: 0; background: transparent; cursor: pointer
   border-radius: 0.3rem; background: transparent; color: inherit; cursor: pointer; font-size: 0.7rem; }
 .bc-chat-fold:hover, .bc-chat-fold:focus-visible { background: var(--bc-hover, rgb(0 0 0 / 6%)); }
 .bc-chat-section-head .bc-chat-fold + span { margin-inline-end: auto; }
-.bc-chat-new-line { justify-self: stretch; display: flex; align-items: center; gap: 0.6rem; margin: 0.6rem 0; color: var(--bc-danger, #c4314b); font-size: 0.75rem; font-weight: 600; }
-.bc-chat-new-line::before, .bc-chat-new-line::after { content: ""; flex: 1; border-block-start: 1px solid currentColor; }

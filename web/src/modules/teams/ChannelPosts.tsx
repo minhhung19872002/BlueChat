@@ -1,3 +1,4 @@
+import "../chat/NewMessagesLine.css";
 import { ReactorsCard } from "../chat/ReactorsCard";
 import { CommandList, exactCommand, matchingCommands, statusCommands, windowCommands, type ComposerCommand } from "../chat/composerCommands";
 import { ClipRecorder } from "../chat/ClipRecorder";
@@ -395,7 +396,14 @@ function useNewLine(ordered: ChannelPostView[], since: string | null | undefined
     before = firstNew > 0 ? ordered[firstNew]!.postId : undefined;
   }
   const element = <div className="bc-chat-new-line" role="separator" aria-label={t("chat.newMessages")}><span>{t("chat.newMessages")}</span></div>;
-  return { before, element };
+  // Replies by others since the visit in a post that is not new itself (T-473): the post says how many.
+  const newReplies = (item: ChannelPostView) => isNew(item) || Number.isNaN(sinceMs) ? 0
+    : item.replies.filter((reply) => !reply.isDeleted && reply.senderId !== me && Date.parse(reply.sentAt) > sinceMs).length;
+  const newRepliesNote = (item: ChannelPostView) => {
+    const count = newReplies(item);
+    return count > 0 ? <p className="bc-post-new-replies">{t("posts.newReplies", { count })}</p> : null;
+  };
+  return { before, element, newRepliesNote };
 }
 
 /**
@@ -623,6 +631,7 @@ function ChannelThreads({ posts, loading, nameOf, formatTime, trustOf, canPost, 
             {item.meetingId && <p className="bc-post-meeting"><span>{t(item.meetingLive ? "posts.meetingOn" : "posts.meetingOver")}</span>
               {item.meetingLive && onJoinMeeting && <button type="button" className="bc-people-primary" onClick={() => onJoinMeeting(item.postId)}>{t("meeting.join")}</button>}</p>}
             <MessageBlock postId={item.postId} message={item.post} actions={actions} root />
+            {newLine.newRepliesNote(item)}
             <button type="button" className="bc-post-reply-link" aria-expanded={open === item.postId}
               onClick={() => { setOpen(item.postId); onShowAllReplies(item.postId); }}>
               {item.replyCount > 0 ? t("posts.threadReplies", { count: item.replyCount }) : t("posts.replyInThread")}</button>
@@ -761,6 +770,7 @@ function ChannelPostList({ posts, loading, nameOf, formatTime, trustOf, canPost,
           {item.meetingId && <p className="bc-post-meeting"><span>{t(item.meetingLive ? "posts.meetingOn" : "posts.meetingOver")}</span>
             {item.meetingLive && onJoinMeeting && <button type="button" className="bc-people-primary" onClick={() => onJoinMeeting(item.postId)}>{t("meeting.join")}</button>}</p>}
           <MessageBlock postId={item.postId} message={item.post} actions={actions} root />
+          {newLine.newRepliesNote(item)}
           {item.replyCount > item.replies.filter((reply) => !reply.isDeleted).length && <button type="button" className="bc-post-reply-link" onClick={() => onShowAllReplies(item.postId)}>
             {t("posts.showReplies", { count: item.replyCount })}</button>}
           {item.replies.length > 0 && <ul className="bc-post-replies" aria-label={t("posts.replies")}>{item.replies.map((reply) => <li key={reply.id}>

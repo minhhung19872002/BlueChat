@@ -1,0 +1,4 @@
+/* The "New messages" line in a chat (T-441) and a channel (T-471), and a post's new replies (T-473). */
+.bc-chat-new-line { justify-self: stretch; display: flex; align-items: center; gap: 0.6rem; margin: 0.6rem 0; color: var(--bc-danger, #c4314b); font-size: 0.75rem; font-weight: 600; }
+.bc-chat-new-line::before, .bc-chat-new-line::after { content: ""; flex: 1; border-block-start: 1px solid currentColor; }
+.bc-post-new-replies { margin: 0.25rem 0; color: var(--bc-danger, #c4314b); font-size: 0.75rem; font-weight: 600; }

@@ -1186,6 +1186,7 @@
     "customDelete": "Xoá :{name}:"
   },
   "posts": {
+    "newReplies": "Trả lời mới: {count}",
     "reactionCount": "{emoji} {count}, chọn để thêm hoặc bỏ của bạn",
     "liveMeetings": "Cuộc họp đang diễn ra",
     "openThread": "Mở luồng",

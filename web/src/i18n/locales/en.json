@@ -1186,6 +1186,7 @@
     "customDelete": "Delete :{name}:"
   },
   "posts": {
+    "newReplies": "New replies: {count}",
     "reactionCount": "{emoji} {count}, select to add or remove yours",
     "liveMeetings": "Meetings on now",
     "openThread": "Open thread",
