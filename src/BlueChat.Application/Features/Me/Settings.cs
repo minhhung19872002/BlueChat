@@ -64,6 +64,9 @@ public sealed record UserSettingsDto
     /// </summary>
     public IReadOnlyList<Guid> SpeedDial { get; init; } = [];
 
+    /// <summary>My contact groups (T-489), kept apart like <see cref="SpeedDial"/> (<see cref="SetContactGroups"/>).</summary>
+    public IReadOnlyList<StoredContactGroup> ContactGroups { get; init; } = [];
+
     /// <summary>My busy option while in a call (T-233), used when my calling policy lets me choose (BusyOnBusy "UserOverride"):
     /// "Disabled" (ring me), "Enabled" (busy signal) or "Unanswered" (missed, the caller is not told busy).</summary>
     public string BusyOnBusy { get; init; } = "Disabled";
@@ -238,7 +241,7 @@ public sealed class UpdateMySettingsHandler(BlueChatDbContext db, ICurrentUser m
     {
         var row = await db.UserSettings.FirstOrDefaultAsync(s => s.UserId == me.UserId, ct);
         var stored = row is null ? UserSettingsDto.Default : JsonSerializer.Deserialize<UserSettingsDto>(row.Settings, UserSettingsDto.Json)!;
-        var settings = request.Settings with { SpeedDial = stored.SpeedDial };
+        var settings = request.Settings with { SpeedDial = stored.SpeedDial, ContactGroups = stored.ContactGroups };
         var json = JsonSerializer.Serialize(settings, UserSettingsDto.Json);
         if (row is null)
         {
@@ -334,6 +337,101 @@ public sealed class SetSpeedDialHandler(BlueChatDbContext db, ICurrentUser me, I
         }
 
         return await SpeedDialPeople.ResolveAsync(db, request.UserIds, ct);
+    }
+}
+
+/// <summary>A contact group as stored: its name and the people in it, in my order.</summary>
+public sealed record StoredContactGroup(string Name, IReadOnlyList<Guid> UserIds);
+
+/// <summary>A contact group with the names the directory gives its people now.</summary>
+public sealed record ContactGroupDto(string Name, IReadOnlyList<SpeedDialEntry> People);
+
+public sealed record GetContactGroups : IRequest<IReadOnlyList<ContactGroupDto>>;
+
+/// <summary>
+/// Replaces my contact groups (T-489). Microsoft Support "Create, edit, or delete a contact group in Teams" (read 2026-12-14): "You can
+/// create up to 64 contact groups"; "Add a contact to this group"; the groups follow me to every device. At most 100 people a group
+/// (BlueChat's limit), names unique.
+/// </summary>
+public sealed record SetContactGroups(IReadOnlyList<StoredContactGroup> Groups) : IRequest<IReadOnlyList<ContactGroupDto>>;
+
+public sealed class SetContactGroupsValidator : AbstractValidator<SetContactGroups>
+{
+    public const int MaxGroups = 64;
+    public const int MaxPeople = 100;
+
+    public SetContactGroupsValidator()
+    {
+        RuleFor(x => x.Groups).NotNull()
+            .Must(groups => groups is not null && groups.Count <= MaxGroups
+                && groups.All(g => g is not null && g.Name?.Trim() is { Length: >= 1 and <= 64 } && g.UserIds is not null && g.UserIds.Count <= MaxPeople
+                    && g.UserIds.All(id => id != Guid.Empty) && g.UserIds.Distinct().Count() == g.UserIds.Count)
+                && groups.Select(g => g.Name.Trim().ToUpperInvariant()).Distinct().Count() == groups.Count)
+            .WithErrorCode("contact_groups_invalid");
+    }
+}
+
+public sealed class GetContactGroupsHandler(BlueChatDbContext db, ICurrentUser me) : IRequestHandler<GetContactGroups, IReadOnlyList<ContactGroupDto>>
+{
+    public async Task<IReadOnlyList<ContactGroupDto>> Handle(GetContactGroups request, CancellationToken ct)
+    {
+        var json = await db.UserSettings.Where(s => s.UserId == me.UserId).Select(s => s.Settings).FirstOrDefaultAsync(ct);
+        var groups = json is null ? [] : JsonSerializer.Deserialize<UserSettingsDto>(json, UserSettingsDto.Json)!.ContactGroups;
+        return await ContactGroupPeople.ResolveAsync(db, groups, ct);
+    }
+}
+
+public sealed class SetContactGroupsHandler(BlueChatDbContext db, ICurrentUser me, IMediator mediator)
+    : IRequestHandler<SetContactGroups, IReadOnlyList<ContactGroupDto>>
+{
+    public async Task<IReadOnlyList<ContactGroupDto>> Handle(SetContactGroups request, CancellationToken ct)
+    {
+        var groups = request.Groups.Select(g => new StoredContactGroup(g.Name.Trim(), g.UserIds.ToList())).ToList();
+        var everyone = groups.SelectMany(g => g.UserIds).Distinct().ToList();
+        // Only active people of my organisation (the tenant filter keeps it to mine), and never myself.
+        var known = await db.Users.Where(u => everyone.Contains(u.Id) && u.Status == UserStatus.Active && u.Id != me.UserId).CountAsync(ct);
+        if (known != everyone.Count)
+        {
+            throw AppException.NotFound("user_not_found");
+        }
+
+        var row = await db.UserSettings.FirstOrDefaultAsync(s => s.UserId == me.UserId, ct);
+        var stored = row is null ? UserSettingsDto.Default : JsonSerializer.Deserialize<UserSettingsDto>(row.Settings, UserSettingsDto.Json)!;
+        var json = JsonSerializer.Serialize(stored with { ContactGroups = groups }, UserSettingsDto.Json);
+        if (row is null)
+        {
+            db.UserSettings.Add(new UserSettings { UserId = me.UserId, Settings = json });
+        }
+        else
+        {
+            row.Settings = json;
+        }
+
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException e) when (IdentityResolver.IsUniqueViolation(e))
+        {
+            // A parallel first save created the row: write into it (one settings row per user).
+            db.ChangeTracker.Clear();
+            return await mediator.Send(request, ct);
+        }
+
+        return await ContactGroupPeople.ResolveAsync(db, groups, ct);
+    }
+}
+
+internal static class ContactGroupPeople
+{
+    /// <summary>In my order; people who have since left the organisation drop out of every group.</summary>
+    public static async Task<IReadOnlyList<ContactGroupDto>> ResolveAsync(BlueChatDbContext db, IReadOnlyList<StoredContactGroup> groups, CancellationToken ct)
+    {
+        var ids = groups.SelectMany(g => g.UserIds).Distinct().ToList();
+        var names = ids.Count == 0 ? [] : await db.Users.AsNoTracking().Where(u => ids.Contains(u.Id) && u.Status == UserStatus.Active)
+            .ToDictionaryAsync(u => u.Id, u => u.DisplayName, ct);
+        return groups.Select(g => new ContactGroupDto(g.Name, g.UserIds.Where(names.ContainsKey).Select(id => new SpeedDialEntry(id, names[id])).ToList()))
+            .ToList();
     }
 }
 

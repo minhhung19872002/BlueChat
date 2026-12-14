@@ -11,10 +11,15 @@ const speedDial = vi.fn(() => Promise.resolve([] as { userId: string; displayNam
 const setSpeedDial = vi.fn((ids: string[]) => Promise.resolve(ids.map((id) => ({ userId: id, displayName: id === "b" ? "Binh" : "An" }))));
 const people = vi.fn((_q: string) => Promise.resolve([{ userId: "a", displayName: "An", email: null }, { userId: "b", displayName: "Binh", email: null }]));
 const direct = vi.fn((userId: string) => Promise.resolve({ id: `direct-${userId}` }));
+const contactGroups = vi.fn(() => Promise.resolve([] as { name: string; people: { userId: string; displayName: string }[] }[]));
+const names: Record<string, string> = { a: "An", b: "Binh" };
+const setContactGroups = vi.fn((groups: { name: string; userIds: string[] }[]) =>
+  Promise.resolve(groups.map((g) => ({ name: g.name, people: g.userIds.map((id) => ({ userId: id, displayName: names[id] ?? id })) }))));
 vi.mock("../../api/calls", async (original) => ({
   ...(await original<typeof import("../../api/calls")>()),
   callsApi: { history: () => history(), speedDial: () => speedDial(), setSpeedDial: (ids: string[]) => setSpeedDial(ids),
-    people: (q: string) => people(q), direct: (id: string) => direct(id) },
+    people: (q: string) => people(q), direct: (id: string) => direct(id), contactGroups: () => contactGroups(),
+    setContactGroups: (groups: { name: string; userIds: string[] }[]) => setContactGroups(groups) },
 }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
@@ -71,5 +76,32 @@ describe("calls page", () => {
     history.mockResolvedValue([]);
     render(<QueryClientProvider client={new QueryClient()}><CallsPage /></QueryClientProvider>);
     expect(await screen.findAllByText("No calls yet")).not.toHaveLength(0);
+  });
+
+  it("creates a contact group, adds a contact, calls them, renames and deletes the group (T-489)", async () => {
+    history.mockResolvedValue([]);
+    render(<QueryClientProvider client={new QueryClient()}><CallsPage /></QueryClientProvider>);
+    fireEvent.change(await screen.findByLabelText("New contact group name"), { target: { value: " Project " } });
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(setContactGroups).toHaveBeenLastCalledWith([{ name: "Project", userIds: [] }]));
+
+    fireEvent.change(await screen.findByLabelText("Add a contact to Project"), { target: { value: "Bi" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Binh" }));
+    await waitFor(() => expect(setContactGroups).toHaveBeenLastCalledWith([{ name: "Project", userIds: ["b"] }]));
+    fireEvent.click(await screen.findByRole("button", { name: "Call Binh" }));
+    await waitFor(() => expect(start).toHaveBeenCalledWith("direct-b", false));
+
+    // A second group cannot take the same name.
+    fireEvent.change(screen.getByLabelText("New contact group name"), { target: { value: "project" } });
+    expect(screen.getByRole("alert").textContent).toBe("There is already a group with this name.");
+
+    fireEvent.click(screen.getByRole("button", { name: "Rename" }));
+    fireEvent.change(screen.getByLabelText("Group name"), { target: { value: "Launch" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(setContactGroups).toHaveBeenLastCalledWith([{ name: "Launch", userIds: ["b"] }]));
+
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    fireEvent.click(await screen.findByRole("button", { name: "Delete group" }));
+    await waitFor(() => expect(setContactGroups).toHaveBeenLastCalledWith([]));
   });
 });

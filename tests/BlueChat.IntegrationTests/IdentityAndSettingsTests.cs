@@ -157,6 +157,44 @@ public sealed class IdentityAndSettingsTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Contact_groups_keep_their_people_survive_saving_settings_and_take_only_people_of_my_organisation()
+    {
+        // T-489: up to 64 groups with unique names; people of my organisation only, never myself.
+        var tenant = NewTenant();
+        async Task<(HttpClient Client, Guid Id)> Person(string name)
+        {
+            var client = stack.Client(stack.BlueId.Token(TestUser.New(tenant, name)));
+            return (client, (await StackFixture.DataAsync(await client.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid());
+        }
+
+        var (me, meId) = await Person("Group Minh");
+        var (_, an) = await Person("Group An");
+        var (_, binh) = await Person("Group Binh");
+        using var outsider = stack.Client(stack.BlueId.Token(TestUser.New(NewTenant(), "Elsewhere")));
+        var stranger = (await StackFixture.DataAsync(await outsider.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+
+        (await StackFixture.DataAsync(await me.GetAsync("/api/v1/me/contact-groups"))).GetArrayLength().Should().Be(0);
+        var set = await StackFixture.DataAsync(await me.PutAsJsonAsync("/api/v1/me/contact-groups",
+            new { groups = new[] { new { name = " Project ", userIds = new[] { binh, an } }, new { name = "Family", userIds = Array.Empty<Guid>() } } }));
+        set.EnumerateArray().Select(g => g.GetProperty("name").GetString()).Should().Equal("Project", "Family");
+        set[0].GetProperty("people").EnumerateArray().Select(p => p.GetProperty("displayName").GetString()).Should().Equal("Group Binh", "Group An");
+
+        // Saving the other settings keeps the groups.
+        var settings = await StackFixture.DataAsync(await me.GetAsync("/api/v1/me/settings"));
+        await StackFixture.DataAsync(await me.PutAsJsonAsync("/api/v1/me/settings", JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(settings.GetRawText())));
+        (await StackFixture.DataAsync(await me.GetAsync("/api/v1/me/contact-groups"))).GetArrayLength().Should().Be(2);
+
+        (await me.PutAsJsonAsync("/api/v1/me/contact-groups", new { groups = new[] { new { name = "A", userIds = new[] { an } }, new { name = "a", userIds = new[] { binh } } } }))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest, "names are unique");
+        (await me.PutAsJsonAsync("/api/v1/me/contact-groups", new { groups = Enumerable.Range(0, 65).Select(i => new { name = $"G{i}", userIds = Array.Empty<Guid>() }) }))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest, "at most 64 groups");
+        (await me.PutAsJsonAsync("/api/v1/me/contact-groups", new { groups = new[] { new { name = "Out", userIds = new[] { stranger } } } }))
+            .StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await me.PutAsJsonAsync("/api/v1/me/contact-groups", new { groups = new[] { new { name = "Me", userIds = new[] { meId } } } }))
+            .StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
     public async Task Speed_dial_keeps_my_order_survives_saving_settings_and_takes_only_people_of_my_organisation()
     {
         var tenant = NewTenant();

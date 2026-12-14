@@ -94,6 +94,9 @@ export interface SpeedDialEntry {
   displayName: string;
 }
 
+/** A contact group (T-489): its name and its people, in my order. */
+export interface ContactGroup { name: string; people: SpeedDialEntry[] }
+
 export const callsApi = {
   history: (before?: string, limit = 50) =>
     request<CallHistoryEntry[]>("GET", `/api/v1/calls?limit=${limit}${before ? `&before=${encodeURIComponent(before)}` : ""}`),
@@ -121,6 +124,9 @@ export const callsApi = {
   /** Speed dial (T-138): people to call in one click, in my order. */
   speedDial: () => request<SpeedDialEntry[]>("GET", "/api/v1/me/speed-dial"),
   setSpeedDial: (userIds: string[]) => request<SpeedDialEntry[]>("PUT", "/api/v1/me/speed-dial", { userIds }),
+  /** My contact groups (T-489). */
+  contactGroups: () => request<ContactGroup[]>("GET", "/api/v1/me/contact-groups"),
+  setContactGroups: (groups: { name: string; userIds: string[] }[]) => request<ContactGroup[]>("PUT", "/api/v1/me/contact-groups", { groups }),
   /** The one-on-one chat with someone (created on first use): a speed-dial call rings there. */
   direct: (userId: string) => request<{ id: string }>("POST", "/api/v1/chats/direct", { userId }),
   /** People of the organisation, for adding to a call. */

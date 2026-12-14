@@ -5,7 +5,7 @@ import { CloseOutlined, PhoneOutlined, VideoCameraOutlined } from "@ant-design/i
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { callsApi, CallResponse, type CallHistoryEntry, type SpeedDialEntry } from "../../api/calls";
+import { callsApi, CallResponse, type CallHistoryEntry, type ContactGroup, type SpeedDialEntry } from "../../api/calls";
 import { EmptyModule } from "../../layout/EmptyModule";
 import { useCalls } from "../../media/CallProvider";
 import { callDuration } from "../../media/duration";
@@ -14,6 +14,108 @@ import "./CallsPage.css";
 
 const historyKey = ["calls", "history"] as const;
 const speedDialKey = ["calls", "speedDial"] as const;
+
+/** People of the organisation matching what I type (two letters at least). */
+function usePeopleSearch(query: string): SpeedDialEntry[] {
+  const [found, setFound] = useState<SpeedDialEntry[]>([]);
+  useEffect(() => {
+    if (query.trim().length < 2) { setFound([]); return; }
+    let live = true;
+    const timer = window.setTimeout(() => void callsApi.people(query.trim())
+      .then((people) => { if (live) setFound(people.map((p) => ({ userId: p.userId, displayName: p.displayName }))); }).catch(() => undefined), 250);
+    return () => { live = false; window.clearTimeout(timer); };
+  }, [query]);
+  return found;
+}
+
+const contactGroupsKey = ["calls", "contactGroups"] as const;
+const MAX_GROUPS = 64;
+const MAX_GROUP_PEOPLE = 100;
+
+/**
+ * Contact groups (T-489). Microsoft Support "Create, edit, or delete a contact group in Teams" (read 2026-12-14): "Create a new contact
+ * group", "Add a contact to this group", rename and delete it, up to 64 groups; they follow me to every device (kept on the server).
+ */
+function ContactGroups() {
+  const { t } = useTranslation();
+  const calls = useCalls();
+  const queryClient = useQueryClient();
+  const list = useQuery({ queryKey: contactGroupsKey, queryFn: callsApi.contactGroups });
+  const save = useMutation({
+    mutationFn: (groups: { name: string; userIds: string[] }[]) => callsApi.setContactGroups(groups),
+    onSuccess: (saved) => queryClient.setQueryData(contactGroupsKey, saved),
+  });
+  const groups = list.data ?? [];
+  const plain = groups.map((group) => ({ name: group.name, userIds: group.people.map((p) => p.userId) }));
+  const change = (index: number, update: (group: { name: string; userIds: string[] }) => { name: string; userIds: string[] } | null) =>
+    save.mutate(plain.flatMap((group, i) => i === index ? [update(group)].filter((g): g is { name: string; userIds: string[] } => g !== null) : [group]));
+  const [name, setName] = useState("");
+  const taken = (candidate: string, except = -1) => groups.some((group, i) => i !== except && group.name.toLowerCase() === candidate.trim().toLowerCase());
+  const call = (userId: string, video: boolean) => void callsApi.direct(userId).then((chat) => calls.start(chat.id, video)).catch(() => undefined);
+  return (
+    <section className="bc-calls-speed" aria-labelledby="bc-calls-groups-title">
+      <h2 id="bc-calls-groups-title">{t("calls.contactGroups")}</h2>
+      {groups.length === 0 && list.isSuccess && <p className="bc-calls-hint">{t("calls.contactGroupsEmpty")}</p>}
+      {groups.map((group, index) => <ContactGroupItem key={group.name} group={group} canCall={!calls.inCall} onCall={call}
+        nameTaken={(candidate) => taken(candidate, index)}
+        onRename={(renamed) => change(index, (g) => ({ ...g, name: renamed }))}
+        onDelete={() => change(index, () => null)}
+        onAdd={(userId) => change(index, (g) => ({ ...g, userIds: [...g.userIds, userId] }))}
+        onRemove={(userId) => change(index, (g) => ({ ...g, userIds: g.userIds.filter((id) => id !== userId) }))} />)}
+      {groups.length < MAX_GROUPS && list.isSuccess && <form className="bc-calls-add" onSubmit={(event) => {
+        event.preventDefault();
+        if (!name.trim() || taken(name)) return;
+        save.mutate([...plain, { name: name.trim(), userIds: [] }]);
+        setName("");
+      }}>
+        <input aria-label={t("calls.contactGroupNew")} placeholder={t("calls.contactGroupNew")} maxLength={64} value={name} onChange={(event) => setName(event.target.value)} />
+        <button type="submit" disabled={!name.trim() || taken(name)}>{t("calls.contactGroupCreate")}</button>
+        {name.trim() && taken(name) && <span role="alert">{t("calls.contactGroupTaken")}</span>}
+      </form>}
+    </section>
+  );
+}
+
+function ContactGroupItem({ group, canCall, onCall, nameTaken, onRename, onDelete, onAdd, onRemove }: {
+  group: ContactGroup; canCall: boolean; onCall: (userId: string, video: boolean) => void; nameTaken: (name: string) => boolean;
+  onRename: (name: string) => void; onDelete: () => void; onAdd: (userId: string) => void; onRemove: (userId: string) => void;
+}) {
+  const { t } = useTranslation();
+  const [query, setQuery] = useState("");
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const found = usePeopleSearch(query).filter((p) => !group.people.some((member) => member.userId === p.userId));
+  return <details className="bc-calls-group" open>
+    <summary>{group.name} <span className="bc-calls-hint">({group.people.length})</span></summary>
+    <div className="bc-calls-group-tools">
+      {renaming === null
+        ? <button type="button" onClick={() => setRenaming(group.name)}>{t("calls.contactGroupRename")}</button>
+        : <form onSubmit={(event) => { event.preventDefault(); if (renaming.trim() && !nameTaken(renaming)) { onRename(renaming.trim()); setRenaming(null); } }}>
+          <input aria-label={t("calls.contactGroupName")} maxLength={64} value={renaming} onChange={(event) => setRenaming(event.target.value)} autoFocus />
+          <button type="submit" disabled={!renaming.trim() || nameTaken(renaming)}>{t("calls.contactGroupSave")}</button>
+        </form>}
+      <button type="button" onClick={() => { if (window.confirm(t("calls.contactGroupDeleteConfirm", { name: group.name }))) onDelete(); }}>
+        {t("calls.contactGroupDelete")}</button>
+    </div>
+    <ul className="bc-calls-list">
+      {group.people.map((p) => <li key={p.userId}>
+        <div className="bc-calls-who"><PersonName userId={p.userId} name={p.displayName} /></div>
+        <div className="bc-calls-actions">
+          {canCall && <>
+            <button type="button" aria-label={t("calls.callBackAudio", { name: p.displayName })} onClick={() => onCall(p.userId, false)}><PhoneOutlined aria-hidden="true" /></button>
+            <button type="button" aria-label={t("calls.callBackVideo", { name: p.displayName })} onClick={() => onCall(p.userId, true)}><VideoCameraOutlined aria-hidden="true" /></button>
+          </>}
+          <button type="button" aria-label={t("calls.contactGroupRemove", { name: p.displayName, group: group.name })} onClick={() => onRemove(p.userId)}>
+            <CloseOutlined aria-hidden="true" /></button>
+        </div>
+      </li>)}
+    </ul>
+    {group.people.length < MAX_GROUP_PEOPLE && <div className="bc-calls-add">
+      <input aria-label={t("calls.contactGroupAdd", { group: group.name })} placeholder={t("calls.contactGroupAdd", { group: group.name })} value={query}
+        onChange={(event) => setQuery(event.target.value)} />
+      {found.length > 0 && <ul>{found.map((p) => <li key={p.userId}><button type="button" onClick={() => { onAdd(p.userId); setQuery(""); }}>{p.displayName}</button></li>)}</ul>}
+    </div>}
+  </details>;
+}
 
 /** Speed dial (T-138): my people to call in one click; add from the organisation, remove, call by voice or video. */
 function SpeedDial() {
@@ -26,14 +128,7 @@ function SpeedDial() {
     onSuccess: (saved) => queryClient.setQueryData(speedDialKey, saved),
   });
   const [query, setQuery] = useState("");
-  const [found, setFound] = useState<SpeedDialEntry[]>([]);
-  useEffect(() => {
-    if (query.trim().length < 2) { setFound([]); return; }
-    let live = true;
-    const timer = window.setTimeout(() => void callsApi.people(query.trim())
-      .then((people) => { if (live) setFound(people.map((p) => ({ userId: p.userId, displayName: p.displayName }))); }).catch(() => undefined), 250);
-    return () => { live = false; window.clearTimeout(timer); };
-  }, [query]);
+  const found = usePeopleSearch(query);
   const people = list.data ?? [];
   const ids = people.map((p) => p.userId);
   const call = (userId: string, video: boolean) => void callsApi.direct(userId).then((chat) => calls.start(chat.id, video)).catch(() => undefined);
@@ -88,6 +183,7 @@ export default function CallsPage() {
     <section className="bc-calls" aria-labelledby="bc-calls-title">
       <h1 id="bc-calls-title">{t("nav.calls")}</h1>
       {canCall && <SpeedDial />}
+      <ContactGroups />
       <h2>{t("calls.history")}</h2>
       {history.isSuccess && history.data.length === 0 && <EmptyModule module="calls" />}
       <ul className="bc-calls-list">

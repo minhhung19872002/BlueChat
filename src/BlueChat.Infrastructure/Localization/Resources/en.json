@@ -77,6 +77,7 @@
   "error.internal_error": "Something went wrong on our side. Try again.",
   "error.settings_invalid": "These settings are not valid.",
   "error.speed_dial_invalid": "A speed dial holds up to 20 different people.",
+  "error.contact_groups_invalid": "Contact groups need a unique name each, at most 64 groups and 100 people in a group.",
   "error.unknown_language": "This language is not available.",
   "error.unknown_time_zone": "This time zone is not known.",
   "error.meeting_not_found": "No such meeting.",

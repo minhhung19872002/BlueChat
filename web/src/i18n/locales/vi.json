@@ -1644,6 +1644,18 @@
     "shareDivider": "Đổi cỡ nội dung chia sẻ và video (kéo, hoặc phím mũi tên; nhấp đúp để đặt lại)"
   },
   "calls": {
+    "contactGroups": "Nhóm liên hệ",
+    "contactGroupsEmpty": "Gom những người bạn hay làm việc cùng để tìm và gọi nhanh.",
+    "contactGroupNew": "Tên nhóm liên hệ mới",
+    "contactGroupCreate": "Tạo",
+    "contactGroupTaken": "Đã có nhóm mang tên này.",
+    "contactGroupRename": "Đổi tên",
+    "contactGroupName": "Tên nhóm",
+    "contactGroupSave": "Lưu",
+    "contactGroupDelete": "Xoá nhóm",
+    "contactGroupDeleteConfirm": "Xoá nhóm liên hệ {name}? Những người trong nhóm vẫn còn trong BlueChat.",
+    "contactGroupAdd": "Thêm liên hệ vào {group}",
+    "contactGroupRemove": "Bỏ {name} khỏi {group}",
     "history": "Lịch sử cuộc gọi",
     "nobody": "Không có ai khác",
     "missed": "Cuộc gọi nhỡ",

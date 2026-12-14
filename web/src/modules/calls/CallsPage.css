@@ -15,3 +15,8 @@
 .bc-calls-add ul { list-style: none; margin: 0.25rem 0 0; padding: 0.25rem; border: 1px solid var(--bc-border, #c9d2dd); border-radius: 0.5rem; }
 .bc-calls-add li button { inline-size: 100%; text-align: start; padding: 0.4rem 0.5rem; border: 0; border-radius: 0.4rem; background: none; color: inherit; cursor: pointer; }
 .bc-calls-add li button:hover { background: var(--bc-hover, rgb(0 0 0 / 4%)); }
+/* Contact groups (T-489). */
+.bc-calls-group { margin-block: 0.4rem; }
+.bc-calls-group summary { cursor: pointer; font-weight: 600; padding-block: 0.25rem; }
+.bc-calls-group-tools { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-block: 0.25rem; }
+.bc-calls-group-tools form { display: flex; gap: 0.4rem; }

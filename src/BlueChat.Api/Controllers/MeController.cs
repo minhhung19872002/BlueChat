@@ -37,6 +37,18 @@ public sealed class MeController(IMediator mediator) : ControllerBase
 
     public sealed record SpeedDialBody(IReadOnlyList<Guid> UserIds);
 
+    public sealed record ContactGroupsBody(IReadOnlyList<StoredContactGroup> Groups);
+
+    /// <summary>My contact groups (T-489), each with its people's current names.</summary>
+    [HttpGet("contact-groups")]
+    public async Task<ApiResponse<IReadOnlyList<ContactGroupDto>>> GetContactGroups(CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetContactGroups(), ct));
+
+    /// <summary>Replaces my contact groups (T-489): at most 64, names unique, at most 100 people each.</summary>
+    [HttpPut("contact-groups")]
+    public async Task<ApiResponse<IReadOnlyList<ContactGroupDto>>> PutContactGroups(ContactGroupsBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SetContactGroups(body.Groups ?? []), ct));
+
     [HttpGet("speed-dial")]
     public async Task<ApiResponse<IReadOnlyList<SpeedDialEntry>>> GetSpeedDial(CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new GetSpeedDial(), ct));

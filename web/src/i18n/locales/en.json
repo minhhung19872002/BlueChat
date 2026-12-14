@@ -1644,6 +1644,18 @@
     "shareDivider": "Resize shared content and video (drag, or arrow keys; double-click resets)"
   },
   "calls": {
+    "contactGroups": "Contact groups",
+    "contactGroupsEmpty": "Group the people you work with, to find and call them quickly.",
+    "contactGroupNew": "New contact group name",
+    "contactGroupCreate": "Create",
+    "contactGroupTaken": "There is already a group with this name.",
+    "contactGroupRename": "Rename",
+    "contactGroupName": "Group name",
+    "contactGroupSave": "Save",
+    "contactGroupDelete": "Delete group",
+    "contactGroupDeleteConfirm": "Delete the contact group {name}? The people stay in BlueChat.",
+    "contactGroupAdd": "Add a contact to {group}",
+    "contactGroupRemove": "Remove {name} from {group}",
     "history": "Call history",
     "nobody": "Nobody else",
     "missed": "Missed call",

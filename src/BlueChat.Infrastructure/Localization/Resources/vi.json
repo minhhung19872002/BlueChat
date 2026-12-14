@@ -77,6 +77,7 @@
   "error.internal_error": "Hệ thống gặp sự cố. Hãy thử lại.",
   "error.settings_invalid": "Các cài đặt này không hợp lệ.",
   "error.speed_dial_invalid": "Quay số nhanh chứa tối đa 20 người khác nhau.",
+  "error.contact_groups_invalid": "Mỗi nhóm liên hệ cần một tên riêng; tối đa 64 nhóm và 100 người mỗi nhóm.",
   "error.unknown_language": "Ngôn ngữ này chưa có.",
   "error.unknown_time_zone": "Không nhận ra múi giờ này.",
   "error.meeting_not_found": "Không có cuộc họp này.",
