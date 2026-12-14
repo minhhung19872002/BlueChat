@@ -40,6 +40,12 @@ public sealed class CallHandlingTests(StackFixture stack)
         });
         await DataAsync(await cara.Client.PostAsync($"/api/v1/calls/{call.GetProperty("id").GetGuid()}/ticket", null));
         await EndAsync(alice, call);
+        // The history says who took it for whom (T-531): Cara's has it though she is not in the chat; Bob's says Cara answered.
+        var forwarded = call.GetProperty("id").GetGuid();
+        var caraRow = (await DataAsync(await cara.Client.GetAsync("/api/v1/calls"))).EnumerateArray().Single(e => e.GetProperty("callId").GetGuid() == forwarded);
+        caraRow.GetProperty("onBehalfOf").GetProperty("displayName").GetString().Should().Be("Bob");
+        var bobRow = (await DataAsync(await bob.Client.GetAsync("/api/v1/calls"))).EnumerateArray().Single(e => e.GetProperty("callId").GetGuid() == forwarded);
+        bobRow.GetProperty("answeredBy").GetProperty("displayName").GetString().Should().Be("Cara");
 
         // "Also ring": Bob and Cara ring together; Bob answering stops Cara's ringing, with no missed call for her.
         await SettingsAsync(bob, new() { ["callHandling"] = "alsoRing" });

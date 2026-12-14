@@ -1749,6 +1749,8 @@
     "contactGroupAdd": "Add a contact to {group}",
     "contactGroupRemove": "Remove {name} from {group}",
     "history": "Call history",
+    "forWhom": "For {name}",
+    "answeredBy": "Answered by {name}",
     "nobody": "Nobody else",
     "missed": "Missed call",
     "declined": "Declined",

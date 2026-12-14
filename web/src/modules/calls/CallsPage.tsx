@@ -181,9 +181,12 @@ export default function CallsPage() {
               {entry.others.length === 0 ? <strong>{t("calls.nobody")}</strong>
                 : <span className="bc-calls-names">{entry.others.map((p, index) => <span key={p.userId}>{index > 0 && ", "}<PersonName userId={p.userId} name={p.displayName} /></span>)}</span>}
               <span>{t(describe(entry), { duration: entry.durationSeconds !== null ? callDuration(entry.durationSeconds) : "" })}</span>
+              {entry.onBehalfOf && <span className="bc-calls-behalf">{t("calls.forWhom", { name: entry.onBehalfOf.displayName })}</span>}
+              {entry.answeredBy && <span className="bc-calls-behalf">{t("calls.answeredBy", { name: entry.answeredBy.displayName })}</span>}
               <time dateTime={entry.startedAt}>{time.format(new Date(entry.startedAt))}</time>
             </div>
-            {!calls.inCall && canCall && <div className="bc-calls-actions">
+            {/* A call taken for someone else (T-531) was in their chat, not mine: nothing to call back from here. */}
+            {!calls.inCall && canCall && !entry.onBehalfOf && <div className="bc-calls-actions">
               <button type="button" aria-label={t("calls.callBackAudio", { name: entry.others.map((p) => p.displayName).join(", ") })}
                 onClick={() => void calls.start(entry.conversationId, false)}><PhoneOutlined aria-hidden="true" /></button>
               <button type="button" aria-label={t("calls.callBackVideo", { name: entry.others.map((p) => p.displayName).join(", ") })}

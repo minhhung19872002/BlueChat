@@ -1094,7 +1094,11 @@ public sealed class EndCallForEveryoneHandler(CallAccess access, MeetingModerati
 
 /// <summary>One row of the call history (T-138): the chat, who else was in it, how it went for me.</summary>
 public sealed record CallHistoryEntry(Guid CallId, Guid ConversationId, bool Video, bool Outgoing, CallResponse MyResponse, CallState State,
-    DateTimeOffset StartedAt, int? DurationSeconds, IReadOnlyList<CallPersonDto> Others);
+    DateTimeOffset StartedAt, int? DurationSeconds, IReadOnlyList<CallPersonDto> Others,
+    /// <summary>Rung for this person's call (T-531): forwarded to me, or as their delegate or call group.</summary>
+    CallPersonDto? OnBehalfOf = null,
+    /// <summary>Who took my call for me (T-531), when someone rung on my behalf answered it.</summary>
+    CallPersonDto? AnsweredBy = null);
 
 public sealed record CallPersonDto(Guid UserId, string DisplayName);
 
@@ -1111,18 +1115,29 @@ public sealed class GetCallHistoryHandler(BlueChatDbContext db, ICurrentUser cur
     {
         // Calls I was rung for or took part in, in chats I can still read.
         var mine = await db.CallParticipants.AsNoTracking().Where(p => p.UserId == currentUser.UserId)
-            .Join(db.Calls.AsNoTracking(), p => p.CallId, c => c.Id, (p, c) => new { Call = c, p.Response })
+            .Join(db.Calls.AsNoTracking(), p => p.CallId, c => c.Id, (p, c) => new { Call = c, p.Response, p.OnBehalfOf })
             .Where(x => request.Before == null || x.Call.CreatedAt < request.Before)
-            .Where(x => db.ConversationMembers.Any(m => m.ConversationId == x.Call.ConversationId && m.UserId == currentUser.UserId && m.LeftAt == null))
+            // Calls I was rung for on someone's behalf (T-531) are mine too, though the chat is not.
+            .Where(x => x.OnBehalfOf != null
+                || db.ConversationMembers.Any(m => m.ConversationId == x.Call.ConversationId && m.UserId == currentUser.UserId && m.LeftAt == null))
             .OrderByDescending(x => x.Call.CreatedAt).Take(request.Limit).ToListAsync(ct);
         var callIds = mine.Select(x => x.Call.Id).ToList();
         var others = (await db.CallParticipants.AsNoTracking().Where(p => callIds.Contains(p.CallId) && p.UserId != currentUser.UserId)
-                .Join(db.Users.AsNoTracking(), p => p.UserId, u => u.Id, (p, u) => new { p.CallId, u.Id, u.DisplayName }).ToListAsync(ct))
-            .GroupBy(x => x.CallId).ToDictionary(g => g.Key, g => (IReadOnlyList<CallPersonDto>)g.Select(x => new CallPersonDto(x.Id, x.DisplayName)).ToList());
+                .Join(db.Users.AsNoTracking(), p => p.UserId, u => u.Id, (p, u) => new { p.CallId, u.Id, u.DisplayName, p.OnBehalfOf, p.Response }).ToListAsync(ct))
+            .GroupBy(x => x.CallId).ToList();
+        var behalf = mine.Where(x => x.OnBehalfOf is not null).Select(x => x.OnBehalfOf!.Value).Distinct().ToList();
+        var behalfNames = await db.Users.AsNoTracking().Where(u => behalf.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.DisplayName, ct);
+        // Those rung for me are not "others in the call" unless they answered; one who answered took it for me.
+        var people = others.ToDictionary(g => g.Key, g => (IReadOnlyList<CallPersonDto>)g.Where(x => x.OnBehalfOf != currentUser.UserId || x.Response == CallResponse.Joined)
+            .Select(x => new CallPersonDto(x.Id, x.DisplayName)).ToList());
+        var answeredBy = others.ToDictionary(g => g.Key, g => g.Where(x => x.OnBehalfOf == currentUser.UserId && x.Response == CallResponse.Joined)
+            .Select(x => new CallPersonDto(x.Id, x.DisplayName)).FirstOrDefault());
         return mine.Select(x => new CallHistoryEntry(x.Call.Id, x.Call.ConversationId, x.Call.Video, x.Call.StartedBy == currentUser.UserId, x.Response,
             x.Call.State, x.Call.CreatedAt,
             x.Call.AnsweredAt is { } answered && x.Call.EndedAt is { } ended ? (int)(ended - answered).TotalSeconds : null,
-            others.GetValueOrDefault(x.Call.Id, []))).ToList();
+            people.GetValueOrDefault(x.Call.Id, []),
+            x.OnBehalfOf is { } forWhom && behalfNames.TryGetValue(forWhom, out var name) ? new CallPersonDto(forWhom, name) : null,
+            answeredBy.GetValueOrDefault(x.Call.Id))).ToList();
     }
 }
 

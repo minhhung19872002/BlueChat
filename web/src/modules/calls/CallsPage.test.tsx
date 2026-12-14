@@ -46,6 +46,15 @@ describe("calls page", () => {
     expect(start).toHaveBeenCalledWith("chat2", true);
   });
 
+  it("says whom a call was taken for, or who took mine, and offers no call back into someone else's chat (T-531)", async () => {
+    history.mockResolvedValue([entry({ callId: "1", onBehalfOf: { userId: "b", displayName: "Bob" } }),
+      entry({ callId: "2", answeredBy: { userId: "c", displayName: "Cara" } })]);
+    render(<QueryClientProvider client={new QueryClient()}><CallsPage /></QueryClientProvider>);
+    expect(await screen.findByText("For Bob")).toBeTruthy();
+    expect(screen.getByText("Answered by Cara")).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "Video call Alice" })).toHaveLength(1);
+  });
+
   it("opens a person's profile card from their name in the history (T-344)", async () => {
     history.mockResolvedValue([entry({ callId: "1" })]);
     render(<QueryClientProvider client={new QueryClient()}><CallsPage /></QueryClientProvider>);

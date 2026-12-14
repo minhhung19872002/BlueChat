@@ -91,6 +91,10 @@ export interface CallHistoryEntry {
   startedAt: string;
   durationSeconds: number | null;
   others: { userId: string; displayName: string }[];
+  /** Rung for this person's call (T-531): forwarded to me, as their delegate or call group. */
+  onBehalfOf?: { userId: string; displayName: string } | null;
+  /** Someone rung on my behalf took my call (T-531). */
+  answeredBy?: { userId: string; displayName: string } | null;
 }
 
 export interface SpeedDialEntry {
