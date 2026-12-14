@@ -31,17 +31,11 @@ public sealed class NameMaskBehavior<TRequest, TResponse>(NameMasks masks, BlueC
 
         object? masked = response switch
         {
-            MessageDto message => (await MaskFor(message.ConversationId, cancellationToken)).Apply(message),
-            MessagePageDto page when page.Messages.Count > 0 => page with
-            {
-                Messages = (await MaskFor(page.Messages[0].ConversationId, cancellationToken)).Apply(page.Messages),
-            },
-            MessageChangesDto changes when changes.Messages.Count > 0 => changes with
-            {
-                Messages = (await MaskFor(changes.Messages[0].ConversationId, cancellationToken)).Apply(changes.Messages),
-            },
+            MessageDto message => (await ApplyAsync([message], cancellationToken))[0],
+            MessagePageDto page => page with { Messages = await ApplyAsync(page.Messages, cancellationToken) },
+            MessageChangesDto changes => changes with { Messages = await ApplyAsync(changes.Messages, cancellationToken) },
             IReadOnlyList<MessageDto> messages => await ApplyAsync(messages, cancellationToken),
-            PinnedMessageDto pinned => pinned with { Message = (await MaskFor(pinned.Message.ConversationId, cancellationToken)).Apply(pinned.Message) },
+            PinnedMessageDto pinned => pinned with { Message = (await ApplyAsync([pinned.Message], cancellationToken))[0] },
             IReadOnlyList<SavedMessageDto> saved => await ApplyAsync(saved, cancellationToken),
             IReadOnlyList<ConversationMemberDto> members when request is GetConversationMembers asked =>
                 await MembersAsync(asked.ConversationId, members, cancellationToken),
@@ -91,7 +85,45 @@ public sealed class NameMaskBehavior<TRequest, TResponse>(NameMasks masks, BlueC
             result.Add(mask.Apply(message));
         }
 
-        return result;
+        return await QuotesAsync(result, found, ct);
+    }
+
+    /// <summary>
+    /// A reply's quote of a message mentioning a hidden attendee (T-510): its preview names only an attendee, from the quoted message's own
+    /// mentions, read in one query.
+    /// </summary>
+    private async Task<IReadOnlyList<MessageDto>> QuotesAsync(List<MessageDto> messages, Dictionary<Guid, NameMask> masks, CancellationToken ct)
+    {
+        var quoted = messages.Where(m => m.ReplyTo is not null && masks.TryGetValue(m.ConversationId, out var mask) && mask.Active)
+            .Select(m => m.ReplyTo!.Id).Distinct().ToList();
+        if (quoted.Count == 0)
+        {
+            return messages;
+        }
+
+        var sources = await db.Messages.AsNoTracking().Where(m => quoted.Contains(m.Id) && m.Mentions != null)
+            .Select(m => new { m.Id, m.BodyHtml, m.Mentions }).ToDictionaryAsync(m => m.Id, ct);
+        if (sources.Count == 0)
+        {
+            return messages;
+        }
+
+        var label = JsonStringLocalizerFactory.Get("chat.hiddenAttendee", System.Globalization.CultureInfo.CurrentUICulture);
+        return [.. messages.Select(message =>
+        {
+            if (message.ReplyTo is not { } quote || !sources.TryGetValue(quote.Id, out var source) || !masks.TryGetValue(message.ConversationId, out var mask))
+            {
+                return message;
+            }
+
+            var (html, text) = (source.BodyHtml, quote.Preview);
+            foreach (var named in MessageViews.ReadMentions(source.Mentions).Select(m => m.UserId).OfType<Guid>().Distinct().Where(mask.Hides))
+            {
+                (html, text) = MentionMasking.Hide(html, text, named, mask.Id(named), label);
+            }
+
+            return message with { ReplyTo = quote with { Preview = text } };
+        })];
     }
 
     private async Task<IReadOnlyList<SavedMessageDto>> ApplyAsync(IReadOnlyList<SavedMessageDto> saved, CancellationToken ct)

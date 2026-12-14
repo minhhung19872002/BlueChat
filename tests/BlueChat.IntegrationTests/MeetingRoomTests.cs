@@ -142,9 +142,14 @@ public sealed class MeetingRoomTests(StackFixture stack)
 
         var fromDan = await DataAsync(await dan.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new { clientMessageId = Guid.CreateVersion7(), text = "A question" }));
         await DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new { clientMessageId = Guid.CreateVersion7(), text = "An answer" }));
-        await DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new
+        var thanks = await DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new
         {
             clientMessageId = Guid.CreateVersion7(), text = "", html = $"<p>Thanks <span data-type=\"mention\" data-id=\"{dan.Id}\">@Dan</span></p>",
+        }));
+        // Carol's reply quotes it (T-510).
+        await DataAsync(await carol.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new
+        {
+            clientMessageId = Guid.CreateVersion7(), text = "Agreed", replyToMessageId = thanks.GetProperty("id").GetGuid(),
         }));
         await DataAsync(await dan.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages/{fromDan.GetProperty("id").GetGuid()}/reactions", new { emoji = "👍" }));
         (await dan.Client.PostAsync($"/api/v1/chats/{chat}/typing", null)).IsSuccessStatusCode.Should().BeTrue();
@@ -161,6 +166,8 @@ public sealed class MeetingRoomTests(StackFixture stack)
         carolSees["An answer"].Should().Be(an.Id);
         // The presenter's mention of Dan names only an attendee, under the stand-in.
         carolSees["Thanks @Attendee"].Should().Be(an.Id);
+        (await DataAsync(await carol.Client.GetAsync($"/api/v1/chats/{chat}/messages"))).GetProperty("messages").EnumerateArray()
+            .Single(m => m.GetProperty("bodyText").GetString() == "Agreed").GetProperty("replyTo").GetProperty("preview").GetString().Should().Be("Thanks @Attendee");
         var page = (await DataAsync(await carol.Client.GetAsync($"/api/v1/chats/{chat}/messages"))).GetRawText();
         page.Should().NotContain(dan.Id.ToString()).And.NotContain("Dan").And.Contain(standIn.ToString());
         (await DataAsync(await carol.Client.GetAsync($"/api/v1/chats/{chat}/changes?after=0"))).GetRawText()

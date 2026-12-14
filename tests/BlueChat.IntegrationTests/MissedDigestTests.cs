@@ -79,6 +79,8 @@ public sealed class MissedDigestTests(StackFixture stack)
         }));
 
         await RunAsync(DateTimeOffset.UtcNow.AddMinutes(20));
+        // Mailpit indexes a delivered mail for search a moment later when the machine is busy.
+        for (var i = 0; i < 50 && (await InboxAsync(benEmail)).Count == 0; i++) await Task.Delay(200);
         var mail = (await InboxAsync(benEmail)).Should().ContainSingle().Subject;
         var text = (await MessageAsync(mail.GetProperty("ID").GetString()!)).GetProperty("Text").GetString();
         text.Should().Contain("@everyone ask @Attendee").And.Contain("Attendee").And.NotContain("Catalina").And.Contain("Ann");
