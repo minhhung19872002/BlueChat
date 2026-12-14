@@ -61,6 +61,33 @@ public sealed class ChatListStateTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Removing_a_one_on_one_chats_history_is_for_me_only_and_a_new_message_brings_back_only_what_follows()
+    {
+        // T-478: "removes a one-on-one chat from your list and search", "affects only you".
+        var (me, others) = await PeopleAsync(2);
+        var chat = await DirectAsync(me.Client, others[0].Id);
+        await SendAsync(me.Client, chat, "old plan alpha");
+        await SendAsync(others[0].Client, chat, "old reply alpha");
+        var removed = await DataAsync(await me.Client.DeleteAsync($"/api/v1/chats/{chat}/history"));
+        removed.GetProperty("hidden").GetBoolean().Should().BeTrue();
+        (await IdsAsync(me.Client)).Should().BeEmpty();
+        (await DataAsync(await me.Client.GetAsync($"/api/v1/chats/{chat}/messages?beforeSequence=999999"))).GetProperty("messages").GetArrayLength().Should().Be(0);
+        (await DataAsync(await me.Client.GetAsync($"/api/v1/chats/{chat}/search?q=alpha"))).GetRawText().Should().NotContain("old plan");
+        // The other person keeps everything.
+        (await DataAsync(await others[0].Client.GetAsync($"/api/v1/chats/{chat}/messages?beforeSequence=999999"))).GetProperty("messages").GetArrayLength().Should().Be(2);
+
+        await SendAsync(others[0].Client, chat, "new start");
+        (await IdsAsync(me.Client)).Should().Equal(chat);
+        var shown = (await DataAsync(await me.Client.GetAsync($"/api/v1/chats/{chat}/messages?beforeSequence=999999"))).GetProperty("messages");
+        shown.EnumerateArray().Select(m => m.GetProperty("bodyText").GetString()).Should().Equal("new start");
+
+        // A group chat keeps its history: leaving is the way out of one.
+        var group = (await DataAsync(await me.Client.PostAsJsonAsync("/api/v1/chats/group",
+            new { title = "Desk", participantIds = new[] { others[0].Id, others[1].Id } }))).GetProperty("id").GetGuid();
+        await ExpectCodeAsync(await me.Client.DeleteAsync($"/api/v1/chats/{group}/history"), HttpStatusCode.BadRequest, "chat_history_remove_invalid");
+    }
+
+    [Fact]
     public async Task Muting_has_an_optional_end_and_does_not_hide_unread_messages()
     {
         var (me, others) = await PeopleAsync(1);

@@ -209,6 +209,7 @@ export default function ChatPage() {
     mentioned: Boolean(conversation.mentionedUnread),
     meeting: conversation.type === ConversationType.Meeting,
     group: conversation.type === ConversationType.Group,
+    direct: conversation.type === ConversationType.OneOnOne,
     imageVersion: conversation.imageVersion,
     // A one-on-one chat shows the other person's presence.
     // (Blocking someone of another organisation hides their status too, T-239.)
@@ -643,9 +644,11 @@ export default function ChatPage() {
   }, [queryClient, sections.data, t]);
 
   const listAction = useCallback(async (id: string, action: ListAction) => {
+    // Removing a chat's history (T-478) cannot be undone: asked once more.
+    if (action === "removeHistory" && !window.confirm(t("chat.removeHistoryConfirm"))) return;
     await api.listAction(id, action);
     await queryClient.invalidateQueries({ queryKey: chatsKey });
-  }, [queryClient]);
+  }, [queryClient, t]);
 
   const unhide = useCallback(async (id: string) => {
     await api.unhideConversation(id);

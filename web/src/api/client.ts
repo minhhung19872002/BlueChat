@@ -328,7 +328,7 @@ export const api = {
   setReaction: (conversationId: string, messageId: string, emoji: string, present: boolean) =>
     request<ChatMessage>("POST", `/api/v1/chats/${conversationId}/messages/${messageId}/reactions${present ? "" : "/remove"}`, { emoji }),
   /** Pin, unpin, hide, mute, unmute or mark a chat as unread; the state belongs to the signed-in user only. */
-  listAction: (conversationId: string, action: "pin" | "unpin" | "hide" | "mute" | "unmute" | "markUnread") => {
+  listAction: (conversationId: string, action: "pin" | "unpin" | "hide" | "mute" | "unmute" | "markUnread" | "removeHistory") => {
     const path = `/api/v1/chats/${conversationId}`;
     switch (action) {
       case "pin": return request<Conversation>("PUT", `${path}/pin`);
@@ -337,6 +337,8 @@ export const api = {
       case "mute": return request<Conversation>("PUT", `${path}/mute`);
       case "unmute": return request<Conversation>("DELETE", `${path}/mute`);
       case "markUnread": return request<Conversation>("POST", `${path}/unread`);
+      // For me only, a one-on-one chat (T-478).
+      case "removeHistory": return request<Conversation>("DELETE", `${path}/history`);
     }
   },
   /** Marks every chat read, a batch per call (T-319). */

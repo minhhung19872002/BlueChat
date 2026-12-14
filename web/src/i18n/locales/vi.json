@@ -821,6 +821,8 @@
     "more": "+{count} cuộc họp khác"
   },
   "chat": {
+    "removeHistory": "Xoá lịch sử chat",
+    "removeHistoryConfirm": "Xoá lịch sử chat này với bạn? Chat sẽ rời danh sách và kết quả tìm kiếm của bạn; người kia vẫn giữ. Tin nhắn mới sẽ bắt đầu lịch sử mới.",
     "shareScreen": "Chia sẻ màn hình",
     "newMessages": "Tin nhắn mới",
     "customizeReactions": "Tuỳ chỉnh…",

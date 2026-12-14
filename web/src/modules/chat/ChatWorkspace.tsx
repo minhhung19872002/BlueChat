@@ -25,6 +25,8 @@ export interface ConversationSummary {
   mentioned?: boolean;
   /** A group chat, which has a member list. */
   group?: boolean;
+  /** A one-on-one chat, whose history I may remove for me only (T-478). */
+  direct?: boolean;
   imageVersion?: string | null;
   /** The other person of a one-on-one chat, whose presence shows by the avatar. */
   presenceUserId?: string | null;
@@ -33,7 +35,7 @@ export interface ConversationSummary {
   /** A message request that may be impersonation (T-330): a high-risk warning, and accepting asks once more. */
   externalRisk?: boolean;
 }
-export type ListAction = "pin" | "unpin" | "hide" | "mute" | "unmute" | "markUnread";
+export type ListAction = "pin" | "unpin" | "hide" | "mute" | "unmute" | "markUnread" | "removeHistory";
 /** Changes to the user's own sections of the chat list. */
 export type SectionAction =
   | { type: "create"; conversationId?: string }
@@ -408,6 +410,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
           <button type="button" role="menuitem" onClick={() => act(conversation.id, conversation.muted ? "unmute" : "mute")}>{t(conversation.muted ? "chat.unmute" : "chat.mute")}</button>
           <button type="button" role="menuitem" onClick={() => act(conversation.id, "markUnread")}>{t("chat.markUnread")}</button>
           <button type="button" role="menuitem" onClick={() => act(conversation.id, "hide")}>{t("chat.hide")}</button>
+          {conversation.direct && <button type="button" role="menuitem" onClick={() => act(conversation.id, "removeHistory")}>{t("chat.removeHistory")}</button>}
           {onWebhooks && <button type="button" role="menuitem" onClick={() => { setMenuFor(null); onWebhooks(conversation.id); }}>{t("webhooks.open")}</button>}
           {onBots && conversation.group && <button type="button" role="menuitem" onClick={() => { setMenuFor(null); onBots(conversation.id); }}>{t("bots.openInChat")}</button>}
           {onSectionAction && <>

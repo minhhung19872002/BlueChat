@@ -247,6 +247,17 @@ describe("chat messages", () => {
     expect(screen.queryByRole("menuitem", { name: "chat.pinUp" })).toBeNull();
   });
 
+  it("offers removing a chat's history only on one-on-one chats (T-478)", () => {
+    const onListAction = vi.fn();
+    render(<ChatWorkspace conversations={[{ id: "a", title: "Ann", direct: true }, { id: "g", title: "Desk", group: true }]} selectedId={null} messages={[]}
+      onListAction={onListAction} />);
+    fireEvent.click(screen.getAllByRole("button", { name: "chat.moreOptions" })[1]!);
+    expect(screen.queryByRole("menuitem", { name: "chat.removeHistory" })).toBeNull();
+    fireEvent.click(screen.getAllByRole("button", { name: "chat.moreOptions" })[0]!);
+    fireEvent.click(screen.getByRole("menuitem", { name: "chat.removeHistory" }));
+    expect(onListAction).toHaveBeenCalledWith("a", "removeHistory");
+  });
+
   it("finds hidden chats by searching and unhides them", () => {
     const onUnhide = vi.fn();
     render(<ChatWorkspace conversations={[{ id: "a", title: "Alpha" }]} selectedId={null} messages={[]}

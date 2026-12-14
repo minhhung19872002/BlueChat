@@ -70,6 +70,11 @@ public sealed class ChatsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<ConversationDto>> Unhide(Guid conversationId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new SetConversationHidden(conversationId, false), ct));
 
+    /// <summary>Removes a one-on-one chat's history for me only (T-478); the other person keeps it.</summary>
+    [HttpDelete("{conversationId:guid}/history")]
+    public async Task<ApiResponse<ConversationDto>> RemoveHistory(Guid conversationId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new RemoveConversationHistory(conversationId), ct));
+
     [HttpPut("{conversationId:guid}/mute")]
     public async Task<ApiResponse<ConversationDto>> Mute(Guid conversationId,
         [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] MuteRequest? request, CancellationToken ct) =>

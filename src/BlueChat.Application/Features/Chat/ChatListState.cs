@@ -24,6 +24,12 @@ public sealed record SetConversationMuted(Guid ConversationId, bool Muted, DateT
 
 public sealed record MarkConversationUnread(Guid ConversationId) : IRequest<ConversationDto>;
 
+/// <summary>Removes a one-on-one chat's history for the caller only (T-478): "removes a one-on-one chat from your list and search",
+/// and the other person still sees it (support.microsoft.com/en-us/teams/chat/hide-a-chat-remove-chat-history-or-leave-a-chat-thread-in-microsoft-teams,
+/// read 2026-12-14). The caller's window then starts after the last message: a new message brings the chat back with only what
+/// comes from then on.</summary>
+public sealed record RemoveConversationHistory(Guid ConversationId) : IRequest<ConversationDto>;
+
 public static class ChatListLimits
 {
     /// <summary>BlueChat's own bound on pinned chats per person; Microsoft documents no number.</summary>
@@ -158,6 +164,30 @@ public sealed class SetConversationMutedHandler(BlueChatDbContext db, ICurrentUs
     {
         var (conversation, member) = await ChatListEvents.RequireMembershipAsync(db, currentUser, request.ConversationId, ct);
         member.MutedUntil = request.Muted ? request.Until?.ToUniversalTime() ?? DateTimeOffset.MaxValue : null;
+        await db.SaveChangesAsync(ct);
+        await events.PublishAsync(request.ConversationId, ct);
+        return GetOrCreateSelfConversationHandler.ToDto(conversation, member);
+    }
+}
+
+public sealed class RemoveConversationHistoryHandler(BlueChatDbContext db, ICurrentUser currentUser, ChatListEvents events)
+    : IRequestHandler<RemoveConversationHistory, ConversationDto>
+{
+    public async Task<ConversationDto> Handle(RemoveConversationHistory request, CancellationToken ct)
+    {
+        var (conversation, member) = await ChatListEvents.RequireMembershipAsync(db, currentUser, request.ConversationId, ct);
+        if (conversation.Type != ConversationType.OneOnOne || member.LeftAt is not null)
+        {
+            throw AppException.BadRequest("chat_history_remove_invalid");
+        }
+
+        // Everything sent so far leaves my window; read up to it, so nothing counts as unread.
+        var last = conversation.NextSequence - 1;
+        member.HistoryFromSequence = Math.Max(member.HistoryFromSequence, last + 1);
+        member.LastReadSequence = Math.Max(member.LastReadSequence, last);
+        member.MarkedUnread = false;
+        member.Hidden = true;
+        member.PinnedOrder = null;
         await db.SaveChangesAsync(ct);
         await events.PublishAsync(request.ConversationId, ct);
         return GetOrCreateSelfConversationHandler.ToDto(conversation, member);
