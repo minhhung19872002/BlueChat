@@ -3175,3 +3175,15 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   (bridge `language`, lưu `Language` trong desktop.json, áp dụng từ lần mở sau); không còn theo ngôn ngữ của Windows.
 - Máy chủ: thư và thông báo đẩy dùng ngôn ngữ người dùng chọn, rồi `Tenant.DefaultLocale` (mặc định `en`, không có chỗ nào tự đặt `vi`).
 - Rà chuỗi tiếng Việt viết cứng trong `web/src` (ngoài locales, test, chú thích): không còn, chỉ có hàm bỏ dấu cho tìm kiếm.
+
+## D137. Đo bố cục mọi màn ở bốn cỡ, sáng và tối (2026-12-14)
+
+- Yêu cầu của chủ sản phẩm (qua phiên tổng hợp): không cuộn ngang, chữ/nút không tràn hay chồng nhau, menu và thanh bên thu gọn ở cỡ hẹp.
+- Đo: `tests/phase0/layout-all.mjs` (Vite 5391, trang xem thử) — Hoạt động, Trò chuyện, Nhóm, Lịch họp, Cuộc gọi, Tệp, Ứng dụng, Cài đặt,
+  màn cuộc họp và màn chia sẻ, ở 375×812, 768×1024, 1366×768, 1920×1080, sáng và tối = 80 lần đo. Báo: trang rộng hơn cửa sổ, phần tử vượt
+  mép (ngoài vùng tự cuộn), chữ bị cắt trong nút/liên kết/tab/tiêu đề và nhãn thanh ứng dụng, khung bị đẩy ngang (`scrollLeft` > 0 khi không cuộn).
+- Lỗi đã sửa (3): (1) thanh đáy điện thoại chen 7 app + "Ứng dụng khác" nên nhãn thành "Hoạt độ…", "Trò chuy…" → bốn app và "Thêm",
+  phần còn lại trong menu (`barFor` trong `layout/apps.tsx`); (2) nút "Ứng dụng khác" là `button` không có kiểu của thanh, nên ô trắng;
+  (3) đầu trang Lịch họp ở 768 bóp tiêu đề thành ba dòng và chữ "Lịch họp" đè lên khoảng ngày → tiêu đề giữ nguyên, nút xuống dòng, nhóm
+  Hôm nay/‹/› không tách rời; ở điện thoại ô tìm chiếm cả dòng.
+- Thử: `apps.test.tsx` (chia thanh đáy); `layout-all.mjs` chạy tay trước khi sửa giao diện (không có CI trong repo).

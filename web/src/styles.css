@@ -156,6 +156,16 @@ body {
   font-size: 0.75rem;
 }
 
+/* "More" is a button, drawn as the links are (D137). */
+button.bc-rail-link {
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+  inline-size: calc(100% - 0.8rem);
+}
+
 .bc-rail-link:hover {
   color: var(--bc-onRail);
   background: var(--bc-railActive);
@@ -408,6 +418,11 @@ html[data-density="compact"] .bc-page {
     border-radius: 0;
     padding-block: 0.4rem;
     font-size: 0.75rem;
+  }
+
+  button.bc-rail-link {
+    inline-size: 100%;
+    block-size: 100%;
   }
 
   .bc-module {

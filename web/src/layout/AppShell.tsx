@@ -28,7 +28,7 @@ import { Logo } from "./Logo";
 const ShortcutsDialog = lazy(() => import("./ShortcutsDialog").then((m) => ({ default: m.ShortcutsDialog })));
 const HelpDialog = lazy(() => import("./HelpDialog").then((m) => ({ default: m.HelpDialog })));
 const FeedbackDialog = lazy(() => import("./FeedbackDialog").then((m) => ({ default: m.FeedbackDialog })));
-import { appBar, appForShortcut, type RailApp } from "./apps";
+import { appBar, barFor, appForShortcut, type RailApp } from "./apps";
 import { inDesktopApp, toggleKeepOnTopHost } from "../desktop/bridge";
 import { useKeptOnTop } from "../desktop/keptOnTop";
 import { focusToast, moveSection } from "./sections";
@@ -67,6 +67,20 @@ export function shellShortcut(e: Pick<KeyboardEvent, "ctrlKey" | "metaKey" | "sh
   return null;
 }
 
+/** Whether the window is phone-narrow (the bar is at the bottom, styles.css max-width 720px). */
+function useNarrow(): boolean {
+  const query = "(max-width: 720px)";
+  const [narrow, setNarrow] = useState(() => typeof window.matchMedia === "function" && window.matchMedia(query).matches);
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const list = window.matchMedia(query);
+    const change = () => setNarrow(list.matches);
+    list.addEventListener?.("change", change);
+    return () => list.removeEventListener?.("change", change);
+  }, []);
+  return narrow;
+}
+
 export function AppShell({ children, preview = false }: { children: ReactNode; preview?: boolean }) {
   const { t } = useTranslation();
   const me = useSession((s) => s.me);
@@ -77,7 +91,9 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
   // The app bar as the app setup policy and my own pins make it (T-237); unpinned apps are under "More apps".
   const bar = appBar(me?.appSetup, settings ?? {});
   const shown = (a: RailApp) => !(combined && a.key === "teams");
-  const more = bar.more.filter(shown);
+  // On a phone the bar sits at the bottom with room for four apps and "More" (D137); the rest go under "More".
+  const narrow = useNarrow();
+  const { onBar, more } = barFor(bar.pinned.filter(shown), bar.more.filter(shown), narrow);
   const navigate = useNavigate();
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
@@ -215,9 +231,9 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
           <Logo compact />
         </div>
         <ul className="bc-rail-apps">
-          {bar.pinned.filter(shown).map((a) => (
+          {onBar.map((a) => (
             <li key={a.key}>
-              <Tooltip title={t(`nav.${a.key}`)} placement="right">
+              <Tooltip title={narrow ? undefined : t(`nav.${a.key}`)} placement="right">
                 <NavLink to={a.path} className={({ isActive }) => (isActive ? "bc-rail-link active" : "bc-rail-link")}>
                   <span className="bc-rail-icon" aria-hidden="true">
                     {a.icon}
@@ -235,7 +251,7 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
               menu={{ items: more.map((a) => ({ key: a.key, icon: a.icon, label: t(`nav.${a.key}`), onClick: () => navigate(a.path) })) }}>
               <button type="button" className="bc-rail-link" aria-label={t("nav.more")}>
                 <span className="bc-rail-icon" aria-hidden="true"><EllipsisOutlined /></span>
-                <span className="bc-rail-label">{t("nav.more")}</span>
+                <span className="bc-rail-label">{t(narrow ? "nav.moreShort" : "nav.more")}</span>
               </button>
             </Dropdown>
           </li>}

@@ -1,5 +1,5 @@
 .bc-calendar { min-block-size: 100%; background: var(--bc-bg); color: var(--bc-text); }
-.bc-calendar-header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 1.5rem 2rem; background: var(--bc-surface); border-block-end: 1px solid var(--bc-border); }
+.bc-calendar-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem; padding: 1.5rem 2rem; background: var(--bc-surface); border-block-end: 1px solid var(--bc-border); }
 /* Meetings of other organisations (T-239): a short list under the header, only when there are any. */
 .bc-calendar-external { padding: 0.75rem 2rem; background: var(--bc-surface); border-block-end: 1px solid var(--bc-border); }
 .bc-calendar-external h2 { margin: 0 0 0.5rem; font-size: 1rem; }
@@ -8,7 +8,12 @@
 .bc-calendar-external li .bc-meeting-actions { margin-inline-start: auto; }
 .bc-calendar-kicker, .bc-calendar-agenda-title span { color: var(--bc-textMuted); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; }
 .bc-calendar-header h1 { font-size: 1.6rem; margin: 0.3rem 0 0; letter-spacing: -0.03em; }
-.bc-calendar-controls { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.bc-calendar-controls { display: flex; flex-wrap: wrap; gap: 0.5rem; flex: 1 1 32rem; justify-content: flex-start; min-inline-size: 0; }
+/* The title never gives way to the buttons; the buttons wrap below it instead (D137). */
+.bc-calendar-header > div:first-child { flex: 0 0 auto; }
+.bc-calendar-nav { display: inline-flex; gap: 0.5rem; flex: none; }
+.bc-calendar-view { flex: none; }
+.bc-calendar-view button { white-space: nowrap; }
 .bc-calendar-controls button { min-inline-size: 2.75rem; block-size: 2.75rem; padding: 0 0.8rem; border: 1px solid var(--bc-border); border-radius: 0.65rem; background: var(--bc-surface); color: var(--bc-text); font: inherit; cursor: pointer; }
 .bc-calendar-controls button:hover { background: var(--bc-surfaceRaised); }
 .bc-calendar-body { max-inline-size: 78rem; margin: auto; padding: 2rem; }
@@ -128,4 +133,10 @@
   html:has(.bc-calendar), body:has(.bc-calendar) { background: #fff; }
   .bc-calendar-body { position: absolute; inset: 0 auto auto 0; inline-size: 100%; max-inline-size: none; padding: 0; color: #000; background: #fff; }
   .bc-calendar-meeting-actions, .bc-calendar-body dialog, .bc-calendar-body [role="dialog"] { display: none !important; }
+}
+@media (max-width: 720px) {
+  .bc-calendar-controls { justify-content: flex-start; flex-basis: 100%; }
+  .bc-calendar-search { flex: 1 1 100%; min-inline-size: 0; }
+  .bc-calendar-view { flex-wrap: wrap; }
+  .bc-calendar-view button { padding: 0 0.55rem; }
 }

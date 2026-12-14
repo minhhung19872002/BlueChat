@@ -229,11 +229,13 @@ export function CalendarWorkspace() {
           <button type="button" title="Ctrl+P" onClick={() => window.print()}>{t("calendar.print")}</button>
           <input ref={searchBox} type="search" className="bc-calendar-search" aria-label={t("calendar.search")} placeholder={t("calendar.search")}
             title="Alt+Q" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape" && query) { e.stopPropagation(); setQuery(""); } }} />
+          <span className="bc-calendar-nav">
           <button type="button" onClick={() => setSelection(today)}>{t("calendar.today")}</button>
           <button type="button" aria-label={view === "days" ? t("calendar.previousDays", { count: dayCount }) : t(view === "month" ? "calendar.previousMonth" : view === "day" ? "calendar.previousDay" : "calendar.previousWeek")}
             onClick={() => step(-1)}><LeftOutlined aria-hidden="true" /></button>
           <button type="button" aria-label={view === "days" ? t("calendar.nextDays", { count: dayCount }) : t(view === "month" ? "calendar.nextMonth" : view === "day" ? "calendar.nextDay" : "calendar.nextWeek")}
             onClick={() => step(1)}><RightOutlined aria-hidden="true" /></button>
+          </span>
           <div role="group" aria-label={t("calendar.view")} className="bc-calendar-view">
             <button type="button" aria-pressed={view === "day"} onClick={() => setView("day")}>{t("calendar.day")}</button>
             <button type="button" aria-pressed={view === "workweek"} onClick={() => setView("workweek")}>{t("calendar.workWeek")}</button>

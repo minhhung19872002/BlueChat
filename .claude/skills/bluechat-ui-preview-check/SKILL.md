@@ -26,6 +26,8 @@ description: Use this skill when checking BlueChat web UI by eye or in real brow
   phần tử vượt mép màn hình, vị trí thanh ứng dụng, nút cuối thanh cuộc gọi (rời cuộc gọi) có chạm được không. Ảnh ở
   `tests/phase0/out/layout-sizes/` (đã gitignore) — xem bằng mắt, đừng chỉ tin `all good`.
 - Thêm trang mới vào mảng `pages` của script khi làm màn mới.
+- Đo toàn bộ (D137): `cd tests/phase0 && node layout-all.mjs` — 10 màn × 375×812, 768×1024, 1366×768, 1920×1080 × sáng/tối (80 lần),
+  báo tràn ngang, vượt mép, chữ bị cắt, khung bị đẩy ngang. `ONLY=chat,calendar SIZES=375x812` để đo hẹp. Ảnh ở `out/layout-all/`.
 
 ### C. Trình phát bản ghi với bản ghi thật
 - CallLab + Vite 5391 → `node record-browsers.mjs`: ghi hai trình duyệt (một người chia sẻ màn hình), rồi mở

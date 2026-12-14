@@ -4,6 +4,7 @@
     "loading": "Loading…"
   },
   "nav": {
+    "moreShort": "More",
     "more": "More apps",
     "label": "Apps",
     "activity": "Activity",
