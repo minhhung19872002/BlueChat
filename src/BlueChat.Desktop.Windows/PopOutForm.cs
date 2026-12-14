@@ -61,6 +61,8 @@ internal sealed class PopOutForm : Form
                     openOutside(uri);
                 }
             };
+            // The page closing itself (a window opened to start a chat, closed before one was started, T-454) closes the window.
+            core.WindowCloseRequested += (_, _) => Close();
             // The page's title (the chat's name) names the window.
             core.DocumentTitleChanged += (_, _) => Text = string.IsNullOrWhiteSpace(core.DocumentTitle) ? "BlueChat" : core.DocumentTitle;
             core.Navigate(target.ToString());

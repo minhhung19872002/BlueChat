@@ -753,7 +753,7 @@ export default function ChatPage() {
     onCardAction={(id, action) => selectedId ? api.cardAction(selectedId, id, action) : Promise.reject(new Error("no chat"))}
     sections={sections.data ?? []} onSectionAction={sectionAction}
     onNewChat={() => setNewChat((open) => !open)}
-    listPanel={newChat ? <NewChatPanel search={api.people} searchTags={searchTags} onCreate={createChat} onClose={() => setNewChat(false)}
+    listPanel={newChat ? <NewChatPanel search={api.people} searchTags={searchTags} onCreate={createChat} onClose={() => { setNewChat(false); if (isPopOutWindow() && !selectedId) window.close(); /* a window opened to start a chat (T-454) */ }}
       onExternal={isGuest ? undefined : createExternalChat} bots={bots.data ?? []} onBot={isGuest ? undefined : openBotChat} /> : null}
     onShowMembers={() => setShowMembers((open) => !open)}
     onPopOut={selectedId && !isPopOutWindow() ? () => popOut(selectedId) : undefined}
