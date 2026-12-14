@@ -36,6 +36,12 @@ public enum CallPermissions
     /// them; organisers and presenters, who carry no such mark, still do.
     /// </summary>
     Masked = 256,
+
+    /// <summary>
+    /// Voices only (T-592; Microsoft Support "Prevent screen captures in Microsoft Teams meetings", read 2026-12-15: on clients that cannot prevent captures "Attendees will join an audio-only
+    /// experience"): the node forwards them no video and no shared screens, and they send neither.
+    /// </summary>
+    AudioOnly = 512,
 }
 
 /// <summary>The claims of a call ticket (docs/00 D33): short-lived, for one call session on one media node.</summary>

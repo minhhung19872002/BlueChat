@@ -1,6 +1,7 @@
 import { sessionHeaders } from "../auth/auth";
 import { config } from "../config";
 import { ApiError } from "./errors";
+import { inDesktopApp } from "../desktop/bridge";
 
 /** Call states and responses as numbered by the server (docs/00 D34). */
 export const CallState = { Ringing: 0, Active: 1, Ended: 2 } as const;
@@ -13,7 +14,7 @@ export function runsMeeting(role: number | null | undefined): boolean {
   return role === CallRole.Organizer || role === CallRole.CoOrganizer;
 }
 /** What a ticket lets me send (the media node enforces it). */
-export const CallPermission = { Microphone: 1, Camera: 2, ScreenShare: 4, Moderate: 8, React: 16, Produce: 128 } as const;
+export const CallPermission = { Microphone: 1, Camera: 2, ScreenShare: 4, Moderate: 8, React: 16, Produce: 128, AudioOnly: 512 } as const;
 
 export interface CallInfo {
   id: string;
@@ -64,6 +65,8 @@ export interface CallTicket {
   permissions?: number;
   /** The meeting this room belongs to (null for a plain call). */
   meetingId?: string | null;
+  /** The meeting prevents screen captures (T-592): the Windows app keeps its windows out of them; elsewhere only voices come. */
+  preventScreenCapture?: boolean;
 }
 
 /** Calls of another organisation I am in (an external chat or a shared channel, T-239/T-073): their routes go through that host. */
@@ -134,7 +137,9 @@ export const callsApi = {
   start: (conversationId: string, video: boolean, screenShare = false) =>
     request<CallInfo>("POST", `/api/v1/chats/${conversationId}/calls`, screenShare ? { video, screenShare } : { video }),
   get: (callId: string) => request<CallInfo>("GET", `/api/v1/calls/${callId}`),
-  ticket: (callId: string, consent = false) => request<CallTicket>("POST", `/api/v1/calls/${callId}/ticket`, consent ? { consent: true } : undefined),
+  // The Windows app says it can keep a meeting out of screen captures (T-592).
+  ticket: (callId: string, consent = false) => request<CallTicket>("POST", `/api/v1/calls/${callId}/ticket`,
+    consent || inDesktopApp() ? { ...(consent ? { consent: true } : {}), ...(inDesktopApp() ? { captureProtected: true } : {}) } : undefined),
   /** Whether joining this meeting asks for consent first, and the organisation's message (T-494). */
   consent: (callId: string) => request<{ required: boolean; message: string | null }>("GET", `/api/v1/calls/${callId}/consent`),
   /** Mute people (none named: everyone but me) or remove them from a meeting's room (T-164, T-165). */

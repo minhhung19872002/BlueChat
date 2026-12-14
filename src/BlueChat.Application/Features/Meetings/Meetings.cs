@@ -987,6 +987,10 @@ public sealed record MeetingOptionsDto
 
     public bool HideAttendeeNames { get; init; }
 
+    /// <summary>"Prevent screen captures" (T-592; Microsoft Support "Prevent screen captures in Microsoft Teams meetings", read 2026-12-15: "turned off by default"; "available for private, scheduled
+    /// meetings"): the BlueChat Windows app keeps the meeting window out of screenshots; other apps join with voices only.</summary>
+    public bool PreventScreenCapture { get; init; }
+
     public bool AllowForwarding { get; init; } = true;
 
     /// <summary>Invitees may forward the meeting to others (T-458; Microsoft Support "Invite people to a meeting in Microsoft Teams", read

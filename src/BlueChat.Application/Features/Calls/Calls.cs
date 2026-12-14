@@ -42,15 +42,16 @@ public sealed record CallParticipantDto(Guid UserId, CallResponse Response, Date
 /// <summary>What a browser needs to join: the ticket and the node's signalling WebSocket.</summary>
 public sealed record CallTicketDto(Guid CallId, string Ticket, string SignalUrl, string Participant, DateTimeOffset ExpiresAt,
     CallRole? Role = null, CallPermissions Permissions = CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare | CallPermissions.React,
-    Guid? MeetingId = null);
+    Guid? MeetingId = null, bool PreventScreenCapture = false);
 
 /// <summary><c>ScreenShare</c> (T-481): started from "Share screen" in the chat, so the others are invited to watch a screen.</summary>
 public sealed record StartCall(Guid ConversationId, bool Video, bool ScreenShare = false) : IRequest<CallDto>;
 
 public sealed record GetCall(Guid CallId) : IRequest<CallDto>;
 
-/// <summary>A ticket for the media node; <c>Consent</c>: I agree to the meeting's consent message (T-494).</summary>
-public sealed record GetCallTicket(Guid CallId, bool Consent = false) : IRequest<CallTicketDto>;
+/// <summary>A ticket for the media node; <c>Consent</c>: I agree to the meeting's consent message (T-494);
+/// <c>CaptureProtected</c>: the app joining keeps its window out of screen captures (T-592, the BlueChat Windows app).</summary>
+public sealed record GetCallTicket(Guid CallId, bool Consent = false, bool CaptureProtected = false) : IRequest<CallTicketDto>;
 
 /// <summary>The consent message of a meeting's call before joining (T-494): required or not, and its text (null: BlueChat's default).</summary>
 public sealed record MeetingConsentDto(bool Required, string? Message);
@@ -551,6 +552,9 @@ public sealed class MeetingRooms(BlueChatDbContext db, MediaNodes nodes)
             | (options.HideAttendeeNames && (participant.Role ?? CallRole.Attendee) == CallRole.Attendee ? CallPermissions.Masked : CallPermissions.None))
         & ~(participant.MicDisabled ? CallPermissions.Microphone : CallPermissions.None)
         & ~(participant.CameraDisabled ? CallPermissions.Camera : CallPermissions.None)
+        // Voices only (T-592): nothing to see, nothing to show.
+        & ~(participant.AudioOnly ? CallPermissions.Camera | CallPermissions.ScreenShare : CallPermissions.None)
+        | (participant.AudioOnly ? CallPermissions.AudioOnly : CallPermissions.None)
         & ~(CallPermissions)participant.PolicyDenied;
 
     /// <summary>What a person's own policies take away in calls and meetings (T-232): the meeting policy's audio, video and screen
@@ -658,6 +662,7 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
 
         var permissions = CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare | CallPermissions.React;
         Guid? meetingId = null;
+        var preventCapture = false;
         var meeting = await rooms.ForChatAsync(call.ConversationId, ct);
         if (meeting is not null)
         {
@@ -681,6 +686,9 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
                 participant.Role = MeetingRooms.RoleOf(meeting, options, currentUser.UserId);
             }
 
+            // Prevent screen captures (T-592): only for a scheduled meeting; an app that cannot keep captures out hears it only.
+            preventCapture = options.PreventScreenCapture && meeting.Type == MeetingType.Scheduled;
+            participant.AudioOnly = preventCapture && !request.CaptureProtected;
             permissions = MeetingRooms.PermissionsFor(participant, options);
         }
         else if (!(await policies.CallingAsync(currentUser.UserId, ct)).AllowPrivateCalling)
@@ -763,7 +771,7 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
         var ticket = await keys.SignAsync(new CallTicketClaims(call.Id, currentUser.TenantId, currentUser.UserId, name, permissions, node.Id,
             now.ToUnixTimeSeconds(), expires.ToUnixTimeSeconds(), Guid.NewGuid().ToString("N")));
         await RecordAutomaticallyAsync(call, meeting, participant, ct);
-        return new CallTicketDto(call.Id, ticket, node.SignalUrl, currentUser.UserId.ToString("N"), expires, participant.Role, permissions, meetingId);
+        return new CallTicketDto(call.Id, ticket, node.SignalUrl, currentUser.UserId.ToString("N"), expires, participant.Role, permissions, meetingId, preventCapture);
     }
 
     /// <summary>

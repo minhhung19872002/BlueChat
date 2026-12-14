@@ -1736,6 +1736,7 @@
     "prepare": "Soạn một thăm dò"
   },
   "call": {
+    "audioOnlyCapture": "Cuộc họp này ngăn chụp màn hình: ở đây bạn chỉ nghe; muốn xem video và màn hình chia sẻ, hãy dùng ứng dụng BlueChat cho Windows.",
     "handedOver": "{name} đã tiếp tục cuộc gọi này thay bạn.",
     "park": "Gửi cuộc gọi vào chỗ chờ",
     "parkedCode": "Cuộc gọi đang chờ. Mã để nhận lại: {code}",
@@ -2093,6 +2094,8 @@
     "noChannel": "Không có kênh"
   },
   "meetingOptions": {
+    "preventScreenCapture": "Ngăn chụp màn hình",
+    "preventScreenCaptureNote": "Ứng dụng BlueChat cho Windows không cho chụp hay quay cửa sổ cuộc họp; ai vào từ trình duyệt hoặc ứng dụng khác chỉ nghe được. Bật giữa cuộc họp thì áp dụng cho người vào từ lúc đó.",
     "recordingAccess": "Ai được xem bản ghi?",
     "recordingAccess_Everyone": "Mọi người trong cuộc họp",
     "recordingAccess_Organizers": "Chỉ người tổ chức và đồng tổ chức",

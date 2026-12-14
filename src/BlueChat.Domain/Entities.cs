@@ -1868,6 +1868,10 @@ public sealed class CallParticipant : Entity
     /// rights given again by new meeting options never hand them back.</summary>
     public int PolicyDenied { get; set; }
 
+    /// <summary>Joined a meeting that prevents screen captures from an app that cannot (T-592): voices only, no video or shared screens,
+    /// kept for this join so that later option changes do not lift it ("it will take effect after everyone leaves and rejoins").</summary>
+    public bool AudioOnly { get; set; }
+
     public string? GuestName { get; set; }
 
     /// <summary>The guest's browser showed signs of being driven by a program (T-515): kept apart in the lobby and marked in the meeting

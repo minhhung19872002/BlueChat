@@ -92,6 +92,8 @@ export interface MeetingOptions {
   recordAutomatically: boolean;
   locked: boolean;
   hideAttendeeNames: boolean;
+  /** Prevent screen captures (T-592). */
+  preventScreenCapture?: boolean;
   allowForwarding: boolean;
   /** Invitees may forward the meeting to others (T-458). */
   allowInviteForwarding?: boolean;

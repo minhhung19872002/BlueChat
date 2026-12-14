@@ -973,6 +973,13 @@ public sealed class CallRoom : IDisposable
 
     internal void Watch(CallSession session, IReadOnlyList<string> participants, IReadOnlyList<int>? layers = null)
     {
+        // Voices only (T-592): no video slot and no shared screen, whatever the browser asks for.
+        if (session.Participant.Permissions.HasFlag(CallPermissions.AudioOnly))
+        {
+            participants = [];
+            layers = null;
+        }
+
         Room.Subscribe(session.Participant.Id, participants, layers);
         SendSlots(session.Participant.Id, force: true);
     }

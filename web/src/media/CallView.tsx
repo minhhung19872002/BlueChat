@@ -424,6 +424,8 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   const canCamera = (permissions & CallPermission.Camera) !== 0;
   const canShare = (permissions & CallPermission.ScreenShare) !== 0;
   const canReact = (permissions & CallPermission.React) !== 0;
+  // Voices only (T-592): the meeting prevents screen captures and this app cannot keep them out.
+  const audioOnly = (permissions & CallPermission.AudioOnly) !== 0;
   // Marks on a shared screen (T-366): anyone who may react draws once the person sharing allows it; they or an organiser wipe them.
   const canClearMarks = snapshot.annotation === connection.selfId || (permissions & CallPermission.Moderate) !== 0;
   const aspectOf = (track: MediaStreamTrack) => { const size = track.getSettings?.() ?? {}; return size.width && size.height ? size.width / size.height : 16 / 9; };
@@ -835,6 +837,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
         {branded.map((b) => <button key={b.key} type="button" className="bc-call-reaction-branded" aria-label={t("call.reactionBranded", { name: b.name })}
           onClick={() => connection.react(b.key)}><img src={b.image} alt="" /></button>)}
       </div>}
+      {audioOnly && <div className="bc-call-notice" role="status"><span>{t("call.audioOnlyCapture")}</span></div>}
       {parkCode && <div className="bc-call-notice" role="status">
         <span>{t("call.parkedCode", { code: parkCode })}</span>
         <button type="button" onClick={() => void navigator.clipboard?.writeText(parkCode).catch(() => undefined)}>{t("call.copyParkCode")}</button>

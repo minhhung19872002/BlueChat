@@ -332,6 +332,20 @@ public sealed class ModerationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Someone_joining_with_voices_only_watches_no_video_whatever_they_ask_for()
+    {
+        // T-592: a meeting that prevents screen captures, joined from an app that cannot keep them out.
+        var call = Guid.NewGuid();
+        var lan = await JoinAsync(call, "Lan", CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare);
+        var ann = await JoinAsync(call, "Ann", CallPermissions.Microphone | CallPermissions.AudioOnly);
+        var bob = await JoinAsync(call, "Bob", CallPermissions.Microphone | CallPermissions.Camera);
+        await SendAsync(ann.Socket, new { v = 1, type = "watch", participants = new[] { lan.Id, "screen:" + lan.Id } });
+        await SendAsync(bob.Socket, new { v = 1, type = "watch", participants = new[] { lan.Id } });
+        await EventuallyAsync(() => ParticipantOf(call, bob).Watching.Count == 1);
+        ParticipantOf(call, ann).Watching.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task Attendees_of_a_meeting_hiding_their_names_get_none_for_each_other_and_a_presenter_s_shows()
     {
         // T-507 (Microsoft Support "Hide attendee names in Microsoft Teams meetings and webinars", read 2026-12-14).

@@ -15,6 +15,7 @@ import { IncomingCall } from "./IncomingCall";
 import { PreJoin, type PreJoinChoice } from "./PreJoin";
 import "./calls.css";
 import { useActiveCall } from "./activeCall";
+import { captureProtectionHost } from "../desktop/bridge";
 
 interface Ringing { call: CallInfo; callerName: string; scamSuspected?: boolean; onBehalfOf?: string | null }
 
@@ -47,7 +48,14 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
   const { t } = useTranslation();
   const [ringing, setRinging] = useState<Ringing | null>(null);
   const [active, setActive] = useState<{ call: CallInfo; connection: CallConnection; role: number | null; permissions: number; meetingId: string | null;
-    speaker: string } | null>(null);
+    speaker: string; preventScreenCapture?: boolean } | null>(null);
+  // A meeting that prevents screen captures (T-592): the Windows app keeps its windows out of them while I am in it.
+  const protectCapture = active?.preventScreenCapture === true;
+  useEffect(() => {
+    if (!protectCapture) return;
+    captureProtectionHost(true);
+    return () => captureProtectionHost(false);
+  }, [protectCapture]);
   // The organisation's branded reactions (T-341), loaded once a call is on.
   const branded = useBrandedReactions(active !== null);
   /** Waiting in a meeting's lobby (T-151) until someone lets me in. */
@@ -146,7 +154,8 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
     // The call quality report (T-242): each summary goes to the API; a lost one is not retried.
     connection.onQuality = (summary) => void callsApi.reportQuality(call.id, summary).catch(() => undefined);
     connection.subscribe(setSnapshot);
-    setActive({ call: latestRef.current.get(call.id) ?? call, connection, role: ticket.role ?? null, permissions, meetingId: ticket.meetingId ?? null, speaker: prepared?.speaker ?? "" });
+    setActive({ call: latestRef.current.get(call.id) ?? call, connection, role: ticket.role ?? null, permissions, meetingId: ticket.meetingId ?? null, speaker: prepared?.speaker ?? "",
+      preventScreenCapture: ticket.preventScreenCapture === true });
     setRinging(null);
     try {
       await connection.join(ticket.signalUrl, ticket.ticket, prepared?.media);

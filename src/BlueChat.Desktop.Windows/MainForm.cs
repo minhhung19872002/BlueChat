@@ -190,6 +190,19 @@ internal sealed class MainForm : Form
     private Uri? _signIn;
     private readonly Dictionary<string, PopOutForm> _popOuts = new(StringComparer.Ordinal);
 
+    /// <summary>A meeting that prevents screen captures is open (T-592): this window and its pop-outs stay out of them.</summary>
+    private bool _captureProtected;
+
+    private void SetCaptureProtected(bool on)
+    {
+        _captureProtected = on;
+        WindowsIntegration.ExcludeFromCapture(Handle, on);
+        foreach (var window in _popOuts.Values.Where(w => !w.IsDisposed))
+        {
+            WindowsIntegration.ExcludeFromCapture(window.Handle, on);
+        }
+    }
+
     /// <summary>
     /// A popped-out chat in a window of its own (T-351, T-450), as the web app opens one in a browser; the same chat again brings its
     /// window forward. It shares the main window's web view profile, so it is signed in already.
@@ -216,6 +229,7 @@ internal sealed class MainForm : Form
         _popOuts[key] = window;
         window.FormClosed += (_, _) => _popOuts.Remove(key);
         window.Show();
+        WindowsIntegration.ExcludeFromCapture(window.Handle, _captureProtected);
     }
 
     /// <summary>Web links and mail in the default browser or mail app; nothing else is started.</summary>
@@ -309,6 +323,11 @@ internal sealed class MainForm : Form
                 break;
             case { Type: "startWithWindowsState" }:
                 PostStartsWithWindows();
+                break;
+            // A meeting that prevents screen captures (T-592; Microsoft Support "Prevent screen captures in Microsoft Teams meetings", read
+            // 2026-12-15: "Screenshots show a black rectangle around the meeting window, including popouts"): on while the page is in it.
+            case { Type: "captureProtection", On: { } protect }:
+                SetCaptureProtected(protect);
                 break;
             // The web app's language, for the app's own words from the next start (tray menu, messages).
             case { Type: "language", Language: "en" or "vi" } message when message.Language != _settings.Language:

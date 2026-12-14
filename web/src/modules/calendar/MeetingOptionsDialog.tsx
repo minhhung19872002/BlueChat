@@ -13,7 +13,7 @@ const PRESENTERS = ["Organizers", "Specific", "Organization", "Everyone"] as con
 const PRODUCTION = ["Organizers", "Presenters", "Specific"] as const;
 const ATTENDEE_VIEW = ["On", "Preview", "Off"] as const;
 const CHAT = ["On", "InMeetingOnly", "Off"] as const;
-const SWITCHES = ["attendeeMic", "attendeeCamera", "reactions", "qaOff", "qaModerated", "qaPresentersManage", "qaAnonymousPosts", "recordAutomatically", "locked", "hideAttendeeNames", "allowForwarding", "allowInviteForwarding"] as const;
+const SWITCHES = ["attendeeMic", "attendeeCamera", "reactions", "qaOff", "qaModerated", "qaPresentersManage", "qaAnonymousPosts", "recordAutomatically", "locked", "hideAttendeeNames", "allowForwarding", "allowInviteForwarding", "preventScreenCapture"] as const;
 
 /**
  * Meeting options (T-148): the organiser chooses who goes straight in, who presents (specific people among the invitees),
@@ -133,6 +133,7 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
             onChange={(e) => set({ [key]: e.target.checked })} />{t(`meetingOptions.${key}`)}</label>
         ))}
         {options.hideAttendeeNames && <p className="bc-meeting-note">{t("meetingOptions.hideAttendeeNamesNote")}</p>}
+        {options.preventScreenCapture && <p className="bc-meeting-note">{t("meetingOptions.preventScreenCaptureNote")}</p>}
         <label className="bc-meeting-switch"><input type="checkbox" checked={options.attendanceReport ?? true}
           onChange={(e) => set({ attendanceReport: e.target.checked })} />{t("meetingOptions.attendanceReport")}</label>
       </fieldset>}

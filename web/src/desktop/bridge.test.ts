@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { askStartWithWindowsHost, badgeHost, inDesktopApp, notifyHost, onHost, startWithWindowsHost } from "./bridge";
+import { askStartWithWindowsHost, badgeHost, captureProtectionHost, inDesktopApp, notifyHost, onHost, startWithWindowsHost } from "./bridge";
 
 type Listener = (event: { data: unknown }) => void;
 
@@ -47,5 +47,12 @@ describe("desktop bridge (docs/00 D69)", () => {
     onHost(heard);
     send({ type: "startsWithWindows", on: true });
     expect(heard).toHaveBeenCalledWith({ type: "startsWithWindows", on: true });
+  });
+
+  it("asks the app to keep its windows out of screen captures during such a meeting (T-592)", () => {
+    const { view } = fakeWebView();
+    captureProtectionHost(true);
+    captureProtectionHost(false);
+    expect(view.postMessage.mock.calls.map((c) => JSON.parse(c[0] as string))).toEqual([{ type: "captureProtection", on: true }, { type: "captureProtection", on: false }]);
   });
 });

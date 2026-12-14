@@ -1736,6 +1736,7 @@
     "prepare": "Prepare a poll"
   },
   "call": {
+    "audioOnlyCapture": "This meeting prevents screen captures: you hear it here, and see video and shared screens in the BlueChat app for Windows.",
     "handedOver": "{name} picked up this call for you.",
     "park": "Park call",
     "parkedCode": "Call parked. Code to pick it up: {code}",
@@ -2093,6 +2094,8 @@
     "noChannel": "No channel"
   },
   "meetingOptions": {
+    "preventScreenCapture": "Prevent screen captures",
+    "preventScreenCaptureNote": "The BlueChat app for Windows keeps the meeting out of screenshots and recordings; people joining from a browser or another app hear the meeting only. Turned on during a meeting, it applies to those who join from then on.",
     "recordingAccess": "Who can watch the recordings?",
     "recordingAccess_Everyone": "Everyone in the meeting",
     "recordingAccess_Organizers": "Only organisers and co-organisers",

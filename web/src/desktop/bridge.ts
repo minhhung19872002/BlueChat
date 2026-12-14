@@ -44,6 +44,11 @@ export function askStartWithWindowsHost(): void {
   webview()?.postMessage(JSON.stringify({ type: "startWithWindowsState" }));
 }
 
+/** A meeting that prevents screen captures is open, or no longer (T-592): the app keeps its windows out of screenshots. */
+export function captureProtectionHost(on: boolean): void {
+  webview()?.postMessage(JSON.stringify({ type: "captureProtection", on }));
+}
+
 /** The language the person's web app shows, so the desktop app's own words follow it (English until one is chosen). */
 export function languageHost(language: string): void {
   webview()?.postMessage(JSON.stringify({ type: "language", language }));

@@ -77,6 +77,44 @@ public sealed class MeetingRoomTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Preventing_screen_captures_gives_voices_only_to_apps_that_cannot_keep_captures_out()
+    {
+        // T-592 (Microsoft Support "Prevent screen captures in Microsoft Teams meetings", read 2026-12-15): on unsupported clients
+        // "Attendees will join an audio-only experience".
+        var tenant = "cap-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var dan = await PersonAsync(tenant, "Dan");
+        await NodeUpAsync("node-capture");
+        var created = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Results", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC",
+            invitees = new object[] { new { userId = an.Id, required = true }, new { userId = dan.Id, required = true } },
+        }));
+        var meeting = created.GetProperty("meeting");
+        var (id, chat) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("conversationId").GetGuid());
+        var options = await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{id}/options"));
+        options.GetProperty("preventScreenCapture").GetBoolean().Should().BeFalse();
+        var changed = System.Text.Json.Nodes.JsonNode.Parse(options.GetRawText())!.AsObject();
+        changed["preventScreenCapture"] = true;
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", changed));
+        var callId = (await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = true }))).GetProperty("id").GetGuid();
+
+        const int camera = 2, screenShare = 4, audioOnly = 512;
+        var browser = await DataAsync(await an.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        browser.GetProperty("preventScreenCapture").GetBoolean().Should().BeTrue();
+        var heard = browser.GetProperty("permissions").GetInt32();
+        (heard & audioOnly).Should().Be(audioOnly);
+        (heard & (camera | screenShare)).Should().Be(0);
+
+        var app = await DataAsync(await dan.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/ticket", new { captureProtected = true }));
+        app.GetProperty("preventScreenCapture").GetBoolean().Should().BeTrue();
+        var seen = app.GetProperty("permissions").GetInt32();
+        (seen & audioOnly).Should().Be(0);
+        (seen & camera).Should().Be(camera);
+    }
+
+    [Fact]
     public async Task Hidden_attendee_names_mark_attendees_tickets_stay_hidden_and_need_chosen_presenters()
     {
         // T-507 (Microsoft Support "Hide attendee names in Microsoft Teams meetings and webinars", read 2026-12-14).

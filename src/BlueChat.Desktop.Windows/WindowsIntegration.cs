@@ -90,6 +90,33 @@ internal static class WindowsIntegration
         }
     }
 
+    // Screen capture prevention (T-592): WDA_EXCLUDEFROMCAPTURE leaves the window out of screenshots and recordings (Windows 10 2004
+    // and later; earlier ones fall back to WDA_MONITOR, a black window).
+    private const uint WdaNone = 0x0, WdaMonitor = 0x1, WdaExcludeFromCapture = 0x11;
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetWindowDisplayAffinity(IntPtr hWnd, uint dwAffinity);
+
+    /// <summary>Keeps a window out of screen captures, or lets them see it again.</summary>
+    public static void ExcludeFromCapture(IntPtr window, bool on)
+    {
+        if (window == IntPtr.Zero)
+        {
+            return;
+        }
+
+        if (!on)
+        {
+            SetWindowDisplayAffinity(window, WdaNone);
+        }
+        else if (!SetWindowDisplayAffinity(window, WdaExcludeFromCapture))
+        {
+            SetWindowDisplayAffinity(window, WdaMonitor);
+        }
+    }
+
     // Global shortcut (RegisterHotKey, user32).
     public const int HotkeyMessage = 0x0312;
 
