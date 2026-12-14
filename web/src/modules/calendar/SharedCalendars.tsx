@@ -3,7 +3,7 @@ import { Modal } from "antd";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
-import { calendarsApi, type SharedEvent } from "../../api/calendars";
+import { calendarsApi, type SharedCalendar, type SharedEvent } from "../../api/calendars";
 import type { CalendarAccess } from "../../api/types";
 import { useSession } from "../../store/session";
 import { usePeopleSearch } from "../calls/peopleSearch";
@@ -19,6 +19,8 @@ export function ShareCalendarDialog({ onClose }: { onClose: () => void }) {
   const settings = useSession((s) => s.settings);
   const setSettings = useSession((s) => s.setSettings);
   const [shares, setShares] = useState<Record<string, CalendarAccess>>(settings.calendarShares ?? {});
+  // General access for everyone in my organisation (T-558): "You can also adjust general access permissions for people in your org."
+  const [orgAccess, setOrgAccess] = useState<"none" | CalendarAccess>(settings.calendarOrgAccess ?? "none");
   const [query, setQuery] = useState("");
   const [failed, setFailed] = useState(false);
   const ids = Object.keys(shares);
@@ -26,7 +28,7 @@ export function ShareCalendarDialog({ onClose }: { onClose: () => void }) {
   const names = useQueries({ queries: ids.map((id) => ({ queryKey: ["people", id], queryFn: () => api.person(id), staleTime: 300_000 })) });
   const save = () => {
     setFailed(false);
-    void api.saveSettings({ ...settings, calendarShares: shares }).then((next) => { setSettings(next); onClose(); }).catch(() => setFailed(true));
+    void api.saveSettings({ ...settings, calendarShares: shares, calendarOrgAccess: orgAccess }).then((next) => { setSettings(next); onClose(); }).catch(() => setFailed(true));
   };
   return <Modal open title={t("calendar.shareTitle")} onCancel={onClose} onOk={save} okText={t("calendar.share")} cancelText={t("chat.cancel")}>
     {ids.length > 0 && <ul className="bc-calendar-shares">{ids.map((id, index) => {
@@ -40,6 +42,10 @@ export function ShareCalendarDialog({ onClose }: { onClose: () => void }) {
           onClick={() => setShares((all) => Object.fromEntries(Object.entries(all).filter(([other]) => other !== id)))}>×</button>
       </li>;
     })}</ul>}
+    <label>{t("calendar.orgAccess")}<select value={orgAccess} onChange={(e) => setOrgAccess(e.target.value as "none" | CalendarAccess)}>
+      <option value="none">{t("calendar.access.none")}</option>
+      {LEVELS.map((level) => <option key={level} value={level}>{t(`calendar.access.${level}`)}</option>)}
+    </select></label>
     <label>{t("calendar.shareWith")}<input value={query} onChange={(e) => setQuery(e.target.value)} /></label>
     {found.length > 0 && <ul>{found.slice(0, 8).map((p) => <li key={p.userId}>
       <button type="button" onClick={() => { setShares((all) => ({ ...all, [p.userId]: "busy" })); setQuery(""); }}>
@@ -64,17 +70,44 @@ export function OtherCalendars({ from, to, timeZone, onDay }: { from: Date; to: 
     localStorage.setItem("bc.calendar.others", JSON.stringify(next));
     return next;
   });
-  const calendars = (shared.data ?? []).filter((c) => shown.includes(c.userId));
+  // Calendars I added by person (T-558): anyone whose calendar is open to the organisation, kept on this device.
+  const [added, setAddedState] = useState<SharedCalendar[]>(() => {
+    try { return JSON.parse(localStorage.getItem("bc.calendar.added") ?? "[]") as SharedCalendar[]; } catch { return []; }
+  });
+  const [query, setQuery] = useState("");
+  const [notShared, setNotShared] = useState<string | null>(null);
+  const all = [...(shared.data ?? []), ...added.filter((a) => !(shared.data ?? []).some((c) => c.userId === a.userId))];
+  const found = usePeopleSearch(query).filter((p) => !all.some((c) => c.userId === p.userId));
+  const add = (userId: string, name: string) => {
+    setQuery("");
+    setNotShared(null);
+    void calendarsApi.get(userId).then((calendar) => {
+      setAddedState((list) => { const next = [...list.filter((c) => c.userId !== userId), calendar]; localStorage.setItem("bc.calendar.added", JSON.stringify(next)); return next; });
+      setShownState((list) => { const next = [...list.filter((o) => o !== userId), userId]; localStorage.setItem("bc.calendar.others", JSON.stringify(next)); return next; });
+    }).catch(() => setNotShared(name));
+  };
+  const remove = (userId: string) => setAddedState((list) => {
+    const next = list.filter((c) => c.userId !== userId);
+    localStorage.setItem("bc.calendar.added", JSON.stringify(next));
+    return next;
+  });
+  const calendars = all.filter((c) => shown.includes(c.userId));
   const events = useQueries({ queries: calendars.map((c) => ({
     queryKey: ["calendars", c.userId, from.toISOString(), to.toISOString()], queryFn: () => calendarsApi.events(c.userId, from, to) })) });
-  if ((shared.data ?? []).length === 0) return null;
   const time = new Intl.DateTimeFormat(i18n.language, { hour: "2-digit", minute: "2-digit", timeZone });
   return <section className="bc-calendar-others" aria-label={t("calendar.otherCalendars")}>
     <h2>{t("calendar.otherCalendars")}</h2>
     <div role="group" aria-label={t("calendar.otherCalendars")}>
-      {(shared.data ?? []).map((c) => <label key={c.userId}><input type="checkbox" checked={shown.includes(c.userId)} onChange={() => toggle(c.userId)} />
-        {c.displayName}</label>)}
+      {all.map((c) => <span key={c.userId}><label><input type="checkbox" checked={shown.includes(c.userId)} onChange={() => toggle(c.userId)} />
+        {c.displayName}</label>
+        {added.some((a) => a.userId === c.userId) && !(shared.data ?? []).some((s) => s.userId === c.userId) &&
+          <button type="button" aria-label={t("calendar.removeCalendar", { name: c.displayName })} onClick={() => remove(c.userId)}>×</button>}
+      </span>)}
     </div>
+    <label>{t("calendar.addCalendar")}<input value={query} onChange={(e) => setQuery(e.target.value)} /></label>
+    {found.length > 0 && <ul>{found.slice(0, 8).map((p) => <li key={p.userId}>
+      <button type="button" onClick={() => add(p.userId, p.displayName)}>{t("calendar.addPerson", { name: p.displayName })}</button></li>)}</ul>}
+    {notShared && <p role="alert">{t("calendar.notShared", { name: notShared })}</p>}
     {calendars.map((c, index) => {
       const day = (events[index]?.data ?? []).filter(onDay);
       return <div key={c.userId} className="bc-calendar-other">

@@ -23,6 +23,20 @@ public sealed record SharedEventDto(DateTimeOffset StartAt, DateTimeOffset EndAt
 
 public sealed record GetCalendarsSharedWithMe : IRequest<IReadOnlyList<SharedCalendarDto>>;
 
+/// <summary>Someone's calendar as far as I may see it (T-558): shared with me by name or with the whole organisation; 404 otherwise.</summary>
+public sealed record GetSharedCalendarInfo(Guid OwnerId) : IRequest<SharedCalendarDto>;
+
+public sealed class GetSharedCalendarInfoHandler(BlueChatDbContext db, ICurrentUser currentUser) : IRequestHandler<GetSharedCalendarInfo, SharedCalendarDto>
+{
+    public async Task<SharedCalendarDto> Handle(GetSharedCalendarInfo request, CancellationToken ct)
+    {
+        var settings = await db.UserSettings.AsNoTracking().Where(s => s.UserId == request.OwnerId).Select(s => s.Settings).FirstOrDefaultAsync(ct);
+        var access = settings is null || request.OwnerId == currentUser.UserId ? null : SharedCalendarAccess.LevelWithOrg(settings, currentUser.UserId);
+        var name = await db.Users.Where(u => u.Id == request.OwnerId && u.Status == UserStatus.Active).Select(u => u.DisplayName).FirstOrDefaultAsync(ct);
+        return access is null || name is null ? throw AppException.NotFound("calendar_not_found") : new SharedCalendarDto(request.OwnerId, name, access);
+    }
+}
+
 public sealed record GetSharedCalendar(Guid OwnerId, DateTimeOffset From, DateTimeOffset To) : IRequest<IReadOnlyList<SharedEventDto>>;
 
 public sealed class GetCalendarsSharedWithMeHandler(BlueChatDbContext db, ICurrentUser currentUser)
@@ -43,13 +57,26 @@ public sealed class GetCalendarsSharedWithMeHandler(BlueChatDbContext db, ICurre
 
 public static class SharedCalendarAccess
 {
-    /// <summary>The access the settings JSON gives <paramref name="viewer"/>, or null.</summary>
+    /// <summary>The access the settings JSON gives <paramref name="viewer"/> by name, or null.</summary>
     public static string? Level(string settingsJson, Guid viewer)
     {
         using var doc = System.Text.Json.JsonDocument.Parse(settingsJson);
         return doc.RootElement.TryGetProperty("calendarShares", out var shares) && shares.ValueKind == System.Text.Json.JsonValueKind.Object
             && shares.TryGetProperty(viewer.ToString(), out var level) && level.ValueKind == System.Text.Json.JsonValueKind.String
             && UserSettingsDto.CalendarAccessLevels.Contains(level.GetString()) ? level.GetString() : null;
+    }
+
+    /// <summary>The access by name, else what the owner lets everyone in the organisation see (T-558), or null.</summary>
+    public static string? LevelWithOrg(string settingsJson, Guid viewer)
+    {
+        if (Level(settingsJson, viewer) is { } named)
+        {
+            return named;
+        }
+
+        using var doc = System.Text.Json.JsonDocument.Parse(settingsJson);
+        return doc.RootElement.TryGetProperty("calendarOrgAccess", out var org) && org.ValueKind == System.Text.Json.JsonValueKind.String
+            && UserSettingsDto.CalendarAccessLevels.Contains(org.GetString()) ? org.GetString() : null;
     }
 }
 
@@ -69,7 +96,7 @@ public sealed class GetSharedCalendarHandler(BlueChatDbContext db, ICurrentUser 
     {
         // Not shared with me: as if there were no such calendar.
         var settings = await db.UserSettings.AsNoTracking().Where(s => s.UserId == request.OwnerId).Select(s => s.Settings).FirstOrDefaultAsync(ct);
-        var access = settings is null ? null : SharedCalendarAccess.Level(settings, currentUser.UserId);
+        var access = settings is null || request.OwnerId == currentUser.UserId ? null : SharedCalendarAccess.LevelWithOrg(settings, currentUser.UserId);
         if (access is null || !await db.Users.AnyAsync(u => u.Id == request.OwnerId && u.Status == UserStatus.Active, ct))
         {
             throw AppException.NotFound("calendar_not_found");

@@ -859,6 +859,10 @@
     "meetingLive": "Đang có cuộc họp"
   },
   "calendar": {
+    "orgAccess": "Mọi người trong tổ chức",
+    "addCalendar": "Thêm lịch",
+    "removeCalendar": "Bỏ lịch của {name}",
+    "notShared": "{name} không chia sẻ lịch với bạn.",
     "share": "Chia sẻ",
     "shareTitle": "Chia sẻ lịch của bạn",
     "shareWith": "Chia sẻ với người trong tổ chức",
@@ -866,7 +870,8 @@
     "accessFor": "Quyền của {name}",
     "stopSharing": "Ngừng chia sẻ với {name}",
     "shareFailed": "Không lưu được cài đặt chia sẻ lịch.",
-    "access": {"busy": "Xem khi tôi bận", "titles": "Xem tiêu đề và địa điểm", "details": "Xem mọi chi tiết"},
+    "access": {"none": "Không chia sẻ",
+      "busy": "Xem khi tôi bận", "titles": "Xem tiêu đề và địa điểm", "details": "Xem mọi chi tiết"},
     "otherCalendars": "Lịch khác",
     "otherFree": "Không có lịch",
     "otherBusy": "Bận",

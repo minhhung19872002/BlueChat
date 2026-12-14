@@ -750,6 +750,18 @@ public sealed class MeetingsTests(StackFixture stack)
         full.GetProperty("title").GetString().Should().Be("Budget review");
         full.GetProperty("attendees").EnumerateArray().Select(a => a.GetString()).Should().Contain("An");
         (await dung.Client.GetAsync($"/api/v1/calendars/{an.Id}/events?{Range()}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await dung.Client.GetAsync($"/api/v1/calendars/{an.Id}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        // T-558: everyone in the organisation may see titles; Binh, named, keeps his own level.
+        settings["calendarShares"] = new Dictionary<string, string> { [binh.Id.ToString()] = "busy" };
+        settings["calendarOrgAccess"] = "titles";
+        await StackFixture.DataAsync(await an.Client.PutAsJsonAsync("/api/v1/me/settings", settings));
+        (await StackFixture.DataAsync(await dung.Client.GetAsync($"/api/v1/calendars/{an.Id}"))).GetProperty("access").GetString().Should().Be("titles");
+        var titled = (await StackFixture.DataAsync(await dung.Client.GetAsync($"/api/v1/calendars/{an.Id}/events?{Range()}"))).EnumerateArray().Single();
+        titled.GetProperty("title").GetString().Should().Be("Budget review");
+        titled.GetProperty("attendees").ValueKind.Should().Be(JsonValueKind.Null);
+        (await StackFixture.DataAsync(await binh.Client.GetAsync($"/api/v1/calendars/{an.Id}"))).GetProperty("access").GetString().Should().Be("busy");
+        (await an.Client.GetAsync($"/api/v1/calendars/{an.Id}")).StatusCode.Should().Be(HttpStatusCode.NotFound, "my own calendar is not a shared one");
     }
 
 }

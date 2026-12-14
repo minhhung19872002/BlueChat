@@ -11,12 +11,13 @@ const setSettings = vi.fn();
 const sharedWithMe = vi.fn();
 const events = vi.fn();
 vi.mock("../../api/client", () => ({ api: { saveSettings: (s: unknown) => saveSettings(s), person: (id: string) => Promise.resolve({ displayName: id === "u2" ? "Binh" : "Chi" }) } }));
-vi.mock("../../api/calendars", () => ({ calendarsApi: { sharedWithMe: () => sharedWithMe(), events: (...args: unknown[]) => events(...args) } }));
+const getCalendar = vi.fn();
+vi.mock("../../api/calendars", () => ({ calendarsApi: { sharedWithMe: () => sharedWithMe(), events: (...args: unknown[]) => events(...args), get: (id: string) => getCalendar(id) } }));
 vi.mock("../calls/peopleSearch", () => ({ usePeopleSearch: (q: string) => q.length >= 2 ? [{ userId: "u3", displayName: "Chi" }] : [] }));
 vi.mock("../../store/session", () => ({
   useSession: (pick: (s: unknown) => unknown) => pick({ settings: { theme: "light", calendarShares: { u2: "busy" } }, setSettings }),
 }));
-afterEach(() => { cleanup(); vi.clearAllMocks(); localStorage.removeItem("bc.calendar.others"); });
+afterEach(() => { cleanup(); vi.clearAllMocks(); localStorage.removeItem("bc.calendar.others"); localStorage.removeItem("bc.calendar.added"); });
 
 const { OtherCalendars, ShareCalendarDialog } = await import("./SharedCalendars");
 const wrap = (node: React.ReactNode) => render(<QueryClientProvider client={new QueryClient()}>{node}</QueryClientProvider>);
@@ -30,8 +31,9 @@ describe("shared calendars (T-557)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add Chi" }));
     fireEvent.change(await screen.findByRole("combobox", { name: "Access for Chi" }), { target: { value: "details" } });
     fireEvent.click(screen.getByRole("button", { name: "Stop sharing with Binh" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "People in my organization" }), { target: { value: "titles" } });
     fireEvent.click(screen.getByRole("button", { name: "Share" }));
-    await waitFor(() => expect(saveSettings).toHaveBeenCalledWith(expect.objectContaining({ calendarShares: { u3: "details" } })));
+    await waitFor(() => expect(saveSettings).toHaveBeenCalledWith(expect.objectContaining({ calendarShares: { u3: "details" }, calendarOrgAccess: "titles" })));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
 
@@ -44,5 +46,21 @@ describe("shared calendars (T-557)", () => {
     expect(await screen.findByText("Busy")).toBeTruthy();
     expect(events).toHaveBeenCalledWith("u2", expect.any(Date), expect.any(Date));
     expect(localStorage.getItem("bc.calendar.others")).toBe('["u2"]');
+  });
+
+  it("adds the calendar of someone who opens it to the organisation, and says when they do not (T-558)", async () => {
+    sharedWithMe.mockResolvedValue([]);
+    events.mockResolvedValue([]);
+    getCalendar.mockRejectedValueOnce(new Error("404")).mockResolvedValueOnce({ userId: "u3", displayName: "Chi", access: "titles" });
+    wrap(<OtherCalendars from={new Date("2026-11-30T00:00:00Z")} to={new Date("2026-12-07T00:00:00Z")} timeZone="UTC" onDay={() => true} />);
+    const box = await screen.findByRole("textbox", { name: "Add a calendar" });
+    fireEvent.change(box, { target: { value: "Ch" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add Chi" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Chi doesn't share");
+    fireEvent.change(box, { target: { value: "Ch" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add Chi" }));
+    expect(((await screen.findByRole("checkbox", { name: "Chi" })) as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Remove Chi's calendar" }));
+    await waitFor(() => expect(screen.queryByRole("checkbox", { name: "Chi" })).toBeNull());
   });
 });

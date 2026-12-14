@@ -15,6 +15,7 @@ export interface SharedEvent {
 }
 
 export const calendarsApi = {
+  get: (ownerId: string) => request<SharedCalendar>("GET", `/api/v1/calendars/${ownerId}`),
   sharedWithMe: () => request<SharedCalendar[]>("GET", "/api/v1/calendars/shared-with-me"),
   events: (ownerId: string, from: Date, to: Date) => request<SharedEvent[]>("GET",
     `/api/v1/calendars/${ownerId}/events?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}`),

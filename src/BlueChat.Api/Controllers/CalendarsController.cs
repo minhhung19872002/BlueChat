@@ -15,6 +15,10 @@ public sealed class CalendarsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<IReadOnlyList<SharedCalendarDto>>> SharedWithMe(CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new GetCalendarsSharedWithMe(), ct));
 
+    [HttpGet("{ownerId:guid}")]
+    public async Task<ApiResponse<SharedCalendarDto>> Get(Guid ownerId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetSharedCalendarInfo(ownerId), ct));
+
     [HttpGet("{ownerId:guid}/events")]
     public async Task<ApiResponse<IReadOnlyList<SharedEventDto>>> Events(Guid ownerId, [FromQuery] DateTimeOffset from, [FromQuery] DateTimeOffset to,
         CancellationToken ct) =>
