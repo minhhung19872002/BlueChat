@@ -38,7 +38,9 @@ public sealed record MeetingDto(
     DateTimeOffset? EventStartedAt = null,
     Guid? TeamId = null,
     Guid? ChannelId = null,
-    MeetingShowAs MyShowAs = MeetingShowAs.Busy);
+    MeetingShowAs MyShowAs = MeetingShowAs.Busy,
+    // This occurrence alone is cancelled, not the whole series (T-457): it cannot be removed from a calendar on its own.
+    bool OccurrenceCancelled = false);
 
 /// <summary>A new meeting and its passcode: shown to the organiser and put in the first invitations (only its hash is kept).</summary>
 public sealed record CreatedMeetingDto(MeetingDto Meeting, string Passcode);
@@ -492,7 +494,7 @@ public sealed class GetMyMeetingsHandler(BlueChatDbContext db, ICurrentUser curr
             foreach (var exception in changed.Values.Where(o => o.StartAt < to && o.EndAt > from))
             {
                 occurrences.Add(dto with { StartAt = exception.StartAt, EndAt = exception.EndAt, OccurrenceStart = exception.OriginalStart,
-                    Cancelled = dto.Cancelled || exception.Cancelled });
+                    Cancelled = dto.Cancelled || exception.Cancelled, OccurrenceCancelled = exception.Cancelled && !dto.Cancelled });
             }
         }
 

@@ -46,6 +46,8 @@ export interface Meeting {
   channelId?: string | null;
   /** My own "Show as" (T-349): 0 busy, 1 free, 2 tentative, 3 out of office. */
   myShowAs?: number;
+  /** Only this occurrence is cancelled, not the whole series (T-457). */
+  occurrenceCancelled?: boolean;
 }
 
 export interface MeetingInput {

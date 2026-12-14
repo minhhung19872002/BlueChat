@@ -170,8 +170,8 @@ export function CalendarWorkspace() {
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["meetings"] });
   const answer = (m: Meeting, response: number) => void meetingsApi.respond(m.id, response).then(refresh).catch(() => undefined);
   const cancel = (m: Meeting) => { if (window.confirm(t("meeting.confirmCancel", { title: m.title }))) void meetingsApi.cancel(m.id).then(refresh).catch(() => undefined); };
-  // "Remove from calendar" (T-456): an invitee's cancelled meeting, not a recurring one (a single cancelled occurrence looks the same).
-  const removable = (m: Meeting) => m.cancelled && !m.recurrence && m.organizerId !== me;
+  // "Remove from calendar" (T-456): an invitee's cancelled meeting, a whole cancelled series too, not one cancelled occurrence (T-457).
+  const removable = (m: Meeting) => m.cancelled && !m.occurrenceCancelled && m.organizerId !== me;
   const removeFromCalendar = (m: Meeting) => void meetingsApi.removeFromCalendar(m.id).then(refresh).catch(() => undefined);
   const cancelOne = (m: Meeting) => {
     if (m.occurrenceStart && window.confirm(t("meeting.confirmCancelOne", { title: m.title }))) void meetingsApi.cancelOccurrence(m.id, m.occurrenceStart).then(refresh).catch(() => undefined);

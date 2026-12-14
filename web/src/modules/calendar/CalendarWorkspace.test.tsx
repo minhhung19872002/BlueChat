@@ -150,11 +150,11 @@ describe("calendar", () => {
     vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-02T03:00:00Z") });
     list.mockResolvedValue([
       meeting({ id: "gone", title: "Retro", cancelled: true, startAt: "2026-12-02T02:00:00Z", endAt: "2026-12-02T02:30:00Z" }),
-      meeting({ id: "series", title: "Standup", cancelled: true, recurrence: "FREQ=DAILY", startAt: "2026-12-02T04:00:00Z", endAt: "2026-12-02T04:15:00Z" }),
+      meeting({ id: "series", title: "Standup", cancelled: true, occurrenceCancelled: true, recurrence: "FREQ=DAILY", startAt: "2026-12-02T04:00:00Z", endAt: "2026-12-02T04:15:00Z" }),
     ]);
     renderCalendar();
     const remove = await screen.findByRole("button", { name: "Remove from calendar" });
-    expect(screen.getAllByRole("button", { name: "Remove from calendar" })).toHaveLength(1); // not a recurring one
+    expect(screen.getAllByRole("button", { name: "Remove from calendar" })).toHaveLength(1); // not one cancelled occurrence (T-457)
     fireEvent.click(remove);
     await waitFor(() => expect(removeFromCalendar).toHaveBeenCalledWith("gone"));
     removeFromCalendar.mockClear();

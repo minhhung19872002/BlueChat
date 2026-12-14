@@ -202,6 +202,20 @@ public sealed class MeetingsTests(StackFixture stack)
         (await Sees(an)).Should().BeFalse();
         (await Sees(binh)).Should().BeTrue();
         (await Sees(org)).Should().BeTrue();
+
+        // A recurring series cancelled as a whole goes too; a single cancelled occurrence says it is only that one (T-457).
+        var series = (await StackFixture.DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings",
+            Body("Standup", start, [new { userId = an.Id, required = true }], rrule: "FREQ=DAILY;COUNT=5")))).GetProperty("meeting").GetProperty("id").GetGuid();
+        await StackFixture.DataAsync(await org.Client.PostAsync($"/api/v1/meetings/{series}/occurrences/cancel?occurrence={Uri.EscapeDataString(start.ToString("O"))}", null));
+        var one = (await StackFixture.DataAsync(await an.Client.GetAsync(range))).EnumerateArray()
+            .Single(m => m.GetProperty("id").GetGuid() == series && m.GetProperty("cancelled").GetBoolean());
+        one.GetProperty("occurrenceCancelled").GetBoolean().Should().BeTrue();
+        (await an.Client.PostAsync($"/api/v1/meetings/{series}/remove-from-calendar", null)).StatusCode.Should().Be(HttpStatusCode.Conflict);
+        await StackFixture.DataAsync(await org.Client.PostAsync($"/api/v1/meetings/{series}/cancel", null));
+        (await StackFixture.DataAsync(await an.Client.GetAsync(range))).EnumerateArray().Where(m => m.GetProperty("id").GetGuid() == series)
+            .Should().OnlyContain(m => !m.GetProperty("occurrenceCancelled").GetBoolean());
+        await StackFixture.DataAsync(await an.Client.PostAsync($"/api/v1/meetings/{series}/remove-from-calendar", null));
+        (await StackFixture.DataAsync(await an.Client.GetAsync(range))).EnumerateArray().Should().NotContain(m => m.GetProperty("id").GetGuid() == series);
     }
 
     [Fact]
