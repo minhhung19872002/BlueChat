@@ -235,6 +235,28 @@ function DelegatorSettings({ delegator, onClose }: { delegator: { userId: string
   );
 }
 
+/** Calls a delegate holds for me (T-546): "you or your delegator can continue the call by selecting Resume". */
+function HeldForMe() {
+  const { t } = useTranslation();
+  const calls = useCalls();
+  const [failed, setFailed] = useState(false);
+  const held = useQuery({ queryKey: ["calls", "held-for-me"], queryFn: callsApi.heldForMe, refetchInterval: 15_000 });
+  if (!held.data?.length) return null;
+  return (
+    <>
+      <h2>{t("calls.heldForMe")}</h2>
+      <ul className="bc-calls-delegators">
+        {held.data.map((item) => <li key={item.callId}>
+          <span>{t("calls.heldBy", { name: item.delegateName, names: item.others.map((p) => p.displayName).join(", ") })}</span>
+          {!calls.inCall && <button type="button" onClick={() => { setFailed(false); void callsApi.delegateResume(item.callId).then(calls.joinCall).catch(() => setFailed(true)); }}>
+            {t("calls.resume")}</button>}
+        </li>)}
+      </ul>
+      {failed && <p role="alert">{t("calls.joinForFailed")}</p>}
+    </>
+  );
+}
+
 /** Calling someone on a delegator's behalf (T-539): whose line, then the person, found by name. */
 function CallFor({ delegators }: { delegators: { userId: string; displayName: string }[] }) {
   const { t } = useTranslation();
@@ -292,6 +314,7 @@ export default function CallsPage() {
       {canCall && <PickUpParked />}
       <ContactGroups />
       <Delegators />
+      <HeldForMe />
       <h2>{t("calls.history")}</h2>
       {(hasShared || shared) && <div className="bc-calls-filter" role="group" aria-label={t("calls.historyFilter")}>
         <button type="button" aria-pressed={!shared} onClick={() => setShared(false)}>{t("calls.historyAll")}</button>

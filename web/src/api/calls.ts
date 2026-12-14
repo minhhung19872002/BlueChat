@@ -159,6 +159,8 @@ export const callsApi = {
   /** My hold, told to the API besides the node, so delegates can resume the call (T-541). */
   hold: (callId: string, on: boolean) => request<unknown>("PUT", `/api/v1/calls/${callId}/hold`, { on }),
   /** Resumes a delegator's held call: I take it over (T-541). */
+  /** Calls my delegates hold for me (T-546). */
+  heldForMe: () => request<{ callId: string; delegateId: string; delegateName: string; others: { userId: string; displayName: string }[] }[]>("GET", "/api/v1/calls/held-for-me"),
   delegateResume: (callId: string) => request<CallInfo>("POST", `/api/v1/calls/${callId}/delegate-resume`),
   delegateJoin: (callId: string) => request<CallInfo>("POST", `/api/v1/calls/${callId}/delegate-join`),
   /** "Lock call" (T-533): delegates may not join it. */

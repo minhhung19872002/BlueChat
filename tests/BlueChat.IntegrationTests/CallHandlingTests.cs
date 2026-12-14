@@ -157,6 +157,21 @@ public sealed class CallHandlingTests(StackFixture stack)
         resumed.GetProperty("participants").EnumerateArray().Single(p => p.GetProperty("userId").GetGuid() == bob.Id)
             .GetProperty("handedOverToName").GetString().Should().Be("Cara");
         (await DataAsync(await cara.Client.GetAsync("/api/v1/me/delegators")))[0].GetProperty("onCallWith").ValueKind.Should().Be(JsonValueKind.Null);
+
+        // Cara, now in it for Bob, holds it; Bob sees that and resumes it himself (T-546), and Cara's leg ends.
+        await DataAsync(await cara.Client.PostAsync($"/api/v1/calls/{placedId}/ticket", null));
+        await DataAsync(await dan.Client.PostAsync($"/api/v1/calls/{placedId}/ticket", null));
+        (await DataAsync(await bob.Client.GetAsync("/api/v1/calls/held-for-me"))).GetArrayLength().Should().Be(0);
+        (await cara.Client.PutAsJsonAsync($"/api/v1/calls/{placedId}/hold", new { on = true })).StatusCode.Should().Be(HttpStatusCode.OK);
+        var heldForBob = await DataAsync(await bob.Client.GetAsync("/api/v1/calls/held-for-me"));
+        heldForBob[0].GetProperty("delegateName").GetString().Should().Be("Cara");
+        heldForBob[0].GetProperty("others").EnumerateArray().Select(p => p.GetProperty("displayName").GetString()).Should().Equal("Dan");
+        (await DataAsync(await dan.Client.GetAsync("/api/v1/calls/held-for-me"))).GetArrayLength().Should().Be(0);
+        var back = await DataAsync(await bob.Client.PostAsync($"/api/v1/calls/{placedId}/delegate-resume", null));
+        back.GetProperty("participants").EnumerateArray().Single(p => p.GetProperty("userId").GetGuid() == cara.Id)
+            .GetProperty("handedOverToName").GetString().Should().Be("Bob");
+        Responses(back)[bob.Id].Item1.Should().Be((int)CallResponse.Pending);
+        (await DataAsync(await bob.Client.GetAsync("/api/v1/calls/held-for-me"))).GetArrayLength().Should().Be(0);
         await EndAsync(bob, placed);
         await SettingsAsync(bob, new() { ["callTarget"] = "callGroup" });
 

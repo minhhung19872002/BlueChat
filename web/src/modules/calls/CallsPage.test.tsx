@@ -16,6 +16,7 @@ const saveDelegatorCallSettings = vi.fn((_id: string, s: object) => Promise.reso
 vi.mock("../../api/client", () => ({ api: { delegatorCallSettings: (id: string) => delegatorCallSettings(id),
   saveDelegatorCallSettings: (id: string, s: object) => saveDelegatorCallSettings(id, s), person: (id: string) => Promise.resolve({ userId: id, displayName: id, managers: [], directReports: [] }),
   delegators: () => Promise.resolve([]) } }));
+const heldForMe = vi.fn(() => Promise.resolve([] as unknown[]));
 const delegateResume = vi.fn((id: string) => Promise.resolve({ id }));
 const delegateJoin = vi.fn((id: string) => Promise.resolve({ id }));
 const history = vi.fn();
@@ -31,7 +32,7 @@ const setContactGroups = vi.fn((groups: { name: string; userIds: string[] }[]) =
 vi.mock("../../api/calls", async (original) => ({
   ...(await original<typeof import("../../api/calls")>()),
   callsApi: { history: () => history(), speedDial: () => speedDial(), setSpeedDial: (ids: string[]) => setSpeedDial(ids),
-    people: (q: string) => people(q), direct: (id: string) => direct(id), contactGroups: () => contactGroups(), delegators: () => delegators(), delegateJoin: (id: string) => delegateJoin(id), delegateResume: (id: string) => delegateResume(id), callOnBehalf: (d: string, u: string, v: boolean) => callOnBehalf(d, u, v), pickUp: (code: string) => pickUp(code),
+    people: (q: string) => people(q), direct: (id: string) => direct(id), contactGroups: () => contactGroups(), delegators: () => delegators(), delegateJoin: (id: string) => delegateJoin(id), delegateResume: (id: string) => delegateResume(id), heldForMe: () => heldForMe(), callOnBehalf: (d: string, u: string, v: boolean) => callOnBehalf(d, u, v), pickUp: (code: string) => pickUp(code),
     setContactGroups: (groups: { name: string; userIds: string[] }[]) => setContactGroups(groups) },
 }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
@@ -129,6 +130,16 @@ describe("calls page", () => {
     await waitFor(() => expect(delegatorCallSettings).toHaveBeenCalledWith("b"));
     fireEvent.click(await screen.findByRole("switch", { name: "Announce when delegates join the call" }));
     await waitFor(() => expect(saveDelegatorCallSettings).toHaveBeenCalledWith("b", expect.objectContaining({ announceDelegateJoins: true, delegates: ["me"] })));
+  });
+
+  it("resumes a call a delegate holds for me (T-546)", async () => {
+    history.mockResolvedValue([]);
+    heldForMe.mockResolvedValue([{ callId: "c9", delegateId: "c", delegateName: "Cara", others: [{ userId: "d", displayName: "Dan" }] }]);
+    render(<QueryClientProvider client={new QueryClient()}><CallsPage /></QueryClientProvider>);
+    expect(await screen.findByText("Cara is holding your call with Dan")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Resume" }));
+    await waitFor(() => expect(delegateResume).toHaveBeenCalledWith("c9"));
+    await waitFor(() => expect(joinCall).toHaveBeenCalledWith({ id: "c9" }));
   });
 
   it("resumes a delegator's held call, taking it over (T-541)", async () => {

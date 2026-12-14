@@ -57,7 +57,12 @@ public sealed class CallsController(IMediator mediator) : ControllerBase
 
     public sealed record HoldBody(bool On);
 
-    /// <summary>A delegate resumes a delegator's held call (T-541); a ticket follows as usual.</summary>
+    /// <summary>Calls my delegates hold for me (T-546), which I can resume with delegate-resume.</summary>
+    [HttpGet("calls/held-for-me")]
+    public async Task<ApiResponse<IReadOnlyList<HeldForMeDto>>> HeldForMe(CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetCallsHeldForMe(), ct));
+
+    /// <summary>A delegate resumes a delegator's held call (T-541), or a delegator one a delegate holds for them (T-546); a ticket follows.</summary>
     [HttpPost("calls/{id:guid}/delegate-resume")]
     public async Task<ApiResponse<CallDto>> DelegateResume(Guid id, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new ResumeForDelegator(id), ct));
