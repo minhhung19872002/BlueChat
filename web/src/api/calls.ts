@@ -40,6 +40,8 @@ export interface CallInfo {
     onBehalfOfName?: string | null;
     /** A delegate resumed my held call (T-541): who; my own leg ends. */
     handedOverToName?: string | null;
+    /** An interpreter who switched direction (T-598): the language they interpret into now. */
+    interpretingInto?: string | null;
     /** An anonymous guest (T-178): shown as unverified. */
     guest?: boolean;
     /** Microphone or camera turned off for this person by those running the meeting (T-164). */
@@ -172,6 +174,8 @@ export const callsApi = {
   delegateJoin: (callId: string) => request<CallInfo>("POST", `/api/v1/calls/${callId}/delegate-join`),
   /** "Lock call" (T-533): delegates may not join it. */
   setDelegatesLocked: (callId: string, locked: boolean) => request<CallInfo>("PUT", `/api/v1/calls/${callId}/delegates-locked`, { locked }),
+  /** An interpreter switches the language they interpret into (T-598): one of their two. */
+  setInterpreting: (callId: string, language: string) => request<CallInfo>("PUT", `/api/v1/calls/${callId}/interpreting`, { language }),
   /** A meeting's lobby (T-151): let people in (none named: everyone waiting) or turn them away. */
   lobby: (callId: string, userIds: string[], admit: boolean) => request<CallInfo>("POST", `/api/v1/calls/${callId}/lobby`, { userIds, admit }),
   /** "This is not a bot" (T-515): an organiser clears the suspected-bot mark. */

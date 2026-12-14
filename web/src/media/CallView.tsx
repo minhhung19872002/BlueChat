@@ -30,7 +30,7 @@ import { ReportMessage } from "../modules/chat/ReportMessage";
 import { TrustBadge } from "../modules/chat/TrustBadge";
 import { MicLevel } from "./MicLevel";
 import { Watermark, type CallWatermark } from "./Watermark";
-import { languageName, listenLanguages, voiceVolume, type MeetingInterpreter } from "./interpretation";
+import { choosableLanguages, interpretingNow, languageName, voiceVolume, type MeetingInterpreter } from "./interpretation";
 
 /** Meeting type of a town hall (docs/00 D61). */
 const TOWN_HALL = 5;
@@ -576,7 +576,9 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   // What I listen in (T-597) and how loud the original is beside it, kept on this device.
   const [listen, setListen] = useState(() => localStorage.getItem("bc.call.listen") ?? "");
   const [balance, setBalance] = useState(() => { const kept = Number(localStorage.getItem("bc.call.balance") ?? "0.25"); return kept >= 0 && kept <= 1 ? kept : 0.25; });
-  const myInterpreting = interpreters.filter((i) => me !== undefined && i.userId.replace(/-/g, "").toLowerCase() === me.replace(/-/g, "").toLowerCase());
+  const interpreting = interpretingNow(interpreters, call?.participants);
+  const listenable = choosableLanguages(interpreters, interpreting);
+  const myInterpreting = interpreting.filter((i) => me !== undefined && i.userId.replace(/-/g, "").toLowerCase() === me.replace(/-/g, "").toLowerCase());
   const openOptions = () => {
     if (!meetingId) return;
     void meetingsApi.get(meetingId).then(setOptionsOf).catch(() => undefined);
@@ -759,13 +761,19 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
           onChange={(e) => void connection.setMusicMode?.(e.target.checked).catch(() => undefined)} />{t("devices.musicMode")}</label>
         {/* Language interpretation (T-597): "Listen to the meeting in" the original or an interpreter's language, with "Balance volume". */}
         {interpreters.length > 0 && (myInterpreting.length > 0
-          ? <p className="bc-call-interpreting" role="note">{t("call.interpreting", { from: languageName(myInterpreting[0]!.from, i18n.language), to: languageName(myInterpreting[0]!.to, i18n.language) })}</p>
+          ? <>
+            <p className="bc-call-interpreting" role="note">{t("call.interpreting", { from: languageName(myInterpreting[0]!.from, i18n.language), to: languageName(myInterpreting[0]!.to, i18n.language) })}</p>
+            {/* Switching direction (T-598): the language I interpret into, one of my two. */}
+            <label>{t("call.interpretInto")}
+              <select value={myInterpreting[0]!.to} onChange={(e) => void callsApi.setInterpreting(callId, e.target.value).catch(() => undefined)}>
+                {[myInterpreting[0]!.to, myInterpreting[0]!.from].sort().map((tag) => <option key={tag} value={tag}>{languageName(tag, i18n.language)}</option>)}
+              </select></label></>
           : <><label>{t("call.listenIn")}
-            <select value={listenLanguages(interpreters).includes(listen) ? listen : ""} onChange={(e) => { setListen(e.target.value); localStorage.setItem("bc.call.listen", e.target.value); }}>
+            <select value={listenable.includes(listen) ? listen : ""} onChange={(e) => { setListen(e.target.value); localStorage.setItem("bc.call.listen", e.target.value); }}>
               <option value="">{t("call.originalAudio")}</option>
-              {listenLanguages(interpreters).map((tag) => <option key={tag} value={tag}>{languageName(tag, i18n.language)}</option>)}
+              {listenable.map((tag) => <option key={tag} value={tag}>{languageName(tag, i18n.language)}</option>)}
             </select></label>
-            {listenLanguages(interpreters).includes(listen) && <label>{t("call.balanceVolume")}<input type="range" min={0} max={1} step={0.05} value={balance}
+            {listenable.includes(listen) && <label>{t("call.balanceVolume")}<input type="range" min={0} max={1} step={0.05} value={balance}
               onChange={(e) => { const value = Number(e.target.value); setBalance(value); localStorage.setItem("bc.call.balance", String(value)); }} /></label>}</>)}
         {/* Spatial audio (T-587): kept for later calls too, as in Settings. */}
         <label><input type="checkbox" checked={spatialOn} onChange={(e) => { saveDevicePrefs({ spatialAudio: e.target.checked }); setSpatialOn(e.target.checked); }} />
@@ -789,7 +797,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
       {local && snapshot.cameraOn && !hideSelf && <div className={`bc-call-self${mirrored ? "" : " is-unmirrored"}`}><TrackVideo track={local} muted label={t("call.you")} />
         <TileReaction reactions={snapshot.reactions} participant={connection.selfId} branded={branded} /></div>}
       {!snapshot.onHold && snapshot.audio.map((track) => <TrackAudio key={track.id} track={track} speaker={speaker} muted={speakerOff || spatial}
-        volume={voiceVolume(snapshot.audioOwners?.get(track.id), interpreters, listen, balance, me)} />)}
+        volume={voiceVolume(snapshot.audioOwners?.get(track.id), interpreting, listen, balance, me)} />)}
       {!snapshot.onHold && snapshot.participants.length > 0 && snapshot.participants.every((p) => snapshot.held.includes(p.id)) && <HoldTone />}
       <div className="bc-call-controls">
         <button type="button" aria-pressed={!snapshot.micOn} disabled={!canMic} title={canMic ? undefined : t("call.micLocked")}

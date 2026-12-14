@@ -37,7 +37,9 @@ public sealed record CallParticipantDto(Guid UserId, CallResponse Response, Date
     /// <summary>Rung for someone else's one-on-one call (T-528): whose.</summary>
     string? OnBehalfOfName = null,
     /// <summary>A delegate resumed this person's held call (T-541): who; their own leg ends.</summary>
-    string? HandedOverToName = null);
+    string? HandedOverToName = null,
+    /// <summary>An interpreter's language now (T-598), when they switched from the one in the meeting's options.</summary>
+    string? InterpretingInto = null);
 
 /// <summary>What a browser needs to join: the ticket and the node's signalling WebSocket.</summary>
 public sealed record CallTicketDto(Guid CallId, string Ticket, string SignalUrl, string Participant, DateTimeOffset ExpiresAt,
@@ -137,7 +139,7 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
             })
             .Where(x => x.DisplayName != null).OrderBy(x => x.p.CreatedAt)
             .Select(x => new CallParticipantDto(x.p.UserId, x.p.Response, x.p.JoinedAt, x.p.Role, x.DisplayName, x.p.GuestName != null,
-                x.p.MicDisabled, x.p.CameraDisabled, x.Trust, false, x.p.SuspectedBot, x.OnBehalfOfName, x.HandedOverToName)).ToListAsync(ct);
+                x.p.MicDisabled, x.p.CameraDisabled, x.Trust, false, x.p.SuspectedBot, x.OnBehalfOfName, x.HandedOverToName, x.p.InterpretingInto)).ToListAsync(ct);
         var outsiders = participants.Where(p => p.Trust == 2).Select(p => p.UserId).ToList();
         if (outsiders.Count > 0)
         {
@@ -1377,6 +1379,50 @@ public sealed class SetDelegatesLockedHandler(BlueChatDbContext db, ICurrentUser
         if (call.DelegatesLocked != request.Locked)
         {
             call.DelegatesLocked = request.Locked;
+            await db.SaveChangesAsync(ct);
+            await access.PublishAsync(call, "call.changed", ct);
+        }
+
+        return await access.DtoAsync(call, ct);
+    }
+}
+
+/// <summary>
+/// An interpreter switches direction (T-598; Microsoft Support "Use language interpretation in Microsoft Teams meetings", read 2026-12-15):
+/// interpreters "can switch between interpreting one language into the other" by selecting the language they interpret into. Only one of
+/// their two languages, in a meeting with interpretation on; everyone hears the change at once.
+/// </summary>
+public sealed record SetInterpreting(Guid CallId, string Language) : IRequest<CallDto>;
+
+public sealed class SetInterpretingHandler(BlueChatDbContext db, ICurrentUser currentUser, CallAccess access) : IRequestHandler<SetInterpreting, CallDto>
+{
+    public async Task<CallDto> Handle(SetInterpreting request, CancellationToken ct)
+    {
+        var call = await access.RequireAsync(request.CallId, ct);
+        if (call.State == CallState.Ended)
+        {
+            throw AppException.Conflict("call_ended");
+        }
+
+        var meeting = await db.Meetings.AsNoTracking().FirstOrDefaultAsync(m => m.ConversationId == call.ConversationId, ct);
+        var options = meeting is null ? null : BlueChat.Application.Features.Meetings.MeetingOptionsDto.Read(meeting.Options);
+        var mine = options is { Interpretation: true } ? options.Interpreters.Where(i => i.UserId == currentUser.UserId).ToList() : [];
+        var me = await db.CallParticipants.FirstOrDefaultAsync(p => p.CallId == call.Id && p.UserId == currentUser.UserId && p.Response == CallResponse.Joined, ct);
+        if (me is null || mine.Count == 0)
+        {
+            throw AppException.Forbidden("call_not_interpreter");
+        }
+
+        if (!mine.Any(i => i.From == request.Language || i.To == request.Language))
+        {
+            throw AppException.BadRequest("call_interpreting_language");
+        }
+
+        // Back to the language in the options is stored as none, so a later change of the options applies.
+        var into = mine.Any(i => i.To == request.Language) ? null : request.Language;
+        if (me.InterpretingInto != into)
+        {
+            me.InterpretingInto = into;
             await db.SaveChangesAsync(ct);
             await access.PublishAsync(call, "call.changed", ct);
         }

@@ -20,6 +20,17 @@ export function languageName(tag: string, uiLanguage: string): string {
 /** A person's id in the room (32 hex digits) from their user id. */
 const roomId = (userId: string) => userId.replace(/-/g, "").toLowerCase();
 
+/**
+ * The interpreters as they interpret now (T-598): one who "can switch between interpreting one language into the other" and did so
+ * speaks their first language, and hears the other.
+ */
+export function interpretingNow(interpreters: MeetingInterpreter[], participants: { userId: string; interpretingInto?: string | null }[] | undefined) {
+  return interpreters.map((i) => {
+    const into = participants?.find((p) => roomId(p.userId) === roomId(i.userId))?.interpretingInto;
+    return into === i.from ? { ...i, from: i.to, to: i.from } : i;
+  });
+}
+
 /** The languages I can listen in: what the interpreters speak, once each, in order. */
 export function listenLanguages(interpreters: MeetingInterpreter[]): string[] {
   return [...new Set(interpreters.map((i) => i.to))].sort();
@@ -36,4 +47,9 @@ export function voiceVolume(owner: string | undefined, interpreters: MeetingInte
   if (!listen || amInterpreter || !listenLanguages(interpreters).includes(listen)) return interpreting.length > 0 ? 0 : 1;
   if (interpreting.length === 0) return Math.min(1, Math.max(0, balance));
   return interpreting.some((i) => i.to === listen) ? 1 : 0;
+}
+
+/** What I can choose to listen in: the languages the interpreters were set to speak, and the ones they switched to. */
+export function choosableLanguages(interpreters: MeetingInterpreter[], now: MeetingInterpreter[]): string[] {
+  return [...new Set([...listenLanguages(interpreters), ...listenLanguages(now)])].sort();
 }

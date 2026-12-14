@@ -94,6 +94,13 @@ public sealed class CallsController(IMediator mediator) : ControllerBase
 
     public sealed record LockBody(bool Locked);
 
+    /// <summary>An interpreter switches the language they interpret into (T-598).</summary>
+    [HttpPut("calls/{callId:guid}/interpreting")]
+    public async Task<ApiResponse<CallDto>> SetInterpreting(Guid callId, InterpretingBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SetInterpreting(callId, body.Language ?? ""), ct));
+
+    public sealed record InterpretingBody(string? Language);
+
     [HttpPost("calls/{callId:guid}/participants")]
     public async Task<ApiResponse<CallDto>> Invite(Guid callId, InviteBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new InviteToCall(callId, body.UserId), ct));

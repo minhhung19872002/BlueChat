@@ -115,6 +115,43 @@ public sealed class MeetingRoomTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task An_interpreter_switches_between_their_two_languages_and_everyone_sees_it()
+    {
+        // T-598 (Microsoft Support "Use language interpretation in Microsoft Teams meetings", read 2026-12-15).
+        var tenant = "interp-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var bo = await PersonAsync(tenant, "Bo");
+        await NodeUpAsync("node-interp");
+        var created = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Summit", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC",
+            invitees = new object[] { new { userId = an.Id, required = true }, new { userId = bo.Id, required = true } },
+        }));
+        var meeting = created.GetProperty("meeting");
+        var (id, chat) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("conversationId").GetGuid());
+        var options = System.Text.Json.Nodes.JsonNode.Parse((await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{id}/options"))).GetRawText())!.AsObject();
+        options["interpretation"] = true;
+        options["interpreters"] = System.Text.Json.Nodes.JsonNode.Parse(JsonSerializer.Serialize(new[] { new { userId = an.Id, from = "en", to = "vi" } }));
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", options));
+        var callId = (await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = true }))).GetProperty("id").GetGuid();
+        await DataAsync(await an.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        await DataAsync(await bo.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        string? Into(JsonElement call) => call.GetProperty("participants").EnumerateArray().Single(p => p.GetProperty("userId").GetGuid() == an.Id)
+            .GetProperty("interpretingInto").GetString();
+
+        Into(await DataAsync(await bo.Client.GetAsync($"/api/v1/calls/{callId}"))).Should().BeNull("An interprets into the language in the options");
+        Into(await DataAsync(await an.Client.PutAsJsonAsync($"/api/v1/calls/{callId}/interpreting", new { language = "en" }))).Should().Be("en");
+        Into(await DataAsync(await bo.Client.GetAsync($"/api/v1/calls/{callId}"))).Should().Be("en");
+        // Only one of An's two languages; only interpreters switch.
+        await RefusedAsync(await an.Client.PutAsJsonAsync($"/api/v1/calls/{callId}/interpreting", new { language = "fr" }), HttpStatusCode.BadRequest,
+            "call_interpreting_language");
+        await RefusedAsync(await bo.Client.PutAsJsonAsync($"/api/v1/calls/{callId}/interpreting", new { language = "en" }), HttpStatusCode.Forbidden,
+            "call_not_interpreter");
+        Into(await DataAsync(await an.Client.PutAsJsonAsync($"/api/v1/calls/{callId}/interpreting", new { language = "vi" }))).Should().BeNull();
+    }
+
+    [Fact]
     public async Task Watermarks_reach_each_person_with_their_own_address()
     {
         // T-596 (Microsoft Learn "Require a watermark for sensitive Teams meetings", updated 2026-07-09, read 2026-12-15).

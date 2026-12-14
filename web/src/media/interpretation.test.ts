@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { languageName, listenLanguages, voiceVolume } from "./interpretation";
+import { choosableLanguages, interpretingNow, languageName, listenLanguages, voiceVolume } from "./interpretation";
 
 const lan = "11111111-1111-1111-1111-111111111111";
 const minh = "22222222-2222-2222-2222-222222222222";
@@ -32,5 +32,18 @@ describe("language interpretation (T-597)", () => {
     expect(voiceVolume(speaker, [], "vi", 0.3, undefined)).toBe(1);
     // A language no one interprets into any more falls back to the original.
     expect(voiceVolume(speaker, interpreters, "de", 0.3, undefined)).toBe(1);
+  });
+});
+
+describe("switching direction (T-598)", () => {
+  it("turns an interpreter around when they interpret into their first language, and offers both languages to listen in", () => {
+    const now = interpretingNow(interpreters, [{ userId: lan, interpretingInto: "en" }, { userId: minh, interpretingInto: null }]);
+    expect(now[0]).toEqual({ userId: lan, from: "vi", to: "en" });
+    expect(now[1]).toEqual(interpreters[1]);
+    expect(choosableLanguages(interpreters, now)).toEqual(["en", "fr", "vi"]);
+    // Those listening in English now hear Lan; with no one into Vietnamese now, those listening in it hear the original in full.
+    expect(voiceVolume(roomLan, now, "en", 0.3, undefined)).toBe(1);
+    expect(voiceVolume(roomLan, now, "vi", 0.3, undefined)).toBe(0);
+    expect(voiceVolume(speaker, now, "vi", 0.3, undefined)).toBe(1);
   });
 });

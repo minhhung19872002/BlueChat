@@ -1762,6 +1762,7 @@
   },
   "call": {
     "interpreting": "You are interpreting from {from} into {to}.",
+    "interpretInto": "Interpret into",
     "listenIn": "Listen to the meeting in",
     "originalAudio": "Original audio",
     "balanceVolume": "Balance volume (original audio)",

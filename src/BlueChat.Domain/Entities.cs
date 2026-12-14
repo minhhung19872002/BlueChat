@@ -1877,6 +1877,10 @@ public sealed class CallParticipant : Entity
     /// <summary>The guest's browser showed signs of being driven by a program (T-515): kept apart in the lobby and marked in the meeting
     /// until an organiser says it is not a bot.</summary>
     public bool SuspectedBot { get; set; }
+
+    /// <summary>An interpreter's language now (T-598): interpreters "can switch between interpreting one language into the other"; null is
+    /// the language set in the meeting's options.</summary>
+    public string? InterpretingInto { get; set; }
 }
 
 public enum QuestionState

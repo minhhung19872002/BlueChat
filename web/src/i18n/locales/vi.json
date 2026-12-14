@@ -1762,6 +1762,7 @@
   },
   "call": {
     "interpreting": "Bạn đang phiên dịch từ {from} sang {to}.",
+    "interpretInto": "Dịch sang",
     "listenIn": "Nghe cuộc họp bằng",
     "originalAudio": "Âm thanh gốc",
     "balanceVolume": "Cân bằng âm lượng (âm thanh gốc)",
