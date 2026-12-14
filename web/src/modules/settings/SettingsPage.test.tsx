@@ -38,6 +38,18 @@ describe("settings persistence", { timeout: 20_000 }, () => {
     expect(screen.queryByText("settings.appBar")).toBeNull();
   });
 
+  it("finds settings by their words and says when none match (T-584)", async () => {
+    useSession.getState().setMe({ userId: "u", tenantId: "t", tenantName: "T", displayName: "U", email: null, isGuest: false, permissions: [], settings: defaultSettings });
+    render(<QueryClientProvider client={new QueryClient()}><App><SettingsPage saveSettings={vi.fn()} /></App></QueryClientProvider>);
+    const box = screen.getByRole("searchbox", { name: "settings.search" });
+    fireEvent.change(box, { target: { value: "settings.urgentSound" } });
+    await waitFor(() => expect(screen.getByText("settings.appearance").closest<HTMLElement>(".ant-card")!.style.display).toBe("none"));
+    expect(screen.getByText("settings.urgentSound").closest<HTMLElement>(".ant-form-item")!.style.display).toBe("");
+    expect(screen.getByText("settings.callSounds").closest<HTMLElement>(".ant-form-item")!.style.display).toBe("none");
+    fireEvent.change(box, { target: { value: "zzzz" } });
+    expect(await screen.findByText("settings.searchNone")).toBeTruthy();
+  });
+
   it("shows the meeting chat notification choices with their defaults (T-565)", async () => {
     useSession.getState().setMe({ userId: "u", tenantId: "t", tenantName: "T", displayName: "U", email: null, isGuest: false, permissions: [], settings: defaultSettings });
     render(<QueryClientProvider client={new QueryClient()}><App><SettingsPage saveSettings={vi.fn()} /></App></QueryClientProvider>);

@@ -715,3 +715,6 @@ body.bc-banners-compact .ant-notification-notice-description { overflow: hidden;
 .bc-choice-row { display: flex !important; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
 .bc-choice-row > span, .bc-choice-row > label { flex: 0 0 18rem; }
 .bc-choice-row .ant-select { inline-size: 14rem !important; min-inline-size: 0 !important; }
+
+/* The settings search box (T-584). */
+.bc-settings-search { max-width: 28rem; margin-block-end: 1rem; }

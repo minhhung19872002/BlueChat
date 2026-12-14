@@ -20,6 +20,7 @@ import { SignLanguageCard } from "./SignLanguageCard";
 import { MessageShortcutsCard } from "./MessageShortcutsCard";
 import { CallHandlingCard } from "./CallHandlingCard";
 import { usePeopleSearch } from "../calls/peopleSearch";
+import { filterSettings } from "./settingsSearch";
 
 /**
  * Personal settings, stored on the server (org.user_settings) so they follow the user to every device; each change
@@ -65,10 +66,22 @@ export default function SettingsPage({ saveSettings = api.saveSettings }: { save
     save.mutate({ ...useSession.getState().settings, ...values });
   };
   const defaultWeekStart = localeWeekStart(language);
+  // The settings search box (T-584), applied again after every render so settings that appear later are filtered too.
+  const [search, setSearch] = useState("");
+  const [found, setFound] = useState(-1);
+  const form = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const shown = filterSettings(form.current, search);
+    setFound((current) => (current === shown ? current : shown));
+  });
 
   return (
     <div className="bc-page">
       <Typography.Title level={1}>{t("settings.title")}</Typography.Title>
+      <Input.Search className="bc-settings-search" allowClear placeholder={t("settings.search")} aria-label={t("settings.search")}
+        value={search} onChange={(e) => setSearch(e.target.value)} />
+      {search.trim() !== "" && found === 0 && <p role="status">{t("settings.searchNone")}</p>}
+      <div ref={form}>
       <Form layout="vertical" className="bc-settings" disabled={save.isPending}>
         <Card title={<h2 className="bc-card-title">{t("settings.appearance")}</h2>}>
           <Form.Item label={t("settings.theme")} htmlFor="bc-theme">
@@ -206,6 +219,7 @@ export default function SettingsPage({ saveSettings = api.saveSettings }: { save
           </Form.Item>
         </Card>
       </Form>
+      </div>
     </div>
   );
 }

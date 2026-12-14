@@ -287,6 +287,8 @@
     "msgMove": "Move to the previous or next message"
   },
   "settings": {
+    "search": "Search settings",
+    "searchNone": "No settings match these words.",
     "availabilityAlertAdd": "Add a person to be told when they're available",
     "chat_followed": "Replies to followed threads and posts",
     "chatNotifications": "Chats and channels",
