@@ -300,6 +300,9 @@ function NotificationsCard({ settings, change }: { settings: UserSettings; chang
     <Form.Item label={t("settings.quickReactions")} extra={t("settings.quickReactionsHelp", { count: MAX_QUICK_REACTIONS })}>
       <QuickReactionsSetting value={settings.quickReactions ?? []} onChange={(list) => change("quickReactions", list)} />
     </Form.Item>
+    <Form.Item label={t("settings.scheduleSuggestions")} extra={t("settings.scheduleSuggestionsHelp")} htmlFor="bc-schedule-suggestions">
+      <Switch id="bc-schedule-suggestions" checked={settings.scheduleSendSuggestions !== false} onChange={(value) => change("scheduleSendSuggestions", value)} />
+    </Form.Item>
     <Form.Item label={t("settings.sideChats")} extra={t("settings.sideChatsHelp")} htmlFor="bc-side-chats">
       <Switch id="bc-side-chats" checked={settings.meetingSideChats !== false} onChange={(value) => change("meetingSideChats", value)} />
     </Form.Item>

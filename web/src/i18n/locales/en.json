@@ -282,6 +282,8 @@
     "msgMove": "Move to the previous or next message"
   },
   "settings": {
+    "scheduleSuggestions": "Suggest scheduling messages",
+    "scheduleSuggestionsHelp": "In a one-on-one chat, suggest sending later while the other person is outside their work hours.",
     "keyboardUnmute": "Keyboard shortcut to unmute",
     "keyboardUnmuteHelp": "In a call, hold Ctrl+Space to speak for a moment while you're muted.",
     "quickReactions": "Quick reactions",

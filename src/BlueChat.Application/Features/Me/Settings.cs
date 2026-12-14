@@ -118,6 +118,10 @@ public sealed record UserSettingsDto
     /// <summary>Side chats in the meeting chat window (T-048; MC1523090: "Users can turn off the side-chat tab experience").</summary>
     public bool MeetingSideChats { get; init; } = true;
 
+    /// <summary>Suggest scheduling a message while the other person is outside their work hours (T-486, T-487); Microsoft Support
+    /// "Schedule send suggestions in Teams chat": people can turn the suggestions off.</summary>
+    public bool ScheduleSendSuggestions { get; init; } = true;
+
     /// <summary>The ring for calls to me (T-357), one of <see cref="Ringtones"/>: BlueChat's own tones, made in the browser.
     /// Teams has a ringtone choice under Settings › Calls (used as a user, not compared again).</summary>
     public string Ringtone { get; init; } = "classic";

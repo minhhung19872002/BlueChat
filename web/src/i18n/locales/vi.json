@@ -282,6 +282,8 @@
     "msgMove": "Sang tin trước hoặc sau"
   },
   "settings": {
+    "scheduleSuggestions": "Gợi ý hẹn giờ gửi tin",
+    "scheduleSuggestionsHelp": "Trong chat 1:1, gợi ý gửi sau khi người kia đang ngoài giờ làm việc.",
     "keyboardUnmute": "Phím tắt để bật mic",
     "keyboardUnmuteHelp": "Trong cuộc gọi, giữ Ctrl+Space để nói tạm thời khi đang tắt mic.",
     "quickReactions": "Cảm xúc nhanh",

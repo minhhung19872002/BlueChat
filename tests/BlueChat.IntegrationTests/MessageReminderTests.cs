@@ -153,6 +153,12 @@ public sealed class MessageReminderTests(StackFixture stack)
         await StackFixture.DataAsync(await ben.Client.PutAsJsonAsync("/api/v1/me/settings", changed));
         (await StackFixture.DataAsync(await ben.Client.GetAsync("/api/v1/me/settings"))).GetProperty("keyboardUnmute").GetBoolean().Should().BeTrue();
 
+        // Schedule send suggestions (T-487): on until turned off.
+        settings.GetProperty("scheduleSendSuggestions").GetBoolean().Should().BeTrue();
+        changed["scheduleSendSuggestions"] = JsonSerializer.SerializeToElement(false);
+        await StackFixture.DataAsync(await ben.Client.PutAsJsonAsync("/api/v1/me/settings", changed));
+        (await StackFixture.DataAsync(await ben.Client.GetAsync("/api/v1/me/settings"))).GetProperty("scheduleSendSuggestions").GetBoolean().Should().BeFalse();
+
         // The ring for calls (T-357): "classic" by default, one of BlueChat's own rings, nothing else.
         settings.GetProperty("ringtone").GetString().Should().Be("classic");
         changed["enterKey"] = JsonSerializer.SerializeToElement("newline");

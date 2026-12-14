@@ -57,6 +57,8 @@ export interface UserSettings {
   quickViewsCollapsed?: boolean;
   /** Side chats in the meeting chat window (T-048). */
   meetingSideChats?: boolean;
+  /** Suggest scheduling while the other person is outside their work hours (T-487). */
+  scheduleSendSuggestions?: boolean;
 }
 
 export const defaultSettings: UserSettings = {

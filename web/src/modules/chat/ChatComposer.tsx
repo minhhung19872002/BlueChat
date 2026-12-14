@@ -83,7 +83,8 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
   const [importance, setImportance] = useState(initialImportance);
   const [scheduling, setScheduling] = useState(false);
   const [sendAt, setSendAt] = useState("");
-  const peer = usePresence(suggestScheduleFor?.userId);
+  const suggestionsOn = useSession((state) => state.settings.scheduleSendSuggestions) !== false;
+  const peer = usePresence(suggestionsOn ? suggestScheduleFor?.userId : undefined);
   const [suggestionDismissed, setSuggestionDismissed] = useState(false);
   const resumesAt = peer?.outsideWorkHours && peer.workResumesAt ? new Date(peer.workResumesAt) : null;
   // Microsoft: no suggestion for an important or urgent message, nor in the 30 minutes before their work hours.

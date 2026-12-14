@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatComposer } from "./ChatComposer";
+import { useSession } from "../../store/session";
 
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock("./RichEditor", () => import("./richEditorStub"));
@@ -290,6 +291,17 @@ describe("chat composer", () => {
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "Hi" } });
     fireEvent.click(screen.getByRole("button", { name: "composer.suggestScheduleNo" }));
     expect(screen.queryByRole("note")).toBeNull();
+    peer.current = null;
+  });
+
+  it("does not suggest it when turned off in Settings (T-487)", () => {
+    peer.current = { userId: "lan", outsideWorkHours: true, workResumesAt: new Date(Date.now() + 5 * 3_600_000).toISOString() };
+    const before = useSession.getState().settings;
+    useSession.setState({ settings: { ...before, scheduleSendSuggestions: false } });
+    render(<ChatComposer onSend={vi.fn()} onSchedule={vi.fn()} suggestScheduleFor={{ userId: "lan", name: "Lan" }} />);
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Hi" } });
+    expect(screen.queryByRole("note")).toBeNull();
+    useSession.setState({ settings: before });
     peer.current = null;
   });
 });
