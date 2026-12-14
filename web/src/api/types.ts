@@ -117,6 +117,8 @@ export interface Me {
   feedback?: boolean;
   /** The messaging policy offers the reading view on messages (T-475). */
   readingView?: boolean;
+  /** The messaging policy allows suggestions to schedule a message (T-488). */
+  scheduleSendSuggestions?: boolean;
 }
 
 export interface Conversation {

@@ -304,4 +304,15 @@ describe("chat composer", () => {
     useSession.setState({ settings: before });
     peer.current = null;
   });
+
+  it("does not suggest it when the messaging policy turns it off (T-488)", () => {
+    peer.current = { userId: "lan", outsideWorkHours: true, workResumesAt: new Date(Date.now() + 5 * 3_600_000).toISOString() };
+    const before = useSession.getState().me;
+    useSession.setState({ me: { ...(before ?? {}), scheduleSendSuggestions: false } as never });
+    render(<ChatComposer onSend={vi.fn()} onSchedule={vi.fn()} suggestScheduleFor={{ userId: "lan", name: "Lan" }} />);
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Hi" } });
+    expect(screen.queryByRole("note")).toBeNull();
+    useSession.setState({ me: before });
+    peer.current = null;
+  });
 });

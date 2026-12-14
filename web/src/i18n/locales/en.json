@@ -2086,6 +2086,7 @@
         "allowUploadStickers": "Add stickers",
         "allowUserFeedback": "Send feedback to administrators",
         "allowReadingView": "Reading view on messages",
+        "allowScheduleSendSuggestions": "Schedule send suggestions",
         "allowDeleteCustomEmojis": "Delete custom emojis",
         "maxChatFileMegabytes": "Largest file in chats (MB)",
         "allowCreateTeams": "Create teams",

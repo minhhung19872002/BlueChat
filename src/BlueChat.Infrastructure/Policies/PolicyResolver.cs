@@ -70,6 +70,10 @@ public sealed record MessagingPolicySettings
     /// (learn.microsoft.com/microsoftteams/messaging-policies-in-teams, read 2026-12-14): BlueChat's reading view (T-355, T-474,
     /// T-475). On by default; a policy can turn it off.</summary>
     public bool AllowReadingView { get; init; } = true;
+
+    /// <summary>Microsoft Support "Schedule send suggestions in Teams chat" (read 2026-12-14): an admin can turn the suggestions off
+    /// for the organisation. BlueChat keeps it with the messaging policy (T-488); on by default.</summary>
+    public bool AllowScheduleSendSuggestions { get; init; } = true;
 }
 
 /// <summary>Teams policy settings (spec §10.2). Microsoft: "Your org can restrict who can create teams"

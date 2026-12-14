@@ -2086,6 +2086,7 @@
         "allowUploadStickers": "Thêm sticker",
         "allowUserFeedback": "Gửi góp ý cho quản trị viên",
         "allowReadingView": "Chế độ đọc trên tin nhắn",
+        "allowScheduleSendSuggestions": "Gợi ý hẹn giờ gửi",
         "allowDeleteCustomEmojis": "Xoá emoji tuỳ chỉnh",
         "maxChatFileMegabytes": "Tệp lớn nhất trong chat (MB)",
         "allowCreateTeams": "Tạo nhóm",

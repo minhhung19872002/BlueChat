@@ -480,9 +480,11 @@ public sealed class AdminCenterTests(StackFixture stack)
         (await DataAsync(await lanClient.GetAsync("/api/v1/me"))).GetProperty("readingView").GetBoolean().Should().BeTrue();
         // The same policy also turns off the reading view on messages (T-475, Learn messaging policies "Immersive reader for messages").
         await DataAsync(await stack.Client(stack.BlueId.Token(adminUser), "en").PostAsJsonAsync("/api/v1/admin/policies",
-            new { type = (int)PolicyType.Messaging, name = "Global", settings = new { allowUserFeedback = false, allowReadingView = false } }));
+            new { type = (int)PolicyType.Messaging, name = "Global", settings = new { allowUserFeedback = false, allowReadingView = false, allowScheduleSendSuggestions = false } }));
         (await DataAsync(await lanClient.GetAsync("/api/v1/me"))).GetProperty("feedback").GetBoolean().Should().BeFalse();
         (await DataAsync(await lanClient.GetAsync("/api/v1/me"))).GetProperty("readingView").GetBoolean().Should().BeFalse();
+        // And the suggestions to schedule a message (T-488).
+        (await DataAsync(await lanClient.GetAsync("/api/v1/me"))).GetProperty("scheduleSendSuggestions").GetBoolean().Should().BeFalse();
         var off = await lanClient.PostAsJsonAsync("/api/v1/me/feedback", Body(FeedbackKind.Problem, null, "vẫn gửi", "chat", true));
         (off.StatusCode, (await off.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString())
             .Should().Be((HttpStatusCode.Forbidden, "feedback_disabled"));
