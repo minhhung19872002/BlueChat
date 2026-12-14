@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { setAvailabilityAlert, useAlertPeople } from "../../notify/AvailabilityAlerts";
 import { RINGTONES, startRing, type RingtoneName } from "../../media/ringtone";
-import { App as AntApp, Button, Card, Form, notification, Radio, Select, Switch, Typography } from "antd";
+import { App as AntApp, Button, Card, Form, Input, notification, Radio, Select, Switch, Typography } from "antd";
 import { CHIMES, playChime, SOUND_KINDS, type ChimeName } from "../../notify/chime";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -317,7 +317,7 @@ function NotificationsCard({ settings, change }: { settings: UserSettings; chang
     {/* Chat and channel notifications (T-576). */}
     <Form.Item label={t("settings.chatNotifications")} extra={t("settings.chatNotificationsHelp")}>
       <div className="bc-calendar-notifications">
-        {(["mentions", "teamMentions", "tags", "replies", "reactions", "followed"] as const).map((kind) => <label key={kind}>{t(`settings.chat_${kind}`)}
+        {(["mentions", "teamMentions", "tags", "replies", "reactions", "followed"] as const).map((kind) => <label key={kind} className="bc-choice-row"><span>{t(`settings.chat_${kind}`)}</span>
           <Select aria-label={t(`settings.chat_${kind}`)} value={settings.chatNotifications?.[kind] ?? "both"} style={{ minWidth: 200 }}
             onChange={(value) => change("chatNotifications", { ...settings.chatNotifications, [kind]: value })}
             options={(["both", "feed", "off"] as const).map((value) => ({ value, label: t(`settings.calendarShow_${value}`) }))} /></label>)}
@@ -326,7 +326,7 @@ function NotificationsCard({ settings, change }: { settings: UserSettings; chang
     {/* Calendar notifications (T-567; Microsoft Support "Manage notifications in Microsoft Teams", read 2026-12-15). */}
     <Form.Item label={t("settings.calendarNotifications")} extra={t("settings.calendarNotificationsHelp")}>
       <div className="bc-calendar-notifications">
-        {(["invites", "updates", "cancellations", "forwarded"] as const).map((kind) => <label key={kind}>{t(`settings.calendar_${kind}`)}
+        {(["invites", "updates", "cancellations", "forwarded"] as const).map((kind) => <label key={kind} className="bc-choice-row"><span>{t(`settings.calendar_${kind}`)}</span>
           <Select aria-label={t(`settings.calendar_${kind}`)} value={settings.calendarNotifications?.[kind] ?? "both"} style={{ minWidth: 200 }}
             onChange={(value) => change("calendarNotifications", { ...settings.calendarNotifications, [kind]: value })}
             options={(["both", "feed", "off"] as const).map((value) => ({ value, label: t(`settings.calendarShow_${value}`) }))} /></label>)}
@@ -377,8 +377,8 @@ function NotificationsCard({ settings, change }: { settings: UserSettings; chang
         <Button size="small" aria-label={t("settings.availabilityAlertOff", { name: person.name })}
           onClick={() => setAvailabilityAlert(person, false)}>{t("settings.turnOff")}</Button></li>)}</ul>}
       {/* "Manage notifications", then enter contact names (T-578). */}
-      <input aria-label={t("settings.availabilityAlertAdd")} placeholder={t("settings.availabilityAlertAdd")} value={alertQuery}
-        onChange={(e) => setAlertQuery(e.target.value)} />
+      <Input aria-label={t("settings.availabilityAlertAdd")} placeholder={t("settings.availabilityAlertAdd")} value={alertQuery} allowClear
+        style={{ maxWidth: 360 }} onChange={(e) => setAlertQuery(e.target.value)} />
       {alertFound.length > 0 && <ul className="bc-meeting-found">{alertFound.filter((p) => !alerted.some((a) => a.userId === p.userId)).map((p) =>
         <li key={p.userId}><button type="button" onClick={() => { setAvailabilityAlert({ userId: p.userId, name: p.displayName }, true); setAlertQuery(""); }}>
           {p.displayName}</button></li>)}</ul>}
@@ -392,7 +392,7 @@ function NotificationsCard({ settings, change }: { settings: UserSettings; chang
     {/* A sound per kind of notification (T-574). */}
     <Form.Item label={t("settings.notificationSounds")}>
       <div className="bc-notification-sounds">
-        {SOUND_KINDS.map((kind) => <div key={kind}>
+        {SOUND_KINDS.map((kind) => <div key={kind} className="bc-choice-row">
           <label htmlFor={`bc-sound-${kind}`}>{t(`settings.soundKind_${kind}`)}</label>
           <Select id={`bc-sound-${kind}`} value={settings.notificationSounds?.[kind] ?? "chime"} style={{ minWidth: 160 }}
             onChange={(value) => change("notificationSounds", { ...settings.notificationSounds, [kind]: value })}

@@ -709,3 +709,9 @@ a.bc-apps-item { color: var(--bc-text); text-decoration: none; }
 /* Compact banners (T-570): less padding, a one-line preview. */
 body.bc-banners-compact .ant-notification-notice { padding: 0.5rem 0.75rem; }
 body.bc-banners-compact .ant-notification-notice-description { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+/* Settings: one row per kind in a group of notification choices (T-567, T-574, T-576): its name, then its choice. */
+.bc-calendar-notifications, .bc-notification-sounds { display: grid; gap: 0.5rem; }
+.bc-choice-row { display: flex !important; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+.bc-choice-row > span, .bc-choice-row > label { flex: 0 0 18rem; }
+.bc-choice-row .ant-select { inline-size: 14rem !important; min-inline-size: 0 !important; }
