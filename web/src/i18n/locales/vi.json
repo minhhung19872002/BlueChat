@@ -659,6 +659,9 @@
     "offline": "Chỉ dùng dữ liệu mẫu"
   },
   "teams": {
+    "copyChannelLink": "Sao chép liên kết tới {name}",
+    "channelLinkCopied": "Đã sao chép liên kết tới kênh",
+    "channelLinkFailed": "Không sao chép được liên kết",
     "listWidth": "Độ rộng danh sách nhóm",
     "findSender": "Người gửi",
     "findAnyone": "Bất kỳ ai",

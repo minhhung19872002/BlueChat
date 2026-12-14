@@ -659,6 +659,9 @@
     "offline": "Sample data only"
   },
   "teams": {
+    "copyChannelLink": "Copy link to {name}",
+    "channelLinkCopied": "Link to the channel copied",
+    "channelLinkFailed": "The link couldn't be copied",
     "listWidth": "Width of the teams list",
     "findSender": "Sent by",
     "findAnyone": "Anyone",

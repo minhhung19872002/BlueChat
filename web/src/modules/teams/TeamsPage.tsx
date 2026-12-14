@@ -1,4 +1,5 @@
 import { PlusOutlined, UsergroupAddOutlined, CheckOutlined } from "@ant-design/icons";
+import { App as AntApp } from "antd";
 import { OutgoingWebhooksSection } from "./OutgoingWebhooksSection";
 import { TeamBotsSection } from "./TeamBotsSection";
 import { ExternalChannelsPanel } from "./ExternalChannelsPanel";
@@ -73,6 +74,7 @@ function channelRights(team: Team, privateAllowed = true) {
 /** Teams and channels of the signed-in user, with creating, joining and managing teams and channels. */
 /** The Teams app, or one channel on its own (`embedded`: opened from the combined chat list, T-015). */
 export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } = {}) {
+  const { message } = AntApp.useApp();
   const calls = useCalls();
   // Profile cards from people's names in posts (T-344).
   const personActions = usePersonActions();
@@ -267,6 +269,12 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     if (action === "moderation") { setPanel({ kind: "moderation", ...selection }); return; }
     if (action === "notifications") { setPanel({ kind: "notifications", ...selection }); return; }
     if (action === "find") { setPanel({ kind: "find", ...selection }); return; }
+    if (action === "copyLink") {
+      // Opens the channel for anyone who may see it (T-590); others get the page's usual "not found".
+      const link = `${window.location.origin}/teams?team=${encodeURIComponent(selection.teamId)}&channel=${encodeURIComponent(selection.channelId)}`;
+      void navigator.clipboard?.writeText(link).then(() => message.success(t("teams.channelLinkCopied")), () => message.error(t("teams.channelLinkFailed")));
+      return;
+    }
     if (action !== "delete") {
       const change = action === "pin" || action === "unpin" ? { pinned: action === "pin" } : { hidden: action === "hide" };
       void api.setChannelPreference(selection.teamId, selection.channelId, change).then(refresh);

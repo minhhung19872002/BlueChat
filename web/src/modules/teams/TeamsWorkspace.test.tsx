@@ -160,7 +160,9 @@ describe("teams workspace actions", () => {
     fireEvent.click(screen.getByRole("button", { name: "teams.deleteChannel" }));
     expect(onChannelAction).toHaveBeenCalledWith({ teamId: "t1", channelId: "c2" }, "delete");
     rerender(<TeamsWorkspace teams={teams} selected={{ teamId: "t2", channelId: "c3" }} onChannelAction={onChannelAction} />);
-    expect(screen.queryByRole("button", { name: "teams.editChannel" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "teams.editChannel" })).toBeNull();    // T-590: any channel's link can be copied.
+    fireEvent.click(screen.getByRole("button", { name: "teams.copyChannelLink" }));
+    expect(onChannelAction).toHaveBeenCalledWith({ teamId: "t2", channelId: "c3" }, "copyLink");
   });
 
   it("lists archived teams last under their own heading and marks their channels read only", () => {

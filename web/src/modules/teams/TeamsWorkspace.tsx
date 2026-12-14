@@ -1,5 +1,5 @@
 import { PaneDivider, usePaneWidth } from "../../layout/PaneDivider";
-import { ArrowDownOutlined, BellOutlined, ArrowLeftOutlined, ArrowUpOutlined, AuditOutlined, DeleteOutlined, ShareAltOutlined, DownOutlined, EditOutlined, EyeInvisibleOutlined, EyeOutlined, LockOutlined, PlusOutlined, PushpinOutlined, RightOutlined, SearchOutlined, SettingOutlined, TeamOutlined, UserOutlined, VideoCameraOutlined } from "@ant-design/icons";
+import { ArrowDownOutlined, BellOutlined, LinkOutlined, ArrowLeftOutlined, ArrowUpOutlined, AuditOutlined, DeleteOutlined, ShareAltOutlined, DownOutlined, EditOutlined, EyeInvisibleOutlined, EyeOutlined, LockOutlined, PlusOutlined, PushpinOutlined, RightOutlined, SearchOutlined, SettingOutlined, TeamOutlined, UserOutlined, VideoCameraOutlined } from "@ant-design/icons";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { TeamAvatar } from "./TeamAvatar";
@@ -26,7 +26,7 @@ export interface TeamSummary { id: string; name: string; channels: ChannelSummar
   /** May create private channels; and is a team owner (who may delete private channels). */
   canCreatePrivate?: boolean; isOwner?: boolean }
 export type TeamAction = "manage" | "addChannel" | "moveUp" | "moveDown";
-export type ChannelAction = "edit" | "delete" | "pin" | "unpin" | "hide" | "show" | "members" | "moderation" | "notifications" | "find";
+export type ChannelAction = "edit" | "delete" | "pin" | "unpin" | "hide" | "show" | "members" | "moderation" | "notifications" | "find" | "copyLink";
 export interface ChannelSelection { teamId: string; channelId: string }
 
 interface TeamsWorkspaceProps {
@@ -264,6 +264,10 @@ export function TeamsWorkspace({ teams, onMarkAllRead, selected, onSelect, unava
           <header className="bc-teams-detail-header"><button type="button" className="bc-teams-back" aria-label={t("teams.back")} onClick={() => setMobileDetail(false)}><ArrowLeftOutlined aria-hidden="true" /></button><TeamAvatar teamId={selectedTeam.id} imageKey={selectedTeam.imageKey} /><div><h2>{selectedChannel.name}</h2><p>{selectedTeam.name}</p></div>
             {onChannelAction && <button type="button" className="bc-team-tool" aria-label={t("teams.findInChannel", { name: selectedChannel.name })}
               onClick={() => onChannelAction({ teamId: homeOf(selectedTeam, selectedChannel), channelId: selectedChannel.id }, "find")}><SearchOutlined aria-hidden="true" /></button>}
+            {/* "More team options > Copy link" (T-590; Microsoft Support "Create a link or a code for joining a team in Microsoft Teams", read
+                2026-12-15: "The link will be automatically copied to your clipboard. Paste the channel link in a chat or channel conversation"). */}
+            {onChannelAction && <button type="button" className="bc-team-tool" aria-label={t("teams.copyChannelLink", { name: selectedChannel.name })}
+              onClick={() => onChannelAction({ teamId: homeOf(selectedTeam, selectedChannel), channelId: selectedChannel.id }, "copyLink")}><LinkOutlined aria-hidden="true" /></button>}
             {onChannelAction && <button type="button" className="bc-team-tool" aria-label={t("teams.channelNotifications", { name: selectedChannel.name })}
               onClick={() => onChannelAction({ teamId: homeOf(selectedTeam, selectedChannel), channelId: selectedChannel.id }, "notifications")}><BellOutlined aria-hidden="true" /></button>}
             {onChannelAction && <button type="button" className="bc-team-tool" aria-pressed={selectedChannel.pinnedOrder != null} aria-label={t(selectedChannel.pinnedOrder != null ? "teams.unpinChannel" : "teams.pinChannel", { name: selectedChannel.name })}
