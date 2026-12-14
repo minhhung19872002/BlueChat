@@ -15,14 +15,17 @@ export const MAX_CALL_GROUP = 25;
  * one-on-one calls to me ring only me, are forwarded to a contact or my call group, or also ring them ("simultaneous ring"); "Call
  * group members can receive calls on your behalf"; "call group notifications are off by default" for the members.
  */
-export function CallHandlingCard({ settings, apply }: { settings: UserSettings; apply: (values: Partial<UserSettings>) => void }) {
+export function CallHandlingCard({ settings, apply, own = true }: { settings: UserSettings; apply: (values: Partial<UserSettings>) => void;
+  /** False: someone else's, changed by a delegate they let manage them (T-540) — only their call and delegate settings show. */
+  own?: boolean }) {
   const { t } = useTranslation();
   const handling = settings.callHandling ?? "ring";
   const target = settings.callTarget ?? "person";
   const group = settings.callGroup ?? [];
   const contact = settings.callTargetUserId ?? null;
   const delegates = settings.delegates ?? [];
-  const delegators = useQuery({ queryKey: ["me", "delegators"], queryFn: api.delegators });
+  const managers = settings.delegatesWhoManage ?? [];
+  const delegators = useQuery({ queryKey: ["me", "delegators"], queryFn: api.delegators, enabled: own });
   return <Card title={<h2 className="bc-card-title">{t("settings.callHandling")}</h2>}>
     <Form.Item label={t("settings.whenCalled")} htmlFor="bc-call-handling">
       <Select id="bc-call-handling" value={handling} onChange={(value: "ring" | "forward" | "alsoRing") => apply({ callHandling: value })}
@@ -39,21 +42,27 @@ export function CallHandlingCard({ settings, apply }: { settings: UserSettings; 
       onChange={(ids) => apply({ callGroup: ids })} />
     {/* Delegates (T-529): "people who make and receive calls on someone else's behalf"; here, who forwarding can ring. */}
     <People legend={t("settings.delegates", { count: delegates.length, max: MAX_CALL_GROUP })} chosen={delegates} max={MAX_CALL_GROUP}
-      onChange={(ids) => apply({ delegates: ids })} />
+      onChange={(ids) => apply({ delegates: ids, delegatesWhoManage: managers.filter((id) => ids.includes(id)) })}
+      // "Change call and delegate settings" (T-540), for each delegate.
+      extra={(id, name) => <label className="bc-settings-permission"><input type="checkbox" checked={managers.includes(id)}
+        aria-label={t("settings.delegateManages", { name })}
+        onChange={(event) => apply({ delegatesWhoManage: event.target.checked ? [...managers, id] : managers.filter((other) => other !== id) })} />
+        {t("settings.delegateManagesShort")}</label>} />
     {/* T-530: whose calls reach me as their delegate. */}
-    {(delegators.data ?? []).length > 0 && <p>{t("settings.delegateFor", { names: delegators.data!.map((d) => d.displayName).join(", ") })}</p>}
+    {own && (delegators.data ?? []).length > 0 && <p>{t("settings.delegateFor", { names: delegators.data!.map((d) => d.displayName).join(", ") })}</p>}
     {delegates.length > 0 && <Form.Item label={t("settings.announceDelegateJoins")} htmlFor="bc-announce-delegates">
       <Switch id="bc-announce-delegates" checked={settings.announceDelegateJoins === true} onChange={(value) => apply({ announceDelegateJoins: value })} />
     </Form.Item>}
-    <Form.Item label={t("settings.callGroupCalls")} extra={t("settings.callGroupCallsHelp")} htmlFor="bc-call-group-calls">
+    {own && <Form.Item label={t("settings.callGroupCalls")} extra={t("settings.callGroupCallsHelp")} htmlFor="bc-call-group-calls">
       <Switch id="bc-call-group-calls" checked={settings.callGroupCalls === true} onChange={(value) => apply({ callGroupCalls: value })} />
-    </Form.Item>
+    </Form.Item>}
     <p><small>{t("settings.callHandlingHint")}</small></p>
   </Card>;
 }
 
 /** A short list of people of the organisation, found by name. */
-function People({ legend, chosen, max, onChange }: { legend: string; chosen: string[]; max: number; onChange: (ids: string[]) => void }) {
+function People({ legend, chosen, max, onChange, extra }: { legend: string; chosen: string[]; max: number; onChange: (ids: string[]) => void;
+  extra?: (id: string, name: string) => React.ReactNode }) {
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
   const found = usePeopleSearch(query).filter((p) => !chosen.includes(p.userId));
@@ -62,6 +71,7 @@ function People({ legend, chosen, max, onChange }: { legend: string; chosen: str
   return <fieldset className="bc-settings-signers">
     <legend>{legend}</legend>
     {chosen.length > 0 && <ul>{chosen.map((id, index) => <li key={id}>{nameOf(index)}
+      {extra?.(id, nameOf(index))}
       <button type="button" aria-label={t("settings.removeSigner", { name: nameOf(index) })}
         onClick={() => onChange(chosen.filter((other) => other !== id))}>{t("settings.remove")}</button></li>)}</ul>}
     {(chosen.length < max || max === 1) && <>

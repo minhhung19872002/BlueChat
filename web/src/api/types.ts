@@ -35,6 +35,8 @@ export interface UserSettings {
   delegates?: string[];
   /** "Announce when delegates join the call" (T-534). */
   announceDelegateJoins?: boolean;
+  /** Delegates I let change my call and delegate settings (T-540); some of <c>delegates</c>. */
+  delegatesWhoManage?: string[];
   callTargetUserId?: string | null;
   callGroup?: string[];
   /** Rung for the call groups I am in (off by default). */

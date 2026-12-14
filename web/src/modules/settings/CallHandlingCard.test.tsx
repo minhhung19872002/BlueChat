@@ -48,7 +48,7 @@ describe("call handling (T-528)", () => {
     const finders = screen.getAllByLabelText("Find a person");
     fireEvent.change(finders[1]!, { target: { value: "da" } });
     fireEvent.click(await screen.findByRole("button", { name: "Add Dan" }, { timeout: 2000 }));
-    expect(apply).toHaveBeenCalledWith({ delegates: ["u1", "u2"] });
+    expect(apply).toHaveBeenCalledWith({ delegates: ["u1", "u2"], delegatesWhoManage: [] });
     // A tone when they join (T-534), offered once there are delegates.
     fireEvent.click(screen.getByRole("switch", { name: "Announce when delegates join the call" }));
     expect(apply).toHaveBeenCalledWith({ announceDelegateJoins: true });
@@ -57,5 +57,19 @@ describe("call handling (T-528)", () => {
     delegators.mockResolvedValueOnce([{ userId: "b", displayName: "Bob" }, { userId: "e", displayName: "Eve" }]);
     show({});
     expect(await screen.findByText("You take calls for: Bob, Eve")).toBeTruthy();
+  });
+
+  it("lets a delegate change my call settings, and drops that with the delegate (T-540)", async () => {
+    const apply = show({ delegates: ["u1", "u2"], delegatesWhoManage: ["u2"] });
+    fireEvent.click(await screen.findByLabelText("Cara can change my call and delegate settings"));
+    expect(apply).toHaveBeenCalledWith({ delegatesWhoManage: ["u2", "u1"] });
+    fireEvent.click(screen.getByRole("button", { name: "Remove Dan" }));
+    expect(apply).toHaveBeenCalledWith({ delegates: ["u1"], delegatesWhoManage: [] });
+  });
+
+  it("shows only someone else's call settings when a delegate manages them (T-540)", () => {
+    render(<QueryClientProvider client={new QueryClient()}><CallHandlingCard settings={{} as UserSettings} apply={vi.fn()} own={false} /></QueryClientProvider>);
+    expect(screen.queryByRole("switch", { name: "Ring me for call groups I'm in" })).toBeNull();
+    expect(delegators).not.toHaveBeenCalled();
   });
 });

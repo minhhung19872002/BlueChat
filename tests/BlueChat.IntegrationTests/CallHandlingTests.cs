@@ -99,6 +99,28 @@ public sealed class CallHandlingTests(StackFixture stack)
         await EndAsync(alice, call);
         (await DataAsync(await cara.Client.GetAsync("/api/v1/me/delegators")))[0].GetProperty("onCallWith").ValueKind.Should().Be(JsonValueKind.Null);
 
+        // Bob lets Cara manage his call and delegate settings (T-540): she reads and changes them; Dan, not allowed, cannot.
+        // Only delegates may manage, and only call settings change: his other settings stay.
+        (await bob.Client.PutAsJsonAsync("/api/v1/me/settings", await MergedAsync(bob, new() { ["delegatesWhoManage"] = new[] { dan.Id } })))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        await SettingsAsync(bob, new() { ["delegatesWhoManage"] = new[] { cara.Id }, ["keyboardUnmute"] = true });
+        (await DataAsync(await cara.Client.GetAsync("/api/v1/me/delegators")))[0].GetProperty("canManage").GetBoolean().Should().BeTrue();
+        (await dan.Client.GetAsync($"/api/v1/me/delegators/{bob.Id}/call-settings")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        var his = await DataAsync(await cara.Client.GetAsync($"/api/v1/me/delegators/{bob.Id}/call-settings"));
+        his.GetProperty("callTarget").GetString().Should().Be("delegates");
+        var edited = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(his.GetRawText())!;
+        edited["callHandling"] = JsonSerializer.SerializeToElement("alsoRing");
+        edited["delegates"] = JsonSerializer.SerializeToElement(new[] { cara.Id, dan.Id });
+        (await DataAsync(await cara.Client.PutAsJsonAsync($"/api/v1/me/delegators/{bob.Id}/call-settings", edited))).GetProperty("delegates").GetArrayLength()
+            .Should().Be(2);
+        var bobs = await DataAsync(await bob.Client.GetAsync("/api/v1/me/settings"));
+        bobs.GetProperty("callHandling").GetString().Should().Be("alsoRing");
+        bobs.GetProperty("keyboardUnmute").GetBoolean().Should().BeTrue();
+        // Dan hears he was made Bob's delegate, from Bob.
+        (await DataAsync(await dan.Client.GetAsync("/api/v1/activity"))).EnumerateArray()
+            .Any(e => e.GetProperty("kind").GetInt32() == (int)ActivityKind.AddedAsDelegate && e.GetProperty("actorName").GetString() == "Bob").Should().BeTrue();
+        await SettingsAsync(bob, new() { ["delegates"] = new[] { cara.Id }, ["delegatesWhoManage"] = Array.Empty<Guid>() });
+
         // Cara calls Dan on Bob's behalf (T-539): the call is in Bob and Dan's chat, rings Dan, and Cara is in it for Bob.
         // Dan, nobody's delegate, cannot call for Bob; nor can Cara call for someone who did not make her a delegate.
         (await dan.Client.PostAsJsonAsync("/api/v1/calls/on-behalf", new { delegatorId = bob.Id, userId = alice.Id, video = false }))

@@ -25,6 +25,15 @@ public sealed class MeController(IMediator mediator) : ControllerBase
     [HttpGet("delegators")]
     public async Task<ApiResponse<IReadOnlyList<DelegatorDto>>> Delegators(CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new GetMyDelegators(), ct));
 
+    /// <summary>A delegator's call and delegate settings, for a delegate they let manage them (T-540).</summary>
+    [HttpGet("delegators/{delegatorId:guid}/call-settings")]
+    public async Task<ApiResponse<DelegatorCallSettingsDto>> DelegatorCallSettings(Guid delegatorId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetDelegatorCallSettings(delegatorId), ct));
+
+    [HttpPut("delegators/{delegatorId:guid}/call-settings")]
+    public async Task<ApiResponse<DelegatorCallSettingsDto>> PutDelegatorCallSettings(Guid delegatorId, DelegatorCallSettingsDto settings, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new UpdateDelegatorCallSettings(delegatorId, settings), ct));
+
     /// <summary>Channel posts the caller follows (T-047, the "Followed threads" quick view).</summary>
     [HttpGet("followed-posts")]
     public async Task<ApiResponse<IReadOnlyList<BlueChat.Application.Features.Teams.FollowedPostDto>>> FollowedPosts([FromQuery] int limit = 50, CancellationToken ct = default) =>

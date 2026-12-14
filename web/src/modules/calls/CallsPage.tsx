@@ -7,6 +7,10 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { callsApi, CallResponse, type CallHistoryEntry, type ContactGroup } from "../../api/calls";
 import { EmptyModule } from "../../layout/EmptyModule";
+import { Modal } from "antd";
+import { api } from "../../api/client";
+import type { UserSettings } from "../../api/types";
+import { CallHandlingCard } from "../settings/CallHandlingCard";
 import { useCalls } from "../../media/CallProvider";
 import { callDuration } from "../../media/duration";
 import { onEvent } from "../../realtime/gateway";
@@ -177,6 +181,7 @@ function Delegators() {
   const { t } = useTranslation();
   const calls = useCalls();
   const [failed, setFailed] = useState(false);
+  const [managing, setManaging] = useState<{ userId: string; displayName: string } | null>(null);
   const list = useQuery({ queryKey: ["calls", "delegators"], queryFn: () => callsApi.delegators(), refetchInterval: 15_000 });
   if (!list.data?.length) return null;
   return (
@@ -189,6 +194,7 @@ function Delegators() {
             <span>{person.onCallWith
               ? person.onCallWith.length ? t("calls.onCallWith", { names: person.onCallWith.map((p) => p.displayName).join(", ") }) : t("calls.onCall")
               : t("calls.notOnCall")}</span>
+            {person.canManage && <button type="button" onClick={() => setManaging(person)}>{t("calls.manageFor", { name: person.displayName })}</button>}
             {/* Joining makes it a conference call (T-533); "a delegator has locked a call": no joining then. */}
             {person.callId && (person.callLocked ? <span>{t("calls.callLocked")}</span>
               : !calls.inCall && <button type="button" onClick={() => { setFailed(false); void callsApi.delegateJoin(person.callId!).then(calls.joinCall).catch(() => setFailed(true)); }}>
@@ -198,7 +204,30 @@ function Delegators() {
       </ul>
       {failed && <p role="alert">{t("calls.joinForFailed")}</p>}
       {!calls.inCall && <CallFor delegators={list.data} />}
+      {managing && <DelegatorSettings delegator={managing} onClose={() => setManaging(null)} />}
     </>
+  );
+}
+
+/** A delegator's call and delegate settings, changed for them (T-540): "Delegates can manage call handling and forwarding, call group
+ * and call delegation settings" once given "Change call and delegate settings". */
+function DelegatorSettings({ delegator, onClose }: { delegator: { userId: string; displayName: string }; onClose: () => void }) {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const key = ["calls", "delegator-settings", delegator.userId];
+  const settings = useQuery({ queryKey: key, queryFn: () => api.delegatorCallSettings(delegator.userId) });
+  const [failed, setFailed] = useState(false);
+  const apply = (values: Partial<UserSettings>) => {
+    if (!settings.data) return;
+    setFailed(false);
+    void api.saveDelegatorCallSettings(delegator.userId, { ...settings.data, ...values })
+      .then((saved) => queryClient.setQueryData(key, saved)).catch(() => setFailed(true));
+  };
+  return (
+    <Modal open title={t("calls.manageFor", { name: delegator.displayName })} onCancel={onClose} footer={null} destroyOnHidden>
+      {settings.data ? <CallHandlingCard settings={settings.data} apply={apply} own={false} /> : <p>{t("app.loading")}</p>}
+      {failed && <p role="alert">{t("calls.manageFailed")}</p>}
+    </Modal>
   );
 }
 

@@ -9,6 +9,13 @@ const joinCall = vi.fn((_call: unknown) => Promise.resolve());
 vi.mock("../../media/CallProvider", () => ({ useCalls: () => ({ start, joinCall, inCall: false }) }));
 const pickUp = vi.fn((code: string) => code === "123456" ? Promise.resolve({ id: "parked-1" }) : Promise.reject(new Error("no")));
 const callOnBehalf = vi.fn((_d: string, userId: string, _v: boolean) => Promise.resolve({ id: `for-${userId}` }));
+Object.defineProperty(window, "matchMedia", { writable: true, value: () => ({ matches: false, addListener: () => undefined, removeListener: () => undefined,
+  addEventListener: () => undefined, removeEventListener: () => undefined }) });
+const delegatorCallSettings = vi.fn((_id: string) => Promise.resolve({ callHandling: "ring", callTarget: "person", callGroup: [], delegates: ["me"], delegatesWhoManage: ["me"] }));
+const saveDelegatorCallSettings = vi.fn((_id: string, s: object) => Promise.resolve(s));
+vi.mock("../../api/client", () => ({ api: { delegatorCallSettings: (id: string) => delegatorCallSettings(id),
+  saveDelegatorCallSettings: (id: string, s: object) => saveDelegatorCallSettings(id, s), person: (id: string) => Promise.resolve({ userId: id, displayName: id, managers: [], directReports: [] }),
+  delegators: () => Promise.resolve([]) } }));
 const delegateJoin = vi.fn((id: string) => Promise.resolve({ id }));
 const history = vi.fn();
 const speedDial = vi.fn(() => Promise.resolve([] as { userId: string; displayName: string }[]));
@@ -92,6 +99,16 @@ describe("calls page", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Call An for Bob" }, { timeout: 2000 }));
     await waitFor(() => expect(callOnBehalf).toHaveBeenCalledWith("b", "a", false));
     await waitFor(() => expect(joinCall).toHaveBeenCalledWith({ id: "for-a" }));
+  });
+
+  it("opens the call settings of a delegator who lets me manage them, and saves a change for them (T-540)", async () => {
+    history.mockResolvedValue([]);
+    delegators.mockResolvedValue([{ userId: "b", displayName: "Bob", onCallWith: null, canManage: true } as never]);
+    render(<QueryClientProvider client={new QueryClient()}><CallsPage /></QueryClientProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: "Bob's call settings" }));
+    await waitFor(() => expect(delegatorCallSettings).toHaveBeenCalledWith("b"));
+    fireEvent.click(await screen.findByRole("switch", { name: "Announce when delegates join the call" }));
+    await waitFor(() => expect(saveDelegatorCallSettings).toHaveBeenCalledWith("b", expect.objectContaining({ announceDelegateJoins: true, delegates: ["me"] })));
   });
 
   it("joins a delegator's call, unless they locked it (T-533)", async () => {

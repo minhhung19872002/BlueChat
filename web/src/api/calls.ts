@@ -118,6 +118,8 @@ export interface Delegator {
   /** That call (T-533) and whether it is locked against delegates. */
   callId?: string | null;
   callLocked?: boolean;
+  /** They let me change their call and delegate settings (T-540). */
+  canManage?: boolean;
 }
 
 export const callsApi = {

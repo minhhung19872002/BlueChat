@@ -9,6 +9,7 @@ using BlueChat.Infrastructure.Realtime;
 using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace BlueChat.Application.Features.Me;
 
@@ -101,6 +102,10 @@ public sealed record UserSettingsDto
 
     /// <summary>"Announce when delegates join the call" (T-534): a tone in my calls when one of my delegates joins.</summary>
     public bool AnnounceDelegateJoins { get; init; }
+
+    /// <summary>Delegates I let change my call and delegate settings (T-540; the permission "Change call and delegate settings").
+    /// Always some of <see cref="Delegates"/>.</summary>
+    public IReadOnlyList<Guid> DelegatesWhoManage { get; init; } = [];
 
     public const int MaxCallGroup = 25;
 
@@ -285,6 +290,8 @@ public sealed class UpdateMySettingsValidator : AbstractValidator<UpdateMySettin
         RuleFor(x => x.Settings.ChatLayout).Must(value => value is "separate" or "combined").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.CallHandling).Must(value => value is "ring" or "forward" or "alsoRing").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.CallTarget).Must(value => value is "person" or "callGroup" or "delegates").WithErrorCode("settings_invalid");
+        RuleFor(x => x.Settings.DelegatesWhoManage).Must((request, ids) => ids is not null && ids.Distinct().Count() == ids.Count
+            && ids.All(id => request.Settings.Delegates.Contains(id))).WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.Delegates).Must(ids => ids is not null && ids.Count <= UserSettingsDto.MaxDelegates && ids.Distinct().Count() == ids.Count
             && !ids.Contains(Guid.Empty)).WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.CallGroup).Must(ids => ids is not null && ids.Count <= UserSettingsDto.MaxCallGroup && ids.Distinct().Count() == ids.Count
@@ -543,7 +550,9 @@ internal static class SpeedDialPeople
 /// you're on a call and who it's with" (Microsoft Support, share-a-phone-line-with-a-delegate, read 2026-12-14). Calls only, not meetings.</summary>
 public sealed record DelegatorDto(Guid UserId, string DisplayName, IReadOnlyList<DelegatorCallPerson>? OnCallWith = null,
     /// <summary>That call, to join it (T-533), and whether it is locked against delegates.</summary>
-    Guid? CallId = null, bool CallLocked = false);
+    Guid? CallId = null, bool CallLocked = false,
+    /// <summary>They let me change their call and delegate settings (T-540).</summary>
+    bool CanManage = false);
 
 public sealed record DelegatorCallPerson(Guid UserId, string DisplayName);
 
@@ -556,6 +565,8 @@ public sealed class GetMyDelegatorsHandler(BlueChatDbContext db, ICurrentUser me
     {
         var mine = me.UserId.ToString();
         var owners = await db.UserSettings.FromSqlInterpolated($"SELECT * FROM org.user_settings WHERE settings -> 'delegates' ? {mine}")
+            .AsNoTracking().Select(s => s.UserId).ToListAsync(ct);
+        var managing = await db.UserSettings.FromSqlInterpolated($"SELECT * FROM org.user_settings WHERE settings -> 'delegatesWhoManage' ? {mine}")
             .AsNoTracking().Select(s => s.UserId).ToListAsync(ct);
         var people = await db.Users.AsNoTracking().Where(u => owners.Contains(u.Id) && u.Status == UserStatus.Active).OrderBy(u => u.DisplayName)
             .Select(u => new { u.Id, u.DisplayName }).ToListAsync(ct);
@@ -573,7 +584,69 @@ public sealed class GetMyDelegatorsHandler(BlueChatDbContext db, ICurrentUser me
             var call = inCalls.FirstOrDefault(x => x.UserId == p.Id);
             return new DelegatorDto(p.Id, p.DisplayName, call is null ? null
                 : joined.Where(j => j.CallId == call.Id && j.Id != p.Id).Select(j => new DelegatorCallPerson(j.Id, j.DisplayName)).ToList(),
-                call?.Id, call?.DelegatesLocked == true);
+                call?.Id, call?.DelegatesLocked == true, managing.Contains(p.Id));
         }).ToList();
     }
+}
+
+/// <summary>A delegator's call and delegate settings (T-540), as a delegate they let manage them reads and changes them: "Delegates can
+/// manage call handling and forwarding, call group and call delegation settings" (Microsoft Support, share-a-phone-line-with-a-delegate,
+/// read 2026-12-14). Changed as the delegator would change them, with the same checks and notices.</summary>
+public sealed record DelegatorCallSettingsDto(string CallHandling, string CallTarget, Guid? CallTargetUserId, IReadOnlyList<Guid> CallGroup,
+    IReadOnlyList<Guid> Delegates, IReadOnlyList<Guid> DelegatesWhoManage, bool AnnounceDelegateJoins)
+{
+    public static DelegatorCallSettingsDto From(UserSettingsDto s) =>
+        new(s.CallHandling, s.CallTarget, s.CallTargetUserId, s.CallGroup, s.Delegates, s.DelegatesWhoManage, s.AnnounceDelegateJoins);
+}
+
+public sealed record GetDelegatorCallSettings(Guid DelegatorId) : IRequest<DelegatorCallSettingsDto>;
+
+public sealed record UpdateDelegatorCallSettings(Guid DelegatorId, DelegatorCallSettingsDto Settings) : IRequest<DelegatorCallSettingsDto>;
+
+public sealed class DelegatorSettingsAccess(BlueChatDbContext db, ICurrentUser me, IServiceScopeFactory scopes)
+{
+    /// <summary>Runs <paramref name="work"/> as the delegator, once they let me manage their settings; as if they did not exist otherwise.</summary>
+    public async Task<T> AsDelegatorAsync<T>(Guid delegatorId, Func<IMediator, Task<T>> work, CancellationToken ct)
+    {
+        var mine = me.UserId.ToString();
+        var allowed = await db.UserSettings.FromSqlInterpolated($"SELECT * FROM org.user_settings WHERE settings -> 'delegatesWhoManage' ? {mine}")
+            .AsNoTracking().AnyAsync(s => s.UserId == delegatorId, ct)
+            && await db.Users.AnyAsync(u => u.Id == delegatorId && u.Status == UserStatus.Active, ct);
+        if (!allowed)
+        {
+            throw AppException.NotFound("user_not_found");
+        }
+
+        await using var scope = scopes.CreateAsyncScope();
+        if (await scope.ServiceProvider.GetRequiredService<JobIdentity>().ActAsAsync(me.TenantId, delegatorId, ct) != ResolveFailure.None)
+        {
+            throw AppException.NotFound("user_not_found");
+        }
+
+        return await work(scope.ServiceProvider.GetRequiredService<IMediator>());
+    }
+}
+
+public sealed class GetDelegatorCallSettingsHandler(DelegatorSettingsAccess access) : IRequestHandler<GetDelegatorCallSettings, DelegatorCallSettingsDto>
+{
+    public Task<DelegatorCallSettingsDto> Handle(GetDelegatorCallSettings request, CancellationToken ct) =>
+        access.AsDelegatorAsync(request.DelegatorId, async mediator => DelegatorCallSettingsDto.From(await mediator.Send(new GetMySettings(), ct)), ct);
+}
+
+public sealed class UpdateDelegatorCallSettingsHandler(DelegatorSettingsAccess access)
+    : IRequestHandler<UpdateDelegatorCallSettings, DelegatorCallSettingsDto>
+{
+    public Task<DelegatorCallSettingsDto> Handle(UpdateDelegatorCallSettings request, CancellationToken ct) =>
+        access.AsDelegatorAsync(request.DelegatorId, async mediator =>
+        {
+            // Only the call and delegate settings: the rest of theirs stays as it is.
+            var theirs = await mediator.Send(new GetMySettings(), ct);
+            var s = request.Settings;
+            var changed = theirs with
+            {
+                CallHandling = s.CallHandling, CallTarget = s.CallTarget, CallTargetUserId = s.CallTargetUserId, CallGroup = s.CallGroup ?? [],
+                Delegates = s.Delegates ?? [], DelegatesWhoManage = s.DelegatesWhoManage ?? [], AnnounceDelegateJoins = s.AnnounceDelegateJoins,
+            };
+            return DelegatorCallSettingsDto.From(await mediator.Send(new UpdateMySettings(changed), ct));
+        }, ct);
 }
