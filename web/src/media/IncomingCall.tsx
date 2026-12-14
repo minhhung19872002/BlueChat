@@ -7,8 +7,10 @@ import { startRing } from "./ringtone";
 const QUICK_REPLIES = ["call.replyLater", "call.replyBusy", "call.replyText"] as const;
 
 /** An incoming call (T-132): who calls, answer with or without video, decline, or decline with a message. Rings while shown. */
-export function IncomingCall({ callerName, video, scamSuspected = false, onAccept, onDecline, onReply }: {
+export function IncomingCall({ callerName, video, screenShare = false, scamSuspected = false, onAccept, onDecline, onReply }: {
   callerName: string; video: boolean; onAccept: (video: boolean) => void; onDecline: () => void; onReply: (text: string) => void;
+  /** Shared from the chat (T-481): an invitation to watch their screen, joined without my camera. */
+  screenShare?: boolean;
   /** Someone of another organisation whose chat request looked like impersonation (T-330): "scam suspected". */
   scamSuspected?: boolean;
 }) {
@@ -36,11 +38,11 @@ export function IncomingCall({ callerName, video, scamSuspected = false, onAccep
   }, [video, onAccept, onDecline]);
   return (
     <div className="bc-call-incoming" role="alertdialog" aria-labelledby="bc-call-incoming-title">
-      <p id="bc-call-incoming-title">{t(video ? "call.incomingVideo" : "call.incomingAudio", { name: callerName })}</p>
+      <p id="bc-call-incoming-title">{t(screenShare ? "call.incomingScreen" : video ? "call.incomingVideo" : "call.incomingAudio", { name: callerName })}</p>
       {scamSuspected && <p className="bc-call-scam"><strong>{t("call.scamSuspected")}</strong> {t("call.scamHint", { name: callerName })}</p>}
       <div className="bc-call-incoming-actions">
         {video && <button type="button" className="bc-call-accept" title={`${accept}+A`} onClick={() => onAccept(true)}>{t("call.acceptVideo")}</button>}
-        <button type="button" className="bc-call-accept" title={`${accept}+S`} onClick={() => onAccept(false)}>{t("call.acceptAudio")}</button>
+        <button type="button" className="bc-call-accept" title={`${accept}+S`} onClick={() => onAccept(false)}>{t(screenShare ? "call.acceptScreen" : "call.acceptAudio")}</button>
         <button type="button" className="bc-call-decline" title="Ctrl+Shift+D" onClick={onDecline}>{t("call.decline")}</button>
         <button type="button" className="bc-call-reply" aria-expanded={replying} onClick={() => setReplying((open) => !open)}>{t("call.reply")}</button>
       </div>

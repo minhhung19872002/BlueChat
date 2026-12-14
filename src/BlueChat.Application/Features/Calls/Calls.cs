@@ -16,7 +16,8 @@ namespace BlueChat.Application.Features.Calls;
 /// <summary>An audio or video call in a chat (T-130–T-133, docs/00 D34).</summary>
 /// <param name="Recording">Being recorded now (spec §6.7): everyone in the call shows the banner, latecomers too.</param>
 public sealed record CallDto(Guid Id, Guid ConversationId, bool Video, CallState State, Guid StartedBy, DateTimeOffset StartedAt,
-    DateTimeOffset? AnsweredAt, DateTimeOffset? EndedAt, IReadOnlyList<CallParticipantDto> Participants, bool Recording = false, int? Audience = null);
+    DateTimeOffset? AnsweredAt, DateTimeOffset? EndedAt, IReadOnlyList<CallParticipantDto> Participants, bool Recording = false, int? Audience = null,
+    bool ScreenShare = false);
 
 /// <summary><see cref="Guest"/>: an anonymous guest (T-178) — shown with an "Unverified" label.</summary>
 public sealed record CallParticipantDto(Guid UserId, CallResponse Response, DateTimeOffset? JoinedAt, CallRole? Role = null, string? DisplayName = null,
@@ -32,7 +33,8 @@ public sealed record CallTicketDto(Guid CallId, string Ticket, string SignalUrl,
     CallRole? Role = null, CallPermissions Permissions = CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare | CallPermissions.React,
     Guid? MeetingId = null);
 
-public sealed record StartCall(Guid ConversationId, bool Video) : IRequest<CallDto>;
+/// <summary><c>ScreenShare</c> (T-481): started from "Share screen" in the chat, so the others are invited to watch a screen.</summary>
+public sealed record StartCall(Guid ConversationId, bool Video, bool ScreenShare = false) : IRequest<CallDto>;
 
 public sealed record GetCall(Guid CallId) : IRequest<CallDto>;
 
@@ -109,7 +111,7 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
 
         var recording = await db.Recordings.AsNoTracking().AnyAsync(r => r.CallId == call.Id && r.Status == RecordingStatus.Recording, ct);
         return new CallDto(call.Id, call.ConversationId, call.Video, call.State, call.StartedBy, call.CreatedAt, call.AnsweredAt, call.EndedAt, participants,
-            recording);
+            recording, ScreenShare: call.ScreenShare);
     }
 
     /// <summary>
@@ -303,7 +305,7 @@ public sealed class StartCallHandler(BlueChatDbContext db, ICurrentUser currentU
         }
 
         var now = clock.GetUtcNow();
-        var call = new Call { ConversationId = request.ConversationId, Video = request.Video, StartedBy = currentUser.UserId, NodeId = node.Id };
+        var call = new Call { ConversationId = request.ConversationId, Video = request.Video, ScreenShare = request.ScreenShare, StartedBy = currentUser.UserId, NodeId = node.Id };
         db.Calls.Add(call);
         foreach (var userId in members)
         {

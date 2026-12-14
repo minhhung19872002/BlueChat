@@ -360,6 +360,7 @@
   "push.call": "{0} is calling you",
   "push.callAnswer": "Answer",
   "push.callDecline": "Decline",
+  "push.screenShare": "{0} wants to share their screen",
   "push.reminder": "Reminder: a message from {0}",
   "push.missedcall": "Missed call from {0}",
   "error.webhook_name_invalid": "Enter a name of up to 80 characters.",

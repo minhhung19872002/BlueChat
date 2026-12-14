@@ -14,6 +14,14 @@ describe("an incoming call", () => {
     expect(screen.queryByText("call.scamSuspected")).toBeNull();
   });
 
+  it("asks to watch a screen shared from the chat, joined without the camera (T-481)", () => {
+    const onAccept = vi.fn();
+    render(<IncomingCall callerName="Ben" video={false} screenShare onAccept={onAccept} onDecline={noop} onReply={noop} />);
+    expect(screen.getByText("call.incomingScreen")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "call.acceptScreen" }));
+    expect(onAccept).toHaveBeenCalledWith(false);
+  });
+
   it("says scam suspected for someone of another organisation whose chat request looked like impersonation (T-330)", () => {
     render(<IncomingCall callerName="Acme IT" video={false} scamSuspected onAccept={noop} onDecline={noop} onReply={noop} />);
     expect(screen.getByText("call.scamSuspected")).toBeTruthy();

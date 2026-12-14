@@ -1340,6 +1340,9 @@ public sealed class Call : Entity
 
     public bool Video { get; set; }
 
+    /// <summary>Started to share a screen from the chat (T-477, T-481): the others are asked to watch it rather than rung for a call.</summary>
+    public bool ScreenShare { get; set; }
+
     public Guid StartedBy { get; set; }
 
     public CallState State { get; set; } = CallState.Ringing;

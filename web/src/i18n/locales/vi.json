@@ -1490,6 +1490,8 @@
     "hangUp": "Rời cuộc gọi",
     "incomingVideo": "{name} đang gọi video cho bạn",
     "incomingAudio": "{name} đang gọi cho bạn",
+    "incomingScreen": "{name} muốn chia sẻ màn hình",
+    "acceptScreen": "Xem",
     "acceptVideo": "Nghe có video",
     "acceptAudio": "Nghe",
     "decline": "Từ chối",

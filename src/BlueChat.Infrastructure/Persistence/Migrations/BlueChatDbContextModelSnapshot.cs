@@ -858,6 +858,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("node_id");
 
+                    b.Property<bool>("ScreenShare")
+                        .HasColumnType("boolean")
+                        .HasColumnName("screen_share");
+
                     b.Property<Guid>("StartedBy")
                         .HasColumnType("uuid")
                         .HasColumnName("started_by");

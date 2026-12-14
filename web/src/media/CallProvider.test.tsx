@@ -105,7 +105,8 @@ describe("call provider", () => {
     render(<CallProvider me="me"><Sharer /></CallProvider>);
     await act(async () => { await share("chat-1"); });
     expect(pick).toHaveBeenCalledTimes(1);
-    expect(started).toHaveBeenCalledWith("chat-1", false);
+    // The call says it is a screen share, so the others are asked to watch it (T-481).
+    expect(started).toHaveBeenCalledWith("chat-1", false, true);
     const connection = connections[0] as { shareScreen: ReturnType<typeof vi.fn> };
     await waitFor(() => expect(connection.shareScreen).toHaveBeenCalledWith(screen));
     // A muted call, as Microsoft's "Share your screen in a chat" describes.

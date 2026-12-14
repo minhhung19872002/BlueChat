@@ -14,11 +14,11 @@ namespace BlueChat.Api.Controllers;
 [SelfGuarded("Every call belongs to a chat: the handlers require a current member of that chat.")]
 public sealed class CallsController(IMediator mediator) : ControllerBase
 {
-    public sealed record StartBody(bool Video);
+    public sealed record StartBody(bool Video, bool ScreenShare = false);
 
     [HttpPost("chats/{conversationId:guid}/calls")]
     public async Task<ApiResponse<CallDto>> Start(Guid conversationId, StartBody body, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new StartCall(conversationId, body.Video), ct));
+        ApiResponse.Ok(await mediator.Send(new StartCall(conversationId, body.Video, body.ScreenShare), ct));
 
     /// <summary>Call history (T-138), newest first; page with <c>before</c> (the last row's startedAt).</summary>
     [HttpGet("calls")]

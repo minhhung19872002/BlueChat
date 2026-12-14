@@ -1490,6 +1490,8 @@
     "hangUp": "Leave the call",
     "incomingVideo": "{name} is video calling you",
     "incomingAudio": "{name} is calling you",
+    "incomingScreen": "{name} wants to share their screen",
+    "acceptScreen": "Watch",
     "acceptVideo": "Answer with video",
     "acceptAudio": "Answer",
     "decline": "Decline",

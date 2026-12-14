@@ -254,11 +254,18 @@ public sealed class PushSender(BlueChatDbContext db, HttpClient http, BcSettings
         if (message.Kind == PushKind.Call && message.ConversationId is { } ringingChat)
         {
             // The call still ringing in that chat: the notification answers or declines it from its own buttons (T-132).
-            var callId = await db.Calls.IgnoreQueryFilters()
+            var ringing = await db.Calls.IgnoreQueryFilters()
                 .Where(c => c.TenantId == message.TenantId && c.ConversationId == ringingChat && c.State != CallState.Ended)
-                .OrderByDescending(c => c.CreatedAt).Select(c => (Guid?)c.Id).FirstOrDefaultAsync(ct);
-            if (callId is { } ringingCall)
+                .OrderByDescending(c => c.CreatedAt).Select(c => new { c.Id, c.ScreenShare }).FirstOrDefaultAsync(ct);
+            if (ringing is not null)
             {
+                var ringingCall = ringing.Id;
+                // Shared from the chat (T-481): an invitation to watch a screen.
+                if (ringing.ScreenShare)
+                {
+                    title = string.Format(culture, JsonStringLocalizerFactory.Get("push.screenShare", culture), actor);
+                }
+
                 return new
                 {
                     title, body, url, tag = $"call-{ringingCall}",

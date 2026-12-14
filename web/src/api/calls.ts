@@ -19,6 +19,8 @@ export interface CallInfo {
   id: string;
   conversationId: string;
   video: boolean;
+  /** Started to share a screen from the chat (T-481): the others are asked to watch it. */
+  screenShare?: boolean;
   state: number;
   startedBy: string;
   startedAt: string;
@@ -95,7 +97,8 @@ export interface SpeedDialEntry {
 export const callsApi = {
   history: (before?: string, limit = 50) =>
     request<CallHistoryEntry[]>("GET", `/api/v1/calls?limit=${limit}${before ? `&before=${encodeURIComponent(before)}` : ""}`),
-  start: (conversationId: string, video: boolean) => request<CallInfo>("POST", `/api/v1/chats/${conversationId}/calls`, { video }),
+  start: (conversationId: string, video: boolean, screenShare = false) =>
+    request<CallInfo>("POST", `/api/v1/chats/${conversationId}/calls`, screenShare ? { video, screenShare } : { video }),
   get: (callId: string) => request<CallInfo>("GET", `/api/v1/calls/${callId}`),
   ticket: (callId: string) => request<CallTicket>("POST", `/api/v1/calls/${callId}/ticket`),
   /** Mute people (none named: everyone but me) or remove them from a meeting's room (T-164, T-165). */

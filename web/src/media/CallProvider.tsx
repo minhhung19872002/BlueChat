@@ -182,7 +182,7 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
 
   const start = useCallback(async (conversationId: string, video: boolean, prepared?: PreJoinChoice, screen?: MediaStream) => {
     try {
-      const call = await callsApi.start(conversationId, video);
+      const call = await callsApi.start(conversationId, video, screen !== undefined);
       await join(call, video, prepared, screen);
     } catch (failure) {
       screen?.getTracks().forEach((track) => track.stop());
@@ -295,7 +295,8 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
   return (
     <CallContext.Provider value={value}>
       {children}
-      {ringing && !active && <IncomingCall callerName={ringing.callerName} video={ringing.call.video} scamSuspected={ringing.scamSuspected === true}
+      {ringing && !active && <IncomingCall callerName={ringing.callerName} video={ringing.call.video} screenShare={ringing.call.screenShare === true}
+        scamSuspected={ringing.scamSuspected === true}
         onAccept={(video) => void join(ringing.call, video)}
         onDecline={() => { void callsApi.decline(ringing.call.id).catch(() => undefined); setRinging(null); }}
         onReply={(text) => {

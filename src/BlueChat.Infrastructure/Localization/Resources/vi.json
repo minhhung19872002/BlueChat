@@ -360,6 +360,7 @@
   "push.call": "{0} đang gọi cho bạn",
   "push.callAnswer": "Nghe",
   "push.callDecline": "Từ chối",
+  "push.screenShare": "{0} muốn chia sẻ màn hình",
   "push.reminder": "Nhắc việc: tin nhắn của {0}",
   "push.missedcall": "Cuộc gọi nhỡ từ {0}",
   "error.webhook_name_invalid": "Nhập tên dài tối đa 80 ký tự.",

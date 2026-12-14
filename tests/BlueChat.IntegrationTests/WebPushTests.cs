@@ -104,6 +104,14 @@ public sealed class WebPushTests(StackFixture stack)
         call.GetProperty("id").GetGuid().Should().Be(callId);
         call.GetProperty("answer").GetString().Should().Be("Answer");
         call.GetProperty("decline").GetString().Should().Be("Decline");
+
+        // Sharing a screen from the chat (T-481): the call says so, and the push asks Ben to watch it.
+        await StackFixture.DataAsync(await ben.Client.PostAsync($"/api/v1/calls/{callId}/decline", null));
+        var shared = await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false, screenShare = true }));
+        shared.GetProperty("screenShare").GetBoolean().Should().BeTrue();
+        var sharePush = Decrypt((await NextPushAsync(browser.Path, 2)).Body, browser.Key, browser.Auth);
+        sharePush.GetProperty("title").GetString().Should().Be("Ann wants to share their screen");
+        sharePush.GetProperty("call").GetProperty("id").GetGuid().Should().Be(shared.GetProperty("id").GetGuid());
     }
 
     [Fact]
