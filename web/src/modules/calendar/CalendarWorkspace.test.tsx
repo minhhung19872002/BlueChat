@@ -53,6 +53,14 @@ describe("calendar", () => {
     expect(await screen.findByRole("combobox", { name: "Add channel" })).toBeTruthy();
   });
 
+  it("opens a new meeting with Ctrl+Shift+Q too (T-459)", async () => {
+    list.mockResolvedValue([]);
+    renderCalendar();
+    await screen.findByRole("button", { name: "New meeting" });
+    fireEvent.keyDown(window, { code: "KeyQ", key: "Q", ctrlKey: true, shiftKey: true });
+    expect(await screen.findByRole("combobox", { name: "Add channel" })).toBeTruthy();
+  });
+
   it("offers only the kinds of meeting the policies let me schedule (BUG-134)", async () => {
     list.mockResolvedValue([]);
     session.me = { userId: "me", scheduleMeetings: false, scheduleChannelMeetings: true, webinars: false, townHalls: false };
@@ -281,6 +289,16 @@ describe("calendar", () => {
     expect(pressed()).toBe("Month");
     fireEvent.keyDown(window, { code: "Digit2", altKey: true, shiftKey: true });
     expect(pressed()).toBe("Work week");
+    // Alt+"-" the week, Alt+"=" the month; Alt+Shift+5 the month with the chosen day's meetings focused (T-459).
+    fireEvent.keyDown(window, { code: "Minus", key: "-", altKey: true });
+    expect(pressed()).toBe("Week");
+    fireEvent.keyDown(window, { code: "Equal", key: "=", altKey: true });
+    expect(pressed()).toBe("Month");
+    fireEvent.keyDown(window, { code: "Digit1", altKey: true, shiftKey: true });
+    fireEvent.keyDown(window, { code: "Digit5", key: "%", altKey: true, shiftKey: true });
+    expect(pressed()).toBe("Month");
+    await waitFor(() => expect(document.activeElement?.classList.contains("bc-calendar-agenda")).toBe(true));
+    fireEvent.keyDown(window, { code: "Digit2", altKey: true, shiftKey: true });
     const print = vi.fn();
     vi.stubGlobal("print", print);
     fireEvent.keyDown(window, { code: "KeyP", key: "p", ctrlKey: true });

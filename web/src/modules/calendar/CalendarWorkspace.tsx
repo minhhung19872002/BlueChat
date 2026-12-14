@@ -89,7 +89,10 @@ export function CalendarWorkspace() {
   useEffect(() => {
     if (!maySchedule) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.code !== "KeyN" || !event.altKey || event.shiftKey || event.ctrlKey || event.metaKey) return;
+      // "Create a meeting request." Ctrl+Shift+Q too (T-459, same page).
+      const altN = event.code === "KeyN" && event.altKey && !event.shiftKey && !event.ctrlKey;
+      const ctrlShiftQ = event.code === "KeyQ" && event.ctrlKey && event.shiftKey && !event.altKey;
+      if ((!altN && !ctrlShiftQ) || event.metaKey) return;
       event.preventDefault();
       setCreating(true);
     };
@@ -141,6 +144,13 @@ export function CalendarWorkspace() {
       const views: Record<string, CalendarView> = { Digit1: "day", Digit2: "workweek", Digit3: "week", Digit4: "month" };
       const ctrlAltViews: Record<string, CalendarView> = { Digit1: "day", Digit2: "workweek", Digit4: "month" };
       if (event.altKey && event.shiftKey && !event.ctrlKey && views[event.code]) show(views[event.code]!);
+      // "Open agenda in Month view." Alt+Shift+5 (T-459): the month, with the chosen day's meetings below it focused.
+      else if (event.altKey && event.shiftKey && !event.ctrlKey && event.code === "Digit5") {
+        show("month");
+        window.setTimeout(() => document.querySelector<HTMLElement>(".bc-calendar-agenda")?.focus(), 0);
+      }
+      // "Switch to full Week view." Alt+"-" and "Switch to Month view." Alt+"=" (T-459, desktop column).
+      else if (event.altKey && !event.ctrlKey && !event.shiftKey && (event.code === "Minus" || event.code === "Equal")) show(event.code === "Minus" ? "week" : "month");
       else if (event.ctrlKey && event.altKey && !event.shiftKey && ctrlAltViews[event.code]) show(ctrlAltViews[event.code]!);
       else if (event.ctrlKey && event.altKey && !event.shiftKey && (event.code === "ArrowLeft" || event.code === "ArrowRight")) move(event.code === "ArrowLeft" ? -1 : 1);
       else if (event.altKey && !event.ctrlKey && !event.shiftKey && (event.code === "ArrowUp" || event.code === "ArrowDown"))
@@ -261,7 +271,7 @@ export function CalendarWorkspace() {
             return <button key={day.toISOString()} type="button" className={sameDay(day, selection) ? "is-selected" : ""} aria-label={count > 0 ? t("calendar.dayWithMeetings", { day: fullDate(day), count }) : fullDate(day)} aria-pressed={sameDay(day, selection)} onClick={() => setSelection(day)}><span>{format(day, { weekday: "short" })}</span><strong>{format(day, { day: "numeric" })}</strong>{sameDay(day, today) && <span className="bc-calendar-today">{t("calendar.today")}</span>}{count > 0 && <span className="bc-calendar-count" aria-hidden="true">{count}</span>}</button>;
           })}
         </div>}
-        <section className="bc-calendar-agenda" aria-label={fullDate(selection)}>
+        <section className="bc-calendar-agenda" tabIndex={-1} aria-label={fullDate(selection)}>
           {/* The day view's heading already names the day. */}
           {searching ? <div className="bc-calendar-agenda-title"><div><span>{t("calendar.searchResults")}</span><h3>{t("calendar.searchFor", { query: query.trim() })}</h3></div></div>
             : view !== "day" && <div className="bc-calendar-agenda-title"><div><span>{t("calendar.selectedDay")}</span><h3>{fullDate(selection)}</h3></div></div>}
