@@ -1043,6 +1043,9 @@
     "mentionedMark": "Bạn được nhắc tên"
   },
   "composer": {
+    "suggestSchedule": "{name} đang ngoài giờ làm việc. Hẹn gửi lúc {time}, khi họ quay lại?",
+    "suggestScheduleYes": "Hẹn giờ",
+    "suggestScheduleNo": "Để sau",
     "commands": "Lệnh",
     "command": {
       "record": "Quay clip video",

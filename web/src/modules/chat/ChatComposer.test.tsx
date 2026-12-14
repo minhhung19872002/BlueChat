@@ -10,6 +10,8 @@ vi.mock("./ClipRecorder", () => ({
 }));
 const { chooseStatus } = vi.hoisted(() => ({ chooseStatus: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("../../presence/StatusMenu", () => ({ chooseStatus }));
+const { peer } = vi.hoisted(() => ({ peer: { current: null as unknown } }));
+vi.mock("../../presence/presenceStore", () => ({ usePresence: (id?: string) => id ? peer.current : null }));
 vi.mock("../../api/stickers", async (original) => ({
   ...(await original<typeof import("../../api/stickers")>()),
   stickerImage: () => Promise.resolve("blob:sticker"),
@@ -259,5 +261,35 @@ describe("chat composer", () => {
     fireEvent.keyDown(at, { key: "Enter", ctrlKey: true });
     await vi.waitFor(() => expect(onSchedule).toHaveBeenCalledTimes(1));
     expect(onSend).toHaveBeenCalledTimes(1);
+  });
+
+  it("suggests scheduling while the other person is outside their work hours, for when they are back (T-486)", async () => {
+    const back = new Date(Date.now() + 10 * 3_600_000);
+    back.setSeconds(0, 0);
+    peer.current = { userId: "lan", outsideWorkHours: true, workResumesAt: back.toISOString() };
+    const schedule = vi.fn().mockResolvedValue(undefined);
+    render(<ChatComposer onSend={vi.fn()} onSchedule={schedule} suggestScheduleFor={{ userId: "lan", name: "Lan" }} />);
+    expect(screen.queryByRole("note")).toBeNull();
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Can you check the report?" } });
+    expect(screen.getByRole("note").textContent).toContain("composer.suggestSchedule");
+    fireEvent.click(screen.getByRole("button", { name: "composer.suggestScheduleYes" }));
+    expect(screen.queryByRole("note")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /composer.schedule/ }));
+    await waitFor(() => expect(schedule).toHaveBeenCalledWith(expect.objectContaining({ text: "Can you check the report?" }), back));
+    peer.current = null;
+  });
+
+  it("does not suggest it within 30 minutes of their work hours, or once dismissed (T-486)", () => {
+    peer.current = { userId: "lan", outsideWorkHours: true, workResumesAt: new Date(Date.now() + 20 * 60_000).toISOString() };
+    const { unmount } = render(<ChatComposer onSend={vi.fn()} onSchedule={vi.fn()} suggestScheduleFor={{ userId: "lan", name: "Lan" }} />);
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Hi" } });
+    expect(screen.queryByRole("note")).toBeNull();
+    unmount();
+    peer.current = { userId: "lan", outsideWorkHours: true, workResumesAt: new Date(Date.now() + 5 * 3_600_000).toISOString() };
+    render(<ChatComposer onSend={vi.fn()} onSchedule={vi.fn()} suggestScheduleFor={{ userId: "lan", name: "Lan" }} />);
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Hi" } });
+    fireEvent.click(screen.getByRole("button", { name: "composer.suggestScheduleNo" }));
+    expect(screen.queryByRole("note")).toBeNull();
+    peer.current = null;
   });
 });

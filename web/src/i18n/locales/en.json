@@ -1043,6 +1043,9 @@
     "mentionedMark": "You were mentioned"
   },
   "composer": {
+    "suggestSchedule": "{name} is outside their work hours. Schedule it for {time}, when they are back?",
+    "suggestScheduleYes": "Schedule",
+    "suggestScheduleNo": "Not now",
     "commands": "Commands",
     "command": {
       "record": "Record a video clip",

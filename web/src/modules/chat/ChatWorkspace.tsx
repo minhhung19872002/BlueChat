@@ -825,7 +825,8 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
           {selected.externalRequest ? <ExternalRequestBar key={selected.id} state={selected.externalRequest} name={selected.title}
             risk={selected.externalRisk === true} onAnswer={(blocked) => onAnswerExternal?.(blocked)} onBlockAndReport={onBlockAndReport} />
           : selected.readOnlyNotice ? <p className="bc-chat-readonly" role="status">{selected.readOnlyNotice}</p> : onSend && <ChatComposer key={`${selected.id}:${draftsReady}`} hint={previewHint} attachmentsEnabled={attachmentsEnabled} loadCloudFiles={attachmentsEnabled ? loadCloudFiles : undefined} onSend={onSend} onTyping={onTyping}
-            initialHtml={draft?.html} initialImportance={draft?.importance} draftClearedSignal={draftClearedSignal} onDraftChange={onDraftChange} importanceEnabled={Boolean(onDraftChange)} onSchedule={onSchedule} onCreatePoll={onCreatePoll}
+            initialHtml={draft?.html} initialImportance={draft?.importance} draftClearedSignal={draftClearedSignal} onDraftChange={onDraftChange} importanceEnabled={Boolean(onDraftChange)} onSchedule={onSchedule}
+            suggestScheduleFor={selected.presenceUserId ? { userId: selected.presenceUserId, name: selected.title } : undefined} onCreatePoll={onCreatePoll}
             mentionItems={mentionItems} commands={(onListAction ? [
               selected.muted ? { name: "unmute", label: t("composer.command.unmute"), run: () => act(selected.id, "unmute") }
                 : { name: "mute", label: t("composer.command.mute"), run: () => act(selected.id, "mute") },

@@ -1,4 +1,5 @@
 import { useFileDrop } from "./useFileDrop";
+import { usePresence } from "../../presence/presenceStore";
 import { ClockCircleOutlined, CloudOutlined, FontSizeOutlined, PaperClipOutlined, SendOutlined, SmileOutlined, BarChartOutlined, PictureOutlined, VideoCameraOutlined } from "@ant-design/icons";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
@@ -53,6 +54,8 @@ interface ChatComposerProps {
   onSchedule?: (message: ComposedMessage, sendAt: Date) => void | Promise<void>;
   /** People who can be mentioned with @. */
   mentionItems?: MentionItem[];
+  /** The other person of a one-on-one chat: while they are outside their work hours, scheduling is suggested (T-486). */
+  suggestScheduleFor?: { userId: string; name: string };
   /** Commands of this chat for the "/" menu (T-114): mute, hide and the like. */
   commands?: ComposerCommand[];
   /** Offers making a poll (T-041). */
@@ -69,17 +72,23 @@ const DRAFT_SAVE_DELAY_MS = 800;
 const emojis = ["😀", "😊", "👍", "❤️", "🎉", "👀"];
 
 /** Reusable composer. The caller owns delivery; a failed delivery leaves the draft intact. */
-export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true, initialHtml = "", initialImportance = 0, draftClearedSignal = 0, onDraftChange, importanceEnabled = false, onSchedule, mentionItems, onCreatePoll, commands = [], loadCloudFiles }: ChatComposerProps) {
+export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true, initialHtml = "", initialImportance = 0, draftClearedSignal = 0, onDraftChange, importanceEnabled = false, onSchedule, mentionItems, suggestScheduleFor, onCreatePoll, commands = [], loadCloudFiles }: ChatComposerProps) {
   const [cloud, setCloud] = useState<CloudFile[]>([]);
   const [showCloud, setShowCloud] = useState(false);
   // Urgent messages, as the messaging policy allows (BUG-133).
   const urgentAllowed = useSession((state) => state.me?.urgentMessages) !== false;
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const editor = useRef<RichEditorHandle>(null);
   const [body, setBody] = useState({ html: initialHtml, text: textOf(initialHtml) });
   const [importance, setImportance] = useState(initialImportance);
   const [scheduling, setScheduling] = useState(false);
   const [sendAt, setSendAt] = useState("");
+  const peer = usePresence(suggestScheduleFor?.userId);
+  const [suggestionDismissed, setSuggestionDismissed] = useState(false);
+  const resumesAt = peer?.outsideWorkHours && peer.workResumesAt ? new Date(peer.workResumesAt) : null;
+  // Microsoft: no suggestion for an important or urgent message, nor in the 30 minutes before their work hours.
+  const suggestion = onSchedule && suggestScheduleFor && resumesAt && !scheduling && !suggestionDismissed && importance === 0 && body.text.trim()
+    && resumesAt.getTime() - Date.now() > 30 * 60_000 ? resumesAt : null;
   const [expanded, setExpanded] = useState(false);
   const draftTimer = useRef<number>();
   const [files, setFiles] = useState<File[]>([]);
@@ -276,6 +285,12 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
       {showEmoji && allEmoji && <EmojiPicker label={t("composer.chooseEmoji")} custom onClose={() => setAllEmoji(false)} onPick={(emoji) => insertEmoji(emoji)} />}
       {recordingClip && <ClipRecorder onDone={(file) => addFiles([file])} onClose={() => { setRecordingClip(false); editor.current?.focus(); }} />}
       {showStickers && <StickerPicker disabled={sending} onClose={() => setShowStickers(false)} onPick={(sticker) => void sendSticker(sticker)} />}
+      {suggestion && suggestScheduleFor && <div className="bc-composer-suggest" role="note">
+        <span>{t("composer.suggestSchedule", { name: suggestScheduleFor.name,
+          time: suggestion.toLocaleString(i18n?.language, { weekday: "short", hour: "numeric", minute: "2-digit" }) })}</span>
+        <button type="button" onClick={() => { setSendAt(localInputValue(suggestion)); setScheduling(true); }}>{t("composer.suggestScheduleYes")}</button>
+        <button type="button" aria-label={t("composer.suggestScheduleNo")} onClick={() => setSuggestionDismissed(true)}>×</button>
+      </div>}
       {failed && <p className="bc-composer-error" role="alert">{typeof failed === "string" ? `${failed} ${t("composer.draftKept")}` : t("composer.sendFailed")}</p>}
       <div className="bc-composer-footer">
         <div className="bc-composer-actions">
@@ -310,6 +325,12 @@ function textOf(html: string): string {
   const template = document.createElement("template");
   template.innerHTML = html;
   return template.content.textContent ?? "";
+}
+
+/** A time as a datetime-local field's value, in this computer's time zone. */
+export function localInputValue(when: Date): string {
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${when.getFullYear()}-${pad(when.getMonth() + 1)}-${pad(when.getDate())}T${pad(when.getHours())}:${pad(when.getMinutes())}`;
 }
 
 /** The server's reason for refusing a message (a 4xx with a title), or true when it simply failed. */

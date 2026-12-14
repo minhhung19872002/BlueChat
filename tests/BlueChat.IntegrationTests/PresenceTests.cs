@@ -166,6 +166,11 @@ public sealed class PresenceTests(StackFixture stack)
         var (start, end) = minute < 720 ? (780, 840) : (60, 120);
         await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync("/api/v1/presence/work-hours", new { startMinute = start, endMinute = end, days = 127, timeZone = "UTC" }));
         (await OutsideAsync()).Should().BeTrue();
+        // T-486: when they are back, for the suggestion to schedule a message.
+        var resumes = (await StackFixture.DataAsync(await ben.Client.GetAsync($"/api/v1/presence?ids={ann.Id}"))).EnumerateArray().Single()
+            .GetProperty("workResumesAt").GetDateTimeOffset();
+        resumes.Should().BeAfter(DateTimeOffset.UtcNow).And.BeBefore(DateTimeOffset.UtcNow.AddDays(1));
+        (resumes.Hour * 60 + resumes.Minute).Should().Be(start);
 
         (await ann.Client.PutAsJsonAsync("/api/v1/presence/work-hours", new { startMinute = 600, endMinute = 540, days = 127, timeZone = "UTC" }))
             .StatusCode.Should().Be(HttpStatusCode.BadRequest);

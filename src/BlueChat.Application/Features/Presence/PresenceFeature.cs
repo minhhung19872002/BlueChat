@@ -16,7 +16,8 @@ namespace BlueChat.Application.Features.Presence;
 /// <summary>Presence as others see it (spec 8.5, docs/00 D25). <c>Message</c> is the status message while it lasts;
 /// <c>OutOfOffice</c> while the out-of-office period runs.</summary>
 public sealed record PresenceDto(Guid UserId, PresenceAvailability Availability, string? Message, bool ShowMessageWhenMessaging,
-    bool OutOfOffice, string? OutOfOfficeMessage, string? Activity = null, WorkLocation? WorkLocation = null, bool OutsideWorkHours = false);
+    bool OutOfOffice, string? OutOfOfficeMessage, string? Activity = null, WorkLocation? WorkLocation = null, bool OutsideWorkHours = false,
+    DateTimeOffset? WorkResumesAt = null);
 
 /// <summary>
 /// What someone is doing that sets their presence by itself (T-101): in a call or in a meeting (Microsoft Learn presence-admins:
@@ -171,7 +172,36 @@ public static class PresenceRules
         return new PresenceDto(userId, availability, messageLive ? settings!.Message : null,
             messageLive && settings!.ShowMessageWhenMessaging, outOfOffice, outOfOffice ? settings!.OutOfOfficeMessage : null,
             shown ? activity : null, locationLive ? settings!.WorkLocation : outOfOffice ? null : PlannedLocation(settings, now),
-            OutsideWorkHours(settings, now));
+            OutsideWorkHours(settings, now), OutsideWorkHours(settings, now) ? WorkResumesAt(settings, now) : null);
+    }
+
+    /// <summary>When the person's next work hours start after <c>now</c> (T-486), within a week; null without work hours.</summary>
+    public static DateTimeOffset? WorkResumesAt(PresenceSettings? settings, DateTimeOffset now)
+    {
+        if (settings is not { WorkStartMinute: { } start, WorkDays: { } days }
+            || !TimeZoneInfo.TryFindSystemTimeZoneById(settings.WorkPlanTimeZone ?? "UTC", out var zone))
+        {
+            return null;
+        }
+
+        var today = TimeZoneInfo.ConvertTime(now, zone).Date;
+        for (var offset = 0; offset <= 7; offset++)
+        {
+            var day = today.AddDays(offset);
+            if ((days & (1 << (int)day.DayOfWeek)) == 0)
+            {
+                continue;
+            }
+
+            var local = day.AddMinutes(start);
+            var at = new DateTimeOffset(local, zone.GetUtcOffset(local)).ToUniversalTime();
+            if (at > now)
+            {
+                return at;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>Whether <c>now</c> is outside the person's work hours (T-482), in the time zone they were set in.</summary>

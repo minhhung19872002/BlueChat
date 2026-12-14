@@ -21,6 +21,8 @@ export interface Presence {
   workLocation?: number | null;
   /** Now is outside their work hours (T-482). */
   outsideWorkHours?: boolean;
+  /** When their next work hours start, while outside them (T-486). */
+  workResumesAt?: string | null;
 }
 
 export interface MyPresence {
