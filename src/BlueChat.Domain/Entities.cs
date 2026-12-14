@@ -1181,6 +1181,18 @@ public sealed class BrandedReaction : Entity
     public required string ContentType { get; set; }
 }
 
+/// <summary>meeting.labels: a sensitivity label for meetings (T-607): the options it sets (JSON) and whether new meetings get it.</summary>
+public sealed class MeetingLabel : Entity
+{
+    public required string Name { get; set; }
+
+    public string? Description { get; set; }
+
+    public bool IsDefault { get; set; }
+
+    public string Settings { get; set; } = "{}";
+}
+
 /// <summary>meeting.themes: an organisation's meeting theme (T-606): a colour, and a logo and brand image in the object store.</summary>
 public sealed class MeetingTheme : Entity
 {

@@ -1761,6 +1761,7 @@
     "prepare": "Soạn một thăm dò"
   },
   "call": {
+    "sensitivity": "Độ nhạy: {name}",
     "moreControls": "Nút khác",
     "arrangeControls": "Các nút trên thanh",
     "moveControlEarlier": "Đưa {name} lên trước",
@@ -2164,6 +2165,9 @@
     "noChannel": "Không có kênh"
   },
   "meetingOptions": {
+    "label": "Độ nhạy",
+    "labelNone": "Không",
+    "labelLocked": "Một số tuỳ chọn do nhãn độ nhạy \"{name}\" đặt và không đổi được ở đây.",
     "theme": "Chủ đề cuộc họp",
     "appliedTheme": "Chủ đề áp dụng",
     "verifyGuests": "Yêu cầu khách xác minh email trước khi vào",
@@ -2431,6 +2435,22 @@
       "building": "Toà nhà",
       "capacity": "Số chỗ",
       "confirmDelete": "Xoá {name}? Các cuộc họp đã đặt phòng này sẽ không còn phòng."
+    },
+    "meetingLabels": {
+      "title": "Nhãn độ nhạy cho cuộc họp",
+      "hint": "Mỗi nhãn đặt một số tuỳ chọn cuộc họp mà người tổ chức không đổi được. Người trong tổ chức dự họp sẽ thấy nhãn.",
+      "none": "Chưa có nhãn độ nhạy.",
+      "add": "Thêm nhãn",
+      "name": "Tên",
+      "description": "Mô tả",
+      "notSet": "Nhãn không đặt",
+      "on": "Bật",
+      "off": "Tắt",
+      "watermark": "Watermark nội dung chia sẻ và video",
+      "makeDefault": "Mặc định gắn cho cuộc họp mới",
+      "isDefault": "Mặc định cho cuộc họp mới",
+      "nothingSet": "Không đặt tuỳ chọn nào",
+      "confirmDelete": "Xoá nhãn độ nhạy \"{name}\"? Các cuộc họp mang nhãn vẫn giữ tuỳ chọn."
     },
     "meetingThemes": {
       "title": "Chủ đề cuộc họp",

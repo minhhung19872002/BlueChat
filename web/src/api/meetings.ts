@@ -116,6 +116,8 @@ export interface MeetingOptions {
   /** "Meeting theme" (T-606): on by default; `themeId` null applies the organisation's first theme. */
   theme?: boolean;
   themeId?: string | null;
+  /** The meeting's sensitivity label (T-607): the options it sets are locked. */
+  labelId?: string | null;
   interpreters?: { userId: string; from: string; to: string }[];
   allowForwarding: boolean;
   /** Invitees may forward the meeting to others (T-458). */

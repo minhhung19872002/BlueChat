@@ -1761,6 +1761,7 @@
     "prepare": "Prepare a poll"
   },
   "call": {
+    "sensitivity": "Sensitivity: {name}",
     "moreControls": "More controls",
     "arrangeControls": "Controls on the bar",
     "moveControlEarlier": "Move {name} earlier",
@@ -2164,6 +2165,9 @@
     "noChannel": "No channel"
   },
   "meetingOptions": {
+    "label": "Sensitivity",
+    "labelNone": "None",
+    "labelLocked": "Some options are set by the sensitivity label \"{name}\" and can't be changed here.",
     "theme": "Meeting theme",
     "appliedTheme": "Applied meeting theme",
     "verifyGuests": "Require guests to verify their email before joining",
@@ -2431,6 +2435,22 @@
       "building": "Building",
       "capacity": "Seats",
       "confirmDelete": "Delete {name}? Meetings that booked it will show no room."
+    },
+    "meetingLabels": {
+      "title": "Sensitivity labels for meetings",
+      "hint": "Each label sets some meeting options that the meeting's organizer can't change. People of your organization in the meeting see its label.",
+      "none": "No sensitivity labels yet.",
+      "add": "Add label",
+      "name": "Name",
+      "description": "Description",
+      "notSet": "Not set by the label",
+      "on": "On",
+      "off": "Off",
+      "watermark": "Watermark shared content and video",
+      "makeDefault": "Apply to new meetings by default",
+      "isDefault": "Default for new meetings",
+      "nothingSet": "Sets no options",
+      "confirmDelete": "Delete the sensitivity label \"{name}\"? Its meetings keep their options."
     },
     "meetingThemes": {
       "title": "Meeting themes",

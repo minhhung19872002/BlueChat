@@ -361,7 +361,8 @@ public sealed class CreateMeetingHandler(BlueChatDbContext db, ICurrentUser curr
                 JoinCode = MeetingRules.NewJoinCode(),
                 PasscodeHash = MeetingRules.HashPasscode(passcode),
                 IcsUid = $"{Guid.CreateVersion7():N}@bluechat",
-                Options = MeetingOptionsDto.FromPolicy(policy),
+                // The organisation's default sensitivity label (T-607) goes on new meetings.
+                Options = await MeetingLabelRules.WithDefaultAsync(db, MeetingOptionsDto.FromPolicy(policy), ct),
             };
             db.Meetings.Add(meeting);
             var invitees = request.Invitees.Select(invitee => new MeetingInvitee
@@ -1053,6 +1054,9 @@ public sealed record MeetingOptionsDto
     /// applies "by default"; the organiser turns it off or picks another under "Applied meeting theme" (<see cref="ThemeId"/>, null: the first).</summary>
     public bool Theme { get; init; } = true;
 
+    /// <summary>The meeting's sensitivity label (T-607): the options it sets cannot be changed while it is on.</summary>
+    public Guid? LabelId { get; init; }
+
     public Guid? ThemeId { get; init; }
 
     /// <summary>Invitees may forward the meeting to others (T-458; Microsoft Support "Invite people to a meeting in Microsoft Teams", read
@@ -1229,6 +1233,14 @@ public sealed class UpdateMeetingOptionsHandler(BlueChatDbContext db, ICurrentUs
         if (!Organizers.Includes(meeting, currentUser.UserId))
         {
             throw AppException.Forbidden("meeting_organizer_only");
+        }
+
+        // A sensitivity label's settings (T-607) win over what was sent: "Any meeting settings applied by the label can't be changed".
+        if (request.Options.LabelId is { } labelId)
+        {
+            var label = await db.MeetingLabels.AsNoTracking().FirstOrDefaultAsync(l => l.Id == labelId, ct)
+                ?? throw AppException.BadRequest("meeting_label_not_found");
+            request = request with { Options = MeetingLabelRules.Apply(request.Options, MeetingLabelSettings.Read(label.Settings)) };
         }
 
         // Co-organisers change the options but not who the co-organisers are.

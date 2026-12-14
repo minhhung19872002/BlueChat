@@ -154,12 +154,9 @@ public sealed class GetAppliedMeetingThemeHandler(BlueChatDbContext db, ICurrent
 {
     public async Task<MeetingThemeDto?> Handle(GetAppliedMeetingTheme request, CancellationToken ct)
     {
-        var meeting = await db.Meetings.AsNoTracking().FirstOrDefaultAsync(m => m.ConversationId == request.ConversationId, ct);
-        var me = currentUser.UserId;
         // Only a meeting I may see: its organiser, an invitee or in its chat.
-        if (meeting is null || (meeting.OrganizerId != me
-            && !await db.MeetingInvitees.AnyAsync(i => i.MeetingId == meeting.Id && i.UserId == me, ct)
-            && !await db.ConversationMembers.AnyAsync(m => m.ConversationId == meeting.ConversationId && m.UserId == me && m.LeftAt == null, ct)))
+        var meeting = await MeetingLabelRules.MeetingOfChatAsync(db, currentUser.UserId, request.ConversationId, ct);
+        if (meeting is null)
         {
             return null;
         }

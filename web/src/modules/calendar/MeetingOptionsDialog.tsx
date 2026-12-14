@@ -1,4 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
+import { meetingLabelsApi } from "../../api/meetingLabels";
+import { lockedBy, withLabel } from "../../api/meetingLabelOptions";
 import { meetingThemesApi } from "../../api/meetingThemes";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -32,6 +34,10 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
   // The organiser and co-organisers change the options; only the organiser picks the co-organisers (T-152).
   const organizer = meeting.organizerId === me;
   const canEdit = organizer || (!!me && (loaded.data?.coOrganizerIds ?? []).includes(me));
+  // The sensitivity label (T-607): "Any meeting settings applied by the label can't be changed directly".
+  const labels = useQuery({ queryKey: ["meeting-labels"], queryFn: meetingLabelsApi.list });
+  const label = labels.data?.find((l) => l.id === options?.labelId);
+  const locked = lockedBy(label);
 
   const save = async () => {
     if (!options) return;
@@ -49,8 +55,18 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
       <h2>{t("meetingOptions.title")}</h2>
       <p>{meeting.title}</p>
       {options && <fieldset disabled={!canEdit} className="bc-meeting-options">
+        {(labels.data?.length ?? 0) > 0 && <label>{t("meetingOptions.label")}
+          <select value={options.labelId ?? ""} onChange={(e) => {
+            const chosen = labels.data?.find((l) => l.id === e.target.value);
+            setOptions((o) => (o ? (chosen ? withLabel(o, chosen) : { ...o, labelId: null }) : o));
+          }}>
+            <option value="">{t("meetingOptions.labelNone")}</option>
+            {labels.data?.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+          </select>
+        </label>}
+        {label && locked.size > 0 && <p className="bc-meeting-note" role="note">{t("meetingOptions.labelLocked", { name: label.name })}</p>}
         <label>{t("meetingOptions.lobbyBypass")}
-          <select value={options.lobbyBypass} onChange={(e) => set({ lobbyBypass: e.target.value as MeetingOptions["lobbyBypass"] })}>
+          <select value={options.lobbyBypass} disabled={locked.has("lobbyBypass")} onChange={(e) => set({ lobbyBypass: e.target.value as MeetingOptions["lobbyBypass"] })}>
             {BYPASS.map((v) => <option key={v} value={v}>{t(`meetingOptions.bypass_${v}`)}</option>)}
           </select>
         </label>
@@ -62,7 +78,7 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
         <label className="bc-meeting-switch"><input type="checkbox" checked={options.rejectLobby ?? false}
           onChange={(e) => set({ rejectLobby: e.target.checked })} />{t("meetingOptions.rejectLobby")}</label>
         <label>{t("meetingOptions.presenters")}
-          <select value={options.presenters} onChange={(e) => set({ presenters: e.target.value as MeetingOptions["presenters"] })}>
+          <select value={options.presenters} disabled={locked.has("presenters")} onChange={(e) => set({ presenters: e.target.value as MeetingOptions["presenters"] })}>
             {/* Hidden attendee names need chosen presenters, not everyone (T-507). */}
             {PRESENTERS.map((v) => <option key={v} value={v} disabled={v === "Everyone" && options.hideAttendeeNames}>{t(`meetingOptions.presenters_${v}`)}</option>)}
           </select>
@@ -111,7 +127,7 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
           </select>
         </label>
         <label>{t("meetingOptions.recorders")}
-          <select value={options.recorders ?? "OrganizersAndPresenters"} onChange={(e) => set({ recorders: e.target.value as NonNullable<MeetingOptions["recorders"]> })}>
+          <select value={options.recorders ?? "OrganizersAndPresenters"} disabled={locked.has("recorders")} onChange={(e) => set({ recorders: e.target.value as NonNullable<MeetingOptions["recorders"]> })}>
             {RECORDERS.map((v) => <option key={v} value={v}>{t(`meetingOptions.recorders_${v}`)}</option>)}
           </select>
         </label>
@@ -131,7 +147,7 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
         {SWITCHES.map((key) => (
           <label key={key} className="bc-meeting-switch"><input type="checkbox" checked={options[key] ?? key === "allowInviteForwarding"}
             // Once saved on, attendee names stay hidden (T-507); not with everyone presenting.
-            disabled={key === "hideAttendeeNames" && (loaded.data?.hideAttendeeNames === true || options.presenters === "Everyone")}
+            disabled={locked.has(key) || (key === "hideAttendeeNames" && (loaded.data?.hideAttendeeNames === true || options.presenters === "Everyone"))}
             onChange={(e) => set({ [key]: e.target.checked })} />{t(`meetingOptions.${key}`)}</label>
         ))}
         {options.hideAttendeeNames && <p className="bc-meeting-note">{t("meetingOptions.hideAttendeeNamesNote")}</p>}

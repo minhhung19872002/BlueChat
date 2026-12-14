@@ -9,11 +9,12 @@ vi.mock("../../api/meetings", () => ({
   meetingsApi: { options: () => options(), setOptions: (...args: unknown[]) => setOptions(...args) },
 }));
 vi.mock("../chat/PollDrafts", () => ({ PollDrafts: () => null }));
-const { themes } = vi.hoisted(() => ({ themes: vi.fn() }));
+const { themes, labels } = vi.hoisted(() => ({ themes: vi.fn(), labels: vi.fn() }));
+vi.mock("../../api/meetingLabels", () => ({ meetingLabelsApi: { list: () => labels() } }));
 vi.mock("../../api/meetingThemes", () => ({ meetingThemesApi: { list: () => themes() } }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }) }));
-afterEach(() => { cleanup(); themes.mockReset(); });
-beforeEach(() => themes.mockResolvedValue([]));
+afterEach(() => { cleanup(); themes.mockReset(); labels.mockReset(); });
+beforeEach(() => { themes.mockResolvedValue([]); labels.mockResolvedValue([]); });
 
 const base = { lobbyBypass: "Organization", presenters: "Specific", presenterIds: [], attendeeMic: true, attendeeCamera: true, chat: "On",
   reactions: true, recordAutomatically: false, locked: false, hideAttendeeNames: false, allowForwarding: true, qaModerated: false, coOrganizerIds: [] };
@@ -82,5 +83,30 @@ describe("meeting options: meeting theme (T-606)", () => {
     open();
     await screen.findByLabelText("meetingOptions.hideAttendeeNames");
     expect(screen.queryByLabelText("meetingOptions.theme")).toBeNull();
+  });
+});
+
+describe("meeting options: sensitivity label (T-607)", () => {
+  it("applies a label's settings and locks them, leaving the rest to the organiser", async () => {
+    options.mockResolvedValue(base);
+    setOptions.mockResolvedValue(base);
+    labels.mockResolvedValue([{ id: "l1", name: "Confidential", description: null, default: false,
+      settings: { lobbyBypass: "Organizers", recorders: "NoOne", preventCopying: true } }]);
+    open();
+    const sensitivity = await screen.findByLabelText("meetingOptions.label") as HTMLSelectElement;
+    fireEvent.change(sensitivity, { target: { value: "l1" } });
+    expect(screen.getByRole("note").textContent).toBe("meetingOptions.labelLocked");
+    const lobby = screen.getByLabelText("meetingOptions.lobbyBypass") as HTMLSelectElement;
+    expect(lobby.disabled).toBe(true);
+    expect(lobby.value).toBe("Organizers");
+    expect((screen.getByLabelText("meetingOptions.recorders") as HTMLSelectElement).disabled).toBe(true);
+    expect((screen.getByLabelText("meetingOptions.preventCopying") as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByLabelText("meetingOptions.preventCopying") as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByLabelText("meetingOptions.reactions") as HTMLInputElement).disabled).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "meetingOptions.save" }));
+    await vi.waitFor(() => expect(setOptions).toHaveBeenCalled());
+    expect(setOptions.mock.calls.at(-1)?.[1]).toMatchObject({ labelId: "l1", lobbyBypass: "Organizers", recorders: "NoOne", preventCopying: true, allowForwarding: false });
+    fireEvent.change(sensitivity, { target: { value: "" } });
+    expect((screen.getByLabelText("meetingOptions.lobbyBypass") as HTMLSelectElement).disabled).toBe(false);
   });
 });

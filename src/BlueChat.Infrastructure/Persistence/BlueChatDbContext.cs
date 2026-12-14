@@ -114,6 +114,8 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
     public DbSet<BrandedReaction> BrandedReactions => Set<BrandedReaction>();
 
     public DbSet<MeetingTheme> MeetingThemes => Set<MeetingTheme>();
+
+    public DbSet<MeetingLabel> MeetingLabels => Set<MeetingLabel>();
     public DbSet<BookableRoom> BookableRooms => Set<BookableRoom>();
 
     public DbSet<Sticker> Stickers => Set<Sticker>();
@@ -853,6 +855,16 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
         {
             e.ToTable("branded_reactions", "meeting");
             e.Property(x => x.Name).HasMaxLength(32);
+            e.HasIndex(x => new { x.TenantId, x.Name }).IsUnique().HasFilter("deleted_at IS NULL");
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<MeetingLabel>(e =>
+        {
+            e.ToTable("labels", "meeting");
+            e.Property(x => x.Name).HasMaxLength(64);
+            e.Property(x => x.Description).HasMaxLength(256);
+            e.Property(x => x.Settings).HasColumnType("jsonb");
             e.HasIndex(x => new { x.TenantId, x.Name }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });

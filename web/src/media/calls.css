@@ -554,3 +554,8 @@
 .bc-meeting-theme-logo:only-child { position: static; display: block; margin: 0 auto; }
 .bc-call-theme-logo { position: absolute; inset-block-start: 0.5rem; inset-inline-start: 0.5rem; z-index: 2; width: 2rem; height: 2rem;
   object-fit: contain; pointer-events: none; opacity: 0.9; }
+
+/* A meeting's sensitivity label (T-607), centred at the top of the call. */
+.bc-call-label { position: absolute; inset-block-start: 0.5rem; inset-inline-start: 50%; transform: translateX(-50%); z-index: 2; display: inline-flex;
+  align-items: center; gap: 0.3rem; padding: 0.15rem 0.6rem; border-radius: 1rem; background: var(--bc-surfaceRaised); color: var(--bc-text);
+  font-size: 0.8rem; box-shadow: 0 0 0 1px var(--bc-border); pointer-events: none; }
