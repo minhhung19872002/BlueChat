@@ -2107,6 +2107,7 @@
         "allowUserFeedback": "Gửi góp ý cho quản trị viên",
         "allowReadingView": "Chế độ đọc trên tin nhắn",
         "allowScheduleSendSuggestions": "Gợi ý hẹn giờ gửi",
+        "blockedFileExtensions": "Loại tệp bị chặn (đuôi tệp, mỗi dòng một đuôi)",
         "allowDeleteCustomEmojis": "Xoá emoji tuỳ chỉnh",
         "maxChatFileMegabytes": "Tệp lớn nhất trong chat (MB)",
         "allowCreateTeams": "Tạo nhóm",

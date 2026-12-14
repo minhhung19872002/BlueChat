@@ -95,10 +95,16 @@ public sealed class FileUploads(
 
     private async Task<FileItem> CopyAsync(FileItem source, Guid conversationId, Guid? channelId, CancellationToken ct)
     {
-        var limit = (long)(await policies.MessagingAsync(currentUser.UserId, ct)).MaxChatFileMegabytes * 1024 * 1024;
+        var messaging = await policies.MessagingAsync(currentUser.UserId, ct);
+        var limit = (long)messaging.MaxChatFileMegabytes * 1024 * 1024;
         if (source.Size > limit)
         {
             throw new AppException(413, "file_too_large");
+        }
+
+        if (messaging.Blocks(source.Name))
+        {
+            throw AppException.BadRequest("file_type_blocked");
         }
 
         var copy = new FileItem
@@ -152,10 +158,17 @@ public sealed class FileUploads(
     private async Task<FileItem> StartAsync(Guid conversationId, Guid? channelId, string name, long length, CancellationToken ct)
     {
 
-        var limit = (long)(await policies.MessagingAsync(currentUser.UserId, ct)).MaxChatFileMegabytes * 1024 * 1024;
+        var messaging = await policies.MessagingAsync(currentUser.UserId, ct);
+        var limit = (long)messaging.MaxChatFileMegabytes * 1024 * 1024;
         if (length < 0 || length > limit)
         {
             throw new AppException(413, "file_too_large");
+        }
+
+        // A type the organisation blocks (T-493) is refused before any byte is sent.
+        if (messaging.Blocks(name))
+        {
+            throw AppException.BadRequest("file_type_blocked");
         }
 
         var cleanName = CleanName(name);

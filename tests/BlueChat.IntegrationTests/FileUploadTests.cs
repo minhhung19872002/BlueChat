@@ -92,6 +92,28 @@ public sealed class FileUploadTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task The_organisation_blocks_more_file_types_than_BlueChats_own()
+    {
+        // T-493: "which file extensions are blocked in Teams"; with or without the dot, any case; BlueChat's own list stays.
+        var tenant = "files-" + Guid.NewGuid().ToString("N")[..10];
+        var admin = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Admin") with { Roles = ["Chat.Admin"] }));
+        var alice = await PersonAsync(tenant, "Alice");
+        var bob = await PersonAsync(tenant, "Bob");
+        var chat = (await StackFixture.DataAsync(await alice.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = bob.Id }))).GetProperty("id").GetGuid();
+        (await CreateRawAsync(alice.Client, chat, "archive.zip", 4)).StatusCode.Should().Be(HttpStatusCode.Created);
+
+        (await admin.PostAsJsonAsync("/api/v1/admin/policies", new { type = 0, name = "Global", settings = new { blockedFileExtensions = new[] { "zip/../x" } } }))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        await StackFixture.DataAsync(await admin.PostAsJsonAsync("/api/v1/admin/policies",
+            new { type = 0, name = "Global", settings = new { blockedFileExtensions = new[] { ".ZIP", "7z" } } }));
+        var refused = await CreateRawAsync(alice.Client, chat, "archive.zip", 4);
+        (refused.StatusCode, (await refused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString())
+            .Should().Be((HttpStatusCode.BadRequest, "file_type_blocked"));
+        (await CreateRawAsync(alice.Client, chat, "backup.7Z", 4)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await CreateRawAsync(alice.Client, chat, "notes.txt", 4)).StatusCode.Should().Be(HttpStatusCode.Created);
+    }
+
+    [Fact]
     public async Task Size_and_count_limits_apply()
     {
         var (alice, _, chat) = await DirectChatAsync();

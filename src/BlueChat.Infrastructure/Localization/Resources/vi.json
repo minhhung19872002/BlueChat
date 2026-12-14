@@ -47,6 +47,7 @@
   "error.chat_image_not_found": "Chat này chưa có ảnh.",
   "error.link_preview_image_not_found": "Không có ảnh xem trước liên kết.",
   "error.file_too_large": "Tệp này lớn hơn mức tổ chức của bạn cho phép trong chat.",
+  "error.file_type_blocked": "Tổ chức của bạn không cho phép loại tệp này.",
   "error.file_not_found": "Tệp này không còn khả dụng.",
   "error.file_not_uploading": "Lần tải lên này đã xong.",
   "error.upload_offset_mismatch": "Vị trí tải lên không khớp. Hãy tiếp tục từ vị trí máy chủ báo.",

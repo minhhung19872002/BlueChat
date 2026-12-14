@@ -74,6 +74,23 @@ public sealed record MessagingPolicySettings
     /// <summary>Microsoft Support "Schedule send suggestions in Teams chat" (read 2026-12-14): an admin can turn the suggestions off
     /// for the organisation. BlueChat keeps it with the messaging policy (T-488); on by default.</summary>
     public bool AllowScheduleSendSuggestions { get; init; } = true;
+
+    /// <summary>File types the organisation blocks on top of BlueChat's own (T-493). Microsoft Tech Community "What's New in Microsoft
+    /// Teams | October - December 2026" (read 2026-12-14): "Weaponizable File Protection" — admins can customize "which file extensions
+    /// are blocked in Teams". BlueChat's list of programs and scripts (<c>FileInspector</c>) stays blocked whatever this says.</summary>
+    public IReadOnlyList<string> BlockedFileExtensions { get; init; } = [];
+
+    public const int MaxBlockedFileExtensions = 200;
+
+    /// <summary>An extension as written in the policy: letters and digits, with or without the leading dot.</summary>
+    public static bool IsExtension(string value) => System.Text.RegularExpressions.Regex.IsMatch(value ?? "", "^\\.?[A-Za-z0-9]{1,15}$");
+
+    /// <summary>Whether a file name ends with one of the blocked extensions.</summary>
+    public bool Blocks(string fileName)
+    {
+        var extension = System.IO.Path.GetExtension(fileName).TrimStart('.');
+        return extension.Length > 0 && BlockedFileExtensions.Any(blocked => string.Equals(blocked.TrimStart('.'), extension, StringComparison.OrdinalIgnoreCase));
+    }
 }
 
 /// <summary>Teams policy settings (spec §10.2). Microsoft: "Your org can restrict who can create teams"

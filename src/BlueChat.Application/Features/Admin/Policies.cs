@@ -83,7 +83,8 @@ public static class PolicySettingsSchemas
 
         var inRange = parsed switch
         {
-            MessagingPolicySettings m => m.MaxChatFileMegabytes is >= 1 and <= 250_000,
+            MessagingPolicySettings m => m.MaxChatFileMegabytes is >= 1 and <= 250_000
+                && m.BlockedFileExtensions.Count <= MessagingPolicySettings.MaxBlockedFileExtensions && m.BlockedFileExtensions.All(MessagingPolicySettings.IsExtension),
             TeamsPolicySettings t => t.WebsiteTabDomains.Count <= 200 && t.WebsiteTabDomains.All(d => d.Length is > 0 and <= 253)
                 && t.HiddenTeamTemplates.Count <= TeamsPolicySettings.MaxHiddenTeamTemplates && t.HiddenTeamTemplates.Distinct().Count() == t.HiddenTeamTemplates.Count,
             MeetingPolicySettings m => m.NewMeetingRecordingExpirationDays is -1 or (>= 1 and <= 99_999),
