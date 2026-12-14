@@ -249,7 +249,7 @@ function MessageBlock({ postId, message, actions, root = false }: { postId: stri
     id={`bc-post-msg-${message.id}`}>
     <Byline message={message} nameOf={nameOf} formatTime={formatTime} trustOf={trustOf} />
     {!editing && !message.isDeleted && message.attachments.length > 0 && <div data-message-id={message.id}><AttachmentList attachments={message.attachments}
-      onCopyLink={postLink ? copyLink : undefined} /></div>}
+      onCopyLink={postLink ? copyLink : undefined} screenQr={!message.byApp && trustOf?.(message.senderId) !== undefined} /></div>}
     {editing ? <form ref={form} className="bc-post-reply" onSubmit={(event) => { event.preventDefault(); void send(body.text.trim(), body.html).then((sent) => { if (sent) setEditing(false); }); }}
       onKeyDown={(event) => { if (event.key === "Escape") setEditing(false); }}>
       <RichEditor ref={editor} label={t("posts.editLabel")} initialHtml={message.bodyHtml || plainHtml(message.bodyText)} mentionItems={mentionItems}
@@ -588,7 +588,8 @@ export function ChannelPosts(props: ChannelPostsProps) {
   const images: LightboxImage[] = [...props.posts].sort((a, b) => a.post.sentAt.localeCompare(b.post.sentAt))
     .flatMap((item) => [item.post, ...item.replies]).flatMap((message) => message.isDeleted ? [] : message.attachments
       .filter((file) => file.inline && file.contentType.startsWith("image/"))
-      .map((file) => ({ fileId: file.fileId, name: file.name, messageId: message.id, author: props.nameOf(message.senderId) })));
+      .map((file) => ({ fileId: file.fileId, name: file.name, messageId: message.id, author: props.nameOf(message.senderId),
+        screenQr: !message.byApp && props.trustOf?.(message.senderId) !== undefined })));
   return <LightboxContext.Provider value={setViewing}>
     {props.layout === "threads" ? <ChannelThreads {...props} /> : <ChannelPostList {...props} />}
     {viewing && images.some((image) => image.fileId === viewing) && <ImageLightbox images={images} startId={viewing} onClose={() => setViewing(null)}

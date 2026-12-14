@@ -284,7 +284,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
   useEffect(() => setViewing(null), [selectedId]);
   const images: LightboxImage[] = messages.flatMap((message) => message.deleted ? [] : (message.attachments ?? [])
     .filter((file) => file.inline && file.contentType.startsWith("image/"))
-    .map((file) => ({ fileId: file.fileId, name: file.name, messageId: message.id, author: message.author })));
+    .map((file) => ({ fileId: file.fileId, name: file.name, messageId: message.id, author: message.author, screenQr: message.authorTrust !== undefined })));
   useEffect(() => setForwarding(null), [selectedId]);
   const onStartForward = onForward && forwardTargets.length > 0 ? (id: string) => setForwarding([id]) : undefined;
   const actions: MessageActions = readOnly ? { onSave, onRemind: reminders?.onSet, onReport, onCopyLink } : { onCopyLink, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onStartForward, mentionItems, onReadBy, onCardAction, onRemind: reminders?.onSet, onReport };

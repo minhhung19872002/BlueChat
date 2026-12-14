@@ -379,6 +379,9 @@
     "sideChatsHelp": "Chat one-on-one or with a few people from the meeting chat without leaving the meeting. The chats stay in Chat."
   },
   "files": {
+    "qrHidden": "This image has a QR code from someone outside your organisation. It's hidden to keep you safe, which doesn't mean it's harmful. Only scan codes you trust.",
+    "qrShow": "Show image",
+    "qrShowNamed": "Show image {name}",
     "copyImage": "Copy image",
     "imageCopied": "Image copied",
     "imageActions": "Share {name}",

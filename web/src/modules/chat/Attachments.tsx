@@ -4,17 +4,20 @@ import { useTranslation } from "react-i18next";
 import { fileBlob, fileObjectUrl } from "../../api/tus";
 import { LightboxContext } from "./Lightbox";
 import { downloadFile } from "../../store/downloads";
+import { useQrScreen } from "./qrScreen";
 
 interface AttachmentView { fileId: string; name: string; size: number; contentType: string; inline: boolean }
 
 /** Images that are safe to show appear in the message; every file can be downloaded. Bytes are fetched with the
  * user's token and handed to the page as object URLs, released when the message leaves the screen. */
-export function AttachmentList({ attachments, onCopyLink }: { attachments: AttachmentView[];
+export function AttachmentList({ attachments, onCopyLink, screenQr = false }: { attachments: AttachmentView[];
   /** A link to the message the files came with (T-491: "copy links" from an image). */
-  onCopyLink?: () => Promise<unknown> }) {
+  onCopyLink?: () => Promise<unknown>;
+  /** Sent by a guest or someone of another organisation: images with a QR code stay blurred until shown (T-496). */
+  screenQr?: boolean }) {
   return <ul className="bc-attachments">{attachments.map((attachment) => <li key={attachment.fileId}>
     {!attachment.inline ? <FileChip attachment={attachment} />
-      : attachment.contentType.startsWith("image/") ? <InlineImage attachment={attachment} onCopyLink={onCopyLink} />
+      : attachment.contentType.startsWith("image/") ? <InlineImage attachment={attachment} onCopyLink={onCopyLink} screenQr={screenQr} />
       : attachment.contentType.startsWith("video/") || attachment.contentType.startsWith("audio/") ? <InlineMedia attachment={attachment} />
       : attachment.contentType === "application/pdf" ? <InlinePdf attachment={attachment} />
       : <FileChip attachment={attachment} openable />}
@@ -122,7 +125,19 @@ function ImageShare({ attachment, url, onCopyLink, menu, onCloseMenu }: { attach
   </>;
 }
 
-function InlineImage({ attachment, onCopyLink }: { attachment: AttachmentView; onCopyLink?: () => Promise<unknown> }) {
+/** A QR code image from outside the organisation behind a blur, with why and "Show image" (T-496). */
+export function QrNotice({ name, url, found, onReveal }: { name: string; url: string; found: boolean; onReveal: () => void }) {
+  const { t } = useTranslation();
+  return <span className="bc-qr-screen">
+    <img className="bc-qr-blurred" src={url} alt="" aria-hidden="true" />
+    {found && <span className="bc-qr-notice" role="note">
+      <span>{t("files.qrHidden")}</span>
+      <button type="button" onClick={onReveal} aria-label={t("files.qrShowNamed", { name })}>{t("files.qrShow")}</button>
+    </span>}
+  </span>;
+}
+
+function InlineImage({ attachment, onCopyLink, screenQr }: { attachment: AttachmentView; onCopyLink?: () => Promise<unknown>; screenQr: boolean }) {
   const { t } = useTranslation();
   const [url, setUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
@@ -137,8 +152,10 @@ function InlineImage({ attachment, onCopyLink }: { attachment: AttachmentView; o
     return () => { live = false; if (created) URL.revokeObjectURL(created); };
   }, [attachment.fileId]);
   const view = useContext(LightboxContext);
+  const qr = useQrScreen(attachment.fileId, url, screenQr);
   if (failed) return <FileChip attachment={attachment} />;
   if (!url) return <span className="bc-chat-status">{t("app.loading")}</span>;
+  if (qr.hidden) return <QrNotice name={attachment.name} url={url} found={qr.found} onReveal={qr.reveal} />;
   const image = <img className="bc-attachment-image" src={url} alt={attachment.name} />;
   return <span className="bc-image-share" onContextMenu={(event) => { event.preventDefault(); setMenu(true); }}
     onKeyDown={(event) => { if (event.shiftKey && event.key === "F10") { event.preventDefault(); setMenu(true); } }}

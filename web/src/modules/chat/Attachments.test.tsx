@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AttachmentList } from "./Attachments";
+import { qrScreening } from "./qrScreen";
 
 const { fileObjectUrl, fileBlob } = vi.hoisted(() => ({ fileObjectUrl: vi.fn(), fileBlob: vi.fn() }));
 vi.mock("../../api/tus", () => ({ fileObjectUrl, fileBlob }));
@@ -49,6 +50,29 @@ describe("attachments", () => {
     unmount();
     finish("blob:late");
     await vi.waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:late"));
+  });
+
+  it("blurs an image with a QR code from outside the organisation until shown, and only such images (T-496)", async () => {
+    fileObjectUrl.mockImplementation((id: string) => Promise.resolve(`blob:${id}`));
+    const detect = vi.spyOn(qrScreening, "detect").mockImplementation((url) => Promise.resolve(url === "blob:qr"));
+    const image = (fileId: string) => ({ fileId, name: `${fileId}.png`, size: 1000, contentType: "image/png", inline: true });
+    const view = render(<AttachmentList attachments={[image("qr"), image("cat")]} screenQr />);
+    expect(await screen.findByRole("note")).toBeTruthy();
+    expect(screen.getByRole("note").textContent).toContain("files.qrHidden");
+    // The other image has no code: shown as usual; the coded one is not shown as an image yet.
+    await waitFor(() => expect(screen.getByAltText("cat.png")).toBeTruthy());
+    expect(screen.queryByAltText("qr.png")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "files.qrShowNamed" }));
+    expect(screen.getByAltText("qr.png")).toBeTruthy();
+    expect(screen.queryByRole("note")).toBeNull();
+    view.unmount();
+
+    // Shown once is shown for this page; from inside the organisation nothing is looked at.
+    detect.mockClear();
+    render(<AttachmentList attachments={[image("qr"), image("other")]} />);
+    await waitFor(() => expect(screen.getByAltText("other.png")).toBeTruthy());
+    expect(detect).not.toHaveBeenCalled();
+    detect.mockRestore();
   });
 
   it("shares an image from its bar or its right-click menu: copy it, copy a link, download it (T-491)", async () => {

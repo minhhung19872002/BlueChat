@@ -3,11 +3,15 @@ import { createContext, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { fileObjectUrl } from "../../api/tus";
 import { downloadFile } from "../../store/downloads";
+import { QrNotice } from "./Attachments";
+import { useQrScreen } from "./qrScreen";
 
 /** Opens the image viewer at one file; given only where a viewer is shown (a chat's messages). */
 export const LightboxContext = createContext<((fileId: string) => void) | null>(null);
 
-export interface LightboxImage { fileId: string; name: string; messageId: string; author: string }
+export interface LightboxImage { fileId: string; name: string; messageId: string; author: string;
+  /** From a guest or someone of another organisation: a QR code stays blurred here too (T-496). */
+  screenQr?: boolean }
 
 /**
  * The image viewer (T-317; Microsoft Support "What's new in Microsoft Teams", March 2026, read 2026-12-13: the Lightbox lets you scroll
@@ -34,6 +38,7 @@ export function ImageLightbox({ images, startId, onClose, onShowMessage }: {
     }).catch(() => { if (live) setFailed(true); });
     return () => { live = false; if (created) URL.revokeObjectURL(created); };
   }, [image?.fileId]);
+  const qr = useQrScreen(image?.fileId ?? "", url, image?.screenQr === true);
   const go = (step: number) => setIndex((current) => Math.min(images.length - 1, Math.max(0, current + step)));
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -56,7 +61,7 @@ export function ImageLightbox({ images, startId, onClose, onShowMessage }: {
     </header>
     <div className="bc-lightbox-stage">
       <button type="button" className="bc-lightbox-step" aria-label={t("files.viewerPrevious")} disabled={index === 0} onClick={() => go(-1)}><LeftOutlined aria-hidden="true" /></button>
-      {url ? <img src={url} alt={image.name} /> : failed ? <p role="alert">{t("files.loadFailed")}</p> : <p>{t("app.loading")}</p>}
+      {url && qr.hidden ? <QrNotice name={image.name} url={url} found={qr.found} onReveal={qr.reveal} /> : url ? <img src={url} alt={image.name} /> : failed ? <p role="alert">{t("files.loadFailed")}</p> : <p>{t("app.loading")}</p>}
       <button type="button" className="bc-lightbox-step" aria-label={t("files.viewerNext")} disabled={index === images.length - 1} onClick={() => go(1)}><RightOutlined aria-hidden="true" /></button>
     </div>
   </div>;
