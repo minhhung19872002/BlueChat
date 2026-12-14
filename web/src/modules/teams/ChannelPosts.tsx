@@ -337,6 +337,19 @@ function useAttachments(onUpload?: (file: File) => Promise<string>, copy?: (file
     remove: (id: string) => keep(done.current.filter((file) => file.id !== id)) };
 }
 
+/** Files dropped anywhere on a compose form go up as attachments (T-443), as in a chat's message box; text drops are left alone. */
+function dropFiles(attach?: (files: File[]) => void): Pick<React.HTMLAttributes<HTMLFormElement>, "onDragOver" | "onDrop"> {
+  if (!attach) return {};
+  return {
+    onDragOver: (event) => { if (event.dataTransfer.types.includes("Files")) event.preventDefault(); },
+    onDrop: (event) => {
+      if (event.dataTransfer.files.length === 0) return;
+      event.preventDefault();
+      attach(Array.from(event.dataTransfer.files));
+    },
+  };
+}
+
 /** The "Attach files" from the cloud button and its picker (T-338). */
 function CloudAttach({ cloud, attachments }: { cloud: NonNullable<ChannelPostsProps["cloudFiles"]>; attachments: ReturnType<typeof useAttachments> }) {
   const { t } = useTranslation();
@@ -395,13 +408,15 @@ function ReplyBox({ postId, onReply, startOpen = false, mentionItems, offerChann
     return alsoToChannel ? onReply(postId, value, html, true) : onReply(postId, value, html);
   });
   if (!open) return <button type="button" className="bc-post-reply-link" data-action="reply" onClick={() => setOpen(true)}>{t("posts.reply")}</button>;
-  return <form ref={form} className="bc-post-reply" onSubmit={(event) => { event.preventDefault(); void send(body.text.trim(), body.html).then((sent) => { if (sent) { reset(); attachments.clear(); } }); }}>
+  return <form ref={form} className="bc-post-reply" {...dropFiles(onUpload ? attachments.attach : undefined)}
+    onSubmit={(event) => { event.preventDefault(); void send(body.text.trim(), body.html).then((sent) => { if (sent) { reset(); attachments.clear(); } }); }}>
     {offerChannel && <label className="bc-post-reply-where">{t("posts.replyWhere")}
       <select value={alsoToChannel ? "both" : "thread"} onChange={(event) => setAlsoToChannel(event.target.value === "both")}>
         <option value="thread">{t("posts.threadOnly")}</option>
         <option value="both">{t("posts.threadAndChannel")}</option>
       </select></label>}
     <RichEditor ref={editor} label={t("posts.replyLabel")} placeholder={t("posts.replyLabel")} mentionItems={mentionItems} enterSends
+      onFiles={onUpload ? attachments.attach : undefined}
       onChange={(html, text) => setBody({ html, text })} onSubmit={() => form.current?.requestSubmit()} />
     <AttachmentChips attachments={attachments} />
     {(onUpload || cloudFiles) && <div className="bc-post-new-actions">
@@ -469,11 +484,12 @@ function ChannelThreads({ posts, loading, nameOf, formatTime, trustOf, canPost, 
               {item.replyCount > 0 ? t("posts.threadReplies", { count: item.replyCount }) : t("posts.replyInThread")}</button>
           </article></>}
         </li>)}</ol>}
-      {canPost && <form ref={form} className="bc-thread-compose" aria-label={t("posts.new")} onSubmit={(event) => {
+      {canPost && <form ref={form} className="bc-thread-compose" aria-label={t("posts.new")} {...dropFiles(onUpload ? attachments.attach : undefined)} onSubmit={(event) => {
         event.preventDefault();
         void send(body.text.trim(), body.html).then((sent) => { if (sent) { reset(); attachments.clear(); } });
       }}>
         <RichEditor ref={editor} label={t("posts.message")} placeholder={t("posts.threadPlaceholder")} mentionItems={mentionItems} enterSends
+          onFiles={onUpload ? attachments.attach : undefined}
           onChange={(html, text) => setBody({ html, text })} onSubmit={() => form.current?.requestSubmit()} />
         <AttachmentChips attachments={attachments} />
         <div className="bc-post-new-actions">
@@ -532,7 +548,7 @@ function ChannelPostList({ posts, loading, nameOf, formatTime, trustOf, canPost,
   };
   const ordered = newestFirst ? posts : [...posts].reverse();
   const composer = canPost && (composing
-    ? <form ref={form} className="bc-post-new" aria-label={t("posts.new")} onSubmit={(event) => {
+    ? <form ref={form} className="bc-post-new" aria-label={t("posts.new")} {...dropFiles(onUpload ? attachments.attach : undefined)} onSubmit={(event) => {
       event.preventDefault();
       void send(body.text.trim(), body.html).then((sent) => { if (sent) { setSubject(""); reset(); setAnnouncement(null); setBannerImage(null); setAlsoIn(null); attachments.clear(); setComposing(false); } });
     }}>
@@ -551,6 +567,7 @@ function ChannelPostList({ posts, loading, nameOf, formatTime, trustOf, canPost,
       <input aria-label={t(announcement ? "posts.headline" : "posts.subject")} placeholder={t(announcement ? "posts.headline" : "posts.subject")} value={subject} maxLength={200}
         className={announcement ? `bc-post-headline-input bc-banner-${announcement}` : undefined} onChange={(event) => setSubject(event.target.value)} />
       <RichEditor ref={editor} label={t("posts.message")} placeholder={t("posts.message")} mentionItems={mentionItems}
+        onFiles={onUpload ? attachments.attach : undefined}
         onChange={(html, text) => setBody({ html, text })} onSubmit={() => form.current?.requestSubmit()} />
       <AttachmentChips attachments={attachments} />
       {alsoIn !== null && announcement === null && <fieldset className="bc-team-choice"><legend>{t("posts.crossPostTo")}</legend>

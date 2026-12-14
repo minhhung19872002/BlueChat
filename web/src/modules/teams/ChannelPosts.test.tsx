@@ -286,6 +286,19 @@ describe("channel posts", () => {
     await waitFor(() => expect(onReply).toHaveBeenCalledWith("p1", "", "", false, ["f7"]));
   });
 
+  it("takes files dropped on a reply box or a new post (T-443)", async () => {
+    const onUpload = vi.fn().mockResolvedValue("f8");
+    render(<ChannelPosts {...base} posts={posts} newestFirst onPost={vi.fn()} onReply={vi.fn()} onUpload={onUpload} />);
+    const first = screen.getByRole("article", { name: "Plan" });
+    fireEvent.click(within(first).getByRole("button", { name: "posts.reply" }));
+    const file = new File(["x"], "shot.png", { type: "image/png" });
+    fireEvent.drop(first.querySelector("form.bc-post-reply")!, { dataTransfer: { files: [file], types: ["Files"] } });
+    await waitFor(() => expect(within(first).getByText("shot.png")).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "posts.start" }));
+    fireEvent.drop(document.querySelector("form.bc-post-new")!, { dataTransfer: { files: [new File(["y"], "plan.docx")], types: ["Files"] } });
+    await waitFor(() => expect(onUpload).toHaveBeenCalledTimes(2));
+  });
+
   it("opens a post's image in the viewer and walks on to a reply's image (T-317)", async () => {
     fileObjectUrl.mockImplementation((id: string) => Promise.resolve(`blob:${id}`));
     window.URL.revokeObjectURL = vi.fn();
