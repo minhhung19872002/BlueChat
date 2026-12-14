@@ -859,6 +859,17 @@
     "meetingLive": "Đang có cuộc họp"
   },
   "calendar": {
+    "share": "Chia sẻ",
+    "shareTitle": "Chia sẻ lịch của bạn",
+    "shareWith": "Chia sẻ với người trong tổ chức",
+    "addPerson": "Thêm {name}",
+    "accessFor": "Quyền của {name}",
+    "stopSharing": "Ngừng chia sẻ với {name}",
+    "shareFailed": "Không lưu được cài đặt chia sẻ lịch.",
+    "access": {"busy": "Xem khi tôi bận", "titles": "Xem tiêu đề và địa điểm", "details": "Xem mọi chi tiết"},
+    "otherCalendars": "Lịch khác",
+    "otherFree": "Không có lịch",
+    "otherBusy": "Bận",
     "savedViews": "Chế độ xem đã lưu",
     "saveView": "Lưu chế độ xem hiện tại",
     "viewName": "Tên chế độ xem",

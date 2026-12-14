@@ -132,6 +132,7 @@
   "error.call_not_held": "Cuộc gọi đó không ở trạng thái giữ máy.",
   "error.call_pick_up_not_allowed": "Bạn không được nhận cuộc gọi đang giữ của người này.",
   "error.channel_calendar_unavailable": "Kênh riêng tư không có lịch.",
+  "error.calendar_not_found": "Lịch này không được chia sẻ với bạn.",
   "error.meeting_producer_not_invited": "Chỉ người đã được thêm vào town hall mới điều khiển được sự kiện.",
   "error.teams_per_person_full": "Có người đã ở trong 1.000 nhóm, mức tối đa cho một người.",
   "error.call_full": "Cuộc gọi đã đủ người: cuộc gọi từ chat tối đa 20 người. Hãy mở cuộc họp nếu cần nhiều hơn.",

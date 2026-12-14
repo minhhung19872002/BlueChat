@@ -110,6 +110,13 @@ public sealed record UserSettingsDto
     /// <summary>Delegates I took "Pick up held calls" away from (T-545): they cannot resume my held calls. Some of <see cref="Delegates"/>.</summary>
     public IReadOnlyList<Guid> DelegatesWithoutHeldPickUp { get; init; } = [];
 
+    /// <summary>People in my organisation I share my calendar with (T-557), and how much they see: "busy", "titles" (title and
+    /// location) or "details".</summary>
+    public IReadOnlyDictionary<Guid, string> CalendarShares { get; init; } = new Dictionary<Guid, string>();
+
+    public const int MaxCalendarShares = 100;
+    public static readonly string[] CalendarAccessLevels = ["busy", "titles", "details"];
+
     public const int MaxCallGroup = 25;
 
     /// <summary>My own app bar (T-237), used while my app setup policy allows user pinning: apps I pinned, in my order, below the
@@ -295,6 +302,8 @@ public sealed class UpdateMySettingsValidator : AbstractValidator<UpdateMySettin
         RuleFor(x => x.Settings.CallTarget).Must(value => value is "person" or "callGroup" or "delegates").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.DelegatesWithoutHeldPickUp).Must((request, ids) => ids is not null && ids.Distinct().Count() == ids.Count
             && ids.All(id => request.Settings.Delegates.Contains(id))).WithErrorCode("settings_invalid");
+        RuleFor(x => x.Settings.CalendarShares).Must(shares => shares is not null && shares.Count <= UserSettingsDto.MaxCalendarShares
+            && shares.All(s => s.Key != Guid.Empty && UserSettingsDto.CalendarAccessLevels.Contains(s.Value))).WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.DelegatesWhoManage).Must((request, ids) => ids is not null && ids.Distinct().Count() == ids.Count
             && ids.All(id => request.Settings.Delegates.Contains(id))).WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.Delegates).Must(ids => ids is not null && ids.Count <= UserSettingsDto.MaxDelegates && ids.Distinct().Count() == ids.Count

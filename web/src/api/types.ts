@@ -39,6 +39,8 @@ export interface UserSettings {
   delegatesWhoManage?: string[];
   /** Delegates who may not pick up my held calls (T-545); some of <c>delegates</c>. */
   delegatesWithoutHeldPickUp?: string[];
+  /** People I share my calendar with and how much they see (T-557). */
+  calendarShares?: Record<string, CalendarAccess>;
   callTargetUserId?: string | null;
   callGroup?: string[];
   /** Rung for the call groups I am in (off by default). */
@@ -710,3 +712,6 @@ export interface FeedbackBody {
   /** The administrators may contact the sender; only then is the sender kept. */
   contactAllowed: boolean;
 }
+
+/** How much of my calendar someone sees (T-557): busy times, titles and locations, or all details. */
+export type CalendarAccess = "busy" | "titles" | "details";

@@ -859,6 +859,17 @@
     "meetingLive": "Meeting going on now"
   },
   "calendar": {
+    "share": "Share",
+    "shareTitle": "Share your calendar",
+    "shareWith": "Share with someone in your organization",
+    "addPerson": "Add {name}",
+    "accessFor": "Access for {name}",
+    "stopSharing": "Stop sharing with {name}",
+    "shareFailed": "Your calendar sharing couldn't be saved.",
+    "access": {"busy": "Can view when I'm busy", "titles": "Can view titles and locations", "details": "Can view all details"},
+    "otherCalendars": "Other calendars",
+    "otherFree": "Nothing scheduled",
+    "otherBusy": "Busy",
     "savedViews": "Saved views",
     "saveView": "Save current view",
     "viewName": "View name",

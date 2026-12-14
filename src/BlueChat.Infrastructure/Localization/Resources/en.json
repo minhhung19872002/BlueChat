@@ -132,6 +132,7 @@
   "error.call_not_held": "That call isn't on hold.",
   "error.call_pick_up_not_allowed": "You can't pick up this person's held calls.",
   "error.channel_calendar_unavailable": "Private channels don't have a calendar.",
+  "error.calendar_not_found": "This calendar is not shared with you.",
   "error.meeting_producer_not_invited": "Only people added to the town hall can control its production tools.",
   "error.teams_per_person_full": "Someone here is already in 1,000 teams, the most a person can be in.",
   "error.call_full": "This call is full: a call from a chat holds up to 20 people. Start a meeting for more.",

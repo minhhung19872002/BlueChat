@@ -717,4 +717,39 @@ public sealed class MeetingsTests(StackFixture stack)
         }
     }
 
+
+    [Fact]
+    public async Task A_calendar_shared_with_someone_shows_them_as_much_as_its_owner_chose()
+    {
+        // T-557: An shares her calendar with Binh (busy only) and Chi (all details); Dung sees nothing; declined meetings stay out.
+        var tenant = "share-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var binh = await PersonAsync(tenant, "Binh");
+        var chi = await PersonAsync(tenant, "Chi");
+        var dung = await PersonAsync(tenant, "Dung");
+        var start = DateTimeOffset.UtcNow.AddDays(1);
+        await StackFixture.DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", Body("Budget review", start, [new { userId = an.Id, required = true }])));
+        var skipped = (await StackFixture.DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings",
+            Body("Skipped", start.AddHours(2), [new { userId = an.Id, required = true }])))).GetProperty("meeting").GetProperty("id").GetGuid();
+        await StackFixture.DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/meetings/{skipped}/response", new { response = 3 }));
+
+        var settings = (await StackFixture.DataAsync(await an.Client.GetAsync("/api/v1/me/settings"))).Deserialize<Dictionary<string, object?>>()!;
+        settings["calendarShares"] = new Dictionary<string, string> { [binh.Id.ToString()] = "busy", [chi.Id.ToString()] = "details" };
+        await StackFixture.DataAsync(await an.Client.PutAsJsonAsync("/api/v1/me/settings", settings));
+        settings["calendarShares"] = new Dictionary<string, string> { [chi.Id.ToString()] = "everything" };
+        (await an.Client.PutAsJsonAsync("/api/v1/me/settings", settings)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        var shared = await StackFixture.DataAsync(await binh.Client.GetAsync("/api/v1/calendars/shared-with-me"));
+        shared.EnumerateArray().Select(c => (c.GetProperty("displayName").GetString(), c.GetProperty("access").GetString())).Should().Equal(("An", "busy"));
+        string Range() => $"from={Uri.EscapeDataString(start.AddHours(-1).ToString("O"))}&to={Uri.EscapeDataString(start.AddDays(1).ToString("O"))}";
+        var busy = (await StackFixture.DataAsync(await binh.Client.GetAsync($"/api/v1/calendars/{an.Id}/events?{Range()}"))).EnumerateArray().ToList();
+        busy.Should().ContainSingle("the declined meeting stays out");
+        busy[0].GetProperty("title").ValueKind.Should().Be(JsonValueKind.Null);
+        var full = (await StackFixture.DataAsync(await chi.Client.GetAsync($"/api/v1/calendars/{an.Id}/events?{Range()}"))).EnumerateArray().Single();
+        full.GetProperty("title").GetString().Should().Be("Budget review");
+        full.GetProperty("attendees").EnumerateArray().Select(a => a.GetString()).Should().Contain("An");
+        (await dung.Client.GetAsync($"/api/v1/calendars/{an.Id}/events?{Range()}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
 }

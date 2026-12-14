@@ -36,6 +36,7 @@ const eventKind = (m: Meeting): EventKind => m.type === WEBINAR ? "webinar" : m.
 /** "Show as" values in the server's order (T-349). */
 const SHOW_AS = ["busy", "free", "tentative", "outOfOffice"];
 import "./CalendarWorkspace.css";
+import { OtherCalendars, ShareCalendarDialog } from "./SharedCalendars";
 import { ExternalMeetingsSection } from "./ExternalMeetings";
 
 /**
@@ -199,6 +200,7 @@ export function CalendarWorkspace() {
     return next;
   });
   const [filterOpen, setFilterOpen] = useState(false);
+  const [sharing, setSharing] = useState(false);
   // Saved views (T-556; Microsoft Support "Customize your calendar in Microsoft Teams", read 2026-12-15): "Saved views > Save current
   // view", name it, apply it later or delete it. A view keeps the layout, the day count, the filter and declined events, on this device.
   const [savedViews, setSavedViewsState] = useState<SavedView[]>(() => {
@@ -287,6 +289,7 @@ export function CalendarWorkspace() {
                 {t(`calendar.kind.${kind}`)}</label>)}
             </span>}
           </span>
+          {!isGuest && <button type="button" onClick={() => setSharing(true)}>{t("calendar.share")}</button>}
           <span className="bc-calendar-saved-views">
             <button type="button" aria-expanded={viewsOpen} onClick={() => setViewsOpen((o) => !o)}>{t("calendar.savedViews")}</button>
             {viewsOpen && <span role="group" aria-label={t("calendar.savedViews")} className="bc-calendar-filter-menu">
@@ -323,6 +326,12 @@ export function CalendarWorkspace() {
         </div>
       </header>
       <ExternalMeetingsSection timeZone={timeZone} />
+      {sharing && <ShareCalendarDialog onClose={() => setSharing(false)} />}
+      {!isGuest && <OtherCalendars from={range.from} to={range.to} timeZone={timeZone} onDay={(e) => {
+        const start = civilDayOf(new Date(e.startAt), timeZone);
+        const end = civilDayOf(new Date(new Date(e.endAt).getTime() - 1), timeZone);
+        return start.getTime() <= selection.getTime() && selection.getTime() <= end.getTime();
+      }} />}
       <div className="bc-calendar-body">
         <div className="bc-calendar-range"><div><h2>{view === "month" ? format(selection, { month: "long", year: "numeric" })
           : view === "day" ? fullDate(selection)
