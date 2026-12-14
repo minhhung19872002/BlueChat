@@ -390,6 +390,8 @@
     "ringWhom": "To",
     "aContact": "A contact",
     "myCallGroup": "My call group",
+    "myDelegates": "My delegates",
+    "delegates": "Manage delegates ({count} of {max})",
     "contact": "Contact",
     "callGroup": "My call group ({count} of {max})",
     "callGroupCalls": "Ring me for call groups I'm in",

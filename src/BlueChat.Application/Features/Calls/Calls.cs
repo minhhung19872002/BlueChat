@@ -420,7 +420,12 @@ public sealed class StartCallHandler(BlueChatDbContext db, ICurrentUser currentU
             return (false, []);
         }
 
-        var wanted = own.CallTarget == "callGroup" ? own.CallGroup.ToList() : own.CallTargetUserId is { } person ? [person] : [];
+        var wanted = own.CallTarget switch
+        {
+            "callGroup" => own.CallGroup.ToList(),
+            "delegates" => own.Delegates.ToList(), // delegates take my calls without opting in (T-529)
+            _ => own.CallTargetUserId is { } person ? [person] : [],
+        };
         wanted.RemoveAll(id => id == called || id == currentUser.UserId);
         var people = await db.Users.AsNoTracking().Where(u => wanted.Contains(u.Id) && u.Status == UserStatus.Active && u.ExternalTenantId == null
             && !u.IsGuest && u.BotId == null && u.ApplicationClientId == null).Select(u => u.Id).ToListAsync(ct);

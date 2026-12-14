@@ -58,6 +58,14 @@ public sealed class CallHandlingTests(StackFixture stack)
         Responses(call)[dan.Id].Should().Be(((int)CallResponse.Pending, "Bob"));
         await EndAsync(alice, call);
 
+        // Forwarding to my delegates (T-529) rings them without their opting in: Cara.
+        await SettingsAsync(bob, new() { ["callTarget"] = "delegates", ["delegates"] = new[] { cara.Id } });
+        call = await CallAsync(alice, chat);
+        Responses(call).Keys.Should().BeEquivalentTo([alice.Id, bob.Id, cara.Id]);
+        Responses(call)[cara.Id].Should().Be(((int)CallResponse.Pending, "Bob"));
+        await EndAsync(alice, call);
+        await SettingsAsync(bob, new() { ["callTarget"] = "callGroup" });
+
         // Forwarding to nobody who can take it leaves the call ringing Bob; a call group of more than 25 is refused.
         await SettingsAsync(bob, new() { ["callHandling"] = "forward", ["callGroup"] = new[] { cara.Id } });
         call = await CallAsync(alice, chat);

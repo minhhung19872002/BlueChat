@@ -30,7 +30,9 @@ export interface UserSettings {
   busyOnBusy?: "Disabled" | "Enabled" | "Unanswered";
   /** Call handling (T-528): one-on-one calls ring me, are forwarded, or also ring a contact or my call group. */
   callHandling?: "ring" | "forward" | "alsoRing";
-  callTarget?: "person" | "callGroup";
+  callTarget?: "person" | "callGroup" | "delegates";
+  /** My delegates (T-529): a choice for forwarding and also ringing. */
+  delegates?: string[];
   callTargetUserId?: string | null;
   callGroup?: string[];
   /** Rung for the call groups I am in (off by default). */

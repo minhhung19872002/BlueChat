@@ -80,7 +80,8 @@ public sealed record UserSettingsDto
     /// (ring me and them at once).</summary>
     public string CallHandling { get; init; } = "ring";
 
-    /// <summary>Who <see cref="CallHandling"/> rings: "person" (<see cref="CallTargetUserId"/>) or "callGroup" (<see cref="CallGroup"/>).</summary>
+    /// <summary>Who <see cref="CallHandling"/> rings: "person" (<see cref="CallTargetUserId"/>), "callGroup" (<see cref="CallGroup"/>) or
+    /// "delegates" (<see cref="Delegates"/>, T-529).</summary>
     public string CallTarget { get; init; } = "person";
 
     public Guid? CallTargetUserId { get; init; }
@@ -90,6 +91,13 @@ public sealed record UserSettingsDto
 
     /// <summary>Rung for the call groups I am in: "call group notifications are off by default".</summary>
     public bool CallGroupCalls { get; init; }
+
+    /// <summary>My delegates (T-529; Microsoft Support "Share a phone line with a delegate in Microsoft Teams", read 2026-12-14): people
+    /// who "make and receive calls on someone else's behalf"; the list "will be a selection in your call forwarding and simultaneous
+    /// ring options".</summary>
+    public IReadOnlyList<Guid> Delegates { get; init; } = [];
+
+    public const int MaxDelegates = 25;
 
     public const int MaxCallGroup = 25;
 
@@ -250,7 +258,9 @@ public sealed class UpdateMySettingsValidator : AbstractValidator<UpdateMySettin
             && ids.Distinct().Count() == ids.Count && !ids.Contains(Guid.Empty)).WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.ChatLayout).Must(value => value is "separate" or "combined").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.CallHandling).Must(value => value is "ring" or "forward" or "alsoRing").WithErrorCode("settings_invalid");
-        RuleFor(x => x.Settings.CallTarget).Must(value => value is "person" or "callGroup").WithErrorCode("settings_invalid");
+        RuleFor(x => x.Settings.CallTarget).Must(value => value is "person" or "callGroup" or "delegates").WithErrorCode("settings_invalid");
+        RuleFor(x => x.Settings.Delegates).Must(ids => ids is not null && ids.Count <= UserSettingsDto.MaxDelegates && ids.Distinct().Count() == ids.Count
+            && !ids.Contains(Guid.Empty)).WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.CallGroup).Must(ids => ids is not null && ids.Count <= UserSettingsDto.MaxCallGroup && ids.Distinct().Count() == ids.Count
             && !ids.Contains(Guid.Empty)).WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.BusyOnBusy).Must(value => value is "Disabled" or "Enabled" or "Unanswered").WithErrorCode("settings_invalid");

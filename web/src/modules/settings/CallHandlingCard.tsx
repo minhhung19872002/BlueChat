@@ -21,19 +21,24 @@ export function CallHandlingCard({ settings, apply }: { settings: UserSettings; 
   const target = settings.callTarget ?? "person";
   const group = settings.callGroup ?? [];
   const contact = settings.callTargetUserId ?? null;
+  const delegates = settings.delegates ?? [];
   return <Card title={<h2 className="bc-card-title">{t("settings.callHandling")}</h2>}>
     <Form.Item label={t("settings.whenCalled")} htmlFor="bc-call-handling">
       <Select id="bc-call-handling" value={handling} onChange={(value: "ring" | "forward" | "alsoRing") => apply({ callHandling: value })}
         options={[{ value: "ring", label: t("settings.ringMe") }, { value: "forward", label: t("settings.forwardTo") }, { value: "alsoRing", label: t("settings.alsoRing") }]} />
     </Form.Item>
     {handling !== "ring" && <Form.Item label={t("settings.ringWhom")} htmlFor="bc-call-target">
-      <Select id="bc-call-target" value={target} onChange={(value: "person" | "callGroup") => apply({ callTarget: value })}
-        options={[{ value: "person", label: t("settings.aContact") }, { value: "callGroup", label: t("settings.myCallGroup") }]} />
+      <Select id="bc-call-target" value={target} onChange={(value: "person" | "callGroup" | "delegates") => apply({ callTarget: value })}
+        options={[{ value: "person", label: t("settings.aContact") }, { value: "callGroup", label: t("settings.myCallGroup") },
+          { value: "delegates", label: t("settings.myDelegates") }]} />
     </Form.Item>}
     {handling !== "ring" && target === "person" && <People legend={t("settings.contact")} chosen={contact ? [contact] : []} max={1}
       onChange={(ids) => apply({ callTargetUserId: ids[0] ?? null })} />}
     <People legend={t("settings.callGroup", { count: group.length, max: MAX_CALL_GROUP })} chosen={group} max={MAX_CALL_GROUP}
       onChange={(ids) => apply({ callGroup: ids })} />
+    {/* Delegates (T-529): "people who make and receive calls on someone else's behalf"; here, who forwarding can ring. */}
+    <People legend={t("settings.delegates", { count: delegates.length, max: MAX_CALL_GROUP })} chosen={delegates} max={MAX_CALL_GROUP}
+      onChange={(ids) => apply({ delegates: ids })} />
     <Form.Item label={t("settings.callGroupCalls")} extra={t("settings.callGroupCallsHelp")} htmlFor="bc-call-group-calls">
       <Switch id="bc-call-group-calls" checked={settings.callGroupCalls === true} onChange={(value) => apply({ callGroupCalls: value })} />
     </Form.Item>

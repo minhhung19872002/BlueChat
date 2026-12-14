@@ -390,6 +390,8 @@
     "ringWhom": "Tới",
     "aContact": "Một người",
     "myCallGroup": "Nhóm gọi của tôi",
+    "myDelegates": "Người được ủy quyền",
+    "delegates": "Người được ủy quyền ({count}/{max})",
     "contact": "Người nhận",
     "callGroup": "Nhóm gọi của tôi ({count}/{max})",
     "callGroupCalls": "Đổ chuông cho tôi khi nhóm gọi tôi tham gia có cuộc gọi",

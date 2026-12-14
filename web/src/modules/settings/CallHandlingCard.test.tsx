@@ -40,4 +40,13 @@ describe("call handling (T-528)", () => {
     fireEvent.click(adds[adds.length - 1]!);
     expect(apply).toHaveBeenLastCalledWith({ callGroup: ["u1", "u2"] });
   });
+  it("keeps delegates, who forwarding can ring (T-529)", async () => {
+    const apply = show({ callHandling: "alsoRing", callTarget: "delegates", delegates: ["u1"] });
+    expect(await screen.findByText("Manage delegates (1 of 25)")).toBeTruthy();
+    expect(screen.queryByText("Contact")).toBeNull();
+    const finders = screen.getAllByLabelText("Find a person");
+    fireEvent.change(finders[1]!, { target: { value: "da" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Add Dan" }, { timeout: 2000 }));
+    expect(apply).toHaveBeenCalledWith({ delegates: ["u1", "u2"] });
+  });
 });
