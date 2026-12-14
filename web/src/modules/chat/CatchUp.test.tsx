@@ -3,7 +3,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../i18n";
 
-const api = { messages: vi.fn(), markConversationRead: vi.fn(), listAction: vi.fn(), sendMessage: vi.fn() };
+const api = { messages: vi.fn(), markConversationRead: vi.fn(), listAction: vi.fn(), sendMessage: vi.fn(),
+  followedPosts: vi.fn(() => Promise.resolve([] as unknown[])), activity: vi.fn(() => Promise.resolve([] as unknown[])), activityRead: vi.fn() };
 vi.mock("../../api/client", () => ({ api }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
@@ -32,7 +33,7 @@ describe("Catch up (T-516)", () => {
     api.listAction.mockResolvedValue({});
     api.sendMessage.mockResolvedValue({});
     render(<QueryClientProvider client={new QueryClient()}>
-      <CatchUp conversations={chats} titleOf={(id) => id} nameOf={() => "Ann"} onOpen={() => undefined} onClose={() => undefined} />
+      <CatchUp conversations={chats} titleOf={(id) => id} nameOf={() => "Ann"} onOpen={() => undefined} onOpenPost={() => undefined} onClose={() => undefined} />
     </QueryClientProvider>);
     expect(await screen.findByText("News in Budget")).toBeTruthy();
     expect(screen.getByText("3 to go")).toBeTruthy();
@@ -56,5 +57,33 @@ describe("Catch up (T-516)", () => {
     expect(await screen.findByText("News in Design")).toBeTruthy();
     fireEvent.keyDown(screen.getByRole("article", { name: "Design" }), { key: "ArrowRight" });
     expect(await screen.findByText("You're all caught up.")).toBeTruthy();
+  });
+
+  it("goes through followed threads with new replies too, reading or unreading their replies (T-521)", async () => {
+    const post = { teamId: "t1", teamName: "Launch", channelId: "ch1", channelName: "General", postId: "p1", subject: "Release plan", text: "Plan",
+      authorId: "ann", lastActivityAt: "2026-12-14T10:00:00Z", unread: 2 };
+    api.followedPosts.mockResolvedValue([post, { ...post, postId: "p2", subject: "Old", unread: 0 }]);
+    api.activity.mockResolvedValue([
+      { id: "a1", kind: 10, conversationId: "p1", actorName: "Bao", preview: "Shipping Friday", read: false },
+      { id: "a2", kind: 5, conversationId: "p1", actorName: "Chi", preview: "Agreed", read: false },
+      { id: "a3", kind: 10, conversationId: "p1", actorName: "Dan", preview: "Seen already", read: true },
+    ]);
+    api.activityRead.mockResolvedValue({});
+    const opened = vi.fn();
+    render(<QueryClientProvider client={new QueryClient()}>
+      <CatchUp conversations={[]} titleOf={(id) => id} nameOf={() => "Ann"} onOpen={() => undefined} onOpenPost={opened} onClose={() => undefined} />
+    </QueryClientProvider>);
+    const card = await screen.findByRole("article", { name: "Release plan" });
+    expect(card.textContent).toContain("Followed thread in General · Launch");
+    expect(await screen.findByText("Shipping Friday")).toBeTruthy();
+    expect(screen.queryByText("Seen already")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Go to post" }));
+    expect(opened).toHaveBeenCalledWith(post);
+    fireEvent.click(screen.getByRole("button", { name: "Mark as read" }));
+    await waitFor(() => expect(api.activityRead).toHaveBeenCalledTimes(2));
+    expect(api.activityRead).toHaveBeenCalledWith("a1", true);
+    expect(await screen.findByText("You're all caught up.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(api.activityRead).toHaveBeenCalledWith("a2", false));
   });
 });

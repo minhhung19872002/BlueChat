@@ -1086,6 +1086,8 @@
       "allCaughtUp": "You're all caught up.",
       "left": "{count} to go",
       "goTo": "Go to chat",
+      "followedIn": "Followed thread in {channel} · {team}",
+      "goToPost": "Go to post",
       "mute": "Mute",
       "loading": "Loading…",
       "reply": "Reply",

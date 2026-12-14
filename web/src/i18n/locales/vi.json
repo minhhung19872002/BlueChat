@@ -1086,6 +1086,8 @@
       "allCaughtUp": "Bạn đã xem hết.",
       "left": "Còn {count}",
       "goTo": "Mở chat",
+      "followedIn": "Luồng theo dõi trong {channel} · {team}",
+      "goToPost": "Mở bài đăng",
       "mute": "Tắt tiếng",
       "loading": "Đang tải…",
       "reply": "Trả lời",

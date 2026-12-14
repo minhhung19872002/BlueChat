@@ -2,10 +2,18 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
-import { ConversationType, type Conversation } from "../../api/types";
+import { ActivityKind, ConversationType, type ActivityEntry, type Conversation, type FollowedPost } from "../../api/types";
 
 type Sort = "mentions" | "recent";
-interface Step { id: string; read: boolean }
+/** A card's answer: for a followed thread, the activity items it marked read (to undo). */
+interface Step { id: string; read: boolean; items?: string[] }
+
+/** Followed channel threads with new replies (T-521), most recent first. */
+export function followedDeck(posts: FollowedPost[]): FollowedPost[] {
+  return posts.filter((post) => post.unread > 0).sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt));
+}
+
+const REPLY_KINDS: number[] = [ActivityKind.Reply, ActivityKind.ThreadReply];
 
 /** Chats that need me: unread or marked unread, not left or hidden; a muted group or meeting chat only when it names me. */
 export function catchUpDeck(conversations: Conversation[], sort: Sort): Conversation[] {
@@ -20,15 +28,22 @@ export function catchUpDeck(conversations: Conversation[], sort: Sort): Conversa
  * me on "its own swipeable card"; swipe right or "Mark as read", swipe left or "Keep unread"; "Undo" brings the previous card back;
  * "Sort by" "@Mentions first" or "Recent"; reply without leaving; "Go to" the chat or mute it; at the end "You're all caught up".
  */
-export function CatchUp({ conversations, titleOf, nameOf, onOpen, onClose }: {
+export function CatchUp({ conversations, titleOf, nameOf, onOpen, onOpenPost, onClose }: {
   conversations: Conversation[]; titleOf: (id: string) => string; nameOf: (userId: string) => string;
-  onOpen: (id: string) => void; onClose: () => void;
+  onOpen: (id: string) => void; onOpenPost: (post: FollowedPost) => void; onClose: () => void;
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [sort, setSort] = useState<Sort>("mentions");
-  // The cards are those needing me when Catch up opened (or the sort changed): answering one does not reshuffle the rest.
-  const deck = useMemo(() => catchUpDeck(conversations, sort).map((c) => c.id), [sort]);
+  const followed = useQuery({ queryKey: ["me", "followed-posts"], queryFn: api.followedPosts });
+  const feed = useQuery({ queryKey: ["activity"], queryFn: api.activity });
+  // The cards are those needing me when Catch up opened (or the sort changed): answering one does not reshuffle the rest. Followed
+  // threads with new replies (T-521) come after the chats, most recent first.
+  const deck = useMemo(() => {
+    const chats = catchUpDeck(conversations, sort).map((c) => ({ id: c.id, at: c.lastMessageAt ?? "" }));
+    const threads = followedDeck(followed.data ?? []).map((p) => ({ id: p.postId, at: p.lastActivityAt }));
+    return (sort === "recent" ? [...chats, ...threads].sort((a, b) => b.at.localeCompare(a.at)) : [...chats, ...threads]).map((card) => card.id);
+  }, [sort, followed.isSuccess]);
   const [done, setDone] = useState<Step[]>([]);
   const [reply, setReply] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -36,6 +51,8 @@ export function CatchUp({ conversations, titleOf, nameOf, onOpen, onClose }: {
   const answered = new Set(done.map((step) => step.id));
   const currentId = deck.find((id) => !answered.has(id)) ?? null;
   const current = conversations.find((c) => c.id === currentId) ?? null;
+  const post = current ? null : (followed.data ?? []).find((p) => p.postId === currentId) ?? null;
+  const replies = post ? (feed.data ?? []).filter((item) => item.conversationId === post.postId && !item.read && REPLY_KINDS.includes(item.kind)) : [];
   const page = useQuery({
     queryKey: ["catch-up", currentId], enabled: current !== null,
     queryFn: () => api.messages(current!.id, { after: current!.lastReadSequence, limit: 20 }),
@@ -43,7 +60,18 @@ export function CatchUp({ conversations, titleOf, nameOf, onOpen, onClose }: {
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["chats"] });
   const fail = (failure: unknown) => setError(failure instanceof Error ? failure.message : t("chat.catchUp.failed"));
 
+  const refreshThreads = () => {
+    void queryClient.invalidateQueries({ queryKey: ["me", "followed-posts"] });
+    void queryClient.invalidateQueries({ queryKey: ["activity"] });
+  };
   const answer = (read: boolean) => {
+    if (post) {
+      setError(null);
+      const items = read ? replies.map((item: ActivityEntry) => item.id) : [];
+      setDone((steps) => [...steps, { id: post.postId, read, items }]);
+      if (items.length > 0) void Promise.all(items.map((item) => api.activityRead(item, true))).then(refreshThreads).catch(fail);
+      return;
+    }
     if (!current) return;
     setError(null);
     setReply("");
@@ -56,7 +84,9 @@ export function CatchUp({ conversations, titleOf, nameOf, onOpen, onClose }: {
     const last = done[done.length - 1];
     if (!last) return;
     setDone((steps) => steps.slice(0, -1));
-    if (last.read) void api.listAction(last.id, "markUnread").then(refresh).catch(fail);
+    if (last.items) {
+      if (last.items.length > 0) void Promise.all(last.items.map((item) => api.activityRead(item, false))).then(refreshThreads).catch(fail);
+    } else if (last.read) void api.listAction(last.id, "markUnread").then(refresh).catch(fail);
   };
   const send = () => {
     if (!current || !reply.trim()) return;
@@ -79,7 +109,27 @@ export function CatchUp({ conversations, titleOf, nameOf, onOpen, onClose }: {
       <button type="button" onClick={onClose}>{t("chat.catchUp.close")}</button>
     </header>
     {error && <p role="alert">{error}</p>}
-    {current === null ? <p role="status">{t("chat.catchUp.allCaughtUp")}</p> : <>
+    {post && <>
+      <p>{t("chat.catchUp.left", { count: deck.length - answered.size })}</p>
+      <article className="bc-catchup-card" aria-label={post.subject || post.text} tabIndex={0}
+        onPointerDown={(e) => { start.current = e.clientX; }}
+        onPointerUp={(e) => {
+          const moved = start.current === null ? 0 : e.clientX - start.current;
+          start.current = null;
+          if (Math.abs(moved) > 80) answer(moved > 0);
+        }}
+        onKeyDown={(e) => { if (e.key === "ArrowRight") answer(true); else if (e.key === "ArrowLeft") answer(false); }}>
+        <h3>{post.subject || post.text}</h3>
+        <p>{t("chat.catchUp.followedIn", { channel: post.channelName, team: post.teamName })}</p>
+        <div><button type="button" onClick={() => onOpenPost(post)}>{t("chat.catchUp.goToPost")}</button></div>
+        <ol>{replies.map((item) => <li key={item.id}><strong>{item.actorName ?? ""}</strong> {item.preview ?? ""}</li>)}</ol>
+      </article>
+      <footer>
+        <button type="button" onClick={() => answer(false)}>{t("chat.catchUp.keepUnread")}</button>
+        <button type="button" className="bc-primary" onClick={() => answer(true)}>{t("chat.catchUp.markRead")}</button>
+      </footer>
+    </>}
+    {post ? null : current === null ? <p role="status">{t("chat.catchUp.allCaughtUp")}</p> : <>
       <p>{t("chat.catchUp.left", { count: deck.length - answered.size })}</p>
       <article className="bc-catchup-card" aria-label={titleOf(current.id)} tabIndex={0}
         onPointerDown={(e) => { start.current = e.clientX; }}

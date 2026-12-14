@@ -1,7 +1,7 @@
 import { RemindersPanel, useReminders } from "./Reminders";
 import { messageLink } from "./messageLink";
 import { DraftsPanel, FollowedPanel, MentionsPanel, QuickViewsSection, type QuickView } from "./QuickViews";
-import { CatchUp, catchUpDeck } from "./CatchUp";
+import { CatchUp, catchUpDeck, followedDeck } from "./CatchUp";
 import { botsApi } from "../../api/bots";
 import { TeamBotsSection } from "../teams/TeamBotsSection";
 // The bots dialog is drawn as a meeting dialog (BUG-130).
@@ -140,6 +140,7 @@ export default function ChatPage() {
   // The open quick view (T-047); Saved and Reminders are two of them.
   const [quickView, setQuickView] = useState<QuickView | null>(null);
   const [catchingUp, setCatchingUp] = useState(false);
+  const followedForCatchUp = useQuery({ queryKey: ["me", "followed-posts"], queryFn: api.followedPosts });
   const showSaved = quickView === "saved";
   const showReminders = quickView === "reminders";
   const reminderList = useReminders();
@@ -150,6 +151,7 @@ export default function ChatPage() {
   const self = useQuery({ queryKey: ["chat", "self"], queryFn: api.selfConversation, staleTime: Infinity });
   const drafts = useQuery({ queryKey: ["chat", "drafts"], queryFn: api.drafts, enabled: self.isSuccess });
   const chats = useQuery({ queryKey: chatsKey, queryFn: api.conversations, enabled: self.isSuccess });
+  const catchUpCount = catchUpDeck(chats.data ?? [], "recent").length + followedDeck(followedForCatchUp.data ?? []).length;
   // Same prefix as chatsKey, so every list refresh also refreshes the hidden ones.
   const [listSearching, setListSearching] = useState(false);
   const hidden = useQuery({ queryKey: [...chatsKey, "hidden"], queryFn: async () => (await api.allConversations()).filter((chat) => chat.hidden),
@@ -735,12 +737,13 @@ export default function ChatPage() {
     saved={savedViews} hasMoreSaved={saved.hasNextPage} onLoadMoreSaved={() => void saved.fetchNextPage()} onToggleSaved={() => setQuickView((open) => open === "saved" ? null : "saved")}
     quickViews={{
       section: <>
-        {catchUpDeck(chats.data ?? [], "recent").length > 0 && <button type="button" className="bc-catchup-open" aria-pressed={catchingUp}
-          onClick={() => { setQuickView(null); setCatchingUp((open) => !open); }}>{t("chat.catchUp.open", { count: catchUpDeck(chats.data ?? [], "recent").length })}</button>}
+        {catchUpCount > 0 && <button type="button" className="bc-catchup-open" aria-pressed={catchingUp}
+          onClick={() => { setQuickView(null); setCatchingUp((open) => !open); }}>{t("chat.catchUp.open", { count: catchUpCount })}</button>}
         <QuickViewsSection selected={quickView} onSelect={(view) => { setCatchingUp(false); setQuickView(view); }} drafts={drafts.data ?? []} />
       </>,
       panel: catchingUp ? <CatchUp conversations={chats.data ?? []} titleOf={(id) => titles.get(id) ?? t("chat.conversation")} nameOf={person}
-          onOpen={(id) => { setCatchingUp(false); setSelectedId(id); }} onClose={() => setCatchingUp(false)} />
+          onOpen={(id) => { setCatchingUp(false); setSelectedId(id); }} onClose={() => setCatchingUp(false)}
+          onOpenPost={(post) => navigate(`/teams?team=${post.teamId}&channel=${post.channelId}&post=${post.postId}`)} />
         : quickView === "mentions" ? <MentionsPanel /> : quickView === "tagMentions" ? <MentionsPanel tagsOnly /> : quickView === "followed" ? <FollowedPanel />
         : quickView === "reminders" ? <RemindersPanel nameOf={person} />
         : quickView === "drafts" ? <DraftsPanel drafts={drafts.data ?? []} titleOf={(id) => titles.get(id) ?? t("chat.conversation")} onOpen={(id) => { setQuickView(null); setSelectedId(id); }} />
