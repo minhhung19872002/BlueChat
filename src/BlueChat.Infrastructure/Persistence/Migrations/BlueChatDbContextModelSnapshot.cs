@@ -1062,6 +1062,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("audio_only");
 
+                    b.Property<bool>("BroughtOnScreen")
+                        .HasColumnType("boolean")
+                        .HasColumnName("brought_on_screen");
+
                     b.Property<Guid>("CallId")
                         .HasColumnType("uuid")
                         .HasColumnName("call_id");

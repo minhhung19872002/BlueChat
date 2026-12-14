@@ -41,7 +41,9 @@ public sealed record CallParticipantDto(Guid UserId, CallResponse Response, Date
     /// <summary>A delegate resumed this person's held call (T-541): who; their own leg ends.</summary>
     string? HandedOverToName = null,
     /// <summary>An interpreter's language now (T-598), when they switched from the one in the meeting's options.</summary>
-    string? InterpretingInto = null);
+    string? InterpretingInto = null,
+    /// <summary>An attendee brought on screen (T-602).</summary>
+    bool BroughtOnScreen = false);
 
 /// <summary>What a browser needs to join: the ticket and the node's signalling WebSocket.</summary>
 public sealed record CallTicketDto(Guid CallId, string Ticket, string SignalUrl, string Participant, DateTimeOffset ExpiresAt,
@@ -141,7 +143,7 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
             })
             .Where(x => x.DisplayName != null).OrderBy(x => x.p.CreatedAt)
             .Select(x => new CallParticipantDto(x.p.UserId, x.p.Response, x.p.JoinedAt, x.p.Role, x.DisplayName, x.p.GuestName != null,
-                x.p.MicDisabled, x.p.CameraDisabled, x.Trust, false, x.p.SuspectedBot, x.OnBehalfOfName, x.HandedOverToName, x.p.InterpretingInto)).ToListAsync(ct);
+                x.p.MicDisabled, x.p.CameraDisabled, x.Trust, false, x.p.SuspectedBot, x.OnBehalfOfName, x.HandedOverToName, x.p.InterpretingInto, x.p.BroughtOnScreen)).ToListAsync(ct);
         var outsiders = participants.Where(p => p.Trust == 2).Select(p => p.UserId).ToList();
         if (outsiders.Count > 0)
         {
@@ -562,13 +564,16 @@ public sealed class MeetingRooms(BlueChatDbContext db, MediaNodes nodes)
     public static CallPermissions PermissionsFor(CallParticipant participant, MeetingOptionsDto options) =>
         (PermissionsOf(participant.Role ?? CallRole.Attendee, options) | ProduceOf(participant, options)
             // Hidden attendee names (T-507): an attendee's name goes only to organisers and presenters; made a presenter, it shows.
-            | (options.HideAttendeeNames && (participant.Role ?? CallRole.Attendee) == CallRole.Attendee ? CallPermissions.Masked : CallPermissions.None))
+            | (options.HideAttendeeNames && (participant.Role ?? CallRole.Attendee) == CallRole.Attendee ? CallPermissions.Masked : CallPermissions.None)
+            // An attendee brought on screen (T-602) speaks and shows their camera.
+            | (participant.BroughtOnScreen && (participant.Role ?? CallRole.Attendee) == CallRole.Attendee ? CallPermissions.Microphone | CallPermissions.Camera : CallPermissions.None))
         & ~(participant.MicDisabled ? CallPermissions.Microphone : CallPermissions.None)
         & ~(participant.CameraDisabled ? CallPermissions.Camera : CallPermissions.None)
         // Voices only (T-592): nothing to see, nothing to show.
         & ~(participant.AudioOnly ? CallPermissions.Camera | CallPermissions.ScreenShare : CallPermissions.None)
-        | (participant.AudioOnly ? CallPermissions.AudioOnly : CallPermissions.None)
-        & ~(CallPermissions)participant.PolicyDenied;
+        // The person's own policies (T-232) take away whatever else they would have.
+        & ~(CallPermissions)participant.PolicyDenied
+        | (participant.AudioOnly ? CallPermissions.AudioOnly : CallPermissions.None);
 
     /// <summary>What a person's own policies take away in calls and meetings (T-232): the meeting policy's audio, video and screen
     /// sharing, and for a guest the organisation's guest access (docs/00 D64).</summary>
@@ -989,6 +994,10 @@ public enum ModerationAction
     AllowMic,
     DisableCamera,
     AllowCamera,
+
+    /// <summary>"Bring on screen" / "Take off screen" for attendees (T-602) in a town hall or a meeting that manages what attendees see.</summary>
+    BringOnScreen,
+    TakeOffScreen,
 }
 
 /// <summary>
@@ -1074,11 +1083,30 @@ public sealed class ModerateCallHandler(BlueChatDbContext db, ICurrentUser curre
             await db.SaveChangesAsync(ct);
         }
 
-        if (request.Action is ModerationAction.DisableMic or ModerationAction.AllowMic or ModerationAction.DisableCamera or ModerationAction.AllowCamera)
+        // "Bring on screen" for attendees (T-602; Microsoft Support "Manage what attendees see in Microsoft Teams", read 2026-12-15): only where
+        // attendees watch what is managed; "Taking an attendee off screen will automatically turn their mic and camera off."
+        var onScreen = request.Action is ModerationAction.BringOnScreen or ModerationAction.TakeOffScreen;
+        if (onScreen)
+        {
+            var managed = MeetingOptionsDto.Read(meeting.Options);
+            if (!(meeting.Type == MeetingType.TownHall && managed.AttendeeView != AttendeeView.Off)
+                && !(meeting.Type == MeetingType.Scheduled && managed.ManageAttendeeView))
+            {
+                throw AppException.Conflict("meeting_attendee_view_off");
+            }
+
+            targets = targets.Where(t => (t.Role ?? CallRole.Attendee) == CallRole.Attendee).ToList();
+        }
+
+        if (onScreen || request.Action is ModerationAction.DisableMic or ModerationAction.AllowMic or ModerationAction.DisableCamera or ModerationAction.AllowCamera)
         {
             foreach (var target in targets)
             {
-                if (request.Action is ModerationAction.DisableMic or ModerationAction.AllowMic)
+                if (onScreen)
+                {
+                    target.BroughtOnScreen = request.Action == ModerationAction.BringOnScreen;
+                }
+                else if (request.Action is ModerationAction.DisableMic or ModerationAction.AllowMic)
                 {
                     target.MicDisabled = request.Action == ModerationAction.DisableMic;
                 }

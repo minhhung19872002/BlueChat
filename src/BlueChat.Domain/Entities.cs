@@ -1881,6 +1881,9 @@ public sealed class CallParticipant : Entity
     /// <summary>An interpreter's language now (T-598): interpreters "can switch between interpreting one language into the other"; null is
     /// the language set in the meeting's options.</summary>
     public string? InterpretingInto { get; set; }
+
+    /// <summary>An attendee brought on screen (T-602) where attendees watch what is managed: they get mic and camera until taken off.</summary>
+    public bool BroughtOnScreen { get; set; }
 }
 
 public enum QuestionState

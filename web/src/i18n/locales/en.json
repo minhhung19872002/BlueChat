@@ -1761,6 +1761,10 @@
     "prepare": "Prepare a poll"
   },
   "call": {
+    "bringAttendeeOn": "Bring on screen",
+    "bringAttendeeOnOf": "Bring {name} on screen",
+    "takeAttendeeOff": "Take off screen",
+    "takeAttendeeOffOf": "Take {name} off screen",
     "greenRoom": "You're in the green room: attendees wait until you start the meeting.",
     "startMeeting": "Start meeting",
     "startMeetingFailed": "The meeting could not start. Try again.",

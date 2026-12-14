@@ -181,6 +181,11 @@ describe("call view", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Take Lan off the attendees' screen" }));
     expect(connection.setOnScreen).toHaveBeenCalledWith([]);
     expect(screen.queryByRole("button", { name: "Take Ann off the attendees' screen" })).toBeNull();
+    // An attendee is brought on screen from the people list (T-602): the server gives her mic and camera, and she joins what attendees see.
+    fireEvent.click(screen.getByRole("button", { name: "People" }));
+    fireEvent.click(screen.getByRole("button", { name: "Bring Ann on screen" }));
+    expect(moderate).toHaveBeenCalledWith("call-1", "BringOnScreen", ["ann"]);
+    expect(screen.queryByRole("button", { name: "Bring Lan on screen" })).toBeNull();
     // An ordinary meeting has no such control.
     cleanup();
     getMeeting.mockResolvedValue({ type: 0, eventStartedAt: null } as never);

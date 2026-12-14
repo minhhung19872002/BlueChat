@@ -163,6 +163,16 @@ public sealed class CallingPolicyTests(StackFixture stack)
         bobRights.Should().HaveFlag(CallPermissions.Microphone);
         bobRights.HasFlag(CallPermissions.Camera).Should().BeFalse();
         bobRights.HasFlag(CallPermissions.ScreenShare).Should().BeFalse();
+        // In a meeting too, where the meeting's options would give a presenter both.
+        var meeting = (await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Sync", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC",
+            invitees = new object[] { new { userId = bob.Id, required = true } },
+        }))).GetProperty("meeting");
+        var meetingCall = (await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/chats/{meeting.GetProperty("conversationId").GetGuid()}/calls",
+            new { video = true }))).GetProperty("id").GetGuid();
+        var inMeeting = (CallPermissions)(await DataAsync(await bob.Client.PostAsync($"/api/v1/calls/{meetingCall}/ticket", null))).GetProperty("permissions").GetInt32();
+        inMeeting.Should().HaveFlag(CallPermissions.Microphone).And.NotHaveFlag(CallPermissions.Camera).And.NotHaveFlag(CallPermissions.ScreenShare);
 
         // Audio off too: no microphone, and it is kept on him for the call (new meeting options would not give it back).
         await DataAsync(await admin.Client.PutAsJsonAsync($"/api/v1/admin/policies/{policy}",

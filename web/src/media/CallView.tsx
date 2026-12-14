@@ -204,10 +204,12 @@ function Lobby({ call }: { call: CallInfo }) {
  * Who is in a meeting's room (T-157) and, for moderators, what they can do to each: mute (organiser and presenters), remove,
  * and — for the organiser — make someone a presenter or an attendee (T-152, T-164, T-165). The organiser is never a target.
  */
-function People({ call, me, role, inRoom, snapshot, connection, admits }: {
+function People({ call, me, role, inRoom, snapshot, connection, admits, managesView = false }: {
   call: CallInfo; me?: string; role: number | null; inRoom: string[]; snapshot: CallSnapshot; connection: CallConnection;
   /** I let people in from the lobby (T-368). */
   admits: boolean;
+  /** I manage what attendees see (T-602): I bring attendees on screen and take them off. */
+  managesView?: boolean;
 }) {
   const { t } = useTranslation();
   const moderates = runsMeeting(role) || role === CallRole.Presenter;
@@ -266,6 +268,16 @@ function People({ call, me, role, inRoom, snapshot, connection, admits }: {
                 : <button type="button" aria-label={t("call.makeInterpreterOf", { name })} onClick={() => setInterpreterFor(p.userId)}>{t("call.makeInterpreter")}</button>)}
               {interpreterFor === p.userId && <InterpreterPicker name={name} onCancel={() => setInterpreterFor(null)}
                 onConfirm={(from, to) => { setInterpreterFor(null); act(callsApi.makeInterpreter(call.id, p.userId, from, to)); }} />}
+              {/* "Bring on screen" / "Take off screen" an attendee (T-602): they get mic and camera, and show to attendees. */}
+              {target && managesView && (p.role ?? CallRole.Attendee) === CallRole.Attendee && <button type="button" aria-pressed={p.broughtOnScreen ?? false}
+                aria-label={t(p.broughtOnScreen ? "call.takeAttendeeOffOf" : "call.bringAttendeeOnOf", { name })}
+                onClick={() => {
+                  act(callsApi.moderate(call.id, p.broughtOnScreen ? "TakeOffScreen" : "BringOnScreen", [p.userId]));
+                  if (snapshot.onScreen !== null) {
+                    const id = nodeId(p.userId);
+                    connection.setOnScreen(p.broughtOnScreen ? snapshot.onScreen.filter((x) => x !== id) : [...snapshot.onScreen.filter((x) => x !== id), id].slice(-7));
+                  }
+                }}>{t(p.broughtOnScreen ? "call.takeAttendeeOff" : "call.bringAttendeeOn")}</button>}
               {target && <button type="button" aria-label={t("call.removeOne", { name })} onClick={() => act(callsApi.moderate(call.id, "Remove", [p.userId]))}>
                 {t("call.remove")}</button>}
             </li>
@@ -473,7 +485,9 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   const previewing = attendeeView === "Preview";
   // With preview my changes wait in a queue only I see, starting from what is live; "Send live" sends them together.
   const current = previewing && draft !== null ? draft : snapshot.onScreen;
-  const stageIds = (call?.participants ?? []).filter((x) => x.role !== CallRole.Attendee && x.role !== null && x.role !== undefined).map((x) => x.userId);
+  // On stage: presenters and those running it, and attendees brought on screen (T-602).
+  const stageIds = (call?.participants ?? []).filter((x) => x.broughtOnScreen || (x.role !== CallRole.Attendee && x.role !== null && x.role !== undefined))
+    .map((x) => x.userId);
   const toggleOnScreen = (id: string) => {
     // Until a choice everyone on stage and every shared screen shows; a screen is "screen:<id>".
     const shown = current ?? [...snapshot.participants.map((x) => x.id).filter((x) => stageIds.includes(x)), ...snapshot.sharing.map((x) => `screen:${x}`)];
@@ -884,7 +898,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
       {role !== null && <p className="bc-call-role">{t(role === CallRole.Organizer ? "call.roleOrganizer" : role === CallRole.CoOrganizer ? "call.roleCoOrganizer"
         : role === CallRole.Presenter ? "call.rolePresenter" : "call.roleAttendee")}</p>}
       {admits && call && !listing && <Lobby call={call} />}
-      {listing && call && <People call={call} me={me} role={role} admits={admits} inRoom={[...snapshot.participants.map((p) => p.id), (me ?? "").replace(/-/g, "")]}
+      {listing && call && <People call={call} me={me} role={role} admits={admits} managesView={manages} inRoom={[...snapshot.participants.map((p) => p.id), (me ?? "").replace(/-/g, "")]}
         snapshot={snapshot} connection={connection} />}
       <div className="bc-call-reactions" aria-live="polite">
         {snapshot.reactions.map((r) => {

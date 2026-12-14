@@ -266,6 +266,22 @@ public sealed class MeetingRoomTests(StackFixture stack)
             .HaveFlag(CallPermissions.Microphone).And.HaveFlag(CallPermissions.Camera);
         Permissions(await DataAsync(await bo.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null))).Should()
             .NotHaveFlag(CallPermissions.Microphone).And.NotHaveFlag(CallPermissions.Camera);
+
+        // "Bring on screen" an attendee (T-602): Bo speaks and shows his camera; taken off, both go again.
+        var brought = await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/moderate", new { action = "BringOnScreen", userIds = new[] { bo.Id } }));
+        brought.GetProperty("participants").EnumerateArray().Single(p => p.GetProperty("userId").GetGuid() == bo.Id).GetProperty("broughtOnScreen").GetBoolean()
+            .Should().BeTrue();
+        Permissions(await DataAsync(await bo.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null))).Should()
+            .HaveFlag(CallPermissions.Microphone).And.HaveFlag(CallPermissions.Camera).And.NotHaveFlag(CallPermissions.ScreenShare);
+        await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/moderate", new { action = "TakeOffScreen", userIds = new[] { bo.Id } }));
+        Permissions(await DataAsync(await bo.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null))).Should().NotHaveFlag(CallPermissions.Microphone);
+
+        // Without managing what attendees see, nobody is brought on screen.
+        options = System.Text.Json.Nodes.JsonNode.Parse((await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{id}/options"))).GetRawText())!.AsObject();
+        options["manageAttendeeView"] = false;
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", options));
+        await RefusedAsync(await org.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/moderate", new { action = "BringOnScreen", userIds = new[] { bo.Id } }),
+            HttpStatusCode.Conflict, "meeting_attendee_view_off");
     }
 
     [Fact]

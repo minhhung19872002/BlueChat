@@ -1761,6 +1761,10 @@
     "prepare": "Soạn một thăm dò"
   },
   "call": {
+    "bringAttendeeOn": "Đưa lên màn hình",
+    "bringAttendeeOnOf": "Đưa {name} lên màn hình",
+    "takeAttendeeOff": "Đưa khỏi màn hình",
+    "takeAttendeeOffOf": "Đưa {name} khỏi màn hình",
     "greenRoom": "Bạn đang ở phòng xanh: người dự chờ tới khi bạn bắt đầu cuộc họp.",
     "startMeeting": "Bắt đầu cuộc họp",
     "startMeetingFailed": "Chưa bắt đầu được cuộc họp. Hãy thử lại.",

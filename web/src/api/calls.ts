@@ -44,6 +44,8 @@ export interface CallInfo {
     handedOverToName?: string | null;
     /** An interpreter who switched direction (T-598): the language they interpret into now. */
     interpretingInto?: string | null;
+    /** An attendee brought on screen (T-602): they speak and show their camera. */
+    broughtOnScreen?: boolean;
     /** An anonymous guest (T-178): shown as unverified. */
     guest?: boolean;
     /** Microphone or camera turned off for this person by those running the meeting (T-164). */
@@ -149,7 +151,7 @@ export const callsApi = {
   /** Whether joining this meeting asks for consent first, and the organisation's message (T-494). */
   consent: (callId: string) => request<{ required: boolean; message: string | null }>("GET", `/api/v1/calls/${callId}/consent`),
   /** Mute people (none named: everyone but me) or remove them from a meeting's room (T-164, T-165). */
-  moderate: (callId: string, action: "Mute" | "Remove" | "DisableMic" | "AllowMic" | "DisableCamera" | "AllowCamera", userIds: string[] = []) =>
+  moderate: (callId: string, action: "Mute" | "Remove" | "DisableMic" | "AllowMic" | "DisableCamera" | "AllowCamera" | "BringOnScreen" | "TakeOffScreen", userIds: string[] = []) =>
     request<CallInfo>("POST", `/api/v1/calls/${callId}/moderate`, { action, userIds }),
   /** Make someone a presenter or an attendee during the meeting (T-152). */
   setRole: (callId: string, userId: string, role: number) => request<CallInfo>("PUT", `/api/v1/calls/${callId}/participants/${userId}/role`, { role }),
