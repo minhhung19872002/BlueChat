@@ -2,7 +2,10 @@
 // up on the first audio and video sections; every section brings one "slot" down (three audio slots for the loudest
 // others, one video slot per visible tile). The node says which participant each slot carries; tiles follow that.
 
-import { micConstraints, readDevicePrefs, withMusicBitrate } from "./devicePrefs";
+import { micConstraints, readDevicePrefs, saveDevicePrefs, withMusicBitrate } from "./devicePrefs";
+
+/** Opus for speech: about the browser's own default (T-500). */
+const SPEECH_BITRATE = 32_000;
 import { MutedSpeechDetector, QualityWindow, qualityOf, sampleOf, streamOf, type Quality, type QualitySummary } from "./callHealth";
 
 export interface CallParticipant { id: string; name: string }
@@ -77,6 +80,8 @@ export interface CallSnapshot {
   quality: Quality | null;
   /** My microphone hears me talking while I am muted (T-167). */
   talkingWhileMuted: boolean;
+  /** High-fidelity music mode on my microphone (T-499, T-500). */
+  musicMode?: boolean;
   /** The node says the call is being recorded (T-174): what a guest, who gets no call events, goes by (BUG-118). */
   recording: boolean;
   /** A device stopped working during the call (unplugged, taken by another app) (T-167). */
@@ -127,7 +132,8 @@ export class CallConnection {
     this.pc = this.newPeer();
     this.snapshot = { state: "connecting", participants: [], video: new Map(), audio: [], speaker: null, micOn: true, cameraOn: video, error: null,
       sharing: [], sharingScreen: false, sharingSound: false, onHold: false, held: [], permissions: null, mutedByOthers: false, closedReason: null,
-      hands: [], reactions: [], states: {}, spotlight: null, annotation: null, marks: [], onScreen: null, quality: null, talkingWhileMuted: false, deviceProblem: null, recording: false };
+      hands: [], reactions: [], states: {}, spotlight: null, annotation: null, marks: [], onScreen: null, quality: null, talkingWhileMuted: false, deviceProblem: null, recording: false,
+      musicMode: readDevicePrefs().musicMode };
   }
 
   private leaving = false;
@@ -305,8 +311,18 @@ export class CallConnection {
         if (summary) this.onQuality?.(summary);
       }).catch(() => undefined);
     }, 2000);
-    if (mic) mic.onended = () => this.update({ deviceProblem: "microphone" });
     if (this.camera) this.camera.onended = () => this.update({ deviceProblem: "camera" });
+    this.watchMic(mic);
+  }
+
+  /** My microphone's level and "talking while muted" (T-167), from a copy of its track; a new microphone track replaces the old meter. */
+  private watchMic(mic: MediaStreamTrack | null): void {
+    if (this.levelTimer) clearInterval(this.levelTimer);
+    this.levelTimer = null;
+    this.meter?.track.stop();
+    void this.meter?.context.close().catch(() => undefined);
+    this.meter = null;
+    if (mic) mic.onended = () => this.update({ deviceProblem: "microphone" });
     if (!mic || typeof AudioContext === "undefined") return;
     const track = mic.clone();
     track.enabled = true;
@@ -406,6 +422,51 @@ export class CallConnection {
   }
 
   get localStream(): MediaStream | null { return this.media; }
+
+  /** Speech keeps Opus near its usual rate; music mode (T-499, T-500) lifts the cap up to what the answer allows. */
+  private async capAudio(): Promise<void> {
+    if (!this.audioSender) return;
+    const parameters = this.audioSender.getParameters();
+    if (!parameters.encodings?.length) return;
+    parameters.encodings[0]!.maxBitrate = readDevicePrefs().musicMode ? undefined : SPEECH_BITRATE;
+    await this.audioSender.setParameters(parameters).catch((e: unknown) => console.warn("audio bitrate cap failed", e));
+  }
+
+  /**
+   * High-fidelity music mode during the call (T-500; Microsoft Support, read 2026-12-14: Mic › "More audio settings" › "High fidelity music
+   * mode"): the microphone opens again with or without the speech filters and the bitrate cap follows. Muted stays muted.
+   */
+  async setMusicMode(on: boolean): Promise<void> {
+    const prefs = saveDevicePrefs({ musicMode: on });
+    const old = this.media?.getAudioTracks()[0];
+    if (!this.media || !old || !this.audioSender || this.screenSound) {
+      this.update({ musicMode: on });
+      await this.capAudio();
+      return;
+    }
+    const device = old.getSettings().deviceId ?? prefs.microphone;
+    const enabled = old.enabled;
+    // The old capture (and its meter copy) closes first: Chrome opens a device already in use with the processing it already has
+    // (echo cancellation came back off with music mode while the speech track was still open).
+    this.watchMic(null);
+    old.stop();
+    let track: MediaStreamTrack;
+    try {
+      track = (await navigator.mediaDevices.getUserMedia({ audio: micConstraints(prefs, device) })).getAudioTracks()[0]!;
+    } catch (failure) {
+      const previous = saveDevicePrefs({ musicMode: !on });
+      track = (await navigator.mediaDevices.getUserMedia({ audio: micConstraints(previous, device) })).getAudioTracks()[0]!;
+      on = !on;
+      console.warn("music mode microphone failed", failure);
+    }
+    track.enabled = enabled;
+    await this.audioSender.replaceTrack(track);
+    this.media.removeTrack(old);
+    this.media.addTrack(track);
+    this.watchMic(track);
+    this.update({ musicMode: on });
+    await this.capAudio();
+  }
 
   setMic(on: boolean): void {
     this.media?.getAudioTracks().forEach((track) => { track.enabled = on; });
@@ -508,7 +569,9 @@ export class CallConnection {
     switch (message.type) {
       case "answer":
         // Music mode (T-499): my Opus encoder may use the music bitrate and stereo.
-        await this.pc.setRemoteDescription({ type: "answer", sdp: readDevicePrefs().musicMode ? withMusicBitrate(String(message.sdp)) : String(message.sdp) });
+        // Opus may go up to the music rate (T-499); speech is capped near its usual rate on the sender (T-500), so music mode can come and go.
+        await this.pc.setRemoteDescription({ type: "answer", sdp: withMusicBitrate(String(message.sdp)) });
+        await this.capAudio();
         this.mapTracks();
         break;
       case "roster": {

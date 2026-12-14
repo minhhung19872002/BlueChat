@@ -652,6 +652,9 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
         <label><input type="checkbox" checked={hideCameraOff} onChange={(e) => setHideCameraOff(e.target.checked)} />{t("call.hideCameraOff")}</label>
         <label><input type="checkbox" checked={fullScreen} onChange={toggleFullScreen} />{t("call.fullScreen")}</label>
         <label><input type="checkbox" checked={speakerOff} onChange={(e) => setSpeakerOff(e.target.checked)} />{t("call.speakerOff")}</label>
+        {/* High-fidelity music mode during the call (T-500); not while my screen's sound is mixed into my microphone. */}
+        <label><input type="checkbox" checked={snapshot.musicMode === true} disabled={snapshot.sharingSound}
+          onChange={(e) => void connection.setMusicMode?.(e.target.checked).catch(() => undefined)} />{t("devices.musicMode")}</label>
         <label><input type="checkbox" checked={videoFirst} onChange={(e) => {
           setVideoFirst(e.target.checked);
           if (e.target.checked) localStorage.setItem("bc.call.videoFirst", "on"); else localStorage.removeItem("bc.call.videoFirst");

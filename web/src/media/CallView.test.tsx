@@ -672,6 +672,19 @@ describe("call view", () => {
     expect(localStorage.getItem("bc.call.videoFirst")).toBeNull();
   });
 
+  it("turns high-fidelity music mode on during the call, but not while my screen's sound is shared (T-500)", () => {
+    const setMusicMode = vi.fn(() => Promise.resolve());
+    const playing = { ...connection, setMusicMode } as unknown as CallConnection;
+    const { rerender } = render(<CallView snapshot={snapshot} connection={playing} callId="call-1" permissions={7} onHangUp={() => undefined} />);
+    fireEvent.click(screen.getByRole("button", { name: "View" }));
+    fireEvent.click(screen.getByLabelText("High-fidelity music mode"));
+    expect(setMusicMode).toHaveBeenCalledWith(true);
+    rerender(<CallView snapshot={{ ...snapshot, musicMode: true, sharingSound: true }} connection={playing} callId="call-1" permissions={7} onHangUp={() => undefined} />);
+    const toggle = screen.getByLabelText("High-fidelity music mode") as HTMLInputElement;
+    expect(toggle.checked).toBe(true);
+    expect(toggle.disabled).toBe(true);
+  });
+
   it("shows more people at a time when chosen, asking the node for the slots (T-375)", () => {
     localStorage.removeItem("bc.call.perPage");
     const useTiles = vi.fn(() => Promise.resolve());
