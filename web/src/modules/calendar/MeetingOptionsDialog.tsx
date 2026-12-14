@@ -142,6 +142,12 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
           disabled={!options.greenRoom && (options.presenters === "Everyone" || options.presenters === "Organization")}
           onChange={(e) => set({ greenRoom: e.target.checked })} />{t("meetingOptions.greenRoom")}</label>}
         {meeting.type === 0 && <p className="bc-meeting-note">{t("meetingOptions.greenRoomNote")}</p>}
+        {/* "Manage what attendees see" (T-601): a scheduled meeting with specific presenters; attendees lose mic and camera. */}
+        {meeting.type === 0 && <label className="bc-meeting-switch"><input type="checkbox" checked={options.manageAttendeeView ?? false}
+          disabled={!options.manageAttendeeView && options.presenters !== "Specific"}
+          onChange={(e) => set(e.target.checked ? { manageAttendeeView: true, attendeeMic: false, attendeeCamera: false } : { manageAttendeeView: false })} />
+          {t("meetingOptions.manageAttendeeView")}</label>}
+        {options.manageAttendeeView && <p className="bc-meeting-note">{t("meetingOptions.manageAttendeeViewNote")}</p>}
         <InterpretationOptions options={options} set={set} members={members.filter((i) => i.userId !== meeting.organizerId
           && !(options.coOrganizerIds ?? []).includes(i.userId!)).map((i) => ({ userId: i.userId!, name: i.displayName ?? i.userId! }))} />
         <label className="bc-meeting-switch"><input type="checkbox" checked={options.attendanceReport ?? true}

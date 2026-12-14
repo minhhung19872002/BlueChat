@@ -419,6 +419,8 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   const [greenRoom, setGreenRoom] = useState(false);
   const [startFailed, setStartFailed] = useState(false);
   const [meetingGreenRoom, setMeetingGreenRoom] = useState(false);
+  // "Manage what attendees see" in a scheduled meeting (T-601): organisers bring people and content on screen as in a town hall.
+  const [managedMeeting, setManagedMeeting] = useState(false);
   // A town hall has no breakout rooms (T-331).
   const [townHall, setTownHall] = useState(false);
   const organising = runsMeeting(role);
@@ -445,6 +447,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
       setProducer(!organising && produces);
       // A meeting with a green room (T-600): its organisers and presenters start it.
       setMeetingGreenRoom(m.type !== TOWN_HALL && m.greenRoom === true);
+      setManagedMeeting(m.type !== TOWN_HALL && m.managesAttendeeView === true);
       setGreenRoom(!m.eventStartedAt && (m.type === TOWN_HALL ? produces : m.greenRoom === true && (organising || role === CallRole.Presenter)));
     }).catch(() => undefined);
     return () => { live = false; };
@@ -466,7 +469,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   const canClearMarks = snapshot.annotation === connection.selfId || (permissions & CallPermission.Moderate) !== 0;
   const aspectOf = (track: MediaStreamTrack) => { const size = track.getSettings?.() ?? {}; return size.width && size.height ? size.width / size.height : 16 / 9; };
   // "Manage what attendees see" (T-334): organisers and those given production control pick who a town hall's audience sees.
-  const manages = townHall && attendeeView !== "Off" && (permissions & (CallPermission.Moderate | CallPermission.Produce)) !== 0;
+  const manages = ((townHall && attendeeView !== "Off") || managedMeeting) && (permissions & (CallPermission.Moderate | CallPermission.Produce)) !== 0;
   const previewing = attendeeView === "Preview";
   // With preview my changes wait in a queue only I see, starting from what is live; "Send live" sends them together.
   const current = previewing && draft !== null ? draft : snapshot.onScreen;

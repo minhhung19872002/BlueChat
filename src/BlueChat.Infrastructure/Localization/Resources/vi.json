@@ -33,6 +33,7 @@
   "error.call_interpreting_language": "Hãy chọn một trong hai ngôn ngữ phiên dịch của bạn.",
   "error.meeting_interpretation_off": "Cuộc họp này chưa bật phiên dịch ngôn ngữ: hãy bật trong tuỳ chọn cuộc họp trước.",
   "error.meeting_green_room_presenters": "Phòng xanh cần đặt \"Ai có thể trình bày\" là người cụ thể hoặc chỉ người tổ chức.",
+  "error.meeting_attendee_view_presenters": "Quản lý những gì người dự thấy cần đặt \"Ai có thể trình bày\" là người cụ thể.",
   "error.meeting_interpreters_invalid": "Mỗi phiên dịch viên cần một ngôn ngữ nghe và một ngôn ngữ nói khác nhau, tối đa 16 cặp ngôn ngữ.",
   "error.meeting_interpreter_not_attendee": "Phiên dịch viên phải là người được mời, không phải người tổ chức hay đồng tổ chức.",
   "error.meeting_forwarding_off": "Người tổ chức đã tắt chuyển tiếp cho chat của cuộc họp này.",

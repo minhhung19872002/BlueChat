@@ -2134,6 +2134,8 @@
     "noChannel": "Không có kênh"
   },
   "meetingOptions": {
+    "manageAttendeeView": "Quản lý những gì người dự thấy",
+    "manageAttendeeViewNote": "Người dự không có mic hay camera và chỉ thấy người, nội dung bạn đưa lên màn hình. Cần chọn người trình bày cụ thể.",
     "greenRoom": "Bật phòng xanh",
     "greenRoomNote": "Người tổ chức và người trình bày vào trước để chuẩn bị; người dự chờ tới khi một trong số họ bắt đầu cuộc họp. Cần chọn người trình bày cụ thể hoặc chỉ người tổ chức.",
     "interpretation": "Bật phiên dịch ngôn ngữ",

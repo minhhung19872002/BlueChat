@@ -43,6 +43,8 @@ export interface Meeting {
   eventStartedAt?: string | null;
   /** "Enable Green room" (T-600): organisers and presenters gather first; attendees wait until one of them starts the meeting. */
   greenRoom?: boolean;
+  /** "Manage what attendees see" (T-601): attendees see only who and what is brought on screen. */
+  managesAttendeeView?: boolean;
   /** A channel meeting's team and channel: its chat is the post's thread (BUG-120). */
   teamId?: string | null;
   channelId?: string | null;
@@ -105,6 +107,8 @@ export interface MeetingOptions {
   interpretation?: boolean;
   /** The green room (T-600), with "Who can present" set to specific people or only organisers. */
   greenRoom?: boolean;
+  /** "Manage what attendees see" in a scheduled meeting (T-601), with specific presenters. */
+  manageAttendeeView?: boolean;
   interpreters?: { userId: string; from: string; to: string }[];
   allowForwarding: boolean;
   /** Invitees may forward the meeting to others (T-458). */

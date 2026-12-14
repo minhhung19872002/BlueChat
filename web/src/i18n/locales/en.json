@@ -2134,6 +2134,8 @@
     "noChannel": "No channel"
   },
   "meetingOptions": {
+    "manageAttendeeView": "Manage what attendees see",
+    "manageAttendeeViewNote": "Attendees won't have mic or camera and see only the people and content you bring on screen. Needs specific presenters.",
     "greenRoom": "Enable green room",
     "greenRoomNote": "Organizers and presenters join first to get ready; attendees wait until one of them starts the meeting. Needs specific presenters or only organizers.",
     "interpretation": "Enable language interpretation",

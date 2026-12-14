@@ -235,6 +235,40 @@ public sealed class MeetingRoomTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Managing_what_attendees_see_leaves_attendees_without_mic_or_camera_and_needs_specific_presenters()
+    {
+        // T-601 (Microsoft Support "Manage what attendees see in Microsoft Teams", read 2026-12-15).
+        var tenant = "view-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var bo = await PersonAsync(tenant, "Bo");
+        await NodeUpAsync("node-view");
+        var created = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Briefing", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC",
+            invitees = new object[] { new { userId = an.Id, required = true }, new { userId = bo.Id, required = true } },
+        }));
+        var meeting = created.GetProperty("meeting");
+        var (id, chat) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("conversationId").GetGuid());
+        var options = System.Text.Json.Nodes.JsonNode.Parse((await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{id}/options"))).GetRawText())!.AsObject();
+        options["manageAttendeeView"] = true;
+        options["presenters"] = "Organization";
+        await RefusedAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", options), HttpStatusCode.BadRequest, "meeting_attendee_view_presenters");
+        options["presenters"] = "Specific";
+        options["presenterIds"] = new System.Text.Json.Nodes.JsonArray(an.Id.ToString());
+        var saved = await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", options));
+        saved.GetProperty("attendeeMic").GetBoolean().Should().BeFalse();
+        saved.GetProperty("attendeeCamera").GetBoolean().Should().BeFalse();
+        (await DataAsync(await bo.Client.GetAsync($"/api/v1/meetings/{id}"))).GetProperty("managesAttendeeView").GetBoolean().Should().BeTrue();
+
+        var callId = (await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = true }))).GetProperty("id").GetGuid();
+        Permissions(await DataAsync(await an.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null))).Should()
+            .HaveFlag(CallPermissions.Microphone).And.HaveFlag(CallPermissions.Camera);
+        Permissions(await DataAsync(await bo.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null))).Should()
+            .NotHaveFlag(CallPermissions.Microphone).And.NotHaveFlag(CallPermissions.Camera);
+    }
+
+    [Fact]
     public async Task Watermarks_reach_each_person_with_their_own_address()
     {
         // T-596 (Microsoft Learn "Require a watermark for sensitive Teams meetings", updated 2026-07-09, read 2026-12-15).

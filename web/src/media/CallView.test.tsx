@@ -170,6 +170,26 @@ describe("call view", () => {
     vi.unstubAllGlobals();
   });
 
+  it("lets the organiser of a meeting that manages what attendees see bring presenters on and off screen (T-601)", async () => {
+    getMeeting.mockResolvedValue({ type: 0, eventStartedAt: null, managesAttendeeView: true } as never);
+    const people = { ...snapshot, participants: [{ id: "lan", name: "Lan" }, { id: "ann", name: "Ann" }] };
+    const call = { id: "call-1", conversationId: "chat-1", video: true, state: 1, startedBy: "org", startedAt: "", answeredAt: "", endedAt: null,
+      participants: [{ userId: "org", response: 1, joinedAt: "", role: 0, displayName: "Org" }, { userId: "lan", response: 1, joinedAt: "", role: 1, displayName: "Lan" },
+        { userId: "ann", response: 1, joinedAt: "", role: 2, displayName: "Ann" }] };
+    render(<CallView snapshot={people} connection={connection} callId="call-1" call={call} me="org" role={0} permissions={15 | 16}
+      meetingId="m1" onHangUp={() => undefined} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Take Lan off the attendees' screen" }));
+    expect(connection.setOnScreen).toHaveBeenCalledWith([]);
+    expect(screen.queryByRole("button", { name: "Take Ann off the attendees' screen" })).toBeNull();
+    // An ordinary meeting has no such control.
+    cleanup();
+    getMeeting.mockResolvedValue({ type: 0, eventStartedAt: null } as never);
+    render(<CallView snapshot={people} connection={connection} callId="call-1" call={call} me="org" role={0} permissions={15 | 16}
+      meetingId="m1" onHangUp={() => undefined} />);
+    await waitFor(() => expect(getMeeting).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole("button", { name: "Take Lan off the attendees' screen" })).toBeNull();
+  });
+
   it("lets a producer choose how the audience sees shared content, and the audience sees it that way (T-502)", async () => {
     getMeeting.mockResolvedValue({ type: 5, eventStartedAt: "2026-12-13T00:00:00Z" });
     getOptions.mockResolvedValue({ productionControl: "Presenters", producerIds: [] });

@@ -33,6 +33,7 @@
   "error.call_interpreting_language": "Choose one of your two interpreting languages.",
   "error.meeting_interpretation_off": "Language interpretation is off for this meeting: turn it on in the meeting options first.",
   "error.meeting_green_room_presenters": "A green room needs \"Who can present\" set to specific people or only organizers.",
+  "error.meeting_attendee_view_presenters": "Managing what attendees see needs \"Who can present\" set to specific people.",
   "error.meeting_interpreters_invalid": "Interpreters need a language they hear and a different one they speak, with at most 16 language pairs.",
   "error.meeting_interpreter_not_attendee": "Interpreters are chosen among the invitees, and cannot be the organizer or a co-organizer.",
   "error.meeting_forwarding_off": "The organizer turned off forwarding for this meeting's chat.",

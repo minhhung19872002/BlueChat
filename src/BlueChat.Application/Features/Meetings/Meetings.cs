@@ -47,7 +47,9 @@ public sealed record MeetingDto(
     Guid? RoomId = null,
     string? RoomName = null,
     // "Enable Green room" (T-600): organisers and presenters gather first and attendees wait until it starts.
-    bool GreenRoom = false);
+    bool GreenRoom = false,
+    // "Manage what attendees see" in a scheduled meeting (T-601): attendees watch only who and what is brought on screen.
+    bool ManagesAttendeeView = false);
 
 /// <summary>A new meeting and its passcode: shown to the organiser and put in the first invitations (only its hash is kept).</summary>
 public sealed record CreatedMeetingDto(MeetingDto Meeting, string Passcode);
@@ -253,7 +255,8 @@ public sealed class MeetingAccess(BlueChatDbContext db, ICurrentUser currentUser
                 MyShowAs: showAs.GetValueOrDefault(m.Id, MeetingShowAs.Busy),
                 EventStaff: m.Type is MeetingType.Webinar or MeetingType.TownHall && OpenEventChatHandler.Staff(m).Contains(me),
                 RoomId: m.RoomId is { } room && rooms.ContainsKey(room) ? room : null, RoomName: m.RoomId is { } named ? rooms.GetValueOrDefault(named) : null,
-                GreenRoom: m.Type == MeetingType.Scheduled && MeetingOptionsDto.Read(m.Options).GreenRoom);
+                GreenRoom: m.Type == MeetingType.Scheduled && MeetingOptionsDto.Read(m.Options).GreenRoom,
+                ManagesAttendeeView: m.Type == MeetingType.Scheduled && MeetingOptionsDto.Read(m.Options).ManageAttendeeView);
         }).ToList();
     }
 
@@ -1020,6 +1023,11 @@ public sealed record MeetingOptionsDto
     /// attendees wait until then. "Who can present" must be specific people or only organisers.</summary>
     public bool GreenRoom { get; init; }
 
+    /// <summary>"Manage what attendees see" in a scheduled meeting (T-601; Microsoft Support "Manage what attendees see in Microsoft Teams",
+    /// read 2026-12-15): with "Who can present" set to specific people; attendees "won't have camera and mic access" and see only who and
+    /// what the organisers bring on screen. Town halls use <see cref="AttendeeView"/>.</summary>
+    public bool ManageAttendeeView { get; init; }
+
     /// <summary>Invitees may forward the meeting to others (T-458; Microsoft Support "Invite people to a meeting in Microsoft Teams", read
     /// 2026-12-14: "If the organizer turned off Allow forwarding in Response options, you won't be able to forward the meeting or series").
     /// Separate from <see cref="AllowForwarding"/>, which is about the meeting chat's messages.</summary>
@@ -1234,6 +1242,12 @@ public sealed class UpdateMeetingOptionsHandler(BlueChatDbContext db, ICurrentUs
             throw AppException.BadRequest("meeting_green_room_presenters");
         }
 
+        // "Manage what attendees see" (T-601) needs specific presenters.
+        if (request.Options.ManageAttendeeView && meeting.Type == MeetingType.Scheduled && request.Options.Presenters != Presenters.Specific)
+        {
+            throw AppException.BadRequest("meeting_attendee_view_presenters");
+        }
+
         // Specific presenters only make sense with that choice; otherwise the list is dropped.
         var options = request.Options.Presenters == Presenters.Specific ? request.Options : request.Options with { PresenterIds = [] };
         // Production control is a town hall's (T-334); specific controllers are people already added to it.
@@ -1263,6 +1277,14 @@ public sealed class UpdateMeetingOptionsHandler(BlueChatDbContext db, ICurrentUs
         if (meeting.Type == MeetingType.TownHall)
         {
             options = TownHalls.ViewOnly(options); // attendees of a town hall never send audio or video (T-189)
+        }
+        else if (meeting.Type != MeetingType.Scheduled)
+        {
+            options = options with { ManageAttendeeView = false };
+        }
+        else if (options.ManageAttendeeView)
+        {
+            options = TownHalls.ViewOnly(options); // nor do a managed meeting's attendees (T-601)
         }
 
         meeting.Options = System.Text.Json.JsonSerializer.Serialize(options, MeetingOptionsDto.Json);
