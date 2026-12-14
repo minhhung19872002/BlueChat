@@ -113,6 +113,8 @@ export interface Me {
   sharedChannels?: boolean;
   /** The messaging policy lets the person send feedback to the administrators (P-CHAT-14). */
   feedback?: boolean;
+  /** The messaging policy offers the reading view on messages (T-475). */
+  readingView?: boolean;
 }
 
 export interface Conversation {

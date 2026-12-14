@@ -2,6 +2,7 @@ import { ReadOutlined } from "@ant-design/icons";
 import { Modal } from "antd";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useSession } from "../../store/session";
 
 const SIZES = [1.25, 1.5, 1.875, 2.25, 2.75] as const;
 const RATES = [0.75, 1, 1.25, 1.5] as const;
@@ -62,6 +63,8 @@ export function ReadingView({ author, text, speech = browserSpeech }: { author: 
   const [choices, setChoices] = useState(loadChoices);
   const [speaking, setSpeaking] = useState(false);
   const [word, setWord] = useState<SpokenWord | null>(null);
+  // The messaging policy can turn the reading view off (T-475).
+  const allowed = useSession((state) => state.me?.readingView) !== false;
   // Speech stops when the view closes or goes away.
   useEffect(() => {
     if (!open && speaking) { speech?.cancel(); setSpeaking(false); setWord(null); }
@@ -84,6 +87,7 @@ export function ReadingView({ author, text, speech = browserSpeech }: { author: 
   const marked = word && word.length > 0 && word.start + word.length <= text.length
     ? <>{text.slice(0, word.start)}<mark className="bc-reading-word">{text.slice(word.start, word.start + word.length)}</mark>{text.slice(word.start + word.length)}</>
     : text;
+  if (!allowed) return null;
   return <>
     <button type="button" className="bc-chat-action" aria-label={t("reading.open")} onClick={() => setOpen(true)}><ReadOutlined aria-hidden="true" /></button>
     <Modal open={open} title={t("reading.title", { name: author })} onCancel={() => setOpen(false)} footer={null} width="min(56rem, 94vw)" destroyOnHidden

@@ -65,6 +65,11 @@ public sealed record MessagingPolicySettings
     /// effect as if you set the policies to Enabled" — so on by default. Teams keeps it in a feedback policy of its own; BlueChat keeps it
     /// with the messaging policy.</summary>
     public bool AllowUserFeedback { get; init; } = true;
+
+    /// <summary>"Immersive reader for messages … Turn this setting ON to let users view messages in Microsoft Immersive Reader"
+    /// (learn.microsoft.com/microsoftteams/messaging-policies-in-teams, read 2026-12-14): BlueChat's reading view (T-355, T-474,
+    /// T-475). On by default; a policy can turn it off.</summary>
+    public bool AllowReadingView { get; init; } = true;
 }
 
 /// <summary>Teams policy settings (spec §10.2). Microsoft: "Your org can restrict who can create teams"

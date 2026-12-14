@@ -477,9 +477,12 @@ public sealed class AdminCenterTests(StackFixture stack)
         // A policy turns feedback off (Learn feedback-manage: "Allow users to submit feedback", on when not configured): the app is
         // told, so it offers no "Feedback", and the server refuses.
         (await DataAsync(await lanClient.GetAsync("/api/v1/me"))).GetProperty("feedback").GetBoolean().Should().BeTrue();
+        (await DataAsync(await lanClient.GetAsync("/api/v1/me"))).GetProperty("readingView").GetBoolean().Should().BeTrue();
+        // The same policy also turns off the reading view on messages (T-475, Learn messaging policies "Immersive reader for messages").
         await DataAsync(await stack.Client(stack.BlueId.Token(adminUser), "en").PostAsJsonAsync("/api/v1/admin/policies",
-            new { type = (int)PolicyType.Messaging, name = "Global", settings = new { allowUserFeedback = false } }));
+            new { type = (int)PolicyType.Messaging, name = "Global", settings = new { allowUserFeedback = false, allowReadingView = false } }));
         (await DataAsync(await lanClient.GetAsync("/api/v1/me"))).GetProperty("feedback").GetBoolean().Should().BeFalse();
+        (await DataAsync(await lanClient.GetAsync("/api/v1/me"))).GetProperty("readingView").GetBoolean().Should().BeFalse();
         var off = await lanClient.PostAsJsonAsync("/api/v1/me/feedback", Body(FeedbackKind.Problem, null, "vẫn gửi", "chat", true));
         (off.StatusCode, (await off.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString())
             .Should().Be((HttpStatusCode.Forbidden, "feedback_disabled"));

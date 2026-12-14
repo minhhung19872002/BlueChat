@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../i18n";
 import { ReadingView } from "./ReadingView";
+import { useSession } from "../../store/session";
 
 afterEach(() => { cleanup(); localStorage.removeItem("bc.reading.size"); localStorage.removeItem("bc.reading"); });
 
@@ -60,5 +61,16 @@ describe("reading view (T-355)", () => {
     fireEvent.change(screen.getByRole("combobox", { name: "Page" }), { target: { value: "night" } });
     expect(document.querySelector(".bc-reading.is-night")).not.toBeNull();
     expect(JSON.parse(localStorage.getItem("bc.reading")!)).toEqual({ size: 2.25, rate: 1.5, wide: true, page: "night" });
+  });
+
+  it("is not offered when the messaging policy turns it off (T-475)", () => {
+    const before = useSession.getState().me;
+    useSession.setState({ me: { ...(before ?? {}), readingView: false } as never });
+    try {
+      render(<ReadingView author="Lan" text="hi" speech={null} />);
+      expect(screen.queryByRole("button", { name: "Reading view" })).toBeNull();
+    } finally {
+      useSession.setState({ me: before });
+    }
   });
 });
