@@ -3,6 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "../../i18n";
 import { ClipRecorder } from "./ClipRecorder";
 
+const trimClip = vi.fn((_blob: Blob, _video: boolean, _from: number, _to: number) => Promise.resolve(new Blob(["cut"], { type: "video/webm" })));
+vi.mock("./clipTrim", async (original) => ({
+  ...(await original<typeof import("./clipTrim")>()),
+  canTrim: () => true,
+  trimClip: (blob: Blob, video: boolean, from: number, to: number) => trimClip(blob, video, from, to),
+}));
+
 class FakeRecorder {
   static last: FakeRecorder | null = null;
   static isTypeSupported = (type: string) => type.startsWith("video/webm") || type.startsWith("audio/webm");
@@ -99,6 +106,27 @@ describe("ClipRecorder (T-462)", () => {
     expect(screenTrack.stop).toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect((onDone.mock.calls[0]![0] as File).name).toMatch(/^screen-clip-.*\.webm$/);
+  });
+
+  it("trims a recorded clip between two points before it goes (T-465)", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    const onDone = vi.fn();
+    render(<ClipRecorder onDone={onDone} onClose={vi.fn()} />);
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    fireEvent.click(screen.getByRole("button", { name: "Start recording" }));
+    act(() => { vi.advanceTimersByTime(10_000); });
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    fireEvent.click(screen.getByRole("button", { name: "Trim" }));
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Start (seconds)" }), { target: { value: "2" } });
+    fireEvent.change(screen.getByRole("spinbutton", { name: "End (seconds)" }), { target: { value: "2.2" } });
+    expect((screen.getByRole("button", { name: "Confirm trim" }) as HTMLButtonElement).disabled).toBe(true); // too short
+    fireEvent.change(screen.getByRole("spinbutton", { name: "End (seconds)" }), { target: { value: "7.5" } });
+    vi.useRealTimers();
+    fireEvent.click(screen.getByRole("button", { name: "Confirm trim" }));
+    await waitFor(() => expect(screen.getByText("0:05 / 1:00")).toBeTruthy());
+    expect(trimClip).toHaveBeenCalledWith(expect.any(Blob), true, 2, 7.5);
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await (onDone.mock.calls[0]![0] as File).text()).toBe("cut");
   });
 
   it("stops by itself at one minute", async () => {

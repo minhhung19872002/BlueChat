@@ -129,6 +129,13 @@
     }
   },
   "clip": {
+    "trim": "Cắt",
+    "trimFrom": "Bắt đầu (giây)",
+    "trimTo": "Kết thúc (giây)",
+    "confirmTrim": "Xác nhận cắt",
+    "trimming": "Đang cắt…",
+    "trimBack": "Quay lại",
+    "trimFailed": "Không cắt được clip.",
     "screen": "Màn hình",
     "startScreen": "Bắt đầu quay màn hình",
     "screenNote": "Bạn chọn màn hình hoặc cửa sổ khi bắt đầu quay. Micrô cũng được ghi.",

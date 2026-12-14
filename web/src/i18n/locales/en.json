@@ -129,6 +129,13 @@
     }
   },
   "clip": {
+    "trim": "Trim",
+    "trimFrom": "Start (seconds)",
+    "trimTo": "End (seconds)",
+    "confirmTrim": "Confirm trim",
+    "trimming": "Trimming…",
+    "trimBack": "Back",
+    "trimFailed": "The clip could not be trimmed.",
     "screen": "Screen",
     "startScreen": "Start screen recording",
     "screenNote": "You choose the screen or window when the recording starts. Your microphone is recorded too.",

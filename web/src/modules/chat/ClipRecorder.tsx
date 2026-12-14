@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import "./ClipRecorder.css";
+import { canTrim, MIN_TRIM_SECONDS, trimBounds, trimClip } from "./clipTrim";
 
 /** A clip is at most a minute long (Microsoft Support "Record a video or audio clip in Microsoft Teams", read 2026-12-14). */
 export const CLIP_MAX_MS = 60_000;
@@ -35,6 +36,10 @@ export function ClipRecorder({ onDone, onClose }: { onDone: (file: File) => void
   const [ready, setReady] = useState(false);
   // A new take asks for the camera again (the last one was released when its recording stopped).
   const [take, setTake] = useState(0);
+  // Trimming (T-465): the two points in seconds while choosing them, and whether the new clip is being made.
+  const [trim, setTrim] = useState<{ from: number; to: number } | null>(null);
+  const [trimming, setTrimming] = useState(false);
+  const [trimFailed, setTrimFailed] = useState(false);
   const stream = useRef<MediaStream | null>(null);
   const recorder = useRef<MediaRecorder | null>(null);
   const live = useRef<HTMLVideoElement>(null);
@@ -124,7 +129,24 @@ export function ClipRecorder({ onDone, onClose }: { onDone: (file: File) => void
   };
   const stopRef = useRef(stop);
   stopRef.current = stop;
-  const again = () => { setClip(null); setElapsed(0); setPhase("idle"); setTake((n) => n + 1); };
+  const length = Math.round(elapsed / 100) / 10; // seconds, to a tenth
+  const confirmTrim = async () => {
+    const bounds = trim && trimBounds(trim.from, trim.to, length);
+    if (!clip || !bounds) return;
+    setTrimming(true);
+    setTrimFailed(false);
+    try {
+      const blob = await trimClip(clip.blob, video, bounds.from, bounds.to);
+      setClip({ blob, url: URL.createObjectURL(blob) });
+      setElapsed(Math.round((bounds.to - bounds.from) * 1000));
+      setTrim(null);
+    } catch {
+      setTrimFailed(true);
+    } finally {
+      setTrimming(false);
+    }
+  };
+  const again = () => { setTrim(null); setClip(null); setElapsed(0); setPhase("idle"); setTake((n) => n + 1); };
   const finish = () => {
     if (!clip) return;
     const extension = clip.blob.type.endsWith("mp4") ? "mp4" : "webm";
@@ -144,6 +166,7 @@ export function ClipRecorder({ onDone, onClose }: { onDone: (file: File) => void
       if (event.key === "Escape") { event.stopPropagation(); event.preventDefault(); close(); }
     }}>
       <h3>{t("clip.title")}</h3>
+      {trimFailed && <p role="alert">{t("clip.trimFailed")}</p>}
       {failed && <p role="alert">{t(camera ? "clip.noCamera" : "clip.noMicrophone")}</p>}
       {phase !== "done" && screen && <p className="bc-clip-audio">{t("clip.screenNote")}</p>}
       {phase !== "done" && camera && !screen && <video ref={live} className="bc-clip-view" muted playsInline aria-label={t("clip.preview")} />}
@@ -161,9 +184,19 @@ export function ClipRecorder({ onDone, onClose }: { onDone: (file: File) => void
         {phase === "recording" && <button type="button" onClick={pause}>{t("clip.pause")}</button>}
         {phase === "paused" && <button type="button" onClick={resume}>{t("clip.resume")}</button>}
         {(phase === "recording" || phase === "paused") && <button type="button" className="bc-primary" onClick={stop}>{t("clip.stop")}</button>}
-        {phase === "done" && <>
+        {phase === "done" && !trim && <>
           <button type="button" onClick={again}>{t("clip.again")}</button>
+          {canTrim() && length >= 2 * MIN_TRIM_SECONDS && <button type="button" onClick={() => setTrim({ from: 0, to: length })}>{t("clip.trim")}</button>}
           <button type="button" className="bc-primary" onClick={finish}>{t("clip.continue")}</button>
+        </>}
+        {phase === "done" && trim && <>
+          <label>{t("clip.trimFrom")} <input type="number" min={0} max={length} step={0.1} value={trim.from} disabled={trimming}
+            onChange={(event) => setTrim({ ...trim, from: Number(event.target.value) })} /></label>
+          <label>{t("clip.trimTo")} <input type="number" min={0} max={length} step={0.1} value={trim.to} disabled={trimming}
+            onChange={(event) => setTrim({ ...trim, to: Number(event.target.value) })} /></label>
+          <button type="button" className="bc-primary" disabled={trimming || !trimBounds(trim.from, trim.to, length)} onClick={() => void confirmTrim()}>
+            {t(trimming ? "clip.trimming" : "clip.confirmTrim")}</button>
+          <button type="button" disabled={trimming} onClick={() => setTrim(null)}>{t("clip.trimBack")}</button>
         </>}
         <button type="button" onClick={close}>{t("clip.cancel")}</button>
       </div>
