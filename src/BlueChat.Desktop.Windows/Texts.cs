@@ -1,11 +1,13 @@
-using System.Globalization;
-
 namespace BlueChat.Desktop.Windows;
 
-/// <summary>The few words the app itself shows (the web app has its own), in Vietnamese or English as Windows is set.</summary>
+/// <summary>The few words the app itself shows (the web app has its own): English, or Vietnamese once the person chose it in the
+/// web app's Settings (kept in desktop.json). English is every Blue app's default (owner's decision 2026-12-14), not Windows' language.</summary>
 internal static class Texts
 {
-    private static bool Vietnamese => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi";
+    /// <summary>The chosen language, set at start from desktop.json.</summary>
+    public static string? Language { get; set; }
+
+    private static bool Vietnamese => Language == "vi";
 
     public static string Open => Vietnamese ? "Mở BlueChat" : "Open BlueChat";
 

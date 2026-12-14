@@ -296,6 +296,11 @@ internal sealed class MainForm : Form
             case { Type: "keepOnTopState" }:
                 PostKeptOnTop();
                 break;
+            // The web app's language, for the app's own words from the next start (tray menu, messages).
+            case { Type: "language", Language: "en" or "vi" } message when message.Language != _settings.Language:
+                _settings = _settings with { Language = message.Language };
+                _settings.Save();
+                break;
             case { Type: "badge", Count: { } count }:
                 Text = count > 0 ? $"({count}) BlueChat" : "BlueChat";
                 _tray.Text = Text;

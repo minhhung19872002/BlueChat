@@ -3165,3 +3165,13 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   (sessionStorage). Thông báo có tiếng chuông (theo cài đặt) và nút "Tham gia" mở `/meet/{mã}`; ứng dụng desktop nhận qua `notifyHost`.
 - Hạn chế: chỉ khi BlueChat đang mở (không đẩy push khi đóng).
 - Thử: `MeetingStartAlerts.test.tsx`.
+
+## D136. Tiếng Anh là ngôn ngữ mặc định (2026-12-14)
+
+- Ngôn ngữ mặc định là tiếng Anh cho mọi app Blue (yêu cầu của chủ sản phẩm 2026-12-14, chuyển qua phiên tổng hợp).
+- Web: khi người dùng chưa chọn ngôn ngữ trong Cài đặt thì dùng `DEFAULT_LANGUAGE` = `en` (`web/src/i18n/index.ts`), không còn lấy theo
+  trình duyệt; mục đầu của ô chọn đổi thành "Mặc định (English)". Bản dịch tiếng Việt giữ nguyên, chọn được trong Cài đặt.
+- App desktop: chữ của chính app (menu khay, hộp thoại) là tiếng Anh, chuyển sang tiếng Việt khi trang báo ngôn ngữ đã chọn
+  (bridge `language`, lưu `Language` trong desktop.json, áp dụng từ lần mở sau); không còn theo ngôn ngữ của Windows.
+- Máy chủ: thư và thông báo đẩy dùng ngôn ngữ người dùng chọn, rồi `Tenant.DefaultLocale` (mặc định `en`, không có chỗ nào tự đặt `vi`).
+- Rà chuỗi tiếng Việt viết cứng trong `web/src` (ngoài locales, test, chú thích): không còn, chỉ có hàm bỏ dấu cho tìm kiếm.

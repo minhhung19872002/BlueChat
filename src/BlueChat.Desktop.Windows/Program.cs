@@ -26,6 +26,7 @@ internal static class Program
 
         ApplicationConfiguration.Initialize();
         var settings = DesktopSettings.Load();
+        Texts.Language = settings.Language;
         // --server only when no bluechat: link came with it: a link (from a page, a mail) never changes the saved server.
         var link = arguments.FirstOrDefault(a => a.StartsWith(BlueChat.Desktop.Core.DesktopLinks.Scheme + ":", StringComparison.OrdinalIgnoreCase));
         var serverArgument = link is null && Array.IndexOf(arguments, "--server") is var at && at >= 0 && at + 1 < arguments.Length ? arguments[at + 1] : null;

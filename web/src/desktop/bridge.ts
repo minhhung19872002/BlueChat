@@ -33,6 +33,11 @@ export function askKeptOnTopHost(): void {
   webview()?.postMessage(JSON.stringify({ type: "keepOnTopState" }));
 }
 
+/** The language the person's web app shows, so the desktop app's own words follow it (English until one is chosen). */
+export function languageHost(language: string): void {
+  webview()?.postMessage(JSON.stringify({ type: "language", language }));
+}
+
 /** The unread count in the window title and the tray. */
 export function badgeHost(count: number): void {
   webview()?.postMessage(JSON.stringify({ type: "badge", count }));

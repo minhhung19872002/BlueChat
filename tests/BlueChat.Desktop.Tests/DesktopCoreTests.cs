@@ -88,6 +88,7 @@ public sealed class DesktopCoreTests
         BridgeMessage.Parse("""{"type":"keepOnTop"}""")!.Type.Should().Be("keepOnTop"); // T-410
         BridgeMessage.Parse("""{"type":"keepOnTopState"}""")!.Type.Should().Be("keepOnTopState"); // T-469
         new BridgeMessage("keptOnTop", On: true).ToJson().Should().Be("""{"type":"keptOnTop","on":true}""");
+        BridgeMessage.Parse("""{"type":"language","language":"vi"}""")!.Language.Should().Be("vi");
     }
 }
 

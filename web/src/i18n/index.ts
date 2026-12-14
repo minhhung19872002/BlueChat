@@ -8,13 +8,15 @@ import vi from "./locales/vi.json";
 // concatenation). English is the source and fallback; a new language is a new file plus one line here (spec §0.2).
 export const resources = { en: { translation: en }, vi: { translation: vi } } as const;
 export const supportedLanguages = Object.keys(resources);
+/** The language until the person chooses one in Settings: English for every Blue app (owner's decision 2026-12-14), not the browser's. */
+export const DEFAULT_LANGUAGE = "en";
 
 void i18n
   .use(ICU)
   .use(initReactI18next)
   .init({
     resources,
-    lng: pickLanguage(typeof navigator === "undefined" ? [] : navigator.languages),
+    lng: DEFAULT_LANGUAGE,
     fallbackLng: "en",
     interpolation: { escapeValue: false },
     returnNull: false,
@@ -38,10 +40,11 @@ export function directionOf(locale: string): "ltr" | "rtl" {
 
 /** Applies a UI language: i18next, <html lang> and <html dir>. */
 export async function applyLanguage(preferred: string | null): Promise<string> {
-  const lang = preferred && supportedLanguages.includes(preferred) ? preferred : pickLanguage(navigator.languages);
+  const lang = preferred && supportedLanguages.includes(preferred) ? preferred : DEFAULT_LANGUAGE;
   if (i18n.language !== lang) await i18n.changeLanguage(lang);
   document.documentElement.lang = lang;
   document.documentElement.dir = directionOf(lang);
+  void import("../desktop/bridge").then((bridge) => bridge.languageHost(lang));
   return lang;
 }
 

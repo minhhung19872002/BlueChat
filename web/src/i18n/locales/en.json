@@ -319,7 +319,7 @@
     "fontScale": "Text size",
     "fontScaleValue": "{pct, number, percent}",
     "language": "Language",
-    "languageAuto": "Same as my browser ({lang})",
+    "languageAuto": "Default ({lang})",
     "timeZone": "Time zone",
     "timeZoneAuto": "Same as my device ({zone})",
     "hourCycle": "Time format",

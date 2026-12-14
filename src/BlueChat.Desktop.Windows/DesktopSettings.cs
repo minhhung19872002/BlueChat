@@ -16,6 +16,9 @@ public sealed record DesktopSettings
     /// <summary>The global shortcut that turns the microphone on and off during a call (docs/00 D69).</summary>
     public string MuteShortcut { get; init; } = "Ctrl+Alt+M";
 
+    /// <summary>The language chosen in the web app's Settings ("en", "vi"); null until one is chosen, which means English.</summary>
+    public string? Language { get; init; }
+
     public static string Folder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "BlueChat");
 
     private static string FilePath => Path.Combine(Folder, "desktop.json");

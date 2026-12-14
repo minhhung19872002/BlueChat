@@ -319,7 +319,7 @@
     "fontScale": "Cỡ chữ",
     "fontScaleValue": "{pct, number, percent}",
     "language": "Ngôn ngữ",
-    "languageAuto": "Theo trình duyệt ({lang})",
+    "languageAuto": "Mặc định ({lang})",
     "timeZone": "Múi giờ",
     "timeZoneAuto": "Theo thiết bị ({zone})",
     "hourCycle": "Định dạng giờ",

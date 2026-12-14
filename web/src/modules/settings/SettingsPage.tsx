@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { ApiError, api } from "../../api/client";
 import { fontScales, type FontScale, type UserSettings } from "../../api/types";
 import { browserTimeZone, formatDateTime, localeWeekStart, timeZones, weekdayName } from "../../format";
-import { pickLanguage, supportedLanguages } from "../../i18n";
+import { DEFAULT_LANGUAGE, supportedLanguages } from "../../i18n";
 import { useSession } from "../../store/session";
 import { disablePush, enablePush, pushEnabled, pushSupported } from "../../push/webPush";
 import { appBar } from "../../layout/apps";
@@ -115,7 +115,7 @@ export default function SettingsPage({ saveSettings = api.saveSettings }: { save
               value={settings.language ?? ""}
               onChange={(v: string) => change("language", v === "" ? null : v)}
               options={[
-                { value: "", label: t("settings.languageAuto", { lang: t(`languageName.${pickLanguage(navigator.languages)}`) }) },
+                { value: "", label: t("settings.languageAuto", { lang: t(`languageName.${DEFAULT_LANGUAGE}`) }) },
                 ...supportedLanguages.map((l) => ({ value: l, label: t(`languageName.${l}`) })),
               ]}
             />
