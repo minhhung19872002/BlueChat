@@ -7,6 +7,7 @@ import { ChannelType } from "../../api/types";
 import { meetingsApi, type Meeting } from "../../api/meetings";
 import { zonedInstant } from "./calendarDates";
 import { Scheduler } from "./Scheduler";
+import { bookChosenRoom, formSpan, useRoomChoice } from "./RoomChoice";
 import { CopyMeetingLink, meetingLink } from "./CopyMeetingLink";
 import "./CalendarWorkspace.css";
 
@@ -68,21 +69,10 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated }: {
   const [found, setFound] = useState<{ userId: string; displayName: string }[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<{ meeting: Meeting; passcode: string } | null>(null);
-  // A room of the organisation (T-511): each shows whether it is free at the chosen time, before the meeting is sent.
-  const [room, setRoom] = useState("");
-  const [roomHours, roomMinutes] = time.split(":").map(Number);
-  const startAt = date && time ? zonedInstant(new Date(`${date}T00:00:00Z`), (roomHours ?? 0) * 60 + (roomMinutes ?? 0), timeZone) : null;
-  const from = startAt && !Number.isNaN(startAt.getTime()) ? startAt.toISOString() : "";
-  const to = from ? new Date(new Date(from).getTime() + minutes * 60_000).toISOString() : "";
-  const rooms = useQuery({ queryKey: ["meeting-rooms", from, to], queryFn: () => meetingsApi.bookableRooms(from, to), enabled: from !== "" });
-  const chosenRoom = (rooms.data ?? []).find((r) => r.id === room);
-  // Narrowing the rooms (T-513): by building and by the seats asked for (the hint is everyone invited and me).
-  const buildings = [...new Set((rooms.data ?? []).map((r) => r.building).filter((b): b is string => !!b))].sort();
-  const [building, setBuilding] = useState("");
-  const [seats, setSeats] = useState("");
-  const neededSeats = Number(seats) || 0;
-  const shownRooms = (rooms.data ?? []).filter((r) => r.id === room
-    || ((!building || r.building === building) && (neededSeats === 0 || (r.capacity ?? 0) >= neededSeats)));
+  // A room of the organisation (T-511, T-513): each shows whether it is free at the chosen time, before the meeting is sent.
+  const span = formSpan(date, time, minutes, timeZone);
+  const roomChoice = useRoomChoice(span.from, span.to, invitees.length + 1);
+  const room = roomChoice.room;
 
   useEffect(() => {
     if (query.trim().length < 2 || query.includes("@")) { setFound([]); return; }
@@ -115,14 +105,7 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated }: {
         ...(channel ? { teamId: channel.split("/")[0], channelId: channel.split("/")[1] } : {}),
       });
       // The room is booked once the meeting exists; if someone took it meanwhile, the meeting stays without it and says so.
-      let meeting = result.meeting;
-      if (room) {
-        try {
-          meeting = await meetingsApi.setRoom(meeting.id, room);
-        } catch (failure) {
-          setError(failure instanceof Error ? failure.message : t("meeting.failed"));
-        }
-      }
+      const meeting = await bookChosenRoom(result.meeting, room, setError, t("meeting.failed"));
       setCreated({ ...result, meeting });
       onCreated(meeting);
     } catch (failure) {
@@ -222,24 +205,7 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated }: {
       </ul>}
       <Scheduler date={date} timeZone={timeZone} time={time} minutes={minutes} onPick={setTime}
         people={schedulerPeople} />
-      {(rooms.data?.length ?? 0) > 0 && <div className="bc-meeting-when">
-        {buildings.length > 1 && <label>{t("meeting.roomBuilding")}
-          <select value={building} onChange={(e) => setBuilding(e.target.value)}>
-            <option value="">{t("meeting.anyBuilding")}</option>
-            {buildings.map((b) => <option key={b} value={b}>{b}</option>)}
-          </select></label>}
-        <label>{t("meeting.roomSeats")}
-          <input type="number" min={1} max={10000} value={seats} placeholder={String(invitees.length + 1)} onChange={(e) => setSeats(e.target.value)} /></label>
-      </div>}
-      {(rooms.data?.length ?? 0) > 0 && <label>{t("meeting.room")}
-        <select value={room} onChange={(e) => setRoom(e.target.value)}>
-          <option value="">{t(shownRooms.length === 0 ? "meeting.noRoomFits" : "meeting.noRoom")}</option>
-          {shownRooms.map((r) => <option key={r.id} value={r.id} disabled={r.available === false && r.id !== room}>
-            {[r.name, r.building, r.capacity ? t("meeting.roomCapacity", { count: r.capacity }) : null].filter(Boolean).join(" · ")}
-            {" — "}{t(r.available === false ? "meeting.roomBusy" : "meeting.roomFree")}</option>)}
-        </select>
-      </label>}
-      {chosenRoom?.available === false && <p role="alert">{t("meeting.roomTaken", { name: chosenRoom.name })}</p>}
+      {roomChoice.view}
       {channelAllowed && <label>{t("meeting.channel")}
         <select value={channel} onChange={(e) => setChannel(e.target.value)}>
           {privateAllowed && <option value="">{t("meeting.noChannel")}</option>}
@@ -250,7 +216,7 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated }: {
       {error && <p role="alert">{error}</p>}
       <div className="bc-meeting-actions">
         <button type="button" onClick={onClose}>{t("meeting.cancelEdit")}</button>
-        <button type="button" className="bc-primary" disabled={!title.trim() || chosenRoom?.available === false} title="Ctrl+S" onClick={() => void create()}>{t("meeting.send")}</button>
+        <button type="button" className="bc-primary" disabled={!title.trim() || roomChoice.busy} title="Ctrl+S" onClick={() => void create()}>{t("meeting.send")}</button>
       </div>
     </div>
   );

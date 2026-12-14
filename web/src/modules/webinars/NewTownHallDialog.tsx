@@ -5,6 +5,7 @@ import type { Meeting } from "../../api/meetings";
 import { townHallsApi } from "../../api/townhalls";
 import { useSession } from "../../store/session";
 import { zonedInstant } from "../calendar/calendarDates";
+import { bookChosenRoom, formSpan, useRoomChoice } from "../calendar/RoomChoice";
 import "./WebinarPage.css";
 import "../calendar/CalendarWorkspace.css";
 
@@ -30,6 +31,9 @@ export function NewTownHallDialog({ day, timeZone, onClose, onCreated }: {
   const publicAllowed = useSession((s) => s.me?.publicTownHalls !== false);
   const [isPublic, setPublic] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // A room for the event, free or busy at its time before it is scheduled (T-523).
+  const span = formSpan(date, time, minutes, timeZone);
+  const roomChoice = useRoomChoice(span.from, span.to, presenters.length + 1);
   const [created, setCreated] = useState<Meeting | null>(null);
 
   useEffect(() => {
@@ -45,11 +49,12 @@ export function NewTownHallDialog({ day, timeZone, onClose, onCreated }: {
     const [hours, mins] = time.split(":").map(Number);
     const start = zonedInstant(new Date(`${date}T00:00:00Z`), (hours ?? 0) * 60 + (mins ?? 0), timeZone);
     try {
-      const meeting = await townHallsApi.create({
+      const scheduled = await townHallsApi.create({
         title: title.trim(), descriptionHtml: details.trim() ? `<p>${escapeHtml(details.trim())}</p>` : null,
         startAt: start.toISOString(), endAt: new Date(start.getTime() + minutes * 60_000).toISOString(), timeZone,
         presenterIds: presenters.map((p) => p.userId), public: isPublic,
       });
+      const meeting = await bookChosenRoom(scheduled, roomChoice.room, setError, t("meeting.failed"));
       setCreated(meeting);
       onCreated(meeting);
     } catch (failure) {
@@ -83,6 +88,7 @@ export function NewTownHallDialog({ day, timeZone, onClose, onCreated }: {
         </label>
       </div>
       <p className="bc-meeting-hint">{t("calendar.timeZone", { zone: timeZone })}</p>
+      {roomChoice.view}
       <label>{t("webinar.presenters")}<input value={query} placeholder={t("webinar.presentersHint")} onChange={(e) => setQuery(e.target.value)} /></label>
       {found.length > 0 && <ul className="bc-meeting-found">
         {found.filter((p) => !presenters.some((x) => x.userId === p.userId)).map((p) => (
@@ -103,7 +109,7 @@ export function NewTownHallDialog({ day, timeZone, onClose, onCreated }: {
       {error && <p role="alert">{error}</p>}
       <div className="bc-meeting-actions">
         <button type="button" onClick={onClose}>{t("meeting.cancelEdit")}</button>
-        <button type="button" className="bc-primary" disabled={!title.trim()} onClick={() => void create()}>{t("webinar.schedule")}</button>
+        <button type="button" className="bc-primary" disabled={!title.trim() || roomChoice.busy} onClick={() => void create()}>{t("webinar.schedule")}</button>
       </div>
     </div>
   );
