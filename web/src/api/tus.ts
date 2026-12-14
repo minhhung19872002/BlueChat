@@ -80,10 +80,15 @@ async function send(url: string, method: string, extra: Record<string, string>, 
 
 /** A file's bytes as an object URL, for images and downloads (an <img> cannot send the bearer token). */
 export async function fileObjectUrl(fileId: string, hostId?: string): Promise<string> {
+  return URL.createObjectURL(await fileBlob(fileId, hostId));
+}
+
+/** A file's bytes (copying an image to the clipboard, T-491). */
+export async function fileBlob(fileId: string, hostId?: string): Promise<Blob> {
   const response = await fetch(`${config().apiUrl}/api/v1/files/${fileId}/content`,
     { headers: { ...sessionHeaders(), ...(hostId ? { "X-BlueChat-Host": hostId } : {}) } });
   if (!response.ok) throw new ApiError(response.status, `http_${response.status}`, response.statusText);
-  return URL.createObjectURL(await response.blob());
+  return response.blob();
 }
 
 /** The image of a group chat as an object URL. */

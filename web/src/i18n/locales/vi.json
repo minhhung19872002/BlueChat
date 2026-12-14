@@ -379,6 +379,11 @@
     "sideChatsHelp": "Chat riêng một-một hoặc với vài người ngay trong khung chat cuộc họp, không phải rời cuộc họp. Các chat này vẫn nằm trong Trò chuyện."
   },
   "files": {
+    "copyImage": "Sao chép ảnh",
+    "imageCopied": "Đã sao chép ảnh",
+    "imageActions": "Chia sẻ {name}",
+    "downloadStarted": "Đã bắt đầu tải xuống",
+    "shareFailed": "Không làm được. Hãy thử lại.",
     "sharedBy": "Người chia sẻ",
     "anyone": "Bất kỳ ai",
     "kind": "Loại",

@@ -379,6 +379,11 @@
     "sideChatsHelp": "Chat one-on-one or with a few people from the meeting chat without leaving the meeting. The chats stay in Chat."
   },
   "files": {
+    "copyImage": "Copy image",
+    "imageCopied": "Image copied",
+    "imageActions": "Share {name}",
+    "downloadStarted": "Download started",
+    "shareFailed": "That didn't work. Try again.",
     "sharedBy": "Shared by",
     "anyone": "Anyone",
     "kind": "Type",

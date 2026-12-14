@@ -1,9 +1,11 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AttachmentList } from "./Attachments";
 
-const { fileObjectUrl } = vi.hoisted(() => ({ fileObjectUrl: vi.fn() }));
-vi.mock("../../api/tus", () => ({ fileObjectUrl }));
+const { fileObjectUrl, fileBlob } = vi.hoisted(() => ({ fileObjectUrl: vi.fn(), fileBlob: vi.fn() }));
+vi.mock("../../api/tus", () => ({ fileObjectUrl, fileBlob }));
+const { downloadFile } = vi.hoisted(() => ({ downloadFile: vi.fn() }));
+vi.mock("../../store/downloads", () => ({ downloadFile }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }) }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 URL.revokeObjectURL = vi.fn();
@@ -47,5 +49,32 @@ describe("attachments", () => {
     unmount();
     finish("blob:late");
     await vi.waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:late"));
+  });
+
+  it("shares an image from its bar or its right-click menu: copy it, copy a link, download it (T-491)", async () => {
+    fileObjectUrl.mockResolvedValue("blob:photo");
+    downloadFile.mockResolvedValue(undefined);
+    const write = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { write } });
+    vi.stubGlobal("ClipboardItem", class { constructor(public items: Record<string, Blob>) {} });
+    fileBlob.mockResolvedValue(new Blob(["png"], { type: "image/png" }));
+    const onCopyLink = vi.fn().mockResolvedValue(undefined);
+    render(<AttachmentList attachments={[{ fileId: "i", name: "photo.png", size: 1000, contentType: "image/png", inline: true }]} onCopyLink={onCopyLink} />);
+    const image = await screen.findByAltText("photo.png");
+
+    fireEvent.click(screen.getByRole("button", { name: "files.copyImage" }));
+    await waitFor(() => expect(write).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText("files.imageCopied")).toBeTruthy();
+
+    fireEvent.contextMenu(image);
+    const menu = screen.getByRole("menu");
+    expect(Array.from(menu.querySelectorAll("button")).map((b) => b.textContent)).toEqual(["files.copyImage", "chat.copyLink", "files.download"]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "chat.copyLink" }));
+    expect(onCopyLink).toHaveBeenCalled();
+    expect(screen.queryByRole("menu")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "files.download" }));
+    expect(downloadFile).toHaveBeenCalledWith("i", "photo.png");
+    vi.unstubAllGlobals();
   });
 });

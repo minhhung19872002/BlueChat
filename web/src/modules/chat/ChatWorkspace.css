@@ -256,3 +256,13 @@ button.bc-chat-status-mark { border: 0; background: transparent; cursor: pointer
   border-radius: 0.3rem; background: transparent; color: inherit; cursor: pointer; font-size: 0.7rem; }
 .bc-chat-fold:hover, .bc-chat-fold:focus-visible { background: var(--bc-hover, rgb(0 0 0 / 6%)); }
 .bc-chat-section-head .bc-chat-fold + span { margin-inline-end: auto; }
+/* Quick share for an image (T-491): a bar on hover or focus, a menu on right-click. */
+.bc-image-share { position: relative; display: inline-block; }
+.bc-image-actions { position: absolute; inset-block-start: 0.35rem; inset-inline-end: 0.35rem; display: flex; gap: 0.15rem; padding: 0.15rem;
+  border-radius: 0.4rem; background: var(--bc-surfaceRaised); box-shadow: 0 1px 4px rgb(0 0 0 / 0.25); opacity: 0; }
+.bc-image-share:hover .bc-image-actions, .bc-image-share:focus-within .bc-image-actions { opacity: 1; }
+@media (hover: none) { .bc-image-actions { opacity: 1; } }
+.bc-image-menu { position: absolute; inset-block-start: 2.6rem; inset-inline-end: 0.35rem; z-index: 5; display: grid; min-inline-size: 11rem;
+  padding: 0.25rem; border: 1px solid var(--bc-border); border-radius: 0.5rem; background: var(--bc-surfaceRaised); box-shadow: 0 4px 12px rgb(0 0 0 / 0.2); }
+.bc-image-menu button { border: 0; background: none; color: inherit; text-align: start; padding: 0.4rem 0.6rem; border-radius: 0.3rem; cursor: pointer; }
+.bc-image-menu button:hover, .bc-image-menu button:focus-visible { background: var(--bc-surface); }

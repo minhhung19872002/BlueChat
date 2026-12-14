@@ -1,7 +1,7 @@
-import { DownloadOutlined, FileOutlined } from "@ant-design/icons";
+import { CopyOutlined, DownloadOutlined, FileOutlined, LinkOutlined } from "@ant-design/icons";
 import { useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { fileObjectUrl } from "../../api/tus";
+import { fileBlob, fileObjectUrl } from "../../api/tus";
 import { LightboxContext } from "./Lightbox";
 import { downloadFile } from "../../store/downloads";
 
@@ -9,10 +9,12 @@ interface AttachmentView { fileId: string; name: string; size: number; contentTy
 
 /** Images that are safe to show appear in the message; every file can be downloaded. Bytes are fetched with the
  * user's token and handed to the page as object URLs, released when the message leaves the screen. */
-export function AttachmentList({ attachments }: { attachments: AttachmentView[] }) {
+export function AttachmentList({ attachments, onCopyLink }: { attachments: AttachmentView[];
+  /** A link to the message the files came with (T-491: "copy links" from an image). */
+  onCopyLink?: () => Promise<unknown> }) {
   return <ul className="bc-attachments">{attachments.map((attachment) => <li key={attachment.fileId}>
     {!attachment.inline ? <FileChip attachment={attachment} />
-      : attachment.contentType.startsWith("image/") ? <InlineImage attachment={attachment} />
+      : attachment.contentType.startsWith("image/") ? <InlineImage attachment={attachment} onCopyLink={onCopyLink} />
       : attachment.contentType.startsWith("video/") || attachment.contentType.startsWith("audio/") ? <InlineMedia attachment={attachment} />
       : attachment.contentType === "application/pdf" ? <InlinePdf attachment={attachment} />
       : <FileChip attachment={attachment} openable />}
@@ -68,10 +70,63 @@ function InlineMedia({ attachment }: { attachment: AttachmentView }) {
     : <audio src={url} controls aria-label={attachment.name} />;
 }
 
-function InlineImage({ attachment }: { attachment: AttachmentView }) {
+/** An image as PNG on the clipboard (the only image type browsers write); others are redrawn as PNG first. */
+export async function copyImageToClipboard(fileId: string, url: string): Promise<void> {
+  const blob = await fileBlob(fileId);
+  const png = blob.type === "image/png" ? blob : await new Promise<Blob>((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      canvas.getContext("2d")?.drawImage(image, 0, 0);
+      canvas.toBlob((made) => made ? resolve(made) : reject(new Error("no_png")), "image/png");
+    };
+    image.onerror = () => reject(new Error("no_image"));
+    image.src = url;
+  });
+  await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
+}
+
+/**
+ * Quick share for an image (T-491). Microsoft Support "What's new in Microsoft Teams" (June 2026, read 2026-12-14): "Image sharing
+ * options are available from hover, right-click, overflow menus". Here: copy the image, copy a link to its message, download it, from a
+ * bar shown on hover or focus and from the image's own menu on right-click (or Shift+F10).
+ */
+function ImageShare({ attachment, url, onCopyLink, menu, onCloseMenu }: { attachment: AttachmentView; url: string;
+  onCopyLink?: () => Promise<unknown>; menu: boolean; onCloseMenu: () => void }) {
+  const { t } = useTranslation();
+  const [state, setState] = useState<string | null>(null);
+  useEffect(() => {
+    if (!state) return;
+    const timer = window.setTimeout(() => setState(null), 2500);
+    return () => window.clearTimeout(timer);
+  }, [state]);
+  const run = (action: () => Promise<unknown>, done: string) => { onCloseMenu(); void action().then(() => setState(done), () => setState("files.shareFailed")); };
+  const items = [
+    typeof ClipboardItem !== "undefined" && typeof navigator.clipboard?.write === "function"
+      ? { key: "copy", label: t("files.copyImage"), icon: <CopyOutlined aria-hidden="true" />, act: () => run(() => copyImageToClipboard(attachment.fileId, url), "files.imageCopied") } : null,
+    onCopyLink ? { key: "link", label: t("chat.copyLink"), icon: <LinkOutlined aria-hidden="true" />, act: () => run(onCopyLink, "chat.linkCopied") } : null,
+    { key: "download", label: t("files.download", { name: attachment.name }), icon: <DownloadOutlined aria-hidden="true" />,
+      act: () => run(() => downloadFile(attachment.fileId, attachment.name), "files.downloadStarted") },
+  ].filter((item): item is NonNullable<typeof item> => item !== null);
+  return <>
+    <span className="bc-image-actions" role="group" aria-label={t("files.imageActions", { name: attachment.name })}>
+      {items.map((item) => <button key={item.key} type="button" className="bc-chat-action" aria-label={item.label} title={item.label} onClick={item.act}>{item.icon}</button>)}
+    </span>
+    {menu && <div className="bc-image-menu" role="menu" aria-label={t("files.imageActions", { name: attachment.name })}
+      onKeyDown={(event) => { if (event.key === "Escape") onCloseMenu(); }}>
+      {items.map((item, index) => <button key={item.key} type="button" role="menuitem" autoFocus={index === 0} onClick={item.act}>{item.label}</button>)}
+    </div>}
+    {state && <span role="status" className="bc-chat-action-status">{t(state)}</span>}
+  </>;
+}
+
+function InlineImage({ attachment, onCopyLink }: { attachment: AttachmentView; onCopyLink?: () => Promise<unknown> }) {
   const { t } = useTranslation();
   const [url, setUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  const [menu, setMenu] = useState(false);
   useEffect(() => {
     let live = true;
     let created: string | null = null;
@@ -85,7 +140,12 @@ function InlineImage({ attachment }: { attachment: AttachmentView }) {
   if (failed) return <FileChip attachment={attachment} />;
   if (!url) return <span className="bc-chat-status">{t("app.loading")}</span>;
   const image = <img className="bc-attachment-image" src={url} alt={attachment.name} />;
-  return view ? <button type="button" className="bc-attachment-open" aria-label={t("files.viewImage", { name: attachment.name })} onClick={() => view(attachment.fileId)}>{image}</button> : image;
+  return <span className="bc-image-share" onContextMenu={(event) => { event.preventDefault(); setMenu(true); }}
+    onKeyDown={(event) => { if (event.shiftKey && event.key === "F10") { event.preventDefault(); setMenu(true); } }}
+    onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setMenu(false); }}>
+    {view ? <button type="button" className="bc-attachment-open" aria-label={t("files.viewImage", { name: attachment.name })} onClick={() => view(attachment.fileId)}>{image}</button> : image}
+    <ImageShare attachment={attachment} url={url} onCopyLink={onCopyLink} menu={menu} onCloseMenu={() => setMenu(false)} />
+  </span>;
 }
 
 /** `openable` files (PDF) open in the browser's own viewer in a new tab; the rest download. */
