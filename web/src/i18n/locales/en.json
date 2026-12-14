@@ -1604,6 +1604,11 @@
     "teams": "Teams and channels",
     "files": "Files",
     "filter": {
+      "from": "From",
+      "fromPerson": "From {name}",
+      "clearFrom": "Any sender",
+      "after": "Sent from",
+      "before": "Sent until",
       "none": "All",
       "files": "Has a file",
       "mentions": "Mentions me"

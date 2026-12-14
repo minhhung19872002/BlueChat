@@ -38,6 +38,11 @@ describe("search results page", () => {
     await waitFor(() => expect(searchApi.search).toHaveBeenCalledWith("plan", { scope: "messages", limit: 50 }));
     fireEvent.click(screen.getByLabelText("Mentions me"));
     await waitFor(() => expect(searchApi.search).toHaveBeenLastCalledWith("plan", { scope: "messages", limit: 50, mentionsMe: true }));
+    // T-579: from one day on.
+    fireEvent.change(screen.getByLabelText("Sent from"), { target: { value: "2026-12-01" } });
+    await waitFor(() => expect(searchApi.search).toHaveBeenLastCalledWith("plan",
+      { scope: "messages", limit: 50, mentionsMe: true, after: new Date("2026-12-01T00:00:00").toISOString() }));
+    fireEvent.change(screen.getByLabelText("Sent from"), { target: { value: "" } });
     searchApi.search.mockResolvedValue({ ...empty, people: [{ userId: "u2", displayName: "Planner Pat", email: null }] });
     fireEvent.click(screen.getByRole("tab", { name: /People/ }));
     await waitFor(() => expect(searchApi.search).toHaveBeenLastCalledWith("plan", expect.objectContaining({ scope: "people" })));

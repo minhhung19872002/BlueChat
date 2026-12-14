@@ -4,6 +4,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../../api/client";
 import { searchApi, type SearchResults, type SearchFilters } from "../../api/search";
 import type { Team } from "../../api/types";
+import { usePeopleSearch } from "../calls/peopleSearch";
 
 const KINDS = ["messages", "people", "teams", "files"] as const;
 type Kind = (typeof KINDS)[number];
@@ -25,6 +26,13 @@ export default function SearchPage() {
   const [failed, setFailed] = useState(false);
   const [onlyFiles, setOnlyFiles] = useState(false);
   const [mentions, setMentions] = useState(false);
+  // T-579 (Microsoft Support "What's new in Microsoft Teams", May 2026, read 2026-12-15: search filters by dates and people): who sent it,
+  // and from – to which day.
+  const [sender, setSender] = useState<{ userId: string; displayName: string } | null>(null);
+  const [senderQuery, setSenderQuery] = useState("");
+  const senderFound = usePeopleSearch(sender ? "" : senderQuery);
+  const [fromDay, setFromDay] = useState("");
+  const [toDay, setToDay] = useState("");
   // "team" or "team/channel"; empty for everywhere.
   const [place, setPlace] = useState("");
   const [teams, setTeams] = useState<Team[]>([]);
@@ -34,17 +42,21 @@ export default function SearchPage() {
   useEffect(() => { void api.teams().then(setTeams).catch(() => undefined); }, []);
   const filters = (): SearchFilters => {
     const [teamId, channelId] = place.split("/");
+    const dated = kind === "messages";
     return { scope: kind, limit: PAGE, ...(onlyFiles && kind === "messages" ? { hasFile: true } : {}), ...(mentions && kind === "messages" ? { mentionsMe: true } : {}),
+      ...(dated && sender ? { from: sender.userId } : {}),
+      ...(dated && fromDay ? { after: new Date(`${fromDay}T00:00:00`).toISOString() } : {}),
+      ...(dated && toDay ? { before: new Date(`${toDay}T23:59:59.999`).toISOString() } : {}),
       ...(placed && teamId ? { teamId } : {}), ...(placed && channelId ? { channelId } : {}) };
   };
   useEffect(() => {
-    if (query.trim().length < 2 && !onlyFiles && !mentions && !(placed && place)) { setResults(null); return; }
+    if (query.trim().length < 2 && !onlyFiles && !mentions && !(placed && place) && !sender && !fromDay && !toDay) { setResults(null); return; }
     let live = true;
     setFailed(false);
     void searchApi.search(query.trim(), filters()).then((found) => { if (live) setResults(found); }).catch(() => { if (live) setFailed(true); });
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, kind, onlyFiles, mentions, place]);
+  }, [query, kind, onlyFiles, mentions, place, sender, fromDay, toDay]);
   const loadMore = () => {
     if (!results?.next || more) return;
     setMore(true);
@@ -70,6 +82,13 @@ export default function SearchPage() {
         {kind === "messages" && <>
           <label><input type="checkbox" checked={onlyFiles} onChange={(e) => setOnlyFiles(e.target.checked)} />{t("search.filter.files")}</label>
           <label><input type="checkbox" checked={mentions} onChange={(e) => setMentions(e.target.checked)} />{t("search.filter.mentions")}</label>
+          {sender ? <span className="bc-search-sender">{t("search.filter.fromPerson", { name: sender.displayName })}
+            <button type="button" aria-label={t("search.filter.clearFrom")} onClick={() => { setSender(null); setSenderQuery(""); }}>×</button></span>
+            : <label>{t("search.filter.from")}{" "}<input value={senderQuery} onChange={(e) => setSenderQuery(e.target.value)} /></label>}
+          {!sender && senderFound.length > 0 && <ul className="bc-meeting-found">{senderFound.map((p) =>
+            <li key={p.userId}><button type="button" onClick={() => setSender(p)}>{p.displayName}</button></li>)}</ul>}
+          <label>{t("search.filter.after")}{" "}<input type="date" value={fromDay} max={toDay || undefined} onChange={(e) => setFromDay(e.target.value)} /></label>
+          <label>{t("search.filter.before")}{" "}<input type="date" value={toDay} min={fromDay || undefined} onChange={(e) => setToDay(e.target.value)} /></label>
         </>}
         {teams.length > 0 && <label>{t("search.place")}{" "}
           <select value={place} onChange={(e) => setPlace(e.target.value)}>

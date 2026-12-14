@@ -1604,6 +1604,11 @@
     "teams": "Nhóm và kênh",
     "files": "Tệp",
     "filter": {
+      "from": "Người gửi",
+      "fromPerson": "Của {name}",
+      "clearFrom": "Mọi người gửi",
+      "after": "Gửi từ ngày",
+      "before": "Gửi đến ngày",
       "none": "Tất cả",
       "files": "Có tệp",
       "mentions": "Nhắc tới tôi"
