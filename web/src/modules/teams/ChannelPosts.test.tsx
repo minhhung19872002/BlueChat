@@ -306,6 +306,21 @@ describe("channel posts", () => {
     await waitFor(() => expect(onUpload).toHaveBeenCalledTimes(2));
   });
 
+  it("shows the formatting toolbar in a reply with its button, Ctrl+Shift+X and Alt+F10 (T-446)", async () => {
+    render(<ChannelPosts {...base} posts={posts} newestFirst onPost={vi.fn()} onReply={vi.fn()} />);
+    const first = screen.getByRole("article", { name: "Plan" });
+    fireEvent.click(within(first).getByRole("button", { name: "posts.reply" }));
+    const form = first.querySelector<HTMLFormElement>("form.bc-post-reply")!;
+    const toggle = within(form).getByRole("button", { name: "composer.format.toggle" });
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.keyDown(form, { code: "KeyX", key: "X", ctrlKey: true, shiftKey: true });
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.keyDown(form, { key: "F10", code: "F10", altKey: true });
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+  });
+
   it("opens a post's image in the viewer and walks on to a reply's image (T-317)", async () => {
     fileObjectUrl.mockImplementation((id: string) => Promise.resolve(`blob:${id}`));
     window.URL.revokeObjectURL = vi.fn();

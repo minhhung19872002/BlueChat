@@ -4,7 +4,7 @@ import { ReadingView } from "../chat/ReadingView";
 import { CopyMessageLink, reactorNames, useQuickReactions } from "../chat/ChatMessageItem";
 import { EmojiPicker } from "../chat/EmojiPicker";
 import { PersonName } from "../../presence/PersonCard";
-import { CloseOutlined, CloudOutlined, MessageOutlined, PaperClipOutlined, SendOutlined, SmileOutlined } from "@ant-design/icons";
+import { CloseOutlined, CloudOutlined, FontSizeOutlined, MessageOutlined, PaperClipOutlined, SendOutlined, SmileOutlined } from "@ant-design/icons";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, ApiError } from "../../api/client";
@@ -339,6 +339,30 @@ function useAttachments(onUpload?: (file: File) => Promise<string>, copy?: (file
 }
 
 /**
+ * The formatting toolbar of a channel compose box (T-446), as in a chat's (T-420, T-435): a button shows or hides it, Ctrl+Shift+X
+ * toggles it, Alt+F10 opens it and goes to it (the editor itself moves there when it is already shown).
+ */
+function useFormatBar() {
+  const { t } = useTranslation();
+  const [on, setOn] = useState(false);
+  const button = <button type="button" className="bc-chat-action bc-post-format" aria-label={t("composer.format.toggle")} aria-pressed={on}
+    title="Ctrl+Shift+X" onClick={() => setOn((value) => !value)}><FontSizeOutlined aria-hidden="true" /></button>;
+  const onKeyDown = (event: React.KeyboardEvent<HTMLFormElement>) => {
+    const mod = event.ctrlKey || event.metaKey;
+    if (mod && event.shiftKey && !event.altKey && event.code === "KeyX") {
+      event.preventDefault();
+      setOn((value) => !value);
+    } else if (event.key === "F10" && event.altKey && !mod && !event.shiftKey && !on) {
+      event.preventDefault();
+      setOn(true);
+      const form = event.currentTarget;
+      window.setTimeout(() => form.querySelector<HTMLElement>(".bc-rich-toolbar button")?.focus(), 0);
+    }
+  };
+  return { on, button, onKeyDown };
+}
+
+/**
  * A linked reply (T-440) brought into view and focused once it is on screen: the post's replies may still be rendering, so it looks
  * again every 100 ms for two seconds. Returns a function that stops looking.
  */
@@ -405,6 +429,7 @@ function ReplyBox({ postId, onReply, startOpen = false, mentionItems, offerChann
   const form = useRef<HTMLFormElement>(null);
   const attachments = useAttachments(onUpload, cloudFiles?.copy);
   const fileDrop = useFileDrop<HTMLFormElement>(onUpload ? attachments.attach : undefined);
+  const format = useFormatBar();
   const withFiles = attachments.files.length > 0 || attachments.pending.length > 0;
   const { error, busy, send } = useSend(async (value, html) => {
     const fileIds = await attachments.ready();
@@ -412,7 +437,7 @@ function ReplyBox({ postId, onReply, startOpen = false, mentionItems, offerChann
     return alsoToChannel ? onReply(postId, value, html, true) : onReply(postId, value, html);
   });
   if (!open) return <button type="button" className="bc-post-reply-link" data-action="reply" onClick={() => setOpen(true)}>{t("posts.reply")}</button>;
-  return <form ref={form} className={`bc-post-reply${fileDrop.over ? " bc-file-over" : ""}`} {...fileDrop.props}
+  return <form ref={form} className={`bc-post-reply${fileDrop.over ? " bc-file-over" : ""}`} {...fileDrop.props} onKeyDown={format.onKeyDown}
     onSubmit={(event) => { event.preventDefault(); void send(body.text.trim(), body.html).then((sent) => { if (sent) { reset(); attachments.clear(); } }); }}>
     {offerChannel && <label className="bc-post-reply-where">{t("posts.replyWhere")}
       <select value={alsoToChannel ? "both" : "thread"} onChange={(event) => setAlsoToChannel(event.target.value === "both")}>
@@ -420,10 +445,11 @@ function ReplyBox({ postId, onReply, startOpen = false, mentionItems, offerChann
         <option value="both">{t("posts.threadAndChannel")}</option>
       </select></label>}
     <RichEditor ref={editor} label={t("posts.replyLabel")} placeholder={t("posts.replyLabel")} mentionItems={mentionItems} enterSends
-      onFiles={onUpload ? attachments.attach : undefined}
+      onFiles={onUpload ? attachments.attach : undefined} showToolbar={format.on}
       onChange={(html, text) => setBody({ html, text })} onSubmit={() => form.current?.requestSubmit()} />
     <AttachmentChips attachments={attachments} />
-    {(onUpload || cloudFiles) && <div className="bc-post-new-actions">
+    <div className="bc-post-new-actions">
+      {format.button}
       {onUpload && <label className="bc-chat-action bc-post-attach"><PaperClipOutlined aria-hidden="true" />{t("posts.attach")}
         <input type="file" multiple className="bc-teams-sr" onChange={(event) => {
           const chosen = Array.from(event.target.files ?? []);
@@ -431,7 +457,7 @@ function ReplyBox({ postId, onReply, startOpen = false, mentionItems, offerChann
           attachments.attach(chosen);
         }} /></label>}
       {cloudFiles && <CloudAttach cloud={cloudFiles} attachments={attachments} />}
-    </div>}
+    </div>
     <button type="submit" className="bc-people-primary" disabled={busy || (!body.text.trim() && !withFiles)} aria-label={t("posts.sendReply")}><SendOutlined aria-hidden="true" /></button>
     {(error || attachments.failed) && <p className="bc-composer-error" role="alert">{error ?? attachments.failed}</p>}
   </form>;
@@ -464,6 +490,7 @@ function ChannelThreads({ posts, loading, nameOf, formatTime, trustOf, canPost, 
   const [open, setOpen] = useState<string | null>(null);
   const attachments = useAttachments(onUpload, cloudFiles?.copy);
   const fileDrop = useFileDrop<HTMLFormElement>(onUpload ? attachments.attach : undefined);
+  const format = useFormatBar();
   const { error, busy, send } = useSend(async (value, html) => onPost(null, value, null, [], await attachments.ready(), html));
   const thread = posts.find((item) => item.postId === open);
   const ordered = [...posts].reverse();
@@ -489,15 +516,16 @@ function ChannelThreads({ posts, loading, nameOf, formatTime, trustOf, canPost, 
               {item.replyCount > 0 ? t("posts.threadReplies", { count: item.replyCount }) : t("posts.replyInThread")}</button>
           </article></>}
         </li>)}</ol>}
-      {canPost && <form ref={form} className={`bc-thread-compose${fileDrop.over ? " bc-file-over" : ""}`} aria-label={t("posts.new")} {...fileDrop.props} onSubmit={(event) => {
+      {canPost && <form ref={form} className={`bc-thread-compose${fileDrop.over ? " bc-file-over" : ""}`} aria-label={t("posts.new")} {...fileDrop.props} onKeyDown={format.onKeyDown} onSubmit={(event) => {
         event.preventDefault();
         void send(body.text.trim(), body.html).then((sent) => { if (sent) { reset(); attachments.clear(); } });
       }}>
         <RichEditor ref={editor} label={t("posts.message")} placeholder={t("posts.threadPlaceholder")} mentionItems={mentionItems} enterSends
-          onFiles={onUpload ? attachments.attach : undefined}
+          onFiles={onUpload ? attachments.attach : undefined} showToolbar={format.on}
           onChange={(html, text) => setBody({ html, text })} onSubmit={() => form.current?.requestSubmit()} />
         <AttachmentChips attachments={attachments} />
         <div className="bc-post-new-actions">
+          {format.button}
           {onUpload && <label className="bc-chat-action bc-post-attach"><PaperClipOutlined aria-hidden="true" />{t("posts.attach")}
             <input type="file" multiple className="bc-teams-sr" onChange={(event) => {
               const chosen = Array.from(event.target.files ?? []);
@@ -538,6 +566,7 @@ function ChannelPostList({ posts, loading, nameOf, formatTime, trustOf, canPost,
   const [alsoIn, setAlsoIn] = useState<Set<string> | null>(null);
   const attachments = useAttachments(onUpload, cloudFiles?.copy);
   const fileDrop = useFileDrop<HTMLFormElement>(onUpload ? attachments.attach : undefined);
+  const format = useFormatBar();
   const [bannerImage, setBannerImage] = useState<{ id: string; name: string } | null>(null);
   const [uploading, setUploading] = useState(false);
   const withFiles = attachments.files.length > 0 || attachments.pending.length > 0;
@@ -554,7 +583,7 @@ function ChannelPostList({ posts, loading, nameOf, formatTime, trustOf, canPost,
   };
   const ordered = newestFirst ? posts : [...posts].reverse();
   const composer = canPost && (composing
-    ? <form ref={form} className={`bc-post-new${fileDrop.over ? " bc-file-over" : ""}`} aria-label={t("posts.new")} {...fileDrop.props} onSubmit={(event) => {
+    ? <form ref={form} className={`bc-post-new${fileDrop.over ? " bc-file-over" : ""}`} aria-label={t("posts.new")} {...fileDrop.props} onKeyDown={format.onKeyDown} onSubmit={(event) => {
       event.preventDefault();
       void send(body.text.trim(), body.html).then((sent) => { if (sent) { setSubject(""); reset(); setAnnouncement(null); setBannerImage(null); setAlsoIn(null); attachments.clear(); setComposing(false); } });
     }}>
@@ -573,7 +602,7 @@ function ChannelPostList({ posts, loading, nameOf, formatTime, trustOf, canPost,
       <input aria-label={t(announcement ? "posts.headline" : "posts.subject")} placeholder={t(announcement ? "posts.headline" : "posts.subject")} value={subject} maxLength={200}
         className={announcement ? `bc-post-headline-input bc-banner-${announcement}` : undefined} onChange={(event) => setSubject(event.target.value)} />
       <RichEditor ref={editor} label={t("posts.message")} placeholder={t("posts.message")} mentionItems={mentionItems}
-        onFiles={onUpload ? attachments.attach : undefined}
+        onFiles={onUpload ? attachments.attach : undefined} showToolbar={format.on}
         onChange={(html, text) => setBody({ html, text })} onSubmit={() => form.current?.requestSubmit()} />
       <AttachmentChips attachments={attachments} />
       {alsoIn !== null && announcement === null && <fieldset className="bc-team-choice"><legend>{t("posts.crossPostTo")}</legend>
@@ -581,6 +610,7 @@ function ChannelPostList({ posts, loading, nameOf, formatTime, trustOf, canPost,
           onChange={(event) => setAlsoIn((current) => { const next = new Set(current); if (event.target.checked) next.add(channel.id); else next.delete(channel.id); return next; })} />{channel.label}</label>)}
       </fieldset>}
       <div className="bc-post-new-actions">
+        {format.button}
         {onUpload && <label className="bc-chat-action bc-post-attach"><PaperClipOutlined aria-hidden="true" />{t("posts.attach")}
           <input type="file" multiple className="bc-teams-sr" onChange={(event) => { attachments.attach(event.target.files ? Array.from(event.target.files) : null); event.target.value = ""; }} /></label>}
         {cloudFiles && <CloudAttach cloud={cloudFiles} attachments={attachments} />}
