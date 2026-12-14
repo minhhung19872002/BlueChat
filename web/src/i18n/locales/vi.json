@@ -287,6 +287,11 @@
     "msgMove": "Sang tin trước hoặc sau"
   },
   "settings": {
+    "meetingChatAccepted": "Thông báo chat cuộc họp với cuộc họp tôi đã chấp nhận",
+    "meetingChatTentative": "Thông báo chat cuộc họp với cuộc họp tạm chấp nhận hoặc chưa trả lời",
+    "meetingChat_on": "Bật",
+    "meetingChat_muteUntilJoin": "Tắt tiếng tới khi tôi tham gia hoặc gửi tin",
+    "meetingChat_mute": "Tắt tiếng",
     "notificationsDuringCalls": "Hiện thông báo trong lúc gọi và họp",
     "notificationsDuringCallsHelp": "Khi tắt, thông báo bật lên và âm báo tạm dừng trong lúc bạn đang gọi. Cuộc gọi, thông báo bắt đầu họp và tin khẩn vẫn đến.",
     "accessibility": "Trợ năng",

@@ -15,11 +15,48 @@ public static class MeetingChatNotifications
     public const int Muted = 1;
     public const int Hidden = 2;
 
-    /// <summary>Someone just invited, who has not answered: their meeting chat starts muted.</summary>
-    public static void MuteNew(ConversationMember member)
+    /// <summary>Each person's own choice (T-565; Microsoft Support "Manage notifications in Microsoft Teams", read 2026-12-15): "Meeting chat
+    /// notifications for meetings I've accepted" ("This setting is on by default") and "... for meetings marked as tentative or no
+    /// response" ("set to Mute until I join or send a message by default").</summary>
+    public sealed record Preferences(string Accepted, string Tentative)
     {
-        member.MutedUntil = DateTimeOffset.MaxValue;
-        member.RsvpMuted = Muted;
+        public static readonly Preferences Default = new("on", "muteUntilJoin");
+    }
+
+    public static async Task<IReadOnlyDictionary<Guid, Preferences>> PreferencesAsync(BlueChatDbContext db, IReadOnlyCollection<Guid> userIds, CancellationToken ct)
+    {
+        var rows = await db.UserSettings.AsNoTracking().Where(s => userIds.Contains(s.UserId)).Select(s => new { s.UserId, s.Settings }).ToListAsync(ct);
+        return rows.ToDictionary(r => r.UserId, r =>
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(r.Settings);
+            string Read(string name, string fallback) => doc.RootElement.TryGetProperty(name, out var value) && value.GetString() is "on" or "muteUntilJoin" or "mute"
+                ? value.GetString()! : fallback;
+            return new Preferences(Read("meetingChatAccepted", "on"), Read("meetingChatTentative", "muteUntilJoin"));
+        });
+    }
+
+    /// <summary>Someone just invited, who has not answered: their meeting chat as their choice for no response has it.</summary>
+    public static void MuteNew(ConversationMember member, Preferences? preferences = null) => Set(member, (preferences ?? Preferences.Default).Tentative);
+
+    private static void Set(ConversationMember member, string choice)
+    {
+        switch (choice)
+        {
+            case "on":
+                // "Accept, the meeting chat will be unmuted."
+                member.MutedUntil = null;
+                member.RsvpMuted = 0;
+                break;
+            case "mute":
+                // Muted for good: neither a message nor joining brings it back.
+                member.MutedUntil = DateTimeOffset.MaxValue;
+                member.RsvpMuted = 0;
+                break;
+            default:
+                member.MutedUntil = DateTimeOffset.MaxValue;
+                member.RsvpMuted = Muted;
+                break;
+        }
     }
 
     /// <summary>The chat as the answer has it, unless the person already took part (a message of theirs, or in its call).</summary>
@@ -31,9 +68,12 @@ public static class MeetingChatNotifications
             return;
         }
 
-        if (response == MeetingResponse.Accepted)
+        var preferences = (await PreferencesAsync(db, [userId], ct)).GetValueOrDefault(userId) ?? Preferences.Default;
+        var choice = response == MeetingResponse.Accepted ? preferences.Accepted : preferences.Tentative;
+        if (response != MeetingResponse.Declined && choice != "muteUntilJoin")
         {
-            Clear(member);
+            member.Hidden = false;
+            Set(member, choice);
             return;
         }
 
@@ -52,6 +92,7 @@ public static class MeetingChatNotifications
         member.MutedUntil = DateTimeOffset.MaxValue;
         member.Hidden = response == MeetingResponse.Declined;
         member.RsvpMuted = response == MeetingResponse.Declined ? Hidden : Muted;
+
     }
 
     /// <summary>They sent a message or joined the call: the chat is theirs again.</summary>

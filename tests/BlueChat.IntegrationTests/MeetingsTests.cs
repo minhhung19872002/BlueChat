@@ -813,4 +813,41 @@ public sealed class MeetingsTests(StackFixture stack)
         (await org.Client.PostAsJsonAsync($"/api/v1/calendars/{an.Id}/meetings", Body("Nope", start, []))).StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
+
+    [Fact]
+    public async Task Meeting_chat_notifications_follow_each_invitees_own_choice()
+    {
+        // T-565: An keeps tentative and unanswered meetings' chats on; Binh mutes accepted ones until he joins or writes.
+        var tenant = "mcn-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var binh = await PersonAsync(tenant, "Binh");
+        async Task Choose(Person who, string accepted, string tentative)
+        {
+            var settings = (await StackFixture.DataAsync(await who.Client.GetAsync("/api/v1/me/settings"))).Deserialize<Dictionary<string, object?>>()!;
+            settings["meetingChatAccepted"] = accepted;
+            settings["meetingChatTentative"] = tentative;
+            await StackFixture.DataAsync(await who.Client.PutAsJsonAsync("/api/v1/me/settings", settings));
+        }
+
+        await Choose(an, "on", "on");
+        await Choose(binh, "muteUntilJoin", "muteUntilJoin");
+        var meeting = (await StackFixture.DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings",
+            Body("Design sync", DateTimeOffset.UtcNow.AddDays(1), [new { userId = an.Id, required = true }, new { userId = binh.Id, required = true }])))).GetProperty("meeting");
+        var (id, chat) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("conversationId").GetGuid());
+        async Task<bool> Muted(Person who) => (await StackFixture.DataAsync(await who.Client.GetAsync("/api/v1/chats"))).EnumerateArray()
+            .Single(c => c.GetProperty("id").GetGuid() == chat).GetProperty("mutedUntil").ValueKind == JsonValueKind.String;
+
+        (await Muted(an)).Should().BeFalse("An keeps unanswered meetings' chats on");
+        (await Muted(binh)).Should().BeTrue();
+        await StackFixture.DataAsync(await binh.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/response", new { response = 1 }));
+        (await Muted(binh)).Should().BeTrue("Binh mutes accepted meetings until he takes part");
+        await StackFixture.DataAsync(await binh.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new { clientMessageId = Guid.NewGuid(), text = "Here" }));
+        (await Muted(binh)).Should().BeFalse();
+
+        var settings = (await StackFixture.DataAsync(await an.Client.GetAsync("/api/v1/me/settings"))).Deserialize<Dictionary<string, object?>>()!;
+        settings["meetingChatTentative"] = "sometimes";
+        (await an.Client.PutAsJsonAsync("/api/v1/me/settings", settings)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
 }

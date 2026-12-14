@@ -309,6 +309,15 @@ function NotificationsCard({ settings, change }: { settings: UserSettings; chang
     <Form.Item label={t("settings.scheduleSuggestions")} extra={t("settings.scheduleSuggestionsHelp")} htmlFor="bc-schedule-suggestions">
       <Switch id="bc-schedule-suggestions" checked={settings.scheduleSendSuggestions !== false} onChange={(value) => change("scheduleSendSuggestions", value)} />
     </Form.Item>
+    {/* Meeting chat notifications (T-565; Microsoft Support "Manage notifications in Microsoft Teams", read 2026-12-15). */}
+    <Form.Item label={t("settings.meetingChatAccepted")} htmlFor="bc-meeting-chat-accepted">
+      <Select id="bc-meeting-chat-accepted" value={settings.meetingChatAccepted ?? "on"} style={{ minWidth: 260 }} onChange={(value) => change("meetingChatAccepted", value)}
+        options={(["on", "muteUntilJoin", "mute"] as const).map((value) => ({ value, label: t(`settings.meetingChat_${value}`) }))} />
+    </Form.Item>
+    <Form.Item label={t("settings.meetingChatTentative")} htmlFor="bc-meeting-chat-tentative">
+      <Select id="bc-meeting-chat-tentative" value={settings.meetingChatTentative ?? "muteUntilJoin"} style={{ minWidth: 260 }} onChange={(value) => change("meetingChatTentative", value)}
+        options={(["muteUntilJoin", "on", "mute"] as const).map((value) => ({ value, label: t(`settings.meetingChat_${value}`) }))} />
+    </Form.Item>
     <Form.Item label={t("settings.sideChats")} extra={t("settings.sideChatsHelp")} htmlFor="bc-side-chats">
       <Switch id="bc-side-chats" checked={settings.meetingSideChats !== false} onChange={(value) => change("meetingSideChats", value)} />
     </Form.Item>

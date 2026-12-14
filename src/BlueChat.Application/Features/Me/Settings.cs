@@ -189,6 +189,15 @@ public sealed record UserSettingsDto
     /// <summary>Side chats in the meeting chat window (T-048; MC1523090: "Users can turn off the side-chat tab experience").</summary>
     public bool MeetingSideChats { get; init; } = true;
 
+    /// <summary>"Meeting chat notifications for meetings I've accepted" (T-565): "on" (the default), "muteUntilJoin" or "mute".</summary>
+    public string MeetingChatAccepted { get; init; } = "on";
+
+    /// <summary>"Meeting chat notifications for meetings marked as tentative or no response" (T-565): "muteUntilJoin" (the default,
+    /// "Mute until I join or send a message"), "on" or "mute".</summary>
+    public string MeetingChatTentative { get; init; } = "muteUntilJoin";
+
+    public static readonly string[] MeetingChatChoices = ["on", "muteUntilJoin", "mute"];
+
     /// <summary>Suggest scheduling a message while the other person is outside their work hours (T-486, T-487); Microsoft Support
     /// "Schedule send suggestions in Teams chat": people can turn the suggestions off.</summary>
     public bool ScheduleSendSuggestions { get; init; } = true;
@@ -308,6 +317,8 @@ public sealed class UpdateMySettingsValidator : AbstractValidator<UpdateMySettin
         // Editing or acting for me is given to named people only, never to the whole organisation (T-560).
         RuleFor(x => x.Settings.CalendarOrgAccess).Must(value => value is "none" or "busy" or "titles" or "details")
             .WithErrorCode("settings_invalid");
+        RuleFor(x => x.Settings.MeetingChatAccepted).Must(value => UserSettingsDto.MeetingChatChoices.Contains(value)).WithErrorCode("settings_invalid");
+        RuleFor(x => x.Settings.MeetingChatTentative).Must(value => UserSettingsDto.MeetingChatChoices.Contains(value)).WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.CalendarShares).Must(shares => shares is not null && shares.Count <= UserSettingsDto.MaxCalendarShares
             && shares.All(s => s.Key != Guid.Empty && UserSettingsDto.CalendarAccessLevels.Contains(s.Value))).WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.DelegatesWhoManage).Must((request, ids) => ids is not null && ids.Distinct().Count() == ids.Count

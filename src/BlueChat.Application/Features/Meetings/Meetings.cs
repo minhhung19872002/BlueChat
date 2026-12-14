@@ -325,6 +325,8 @@ public sealed class CreateMeetingHandler(BlueChatDbContext db, ICurrentUser curr
 
             var already = post is null ? []
                 : await db.ConversationMembers.Where(m => m.ConversationId == conversationId).Select(m => m.UserId).ToListAsync(ct);
+            var invitedIds = request.Invitees.Where(i => i.UserId is not null).Select(i => i.UserId!.Value).ToList();
+            var preferences = await BlueChat.Infrastructure.Meetings.MeetingChatNotifications.PreferencesAsync(db, invitedIds, ct);
             foreach (var invitee in request.Invitees.Where(i => i.UserId is not null && !already.Contains(i.UserId!.Value)))
             {
                 var member = new ConversationMember
@@ -333,7 +335,7 @@ public sealed class CreateMeetingHandler(BlueChatDbContext db, ICurrentUser curr
                 };
                 if (post is null)
                 {
-                    BlueChat.Infrastructure.Meetings.MeetingChatNotifications.MuteNew(member); // no answer yet (T-550)
+                    BlueChat.Infrastructure.Meetings.MeetingChatNotifications.MuteNew(member, preferences.GetValueOrDefault(member.UserId)); // no answer yet (T-550, T-565)
                 }
 
                 db.ConversationMembers.Add(member);
@@ -732,7 +734,8 @@ public sealed class ForwardMeetingHandler(BlueChatDbContext db, ICurrentUser cur
                     ConversationId = meeting.ConversationId, UserId = userId, Role = ConversationMemberRole.Member, JoinedAt = now,
                     AccessEndsAt = Recurrence.EndOf(meeting),
                 };
-                BlueChat.Infrastructure.Meetings.MeetingChatNotifications.MuteNew(member);
+                BlueChat.Infrastructure.Meetings.MeetingChatNotifications.MuteNew(member,
+                    (await BlueChat.Infrastructure.Meetings.MeetingChatNotifications.PreferencesAsync(db, [userId], ct)).GetValueOrDefault(userId));
                 db.ConversationMembers.Add(member);
             }
 

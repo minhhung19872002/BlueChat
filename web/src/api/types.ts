@@ -43,6 +43,9 @@ export interface UserSettings {
   calendarShares?: Record<string, CalendarAccess>;
   /** What everyone else in my organisation sees of my calendar (T-558). */
   calendarOrgAccess?: "none" | "busy" | "titles" | "details";
+  /** Meeting chat notifications for meetings I accepted, and for tentative or unanswered ones (T-565). */
+  meetingChatAccepted?: MeetingChatChoice;
+  meetingChatTentative?: MeetingChatChoice;
   callTargetUserId?: string | null;
   callGroup?: string[];
   /** Rung for the call groups I am in (off by default). */
@@ -717,3 +720,5 @@ export interface FeedbackBody {
 
 /** How much of my calendar someone sees (T-557): busy times, titles and locations, or all details. */
 export type CalendarAccess = "busy" | "titles" | "details" | "edit" | "delegate";
+
+export type MeetingChatChoice = "on" | "muteUntilJoin" | "mute";

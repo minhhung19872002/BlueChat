@@ -287,6 +287,11 @@
     "msgMove": "Move to the previous or next message"
   },
   "settings": {
+    "meetingChatAccepted": "Meeting chat notifications for meetings I've accepted",
+    "meetingChatTentative": "Meeting chat notifications for meetings marked as tentative or no response",
+    "meetingChat_on": "On",
+    "meetingChat_muteUntilJoin": "Mute until I join or send a message",
+    "meetingChat_mute": "Mute",
     "notificationsDuringCalls": "Show notifications during calls and meetings",
     "notificationsDuringCallsHelp": "When off, pop-ups and their sounds wait while you're in a call. Calls, meeting starts and urgent messages still come through.",
     "accessibility": "Accessibility",

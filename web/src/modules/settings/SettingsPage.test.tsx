@@ -38,6 +38,15 @@ describe("settings persistence", { timeout: 20_000 }, () => {
     expect(screen.queryByText("settings.appBar")).toBeNull();
   });
 
+  it("shows the meeting chat notification choices with their defaults (T-565)", () => {
+    useSession.getState().setMe({ userId: "u", tenantId: "t", tenantName: "T", displayName: "U", email: null, isGuest: false, permissions: [], settings: defaultSettings });
+    render(<QueryClientProvider client={new QueryClient()}><App><SettingsPage saveSettings={vi.fn()} /></App></QueryClientProvider>);
+    expect(screen.getByText("settings.meetingChatAccepted")).toBeTruthy();
+    expect(screen.getByText("settings.meetingChatTentative")).toBeTruthy();
+    expect(screen.getByText("settings.meetingChat_on")).toBeTruthy();
+    expect(screen.getByText("settings.meetingChat_muteUntilJoin")).toBeTruthy();
+  });
+
   it("turns the names under the app bar's icons off and on (T-365)", async () => {
     const save = vi.fn((next: typeof defaultSettings) => Promise.resolve(next));
     render(<QueryClientProvider client={new QueryClient()}><App><SettingsPage saveSettings={save} /></App></QueryClientProvider>);
