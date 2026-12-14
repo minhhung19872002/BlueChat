@@ -11,6 +11,7 @@ const moderate = vi.fn((_callId: string, _action: string, _userIds?: string[]) =
 const setRole = vi.fn((_callId: string, _userId: string, _role: number) => Promise.resolve({}));
 const end = vi.fn((_callId: string) => Promise.resolve({}));
 const setRecording = vi.fn((_callId: string, _on: boolean): Promise<unknown> => Promise.resolve({}));
+const park = vi.fn((_callId: string) => Promise.resolve({ code: "123456" }));
 const setDelegatesLocked = vi.fn((_callId: string, _locked: boolean) => Promise.resolve({}));
 const notBot = vi.fn((_callId: string, _userId: string) => Promise.resolve({}));
 vi.mock("../api/calls", async (original) => ({
@@ -19,7 +20,7 @@ vi.mock("../api/calls", async (original) => ({
     lobby: (c: string, u: string[], a: boolean) => lobby(c, u, a), moderate: (c: string, a: string, u?: string[]) => moderate(c, a, u),
     setRole: (c: string, u: string, r: number) => setRole(c, u, r), end: (c: string) => end(c),
     setRecording: (c: string, on: boolean) => setRecording(c, on), notBot: (c: string, u: string) => notBot(c, u),
-    setDelegatesLocked: (c: string, l: boolean) => setDelegatesLocked(c, l) },
+    setDelegatesLocked: (c: string, l: boolean) => setDelegatesLocked(c, l), park: (c: string) => park(c) },
 }));
 const getOptions = vi.fn((_id: string): Promise<{ productionControl?: string; attendeeView?: string; producerIds: string[] }> => Promise.resolve({ producerIds: [] }));
 const getMeeting = vi.fn((_id: string): Promise<{ type: number; eventStartedAt: string | null }> => Promise.resolve({ type: 0, eventStartedAt: null }));
@@ -282,6 +283,22 @@ describe("call view", () => {
     setRecording.mockRejectedValueOnce(new ApiError(503, "recorder_unavailable", "Service Unavailable"));
     fireEvent.click(screen.getByRole("button", { name: "Start recording" }));
     expect(await screen.findByText("Recording could not start. Try again in a moment.")).toBeTruthy();
+  });
+
+  it("parks a call and shows its code; the others see it parked (T-535)", async () => {
+    const call = { id: "call-1", conversationId: "chat-1", video: false, state: 1, startedBy: "me", startedAt: "", answeredAt: "", endedAt: null,
+      participants: [{ userId: "me", response: 1, joinedAt: "", displayName: "Me" }] };
+    const view = (parked: boolean) => <CallView snapshot={snapshot} connection={connection} callId="call-1" call={{ ...call, parked }}
+      permissions={15} onHangUp={() => undefined} />;
+    const { rerender, unmount } = render(view(false));
+    fireEvent.click(screen.getByRole("button", { name: "Park call" }));
+    expect(await screen.findByText("Call parked. Code to pick it up: 123456")).toBeTruthy();
+    rerender(view(true));
+    expect(screen.queryByRole("button", { name: "Park call" })).toBeNull();
+    expect(screen.queryByText("This call is parked. Someone will pick it up soon.")).toBeNull(); // the one who parked it sees the code
+    unmount();
+    render(view(true));
+    expect(screen.getByText("This call is parked. Someone will pick it up soon.")).toBeTruthy();
   });
 
   it("lets someone with delegates lock a call against them, and unlock it (T-533)", async () => {

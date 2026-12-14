@@ -23,3 +23,5 @@
 .bc-calls-delegators { list-style: none; margin: 0; padding: 0; }
 .bc-calls-delegators li { display: flex; gap: 0.75rem; align-items: baseline; padding: 0.35rem 0; }
 .bc-calls-delegators li span { color: var(--bc-text); opacity: 0.75; font-size: 0.9rem; }
+.bc-calls-park { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin: 0.75rem 0; }
+.bc-calls-park input { width: 7rem; letter-spacing: 0.15em; }

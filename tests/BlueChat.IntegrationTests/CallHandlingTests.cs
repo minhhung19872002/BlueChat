@@ -110,6 +110,49 @@ public sealed class CallHandlingTests(StackFixture stack)
         tooMany.StatusCode.Should().Be(System.Net.HttpStatusCode.BadRequest);
     }
 
+    [Fact]
+    public async Task A_call_is_parked_picked_up_with_its_code_or_rings_again_after_five_minutes()
+    {
+        var tenant = "park-" + Guid.NewGuid().ToString("N")[..10];
+        var alice = await PersonAsync(tenant, "Alice");
+        var bob = await PersonAsync(tenant, "Bob");
+        var cara = await PersonAsync(tenant, "Cara");
+        var chat = (await DataAsync(await alice.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = bob.Id }))).GetProperty("id").GetGuid();
+        await using var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection);
+        var node = new MediaNodeInfo("node-park", "wss://node-park.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow);
+        await MediaNodes.ReportAsync(valkey.GetDatabase(), node, new Dictionary<Guid, int>());
+        var call = await CallAsync(alice, chat);
+        var callId = call.GetProperty("id").GetGuid();
+        // Someone is in it on the node, so the sweep keeps it going.
+        await MediaNodes.ReportAsync(valkey.GetDatabase(), node with { ReportedAt = DateTimeOffset.UtcNow }, new Dictionary<Guid, int> { [callId] = 1 });
+
+        // Ringing, not yet answered: nothing to park. Answered: Bob parks it and gets a six-digit code; Cara (not in the chat) is refused.
+        (await bob.Client.PostAsync($"/api/v1/calls/{callId}/park", null)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        await DataAsync(await bob.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        var code = (await DataAsync(await bob.Client.PostAsync($"/api/v1/calls/{callId}/park", null))).GetProperty("code").GetString()!;
+        code.Should().MatchRegex("^[0-9]{6}$");
+        (await DataAsync(await alice.Client.GetAsync($"/api/v1/calls/{callId}"))).GetProperty("parked").GetBoolean().Should().BeTrue();
+        (await cara.Client.PostAsync($"/api/v1/calls/{callId}/park", null)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        // A wrong code finds nothing; the right one lets Cara pick it up once, then join with a ticket.
+        (await cara.Client.PostAsync("/api/v1/calls/parked/000000x/pick-up", null)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var picked = await DataAsync(await cara.Client.PostAsync($"/api/v1/calls/parked/{code}/pick-up", null));
+        picked.GetProperty("parked").GetBoolean().Should().BeFalse();
+        (await cara.Client.PostAsync($"/api/v1/calls/parked/{code}/pick-up", null)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        await DataAsync(await cara.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+
+        // Parked again and left: after five minutes it rings Bob again.
+        await DataAsync(await bob.Client.PostAsync($"/api/v1/calls/{callId}/park", null));
+        await using (var scope = stack.Api.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<CallSweep>().RunAsync(DateTimeOffset.UtcNow.AddMinutes(6), CancellationToken.None);
+        }
+
+        var after = await DataAsync(await alice.Client.GetAsync($"/api/v1/calls/{callId}"));
+        after.GetProperty("parked").GetBoolean().Should().BeFalse();
+        Responses(after)[bob.Id].Item1.Should().Be((int)CallResponse.Pending);
+    }
+
     private static Dictionary<Guid, (int, string?)> Responses(JsonElement call) => call.GetProperty("participants").EnumerateArray().ToDictionary(
         p => p.GetProperty("userId").GetGuid(),
         p => (p.GetProperty("response").GetInt32(), p.TryGetProperty("onBehalfOfName", out var name) && name.ValueKind == JsonValueKind.String ? name.GetString() : null));

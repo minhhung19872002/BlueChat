@@ -1436,6 +1436,13 @@ public sealed class Call : Entity
 
     /// <summary>Locked by a delegator in it (T-533): delegates may not join it.</summary>
     public bool DelegatesLocked { get; set; }
+
+    /// <summary>Parked (T-535): the code that picks it up, who parked it and when (it rings them again after five minutes).</summary>
+    public string? ParkCode { get; set; }
+
+    public Guid? ParkedBy { get; set; }
+
+    public DateTimeOffset? ParkedAt { get; set; }
 }
 
 public enum CallResponse

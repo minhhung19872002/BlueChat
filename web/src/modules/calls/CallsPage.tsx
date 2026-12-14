@@ -151,6 +151,26 @@ function SpeedDial() {
   );
 }
 
+/** "Unpark" (T-535): enter the park code and pick the call up. */
+function PickUpParked() {
+  const { t } = useTranslation();
+  const calls = useCalls();
+  const [code, setCode] = useState("");
+  const [failed, setFailed] = useState(false);
+  const pickUp = () => {
+    setFailed(false);
+    void callsApi.pickUp(code.trim()).then((call) => { setCode(""); return calls.joinCall(call); }).catch(() => setFailed(true));
+  };
+  return (
+    <form className="bc-calls-park" onSubmit={(event) => { event.preventDefault(); pickUp(); }}>
+      <label htmlFor="bc-park-code">{t("calls.parkCode")}</label>
+      <input id="bc-park-code" inputMode="numeric" maxLength={6} value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))} />
+      <button type="submit" disabled={code.length !== 6 || calls.inCall}>{t("calls.pickUp")}</button>
+      {failed && <span role="alert">{t("calls.pickUpFailed")}</span>}
+    </form>
+  );
+}
+
 /** People I take calls for (T-532): "Delegates can see when you're on a call and who it's with". Calls of others reach me
  * through no event of mine, so the list refreshes itself. */
 function Delegators() {
@@ -201,6 +221,7 @@ export default function CallsPage() {
     <section className="bc-calls" aria-labelledby="bc-calls-title">
       <h1 id="bc-calls-title">{t("nav.calls")}</h1>
       {canCall && <SpeedDial />}
+      {canCall && <PickUpParked />}
       <ContactGroups />
       <Delegators />
       <h2>{t("calls.history")}</h2>

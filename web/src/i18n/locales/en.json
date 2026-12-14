@@ -1539,6 +1539,10 @@
     "prepare": "Prepare a poll"
   },
   "call": {
+    "park": "Park call",
+    "parkedCode": "Call parked. Code to pick it up: {code}",
+    "copyParkCode": "Copy code",
+    "parkedWaiting": "This call is parked. Someone will pick it up soon.",
     "lockCall": "Lock call",
     "unlockCall": "Unlock call",
     "signer": "Signer",
@@ -1759,6 +1763,9 @@
     "callLocked": "Locked",
     "joinFor": "Join for {name}",
     "joinForFailed": "Couldn't join that call.",
+    "parkCode": "Pick up a parked call: code",
+    "pickUp": "Pick up",
+    "pickUpFailed": "No parked call has that code.",
     "forWhom": "For {name}",
     "answeredBy": "Answered by {name}",
     "nobody": "Nobody else",

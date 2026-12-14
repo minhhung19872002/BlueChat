@@ -414,6 +414,9 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             // Lesson 1: one unfinished call per chat is a unique constraint, not a check in code.
             e.HasIndex(x => new { x.TenantId, x.ConversationId }).IsUnique().HasFilter("state <> 'Ended' AND deleted_at IS NULL");
             e.HasIndex(x => new { x.State, x.CreatedAt });
+            e.Property(x => x.ParkCode).HasMaxLength(6);
+            // A park code picks up one call in the organisation (T-535).
+            e.HasIndex(x => new { x.TenantId, x.ParkCode }).IsUnique().HasFilter("park_code IS NOT NULL");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

@@ -32,6 +32,8 @@ export interface CallInfo {
   delegatesLocked?: boolean;
   /** Someone in it on their own line wants a tone when a delegate joins (T-534). */
   announceDelegates?: boolean;
+  /** Parked (T-535): waiting for someone to pick it up with its code. */
+  parked?: boolean;
   participants: { userId: string; response: number; joinedAt: string | null; role?: number | null; displayName?: string | null;
     /** Rung for this person's one-on-one call (T-528): forwarded to me, or also ringing me. */
     onBehalfOfName?: string | null;
@@ -139,6 +141,10 @@ export const callsApi = {
     request<boolean>("POST", `/api/v1/calls/${callId}/quality`, summary),
   /** Start or stop recording the call (T-174). */
   setRecording: (callId: string, on: boolean) => request<CallInfo>("POST", `/api/v1/calls/${callId}/recording`, { on }),
+  /** "Call park" (T-535): the code that picks the call up. */
+  park: (callId: string) => request<{ code: string }>("POST", `/api/v1/calls/${callId}/park`),
+  /** Picks up a parked call with its code; a ticket follows (T-535). */
+  pickUp: (code: string) => request<CallInfo>("POST", `/api/v1/calls/parked/${encodeURIComponent(code)}/pick-up`),
   /** Joins, as their delegate, the call someone who made me a delegate is in (T-533). */
   delegateJoin: (callId: string) => request<CallInfo>("POST", `/api/v1/calls/${callId}/delegate-join`),
   /** "Lock call" (T-533): delegates may not join it. */

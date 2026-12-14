@@ -921,6 +921,19 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("node_id");
 
+                    b.Property<string>("ParkCode")
+                        .HasMaxLength(6)
+                        .HasColumnType("character varying(6)")
+                        .HasColumnName("park_code");
+
+                    b.Property<DateTimeOffset?>("ParkedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("parked_at");
+
+                    b.Property<Guid?>("ParkedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("parked_by");
+
                     b.Property<bool>("ScreenShare")
                         .HasColumnType("boolean")
                         .HasColumnName("screen_share");
@@ -964,6 +977,11 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_calls_tenant_id_conversation_id")
                         .HasFilter("state <> 'Ended' AND deleted_at IS NULL");
+
+                    b.HasIndex("TenantId", "ParkCode")
+                        .IsUnique()
+                        .HasDatabaseName("ix_calls_tenant_id_park_code")
+                        .HasFilter("park_code IS NOT NULL");
 
                     b.ToTable("calls", "chat");
                 });

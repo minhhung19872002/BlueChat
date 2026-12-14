@@ -110,6 +110,33 @@ public sealed class CallSweep(BlueChatDbContext db, MediaNodes nodes, IServiceSc
     public static readonly SemaphoreSlim OnePass = new(1, 1);
     public static readonly TimeSpan EmptyFor = TimeSpan.FromSeconds(30);
 
+    /// <summary>A parked call nobody picked up "within 5 minutes" rings again (T-535): the one who parked it, as a call to answer.</summary>
+    public static readonly TimeSpan ParkedFor = TimeSpan.FromMinutes(5);
+
+    private async Task RingParkerAgainAsync(Call call, CancellationToken ct)
+    {
+        if (call.ParkedBy is not { } parker)
+        {
+            return;
+        }
+
+        await using var scope = scopes.CreateAsyncScope();
+        if (await scope.ServiceProvider.GetRequiredService<JobIdentity>().ActAsAsync(call.TenantId, parker, ct) != ResolveFailure.None)
+        {
+            return;
+        }
+
+        var scoped = scope.ServiceProvider.GetRequiredService<BlueChatDbContext>();
+        var tracked = await scoped.Calls.SingleAsync(c => c.Id == call.Id, ct);
+        tracked.ParkCode = null;
+        tracked.ParkedBy = null;
+        tracked.ParkedAt = null;
+        await scoped.CallParticipants.Where(p => p.CallId == call.Id && p.UserId == parker)
+            .ExecuteUpdateAsync(p => p.SetProperty(x => x.Response, CallResponse.Pending), ct);
+        await scoped.SaveChangesAsync(ct);
+        await scope.ServiceProvider.GetRequiredService<IParkedCallRinger>().RingAgainAsync(tracked, ct);
+    }
+
     private async Task RecordAttendanceAsync(Call call, DateTimeOffset now, CancellationToken ct)
     {
         var present = await nodes.PeopleAsync(call.Id);
@@ -149,6 +176,11 @@ public sealed class CallSweep(BlueChatDbContext db, MediaNodes nodes, IServiceSc
             else if (call.State == CallState.Active)
             {
                 await RecordAttendanceAsync(call, now, ct);
+                if (call.ParkCode is not null && call.ParkedAt < now - ParkedFor)
+                {
+                    await RingParkerAgainAsync(call, ct);
+                }
+
                 if (await nodes.OccupancyAsync(call.Id) > 0)
                 {
                     await db.Calls.IgnoreQueryFilters().Where(c => c.Id == call.Id).ExecuteUpdateAsync(c => c.SetProperty(x => x.LastOccupiedAt, now), ct);
@@ -268,4 +300,10 @@ public sealed class CallSweepWorker(IServiceScopeFactory scopes, TimeProvider cl
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));
     }
+}
+
+/// <summary>Rings again the one who parked a call (T-535): the call's event as for any ringing, sent by the application layer.</summary>
+public interface IParkedCallRinger
+{
+    Task RingAgainAsync(Call call, CancellationToken ct);
 }

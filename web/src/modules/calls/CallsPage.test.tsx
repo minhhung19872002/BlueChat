@@ -7,6 +7,7 @@ vi.mock("../../realtime/gateway", () => ({ onEvent: () => () => undefined }));
 const start = vi.fn(() => Promise.resolve());
 const joinCall = vi.fn((_call: unknown) => Promise.resolve());
 vi.mock("../../media/CallProvider", () => ({ useCalls: () => ({ start, joinCall, inCall: false }) }));
+const pickUp = vi.fn((code: string) => code === "123456" ? Promise.resolve({ id: "parked-1" }) : Promise.reject(new Error("no")));
 const delegateJoin = vi.fn((id: string) => Promise.resolve({ id }));
 const history = vi.fn();
 const speedDial = vi.fn(() => Promise.resolve([] as { userId: string; displayName: string }[]));
@@ -21,7 +22,7 @@ const setContactGroups = vi.fn((groups: { name: string; userIds: string[] }[]) =
 vi.mock("../../api/calls", async (original) => ({
   ...(await original<typeof import("../../api/calls")>()),
   callsApi: { history: () => history(), speedDial: () => speedDial(), setSpeedDial: (ids: string[]) => setSpeedDial(ids),
-    people: (q: string) => people(q), direct: (id: string) => direct(id), contactGroups: () => contactGroups(), delegators: () => delegators(), delegateJoin: (id: string) => delegateJoin(id),
+    people: (q: string) => people(q), direct: (id: string) => direct(id), contactGroups: () => contactGroups(), delegators: () => delegators(), delegateJoin: (id: string) => delegateJoin(id), pickUp: (code: string) => pickUp(code),
     setContactGroups: (groups: { name: string; userIds: string[] }[]) => setContactGroups(groups) },
 }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
@@ -66,6 +67,20 @@ describe("calls page", () => {
     expect(await screen.findByText("People you take calls for")).toBeTruthy();
     expect(screen.getByText("On a call with Alice")).toBeTruthy();
     expect(screen.getByText("Not on a call")).toBeTruthy();
+  });
+
+  it("picks up a parked call with its code, and says when no call has it (T-535)", async () => {
+    history.mockResolvedValue([]);
+    render(<QueryClientProvider client={new QueryClient()}><CallsPage /></QueryClientProvider>);
+    const input = await screen.findByLabelText("Pick up a parked call: code");
+    fireEvent.change(input, { target: { value: "12a3" } });
+    expect((input as HTMLInputElement).value).toBe("123");
+    fireEvent.change(input, { target: { value: "999999" } });
+    fireEvent.click(screen.getByRole("button", { name: "Pick up" }));
+    expect(await screen.findByText("No parked call has that code.")).toBeTruthy();
+    fireEvent.change(input, { target: { value: "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: "Pick up" }));
+    await waitFor(() => expect(joinCall).toHaveBeenCalledWith({ id: "parked-1" }));
   });
 
   it("joins a delegator's call, unless they locked it (T-533)", async () => {

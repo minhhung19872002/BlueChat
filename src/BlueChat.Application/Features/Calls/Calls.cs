@@ -19,7 +19,9 @@ public sealed record CallDto(Guid Id, Guid ConversationId, bool Video, CallState
     DateTimeOffset? AnsweredAt, DateTimeOffset? EndedAt, IReadOnlyList<CallParticipantDto> Participants, bool Recording = false, int? Audience = null,
     bool ScreenShare = false, bool DelegatesLocked = false,
     /// <summary>Someone in the call on their own line asked for a tone when a delegate joins (T-534).</summary>
-    bool AnnounceDelegates = false);
+    bool AnnounceDelegates = false,
+    /// <summary>Parked (T-535): waiting for someone to pick it up with its code.</summary>
+    bool Parked = false);
 
 /// <summary><see cref="Guest"/>: an anonymous guest (T-178) — shown with an "Unverified" label.</summary>
 public sealed record CallParticipantDto(Guid UserId, CallResponse Response, DateTimeOffset? JoinedAt, CallRole? Role = null, string? DisplayName = null,
@@ -137,7 +139,8 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
 
         var recording = await db.Recordings.AsNoTracking().AnyAsync(r => r.CallId == call.Id && r.Status == RecordingStatus.Recording, ct);
         return new CallDto(call.Id, call.ConversationId, call.Video, call.State, call.StartedBy, call.CreatedAt, call.AnsweredAt, call.EndedAt, participants,
-            recording, ScreenShare: call.ScreenShare, DelegatesLocked: call.DelegatesLocked, AnnounceDelegates: participants.Any(p => p.OnBehalfOfName != null) && await AnnounceDelegatesAsync(call, ct));
+            recording, ScreenShare: call.ScreenShare, DelegatesLocked: call.DelegatesLocked, AnnounceDelegates: participants.Any(p => p.OnBehalfOfName != null) && await AnnounceDelegatesAsync(call, ct),
+            Parked: call.ParkCode != null);
     }
 
     private async Task<bool> AnnounceDelegatesAsync(Call call, CancellationToken ct)
@@ -1334,4 +1337,101 @@ public sealed class SetDelegatesLockedHandler(BlueChatDbContext db, ICurrentUser
 
         return await access.DtoAsync(call, ct);
     }
+}
+
+/// <summary>"Call park" (T-535; Microsoft Support "Park a call in Microsoft Teams", read 2026-12-14): "Teams will give you a unique code
+/// you can use to retrieve the call"; whoever has it can "enter the park code, and select Pick up"; "If no one picks up a parked call
+/// within 5 minutes, it'll ring again" (here: rings the one who parked it). Calls in one-on-one and group chats, by someone in them.</summary>
+public sealed record ParkCall(Guid CallId) : IRequest<ParkedCallDto>;
+
+public sealed record ParkedCallDto(string Code);
+
+public sealed record PickUpParkedCall(string Code) : IRequest<CallDto>;
+
+public sealed class PickUpParkedCallValidator : AbstractValidator<PickUpParkedCall>
+{
+    public PickUpParkedCallValidator() => RuleFor(r => r.Code).NotEmpty().Matches("^[0-9]{6}$").WithErrorCode("call_park_not_found");
+}
+
+public sealed class ParkCallHandler(BlueChatDbContext db, ICurrentUser currentUser, CallAccess access, TimeProvider clock) : IRequestHandler<ParkCall, ParkedCallDto>
+{
+    public static readonly TimeSpan RingAgainAfter = TimeSpan.FromMinutes(5);
+
+    public async Task<ParkedCallDto> Handle(ParkCall request, CancellationToken ct)
+    {
+        var call = await access.RequireAsync(request.CallId, ct);
+        if (call.State == CallState.Ended)
+        {
+            throw AppException.Conflict("call_ended");
+        }
+
+        var chat = await db.Conversations.AsNoTracking().Where(c => c.Id == call.ConversationId).Select(c => (ConversationType?)c.Type).FirstOrDefaultAsync(ct);
+        if (call.State != CallState.Active || chat is not (ConversationType.OneOnOne or ConversationType.Group)
+            || !await db.CallParticipants.AnyAsync(p => p.CallId == call.Id && p.UserId == currentUser.UserId && p.Response == CallResponse.Joined, ct))
+        {
+            throw AppException.Forbidden("call_park_not_allowed");
+        }
+
+        if (call.ParkCode is null)
+        {
+            for (var attempt = 0; ; attempt++)
+            {
+                call.ParkCode = System.Security.Cryptography.RandomNumberGenerator.GetString("0123456789", 6);
+                call.ParkedBy = currentUser.UserId;
+                call.ParkedAt = clock.GetUtcNow();
+                try
+                {
+                    await db.SaveChangesAsync(ct);
+                    break;
+                }
+                catch (DbUpdateException e) when (IdentityResolver.IsUniqueViolation(e) && attempt < 5)
+                {
+                    // That code parks another call now: draw again.
+                }
+            }
+
+            await access.PublishAsync(call, "call.changed", ct);
+        }
+        else if (call.ParkedBy != currentUser.UserId)
+        {
+            throw AppException.Forbidden("call_park_not_allowed");
+        }
+
+        return new ParkedCallDto(call.ParkCode!);
+    }
+}
+
+public sealed class PickUpParkedCallHandler(BlueChatDbContext db, ICurrentUser currentUser, CallAccess access) : IRequestHandler<PickUpParkedCall, CallDto>
+{
+    public async Task<CallDto> Handle(PickUpParkedCall request, CancellationToken ct)
+    {
+        // People of the organisation only: a guest or someone from another organisation has nothing to pick up.
+        var call = await db.Calls.FirstOrDefaultAsync(c => c.ParkCode == request.Code && c.State != CallState.Ended, ct);
+        if (call is null || !await db.Users.AnyAsync(u => u.Id == currentUser.UserId && !u.IsGuest && u.ExternalTenantId == null, ct))
+        {
+            throw AppException.NotFound("call_park_not_found");
+        }
+
+        call.ParkCode = null;
+        call.ParkedBy = null;
+        call.ParkedAt = null;
+        var participant = await db.CallParticipants.FirstOrDefaultAsync(p => p.CallId == call.Id && p.UserId == currentUser.UserId, ct);
+        if (participant is null)
+        {
+            db.CallParticipants.Add(new CallParticipant { CallId = call.Id, UserId = currentUser.UserId });
+        }
+        else
+        {
+            participant.Response = CallResponse.Pending; // a ticket follows and makes it Joined
+        }
+
+        await db.SaveChangesAsync(ct);
+        await access.PublishAsync(call, "call.changed", ct);
+        return await access.DtoAsync(call, ct);
+    }
+}
+
+public sealed class ParkedCallRinger(CallAccess access) : BlueChat.Infrastructure.Calls.IParkedCallRinger
+{
+    public Task RingAgainAsync(Call call, CancellationToken ct) => access.PublishAsync(call, "call.ringing", ct);
 }

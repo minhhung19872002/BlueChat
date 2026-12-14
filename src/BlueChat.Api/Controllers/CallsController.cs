@@ -47,6 +47,14 @@ public sealed class CallsController(IMediator mediator) : ControllerBase
 
     public sealed record InviteBody(Guid UserId);
 
+    /// <summary>Parks a call (T-535): returns the code that picks it up.</summary>
+    [HttpPost("calls/{callId:guid}/park")]
+    public async Task<ApiResponse<ParkedCallDto>> Park(Guid callId, CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new ParkCall(callId), ct));
+
+    /// <summary>Picks up a parked call with its code (T-535); a ticket follows as usual.</summary>
+    [HttpPost("calls/parked/{code}/pick-up")]
+    public async Task<ApiResponse<CallDto>> PickUp(string code, CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new PickUpParkedCall(code), ct));
+
     /// <summary>A delegate joins a delegator's call going on (T-533); a ticket follows as usual.</summary>
     [HttpPost("calls/{callId:guid}/delegate-join")]
     public async Task<ApiResponse<CallDto>> JoinAsDelegate(Guid callId, CancellationToken ct) =>

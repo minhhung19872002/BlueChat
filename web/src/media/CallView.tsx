@@ -3,7 +3,7 @@ import { ScreenMarks } from "./ScreenMarks";
 import { useMirror } from "./mirror";
 import { useMeetingEnd } from "./useMeetingEnd";
 import type { ShownReaction } from "../api/brandedReactions";
-import { LockOutlined, SettingOutlined, AppstoreOutlined, AudioMutedOutlined, AudioOutlined, DesktopOutlined, LeftOutlined, LikeOutlined, PushpinOutlined, RightOutlined, StarOutlined, MessageOutlined, PauseCircleOutlined, PhoneOutlined, StopOutlined, TeamOutlined, ApartmentOutlined, FileTextOutlined, QuestionCircleOutlined, VideoCameraAddOutlined, UserAddOutlined, VideoCameraOutlined, EyeOutlined, EyeInvisibleOutlined } from "@ant-design/icons";
+import { HourglassOutlined, LockOutlined, SettingOutlined, AppstoreOutlined, AudioMutedOutlined, AudioOutlined, DesktopOutlined, LeftOutlined, LikeOutlined, PushpinOutlined, RightOutlined, StarOutlined, MessageOutlined, PauseCircleOutlined, PhoneOutlined, StopOutlined, TeamOutlined, ApartmentOutlined, FileTextOutlined, QuestionCircleOutlined, VideoCameraAddOutlined, UserAddOutlined, VideoCameraOutlined, EyeOutlined, EyeInvisibleOutlined } from "@ant-design/icons";
 import { CallChat } from "./CallChat";
 import { ChatBubbles } from "./ChatBubbles";
 import { QaPanel } from "./QaPanel";
@@ -309,6 +309,9 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   const [viewing, setViewing] = useState(false);
   // Why recording did not start, when the server said no (BUG-119).
   const [recordingError, setRecordingError] = useState<string | null>(null);
+  // The code of the call I parked (T-535), to read out or copy to whoever picks it up.
+  const [parkCode, setParkCode] = useState<string | null>(null);
+  useEffect(() => { if (!call?.parked) setParkCode(null); }, [call?.parked]);
   /** Zoom on the shared screen I watch (T-158): 1 fits, up to 3×; the tile scrolls to pan. */
   const [zoom, setZoom] = useState(1);
   const screenScroll = useRef<HTMLDivElement>(null);
@@ -759,6 +762,8 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
           <LikeOutlined aria-hidden="true" /></button>}
         <button type="button" aria-pressed={snapshot.onHold} aria-label={snapshot.onHold ? t("call.resume") : t("call.hold")}
           onClick={() => connection.setHold(!snapshot.onHold)}><PauseCircleOutlined aria-hidden="true" /></button>
+        {!meetingId && call && call.state === 1 && !call.parked && <button type="button" aria-label={t("call.park")}
+          onClick={() => void callsApi.park(callId).then((parked) => setParkCode(parked.code)).catch(() => undefined)}><HourglassOutlined aria-hidden="true" /></button>}
         {!meetingId && call && hasDelegates && <button type="button" aria-pressed={!!call.delegatesLocked}
           aria-label={t(call.delegatesLocked ? "call.unlockCall" : "call.lockCall")}
           onClick={() => void callsApi.setDelegatesLocked(callId, !call.delegatesLocked).catch(() => undefined)}><LockOutlined aria-hidden="true" /></button>}
@@ -811,6 +816,12 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
         {branded.map((b) => <button key={b.key} type="button" className="bc-call-reaction-branded" aria-label={t("call.reactionBranded", { name: b.name })}
           onClick={() => connection.react(b.key)}><img src={b.image} alt="" /></button>)}
       </div>}
+      {parkCode && <div className="bc-call-notice" role="status">
+        <span>{t("call.parkedCode", { code: parkCode })}</span>
+        <button type="button" onClick={() => void navigator.clipboard?.writeText(parkCode).catch(() => undefined)}>{t("call.copyParkCode")}</button>
+      </div>}
+      {/* Parked by someone else (T-535): wait, with the hold tone, for someone to pick it up. */}
+      {call?.parked && !parkCode && <><div className="bc-call-notice" role="status"><span>{t("call.parkedWaiting")}</span></div><HoldTone /></>}
       {greenRoom && <div className="bc-call-notice bc-call-greenroom" role="status">
         <span>{t("townHall.greenRoom")}</span>
         <button type="button" className="bc-primary" onClick={startTownHall}>{t("townHall.start")}</button>

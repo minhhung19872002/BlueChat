@@ -1539,6 +1539,10 @@
     "prepare": "Soạn một thăm dò"
   },
   "call": {
+    "park": "Gửi cuộc gọi vào chỗ chờ",
+    "parkedCode": "Cuộc gọi đang chờ. Mã để nhận lại: {code}",
+    "copyParkCode": "Sao chép mã",
+    "parkedWaiting": "Cuộc gọi đang chờ. Sẽ có người nhận lại ngay.",
     "lockCall": "Khoá cuộc gọi",
     "unlockCall": "Mở khoá cuộc gọi",
     "signer": "Người ký hiệu",
@@ -1759,6 +1763,9 @@
     "callLocked": "Đã khoá",
     "joinFor": "Vào thay {name}",
     "joinForFailed": "Không vào được cuộc gọi đó.",
+    "parkCode": "Nhận cuộc gọi đang chờ: mã",
+    "pickUp": "Nhận",
+    "pickUpFailed": "Không có cuộc gọi chờ nào mang mã này.",
     "forWhom": "Nhận thay {name}",
     "answeredBy": "{name} đã nhận thay",
     "nobody": "Không có ai khác",
