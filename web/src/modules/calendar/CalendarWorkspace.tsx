@@ -29,6 +29,10 @@ import { searchApi } from "../../api/search";
 const WEBINAR = 4;
 /** ... and for a town hall (docs/00 D61). */
 const TOWN_HALL = 5;
+
+const EVENT_KINDS = ["meeting", "channel", "webinar", "townHall"] as const;
+type EventKind = (typeof EVENT_KINDS)[number];
+const eventKind = (m: Meeting): EventKind => m.type === WEBINAR ? "webinar" : m.type === TOWN_HALL ? "townHall" : m.channelId ? "channel" : "meeting";
 /** "Show as" values in the server's order (T-349). */
 const SHOW_AS = ["busy", "free", "tentative", "outOfOffice"];
 import "./CalendarWorkspace.css";
@@ -183,7 +187,18 @@ export function CalendarWorkspace() {
   // read 2026-12-14: "find it in your calendar by turning on Show declined events").
   const [showDeclined, setShowDeclinedState] = useState(() => localStorage.getItem("bc.calendar.declined") === "1");
   const setShowDeclined = (on: boolean) => { setShowDeclinedState(on); localStorage.setItem("bc.calendar.declined", on ? "1" : "0"); };
-  const listed = (meetings.data ?? []).filter((m) => showDeclined || m.myResponse !== MeetingResponse.Declined);
+  // Filter (T-555; Microsoft Support "Customize your calendar in Microsoft Teams", read 2026-12-15): "Deselect specific types of events
+  // to remove them from view." The kinds left out are remembered on this device.
+  const [hiddenKinds, setHiddenKindsState] = useState<EventKind[]>(() => {
+    try { return (JSON.parse(localStorage.getItem("bc.calendar.hiddenKinds") ?? "[]") as EventKind[]).filter((k) => EVENT_KINDS.includes(k)); } catch { return []; }
+  });
+  const toggleKind = (kind: EventKind) => setHiddenKindsState((all) => {
+    const next = all.includes(kind) ? all.filter((k) => k !== kind) : [...all, kind];
+    localStorage.setItem("bc.calendar.hiddenKinds", JSON.stringify(next));
+    return next;
+  });
+  const [filterOpen, setFilterOpen] = useState(false);
+  const listed = (meetings.data ?? []).filter((m) => (showDeclined || m.myResponse !== MeetingResponse.Declined) && !hiddenKinds.includes(eventKind(m)));
   const onDay = (day: Date) => listed.filter((m) => {
     const start = civilDayOf(new Date(m.startAt), timeZone);
     const end = civilDayOf(new Date(new Date(m.endAt).getTime() - 1), timeZone);
@@ -242,6 +257,14 @@ export function CalendarWorkspace() {
           </>}
           <button type="button" onClick={() => setRecapsOpen(true)}>{t("recaps.title")}</button>
           <button type="button" title="Ctrl+P" onClick={() => window.print()}>{t("calendar.print")}</button>
+          <span className="bc-calendar-filter">
+            <button type="button" aria-expanded={filterOpen} onClick={() => setFilterOpen((o) => !o)}>
+              {hiddenKinds.length ? t("calendar.filterCount", { count: hiddenKinds.length }) : t("calendar.filter")}</button>
+            {filterOpen && <span role="group" aria-label={t("calendar.filter")} className="bc-calendar-filter-menu">
+              {EVENT_KINDS.map((kind) => <label key={kind}><input type="checkbox" checked={!hiddenKinds.includes(kind)} onChange={() => toggleKind(kind)} />
+                {t(`calendar.kind.${kind}`)}</label>)}
+            </span>}
+          </span>
           <label className="bc-calendar-declined"><input type="checkbox" checked={showDeclined} onChange={(e) => setShowDeclined(e.target.checked)} />
             {t("calendar.showDeclined")}</label>
           <input ref={searchBox} type="search" className="bc-calendar-search" aria-label={t("calendar.search")} placeholder={t("calendar.search")}

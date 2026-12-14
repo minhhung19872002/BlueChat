@@ -859,6 +859,9 @@
     "meetingLive": "Đang có cuộc họp"
   },
   "calendar": {
+    "filter": "Lọc",
+    "filterCount": "Lọc (ẩn {count})",
+    "kind": {"meeting": "Cuộc họp", "channel": "Cuộc họp kênh", "webinar": "Hội thảo trực tuyến", "townHall": "Hội nghị toàn thể"},
     "showDeclined": "Hiện sự kiện đã từ chối",
     "search": "Tìm cuộc họp",
     "searchResults": "Tìm kiếm",

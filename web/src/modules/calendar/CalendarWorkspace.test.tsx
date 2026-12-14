@@ -91,6 +91,25 @@ describe("calendar", () => {
     }
   });
 
+  it("filters event kinds out of the calendar and remembers it (T-555)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-02T03:00:00Z") });
+    try {
+      list.mockResolvedValue([meeting({ startAt: "2026-12-02T02:00:00Z", endAt: "2026-12-02T02:30:00Z" }),
+        meeting({ id: "w1", title: "Launch webinar", type: 4, startAt: "2026-12-02T05:00:00Z", endAt: "2026-12-02T06:00:00Z" })]);
+      renderCalendar();
+      expect(await screen.findByText("Launch webinar")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+      fireEvent.click(screen.getByRole("checkbox", { name: "Webinars" }));
+      expect(screen.queryByText("Launch webinar")).toBeNull();
+      expect(screen.getByText("Sprint review")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Filter (1 hidden)" })).toBeTruthy();
+      expect(localStorage.getItem("bc.calendar.hiddenKinds")).toBe('["webinar"]');
+    } finally {
+      localStorage.removeItem("bc.calendar.hiddenKinds");
+      vi.useRealTimers();
+    }
+  });
+
   it("keeps declined meetings off the calendar unless declined events are shown (T-551)", async () => {
     vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-02T03:00:00Z") });
     try {
