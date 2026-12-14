@@ -46,6 +46,8 @@ export interface UserSettings {
   /** Meeting chat notifications for meetings I accepted, and for tentative or unanswered ones (T-565). */
   meetingChatAccepted?: MeetingChatChoice;
   meetingChatTentative?: MeetingChatChoice;
+  /** People whose becoming available I am told of, on every device (T-578). */
+  availabilityAlerts?: { userId: string; name: string }[];
   /** Chat and channel notifications (T-576): where each kind shows. */
   chatNotifications?: Partial<Record<"mentions" | "teamMentions" | "tags" | "replies" | "reactions" | "followed", "both" | "feed" | "off">>;
   /** Calendar notifications (T-567): where invites, updates, cancellations and forwards of my meetings show. */

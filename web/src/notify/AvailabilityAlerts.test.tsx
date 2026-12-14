@@ -16,7 +16,7 @@ vi.mock("../store/session", () => {
 const { notifyHost } = vi.hoisted(() => ({ notifyHost: vi.fn() }));
 vi.mock("../desktop/bridge", () => ({ inDesktopApp: () => false, notifyHost }));
 
-const { AvailabilityAlerts, alertPeople, setAvailabilityAlert } = await import("./AvailabilityAlerts");
+const { AvailabilityAlerts, alertPeople, setAvailabilityAlert, syncAvailabilityAlerts } = await import("./AvailabilityAlerts");
 
 afterEach(() => { cleanup(); localStorage.removeItem("bc.presence.alerts"); state.known.clear(); state.listeners.clear(); notifyHost.mockClear(); });
 
@@ -42,5 +42,13 @@ describe("notify me when available (T-360)", () => {
     setAvailabilityAlert({ userId: "b", name: "B" }, true);
     setAvailabilityAlert({ userId: "a", name: "A" }, false);
     expect(alertPeople()).toEqual([{ userId: "b", name: "B" }]);
+  });
+
+  it("takes the people my settings hold, from every device (T-578)", () => {
+    setAvailabilityAlert({ userId: "lan", name: "Lan" }, true);
+    syncAvailabilityAlerts([{ userId: "minh", name: "Minh" }]);
+    expect(alertPeople()).toEqual([{ userId: "minh", name: "Minh" }]);
+    syncAvailabilityAlerts(undefined);
+    expect(alertPeople()).toEqual([{ userId: "minh", name: "Minh" }]);
   });
 });

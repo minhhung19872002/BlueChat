@@ -17,6 +17,9 @@ namespace BlueChat.Application.Features.Me;
 /// Personal settings (spec §5 org.user_settings, §7.1 theme/density/font size, §0.2 language/time zone/12-24h/week
 /// start, §8.1 read receipts). Null = follow the browser. Stored as one JSON document per user.
 /// </summary>
+/// <summary>A person whose availability I am told of (T-578), with the name shown in Settings.</summary>
+public sealed record AlertPersonDto(Guid UserId, string Name);
+
 public sealed record UserSettingsDto
 {
     /// <summary>"light", "dark" or "contrast" (high contrast).</summary>
@@ -147,6 +150,12 @@ public sealed record UserSettingsDto
     /// (updated 2026-11-26, read 2026-12-13): "Notification settings become available after the app sends its first
     /// notification", and a person can turn an app's notifications off.</summary>
     public IReadOnlyList<Guid> MutedApps { get; init; } = [];
+
+    /// <summary>People whose becoming available I am told of (T-578, T-360; Microsoft Support "Manage notifications in Microsoft Teams",
+    /// read 2026-12-15: Presence, "Manage notifications", enter contact names, "Turn off" next to a name): on every device.</summary>
+    public IReadOnlyList<AlertPersonDto> AvailabilityAlerts { get; init; } = [];
+
+    public const int MaxAvailabilityAlerts = 50;
 
     /// <summary>Apps whose notifications show only in Activity, without a banner (T-575; Microsoft Support "Manage notifications in Microsoft
     /// Teams", read 2026-12-15: "show notifications in Activity, in Activity and banner, or to turn these notifications off").</summary>
@@ -357,6 +366,9 @@ public sealed class UpdateMySettingsValidator : AbstractValidator<UpdateMySettin
             && ids.All(id => request.Settings.Delegates.Contains(id))).WithErrorCode("settings_invalid");
         // Editing or acting for me is given to named people only, never to the whole organisation (T-560).
         RuleFor(x => x.Settings.CalendarOrgAccess).Must(value => value is "none" or "busy" or "titles" or "details")
+            .WithErrorCode("settings_invalid");
+        RuleFor(x => x.Settings.AvailabilityAlerts).Must(list => list is not null && list.Count <= UserSettingsDto.MaxAvailabilityAlerts
+            && list.All(p => p is not null && p.UserId != Guid.Empty && p.Name is { Length: <= 200 }) && list.DistinctBy(p => p.UserId).Count() == list.Count)
             .WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.ChatNotifications).Must(map => map is not null && map.All(e => UserSettingsDto.ChatNotificationKinds.Contains(e.Key)
             && e.Value is "both" or "feed" or "off")).WithErrorCode("settings_invalid");

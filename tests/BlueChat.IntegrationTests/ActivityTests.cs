@@ -83,6 +83,13 @@ public sealed class ActivityTests(StackFixture stack)
         }
 
         (await ben.Client.PutAsJsonAsync("/api/v1/me/settings", new { chatNotifications = new { likes = "off" } })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        // T-578: the people Ben is told of when they become available live with his settings, for every device.
+        var saved = await StackFixture.DataAsync(await ben.Client.PutAsJsonAsync("/api/v1/me/settings",
+            new { availabilityAlerts = new[] { new { userId = ann.Id, name = "Ann" } } }));
+        saved.GetProperty("availabilityAlerts")[0].GetProperty("userId").GetGuid().Should().Be(ann.Id);
+        (await ben.Client.PutAsJsonAsync("/api/v1/me/settings", new { availabilityAlerts = Enumerable.Range(0, 51).Select(_ => new { userId = Guid.NewGuid(), name = "x" }) }))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
     [Fact]

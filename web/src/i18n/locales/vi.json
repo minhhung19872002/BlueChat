@@ -287,6 +287,7 @@
     "msgMove": "Sang tin trước hoặc sau"
   },
   "settings": {
+    "availabilityAlertAdd": "Thêm người để được báo khi họ sẵn sàng",
     "chat_followed": "Trả lời trong luồng và bài đăng tôi theo dõi",
     "chatNotifications": "Chat và kênh",
     "chatNotificationsHelp": "Nơi hiện từng loại thông báo, hoặc Tắt.",

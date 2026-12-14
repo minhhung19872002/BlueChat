@@ -19,6 +19,7 @@ import { DeviceSettings } from "./DeviceSettings";
 import { SignLanguageCard } from "./SignLanguageCard";
 import { MessageShortcutsCard } from "./MessageShortcutsCard";
 import { CallHandlingCard } from "./CallHandlingCard";
+import { usePeopleSearch } from "../calls/peopleSearch";
 
 /**
  * Personal settings, stored on the server (org.user_settings) so they follow the user to every device; each change
@@ -289,6 +290,8 @@ function NotificationsCard({ settings, change }: { settings: UserSettings; chang
   // "/notifications" in a composer opens Settings here (T-114).
   useEffect(() => { if (window.location.hash === "#notifications") document.getElementById("notifications")?.scrollIntoView?.({ block: "start" }); }, []);
   const alerted = useAlertPeople();
+  const [alertQuery, setAlertQuery] = useState("");
+  const alertFound = usePeopleSearch(alertQuery);
   return <Card id="notifications" title={<h2 className="bc-card-title">{t("settings.notifications")}</h2>}>
     <Form.Item label={t("settings.push")} extra={supported ? t("settings.pushHelp") : t("settings.pushUnsupported")} htmlFor="bc-push">
       <Switch id="bc-push" checked={enabled} disabled={!supported || busy} onChange={(value) => void toggle(value)} />
@@ -369,11 +372,17 @@ function NotificationsCard({ settings, change }: { settings: UserSettings; chang
     <Form.Item label={t("settings.notificationPreview")} extra={t("settings.notificationPreviewHelp")} htmlFor="bc-preview">
       <Switch id="bc-preview" checked={settings.notificationPreview !== false} onChange={(value) => change("notificationPreview", value)} />
     </Form.Item>
-    {alerted.length > 0 && <Form.Item label={t("settings.availabilityAlerts")}>
-      <ul className="bc-alert-people">{alerted.map((person) => <li key={person.userId}>{person.name}
+    <Form.Item label={t("settings.availabilityAlerts")}>
+      {alerted.length > 0 && <ul className="bc-alert-people">{alerted.map((person) => <li key={person.userId}>{person.name}
         <Button size="small" aria-label={t("settings.availabilityAlertOff", { name: person.name })}
-          onClick={() => setAvailabilityAlert(person, false)}>{t("settings.turnOff")}</Button></li>)}</ul>
-    </Form.Item>}
+          onClick={() => setAvailabilityAlert(person, false)}>{t("settings.turnOff")}</Button></li>)}</ul>}
+      {/* "Manage notifications", then enter contact names (T-578). */}
+      <input aria-label={t("settings.availabilityAlertAdd")} placeholder={t("settings.availabilityAlertAdd")} value={alertQuery}
+        onChange={(e) => setAlertQuery(e.target.value)} />
+      {alertFound.length > 0 && <ul className="bc-meeting-found">{alertFound.filter((p) => !alerted.some((a) => a.userId === p.userId)).map((p) =>
+        <li key={p.userId}><button type="button" onClick={() => { setAvailabilityAlert({ userId: p.userId, name: p.displayName }, true); setAlertQuery(""); }}>
+          {p.displayName}</button></li>)}</ul>}
+    </Form.Item>
     <Form.Item label={t("settings.notificationsDuringCalls")} extra={t("settings.notificationsDuringCallsHelp")} htmlFor="bc-during-calls">
       <Switch id="bc-during-calls" checked={settings.notificationsDuringCalls !== false} onChange={(value) => change("notificationsDuringCalls", value)} />
     </Form.Item>

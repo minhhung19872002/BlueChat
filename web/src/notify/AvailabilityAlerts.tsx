@@ -26,7 +26,30 @@ export function alertPeople(): AlertPerson[] {
 
 export function setAvailabilityAlert(person: AlertPerson, on: boolean) {
   const others = alertPeople().filter((item) => item.userId !== person.userId);
-  localStorage.setItem(KEY, JSON.stringify(on ? [...others, person].slice(-MAX_PEOPLE) : others));
+  const next = on ? [...others, person].slice(-MAX_PEOPLE) : others;
+  localStorage.setItem(KEY, JSON.stringify(next));
+  changed.forEach((listener) => listener());
+  saveAlerts(next);
+}
+
+/** Kept with my settings too, so every device has the same people (T-578). */
+function saveAlerts(people: AlertPerson[]) {
+  const session = useSession.getState();
+  if (!session.me || !session.settings) return;
+  // Loaded when needed: the client brings the whole i18n set-up with it.
+  void import("../api/client").then(({ api }) => api.saveSettings({ ...session.settings, availabilityAlerts: people }))
+    .then((saved) => useSession.getState().setSettings(saved)).catch(() => undefined);
+}
+
+/** Takes the list my settings hold; a list only on this device (from before T-578) goes up to them once. */
+export function syncAvailabilityAlerts(fromSettings: AlertPerson[] | undefined) {
+  const here = alertPeople();
+  if (fromSettings === undefined || (fromSettings.length === 0 && here.length > 0)) {
+    if (here.length > 0) saveAlerts(here);
+    return;
+  }
+  if (JSON.stringify(fromSettings) === JSON.stringify(here)) return;
+  localStorage.setItem(KEY, JSON.stringify(fromSettings.slice(-MAX_PEOPLE)));
   changed.forEach((listener) => listener());
 }
 
@@ -50,6 +73,8 @@ export function useAvailabilityAlert(userId: string): boolean {
  */
 export function AvailabilityAlerts() {
   const { t } = useTranslation();
+  const synced = useSession((state) => state.settings?.availabilityAlerts);
+  useEffect(() => syncAvailabilityAlerts(synced), [synced]);
   const sound = useSession((state) => state.settings.notificationSound ?? true);
   const people = useSyncExternalStore(subscribe, () => localStorage.getItem(KEY) ?? "[]");
   const last = useRef(new Map<string, number>());
