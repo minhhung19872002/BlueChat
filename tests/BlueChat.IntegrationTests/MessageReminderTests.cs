@@ -153,6 +153,21 @@ public sealed class MessageReminderTests(StackFixture stack)
         await StackFixture.DataAsync(await ben.Client.PutAsJsonAsync("/api/v1/me/settings", changed));
         (await StackFixture.DataAsync(await ben.Client.GetAsync("/api/v1/me/settings"))).GetProperty("keyboardUnmute").GetBoolean().Should().BeTrue();
 
+        // Single-character message shortcuts (T-536): mine over the defaults; a key used twice (also with a default), more than one
+        // character or an unknown action is refused.
+        settings.GetProperty("messageShortcuts").EnumerateObject().Should().BeEmpty();
+        changed["messageShortcuts"] = JsonSerializer.SerializeToElement(new Dictionary<string, string> { ["reply"] = "q", ["forward"] = "" });
+        await StackFixture.DataAsync(await ben.Client.PutAsJsonAsync("/api/v1/me/settings", changed));
+        (await StackFixture.DataAsync(await ben.Client.GetAsync("/api/v1/me/settings"))).GetProperty("messageShortcuts").GetProperty("reply").GetString().Should().Be("q");
+        foreach (var bad in new[] { new Dictionary<string, string> { ["reply"] = "e" }, new() { ["reply"] = "qq" }, new() { ["pin"] = "p" },
+                     new() { ["reply"] = "Q" } })
+        {
+            changed["messageShortcuts"] = JsonSerializer.SerializeToElement(bad);
+            (await ben.Client.PutAsJsonAsync("/api/v1/me/settings", changed)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        }
+
+        changed["messageShortcuts"] = JsonSerializer.SerializeToElement(new Dictionary<string, string>());
+
         // Schedule send suggestions (T-487): on until turned off.
         settings.GetProperty("scheduleSendSuggestions").GetBoolean().Should().BeTrue();
         changed["scheduleSendSuggestions"] = JsonSerializer.SerializeToElement(false);

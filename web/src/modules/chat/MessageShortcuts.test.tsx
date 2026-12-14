@@ -39,4 +39,26 @@ describe("single-key message shortcuts (T-327)", () => {
     fireEvent.keyDown(container.querySelector(".bc-chat-message")!, { key: "r", ctrlKey: true });
     expect(actions.onReply).not.toHaveBeenCalled();
   });
+
+  it("uses the keys I chose in Settings, and none for an action I turned off (T-536)", async () => {
+    const { useSession } = await import("../../store/session");
+    const before = useSession.getState().settings;
+    useSession.setState({ settings: { ...(before ?? {}), messageShortcuts: { reply: "q", forward: "" } } as never });
+    try {
+      const actions = { onReply: vi.fn(), onStartForward: vi.fn(), onSave: vi.fn() };
+      const { container } = render(<ChatMessageItem message={message("a", false)} actions={actions} />);
+      const item = container.querySelector<HTMLElement>(".bc-chat-message")!;
+      fireEvent.keyDown(item, { key: "r" });
+      fireEvent.keyDown(item, { key: "f" });
+      expect(actions.onReply).not.toHaveBeenCalled();
+      expect(actions.onStartForward).not.toHaveBeenCalled();
+      fireEvent.keyDown(item, { key: "q" });
+      fireEvent.keyDown(item, { key: "s" });
+      expect(actions.onReply).toHaveBeenCalledWith("a");
+      expect(actions.onSave).toHaveBeenCalledWith("a");
+      expect(item.getAttribute("aria-keyshortcuts")).toBe("Q E Delete S ArrowUp ArrowDown");
+    } finally {
+      useSession.setState({ settings: before });
+    }
+  });
 });

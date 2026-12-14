@@ -54,6 +54,8 @@ export interface UserSettings {
   skinTone?: number;
   /** Hold Ctrl+Space to unmute for a moment in a call (T-432); off until turned on. */
   keyboardUnmute?: boolean;
+  /** My single-character shortcuts on a selected message (T-536): action → key, "" off; missing ones keep the default. */
+  messageShortcuts?: Record<string, string>;
   /** The newest message's first words in the chat list (T-359). */
   chatListPreviews?: boolean;
   /** Names under the app bar's icons (T-365); off shows the icons only. */

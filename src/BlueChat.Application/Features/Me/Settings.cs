@@ -140,6 +140,23 @@ public sealed record UserSettingsDto
     /// Privacy): off until I turn it on.</summary>
     public bool KeyboardUnmute { get; init; }
 
+    /// <summary>My single-character shortcuts on a selected message (T-536; Microsoft Support "What's new in Microsoft Teams",
+    /// August-September 2026, read 2026-12-14: "Predefine single-character shortcuts in Teams to quickly take common messaging actions,
+    /// like editing, deleting, replying, and more"). Action → key; an action left out keeps its default, "" turns it off.</summary>
+    public IReadOnlyDictionary<string, string> MessageShortcuts { get; init; } = new Dictionary<string, string>();
+
+    /// <summary>The actions and their keys before I change them.</summary>
+    public static readonly IReadOnlyDictionary<string, string> DefaultMessageShortcuts = new Dictionary<string, string>
+    {
+        ["reply"] = "r", ["edit"] = "e", ["delete"] = "Delete", ["save"] = "s", ["forward"] = "f",
+    };
+
+    public static string[] MessageShortcutActions => [.. DefaultMessageShortcuts.Keys];
+
+    /// <summary>The keys in effect: mine over the defaults.</summary>
+    public static Dictionary<string, string> EffectiveShortcuts(IReadOnlyDictionary<string, string> mine) =>
+        DefaultMessageShortcuts.ToDictionary(pair => pair.Key, pair => mine.TryGetValue(pair.Key, out var key) ? key : pair.Value);
+
     /// <summary>Quick views at the top of the chat list (T-047; Microsoft Support "Explore the new chat and channels experience in Microsoft
     /// Teams", read 2026-12-13: "Always", "When unread", "Hide"; "Drag sections in Quick views to rearrange"; MC1234574: by default a view
     /// shows "only when a user has at least one message associated with that view", the section "will be collapsible"). Each view of
@@ -230,6 +247,12 @@ public sealed class UpdateMySettingsValidator : AbstractValidator<UpdateMySettin
     public UpdateMySettingsValidator()
     {
         RuleFor(x => x.Settings).NotNull();
+        // One printable character or Delete per action, none used twice, nothing the message list moves with (arrows, Tab, Enter).
+        RuleFor(x => x.Settings.MessageShortcuts).Must(map => map is not null
+            && map.Keys.All(UserSettingsDto.MessageShortcutActions.Contains)
+            && map.Values.All(key => key == "" || key == "Delete" || (key.Length == 1 && !char.IsWhiteSpace(key[0]) && !char.IsControl(key[0]) && key == key.ToLowerInvariant()))
+            && UserSettingsDto.EffectiveShortcuts(map).Values.Where(key => key != "") is var keys && keys.Distinct().Count() == keys.Count())
+            .WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.Theme).Must(t => t is "light" or "dark" or "contrast").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.Density).Must(d => d is "comfortable" or "compact").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.FontScale).Must(v => FontScales.Contains(v)).WithErrorCode("settings_invalid");

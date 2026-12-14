@@ -9,6 +9,7 @@ import { EmojiPicker, withTone } from "./EmojiPicker";
 import { EmojiGlyph } from "./EmojiGlyph";
 import { ReactorsCard } from "./ReactorsCard";
 import { useSession } from "../../store/session";
+import { effectiveShortcuts, shortcutKey } from "./messageShortcuts";
 import type { ChatMessageView } from "./ChatWorkspace";
 import { RichEditor, type MentionItem } from "./RichEditor";
 import { SafeHtml } from "./SafeHtml";
@@ -85,6 +86,8 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
     if (picking && pickerOpenedByKey.current) picker.current?.querySelector<HTMLElement>("button")?.focus();
     if (!picking) pickerOpenedByKey.current = false;
   }, [picking]);
+  // My single-character shortcuts (T-536), over BlueChat's defaults.
+  const keys = effectiveShortcuts(useSession((state) => state.settings?.messageShortcuts));
   if (message.system) return <p className="bc-chat-notice">{message.text}{message.link && <> <Link to={message.link.href}>{message.link.label}</Link></>}</p>;
 
   if (message.deleted) {
@@ -115,12 +118,13 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
   // typing in its controls or the editor is never caught; the arrows move between messages.
   const onKey = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (event.target !== event.currentTarget || event.ctrlKey || event.metaKey || event.altKey) return;
-    const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
-    const run = key === "r" && onReply ? () => onReply(message.id)
-      : key === "e" && message.own && onEdit && !message.card ? startEditing
-      : key === "Delete" && message.own && onDelete ? () => void onDelete(message.id)
-      : key === "s" && onSave ? () => void onSave(message.id)
-      : key === "f" && onStartForward ? () => onStartForward(message.id)
+    const key = event.key.startsWith("Arrow") ? event.key : shortcutKey(event.key);
+    const is = (action: keyof typeof keys) => key !== null && keys[action] === key;
+    const run = is("reply") && onReply ? () => onReply(message.id)
+      : is("edit") && message.own && onEdit && !message.card ? startEditing
+      : is("delete") && message.own && onDelete ? () => void onDelete(message.id)
+      : is("save") && onSave ? () => void onSave(message.id)
+      : is("forward") && onStartForward ? () => onStartForward(message.id)
       : key === "ArrowUp" || key === "ArrowDown" ? () => {
         const all = [...(event.currentTarget.closest("[role=log], ul, ol, section") ?? document).querySelectorAll<HTMLElement>(".bc-chat-message[tabindex]")];
         all[all.indexOf(event.currentTarget) + (key === "ArrowUp" ? -1 : 1)]?.focus();
@@ -131,7 +135,8 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
   };
 
   return (
-    <div className={`bc-chat-message ${message.own ? "is-own" : ""}`} tabIndex={0} onKeyDown={onKey} aria-keyshortcuts="R E Delete S F ArrowUp ArrowDown">
+    <div className={`bc-chat-message ${message.own ? "is-own" : ""}`} tabIndex={0} onKeyDown={onKey}
+      aria-keyshortcuts={[...Object.values(keys).filter(Boolean).map((key) => key === "Delete" ? key : key.toUpperCase()), "ArrowUp", "ArrowDown"].join(" ")}>
       <PersonName userId={message.authorId} name={message.author} />{message.authorTrust && <> <TrustBadge kind={message.authorTrust} /></>}{message.via && <span className="bc-msg-via">{message.byApp ? t("chat.appBadge") : t("chat.via", { app: message.via })}</span>}
       {message.importance && <span className={`bc-chat-importance is-${message.importance}`}>{t(message.importance === "urgent" ? "chat.urgentLabel" : "chat.importantLabel")}</span>}
       {message.quote && <blockquote className="bc-chat-quote"><span>{message.quote.author}</span>{message.quote.deleted ? t("chat.deleted") : message.quote.text}</blockquote>}

@@ -16,6 +16,7 @@ import { EmojiGlyph } from "../chat/EmojiGlyph";
 import { EmojiPicker } from "../chat/EmojiPicker";
 import { DeviceSettings } from "./DeviceSettings";
 import { SignLanguageCard } from "./SignLanguageCard";
+import { MessageShortcutsCard } from "./MessageShortcutsCard";
 import { CallHandlingCard } from "./CallHandlingCard";
 
 /**
@@ -192,6 +193,7 @@ export default function SettingsPage({ saveSettings = api.saveSettings }: { save
         <CallHandlingCard settings={settings} apply={changeMany} />
 
         <AppBarCard settings={settings} setup={appSetup} apply={changeMany} />
+        <MessageShortcutsCard settings={settings} apply={changeMany} />
 
         <Card title={<h2 className="bc-card-title">{t("settings.privacy")}</h2>}>
           <Form.Item label={t("settings.readReceipts")} extra={t("settings.readReceiptsHelp")} htmlFor="bc-receipts">
