@@ -186,7 +186,9 @@ public sealed class CascadeTests : IAsyncLifetime
         }
 
         await NextAsync(viewer, "slots", m => m.GetProperty("audio").EnumerateArray().Any(s => s.GetProperty("participant").GetString() == p));
-        edge.Room.EnsureVideoSlots(edge.Sessions.Single().Participant.Id, 0)[0].Forwarded.Should().BeGreaterThan(0, "the edge forwards the relayed camera");
+        // The edge forwards the relayed camera. Relayed packets arrive on the edge's own task, so the count may lag the audio slot's message.
+        var viewerId = edge.Sessions.Single().Participant.Id;
+        await EventuallyAsync(() => edge.Room.EnsureVideoSlots(viewerId, 0)[0].Forwarded > 0);
 
         // A reaction from the edge's audience reaches the stage.
         await SendAsync(viewer, new { v = 1, type = "react", reaction = "like" });
