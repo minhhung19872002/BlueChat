@@ -1,5 +1,6 @@
+import { useFileDrop } from "./useFileDrop";
 import { ClockCircleOutlined, CloudOutlined, FontSizeOutlined, PaperClipOutlined, SendOutlined, SmileOutlined, BarChartOutlined, PictureOutlined } from "@ant-design/icons";
-import { useEffect, useRef, useState, type DragEvent, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { nextDraftRevision } from "../../api/draftRevision";
 import { EmojiPicker } from "./EmojiPicker";
@@ -206,11 +207,7 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
   }
 
   // Files dropped anywhere on the composer are attached too.
-  function drop(event: DragEvent<HTMLFormElement>) {
-    if (!attachmentsEnabled || event.dataTransfer.files.length === 0) return;
-    event.preventDefault();
-    addFiles(Array.from(event.dataTransfer.files));
-  }
+  const fileDrop = useFileDrop<HTMLFormElement>(attachmentsEnabled ? addFiles : undefined);
 
   function insertEmoji(emoji: string) {
     const custom = isCustomEmoji(emoji) ? customLibrary?.emojis.find((item) => item.key === emoji) : undefined;
@@ -229,8 +226,8 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
   }
 
   return (
-    <form className={`bc-composer ${expanded ? "is-expanded" : ""}`} onSubmit={submit} aria-label={t("composer.label")}
-      onDragOver={(event) => { if (attachmentsEnabled) event.preventDefault(); }} onDrop={drop}
+    <form className={`bc-composer ${expanded ? "is-expanded" : ""}${fileDrop.over ? " bc-file-over" : ""}`} onSubmit={submit} aria-label={t("composer.label")}
+      {...fileDrop.props}
       // Ctrl+Enter sends from anywhere in the composer (the time field when scheduling, the importance list); the editor
       // handles it itself and marks the event as handled.
       onKeyDown={(event) => {

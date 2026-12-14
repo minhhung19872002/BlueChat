@@ -1,3 +1,4 @@
+import { useFileDrop } from "../chat/useFileDrop";
 import { RemindMe } from "../chat/RemindMe";
 import { ReadingView } from "../chat/ReadingView";
 import { CopyMessageLink, reactorNames, useQuickReactions } from "../chat/ChatMessageItem";
@@ -337,19 +338,6 @@ function useAttachments(onUpload?: (file: File) => Promise<string>, copy?: (file
     remove: (id: string) => keep(done.current.filter((file) => file.id !== id)) };
 }
 
-/** Files dropped anywhere on a compose form go up as attachments (T-443), as in a chat's message box; text drops are left alone. */
-function dropFiles(attach?: (files: File[]) => void): Pick<React.HTMLAttributes<HTMLFormElement>, "onDragOver" | "onDrop"> {
-  if (!attach) return {};
-  return {
-    onDragOver: (event) => { if (event.dataTransfer.types.includes("Files")) event.preventDefault(); },
-    onDrop: (event) => {
-      if (event.dataTransfer.files.length === 0) return;
-      event.preventDefault();
-      attach(Array.from(event.dataTransfer.files));
-    },
-  };
-}
-
 /** The "Attach files" from the cloud button and its picker (T-338). */
 function CloudAttach({ cloud, attachments }: { cloud: NonNullable<ChannelPostsProps["cloudFiles"]>; attachments: ReturnType<typeof useAttachments> }) {
   const { t } = useTranslation();
@@ -401,6 +389,7 @@ function ReplyBox({ postId, onReply, startOpen = false, mentionItems, offerChann
   const { body, setBody, editor, reset } = useBody();
   const form = useRef<HTMLFormElement>(null);
   const attachments = useAttachments(onUpload, cloudFiles?.copy);
+  const fileDrop = useFileDrop<HTMLFormElement>(onUpload ? attachments.attach : undefined);
   const withFiles = attachments.files.length > 0 || attachments.pending.length > 0;
   const { error, busy, send } = useSend(async (value, html) => {
     const fileIds = await attachments.ready();
@@ -408,7 +397,7 @@ function ReplyBox({ postId, onReply, startOpen = false, mentionItems, offerChann
     return alsoToChannel ? onReply(postId, value, html, true) : onReply(postId, value, html);
   });
   if (!open) return <button type="button" className="bc-post-reply-link" data-action="reply" onClick={() => setOpen(true)}>{t("posts.reply")}</button>;
-  return <form ref={form} className="bc-post-reply" {...dropFiles(onUpload ? attachments.attach : undefined)}
+  return <form ref={form} className={`bc-post-reply${fileDrop.over ? " bc-file-over" : ""}`} {...fileDrop.props}
     onSubmit={(event) => { event.preventDefault(); void send(body.text.trim(), body.html).then((sent) => { if (sent) { reset(); attachments.clear(); } }); }}>
     {offerChannel && <label className="bc-post-reply-where">{t("posts.replyWhere")}
       <select value={alsoToChannel ? "both" : "thread"} onChange={(event) => setAlsoToChannel(event.target.value === "both")}>
@@ -459,6 +448,7 @@ function ChannelThreads({ posts, loading, nameOf, formatTime, trustOf, canPost, 
   const form = useRef<HTMLFormElement>(null);
   const [open, setOpen] = useState<string | null>(null);
   const attachments = useAttachments(onUpload, cloudFiles?.copy);
+  const fileDrop = useFileDrop<HTMLFormElement>(onUpload ? attachments.attach : undefined);
   const { error, busy, send } = useSend(async (value, html) => onPost(null, value, null, [], await attachments.ready(), html));
   const thread = posts.find((item) => item.postId === open);
   const ordered = [...posts].reverse();
@@ -484,7 +474,7 @@ function ChannelThreads({ posts, loading, nameOf, formatTime, trustOf, canPost, 
               {item.replyCount > 0 ? t("posts.threadReplies", { count: item.replyCount }) : t("posts.replyInThread")}</button>
           </article></>}
         </li>)}</ol>}
-      {canPost && <form ref={form} className="bc-thread-compose" aria-label={t("posts.new")} {...dropFiles(onUpload ? attachments.attach : undefined)} onSubmit={(event) => {
+      {canPost && <form ref={form} className={`bc-thread-compose${fileDrop.over ? " bc-file-over" : ""}`} aria-label={t("posts.new")} {...fileDrop.props} onSubmit={(event) => {
         event.preventDefault();
         void send(body.text.trim(), body.html).then((sent) => { if (sent) { reset(); attachments.clear(); } });
       }}>
@@ -532,6 +522,7 @@ function ChannelPostList({ posts, loading, nameOf, formatTime, trustOf, canPost,
   const [announcement, setAnnouncement] = useState<string | null>(null);
   const [alsoIn, setAlsoIn] = useState<Set<string> | null>(null);
   const attachments = useAttachments(onUpload, cloudFiles?.copy);
+  const fileDrop = useFileDrop<HTMLFormElement>(onUpload ? attachments.attach : undefined);
   const [bannerImage, setBannerImage] = useState<{ id: string; name: string } | null>(null);
   const [uploading, setUploading] = useState(false);
   const withFiles = attachments.files.length > 0 || attachments.pending.length > 0;
@@ -548,7 +539,7 @@ function ChannelPostList({ posts, loading, nameOf, formatTime, trustOf, canPost,
   };
   const ordered = newestFirst ? posts : [...posts].reverse();
   const composer = canPost && (composing
-    ? <form ref={form} className="bc-post-new" aria-label={t("posts.new")} {...dropFiles(onUpload ? attachments.attach : undefined)} onSubmit={(event) => {
+    ? <form ref={form} className={`bc-post-new${fileDrop.over ? " bc-file-over" : ""}`} aria-label={t("posts.new")} {...fileDrop.props} onSubmit={(event) => {
       event.preventDefault();
       void send(body.text.trim(), body.html).then((sent) => { if (sent) { setSubject(""); reset(); setAnnouncement(null); setBannerImage(null); setAlsoIn(null); attachments.clear(); setComposing(false); } });
     }}>

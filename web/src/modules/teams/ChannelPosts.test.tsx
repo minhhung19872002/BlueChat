@@ -292,6 +292,13 @@ describe("channel posts", () => {
     const first = screen.getByRole("article", { name: "Plan" });
     fireEvent.click(within(first).getByRole("button", { name: "posts.reply" }));
     const file = new File(["x"], "shot.png", { type: "image/png" });
+    const box = first.querySelector("form.bc-post-reply")!;
+    fireEvent.dragEnter(box, { dataTransfer: { files: [file], types: ["Files"] } }); // T-444: it shows it takes the files
+    expect(box.classList.contains("bc-file-over")).toBe(true);
+    fireEvent.dragLeave(box, { dataTransfer: { files: [file], types: ["Files"] } });
+    expect(box.classList.contains("bc-file-over")).toBe(false);
+    fireEvent.dragEnter(box, { dataTransfer: { types: ["text/plain"] } }); // a text drag does not
+    expect(box.classList.contains("bc-file-over")).toBe(false);
     fireEvent.drop(first.querySelector("form.bc-post-reply")!, { dataTransfer: { files: [file], types: ["Files"] } });
     await waitFor(() => expect(within(first).getByText("shot.png")).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: "posts.start" }));

@@ -680,3 +680,6 @@ a.bc-apps-item { color: var(--bc-text); text-decoration: none; }
 .bc-quick-reactions li { display: inline-flex; align-items: center; gap: 0.15rem; padding: 0.1rem 0.35rem; border: 1px solid var(--bc-border); border-radius: 999px; font-size: 1.1rem; }
 .bc-quick-reactions li button { border: 0; background: transparent; color: var(--bc-textMuted); font-size: 0.9rem; line-height: 1; cursor: pointer; padding: 0 0.15rem; }
 .bc-quick-reactions li button:focus-visible { outline: 3px solid var(--bc-focus); outline-offset: 1px; }
+
+/* A compose box while files are dragged over it (T-444): ready to take them as attachments. */
+.bc-file-over { outline: 2px dashed var(--bc-accent, #2f6fde); outline-offset: 2px; background-color: color-mix(in srgb, var(--bc-accent, #2f6fde) 6%, transparent); }
