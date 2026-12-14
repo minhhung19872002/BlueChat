@@ -2062,6 +2062,9 @@
     "speedDialRemove": "Remove {name} from speed dial"
   },
   "meeting": {
+    "peopleIn": "In the meeting: {count}",
+    "organizerIn": "The organizer is here",
+    "organizerNotIn": "The organizer hasn't joined yet",
     "onlyThisOccurrence": "Only this occurrence",
     "response4": "Following",
     "follow": "Follow",
@@ -2161,6 +2164,7 @@
     "noChannel": "No channel"
   },
   "meetingOptions": {
+    "showJoinInfo": "Show meeting info on join screen",
     "manageAttendeeView": "Manage what attendees see",
     "manageAttendeeViewNote": "Attendees won't have mic or camera and see only the people and content you bring on screen. Needs specific presenters.",
     "greenRoom": "Enable green room",

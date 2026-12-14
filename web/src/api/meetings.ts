@@ -109,6 +109,8 @@ export interface MeetingOptions {
   greenRoom?: boolean;
   /** "Manage what attendees see" in a scheduled meeting (T-601), with specific presenters. */
   manageAttendeeView?: boolean;
+  /** "Show meeting info on join screen" (T-604). */
+  showJoinInfo?: boolean;
   interpreters?: { userId: string; from: string; to: string }[];
   allowForwarding: boolean;
   /** Invitees may forward the meeting to others (T-458). */
@@ -168,6 +170,9 @@ export interface MeetingLobby {
   cancelled: boolean;
   needsPasscode: boolean;
   conversationId: string | null;
+  /** "Show meeting info on join screen" (T-604): how many are in now and whether the organiser is; null when the option is off. */
+  peopleIn?: number | null;
+  organizerIn?: boolean | null;
 }
 
 /** Breakout rooms (T-168–T-170): every room for those who run the meeting, my own for everyone else. */

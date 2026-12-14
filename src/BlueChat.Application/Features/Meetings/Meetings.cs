@@ -783,8 +783,10 @@ public sealed class ForwardMeetingHandler(BlueChatDbContext db, ICurrentUser cur
 }
 
 /// <summary>What someone holding a meeting's join code sees before joining (T-147).</summary>
+/// <param name="PeopleIn">"Show meeting info on join screen" (T-604): how many are in the meeting now; null when the option is off.</param>
+/// <param name="OrganizerIn">With the same option: whether the organiser is in the meeting yet.</param>
 public sealed record MeetingLobbyDto(Guid Id, string Title, DateTimeOffset StartAt, DateTimeOffset EndAt, string TimeZone, string OrganizerName,
-    bool Cancelled, bool NeedsPasscode, Guid? ConversationId);
+    bool Cancelled, bool NeedsPasscode, Guid? ConversationId, int? PeopleIn = null, bool? OrganizerIn = null);
 
 public sealed record GetMeetingByCode(string Code) : IRequest<MeetingLobbyDto>;
 
@@ -820,8 +822,19 @@ public sealed class GetMeetingByCodeHandler(BlueChatDbContext db, MeetingCodes c
         var meeting = await codes.FindAsync(request.Code, ct);
         var insider = await codes.IsInsiderAsync(meeting, ct);
         var organizer = await db.Users.Where(u => u.Id == meeting.OrganizerId).Select(u => u.DisplayName).FirstOrDefaultAsync(ct) ?? "";
+        // "Show meeting info on join screen" (T-604): how many are in and whether the organiser is, before joining.
+        int? peopleIn = null;
+        bool? organizerIn = null;
+        if (MeetingOptionsDto.Read(meeting.Options).ShowJoinInfo)
+        {
+            var inRoom = await db.Calls.Where(c => c.ConversationId == meeting.ConversationId && c.State != CallState.Ended)
+                .SelectMany(c => db.CallParticipants.Where(p => p.CallId == c.Id && p.Response == CallResponse.Joined).Select(p => p.UserId)).ToListAsync(ct);
+            peopleIn = inRoom.Count;
+            organizerIn = inRoom.Contains(meeting.OrganizerId);
+        }
+
         return new MeetingLobbyDto(meeting.Id, meeting.Title, meeting.StartAt, meeting.EndAt, meeting.TimeZone, organizer, meeting.CancelledAt is not null,
-            !insider && meeting.Type != MeetingType.TownHall, insider ? meeting.ConversationId : null);
+            !insider && meeting.Type != MeetingType.TownHall, insider ? meeting.ConversationId : null, peopleIn, organizerIn);
     }
 }
 
@@ -1027,6 +1040,10 @@ public sealed record MeetingOptionsDto
     /// read 2026-12-15): with "Who can present" set to specific people; attendees "won't have camera and mic access" and see only who and
     /// what the organisers bring on screen. Town halls use <see cref="AttendeeView"/>.</summary>
     public bool ManageAttendeeView { get; init; }
+
+    /// <summary>"Show meeting info on join screen" (T-604; Microsoft Support "Meeting options in Microsoft Teams", read 2026-12-15): before
+    /// joining, people see how many are in the meeting and whether the organiser is.</summary>
+    public bool ShowJoinInfo { get; init; }
 
     /// <summary>Invitees may forward the meeting to others (T-458; Microsoft Support "Invite people to a meeting in Microsoft Teams", read
     /// 2026-12-14: "If the organizer turned off Allow forwarding in Response options, you won't be able to forward the meeting or series").

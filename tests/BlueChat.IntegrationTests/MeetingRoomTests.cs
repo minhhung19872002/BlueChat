@@ -285,6 +285,34 @@ public sealed class MeetingRoomTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task The_join_screen_shows_who_is_in_only_when_the_meeting_says_so()
+    {
+        // T-604 (Microsoft Support "Meeting options in Microsoft Teams", read 2026-12-15: "Show meeting info on join screen").
+        var tenant = "join-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var walkIn = await PersonAsync(tenant, "Walk-in");
+        await NodeUpAsync("node-joininfo");
+        var created = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Open hour", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC", invitees = Array.Empty<object>(),
+        }));
+        var meeting = created.GetProperty("meeting");
+        var (id, chat, code) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("conversationId").GetGuid(), meeting.GetProperty("joinCode").GetString()!);
+        var callId = (await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = true }))).GetProperty("id").GetGuid();
+        await DataAsync(await org.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        var hidden = await DataAsync(await walkIn.Client.GetAsync($"/api/v1/meetings/by-code/{code}"));
+        hidden.GetProperty("peopleIn").ValueKind.Should().Be(JsonValueKind.Null);
+        hidden.GetProperty("organizerIn").ValueKind.Should().Be(JsonValueKind.Null);
+
+        var options = System.Text.Json.Nodes.JsonNode.Parse((await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{id}/options"))).GetRawText())!.AsObject();
+        options["showJoinInfo"] = true;
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", options));
+        var shown = await DataAsync(await walkIn.Client.GetAsync($"/api/v1/meetings/by-code/{code}"));
+        shown.GetProperty("peopleIn").GetInt32().Should().Be(1);
+        shown.GetProperty("organizerIn").GetBoolean().Should().BeTrue();
+    }
+
+    [Fact]
     public async Task Watermarks_reach_each_person_with_their_own_address()
     {
         // T-596 (Microsoft Learn "Require a watermark for sensitive Teams meetings", updated 2026-07-09, read 2026-12-15).

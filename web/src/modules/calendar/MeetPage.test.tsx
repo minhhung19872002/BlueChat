@@ -36,6 +36,19 @@ describe("joining a meeting by its link", () => {
     expect(join).toHaveBeenCalledWith("123456789012", "Ab3dEf");
   });
 
+  it("shows how many are in and whether the organiser is, only when the meeting says so (T-604)", async () => {
+    const lobby = { id: "m1", title: "All hands", startAt: "2026-12-10T07:30:00Z", endAt: "2026-12-10T08:00:00Z", timeZone: "UTC",
+      organizerName: "Boss", cancelled: false, needsPasscode: false, conversationId: "chat-m1" };
+    byCode.mockResolvedValue({ ...lobby, peopleIn: 3, organizerIn: false });
+    show();
+    expect((await screen.findByRole("status")).textContent).toBe("In the meeting: 3 · The organizer hasn't joined yet");
+    cleanup();
+    byCode.mockResolvedValue({ ...lobby, peopleIn: null, organizerIn: null });
+    show();
+    expect(await screen.findByRole("heading", { name: "All hands" })).toBeTruthy();
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
   it("says so when no meeting has the code", async () => {
     byCode.mockRejectedValue(new Error("meeting_not_found"));
     show();

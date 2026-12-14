@@ -2062,6 +2062,9 @@
     "speedDialRemove": "Bỏ {name} khỏi quay số nhanh"
   },
   "meeting": {
+    "peopleIn": "Đang trong cuộc họp: {count}",
+    "organizerIn": "Người tổ chức đã vào",
+    "organizerNotIn": "Người tổ chức chưa vào",
     "onlyThisOccurrence": "Chỉ lần này",
     "response4": "Đang theo dõi",
     "follow": "Theo dõi",
@@ -2161,6 +2164,7 @@
     "noChannel": "Không có kênh"
   },
   "meetingOptions": {
+    "showJoinInfo": "Hiện thông tin cuộc họp ở màn hình vào",
     "manageAttendeeView": "Quản lý những gì người dự thấy",
     "manageAttendeeViewNote": "Người dự không có mic hay camera và chỉ thấy người, nội dung bạn đưa lên màn hình. Cần chọn người trình bày cụ thể.",
     "greenRoom": "Bật phòng xanh",
