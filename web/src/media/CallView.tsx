@@ -147,13 +147,16 @@ function Lobby({ call }: { call: CallInfo }) {
   const waiting = call.participants.filter((p) => p.response === CallResponse.Lobby);
   if (waiting.length === 0) return null;
   const answer = (userIds: string[], admit: boolean) => void callsApi.lobby(call.id, userIds, admit).catch(() => undefined);
-  // Suspected bots wait apart, with a warning, and are let in only one by one (T-515): "Let everyone in" leaves them out.
-  const people = waiting.filter((p) => !p.suspectedBot);
-  const bots = waiting.filter((p) => p.suspectedBot);
+  // Suspected threats wait apart, with a warning, and are let in only one by one: bots (T-515) and people suspected of posing as
+  // someone else (T-517). "Let everyone in" leaves them out.
+  const threat = (p: (typeof waiting)[number]) => !!p.suspectedBot || !!p.scamSuspected;
+  const people = waiting.filter((p) => !threat(p));
+  const bots = waiting.filter(threat);
   const row = (p: (typeof waiting)[number]) => (
     <li key={p.userId}>
       <span>{p.displayName ?? ""}</span>{p.guest && <small className="bc-call-unverified">{t("call.unverified")}</small>}
       {p.suspectedBot && <small className="bc-call-scam-badge">{t("call.suspectedBot")}</small>}
+      {p.scamSuspected && <small className="bc-call-scam-badge">{t("call.scamSuspected")}</small>}
       <button type="button" onClick={() => answer([p.userId], true)} aria-label={t("call.letIn", { name: p.displayName ?? "" })}>{t("call.letInShort")}</button>
       <button type="button" onClick={() => answer([p.userId], false)} aria-label={t("call.turnAway", { name: p.displayName ?? "" })}>{t("call.turnAwayShort")}</button>
     </li>
@@ -163,8 +166,8 @@ function Lobby({ call }: { call: CallInfo }) {
       <h2>{t("call.lobbyList", { count: waiting.length })}</h2>
       {people.length > 0 && <ul>{people.map(row)}</ul>}
       {people.length > 1 && <button type="button" onClick={() => answer([], true)}>{t("call.letEveryoneIn")}</button>}
-      {bots.length > 0 && <section aria-label={t("call.suspectedBots", { count: bots.length })}>
-        <h3>{t("call.suspectedBots", { count: bots.length })}</h3>
+      {bots.length > 0 && <section aria-label={t("call.suspectedThreats", { count: bots.length })}>
+        <h3>{t("call.suspectedThreats", { count: bots.length })}</h3>
         <p className="bc-call-scam">{t("call.suspectedBotsHint")}</p>
         <ul>{bots.map(row)}</ul>
       </section>}

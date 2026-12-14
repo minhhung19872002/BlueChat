@@ -126,12 +126,7 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
         var outsiders = participants.Where(p => p.Trust == 2).Select(p => p.UserId).ToList();
         if (outsiders.Count > 0)
         {
-            var flagged = await (from member in db.ConversationMembers.AsNoTracking()
-                                 join chat in db.Conversations.AsNoTracking() on member.ConversationId equals chat.Id
-                                 where member.ImpersonationSuspected && member.ExternalState == ExternalChatState.Pending && member.LeftAt == null
-                                     && chat.Type == ConversationType.OneOnOne
-                                     && (outsiders.Contains(chat.DirectUserOneId!.Value) || outsiders.Contains(chat.DirectUserTwoId!.Value))
-                                 select chat.DirectUserOneId == member.UserId ? chat.DirectUserTwoId!.Value : chat.DirectUserOneId!.Value).ToListAsync(ct);
+            var flagged = await ScamSuspectedAsync(outsiders, ct);
             participants = participants.Select(p => flagged.Contains(p.UserId) ? p with { ScamSuspected = true } : p).ToList();
         }
 
@@ -144,6 +139,26 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
     /// The call as <paramref name="viewer"/> sees it. A town hall's attendees (T-189) see its organisers and presenters, themselves
     /// and how many watch, not the rest of the audience (as in Teams, "others are hidden from view").
     /// </summary>
+    /// <summary>
+    /// People of another organisation whose message request to someone here looked like impersonation and is unanswered (T-330): "scam
+    /// suspected" by their name, and in a meeting they wait apart in the lobby whatever its options say (T-517).
+    /// </summary>
+    public async Task<HashSet<Guid>> ScamSuspectedAsync(IReadOnlyCollection<Guid> people, CancellationToken ct)
+    {
+        var outsiders = await db.Users.AsNoTracking().Where(u => people.Contains(u.Id) && u.ExternalTenantId != null).Select(u => u.Id).ToListAsync(ct);
+        if (outsiders.Count == 0)
+        {
+            return [];
+        }
+
+        return (await (from member in db.ConversationMembers.AsNoTracking()
+                       join chat in db.Conversations.AsNoTracking() on member.ConversationId equals chat.Id
+                       where member.ImpersonationSuspected && member.ExternalState == ExternalChatState.Pending && member.LeftAt == null
+                           && chat.Type == ConversationType.OneOnOne
+                           && (outsiders.Contains(chat.DirectUserOneId!.Value) || outsiders.Contains(chat.DirectUserTwoId!.Value))
+                       select chat.DirectUserOneId == member.UserId ? chat.DirectUserTwoId!.Value : chat.DirectUserOneId!.Value).ToListAsync(ct)).ToHashSet();
+    }
+
     public async Task<CallDto> DtoForAsync(Call call, Guid viewer, CancellationToken ct)
     {
         var dto = await FullDtoAsync(call, ct);
@@ -699,7 +714,9 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
 
         // A town hall's attendees wait until it starts (T-189); its organisers and presenters gather before.
         var waitsForStart = BlueChat.Application.Features.Meetings.TownHalls.WaitsForStart(meeting, options, currentUser.UserId);
-        if (!waitsForStart && await rooms.BypassesLobbyAsync(meeting, options, currentUser.UserId, ct))
+        // Someone suspected of posing as someone else waits in the lobby whatever the options say (T-517).
+        var suspected = (await access.ScamSuspectedAsync([currentUser.UserId], ct)).Count > 0;
+        if (!waitsForStart && !suspected && await rooms.BypassesLobbyAsync(meeting, options, currentUser.UserId, ct))
         {
             return;
         }
@@ -767,6 +784,13 @@ public sealed class AnswerLobbyHandler(BlueChatDbContext db, ICurrentUser curren
         // "Let everyone in" leaves suspected bots waiting (T-515): they are let in only by name, so not by accident.
         var waiting = await db.CallParticipants.Where(p => p.CallId == call.Id && p.Response == CallResponse.Lobby
             && (request.UserIds.Count == 0 ? !p.SuspectedBot || !request.Admit : request.UserIds.Contains(p.UserId))).ToListAsync(ct);
+        if (request.UserIds.Count == 0 && request.Admit && waiting.Count > 0)
+        {
+            // Nor people suspected of posing as someone else (T-517).
+            var suspected = await access.ScamSuspectedAsync(waiting.Select(p => p.UserId).ToList(), ct);
+            waiting = waiting.Where(p => !suspected.Contains(p.UserId)).ToList();
+        }
+
         foreach (var participant in waiting)
         {
             participant.Response = request.Admit ? CallResponse.Admitted : CallResponse.Denied;

@@ -441,7 +441,7 @@ describe("call view", () => {
     getOptions.mockResolvedValue({ producerIds: [] });
   });
 
-  it("keeps suspected bots apart in the lobby and lets the organiser say one in the meeting is not a bot (T-515)", () => {
+  it("keeps suspected bots and impersonators apart in the lobby and lets the organiser say one in the meeting is not a bot (T-515, T-517)", () => {
     const org = "00000000-0000-0000-0000-0000000000aa";
     const taker = "00000000-0000-0000-0000-0000000000cc";
     const lobbyCall = {
@@ -451,14 +451,17 @@ describe("call view", () => {
         { userId: "carol", response: 4, joinedAt: null, role: 2, displayName: "Carol", guest: true },
         { userId: "dan", response: 4, joinedAt: null, role: 2, displayName: "Dan", guest: true },
         { userId: taker, response: 4, joinedAt: null, role: 2, displayName: "Note taker", guest: true, suspectedBot: true },
+        { userId: "mallory", response: 4, joinedAt: null, role: 2, displayName: "IT Helpdesk", trust: 2, scamSuspected: true },
       ],
     };
     const inRoom = { ...snapshot, participants: [{ id: taker.replace(/-/g, ""), name: "Note taker" }] };
     const { rerender } = render(<CallView snapshot={inRoom} connection={connection} callId="call-1" call={lobbyCall} role={0} permissions={15} me={org}
       onHangUp={() => undefined} />);
-    const bots = screen.getByRole("region", { name: "Suspected bots (1)" });
+    const bots = screen.getByRole("region", { name: "Suspected threats (2)" });
     expect(bots.textContent).toContain("Note taker");
     expect(bots.textContent).toContain("leaves them waiting");
+    expect(bots.textContent).toContain("IT Helpdesk");
+    expect(bots.textContent).toContain("Scam suspected.");
     fireEvent.click(screen.getByRole("button", { name: "Let Note taker in" }));
     expect(lobby).toHaveBeenCalledWith("call-1", [taker], true);
     fireEvent.click(screen.getByRole("button", { name: "Let everyone in" }));

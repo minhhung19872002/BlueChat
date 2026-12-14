@@ -100,18 +100,33 @@ public sealed class ExternalChatsTests(StackFixture stack)
         var meetingChat = meeting.GetProperty("meeting").GetProperty("conversationId").GetGuid();
         var meetingCall = (await DataAsync(await ben.PostAsJsonAsync($"/api/v1/chats/{meetingChat}/calls", new { video = false }))).GetProperty("id").GetGuid();
         var southId = (await DataAsync(await ben.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        var guests = new Dictionary<string, HttpClient>();
         foreach (var name in new[] { "carla LEE", "Nora" })
         {
             var there = stack.Client(stack.BlueId.Token(people[name]), "en");
             there.DefaultRequestHeaders.Add("X-BlueChat-Host", southId.ToString());
             await DataAsync(await there.PostAsJsonAsync($"/api/v1/chats/{meetingChat}/calls", new { video = false }));
-            await DataAsync(await there.PostAsync($"/api/v1/calls/{meetingCall}/ticket", null));
+            guests[name] = there;
         }
+
+        // Invited, Nora comes straight in; the flagged one waits in the lobby whatever the options say (T-517).
+        await DataAsync(await guests["Nora"].PostAsync($"/api/v1/calls/{meetingCall}/ticket", null));
+        var knocked = await guests["carla LEE"].PostAsync($"/api/v1/calls/{meetingCall}/ticket", null);
+        knocked.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await knocked.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().Should().Be("call_in_lobby");
 
         var scam = (await DataAsync(await ben.GetAsync($"/api/v1/calls/{meetingCall}"))).GetProperty("participants").EnumerateArray()
             .Where(p => p.GetProperty("trust").GetInt32() == 2)
             .ToDictionary(p => p.GetProperty("displayName").GetString()!, p => p.GetProperty("scamSuspected").GetBoolean());
         scam.Should().Equal(new Dictionary<string, bool> { ["carla LEE"] = true, ["Nora"] = false });
+
+        // "Let everyone in" leaves them waiting; Ben lets them in by name once sure who they are.
+        await DataAsync(await ben.PostAsJsonAsync($"/api/v1/calls/{meetingCall}/lobby", new { userIds = Array.Empty<Guid>(), admit = true }));
+        (await guests["carla LEE"].PostAsync($"/api/v1/calls/{meetingCall}/ticket", null)).StatusCode.Should().Be(HttpStatusCode.Conflict);
+        var carlaHere = (await DataAsync(await ben.GetAsync($"/api/v1/calls/{meetingCall}"))).GetProperty("participants").EnumerateArray()
+            .Single(p => p.GetProperty("displayName").GetString() == "carla LEE").GetProperty("userId").GetGuid();
+        await DataAsync(await ben.PostAsJsonAsync($"/api/v1/calls/{meetingCall}/lobby", new { userIds = new[] { carlaHere }, admit = true }));
+        await DataAsync(await guests["carla LEE"].PostAsync($"/api/v1/calls/{meetingCall}/ticket", null));
 
         // Their calls ring Ben at home: "scam suspected" while the flagged request is unanswered, nothing for the other.
         var benId = (await DataAsync(await ben.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
