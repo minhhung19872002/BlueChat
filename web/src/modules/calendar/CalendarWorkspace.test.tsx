@@ -14,14 +14,17 @@ const moveOccurrence = vi.fn((_id: string, _at: string, _start: Date, _end: Date
 const setShowAs = vi.fn();
 const cancelMeeting = vi.fn((_id: string) => Promise.resolve({}));
 const removeFromCalendar = vi.fn((_id: string) => Promise.resolve(true));
+const forward = vi.fn((_id: string, _ids: string[], _note: string | null) => Promise.resolve({}));
 vi.mock("../../api/meetings", async (original) => ({
   ...(await original<typeof import("../../api/meetings")>()),
   meetingsApi: { setShowAs: (id: string, v: number) => setShowAs(id, v), availability: vi.fn().mockResolvedValue([]), list: (from: Date, to: Date) => list(from, to), respond: (id: string, r: number) => respond(id, r), create: (i: unknown) => create(i), cancel: (id: string) => cancelMeeting(id), removeFromCalendar: (id: string) => removeFromCalendar(id),
+    forward: (id: string, ids: string[], note: string | null) => forward(id, ids, note),
     options: () => options(), setOptions: (id: string, o: unknown) => setOptions(id, o),
     cancelOccurrence: (id: string, at: string) => cancelOccurrence(id, at),
     moveOccurrence: (id: string, at: string, start: Date, end: Date) => moveOccurrence(id, at, start, end) },
 }));
-vi.mock("../../api/client", () => ({ api: { people: () => Promise.resolve([]), teams: () => Promise.resolve([
+const people = vi.fn((_q: string) => Promise.resolve([] as unknown[]));
+vi.mock("../../api/client", () => ({ api: { people: (q: string) => people(q), teams: () => Promise.resolve([
   { id: "t1", name: "Ops", archived: false, channels: [{ id: "c1", name: "General", type: 0 }, { id: "c2", name: "Secret", type: 1 }] },
 ]) } }));
 const prepare = vi.fn((_chat: string, _title: string) => undefined);
@@ -160,6 +163,36 @@ describe("calendar", () => {
     removeFromCalendar.mockClear();
     fireEvent.keyDown(remove, { key: "Delete", code: "Delete" });
     await waitFor(() => expect(removeFromCalendar).toHaveBeenCalledWith("gone"));
+    vi.useRealTimers();
+  });
+
+  it("forwards a meeting I was invited to, from its button or Ctrl+Alt+F (T-458)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-02T03:00:00Z") });
+    list.mockResolvedValue([
+      meeting({ id: "theirs", title: "Retro", startAt: "2026-12-02T02:00:00Z", endAt: "2026-12-02T02:30:00Z" }),
+      meeting({ id: "mine", title: "Planning", organizerId: "me", myResponse: null, startAt: "2026-12-02T04:00:00Z", endAt: "2026-12-02T04:30:00Z" }),
+    ]);
+    people.mockResolvedValue([{ userId: "binh", displayName: "Binh" }]);
+    renderCalendar();
+    const button = await screen.findByRole("button", { name: "Forward" });
+    expect(screen.getAllByRole("button", { name: "Forward" })).toHaveLength(1); // not on my own meeting
+    // Ctrl+Alt+F on the organiser's own meeting does nothing; on the invited one it opens the form.
+    const mine = screen.getByText("Planning").closest("li")!;
+    fireEvent.keyDown(mine.querySelector("button")!, { code: "KeyF", key: "f", ctrlKey: true, altKey: true });
+    expect(screen.queryByRole("dialog", { name: "Forward meeting" })).toBeNull();
+    fireEvent.keyDown(button, { code: "KeyF", key: "f", ctrlKey: true, altKey: true });
+    const dialog = await screen.findByRole("dialog", { name: "Forward meeting" });
+    const send = within(dialog).getByRole("button", { name: "Send" }) as HTMLButtonElement;
+    expect(send.disabled).toBe(true);
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Find people" }), { target: { value: "bi" } });
+    fireEvent.click(await within(dialog).findByRole("button", { name: /Binh/ }));
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Message (optional)" }), { target: { value: " Join us " } });
+    fireEvent.click(send);
+    await waitFor(() => expect(forward).toHaveBeenCalledWith("theirs", ["binh"], "Join us"));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Forward meeting" })).toBeNull());
+    fireEvent.click(button);
+    fireEvent.keyDown(await screen.findByRole("dialog", { name: "Forward meeting" }), { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Forward meeting" })).toBeNull();
     vi.useRealTimers();
   });
 

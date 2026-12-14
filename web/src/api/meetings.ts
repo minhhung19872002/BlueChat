@@ -85,6 +85,8 @@ export interface MeetingOptions {
   locked: boolean;
   hideAttendeeNames: boolean;
   allowForwarding: boolean;
+  /** Invitees may forward the meeting to others (T-458). */
+  allowInviteForwarding?: boolean;
   /** The organisers get an attendance report (T-369); older meetings may not say: on. */
   attendanceReport?: boolean;
   /** Q&A questions wait for the organiser (T-172). */
@@ -257,6 +259,8 @@ export const meetingsApi = {
     request<Meeting>("PUT", `/api/v1/meetings/${id}/occurrences?occurrence=${encodeURIComponent(occurrence)}`,
       { startAt: startAt.toISOString(), endAt: endAt.toISOString() }),
   respond: (id: string, response: number) => request<Meeting>("POST", `/api/v1/meetings/${id}/response`, { response }),
+  /** Forwards a meeting I was invited to (T-458): the people come as optional invitees. */
+  forward: (id: string, userIds: string[], note: string | null) => request<Meeting>("POST", `/api/v1/meetings/${id}/forward`, { userIds, note }),
   /** Takes a cancelled meeting off my own calendar (T-456). */
   removeFromCalendar: (id: string) => request<boolean>("POST", `/api/v1/meetings/${id}/remove-from-calendar`),
 };

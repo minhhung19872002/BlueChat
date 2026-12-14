@@ -573,6 +573,79 @@ public sealed class RemoveMeetingFromCalendarHandler(BlueChatDbContext db, ICurr
     }
 }
 
+/// <summary>
+/// Forward a meeting (T-458; Microsoft Support "Invite people to a meeting in Microsoft Teams", read 2026-12-14): "Invite someone to a meeting
+/// you didn't organize by forwarding the meeting to them", with "an optional message"; they get the meeting request "that appears to come
+/// from the meeting organizer" and "The meeting organizer will be notified". People of the organisation, added as optional invitees; a
+/// recurring meeting goes whole (BlueChat invites to a series, not to one occurrence).
+/// </summary>
+public sealed record ForwardMeeting(Guid MeetingId, IReadOnlyList<Guid> UserIds, string? Note) : IRequest<MeetingDto>;
+
+public sealed class ForwardMeetingValidator : AbstractValidator<ForwardMeeting>
+{
+    public ForwardMeetingValidator()
+    {
+        RuleFor(x => x.UserIds).NotEmpty().Must(ids => ids.Count <= 50 && ids.Distinct().Count() == ids.Count);
+        RuleFor(x => x.Note).MaximumLength(500);
+    }
+}
+
+public sealed class ForwardMeetingHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access, TimeProvider clock,
+    BlueChat.Infrastructure.Activity.ActivityFeed activity) : IRequestHandler<ForwardMeeting, MeetingDto>
+{
+    public async Task<MeetingDto> Handle(ForwardMeeting request, CancellationToken ct)
+    {
+        var meeting = await access.RequireAsync(request.MeetingId, ct);
+        if (!await db.MeetingInvitees.AnyAsync(i => i.MeetingId == meeting.Id && i.UserId == currentUser.UserId, ct))
+        {
+            throw AppException.Forbidden("meeting_not_invited"); // the organiser adds people by changing the meeting
+        }
+
+        if (meeting.CancelledAt is not null)
+        {
+            throw AppException.Conflict("meeting_cancelled");
+        }
+
+        if (!MeetingOptionsDto.Read(meeting.Options).AllowInviteForwarding)
+        {
+            throw AppException.Forbidden("meeting_invite_forwarding_off");
+        }
+
+        await access.CheckInviteesAsync(request.UserIds.Select(id => new MeetingInviteeInput(id, null, false)).ToList(), meeting.OrganizerId, ct);
+        var already = await db.MeetingInvitees.Where(i => i.MeetingId == meeting.Id && i.UserId != null).Select(i => i.UserId!.Value).ToListAsync(ct);
+        var chatMembers = await db.ConversationMembers.Where(m => m.ConversationId == meeting.ConversationId).Select(m => m.UserId).ToListAsync(ct);
+        var now = clock.GetUtcNow();
+        var note = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim();
+        var added = new List<MeetingInvitee>();
+        foreach (var userId in request.UserIds.Where(id => !already.Contains(id)))
+        {
+            var invitee = new MeetingInvitee { MeetingId = meeting.Id, UserId = userId, Required = false };
+            db.MeetingInvitees.Add(invitee);
+            added.Add(invitee);
+            if (!chatMembers.Contains(userId))
+            {
+                db.ConversationMembers.Add(new ConversationMember
+                {
+                    ConversationId = meeting.ConversationId, UserId = userId, Role = ConversationMemberRole.Member, JoinedAt = now,
+                });
+            }
+
+            activity.MeetingInvite(userId, meeting.ConversationId, meeting.Title, note);
+        }
+
+        if (added.Count > 0)
+        {
+            var names = await db.Users.Where(u => request.UserIds.Contains(u.Id) && !already.Contains(u.Id)).Select(u => u.DisplayName).ToListAsync(ct);
+            activity.MeetingForwarded(meeting.OrganizerId, meeting.ConversationId, meeting.Title, string.Join(", ", names.Order()));
+            await MeetingMails.EnqueueAsync(db, meeting, "REQUEST", added, null, now, ct);
+        }
+
+        await db.SaveChangesAsync(ct);
+        await activity.PublishAsync(ct);
+        return await access.DtoAsync(meeting, ct);
+    }
+}
+
 /// <summary>What someone holding a meeting's join code sees before joining (T-147).</summary>
 public sealed record MeetingLobbyDto(Guid Id, string Title, DateTimeOffset StartAt, DateTimeOffset EndAt, string TimeZone, string OrganizerName,
     bool Cancelled, bool NeedsPasscode, Guid? ConversationId);
@@ -785,6 +858,11 @@ public sealed record MeetingOptionsDto
     public bool HideAttendeeNames { get; init; }
 
     public bool AllowForwarding { get; init; } = true;
+
+    /// <summary>Invitees may forward the meeting to others (T-458; Microsoft Support "Invite people to a meeting in Microsoft Teams", read
+    /// 2026-12-14: "If the organizer turned off Allow forwarding in Response options, you won't be able to forward the meeting or series").
+    /// Separate from <see cref="AllowForwarding"/>, which is about the meeting chat's messages.</summary>
+    public bool AllowInviteForwarding { get; init; } = true;
 
     /// <summary>The organisers get an attendance report (T-369; Microsoft Support "Meeting options in Microsoft Teams", read 2026-12-14:
     /// "Allow attendance report"). Off, the report is not offered; who was in is still recorded, so turning it on again shows it.</summary>

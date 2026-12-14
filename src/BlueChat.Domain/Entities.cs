@@ -1127,6 +1127,9 @@ public enum ActivityKind
 
     /// <summary>A reminder the person set on a message came due (T-046); the entry opens that message.</summary>
     Reminder,
+
+    /// <summary>An invitee forwarded this person's meeting to others (T-458): their names in <c>Preview</c>.</summary>
+    MeetingForwarded,
 }
 
 /// <summary>activity.items: one entry of a person's activity feed (spec 8.4). What it points at (conversation, message,

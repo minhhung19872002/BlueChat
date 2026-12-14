@@ -175,6 +175,49 @@ public sealed class MeetingsTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task An_invitee_forwards_a_meeting_unless_the_organiser_turned_forwarding_off()
+    {
+        // T-458: forwarded people become optional invitees and join the chat; the organiser is told; the organiser can turn it off.
+        var tenant = "meet-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var binh = await PersonAsync(tenant, "Binh");
+        var chi = await PersonAsync(tenant, "Chi");
+        var created = await StackFixture.DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings",
+            Body("Design review", DateTimeOffset.UtcNow.AddDays(2), [new { userId = an.Id, required = true }])));
+        var id = created.GetProperty("meeting").GetProperty("id").GetGuid();
+        async Task<List<JsonElement>> Feed(Person who) =>
+            (await StackFixture.DataAsync(await who.Client.GetAsync("/api/v1/activity?filter=all"))).EnumerateArray().ToList();
+
+        // Only an invitee forwards: not the organiser (who changes the meeting instead), not someone outside it.
+        (await org.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/forward", new { userIds = new[] { binh.Id } })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await chi.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/forward", new { userIds = new[] { binh.Id } })).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        var forwarded = await StackFixture.DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/forward",
+            new { userIds = new[] { binh.Id }, note = "You should be there" }));
+        var binhRow = forwarded.GetProperty("invitees").EnumerateArray().Single(i => i.GetProperty("userId").GetGuid() == binh.Id);
+        binhRow.GetProperty("required").GetBoolean().Should().BeFalse();
+        (await binh.Client.GetAsync($"/api/v1/meetings/{id}")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await binh.Client.GetAsync($"/api/v1/chats/{forwarded.GetProperty("conversationId").GetGuid()}/messages?limit=5")).StatusCode.Should().Be(HttpStatusCode.OK);
+        var invite = (await Feed(binh)).Single(i => i.GetProperty("kind").GetInt32() == (int)ActivityKind.MeetingInvite);
+        invite.GetProperty("preview").GetString().Should().Be("You should be there");
+        invite.GetProperty("actorName").GetString().Should().Be("An");
+        var told = (await Feed(org)).Single(i => i.GetProperty("kind").GetInt32() == (int)ActivityKind.MeetingForwarded);
+        told.GetProperty("preview").GetString().Should().Be("Binh");
+        told.GetProperty("actorName").GetString().Should().Be("An");
+
+        // Off: nobody forwards it any more.
+        var options = await StackFixture.DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{id}/options"));
+        options.GetProperty("allowInviteForwarding").GetBoolean().Should().BeTrue();
+        var off = System.Text.Json.Nodes.JsonNode.Parse(options.GetRawText())!.AsObject();
+        off["allowInviteForwarding"] = false;
+        await StackFixture.DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", off));
+        var refused = await binh.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/forward", new { userIds = new[] { chi.Id } });
+        (refused.StatusCode, (await refused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString())
+            .Should().Be((HttpStatusCode.Forbidden, "meeting_invite_forwarding_off"));
+    }
+
+    [Fact]
     public async Task An_invitee_takes_a_cancelled_meeting_off_their_own_calendar_only()
     {
         // T-456: "Remove from calendar" for a cancelled meeting; the organiser and the other invitees keep it.

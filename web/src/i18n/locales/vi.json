@@ -128,6 +128,7 @@
     }
   },
   "shortcuts": {
+    "forwardMeeting": "Chuyển tiếp cuộc họp (trong Lịch)",
     "newChatWindow": "Bắt đầu chat trong cửa sổ mới",
     "toolbar": "Đến thanh định dạng (ô soạn tin)",
     "joinFromToast": "Tham gia cuộc họp từ thông báo bắt đầu",
@@ -466,6 +467,7 @@
       "threadReply": "{name} đã trả lời trong bài bạn theo dõi",
       "missedCall": "Cuộc gọi nhỡ từ {name}",
       "meetingInvite": "{name} mời bạn họp: {title}",
+      "meetingForwarded": "{name} đã chuyển tiếp cuộc họp: {title}",
       "appNotification": "{name}: {title}",
       "reminder": "Lời nhắc về một tin nhắn"
     },
@@ -1576,6 +1578,11 @@
     "speedDialRemove": "Bỏ {name} khỏi quay số nhanh"
   },
   "meeting": {
+    "forward": "Chuyển tiếp",
+    "forwardTitle": "Chuyển tiếp cuộc họp",
+    "forwardSeries": "mọi buổi trong chuỗi",
+    "forwardNote": "Lời nhắn (tuỳ chọn)",
+    "forwardSend": "Gửi",
     "removeFromCalendar": "Xoá khỏi lịch",
     "discardDraft": "Bỏ cuộc họp này? Những gì bạn đã nhập sẽ mất.",
     "showAs": "Hiện là",
@@ -1678,7 +1685,8 @@
     "recordAutomatically": "Tự động ghi lại",
     "locked": "Khoá cuộc họp (không ai vào thêm)",
     "hideAttendeeNames": "Ẩn tên người dự",
-    "allowForwarding": "Cho phép chuyển tiếp lời mời",
+    "allowForwarding": "Cho phép chuyển tiếp tin trong chat cuộc họp",
+    "allowInviteForwarding": "Cho phép chuyển tiếp lời mời",
     "qaModerated": "Kiểm duyệt hỏi & đáp (câu hỏi chờ người tổ chức duyệt)",
     "qaOff": "Tắt Hỏi & Đáp",
     "qaAnonymousPosts": "Cho hỏi ẩn danh trong hỏi & đáp",

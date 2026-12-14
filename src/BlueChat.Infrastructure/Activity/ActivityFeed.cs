@@ -206,15 +206,30 @@ public sealed class ActivityFeed(BlueChatDbContext db, ICurrentUser currentUser,
         }
     }
 
-    /// <summary>Invited to a meeting (T-090): the actor is the organiser, the entry opens the meeting's chat.</summary>
-    public void MeetingInvite(Guid userId, Guid conversationId, string title)
+    /// <summary>Invited to a meeting (T-090): the actor is the organiser (or the invitee who forwarded it, with their note, T-458), the
+    /// entry opens the meeting's chat.</summary>
+    public void MeetingInvite(Guid userId, Guid conversationId, string title, string? note = null)
     {
         if (userId != currentUser.UserId)
         {
             Add(new ActivityItem { UserId = userId, Kind = ActivityKind.MeetingInvite, ActorId = currentUser.UserId, ConversationId = conversationId,
-                Detail = title.Length > 64 ? title[..63] + "…" : title }); // the detail column holds 64 (BUG-086)
+                Detail = Short(title), Preview = Clip(note) }); // the detail column holds 64 (BUG-086)
         }
     }
+
+    /// <summary>An invitee forwarded the organiser's meeting to others (T-458): the organiser is told, the actor is who forwarded it.</summary>
+    public void MeetingForwarded(Guid organizerId, Guid conversationId, string title, string forwardedTo)
+    {
+        if (organizerId != currentUser.UserId)
+        {
+            Add(new ActivityItem { UserId = organizerId, Kind = ActivityKind.MeetingForwarded, ActorId = currentUser.UserId, ConversationId = conversationId,
+                Detail = Short(title), Preview = Clip(forwardedTo) });
+        }
+    }
+
+    private static string Short(string title) => title.Length > 64 ? title[..63] + "…" : title;
+
+    private static string? Clip(string? text) => text is { Length: > 150 } ? text[..149] + "…" : text; // the preview column holds 150
 
     /// <summary>An app's notification (T-090): the actor is the bot's user; the entry opens the chat or channel post it is about.</summary>
     public void AppNotification(Guid userId, Guid botUserId, Guid conversationId, Guid? teamId, Guid? channelId, string reason, string? preview,

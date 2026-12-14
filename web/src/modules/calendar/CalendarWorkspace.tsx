@@ -9,6 +9,7 @@ import { localeWeekStart } from "../../format";
 import { useSession } from "../../store/session";
 import { addDays, civilDayOf, civilToday, sameDay, startOfWeek, zonedInstant, addMonths, monthGrid } from "./calendarDates";
 import { MeetingOptionsDialog } from "./MeetingOptionsDialog";
+import { ForwardMeetingDialog } from "./ForwardMeetingDialog";
 import { AttendanceDialog } from "./AttendanceDialog";
 import { RecapDialog } from "./RecapDialog";
 import { RecapsDialog } from "./RecapsDialog";
@@ -98,6 +99,7 @@ export function CalendarWorkspace() {
   const [registrationsOf, setRegistrationsOf] = useState<Meeting | null>(null);
   const [themingOf, setThemingOf] = useState<Meeting | null>(null);
   const [optionsOf, setOptionsOf] = useState<Meeting | null>(null);
+  const [forwarding, setForwarding] = useState<Meeting | null>(null);
   const [attendanceOf, setAttendanceOf] = useState<Meeting | null>(null);
   const [recapOf, setRecapOf] = useState<Meeting | null>(null);
   // My past meetings and their recaps (T-346).
@@ -284,6 +286,10 @@ export function CalendarWorkspace() {
                 if (joinKey && !calls.inCall) {
                   event.preventDefault();
                   calls.prepare(m.conversationId, m.title);
+                } else if (event.code === "KeyF" && event.ctrlKey && event.altKey && !event.shiftKey && m.organizerId !== me && m.myResponse !== null) {
+                  // "Forward an event." Ctrl+Alt+F (same page): an invitee forwards it (T-458).
+                  event.preventDefault();
+                  setForwarding(m);
                 } else if (event.key === "Delete" && !event.ctrlKey && !event.altKey && !event.shiftKey && m.organizerId === me
                   && !(event.target instanceof HTMLSelectElement || event.target instanceof HTMLInputElement)) {
                   event.preventDefault();
@@ -312,6 +318,7 @@ export function CalendarWorkspace() {
                   <button type="button" className="bc-primary" disabled={calls.inCall} title="Alt+Shift+J" onClick={() => calls.prepare(m.conversationId, m.title)}>{t("meeting.join")}</button>
                   <button type="button" onClick={() => navigate(`/chat?c=${m.conversationId}`)}>{t("meeting.openChat")}</button>
                   <CopyMeetingLink joinCode={m.joinCode} />
+                  {m.organizerId !== me && m.myResponse !== null && <button type="button" title="Ctrl+Alt+F" onClick={() => setForwarding(m)}>{t("meeting.forward")}</button>}
                   {/* How this meeting shows in my availability (T-349). */}
                   {!m.cancelled && <label className="bc-calendar-showas">{t("meeting.showAs")}
                     <select value={m.myShowAs ?? 0} onChange={(event) => void meetingsApi.setShowAs(m.id, Number(event.target.value)).then(refresh).catch(() => undefined)}>
@@ -352,6 +359,7 @@ export function CalendarWorkspace() {
       {recapOf && <RecapDialog meeting={recapOf} onClose={() => setRecapOf(null)} onAttendance={() => { setAttendanceOf(recapOf); setRecapOf(null); }} />}
       {attendanceOf && <AttendanceDialog meeting={attendanceOf} onClose={() => setAttendanceOf(null)} />}
       {optionsOf && <MeetingOptionsDialog meeting={optionsOf} me={me} onClose={() => setOptionsOf(null)} />}
+      {forwarding && <ForwardMeetingDialog meeting={forwarding} onClose={() => setForwarding(null)} onForwarded={refresh} />}
       {registrationsOf && <RegistrationsDialog meeting={registrationsOf} onClose={() => setRegistrationsOf(null)} />}
       {themingOf && <EventThemingDialog meeting={themingOf} onClose={() => setThemingOf(null)} />}
       {creatingTownHall && <NewTownHallDialog day={selection} timeZone={timeZone} onClose={() => setCreatingTownHall(false)} onCreated={refresh} />}
