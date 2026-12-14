@@ -1,7 +1,9 @@
 using BlueChat.Application.Features.Chat;
 using BlueChat.Application.Features.Meetings;
+using BlueChat.Infrastructure.Chat;
 using BlueChat.Infrastructure.Common;
 using BlueChat.Infrastructure.Identity;
+using BlueChat.Infrastructure.Localization;
 using BlueChat.Infrastructure.Persistence;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -46,6 +48,7 @@ public sealed class NameMaskBehavior<TRequest, TResponse>(NameMasks masks, BlueC
             IReadOnlyList<FormerMemberDto> former when request is GetFormerConversationMembers asked =>
                 await FormerAsync(asked.ConversationId, former, cancellationToken),
             IReadOnlyList<ConversationDto> chats => await ChatsAsync(chats, cancellationToken),
+            IReadOnlyList<BlueChat.Application.Features.Activity.ActivityItemDto> feed => await FeedAsync(feed, cancellationToken),
             IReadOnlyList<Guid> readers when request is GetReadBy asked => await ReadersAsync(asked.ConversationId, readers, cancellationToken),
             _ => null,
         };
@@ -114,6 +117,54 @@ public sealed class NameMaskBehavior<TRequest, TResponse>(NameMasks masks, BlueC
     {
         var mask = await MaskFor(conversationId, ct);
         return !mask.Active ? readers : [.. readers.Select(mask.Id)];
+    }
+
+    /// <summary>
+    /// The activity feed (T-509): a hidden attendee's stand-in as actor is named "Attendee", and a preview mentioning a hidden attendee
+    /// names only an attendee.
+    /// </summary>
+    private async Task<IReadOnlyList<BlueChat.Application.Features.Activity.ActivityItemDto>> FeedAsync(
+        IReadOnlyList<BlueChat.Application.Features.Activity.ActivityItemDto> feed, CancellationToken ct)
+    {
+        var hiding = await HidingAsync(feed.Where(item => item.ConversationId is not null).Select(item => item.ConversationId!.Value), ct);
+        if (hiding.Count == 0)
+        {
+            return feed;
+        }
+
+        var label = JsonStringLocalizerFactory.Get("chat.hiddenAttendee", System.Globalization.CultureInfo.CurrentUICulture);
+        var found = new Dictionary<Guid, NameMask>();
+        var result = new List<BlueChat.Application.Features.Activity.ActivityItemDto>(feed.Count);
+        foreach (var item in feed)
+        {
+            if (item.ConversationId is not { } chat || !hiding.Contains(chat))
+            {
+                result.Add(item);
+                continue;
+            }
+
+            if (!found.TryGetValue(chat, out var mask))
+            {
+                found[chat] = mask = await MaskFor(chat, ct);
+            }
+
+            var shown = item.ActorId is not null && item.ActorName is null ? item with { ActorName = label } : item;
+            if (mask.Active && shown.Preview is { } preview && shown.MessageId is { } messageId)
+            {
+                var message = await db.Messages.AsNoTracking().Where(m => m.Id == messageId).Select(m => new { m.BodyHtml, m.Mentions }).FirstOrDefaultAsync(ct);
+                var (html, text) = (message?.BodyHtml ?? "", preview);
+                foreach (var named in MessageViews.ReadMentions(message?.Mentions).Select(m => m.UserId).OfType<Guid>().Distinct().Where(mask.Hides))
+                {
+                    (html, text) = MentionMasking.Hide(html, text, named, mask.Id(named), label);
+                }
+
+                shown = shown with { Preview = text };
+            }
+
+            result.Add(shown);
+        }
+
+        return result;
     }
 
     private async Task<IReadOnlyList<ConversationDto>> ChatsAsync(IReadOnlyList<ConversationDto> chats, CancellationToken ct)

@@ -198,7 +198,19 @@ public sealed class MeetingRoomTests(StackFixture stack)
         var reaction = (await DataAsync(await carol.Client.GetAsync("/api/v1/activity?filter=all"))).EnumerateArray()
             .Single(item => item.GetProperty("kind").GetInt32() == (int)ActivityKind.Reaction);
         reaction.GetProperty("actorId").GetGuid().Should().Be(standIn);
-        reaction.GetProperty("actorName").ValueKind.Should().Be(JsonValueKind.Null);
+        reaction.GetProperty("actorName").GetString().Should().Be("Attendee");
+
+        // A presenter mentioning everyone and Dan (T-509): Carol's feed names only an attendee.
+        await DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new
+        {
+            clientMessageId = Guid.CreateVersion7(), text = "",
+            html = $"<p><span data-type=\"mention\" data-id=\"everyone\">@everyone</span> ask <span data-type=\"mention\" data-id=\"{dan.Id}\">@Dan</span></p>",
+        }));
+        var everyone = (await DataAsync(await carol.Client.GetAsync("/api/v1/activity?filter=all"))).EnumerateArray()
+            .Single(item => item.GetProperty("kind").GetInt32() == (int)ActivityKind.EveryoneMention);
+        everyone.GetProperty("preview").GetString().Should().Be("@everyone ask @Attendee");
+        (await DataAsync(await org.Client.GetAsync("/api/v1/activity?filter=all"))).EnumerateArray()
+            .Single(item => item.GetProperty("kind").GetInt32() == (int)ActivityKind.EveryoneMention).GetProperty("preview").GetString().Should().Be("@everyone ask @Dan");
     }
 
     [Fact]

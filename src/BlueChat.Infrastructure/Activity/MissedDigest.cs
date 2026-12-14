@@ -137,9 +137,11 @@ public sealed class MissedDigest(IServiceScopeFactory scopes, BcSettings setting
                            orderby item.CreatedAt descending
                            select new
                            {
-                               item.Kind, item.CreatedAt, item.ConversationId, item.TeamId, item.ChannelId, item.MessageId, item.Detail, item.Preview,
+                               item.Kind, item.CreatedAt, item.ConversationId, item.TeamId, item.ChannelId, item.MessageId, item.Detail, item.Preview, item.ActorId,
                                Actor = db.Users.Where(person => person.Id == item.ActorId).Select(person => person.DisplayName).FirstOrDefault(),
                                Text = db.Messages.Where(message => message.Id == item.MessageId).Select(message => message.BodyText).FirstOrDefault(),
+                               Html = db.Messages.Where(message => message.Id == item.MessageId).Select(message => message.BodyHtml).FirstOrDefault(),
+                               Mentions = db.Messages.Where(message => message.Id == item.MessageId).Select(message => message.Mentions).FirstOrDefault(),
                                Team = db.Teams.Where(team => team.Id == item.TeamId).Select(team => team.Name).FirstOrDefault(),
                                Channel = db.Channels.Where(channel => channel.Id == item.ChannelId).Select(channel => channel.Name).FirstOrDefault(),
                                Chat = db.Conversations.Where(conversation => conversation.Id == item.ConversationId && conversation.ChannelId == null).Select(conversation => conversation.Title).FirstOrDefault(),
@@ -157,11 +159,16 @@ public sealed class MissedDigest(IServiceScopeFactory scopes, BcSettings setting
         var text = new StringBuilder(T("digest.intro")).Append("\r\n\r\n");
         var html = new StringBuilder("<!doctype html><html><body style=\"font-family:system-ui,sans-serif\"><p>")
             .Append(WebUtility.HtmlEncode(T("digest.intro"))).Append("</p><ul>");
+        // In a meeting chat hiding attendee names (T-509), an actor nobody can look up is a hidden attendee's stand-in.
+        var senderMasks = scope.ServiceProvider.GetServices<Chat.ISenderMask>().ToList();
         foreach (var item in shown)
         {
-            var line = string.Format(culture, T($"push.{item.Kind.ToString().ToLowerInvariant()}"), item.Actor ?? "", item.Detail ?? "");
+            var actor = item.Actor ?? (item.ActorId is null ? "" : T("chat.hiddenAttendee"));
+            var line = string.Format(culture, T($"push.{item.Kind.ToString().ToLowerInvariant()}"), actor, item.Detail ?? "");
             var place = item.Channel is not null ? $"{item.Team} · {item.Channel}" : item.Chat ?? item.Team;
-            var preview = item.Text is null ? item.Preview : item.Text.Length > 160 ? item.Text[..160] + "…" : item.Text;
+            var shownText = item.Text is null || item.ConversationId is not { } chat ? item.Text
+                : await Chat.MentionMasking.TextForAsync(senderMasks, chat, item.Text, item.Html ?? "", item.Mentions, userId, T("chat.hiddenAttendee"), ct);
+            var preview = shownText is null ? item.Preview : shownText.Length > 160 ? shownText[..160] + "…" : shownText;
             var url = settings.WebUrl + (item.Kind is ActivityKind.MeetingInvite or ActivityKind.MeetingForwarded ? "/calendar"
                 : item.ChannelId is not null ? $"/teams?team={item.TeamId}&channel={item.ChannelId}&post={item.ConversationId}"
                 : item.ConversationId is not null ? $"/chat?c={item.ConversationId}&m={item.MessageId}" : $"/teams?team={item.TeamId}");

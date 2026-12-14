@@ -81,6 +81,36 @@ public sealed class WebPushTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task In_a_meeting_hiding_attendee_names_a_push_names_another_attendee_only_as_one()
+    {
+        // T-509 (Microsoft Support "Hide attendee names in Microsoft Teams meetings and webinars", read 2026-12-14).
+        var (ann, ben, cat) = await PeopleAsync();
+        var meeting = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Forum", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC",
+            invitees = new object[] { new { userId = ben.Id, required = true }, new { userId = cat.Id, required = true } },
+        }))).GetProperty("meeting");
+        var chat = meeting.GetProperty("conversationId").GetGuid();
+        await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync($"/api/v1/meetings/{meeting.GetProperty("id").GetGuid()}/options", new
+        {
+            lobbyBypass = "Organization", presenters = "Specific", presenterIds = Array.Empty<Guid>(), attendeeMic = true, attendeeCamera = true,
+            chat = "On", reactions = true, recordAutomatically = false, locked = false, hideAttendeeNames = true, allowForwarding = true,
+        }));
+        await DrainAsync(ben.Id);
+        var browser = await SubscribeAsync(ben, $"ben/{Guid.NewGuid():N}");
+
+        await SendAsync(cat, chat, "Hello all");
+        var fromCat = Decrypt((await NextPushAsync(browser.Path, 1)).Body, browser.Key, browser.Auth);
+        fromCat.GetProperty("title").GetString().Should().NotContain("Cat").And.Contain("Attendee");
+        fromCat.GetProperty("body").GetString().Should().Be("Hello all");
+
+        await SendAsync(ann, chat, "", $"<p>Thanks <span data-type=\"mention\" data-id=\"{cat.Id}\">@Cat</span></p>");
+        var fromAnn = Decrypt((await NextPushAsync(browser.Path, 2)).Body, browser.Key, browser.Auth);
+        fromAnn.GetProperty("title").GetString().Should().Contain("Ann");
+        fromAnn.GetProperty("body").GetString().Should().Be("Thanks @Attendee");
+    }
+
+    [Fact]
     public async Task An_incoming_call_push_names_the_call_and_its_answer_and_decline_buttons()
     {
         var (ann, ben, _) = await PeopleAsync();

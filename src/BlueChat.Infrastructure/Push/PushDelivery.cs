@@ -58,7 +58,8 @@ public sealed class PushOutbox(BlueChatDbContext db)
 /// person's subscriptions get the message encrypted for them (RFC 8291) and signed for (RFC 8292). Nothing is sent to
 /// someone using BlueChat right now (they see it in the app) or in Do not disturb unless the sender is on their priority
 /// list. A push service that answers 404 or 410 has dropped the subscription, so BlueChat does too.</summary>
-public sealed class PushSender(BlueChatDbContext db, HttpClient http, BcSettings settings, PresenceStore presence, ILogger<PushSender> log)
+public sealed class PushSender(BlueChatDbContext db, HttpClient http, BcSettings settings, PresenceStore presence, ILogger<PushSender> log,
+    IEnumerable<Chat.ISenderMask> senderMasks)
 {
     public const int BatchSize = 100;
     public const int MaxAttempts = 3;
@@ -224,7 +225,7 @@ public sealed class PushSender(BlueChatDbContext db, HttpClient http, BcSettings
         var actor = await db.Users.IgnoreQueryFilters().Where(user => user.Id == message.ActorId).Select(user => user.DisplayName).FirstOrDefaultAsync(ct)
             ?? (message.ActorId is null ? "" : JsonStringLocalizerFactory.Get("chat.hiddenAttendee", culture));
         var text = await db.Messages.IgnoreQueryFilters().Where(item => item.Id == message.MessageId && item.DeletedAt == null)
-            .Select(item => new { item.BodyText, item.ConversationId, item.Sequence }).FirstOrDefaultAsync(ct);
+            .Select(item => new { item.BodyText, item.BodyHtml, item.Mentions, item.ConversationId, item.Sequence }).FirstOrDefaultAsync(ct);
         var activity = message.ActivityId is { } id
             ? await db.ActivityItems.IgnoreQueryFilters().Where(item => item.Id == id).Select(item => new { item.Kind, item.TeamId, item.ChannelId, item.ConversationId, item.Detail, item.Preview }).FirstOrDefaultAsync(ct)
             : null;
@@ -252,7 +253,10 @@ public sealed class PushSender(BlueChatDbContext db, HttpClient http, BcSettings
             : activity is { ChannelId: { } channel, TeamId: { } team } ? $"/teams?team={team}&channel={channel}&post={activity.ConversationId}"
             : text is not null ? $"/chat?c={text.ConversationId}&s={text.Sequence}&m={message.MessageId}"
             : activity?.TeamId is { } teamOnly ? $"/teams?team={teamOnly}" : "/activity";
-        var body = !preview ? "" : text?.BodyText is { } bodyText ? bodyText.Length > 120 ? bodyText[..120] + "…" : bodyText : activity?.Preview ?? "";
+        // A mention of an attendee whose name this person does not get names only an attendee (T-509).
+        var shownText = text is null ? null : await Chat.MentionMasking.TextForAsync(senderMasks, text.ConversationId, text.BodyText, text.BodyHtml, text.Mentions, to.UserId,
+            JsonStringLocalizerFactory.Get("chat.hiddenAttendee", culture), ct);
+        var body = !preview ? "" : shownText is { } bodyText ? bodyText.Length > 120 ? bodyText[..120] + "…" : bodyText : activity?.Preview ?? "";
         if (message.Kind == PushKind.Call && message.ConversationId is { } ringingChat)
         {
             // The call still ringing in that chat: the notification answers or declines it from its own buttons (T-132).

@@ -1,7 +1,5 @@
 using System.Globalization;
-using System.Net;
 using System.Security.Cryptography;
-using System.Text.RegularExpressions;
 using BlueChat.Application.Features.Calls;
 using BlueChat.Application.Features.Chat;
 using BlueChat.Infrastructure.Chat;
@@ -69,17 +67,8 @@ public sealed class NameMask
         var (html, text) = (message.BodyHtml, message.BodyText);
         foreach (var named in message.Mentions.Select(mention => mention.UserId).OfType<Guid>().Distinct().Where(Hides))
         {
-            var label = "@" + JsonStringLocalizerFactory.Get("chat.hiddenAttendee", CultureInfo.CurrentUICulture);
-            html = Regex.Replace(html, "(<span[^>]*data-id=\")" + Regex.Escape(named.ToString()) + "(\"[^>]*>)([^<]*)(</span>)", match =>
-            {
-                var shown = WebUtility.HtmlDecode(match.Groups[3].Value);
-                if (shown.Length > 0)
-                {
-                    text = text.Replace(shown, label, StringComparison.Ordinal);
-                }
-
-                return match.Groups[1].Value + Id(named) + match.Groups[2].Value + WebUtility.HtmlEncode(label) + match.Groups[4].Value;
-            }, RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1));
+            var label = JsonStringLocalizerFactory.Get("chat.hiddenAttendee", CultureInfo.CurrentUICulture);
+            (html, text) = MentionMasking.Hide(html, text, named, Id(named), label);
         }
 
         return (html, text);
