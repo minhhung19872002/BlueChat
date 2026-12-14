@@ -4,3 +4,5 @@
 .bc-clip-audio { margin: 0; color: var(--bc-textMuted); }
 .bc-clip-time { margin: 0; font-variant-numeric: tabular-nums; color: var(--bc-textMuted); }
 .bc-clip-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+
+.bc-clip-trim-range { flex-basis: 100%; margin-inline: 0.5rem; }

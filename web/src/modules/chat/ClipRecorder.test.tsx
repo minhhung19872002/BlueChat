@@ -121,6 +121,12 @@ describe("ClipRecorder (T-462)", () => {
     fireEvent.change(screen.getByRole("spinbutton", { name: "End (seconds)" }), { target: { value: "2.2" } });
     expect((screen.getByRole("button", { name: "Confirm trim" }) as HTMLButtonElement).disabled).toBe(true); // too short
     fireEvent.change(screen.getByRole("spinbutton", { name: "End (seconds)" }), { target: { value: "7.5" } });
+    // The two ends can be dragged too (T-472): the handles follow the boxes, and a moved handle sets its box.
+    const [fromHandle, toHandle] = screen.getAllByRole("slider");
+    expect([fromHandle!.getAttribute("aria-valuenow"), toHandle!.getAttribute("aria-valuenow")]).toEqual(["2", "7.5"]);
+    fireEvent.keyDown(fromHandle!, { key: "ArrowLeft", keyCode: 37 });
+    expect((screen.getByRole("spinbutton", { name: "Start (seconds)" }) as HTMLInputElement).value).toBe("1.9");
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Start (seconds)" }), { target: { value: "2" } });
     vi.useRealTimers();
     fireEvent.click(screen.getByRole("button", { name: "Confirm trim" }));
     await waitFor(() => expect(screen.getByText("0:05 / 1:00")).toBeTruthy());

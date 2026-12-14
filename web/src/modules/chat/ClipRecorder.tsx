@@ -1,3 +1,4 @@
+import { Slider } from "antd";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import "./ClipRecorder.css";
@@ -43,6 +44,7 @@ export function ClipRecorder({ onDone, onClose }: { onDone: (file: File) => void
   const stream = useRef<MediaStream | null>(null);
   const recorder = useRef<MediaRecorder | null>(null);
   const live = useRef<HTMLVideoElement>(null);
+  const review = useRef<HTMLVideoElement | HTMLAudioElement | null>(null);
   // Time recorded so far, without the pauses.
   const clock = useRef({ before: 0, since: 0 });
 
@@ -172,8 +174,8 @@ export function ClipRecorder({ onDone, onClose }: { onDone: (file: File) => void
       {phase !== "done" && camera && !screen && <video ref={live} className="bc-clip-view" muted playsInline aria-label={t("clip.preview")} />}
       {phase !== "done" && !camera && !screen && <p className="bc-clip-audio">{t("clip.audioOnly")}</p>}
       {phase === "done" && clip && (video
-        ? <video className="bc-clip-view" src={clip.url} controls playsInline aria-label={t("clip.review")} />
-        : <audio src={clip.url} controls aria-label={t("clip.review")} />)}
+        ? <video ref={(element) => { review.current = element; }} className="bc-clip-view" src={clip.url} controls playsInline aria-label={t("clip.review")} />
+        : <audio ref={(element) => { review.current = element; }} src={clip.url} controls aria-label={t("clip.review")} />)}
       <p className="bc-clip-time" aria-live="polite">{time}</p>
       <div className="bc-clip-actions">
         {phase === "idle" && <>
@@ -190,6 +192,14 @@ export function ClipRecorder({ onDone, onClose }: { onDone: (file: File) => void
           <button type="button" className="bc-primary" onClick={finish}>{t("clip.continue")}</button>
         </>}
         {phase === "done" && trim && <>
+          {/* Drag the two ends (T-472); the clip shows the frame at the end being moved. The boxes below stay for exact values. */}
+          <Slider className="bc-clip-trim-range" range min={0} max={length} step={0.1} value={[trim.from, trim.to]} disabled={trimming}
+            ariaLabelForHandle={[t("clip.trimFrom"), t("clip.trimTo")]} tooltip={{ formatter: (value) => `${(value ?? 0).toFixed(1)} s` }}
+            onChange={([from, to]) => {
+              const moved = from !== trim.from ? from : to;
+              setTrim({ from: from!, to: to! });
+              if (review.current && Number.isFinite(moved)) { review.current.pause(); review.current.currentTime = moved!; }
+            }} />
           <label>{t("clip.trimFrom")} <input type="number" min={0} max={length} step={0.1} value={trim.from} disabled={trimming}
             onChange={(event) => setTrim({ ...trim, from: Number(event.target.value) })} /></label>
           <label>{t("clip.trimTo")} <input type="number" min={0} max={length} step={0.1} value={trim.to} disabled={trimming}
