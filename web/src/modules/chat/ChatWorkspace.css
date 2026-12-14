@@ -239,6 +239,18 @@ button.bc-chat-status-mark { border: 0; background: transparent; cursor: pointer
   font: inherit; cursor: pointer; }
 .bc-reading-tools button[aria-pressed="true"] { border-color: var(--bc-primary); color: var(--bc-primary); }
 .bc-reading-tools button:disabled { opacity: 0.5; cursor: default; }
+/* T-474: wider spacing, page colours and the word being read. */
+.bc-reading-tools label { display: inline-flex; align-items: center; gap: 0.4rem; color: var(--bc-textMuted); }
+.bc-reading-tools select { border: 1px solid var(--bc-border); border-radius: 999px; background: transparent; color: var(--bc-text); padding: 0.25rem 0.6rem; font: inherit; }
+.bc-reading-text.is-wide { line-height: 2.3; letter-spacing: 0.06em; word-spacing: 0.3em; }
+.bc-reading-word { background: var(--bc-primary); color: var(--bc-onPrimary, #fff); border-radius: 0.2em; padding-inline: 0.1em; }
+.bc-reading.is-paper .ant-modal-content, .bc-reading.is-paper .ant-modal-header { background: #f6efdf; color: #3b3223; }
+.bc-reading.is-paper .ant-modal-title, .bc-reading.is-paper .bc-reading-tools button, .bc-reading.is-paper .bc-reading-tools select,
+.bc-reading.is-paper .bc-reading-tools label { color: #3b3223; }
+.bc-reading.is-night .ant-modal-content, .bc-reading.is-night .ant-modal-header { background: #14171c; color: #e6e1d6; }
+.bc-reading.is-night .ant-modal-title, .bc-reading.is-night .ant-modal-close, .bc-reading.is-night .bc-reading-tools button,
+.bc-reading.is-night .bc-reading-tools select, .bc-reading.is-night .bc-reading-tools label { color: #e6e1d6; }
+.bc-reading.is-night .bc-reading-tools select option, .bc-reading.is-paper .bc-reading-tools select option { color: initial; }
 /* Folding a section of the list (T-418). */
 .bc-chat-fold { display: inline-grid; place-items: center; inline-size: 1.4rem; block-size: 1.4rem; margin-inline-end: 0.25rem; padding: 0; border: 0;
   border-radius: 0.3rem; background: transparent; color: inherit; cursor: pointer; font-size: 0.7rem; }

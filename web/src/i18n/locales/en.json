@@ -2707,6 +2707,12 @@
     "smaller": "Smaller text",
     "larger": "Larger text",
     "readAloud": "Read aloud",
-    "stop": "Stop reading"
+    "stop": "Stop reading",
+    "wide": "Wider spacing",
+    "page": "Page",
+    "page_plain": "App colours",
+    "page_paper": "Paper",
+    "page_night": "Night",
+    "speed": "Speed"
   }
 }

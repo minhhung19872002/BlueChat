@@ -2707,6 +2707,12 @@
     "smaller": "Chữ nhỏ hơn",
     "larger": "Chữ lớn hơn",
     "readAloud": "Đọc thành tiếng",
-    "stop": "Dừng đọc"
+    "stop": "Dừng đọc",
+    "wide": "Giãn rộng",
+    "page": "Màu trang",
+    "page_plain": "Theo ứng dụng",
+    "page_paper": "Giấy",
+    "page_night": "Ban đêm",
+    "speed": "Tốc độ"
   }
 }
