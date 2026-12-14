@@ -34,6 +34,14 @@ export async function withTone(list: readonly string[], tone: number): Promise<s
   return list.map((emoji) => forms.get(emoji)?.[tone - 1] ?? emoji);
 }
 
+/** An emoji's name in the language ("vi" takes the Vietnamese CLDR name, before its keywords); null when it is not a Unicode one. */
+export async function emojiName(emoji: string, language: string): Promise<string | null> {
+  const entry = (await loadCatalog()).flatMap((item) => item.emoji).find((item) => item[0] === emoji || item[3]?.includes(emoji));
+  if (!entry) return null;
+  const name = language.startsWith("vi") ? entry[2].split(" · ")[0]!.trim() : entry[1];
+  return name ? name.charAt(0).toLocaleUpperCase(language) + name.slice(1) : null;
+}
+
 /** Emoji whose English or Vietnamese name has a word starting with <paramref name="query"/> (":smi" in the compose box, T-049),
  * the ones whose name starts with it first. */
 /** A suggestion: a Unicode emoji, or one of the organisation's (`custom` is its key, "custom:<id>"; T-049, T-062). */

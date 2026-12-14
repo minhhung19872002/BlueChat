@@ -7,6 +7,7 @@ import { Link } from "react-router-dom";
 import { PreviewImage } from "./PreviewImage";
 import { EmojiPicker, withTone } from "./EmojiPicker";
 import { EmojiGlyph } from "./EmojiGlyph";
+import { ReactorsCard } from "./ReactorsCard";
 import { useSession } from "../../store/session";
 import type { ChatMessageView } from "./ChatWorkspace";
 import { RichEditor, type MentionItem } from "./RichEditor";
@@ -173,11 +174,12 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
           const who = reactorNames(reaction.people, (count) => t("chat.reactionMore", { count }));
           const label = t("chat.reactionLabel", { emoji: reaction.emoji, count: reaction.count });
           return (
-          <button key={reaction.emoji} type="button" className="bc-chat-reaction" aria-pressed={reaction.mine} title={who}
+          <ReactorsCard key={reaction.emoji} emoji={reaction.emoji} people={reaction.people ?? []}>
+          <button type="button" className="bc-chat-reaction" aria-pressed={reaction.mine}
             aria-label={who ? t("chat.reactionWho", { label, names: who }) : label}
             disabled={!onReact} onClick={() => void onReact?.(message.id, reaction.emoji, !reaction.mine)}>
             <EmojiGlyph value={reaction.emoji} /> {reaction.count}
-          </button>);
+          </button></ReactorsCard>);
         })}
       </div>}
       {draft === null && <div className="bc-chat-actions">

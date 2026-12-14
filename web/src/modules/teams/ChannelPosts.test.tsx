@@ -145,7 +145,7 @@ describe("channel posts", () => {
     expect(onReact).toHaveBeenCalledWith("p2", "m2", "👍", false);
   });
 
-  it("reacts with any emoji from a post's reactions and takes one back from its chip (T-424)", () => {
+  it("reacts with any emoji from a post's reactions and takes one back from its chip (T-424)", async () => {
     const onReact = vi.fn().mockResolvedValue(undefined);
     const liked = { ...posts[1]!, post: message("m2", "ben", "Older post", { reactions: [{ emoji: "👍", userIds: ["ann"] }] }) };
     render(<ChannelPosts {...base} posts={[liked]} newestFirst currentUserId="ann" onPost={vi.fn()} onReply={vi.fn()} onReact={onReact} />);
@@ -158,7 +158,9 @@ describe("channel posts", () => {
     expect(onReact).toHaveBeenCalledWith("p2", "m2", "❤️", true);
     expect(within(post).queryByRole("group", { name: "chat.addReaction" })).toBeNull();
     const chip = within(post).getByRole("button", { name: "chat.reactionWho" });
-    expect(chip.getAttribute("title")).toBe("chat.you"); // who reacted (T-425)
+    // Pointing at it shows who reacted (T-425, T-470).
+    fireEvent.mouseEnter(chip);
+    expect(await screen.findByText("chat.you")).toBeTruthy();
     expect(chip.getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(chip);
     expect(onReact).toHaveBeenLastCalledWith("p2", "m2", "👍", false);

@@ -1,3 +1,4 @@
+import { ReactorsCard } from "../chat/ReactorsCard";
 import { CommandList, exactCommand, matchingCommands, statusCommands, windowCommands, type ComposerCommand } from "../chat/composerCommands";
 import { ClipRecorder } from "../chat/ClipRecorder";
 import { StickerPicker } from "../chat/StickerPicker";
@@ -249,13 +250,14 @@ function MessageBlock({ postId, message, actions, root = false }: { postId: stri
     </form> : <Body message={message} />}
     {!message.isDeleted && message.reactions.length > 0 && <p className="bc-post-reactions">{message.reactions.map((reaction) => {
       const by = reaction.userIds.includes(currentUserId ?? "");
-      const who = reactorNames(reaction.userIds.map((id) => id === currentUserId ? t("chat.you") : nameOf(id)), (count) => t("chat.reactionMore", { count }));
+      const people = reaction.userIds.map((id) => id === currentUserId ? t("chat.you") : nameOf(id));
+      const who = reactorNames(people, (count) => t("chat.reactionMore", { count }));
       // A reaction is a button that adds or takes back one's own (T-424), when reacting is allowed.
       const label = t("posts.reactionCount", { emoji: reaction.emoji, count: reaction.userIds.length });
-      return onReact ? <button key={reaction.emoji} type="button" className="bc-post-reaction" aria-pressed={by} title={who}
-        aria-label={who ? t("chat.reactionWho", { label, names: who }) : label}
-        onClick={() => void onReact(postId, message.id, reaction.emoji, !by)}><EmojiGlyph value={reaction.emoji} /> {reaction.userIds.length}</button>
-        : <span key={reaction.emoji} title={who}><EmojiGlyph value={reaction.emoji} /> {reaction.userIds.length}</span>;
+      return <ReactorsCard key={reaction.emoji} emoji={reaction.emoji} people={people}>{onReact
+        ? <button type="button" className="bc-post-reaction" aria-pressed={by} aria-label={who ? t("chat.reactionWho", { label, names: who }) : label}
+          onClick={() => void onReact(postId, message.id, reaction.emoji, !by)}><EmojiGlyph value={reaction.emoji} /> {reaction.userIds.length}</button>
+        : <span tabIndex={0} aria-label={who ? t("chat.reactionWho", { label, names: who }) : label}><EmojiGlyph value={reaction.emoji} /> {reaction.userIds.length}</span>}</ReactorsCard>;
     })}</p>}
     {!editing && (onReact || onSave || postLink || (!message.isDeleted && message.bodyText.trim() !== "") || (own && (onEdit || onDelete || postChannels))) && <div className="bc-post-tools">
       {onReact && !message.isDeleted && <button type="button" aria-pressed={mine} aria-label={t("posts.like")} onClick={() => void onReact(postId, message.id, QUICK_REACTION, !mine)}>{QUICK_REACTION}</button>}
