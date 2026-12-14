@@ -4776,6 +4776,76 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                     b.ToTable("show_as", "meeting");
                 });
 
+            modelBuilder.Entity("BlueChat.Domain.MeetingTemplate", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("description");
+
+                    b.PrimitiveCollection<List<string>>("Hidden")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("hidden");
+
+                    b.PrimitiveCollection<List<string>>("Locked")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("locked");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("name");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<string>("Values")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("values");
+
+                    b.HasKey("Id")
+                        .HasName("pk_templates");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_templates_tenant_id");
+
+                    b.HasIndex("TenantId", "Name")
+                        .IsUnique()
+                        .HasDatabaseName("ix_templates_tenant_id_name")
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.ToTable("templates", "meeting");
+                });
+
             modelBuilder.Entity("BlueChat.Domain.MeetingTheme", b =>
                 {
                     b.Property<Guid>("Id")
@@ -7233,10 +7303,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnName("visibility");
 
                     b.HasKey("Id")
-                        .HasName("pk_templates");
+                        .HasName("pk_templates1");
 
                     b.HasIndex("TenantId")
-                        .HasDatabaseName("ix_templates_tenant_id");
+                        .HasDatabaseName("ix_templates_tenant_id1");
 
                     b.ToTable("templates", "team");
                 });

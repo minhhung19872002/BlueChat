@@ -17,6 +17,7 @@ import { BotsAdmin } from "./BotsAdmin";
 import { BrandedReactionsAdmin } from "./BrandedReactionsAdmin";
 import { MeetingThemesAdmin } from "./MeetingThemesAdmin";
 import { MeetingLabelsAdmin } from "./MeetingLabelsAdmin";
+import { MeetingTemplatesAdmin } from "./MeetingTemplatesAdmin";
 import { RoomsAdmin } from "./RoomsAdmin";
 import "./AdminPage.css";
 
@@ -44,6 +45,7 @@ export default function AdminPage() {
     {policies && <BrandedReactionsAdmin canEdit={permissions.includes("chat.admin.policies.edit")} />}
     {policies && <MeetingThemesAdmin canEdit={permissions.includes("chat.admin.policies.edit")} />}
     {policies && <MeetingLabelsAdmin canEdit={permissions.includes("chat.admin.policies.edit")} />}
+    {policies && <MeetingTemplatesAdmin canEdit={permissions.includes("chat.admin.policies.edit")} />}
     {policies && <RoomsAdmin canEdit={permissions.includes("chat.admin.policies.edit")} />}
     {reports && <UsageAdmin />}
     {reports && <CallQualityAdmin />}

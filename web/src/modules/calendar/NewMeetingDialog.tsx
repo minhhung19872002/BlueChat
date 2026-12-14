@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { meetingTemplatesApi } from "../../api/meetingTemplates";
 import { calendarsApi } from "../../api/calendars";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -58,6 +59,9 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated, initialCha
   // "Add channel" (T-142): one standard or shared channel of a team I am in; private channels cannot hold meetings.
   const [channel, setChannel] = useState(initialChannel);
   const teams = useQuery({ queryKey: ["teams"], queryFn: () => api.teams() });
+  // Meeting templates (T-608): the organisation's preset options, chosen when scheduling.
+  const templates = useQuery({ queryKey: ["meeting-templates"], queryFn: meetingTemplatesApi.list });
+  const [template, setTemplate] = useState("");
   const channels = (teams.data ?? []).filter((team) => !team.archived).flatMap((team) => team.channels
     .filter((c) => c.type !== ChannelType.Private).map((c) => ({ key: `${team.id}/${c.id}`, label: `${team.name} › ${c.name}` })));
   // The meeting policy (BUG-134): without private scheduling a meeting goes in a channel; without channel scheduling, in none.
@@ -108,6 +112,7 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated, initialCha
         recurrence: withEnd(REPEATS[repeat]!(new Date(`${date}T00:00:00Z`)), end, timeZone),
         invitees: invitees.map((i) => (i.userId ? { userId: i.userId, required: i.required } : { email: i.email, required: i.required })),
         ...(channel && !owner ? { teamId: channel.split("/")[0], channelId: channel.split("/")[1] } : {}),
+        ...(template ? { templateId: template } : {}),
       };
       const result = owner ? await calendarsApi.createMeeting(owner.userId, input) : await meetingsApi.create(input);
       // The room is booked once the meeting exists; if someone took it meanwhile, the meeting stays without it and says so.
@@ -163,6 +168,12 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated, initialCha
   return (
     <div className="bc-meeting-dialog" role="dialog" aria-label={t("meeting.new")}>
       <h2>{t("meeting.new")}</h2>
+      {(templates.data?.length ?? 0) > 0 && <label>{t("meeting.template")}
+        <select value={template} onChange={(e) => setTemplate(e.target.value)}>
+          <option value="">{t("meeting.templateNone")}</option>
+          {templates.data?.map((item) => <option key={item.id} value={item.id} title={item.description ?? undefined}>{item.name}</option>)}
+        </select>
+      </label>}
       <label>{t("meeting.title")}<input value={title} maxLength={256} onChange={(e) => setTitle(e.target.value)} /></label>
       <div className="bc-meeting-when">
         <label>{t("meeting.date")}<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>

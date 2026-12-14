@@ -2063,6 +2063,8 @@
     "speedDialRemove": "Bỏ {name} khỏi quay số nhanh"
   },
   "meeting": {
+    "template": "Mẫu",
+    "templateNone": "Không dùng mẫu",
     "peopleIn": "Đang trong cuộc họp: {count}",
     "organizerIn": "Người tổ chức đã vào",
     "organizerNotIn": "Người tổ chức chưa vào",
@@ -2165,6 +2167,7 @@
     "noChannel": "Không có kênh"
   },
   "meetingOptions": {
+    "templateNote": "Lên lịch bằng mẫu \"{name}\": một số tuỳ chọn do mẫu đặt và không đổi được ở đây.",
     "label": "Độ nhạy",
     "labelNone": "Không",
     "labelLocked": "Một số tuỳ chọn do nhãn độ nhạy \"{name}\" đặt và không đổi được ở đây.",
@@ -2435,6 +2438,19 @@
       "building": "Toà nhà",
       "capacity": "Số chỗ",
       "confirmDelete": "Xoá {name}? Các cuộc họp đã đặt phòng này sẽ không còn phòng."
+    },
+    "meetingTemplates": {
+      "title": "Mẫu cuộc họp",
+      "hint": "Bộ tuỳ chọn cuộc họp đặt sẵn để người tổ chức chọn khi lên lịch. Tuỳ chọn bị khoá thì người tổ chức không đổi được; tuỳ chọn bị ẩn thì họ không thấy.",
+      "none": "Chưa có mẫu cuộc họp.",
+      "add": "Thêm mẫu",
+      "name": "Tên",
+      "description": "Mô tả",
+      "option": "Tuỳ chọn",
+      "value": "Giá trị",
+      "locked": "Khoá",
+      "hidden": "Ẩn",
+      "confirmDelete": "Xoá mẫu cuộc họp \"{name}\"? Các cuộc họp đã tạo vẫn giữ tuỳ chọn."
     },
     "meetingLabels": {
       "title": "Nhãn độ nhạy cho cuộc họp",

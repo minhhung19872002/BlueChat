@@ -73,6 +73,8 @@ export interface MeetingInput {
   /** A channel meeting (T-142): posted in this channel, its thread is the meeting's chat. */
   teamId?: string;
   channelId?: string;
+  /** The meeting template to schedule with (T-608). */
+  templateId?: string;
 }
 
 /** Meeting options (T-148); enums as the server names them. */
@@ -118,6 +120,8 @@ export interface MeetingOptions {
   themeId?: string | null;
   /** The meeting's sensitivity label (T-607): the options it sets are locked. */
   labelId?: string | null;
+  /** The template the meeting was scheduled with (T-608); the options it locks or hides are not the organiser's. */
+  templateId?: string | null;
   interpreters?: { userId: string; from: string; to: string }[];
   allowForwarding: boolean;
   /** Invitees may forward the meeting to others (T-458). */

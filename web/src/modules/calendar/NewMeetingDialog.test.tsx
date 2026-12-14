@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "../../i18n";
 
 const bookableRooms = vi.fn();
@@ -12,10 +12,13 @@ vi.mock("../../api/meetings", () => ({
     setRoom: (id: string, room: string | null) => setRoom(id, room), availability: vi.fn().mockResolvedValue([]),
   },
 }));
+const templates = vi.hoisted(() => vi.fn());
+vi.mock("../../api/meetingTemplates", () => ({ meetingTemplatesApi: { list: () => templates() } }));
 vi.mock("../../api/client", () => ({ api: { people: vi.fn().mockResolvedValue([]), teams: () => Promise.resolve([]) } }));
 const session = vi.hoisted(() => ({ me: { userId: "me" } as Record<string, unknown>, settings: {} }));
 vi.mock("../../store/session", () => ({ useSession: (select: (s: unknown) => unknown) => select(session) }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
+beforeEach(() => templates.mockResolvedValue([]));
 
 const { NewMeetingDialog } = await import("./NewMeetingDialog");
 
@@ -62,5 +65,21 @@ describe("booking a room when scheduling (T-511)", () => {
     expect(screen.getByRole("option", { name: /Iris/ })).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Seats at least"), { target: { value: "50" } });
     expect(screen.getByRole("option", { name: "No room fits: change the filters" })).toBeTruthy();
+  });
+});
+
+describe("scheduling with a meeting template (T-608)", () => {
+  it("offers the organisation's templates and sends the chosen one", async () => {
+    bookableRooms.mockResolvedValue([]);
+    templates.mockResolvedValue([{ id: "t1", name: "Client call", description: "Guests wait", values: {}, locked: [], hidden: [] }]);
+    create.mockResolvedValue({ meeting, passcode: "abc123" });
+    render(<QueryClientProvider client={new QueryClient()}>
+      <NewMeetingDialog day={new Date("2027-03-01T00:00:00Z")} timeZone="UTC" onClose={() => undefined} onCreated={() => undefined} />
+    </QueryClientProvider>);
+    await screen.findByRole("option", { name: "Client call" });
+    fireEvent.change(screen.getByLabelText("Template"), { target: { value: "t1" } });
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Plan" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ title: "Plan", templateId: "t1" })));
   });
 });

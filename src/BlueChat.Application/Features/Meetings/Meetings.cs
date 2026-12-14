@@ -139,7 +139,8 @@ public sealed record CreateMeeting(
     string? Recurrence,
     IReadOnlyList<MeetingInviteeInput> Invitees,
     Guid? TeamId = null,
-    Guid? ChannelId = null)
+    Guid? ChannelId = null,
+    Guid? TemplateId = null)
     : MeetingInput(Title, DescriptionHtml, StartAt, EndAt, TimeZone, Recurrence, Invitees), IRequest<CreatedMeetingDto>;
 
 public sealed record UpdateMeeting(
@@ -362,7 +363,9 @@ public sealed class CreateMeetingHandler(BlueChatDbContext db, ICurrentUser curr
                 PasscodeHash = MeetingRules.HashPasscode(passcode),
                 IcsUid = $"{Guid.CreateVersion7():N}@bluechat",
                 // The organisation's default sensitivity label (T-607) goes on new meetings.
-                Options = await MeetingLabelRules.WithDefaultAsync(db, MeetingOptionsDto.FromPolicy(policy), ct),
+                // Then the template it is scheduled with (T-608).
+                Options = await MeetingTemplateRules.ApplyAsync(db, request.TemplateId,
+                    await MeetingLabelRules.WithDefaultAsync(db, MeetingOptionsDto.FromPolicy(policy), ct), ct),
             };
             db.Meetings.Add(meeting);
             var invitees = request.Invitees.Select(invitee => new MeetingInvitee
@@ -1057,6 +1060,9 @@ public sealed record MeetingOptionsDto
     /// <summary>The meeting's sensitivity label (T-607): the options it sets cannot be changed while it is on.</summary>
     public Guid? LabelId { get; init; }
 
+    /// <summary>The template the meeting was scheduled with (T-608): the options it locks cannot be changed.</summary>
+    public Guid? TemplateId { get; init; }
+
     public Guid? ThemeId { get; init; }
 
     /// <summary>Invitees may forward the meeting to others (T-458; Microsoft Support "Invite people to a meeting in Microsoft Teams", read
@@ -1235,7 +1241,14 @@ public sealed class UpdateMeetingOptionsHandler(BlueChatDbContext db, ICurrentUs
             throw AppException.Forbidden("meeting_organizer_only");
         }
 
-        // A sensitivity label's settings (T-607) win over what was sent: "Any meeting settings applied by the label can't be changed".
+        // The template's locked options (T-608) and then the sensitivity label's settings (T-607) win over what was sent.
+        var current = MeetingOptionsDto.Read(meeting.Options);
+        request = request with { Options = request.Options with { TemplateId = current.TemplateId } };
+        if (current.TemplateId is { } templateId && await db.MeetingTemplates.AsNoTracking().FirstOrDefaultAsync(t => t.Id == templateId, ct) is { } template)
+        {
+            request = request with { Options = MeetingTemplateRules.Lock(request.Options, template) };
+        }
+
         if (request.Options.LabelId is { } labelId)
         {
             var label = await db.MeetingLabels.AsNoTracking().FirstOrDefaultAsync(l => l.Id == labelId, ct)

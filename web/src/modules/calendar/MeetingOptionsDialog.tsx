@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { meetingTemplatesApi } from "../../api/meetingTemplates";
 import { meetingLabelsApi } from "../../api/meetingLabels";
 import { lockedBy, withLabel } from "../../api/meetingLabelOptions";
 import { meetingThemesApi } from "../../api/meetingThemes";
@@ -37,7 +38,11 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
   // The sensitivity label (T-607): "Any meeting settings applied by the label can't be changed directly".
   const labels = useQuery({ queryKey: ["meeting-labels"], queryFn: meetingLabelsApi.list });
   const label = labels.data?.find((l) => l.id === options?.labelId);
-  const locked = lockedBy(label);
+  // The template it was scheduled with (T-608): what it locks cannot change, what it hides is not shown.
+  const templates = useQuery({ queryKey: ["meeting-templates"], queryFn: meetingTemplatesApi.list, enabled: !!options?.templateId });
+  const template = templates.data?.find((item) => item.id === options?.templateId);
+  const locked = new Set<keyof MeetingOptions>([...lockedBy(label), ...(template?.locked ?? [])]);
+  const hidden = new Set<keyof MeetingOptions>(template?.hidden ?? []);
 
   const save = async () => {
     if (!options) return;
@@ -55,8 +60,9 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
       <h2>{t("meetingOptions.title")}</h2>
       <p>{meeting.title}</p>
       {options && <fieldset disabled={!canEdit} className="bc-meeting-options">
-        {(labels.data?.length ?? 0) > 0 && <label>{t("meetingOptions.label")}
-          <select value={options.labelId ?? ""} onChange={(e) => {
+        {template && <p className="bc-meeting-note" role="note">{t("meetingOptions.templateNote", { name: template.name })}</p>}
+        {(labels.data?.length ?? 0) > 0 && !hidden.has("labelId") && <label>{t("meetingOptions.label")}
+          <select value={options.labelId ?? ""} disabled={locked.has("labelId")} onChange={(e) => {
             const chosen = labels.data?.find((l) => l.id === e.target.value);
             setOptions((o) => (o ? (chosen ? withLabel(o, chosen) : { ...o, labelId: null }) : o));
           }}>
@@ -65,24 +71,24 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
           </select>
         </label>}
         {label && locked.size > 0 && <p className="bc-meeting-note" role="note">{t("meetingOptions.labelLocked", { name: label.name })}</p>}
-        <label>{t("meetingOptions.lobbyBypass")}
+        {!hidden.has("lobbyBypass") && <label>{t("meetingOptions.lobbyBypass")}
           <select value={options.lobbyBypass} disabled={locked.has("lobbyBypass")} onChange={(e) => set({ lobbyBypass: e.target.value as MeetingOptions["lobbyBypass"] })}>
             {BYPASS.map((v) => <option key={v} value={v}>{t(`meetingOptions.bypass_${v}`)}</option>)}
           </select>
-        </label>
-        <label>{t("meetingOptions.lobbyAdmitters")}
-          <select value={options.lobbyAdmitters ?? "OrganizersAndPresenters"} onChange={(e) => set({ lobbyAdmitters: e.target.value as NonNullable<MeetingOptions["lobbyAdmitters"]> })}>
+        </label>}
+        {!hidden.has("lobbyAdmitters") && <label>{t("meetingOptions.lobbyAdmitters")}
+          <select value={options.lobbyAdmitters ?? "OrganizersAndPresenters"} disabled={locked.has("lobbyAdmitters")} onChange={(e) => set({ lobbyAdmitters: e.target.value as NonNullable<MeetingOptions["lobbyAdmitters"]> })}>
             {ADMITTERS.map((v) => <option key={v} value={v}>{t(`meetingOptions.admitters_${v}`)}</option>)}
           </select>
-        </label>
+        </label>}
         <label className="bc-meeting-switch"><input type="checkbox" checked={options.rejectLobby ?? false}
           onChange={(e) => set({ rejectLobby: e.target.checked })} />{t("meetingOptions.rejectLobby")}</label>
-        <label>{t("meetingOptions.presenters")}
+        {!hidden.has("presenters") && <label>{t("meetingOptions.presenters")}
           <select value={options.presenters} disabled={locked.has("presenters")} onChange={(e) => set({ presenters: e.target.value as MeetingOptions["presenters"] })}>
             {/* Hidden attendee names need chosen presenters, not everyone (T-507). */}
             {PRESENTERS.map((v) => <option key={v} value={v} disabled={v === "Everyone" && options.hideAttendeeNames}>{t(`meetingOptions.presenters_${v}`)}</option>)}
           </select>
-        </label>
+        </label>}
         {options.presenters === "Specific" && <ul aria-label={t("meetingOptions.presenters")}>
           {members.map((i) => (
             <li key={i.userId}><label><input type="checkbox" checked={options.presenterIds.includes(i.userId!)}
@@ -121,16 +127,16 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
               {members.find((i) => i.userId === id)?.displayName ?? id}</label></li>;
           })}
         </ul>}
-        <label>{t("meetingOptions.chat")}
-          <select value={options.chat} onChange={(e) => set({ chat: e.target.value as MeetingOptions["chat"] })}>
+        {!hidden.has("chat") && <label>{t("meetingOptions.chat")}
+          <select value={options.chat} disabled={locked.has("chat")} onChange={(e) => set({ chat: e.target.value as MeetingOptions["chat"] })}>
             {CHAT.map((v) => <option key={v} value={v}>{t(`meetingOptions.chat_${v}`)}</option>)}
           </select>
-        </label>
-        <label>{t("meetingOptions.recorders")}
+        </label>}
+        {!hidden.has("recorders") && <label>{t("meetingOptions.recorders")}
           <select value={options.recorders ?? "OrganizersAndPresenters"} disabled={locked.has("recorders")} onChange={(e) => set({ recorders: e.target.value as NonNullable<MeetingOptions["recorders"]> })}>
             {RECORDERS.map((v) => <option key={v} value={v}>{t(`meetingOptions.recorders_${v}`)}</option>)}
           </select>
-        </label>
+        </label>}
         <label>{t("meetingOptions.recordingAccess")}
           <select value={options.recordingAccess ?? "Everyone"} onChange={(e) => set({ recordingAccess: e.target.value as NonNullable<MeetingOptions["recordingAccess"]> })}>
             {RECORDING_ACCESS.map((v) => <option key={v} value={v}>{t(`meetingOptions.recordingAccess_${v}`)}</option>)}
@@ -144,7 +150,7 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
               {i.displayName ?? i.userId}</label></li>;
           })}
         </ul>}
-        {SWITCHES.map((key) => (
+        {SWITCHES.filter((key) => !hidden.has(key)).map((key) => (
           <label key={key} className="bc-meeting-switch"><input type="checkbox" checked={options[key] ?? key === "allowInviteForwarding"}
             // Once saved on, attendee names stay hidden (T-507); not with everyone presenting.
             disabled={locked.has(key) || (key === "hideAttendeeNames" && (loaded.data?.hideAttendeeNames === true || options.presenters === "Everyone"))}
@@ -168,8 +174,8 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
         <ThemeOptions options={options} set={set} />
         <InterpretationOptions options={options} set={set} members={members.filter((i) => i.userId !== meeting.organizerId
           && !(options.coOrganizerIds ?? []).includes(i.userId!)).map((i) => ({ userId: i.userId!, name: i.displayName ?? i.userId! }))} />
-        <label className="bc-meeting-switch"><input type="checkbox" checked={options.attendanceReport ?? true}
-          onChange={(e) => set({ attendanceReport: e.target.checked })} />{t("meetingOptions.attendanceReport")}</label>
+        {!hidden.has("attendanceReport") && <label className="bc-meeting-switch"><input type="checkbox" checked={options.attendanceReport ?? true}
+          disabled={locked.has("attendanceReport")} onChange={(e) => set({ attendanceReport: e.target.checked })} />{t("meetingOptions.attendanceReport")}</label>}
       </fieldset>}
       {canEdit && <PollDrafts meetingId={meeting.id} mode="prepare" />}
       {error && <p role="alert">{error}</p>}

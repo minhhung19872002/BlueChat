@@ -1181,6 +1181,20 @@ public sealed class BrandedReaction : Entity
     public required string ContentType { get; set; }
 }
 
+/// <summary>meeting.templates: a meeting template (T-608): option values (a JSON object of meeting options) and which of them are locked or hidden.</summary>
+public sealed class MeetingTemplate : Entity
+{
+    public required string Name { get; set; }
+
+    public string? Description { get; set; }
+
+    public string Values { get; set; } = "{}";
+
+    public List<string> Locked { get; set; } = [];
+
+    public List<string> Hidden { get; set; } = [];
+}
+
 /// <summary>meeting.labels: a sensitivity label for meetings (T-607): the options it sets (JSON) and whether new meetings get it.</summary>
 public sealed class MeetingLabel : Entity
 {

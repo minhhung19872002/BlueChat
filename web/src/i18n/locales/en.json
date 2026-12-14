@@ -2063,6 +2063,8 @@
     "speedDialRemove": "Remove {name} from speed dial"
   },
   "meeting": {
+    "template": "Template",
+    "templateNone": "No template",
     "peopleIn": "In the meeting: {count}",
     "organizerIn": "The organizer is here",
     "organizerNotIn": "The organizer hasn't joined yet",
@@ -2165,6 +2167,7 @@
     "noChannel": "No channel"
   },
   "meetingOptions": {
+    "templateNote": "Scheduled with the template \"{name}\": some options are set by it and can't be changed here.",
     "label": "Sensitivity",
     "labelNone": "None",
     "labelLocked": "Some options are set by the sensitivity label \"{name}\" and can't be changed here.",
@@ -2435,6 +2438,19 @@
       "building": "Building",
       "capacity": "Seats",
       "confirmDelete": "Delete {name}? Meetings that booked it will show no room."
+    },
+    "meetingTemplates": {
+      "title": "Meeting templates",
+      "hint": "Preset meeting options that organizers pick when scheduling. A locked option can't be changed by the organizer; a hidden one isn't shown to them.",
+      "none": "No meeting templates yet.",
+      "add": "Add template",
+      "name": "Name",
+      "description": "Description",
+      "option": "Option",
+      "value": "Value",
+      "locked": "Locked",
+      "hidden": "Hidden",
+      "confirmDelete": "Delete the meeting template \"{name}\"? Its meetings keep their options."
     },
     "meetingLabels": {
       "title": "Sensitivity labels for meetings",
