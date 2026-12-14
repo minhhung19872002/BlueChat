@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { NewChatPanel } from "../src/modules/chat/ChatPeople";
 import { PersonCardProvider } from "../src/presence/PersonCard";
 
 // The profile card with sample data (T-344): nothing is sent anywhere.
@@ -42,6 +43,7 @@ export function ChatPreview({ messages, onMessage }: { messages: ChatMessageView
   const [searchFiles, setSearchFiles] = useState(false);
   const [focusId, setFocusId] = useState<string | null>(null);
   const when = (iso: string) => new Date(iso).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" });
+  const [startingChat, setStartingChat] = useState(() => new URLSearchParams(window.location.search).get("new") === "1");
   const views = messages.map((message) => ({ ...message, ...changes[message.id] }));
   const change = (id: string, patch: Partial<ChatMessageView>) => setChanges((current) => ({ ...current, [id]: { ...current[id], ...patch } }));
   const find = (id: string | null) => views.find((message) => message.id === id);
@@ -69,6 +71,9 @@ export function ChatPreview({ messages, onMessage }: { messages: ChatMessageView
 
   return <PersonCardProvider actions={previewPeople}><ChatWorkspace conversations={conversations} selectedId="notes" messages={views} firstUnreadId={views[1]?.id ?? null} previewHint="Chỉ xem thử · Ctrl+Enter để gửi"
     sections={[{ id: "project", name: "Dự án", conversationIds: ["design"] }]}
+    // ?new=1 (T-451): the "New chat" panel, as a window opened with Ctrl+Shift+N shows it.
+    listPanel={startingChat ? <NewChatPanel search={async () => [{ userId: "00000000-0000-7000-8000-000000000001", displayName: "Minh", email: "minh@acme.test", isGuest: false }]}
+      onCreate={async () => setStartingChat(false)} onClose={() => setStartingChat(false)} /> : undefined}
     mentionItems={[{ id: "everyone", label: "Mọi người" }, { id: "00000000-0000-7000-8000-000000000001", label: "Minh" }]}
     onSend={({ text, html, files }) => {
       onMessage({ id: crypto.randomUUID(), author: "Bạn", text, html: html || undefined, files: files.map((file) => file.name), own: true,
