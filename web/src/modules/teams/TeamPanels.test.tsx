@@ -290,12 +290,23 @@ describe("team panels", () => {
   it("changes a channel's notifications", async () => {
     const onChange = vi.fn().mockResolvedValue(undefined);
     render(<ChannelNotificationsPanel channelName="News" notifications={{ newPosts: false, banner: true, includeThreadReplies: false }} onChange={onChange} onClose={vi.fn()} />);
-    fireEvent.click(screen.getByRole("checkbox", { name: "teams.notifyNewPosts" }));
-    await waitFor(() => expect(onChange).toHaveBeenCalledWith({ notifyNewPosts: true }));
+    expect(screen.getByRole<HTMLInputElement>("radio", { name: "teams.notifyMentionsReplies" }).checked).toBe(true);
+    fireEvent.click(screen.getByRole("radio", { name: "teams.notifyNewPosts" }));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith({ notifyNewPosts: true, muted: false }));
     fireEvent.click(screen.getByRole("radio", { name: "teams.notifyFeedOnly" }));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith({ notifyBanner: false }));
-    fireEvent.click(screen.getByRole("button", { name: "teams.notifyOff" }));
-    await waitFor(() => expect(onChange).toHaveBeenCalledWith({ notifyNewPosts: false, includeThreadReplies: false, notifyBanner: false }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "teams.notifyTagMentions" }));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith({ notifyTagMentions: false }));
+    fireEvent.click(screen.getByRole("radio", { name: "teams.notifyMute" }));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith({ muted: true }));
+  });
+
+  it("shows a muted channel as muted, with its other settings off (T-524)", () => {
+    render(<ChannelNotificationsPanel channelName="News" notifications={{ newPosts: false, banner: true, includeThreadReplies: false, muted: true, tagMentions: true }}
+      onChange={vi.fn()} onClose={vi.fn()} />);
+    expect(screen.getByRole<HTMLInputElement>("radio", { name: "teams.notifyMute" }).checked).toBe(true);
+    expect(screen.getByRole<HTMLInputElement>("checkbox", { name: "teams.notifyTagMentions" }).disabled).toBe(true);
+    expect(screen.getByText("teams.notifyMuteHint")).toBeTruthy();
   });
 
   it("saves a channel name and description", async () => {

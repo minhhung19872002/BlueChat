@@ -120,6 +120,13 @@ public sealed class ChannelPreference : Entity
     /// <summary>"Include thread replies": every reply in the channel, not only in followed posts.</summary>
     public bool IncludeThreadReplies { get; set; }
 
+    /// <summary>T-524 "Mute": nothing from the channel reaches the person (no new posts, replies, channel, team or tag mentions);
+    /// an @mention of them by name still does.</summary>
+    public bool Muted { get; set; }
+
+    /// <summary>T-524: notified when a tag they carry is @mentioned in the channel.</summary>
+    public bool NotifyTagMentions { get; set; } = true;
+
     /// <summary>When the person last opened the channel (T-471): posts and replies after it are new to them.</summary>
     public DateTimeOffset? LastVisitedAt { get; set; }
 }

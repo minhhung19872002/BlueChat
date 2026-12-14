@@ -94,7 +94,14 @@ public sealed class ActivityFeed(BlueChatDbContext db, ICurrentUser currentUser,
             }
         }
 
-        foreach (var (user, kind) in reasons.Where(reason => reason.Key != currentUser.UserId))
+        // T-524: a muted channel reaches the person only by their name; a channel's tag mentions can be turned off on their own.
+        var quiet = conversation.ChannelId is { } quietIn
+            ? (await db.ChannelPreferences.AsNoTracking().Where(item => item.ChannelId == quietIn && reasons.Keys.Contains(item.UserId)
+                    && (item.Muted || !item.NotifyTagMentions)).Select(item => new { item.UserId, item.Muted }).ToListAsync(ct))
+                .ToDictionary(item => item.UserId, item => item.Muted)
+            : [];
+        foreach (var (user, kind) in reasons.Where(reason => reason.Key != currentUser.UserId
+            && !(quiet.TryGetValue(reason.Key, out var muted) && reason.Value != ActivityKind.Mention && (muted || reason.Value == ActivityKind.TagMention))))
         {
             Add(new ActivityItem { UserId = user, Kind = kind, ActorId = currentUser.UserId, ConversationId = conversation.Id, MessageId = message.Id,
                 TeamId = conversation.TeamId, ChannelId = conversation.ChannelId }, await BannerAsync(user, conversation.ChannelId, kind, ct));
@@ -105,6 +112,9 @@ public sealed class ActivityFeed(BlueChatDbContext db, ICurrentUser currentUser,
             }
         }
     }
+
+    private Task<bool> MutedAsync(Guid userId, Guid? channelId, CancellationToken ct) =>
+        channelId is null ? Task.FromResult(false) : db.ChannelPreferences.AnyAsync(item => item.UserId == userId && item.ChannelId == channelId && item.Muted, ct);
 
     /// <summary>T-082: the channel's own notifications ("Activity" only) do not pop up; personal ones always may.</summary>
     private async Task<bool> BannerAsync(Guid userId, Guid? channelId, ActivityKind kind, CancellationToken ct) =>
@@ -151,6 +161,7 @@ public sealed class ActivityFeed(BlueChatDbContext db, ICurrentUser currentUser,
         var author = await db.Messages.AsNoTracking().Where(message => message.ConversationId == conversation.Id && message.Sequence == 1)
             .Select(message => (Guid?)message.SenderId).FirstOrDefaultAsync(ct);
         if (author is { } user && user != currentUser.UserId && !pending.Any(item => item.UserId == user && item.MessageId == reply.Id)
+            && !await MutedAsync(user, conversation.ChannelId, ct)
             && !await db.PostFollows.AnyAsync(item => item.PostId == conversation.Id && item.UserId == user && !item.Following, ct)
             && await ReadsAsync(user, conversation, reply, ct))
         {
@@ -166,8 +177,10 @@ public sealed class ActivityFeed(BlueChatDbContext db, ICurrentUser currentUser,
         // Followers of the post, and people who get every reply of the channel, who still read it.
         var channel = await db.Channels.AsNoTracking().SingleAsync(item => item.Id == channelId, ct);
         var readers = ChannelReaders.UserIds(db, channel);
-        var unfollowed = db.PostFollows.Where(item => item.PostId == conversation.Id && !item.Following).Select(item => item.UserId);
-        var followers = await db.PostFollows.Where(item => item.PostId == conversation.Id && item.Following && readers.Contains(item.UserId))
+        var unfollowed = db.PostFollows.Where(item => item.PostId == conversation.Id && !item.Following).Select(item => item.UserId)
+            .Union(db.ChannelPreferences.Where(item => item.ChannelId == channelId && item.Muted).Select(item => item.UserId));
+        var followers = await db.PostFollows.Where(item => item.PostId == conversation.Id && item.Following && readers.Contains(item.UserId)
+                && !unfollowed.Contains(item.UserId))
             .Select(item => item.UserId)
             .Union(db.ChannelPreferences.Where(item => item.ChannelId == channelId && item.IncludeThreadReplies && readers.Contains(item.UserId)
                 && !unfollowed.Contains(item.UserId)).Select(item => item.UserId))

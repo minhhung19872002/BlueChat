@@ -127,7 +127,7 @@ public sealed record ChannelDto(Guid Id, string Name, string? Description, bool 
     DateTimeOffset? LastVisitedAt = null);
 
 /// <summary>The caller's notification settings for a channel (T-082).</summary>
-public sealed record ChannelNotificationsDto(bool NewPosts, bool Banner, bool IncludeThreadReplies);
+public sealed record ChannelNotificationsDto(bool NewPosts, bool Banner, bool IncludeThreadReplies, bool Muted = false, bool TagMentions = true);
 
 /// <summary><c>Archived</c>: the team is read only (T-066). <c>JoinCode</c> is shown to owners only (T-057). <c>ImageKey</c>
 /// changes whenever the team image does, so clients reload it (T-064); null without an image.</summary>

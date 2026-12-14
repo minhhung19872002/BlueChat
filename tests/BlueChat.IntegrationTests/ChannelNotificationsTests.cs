@@ -50,6 +50,45 @@ public sealed class ChannelNotificationsTests(StackFixture stack)
         Kinds(await FeedAsync(ann)).Should().HaveCount(4);
     }
 
+    [Fact]
+    public async Task A_muted_channel_reaches_someone_only_by_name_and_tag_mentions_can_be_turned_off_alone()
+    {
+        // T-524: "All new messages", "@mentions and replies" or "Mute", and tag mentions on their own.
+        var (ann, ben, cat, _, team, channel) = await SetupAsync();
+        string Channel() => $"/api/v1/teams/{team}/channels/{channel}";
+        var tag = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{team}/tags", new { name = "Trực ca", userIds = new[] { ben.Id, cat.Id } })))
+            .GetProperty("id").GetGuid();
+        var mine = await PostAsync(ben, Channel(), "bài của Ben");
+        await StackFixture.DataAsync(await ben.Client.PutAsJsonAsync($"{Channel()}/preference", new { notifyNewPosts = true }));
+        var muted = await StackFixture.DataAsync(await ben.Client.PutAsJsonAsync($"{Channel()}/preference", new { muted = true }));
+        muted.GetProperty("notifications").GetProperty("muted").GetBoolean().Should().BeTrue();
+        muted.GetProperty("notifications").GetProperty("newPosts").GetBoolean().Should().BeFalse("muting turns off all new posts");
+
+        // New posts, replies to his post, channel and tag mentions: nothing. His name: still.
+        await PostAsync(ann, Channel(), "bài mới");
+        await ReplyAsync(cat, Channel(), mine, "trả lời Ben");
+        await ReplyAsync(ann, Channel(), mine, "x", $"""<p><span data-type="mention" data-id="channel">@Chung</span> <span data-type="mention" data-id="tag:{tag}">@Trực ca</span></p>""");
+        (await FeedAsync(ben)).Should().BeEmpty();
+        await ReplyAsync(ann, Channel(), mine, "x", $"""<p><span data-type="mention" data-id="{ben.Id}">@Ben</span> xem</p>""");
+        Kinds(await FeedAsync(ben)).Should().Equal(ActivityKind.Mention);
+
+        // Cat keeps the channel but turns tag mentions off: the tag no longer reaches her, a channel mention does.
+        await StackFixture.DataAsync(await cat.Client.PutAsJsonAsync($"{Channel()}/preference", new { notifyTagMentions = false }));
+        // (She follows the post, having replied: replies still reach her as such.)
+        var tagged = Kinds(await FeedAsync(cat)).Count(kind => kind == ActivityKind.TagMention);
+        await ReplyAsync(ann, Channel(), mine, "x", $"""<p><span data-type="mention" data-id="tag:{tag}">@Trực ca</span></p>""");
+        Kinds(await FeedAsync(cat)).Count(kind => kind == ActivityKind.TagMention).Should().Be(tagged);
+        Kinds(await FeedAsync(cat)).First().Should().Be(ActivityKind.ThreadReply);
+        await ReplyAsync(ann, Channel(), mine, "x", """<p><span data-type="mention" data-id="channel">@Chung</span></p>""");
+        Kinds(await FeedAsync(cat)).First().Should().Be(ActivityKind.ChannelMention);
+
+        // Asking for all new messages again unmutes.
+        var back = await StackFixture.DataAsync(await ben.Client.PutAsJsonAsync($"{Channel()}/preference", new { notifyNewPosts = true }));
+        back.GetProperty("notifications").GetProperty("muted").GetBoolean().Should().BeFalse();
+        await PostAsync(cat, Channel(), "bài sau");
+        Kinds(await FeedAsync(ben)).First().Should().Be(ActivityKind.NewPost);
+    }
+
     /// <summary>Review 2026-11-30: an author who left a private channel heard (by push, with the text) of replies to their post.</summary>
     [Fact]
     public async Task Someone_who_no_longer_reads_a_channel_hears_nothing_of_it()

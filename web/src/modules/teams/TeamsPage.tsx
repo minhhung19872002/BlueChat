@@ -347,7 +347,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     const { teamId, channelId } = panel;
     const channel = locate(teamId, channelId)?.channel;
     if (channel) panelView = <ChannelNotificationsPanel key={`notify-${channelId}`} channelName={channel.name} onClose={() => setPanel(null)}
-      notifications={channel.notifications ?? { newPosts: false, banner: true, includeThreadReplies: false }}
+      notifications={channel.notifications ?? { newPosts: false, banner: true, includeThreadReplies: false, muted: false, tagMentions: true }}
       onChange={async (change) => { await api.setChannelNotifications(teamId, channelId, change); await refresh(); }} />;
   } else if (panel?.kind === "find") {
     const { teamId, channelId } = panel;

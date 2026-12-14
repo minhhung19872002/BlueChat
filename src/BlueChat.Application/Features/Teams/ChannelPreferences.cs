@@ -39,7 +39,8 @@ public static class ChannelPreferences
         ChannelMemberRole? role = roles is not null && roles.TryGetValue(channel.Id, out var found) ? found : null;
         return new ChannelDto(channel.Id, channel.Name, channel.Description, channel.IsGeneral, channel.SortOrder,
             !channel.IsGeneral && preference?.Hidden == true, preference?.PinnedOrder, channel.Type, role, channel.Layout,
-            Notifications: new ChannelNotificationsDto(preference?.NotifyNewPosts ?? false, preference?.NotifyBanner ?? true, preference?.IncludeThreadReplies ?? false),
+            Notifications: new ChannelNotificationsDto(preference?.NotifyNewPosts ?? false, preference?.NotifyBanner ?? true, preference?.IncludeThreadReplies ?? false,
+                preference?.Muted ?? false, preference?.NotifyTagMentions ?? true),
             LastVisitedAt: preference?.LastVisitedAt);
     }
 }
@@ -47,7 +48,7 @@ public static class ChannelPreferences
 /// <summary>Hides or shows, pins or unpins a channel in the caller's own list; null leaves that part as it is.</summary>
 /// <summary>Null leaves a part as it is. The notification parts are T-082 (docs/00 D27).</summary>
 public sealed record SetChannelPreference(Guid TeamId, Guid ChannelId, bool? Hidden, bool? Pinned, bool? NotifyNewPosts = null, bool? NotifyBanner = null,
-    bool? IncludeThreadReplies = null) : IRequest<ChannelDto>;
+    bool? IncludeThreadReplies = null, bool? Muted = null, bool? NotifyTagMentions = null) : IRequest<ChannelDto>;
 
 /// <summary>Follows (or stops following) a channel post: its replies land in the person's feed.</summary>
 public sealed record FollowChannelPost(Guid TeamId, Guid ChannelId, Guid PostId, bool Following) : IRequest;
@@ -127,6 +128,13 @@ public sealed class SetChannelPreferenceHandler(BlueChatDbContext db, ICurrentUs
         preference.NotifyNewPosts = request.NotifyNewPosts ?? preference.NotifyNewPosts;
         preference.NotifyBanner = request.NotifyBanner ?? preference.NotifyBanner;
         preference.IncludeThreadReplies = request.IncludeThreadReplies ?? preference.IncludeThreadReplies;
+        preference.NotifyTagMentions = request.NotifyTagMentions ?? preference.NotifyTagMentions;
+        // T-524: the three levels. Muting turns off all new posts; asking for all new posts unmutes.
+        preference.Muted = request.Muted ?? (request.NotifyNewPosts == true ? false : preference.Muted);
+        if (preference.Muted)
+        {
+            preference.NotifyNewPosts = false;
+        }
         if (request.Hidden is { } hidden)
         {
             preference.Hidden = hidden;

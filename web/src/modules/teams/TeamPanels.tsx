@@ -101,27 +101,42 @@ export function CreateTeamPanel({ search, onCreate, onClose, ownedTeams = [], on
 }
 
 /** A channel's notifications for the user (T-082): every new post, "Activity" only or with a pop-up, every reply. */
+export type ChannelNotificationSettings = { newPosts: boolean; banner: boolean; includeThreadReplies: boolean; muted?: boolean; tagMentions?: boolean };
+export type ChannelNotificationChange = { notifyNewPosts?: boolean; notifyBanner?: boolean; includeThreadReplies?: boolean; muted?: boolean; notifyTagMentions?: boolean };
+
+/**
+ * A channel's notifications (T-082, T-096). T-524 (Microsoft Tech Community "What's new in Microsoft Teams | October - December 2026",
+ * read 2026-12-14: "Choose from three options for each channel: All new messages, @mentions and replies, or Mute." and "adjust settings
+ * for unfollowed threads and tag mentions"): the three levels, replies in posts one does not follow, and tag mentions on their own.
+ */
 export function ChannelNotificationsPanel({ channelName, notifications, onChange, onClose }: {
   channelName: string;
-  notifications: { newPosts: boolean; banner: boolean; includeThreadReplies: boolean };
-  onChange: (change: { notifyNewPosts?: boolean; notifyBanner?: boolean; includeThreadReplies?: boolean }) => Promise<void>;
+  notifications: ChannelNotificationSettings;
+  onChange: (change: ChannelNotificationChange) => Promise<void>;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
   const { error, busy, run } = useAction();
+  const muted = notifications.muted === true;
+  const level = muted ? "mute" : notifications.newPosts ? "all" : "mentions";
   return <Panel title={t("teams.channelNotifications", { name: channelName })} onClose={onClose}>
-    <label className="bc-team-toggle"><input type="checkbox" checked={notifications.newPosts} disabled={busy}
-      onChange={(event) => void run(() => onChange({ notifyNewPosts: event.target.checked }))} />{t("teams.notifyNewPosts")}</label>
-    <label className="bc-team-toggle"><input type="checkbox" checked={notifications.includeThreadReplies} disabled={busy}
+    <fieldset className="bc-team-choice"><legend>{t("teams.notifyLevel")}</legend>
+      <label><input type="radio" name="bc-channel-level" checked={level === "all"} disabled={busy}
+        onChange={() => void run(() => onChange({ notifyNewPosts: true, muted: false }))} />{t("teams.notifyNewPosts")}</label>
+      <label><input type="radio" name="bc-channel-level" checked={level === "mentions"} disabled={busy}
+        onChange={() => void run(() => onChange({ notifyNewPosts: false, muted: false }))} />{t("teams.notifyMentionsReplies")}</label>
+      <label><input type="radio" name="bc-channel-level" checked={level === "mute"} disabled={busy}
+        onChange={() => void run(() => onChange({ muted: true }))} />{t("teams.notifyMute")}</label>
+    </fieldset>
+    <label className="bc-team-toggle"><input type="checkbox" checked={notifications.includeThreadReplies} disabled={busy || muted}
       onChange={(event) => void run(() => onChange({ includeThreadReplies: event.target.checked }))} />{t("teams.notifyAllReplies")}</label>
-    <fieldset className="bc-team-choice"><legend>{t("teams.notifyWhere")}</legend>
+    <label className="bc-team-toggle"><input type="checkbox" checked={notifications.tagMentions !== false} disabled={busy || muted}
+      onChange={(event) => void run(() => onChange({ notifyTagMentions: event.target.checked }))} />{t("teams.notifyTagMentions")}</label>
+    <fieldset className="bc-team-choice" disabled={muted}><legend>{t("teams.notifyWhere")}</legend>
       <label><input type="radio" name="bc-channel-banner" checked={notifications.banner} disabled={busy} onChange={() => void run(() => onChange({ notifyBanner: true }))} />{t("teams.notifyBanner")}</label>
       <label><input type="radio" name="bc-channel-banner" checked={!notifications.banner} disabled={busy} onChange={() => void run(() => onChange({ notifyBanner: false }))} />{t("teams.notifyFeedOnly")}</label>
     </fieldset>
-    <small>{t("teams.notifyHint")}</small>
-    {/* One press for the quietest setting (T-096): no new posts, no replies, nothing beyond the activity feed. */}
-    <button type="button" disabled={busy || (!notifications.newPosts && !notifications.includeThreadReplies && !notifications.banner)}
-      onClick={() => void run(() => onChange({ notifyNewPosts: false, includeThreadReplies: false, notifyBanner: false }))}>{t("teams.notifyOff")}</button>
+    <small>{t(muted ? "teams.notifyMuteHint" : "teams.notifyHint")}</small>
     {error && <p className="bc-composer-error" role="alert">{error}</p>}
   </Panel>;
 }

@@ -1966,6 +1966,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("last_visited_at");
 
+                    b.Property<bool>("Muted")
+                        .HasColumnType("boolean")
+                        .HasColumnName("muted");
+
                     b.Property<bool>("NotifyBanner")
                         .HasColumnType("boolean")
                         .HasColumnName("notify_banner");
@@ -1973,6 +1977,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                     b.Property<bool>("NotifyNewPosts")
                         .HasColumnType("boolean")
                         .HasColumnName("notify_new_posts");
+
+                    b.Property<bool>("NotifyTagMentions")
+                        .HasColumnType("boolean")
+                        .HasColumnName("notify_tag_mentions");
 
                     b.Property<int?>("PinnedOrder")
                         .HasColumnType("integer")
