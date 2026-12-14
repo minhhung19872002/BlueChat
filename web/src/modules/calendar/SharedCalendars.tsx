@@ -1,6 +1,7 @@
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MeetingResponse } from "../../api/meetings";
 import { NewMeetingDialog } from "./NewMeetingDialog";
+import { zonedInstant } from "./calendarDates";
 import { Modal } from "antd";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -74,6 +75,23 @@ export function OtherCalendars({ from, to, timeZone, onDay, day, mine }: { from:
   const queryClient = useQueryClient();
   const [creatingFor, setCreatingFor] = useState<SharedCalendar | null>(null);
   const reload = () => void queryClient.invalidateQueries({ queryKey: ["calendars"] });
+  // Changing the title or time of a meeting the owner organises (T-564), in their time zone as I see it.
+  const [editing, setEditing] = useState<{ ownerId: string; meetingId: string; title: string; date: string; time: string; length: number } | null>(null);
+  const startEdit = (ownerId: string, e: SharedEvent) => {
+    const parts = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+      .formatToParts(new Date(e.startAt));
+    const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "00";
+    setEditing({ ownerId, meetingId: e.meetingId!, title: e.title ?? "", date: `${part("year")}-${part("month")}-${part("day")}`,
+      time: `${part("hour")}:${part("minute")}`, length: new Date(e.endAt).getTime() - new Date(e.startAt).getTime() });
+  };
+  const saveEdit = () => {
+    if (!editing || !editing.title.trim()) return;
+    const [y, mo, d] = editing.date.split("-").map(Number);
+    const [h, mi] = editing.time.split(":").map(Number);
+    const start = zonedInstant(new Date(Date.UTC(y!, mo! - 1, d!)), h! * 60 + mi!, timeZone);
+    void calendarsApi.updateMeeting(editing.ownerId, editing.meetingId, { title: editing.title.trim(), startAt: start.toISOString(),
+      endAt: new Date(start.getTime() + editing.length).toISOString() }).then(() => { setEditing(null); reload(); }).catch(() => undefined);
+  };
   const [shown, setShownState] = useState<string[]>(() => {
     try { return JSON.parse(localStorage.getItem("bc.calendar.others") ?? "[]") as string[]; } catch { return []; }
   });
@@ -144,14 +162,15 @@ export function OtherCalendars({ from, to, timeZone, onDay, day, mine }: { from:
   const [split, setSplit] = useState(() => localStorage.getItem("bc.calendar.split") !== "0");
   const setSplitView = (on: boolean) => { setSplit(on); localStorage.setItem("bc.calendar.split", on ? "1" : "0"); };
   const row = (c: SharedCalendar, e: SharedEvent, named: boolean) => {
-    const editing = c.access === "edit" || c.access === "delegate";
+    const mayEdit = c.access === "edit" || c.access === "delegate";
     return <li key={`${c.userId}|${e.startAt}|${e.title ?? ""}`}>
       <span>{time.format(new Date(e.startAt))}–{time.format(new Date(e.endAt))}</span>{" "}
       <strong>{e.title ?? t("calendar.otherBusy")}</strong>
       {named && <em> {c.displayName}</em>}
       {e.location && <span> · {e.location}</span>}
       {e.attendees && e.attendees.length > 0 && <span> · {e.attendees.join(", ")}</span>}
-      {editing && e.meetingId && e.ownerOrganizes && <button type="button" onClick={() => {
+      {mayEdit && e.meetingId && e.ownerOrganizes && <button type="button" onClick={() => startEdit(c.userId, e)}>{t("calendar.editFor", { name: c.displayName })}</button>}
+      {mayEdit && e.meetingId && e.ownerOrganizes && <button type="button" onClick={() => {
         if (window.confirm(t("meeting.confirmCancel", { title: e.title ?? "" }))) void calendarsApi.cancelMeeting(c.userId, e.meetingId!).then(reload).catch(() => undefined);
       }}>{t("calendar.cancelFor", { name: c.displayName })}</button>}
       {c.access === "delegate" && e.meetingId && !e.ownerOrganizes && [MeetingResponse.Accepted, MeetingResponse.Tentative, MeetingResponse.Declined].map((r) =>
@@ -161,6 +180,13 @@ export function OtherCalendars({ from, to, timeZone, onDay, day, mine }: { from:
     </li>;
   };
   return <section className="bc-calendar-others" aria-label={t("calendar.otherCalendars")}>
+    {editing && <div role="group" aria-label={t("calendar.editEvent")} className="bc-calendar-edit-event">
+      <label>{t("meeting.title")}<input value={editing.title} maxLength={256} onChange={(e) => setEditing({ ...editing, title: e.target.value })} /></label>
+      <label>{t("meeting.date")}<input type="date" value={editing.date} onChange={(e) => setEditing({ ...editing, date: e.target.value })} /></label>
+      <label>{t("meeting.time")}<input type="time" value={editing.time} onChange={(e) => setEditing({ ...editing, time: e.target.value })} /></label>
+      <button type="button" onClick={() => setEditing(null)}>{t("meeting.cancelEdit")}</button>
+      <button type="button" className="bc-primary" disabled={!editing.title.trim()} onClick={saveEdit}>{t("calendar.saveEvent")}</button>
+    </div>}
     {creatingFor && day && <NewMeetingDialog day={day} timeZone={timeZone} owner={{ userId: creatingFor.userId, name: creatingFor.displayName }}
       onClose={() => setCreatingFor(null)} onCreated={reload} />}
     <h2>{t("calendar.otherCalendars")}</h2>

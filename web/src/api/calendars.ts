@@ -23,6 +23,8 @@ export interface SharedEvent {
 export const calendarsApi = {
   get: (ownerId: string) => request<SharedCalendar>("GET", `/api/v1/calendars/${ownerId}`),
   createMeeting: (ownerId: string, input: MeetingInput) => request<{ meeting: Meeting; passcode: string }>("POST", `/api/v1/calendars/${ownerId}/meetings`, input),
+  updateMeeting: (ownerId: string, meetingId: string, change: { title: string; startAt: string; endAt: string }) =>
+    request<Meeting>("PUT", `/api/v1/calendars/${ownerId}/meetings/${meetingId}`, change),
   cancelMeeting: (ownerId: string, meetingId: string) => request<Meeting>("POST", `/api/v1/calendars/${ownerId}/meetings/${meetingId}/cancel`),
   respond: (ownerId: string, meetingId: string, response: number) => request<Meeting>("POST", `/api/v1/calendars/${ownerId}/meetings/${meetingId}/response`, { response }),
   sharedWithMe: () => request<SharedCalendar[]>("GET", "/api/v1/calendars/shared-with-me"),

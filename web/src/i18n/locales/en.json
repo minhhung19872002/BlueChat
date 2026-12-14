@@ -859,6 +859,9 @@
     "meetingLive": "Meeting going on now"
   },
   "calendar": {
+    "editFor": "Edit for {name}",
+    "editEvent": "Change the event",
+    "saveEvent": "Save",
     "printTitle": "Print calendar",
     "printCalendars": "Calendars",
     "printFrom": "From",

@@ -788,6 +788,14 @@ public sealed class MeetingsTests(StackFixture stack)
         made.GetProperty("organizerId").GetGuid().Should().Be(an.Id);
         var mine = (await StackFixture.DataAsync(await an.Client.GetAsync($"/api/v1/meetings/{made.GetProperty("id").GetGuid()}")));
         mine.GetProperty("title").GetString().Should().Be("One-on-one");
+        // T-564: Binh moves it and renames it for An; Chi stays invited.
+        var moved = await StackFixture.DataAsync(await binh.Client.PutAsJsonAsync($"/api/v1/calendars/{an.Id}/meetings/{made.GetProperty("id").GetGuid()}",
+            new { title = "One-on-one (moved)", startAt = start.AddHours(2), endAt = start.AddHours(2).AddMinutes(30) }));
+        moved.GetProperty("title").GetString().Should().Be("One-on-one (moved)");
+        moved.GetProperty("startAt").GetDateTimeOffset().Should().BeCloseTo(start.AddHours(2), TimeSpan.FromMilliseconds(1));
+        moved.GetProperty("invitees").EnumerateArray().Select(i => i.GetProperty("userId").GetGuid()).Should().Contain(chi.Id);
+        (await chi.Client.PutAsJsonAsync($"/api/v1/calendars/{an.Id}/meetings/{made.GetProperty("id").GetGuid()}",
+            new { title = "x", startAt = start, endAt = start.AddMinutes(30) })).StatusCode.Should().Be(HttpStatusCode.OK, "a delegate may edit too");
         await StackFixture.DataAsync(await binh.Client.PostAsync($"/api/v1/calendars/{an.Id}/meetings/{made.GetProperty("id").GetGuid()}/cancel", null));
         (await StackFixture.DataAsync(await an.Client.GetAsync($"/api/v1/meetings/{made.GetProperty("id").GetGuid()}"))).GetProperty("cancelled").GetBoolean().Should().BeTrue();
 

@@ -14,8 +14,10 @@ vi.mock("../../api/client", () => ({ api: { saveSettings: (s: unknown) => saveSe
 const getCalendar = vi.fn();
 const cancelMeeting = vi.fn((_o: string, _m: string) => Promise.resolve({}));
 const respond = vi.fn((_o: string, _m: string, _r: number) => Promise.resolve({}));
+const updateMeeting = vi.fn((_o: string, _m: string, _c: unknown) => Promise.resolve({}));
 vi.mock("../../api/calendars", () => ({ calendarsApi: { sharedWithMe: () => sharedWithMe(), events: (...args: unknown[]) => events(...args), get: (id: string) => getCalendar(id),
-  cancelMeeting: (o: string, m: string) => cancelMeeting(o, m), respond: (o: string, m: string, r: number) => respond(o, m, r) } }));
+  cancelMeeting: (o: string, m: string) => cancelMeeting(o, m), respond: (o: string, m: string, r: number) => respond(o, m, r),
+  updateMeeting: (o: string, m: string, c: unknown) => updateMeeting(o, m, c) } }));
 vi.mock("./NewMeetingDialog", () => ({ NewMeetingDialog: (props: { owner: { name: string } }) => <p>new event on {props.owner.name}</p> }));
 vi.mock("../calls/peopleSearch", () => ({ usePeopleSearch: (q: string) => q.length >= 2 ? [{ userId: "u3", displayName: "Chi" }] : [] }));
 vi.mock("../../store/session", () => ({
@@ -101,6 +103,11 @@ describe("shared calendars (T-557)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Declined for Chi: Plan" }));
     await waitFor(() => expect(respond).toHaveBeenCalledWith("u3", "m2", 3));
     expect(screen.queryByRole("button", { name: "Cancel for Chi" })).toBeNull();
+    // T-564: change the time of Binh's meeting for him; the length stays.
+    fireEvent.click(screen.getByRole("button", { name: "Edit for Binh" }));
+    fireEvent.change(screen.getByLabelText("Start"), { target: { value: "09:30" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(updateMeeting).toHaveBeenCalledWith("u2", "m1", { title: "Sync", startAt: "2026-12-02T09:30:00.000Z", endAt: "2026-12-02T10:30:00.000Z" }));
     fireEvent.click(screen.getByRole("button", { name: "New event for Binh" }));
     expect(screen.getByText("new event on Binh")).toBeTruthy();
   });

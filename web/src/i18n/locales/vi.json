@@ -859,6 +859,9 @@
     "meetingLive": "Đang có cuộc họp"
   },
   "calendar": {
+    "editFor": "Sửa thay {name}",
+    "editEvent": "Sửa sự kiện",
+    "saveEvent": "Lưu",
     "printTitle": "In lịch",
     "printCalendars": "Lịch",
     "printFrom": "Từ ngày",

@@ -26,6 +26,13 @@ public sealed class CalendarsController(IMediator mediator) : ControllerBase
         ApiResponse.Ok(await mediator.Send(new CreateMeetingFor(ownerId, new CreateMeeting(body.Title ?? "", body.DescriptionHtml, body.StartAt, body.EndAt,
             body.TimeZone ?? "", body.Recurrence, body.Invitees ?? [])), ct));
 
+    public sealed record MeetingChangeBody(string? Title, DateTimeOffset StartAt, DateTimeOffset EndAt);
+
+    /// <summary>"Can edit" (T-564): the title and time of a meeting the owner organises.</summary>
+    [HttpPut("{ownerId:guid}/meetings/{meetingId:guid}")]
+    public async Task<ApiResponse<MeetingDto>> Update(Guid ownerId, Guid meetingId, MeetingChangeBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new UpdateMeetingFor(ownerId, meetingId, body.Title ?? "", body.StartAt, body.EndAt), ct));
+
     [HttpPost("{ownerId:guid}/meetings/{meetingId:guid}/cancel")]
     public async Task<ApiResponse<MeetingDto>> Cancel(Guid ownerId, Guid meetingId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new CancelMeetingFor(ownerId, meetingId), ct));

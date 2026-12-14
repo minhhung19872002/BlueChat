@@ -176,3 +176,17 @@ public sealed class RespondToMeetingForHandler(SharedCalendarEditor editor) : IR
     public Task<MeetingDto> Handle(RespondToMeetingFor request, CancellationToken ct) =>
         editor.AsOwnerAsync(request.OwnerId, true, mediator => mediator.Send(request.Response, ct), ct);
 }
+
+/// <summary>"Can edit" (T-564): change the title or the time of a meeting the owner organises; the rest stays as it is.</summary>
+public sealed record UpdateMeetingFor(Guid OwnerId, Guid MeetingId, string Title, DateTimeOffset StartAt, DateTimeOffset EndAt) : IRequest<MeetingDto>;
+
+public sealed class UpdateMeetingForHandler(SharedCalendarEditor editor) : IRequestHandler<UpdateMeetingFor, MeetingDto>
+{
+    public Task<MeetingDto> Handle(UpdateMeetingFor request, CancellationToken ct) =>
+        editor.AsOwnerAsync(request.OwnerId, false, async mediator =>
+        {
+            var meeting = await mediator.Send(new GetMeeting(request.MeetingId), ct);
+            return await mediator.Send(new UpdateMeeting(meeting.Id, request.Title, meeting.DescriptionHtml, request.StartAt, request.EndAt, meeting.TimeZone,
+                meeting.Recurrence, meeting.Invitees.Select(i => new MeetingInviteeInput(i.UserId, i.UserId is null ? i.Email : null, i.Required)).ToList()), ct);
+        }, ct);
+}
