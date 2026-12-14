@@ -18,10 +18,17 @@ export function ExternalMeetingsSection({ timeZone }: { timeZone: string }) {
   const list = useQuery({ queryKey: ["external-meetings"], queryFn: externalMeetingsApi.list, refetchInterval: 60_000 });
   const [room, setRoom] = useState<{ connection: CallConnection; ticket: CallTicket } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // A meeting whose organiser is suspected of posing as someone else (T-518): "Join anyway" or "Cancel" first.
+  const [warned, setWarned] = useState<string | null>(null);
   const when = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short", timeZone });
   const run = async (action: () => Promise<void>) => {
     setError(null);
     try { await action(); } catch (problem) { setError(problem instanceof ApiError ? problem.title : t("calendar.externalFailed")); }
+  };
+  const join = async (m: Invitation) => {
+    const call = await externalMeetingsApi.join(m);
+    const ticket = await externalChannelsApi.ticket(m, call.id);
+    setRoom({ connection: enterExternalMeeting(m, ticket), ticket });
   };
   if (room) return <ExternalMeeting connection={room.connection} ticket={room.ticket} onLeave={() => setRoom(null)} />;
   const meetings = list.data ?? [];
@@ -34,17 +41,18 @@ export function ExternalMeetingsSection({ timeZone }: { timeZone: string }) {
           <strong>{m.title}</strong>
           <span>{when.format(new Date(m.startAt))} · {t("calendar.externalFrom", { organizer: m.organizer, organisation: m.hostName })}</span>
           <span>{t(`meeting.response${m.response}`)}</span>
+          {m.scamSuspected && <p className="bc-call-scam"><strong>{t("call.scamSuspected")}</strong> {t("calendar.externalScamHint", { name: m.organizer })}</p>}
           <span className="bc-meeting-actions">
             {([1, 2, 3] as const).map((answer) => <button key={answer} type="button" disabled={m.response === answer}
               onClick={() => void run(async () => {
                 await externalMeetingsApi.respond(m, answer);
                 await queryClient.invalidateQueries({ queryKey: ["external-meetings"] });
               })}>{t(answer === 1 ? "meeting.accept" : answer === 2 ? "meeting.tentative" : "meeting.decline")}</button>)}
-            <button type="button" className="bc-primary" onClick={() => void run(async () => {
-              const call = await externalMeetingsApi.join(m);
-              const ticket = await externalChannelsApi.ticket(m, call.id);
-              setRoom({ connection: enterExternalMeeting(m, ticket), ticket });
-            })}>{t("calendar.externalJoin")}</button>
+            {warned === `${m.hostId}:${m.meetingId}` ? <>
+              <button type="button" onClick={() => setWarned(null)}>{t("calendar.externalCancel")}</button>
+              <button type="button" className="bc-primary" onClick={() => { setWarned(null); void run(() => join(m)); }}>{t("calendar.externalJoinAnyway")}</button>
+            </> : <button type="button" className="bc-primary" onClick={() => m.scamSuspected ? setWarned(`${m.hostId}:${m.meetingId}`) : void run(() => join(m))}>
+              {t("calendar.externalJoin")}</button>}
           </span>
         </li>)}
       </ul>

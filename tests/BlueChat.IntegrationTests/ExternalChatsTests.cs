@@ -128,6 +128,20 @@ public sealed class ExternalChatsTests(StackFixture stack)
         await DataAsync(await ben.PostAsJsonAsync($"/api/v1/calls/{meetingCall}/lobby", new { userIds = new[] { carlaHere }, admit = true }));
         await DataAsync(await guests["carla LEE"].PostAsync($"/api/v1/calls/{meetingCall}/ticket", null));
 
+        // Their own meetings: Ben's list warns of the flagged organiser's before he joins it (T-518), not of the other's.
+        foreach (var name in new[] { "carla LEE", "Nora" })
+        {
+            await DataAsync(await writers[name].Client.PostAsJsonAsync("/api/v1/meetings", new
+            {
+                title = $"{name}'s meeting", startAt = start, endAt = start.AddHours(1), timeZone = "UTC",
+                invitees = new object[] { new { email = benUser.Email, required = true } },
+            }));
+        }
+
+        (await DataAsync(await ben.GetAsync("/api/v1/external-meetings"))).EnumerateArray()
+            .ToDictionary(m => m.GetProperty("organizer").GetString()!, m => m.GetProperty("scamSuspected").GetBoolean())
+            .Should().Equal(new Dictionary<string, bool> { ["carla LEE"] = true, ["Nora"] = false });
+
         // Their calls ring Ben at home: "scam suspected" while the flagged request is unanswered, nothing for the other.
         var benId = (await DataAsync(await ben.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
         var rings = new System.Collections.Concurrent.ConcurrentDictionary<string, bool>();

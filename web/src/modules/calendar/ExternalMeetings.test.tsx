@@ -37,6 +37,23 @@ describe("meetings of other organisations in the calendar (T-239)", () => {
     expect(channels.ticket).toHaveBeenCalledWith(sync, "call1");
   });
 
+  it("warns before joining a meeting whose organiser is suspected of impersonation (T-518)", async () => {
+    const lure = { ...sync, title: "Account check", organizer: "IT Helpdesk", scamSuspected: true };
+    meetings.list.mockResolvedValue([lure]);
+    meetings.join.mockResolvedValue({ id: "call2" });
+    channels.ticket.mockResolvedValue({ callId: "call2", participant: "x", signalUrl: "wss://n", ticket: "t" });
+    enter.mockReturnValue({});
+    wrap(<ExternalMeetingsSection timeZone="UTC" />);
+    expect(await screen.findByText("Scam suspected.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Join" }));
+    expect(meetings.join).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("button", { name: "Join anyway" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Join" }));
+    fireEvent.click(screen.getByRole("button", { name: "Join anyway" }));
+    expect(await screen.findByText("in room call2")).toBeTruthy();
+  });
+
   it("shows nothing when there are no such meetings", async () => {
     meetings.list.mockResolvedValue([]);
     const { container } = wrap(<ExternalMeetingsSection timeZone="UTC" />);

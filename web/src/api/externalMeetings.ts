@@ -4,7 +4,9 @@ import type { CallInfo } from "./calls";
 /** A meeting of another organisation the person is invited to (T-239); `meId` is the person there. Response: 0 none, 1 accepted,
  * 2 tentative, 3 declined. */
 export interface ExternalMeeting { hostId: string; hostName: string; meetingId: string; title: string; startAt: string; endAt: string;
-  timeZone: string; organizer: string; conversationId: string; response: number; meId: string }
+  timeZone: string; organizer: string; conversationId: string; response: number; meId: string;
+  /** Its organiser's message request to me looked like impersonation and is unanswered (T-518): warned before joining. */
+  scamSuspected?: boolean }
 
 // Everything but the list goes through the host organisation, named in a header.
 const host = (m: ExternalMeeting) => ({ "X-BlueChat-Host": m.hostId });
