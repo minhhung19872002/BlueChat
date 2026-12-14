@@ -9,7 +9,10 @@ vi.mock("../presence/presenceStore", () => ({
   onPresence: (listener: Listener) => { state.listeners.add(listener); return () => state.listeners.delete(listener); },
   watchPresence: (ids: string[]) => { state.watched.push(ids); return () => undefined; },
 }));
-vi.mock("../store/session", () => ({ useSession: (pick: (s: { settings: { notificationSound: boolean } }) => unknown) => pick({ settings: { notificationSound: false } }) }));
+vi.mock("../store/session", () => {
+  const state = () => ({ settings: { notificationSound: false } });
+  return { useSession: Object.assign((pick: (s: ReturnType<typeof state>) => unknown) => pick(state()), { getState: state }) };
+});
 const { notifyHost } = vi.hoisted(() => ({ notifyHost: vi.fn() }));
 vi.mock("../desktop/bridge", () => ({ inDesktopApp: () => false, notifyHost }));
 

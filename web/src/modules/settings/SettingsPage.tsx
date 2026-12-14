@@ -323,6 +323,9 @@ function NotificationsCard({ settings, change }: { settings: UserSettings; chang
         <Button size="small" aria-label={t("settings.availabilityAlertOff", { name: person.name })}
           onClick={() => setAvailabilityAlert(person, false)}>{t("settings.turnOff")}</Button></li>)}</ul>
     </Form.Item>}
+    <Form.Item label={t("settings.notificationsDuringCalls")} extra={t("settings.notificationsDuringCallsHelp")} htmlFor="bc-during-calls">
+      <Switch id="bc-during-calls" checked={settings.notificationsDuringCalls !== false} onChange={(value) => change("notificationsDuringCalls", value)} />
+    </Form.Item>
     <Form.Item label={t("settings.sound")} htmlFor="bc-sound">
       <Switch id="bc-sound" checked={settings.notificationSound} onChange={(value) => change("notificationSound", value)} />
     </Form.Item>

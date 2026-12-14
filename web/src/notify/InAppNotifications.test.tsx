@@ -1,6 +1,7 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { notification } from "antd";
 import { InAppNotifications } from "./InAppNotifications";
 import { useActiveCall } from "../media/activeCall";
 
@@ -9,11 +10,13 @@ type Handler = (event: { type: string; payload?: unknown }) => void;
 const handlers = new Set<Handler>();
 const handler = { call: (event: Parameters<Handler>[0]) => handlers.forEach((item) => item(event)) };
 vi.mock("../realtime/gateway", () => ({ onEvent: (next: Handler) => { handlers.add(next); return () => { handlers.delete(next); }; } }));
-const { latestActivity, chatMessageNotice, playChime, sound } = vi.hoisted(() => ({ latestActivity: vi.fn(), chatMessageNotice: vi.fn(), playChime: vi.fn(), sound: { on: true, preview: true } }));
+const { latestActivity, chatMessageNotice, playChime, sound } = vi.hoisted(() => ({ latestActivity: vi.fn(), chatMessageNotice: vi.fn(), playChime: vi.fn(), sound: { on: true, preview: true, duringCalls: true } }));
 vi.mock("../api/activityBadge", () => ({ latestActivity, chatMessageNotice }));
 vi.mock("./chime", () => ({ playChime }));
-vi.mock("../store/session", () => ({ useSession: (pick: (state: { me: { userId: string }; settings: { notificationSound: boolean; notificationPreview: boolean } }) => unknown) =>
-  pick({ me: { userId: "me" }, settings: { notificationSound: sound.on, notificationPreview: sound.preview } }) }));
+vi.mock("../store/session", () => {
+  const state = () => ({ me: { userId: "me" }, settings: { notificationSound: sound.on, notificationPreview: sound.preview, notificationsDuringCalls: sound.duringCalls } });
+  return { useSession: Object.assign((pick: (s: ReturnType<typeof state>) => unknown) => pick(state()), { getState: state }) };
+});
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 describe("in-app notifications", () => {
@@ -43,6 +46,39 @@ describe("in-app notifications", () => {
     expect(await screen.findByText("activity.text.missedCall:Bo")).toBeTruthy();
     await act(async () => { handler.call({ type: "activity.new", payload: { id: "m1", banner: true } }); await Promise.resolve(); });
     expect(await screen.findByText("activity.text.meetingInvite:Cy")).toBeTruthy();
+  });
+
+  it("wait during a call when notifications during calls are off; missed calls and urgent messages still come (T-501)", async () => {
+    sound.on = true;
+    sound.duringCalls = false;
+    useActiveCall.getState().set("call-chat");
+    notification.destroy(); // pop-ups of earlier tests stay in the page
+    try {
+      latestActivity.mockResolvedValueOnce({ id: "a9", kind: 0, actorName: "Dee", place: "Ops", preview: "hi", detail: null })
+        .mockResolvedValueOnce({ id: "c9", kind: 11, actorName: "Eli", place: null, preview: null, detail: null });
+      render(<MemoryRouter initialEntries={["/teams"]}><InAppNotifications /></MemoryRouter>);
+      await act(async () => { handler.call({ type: "activity.new", payload: { id: "a9", banner: true } }); await Promise.resolve(); });
+      await act(async () => { handler.call({ type: "reminder.due", payload: { messageId: "m9", conversationId: "x", preview: "Pay", banner: true } }); await Promise.resolve(); });
+      expect(screen.queryByText("activity.text.mention:Dee")).toBeNull();
+      expect(screen.queryByText("notify.reminderDue")).toBeNull();
+      expect(playChime).not.toHaveBeenCalled();
+      await act(async () => { handler.call({ type: "activity.new", payload: { id: "c9", banner: true } }); await Promise.resolve(); });
+      expect(await screen.findByText("activity.text.missedCall:Eli")).toBeTruthy();
+      expect(playChime).toHaveBeenCalledTimes(1);
+      await act(async () => { handler.call({ type: "chat.urgent.reminder", payload: { conversationId: "c1", messageId: "m1", remaining: 9 } }); await Promise.resolve(); });
+      expect((await screen.findAllByText("notify.urgentReminder")).length).toBeGreaterThan(0);
+      expect(playChime).toHaveBeenCalledTimes(2);
+      cleanup();
+      // Out of the call, everything shows again.
+      useActiveCall.getState().set(null);
+      latestActivity.mockResolvedValueOnce({ id: "a10", kind: 0, actorName: "Fay", place: "Ops", preview: "hi", detail: null });
+      render(<MemoryRouter initialEntries={["/teams"]}><InAppNotifications /></MemoryRouter>);
+      await act(async () => { handler.call({ type: "activity.new", payload: { id: "a10", banner: true } }); await Promise.resolve(); });
+      expect(await screen.findByText("activity.text.mention:Fay")).toBeTruthy();
+    } finally {
+      sound.duringCalls = true;
+      useActiveCall.getState().set(null);
+    }
   });
 
   it("ring again with each urgent reminder, with a pop-up outside Chat (T-032)", async () => {

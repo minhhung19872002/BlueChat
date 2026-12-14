@@ -168,6 +168,12 @@ public sealed class MessageReminderTests(StackFixture stack)
         changed["ringtone"] = JsonSerializer.SerializeToElement("../alarm.mp3");
         (await ben.Client.PutAsJsonAsync("/api/v1/me/settings", changed)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
         changed["ringtone"] = JsonSerializer.SerializeToElement("soft");
+        // Notifications during calls (T-501): shown unless turned off.
+        settings.GetProperty("notificationsDuringCalls").GetBoolean().Should().BeTrue();
+        changed["notificationsDuringCalls"] = JsonSerializer.SerializeToElement(false);
+        await StackFixture.DataAsync(await ben.Client.PutAsJsonAsync("/api/v1/me/settings", changed));
+        (await StackFixture.DataAsync(await ben.Client.GetAsync("/api/v1/me/settings"))).GetProperty("notificationsDuringCalls").GetBoolean().Should().BeFalse();
+
         // Sign language mode and preferred signers (T-498): off and none by default; at most 20 people, each once.
         settings.GetProperty("signLanguage").GetBoolean().Should().BeFalse();
         settings.GetProperty("preferredSigners").GetArrayLength().Should().Be(0);

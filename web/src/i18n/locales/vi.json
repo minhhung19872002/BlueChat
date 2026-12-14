@@ -286,6 +286,8 @@
     "msgMove": "Sang tin trước hoặc sau"
   },
   "settings": {
+    "notificationsDuringCalls": "Hiện thông báo trong lúc gọi và họp",
+    "notificationsDuringCallsHelp": "Khi tắt, thông báo bật lên và âm báo tạm dừng trong lúc bạn đang gọi. Cuộc gọi, thông báo bắt đầu họp và tin khẩn vẫn đến.",
     "accessibility": "Trợ năng",
     "signLanguage": "Ngôn ngữ ký hiệu",
     "signLanguageHelp": "Trong cuộc họp, tối đa hai người ký hiệu ưu tiên đang bật video được giữ trên sân khấu, với khung lớn hơn. Chỉ màn hình của bạn thay đổi.",

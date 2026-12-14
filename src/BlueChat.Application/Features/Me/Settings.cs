@@ -52,6 +52,10 @@ public sealed record UserSettingsDto
     /// in the app). Teams' "Show message preview" in notification settings (used as a user, not compared again).</summary>
     public bool NotificationPreview { get; init; } = true;
 
+    /// <summary>"Show notifications during calls and meetings" (T-501; Microsoft Support "Mute notifications during a meeting in Microsoft
+    /// Teams", read 2026-12-14): off, pop-ups and sounds wait while I am in a call; calls, meeting starts and urgent messages still come.</summary>
+    public bool NotificationsDuringCalls { get; init; } = true;
+
     /// <summary>Quiet time (T-095): no pushes in these hours or on these days, in <see cref="TimeZone"/>.</summary>
     public QuietHoursDto QuietHours { get; init; } = new();
 

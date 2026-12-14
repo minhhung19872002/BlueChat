@@ -59,6 +59,8 @@ export interface UserSettings {
   meetingSideChats?: boolean;
   /** Suggest scheduling while the other person is outside their work hours (T-487). */
   scheduleSendSuggestions?: boolean;
+  /** "Show notifications during calls and meetings" (T-501); on unless turned off. */
+  notificationsDuringCalls?: boolean;
   /** Sign language mode (T-498): my preferred signers stay on the meeting stage. */
   signLanguage?: boolean;
   preferredSigners?: string[];

@@ -6,6 +6,7 @@ import { inDesktopApp, notifyHost } from "../desktop/bridge";
 import { knownPresence, onPresence, watchPresence } from "../presence/presenceStore";
 import { useSession } from "../store/session";
 import { playChime } from "./chime";
+import { quietInCall } from "./quietInCall";
 
 const KEY = "bc.presence.alerts";
 const MAX_PEOPLE = 50;
@@ -64,6 +65,7 @@ export function AvailabilityAlerts() {
         last.current.set(person.userId, presence.availability);
         // Only a change seen here counts: not the first answer after opening BlueChat.
         if (before === undefined || before === presence.availability || presence.availability !== Availability.Available) continue;
+        if (quietInCall()) continue;
         const message = t("notify.nowAvailable", { name: person.name });
         notifyHost(message, "", `/chat`);
         if (inDesktopApp()) continue;

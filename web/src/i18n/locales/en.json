@@ -286,6 +286,8 @@
     "msgMove": "Move to the previous or next message"
   },
   "settings": {
+    "notificationsDuringCalls": "Show notifications during calls and meetings",
+    "notificationsDuringCallsHelp": "When off, pop-ups and their sounds wait while you're in a call. Calls, meeting starts and urgent messages still come through.",
     "accessibility": "Accessibility",
     "signLanguage": "Sign language",
     "signLanguageHelp": "In meetings, up to two of your preferred signers with their video on stay on the stage, at a larger size. Only your view changes.",
