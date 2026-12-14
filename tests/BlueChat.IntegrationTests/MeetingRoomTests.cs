@@ -199,6 +199,42 @@ public sealed class MeetingRoomTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task With_a_green_room_attendees_wait_until_a_presenter_or_organiser_starts_the_meeting()
+    {
+        // T-600 (Microsoft Support "Using the green room in Microsoft Teams", read 2026-12-15).
+        var tenant = "green-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var bo = await PersonAsync(tenant, "Bo");
+        await NodeUpAsync("node-green");
+        var created = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Launch", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC",
+            invitees = new object[] { new { userId = an.Id, required = true }, new { userId = bo.Id, required = true } },
+        }));
+        var meeting = created.GetProperty("meeting");
+        var (id, chat) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("conversationId").GetGuid());
+        var options = System.Text.Json.Nodes.JsonNode.Parse((await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{id}/options"))).GetRawText())!.AsObject();
+        options["greenRoom"] = true;
+        options["presenters"] = "Everyone";
+        await RefusedAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", options), HttpStatusCode.BadRequest, "meeting_green_room_presenters");
+        options["presenters"] = "Specific";
+        options["presenterIds"] = new System.Text.Json.Nodes.JsonArray(an.Id.ToString());
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", options));
+        (await DataAsync(await bo.Client.GetAsync($"/api/v1/meetings/{id}"))).GetProperty("greenRoom").GetBoolean().Should().BeTrue();
+
+        var callId = (await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = true }))).GetProperty("id").GetGuid();
+        await DataAsync(await an.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        // Bo, an attendee, waits; he cannot start it.
+        await RefusedAsync(await bo.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null), HttpStatusCode.Conflict, "call_in_lobby");
+        await RefusedAsync(await bo.Client.PostAsync($"/api/v1/meetings/{id}/townhall/start", null), HttpStatusCode.Forbidden, "meeting_organizer_only");
+        // A presenter starts it: Bo comes in.
+        (await DataAsync(await an.Client.PostAsync($"/api/v1/meetings/{id}/townhall/start", null))).GetProperty("eventStartedAt").ValueKind
+            .Should().Be(JsonValueKind.String);
+        await DataAsync(await bo.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+    }
+
+    [Fact]
     public async Task Watermarks_reach_each_person_with_their_own_address()
     {
         // T-596 (Microsoft Learn "Require a watermark for sensitive Teams meetings", updated 2026-07-09, read 2026-12-15).

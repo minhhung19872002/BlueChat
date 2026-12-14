@@ -45,7 +45,9 @@ public sealed record MeetingDto(
     bool EventStaff = false,
     // The organisation's room it booked (T-511): everyone invited sees where it is.
     Guid? RoomId = null,
-    string? RoomName = null);
+    string? RoomName = null,
+    // "Enable Green room" (T-600): organisers and presenters gather first and attendees wait until it starts.
+    bool GreenRoom = false);
 
 /// <summary>A new meeting and its passcode: shown to the organiser and put in the first invitations (only its hash is kept).</summary>
 public sealed record CreatedMeetingDto(MeetingDto Meeting, string Passcode);
@@ -250,7 +252,8 @@ public sealed class MeetingAccess(BlueChatDbContext db, ICurrentUser currentUser
                 TeamId: m.ChannelId is { } channel && teams.TryGetValue(channel, out var team) ? team : null, ChannelId: m.ChannelId,
                 MyShowAs: showAs.GetValueOrDefault(m.Id, MeetingShowAs.Busy),
                 EventStaff: m.Type is MeetingType.Webinar or MeetingType.TownHall && OpenEventChatHandler.Staff(m).Contains(me),
-                RoomId: m.RoomId is { } room && rooms.ContainsKey(room) ? room : null, RoomName: m.RoomId is { } named ? rooms.GetValueOrDefault(named) : null);
+                RoomId: m.RoomId is { } room && rooms.ContainsKey(room) ? room : null, RoomName: m.RoomId is { } named ? rooms.GetValueOrDefault(named) : null,
+                GreenRoom: m.Type == MeetingType.Scheduled && MeetingOptionsDto.Read(m.Options).GreenRoom);
         }).ToList();
     }
 
@@ -1013,6 +1016,10 @@ public sealed record MeetingOptionsDto
     /// <summary>With <see cref="Interpretation"/>: who interprets from which language into which, at most 16 language pairs.</summary>
     public IReadOnlyList<MeetingInterpreter> Interpreters { get; init; } = [];
 
+    /// <summary>"Enable Green room" (T-600; Microsoft Support "Using the green room in Microsoft Teams", read 2026-12-15): "only presenters or organizers can start the meeting";
+    /// attendees wait until then. "Who can present" must be specific people or only organisers.</summary>
+    public bool GreenRoom { get; init; }
+
     /// <summary>Invitees may forward the meeting to others (T-458; Microsoft Support "Invite people to a meeting in Microsoft Teams", read
     /// 2026-12-14: "If the organizer turned off Allow forwarding in Response options, you won't be able to forward the meeting or series").
     /// Separate from <see cref="AllowForwarding"/>, which is about the meeting chat's messages.</summary>
@@ -1219,6 +1226,12 @@ public sealed class UpdateMeetingOptionsHandler(BlueChatDbContext db, ICurrentUs
         if (request.Options.HideAttendeeNames && request.Options.Presenters == Presenters.Everyone)
         {
             throw AppException.BadRequest("meeting_hidden_names_presenters");
+        }
+
+        // The green room (T-600): "set Who can present to Specific people or Only organizers and co-organizers".
+        if (request.Options.GreenRoom && meeting.Type == MeetingType.Scheduled && request.Options.Presenters is Presenters.Everyone or Presenters.Organization)
+        {
+            throw AppException.BadRequest("meeting_green_room_presenters");
         }
 
         // Specific presenters only make sense with that choice; otherwise the list is dropped.

@@ -36,9 +36,13 @@ public static class TownHalls
     /// <summary>Attendees never send audio or video; questions wait for a moderator.</summary>
     public static MeetingOptionsDto ViewOnly(MeetingOptionsDto options) => options with { AttendeeMic = false, AttendeeCamera = false };
 
-    /// <summary>Waiting for the start: an attendee of a town hall that has not started.</summary>
+    /// <summary>A green room before the start: every town hall, and a meeting with "Enable Green room" (T-600).</summary>
+    public static bool HasGreenRoom(Meeting meeting, MeetingOptionsDto options) =>
+        meeting.Type == MeetingType.TownHall || (meeting.Type == MeetingType.Scheduled && options.GreenRoom);
+
+    /// <summary>Waiting for the start: an attendee of a town hall, or of a meeting with a green room, that has not started.</summary>
     public static bool WaitsForStart(Meeting meeting, MeetingOptionsDto options, Guid userId) =>
-        meeting.Type == MeetingType.TownHall && meeting.EventStartedAt is null && MeetingRooms.RoleOf(meeting, options, userId) == CallRole.Attendee;
+        HasGreenRoom(meeting, options) && meeting.EventStartedAt is null && MeetingRooms.RoleOf(meeting, options, userId) == CallRole.Attendee;
 }
 
 public sealed class CreateTownHallHandler(BlueChatDbContext db, IMediator mediator, MeetingAccess access, IPolicyResolver policies, ICurrentUser user)
@@ -80,12 +84,16 @@ public sealed class StartTownHallHandler(BlueChatDbContext db, ICurrentUser curr
     public async Task<MeetingDto> Handle(StartTownHall request, CancellationToken ct)
     {
         var meeting = await access.RequireAsync(request.MeetingId, ct);
-        if (!Organizers.Produces(meeting, currentUser.UserId))
+        var options = MeetingOptionsDto.Read(meeting.Options);
+        // A meeting with a green room (T-600): "only presenters or organizers can start the meeting".
+        var greenRoom = meeting.Type == MeetingType.Scheduled && options.GreenRoom;
+        if (!Organizers.Produces(meeting, currentUser.UserId)
+            && !(greenRoom && MeetingRooms.RoleOf(meeting, options, currentUser.UserId) == CallRole.Presenter))
         {
             throw AppException.Forbidden("meeting_organizer_only");
         }
 
-        if (meeting.Type != MeetingType.TownHall)
+        if (meeting.Type != MeetingType.TownHall && !greenRoom)
         {
             throw AppException.BadRequest("townhall_not_found");
         }
@@ -96,7 +104,7 @@ public sealed class StartTownHallHandler(BlueChatDbContext db, ICurrentUser curr
         }
 
         // "If you change the value to Off after a user schedules an event, they can't run or start the event."
-        if (!(await policies.EventsAsync(meeting.OrganizerId, ct)).AllowTownhalls)
+        if (meeting.Type == MeetingType.TownHall && !(await policies.EventsAsync(meeting.OrganizerId, ct)).AllowTownhalls)
         {
             throw AppException.Forbidden("townhalls_disabled");
         }

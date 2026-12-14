@@ -1761,6 +1761,9 @@
     "prepare": "Prepare a poll"
   },
   "call": {
+    "greenRoom": "You're in the green room: attendees wait until you start the meeting.",
+    "startMeeting": "Start meeting",
+    "startMeetingFailed": "The meeting could not start. Try again.",
     "interpreter": "Interpreter",
     "makeInterpreter": "Make an interpreter",
     "makeInterpreterOf": "Make {name} an interpreter",
@@ -2131,6 +2134,8 @@
     "noChannel": "No channel"
   },
   "meetingOptions": {
+    "greenRoom": "Enable green room",
+    "greenRoomNote": "Organizers and presenters join first to get ready; attendees wait until one of them starts the meeting. Needs specific presenters or only organizers.",
     "interpretation": "Enable language interpretation",
     "interpreters": "Interpreters",
     "interpreter": "Interpreter",

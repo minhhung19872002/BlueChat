@@ -418,6 +418,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   // A town hall's organisers wait in its green room with the presenters until they start it; then the attendees come in (BUG-125).
   const [greenRoom, setGreenRoom] = useState(false);
   const [startFailed, setStartFailed] = useState(false);
+  const [meetingGreenRoom, setMeetingGreenRoom] = useState(false);
   // A town hall has no breakout rooms (T-331).
   const [townHall, setTownHall] = useState(false);
   const organising = runsMeeting(role);
@@ -442,10 +443,12 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
         || (options.productionControl === "Specific" && (options.producerIds ?? []).includes(me))));
       if (!live) return;
       setProducer(!organising && produces);
-      setGreenRoom(produces && m.type === TOWN_HALL && !m.eventStartedAt);
+      // A meeting with a green room (T-600): its organisers and presenters start it.
+      setMeetingGreenRoom(m.type !== TOWN_HALL && m.greenRoom === true);
+      setGreenRoom(!m.eventStartedAt && (m.type === TOWN_HALL ? produces : m.greenRoom === true && (organising || role === CallRole.Presenter)));
     }).catch(() => undefined);
     return () => { live = false; };
-  }, [meetingId, organising, presenting, me]);
+  }, [meetingId, organising, presenting, me, role]);
   const startTownHall = () => {
     if (!meetingId) return;
     setStartFailed(false);
@@ -905,9 +908,9 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
       {/* Parked by someone else (T-535): wait, with the hold tone, for someone to pick it up. */}
       {call?.parked && !parkCode && <><div className="bc-call-notice" role="status"><span>{t("call.parkedWaiting")}</span></div><HoldTone /></>}
       {greenRoom && <div className="bc-call-notice bc-call-greenroom" role="status">
-        <span>{t("townHall.greenRoom")}</span>
-        <button type="button" className="bc-primary" onClick={startTownHall}>{t("townHall.start")}</button>
-        {startFailed && <span role="alert">{t("townHall.startFailed")}</span>}
+        <span>{t(meetingGreenRoom ? "call.greenRoom" : "townHall.greenRoom")}</span>
+        <button type="button" className="bc-primary" onClick={startTownHall}>{t(meetingGreenRoom ? "call.startMeeting" : "townHall.start")}</button>
+        {startFailed && <span role="alert">{t(meetingGreenRoom ? "call.startMeetingFailed" : "townHall.startFailed")}</span>}
       </div>}
       {manages && previewing && draft !== null && <div className="bc-call-notice" role="status">
         <span>{t("townHall.previewCount", { count: draft.length })}</span>

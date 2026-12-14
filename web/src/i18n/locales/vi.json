@@ -1761,6 +1761,9 @@
     "prepare": "Soạn một thăm dò"
   },
   "call": {
+    "greenRoom": "Bạn đang ở phòng xanh: người dự chờ tới khi bạn bắt đầu cuộc họp.",
+    "startMeeting": "Bắt đầu cuộc họp",
+    "startMeetingFailed": "Chưa bắt đầu được cuộc họp. Hãy thử lại.",
     "interpreter": "Phiên dịch viên",
     "makeInterpreter": "Chỉ định phiên dịch",
     "makeInterpreterOf": "Chỉ định {name} làm phiên dịch viên",
@@ -2131,6 +2134,8 @@
     "noChannel": "Không có kênh"
   },
   "meetingOptions": {
+    "greenRoom": "Bật phòng xanh",
+    "greenRoomNote": "Người tổ chức và người trình bày vào trước để chuẩn bị; người dự chờ tới khi một trong số họ bắt đầu cuộc họp. Cần chọn người trình bày cụ thể hoặc chỉ người tổ chức.",
     "interpretation": "Bật phiên dịch ngôn ngữ",
     "interpreters": "Phiên dịch viên",
     "interpreter": "Phiên dịch viên",

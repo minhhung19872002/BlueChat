@@ -41,6 +41,8 @@ export interface Meeting {
   occurrenceStart?: string | null;
   /** A town hall's start (T-189): until then attendees wait. */
   eventStartedAt?: string | null;
+  /** "Enable Green room" (T-600): organisers and presenters gather first; attendees wait until one of them starts the meeting. */
+  greenRoom?: boolean;
   /** A channel meeting's team and channel: its chat is the post's thread (BUG-120). */
   teamId?: string | null;
   channelId?: string | null;
@@ -101,6 +103,8 @@ export interface MeetingOptions {
   watermarkVideo?: boolean;
   /** Language interpretation (T-597): interpreters among the invitees, each from one language into another. */
   interpretation?: boolean;
+  /** The green room (T-600), with "Who can present" set to specific people or only organisers. */
+  greenRoom?: boolean;
   interpreters?: { userId: string; from: string; to: string }[];
   allowForwarding: boolean;
   /** Invitees may forward the meeting to others (T-458). */

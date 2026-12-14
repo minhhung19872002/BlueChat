@@ -167,7 +167,7 @@ public sealed class GuestJoinMeetingHandler(BlueChatDbContext db, ITenantContext
             // camera taken in this call: a guest who drops their pass comes back as someone new, so new guests wait (BUG-086).
             var guestsCurbed = await db.CallParticipants.AnyAsync(p => p.CallId == call.Id && p.GuestName != null
                 && (p.Response == CallResponse.Denied || p.MicDisabled || p.CameraDisabled), ct);
-            var waitsForStart = meeting.Type == MeetingType.TownHall && meeting.EventStartedAt is null;
+            var waitsForStart = BlueChat.Application.Features.Meetings.TownHalls.HasGreenRoom(meeting, options) && meeting.EventStartedAt is null;
             participant = new CallParticipant
             {
                 CallId = call.Id, UserId = pass.GuestId, GuestName = name, Role = GuestRole(options), ConsentedAt = consentNeeded ? clock.GetUtcNow() : null,

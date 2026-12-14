@@ -137,6 +137,11 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
         {options.preventScreenCapture && <p className="bc-meeting-note">{t("meetingOptions.preventScreenCaptureNote")}</p>}
         {options.preventCopying && <p className="bc-meeting-note">{t("meetingOptions.preventCopyingNote")}</p>}
         {(options.watermarkSharedContent || options.watermarkVideo) && <p className="bc-meeting-note">{t("meetingOptions.watermarkNote")}</p>}
+        {/* "Enable Green room" (T-600): a scheduled meeting, with specific presenters or only organisers. */}
+        {meeting.type === 0 && <label className="bc-meeting-switch"><input type="checkbox" checked={options.greenRoom ?? false}
+          disabled={!options.greenRoom && (options.presenters === "Everyone" || options.presenters === "Organization")}
+          onChange={(e) => set({ greenRoom: e.target.checked })} />{t("meetingOptions.greenRoom")}</label>}
+        {meeting.type === 0 && <p className="bc-meeting-note">{t("meetingOptions.greenRoomNote")}</p>}
         <InterpretationOptions options={options} set={set} members={members.filter((i) => i.userId !== meeting.organizerId
           && !(options.coOrganizerIds ?? []).includes(i.userId!)).map((i) => ({ userId: i.userId!, name: i.displayName ?? i.userId! }))} />
         <label className="bc-meeting-switch"><input type="checkbox" checked={options.attendanceReport ?? true}

@@ -87,6 +87,23 @@ describe("call view", () => {
     expect(screen.getByText("Scam suspected.")).toBeTruthy();
   });
 
+  it("lets a presenter start a meeting with a green room; attendees see no start button (T-600)", async () => {
+    getMeeting.mockResolvedValue({ type: 0, eventStartedAt: null, greenRoom: true } as never);
+    const call = { id: "call-1", conversationId: "chat-1", video: true, state: 1, startedBy: "org", startedAt: "", answeredAt: "", endedAt: null,
+      participants: [{ userId: "pre", response: 1, joinedAt: "", role: 1, displayName: "Presenter" }] };
+    const { unmount } = render(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={call} me="pre" role={1} permissions={15}
+      meetingId="m1" onHangUp={() => undefined} />);
+    expect(await screen.findByText("You're in the green room: attendees wait until you start the meeting.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Start meeting" }));
+    await waitFor(() => expect(startTownHall).toHaveBeenCalledWith("m1"));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Start meeting" })).toBeNull());
+    unmount();
+    render(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={{ ...call, participants: [{ ...call.participants[0]!, userId: "att", role: 2 }] }}
+      me="att" role={2} permissions={3} meetingId="m1" onHangUp={() => undefined} />);
+    await waitFor(() => expect(getMeeting).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("button", { name: "Start meeting" })).toBeNull();
+  });
+
   it("lets the organiser start a town hall from its green room; the attendees wait until then (BUG-125)", async () => {
     getMeeting.mockResolvedValue({ type: 5, eventStartedAt: null });
     const call = { id: "call-1", conversationId: "chat-1", video: true, state: 1, startedBy: "org", startedAt: "", answeredAt: "", endedAt: null,
