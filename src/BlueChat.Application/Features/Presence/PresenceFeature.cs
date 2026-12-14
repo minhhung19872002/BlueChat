@@ -16,7 +16,7 @@ namespace BlueChat.Application.Features.Presence;
 /// <summary>Presence as others see it (spec 8.5, docs/00 D25). <c>Message</c> is the status message while it lasts;
 /// <c>OutOfOffice</c> while the out-of-office period runs.</summary>
 public sealed record PresenceDto(Guid UserId, PresenceAvailability Availability, string? Message, bool ShowMessageWhenMessaging,
-    bool OutOfOffice, string? OutOfOfficeMessage, string? Activity = null, WorkLocation? WorkLocation = null);
+    bool OutOfOffice, string? OutOfOfficeMessage, string? Activity = null, WorkLocation? WorkLocation = null, bool OutsideWorkHours = false);
 
 /// <summary>
 /// What someone is doing that sets their presence by itself (T-101): in a call or in a meeting (Microsoft Learn presence-admins:
@@ -100,7 +100,8 @@ public static class PresenceActivities
 public sealed record MyPresenceDto(PresenceDto Presence, PresenceAvailability? SetStatus, DateTimeOffset? SetStatusUntil, DateTimeOffset? MessageUntil,
     DateTimeOffset? OutOfOfficeStart, DateTimeOffset? OutOfOfficeEnd, IReadOnlyList<Guid> PriorityAccess,
     IReadOnlyDictionary<Guid, string>? PriorityNames = null, DateTimeOffset? WorkLocationUntil = null,
-    IReadOnlyList<WorkLocation?>? WorkPlan = null, string? WorkPlanTimeZone = null);
+    IReadOnlyList<WorkLocation?>? WorkPlan = null, string? WorkPlanTimeZone = null, int? WorkStartMinute = null, int? WorkEndMinute = null,
+    int? WorkDays = null);
 
 public static class PresenceRules
 {
@@ -169,7 +170,22 @@ public static class PresenceRules
         var locationLive = settings?.WorkLocation is not null && settings.WorkLocationUntil > now;
         return new PresenceDto(userId, availability, messageLive ? settings!.Message : null,
             messageLive && settings!.ShowMessageWhenMessaging, outOfOffice, outOfOffice ? settings!.OutOfOfficeMessage : null,
-            shown ? activity : null, locationLive ? settings!.WorkLocation : outOfOffice ? null : PlannedLocation(settings, now));
+            shown ? activity : null, locationLive ? settings!.WorkLocation : outOfOffice ? null : PlannedLocation(settings, now),
+            OutsideWorkHours(settings, now));
+    }
+
+    /// <summary>Whether <c>now</c> is outside the person's work hours (T-482), in the time zone they were set in.</summary>
+    public static bool OutsideWorkHours(PresenceSettings? settings, DateTimeOffset now)
+    {
+        if (settings is not { WorkStartMinute: { } start, WorkEndMinute: { } end, WorkDays: { } days }
+            || !TimeZoneInfo.TryFindSystemTimeZoneById(settings.WorkPlanTimeZone ?? "UTC", out var zone))
+        {
+            return false;
+        }
+
+        var local = TimeZoneInfo.ConvertTime(now, zone);
+        var minute = local.Hour * 60 + local.Minute;
+        return (days & (1 << (int)local.DayOfWeek)) == 0 || minute < start || minute >= end;
     }
 
     /// <summary>Where my usual week puts me today (T-479), in the time zone the plan was made in.</summary>
@@ -264,6 +280,10 @@ public sealed record SetWorkLocation(WorkLocation? Location, DateTimeOffset? Unt
 /// Microsoft: in calendar settings, "Work hours and location", a location for each workday (support.microsoft.com, "Set your work
 /// location in Microsoft Teams", read 2026-12-14).</summary>
 public sealed record SetWorkPlan(IReadOnlyList<WorkLocation?>? Days, string? TimeZone) : IRequest<MyPresenceDto>;
+
+/// <summary>My work hours (T-482): the same start and end (minutes after midnight) on the days in <c>Days</c> (a bit per day, Sunday
+/// bit 0), in <c>TimeZone</c>; <c>Days</c> null clears them.</summary>
+public sealed record SetWorkHours(int? StartMinute, int? EndMinute, int? Days, string? TimeZone) : IRequest<MyPresenceDto>;
 
 public sealed record SetOutOfOffice(DateTimeOffset? Start, DateTimeOffset? End, string? Message) : IRequest<MyPresenceDto>;
 
@@ -431,7 +451,8 @@ internal static class MyPresence
         return new MyPresenceDto(await presence.OfAsync(currentUser.UserId, ct), settings?.Status, settings?.StatusUntil, settings?.MessageUntil,
             settings?.OutOfOfficeStart, settings?.OutOfOfficeEnd, priority, names,
             settings?.WorkLocation is not null && settings.WorkLocationUntil > presence.Now ? settings.WorkLocationUntil : null,
-            PresenceRules.ReadPlan(settings), settings?.WorkPlan is null ? null : settings.WorkPlanTimeZone);
+            PresenceRules.ReadPlan(settings), settings?.WorkPlan is null && settings?.WorkDays is null ? null : settings!.WorkPlanTimeZone,
+            settings?.WorkStartMinute, settings?.WorkEndMinute, settings?.WorkDays);
     }
 }
 
@@ -516,6 +537,45 @@ public sealed class SetWorkPlanValidator : AbstractValidator<SetWorkPlan>
     }
 }
 
+public sealed class SetWorkHoursValidator : AbstractValidator<SetWorkHours>
+{
+    public SetWorkHoursValidator()
+    {
+        RuleFor(request => request).Must(request => request.StartMinute is >= 0 and < 1440 && request.EndMinute is > 0 and <= 1440
+                && request.StartMinute < request.EndMinute && request.Days is > 0 and < 128)
+            .When(request => request.Days is not null).WithErrorCode("work_hours_invalid");
+        RuleFor(request => request.TimeZone).Must(zone => zone is { Length: <= 64 } && TimeZoneInfo.TryFindSystemTimeZoneById(zone, out _))
+            .When(request => request.Days is not null).WithErrorCode("unknown_time_zone");
+    }
+}
+
+public sealed class SetWorkHoursHandler(BlueChatDbContext db, ICurrentUser currentUser, PresenceService presence) : IRequestHandler<SetWorkHours, MyPresenceDto>
+{
+    public async Task<MyPresenceDto> Handle(SetWorkHours request, CancellationToken ct)
+    {
+        await presence.ChangeAsync(async () =>
+        {
+            var settings = await presence.SettingsForUpdateAsync(ct);
+            var set = request.Days is not null;
+            settings.WorkStartMinute = set ? request.StartMinute : null;
+            settings.WorkEndMinute = set ? request.EndMinute : null;
+            settings.WorkDays = set ? request.Days : null;
+            // One time zone for my week and my hours: the latest one I saved from.
+            if (set)
+            {
+                settings.WorkPlanTimeZone = request.TimeZone;
+            }
+            else if (settings.WorkPlan is null)
+            {
+                settings.WorkPlanTimeZone = null;
+            }
+
+            await db.SaveChangesAsync(ct);
+        }, ct);
+        return await MyPresence.LoadAsync(db, currentUser, presence, ct);
+    }
+}
+
 public sealed class SetWorkPlanHandler(BlueChatDbContext db, ICurrentUser currentUser, PresenceService presence) : IRequestHandler<SetWorkPlan, MyPresenceDto>
 {
     public async Task<MyPresenceDto> Handle(SetWorkPlan request, CancellationToken ct)
@@ -526,7 +586,7 @@ public sealed class SetWorkPlanHandler(BlueChatDbContext db, ICurrentUser curren
             // A week with no place at all is no plan.
             var plan = request.Days is { } days && days.Any(day => day is not null) ? days : null;
             settings.WorkPlan = plan is null ? null : PresenceRules.WritePlan(plan);
-            settings.WorkPlanTimeZone = plan is null ? null : request.TimeZone;
+            settings.WorkPlanTimeZone = plan is not null ? request.TimeZone : settings.WorkDays is null ? null : settings.WorkPlanTimeZone;
             await db.SaveChangesAsync(ct);
         }, ct);
         return await MyPresence.LoadAsync(db, currentUser, presence, ct);

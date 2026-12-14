@@ -1218,6 +1218,14 @@ public sealed class PresenceSettings : Entity
     public string? WorkPlan { get; set; }
 
     public string? WorkPlanTimeZone { get; set; }
+
+    /// <summary>My work hours (T-482), in <see cref="WorkPlanTimeZone"/>: start and end of day (minutes after midnight) and the days
+    /// they hold, a bit per day with Sunday as bit 0; null when not set.</summary>
+    public int? WorkStartMinute { get; set; }
+
+    public int? WorkEndMinute { get; set; }
+
+    public int? WorkDays { get; set; }
 }
 
 /// <summary>Where someone works for the day (T-476). Microsoft: set "your work location for the day" from the profile picture; it lasts

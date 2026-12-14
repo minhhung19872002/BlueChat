@@ -131,7 +131,7 @@ function WorkWeekTab({ mine, apply }: Tab) {
   // 4 January 2026 is a Sunday: its week names the days in the app's language.
   const dayName = (index: number) => new Date(2026, 0, 4 + index).toLocaleDateString(i18n.language, { weekday: "long" });
   const order = [1, 2, 3, 4, 5, 6, 0];
-  return <form className="bc-presence-form" onSubmit={(e) => {
+  return <><form className="bc-presence-form" onSubmit={(e) => {
     e.preventDefault();
     void apply(presenceApi.setWorkPlan(days.some((day) => day !== null) ? days : null, localTimeZone()));
   }}>
@@ -143,5 +143,37 @@ function WorkWeekTab({ mine, apply }: Tab) {
       </select></label>)}
     {mine.workPlanTimeZone && <p className="bc-presence-hint">{t("presence.workWeekZone", { zone: mine.workPlanTimeZone })}</p>}
     <button type="submit" className="bc-primary">{t("presence.save")}</button>
+  </form>
+  <WorkHoursForm mine={mine} apply={apply} dayName={dayName} order={order} />
+  </>;
+}
+
+const toClock = (minute: number) => `${String(Math.floor(minute / 60) % 24).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
+const fromClock = (value: string) => { const [h, m] = value.split(":").map(Number); return (h ?? 0) * 60 + (m ?? 0); };
+
+/** My work hours (T-482): the same hours on the days I tick; others see when it is outside them. */
+function WorkHoursForm({ mine, apply, dayName, order }: Tab & { dayName: (index: number) => string; order: number[] }) {
+  const { t } = useTranslation();
+  const [on, setOn] = useState(mine.workDays != null);
+  const [start, setStart] = useState(toClock(mine.workStartMinute ?? 9 * 60));
+  const [end, setEnd] = useState(mine.workEndMinute === 1440 ? "24:00" : toClock(mine.workEndMinute ?? 17 * 60));
+  const [days, setDays] = useState(mine.workDays ?? 0b0111110);
+  const endMinute = end === "00:00" || end === "24:00" ? 1440 : fromClock(end);
+  const invalid = on && (fromClock(start) >= endMinute || days === 0);
+  return <form className="bc-presence-form" aria-label={t("presence.workHours")} onSubmit={(e) => {
+    e.preventDefault();
+    void apply(on ? presenceApi.setWorkHours(fromClock(start), endMinute, days, localTimeZone()) : presenceApi.setWorkHours(null, null, null, null));
+  }}>
+    <label className="bc-presence-check"><input type="checkbox" checked={on} onChange={(e) => setOn(e.target.checked)} />{t("presence.workHoursOn")}</label>
+    {on && <>
+      <label>{t("presence.workHoursStart")}<input type="time" value={start} onChange={(e) => setStart(e.target.value)} /></label>
+      <label>{t("presence.workHoursEnd")}<input type="time" value={end === "24:00" ? "00:00" : end} onChange={(e) => setEnd(e.target.value)} /></label>
+      <fieldset className="bc-presence-days"><legend>{t("presence.workHoursDays")}</legend>
+        {order.map((index) => <label key={index} className="bc-presence-check"><input type="checkbox" checked={(days & (1 << index)) !== 0}
+          onChange={(e) => setDays((current) => e.target.checked ? current | (1 << index) : current & ~(1 << index))} />{dayName(index)}</label>)}
+      </fieldset>
+    </>}
+    {invalid && <p role="alert">{t("presence.workHoursInvalid")}</p>}
+    <button type="submit" className="bc-primary" disabled={invalid}>{t("presence.saveHours")}</button>
   </form>;
 }

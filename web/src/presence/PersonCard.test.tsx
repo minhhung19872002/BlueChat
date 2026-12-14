@@ -13,7 +13,7 @@ const { PersonCardProvider, PersonName, hoursAhead } = await import("./PersonCar
 describe("profile card (T-344)", () => {
   it("opens from a name with availability, notes and email, and chats or calls the person", async () => {
     presenceApi.get.mockResolvedValue([{ userId: "u1", availability: 1, message: "Heads down until 3", showMessageWhenMessaging: false, outOfOffice: true,
-      outOfOfficeMessage: "Back Monday", workLocation: 2 }]);
+      outOfOfficeMessage: "Back Monday", workLocation: 2, outsideWorkHours: true }]);
     const actions = { load: vi.fn().mockResolvedValue({ userId: "u1", displayName: "Lan Pham", email: "lan@acme.test", isGuest: false, department: null, jobTitle: null, managers: [], directReports: [], timeZone: "Asia/Ho_Chi_Minh" }), chat: vi.fn(), call: vi.fn() };
     render(<PersonCardProvider actions={actions}><PersonName userId="u1" name="Lan" /><PersonName name="App" /></PersonCardProvider>);
     expect(screen.queryByRole("button", { name: "person.open:App" })).toBeNull();
@@ -27,6 +27,7 @@ describe("profile card (T-344)", () => {
     expect(screen.getByText("presence.workRemote")).toBeTruthy();
     // Their local time (T-480).
     expect(await screen.findByText(/person.localTime/)).toBeTruthy();
+    expect(screen.getByText("presence.outsideWorkHours")).toBeTruthy();
     expect(screen.getByRole("link", { name: "lan@acme.test" }).getAttribute("href")).toBe("mailto:lan@acme.test");
     fireEvent.click(screen.getByRole("button", { name: /person.videoCall/ }));
     expect(actions.call).toHaveBeenCalledWith("u1", true);

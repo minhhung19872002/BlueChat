@@ -19,6 +19,8 @@ export interface Presence {
   activity?: string | null;
   /** Where they work today (T-476), until the end of their day. */
   workLocation?: number | null;
+  /** Now is outside their work hours (T-482). */
+  outsideWorkHours?: boolean;
 }
 
 export interface MyPresence {
@@ -36,6 +38,10 @@ export interface MyPresence {
   /** My usual week (T-479): seven locations or nulls, Sunday first, and the time zone it is read in. */
   workPlan?: (number | null)[] | null;
   workPlanTimeZone?: string | null;
+  /** My work hours (T-482): minutes after midnight, and the days as bits (Sunday bit 0). */
+  workStartMinute?: number | null;
+  workEndMinute?: number | null;
+  workDays?: number | null;
 }
 
 // Presence calls go out without the full API client: the shell and its heartbeat load early and on every page.
@@ -60,5 +66,7 @@ export const presenceApi = {
   setWorkLocation: (location: number | null, until: string | null) => call<MyPresence>("PUT", "/api/v1/presence/work-location", { location, until }),
   setWorkPlan: (days: (number | null)[] | null, timeZone: string | null) =>
     call<MyPresence>("PUT", "/api/v1/presence/work-plan", { days, timeZone }),
+  setWorkHours: (startMinute: number | null, endMinute: number | null, days: number | null, timeZone: string | null) =>
+    call<MyPresence>("PUT", "/api/v1/presence/work-hours", { startMinute, endMinute, days, timeZone }),
   setPriority: (userIds: string[]) => call<MyPresence>("PUT", "/api/v1/presence/priority", { userIds }),
 };

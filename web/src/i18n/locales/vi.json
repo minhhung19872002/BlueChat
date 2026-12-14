@@ -1286,6 +1286,14 @@
     "lastEdit": "Lưu lần cuối bởi {name}, {time}"
   },
   "presence": {
+    "workHours": "Giờ làm việc",
+    "workHoursOn": "Đặt giờ làm việc",
+    "workHoursStart": "Bắt đầu",
+    "workHoursEnd": "Kết thúc",
+    "workHoursDays": "Ngày",
+    "workHoursInvalid": "Chọn giờ bắt đầu trước giờ kết thúc và ít nhất một ngày.",
+    "saveHours": "Lưu giờ làm việc",
+    "outsideWorkHours": "Ngoài giờ làm việc",
     "workWeek": "Tuần thường lệ",
     "workWeekIntro": "Nơi bạn thường làm việc mỗi ngày. Vị trí bạn đặt cho hôm nay từ ảnh hồ sơ sẽ thay cho nó.",
     "workNone": "Chưa đặt",

@@ -81,6 +81,7 @@ export function PersonCard({ userId, name, actions, onClose, onOpen }: { userId:
       <button type="button" className="bc-person-close" aria-label={t("person.close")} onClick={onClose} autoFocus>×</button>
     </header>
     {person?.timeZone && <LocalTime timeZone={person.timeZone} />}
+    {presence?.outsideWorkHours && <p className="bc-person-time">{t("presence.outsideWorkHours")}</p>}
     {presence?.workLocation ? <p className="bc-person-place">{t(workLocationLabelKey(presence.workLocation))}</p> : null}
     {presence?.message && <p className="bc-person-note">{presence.message}</p>}
     {presence?.outOfOffice && <p className="bc-person-note">{t("presence.outOfOffice")}{presence.outOfOfficeMessage ? `: ${presence.outOfOfficeMessage}` : ""}</p>}

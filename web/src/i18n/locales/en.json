@@ -1286,6 +1286,14 @@
     "lastEdit": "Last saved by {name}, {time}"
   },
   "presence": {
+    "workHours": "Work hours",
+    "workHoursOn": "Set my work hours",
+    "workHoursStart": "Start",
+    "workHoursEnd": "End",
+    "workHoursDays": "Days",
+    "workHoursInvalid": "Choose a start before the end and at least one day.",
+    "saveHours": "Save work hours",
+    "outsideWorkHours": "Outside work hours",
     "workWeek": "Usual week",
     "workWeekIntro": "Where you usually work each day. A work location you set for today from your profile picture takes its place.",
     "workNone": "Not set",

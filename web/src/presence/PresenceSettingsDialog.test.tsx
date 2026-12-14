@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import "../i18n";
 import type { MyPresence } from "../api/presence";
 
-const presence = { me: vi.fn(), setStatus: vi.fn(), setOutOfOffice: vi.fn(), setPriority: vi.fn(), setWorkPlan: vi.fn() };
+const presence = { me: vi.fn(), setStatus: vi.fn(), setOutOfOffice: vi.fn(), setPriority: vi.fn(), setWorkPlan: vi.fn(), setWorkHours: vi.fn() };
 const people = vi.fn();
 vi.mock("../api/presence", async (original) => ({ ...(await original<typeof import("../api/presence")>()), presenceApi: presence }));
 vi.mock("../api/client", async (original) => ({ ...(await original<typeof import("../api/client")>()), api: { people: (q: string) => people(q) } }));
@@ -61,5 +61,20 @@ describe("status settings", () => {
     fireEvent.change(screen.getByRole("combobox", { name: "Friday" }), { target: { value: "2" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(presence.setWorkPlan).toHaveBeenCalledWith([null, 1, null, null, null, 2, null], expect.any(String)));
+  });
+
+  it("sets my work hours on the days I tick, Monday to Friday at first (T-482)", async () => {
+    presence.me.mockResolvedValue(mine());
+    presence.setWorkHours.mockResolvedValue(mine({ workStartMinute: 480, workEndMinute: 1020, workDays: 0b0111110 }));
+    render(<PresenceSettingsDialog onClose={() => undefined} />);
+    fireEvent.click(await screen.findByRole("tab", { name: "Usual week" }));
+    fireEvent.click(await screen.findByLabelText("Set my work hours"));
+    fireEvent.change(screen.getByLabelText("Start"), { target: { value: "08:00" } });
+    // A start after the end is not saved.
+    fireEvent.change(screen.getByLabelText("End"), { target: { value: "07:00" } });
+    expect(screen.getByRole("alert").textContent).toBe("Choose a start before the end and at least one day.");
+    fireEvent.change(screen.getByLabelText("End"), { target: { value: "17:00" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save work hours" }));
+    await waitFor(() => expect(presence.setWorkHours).toHaveBeenCalledWith(480, 1020, 0b0111110, expect.any(String)));
   });
 });

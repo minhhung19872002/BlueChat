@@ -5353,6 +5353,14 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("user_id");
 
+                    b.Property<int?>("WorkDays")
+                        .HasColumnType("integer")
+                        .HasColumnName("work_days");
+
+                    b.Property<int?>("WorkEndMinute")
+                        .HasColumnType("integer")
+                        .HasColumnName("work_end_minute");
+
                     b.Property<int?>("WorkLocation")
                         .HasColumnType("integer")
                         .HasColumnName("work_location");
@@ -5369,6 +5377,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)")
                         .HasColumnName("work_plan_time_zone");
+
+                    b.Property<int?>("WorkStartMinute")
+                        .HasColumnType("integer")
+                        .HasColumnName("work_start_minute");
 
                     b.HasKey("Id")
                         .HasName("pk_settings");

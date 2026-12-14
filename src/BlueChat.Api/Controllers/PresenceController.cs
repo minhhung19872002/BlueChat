@@ -25,6 +25,8 @@ public sealed class PresenceController(IMediator mediator) : ControllerBase
 
     public sealed record WorkPlanBody(IReadOnlyList<WorkLocation?>? Days, string? TimeZone);
 
+    public sealed record WorkHoursBody(int? StartMinute, int? EndMinute, int? Days, string? TimeZone);
+
     public sealed record PriorityBody(IReadOnlyList<Guid>? UserIds);
 
     /// <summary>Asking also subscribes the caller to changes for a couple of minutes ("presence.changed" events).</summary>
@@ -64,6 +66,11 @@ public sealed class PresenceController(IMediator mediator) : ControllerBase
     [HttpPut("work-plan")]
     public async Task<ApiResponse<MyPresenceDto>> WorkPlan(WorkPlanBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new SetWorkPlan(body.Days, body.TimeZone), ct));
+
+    /// <summary>My work hours (T-482): start and end minute, the days (Sunday bit 0) and my time zone; null days to clear.</summary>
+    [HttpPut("work-hours")]
+    public async Task<ApiResponse<MyPresenceDto>> WorkHours(WorkHoursBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SetWorkHours(body.StartMinute, body.EndMinute, body.Days, body.TimeZone), ct));
 
     [HttpPut("priority")]
     public async Task<ApiResponse<MyPresenceDto>> Priority(PriorityBody body, CancellationToken ct) =>

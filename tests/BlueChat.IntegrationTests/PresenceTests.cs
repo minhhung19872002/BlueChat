@@ -148,6 +148,35 @@ public sealed class PresenceTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Work_hours_tell_others_when_it_is_outside_them()
+    {
+        // T-482: work hours on the profile card ("Show your hybrid-work location, availability to meet, work hours").
+        var (ann, ben) = await PeopleAsync();
+        async Task<bool> OutsideAsync() => (await StackFixture.DataAsync(await ben.Client.GetAsync($"/api/v1/presence?ids={ann.Id}"))).EnumerateArray().Single()
+            .GetProperty("outsideWorkHours").GetBoolean();
+        (await OutsideAsync()).Should().BeFalse("no work hours set");
+
+        var all = await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync("/api/v1/presence/work-hours",
+            new { startMinute = 0, endMinute = 1440, days = 127, timeZone = "UTC" }));
+        all.GetProperty("workDays").GetInt32().Should().Be(127);
+        (await OutsideAsync()).Should().BeFalse();
+
+        // An hour that is not now (an hour away at least), every day.
+        var minute = DateTime.UtcNow.Hour * 60 + DateTime.UtcNow.Minute;
+        var (start, end) = minute < 720 ? (780, 840) : (60, 120);
+        await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync("/api/v1/presence/work-hours", new { startMinute = start, endMinute = end, days = 127, timeZone = "UTC" }));
+        (await OutsideAsync()).Should().BeTrue();
+
+        (await ann.Client.PutAsJsonAsync("/api/v1/presence/work-hours", new { startMinute = 600, endMinute = 540, days = 127, timeZone = "UTC" }))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await ann.Client.PutAsJsonAsync("/api/v1/presence/work-hours", new { startMinute = 540, endMinute = 600, days = 0, timeZone = "UTC" }))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var cleared = await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync("/api/v1/presence/work-hours", new { days = (int?)null }));
+        cleared.GetProperty("workDays").ValueKind.Should().Be(JsonValueKind.Null);
+        (await OutsideAsync()).Should().BeFalse();
+    }
+
+    [Fact]
     public async Task A_meeting_on_the_calendar_makes_its_people_in_a_meeting_unless_they_declined()
     {
         var tenant = "pr-" + Guid.NewGuid().ToString("N")[..10];
