@@ -1,3 +1,4 @@
+import { isCustomEmoji, useCustomEmojis } from "../../api/customEmojis";
 import { useFileDrop } from "../chat/useFileDrop";
 import { RemindMe } from "../chat/RemindMe";
 import { ReadingView } from "../chat/ReadingView";
@@ -342,10 +343,17 @@ function useAttachments(onUpload?: (file: File) => Promise<string>, copy?: (file
 function useEmojiButton(editor: React.RefObject<RichEditorHandle | null>) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
+  // The organisation's own emojis too (T-448), as in a chat's box: loaded once the list is opened.
+  const library = useCustomEmojis(open);
+  const put = (emoji: string) => {
+    const custom = isCustomEmoji(emoji) ? library?.emojis.find((item) => item.key === emoji) : undefined;
+    if (custom) editor.current?.insertCustomEmoji(custom.key, custom.name);
+    else if (!isCustomEmoji(emoji)) editor.current?.insertText(emoji);
+  };
   const button = <button type="button" className="bc-chat-action bc-post-format" aria-label={t("composer.chooseEmoji")} aria-expanded={open}
     onClick={() => setOpen((value) => !value)}><SmileOutlined aria-hidden="true" /></button>;
-  const picker = open ? <EmojiPicker label={t("composer.chooseEmoji")} onClose={() => { setOpen(false); editor.current?.focus(); }}
-    onPick={(emoji) => { editor.current?.insertText(emoji); setOpen(false); editor.current?.focus(); }} /> : null;
+  const picker = open ? <EmojiPicker label={t("composer.chooseEmoji")} custom onClose={() => { setOpen(false); editor.current?.focus(); }}
+    onPick={(emoji) => { put(emoji); setOpen(false); editor.current?.focus(); }} /> : null;
   return { button, picker };
 }
 
