@@ -309,6 +309,9 @@ function NotificationsCard({ settings, change }: { settings: UserSettings; chang
     <Form.Item label={t("settings.scheduleSuggestions")} extra={t("settings.scheduleSuggestionsHelp")} htmlFor="bc-schedule-suggestions">
       <Switch id="bc-schedule-suggestions" checked={settings.scheduleSendSuggestions !== false} onChange={(value) => change("scheduleSendSuggestions", value)} />
     </Form.Item>
+    <Form.Item label={t("settings.meetingStartNotifications")} htmlFor="bc-meeting-start">
+      <Switch id="bc-meeting-start" checked={settings.meetingStartNotifications !== false} onChange={(value) => change("meetingStartNotifications", value)} />
+    </Form.Item>
     {/* Meeting chat notifications (T-565; Microsoft Support "Manage notifications in Microsoft Teams", read 2026-12-15). */}
     <Form.Item label={t("settings.meetingChatAccepted")} htmlFor="bc-meeting-chat-accepted">
       <Select id="bc-meeting-chat-accepted" value={settings.meetingChatAccepted ?? "on"} style={{ minWidth: 260 }} onChange={(value) => change("meetingChatAccepted", value)}

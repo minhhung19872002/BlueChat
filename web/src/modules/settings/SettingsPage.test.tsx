@@ -45,6 +45,8 @@ describe("settings persistence", { timeout: 20_000 }, () => {
     expect(screen.getByText("settings.meetingChatTentative")).toBeTruthy();
     expect(screen.getByText("settings.meetingChat_on")).toBeTruthy();
     expect(screen.getByText("settings.meetingChat_muteUntilJoin")).toBeTruthy();
+    // T-566: the meeting start toggle, on by default.
+    expect(screen.getByRole("switch", { name: "settings.meetingStartNotifications" }).getAttribute("aria-checked")).toBe("true");
   });
 
   it("turns the names under the app bar's icons off and on (T-365)", async () => {

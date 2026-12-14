@@ -228,7 +228,7 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
         {!preview && userButton}
         {!preview && me && <PresenceHeartbeat />}
         {!preview && me && <InAppNotifications />}
-        {!preview && me && !me.isGuest && <MeetingStartAlerts />}
+        {!preview && me && !me.isGuest && settings.meetingStartNotifications !== false && <MeetingStartAlerts />}
         {!preview && me && <AvailabilityAlerts />}
         {!preview && <DesktopBridge />}
         {!preview && messageOpen && <Suspense fallback={null}><StatusMessageDialog open onClose={() => setMessageOpen(false)} /></Suspense>}

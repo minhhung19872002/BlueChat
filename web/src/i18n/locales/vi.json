@@ -287,6 +287,7 @@
     "msgMove": "Sang tin trước hoặc sau"
   },
   "settings": {
+    "meetingStartNotifications": "Thông báo cuộc họp bắt đầu",
     "meetingChatAccepted": "Thông báo chat cuộc họp với cuộc họp tôi đã chấp nhận",
     "meetingChatTentative": "Thông báo chat cuộc họp với cuộc họp tạm chấp nhận hoặc chưa trả lời",
     "meetingChat_on": "Bật",

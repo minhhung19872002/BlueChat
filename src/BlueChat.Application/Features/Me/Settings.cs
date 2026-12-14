@@ -198,6 +198,9 @@ public sealed record UserSettingsDto
 
     public static readonly string[] MeetingChatChoices = ["on", "muteUntilJoin", "mute"];
 
+    /// <summary>"Meeting start notifications" (T-566): "can be turned on or off using the toggle".</summary>
+    public bool MeetingStartNotifications { get; init; } = true;
+
     /// <summary>Suggest scheduling a message while the other person is outside their work hours (T-486, T-487); Microsoft Support
     /// "Schedule send suggestions in Teams chat": people can turn the suggestions off.</summary>
     public bool ScheduleSendSuggestions { get; init; } = true;

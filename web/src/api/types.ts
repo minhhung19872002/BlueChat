@@ -46,6 +46,8 @@ export interface UserSettings {
   /** Meeting chat notifications for meetings I accepted, and for tentative or unanswered ones (T-565). */
   meetingChatAccepted?: MeetingChatChoice;
   meetingChatTentative?: MeetingChatChoice;
+  /** "Meeting start notifications" (T-566). */
+  meetingStartNotifications?: boolean;
   callTargetUserId?: string | null;
   callGroup?: string[];
   /** Rung for the call groups I am in (off by default). */
