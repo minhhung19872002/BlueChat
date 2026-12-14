@@ -1185,7 +1185,7 @@ public sealed class InviteToCallValidator : AbstractValidator<InviteToCall>
 }
 
 public sealed class InviteToCallHandler(BlueChatDbContext db, ICurrentUser currentUser, CallAccess access, BlueChat.Infrastructure.Push.PushOutbox push,
-    MeetingRooms rooms, BlueChat.Infrastructure.Compliance.InformationBarriers barriers) : IRequestHandler<InviteToCall, CallDto>
+    MeetingRooms rooms, BlueChat.Infrastructure.Compliance.InformationBarriers barriers, TimeProvider clock) : IRequestHandler<InviteToCall, CallDto>
 {
     public async Task<CallDto> Handle(InviteToCall request, CancellationToken ct)
     {
@@ -1235,7 +1235,23 @@ public sealed class InviteToCallHandler(BlueChatDbContext db, ICurrentUser curre
         {
             db.CallParticipants.Add(new CallParticipant { CallId = call.Id, UserId = request.UserId });
         }
-        else
+
+        // Brought into a scheduled meeting's call (T-554; Microsoft Support "Chat in Microsoft Teams meetings", read 2026-12-14): "the people
+        // you invite can see the chat from the time you invited them until the meeting ends".
+        if (running is not null && await db.Conversations.FirstOrDefaultAsync(c => c.Id == call.ConversationId && c.Type == ConversationType.Meeting, ct) is { } chat)
+        {
+            var member = await db.ConversationMembers.FirstOrDefaultAsync(m => m.ConversationId == chat.Id && m.UserId == request.UserId, ct);
+            if (member is null)
+            {
+                db.ConversationMembers.Add(new ConversationMember
+                {
+                    ConversationId = chat.Id, UserId = request.UserId, Role = ConversationMemberRole.Member, JoinedAt = clock.GetUtcNow(),
+                    HistoryFromSequence = chat.NextSequence, LastReadSequence = chat.NextSequence - 1, UntilCallEnds = true,
+                });
+            }
+        }
+
+        if (row is not null)
         {
             if (row.Response == CallResponse.Denied)
             {

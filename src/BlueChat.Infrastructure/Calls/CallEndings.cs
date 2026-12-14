@@ -65,6 +65,9 @@ public sealed class CallEndings(BlueChatDbContext db, IMessageStore store, Activ
         }
 
         await activity.PublishAsync(ct);
+        // Those brought into the meeting while it went on are out of its chat now that it is over (T-554): the sweep ends them.
+        await db.ConversationMembers.Where(m => m.ConversationId == call.ConversationId && m.UntilCallEnds && m.LeftAt == null)
+            .ExecuteUpdateAsync(update => update.SetProperty(m => m.AccessEndsAt, endedAt).SetProperty(m => m.UntilCallEnds, false), ct);
         // A recording still going stops with the call (the node closes the recorder's socket too; this tells it at once).
         foreach (var recording in await db.Recordings.Where(r => r.CallId == call.Id && r.Status == RecordingStatus.Recording).ToListAsync(ct))
         {

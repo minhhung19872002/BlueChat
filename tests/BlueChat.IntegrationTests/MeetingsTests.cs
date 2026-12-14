@@ -679,4 +679,42 @@ public sealed class MeetingsTests(StackFixture stack)
             .IsSuccessStatusCode.Should().BeFalse("out of the chat after the meeting");
     }
 
+
+    [Fact]
+    public async Task Someone_brought_into_a_meeting_sees_its_chat_from_then_until_the_call_ends()
+    {
+        // T-554: invited into the meeting's call while it goes on, Binh reads the chat from that moment, not before; when the call ends
+        // the sweep takes him out of it.
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-cc");
+        var tenant = "callchat-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var binh = await PersonAsync(tenant, "Binh");
+        var meeting = (await StackFixture.DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings",
+            Body("Incident review", DateTimeOffset.UtcNow, [new { userId = an.Id, required = true }])))).GetProperty("meeting");
+        var chat = meeting.GetProperty("conversationId").GetGuid();
+        await StackFixture.DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new { clientMessageId = Guid.NewGuid(), text = "Before Binh" }));
+        var call = (await StackFixture.DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }))).GetProperty("id").GetGuid();
+        await StackFixture.DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/calls/{call}/participants", new { userId = binh.Id }));
+        await StackFixture.DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new { clientMessageId = Guid.NewGuid(), text = "Welcome Binh" }));
+
+        var texts = (await StackFixture.DataAsync(await binh.Client.GetAsync($"/api/v1/chats/{chat}/messages"))).GetProperty("messages").EnumerateArray()
+            .Select(m => m.TryGetProperty("bodyText", out var t) ? t.GetString() : null).ToList();
+        texts.Should().Contain("Welcome Binh").And.NotContain("Before Binh");
+
+        await StackFixture.DataAsync(await org.Client.PostAsync($"/api/v1/calls/{call}/end", null));
+        var (scope, db) = stack.Db();
+        await using (scope)
+        {
+            var row = await db.ConversationMembers.IgnoreQueryFilters().AsNoTracking().SingleAsync(m => m.ConversationId == chat && m.UserId == binh.Id);
+            row.UntilCallEnds.Should().BeFalse();
+            row.AccessEndsAt.Should().NotBeNull();
+            await scope.ServiceProvider.GetRequiredService<MeetingChatAccess>().RunAsync(DateTimeOffset.UtcNow.AddSeconds(1), CancellationToken.None);
+            (await db.ConversationMembers.IgnoreQueryFilters().AsNoTracking().SingleAsync(m => m.ConversationId == chat && m.UserId == binh.Id))
+                .LeftAt.Should().NotBeNull();
+            (await db.ConversationMembers.IgnoreQueryFilters().AsNoTracking().SingleAsync(m => m.ConversationId == chat && m.UserId == an.Id))
+                .LeftAt.Should().BeNull("an invitee keeps the chat");
+        }
+    }
+
 }
