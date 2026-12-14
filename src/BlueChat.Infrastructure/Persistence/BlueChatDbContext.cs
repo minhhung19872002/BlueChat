@@ -200,6 +200,8 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<MeetingMail> MeetingMails => Set<MeetingMail>();
 
+    public DbSet<GuestVerification> GuestVerifications => Set<GuestVerification>();
+
     public DbSet<PollVote> PollVotes => Set<PollVote>();
 
     public DbSet<TeamTagMember> TeamTagMembers => Set<TeamTagMember>();
@@ -684,11 +686,21 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.Property(x => x.Email).HasMaxLength(320);
             e.Property(x => x.Name).HasMaxLength(256);
             e.Property(x => x.Method).HasMaxLength(10);
+            // "VERIFY" carries a guest's one-time code (T-605) in Passcode until it is sent.
             e.Property(x => x.Passcode).HasMaxLength(16);
             e.Property(x => x.LastError).HasMaxLength(500);
             // The sender looks across tenants for what is due.
             e.HasIndex(x => x.NextAttemptAt).HasFilter("sent_at IS NULL AND deleted_at IS NULL");
             e.HasIndex(x => new { x.TenantId, x.MeetingId });
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<GuestVerification>(e =>
+        {
+            e.ToTable("guest_verifications", "meeting");
+            e.Property(x => x.Email).HasMaxLength(320);
+            e.Property(x => x.CodeHash).HasMaxLength(32);
+            e.HasIndex(x => new { x.TenantId, x.MeetingId, x.GuestId }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

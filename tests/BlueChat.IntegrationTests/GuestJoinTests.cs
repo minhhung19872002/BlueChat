@@ -42,11 +42,16 @@ public sealed class GuestJoinTests(StackFixture stack)
 
         public bool Automated { get; init; }
 
+        /// <summary>The address and one-time code a guest gives when the meeting asks them to verify (T-605).</summary>
+        public string? Email { get; set; }
+
+        public string? EmailCode { get; set; }
+
         public async Task<HttpResponseMessage> TryJoinAsync(string? withPasscode = null)
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/guest/meetings/{code}/join")
             {
-                Content = JsonContent.Create(new { name, passcode = withPasscode ?? passcode, consent = Consent, automated = Automated }),
+                Content = JsonContent.Create(new { name, passcode = withPasscode ?? passcode, consent = Consent, automated = Automated, email = Email, emailCode = EmailCode }),
             };
             if (UserAgent is not null)
             {
@@ -70,6 +75,27 @@ public sealed class GuestJoinTests(StackFixture stack)
     }
 
     private static GuestState State(JsonElement join) => (GuestState)join.GetProperty("state").GetInt32();
+
+    /// <summary>The subject and text of the mail sent to an address, once the meeting mails have gone out (T-605).</summary>
+    private async Task<string> MailToAsync(string address)
+    {
+        using var http = new HttpClient { BaseAddress = stack.MailApi };
+        var deadline = DateTime.UtcNow.AddSeconds(60);
+        while (true)
+        {
+            await Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BlueChat.Infrastructure.Meetings.MeetingMails>(stack.Api.Services).RunAsync(CancellationToken.None);
+            var search = await http.GetFromJsonAsync<JsonElement>($"/api/v1/search?query={Uri.EscapeDataString("to:" + address)}");
+            var ids = search.GetProperty("messages").EnumerateArray().Select(m => m.GetProperty("ID").GetString()!).ToList();
+            if (ids.Count > 0)
+            {
+                var message = await http.GetFromJsonAsync<JsonElement>($"/api/v1/message/{ids[0]}");
+                return message.GetProperty("Subject").GetString() + "\n" + message.GetProperty("Text").GetString();
+            }
+
+            DateTime.UtcNow.Should().BeBefore(deadline, "the code's mail should arrive");
+            await Task.Delay(200);
+        }
+    }
 
     [Fact]
     public async Task A_guest_keeps_the_role_set_in_the_meeting_and_after_a_guest_is_removed_new_guests_wait_in_the_lobby()
@@ -397,6 +423,55 @@ public sealed class GuestJoinTests(StackFixture stack)
         await RefusedAsync(await new Guest(stack.Client(language: "en"), meeting.GetProperty("joinCode").GetString()!, created.GetProperty("passcode").GetString()!,
             "Late").TryJoinAsync(), HttpStatusCode.Forbidden, "meeting_locked");
         _ = callId;
+    }
+
+    [Fact]
+    public async Task A_meeting_that_verifies_guests_mails_them_a_code_and_lets_them_on_only_with_it()
+    {
+        // T-605 (Microsoft Support "Meeting options in Microsoft Teams", read 2026-12-15).
+        var tenant = "guest-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-verify");
+        var created = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Partners", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC", invitees = Array.Empty<object>(),
+        }));
+        var meeting = created.GetProperty("meeting");
+        var (id, chat) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("conversationId").GetGuid());
+        var options = System.Text.Json.Nodes.JsonNode.Parse((await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{id}/options"))).GetRawText())!.AsObject();
+        options["verifyGuests"] = true;
+        options["lobbyBypass"] = "Everyone";
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", options));
+        await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = true }));
+        var guest = new Guest(stack.Client(language: "en"), meeting.GetProperty("joinCode").GetString()!, created.GetProperty("passcode").GetString()!, "Vendor");
+
+        State(await guest.JoinAsync()).Should().Be(GuestState.VerificationRequired);
+        var address = $"vendor-{tenant}@example.test";
+        guest.Email = address;
+        State(await guest.JoinAsync()).Should().Be(GuestState.CodeSent);
+        // Asking again at once does not mail another code.
+        State(await guest.JoinAsync()).Should().Be(GuestState.CodeSent);
+        var tenantId = (await DataAsync(await org.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        var (scope, db) = stack.Db(tenantId);
+        await using (scope)
+        {
+            (await db.MeetingMails.CountAsync(m => m.MeetingId == id && m.Method == "VERIFY")).Should().Be(1);
+            (await db.GuestVerifications.SingleAsync(v => v.MeetingId == id)).Email.Should().Be(address);
+        }
+
+        // The code comes in the mail, and only there (the database keeps its hash).
+        var mail = await MailToAsync(address);
+        mail.Should().Contain("Partners");
+        var code = System.Text.RegularExpressions.Regex.Match(mail, @"\b(\d{6})\b").Groups[1].Value;
+        code.Should().HaveLength(6);
+        guest.EmailCode = code == "000000" ? "000001" : "000000";
+        await RefusedAsync(await guest.TryJoinAsync(), HttpStatusCode.BadRequest, "guest_code_invalid");
+        guest.EmailCode = code;
+        State(await guest.JoinAsync()).Should().Be(GuestState.Admitted);
+        // Verified once, the guest's pass is enough when they come back.
+        guest.Email = null;
+        guest.EmailCode = null;
+        State(await guest.JoinAsync()).Should().Be(GuestState.Admitted);
     }
 
     [Fact]

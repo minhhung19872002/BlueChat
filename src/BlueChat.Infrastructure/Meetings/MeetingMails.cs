@@ -90,6 +90,12 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
     private async Task SendAsync(BlueChatDbContext db, MeetingMail mail, DateTimeOffset now, CancellationToken ct)
     {
         var meeting = await db.Meetings.IgnoreQueryFilters().FirstAsync(m => m.Id == mail.MeetingId, ct);
+        if (mail.Method == "VERIFY")
+        {
+            await SendCodeAsync(db, meeting, mail, ct);
+            return;
+        }
+
         var invitees = await db.MeetingInvitees.IgnoreQueryFilters()
             .Where(i => i.MeetingId == meeting.Id && i.DeletedAt == null).ToListAsync(ct);
         var people = invitees.Select(i => i.UserId).Append(meeting.OrganizerId).OfType<Guid>().ToList();
@@ -180,6 +186,22 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
 
         await new SmtpSender(settings.Smtp!, clock).SendAsync(new MailMessage(mail.Email, subject, text.ToString(), html.ToString(), calendar, mail.Method), ct);
     }
+
+    /// <summary>A guest's one-time code (T-605): the code alone, no calendar, no link to the meeting.</summary>
+    private async Task SendCodeAsync(BlueChatDbContext db, Meeting meeting, MeetingMail mail, CancellationToken ct)
+    {
+        var language = await db.Tenants.IgnoreQueryFilters().Where(t => t.Id == meeting.TenantId).Select(t => t.DefaultLocale).FirstOrDefaultAsync(ct);
+        var culture = CultureInfo.GetCultureInfo(language ?? "en");
+        string L(string key, params object[] args) => string.Format(culture, JsonStringLocalizerFactory.Get(key, culture), args);
+        var code = mail.Passcode ?? throw new InvalidOperationException("A verification mail without its code.");
+        var subject = L("meetingMail.verifySubject", meeting.Title);
+        var text = L("meetingMail.verifyText", code, (int)GuestVerifyingMinutes);
+        var html = "<p>" + WebUtility.HtmlEncode(text) + "</p>";
+        await new SmtpSender(settings.Smtp!, clock).SendAsync(new MailMessage(mail.Email, subject, text, html), ct);
+    }
+
+    /// <summary>How long a guest's code lasts, as told in the mail (the application's GuestVerifying.Lifetime).</summary>
+    private const double GuestVerifyingMinutes = 10;
 
     private static string PartStat(MeetingResponse response) => response switch
     {

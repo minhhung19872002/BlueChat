@@ -111,6 +111,8 @@ export interface MeetingOptions {
   manageAttendeeView?: boolean;
   /** "Show meeting info on join screen" (T-604). */
   showJoinInfo?: boolean;
+  /** "Require unverified participants to verify their info before joining" (T-605). */
+  verifyGuests?: boolean;
   interpreters?: { userId: string; from: string; to: string }[];
   allowForwarding: boolean;
   /** Invitees may forward the meeting to others (T-458). */

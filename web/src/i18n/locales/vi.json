@@ -2164,6 +2164,7 @@
     "noChannel": "Không có kênh"
   },
   "meetingOptions": {
+    "verifyGuests": "Yêu cầu khách xác minh email trước khi vào",
     "showJoinInfo": "Hiện thông tin cuộc họp ở màn hình vào",
     "manageAttendeeView": "Quản lý những gì người dự thấy",
     "manageAttendeeViewNote": "Người dự không có mic hay camera và chỉ thấy người, nội dung bạn đưa lên màn hình. Cần chọn người trình bày cụ thể.",
@@ -2368,6 +2369,16 @@
     "failed": "Chưa ghi được. Hãy thử lại sau ít phút."
   },
   "guest": {
+    "verifyTitle": "Xác minh email",
+    "verifyText": "Cuộc họp này yêu cầu khách xác minh email trước khi vào. Chúng tôi sẽ gửi cho bạn một mã dùng một lần.",
+    "email": "Email",
+    "sendCode": "Gửi mã",
+    "codeTitle": "Nhập mã",
+    "codeSent": "Chúng tôi đã gửi mã 6 số tới {email}. Mã dùng được trong 10 phút.",
+    "code": "Mã",
+    "verify": "Xác minh và vào",
+    "newCode": "Gửi mã mới",
+    "otherEmail": "Dùng email khác",
     "title": "Tham gia cuộc họp",
     "name": "Tên của bạn",
     "join": "Tham gia ngay",

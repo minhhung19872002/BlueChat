@@ -4,7 +4,7 @@ import { ApiError } from "./client";
 import type { CallTicket } from "./calls";
 
 /** Where an anonymous guest stands, as numbered by the server (T-178). */
-export const GuestState = { NotStarted: 0, Lobby: 1, Admitted: 2, Denied: 3, ConsentRequired: 4 } as const;
+export const GuestState = { NotStarted: 0, Lobby: 1, Admitted: 2, Denied: 3, ConsentRequired: 4, VerificationRequired: 5, CodeSent: 6 } as const;
 
 export interface GuestJoin { pass: string; state: number; title: string; ticket: CallTicket | null;
   /** The meeting's consent message when it asks for consent first (T-495); null: BlueChat's default text. */
@@ -17,12 +17,15 @@ const passKey = (code: string) => `bc.guest.${code}`;
  * Joins a meeting without an account (T-178, docs/00 D47): no session cookie, the pass in its own header. Called again while
  * the guest waits; the answer says where they stand and, once let in, carries a call ticket.
  */
-export async function guestJoin(code: string, name: string, passcode: string, webinarToken?: string, consent = false): Promise<GuestJoin> {
+export async function guestJoin(code: string, name: string, passcode: string, webinarToken?: string, consent = false,
+  /** The address and one-time code when the meeting asks guests to verify (T-605). */
+  verify: { email?: string; emailCode?: string } = {}): Promise<GuestJoin> {
   const headers: Record<string, string> = { Accept: "application/json", "Content-Type": "application/json", "Accept-Language": i18n.language || "en" };
   const pass = sessionStorage.getItem(passKey(code));
   if (pass) headers["X-BC-Guest"] = pass;
   const res = await fetch(`${config().apiUrl}/api/v1/guest/meetings/${encodeURIComponent(code)}/join`, {
     method: "POST", headers, body: JSON.stringify({ ...(webinarToken ? { webinarToken } : { name, passcode }), ...(consent ? { consent } : {}),
+      ...(verify.email ? { email: verify.email } : {}), ...(verify.emailCode ? { emailCode: verify.emailCode } : {}),
       // A browser under automation says so (T-515): the meeting may keep it waiting apart or turn it away.
       ...(navigator.webdriver ? { automated: true } : {}) }), credentials: "omit",
   });

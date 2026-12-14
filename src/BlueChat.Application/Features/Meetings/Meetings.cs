@@ -1045,6 +1045,10 @@ public sealed record MeetingOptionsDto
     /// joining, people see how many are in the meeting and whether the organiser is.</summary>
     public bool ShowJoinInfo { get; init; }
 
+    /// <summary>"Require unverified participants to verify their info before joining" (T-605; Microsoft Support "Meeting options in Microsoft Teams", read 2026-12-15): guests by link
+    /// get a one-time code by mail and enter it before they wait in the lobby.</summary>
+    public bool VerifyGuests { get; init; }
+
     /// <summary>Invitees may forward the meeting to others (T-458; Microsoft Support "Invite people to a meeting in Microsoft Teams", read
     /// 2026-12-14: "If the organizer turned off Allow forwarding in Response options, you won't be able to forward the meeting or series").
     /// Separate from <see cref="AllowForwarding"/>, which is about the meeting chat's messages.</summary>

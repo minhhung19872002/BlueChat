@@ -22,6 +22,12 @@ public enum GuestState
 
     /// <summary>The organiser's meeting policy asks for consent first (T-495): agree to <c>ConsentMessage</c>, then ask again.</summary>
     ConsentRequired,
+
+    /// <summary>The meeting asks guests to verify their address (T-605): give it, and a one-time code is mailed.</summary>
+    VerificationRequired,
+
+    /// <summary>The code is on its way to the address given (T-605): send it back with the address.</summary>
+    CodeSent,
 }
 
 /// <summary>The guest's pass (kept by the browser for the next call) and, once let in, the call ticket.</summary>
@@ -32,7 +38,7 @@ public sealed record GuestJoinDto(string Pass, GuestState State, string Title, C
 /// (with its pass) while it waits; each call answers where they stand and, once let in, gives a fresh ticket.
 /// </summary>
 public sealed record GuestJoinMeeting(string Code, string Name, string Passcode, string? Pass, string? WebinarToken = null, string? ClientAddress = null,
-    bool Consent = false, string? UserAgent = null, bool Automated = false) : IRequest<GuestJoinDto>;
+    bool Consent = false, string? UserAgent = null, bool Automated = false, string? Email = null, string? EmailCode = null) : IRequest<GuestJoinDto>;
 
 public sealed class GuestJoinMeetingValidator : AbstractValidator<GuestJoinMeeting>
 {
@@ -43,6 +49,8 @@ public sealed class GuestJoinMeetingValidator : AbstractValidator<GuestJoinMeeti
         RuleFor(r => r.Name).Must(n => n is not null && n.Trim().Length is > 0 and <= 64).When(r => r.WebinarToken is null).WithErrorCode("guest_name_invalid");
         RuleFor(r => r.Passcode).NotNull().MaximumLength(32).When(r => r.WebinarToken is null);
         RuleFor(r => r.WebinarToken).MaximumLength(100);
+        RuleFor(r => r.Email).MaximumLength(320).EmailAddress().When(r => r.Email is not null).WithErrorCode("guest_email_invalid");
+        RuleFor(r => r.EmailCode).MaximumLength(12);
     }
 }
 
@@ -113,6 +121,12 @@ public sealed class GuestJoinMeetingHandler(BlueChatDbContext db, ITenantContext
         var name = registration?.Name ?? request.Name.Trim();
         var known = passes.Read(request.Pass);
         var (pass, sealedPass) = passes.Issue(meeting.TenantId, meeting.Id, registration?.Id ?? (known?.MeetingId == meeting.Id ? known.GuestId : null), name);
+        // Verified guests only (T-605): a registrant's own link already came to their address.
+        if (registration is null && MeetingOptionsDto.Read(meeting.Options).VerifyGuests
+            && await GuestVerifying.CheckAsync(db, meeting, pass.GuestId, request.Email, request.EmailCode, clock, ct) is { } waiting)
+        {
+            return new GuestJoinDto(sealedPass, waiting, meeting.Title, null);
+        }
         // Anonymous people wait until someone of the organisation has started the meeting.
         var call = await db.Calls.Where(c => c.ConversationId == meeting.ConversationId && c.State != CallState.Ended)
             .OrderByDescending(c => c.CreatedAt).FirstOrDefaultAsync(ct);
@@ -237,4 +251,85 @@ public sealed class GuestJoinMeetingHandler(BlueChatDbContext db, ITenantContext
 
     /// <summary>Anonymous people present only when everyone may; otherwise they attend.</summary>
     private static CallRole GuestRole(MeetingOptionsDto options) => options.Presenters == Presenters.Everyone ? CallRole.Presenter : CallRole.Attendee;
+}
+
+/// <summary>
+/// A guest's address checked with a one-time code (T-605): no address asks for one; an address without the code (or a new address)
+/// mails a fresh code; the right code within ten minutes and five tries verifies the guest for this meeting. Codes are hashed with the
+/// guest's id, and a new one is mailed at most once a minute.
+/// </summary>
+public static class GuestVerifying
+{
+    public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(10);
+
+    public const int MaxAttempts = 5;
+
+    private static readonly TimeSpan Resend = TimeSpan.FromMinutes(1);
+
+    public static byte[] Hash(Guid guestId, string code) =>
+        System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(guestId.ToString("N") + ":" + code));
+
+    /// <summary>Null once the guest is verified; otherwise where they stand.</summary>
+    public static async Task<GuestState?> CheckAsync(BlueChatDbContext db, Meeting meeting, Guid guestId, string? email, string? code, TimeProvider clock,
+        CancellationToken ct)
+    {
+        var verification = await db.GuestVerifications.FirstOrDefaultAsync(v => v.MeetingId == meeting.Id && v.GuestId == guestId, ct);
+        if (verification?.VerifiedAt is not null)
+        {
+            return null;
+        }
+
+        var address = email?.Trim();
+        if (string.IsNullOrEmpty(address))
+        {
+            return GuestState.VerificationRequired;
+        }
+
+        var now = clock.GetUtcNow();
+        var sameAddress = verification is not null && string.Equals(verification.Email, address, StringComparison.OrdinalIgnoreCase);
+        var entered = code?.Trim();
+        if (sameAddress && !string.IsNullOrEmpty(entered))
+        {
+            if (verification!.ExpiresAt <= now || verification.Attempts >= MaxAttempts)
+            {
+                throw AppException.BadRequest("guest_code_expired");
+            }
+
+            if (!System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(verification.CodeHash, Hash(guestId, entered)))
+            {
+                verification.Attempts++;
+                await db.SaveChangesAsync(ct);
+                throw AppException.BadRequest("guest_code_invalid");
+            }
+
+            verification.VerifiedAt = now;
+            await db.SaveChangesAsync(ct);
+            return null;
+        }
+
+        // A code for this address went out a moment ago: wait for it.
+        if (sameAddress && verification!.UpdatedAt > now - Resend && verification.ExpiresAt > now && verification.Attempts < MaxAttempts)
+        {
+            return GuestState.CodeSent;
+        }
+
+        var fresh = System.Security.Cryptography.RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6", System.Globalization.CultureInfo.InvariantCulture);
+        if (verification is null)
+        {
+            verification = new GuestVerification { MeetingId = meeting.Id, GuestId = guestId, Email = address, CodeHash = Hash(guestId, fresh) };
+            db.GuestVerifications.Add(verification);
+        }
+
+        verification.Email = address;
+        verification.CodeHash = Hash(guestId, fresh);
+        verification.ExpiresAt = now + Lifetime;
+        verification.Attempts = 0;
+        verification.UpdatedAt = now;
+        db.MeetingMails.Add(new MeetingMail
+        {
+            MeetingId = meeting.Id, Email = address, Method = "VERIFY", Sequence = meeting.IcsSequence, Passcode = fresh, NextAttemptAt = now,
+        });
+        await db.SaveChangesAsync(ct);
+        return GuestState.CodeSent;
+    }
 }

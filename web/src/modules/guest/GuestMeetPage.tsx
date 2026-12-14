@@ -15,6 +15,8 @@ type Step =
   | { kind: "form"; error?: string }
   | { kind: "waiting"; join: GuestJoin }
   | { kind: "consent"; join: GuestJoin }
+  | { kind: "verify"; error?: string }
+  | { kind: "code"; error?: string }
   | { kind: "denied" }
   | { kind: "left" }
   | { kind: "in"; connection: CallConnection; join: GuestJoin };
@@ -31,19 +33,30 @@ export function GuestMeetPage({ onSignIn, webinarToken }: { onSignIn: () => void
   const [passcode, setPasscode] = useState("");
   const [step, setStep] = useState<Step>({ kind: "form" });
   const [snapshot, setSnapshot] = useState<CallSnapshot | null>(null);
-  const details = useRef({ name: "", passcode: "", consent: false });
+  const details = useRef({ name: "", passcode: "", consent: false, email: "", emailCode: "" });
+  // Verifying my address (T-605): the address, then the code mailed to it.
+  const [email, setEmail] = useState("");
+  const [emailCode, setEmailCode] = useState("");
+  const verifying = useRef<"verify" | "code" | null>(null);
 
   const ask = async (): Promise<void> => {
     try {
       const join = await (webinarToken ? guestJoin(code, "", "", webinarToken, details.current.consent)
-        : guestJoin(code, details.current.name, details.current.passcode, undefined, details.current.consent));
+        : guestJoin(code, details.current.name, details.current.passcode, undefined, details.current.consent,
+        { email: details.current.email, emailCode: details.current.emailCode }));
       if (join.state === GuestState.Denied) setStep({ kind: "denied" });
       else if (join.state === GuestState.ConsentRequired) setStep({ kind: "consent", join });
+      else if (join.state === GuestState.VerificationRequired) { verifying.current = "verify"; setStep({ kind: "verify" }); }
+      else if (join.state === GuestState.CodeSent) { verifying.current = "code"; setStep({ kind: "code" }); }
       else if (join.state === GuestState.Admitted && join.ticket) enter(join);
       else setStep({ kind: "waiting", join });
     } catch (e) {
       // The API's own words, in the language asked for; a generic line otherwise.
-      setStep({ kind: "form", error: e instanceof ApiError && e.title ? e.title : t("error.generic") });
+      const error = e instanceof ApiError && e.title ? e.title : t("error.generic");
+      // A wrong or old code keeps me where I was, to try again or ask for a new one.
+      if (verifying.current === "code" && e instanceof ApiError && e.code.startsWith("guest_code_")) setStep({ kind: "code", error });
+      else if (verifying.current === "verify" && e instanceof ApiError && e.code === "guest_email_invalid") setStep({ kind: "verify", error });
+      else setStep({ kind: "form", error });
     }
   };
 
@@ -52,7 +65,8 @@ export function GuestMeetPage({ onSignIn, webinarToken }: { onSignIn: () => void
     // Reconnecting asks for a fresh ticket the same way (the pass keeps the same guest).
     const connection = new CallConnection(ticket.participant, VIDEO_TILES, true, async () => {
       const again = await (webinarToken ? guestJoin(code, "", "", webinarToken, details.current.consent)
-        : guestJoin(code, details.current.name, details.current.passcode, undefined, details.current.consent));
+        : guestJoin(code, details.current.name, details.current.passcode, undefined, details.current.consent,
+        { email: details.current.email, emailCode: details.current.emailCode }));
       if (!again.ticket) throw new Error("not admitted");
       return { signalUrl: again.ticket.signalUrl, ticket: again.ticket.ticket };
     });
@@ -90,7 +104,7 @@ export function GuestMeetPage({ onSignIn, webinarToken }: { onSignIn: () => void
       {step.kind === "form" && webinarToken && (step.error ? <p role="alert">{step.error}</p> : <p role="status">{t("call.connecting")}</p>)}
       {step.kind === "form" && !webinarToken && <form onSubmit={(e) => {
         e.preventDefault();
-        details.current = { name: name.trim(), passcode: passcode.trim(), consent: false };
+        details.current = { name: name.trim(), passcode: passcode.trim(), consent: false, email: "", emailCode: "" };
         void ask();
       }}>
         <label>{t("guest.name")}<input value={name} maxLength={64} autoComplete="name" required onChange={(e) => setName(e.target.value)} /></label>
@@ -114,6 +128,34 @@ export function GuestMeetPage({ onSignIn, webinarToken }: { onSignIn: () => void
           <button type="button" onClick={() => setStep({ kind: "left" })}>{t("call.consentCancel")}</button>
         </div>
       </section>}
+      {/* "Require unverified participants to verify their info before joining" (T-605): my address, then the code mailed to it. */}
+      {step.kind === "verify" && <form aria-labelledby="bc-guest-verify" onSubmit={(e) => {
+        e.preventDefault();
+        details.current = { ...details.current, email: email.trim(), emailCode: "" };
+        void ask();
+      }}>
+        <h2 id="bc-guest-verify">{t("guest.verifyTitle")}</h2>
+        <p>{t("guest.verifyText")}</p>
+        <label>{t("guest.email")}<input type="email" value={email} maxLength={320} autoComplete="email" required onChange={(e) => setEmail(e.target.value)} /></label>
+        {step.error && <p role="alert">{step.error}</p>}
+        <div className="bc-guest-actions"><button type="submit" className="bc-primary" disabled={!email.trim()}>{t("guest.sendCode")}</button></div>
+      </form>}
+      {step.kind === "code" && <form aria-labelledby="bc-guest-code" onSubmit={(e) => {
+        e.preventDefault();
+        details.current = { ...details.current, emailCode: emailCode.trim() };
+        void ask();
+      }}>
+        <h2 id="bc-guest-code">{t("guest.codeTitle")}</h2>
+        <p>{t("guest.codeSent", { email: details.current.email })}</p>
+        <label>{t("guest.code")}<input value={emailCode} inputMode="numeric" maxLength={6} autoComplete="one-time-code" required
+          onChange={(e) => setEmailCode(e.target.value.replace(/\D/g, ""))} /></label>
+        {step.error && <p role="alert">{step.error}</p>}
+        <div className="bc-guest-actions">
+          <button type="submit" className="bc-primary" disabled={emailCode.length !== 6}>{t("guest.verify")}</button>
+          <button type="button" onClick={() => { details.current = { ...details.current, emailCode: "" }; setEmailCode(""); void ask(); }}>{t("guest.newCode")}</button>
+          <button type="button" onClick={() => { verifying.current = "verify"; setStep({ kind: "verify" }); }}>{t("guest.otherEmail")}</button>
+        </div>
+      </form>}
       {step.kind === "in" && <p role="status">{t("call.connecting")}</p>}
       {step.kind === "denied" && <p role="alert">{t("guest.denied")}</p>}
       {step.kind === "left" && <p role="status">{t("guest.left")}</p>}

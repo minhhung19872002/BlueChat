@@ -2164,6 +2164,7 @@
     "noChannel": "No channel"
   },
   "meetingOptions": {
+    "verifyGuests": "Require guests to verify their email before joining",
     "showJoinInfo": "Show meeting info on join screen",
     "manageAttendeeView": "Manage what attendees see",
     "manageAttendeeViewNote": "Attendees won't have mic or camera and see only the people and content you bring on screen. Needs specific presenters.",
@@ -2368,6 +2369,16 @@
     "failed": "Recording could not start. Try again in a moment."
   },
   "guest": {
+    "verifyTitle": "Verify your email",
+    "verifyText": "This meeting asks guests to verify their email before joining. We'll send you a one-time code.",
+    "email": "Email",
+    "sendCode": "Send code",
+    "codeTitle": "Enter your code",
+    "codeSent": "We sent a 6-digit code to {email}. It works for 10 minutes.",
+    "code": "Code",
+    "verify": "Verify and join",
+    "newCode": "Send a new code",
+    "otherEmail": "Use another email",
     "title": "Join the meeting",
     "name": "Your name",
     "join": "Join now",
