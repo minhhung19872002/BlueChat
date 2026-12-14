@@ -289,6 +289,7 @@
   "error.presence_device_invalid": "The device id is not valid.",
   "error.presence_message_invalid": "A status message has at most 280 characters.",
   "error.presence_until_invalid": "Choose a time in the future.",
+  "error.work_location_invalid": "Choose Office or Remote.",
   "error.out_of_office_invalid": "The out-of-office period must end after it starts.",
   "error.push_disabled": "Push notifications are not set up on this server.",
   "error.push_subscription_invalid": "This browser subscription is not accepted.",

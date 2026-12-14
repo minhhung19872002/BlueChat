@@ -4,6 +4,9 @@ import { config } from "../config";
 /** Availability as the API numbers it (spec 8.5). Offline as a chosen status is "Appear offline". */
 export const Availability = { Available: 0, Busy: 1, DoNotDisturb: 2, BeRightBack: 3, Away: 4, Offline: 5 } as const;
 
+/** Where someone works today (T-476), as the API numbers it. */
+export const WorkLocation = { Office: 1, Remote: 2 } as const;
+
 export interface Presence {
   userId: string;
   availability: number;
@@ -14,6 +17,8 @@ export interface Presence {
   /** Set by itself while they are in a room (T-101): "InACall" or "InAMeeting" (with Busy), "Presenting" while their shared
    * screen flows (with Do not disturb). */
   activity?: string | null;
+  /** Where they work today (T-476), until the end of their day. */
+  workLocation?: number | null;
 }
 
 export interface MyPresence {
@@ -26,6 +31,8 @@ export interface MyPresence {
   priorityAccess: string[];
   /** The priority people's names, by id. */
   priorityNames?: Record<string, string>;
+  /** When today's work location ends (T-476). */
+  workLocationUntil?: string | null;
 }
 
 // Presence calls go out without the full API client: the shell and its heartbeat load early and on every page.
@@ -47,5 +54,6 @@ export const presenceApi = {
     call<MyPresence>("PUT", "/api/v1/presence/message", { message, until, showWhenMessaging }),
   setOutOfOffice: (start: string | null, end: string | null, message: string | null) =>
     call<MyPresence>("PUT", "/api/v1/presence/out-of-office", { start, end, message }),
+  setWorkLocation: (location: number | null, until: string | null) => call<MyPresence>("PUT", "/api/v1/presence/work-location", { location, until }),
   setPriority: (userIds: string[]) => call<MyPresence>("PUT", "/api/v1/presence/priority", { userIds }),
 };

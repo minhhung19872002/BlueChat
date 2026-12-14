@@ -289,6 +289,7 @@
   "error.presence_device_invalid": "Mã thiết bị không hợp lệ.",
   "error.presence_message_invalid": "Lời nhắn trạng thái tối đa 280 ký tự.",
   "error.presence_until_invalid": "Hãy chọn một thời điểm trong tương lai.",
+  "error.work_location_invalid": "Hãy chọn Văn phòng hoặc Từ xa.",
   "error.out_of_office_invalid": "Thời gian vắng mặt phải kết thúc sau khi bắt đầu.",
   "error.push_disabled": "Máy chủ này chưa bật thông báo đẩy.",
   "error.push_subscription_invalid": "Không nhận đăng ký thông báo của trình duyệt này.",

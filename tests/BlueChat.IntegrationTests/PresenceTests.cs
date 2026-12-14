@@ -87,6 +87,35 @@ public sealed class PresenceTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Work_location_shows_to_others_for_the_rest_of_the_day_and_clears()
+    {
+        // T-476: Microsoft "Set your work location in Microsoft Teams" (read 2026-12-14): for the day, Office or Remote.
+        var (ann, ben) = await PeopleAsync();
+        var endOfDay = DateTimeOffset.UtcNow.AddHours(6);
+        var mine = await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync("/api/v1/presence/work-location",
+            new { location = (int)WorkLocation.Office, until = endOfDay }));
+        mine.GetProperty("presence").GetProperty("workLocation").GetInt32().Should().Be((int)WorkLocation.Office);
+        mine.GetProperty("workLocationUntil").GetDateTimeOffset().Should().BeCloseTo(endOfDay, TimeSpan.FromSeconds(1));
+        var seen = (await StackFixture.DataAsync(await ben.Client.GetAsync($"/api/v1/presence?ids={ann.Id}"))).EnumerateArray().Single();
+        seen.GetProperty("workLocation").GetInt32().Should().Be((int)WorkLocation.Office);
+
+        // Without an end, an end in the past, more than a day ahead, or a place that is not one: refused.
+        (await ann.Client.PutAsJsonAsync("/api/v1/presence/work-location", new { location = (int)WorkLocation.Remote }))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await ann.Client.PutAsJsonAsync("/api/v1/presence/work-location", new { location = (int)WorkLocation.Remote, until = DateTimeOffset.UtcNow.AddMinutes(-1) }))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await ann.Client.PutAsJsonAsync("/api/v1/presence/work-location", new { location = (int)WorkLocation.Remote, until = DateTimeOffset.UtcNow.AddDays(2) }))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await ann.Client.PutAsJsonAsync("/api/v1/presence/work-location", new { location = 9, until = endOfDay }))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        var cleared = await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync("/api/v1/presence/work-location", new { location = (int?)null }));
+        cleared.GetProperty("workLocationUntil").ValueKind.Should().Be(JsonValueKind.Null);
+        seen = (await StackFixture.DataAsync(await ben.Client.GetAsync($"/api/v1/presence?ids={ann.Id}"))).EnumerateArray().Single();
+        seen.GetProperty("workLocation").ValueKind.Should().Be(JsonValueKind.Null);
+    }
+
+    [Fact]
     public async Task A_meeting_on_the_calendar_makes_its_people_in_a_meeting_unless_they_declined()
     {
         var tenant = "pr-" + Guid.NewGuid().ToString("N")[..10];

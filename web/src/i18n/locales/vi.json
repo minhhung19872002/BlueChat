@@ -1283,6 +1283,10 @@
     "lastEdit": "Lưu lần cuối bởi {name}, {time}"
   },
   "presence": {
+    "workLocation": "Vị trí làm việc",
+    "workOffice": "Ở văn phòng",
+    "workRemote": "Làm từ xa",
+    "workClear": "Bỏ vị trí làm việc",
     "status": "Trạng thái",
     "available": "Sẵn sàng",
     "busy": "Bận",

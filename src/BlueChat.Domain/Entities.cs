@@ -1207,6 +1207,20 @@ public sealed class PresenceSettings : Entity
 
     /// <summary>jsonb array of user ids who get through Do not disturb.</summary>
     public string PriorityAccess { get; set; } = "[]";
+
+    /// <summary>Where the person works today (T-476), until <see cref="WorkLocationUntil"/> (the end of their day).</summary>
+    public WorkLocation? WorkLocation { get; set; }
+
+    public DateTimeOffset? WorkLocationUntil { get; set; }
+}
+
+/// <summary>Where someone works for the day (T-476). Microsoft: set "your work location for the day" from the profile picture; it lasts
+/// for the rest of the day (support.microsoft.com/en-us/teams/notifications-settings/set-your-work-location-in-microsoft-teams, read
+/// 2026-12-14).</summary>
+public enum WorkLocation
+{
+    Office = 1,
+    Remote = 2,
 }
 
 /// <summary>push.subscriptions: one browser's Web Push subscription (RFC 8030): where to send and the keys to encrypt with.</summary>

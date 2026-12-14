@@ -1,4 +1,4 @@
-import { Availability, presenceApi } from "../api/presence";
+import { Availability, WorkLocation, presenceApi } from "../api/presence";
 import { availabilityName } from "./PresenceDot";
 import { rememberPresence } from "./presenceStore";
 
@@ -11,3 +11,14 @@ export async function chooseStatus(status: number | null) {
 
 export const statusLabelKey = (status: number) => status === Availability.Away ? "presence.appearAway"
   : status === Availability.Offline ? "presence.appearOffline" : `presence.${availabilityName(status)}`;
+
+/** The work locations a person picks for the day (T-476). */
+export const WORK_LOCATIONS = [WorkLocation.Office, WorkLocation.Remote];
+
+export const workLocationLabelKey = (location: number) => location === WorkLocation.Office ? "presence.workOffice" : "presence.workRemote";
+
+/** Sets (or with null clears) where I work today; it lasts until the end of my day here (T-476). */
+export async function chooseWorkLocation(location: number | null, now = new Date()) {
+  const endOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+  rememberPresence((await presenceApi.setWorkLocation(location, location === null ? null : endOfDay.toISOString())).presence);
+}

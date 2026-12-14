@@ -21,6 +21,8 @@ public sealed class PresenceController(IMediator mediator) : ControllerBase
 
     public sealed record OutOfOfficeBody(DateTimeOffset? Start, DateTimeOffset? End, string? Message);
 
+    public sealed record WorkLocationBody(WorkLocation? Location, DateTimeOffset? Until);
+
     public sealed record PriorityBody(IReadOnlyList<Guid>? UserIds);
 
     /// <summary>Asking also subscribes the caller to changes for a couple of minutes ("presence.changed" events).</summary>
@@ -50,6 +52,11 @@ public sealed class PresenceController(IMediator mediator) : ControllerBase
     [HttpPut("out-of-office")]
     public async Task<ApiResponse<MyPresenceDto>> OutOfOffice(OutOfOfficeBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new SetOutOfOffice(body.Start, body.End, body.Message), ct));
+
+    /// <summary>Where the caller works today (T-476): Office or Remote until the end of their day, null to clear.</summary>
+    [HttpPut("work-location")]
+    public async Task<ApiResponse<MyPresenceDto>> WorkLocation(WorkLocationBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SetWorkLocation(body.Location, body.Until), ct));
 
     [HttpPut("priority")]
     public async Task<ApiResponse<MyPresenceDto>> Priority(PriorityBody body, CancellationToken ct) =>

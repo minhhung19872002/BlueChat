@@ -6,6 +6,7 @@ import type { OrgPerson, PersonProfile } from "../api/types";
 import { useSession } from "../store/session";
 import { PresenceDot, availabilityName } from "./PresenceDot";
 import { usePresence } from "./presenceStore";
+import { workLocationLabelKey } from "./StatusMenu";
 import "./presence.css";
 
 /** What a profile card can do; the page that shows names provides it. */
@@ -79,6 +80,7 @@ export function PersonCard({ userId, name, actions, onClose, onOpen }: { userId:
       </div>
       <button type="button" className="bc-person-close" aria-label={t("person.close")} onClick={onClose} autoFocus>×</button>
     </header>
+    {presence?.workLocation ? <p className="bc-person-place">{t(workLocationLabelKey(presence.workLocation))}</p> : null}
     {presence?.message && <p className="bc-person-note">{presence.message}</p>}
     {presence?.outOfOffice && <p className="bc-person-note">{t("presence.outOfOffice")}{presence.outOfOfficeMessage ? `: ${presence.outOfOfficeMessage}` : ""}</p>}
     {person?.email && <p className="bc-person-email"><a href={`mailto:${person.email}`}>{person.email}</a>

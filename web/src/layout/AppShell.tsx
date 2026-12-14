@@ -19,7 +19,7 @@ import { InAppNotifications } from "../notify/InAppNotifications";
 import { MeetingStartAlerts } from "../notify/MeetingStartAlerts";
 import { AvailabilityAlerts } from "../notify/AvailabilityAlerts";
 import { isPopOutWindow, popOutNewChat } from "./popOut";
-import { SETTABLE, chooseStatus, statusLabelKey } from "../presence/StatusMenu";
+import { SETTABLE, WORK_LOCATIONS, chooseStatus, chooseWorkLocation, statusLabelKey, workLocationLabelKey } from "../presence/StatusMenu";
 // The status message dialog (antd select, input, modal) loads when first opened (docs/00 D71).
 const StatusMessageDialog = lazy(() => import("../presence/StatusMessageDialog").then((m) => ({ default: m.StatusMessageDialog })));
 const PresenceSettingsDialog = lazy(() => import("../presence/PresenceSettingsDialog").then((m) => ({ default: m.PresenceSettingsDialog })));
@@ -168,6 +168,14 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
       children: [
         ...SETTABLE.map((status) => ({ key: `status-${status}`, label: t(statusLabelKey(status)), onClick: () => void chooseStatus(status) })),
         { key: "status-reset", label: t("presence.reset"), onClick: () => void chooseStatus(null) },
+      ],
+    },
+    {
+      // Where I work today (T-476): from the profile picture, as Microsoft describes it.
+      key: "work-location", label: t("presence.workLocation"),
+      children: [
+        ...WORK_LOCATIONS.map((location) => ({ key: `work-${location}`, label: t(workLocationLabelKey(location)), onClick: () => void chooseWorkLocation(location) })),
+        { key: "work-clear", label: t("presence.workClear"), onClick: () => void chooseWorkLocation(null) },
       ],
     },
     { key: "status-message", label: t("presence.setMessage"), onClick: () => setMessageOpen(true) },

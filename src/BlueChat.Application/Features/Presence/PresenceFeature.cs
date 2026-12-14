@@ -16,7 +16,7 @@ namespace BlueChat.Application.Features.Presence;
 /// <summary>Presence as others see it (spec 8.5, docs/00 D25). <c>Message</c> is the status message while it lasts;
 /// <c>OutOfOffice</c> while the out-of-office period runs.</summary>
 public sealed record PresenceDto(Guid UserId, PresenceAvailability Availability, string? Message, bool ShowMessageWhenMessaging,
-    bool OutOfOffice, string? OutOfOfficeMessage, string? Activity = null);
+    bool OutOfOffice, string? OutOfOfficeMessage, string? Activity = null, WorkLocation? WorkLocation = null);
 
 /// <summary>
 /// What someone is doing that sets their presence by itself (T-101): in a call or in a meeting (Microsoft Learn presence-admins:
@@ -99,7 +99,7 @@ public static class PresenceActivities
 /// <summary>The caller's own presence and what they set.</summary>
 public sealed record MyPresenceDto(PresenceDto Presence, PresenceAvailability? SetStatus, DateTimeOffset? SetStatusUntil, DateTimeOffset? MessageUntil,
     DateTimeOffset? OutOfOfficeStart, DateTimeOffset? OutOfOfficeEnd, IReadOnlyList<Guid> PriorityAccess,
-    IReadOnlyDictionary<Guid, string>? PriorityNames = null);
+    IReadOnlyDictionary<Guid, string>? PriorityNames = null, DateTimeOffset? WorkLocationUntil = null);
 
 public static class PresenceRules
 {
@@ -165,15 +165,18 @@ public static class PresenceRules
         // The activity shows only while it is what others see: a status set by hand is shown instead (BUG-149).
         var shown = !SetByHand(settings, now) && (activity == PresenceActivities.Presenting ? availability == PresenceAvailability.DoNotDisturb
             : availability == PresenceAvailability.Busy);
+        var locationLive = settings?.WorkLocation is not null && settings.WorkLocationUntil > now;
         return new PresenceDto(userId, availability, messageLive ? settings!.Message : null,
             messageLive && settings!.ShowMessageWhenMessaging, outOfOffice, outOfOffice ? settings!.OutOfOfficeMessage : null,
-            shown ? activity : null);
+            shown ? activity : null, locationLive ? settings!.WorkLocation : null);
     }
 }
 
 /// <summary>Reads presence and tells watchers of changes.</summary>
 public sealed class PresenceService(BlueChatDbContext db, ICurrentUser currentUser, PresenceStore store, IUserEventPublisher events, TimeProvider clock)
 {
+    public DateTimeOffset Now => clock.GetUtcNow();
+
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     public async Task<PresenceDto> OfAsync(Guid userId, CancellationToken ct)
@@ -230,6 +233,10 @@ public sealed record SetPresenceStatus(PresenceAvailability? Status, DateTimeOff
 
 /// <summary>Sets (or with an empty text clears) the status message.</summary>
 public sealed record SetPresenceMessage(string? Message, DateTimeOffset? Until, bool ShowWhenMessaging) : IRequest<MyPresenceDto>;
+
+/// <summary>Sets (or with null clears) where the caller works today (T-476), until the end of their day: <c>Until</c> is required with a
+/// location and at most a day ahead.</summary>
+public sealed record SetWorkLocation(WorkLocation? Location, DateTimeOffset? Until) : IRequest<MyPresenceDto>;
 
 public sealed record SetOutOfOffice(DateTimeOffset? Start, DateTimeOffset? End, string? Message) : IRequest<MyPresenceDto>;
 
@@ -395,7 +402,8 @@ internal static class MyPresence
         // Their names, for the settings screen (people of this organisation: the tenant filter keeps it to it).
         var names = await db.Users.AsNoTracking().Where(u => priority.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.DisplayName, ct);
         return new MyPresenceDto(await presence.OfAsync(currentUser.UserId, ct), settings?.Status, settings?.StatusUntil, settings?.MessageUntil,
-            settings?.OutOfOfficeStart, settings?.OutOfOfficeEnd, priority, names);
+            settings?.OutOfOfficeStart, settings?.OutOfOfficeEnd, priority, names,
+            settings?.WorkLocation is not null && settings.WorkLocationUntil > presence.Now ? settings.WorkLocationUntil : null);
     }
 }
 
@@ -458,6 +466,33 @@ public sealed class SetPresenceMessageHandler(BlueChatDbContext db, ICurrentUser
             settings.Message = text;
             settings.MessageUntil = text is null ? null : request.Until;
             settings.ShowMessageWhenMessaging = text is not null && request.ShowWhenMessaging;
+            await db.SaveChangesAsync(ct);
+        }, ct);
+        return await MyPresence.LoadAsync(db, currentUser, presence, ct);
+    }
+}
+
+public sealed class SetWorkLocationValidator : AbstractValidator<SetWorkLocation>
+{
+    public SetWorkLocationValidator() => RuleFor(request => request.Location).IsInEnum().WithErrorCode("work_location_invalid");
+}
+
+public sealed class SetWorkLocationHandler(BlueChatDbContext db, ICurrentUser currentUser, PresenceService presence, TimeProvider clock)
+    : IRequestHandler<SetWorkLocation, MyPresenceDto>
+{
+    public async Task<MyPresenceDto> Handle(SetWorkLocation request, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        if (request.Location is not null && (request.Until is not { } until || until <= now || until > now.AddHours(24)))
+        {
+            throw AppException.BadRequest("presence_until_invalid");
+        }
+
+        await presence.ChangeAsync(async () =>
+        {
+            var settings = await presence.SettingsForUpdateAsync(ct);
+            settings.WorkLocation = request.Location;
+            settings.WorkLocationUntil = request.Location is null ? null : request.Until;
             await db.SaveChangesAsync(ct);
         }, ct);
         return await MyPresence.LoadAsync(db, currentUser, presence, ct);

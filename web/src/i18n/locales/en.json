@@ -1283,6 +1283,10 @@
     "lastEdit": "Last saved by {name}, {time}"
   },
   "presence": {
+    "workLocation": "Work location",
+    "workOffice": "In the office",
+    "workRemote": "Working remotely",
+    "workClear": "Clear work location",
     "status": "Status",
     "available": "Available",
     "busy": "Busy",

@@ -5,7 +5,7 @@ vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string, valu
   : values?.count ? `${key}:${values.count}` : key }) }));
 vi.mock("../realtime/gateway", () => ({ onEvent: () => () => undefined }));
 const { presenceApi } = vi.hoisted(() => ({ presenceApi: { get: vi.fn() } }));
-vi.mock("../api/presence", () => ({ presenceApi, Availability: { Available: 0, Busy: 1, DoNotDisturb: 2, BeRightBack: 3, Away: 4, Offline: 5 } }));
+vi.mock("../api/presence", () => ({ presenceApi, Availability: { Available: 0, Busy: 1, DoNotDisturb: 2, BeRightBack: 3, Away: 4, Offline: 5 }, WorkLocation: { Office: 1, Remote: 2 } }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 const { PersonCardProvider, PersonName } = await import("./PersonCard");
@@ -13,7 +13,7 @@ const { PersonCardProvider, PersonName } = await import("./PersonCard");
 describe("profile card (T-344)", () => {
   it("opens from a name with availability, notes and email, and chats or calls the person", async () => {
     presenceApi.get.mockResolvedValue([{ userId: "u1", availability: 1, message: "Heads down until 3", showMessageWhenMessaging: false, outOfOffice: true,
-      outOfOfficeMessage: "Back Monday" }]);
+      outOfOfficeMessage: "Back Monday", workLocation: 2 }]);
     const actions = { load: vi.fn().mockResolvedValue({ userId: "u1", displayName: "Lan Pham", email: "lan@acme.test", isGuest: false, department: null, jobTitle: null, managers: [], directReports: [] }), chat: vi.fn(), call: vi.fn() };
     render(<PersonCardProvider actions={actions}><PersonName userId="u1" name="Lan" /><PersonName name="App" /></PersonCardProvider>);
     expect(screen.queryByRole("button", { name: "person.open:App" })).toBeNull();
@@ -23,6 +23,8 @@ describe("profile card (T-344)", () => {
     expect(await screen.findByText("presence.busy")).toBeTruthy();
     expect(screen.getByText("Heads down until 3")).toBeTruthy();
     expect(screen.getByText("presence.outOfOffice: Back Monday")).toBeTruthy();
+    // Where they work today (T-476).
+    expect(screen.getByText("presence.workRemote")).toBeTruthy();
     expect(screen.getByRole("link", { name: "lan@acme.test" }).getAttribute("href")).toBe("mailto:lan@acme.test");
     fireEvent.click(screen.getByRole("button", { name: /person.videoCall/ }));
     expect(actions.call).toHaveBeenCalledWith("u1", true);

@@ -9,7 +9,7 @@ const { searchApi } = vi.hoisted(() => ({ searchApi: { search: vi.fn(), chatWith
 vi.mock("../api/search", () => ({ searchApi }));
 const { chooseStatus } = vi.hoisted(() => ({ chooseStatus: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("../presence/StatusMenu", () => ({ chooseStatus }));
-vi.mock("../api/presence", () => ({ Availability: { Available: 0, Busy: 1, DoNotDisturb: 2, BeRightBack: 3, Away: 4, Offline: 5 } }));
+vi.mock("../api/presence", () => ({ Availability: { Available: 0, Busy: 1, DoNotDisturb: 2, BeRightBack: 3, Away: 4, Offline: 5 }, WorkLocation: { Office: 1, Remote: 2 } }));
 afterEach(cleanup);
 
 function Where() { const location = useLocation(); return <p>at {location.pathname + location.search}</p>; }

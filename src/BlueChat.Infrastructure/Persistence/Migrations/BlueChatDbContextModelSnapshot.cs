@@ -5349,6 +5349,14 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("user_id");
 
+                    b.Property<int?>("WorkLocation")
+                        .HasColumnType("integer")
+                        .HasColumnName("work_location");
+
+                    b.Property<DateTimeOffset?>("WorkLocationUntil")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("work_location_until");
+
                     b.HasKey("Id")
                         .HasName("pk_settings");
 
