@@ -26,6 +26,14 @@ const posts: ChannelPostView[] = [
 const base = { loading: false, nameOf: (id: string) => id.toUpperCase(), formatTime: () => "today", canPost: true, onShowAllReplies: vi.fn(), onOrderChange: vi.fn() };
 
 describe("channel posts", () => {
+  it("offers praise as a new post from the post composer (T-538)", () => {
+    const onPraise = vi.fn();
+    render(<ChannelPosts {...base} posts={posts} newestFirst onPost={vi.fn()} onReply={vi.fn()} onPraise={onPraise} />);
+    fireEvent.click(screen.getByRole("button", { name: "posts.start" }));
+    fireEvent.click(screen.getByRole("button", { name: "praise.title" }));
+    expect(onPraise).toHaveBeenCalled();
+  });
+
   it("opens the reading view of a post or a reply, not of a deleted one (T-355)", async () => {
     render(<ChannelPosts {...base} posts={posts} newestFirst onPost={vi.fn()} onReply={vi.fn()} />);
     const first = screen.getByRole("article", { name: "Plan" });

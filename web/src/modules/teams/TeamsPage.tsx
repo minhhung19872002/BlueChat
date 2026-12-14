@@ -17,6 +17,8 @@ import { onEvent } from "../../realtime/gateway";
 import { useSession } from "../../store/session";
 import { ChannelPosts, revealPostMessage } from "./ChannelPosts";
 import { PollDialog } from "../chat/PollDialog";
+import { PraiseDialog } from "../chat/PraiseDialog";
+import { praiseApi } from "../../api/praise";
 import { pollsApi } from "../../api/polls";
 import { useLinkParams } from "../deepLink";
 import { ChannelView } from "./ChannelView";
@@ -115,6 +117,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     if (window.location.search !== search) window.history.replaceState(window.history.state, "", `/teams${search}${window.location.hash}`);
   }, [embedded, link, selected?.teamId, selected?.channelId]); // eslint-disable-line react-hooks/exhaustive-deps
   const [pollOpen, setPollOpen] = useState(false);
+  const [praiseOpen, setPraiseOpen] = useState(false);
   const [panel, setPanel] = useState<Panel | null>(null);
   // Shared channels of other organisations the person is in (T-073, D92).
   const externalChannels = useQuery({ queryKey: ["external-channels"], queryFn: externalChannelsApi.list, enabled: !embedded && !isGuest });
@@ -486,6 +489,12 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
   const channelTabs = useQuery({ queryKey: ["teams", selected?.teamId ?? "none", "channel", selected?.channelId ?? "none", "tabs"],
     queryFn: () => api.channelTabs(selected!.teamId, selected!.channelId), enabled: selected !== null });
   const selectedChannelInfo = selected ? locate(selected.teamId, selected.channelId)?.channel : undefined;
+  // Who praise in this channel can be for (T-538): its readers — the team, or a private or shared channel's own people.
+  const praiseReaders = useQuery({
+    queryKey: ["teams", selected?.teamId ?? "none", selected?.channelId ?? "none", "praise-readers"],
+    queryFn: async () => selectedChannelInfo?.type === ChannelType.Standard ? api.teamMembers(selected!.teamId) : api.channelMembers(selected!.teamId, selected!.channelId),
+    enabled: praiseOpen && selected !== null,
+  });
   // Team owners, the channel's owners, and members when the team allows it (T-085).
   const teamAllows = (right: "membersCanEditMessages" | "membersCanDeleteMessages") =>
     !selectedTeam || selectedTeam.myRole === TeamRole.Owner || (selectedTeam.settings[right] ?? true);
@@ -626,6 +635,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     } : undefined}
     onReact={async (postId, messageId, emoji, present) => { await api.reactToPostMessage(selected.teamId, selected.channelId, postId, messageId, emoji, present); await reloadPost(postId); }}
     onCreatePoll={pollsAllowed ? () => setPollOpen(true) : undefined}
+    onPraise={() => setPraiseOpen(true)}
     onFollow={async (postId, following) => { await api.followPost(selected.teamId, selected.channelId, postId, following); await reloadPost(postId); }}
     onReply={async (postId, text, html, alsoToChannel, attachmentIds) => {
       const clientMessageId = crypto.randomUUID();
@@ -634,10 +644,17 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
       if (fullPosts[postId]) await loadFull(postId);
       await queryClient.invalidateQueries({ queryKey: postsKey });
     }} />} /> : undefined;
-  const pollDialog = selected && <PollDialog open={pollOpen} onClose={() => setPollOpen(false)} onCreate={async (poll) => {
-    await pollsApi.createInChannel(selected.teamId, selected.channelId, poll);
-    await queryClient.invalidateQueries({ queryKey: postsKey });
-  }} />;
+  const pollDialog = selected && <>
+    <PollDialog open={pollOpen} onClose={() => setPollOpen(false)} onCreate={async (poll) => {
+      await pollsApi.createInChannel(selected.teamId, selected.channelId, poll);
+      await queryClient.invalidateQueries({ queryKey: postsKey });
+    }} />
+    {praiseOpen && praiseReaders.isSuccess && <PraiseDialog open people={praiseReaders.data.filter((person) => person.userId !== currentUserId)}
+      onClose={() => setPraiseOpen(false)} onSend={async (praise, clientMessageId) => {
+        await praiseApi.inChannel(selected.teamId, selected.channelId, praise, clientMessageId);
+        await queryClient.invalidateQueries({ queryKey: postsKey });
+      }} />}
+  </>;
 
   if (embedded) {
     const found = locate(embedded.teamId, embedded.channelId);

@@ -81,6 +81,8 @@ interface ChannelPostsProps {
   onReply: (postId: string, text: string, html?: string | null, alsoToChannel?: boolean, attachmentIds?: string[]) => Promise<void>;
   /** Offers starting a poll as a post (T-041). */
   onCreatePoll?: () => void;
+  /** Offers praise as a new post (T-538). */
+  onPraise?: () => void;
   /** Follows or stops following a post (its replies land in the feed). */
   onFollow?: (postId: string, following: boolean) => Promise<void>;
   /** Loads every reply of a post; the post's view then lists them all. */
@@ -683,7 +685,7 @@ function ChannelThreads({ posts, loading, nameOf, formatTime, trustOf, canPost, 
 }
 
 function ChannelPostList({ posts, loading, nameOf, formatTime, trustOf, canPost, canReply = canPost, otherChannels = [], onUpload, cloudFiles, onPost, onReply, onShowAllReplies, newestFirst, onOrderChange, currentUserId,
-  onEdit, onDelete, onReact, onSave, postLink, mentionItems, onFollow, onCreatePoll , onJoinMeeting, postChannels, newSince }: ChannelPostsProps) {
+  onEdit, onDelete, onReact, onSave, postLink, mentionItems, onFollow, onCreatePoll, onPraise, onJoinMeeting, postChannels, newSince }: ChannelPostsProps) {
   const { t } = useTranslation();
   const actions: MessageActions = { currentUserId, onEdit, onDelete, onReact, onSave, postLink, nameOf, formatTime, mentionItems, otherChannels, postChannels, trustOf };
   const [composing, setComposing] = useState(false);
@@ -752,6 +754,7 @@ function ChannelPostList({ posts, loading, nameOf, formatTime, trustOf, canPost,
         {otherChannels.length > 0 && announcement === null && !withFiles && <label className="bc-team-toggle bc-post-cross"><input type="checkbox" checked={alsoIn !== null}
           onChange={(event) => setAlsoIn(event.target.checked ? new Set() : null)} />{t("posts.crossPost")}</label>}
         {onCreatePoll && <button type="button" className="bc-chat-action" onClick={onCreatePoll}>{t("poll.new")}</button>}
+        {onPraise && <button type="button" className="bc-chat-action" onClick={onPraise}>{t("praise.title")}</button>}
         <button type="button" className="bc-chat-action" onClick={() => setComposing(false)}>{t("posts.cancel")}</button>
         <button type="submit" className="bc-people-primary" disabled={busy || uploading || (!body.text.trim() && !withFiles) || (announcement !== null && !subject.trim())}>{t("posts.publish")}</button>
       </div>
