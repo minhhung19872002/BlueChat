@@ -64,9 +64,11 @@ export function ShareCalendarDialog({ onClose }: { onClose: () => void }) {
  * Teams", read 2026-12-15: "select multiple different calendars to view those schedules alongside your own"). The ones I tick are
  * remembered on this device.
  */
-export function OtherCalendars({ from, to, timeZone, onDay, day }: { from: Date; to: Date; timeZone: string; onDay: (e: SharedEvent) => boolean;
+export function OtherCalendars({ from, to, timeZone, onDay, day, mine }: { from: Date; to: Date; timeZone: string; onDay: (e: SharedEvent) => boolean;
   /** The selected day, for a new event on a calendar I may edit (T-560). */
-  day?: Date }) {
+  day?: Date;
+  /** My own meetings of the day, merged in the combined view (T-561). */
+  mine?: { startAt: string; endAt: string; title: string }[] }) {
   const { t, i18n } = useTranslation();
   const shared = useQuery({ queryKey: ["calendars", "shared"], queryFn: calendarsApi.sharedWithMe, staleTime: 60_000 });
   const queryClient = useQueryClient();
@@ -136,6 +138,28 @@ export function OtherCalendars({ from, to, timeZone, onDay, day }: { from: Date;
   const events = useQueries({ queries: calendars.map((c) => ({
     queryKey: ["calendars", c.userId, from.toISOString(), to.toISOString()], queryFn: () => calendarsApi.events(c.userId, from, to) })) });
   const time = new Intl.DateTimeFormat(i18n.language, { hour: "2-digit", minute: "2-digit", timeZone });
+  // Split or combined (T-561; Microsoft Support "View multiple calendars in Microsoft Teams", read 2026-12-15): "In split view, each
+  // calendar appears side-by-side"; "In combined view, meetings and events from each calendar will be integrated in one calendar view";
+  // "The calendars will appear in split view automatically."
+  const [split, setSplit] = useState(() => localStorage.getItem("bc.calendar.split") !== "0");
+  const setSplitView = (on: boolean) => { setSplit(on); localStorage.setItem("bc.calendar.split", on ? "1" : "0"); };
+  const row = (c: SharedCalendar, e: SharedEvent, named: boolean) => {
+    const editing = c.access === "edit" || c.access === "delegate";
+    return <li key={`${c.userId}|${e.startAt}|${e.title ?? ""}`}>
+      <span>{time.format(new Date(e.startAt))}–{time.format(new Date(e.endAt))}</span>{" "}
+      <strong>{e.title ?? t("calendar.otherBusy")}</strong>
+      {named && <em> {c.displayName}</em>}
+      {e.location && <span> · {e.location}</span>}
+      {e.attendees && e.attendees.length > 0 && <span> · {e.attendees.join(", ")}</span>}
+      {editing && e.meetingId && e.ownerOrganizes && <button type="button" onClick={() => {
+        if (window.confirm(t("meeting.confirmCancel", { title: e.title ?? "" }))) void calendarsApi.cancelMeeting(c.userId, e.meetingId!).then(reload).catch(() => undefined);
+      }}>{t("calendar.cancelFor", { name: c.displayName })}</button>}
+      {c.access === "delegate" && e.meetingId && !e.ownerOrganizes && [MeetingResponse.Accepted, MeetingResponse.Tentative, MeetingResponse.Declined].map((r) =>
+        <button key={r} type="button" aria-pressed={e.ownerResponse === r}
+          aria-label={t("calendar.answerFor", { answer: t(`meeting.response${r}`), name: c.displayName, title: e.title ?? "" })}
+          onClick={() => void calendarsApi.respond(c.userId, e.meetingId!, r).then(reload).catch(() => undefined)}>{t(`meeting.response${r}`)}</button>)}
+    </li>;
+  };
   return <section className="bc-calendar-others" aria-label={t("calendar.otherCalendars")}>
     {creatingFor && day && <NewMeetingDialog day={day} timeZone={timeZone} owner={{ userId: creatingFor.userId, name: creatingFor.displayName }}
       onClose={() => setCreatingFor(null)} onCreated={reload} />}
@@ -159,26 +183,19 @@ export function OtherCalendars({ from, to, timeZone, onDay, day }: { from: Date;
     {found.length > 0 && <ul>{found.slice(0, 8).map((p) => <li key={p.userId}>
       <button type="button" onClick={() => add(p.userId, p.displayName)}>{t("calendar.addPerson", { name: p.displayName })}</button></li>)}</ul>}
     {notShared && <p role="alert">{t("calendar.notShared", { name: notShared })}</p>}
-    {calendars.map((c, index) => {
+    {calendars.length > 0 && <label><input type="checkbox" checked={split} onChange={(e) => setSplitView(e.target.checked)} />{t("calendar.splitView")}</label>}
+    {split ? calendars.map((c, index) => {
       const day = (events[index]?.data ?? []).filter(onDay);
-      const editing = c.access === "edit" || c.access === "delegate";
       return <div key={c.userId} className="bc-calendar-other">
         <h3>{c.displayName}</h3>
-        {editing && day && <button type="button" onClick={() => setCreatingFor(c)}>{t("calendar.newEventFor", { name: c.displayName })}</button>}
-        {day.length === 0 ? <p>{t("calendar.otherFree")}</p> : <ul>{day.map((e) => <li key={`${e.startAt}|${e.title ?? ""}`}>
-          <span>{time.format(new Date(e.startAt))}–{time.format(new Date(e.endAt))}</span>{" "}
-          <strong>{e.title ?? t("calendar.otherBusy")}</strong>
-          {e.location && <span> · {e.location}</span>}
-          {e.attendees && e.attendees.length > 0 && <span> · {e.attendees.join(", ")}</span>}
-          {editing && e.meetingId && e.ownerOrganizes && <button type="button" onClick={() => {
-            if (window.confirm(t("meeting.confirmCancel", { title: e.title ?? "" }))) void calendarsApi.cancelMeeting(c.userId, e.meetingId!).then(reload).catch(() => undefined);
-          }}>{t("calendar.cancelFor", { name: c.displayName })}</button>}
-          {c.access === "delegate" && e.meetingId && !e.ownerOrganizes && [MeetingResponse.Accepted, MeetingResponse.Tentative, MeetingResponse.Declined].map((r) =>
-            <button key={r} type="button" aria-pressed={e.ownerResponse === r}
-              aria-label={t("calendar.answerFor", { answer: t(`meeting.response${r}`), name: c.displayName, title: e.title ?? "" })}
-              onClick={() => void calendarsApi.respond(c.userId, e.meetingId!, r).then(reload).catch(() => undefined)}>{t(`meeting.response${r}`)}</button>)}
-        </li>)}</ul>}
+        {(c.access === "edit" || c.access === "delegate") && day && <button type="button" onClick={() => setCreatingFor(c)}>{t("calendar.newEventFor", { name: c.displayName })}</button>}
+        {day.length === 0 ? <p>{t("calendar.otherFree")}</p> : <ul>{day.map((e) => row(c, e, false))}</ul>}
       </div>;
-    })}
+    }) : calendars.length > 0 && <ul className="bc-calendar-combined" aria-label={t("calendar.combined")}>
+      {[...(mine ?? []).map((m) => ({ at: m.startAt, node: <li key={`me|${m.startAt}|${m.title}`}>
+          <span>{time.format(new Date(m.startAt))}–{time.format(new Date(m.endAt))}</span>{" "}<strong>{m.title}</strong> <em>{t("calendar.mine")}</em></li> })),
+        ...calendars.flatMap((c, index) => (events[index]?.data ?? []).filter(onDay).map((e) => ({ at: e.startAt, node: row(c, e, true) })))]
+        .sort((a, b) => a.at.localeCompare(b.at)).map((item) => item.node)}
+    </ul>}
   </section>;
 }

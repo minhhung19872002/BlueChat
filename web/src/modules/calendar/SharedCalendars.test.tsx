@@ -21,7 +21,7 @@ vi.mock("../calls/peopleSearch", () => ({ usePeopleSearch: (q: string) => q.leng
 vi.mock("../../store/session", () => ({
   useSession: (pick: (s: unknown) => unknown) => pick({ settings: { theme: "light", calendarShares: { u2: "busy" } }, setSettings }),
 }));
-afterEach(() => { cleanup(); vi.clearAllMocks(); localStorage.removeItem("bc.calendar.others"); localStorage.removeItem("bc.calendar.added"); localStorage.removeItem("bc.calendar.groups"); });
+afterEach(() => { cleanup(); vi.clearAllMocks(); localStorage.removeItem("bc.calendar.others"); localStorage.removeItem("bc.calendar.added"); localStorage.removeItem("bc.calendar.groups"); localStorage.removeItem("bc.calendar.split"); });
 
 const { OtherCalendars, ShareCalendarDialog } = await import("./SharedCalendars");
 const wrap = (node: React.ReactNode) => render(<QueryClientProvider client={new QueryClient()}>{node}</QueryClientProvider>);
@@ -103,5 +103,21 @@ describe("shared calendars (T-557)", () => {
     expect(screen.queryByRole("button", { name: "Cancel for Chi" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "New event for Binh" }));
     expect(screen.getByText("new event on Binh")).toBeTruthy();
+  });
+
+  it("shows calendars split by default and combined with mine in time order when asked (T-561)", async () => {
+    sharedWithMe.mockResolvedValue([{ userId: "u2", displayName: "Binh", access: "titles" }]);
+    events.mockResolvedValue([{ startAt: "2026-12-02T03:00:00Z", endAt: "2026-12-02T04:00:00Z", showAs: 0, title: "Binh's review", location: null,
+      descriptionHtml: null, attendees: null }]);
+    localStorage.setItem("bc.calendar.others", JSON.stringify(["u2"]));
+    wrap(<OtherCalendars from={new Date("2026-11-30T00:00:00Z")} to={new Date("2026-12-07T00:00:00Z")} timeZone="UTC" onDay={() => true}
+      mine={[{ startAt: "2026-12-02T05:00:00Z", endAt: "2026-12-02T06:00:00Z", title: "My standup" }, { startAt: "2026-12-02T01:00:00Z", endAt: "2026-12-02T02:00:00Z", title: "Early" }]} />);
+    const split = await screen.findByRole("checkbox", { name: "Split view" });
+    expect((split as HTMLInputElement).checked).toBe(true);
+    expect(await screen.findByRole("heading", { name: "Binh" })).toBeTruthy();
+    fireEvent.click(split);
+    const combined = screen.getByRole("list", { name: "Combined calendars" });
+    expect([...combined.querySelectorAll("strong")].map((n) => n.textContent)).toEqual(["Early", "Binh's review", "My standup"]);
+    expect(localStorage.getItem("bc.calendar.split")).toBe("0");
   });
 });

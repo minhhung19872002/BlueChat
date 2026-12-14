@@ -859,6 +859,9 @@
     "meetingLive": "Meeting going on now"
   },
   "calendar": {
+    "splitView": "Split view",
+    "combined": "Combined calendars",
+    "mine": "Mine",
     "newEventFor": "New event for {name}",
     "cancelFor": "Cancel for {name}",
     "answerFor": "{answer} for {name}: {title}",

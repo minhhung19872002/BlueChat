@@ -859,6 +859,9 @@
     "meetingLive": "Đang có cuộc họp"
   },
   "calendar": {
+    "splitView": "Xem tách",
+    "combined": "Lịch gộp",
+    "mine": "Của tôi",
     "newEventFor": "Sự kiện mới cho {name}",
     "cancelFor": "Huỷ thay {name}",
     "answerFor": "{answer} thay {name}: {title}",
