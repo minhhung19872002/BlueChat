@@ -1088,6 +1088,7 @@
       "goTo": "Mở chat",
       "followedIn": "Luồng theo dõi trong {channel} · {team}",
       "goToPost": "Mở bài đăng",
+      "more": "Còn {count} mục mới",
       "mute": "Tắt tiếng",
       "loading": "Đang tải…",
       "reply": "Trả lời",

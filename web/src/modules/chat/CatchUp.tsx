@@ -35,6 +35,8 @@ export function CatchUp({ conversations, titleOf, nameOf, onOpen, onOpenPost, on
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [sort, setSort] = useState<Sort>("mentions");
+  // Bumped to deal the cards again with what arrived since (T-522).
+  const [round, setRound] = useState(0);
   const followed = useQuery({ queryKey: ["me", "followed-posts"], queryFn: api.followedPosts });
   const feed = useQuery({ queryKey: ["activity"], queryFn: api.activity });
   // The cards are those needing me when Catch up opened (or the sort changed): answering one does not reshuffle the rest. Followed
@@ -43,12 +45,16 @@ export function CatchUp({ conversations, titleOf, nameOf, onOpen, onOpenPost, on
     const chats = catchUpDeck(conversations, sort).map((c) => ({ id: c.id, at: c.lastMessageAt ?? "" }));
     const threads = followedDeck(followed.data ?? []).map((p) => ({ id: p.postId, at: p.lastActivityAt }));
     return (sort === "recent" ? [...chats, ...threads].sort((a, b) => b.at.localeCompare(a.at)) : [...chats, ...threads]).map((card) => card.id);
-  }, [sort, followed.isSuccess]);
+  }, [sort, followed.isSuccess, round]);
   const [done, setDone] = useState<Step[]>([]);
   const [reply, setReply] = useState("");
   const [error, setError] = useState<string | null>(null);
   const start = useRef<number | null>(null);
   const answered = new Set(done.map((step) => step.id));
+  // Chats and threads that came to need me after the cards were dealt (T-522).
+  const dealt = new Set(deck);
+  const arrived = catchUpDeck(conversations, "recent").filter((c) => !dealt.has(c.id)).length
+    + followedDeck(followed.data ?? []).filter((p) => !dealt.has(p.postId)).length;
   const currentId = deck.find((id) => !answered.has(id)) ?? null;
   const current = conversations.find((c) => c.id === currentId) ?? null;
   const post = current ? null : (followed.data ?? []).find((p) => p.postId === currentId) ?? null;
@@ -129,7 +135,12 @@ export function CatchUp({ conversations, titleOf, nameOf, onOpen, onOpenPost, on
         <button type="button" className="bc-primary" onClick={() => answer(true)}>{t("chat.catchUp.markRead")}</button>
       </footer>
     </>}
-    {post ? null : current === null ? <p role="status">{t("chat.catchUp.allCaughtUp")}</p> : <>
+    {post ? null : current === null ? <>
+      <p role="status">{t("chat.catchUp.allCaughtUp")}</p>
+      {/* "If new items arrive later, a dot badge lets you know there's more to review" (T-522). */}
+      {arrived > 0 && <button type="button" className="bc-catchup-more" onClick={() => { setDone([]); setRound((n) => n + 1); }}>
+        <span className="bc-catchup-dot" aria-hidden="true" />{t("chat.catchUp.more", { count: arrived })}</button>}
+    </> : <>
       <p>{t("chat.catchUp.left", { count: deck.length - answered.size })}</p>
       <article className="bc-catchup-card" aria-label={titleOf(current.id)} tabIndex={0}
         onPointerDown={(e) => { start.current = e.clientX; }}

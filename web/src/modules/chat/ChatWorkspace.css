@@ -288,3 +288,6 @@ button.bc-chat-status-mark { border: 0; background: transparent; cursor: pointer
 .bc-catchup-card form input { flex: 1; min-inline-size: 0; }
 .bc-catchup > footer { display: flex; gap: 0.5rem; justify-content: center; max-inline-size: 40rem; }
 .bc-catchup-open { inline-size: 100%; text-align: start; }
+.bc-catchup-more { display: inline-flex; align-items: center; gap: 0.4rem; justify-self: start; }
+.bc-catchup-dot { inline-size: 0.5rem; block-size: 0.5rem; border-radius: 50%; background: var(--bc-primary); }
+@media (forced-colors: active) { .bc-catchup-dot { background: Highlight; } }

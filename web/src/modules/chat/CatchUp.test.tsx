@@ -86,4 +86,24 @@ describe("Catch up (T-516)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     await waitFor(() => expect(api.activityRead).toHaveBeenCalledWith("a2", false));
   });
+
+  it("shows a dot when more arrives after everything was caught up, and deals it (T-522)", async () => {
+    api.followedPosts.mockResolvedValue([]);
+    api.activity.mockResolvedValue([]);
+    api.messages.mockImplementation((id: string) => Promise.resolve({ messages: [
+      { id: `${id}-1`, sequence: 2, senderId: "ann", bodyText: `News in ${id}`, isDeleted: false, event: null }], newestSequence: 2 }));
+    api.markConversationRead.mockResolvedValue({});
+    const one = [chat("Design", {})];
+    const view = (list: never[]) => <QueryClientProvider client={client}>
+      <CatchUp conversations={list} titleOf={(id) => id} nameOf={() => "Ann"} onOpen={() => undefined} onOpenPost={() => undefined} onClose={() => undefined} />
+    </QueryClientProvider>;
+    const client = new QueryClient();
+    const { rerender } = render(view(one));
+    fireEvent.click(await screen.findByRole("button", { name: "Mark as read" }));
+    expect(await screen.findByText("You're all caught up.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /more to catch up/ })).toBeNull();
+    rerender(view([chat("Design", { unreadCount: 0 }), chat("Budget", { lastMessageAt: "2026-12-14T11:00:00Z" })]));
+    fireEvent.click(screen.getByRole("button", { name: "1 more to catch up" }));
+    expect(await screen.findByText("News in Budget")).toBeTruthy();
+  });
 });

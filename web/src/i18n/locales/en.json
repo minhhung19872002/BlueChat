@@ -1088,6 +1088,7 @@
       "goTo": "Go to chat",
       "followedIn": "Followed thread in {channel} · {team}",
       "goToPost": "Go to post",
+      "more": "{count} more to catch up",
       "mute": "Mute",
       "loading": "Loading…",
       "reply": "Reply",
