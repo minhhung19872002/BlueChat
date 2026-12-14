@@ -859,6 +859,10 @@
     "meetingLive": "Đang có cuộc họp"
   },
   "calendar": {
+    "showTimeline": "Hiện theo lưới giờ",
+    "timeScale": "Thang thời gian",
+    "timeline": "Ngày theo lưới giờ",
+    "minutes": "{count} phút",
     "splitView": "Xem tách",
     "combined": "Lịch gộp",
     "mine": "Của tôi",

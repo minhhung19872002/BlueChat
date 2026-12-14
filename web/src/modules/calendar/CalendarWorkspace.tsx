@@ -37,6 +37,7 @@ const eventKind = (m: Meeting): EventKind => m.type === WEBINAR ? "webinar" : m.
 const SHOW_AS = ["busy", "free", "tentative", "outOfOffice"];
 import "./CalendarWorkspace.css";
 import { OtherCalendars, ShareCalendarDialog } from "./SharedCalendars";
+import { DayTimeline, TIME_SCALES, type TimeScale } from "./DayTimeline";
 import { ExternalMeetingsSection } from "./ExternalMeetings";
 
 /**
@@ -201,6 +202,14 @@ export function CalendarWorkspace() {
   });
   const [filterOpen, setFilterOpen] = useState(false);
   const [sharing, setSharing] = useState(false);
+  // The day on a time grid, at a chosen time scale (T-562), kept on this device.
+  const [timeline, setTimelineState] = useState(() => localStorage.getItem("bc.calendar.timeline") === "1");
+  const setTimeline = (on: boolean) => { setTimelineState(on); localStorage.setItem("bc.calendar.timeline", on ? "1" : "0"); };
+  const [scale, setScaleState] = useState<TimeScale>(() => {
+    const kept = Number(localStorage.getItem("bc.calendar.scale"));
+    return (TIME_SCALES as readonly number[]).includes(kept) ? kept as TimeScale : 30;
+  });
+  const setScale = (next: TimeScale) => { setScaleState(next); localStorage.setItem("bc.calendar.scale", String(next)); };
   // Saved views (T-556; Microsoft Support "Customize your calendar in Microsoft Teams", read 2026-12-15): "Saved views > Save current
   // view", name it, apply it later or delete it. A view keeps the layout, the day count, the filter and declined events, on this device.
   const [savedViews, setSavedViewsState] = useState<SavedView[]>(() => {
@@ -361,6 +370,13 @@ export function CalendarWorkspace() {
           {/* The day view's heading already names the day. */}
           {searching ? <div className="bc-calendar-agenda-title"><div><span>{t("calendar.searchResults")}</span><h3>{t("calendar.searchFor", { query: query.trim() })}</h3></div></div>
             : view !== "day" && <div className="bc-calendar-agenda-title"><div><span>{t("calendar.selectedDay")}</span><h3>{fullDate(selection)}</h3></div></div>}
+          {!searching && <div className="bc-calendar-timeline-controls">
+            <label><input type="checkbox" checked={timeline} onChange={(e) => setTimeline(e.target.checked)} />{t("calendar.showTimeline")}</label>
+            {timeline && <label>{t("calendar.timeScale")}<select value={scale} onChange={(e) => setScale(Number(e.target.value) as TimeScale)}>
+              {TIME_SCALES.map((s) => <option key={s} value={s}>{t("calendar.minutes", { count: s })}</option>)}
+            </select></label>}
+          </div>}
+          {!searching && timeline && <DayTimeline meetings={dayMeetings} day={selection} timeZone={timeZone} scale={scale} />}
           {notice && <p className="bc-calendar-unavailable" role="alert">{notice}
             <button type="button" onClick={() => setNotice(null)}>{t("call.dismiss")}</button></p>}
           {meetings.isError && <div className="bc-calendar-unavailable" role="alert"><h4>{t("calendar.loadFailed")}</h4>

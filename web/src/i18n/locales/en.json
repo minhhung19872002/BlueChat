@@ -859,6 +859,10 @@
     "meetingLive": "Meeting going on now"
   },
   "calendar": {
+    "showTimeline": "Show on a time grid",
+    "timeScale": "Time scale",
+    "timeline": "Day on a time grid",
+    "minutes": "{count} minutes",
     "splitView": "Split view",
     "combined": "Combined calendars",
     "mine": "Mine",

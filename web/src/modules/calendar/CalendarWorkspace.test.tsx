@@ -91,6 +91,28 @@ describe("calendar", () => {
     }
   });
 
+  it("shows the day on a time grid at a chosen time scale (T-562)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-02T03:00:00Z") });
+    try {
+      list.mockResolvedValue([meeting({ startAt: "2026-12-02T02:00:00Z", endAt: "2026-12-02T03:00:00Z" })]); // 09:00-10:00 in Hanoi
+      renderCalendar();
+      await screen.findByText("Sprint review");
+      fireEvent.click(screen.getByRole("checkbox", { name: "Show on a time grid" }));
+      const grid = screen.getByRole("region", { name: "Day on a time grid" });
+      const event = [...grid.querySelectorAll<HTMLElement>(".bc-calendar-timeline-event")];
+      expect(event.map((e) => e.textContent)).toEqual(["Sprint review"]);
+      expect(event[0]!.style.top).toBe(`${9 * 60 * 24 / 30}px`);
+      expect(event[0]!.style.height).toBe(`${60 * 24 / 30}px`);
+      fireEvent.change(screen.getByRole("combobox", { name: "Time scale" }), { target: { value: "15" } });
+      expect(grid.querySelector<HTMLElement>(".bc-calendar-timeline-event")!.style.top).toBe(`${9 * 60 * 24 / 15}px`);
+      expect(localStorage.getItem("bc.calendar.scale")).toBe("15");
+    } finally {
+      localStorage.removeItem("bc.calendar.timeline");
+      localStorage.removeItem("bc.calendar.scale");
+      vi.useRealTimers();
+    }
+  });
+
   it("saves the current view by name, applies it later and deletes it (T-556)", async () => {
     try {
       list.mockResolvedValue([]);
