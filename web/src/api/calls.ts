@@ -105,6 +105,12 @@ export interface SpeedDialEntry {
 /** A contact group (T-489): its name and its people, in my order. */
 export interface ContactGroup { name: string; people: SpeedDialEntry[] }
 
+export interface Delegator {
+  userId: string;
+  displayName: string;
+  onCallWith?: { userId: string; displayName: string }[] | null;
+}
+
 export const callsApi = {
   history: (before?: string, limit = 50) =>
     request<CallHistoryEntry[]>("GET", `/api/v1/calls?limit=${limit}${before ? `&before=${encodeURIComponent(before)}` : ""}`),
@@ -138,6 +144,8 @@ export const callsApi = {
   setSpeedDial: (userIds: string[]) => request<SpeedDialEntry[]>("PUT", "/api/v1/me/speed-dial", { userIds }),
   /** My contact groups (T-489). */
   contactGroups: () => request<ContactGroup[]>("GET", "/api/v1/me/contact-groups"),
+  /** People I take calls for as their delegate (T-530), and whom each is on a call with now (T-532). */
+  delegators: () => request<Delegator[]>("GET", "/api/v1/me/delegators"),
   setContactGroups: (groups: { name: string; userIds: string[] }[]) => request<ContactGroup[]>("PUT", "/api/v1/me/contact-groups", { groups }),
   /** The one-on-one chat with someone (created on first use): a speed-dial call rings there. */
   direct: (userId: string) => request<{ id: string }>("POST", "/api/v1/chats/direct", { userId }),

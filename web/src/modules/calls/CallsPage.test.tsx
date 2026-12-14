@@ -11,6 +11,7 @@ const speedDial = vi.fn(() => Promise.resolve([] as { userId: string; displayNam
 const setSpeedDial = vi.fn((ids: string[]) => Promise.resolve(ids.map((id) => ({ userId: id, displayName: id === "b" ? "Binh" : "An" }))));
 const people = vi.fn((_q: string) => Promise.resolve([{ userId: "a", displayName: "An", email: null }, { userId: "b", displayName: "Binh", email: null }]));
 const direct = vi.fn((userId: string) => Promise.resolve({ id: `direct-${userId}` }));
+const delegators = vi.fn(() => Promise.resolve([] as { userId: string; displayName: string; onCallWith?: { userId: string; displayName: string }[] | null }[]));
 const contactGroups = vi.fn(() => Promise.resolve([] as { name: string; people: { userId: string; displayName: string }[] }[]));
 const names: Record<string, string> = { a: "An", b: "Binh" };
 const setContactGroups = vi.fn((groups: { name: string; userIds: string[] }[]) =>
@@ -18,7 +19,7 @@ const setContactGroups = vi.fn((groups: { name: string; userIds: string[] }[]) =
 vi.mock("../../api/calls", async (original) => ({
   ...(await original<typeof import("../../api/calls")>()),
   callsApi: { history: () => history(), speedDial: () => speedDial(), setSpeedDial: (ids: string[]) => setSpeedDial(ids),
-    people: (q: string) => people(q), direct: (id: string) => direct(id), contactGroups: () => contactGroups(),
+    people: (q: string) => people(q), direct: (id: string) => direct(id), contactGroups: () => contactGroups(), delegators: () => delegators(),
     setContactGroups: (groups: { name: string; userIds: string[] }[]) => setContactGroups(groups) },
 }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
@@ -53,6 +54,16 @@ describe("calls page", () => {
     expect(await screen.findByText("For Bob")).toBeTruthy();
     expect(screen.getByText("Answered by Cara")).toBeTruthy();
     expect(screen.getAllByRole("button", { name: "Video call Alice" })).toHaveLength(1);
+  });
+
+  it("lists the people I take calls for and whom they are on a call with (T-532)", async () => {
+    history.mockResolvedValue([]);
+    delegators.mockResolvedValue([{ userId: "b", displayName: "Bob", onCallWith: [{ userId: "a", displayName: "Alice" }] },
+      { userId: "e", displayName: "Eve", onCallWith: null }]);
+    render(<QueryClientProvider client={new QueryClient()}><CallsPage /></QueryClientProvider>);
+    expect(await screen.findByText("People you take calls for")).toBeTruthy();
+    expect(screen.getByText("On a call with Alice")).toBeTruthy();
+    expect(screen.getByText("Not on a call")).toBeTruthy();
   });
 
   it("opens a person's profile card from their name in the history (T-344)", async () => {

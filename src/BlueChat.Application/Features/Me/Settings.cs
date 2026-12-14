@@ -513,8 +513,11 @@ internal static class SpeedDialPeople
     }
 }
 
-/// <summary>Someone who made me one of their delegates (T-530).</summary>
-public sealed record DelegatorDto(Guid UserId, string DisplayName);
+/// <summary>Someone who made me one of their delegates (T-530), and whom they are on a call with now (T-532): "Delegates can see when
+/// you're on a call and who it's with" (Microsoft Support, share-a-phone-line-with-a-delegate, read 2026-12-14). Calls only, not meetings.</summary>
+public sealed record DelegatorDto(Guid UserId, string DisplayName, IReadOnlyList<DelegatorCallPerson>? OnCallWith = null);
+
+public sealed record DelegatorCallPerson(Guid UserId, string DisplayName);
 
 /// <summary>The people I take calls for: those whose delegates include me.</summary>
 public sealed record GetMyDelegators : IRequest<IReadOnlyList<DelegatorDto>>;
@@ -526,7 +529,22 @@ public sealed class GetMyDelegatorsHandler(BlueChatDbContext db, ICurrentUser me
         var mine = me.UserId.ToString();
         var owners = await db.UserSettings.FromSqlInterpolated($"SELECT * FROM org.user_settings WHERE settings -> 'delegates' ? {mine}")
             .AsNoTracking().Select(s => s.UserId).ToListAsync(ct);
-        return await db.Users.AsNoTracking().Where(u => owners.Contains(u.Id) && u.Status == UserStatus.Active).OrderBy(u => u.DisplayName)
-            .Select(u => new DelegatorDto(u.Id, u.DisplayName)).ToListAsync(ct);
+        var people = await db.Users.AsNoTracking().Where(u => owners.Contains(u.Id) && u.Status == UserStatus.Active).OrderBy(u => u.DisplayName)
+            .Select(u => new { u.Id, u.DisplayName }).ToListAsync(ct);
+        var ids = people.Select(p => p.Id).ToList();
+        // Their calls going on (one-on-one or group chats; meetings are not shared), with the others in them.
+        var inCalls = await db.CallParticipants.AsNoTracking().Where(p => ids.Contains(p.UserId) && p.Response == CallResponse.Joined)
+            .Join(db.Calls.AsNoTracking().Where(c => c.State != CallState.Ended), p => p.CallId, c => c.Id, (p, c) => new { p.UserId, c.Id, c.ConversationId })
+            .Where(x => db.Conversations.Any(c => c.Id == x.ConversationId && (c.Type == ConversationType.OneOnOne || c.Type == ConversationType.Group)))
+            .ToListAsync(ct);
+        var callIds = inCalls.Select(x => x.Id).Distinct().ToList();
+        var joined = await db.CallParticipants.AsNoTracking().Where(p => callIds.Contains(p.CallId) && p.Response == CallResponse.Joined)
+            .Join(db.Users.AsNoTracking(), p => p.UserId, u => u.Id, (p, u) => new { p.CallId, u.Id, u.DisplayName }).ToListAsync(ct);
+        return people.Select(p =>
+        {
+            var call = inCalls.FirstOrDefault(x => x.UserId == p.Id);
+            return new DelegatorDto(p.Id, p.DisplayName, call is null ? null
+                : joined.Where(j => j.CallId == call.Id && j.Id != p.Id).Select(j => new DelegatorCallPerson(j.Id, j.DisplayName)).ToList());
+        }).ToList();
     }
 }

@@ -151,6 +151,29 @@ function SpeedDial() {
   );
 }
 
+/** People I take calls for (T-532): "Delegates can see when you're on a call and who it's with". Calls of others reach me
+ * through no event of mine, so the list refreshes itself. */
+function Delegators() {
+  const { t } = useTranslation();
+  const list = useQuery({ queryKey: ["calls", "delegators"], queryFn: () => callsApi.delegators(), refetchInterval: 15_000 });
+  if (!list.data?.length) return null;
+  return (
+    <>
+      <h2>{t("calls.delegators")}</h2>
+      <ul className="bc-calls-delegators">
+        {list.data.map((person) => (
+          <li key={person.userId}>
+            <PersonName userId={person.userId} name={person.displayName} />
+            <span>{person.onCallWith
+              ? person.onCallWith.length ? t("calls.onCallWith", { names: person.onCallWith.map((p) => p.displayName).join(", ") }) : t("calls.onCall")
+              : t("calls.notOnCall")}</span>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
 /** Calls (T-138): speed dial, then the history of calls I was in or rung for, newest first, with "call back". */
 export default function CallsPage() {
   const { t, i18n } = useTranslation();
@@ -172,6 +195,7 @@ export default function CallsPage() {
       <h1 id="bc-calls-title">{t("nav.calls")}</h1>
       {canCall && <SpeedDial />}
       <ContactGroups />
+      <Delegators />
       <h2>{t("calls.history")}</h2>
       {history.isSuccess && history.data.length === 0 && <EmptyModule module="calls" />}
       <ul className="bc-calls-list">

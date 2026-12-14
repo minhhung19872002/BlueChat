@@ -75,7 +75,12 @@ public sealed class CallHandlingTests(StackFixture stack)
         call = await CallAsync(alice, chat);
         Responses(call).Keys.Should().BeEquivalentTo([alice.Id, bob.Id, cara.Id]);
         Responses(call)[cara.Id].Should().Be(((int)CallResponse.Pending, "Bob"));
+        // Bob answers: Cara, his delegate, sees he is on a call and with whom (T-532).
+        await DataAsync(await bob.Client.PostAsync($"/api/v1/calls/{call.GetProperty("id").GetGuid()}/ticket", null));
+        (await DataAsync(await cara.Client.GetAsync("/api/v1/me/delegators")))[0].GetProperty("onCallWith").EnumerateArray()
+            .Select(p => p.GetProperty("displayName").GetString()).Should().Equal("Alice");
         await EndAsync(alice, call);
+        (await DataAsync(await cara.Client.GetAsync("/api/v1/me/delegators")))[0].GetProperty("onCallWith").ValueKind.Should().Be(JsonValueKind.Null);
         await SettingsAsync(bob, new() { ["callTarget"] = "callGroup" });
 
         // Forwarding to nobody who can take it leaves the call ringing Bob; a call group of more than 25 is refused.
