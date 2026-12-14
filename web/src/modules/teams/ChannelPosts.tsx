@@ -338,6 +338,21 @@ function useAttachments(onUpload?: (file: File) => Promise<string>, copy?: (file
     remove: (id: string) => keep(done.current.filter((file) => file.id !== id)) };
 }
 
+/**
+ * A linked reply (T-440) brought into view and focused once it is on screen: the post's replies may still be rendering, so it looks
+ * again every 100 ms for two seconds. Returns a function that stops looking.
+ */
+export function revealPostMessage(messageId: string, tries = 20): () => void {
+  let timer = 0;
+  const look = (left: number) => {
+    const found = document.getElementById(`bc-post-msg-${messageId}`);
+    if (found) { found.scrollIntoView?.({ block: "center" }); found.focus({ preventScroll: true }); }
+    else if (left > 1) timer = window.setTimeout(() => look(left - 1), 100);
+  };
+  look(tries);
+  return () => window.clearTimeout(timer);
+}
+
 /** The "Attach files" from the cloud button and its picker (T-338). */
 function CloudAttach({ cloud, attachments }: { cloud: NonNullable<ChannelPostsProps["cloudFiles"]>; attachments: ReturnType<typeof useAttachments> }) {
   const { t } = useTranslation();

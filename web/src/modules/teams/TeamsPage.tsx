@@ -15,7 +15,7 @@ import { withDlpReason } from "../../api/dlp";
 import { ChannelRole, ChannelType, TeamRole, type ChannelShare, type ChannelPost, type Team, type UserEvent } from "../../api/types";
 import { onEvent } from "../../realtime/gateway";
 import { useSession } from "../../store/session";
-import { ChannelPosts } from "./ChannelPosts";
+import { ChannelPosts, revealPostMessage } from "./ChannelPosts";
 import { PollDialog } from "../chat/PollDialog";
 import { pollsApi } from "../../api/polls";
 import { useLinkParams } from "../deepLink";
@@ -448,16 +448,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     setOpenPost(null);
     const reply = linkedReply.current;
     linkedReply.current = null;
-    void loadFull(openPost).then(() => {
-      if (!reply) return;
-      let tries = 0;
-      const show = () => {
-        const found = document.getElementById(`bc-post-msg-${reply}`);
-        if (found) { found.scrollIntoView?.({ block: "center" }); found.focus({ preventScroll: true }); }
-        else if (++tries < 20) window.setTimeout(show, 100);
-      };
-      show();
-    });
+    void loadFull(openPost).then(() => { if (reply) revealPostMessage(reply); });
   }, [openPost, selected]);
   const reloadPost = async (postId: string) => {
     if (fullPosts[postId]) await loadFull(postId);
