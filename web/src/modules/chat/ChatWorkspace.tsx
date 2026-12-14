@@ -622,7 +622,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
           {onMarkAllRead && <button type="button" className="bc-chat-more" aria-label={t("chat.markAllRead")} title={t("chat.markAllReadHint")} aria-keyshortcuts="Shift+Enter Shift+Escape"
             onClick={onMarkAllRead}><CheckOutlined aria-hidden="true" /></button>}
           {onNewChat && <button type="button" className="bc-chat-more" aria-label={t("people.newChat")} title="Ctrl+N / Alt+N" onClick={onNewChat}><EditOutlined aria-hidden="true" /></button>}</div>
-        {listPanel}
+        {listPanel && <div className="bc-chat-list-panel">{listPanel}</div>}
         {quickViews?.section}
         {!quickViews && onToggleSaved && <button type="button" className="bc-chat-filter bc-chat-saved-toggle" aria-pressed={Boolean(saved)} onClick={onToggleSaved}>{t("chat.saved")}</button>}
         {!quickViews && reminders && <button type="button" className="bc-chat-filter bc-chat-saved-toggle" aria-pressed={reminders.open} onClick={reminders.onToggle}>
