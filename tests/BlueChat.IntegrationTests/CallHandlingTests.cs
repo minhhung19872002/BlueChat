@@ -60,6 +60,12 @@ public sealed class CallHandlingTests(StackFixture stack)
 
         // Forwarding to my delegates (T-529) rings them without their opting in: Cara.
         await SettingsAsync(bob, new() { ["callTarget"] = "delegates", ["delegates"] = new[] { cara.Id } });
+        // Cara hears she was made Bob's delegate, once, and sees whom she takes calls for (T-530).
+        (await DataAsync(await cara.Client.GetAsync("/api/v1/activity"))).EnumerateArray()
+            .Count(e => e.GetProperty("kind").GetInt32() == (int)ActivityKind.AddedAsDelegate && e.GetProperty("actorName").GetString() == "Bob").Should().Be(1);
+        (await DataAsync(await cara.Client.GetAsync("/api/v1/me/delegators"))).EnumerateArray().Select(d => d.GetProperty("displayName").GetString())
+            .Should().Equal("Bob");
+        (await DataAsync(await dan.Client.GetAsync("/api/v1/me/delegators"))).GetArrayLength().Should().Be(0);
         call = await CallAsync(alice, chat);
         Responses(call).Keys.Should().BeEquivalentTo([alice.Id, bob.Id, cara.Id]);
         Responses(call)[cara.Id].Should().Be(((int)CallResponse.Pending, "Bob"));

@@ -391,6 +391,7 @@
     "aContact": "Một người",
     "myCallGroup": "Nhóm gọi của tôi",
     "myDelegates": "Người được ủy quyền",
+    "delegateFor": "Bạn nhận cuộc gọi thay cho: {names}",
     "delegates": "Người được ủy quyền ({count}/{max})",
     "contact": "Người nhận",
     "callGroup": "Nhóm gọi của tôi ({count}/{max})",
@@ -566,6 +567,7 @@
       "missedCall": "Cuộc gọi nhỡ từ {name}",
       "meetingInvite": "{name} mời bạn họp: {title}",
       "meetingForwarded": "{name} đã chuyển tiếp cuộc họp: {title}",
+      "addedAsDelegate": "{name} đã chọn bạn làm người được ủy quyền: cuộc gọi tới họ có thể đổ chuông cho bạn",
       "appNotification": "{name}: {title}",
       "reminder": "Lời nhắc về một tin nhắn"
     },

@@ -1192,6 +1192,9 @@ public enum ActivityKind
 
     /// <summary>An invitee forwarded this person's meeting to others (T-458): their names in <c>Preview</c>.</summary>
     MeetingForwarded,
+
+    /// <summary>The actor made this person one of their delegates (T-530): "They're notified".</summary>
+    AddedAsDelegate,
 }
 
 /// <summary>activity.items: one entry of a person's activity feed (spec 8.4). What it points at (conversation, message,

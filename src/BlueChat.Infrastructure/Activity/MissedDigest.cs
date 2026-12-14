@@ -24,7 +24,9 @@ public static class ActivityVisibility
         var from = now - ActivityFeed.Retention;
         var channels = ChannelReaders.Readable(db, userId);
         return db.ActivityItems.Where(item => item.UserId == userId && item.CreatedAt > from
-            && (item.MessageId == null || db.Messages.Any(message => message.Id == item.MessageId && message.DeletedAt == null))
+            // Being made someone's delegate (T-530) points at nothing to read.
+            && (item.Kind == ActivityKind.AddedAsDelegate
+            || ((item.MessageId == null || db.Messages.Any(message => message.Id == item.MessageId && message.DeletedAt == null))
             && (item.ChannelId != null
                 ? channels.Any(channel => channel.Id == item.ChannelId)
                 : item.ConversationId != null
@@ -32,7 +34,7 @@ public static class ActivityVisibility
                     // message (a missed call, a meeting invitation) need membership alone (BUG-082).
                     ? db.ConversationMembers.Any(member => member.ConversationId == item.ConversationId && member.UserId == userId && member.LeftAt == null
                         && (item.MessageId == null || db.Messages.Any(message => message.Id == item.MessageId && message.Sequence >= member.HistoryFromSequence)))
-                    : db.TeamMembers.Any(member => member.TeamId == item.TeamId && member.UserId == userId) && db.Teams.Any(team => team.Id == item.TeamId)));
+                    : db.TeamMembers.Any(member => member.TeamId == item.TeamId && member.UserId == userId) && db.Teams.Any(team => team.Id == item.TeamId)))));
     }
 }
 

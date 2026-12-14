@@ -17,7 +17,7 @@ function viewKind(kind: number): ViewKind {
   if (kind <= ActivityKind.EveryoneMention) return "mention";
   if (kind === ActivityKind.Reply || kind === ActivityKind.ThreadReply) return "reply";
   if (kind === ActivityKind.Reaction) return "reaction";
-  if (kind === ActivityKind.MissedCall) return "call";
+  if (kind === ActivityKind.MissedCall || kind === ActivityKind.AddedAsDelegate) return "call";
   if (kind === ActivityKind.MeetingInvite || kind === ActivityKind.MeetingForwarded) return "meeting";
   return "other";
 }
@@ -28,12 +28,14 @@ const TEXT_KEYS: Record<number, string> = {
   [ActivityKind.Reaction]: "reaction", [ActivityKind.AddedToTeam]: "addedToTeam", [ActivityKind.MadeTeamOwner]: "madeTeamOwner",
   [ActivityKind.NewPost]: "newPost", [ActivityKind.ThreadReply]: "threadReply", [ActivityKind.MissedCall]: "missedCall",
   [ActivityKind.MeetingInvite]: "meetingInvite", [ActivityKind.TeamJoinRequest]: "teamJoinRequest", [ActivityKind.AppNotification]: "appNotification", [ActivityKind.Reminder]: "reminder",
-  [ActivityKind.MeetingForwarded]: "meetingForwarded",
+  [ActivityKind.MeetingForwarded]: "meetingForwarded", [ActivityKind.AddedAsDelegate]: "addedAsDelegate",
 };
 
 /** Where an entry leads: a chat at the message, a channel post, or a team. */
 export function activityTarget(entry: ActivityEntry): string | null {
   if (entry.kind === ActivityKind.MeetingInvite || entry.kind === ActivityKind.MeetingForwarded) return "/calendar";
+  // Made someone's delegate (T-530): where the people I take calls for are listed.
+  if (entry.kind === ActivityKind.AddedAsDelegate) return "/settings";
   if (entry.channelId && entry.teamId) {
     const post = entry.postId ? `&post=${entry.postId}` : "";
     return `/teams?team=${entry.teamId}&channel=${entry.channelId}${post}`;

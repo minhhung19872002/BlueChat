@@ -5,7 +5,8 @@ import "../../i18n";
 import type { UserSettings } from "../../api/types";
 
 const person = vi.fn((id: string) => Promise.resolve({ userId: id, displayName: id === "u1" ? "Cara" : "Dan" }));
-vi.mock("../../api/client", () => ({ api: { person: (id: string) => person(id) } }));
+const delegators = vi.fn(() => Promise.resolve([] as { userId: string; displayName: string }[]));
+vi.mock("../../api/client", () => ({ api: { person: (id: string) => person(id), delegators: () => delegators() } }));
 const people = vi.fn((_q: string) => Promise.resolve([{ userId: "u1", displayName: "Cara" }, { userId: "u2", displayName: "Dan" }]));
 vi.mock("../../api/calls", () => ({ callsApi: { people: (q: string) => people(q) } }));
 Object.defineProperty(window, "matchMedia", { writable: true, value: () => ({ matches: false, addListener: () => undefined, removeListener: () => undefined,
@@ -48,5 +49,10 @@ describe("call handling (T-528)", () => {
     fireEvent.change(finders[1]!, { target: { value: "da" } });
     fireEvent.click(await screen.findByRole("button", { name: "Add Dan" }, { timeout: 2000 }));
     expect(apply).toHaveBeenCalledWith({ delegates: ["u1", "u2"] });
+  });
+  it("says whose calls I take as their delegate (T-530)", async () => {
+    delegators.mockResolvedValueOnce([{ userId: "b", displayName: "Bob" }, { userId: "e", displayName: "Eve" }]);
+    show({});
+    expect(await screen.findByText("You take calls for: Bob, Eve")).toBeTruthy();
   });
 });

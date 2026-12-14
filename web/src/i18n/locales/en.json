@@ -391,6 +391,7 @@
     "aContact": "A contact",
     "myCallGroup": "My call group",
     "myDelegates": "My delegates",
+    "delegateFor": "You take calls for: {names}",
     "delegates": "Manage delegates ({count} of {max})",
     "contact": "Contact",
     "callGroup": "My call group ({count} of {max})",
@@ -566,6 +567,7 @@
       "missedCall": "Missed call from {name}",
       "meetingInvite": "{name} invited you to {title}",
       "meetingForwarded": "{name} forwarded {title}",
+      "addedAsDelegate": "{name} made you their delegate: their calls can ring you",
       "appNotification": "{name}: {title}",
       "reminder": "Reminder about a message"
     },

@@ -230,6 +230,15 @@ public sealed class ActivityFeed(BlueChatDbContext db, ICurrentUser currentUser,
     }
 
     /// <summary>A call rang for <paramref name="userId"/> and nobody answered it (T-133); the actor is the caller.</summary>
+    /// <summary>Someone made <paramref name="userId"/> one of their delegates (T-530).</summary>
+    public void AddedAsDelegate(Guid userId)
+    {
+        if (userId != currentUser.UserId)
+        {
+            Add(new ActivityItem { UserId = userId, Kind = ActivityKind.AddedAsDelegate, ActorId = currentUser.UserId });
+        }
+    }
+
     public void MissedCall(Guid userId, Guid callerId, Guid conversationId)
     {
         if (userId != callerId)

@@ -64,6 +64,8 @@ export const api = {
   settings: () => request<UserSettings>("GET", "/api/v1/me/settings"),
   notifyingApps: () => request<{ botId: string; name: string; muted: boolean }[]>("GET", "/api/v1/me/notifying-apps"),
   saveSettings: (s: UserSettings) => request<UserSettings>("PUT", "/api/v1/me/settings", s),
+  /** The people I take calls for as their delegate (T-530). */
+  delegators: () => request<{ userId: string; displayName: string }[]>("GET", "/api/v1/me/delegators"),
   /** Feedback for the organisation's administrators (P-CHAT-14); kind 0 praise, 1 problem, 2 suggestion. */
   sendFeedback: (body: FeedbackBody) => request<{ id: string }>("POST", "/api/v1/me/feedback", body),
   conversations: () => request<Conversation[]>("GET", "/api/v1/chats"),

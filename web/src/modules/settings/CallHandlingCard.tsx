@@ -1,4 +1,4 @@
-import { useQueries } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { Card, Form, Select, Switch } from "antd";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -22,6 +22,7 @@ export function CallHandlingCard({ settings, apply }: { settings: UserSettings; 
   const group = settings.callGroup ?? [];
   const contact = settings.callTargetUserId ?? null;
   const delegates = settings.delegates ?? [];
+  const delegators = useQuery({ queryKey: ["me", "delegators"], queryFn: api.delegators });
   return <Card title={<h2 className="bc-card-title">{t("settings.callHandling")}</h2>}>
     <Form.Item label={t("settings.whenCalled")} htmlFor="bc-call-handling">
       <Select id="bc-call-handling" value={handling} onChange={(value: "ring" | "forward" | "alsoRing") => apply({ callHandling: value })}
@@ -39,6 +40,8 @@ export function CallHandlingCard({ settings, apply }: { settings: UserSettings; 
     {/* Delegates (T-529): "people who make and receive calls on someone else's behalf"; here, who forwarding can ring. */}
     <People legend={t("settings.delegates", { count: delegates.length, max: MAX_CALL_GROUP })} chosen={delegates} max={MAX_CALL_GROUP}
       onChange={(ids) => apply({ delegates: ids })} />
+    {/* T-530: whose calls reach me as their delegate. */}
+    {(delegators.data ?? []).length > 0 && <p>{t("settings.delegateFor", { names: delegators.data!.map((d) => d.displayName).join(", ") })}</p>}
     <Form.Item label={t("settings.callGroupCalls")} extra={t("settings.callGroupCallsHelp")} htmlFor="bc-call-group-calls">
       <Switch id="bc-call-group-calls" checked={settings.callGroupCalls === true} onChange={(value) => apply({ callGroupCalls: value })} />
     </Form.Item>

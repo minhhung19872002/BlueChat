@@ -38,6 +38,8 @@ describe("activity page", () => {
   it("leads channel entries to the post and team entries to the team", () => {
     expect(activityTarget({ ...entry, conversationId: "p1", teamId: "t1", channelId: "ch1", postId: "p1" })).toBe("/teams?team=t1&channel=ch1&post=p1");
     expect(activityTarget({ ...entry, kind: 7, conversationId: null, messageId: null, sequence: null, teamId: "t1" })).toBe("/teams?team=t1");
+    // Made someone's delegate (T-530): to the settings that list whose calls I take.
+    expect(activityTarget({ ...entry, kind: 17, conversationId: null, messageId: null, sequence: null })).toBe("/settings");
   });
 
   it("shows an app's notification with its name, reason and preview, and opens the chat it is about (T-090)", async () => {

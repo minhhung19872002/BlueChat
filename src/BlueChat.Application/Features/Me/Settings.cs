@@ -281,7 +281,8 @@ public sealed class GetMySettingsHandler(BlueChatDbContext db, ICurrentUser me) 
 }
 
 /// <summary>Saves, then tells the user's other open sessions (spec §2.2: publish only after the commit).</summary>
-public sealed class UpdateMySettingsHandler(BlueChatDbContext db, ICurrentUser me, IUserEventPublisher events, TimeProvider clock)
+public sealed class UpdateMySettingsHandler(BlueChatDbContext db, ICurrentUser me, IUserEventPublisher events, TimeProvider clock,
+    BlueChat.Infrastructure.Activity.ActivityFeed activity)
     : IRequestHandler<UpdateMySettings, UserSettingsDto>
 {
     public async Task<UserSettingsDto> Handle(UpdateMySettings request, CancellationToken ct)
@@ -310,6 +311,20 @@ public sealed class UpdateMySettingsHandler(BlueChatDbContext db, ICurrentUser m
         {
             row.Settings = json;
             await db.SaveChangesAsync(ct);
+        }
+
+        // New delegates hear of it (T-530), people of this organisation only.
+        var added = settings.Delegates.Except(stored.Delegates).ToList();
+        if (added.Count > 0)
+        {
+            foreach (var userId in await db.Users.AsNoTracking().Where(u => added.Contains(u.Id) && u.Status == UserStatus.Active && u.ExternalTenantId == null
+                && !u.IsGuest && u.BotId == null && u.ApplicationClientId == null).Select(u => u.Id).ToListAsync(ct))
+            {
+                activity.AddedAsDelegate(userId);
+            }
+
+            await db.SaveChangesAsync(ct);
+            await activity.PublishAsync(ct);
         }
 
         await events.PublishAsync(new UserEvent(Guid.CreateVersion7(), me.TenantId, me.UserId, "settings.changed",
@@ -495,5 +510,23 @@ internal static class SpeedDialPeople
         var names = await db.Users.AsNoTracking().Where(u => ids.Contains(u.Id) && u.Status == UserStatus.Active)
             .ToDictionaryAsync(u => u.Id, u => u.DisplayName, ct);
         return ids.Where(names.ContainsKey).Select(id => new SpeedDialEntry(id, names[id])).ToList();
+    }
+}
+
+/// <summary>Someone who made me one of their delegates (T-530).</summary>
+public sealed record DelegatorDto(Guid UserId, string DisplayName);
+
+/// <summary>The people I take calls for: those whose delegates include me.</summary>
+public sealed record GetMyDelegators : IRequest<IReadOnlyList<DelegatorDto>>;
+
+public sealed class GetMyDelegatorsHandler(BlueChatDbContext db, ICurrentUser me) : IRequestHandler<GetMyDelegators, IReadOnlyList<DelegatorDto>>
+{
+    public async Task<IReadOnlyList<DelegatorDto>> Handle(GetMyDelegators request, CancellationToken ct)
+    {
+        var mine = me.UserId.ToString();
+        var owners = await db.UserSettings.FromSqlInterpolated($"SELECT * FROM org.user_settings WHERE settings -> 'delegates' ? {mine}")
+            .AsNoTracking().Select(s => s.UserId).ToListAsync(ct);
+        return await db.Users.AsNoTracking().Where(u => owners.Contains(u.Id) && u.Status == UserStatus.Active).OrderBy(u => u.DisplayName)
+            .Select(u => new DelegatorDto(u.Id, u.DisplayName)).ToListAsync(ct);
     }
 }
