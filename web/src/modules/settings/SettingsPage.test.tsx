@@ -45,6 +45,8 @@ describe("settings persistence", { timeout: 20_000 }, () => {
     expect(screen.getByText("settings.meetingChatTentative")).toBeTruthy();
     expect(screen.getByText("settings.meetingChat_on")).toBeTruthy();
     expect(screen.getByText("settings.meetingChat_muteUntilJoin")).toBeTruthy();
+    // T-567: each kind of calendar notification, banner and feed by default.
+    expect(screen.getAllByText("settings.calendarShow_both")).toHaveLength(4);
     // T-566: the meeting start toggle, on by default.
     expect(screen.getByRole("switch", { name: "settings.meetingStartNotifications" }).getAttribute("aria-checked")).toBe("true");
   });

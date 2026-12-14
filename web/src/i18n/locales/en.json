@@ -287,6 +287,15 @@
     "msgMove": "Move to the previous or next message"
   },
   "settings": {
+    "calendarNotifications": "Calendar notifications",
+    "calendarNotificationsHelp": "Where you see meeting invites, updates, cancellations, and forwards of meetings you organized.",
+    "calendar_invites": "Meeting invites",
+    "calendar_updates": "Meeting updates",
+    "calendar_cancellations": "Meeting cancellations",
+    "calendar_forwarded": "My meetings forwarded to others",
+    "calendarShow_both": "Banner and feed",
+    "calendarShow_feed": "Only show in feed",
+    "calendarShow_off": "Off",
     "meetingStartNotifications": "Meeting start notifications",
     "meetingChatAccepted": "Meeting chat notifications for meetings I've accepted",
     "meetingChatTentative": "Meeting chat notifications for meetings marked as tentative or no response",
@@ -594,6 +603,8 @@
       "meetingDeclined": "{name} declined {title}",
       "meetingFollowed": "{name} is following {title}",
       "meetingForwarded": "{name} forwarded {title}",
+      "meetingUpdated": "{name} updated {title}",
+      "meetingCancelled": "{name} cancelled {title}",
       "addedAsDelegate": "{name} made you their delegate: their calls can ring you",
       "appNotification": "{name}: {title}",
       "reminder": "Reminder about a message"

@@ -309,6 +309,15 @@ function NotificationsCard({ settings, change }: { settings: UserSettings; chang
     <Form.Item label={t("settings.scheduleSuggestions")} extra={t("settings.scheduleSuggestionsHelp")} htmlFor="bc-schedule-suggestions">
       <Switch id="bc-schedule-suggestions" checked={settings.scheduleSendSuggestions !== false} onChange={(value) => change("scheduleSendSuggestions", value)} />
     </Form.Item>
+    {/* Calendar notifications (T-567; Microsoft Support "Manage notifications in Microsoft Teams", read 2026-12-15). */}
+    <Form.Item label={t("settings.calendarNotifications")} extra={t("settings.calendarNotificationsHelp")}>
+      <div className="bc-calendar-notifications">
+        {(["invites", "updates", "cancellations", "forwarded"] as const).map((kind) => <label key={kind}>{t(`settings.calendar_${kind}`)}
+          <Select aria-label={t(`settings.calendar_${kind}`)} value={settings.calendarNotifications?.[kind] ?? "both"} style={{ minWidth: 200 }}
+            onChange={(value) => change("calendarNotifications", { ...settings.calendarNotifications, [kind]: value })}
+            options={(["both", "feed", "off"] as const).map((value) => ({ value, label: t(`settings.calendarShow_${value}`) }))} /></label>)}
+      </div>
+    </Form.Item>
     <Form.Item label={t("settings.meetingStartNotifications")} htmlFor="bc-meeting-start">
       <Switch id="bc-meeting-start" checked={settings.meetingStartNotifications !== false} onChange={(value) => change("meetingStartNotifications", value)} />
     </Form.Item>

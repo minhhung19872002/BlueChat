@@ -46,6 +46,8 @@ export interface UserSettings {
   /** Meeting chat notifications for meetings I accepted, and for tentative or unanswered ones (T-565). */
   meetingChatAccepted?: MeetingChatChoice;
   meetingChatTentative?: MeetingChatChoice;
+  /** Calendar notifications (T-567): where invites, updates, cancellations and forwards of my meetings show. */
+  calendarNotifications?: Partial<Record<CalendarNotificationKind, "both" | "feed" | "off">>;
   /** "Meeting start notifications" (T-566). */
   meetingStartNotifications?: boolean;
   callTargetUserId?: string | null;
@@ -660,7 +662,7 @@ export interface ChannelMentions {
 }
 
 /** Activity kinds as the API numbers them. */
-export const ActivityKind = { Mention: 0, TeamMention: 1, ChannelMention: 2, TagMention: 3, EveryoneMention: 4, Reply: 5, Reaction: 6, AddedToTeam: 7, MadeTeamOwner: 8, NewPost: 9, ThreadReply: 10, MissedCall: 11, MeetingInvite: 12, TeamJoinRequest: 13, AppNotification: 14, Reminder: 15, MeetingForwarded: 16, AddedAsDelegate: 17, MeetingResponse: 18 } as const;
+export const ActivityKind = { Mention: 0, TeamMention: 1, ChannelMention: 2, TagMention: 3, EveryoneMention: 4, Reply: 5, Reaction: 6, AddedToTeam: 7, MadeTeamOwner: 8, NewPost: 9, ThreadReply: 10, MissedCall: 11, MeetingInvite: 12, TeamJoinRequest: 13, AppNotification: 14, Reminder: 15, MeetingForwarded: 16, AddedAsDelegate: 17, MeetingResponse: 18, MeetingUpdated: 19, MeetingCancelled: 20 } as const;
 
 /** One entry of the activity feed (spec 8.4). */
 export interface ActivityEntry {
@@ -724,3 +726,5 @@ export interface FeedbackBody {
 export type CalendarAccess = "busy" | "titles" | "details" | "edit" | "delegate";
 
 export type MeetingChatChoice = "on" | "muteUntilJoin" | "mute";
+
+export type CalendarNotificationKind = "invites" | "updates" | "cancellations" | "forwarded";

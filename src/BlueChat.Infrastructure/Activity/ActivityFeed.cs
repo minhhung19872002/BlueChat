@@ -253,8 +253,8 @@ public sealed class ActivityFeed(BlueChatDbContext db, ICurrentUser currentUser,
     {
         if (userId != currentUser.UserId)
         {
-            Add(new ActivityItem { UserId = userId, Kind = ActivityKind.MeetingInvite, ActorId = currentUser.UserId, ConversationId = conversationId,
-                Detail = Short(title), Preview = Clip(note) }); // the detail column holds 64 (BUG-086)
+            AddCalendar(new ActivityItem { UserId = userId, Kind = ActivityKind.MeetingInvite, ActorId = currentUser.UserId, ConversationId = conversationId,
+                Detail = Short(title), Preview = Clip(note) }, "invites"); // the detail column holds 64 (BUG-086)
         }
     }
 
@@ -263,8 +263,8 @@ public sealed class ActivityFeed(BlueChatDbContext db, ICurrentUser currentUser,
     {
         if (organizerId != currentUser.UserId)
         {
-            Add(new ActivityItem { UserId = organizerId, Kind = ActivityKind.MeetingForwarded, ActorId = currentUser.UserId, ConversationId = conversationId,
-                Detail = Short(title), Preview = Clip(forwardedTo) });
+            AddCalendar(new ActivityItem { UserId = organizerId, Kind = ActivityKind.MeetingForwarded, ActorId = currentUser.UserId, ConversationId = conversationId,
+                Detail = Short(title), Preview = Clip(forwardedTo) }, "forwarded");
         }
     }
 
@@ -275,6 +275,59 @@ public sealed class ActivityFeed(BlueChatDbContext db, ICurrentUser currentUser,
         {
             Add(new ActivityItem { UserId = organizerId, Kind = ActivityKind.MeetingResponse, ActorId = currentUser.UserId, ConversationId = conversationId,
                 Detail = $"{response}|{(title.Length > 61 ? title[..60] + "…" : title)}", Preview = Clip(note) });
+        }
+    }
+
+    private readonly Dictionary<(Guid User, string Kind), string> _calendar = [];
+
+    /// <summary>Calendar notifications as each person chose (T-567): "both", "feed" or "off"; loaded before the meeting entries are added.</summary>
+    public async Task PrepareCalendarAsync(IEnumerable<Guid> userIds, string kind, CancellationToken ct)
+    {
+        var ids = userIds.Distinct().ToList();
+        var rows = await db.UserSettings.AsNoTracking().Where(s => ids.Contains(s.UserId)).Select(s => new { s.UserId, s.Settings }).ToListAsync(ct);
+        foreach (var row in rows)
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(row.Settings);
+            if (doc.RootElement.TryGetProperty("calendarNotifications", out var map) && map.ValueKind == System.Text.Json.JsonValueKind.Object
+                && map.TryGetProperty(kind, out var value) && value.GetString() is "feed" or "off")
+            {
+                _calendar[(row.UserId, kind)] = value.GetString()!;
+            }
+        }
+    }
+
+    private void AddCalendar(ActivityItem item, string kind)
+    {
+        switch (_calendar.GetValueOrDefault((item.UserId, kind), "both"))
+        {
+            case "off":
+                return;
+            case "feed":
+                Add(item, banner: false);
+                return;
+            default:
+                Add(item);
+                return;
+        }
+    }
+
+    /// <summary>The organiser changed a meeting I am invited to (T-567).</summary>
+    public void MeetingUpdated(Guid userId, Guid conversationId, string title)
+    {
+        if (userId != currentUser.UserId)
+        {
+            AddCalendar(new ActivityItem { UserId = userId, Kind = ActivityKind.MeetingUpdated, ActorId = currentUser.UserId, ConversationId = conversationId,
+                Detail = Short(title) }, "updates");
+        }
+    }
+
+    /// <summary>The organiser cancelled a meeting I am invited to (T-567).</summary>
+    public void MeetingCancelled(Guid userId, Guid conversationId, string title)
+    {
+        if (userId != currentUser.UserId)
+        {
+            AddCalendar(new ActivityItem { UserId = userId, Kind = ActivityKind.MeetingCancelled, ActorId = currentUser.UserId, ConversationId = conversationId,
+                Detail = Short(title) }, "cancellations");
         }
     }
 

@@ -1231,6 +1231,12 @@ public enum ActivityKind
     /// <summary>An invitee answered this person's meeting (T-549): the answer (as a number) and the title in <c>Detail</c>
     /// ("1|Title"), their note in <c>Preview</c>.</summary>
     MeetingResponse,
+
+    /// <summary>The organiser changed a meeting this person is invited to (T-567): the title in <c>Detail</c>.</summary>
+    MeetingUpdated,
+
+    /// <summary>The organiser cancelled a meeting this person is invited to (T-567): the title in <c>Detail</c>.</summary>
+    MeetingCancelled,
 }
 
 /// <summary>activity.items: one entry of a person's activity feed (spec 8.4). What it points at (conversation, message,

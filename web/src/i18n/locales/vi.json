@@ -287,6 +287,15 @@
     "msgMove": "Sang tin trước hoặc sau"
   },
   "settings": {
+    "calendarNotifications": "Thông báo lịch",
+    "calendarNotificationsHelp": "Nơi bạn thấy lời mời họp, cập nhật, huỷ, và khi cuộc họp bạn tổ chức được chuyển tiếp.",
+    "calendar_invites": "Lời mời họp",
+    "calendar_updates": "Cập nhật cuộc họp",
+    "calendar_cancellations": "Huỷ cuộc họp",
+    "calendar_forwarded": "Cuộc họp của tôi được chuyển tiếp",
+    "calendarShow_both": "Banner và Hoạt động",
+    "calendarShow_feed": "Chỉ trong Hoạt động",
+    "calendarShow_off": "Tắt",
     "meetingStartNotifications": "Thông báo cuộc họp bắt đầu",
     "meetingChatAccepted": "Thông báo chat cuộc họp với cuộc họp tôi đã chấp nhận",
     "meetingChatTentative": "Thông báo chat cuộc họp với cuộc họp tạm chấp nhận hoặc chưa trả lời",
@@ -594,6 +603,8 @@
       "meetingDeclined": "{name} đã từ chối {title}",
       "meetingFollowed": "{name} đang theo dõi {title}",
       "meetingForwarded": "{name} đã chuyển tiếp cuộc họp: {title}",
+      "meetingUpdated": "{name} đã cập nhật {title}",
+      "meetingCancelled": "{name} đã huỷ {title}",
       "addedAsDelegate": "{name} đã chọn bạn làm người được ủy quyền: cuộc gọi tới họ có thể đổ chuông cho bạn",
       "appNotification": "{name}: {title}",
       "reminder": "Lời nhắc về một tin nhắn"

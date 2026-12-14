@@ -850,4 +850,36 @@ public sealed class MeetingsTests(StackFixture stack)
         (await an.Client.PutAsJsonAsync("/api/v1/me/settings", settings)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
+
+    [Fact]
+    public async Task Calendar_notifications_go_where_each_person_chose()
+    {
+        // T-567: An sees updates only in the feed and turned cancellations off; Binh keeps both.
+        var tenant = "cn-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var binh = await PersonAsync(tenant, "Binh");
+        var settings = (await StackFixture.DataAsync(await an.Client.GetAsync("/api/v1/me/settings"))).Deserialize<Dictionary<string, object?>>()!;
+        settings["calendarNotifications"] = new Dictionary<string, string> { ["updates"] = "feed", ["cancellations"] = "off" };
+        await StackFixture.DataAsync(await an.Client.PutAsJsonAsync("/api/v1/me/settings", settings));
+        var start = DateTimeOffset.UtcNow.AddDays(2);
+        var invitees = new object[] { new { userId = an.Id, required = true }, new { userId = binh.Id, required = true } };
+        var meeting = (await StackFixture.DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", Body("Planning", start, invitees)))).GetProperty("meeting");
+        var id = meeting.GetProperty("id").GetGuid();
+        await StackFixture.DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}", new
+        {
+            title = "Planning (moved)", descriptionHtml = "", startAt = start.AddHours(1), endAt = start.AddHours(2), timeZone = "UTC", invitees,
+        }));
+        await StackFixture.DataAsync(await org.Client.PostAsync($"/api/v1/meetings/{id}/cancel", null));
+        async Task<List<int>> Kinds(Person who) => (await StackFixture.DataAsync(await who.Client.GetAsync("/api/v1/activity?limit=100"))).EnumerateArray()
+            .Select(e => e.GetProperty("kind").GetInt32()).ToList();
+        (await Kinds(binh)).Should().Contain([(int)ActivityKind.MeetingInvite, (int)ActivityKind.MeetingUpdated, (int)ActivityKind.MeetingCancelled]);
+        var anKinds = await Kinds(an);
+        anKinds.Should().Contain([(int)ActivityKind.MeetingInvite, (int)ActivityKind.MeetingUpdated]);
+        anKinds.Should().NotContain((int)ActivityKind.MeetingCancelled, "An turned cancellations off");
+
+        settings["calendarNotifications"] = new Dictionary<string, string> { ["holidays"] = "off" };
+        (await an.Client.PutAsJsonAsync("/api/v1/me/settings", settings)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
 }

@@ -171,7 +171,7 @@ public sealed class MissedDigest(IServiceScopeFactory scopes, BcSettings setting
             var shownText = item.Text is null || item.ConversationId is not { } chat ? item.Text
                 : await Chat.MentionMasking.TextForAsync(senderMasks, chat, item.Text, item.Html ?? "", item.Mentions, userId, T("chat.hiddenAttendee"), ct);
             var preview = shownText is null ? item.Preview : shownText.Length > 160 ? shownText[..160] + "…" : shownText;
-            var url = settings.WebUrl + (item.Kind is ActivityKind.MeetingInvite or ActivityKind.MeetingForwarded or ActivityKind.MeetingResponse ? "/calendar"
+            var url = settings.WebUrl + (item.Kind is ActivityKind.MeetingInvite or ActivityKind.MeetingForwarded or ActivityKind.MeetingResponse or ActivityKind.MeetingUpdated or ActivityKind.MeetingCancelled ? "/calendar"
                 : item.ChannelId is not null ? $"/teams?team={item.TeamId}&channel={item.ChannelId}&post={item.ConversationId}"
                 : item.ConversationId is not null ? $"/chat?c={item.ConversationId}&m={item.MessageId}" : $"/teams?team={item.TeamId}");
             text.Append("- ").Append(line).Append(place is null ? "" : $" ({place})").Append(preview is null ? "" : $": {preview}").Append("\r\n  ").Append(url).Append("\r\n");

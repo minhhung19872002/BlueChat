@@ -513,6 +513,8 @@
   "error.dlp_override_needed": "Tin này có thông tin tổ chức bảo vệ. Nêu lý do để vẫn gửi.",
   "push.meetinginvite": "{0} đã mời bạn họp",
   "push.meetingforwarded": "{0} đã chuyển tiếp cuộc họp của bạn",
+  "push.meetingupdated": "{0} đã cập nhật cuộc họp: {1}",
+  "push.meetingcancelled": "{0} đã huỷ cuộc họp: {1}",
   "digest.unreadChats": "Cuộc trò chuyện có tin chưa đọc: {0}",
   "error.questions_full": "Bạn đã đặt đủ số câu hỏi tối đa cho cuộc họp này.",
   "admin_center.summary.active_users": "Người hoạt động (7 ngày)",

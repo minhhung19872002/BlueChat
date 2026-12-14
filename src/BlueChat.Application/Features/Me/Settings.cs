@@ -198,6 +198,13 @@ public sealed record UserSettingsDto
 
     public static readonly string[] MeetingChatChoices = ["on", "muteUntilJoin", "mute"];
 
+    /// <summary>Calendar notifications (T-567; Microsoft Support "Manage notifications in Microsoft Teams", read 2026-12-15: "meeting invites,
+    /// updates, cancellations, and when meetings you organized have been forwarded to others", each where to see it "or select Off"):
+    /// keys "invites", "updates", "cancellations", "forwarded"; values "both" (banner and feed, the default), "feed" or "off".</summary>
+    public IReadOnlyDictionary<string, string> CalendarNotifications { get; init; } = new Dictionary<string, string>();
+
+    public static readonly string[] CalendarNotificationKinds = ["invites", "updates", "cancellations", "forwarded"];
+
     /// <summary>"Meeting start notifications" (T-566): "can be turned on or off using the toggle".</summary>
     public bool MeetingStartNotifications { get; init; } = true;
 
@@ -320,6 +327,8 @@ public sealed class UpdateMySettingsValidator : AbstractValidator<UpdateMySettin
         // Editing or acting for me is given to named people only, never to the whole organisation (T-560).
         RuleFor(x => x.Settings.CalendarOrgAccess).Must(value => value is "none" or "busy" or "titles" or "details")
             .WithErrorCode("settings_invalid");
+        RuleFor(x => x.Settings.CalendarNotifications).Must(map => map is not null && map.All(e => UserSettingsDto.CalendarNotificationKinds.Contains(e.Key)
+            && e.Value is "both" or "feed" or "off")).WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.MeetingChatAccepted).Must(value => UserSettingsDto.MeetingChatChoices.Contains(value)).WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.MeetingChatTentative).Must(value => UserSettingsDto.MeetingChatChoices.Contains(value)).WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.CalendarShares).Must(shares => shares is not null && shares.Count <= UserSettingsDto.MaxCalendarShares

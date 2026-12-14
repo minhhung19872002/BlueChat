@@ -367,7 +367,9 @@ public sealed class CreateMeetingHandler(BlueChatDbContext db, ICurrentUser curr
             }).ToList();
             db.MeetingInvitees.AddRange(invitees);
             await MeetingMails.EnqueueAsync(db, meeting, "REQUEST", invitees, passcode, now, ct);
-            foreach (var userId in invitees.Where(i => i.UserId is not null).Select(i => i.UserId!.Value).Distinct())
+            var invitedUsers = invitees.Where(i => i.UserId is not null).Select(i => i.UserId!.Value).Distinct().ToList();
+            await activity.PrepareCalendarAsync(invitedUsers, "invites", ct);
+            foreach (var userId in invitedUsers)
             {
                 activity.MeetingInvite(userId, conversationId, meeting.Title);
             }
@@ -429,6 +431,9 @@ public sealed class UpdateMeetingHandler(BlueChatDbContext db, MeetingAccess acc
         }
 
         var invited = new List<MeetingInvitee>();
+        var invitedUserIds = request.Invitees.Where(i => i.UserId is not null).Select(i => i.UserId!.Value).ToList();
+        await activity.PrepareCalendarAsync(invitedUserIds, "invites", ct);
+        await activity.PrepareCalendarAsync(invitedUserIds, "updates", ct);
 
         var chatMembers = await db.ConversationMembers.Where(m => m.ConversationId == meeting.ConversationId).Select(m => m.UserId).ToListAsync(ct);
         foreach (var (key, input) in wanted)
@@ -438,6 +443,11 @@ public sealed class UpdateMeetingHandler(BlueChatDbContext db, MeetingAccess acc
             {
                 existing.Required = input.Required;
                 invited.Add(existing);
+                if (existing.UserId is { } stillInvited)
+                {
+                    activity.MeetingUpdated(stillInvited, meeting.ConversationId, meeting.Title); // T-567
+                }
+
                 continue;
             }
 
@@ -550,8 +560,8 @@ public sealed class GetMyMeetingsHandler(BlueChatDbContext db, ICurrentUser curr
     }
 }
 
-public sealed class CancelMeetingHandler(BlueChatDbContext db, MeetingAccess access, WebinarRegistrations registrations, TimeProvider clock)
-    : IRequestHandler<CancelMeeting, MeetingDto>
+public sealed class CancelMeetingHandler(BlueChatDbContext db, MeetingAccess access, WebinarRegistrations registrations, TimeProvider clock,
+    BlueChat.Infrastructure.Activity.ActivityFeed activity) : IRequestHandler<CancelMeeting, MeetingDto>
 {
     public async Task<MeetingDto> Handle(CancelMeeting request, CancellationToken ct)
     {
@@ -562,6 +572,14 @@ public sealed class CancelMeetingHandler(BlueChatDbContext db, MeetingAccess acc
             meeting.IcsSequence++; // iTIP CANCEL carries a higher SEQUENCE than the last REQUEST
             var invitees = await db.MeetingInvitees.Where(i => i.MeetingId == meeting.Id).ToListAsync(ct);
             await MeetingMails.EnqueueAsync(db, meeting, "CANCEL", invitees, null, meeting.CancelledAt.Value, ct);
+            // Those of the organisation invited are told in Activity too, as each chose (T-567).
+            var people = invitees.Where(i => i.UserId is not null).Select(i => i.UserId!.Value).Distinct().ToList();
+            await activity.PrepareCalendarAsync(people, "cancellations", ct);
+            foreach (var userId in people)
+            {
+                activity.MeetingCancelled(userId, meeting.ConversationId, meeting.Title);
+            }
+
             // A webinar's registrants from outside are not invitees: they are told too (T-186).
             foreach (var registration in await db.WebinarRegistrations.Where(r => r.MeetingId == meeting.Id && r.Status == RegistrationStatus.Registered
                          && r.UserId == null).ToListAsync(ct))
@@ -570,6 +588,7 @@ public sealed class CancelMeetingHandler(BlueChatDbContext db, MeetingAccess acc
             }
 
             await db.SaveChangesAsync(ct);
+            await activity.PublishAsync(ct);
         }
 
         return await access.DtoAsync(meeting, ct);
@@ -721,6 +740,7 @@ public sealed class ForwardMeetingHandler(BlueChatDbContext db, ICurrentUser cur
         var now = clock.GetUtcNow();
         var note = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim();
         var added = new List<MeetingInvitee>();
+        await activity.PrepareCalendarAsync(request.UserIds, "invites", ct);
         foreach (var userId in request.UserIds.Where(id => !already.Contains(id)))
         {
             var invitee = new MeetingInvitee { MeetingId = meeting.Id, UserId = userId, Required = false };
@@ -745,6 +765,7 @@ public sealed class ForwardMeetingHandler(BlueChatDbContext db, ICurrentUser cur
         if (added.Count > 0)
         {
             var names = await db.Users.Where(u => request.UserIds.Contains(u.Id) && !already.Contains(u.Id)).Select(u => u.DisplayName).ToListAsync(ct);
+            await activity.PrepareCalendarAsync([meeting.OrganizerId], "forwarded", ct);
             activity.MeetingForwarded(meeting.OrganizerId, meeting.ConversationId, meeting.Title, string.Join(", ", names.Order()));
             await MeetingMails.EnqueueAsync(db, meeting, "REQUEST", added, null, now, ct);
         }
