@@ -604,6 +604,17 @@ describe("call view", () => {
     expect(await screen.findByRole("button", { name: "Ringing…" })).toBeTruthy();
   });
 
+  it("plays nothing after joining without audio until the mic is on (T-700)", () => {
+    vi.stubGlobal("MediaStream", class { constructor(public tracks: unknown[]) {} });
+    const track = { id: "a1", kind: "audio" } as unknown as MediaStreamTrack;
+    const muted = { ...snapshot, micOn: false, audio: [track] };
+    const { container, rerender } = render(<CallView snapshot={muted} connection={connection} callId="call-1" noAudio onHangUp={() => undefined} />);
+    expect(container.querySelector("audio")!.muted).toBe(true);
+    rerender(<CallView snapshot={{ ...muted, micOn: true }} connection={connection} callId="call-1" noAudio onHangUp={() => undefined} />);
+    expect(container.querySelector("audio")!.muted).toBe(false);
+    vi.unstubAllGlobals();
+  });
+
   it("opens Call health from the controls (T-699)", async () => {
     const stats = vi.fn(() => Promise.resolve(new Map() as unknown as RTCStatsReport));
     render(<CallView snapshot={snapshot} connection={{ ...connection, stats } as unknown as CallConnection} callId="call-1" onHangUp={() => undefined} />);

@@ -13,6 +13,8 @@ export interface PreJoinChoice {
   cameraOn: boolean;
   /** The speaker to play the call on (an audiooutput device id); empty for the system's default. */
   speaker: string;
+  /** "Don't use audio" (T-700): in muted, hearing nothing, until I turn my mic on. */
+  noAudio?: boolean;
 }
 
 interface Devices { microphones: MediaDeviceInfo[]; cameras: MediaDeviceInfo[]; speakers: MediaDeviceInfo[] }
@@ -38,6 +40,10 @@ export function PreJoin({ title, conversationId, onJoin, onCancel }: { title: st
   const setMicrophone = (value: string) => { setMicrophoneState(value); saveDevicePrefs({ microphone: value }); };
   const setCamera = (value: string) => { setCameraState(value); saveDevicePrefs({ camera: value }); };
   const [micOn, setMicOn] = useState(true);
+  // Audio for the meeting (T-700; Microsoft Support "Manage audio settings in Microsoft Teams meetings", read 2026-12-15: "Computer
+  // audio" — "Your computer's default speaker and mic will be used during the meeting."; "Don't use audio" — "You'll join the meeting
+  // muted."; back with "select Unmute in the Teams meeting controls").
+  const [noAudio, setNoAudio] = useState(false);
   const [cameraOn, setCameraOn] = useState(true);
   const [failed, setFailed] = useState(false);
   const video = useRef<HTMLVideoElement>(null);
@@ -80,7 +86,7 @@ export function PreJoin({ title, conversationId, onJoin, onCancel }: { title: st
     if (!stream) return;
     handedOver.current = true;
     stream.getAudioTracks().forEach((track) => { track.enabled = micOn; });
-    onJoin({ media: stream, micOn, cameraOn: cameraOn && stream.getVideoTracks().length > 0, speaker });
+    onJoin({ media: stream, micOn: micOn && !noAudio, cameraOn: cameraOn && stream.getVideoTracks().length > 0, speaker, noAudio });
   };
 
   const [mirrored, setMirrored] = useMirror();
@@ -92,6 +98,11 @@ export function PreJoin({ title, conversationId, onJoin, onCancel }: { title: st
         {cameraOn && stream?.getVideoTracks().length ? <video ref={video} autoPlay playsInline muted aria-label={t("call.preview")} />
           : <p>{t("call.cameraIsOff")}</p>}
       </div>
+      <fieldset className="bc-prejoin-audio">
+        <legend>{t("call.audioFor")}</legend>
+        <label><input type="radio" name="bc-prejoin-audio" checked={!noAudio} onChange={() => setNoAudio(false)} />{t("call.computerAudio")}</label>
+        <label><input type="radio" name="bc-prejoin-audio" checked={noAudio} onChange={() => { setNoAudio(true); setMicOn(false); }} />{t("call.noAudio")}</label>
+      </fieldset>
       <div className="bc-prejoin-devices">
         <label className="bc-prejoin-check"><input type="checkbox" checked={mirrored} onChange={(event) => setMirrored(event.target.checked)} />{t("call.mirror")}</label>
         <label>{t("call.microphone")}
@@ -118,7 +129,7 @@ export function PreJoin({ title, conversationId, onJoin, onCancel }: { title: st
       </div>
       {failed && <p role="alert">{t("call.deviceFailed")}</p>}
       <div className="bc-call-controls">
-        <button type="button" aria-pressed={!micOn} aria-label={micOn ? t("call.mute") : t("call.unmute")} onClick={() => setMicOn((on) => !on)}>
+        <button type="button" aria-pressed={!micOn} aria-label={micOn ? t("call.mute") : t("call.unmute")} onClick={() => { setMicOn((on) => !on); setNoAudio(false); }}>
           {micOn ? <AudioOutlined aria-hidden="true" /> : <AudioMutedOutlined aria-hidden="true" />}
         </button>
         <button type="button" aria-pressed={!cameraOn} aria-label={cameraOn ? t("call.cameraOff") : t("call.cameraOn")} onClick={() => setCameraOn((on) => !on)}>

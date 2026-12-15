@@ -367,9 +367,11 @@ type GalleryPlace = "bottom" | "top" | "side";
 export const HAND_LOWER_MS = 5000;
 
 export function CallView({ snapshot: given, connection, callId, conversationId, call, role: ticketRole = null, permissions: ticketPermissions = 7, me, meetingId = null,
-  speaker: chosenSpeaker = "", breakoutOf = null, branded = [], watermark = null, onSwitch, onHangUp }: {
+  speaker: chosenSpeaker = "", noAudio: joinedWithoutAudio = false, breakoutOf = null, branded = [], watermark = null, onSwitch, onHangUp }: {
   snapshot: CallSnapshot; connection: CallConnection; callId: string; conversationId?: string; call?: CallInfo; role?: number | null;
   permissions?: number; me?: string; meetingId?: string | null; speaker?: string;
+  /** Joined with "Don't use audio" (T-700): the call is silent until I unmute. */
+  noAudio?: boolean;
   /** In a breakout room: the meeting it belongs to (its rooms are managed from there). */
   breakoutOf?: string | null;
   /** The organisation's branded reactions (T-341), offered beside BlueChat's. */
@@ -612,7 +614,14 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   // Ctrl+Shift+L tells a screen reader who has a hand up (T-383) (Microsoft Support "Keyboard shortcuts for Microsoft Teams", read 2026-12-14).
   const [handsSaid, setHandsSaid] = useState("");
   // My speaker off: I hear nobody, the others still hear me (T-391; "Toggle speaker." Ctrl+Shift+U on the same page).
-  const [speakerOff, setSpeakerOff] = useState(false);
+  const [speakerOff, setSpeakerOff] = useState(joinedWithoutAudio);
+  // Without audio (T-700), turning my mic on brings the call's sound back as well, once.
+  const [withoutAudio, setWithoutAudio] = useState(joinedWithoutAudio);
+  useEffect(() => {
+    if (!withoutAudio || !snapshot.micOn) return;
+    setWithoutAudio(false);
+    setSpeakerOff(false);
+  }, [withoutAudio, snapshot.micOn]);
   // Spatial audio (T-587): with more than two in the call, in the gallery, not in music mode.
   const [spatialOn, setSpatialOn] = useState(() => readDevicePrefs().spatialAudio);
   const gallery = useRef<HTMLDivElement>(null);

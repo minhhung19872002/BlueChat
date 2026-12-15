@@ -55,7 +55,7 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
   const { t } = useTranslation();
   const [ringing, setRinging] = useState<Ringing | null>(null);
   const [active, setActive] = useState<{ call: CallInfo; connection: CallConnection; role: number | null; permissions: number; meetingId: string | null;
-    speaker: string; preventScreenCapture?: boolean; watermark?: CallWatermark | null } | null>(null);
+    speaker: string; noAudio?: boolean; preventScreenCapture?: boolean; watermark?: CallWatermark | null } | null>(null);
   // A meeting that prevents screen captures (T-592): the Windows app keeps its windows out of them while I am in it.
   const protectCapture = active?.preventScreenCapture === true;
   useEffect(() => {
@@ -167,7 +167,7 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
     connection.setVideoLimits(ticket.video ?? null);
     connection.onQuality = (summary) => void callsApi.reportQuality(call.id, summary).catch(() => undefined);
     connection.subscribe(setSnapshot);
-    setActive({ call: latestRef.current.get(call.id) ?? call, connection, role: ticket.role ?? null, permissions, meetingId: ticket.meetingId ?? null, speaker: prepared?.speaker ?? "",
+    setActive({ call: latestRef.current.get(call.id) ?? call, connection, role: ticket.role ?? null, permissions, meetingId: ticket.meetingId ?? null, speaker: prepared?.speaker ?? "", noAudio: prepared?.noAudio === true,
       preventScreenCapture: ticket.preventScreenCapture === true, watermark: ticket.watermark ?? null });
     setRinging(null);
     try {
@@ -395,7 +395,7 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
         </div>
       </section>}
       {active && snapshot && snapshot.state !== "closed" && <Suspense fallback={null}><CallView snapshot={snapshot} connection={active.connection} callId={active.call.id}
-        conversationId={active.call.conversationId} call={active.call} role={active.role} permissions={active.permissions} me={callSelf(active.call.id) ?? me} meetingId={active.meetingId} speaker={active.speaker} breakoutOf={breakoutOf.current}
+        conversationId={active.call.conversationId} call={active.call} role={active.role} permissions={active.permissions} me={callSelf(active.call.id) ?? me} meetingId={active.meetingId} speaker={active.speaker} noAudio={active.noAudio} breakoutOf={breakoutOf.current}
         branded={branded} watermark={active.watermark} onSwitch={(conversationId, parent) => void switchTo(conversationId, parent)} onHangUp={hangUp} /></Suspense>}
       {active && roomClosesAt && <RoomCountdown closesAt={roomClosesAt} />}
       {notice && <div className="bc-call-announce" role="status"><strong>{t("breakout.fromOrganizer")}</strong> {notice}

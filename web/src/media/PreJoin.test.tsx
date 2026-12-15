@@ -43,6 +43,21 @@ describe("before joining a meeting", () => {
     expect(mic.enabled).toBe(false);
   });
 
+  it("joins muted and without sound with Don't use audio; unmuting takes it back (T-700)", async () => {
+    const mic = track("audio");
+    vi.stubGlobal("navigator", { mediaDevices: { getUserMedia: vi.fn(() => Promise.resolve(stream([mic]))), enumerateDevices: () => Promise.resolve([]) } });
+    const onJoin = vi.fn();
+    render(<PreJoin title="Standup" onJoin={onJoin} onCancel={() => undefined} />);
+    await waitFor(() => expect((screen.getByRole("button", { name: "Join now" }) as HTMLButtonElement).disabled).toBe(false));
+    expect((screen.getByRole("radio", { name: "Computer audio" }) as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(screen.getByRole("radio", { name: "Don't use audio" }));
+    expect(screen.getByRole("button", { name: "Unmute" }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Join now" }));
+    expect(onJoin).toHaveBeenLastCalledWith(expect.objectContaining({ micOn: false, noAudio: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Unmute" }));
+    expect((screen.getByRole("radio", { name: "Computer audio" }) as HTMLInputElement).checked).toBe(true);
+  });
+
   it("goes on with the microphone alone when the camera cannot be opened", async () => {
     const mic = track("audio");
     const getUserMedia = vi.fn((c: MediaStreamConstraints) => c.video ? Promise.reject(new Error("NotReadableError")) : Promise.resolve(stream([mic])));

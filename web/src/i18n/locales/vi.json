@@ -2100,7 +2100,10 @@
     "miniWindow": "Cuộc họp",
     "miniMore": "Hiện thêm người",
     "viewLobby": "Xem phòng chờ",
-    "muteLobby": "Tắt các thông báo này"
+    "muteLobby": "Tắt các thông báo này",
+    "audioFor": "Âm thanh",
+    "computerAudio": "Âm thanh máy tính",
+    "noAudio": "Không dùng âm thanh"
   },
   "calls": {
     "contactGroups": "Nhóm liên hệ",

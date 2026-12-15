@@ -2100,7 +2100,10 @@
     "miniWindow": "Meeting",
     "miniMore": "Show more people",
     "viewLobby": "View lobby",
-    "muteLobby": "Mute these notifications"
+    "muteLobby": "Mute these notifications",
+    "audioFor": "Audio",
+    "computerAudio": "Computer audio",
+    "noAudio": "Don't use audio"
   },
   "calls": {
     "contactGroups": "Contact groups",
