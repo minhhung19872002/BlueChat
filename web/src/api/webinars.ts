@@ -24,6 +24,8 @@ export interface WebinarSettings {
   registrationStartsAt?: string | null;
   /** How many hours before the start the first reminder mail goes (T-653); absent: a day. */
   reminderHours?: number | null;
+  /** The recording published to registrants (T-654). */
+  recordingId?: string | null;
 }
 
 /** What the registration page shows (anyone with the link for a public webinar). */
@@ -44,6 +46,8 @@ export interface WebinarPage {
   theming?: EventTheming | null;
   /** Registration opens later, at this time (T-650). */
   registrationOpensAt?: string | null;
+  /** A recording is published to registrants (T-654): their own link opens it. */
+  recording?: boolean;
 }
 
 /** An event's banner, logo and theme colour (T-337); file ids only in the organisers' view. */
@@ -101,6 +105,12 @@ export const webinarsApi = {
   register: (c: string, name: string | null, email: string | null, answers: Record<string, string>) =>
     open<number>("POST", `/api/v1/webinars/${code(c)}/register`, { name, email, answers }),
   cancel: (c: string, token: string) => open<boolean>("POST", `/api/v1/webinars/${code(c)}/cancel`, { token }),
+  /** The published recording for a registrant's own link, and its files (T-654). */
+  recordingUrl: (c: string, token: string) => `/api/v1/webinars/${code(c)}/recording?t=${encodeURIComponent(token)}`,
+  recordingFileUrl: (c: string, token: string, file: string) =>
+    `/api/v1/webinars/${code(c)}/recording/files/${encodeURIComponent(file)}?t=${encodeURIComponent(token)}`,
+  publishRecording: (meetingId: string, recordingId: string | null) =>
+    request<WebinarSettings>("PUT", `/api/v1/meetings/${meetingId}/webinar/recording`, { recordingId }),
 
   create: (input: WebinarInput) => request<Meeting>("POST", "/api/v1/webinars", input),
   settings: (meetingId: string) => request<WebinarSettings>("GET", `/api/v1/meetings/${meetingId}/webinar`),

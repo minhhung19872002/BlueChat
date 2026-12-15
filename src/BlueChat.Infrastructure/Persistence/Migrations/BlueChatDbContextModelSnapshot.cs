@@ -7763,6 +7763,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("questions");
 
+                    b.Property<Guid?>("RecordingId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("recording_id");
+
                     b.Property<DateTimeOffset?>("RegistrationEndsAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("registration_ends_at");

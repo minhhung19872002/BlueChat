@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { Meeting } from "../../api/meetings";
+import { meetingsApi, type Meeting } from "../../api/meetings";
 import { RegistrationStatus, webinarLink, webinarsApi } from "../../api/webinars";
 import { callDuration } from "../../media/duration";
 import "./WebinarPage.css";
@@ -25,6 +25,7 @@ export function RegistrationsDialog({ meeting, onClose }: { meeting: Meeting; on
   const queryClient = useQueryClient();
   const settings = useQuery({ queryKey: ["webinar-settings", meeting.id], queryFn: () => webinarsApi.settings(meeting.id) });
   const list = useQuery({ queryKey: ["webinar-registrations", meeting.id], queryFn: () => webinarsApi.registrations(meeting.id) });
+  const recap = useQuery({ queryKey: ["recap", meeting.id], queryFn: () => meetingsApi.recap(meeting.id) });
   const [error, setError] = useState<string | null>(null);
   const when = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" });
   const questions = settings.data?.questions ?? [];
@@ -80,6 +81,18 @@ export function RegistrationsDialog({ meeting, onClose }: { meeting: Meeting; on
         <RegistrationTime label={t("webinar.registrationEnd")} timeLabel={t("webinar.registrationEndTime")} saveLabel={t("webinar.saveEnd")}
           saved={savedEnd} first={new Date(Math.min(Date.now() + 86_400_000, new Date(meeting.startAt).getTime()))} last={new Date(meeting.endAt)}
           onSave={(value) => saveTime("registrationEndsAt", value)} />
+        {/* The recording for registrants (T-654): one of this webinar's ready recordings; they get a mail with their own link. */}
+        {(recap.data?.recordings ?? []).some((r) => r.status === 2) && <label>{t("webinar.recordingForRegistrants")}
+          <select value={settings.data.recordingId ?? ""} onChange={(e) => {
+            if (e.target.value && !window.confirm(t("webinar.recordingConfirm"))) return;
+            setError(null);
+            void webinarsApi.publishRecording(meeting.id, e.target.value || null)
+              .then((saved) => queryClient.setQueryData(["webinar-settings", meeting.id], saved)).catch(fail);
+          }}>
+            <option value="">{t("webinar.recordingNone")}</option>
+            {recap.data!.recordings!.filter((r) => r.status === 2).map((r) => <option key={r.id} value={r.id}>
+              {when.format(new Date(r.startedAt))} · {callDuration(Math.round(r.durationMs / 1000))}</option>)}
+          </select></label>}
         {/* The first reminder mail (T-653): "Set how many hours or days before the event to send the reminder email". */}
         <label>{t("webinar.reminder")}<select value={settings.data.reminderHours ?? 24} onChange={(e) => {
           if (!settings.data) return;

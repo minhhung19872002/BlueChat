@@ -23,12 +23,12 @@ namespace BlueChat.Application.Features.Meetings;
 public sealed record WebinarQuestion(string Id, string Label, bool Required, string? Kind = null, IReadOnlyList<string>? Choices = null, string? Preset = null);
 
 public sealed record WebinarSettingsDto(bool Public, int? Capacity, bool RequireApproval, bool Waitlist, IReadOnlyList<WebinarQuestion> Questions, bool RegistrationOpen,
-    DateTimeOffset? RegistrationEndsAt = null, DateTimeOffset? RegistrationStartsAt = null, int? ReminderHours = null);
+    DateTimeOffset? RegistrationEndsAt = null, DateTimeOffset? RegistrationStartsAt = null, int? ReminderHours = null, Guid? RecordingId = null);
 
 /// <summary>What anyone with the link sees of a webinar (its registration page).</summary>
 public sealed record WebinarPageDto(string Code, string Title, string? DescriptionHtml, DateTimeOffset StartAt, DateTimeOffset EndAt, string TimeZone,
     string OrganizerName, bool Public, bool RegistrationOpen, int? SeatsLeft, IReadOnlyList<WebinarQuestion> Questions, bool Cancelled,
-    EventThemingDto? Theming = null, DateTimeOffset? RegistrationOpensAt = null);
+    EventThemingDto? Theming = null, DateTimeOffset? RegistrationOpensAt = null, bool Recording = false);
 
 /// <summary>A registration; <paramref name="AttendedSeconds"/>: time in the webinar's calls all told (T-188), null if they never came.</summary>
 public sealed record WebinarRegistrationDto(Guid Id, string Name, string Email, RegistrationStatus Status, DateTimeOffset RegisteredAt,
@@ -110,7 +110,7 @@ public static class WebinarRules
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     public static WebinarSettingsDto Dto(Webinar w) => new(w.Public, w.Capacity, w.RequireApproval, w.Waitlist, Questions(w.Questions), w.RegistrationOpen,
-        w.RegistrationEndsAt, w.RegistrationStartsAt, w.ReminderHours);
+        w.RegistrationEndsAt, w.RegistrationStartsAt, w.ReminderHours, w.RecordingId);
 
     /// <summary>Whether people may register now (T-649; Microsoft Support "Manage webinar registration in Microsoft Teams", read 2026-12-15:
     /// "By default, registration is open until the event ends unless the organizer enables and sets a different registration end time").
@@ -303,7 +303,7 @@ public sealed class GetWebinarPageHandler(BlueChatDbContext db, WebinarLookup lo
         var left = webinar.Capacity is { } cap ? Math.Max(0, cap - await lookup.TakenAsync(meeting.Id, ct)) : (int?)null;
         return new WebinarPageDto(meeting.JoinCode, meeting.Title, meeting.DescriptionHtml, meeting.StartAt, meeting.EndAt, meeting.TimeZone, organizer,
             webinar.Public, WebinarRules.Open(webinar, meeting, clock.GetUtcNow()), left, WebinarRules.Questions(webinar.Questions), meeting.CancelledAt is not null,
-            EventThemingDto.Of(meeting), WebinarRules.OpensLater(webinar, clock.GetUtcNow()));
+            EventThemingDto.Of(meeting), WebinarRules.OpensLater(webinar, clock.GetUtcNow()), webinar.RecordingId is not null);
     }
 }
 

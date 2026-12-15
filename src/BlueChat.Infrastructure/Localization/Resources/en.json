@@ -492,6 +492,8 @@
   "error.webinar_registration_not_found": "This registration does not exist.",
   "error.webinar_registration_invalid": "This change of registration is not possible.",
   "meetingMail.reminderSubject": "Reminder: {0}",
+  "meetingMail.recordingSubject": "Recording available: {0}",
+  "meetingMail.recordingText": "The recording of {0} is ready to watch with your own link:",
   "meetingMail.pendingSubject": "Registration received: {0}",
   "meetingMail.pendingText": "We've received your registration for {0}. The organizer will review it, and you'll get another mail once they decide.",
   "meetingMail.waitlistedSubject": "On the waitlist: {0}",

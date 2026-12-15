@@ -24,6 +24,7 @@ const CallsPage = lazy(() => import("./modules/calls/CallsPage"));
 const MeetPage = lazy(() => import("./modules/calendar/MeetPage"));
 const RecordingPage = lazy(() => import("./modules/recordings/RecordingPage"));
 const WebinarPage = lazy(() => import("./modules/webinars/WebinarPage").then((m) => ({ default: m.WebinarPage })));
+const WebinarRecording = lazy(() => import("./modules/webinars/WebinarRecording").then((m) => ({ default: m.WebinarRecording })));
 const GuestMeetPage = lazy(() => import("./modules/guest/GuestMeetPage").then((m) => ({ default: m.GuestMeetPage })));
 const FilesPage = lazy(() => import("./modules/files/FilesPage"));
 const AppsPage = lazy(() => import("./modules/apps/AppsPage"));
@@ -141,6 +142,7 @@ function Body({ phase }: { phase: Phase }) {
       return <Routes>
         <Route path="/meet/:code" element={<GuestOrSignIn sessionEnded={phase.sessionEnded} failed={phase.failed} />} />
         <Route path="/webinar/:code" element={<WebinarOrSignIn sessionEnded={phase.sessionEnded} failed={phase.failed} />} />
+        <Route path="/webinar/:code/recording" element={<Suspense fallback={<Loading />}><WebinarRecording /></Suspense>} />
         <Route path="*" element={<SignInPage sessionEnded={phase.sessionEnded} failed={phase.failed} />} />
       </Routes>;
     case "error":
@@ -157,6 +159,7 @@ function Body({ phase }: { phase: Phase }) {
               <Route path="/calendar" element={<CalendarPage />} />
               <Route path="/meet/:code" element={<MeetPage />} />
               <Route path="/webinar/:code" element={<WebinarPage signedIn onSignIn={() => undefined} />} />
+              <Route path="/webinar/:code/recording" element={<WebinarRecording />} />
               <Route path="/recordings/:id" element={<RecordingPage />} />
               <Route path="/calls" element={<CallsPage />} />
               <Route path="/files" element={<FilesPage />} />

@@ -346,6 +346,66 @@ public sealed class WebinarTests(StackFixture stack)
         Methods().Should().Equal("REQUEST", "REMINDER", "REMINDER");
     }
 
+    [Fact]
+    public async Task The_organiser_publishes_the_recording_registrants_get_a_mail_and_watch_it_with_their_own_link()
+    {
+        // T-654: "Event recording available": "Notifies attendee that the event recording is published and ready to review".
+        var tenant = "wrec-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var meeting = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/webinars", Webinar("Deep dive", true, null, false, false, [], [])));
+        var (meetingId, code, chat) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("joinCode").GetString()!, meeting.GetProperty("conversationId").GetGuid());
+        var anon = stack.Client(language: "en");
+        var email = $"eve-{tenant}@ext.test";
+        await DataAsync(await anon.PostAsJsonAsync($"/api/v1/webinars/{code}/register", new { name = "Eve", email }));
+        var tenantId = (await DataAsync(await org.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        string token;
+        var (lookup, lookupDb) = stack.Db(tenantId);
+        using (lookup)
+        {
+            var link = lookupDb.MeetingMails.Single(m => m.MeetingId == meetingId && m.Email == email).JoinUrl!;
+            token = link[(link.IndexOf("?t=", StringComparison.Ordinal) + 3)..];
+        }
+
+        // A ready recording of the webinar with its file, and one of another chat.
+        var call = new Call { ConversationId = chat, StartedBy = org.Id, NodeId = "node-wrec", EndedAt = DateTimeOffset.UtcNow };
+        var ready = new Recording { CallId = call.Id, ConversationId = chat, StartedBy = org.Id, RecorderId = "rec-0", Status = RecordingStatus.Ready, DurationMs = 1000,
+            Manifest = """{"version":1,"durationMs":1000,"streams":[{"id":"audio-x","kind":"audio","participant":"x","file":"audio-x.webm","offsetMs":0,"durationMs":1000,"frames":50}]}""" };
+        var (scope, db) = stack.Db(tenantId);
+        using (scope)
+        {
+            db.Calls.Add(call);
+            db.Recordings.Add(ready);
+            await db.SaveChangesAsync();
+        }
+
+        var objects = new BlueChat.Infrastructure.Storage.S3ObjectStore(new HttpClient(), stack.Garage.Options, TimeProvider.System);
+        await objects.PutAsync(GarageFixture.RecordingsBucket, BlueChat.Media.Recording.RecorderProtocol.ObjectKey(tenantId, ready.Id, "audio-x.webm"),
+            new byte[] { 1, 2, 3 }, "video/webm", CancellationToken.None);
+
+        // Nothing published yet: the link shows nothing.
+        (await anon.GetAsync($"/api/v1/webinars/{code}/recording?t={token}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await anon.PutAsJsonAsync($"/api/v1/meetings/{meetingId}/webinar/recording", new { recordingId = ready.Id })).StatusCode
+            .Should().Be(HttpStatusCode.Unauthorized);
+        (await org.Client.PutAsJsonAsync($"/api/v1/meetings/{meetingId}/webinar/recording", new { recordingId = Guid.NewGuid() })).StatusCode
+            .Should().Be(HttpStatusCode.NotFound);
+        (await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{meetingId}/webinar/recording", new { recordingId = ready.Id })))
+            .GetProperty("recordingId").GetGuid().Should().Be(ready.Id);
+
+        var subjects = await SubjectsAsync(email, 2);
+        subjects.Should().Contain("Recording available: Deep dive");
+        (await DataAsync(await anon.GetAsync($"/api/v1/webinars/{code}"))).GetProperty("recording").GetBoolean().Should().BeTrue();
+        var watched = await DataAsync(await anon.GetAsync($"/api/v1/webinars/{code}/recording?t={token}"));
+        watched.GetProperty("id").GetGuid().Should().Be(ready.Id);
+        var file = await anon.GetAsync($"/api/v1/webinars/{code}/recording/files/audio-x.webm?t={token}");
+        (await file.Content.ReadAsByteArrayAsync()).Should().Equal(1, 2, 3);
+        (await anon.GetAsync($"/api/v1/webinars/{code}/recording/files/other.webm?t={token}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await anon.GetAsync($"/api/v1/webinars/{code}/recording?t=wrong")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        // Taken back: the link no longer shows it.
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{meetingId}/webinar/recording", new { recordingId = (Guid?)null }));
+        (await anon.GetAsync($"/api/v1/webinars/{code}/recording?t={token}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
     /// <summary>The subjects of the mails sent to an address, once there are this many.</summary>
     private async Task<List<string>> SubjectsAsync(string address, int count)
     {

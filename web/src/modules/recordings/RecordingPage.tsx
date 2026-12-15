@@ -59,10 +59,14 @@ export function sharingAt(events: readonly RecordedEvent[], timelineMs: number):
  * download. The layout follows the call's events: a shared screen is large while it was being shared, the person speaking
  * is outlined (grid) or large (speaker layout). Streams are kept within 0.3 s of the timeline.
  */
-export default function RecordingPage() {
+/** Where a recording comes from other than a chat member's own: a webinar registrant's link (T-654). */
+export interface RecordingSource { key: string; url: string; fileUrl: (file: string) => string }
+
+export default function RecordingPage({ source }: { source?: RecordingSource } = {}) {
   const { t, i18n } = useTranslation();
   const { id = "" } = useParams();
-  const recording = useQuery({ queryKey: ["recording", id], queryFn: () => request<Recording>("GET", `/api/v1/recordings/${id}`), retry: false });
+  const recording = useQuery({ queryKey: ["recording", source?.key ?? id], queryFn: () => request<Recording>("GET", source?.url ?? `/api/v1/recordings/${id}`),
+    retry: false });
   const streams = useMemo(() => recording.data?.manifest.streams ?? [], [recording.data]);
   const total = recording.data?.manifest.durationMs ?? recording.data?.durationMs ?? 0;
   const [time, setTime] = useState(0);
@@ -74,7 +78,7 @@ export default function RecordingPage() {
   const clock = useRef({ at: 0, from: 0 });
 
   // Same origin (config.ts): the session cookie goes with the media elements' requests.
-  const fileUrl = (file: string) => `${config().apiUrl}/api/v1/recordings/${id}/files/${encodeURIComponent(file)}`;
+  const fileUrl = (file: string) => `${config().apiUrl}${source ? source.fileUrl(file) : `/api/v1/recordings/${id}/files/${encodeURIComponent(file)}`}`;
 
   // The timeline runs on the page's clock; every element follows it.
   useEffect(() => {

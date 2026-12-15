@@ -1607,6 +1607,9 @@ public sealed class Webinar : Entity
 
     /// <summary>How many hours before the start the first reminder goes (T-653); null: a day.</summary>
     public int? ReminderHours { get; set; }
+
+    /// <summary>The recording published to registrants (T-654); null: none.</summary>
+    public Guid? RecordingId { get; set; }
 }
 
 public enum RegistrationStatus
@@ -1861,7 +1864,10 @@ public static class MeetingMailMethods
     public const string Waitlisted = "WAITLISTED";
     public const string Rejected = "REJECTED";
 
-    public static bool IsNotice(string method) => method is Pending or Waitlisted or Rejected;
+    /// <summary>The webinar's recording is published (T-654); the mail's JoinUrl is the registrant's own recording link.</summary>
+    public const string Recording = "RECORDING";
+
+    public static bool IsNotice(string method) => method is Pending or Waitlisted or Rejected or Recording;
 }
 
 /// <summary>meeting.occurrences: one occurrence of a recurring meeting moved or cancelled on its own (T-141).</summary>

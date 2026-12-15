@@ -22,6 +22,8 @@ public sealed class WebinarsController(IMediator mediator) : ControllerBase
 
     public sealed record AnswerBody(RegistrationStatus Status);
 
+    public sealed record RecordingBody(Guid? RecordingId);
+
     [HttpPost("webinars")]
     public async Task<ApiResponse<MeetingDto>> Create(CreateBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new CreateWebinar(body.Title ?? "", body.DescriptionHtml, body.StartAt, body.EndAt, body.TimeZone ?? "",
@@ -68,6 +70,23 @@ public sealed class WebinarsController(IMediator mediator) : ControllerBase
     [HttpPost("webinars/{code}/register")]
     public async Task<ApiResponse<RegistrationStatus>> Register(string code, RegisterBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new RegisterForWebinar(code, body.Name, body.Email, body.Answers, HttpContext.Connection.RemoteIpAddress?.ToString()), ct));
+
+    /// <summary>Publishes one of the webinar's recordings to its registrants, or takes it back (T-654).</summary>
+    [HttpPut("meetings/{meetingId:guid}/webinar/recording")]
+    public async Task<ApiResponse<WebinarSettingsDto>> PublishRecording(Guid meetingId, RecordingBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new PublishWebinarRecording(meetingId, body.RecordingId), ct));
+
+    /// <summary>The published recording for a registrant's own link (T-654).</summary>
+    [AllowAnonymous]
+    [HttpGet("webinars/{code}/recording")]
+    public async Task<ApiResponse<BlueChat.Application.Features.Calls.RecordingDto>> Recording(string code, [FromQuery] string? t, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetWebinarRecording(code, t ?? ""), ct));
+
+    [AllowAnonymous]
+    [HttpGet("webinars/{code}/recording/files/{file}")]
+    public async Task<IActionResult> RecordingFile(string code, string file, [FromQuery] string? t,
+        [FromServices] BlueChat.Infrastructure.Storage.IObjectStore store, CancellationToken ct) =>
+        await RecordingFiles.ServeAsync(this, store, await mediator.Send(new GetWebinarRecordingFile(code, t ?? "", file), ct), ct);
 
     [AllowAnonymous]
     [HttpPost("webinars/{code}/cancel")]

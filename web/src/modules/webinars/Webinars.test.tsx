@@ -10,12 +10,17 @@ import type { Me } from "../../api/types";
 import { useSession } from "../../store/session";
 
 const calls = {
-  page: vi.fn(), imageUrl: vi.fn((code: string, image: string) => `/api/v1/events/${code}/${image}`), theming: vi.fn(), saveTheming: vi.fn(), register: vi.fn(), cancel: vi.fn(), settings: vi.fn(), registrations: vi.fn(), answer: vi.fn(), saveSettings: vi.fn(), exportCsv: vi.fn(),
+  page: vi.fn(), imageUrl: vi.fn((code: string, image: string) => `/api/v1/events/${code}/${image}`), theming: vi.fn(), saveTheming: vi.fn(), register: vi.fn(), cancel: vi.fn(), settings: vi.fn(), registrations: vi.fn(), answer: vi.fn(), publishRecording: vi.fn(), saveSettings: vi.fn(), exportCsv: vi.fn(),
 };
 vi.mock("../../api/webinars", async (original) => ({
   ...(await original<typeof import("../../api/webinars")>()),
   webinarsApi: new Proxy({}, { get: (_, key: string) => (...args: unknown[]) => (calls as Record<string, (...a: unknown[]) => unknown>)[key]!(...args) }),
 }));
+const recap = vi.fn();
+vi.mock("../../api/meetings", async (original) => {
+  const real = await original<typeof import("../../api/meetings")>();
+  return { ...real, meetingsApi: { ...real.meetingsApi, recap: (...args: unknown[]) => recap(...args) } };
+});
 const guestJoin = vi.fn();
 vi.mock("../../api/guest", async (original) => ({
   ...(await original<typeof import("../../api/guest")>()),
@@ -43,6 +48,36 @@ describe("registration times (T-650)", () => {
     open("/webinar/123456789012");
     expect((await screen.findByRole("status")).textContent).toMatch(/^Registration opens .+\.$/);
     expect(screen.queryByRole("button", { name: "Register" })).toBeNull();
+  });
+});
+
+describe("a webinar's recording for registrants (T-654)", () => {
+  it("offers a registrant the recording with their own link once it is published", async () => {
+    calls.page.mockResolvedValue({ ...launch, recording: true });
+    open("/webinar/123456789012?t=tok-1");
+    const link = await screen.findByRole("link", { name: "Watch the recording" });
+    expect(link.getAttribute("href")).toBe("/webinar/123456789012/recording?t=tok-1");
+  });
+
+  it("lets the organiser publish one of the webinar's ready recordings after confirming", async () => {
+    calls.settings.mockResolvedValue({ public: true, capacity: null, requireApproval: false, waitlist: false, questions: [], registrationOpen: true });
+    calls.registrations.mockResolvedValue([]);
+    recap.mockResolvedValue({ recordings: [
+      { id: "rec-1", callId: "c1", status: 2, startedAt: "2026-12-10T02:00:00Z", durationMs: 3_600_000, expiresAt: null },
+      { id: "rec-2", callId: "c1", status: 1, startedAt: "2026-12-10T03:00:00Z", durationMs: 0, expiresAt: null },
+    ] });
+    calls.publishRecording.mockImplementation((_: string, recordingId: string | null) => Promise.resolve({ recordingId }));
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    render(<QueryClientProvider client={client()}>
+      <RegistrationsDialog meeting={{ id: "m1", title: "Launch", joinCode: "123456789012", startAt: "2026-12-10T02:00:00Z", endAt: "2026-12-10T03:00:00Z" } as Meeting}
+        onClose={() => undefined} />
+    </QueryClientProvider>);
+    const select = await screen.findByRole("combobox", { name: "Recording for registrants" }) as HTMLSelectElement;
+    expect(select.options).toHaveLength(2); // none, and the one ready
+    fireEvent.change(select, { target: { value: "rec-1" } });
+    expect(confirm).toHaveBeenCalled();
+    await waitFor(() => expect(calls.publishRecording).toHaveBeenCalledWith("m1", "rec-1"));
+    confirm.mockRestore();
   });
 });
 

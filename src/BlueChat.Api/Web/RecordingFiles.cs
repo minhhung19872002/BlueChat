@@ -13,6 +13,12 @@ internal static class RecordingFiles
         CancellationToken ct)
     {
         var where = await mediator.Send(new GetRecordingFile(recordingId, file), ct);
+        return await ServeAsync(controller, store, where, ct);
+    }
+
+    /// <summary>A file whose reader's right was already checked (a webinar registrant's own link, T-654).</summary>
+    public static async Task<IActionResult> ServeAsync(ControllerBase controller, IObjectStore store, RecordingFileDto where, CancellationToken ct)
+    {
         controller.Response.Headers.AcceptRanges = "bytes";
         controller.Response.Headers.CacheControl = "private, max-age=3600";
         var range = controller.Request.GetTypedHeaders().Range?.Ranges.FirstOrDefault();

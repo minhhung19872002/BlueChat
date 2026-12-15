@@ -91,6 +91,8 @@ export function WebinarPage({ signedIn, onSignIn }: { signedIn: boolean; onSignI
           <button type="button" className="bc-primary" onClick={() => setJoining(true)}>{t("webinar.join")}</button>
           <button type="button" onClick={() => void cancel()}>{t("webinar.cancelMine")}</button>
         </div>
+        {/* The recording published to registrants (T-654). */}
+        {w.recording && <p><a href={`/webinar/${encodeURIComponent(code)}/recording?t=${encodeURIComponent(token)}`}>{t("webinar.watchRecording")}</a></p>}
       </>)}
 
       {!token && result !== null && <p role="status">{t(RESULT_KEY[result] ?? "webinar.registered")}</p>}

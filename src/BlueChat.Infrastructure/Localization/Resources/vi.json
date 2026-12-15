@@ -492,6 +492,8 @@
   "error.webinar_registration_not_found": "Đăng ký không tồn tại.",
   "error.webinar_registration_invalid": "Không đổi đăng ký như vậy được.",
   "meetingMail.reminderSubject": "Nhắc lịch: {0}",
+  "meetingMail.recordingSubject": "Đã có bản ghi: {0}",
+  "meetingMail.recordingText": "Bản ghi của {0} đã sẵn sàng, xem bằng link riêng của bạn:",
   "meetingMail.pendingSubject": "Đã nhận đăng ký: {0}",
   "meetingMail.pendingText": "Chúng tôi đã nhận đăng ký của bạn cho {0}. Người tổ chức sẽ xem xét và bạn sẽ nhận thư khác khi có quyết định.",
   "meetingMail.waitlistedSubject": "Trong danh sách chờ: {0}",
