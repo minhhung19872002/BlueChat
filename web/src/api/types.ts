@@ -168,6 +168,10 @@ export interface Me {
   privateMeetNow?: boolean;
   /** Writing in meetings' chats (meeting policy, T-623). */
   meetingChat?: boolean;
+  /** "Record automatically" offered in the meetings I organise (meeting policy, T-624). */
+  autoRecording?: boolean;
+  /** Whether I may change who records my meetings (meeting policy, T-625). */
+  chooseRecorders?: boolean;
   scheduleMeetings?: boolean;
   scheduleChannelMeetings?: boolean;
   cloudRecording?: boolean;

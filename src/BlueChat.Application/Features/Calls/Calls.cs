@@ -814,6 +814,8 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
     private async Task RecordAutomaticallyAsync(Call call, Meeting? meeting, CallParticipant participant, CancellationToken ct)
     {
         if (meeting is null || !MeetingOptionsDto.Read(meeting.Options).RecordAutomatically
+            // "AutoRecording" off in the organiser's meeting policy (T-624), also for meetings set up before.
+            || !(await policies.MeetingAsync(meeting.OrganizerId, ct)).AutoRecording
             || participant.Role is not (CallRole.Organizer or CallRole.CoOrganizer or CallRole.Presenter)
             || await db.Recordings.AnyAsync(r => r.CallId == call.Id, ct))
         {

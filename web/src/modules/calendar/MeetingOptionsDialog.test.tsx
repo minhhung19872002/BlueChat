@@ -158,3 +158,14 @@ describe("meeting options: no Q&A and no copy prevention by my meeting policy (T
     session.me = {};
   });
 });
+
+describe("meeting options: recording as my meeting policy says (T-624, T-625)", () => {
+  it("hides automatic recording and locks who records", async () => {
+    options.mockResolvedValue({ ...base, recorders: "Organizers" });
+    session.me = { autoRecording: false, chooseRecorders: false };
+    open();
+    expect((await screen.findByLabelText("meetingOptions.recorders") as HTMLSelectElement).disabled).toBe(true);
+    expect(screen.queryByLabelText("meetingOptions.recordAutomatically")).toBeNull();
+    session.me = {};
+  });
+});

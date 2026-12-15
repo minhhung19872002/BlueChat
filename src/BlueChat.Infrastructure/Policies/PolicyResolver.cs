@@ -199,6 +199,18 @@ public sealed record MeetingPolicySettings
     /// chats but writes nothing there. (Teams' third value, EnabledExceptAnonymous, is not offered: BlueChat's anonymous guests have no chat.)</summary>
     public bool MeetingChatEnabled { get; init; } = true;
 
+    /// <summary>"AutoRecording" (T-624; Set-CsTeamsMeetingPolicy): "If you disable this setting, Record and transcribe automatically is hidden,
+    /// preventing organizers from setting any meetings to be auto-recorded."</summary>
+    public bool AutoRecording { get; init; } = true;
+
+    /// <summary>"WhoCanRecordAndTranscribeDefaultOption" (T-625; same page): "Sets which meeting roles can start recording or transcription by
+    /// default in meetings organized by users assigned this policy."</summary>
+    public WhoCanRecord WhoCanRecordAndTranscribeDefaultOption { get; init; } = WhoCanRecord.OrganizersAndPresentersOnly;
+
+    /// <summary>"WhoCanRecordAndTranscribeAllowOverride" (T-625): "Disabled: Organizers can't change the setting. The value of
+    /// -WhoCanRecordAndTranscribeDefaultOption is enforced."</summary>
+    public bool WhoCanRecordAndTranscribeAllowOverride { get; init; } = true;
+
     /// <summary>"a default expiration time of 120 days"; "Minimum value: 1", "Maximum value: 99999", "-1 … never expire".
     /// "Any changes to this setting only affect newly created recordings."</summary>
     public int NewMeetingRecordingExpirationDays { get; init; } = 120;
@@ -431,6 +443,13 @@ public static class BuiltInApps
     public const string Polls = "polls";
 
     public static readonly IReadOnlyList<string> All = [IncomingWebhook, OutgoingWebhook, Website, Polls];
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<WhoCanRecord>))]
+public enum WhoCanRecord
+{
+    OrganizersAndPresentersOnly,
+    OrganizersAndCoOrganizersOnly,
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<PasscodeComplexity>))]

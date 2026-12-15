@@ -1054,4 +1054,37 @@ public sealed class MeetingsTests(StackFixture stack)
         var direct = (await StackFixture.DataAsync(await an.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = org.Id }))).GetProperty("id").GetGuid();
         await StackFixture.DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/chats/{direct}/messages", new { clientMessageId = Guid.NewGuid(), text = "Hi" }));
     }
+
+    [Fact]
+    public async Task A_meeting_policy_sets_who_records_and_may_take_away_automatic_recording()
+    {
+        // T-624 (AutoRecording) and T-625 (WhoCanRecordAndTranscribeDefaultOption, WhoCanRecordAndTranscribeAllowOverride).
+        var tenant = "wr-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var tenantId = (await StackFixture.DataAsync(await org.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        var (scope, db) = stack.Db(tenantId);
+        await using (scope)
+        {
+            var policy = new Policy
+            {
+                Type = PolicyType.Meeting, Name = "Organisers record",
+                Settings = """{"autoRecording":false,"whoCanRecordAndTranscribeDefaultOption":"OrganizersAndCoOrganizersOnly","whoCanRecordAndTranscribeAllowOverride":false}""",
+            };
+            db.Policies.Add(policy);
+            db.PolicyAssignments.Add(new PolicyAssignment { PolicyId = policy.Id, UserId = org.Id, Type = PolicyType.Meeting });
+            await db.SaveChangesAsync();
+        }
+
+        var me = await StackFixture.DataAsync(await org.Client.GetAsync("/api/v1/me"));
+        (me.GetProperty("autoRecording").GetBoolean(), me.GetProperty("chooseRecorders").GetBoolean()).Should().Be((false, false));
+        var id = (await StackFixture.DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", Body("Review", DateTimeOffset.UtcNow.AddDays(1), []))))
+            .GetProperty("meeting").GetProperty("id").GetGuid();
+        var options = System.Text.Json.Nodes.JsonNode.Parse((await StackFixture.DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{id}/options"))).GetRawText())!.AsObject();
+        options["recorders"]!.GetValue<string>().Should().Be("Organizers");
+        options["recorders"] = "OrganizersAndPresenters";
+        options["recordAutomatically"] = true;
+        await StackFixture.DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", options));
+        var saved = await StackFixture.DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{id}/options"));
+        (saved.GetProperty("recorders").GetString(), saved.GetProperty("recordAutomatically").GetBoolean()).Should().Be(("Organizers", false));
+    }
 }

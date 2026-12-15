@@ -16,7 +16,7 @@ public sealed record MeDto(
     bool ScheduleSendSuggestions = true, bool RequireMeetingLabel = false,
     bool MeetingReactions = true, bool SharedNotes = true, string EngagementReport = "Enabled",
     bool CopyRestriction = true, bool MeetingQa = true, bool PrivateMeetNow = true,
-    bool MeetingChat = true);
+    bool MeetingChat = true, bool AutoRecording = true, bool ChooseRecorders = true);
 
 public sealed record GetMe : IRequest<MeDto>;
 
@@ -77,6 +77,8 @@ public sealed class GetMeHandler(BlueChatDbContext db, ICurrentUser me, IMediato
             // Meet now from the calendar (T-622).
             meeting.AllowPrivateMeetNow,
             // Writing in meetings' chats (T-623).
-            meeting.MeetingChatEnabled);
+            meeting.MeetingChatEnabled,
+            // Automatic recording and choosing who records in the meetings I organise (T-624, T-625).
+            meeting.AutoRecording, meeting.WhoCanRecordAndTranscribeAllowOverride);
     }
 }

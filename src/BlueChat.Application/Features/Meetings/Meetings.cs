@@ -1152,7 +1152,13 @@ public sealed record MeetingOptionsDto
             Reactions = policy.AllowMeetingReactions,
             AttendanceReport = policy.AllowEngagementReport != BlueChat.Infrastructure.Policies.EngagementReportMode.Disabled,
             QaOff = policy.QnAEngagementMode == BlueChat.Infrastructure.Policies.QnAEngagementMode.Disabled,
+            Recorders = RecordersOf(policy),
         }, Json);
+
+    /// <summary>Who records by default, as the organiser's meeting policy says (T-625).</summary>
+    public static MeetingRecorders RecordersOf(BlueChat.Infrastructure.Policies.MeetingPolicySettings policy) =>
+        policy.WhoCanRecordAndTranscribeDefaultOption == BlueChat.Infrastructure.Policies.WhoCanRecord.OrganizersAndCoOrganizersOnly
+            ? MeetingRecorders.Organizers : MeetingRecorders.OrganizersAndPresenters;
 
     /// <summary>Whether the meeting has attendance reports: its option, unless the organiser's meeting policy decides (T-617).</summary>
     public static async Task<bool> AttendanceReportAsync(BlueChat.Infrastructure.Policies.IPolicyResolver policies, Meeting meeting, CancellationToken ct) =>
@@ -1300,6 +1306,17 @@ public sealed class UpdateMeetingOptionsHandler(BlueChatDbContext db, ICurrentUs
         if (organizerPolicy.QnAEngagementMode == BlueChat.Infrastructure.Policies.QnAEngagementMode.Disabled)
         {
             request = request with { Options = request.Options with { QaOff = true } };
+        }
+
+        // No automatic recording without "AutoRecording" (T-624); who records fixed when organisers may not change it (T-625).
+        if (!organizerPolicy.AutoRecording)
+        {
+            request = request with { Options = request.Options with { RecordAutomatically = false } };
+        }
+
+        if (!organizerPolicy.WhoCanRecordAndTranscribeAllowOverride)
+        {
+            request = request with { Options = request.Options with { Recorders = MeetingOptionsDto.RecordersOf(organizerPolicy) } };
         }
 
         // Attendance reports the organiser's meeting policy turns off or keeps on (T-617).

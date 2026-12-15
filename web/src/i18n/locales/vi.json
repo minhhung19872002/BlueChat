@@ -2578,6 +2578,8 @@
         "unsupported": "Chính sách quyền ứng dụng không gán cho nhóm được."
       },
       "choice": {
+        "OrganizersAndPresentersOnly": "Người tổ chức, đồng tổ chức và người trình bày",
+        "OrganizersAndCoOrganizersOnly": "Người tổ chức và đồng tổ chức",
         "Default": "Chữ và số",
         "NumericOnly": "Chỉ 8 chữ số",
         "UsersAllowedToByPassTheLobby": "Người được vào thẳng",
@@ -2640,6 +2642,9 @@
         "passcodeComplexity": "Mật mã cuộc họp",
         "allowPrivateMeetNow": "Họp ngay trong cuộc họp riêng",
         "meetingChatEnabled": "Nhắn tin trong cuộc họp",
+        "autoRecording": "Người tổ chức được tự động ghi cuộc họp",
+        "whoCanRecordAndTranscribeDefaultOption": "Ai được ghi theo mặc định",
+        "whoCanRecordAndTranscribeAllowOverride": "Người tổ chức được đổi ai được ghi",
         "allowMeetingReactions": "Cảm xúc trong cuộc họp",
         "requireMeetingLabel": "Bắt buộc gắn nhãn độ nhạy cho cuộc họp",
         "hiddenMeetingTemplates": "Mẫu cuộc họp ẩn với những người này (mẫu mới vẫn hiện)",

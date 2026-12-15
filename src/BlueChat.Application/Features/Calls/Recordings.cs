@@ -43,6 +43,12 @@ public sealed class SetRecordingHandler(BlueChatDbContext db, ICurrentUser curre
         var me = await db.CallParticipants.AsNoTracking().FirstOrDefaultAsync(p => p.CallId == call.Id && p.UserId == currentUser.UserId, ct);
         var meeting = await rooms.ForChatAsync(call.ConversationId, ct);
         var whoRecords = meeting is null ? MeetingRecorders.OrganizersAndPresenters : MeetingOptionsDto.Read(meeting.Options).Recorders;
+        // "The value of -WhoCanRecordAndTranscribeDefaultOption is enforced" when organisers may not change it (T-625).
+        if (meeting is not null && await policies.MeetingAsync(meeting.OrganizerId, ct) is { WhoCanRecordAndTranscribeAllowOverride: false } fixedBy)
+        {
+            whoRecords = MeetingOptionsDto.RecordersOf(fixedBy);
+        }
+
         var runs = meeting is not null && Organizers.Includes(meeting, currentUser.UserId);
         var presenter = me is { Response: CallResponse.Joined, Role: CallRole.Presenter };
         var allowed = meeting is null
