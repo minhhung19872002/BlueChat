@@ -119,6 +119,11 @@ public sealed record MessagingPolicySettings
     /// their admin for Communication Compliance." In BlueChat: reporting a message as harmful or for another reason.</summary>
     public bool AllowCommunicationComplianceEndUserReporting { get; init; } = true;
 
+    /// <summary>"AllowPasteInternetImage" (T-643; Set-CsTeamsMessagingPolicy, updated 2025-11-06, read 2026-12-15): "Determines if a user is
+    /// allowed to paste internet-based images in compose." No default on the page; BlueChat's is on, as before. The compose box tells an
+    /// image copied from a web page (the clipboard carries the page's &lt;img&gt; with an http(s) address) from a screenshot.</summary>
+    public bool AllowPasteInternetImage { get; init; } = true;
+
     /// <summary>Whether this policy lets its people report a message for <paramref name="reason"/> (T-641).</summary>
     public bool MayReport(BlueChat.Domain.MessageReportReason reason) =>
         reason is BlueChat.Domain.MessageReportReason.Spam or BlueChat.Domain.MessageReportReason.Phishing

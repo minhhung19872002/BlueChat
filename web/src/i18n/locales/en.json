@@ -1301,6 +1301,7 @@
     }
   },
   "composer": {
+    "internetImageBlocked": "Your organization doesn't allow pasting images copied from websites.",
     "suggestSchedule": "{name} is outside their work hours. Schedule it for {time}, when they are back?",
     "suggestScheduleYes": "Schedule",
     "suggestScheduleNo": "Not now",
@@ -2670,6 +2671,7 @@
         "allowUserChat": "Chat",
         "allowChatWithGroup": "Chat with groups",
         "allowGroupChatJoinLinks": "Group chat join links",
+        "allowPasteInternetImage": "Paste images from the internet",
         "allowCallForwardingToUser": "Call forwarding and simultaneous ringing to people",
         "allowCallGroups": "Call groups",
         "allowDelegation": "Delegation for calls",

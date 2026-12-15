@@ -22,7 +22,7 @@ public sealed record MeDto(
     bool GroupChatImages = true, bool VideoMessages = true, string AudioMessages = "ChatsAndChannels",
     bool Chat = true, bool ChatWithGroups = false,
     bool CallForwarding = true, bool CallGroups = true, bool Delegation = true, bool CallRecording = true,
-    bool ReportSecurity = true, bool ReportCompliance = true, bool GroupChatJoinLinks = false);
+    bool ReportSecurity = true, bool ReportCompliance = true, bool GroupChatJoinLinks = false, bool PasteInternetImage = true);
 
 public sealed record GetMe : IRequest<MeDto>;
 
@@ -109,6 +109,8 @@ public sealed class GetMeHandler(BlueChatDbContext db, ICurrentUser me, IMediato
             // Which reasons I may report messages for (T-641).
             messaging.AllowSecurityEndUserReporting, messaging.AllowCommunicationComplianceEndUserReporting,
             // Group chat join links (T-642).
-            messaging.AllowGroupChatJoinLinks);
+            messaging.AllowGroupChatJoinLinks,
+            // Pasting images copied from web pages (T-643).
+            messaging.AllowPasteInternetImage);
     }
 }

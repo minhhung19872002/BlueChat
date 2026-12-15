@@ -219,6 +219,8 @@ export interface Me {
   reportCompliance?: boolean;
   /** Turning on a group chat's join link (messaging policy, T-642). */
   groupChatJoinLinks?: boolean;
+  /** Pasting images copied from web pages into a compose box (messaging policy, T-643). */
+  pasteInternetImage?: boolean;
   /** The messaging policy allows suggestions to schedule a message (T-488). */
   scheduleSendSuggestions?: boolean;
 }

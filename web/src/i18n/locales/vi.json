@@ -1301,6 +1301,7 @@
     }
   },
   "composer": {
+    "internetImageBlocked": "Tổ chức của bạn không cho dán ảnh sao chép từ trang web.",
     "suggestSchedule": "{name} đang ngoài giờ làm việc. Hẹn gửi lúc {time}, khi họ quay lại?",
     "suggestScheduleYes": "Hẹn giờ",
     "suggestScheduleNo": "Để sau",
@@ -2670,6 +2671,7 @@
         "allowUserChat": "Trò chuyện",
         "allowChatWithGroup": "Chat với nhóm",
         "allowGroupChatJoinLinks": "Liên kết tham gia chat nhóm",
+        "allowPasteInternetImage": "Dán ảnh từ internet",
         "allowCallForwardingToUser": "Chuyển tiếp và đổ chuông đồng thời tới người khác",
         "allowCallGroups": "Nhóm cuộc gọi",
         "allowDelegation": "Uỷ quyền nhận cuộc gọi",

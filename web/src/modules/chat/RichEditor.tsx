@@ -11,7 +11,7 @@ import { Extension, markInputRule, textblockTypeInputRule, type Editor } from "@
 import { PluginKey } from "@tiptap/pm/state";
 import Suggestion, { type SuggestionKeyDownProps, type SuggestionProps } from "@tiptap/suggestion";
 import { common, createLowlight } from "lowlight";
-import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import "./RichEditor.css";
 import { CustomEmojiNode } from "./customEmojiNode";
@@ -101,6 +101,14 @@ export function teamsFormatKeys(linkPrompt: () => string) {
 
 export interface MentionItem { id: string; label: string }
 
+/**
+ * An image copied from a web page (T-643): the clipboard carries the picture as a file and the page's HTML with an &lt;img&gt; whose address
+ * is on the internet. A screenshot or a file copied from the computer has no such HTML.
+ */
+export function pastedInternetImage(files: readonly File[], html: string): boolean {
+  return files.some((file) => file.type.startsWith("image/")) && /<img\b[^>]*\bsrc\s*=\s*["']?https?:\/\//i.test(html);
+}
+
 export interface RichEditorHandle {
   insertText: (text: string) => void;
   /** An organisation emoji (T-062), by its key and name. */
@@ -144,6 +152,9 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
   enter.current = enterSends && !newline;
   const files = useRef(onFiles);
   files.current = onFiles;
+  const pasteInternet = useRef(true);
+  pasteInternet.current = useSession((state) => state.me?.pasteInternetImage) !== false;
+  const [blocked, setBlocked] = useState(false);
   const takeFiles = (list: FileList | null | undefined) => {
     const chosen = Array.from(list ?? []);
     if (chosen.length === 0 || !files.current) return false;
@@ -171,7 +182,16 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
     editorProps: {
       attributes: { "aria-label": label, role: "textbox", "aria-multiline": "true", class: "bc-rich-content" },
       // A pasted screenshot or a dropped file becomes an attachment instead of being inserted into the text.
-      handlePaste: (_view, event) => takeFiles(event.clipboardData?.files),
+      // The messaging policy may forbid pasting images copied from web pages (T-643); the paste then does nothing but say so.
+      handlePaste: (_view, event) => {
+        if (!pasteInternet.current && event.clipboardData
+          && pastedInternetImage(Array.from(event.clipboardData.files), event.clipboardData.getData("text/html"))) {
+          setBlocked(true);
+          return true;
+        }
+        setBlocked(false);
+        return takeFiles(event.clipboardData?.files);
+      },
       handleDrop: (_view, event) => takeFiles((event as DragEvent).dataTransfer?.files),
       handleKeyDown: (_view, event) => {
         if (!event.isComposing && !suggesting.current && event.key === "Enter"
@@ -213,6 +233,7 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
     }}>
       {showToolbar && editor && <Toolbar editor={editor} t={t} />}
       <EditorContent editor={editor} />
+      {blocked && <p className="bc-composer-error" role="alert">{t("composer.internetImageBlocked")}</p>}
     </div>
   );
 });
