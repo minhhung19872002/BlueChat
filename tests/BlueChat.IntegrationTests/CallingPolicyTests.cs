@@ -196,6 +196,12 @@ public sealed class CallingPolicyTests(StackFixture stack)
         bobRights.Should().HaveFlag(CallPermissions.NoVideo | CallPermissions.Microphone | CallPermissions.ScreenShare).And.NotHaveFlag(CallPermissions.Camera);
         inMeeting = (CallPermissions)(await DataAsync(await bob.Client.PostAsync($"/api/v1/calls/{meetingCall}/ticket", null))).GetProperty("permissions").GetInt32();
         inMeeting.Should().HaveFlag(CallPermissions.NoVideo).And.NotHaveFlag(CallPermissions.Camera);
+
+        // IPAudioMode Disabled (T-672): no microphone, and he hears no one.
+        await DataAsync(await admin.Client.PutAsJsonAsync($"/api/v1/admin/policies/{policy}",
+            new { type = (int)PolicyType.Meeting, name = "No video", settings = new { ipAudioMode = "Disabled" } }));
+        bobRights = (CallPermissions)(await DataAsync(await bob.Client.PostAsync($"/api/v1/calls/{call}/ticket", null))).GetProperty("permissions").GetInt32();
+        bobRights.Should().HaveFlag(CallPermissions.NoAudio | CallPermissions.Camera).And.NotHaveFlag(CallPermissions.Microphone).And.NotHaveFlag(CallPermissions.NoVideo);
     }
 
     [Fact]

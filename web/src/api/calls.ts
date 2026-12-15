@@ -14,7 +14,7 @@ export function runsMeeting(role: number | null | undefined): boolean {
   return role === CallRole.Organizer || role === CallRole.CoOrganizer;
 }
 /** What a ticket lets me send (the media node enforces it). */
-export const CallPermission = { Microphone: 1, Camera: 2, ScreenShare: 4, Moderate: 8, React: 16, Produce: 128, AudioOnly: 512, RealTimeText: 1024, Annotate: 2048, Comment: 4096, NoVideo: 16384 } as const;
+export const CallPermission = { Microphone: 1, Camera: 2, ScreenShare: 4, Moderate: 8, React: 16, Produce: 128, AudioOnly: 512, RealTimeText: 1024, Annotate: 2048, Comment: 4096, NoVideo: 16384, NoAudio: 32768 } as const;
 
 export interface CallInfo {
   id: string;

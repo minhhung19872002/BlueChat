@@ -126,6 +126,8 @@ describe("call view", () => {
     expect(screen.getByText(/Your organisation turns video off for you/)).toBeTruthy();
     rerender(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={call} me="me" role={0} permissions={3} onHangUp={() => undefined} />);
     expect(screen.queryByText(/Your organisation turns video off for you/)).toBeNull();
+    rerender(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={call} me="me" role={0} permissions={2 | 32768} onHangUp={() => undefined} />);
+    expect(screen.getByText(/Your organisation turns audio off for you/)).toBeTruthy();
   });
 
   it("puts trust badges in the people panel (T-329)", () => {

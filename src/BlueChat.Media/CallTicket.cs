@@ -72,6 +72,12 @@ public enum CallPermissions
     /// prohibit outgoing and incoming video in the meeting."): the node forwards them no one's camera; shared screens still come.
     /// </summary>
     NoVideo = 16384,
+
+    /// <summary>
+    /// No audio either way (T-672; Learn Set-CsTeamsMeetingPolicy IPAudioMode, updated 2026-12-11, read 2026-12-15: "Set this to DISABLED to
+    /// prohibit outgoing and incoming audio in the meeting."): the node forwards them no one's voice.
+    /// </summary>
+    NoAudio = 32768,
 }
 
 /// <summary>The claims of a call ticket (docs/00 D33): short-lived, for one call session on one media node.</summary>

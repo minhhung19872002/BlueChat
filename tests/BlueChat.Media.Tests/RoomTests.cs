@@ -63,6 +63,22 @@ public sealed class RoomTests
     }
 
     [Fact]
+    public void Someone_whose_policy_turns_audio_off_hears_nobody()
+    {
+        // T-672 IPAudioMode "DISABLED to prohibit outgoing and incoming audio in the meeting".
+        var room = NewRoom();
+        var inbox = new Inbox();
+        room.Join("an", Everything);
+        room.Join("binh", CallPermissions.Camera | CallPermissions.NoAudio);
+        room.Join("chi", Everything);
+        room.Publish("an", 0xA1, MediaKind.Audio);
+        Speak(room, inbox, "an", 0xA1, level: 20);
+
+        inbox.Got.Should().Contain(g => g.To == "chi");
+        inbox.Got.Should().NotContain(g => g.To == "binh");
+    }
+
+    [Fact]
     public void A_locked_or_muted_microphone_and_an_undeclared_stream_are_never_forwarded()
     {
         var room = NewRoom();

@@ -555,6 +555,7 @@ public sealed class Room
                 // All heard others: a receiver outside the heard set has four candidates for three slots, and Assign keeps
                 // whoever already holds a slot, so the loudness order shifting among them moves nobody.
                 var loudest = _speakers.Heard().Where(p => p != receiver.Id).ToList();
+
                 // Room to spare: everyone else with a microphone is heard (Last-N only matters in bigger calls).
                 foreach (var other in _bySsrc.Values.Where(p => p.Kind == MediaKind.Audio && p.Participant != receiver.Id
                              && _participants.TryGetValue(p.Participant, out var who) && Allowed(who, MediaKind.Audio, false) && !who.ForceMuted)
@@ -569,6 +570,12 @@ public sealed class Room
                     {
                         loudest.Add(other);
                     }
+                }
+
+                // No audio either way (T-672): every slot stays empty.
+                if (receiver.Permissions.HasFlag(CallPermissions.NoAudio))
+                {
+                    loudest.Clear();
                 }
 
                 var current = receiver.AudioSlots.Select(slot => SourceParticipant(slot)).ToList();
