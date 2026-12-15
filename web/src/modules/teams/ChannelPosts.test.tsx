@@ -1,3 +1,4 @@
+import { useSession } from "../../store/session";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ChatMessage } from "../../api/types";
@@ -404,6 +405,26 @@ describe("channel posts", () => {
     expect(onDelete).toHaveBeenCalledWith("p1", "m1", true);
     fireEvent.keyDown(post, { key: "e" });
     expect(screen.getByRole("button", { name: "posts.saveEdit" })).toBeTruthy();
+  });
+
+  it("R on a focused reply opens its thread's reply box; the person's own keys count (T-327, T-536)", () => {
+    const single: ChannelPostView[] = [{ postId: "p1", subject: null, post: message("m1", "ben", "Post"), replyCount: 1, replies: [message("r1", "ben", "A reply")] }];
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    const before = useSession.getState().settings;
+    useSession.setState({ settings: { ...before, messageShortcuts: { save: "k" } } });
+    try {
+      const { container } = render(<ChannelPosts {...base} posts={single} newestFirst currentUserId="ann" onSave={onSave} onPost={vi.fn()} onReply={vi.fn()} />);
+      const reply = container.querySelectorAll<HTMLElement>(".bc-post-message")[1]!;
+      expect(container.querySelector("form.bc-post-reply")).toBeNull();
+      fireEvent.keyDown(reply, { key: "r" });
+      expect(container.querySelector("form.bc-post-reply")).not.toBeNull();
+      fireEvent.keyDown(reply, { key: "s" });
+      expect(onSave).not.toHaveBeenCalled();
+      fireEvent.keyDown(reply, { key: "k" });
+      expect(onSave).toHaveBeenCalledWith("p1", "r1");
+    } finally {
+      useSession.setState({ settings: before });
+    }
   });
 
   it("puts a trust badge by a guest's name (T-329)", () => {

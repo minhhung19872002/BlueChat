@@ -10,6 +10,8 @@ import { useFileDrop } from "../chat/useFileDrop";
 import { RemindMe } from "../chat/RemindMe";
 import { ReadingView } from "../chat/ReadingView";
 import { CopyMessageLink, reactorNames, useQuickReactions } from "../chat/ChatMessageItem";
+import { effectiveShortcuts, shortcutKey } from "../chat/messageShortcuts";
+import { useSession } from "../../store/session";
 import { EmojiPicker } from "../chat/EmojiPicker";
 import { PersonName } from "../../presence/PersonCard";
 import { CloseOutlined, CloudOutlined, FontSizeOutlined, MessageOutlined, PictureOutlined, PaperClipOutlined, SendOutlined, SmileOutlined, VideoCameraOutlined } from "@ant-design/icons";
@@ -231,14 +233,23 @@ function MessageBlock({ postId, message, actions, root = false }: { postId: stri
   const own = currentUserId != null && message.senderId === currentUserId && !message.byApp;
   const mine = message.reactions.find((reaction) => reaction.emoji === QUICK_REACTION)?.userIds.includes(currentUserId ?? "") ?? false;
   const startEditing = () => { setBody({ html: message.bodyHtml || plainHtml(message.bodyText), text: message.bodyText }); setEditing(true); };
-  // Single-key shortcuts on a post or reply that has keyboard focus (T-327), as in chat: E edit, Delete delete (one's own), S save,
-  // arrows to the previous or next message. Replying is the thread's own box, so R is not here.
+  // Single-key shortcuts on a post or reply that has keyboard focus (T-327), as in chat and with the keys the person chose (T-536):
+  // reply opens the box of the post's thread and puts the cursor in it; edit and delete (one's own), save; arrows to the previous or
+  // next message.
+  const keys = effectiveShortcuts(useSession((state) => state.settings?.messageShortcuts));
   const onKey = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (event.target !== event.currentTarget || event.ctrlKey || event.metaKey || event.altKey || editing) return;
-    const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
-    const run = key === "e" && own && onEdit && !message.isDeleted ? startEditing
-      : key === "Delete" && own && onDelete && !message.isDeleted ? () => void onDelete(postId, message.id, true)
-      : key === "s" && onSave && !message.isDeleted && message.kind === 0 ? () => void onSave(postId, message.id).then(() => setSaved(true)).catch(() => undefined)
+    const key = event.key.startsWith("Arrow") ? event.key : shortcutKey(event.key);
+    const is = (action: keyof typeof keys) => key !== null && keys[action] === key;
+    const thread = event.currentTarget.closest<HTMLElement>(".bc-thread-panel, .bc-post");
+    const run = is("reply") && thread?.querySelector(".bc-post-reply-link[data-action='reply'], form.bc-post-reply") ? () => {
+      thread.querySelector<HTMLButtonElement>(".bc-post-reply-link[data-action='reply']")?.click();
+      // The box opens on the next render; then the cursor goes into it.
+      setTimeout(() => thread.querySelector<HTMLElement>("form.bc-post-reply [contenteditable='true']")?.focus(), 0);
+    }
+      : is("edit") && own && onEdit && !message.isDeleted ? startEditing
+      : is("delete") && own && onDelete && !message.isDeleted ? () => void onDelete(postId, message.id, true)
+      : is("save") && onSave && !message.isDeleted && message.kind === 0 ? () => void onSave(postId, message.id).then(() => setSaved(true)).catch(() => undefined)
       : key === "ArrowUp" || key === "ArrowDown" ? () => {
         const all = [...document.querySelectorAll<HTMLElement>(".bc-post-message")];
         all[all.indexOf(event.currentTarget) + (key === "ArrowUp" ? -1 : 1)]?.focus();
@@ -252,7 +263,7 @@ function MessageBlock({ postId, message, actions, root = false }: { postId: stri
     if (!navigator.clipboard || !postLink) throw new Error("copy");
     await navigator.clipboard.writeText(postLink(postId, root ? undefined : message.id));
   };
-  return <div className="bc-post-message" tabIndex={0} onKeyDown={onKey} aria-keyshortcuts="E Delete S ArrowUp ArrowDown" data-root={root || undefined}
+  return <div className="bc-post-message" tabIndex={0} onKeyDown={onKey} aria-keyshortcuts={[keys.reply, keys.edit, keys.delete, keys.save].filter(Boolean).map((k) => k.length === 1 ? k.toUpperCase() : k).concat("ArrowUp", "ArrowDown").join(" ")} data-root={root || undefined}
     id={`bc-post-msg-${message.id}`}>
     <Byline message={message} nameOf={nameOf} formatTime={formatTime} trustOf={trustOf} />
     {!editing && !message.isDeleted && message.attachments.length > 0 && <div data-message-id={message.id}><AttachmentList attachments={message.attachments}
