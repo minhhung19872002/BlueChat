@@ -364,6 +364,18 @@ describe("reading the open chat", () => {
     fireEvent.click((await screen.findAllByRole("button", { name: /^Ana/ }))[0]!);
     await screen.findByRole("heading", { name: "Ana" });
     expect(screen.getByRole("tab", { name: "chat.tab.files" }).getAttribute("aria-selected")).toBe("true");
+
+    // Kept on the device: after a reload, Ana still opens on Files once left and come back to.
+    fireEvent.click(screen.getAllByRole("button", { name: /^Bo/ })[0]!);
+    await screen.findByRole("heading", { name: "Bo" });
+    cleanup();
+    window.history.replaceState(null, "", "/chat?c=bo");
+    render(<MemoryRouter><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ChatPage /></QueryClientProvider></MemoryRouter>);
+    await screen.findByRole("heading", { name: "Bo" });
+    fireEvent.click((await screen.findAllByRole("button", { name: /^Ana/ }))[0]!);
+    await screen.findByRole("heading", { name: "Ana" });
+    expect(screen.getByRole("tab", { name: "chat.tab.files" }).getAttribute("aria-selected")).toBe("true");
+    localStorage.removeItem("bc.chatLeftAs");
   });
 
   it("reads the open chat again when it is chosen after being marked unread (BUG-098)", async () => {

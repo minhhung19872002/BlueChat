@@ -56,6 +56,30 @@ const SAVED_PAGE = 50;
 /** A message waiting for its files to finish uploading (T-314). */
 interface UploadJob { id: string; conversationId: string; names: string[]; sent: number; total: number; failed: boolean; retry?: () => void }
 
+/** How a chat was left (T-313): its tab and whether the people panel was open. */
+interface LeftAs { tab: ChatTab; members: boolean }
+const LEFT_AS_KEY = "bc.chatLeftAs";
+/** The most recent chats kept; older ones come back as new. */
+const LEFT_AS_KEPT = 200;
+
+function readLeftAs(): Map<string, LeftAs> {
+  try {
+    const kept: unknown = JSON.parse(localStorage.getItem(LEFT_AS_KEY) ?? "[]");
+    if (!Array.isArray(kept)) return new Map();
+    return new Map(kept.filter((item): item is [string, LeftAs] => Array.isArray(item) && typeof item[0] === "string"
+      && typeof item[1]?.tab === "string" && typeof item[1]?.members === "boolean"));
+  } catch {
+    return new Map();
+  }
+}
+
+function keepLeftAs(all: Map<string, LeftAs>, id: string, left: LeftAs) {
+  all.delete(id);
+  all.set(id, left);
+  while (all.size > LEFT_AS_KEPT) all.delete(all.keys().next().value!);
+  try { localStorage.setItem(LEFT_AS_KEY, JSON.stringify([...all])); } catch { /* storage full or off: this session still remembers */ }
+}
+
 export default function ChatPage() {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
@@ -136,14 +160,16 @@ export default function ChatPage() {
   const [tab, setTab] = useState<ChatTab>("chat");
   const me = useSession((state) => state.me);
   // Each chat comes back as it was left (T-313; Microsoft Support "What's new in Microsoft Teams", June 2026, read 2026-12-13: "Chat layout
-  // and open panels are kept when moving between conversations"): its open tab and whether its people panel was open, for this session.
-  const leftAs = useRef(new Map<string, { tab: ChatTab; members: boolean }>());
+  // and open panels are kept when moving between conversations"): its open tab and whether its people panel was open, kept on this
+  // device so a reload brings them back too.
+  const leftAs = useRef<Map<string, LeftAs> | null>(null);
+  leftAs.current ??= readLeftAs();
   const current = useRef<{ id: string | null; tab: ChatTab; members: boolean }>({ id: null, tab: "chat", members: false });
   current.current = { id: current.current.id, tab, members: showMembers };
   useEffect(() => {
     const before = current.current;
-    if (before.id) leftAs.current.set(before.id, { tab: before.tab, members: before.members });
-    const back = selectedId ? leftAs.current.get(selectedId) : undefined;
+    if (before.id) keepLeftAs(leftAs.current!, before.id, { tab: before.tab, members: before.members });
+    const back = selectedId ? leftAs.current!.get(selectedId) : undefined;
     current.current = { id: selectedId, tab: back?.tab ?? "chat", members: back?.members ?? false };
     setTab(back?.tab ?? "chat");
     setShowMembers(back?.members ?? false);
