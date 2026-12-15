@@ -5,10 +5,13 @@ import { api } from "../../api/client";
 import { searchApi, type SearchResults, type SearchFilters } from "../../api/search";
 import type { Team } from "../../api/types";
 import { usePeopleSearch } from "../calls/peopleSearch";
+import { GroupChatResults } from "./GroupChatResults";
 import { parseSearchSyntax } from "./searchSyntax";
 
-const KINDS = ["messages", "people", "teams", "files"] as const;
+const KINDS = ["messages", "people", "chats", "teams", "files"] as const;
 type Kind = (typeof KINDS)[number];
+/** The kinds the search API returns; group chats are found among the person's own chats (T-686). */
+type ServerKind = Exclude<Kind, "chats">;
 const PAGE = 50;
 
 /**
@@ -62,7 +65,7 @@ export default function SearchPage() {
     return () => { live = false; };
   }, [query, teams]);
   useEffect(() => { void api.teams().then(setTeams).catch(() => undefined); }, []);
-  const filters = (): SearchFilters => {
+  const filters = (kind: ServerKind): SearchFilters => {
     const [teamId, channelId] = place.split("/");
     const dated = kind === "messages";
     return { scope: kind, limit: PAGE, ...(onlyFiles && kind === "messages" ? { hasFile: true } : {}), ...(mentions && kind === "messages" ? { mentionsMe: true } : {}),
@@ -72,24 +75,25 @@ export default function SearchPage() {
       ...(placed && teamId ? { teamId } : {}), ...(placed && channelId ? { channelId } : {}) };
   };
   useEffect(() => {
+    if (kind === "chats") { setResults(null); return; }
     if (words.length < 2 && !onlyFiles && !mentions && !(placed && place) && !sender && !fromDay && !toDay) { setResults(null); return; }
     let live = true;
     setFailed(false);
-    void searchApi.search(words, filters()).then((found) => { if (live) setResults(found); }).catch(() => { if (live) setFailed(true); });
+    void searchApi.search(words, filters(kind)).then((found) => { if (live) setResults(found); }).catch(() => { if (live) setFailed(true); });
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [words, kind, onlyFiles, mentions, place, sender, fromDay, toDay]);
   const loadMore = () => {
-    if (!results?.next || more) return;
+    if (!results?.next || more || kind === "chats") return;
     setMore(true);
-    void searchApi.search(words, { ...filters(), cursor: results.next })
+    void searchApi.search(words, { ...filters(kind), cursor: results.next })
       .then((found) => setResults((shown) => shown && { ...shown, messages: [...shown.messages, ...found.messages], files: [...shown.files, ...found.files], next: found.next ?? null }))
       .catch(() => setFailed(true)).finally(() => setMore(false));
   };
   const set = (next: { q?: string; kind?: Kind }) => setParams({ q: next.q ?? query, kind: next.kind ?? kind });
   const chat = (c: string, s: number, m: string) => `/chat?c=${c}&s=${s}&m=${m}`;
   const post = (team: string, channel: string, p: string) => `/teams?team=${team}&channel=${channel}&post=${p}`;
-  const count = (k: Kind) => results?.[k].length ?? 0;
+  const count = (k: Kind) => k === "chats" ? 0 : results?.[k].length ?? 0;
   return <div className="bc-module bc-search-page">
     <section className="bc-content" aria-label={t("search.results")}>
       <form className="bc-search-page-form" role="search" onSubmit={(e) => { e.preventDefault(); set({ q: text.trim() }); }}>
@@ -98,7 +102,7 @@ export default function SearchPage() {
       </form>
       <div className="bc-search-filters" role="tablist" aria-label={t("search.kinds")}>
         {KINDS.map((k) => <button key={k} type="button" role="tab" aria-selected={kind === k} onClick={() => set({ kind: k })}>
-          {t(`search.${k}`)}{results && kind === k ? ` (${count(k)}${results.next ? "+" : ""})` : ""}</button>)}
+          {t(`search.${k}`)}{results && kind === k && k !== "chats" ? ` (${count(k)}${results.next ? "+" : ""})` : ""}</button>)}
       </div>
       {placed && <div className="bc-search-filters" role="group" aria-label={t("search.filters")}>
         {kind === "messages" && <>
@@ -121,6 +125,7 @@ export default function SearchPage() {
             </optgroup>)}
           </select></label>}
       </div>}
+      {kind === "chats" && <GroupChatResults words={words} />}
       {failed && <p role="alert">{t("search.failed")}</p>}
       {results && count(kind) === 0 && <p>{t("search.none")}</p>}
       {results && <ul className="bc-search-page-list" role="tabpanel">

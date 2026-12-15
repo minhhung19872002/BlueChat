@@ -1671,6 +1671,10 @@
     "peerOutOfOffice": "{name} is out of office. {message}"
   },
   "search": {
+    "chats": "Group chats",
+    "person": "Person",
+    "withPerson": "With {name}",
+    "withPersonClear": "Stop narrowing to {name}",
     "syntaxHint": "Narrow with From:name, In:channel, Sent:2026-12-01 or Sent:2026-12-01..2026-12-05; \"exact words\"; prefix*",
     "label": "Search messages, people, teams and files",
     "placeholder": "Search (Ctrl+E)",
