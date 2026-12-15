@@ -161,10 +161,10 @@ function RegistrationTime({ label, timeLabel, saveLabel, saved, first, last, onS
   return <>
     <label><input type="checkbox" checked={on}
       onChange={(e) => { if (e.target.checked) setDraft(localInput(first)); else { setDraft(null); if (saved) void onSave(null); } }} />{label}</label>
-    {on && <>
+    {on && <div className="bc-webinar-time">
       <input type="datetime-local" aria-label={timeLabel} value={value} max={localInput(last)} onChange={(e) => setDraft(e.target.value)} />
       <button type="button" disabled={!value || draft === null} onClick={() => void onSave(value).then(() => setDraft(null))}>{saveLabel}</button>
-    </>}
+    </div>}
   </>;
 }
 

@@ -18,6 +18,8 @@ import { FilesPreview } from "./FilesPreview";
 import { TeamsPreview } from "./TeamsPreview";
 import { CallPreview } from "./CallPreview";
 import { LabCall } from "./LabCall";
+import { RegistrationsDialog } from "../src/modules/webinars/RegistrationsDialog";
+import type { Meeting } from "../src/api/meetings";
 import "../src/media/calls.css";
 import { CalendarWorkspace } from "../src/modules/calendar/CalendarWorkspace";
 import SettingsPage from "../src/modules/settings/SettingsPage";
@@ -118,8 +120,25 @@ function ThemedCallPreview() {
   useEffect(() => applyAppearance(defaultSettings.theme, defaultSettings.density, defaultSettings.fontScale), []);
   return <QueryClientProvider client={callQueries}><CallPreview /></QueryClientProvider>;
 }
+/** A webinar's registrations dialog with sample data (T-649–T-655), everything it reads already in the query cache. */
+const webinarQueries = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
+webinarQueries.setQueryData(["webinar-settings", "w1"], { public: true, capacity: 100, requireApproval: true, waitlist: true, registrationOpen: true,
+  questions: [{ id: "job", label: "", required: true, preset: "jobTitle" }, { id: "size", label: "Quy mô nhóm", required: false, kind: "choice", choices: ["1-10", "11-50"] }],
+  registrationStartsAt: "2027-02-20T01:00:00Z", registrationEndsAt: "2027-02-28T10:00:00Z", reminderHours: 48, recordingId: "rec-1" });
+webinarQueries.setQueryData(["webinar-registrations", "w1"], [
+  { id: "r1", name: "An Nguyễn", email: "an@example.test", status: 0, registeredAt: "2027-02-21T02:00:00Z", answers: { job: "Kỹ sư", size: "11-50" }, attendedSeconds: null },
+  { id: "r2", name: "Bình Trần", email: "binh@example.test", status: 1, registeredAt: "2027-02-22T03:00:00Z", answers: { job: "Quản lý" }, attendedSeconds: null },
+]);
+webinarQueries.setQueryData(["recap", "w1"], { recordings: [{ id: "rec-1", callId: "c1", status: 2, startedAt: "2027-03-01T02:00:00Z", durationMs: 3_540_000, expiresAt: null }] });
+webinarQueries.setQueryData(["webinar-mails", "w1"], { reminder: { subject: "Hẹn gặp bạn ngày mai", body: "Chuẩn bị câu hỏi nhé." } });
+function WebinarPreview() {
+  useEffect(() => { applyAppearance(defaultSettings.theme, defaultSettings.density, defaultSettings.fontScale); void applyLanguage("vi"); }, []);
+  return <QueryClientProvider client={webinarQueries}><RegistrationsDialog onClose={() => undefined} meeting={{ id: "w1", title: "Ra mắt sản phẩm",
+    joinCode: "123456789012", startAt: "2027-03-01T02:00:00Z", endAt: "2027-03-01T03:00:00Z" } as Meeting} /></QueryClientProvider>;
+}
 const recordingId = new URLSearchParams(window.location.search).get("recording");
 createRoot(document.getElementById("root")!).render(recordingId ? <RecordingPreview id={recordingId} />
   : new URLSearchParams(window.location.search).has("lab") ? <LabCall />
   : new URLSearchParams(window.location.search).has("scheduler") ? <SchedulerPreview />
+  : new URLSearchParams(window.location.search).has("webinar") ? <WebinarPreview />
   : new URLSearchParams(window.location.search).has("call") ? <ThemedCallPreview /> : <Preview />);

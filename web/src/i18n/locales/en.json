@@ -3113,7 +3113,7 @@
     "addQuestion": "Add a question",
     "mails": "Emails",
     "mailsNotAllowed": "Your policy doesn't allow editing event emails; registrants get the usual ones.",
-    "mailKind": "Email",
+    "mailKind": "Email type",
     "mail_confirmation": "Registration confirmation",
     "mail_pending": "Pending approval",
     "mail_waitlisted": "Waitlisting",

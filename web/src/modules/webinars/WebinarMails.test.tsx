@@ -24,7 +24,7 @@ describe("wording a webinar's registrant mails (T-655)", () => {
     show();
     const preview = () => screen.getByRole("region", { name: "Preview" }).textContent;
     await waitFor(() => expect(preview()).toBe("Invitation: Launch"));
-    fireEvent.change(screen.getByRole("combobox", { name: "Email" }), { target: { value: "reminder" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Email type" }), { target: { value: "reminder" } });
     fireEvent.change(screen.getByRole("textbox", { name: "Subject" }), { target: { value: "See you soon" } });
     fireEvent.change(screen.getByRole("textbox", { name: "Message" }), { target: { value: "Bring questions" } });
     expect(preview()).toBe("See you soonBring questions");
