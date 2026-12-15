@@ -1,0 +1,3 @@
+/* A QR code (T-644) stays dark on white in every theme: phone cameras need that contrast. */
+.bc-qr-light { fill: #fff; }
+.bc-qr-dark { fill: #000; }

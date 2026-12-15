@@ -1391,6 +1391,8 @@
     "address": "Join link address",
     "copy": "Copy link",
     "copied": "Copied",
+    "qr": "QR code",
+    "qrLabel": "QR code of the join link",
     "note": "Anyone in your organization who has this link can join the chat and read it from the moment they join.",
     "changeFailed": "The join link could not be changed.",
     "joinTitle": "Join a group chat",

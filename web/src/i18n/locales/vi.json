@@ -1391,6 +1391,8 @@
     "address": "Địa chỉ liên kết tham gia",
     "copy": "Sao chép liên kết",
     "copied": "Đã sao chép",
+    "qr": "Mã QR",
+    "qrLabel": "Mã QR của liên kết tham gia",
     "note": "Ai trong tổ chức có liên kết này đều có thể vào chat và đọc từ lúc họ vào.",
     "changeFailed": "Không đổi được liên kết tham gia.",
     "joinTitle": "Tham gia chat nhóm",

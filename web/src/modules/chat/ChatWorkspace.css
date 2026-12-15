@@ -299,3 +299,4 @@ button.bc-chat-status-mark { border: 0; background: transparent; cursor: pointer
 .bc-join-link { display: grid; gap: 0.35rem; padding-block: 0.25rem; }
 .bc-join-link small { color: var(--bc-text-muted, inherit); }
 .bc-join-chat-title { font-weight: 600; margin: 0; }
+.bc-join-link .bc-qr { justify-self: start; border-radius: 0.25rem; }

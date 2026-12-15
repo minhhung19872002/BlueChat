@@ -20,6 +20,10 @@ describe("group chat join links (T-642)", () => {
     await waitFor(() => expect(api.setJoinLink).toHaveBeenCalledWith("c1", true));
     expect((await screen.findByRole("textbox", { name: "joinLink.address" }) as HTMLInputElement).value).toBe(joinLinkUrl("a".repeat(32)));
     expect(joinLinkUrl("x")).toBe(`${window.location.origin}/chat?join=x`);
+    // T-644: the same link as a QR code to scan.
+    expect(screen.queryByRole("img", { name: "joinLink.qrLabel" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "joinLink.qr" }));
+    expect(screen.getByRole("img", { name: "joinLink.qrLabel" }).querySelector("path")?.getAttribute("d")).toMatch(/^M4 4h1v1h-1z/);
     cleanup();
 
     api.joinLink.mockResolvedValue({ on: false, token: null });

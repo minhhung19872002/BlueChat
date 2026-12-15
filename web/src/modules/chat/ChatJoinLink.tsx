@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "../../api/client";
 import "../calendar/CalendarWorkspace.css";
+import { QrCode } from "../../lib/QrCode";
 
 /** The address a group chat's join link opens (T-642). */
 export function joinLinkUrl(token: string): string {
@@ -21,6 +22,8 @@ export function JoinLinkSetting({ conversationId, canChange }: { conversationId:
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  // The link as a QR code (T-644), for someone to scan with a phone.
+  const [showQr, setShowQr] = useState(false);
   const on = link.data?.on === true;
   if (!link.data || (!on && !canChange)) return null;
   const change = async (value: boolean) => {
@@ -40,7 +43,9 @@ export function JoinLinkSetting({ conversationId, canChange }: { conversationId:
         <input readOnly aria-label={t("joinLink.address")} value={url} onFocus={(event) => event.currentTarget.select()} />
         <button type="button" className="bc-chat-action" onClick={() => void navigator.clipboard.writeText(url).then(() => setCopied(true), () => undefined)}>
           {t(copied ? "joinLink.copied" : "joinLink.copy")}</button>
+        <button type="button" className="bc-chat-action" aria-expanded={showQr} onClick={() => setShowQr((value) => !value)}>{t("joinLink.qr")}</button>
       </div>}
+      {on && showQr && <QrCode text={url} label={t("joinLink.qrLabel")} />}
       {on && <small>{t("joinLink.note")}</small>}
       {error && <p className="bc-composer-error" role="alert">{error}</p>}
     </div>
