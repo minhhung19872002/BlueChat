@@ -2097,7 +2097,9 @@
     "minimize": "Thu nhỏ cuộc họp",
     "restore": "Về cuộc họp",
     "miniWindow": "Cuộc họp",
-    "miniMore": "Hiện thêm người"
+    "miniMore": "Hiện thêm người",
+    "viewLobby": "Xem phòng chờ",
+    "muteLobby": "Tắt các thông báo này"
   },
   "calls": {
     "contactGroups": "Nhóm liên hệ",

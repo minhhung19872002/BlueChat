@@ -2097,7 +2097,9 @@
     "minimize": "Minimize meeting",
     "restore": "Back to the meeting",
     "miniWindow": "Meeting",
-    "miniMore": "Show more people"
+    "miniMore": "Show more people",
+    "viewLobby": "View lobby",
+    "muteLobby": "Mute these notifications"
   },
   "calls": {
     "contactGroups": "Contact groups",

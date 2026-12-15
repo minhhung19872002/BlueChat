@@ -604,6 +604,39 @@ describe("call view", () => {
     expect(await screen.findByRole("button", { name: "Ringing…" })).toBeTruthy();
   });
 
+  it("offers View lobby and Mute these notifications on the lobby notice (T-698)", () => {
+    const call = {
+      id: "call-1", conversationId: "chat-1", video: true, state: 1, startedBy: "org", startedAt: "", answeredAt: "", endedAt: null,
+      participants: [
+        { userId: "org", response: 1, joinedAt: "", role: 0, displayName: "Organiser" },
+        { userId: "carol", response: 4, joinedAt: null, role: 2, displayName: "Carol" },
+      ],
+    };
+    render(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={call} role={0} permissions={15} onHangUp={() => undefined} />);
+    const notice = screen.getByRole("complementary", { name: "Waiting to join (1)" });
+    fireEvent.click(within(notice).getByRole("button", { name: "View lobby" }));
+    // People opens, the waiting listed in it without the notice's own buttons.
+    const people = screen.getByRole("complementary", { name: "People" });
+    expect(within(people).getByRole("button", { name: "Let Carol in" })).toBeTruthy();
+    expect(within(people).queryByRole("button", { name: "View lobby" })).toBeNull();
+  });
+
+  it("keeps the lobby notice away for the rest of the call once muted", () => {
+    const call = {
+      id: "call-1", conversationId: "chat-1", video: true, state: 1, startedBy: "org", startedAt: "", answeredAt: "", endedAt: null,
+      participants: [
+        { userId: "org", response: 1, joinedAt: "", role: 0, displayName: "Organiser" },
+        { userId: "carol", response: 4, joinedAt: null, role: 2, displayName: "Carol" },
+      ],
+    };
+    const { rerender } = render(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={call} role={0} permissions={15} onHangUp={() => undefined} />);
+    fireEvent.click(screen.getByRole("button", { name: "Mute these notifications" }));
+    expect(screen.queryByRole("complementary", { name: "Waiting to join (1)" })).toBeNull();
+    const more = { ...call, participants: [...call.participants, { userId: "eve", response: 4, joinedAt: null, role: 2, displayName: "Eve" }] };
+    rerender(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={more} role={0} permissions={15} onHangUp={() => undefined} />);
+    expect(screen.queryByRole("complementary", { name: "Waiting to join (2)" })).toBeNull();
+  });
+
   it("lets the organiser answer the lobby and keeps an attendee's locked microphone and sharing out of reach", () => {
     const call = {
       id: "call-1", conversationId: "chat-1", video: true, state: 1, startedBy: "org", startedAt: "", answeredAt: "", endedAt: null,

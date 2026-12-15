@@ -642,3 +642,6 @@
 .bc-call-mini-bar button[aria-pressed="true"] { background: #f4f7fb; color: #0f1a2b; }
 .bc-call-mini-bar button:disabled { opacity: 0.5; cursor: not-allowed; }
 .bc-call-mini-bar .bc-call-hangup { background: #d64545; }
+/* "View lobby" and "Mute these notifications" on the lobby notice (T-698). */
+.bc-call-lobby-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; justify-content: flex-end; }
+.bc-call-lobby-list .bc-call-lobby-actions button { background: transparent; color: inherit; text-decoration: underline; padding-inline: 0.3rem; }

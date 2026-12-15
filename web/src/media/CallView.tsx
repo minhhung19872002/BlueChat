@@ -179,7 +179,12 @@ export function useDelegateJoinTone(call: CallInfo | undefined) {
   }, [key, announce]);
 }
 
-function Lobby({ call }: { call: CallInfo }) {
+/**
+ * The notice also offers "View lobby" and "Mute these notifications" (T-698; Microsoft Support "Using the lobby in Microsoft Teams
+ * meetings", read 2026-12-15: "select View lobby to go right to the lobby or Mute these notifications"): muted, the notice and its chime
+ * stay away for the rest of this call, and the people waiting are still listed in People.
+ */
+function Lobby({ call, onView, onMute }: { call: CallInfo; onView?: () => void; onMute?: () => void }) {
   const { t } = useTranslation();
   const waiting = call.participants.filter((p) => p.response === CallResponse.Lobby);
   if (waiting.length === 0) return null;
@@ -203,6 +208,10 @@ function Lobby({ call }: { call: CallInfo }) {
       <h2>{t("call.lobbyList", { count: waiting.length })}</h2>
       {people.length > 0 && <ul>{people.map(row)}</ul>}
       {people.length > 1 && <button type="button" onClick={() => answer([], true)}>{t("call.letEveryoneIn")}</button>}
+      {(onView || onMute) && <div className="bc-call-lobby-actions">
+        {onView && <button type="button" onClick={onView}>{t("call.viewLobby")}</button>}
+        {onMute && <button type="button" onClick={onMute}>{t("call.muteLobby")}</button>}
+      </div>}
       {bots.length > 0 && <section aria-label={t("call.suspectedThreats", { count: bots.length })}>
         <h3>{t("call.suspectedThreats", { count: bots.length })}</h3>
         <p className="bc-call-scam">{t("call.suspectedBotsHint")}</p>
@@ -744,7 +753,8 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   const recorders = roomOptions?.recorders ?? "OrganizersAndPresenters";
   const mayRecord = role === null || (recorders !== "NoOne" && (runsMeeting(role) || (role === CallRole.Presenter && recorders === "OrganizersAndPresenters")));
   const mayStopRecording = role === null || runsMeeting(role) || (role === CallRole.Presenter && recorders === "OrganizersAndPresenters");
-  useLobbyChime(call, admits);
+  const [lobbyMuted, setLobbyMuted] = useState(false);
+  useLobbyChime(call, admits && !lobbyMuted);
   useDelegateJoinTone(call);
   const [adding, setAdding] = useState(false);
   const [chatting, setChatting] = useState(false);
@@ -1152,7 +1162,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
       </div>
       {role !== null && <p className="bc-call-role">{t(role === CallRole.Organizer ? "call.roleOrganizer" : role === CallRole.CoOrganizer ? "call.roleCoOrganizer"
         : role === CallRole.Presenter ? "call.rolePresenter" : "call.roleAttendee")}</p>}
-      {admits && call && !listing && <Lobby call={call} />}
+      {admits && call && !listing && !lobbyMuted && <Lobby call={call} onView={() => setListing(true)} onMute={() => setLobbyMuted(true)} />}
       {listing && call && <People call={call} me={me} role={role} admits={admits} managesView={manages} inRoom={[...snapshot.participants.map((p) => p.id), (me ?? "").replace(/-/g, "")]}
         snapshot={snapshot} connection={connection} />}
       <div className="bc-call-reactions" aria-live="polite">
