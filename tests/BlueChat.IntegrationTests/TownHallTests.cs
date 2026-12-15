@@ -174,6 +174,52 @@ public sealed class TownHallTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Restarting_sends_the_audience_back_to_wait_for_the_start_while_the_organisers_stay()
+    {
+        // T-658: attendees "return to the join screen, where they can rejoin"; presenters and producers "join the green room".
+        var tenant = "tr-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var speaker = await PersonAsync(tenant, "Speaker");
+        var ann = await PersonAsync(tenant, "Ann");
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-tr");
+        var meeting = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/townhalls", new
+        {
+            title = "Launch", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC", presenterIds = new[] { speaker.Id },
+            @public = false,
+        }));
+        var (id, chat, code) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("conversationId").GetGuid(), meeting.GetProperty("joinCode").GetString()!);
+        var callId = (await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = true }))).GetProperty("id").GetGuid();
+        await DataAsync(await speaker.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+
+        // Not live yet: nothing to restart.
+        (await RefusedAsync(await org.Client.PostAsync($"/api/v1/meetings/{id}/townhall/restart", null))).Should().Be((HttpStatusCode.Conflict, "townhall_not_live"));
+        await DataAsync(await org.Client.PostAsync($"/api/v1/meetings/{id}/townhall/start", null));
+        await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/meetings/by-code/{code}/join", new { }));
+        await DataAsync(await ann.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+
+        await using var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection);
+        var heard = new System.Collections.Concurrent.ConcurrentQueue<NodeCommand>();
+        await valkey.GetSubscriber().SubscribeAsync(RedisChannel.Pattern(NodeCommand.ChannelFor("*")), (_, value) =>
+        {
+            if (NodeCommand.Parse(value.ToString()) is { CallId: var call } command && call == callId) heard.Enqueue(command);
+        });
+
+        // Only those with production control restart it.
+        (await RefusedAsync(await speaker.Client.PostAsync($"/api/v1/meetings/{id}/townhall/restart", null))).Item1.Should().Be(HttpStatusCode.Forbidden);
+        var restarted = await DataAsync(await org.Client.PostAsync($"/api/v1/meetings/{id}/townhall/restart", null));
+        restarted.GetProperty("eventStartedAt").ValueKind.Should().Be(JsonValueKind.Null);
+        var until = DateTime.UtcNow.AddSeconds(10);
+        while (heard.IsEmpty && DateTime.UtcNow < until) await Task.Delay(20);
+        heard.Should().ContainSingle().Which.Should().Be(new NodeCommand(callId, NodeAction.Restart, ann.Id.ToString("N")), "only the audience is sent back");
+
+        // Ann waits for the start again; the organisers and presenters are still in; once started, Ann comes back in.
+        (await RefusedAsync(await ann.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null))).Should().Be((HttpStatusCode.Conflict, "call_in_lobby"));
+        await DataAsync(await speaker.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        await DataAsync(await org.Client.PostAsync($"/api/v1/meetings/{id}/townhall/start", null));
+        await DataAsync(await ann.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+    }
+
+    [Fact]
     public async Task Attendees_watch_only_wait_for_the_start_see_the_stage_not_each_other_and_their_questions_are_moderated()
     {
         var tenant = "th-" + Guid.NewGuid().ToString("N")[..10];

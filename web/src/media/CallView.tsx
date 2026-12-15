@@ -9,7 +9,7 @@ import { ScreenMarks } from "./ScreenMarks";
 import { useMirror } from "./mirror";
 import { useMeetingEnd } from "./useMeetingEnd";
 import type { ShownReaction } from "../api/brandedReactions";
-import { CommentOutlined, HourglassOutlined, LockOutlined, SettingOutlined, AppstoreOutlined, AudioMutedOutlined, AudioOutlined, DesktopOutlined, LeftOutlined, LikeOutlined, PushpinOutlined, RightOutlined, StarOutlined, MessageOutlined, PauseCircleOutlined, PhoneOutlined, StopOutlined, TeamOutlined, ApartmentOutlined, FileTextOutlined, QuestionCircleOutlined, VideoCameraAddOutlined, UserAddOutlined, VideoCameraOutlined, EyeOutlined, EyeInvisibleOutlined } from "@ant-design/icons";
+import { CommentOutlined, HourglassOutlined, ReloadOutlined, LockOutlined, SettingOutlined, AppstoreOutlined, AudioMutedOutlined, AudioOutlined, DesktopOutlined, LeftOutlined, LikeOutlined, PushpinOutlined, RightOutlined, StarOutlined, MessageOutlined, PauseCircleOutlined, PhoneOutlined, StopOutlined, TeamOutlined, ApartmentOutlined, FileTextOutlined, QuestionCircleOutlined, VideoCameraAddOutlined, UserAddOutlined, VideoCameraOutlined, EyeOutlined, EyeInvisibleOutlined } from "@ant-design/icons";
 import { CallChat } from "./CallChat";
 import { ChatBubbles } from "./ChatBubbles";
 import { QaPanel } from "./QaPanel";
@@ -922,6 +922,9 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
           <QuestionCircleOutlined aria-hidden="true" /></button>],
           ["people", role !== null && call && <button type="button" aria-pressed={listing} aria-label={t("call.people")} onClick={() => setListing((open) => !open)}>
           <TeamOutlined aria-hidden="true" /></button>],
+          ["restart", townHall && meetingId && !greenRoom && (runsMeeting(role) || producer) && <button type="button" aria-label={t("townHall.restart")}
+          onClick={() => { if (window.confirm(t("townHall.restartConfirm"))) void townHallsApi.restart(meetingId).then(() => setGreenRoom(true)).catch(() => undefined); }}>
+          <ReloadOutlined aria-hidden="true" /></button>],
           ["endAll", (runsMeeting(role) || producer) && <button type="button" className="bc-call-hangup" aria-label={t("call.endForEveryone")}
           onClick={() => { if (window.confirm(t("call.endConfirm"))) void callsApi.end(callId).catch(() => undefined); }}>
           <StopOutlined aria-hidden="true" /></button>],

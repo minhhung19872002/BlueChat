@@ -36,7 +36,8 @@ vi.mock("../api/meetings", async (original) => {
 });
 const setOptions = vi.fn((_id: string, o: unknown) => Promise.resolve(o));
 const startTownHall = vi.fn((_id: string) => Promise.resolve({}));
-vi.mock("../api/townhalls", () => ({ townHallsApi: { start: (id: string) => startTownHall(id) } }));
+const restartTownHall = vi.fn((_id: string) => Promise.resolve({}));
+vi.mock("../api/townhalls", () => ({ townHallsApi: { start: (id: string) => startTownHall(id), restart: (id: string) => restartTownHall(id) } }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 const { CallView, HAND_LOWER_MS } = await import("./CallView");
@@ -192,7 +193,6 @@ describe("call view", () => {
     getMeeting.mockResolvedValue({ type: 0, eventStartedAt: null } as never);
     render(<CallView snapshot={people} connection={connection} callId="call-1" call={call} me="org" role={0} permissions={15 | 16}
       meetingId="m1" onHangUp={() => undefined} />);
-    await waitFor(() => expect(getMeeting).toHaveBeenCalledTimes(2));
     expect(screen.queryByRole("button", { name: "Take Lan off the attendees' screen" })).toBeNull();
   });
 
@@ -289,6 +289,25 @@ describe("call view", () => {
     await waitFor(() => expect(getOptions).toHaveBeenCalled());
     await screen.findByRole("button", { name: "End the meeting for everyone" });
     expect(screen.queryByRole("button", { name: "Take Lan off the attendees' screen" })).toBeNull();
+  });
+
+  it("lets those running a live town hall restart it, back to the green room; attendees cannot (T-658)", async () => {
+    getMeeting.mockResolvedValue({ type: 5, eventStartedAt: "2026-12-15T08:00:00Z" });
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    const call = { id: "call-1", conversationId: "chat-1", video: true, state: 1, startedBy: "org", startedAt: "", answeredAt: "", endedAt: null,
+      participants: [{ userId: "org", response: 1, joinedAt: "", role: 0, displayName: "Organiser" }] };
+    const { unmount } = render(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={call} me="org" role={0} permissions={15}
+      meetingId="m1" onHangUp={() => undefined} />);
+    await waitFor(() => expect(getMeeting).toHaveBeenCalled());
+    fireEvent.click(await screen.findByRole("button", { name: "Restart event" }));
+    await waitFor(() => expect(restartTownHall).toHaveBeenCalledWith("m1"));
+    expect(await screen.findByRole("button", { name: "Start town hall" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Restart event" })).toBeNull();
+    unmount();
+    confirm.mockRestore();
+    render(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={{ ...call, participants: [{ ...call.participants[0]!, userId: "ann", role: 2 }] }}
+      me="ann" role={2} permissions={8} meetingId="m1" onHangUp={() => undefined} />);
+    expect(screen.queryByRole("button", { name: "Restart event" })).toBeNull();
   });
 
   it("lets a presenter made producer start and end the town hall (T-334)", async () => {

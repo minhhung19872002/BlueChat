@@ -27,4 +27,8 @@ public sealed class TownHallsController(IMediator mediator) : ControllerBase
     [HttpPost("meetings/{meetingId:guid}/townhall/start")]
     public async Task<ApiResponse<MeetingDto>> Start(Guid meetingId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new StartTownHall(meetingId), ct));
+
+    [HttpPost("meetings/{meetingId:guid}/townhall/restart")]
+    public async Task<ApiResponse<MeetingDto>> Restart(Guid meetingId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new RestartTownHall(meetingId), ct));
 }

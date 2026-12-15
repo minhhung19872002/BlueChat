@@ -279,7 +279,7 @@ export class CallConnection {
     ws.onclose = (event) => {
       if (ws !== this.ws || this.snapshot.state === "closed") return;
       // The node ended it on purpose (removed, ended for everyone, my other device took over), or I left: closed for good.
-      if (this.leaving || ["removed", "ended", "replaced"].includes(event.reason) || !this.renew) {
+      if (this.leaving || ["removed", "ended", "replaced", "restarting"].includes(event.reason) || !this.renew) {
         this.update({ state: "closed", closedReason: event.reason || null });
         return;
       }

@@ -22,6 +22,9 @@ public enum NodeAction
     /// ticket for it. Sent again with a fresh ticket whenever another viewer is placed here.
     /// </summary>
     Upstream,
+
+    /// <summary>Disconnect the participant because the event restarts (T-658): they go back to the join screen and wait for its start.</summary>
+    Restart,
 }
 
 /// <summary>

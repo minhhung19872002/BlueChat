@@ -3924,6 +3924,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("event_chat_id");
 
+                    b.Property<DateTimeOffset?>("EventRestartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("event_restarted_at");
+
                     b.Property<DateTimeOffset?>("EventStartedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("event_started_at");

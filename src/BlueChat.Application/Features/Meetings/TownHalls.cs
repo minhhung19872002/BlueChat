@@ -1,6 +1,9 @@
 using System.Text.Json;
 using BlueChat.Application.Features.Calls;
 using BlueChat.Domain;
+using BlueChat.Infrastructure.Calls;
+using BlueChat.Media;
+using BlueChat.Media.Recording;
 using BlueChat.Infrastructure.Common;
 using BlueChat.Infrastructure.Identity;
 using BlueChat.Infrastructure.Persistence;
@@ -22,6 +25,14 @@ public sealed record CreateTownHall(string Title, string? DescriptionHtml, DateT
 
 /// <summary>Starts a town hall: attendees waiting come in, others go straight in from now on.</summary>
 public sealed record StartTownHall(Guid MeetingId) : IRequest<MeetingDto>;
+
+/// <summary>
+/// Restarts a running event (T-658; Microsoft Support "Host a town hall in Microsoft Teams", read 2026-12-15: "After a town hall restarts,
+/// attendees will see a message indicating the event is restarting and return to the join screen, where they can rejoin. Presenters and
+/// producers will join the green room, where they can start the event again"; "there will be separate event recordings before and after
+/// the restart(s)"; "Q&amp;A and event chat will continue seamlessly").
+/// </summary>
+public sealed record RestartTownHall(Guid MeetingId) : IRequest<MeetingDto>;
 
 public sealed class CreateTownHallValidator : AbstractValidator<CreateTownHall>
 {
@@ -81,7 +92,7 @@ public sealed class CreateTownHallHandler(BlueChatDbContext db, IMediator mediat
 }
 
 public sealed class StartTownHallHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access, CallAccess calls, IPolicyResolver policies,
-    TimeProvider clock) : IRequestHandler<StartTownHall, MeetingDto>
+    TimeProvider clock, IMediator mediator, Microsoft.Extensions.Logging.ILogger<StartTownHallHandler> logger) : IRequestHandler<StartTownHall, MeetingDto>
 {
     public async Task<MeetingDto> Handle(StartTownHall request, CancellationToken ct)
     {
@@ -126,9 +137,87 @@ public sealed class StartTownHallHandler(BlueChatDbContext db, ICurrentUser curr
             if (call is not null)
             {
                 await calls.PublishAsync(call, "call.changed", ct);
+                // The recording the restart stopped (T-658) goes on as a new one.
+                if (meeting.EventRestartedAt is { } restarted
+                    && await db.Recordings.AnyAsync(r => r.CallId == call.Id && r.EndedAt == restarted, ct)
+                    && !await db.Recordings.AnyAsync(r => r.CallId == call.Id && (r.Status == RecordingStatus.Recording || r.Status == RecordingStatus.Stopping), ct))
+                {
+                    try
+                    {
+                        await mediator.Send(new SetRecording(call.Id, true), ct);
+                    }
+                    catch (AppException error)
+                    {
+                        Microsoft.Extensions.Logging.LoggerExtensions.LogInformation(logger, "Recording of restarted event {Meeting} did not start: {Code}", meeting.Id, error.Code);
+                    }
+                }
             }
         }
 
+        return await access.DtoAsync(meeting, ct);
+    }
+}
+
+public sealed class RestartTownHallHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access, CallAccess calls, MediaNodes nodes,
+    Recorders recorders, TimeProvider clock) : IRequestHandler<RestartTownHall, MeetingDto>
+{
+    public async Task<MeetingDto> Handle(RestartTownHall request, CancellationToken ct)
+    {
+        var meeting = await access.RequireAsync(request.MeetingId, ct);
+        // "Organizers, producers, and presenters who were assigned production capabilities can restart a town hall."
+        if (!Organizers.Produces(meeting, currentUser.UserId))
+        {
+            throw AppException.Forbidden("meeting_organizer_only");
+        }
+
+        if (meeting.Type != MeetingType.TownHall)
+        {
+            throw AppException.BadRequest("townhall_not_found");
+        }
+
+        var call = await db.Calls.FirstOrDefaultAsync(c => c.ConversationId == meeting.ConversationId && c.State != CallState.Ended, ct);
+        if (meeting.EventStartedAt is null || call is null)
+        {
+            throw AppException.Conflict("townhall_not_live");
+        }
+
+        var now = clock.GetUtcNow();
+        meeting.EventStartedAt = null;
+        meeting.EventRestartedAt = now;
+        // Attendees go back to the join screen and wait for the start again; organisers, presenters and producers stay, in the green room.
+        var options = MeetingOptionsDto.Read(meeting.Options);
+        var audience = await db.CallParticipants.Where(p => p.CallId == call.Id && p.Response != CallResponse.Lobby).ToListAsync(ct);
+        audience = audience.Where(p => MeetingRooms.RoleOf(meeting, options, p.UserId) == CallRole.Attendee && !Organizers.Produces(meeting, p.UserId)).ToList();
+        foreach (var person in audience)
+        {
+            person.JoinedAt = null;
+            person.BroughtOnScreen = false;
+            if (person.Response is CallResponse.Joined or CallResponse.Admitted)
+            {
+                person.Response = CallResponse.Pending;
+            }
+        }
+
+        // A separate recording before and after the restart: this one stops now.
+        var recording = await db.Recordings.FirstOrDefaultAsync(r => r.CallId == call.Id && r.Status == RecordingStatus.Recording, ct);
+        if (recording is not null)
+        {
+            recording.Status = RecordingStatus.Stopping;
+            recording.EndedAt = now;
+        }
+
+        await db.SaveChangesAsync(ct);
+        if (recording is not null)
+        {
+            await recorders.SendAsync(recording.RecorderId, new RecorderCommand(RecorderProtocol.Version, RecorderAction.Stop, recording.Id, recording.TenantId, call.Id));
+        }
+
+        foreach (var person in audience)
+        {
+            await nodes.SendToCallAsync(call.NodeId, new NodeCommand(call.Id, NodeAction.Restart, person.UserId.ToString("N")));
+        }
+
+        await calls.PublishAsync(call, "call.changed", ct);
         return await access.DtoAsync(meeting, ct);
     }
 }

@@ -1962,6 +1962,7 @@
     "rolePresenter": "You're a presenter",
     "roleAttendee": "You're an attendee",
     "removed": "You were removed from the meeting.",
+    "restarting": "The event is restarting. Join again in a moment.",
     "people": "People",
     "muteEveryone": "Mute everyone",
     "muteOne": "Mute {name}",
@@ -3247,7 +3248,9 @@
     "showEveryone": "Show everything to attendees",
     "bringScreenOn": "Show {name}'s screen to attendees",
     "takeScreenOff": "Hide {name}'s screen from attendees",
-    "startFailed": "The town hall could not start. Try again."
+    "startFailed": "The town hall could not start. Try again.",
+    "restart": "Restart event",
+    "restartConfirm": "Restart the event? Attendees go back to the join screen and wait until you start it again; the recording continues as a new one."
   },
   "apps": {
     "builtIn": "Apps in BlueChat",

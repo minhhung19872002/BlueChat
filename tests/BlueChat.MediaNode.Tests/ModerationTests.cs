@@ -204,6 +204,11 @@ public sealed class ModerationTests : IAsyncLifetime
 
         roster.GetProperty("participants")[0].GetProperty("id").GetString().Should().Be(lan.Id);
 
+        // A restarting event (T-658) sends its audience back to the join screen with its own reason.
+        var hoa = await JoinAsync(call, "Hoa");
+        Host.Apply(new NodeCommand(call, NodeAction.Restart, hoa.Id));
+        (await NextAsync(hoa.Socket, "never")).GetProperty("reason").GetString().Should().Be("restarting");
+
         Host.Apply(new NodeCommand(call, NodeAction.End));
         (await NextAsync(lan.Socket, "never")).GetProperty("reason").GetString().Should().Be("ended");
         await EventuallyAsync(() => Host.Rooms.All(r => r.CallId != call));

@@ -296,6 +296,8 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
     setActive(null);
     setSnapshot(null);
     if (snapshot.closedReason === "removed") setError(t("call.removed"));
+    // The event restarts (T-658): back to the join screen, to join again once it starts.
+    else if (snapshot.closedReason === "restarting") setError(t("call.restarting"));
     else if (snapshot.closedReason === "lost") setError(t("call.lost"));
   }, [active, snapshot, t]);
 

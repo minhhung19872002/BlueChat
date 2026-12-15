@@ -1745,6 +1745,10 @@ public sealed class Meeting : Entity
     /// <summary>A town hall's start (T-189): until then only its organisers and presenters are in (the green room).</summary>
     public DateTimeOffset? EventStartedAt { get; set; }
 
+    /// <summary>When the event was last restarted (T-658): a recording that ended at this very moment was stopped by the restart and
+    /// starts again, as a separate recording, when the event does.</summary>
+    public DateTimeOffset? EventRestartedAt { get; set; }
+
     /// <summary>An event's theming (T-337, webinars and town halls): banner and logo images (files uploaded to the event's chat) and the
     /// colour of its buttons and links, on its page and in its mails. Null: BlueChat's own.</summary>
     public Guid? BannerFileId { get; set; }

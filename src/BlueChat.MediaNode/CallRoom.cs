@@ -1125,6 +1125,9 @@ public sealed class CallRoom : IDisposable
             case NodeAction.Remove:
                 Disconnect(target, "removed");
                 break;
+            case NodeAction.Restart:
+                Disconnect(target, "restarting");
+                break;
         }
     }
 

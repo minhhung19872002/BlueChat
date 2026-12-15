@@ -1962,6 +1962,7 @@
     "rolePresenter": "Bạn là người trình bày",
     "roleAttendee": "Bạn là người dự",
     "removed": "Bạn đã bị đưa ra khỏi cuộc họp.",
+    "restarting": "Sự kiện đang khởi động lại. Hãy tham gia lại sau giây lát.",
     "people": "Người tham gia",
     "muteEveryone": "Tắt micro tất cả",
     "muteOne": "Tắt micro của {name}",
@@ -3247,7 +3248,9 @@
     "showEveryone": "Hiện tất cả cho khán giả",
     "bringScreenOn": "Cho khán giả thấy màn hình của {name}",
     "takeScreenOff": "Ẩn màn hình của {name} với khán giả",
-    "startFailed": "Chưa bắt đầu được town hall. Hãy thử lại."
+    "startFailed": "Chưa bắt đầu được town hall. Hãy thử lại.",
+    "restart": "Khởi động lại sự kiện",
+    "restartConfirm": "Khởi động lại sự kiện? Người dự quay về màn hình tham gia và chờ đến khi bạn bắt đầu lại; bản ghi tiếp tục thành bản mới."
   },
   "apps": {
     "builtIn": "Ứng dụng trong BlueChat",
