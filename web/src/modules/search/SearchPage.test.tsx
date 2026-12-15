@@ -54,6 +54,21 @@ describe("search results page", () => {
     expect(await screen.findByText("at /chat?c=c1&s=3&m=m1")).toBeTruthy();
   });
 
+  it("shows file results as a list or a grid, kept on this device (T-690)", async () => {
+    searchApi.search.mockResolvedValue({ ...empty, files: [{ fileId: "f1", name: "plan.pdf", size: 10, messageId: "m1", conversationId: "c1", sequence: 1,
+      teamId: null, channelId: null, sentAt: "2026-12-06T08:00:00Z", place: "Plans" }] });
+    render(<MemoryRouter initialEntries={["/search?q=plan&kind=files"]}><Routes><Route path="/search" element={<SearchPage />} /></Routes></MemoryRouter>);
+    expect(await screen.findByRole("button", { name: /plan\.pdf/ })).toBeTruthy();
+    const list = screen.getByRole("tabpanel");
+    expect(list.classList.contains("is-grid")).toBe(false);
+    fireEvent.click(screen.getByRole("radio", { name: "Grid view" }));
+    expect(screen.getByRole("tabpanel").classList.contains("is-grid")).toBe(true);
+    expect(localStorage.getItem("bc.search.files")).toBe("grid");
+    fireEvent.click(screen.getByRole("radio", { name: "List view" }));
+    expect(screen.getByRole("tabpanel").classList.contains("is-grid")).toBe(false);
+    expect(localStorage.getItem("bc.search.files")).toBeNull();
+  });
+
   it("turns From:, In: and Sent: in the query into the filters (T-685)", async () => {
     api.teams.mockResolvedValue([{ id: "t1", name: "Stock", channels: [{ id: "ch1", name: "Inbound" }] }]);
     searchApi.search.mockImplementation((_q: string, filters: { scope: string }) =>

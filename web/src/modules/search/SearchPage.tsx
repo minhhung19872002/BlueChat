@@ -1,3 +1,4 @@
+import { AppstoreOutlined, FileOutlined, UnorderedListOutlined } from "@ant-design/icons";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -41,6 +42,13 @@ export default function SearchPage() {
   const [place, setPlace] = useState("");
   const [teams, setTeams] = useState<Team[]>([]);
   const [more, setMore] = useState(false);
+  // File results as a list or a grid (T-690; Microsoft Support "What's new in Microsoft Teams", February 2026, read 2026-12-15: "View file
+  // search results in grid view" "for a more visual way to browse results."), kept on this device.
+  const [fileLayout, setFileLayoutState] = useState<"list" | "grid">(() => localStorage.getItem("bc.search.files") === "grid" ? "grid" : "list");
+  const setFileLayout = (value: "list" | "grid") => {
+    setFileLayoutState(value);
+    if (value === "grid") localStorage.setItem("bc.search.files", "grid"); else localStorage.removeItem("bc.search.files");
+  };
   const placed = kind === "messages" || kind === "files";
   // From:, In:, Sent:, quotation marks and a trailing * in the query (T-685): the words go to the server, the rest sets the filters below.
   const syntax = parseSearchSyntax(query);
@@ -126,9 +134,15 @@ export default function SearchPage() {
           </select></label>}
       </div>}
       {kind === "chats" && <GroupChatResults words={words} />}
+      {kind === "files" && <div className="bc-search-layout" role="radiogroup" aria-label={t("files.layout")}>
+        <button type="button" role="radio" aria-checked={fileLayout === "list"} aria-label={t("files.layoutList")} onClick={() => setFileLayout("list")}>
+          <UnorderedListOutlined aria-hidden="true" /></button>
+        <button type="button" role="radio" aria-checked={fileLayout === "grid"} aria-label={t("files.layoutGrid")} onClick={() => setFileLayout("grid")}>
+          <AppstoreOutlined aria-hidden="true" /></button>
+      </div>}
       {failed && <p role="alert">{t("search.failed")}</p>}
       {results && count(kind) === 0 && <p>{t("search.none")}</p>}
-      {results && <ul className="bc-search-page-list" role="tabpanel">
+      {results && <ul className={`bc-search-page-list${kind === "files" && fileLayout === "grid" ? " is-grid" : ""}`} role="tabpanel">
         {kind === "messages" && results.messages.map((h) => <li key={h.messageId}><button type="button"
           onClick={() => navigate(h.channelId && h.teamId && h.postId ? post(h.teamId, h.channelId, h.postId) : chat(h.conversationId, h.sequence, h.messageId))}>
           <strong>{h.senderName}</strong>{h.place && <small> · {h.place}</small>} <small>{new Date(h.sentAt).toLocaleString()}</small><span>{h.text}</span></button></li>)}
@@ -140,6 +154,7 @@ export default function SearchPage() {
           <strong>{h.channelName ?? h.teamName}</strong>{h.channelName && <small> · {h.teamName}</small>}</button></li>)}
         {kind === "files" && results.files.map((h) => <li key={`${h.fileId}-${h.messageId}`}><button type="button"
           onClick={() => navigate(h.channelId && h.teamId ? post(h.teamId, h.channelId, h.conversationId) : chat(h.conversationId, h.sequence, h.messageId))}>
+          {fileLayout === "grid" && <span className="bc-search-file-icon" aria-hidden="true"><FileOutlined /></span>}
           <strong>{h.name}</strong>{h.place && <small> · {h.place}</small>}</button></li>)}
       </ul>}
       {results?.next && placed && <button type="button" className="bc-search-more" disabled={more} onClick={loadMore}>{t("search.more")}</button>}

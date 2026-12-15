@@ -626,6 +626,14 @@ html[data-density="compact"] .bc-page {
   min-inline-size: 0; max-inline-size: 56rem; }
 .bc-search-page-form { display: flex; gap: 0.5rem; }
 .bc-search-page-form input { flex: 1; }
+/* File results as a grid (T-690). */
+.bc-search-layout { display: inline-flex; margin-block: 0.25rem 0.5rem; border: 1px solid var(--bc-border); border-radius: 0.65rem; overflow: hidden; }
+.bc-search-layout button { border: 0; padding: 0.4rem 0.65rem; background: var(--bc-surface); color: var(--bc-text); cursor: pointer; }
+.bc-search-layout button[aria-checked="true"] { background: var(--bc-primary); color: var(--bc-onPrimary); }
+.bc-search-page-list.is-grid { grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: 0.75rem; }
+.bc-search-page-list.is-grid button { block-size: 100%; align-content: start; border: 1px solid var(--bc-border); border-radius: 0.65rem; }
+.bc-search-file-icon { display: grid; place-items: center; block-size: 4.5rem; font-size: 2rem; border-radius: 0.5rem; background: var(--bc-surfaceRaised); }
+.bc-search-page-list.is-grid strong { overflow-wrap: anywhere; }
 .bc-search-page-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.25rem; }
 .bc-search-page-list button { display: grid; gap: 0.15rem; inline-size: 100%; text-align: start; padding: 0.5rem 0.75rem;
   background: none; border: 0; border-radius: 0.5rem; color: inherit; font: inherit; cursor: pointer; }
