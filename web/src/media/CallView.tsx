@@ -390,6 +390,9 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   const [reacting, setReacting] = useState(false);
   // Layouts (T-159–T-163): mine only, except the spotlight the organiser sets for everyone.
   const [layout, setLayout] = useState<Layout>("grid");
+  // "Focus on content" (T-683; Microsoft Support "Use video in Microsoft Teams", read 2026-12-15: "Pay close attention and eliminate
+  // distractions while someone is presenting content."): the content layout with no videos, for me only.
+  const [focusContent, setFocusContent] = useState(false);
   const [page, setPage] = useState(0);
   const [pinned, setPinned] = useState<string | null>(null);
   const [hideSelf, setHideSelf] = useState(false);
@@ -472,7 +475,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   const shownLayout: Layout = eventLayout === "speakers" ? "speaker" : eventLayout ? "content" : layout;
   const arrangement = arrange({ participants: snapshot.participants.map((p) => p.id), sharing: snapshot.sharing, speaker: snapshot.speaker,
     spotlight: snapshot.spotlight, pinned, hideCameraOff, videoFirst, cameraOff, layout: shownLayout, page, slots: slotsFor(perPage), perPage, signers,
-    contentOnly: eventLayout === "contentOnly", beside: !!snapshot.sharing[0] && snapshot.states[snapshot.sharing[0]]?.beside === true });
+    contentOnly: eventLayout === "contentOnly" || (eventLayout === null && focusContent && layout === "content"), beside: !!snapshot.sharing[0] && snapshot.states[snapshot.sharing[0]]?.beside === true });
   // A swap with the gallery lasts while the same screen is shared (T-677).
   useEffect(() => setSwapped(false), [arrangement.screen]);
   // "Turn off incoming video" (T-373; Microsoft Support "Use meeting controls in Microsoft Teams", read 2026-12-14: More actions > Turn off
@@ -914,8 +917,10 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
       </nav>}
       {viewing && <div className="bc-call-view-menu" role="group" aria-label={t("call.view")}>
         {(["grid", "speaker", "content"] as const).map((l) => (
-          <button key={l} type="button" aria-pressed={shownLayout === l} disabled={eventLayout !== null}
-            onClick={() => { setLayout(l); setPage(0); }}>{t(`call.layout_${l}`)}</button>))}
+          <button key={l} type="button" aria-pressed={shownLayout === l && !(l === "content" && focusContent && eventLayout === null)} disabled={eventLayout !== null}
+            onClick={() => { setLayout(l); setFocusContent(false); setPage(0); }}>{t(`call.layout_${l}`)}</button>))}
+        <button type="button" aria-pressed={eventLayout === null && layout === "content" && focusContent} disabled={eventLayout !== null}
+          onClick={() => { setLayout("content"); setFocusContent(true); setPage(0); }}>{t("call.layout_focus")}</button>
         {eventLayout && <p className="bc-call-view-note">{t("townHall.layoutChosen")}</p>}
         {manages && <fieldset className="bc-call-stage-layout"><legend>{t("townHall.stageLayout")}</legend>
           {STAGE_LAYOUTS.map((l) => <label key={l}><input type="radio" name="bc-stage-layout" checked={(snapshot.stageLayout ?? "content") === l}

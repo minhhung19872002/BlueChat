@@ -2030,6 +2030,7 @@
     "layout_grid": "Grid",
     "layout_speaker": "Speaker",
     "layout_content": "Content",
+    "layout_focus": "Focus on content",
     "hideSelf": "Hide my video",
     "hideCameraOff": "Hide people with the camera off",
     "pin": "Pin {name} for me",

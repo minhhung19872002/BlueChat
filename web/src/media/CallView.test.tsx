@@ -1164,6 +1164,25 @@ describe("call view", () => {
     delete (window as unknown as { chrome?: unknown }).chrome;
   });
 
+  it("focuses on shared content with no videos, for me only (T-683)", () => {
+    vi.stubGlobal("MediaStream", class { constructor(public readonly tracks: unknown[]) {} });
+    const track = {} as MediaStreamTrack;
+    render(<CallView snapshot={{ ...snapshot, participants: [{ id: "ann", name: "Ann" }, { id: "bob", name: "Bob" }], sharing: ["ann"],
+      video: new Map([["screen:ann", track]]) }} connection={connection} callId="call-1" onHangUp={() => undefined} />);
+    const tiles = () => document.querySelectorAll(".bc-call-grid .bc-call-tile").length;
+    fireEvent.click(screen.getByRole("button", { name: "View" }));
+    fireEvent.click(screen.getByRole("button", { name: "Content" }));
+    expect(tiles()).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole("button", { name: "Focus on content" }));
+    expect(screen.getByRole("button", { name: "Focus on content" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Content" }).getAttribute("aria-pressed")).toBe("false");
+    expect(tiles()).toBe(0);
+    expect(document.querySelector(".bc-call-screen")).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Content" }));
+    expect(tiles()).toBeGreaterThan(0);
+    vi.unstubAllGlobals();
+  });
+
   it("lets the one in the spotlight leave it (T-680)", () => {
     const { rerender } = render(<CallView snapshot={{ ...snapshot, spotlight: "bob" }} connection={connection} callId="call-1" onHangUp={() => undefined} />);
     expect(screen.queryByRole("button", { name: "Exit spotlight" })).toBeNull();
