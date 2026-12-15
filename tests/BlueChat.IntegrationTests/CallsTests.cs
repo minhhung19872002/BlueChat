@@ -57,6 +57,33 @@ public sealed class CallsTests(StackFixture stack)
         .ToList();
 
     [Fact]
+    public async Task A_call_ends_for_everyone_after_thirty_hours_even_with_people_in_it()
+    {
+        // T-663: Duration "30 hours" for meetings and events.
+        var (alice, bob, chat) = await DirectChatAsync();
+        await NodeUpAsync("node-30h");
+        var callId = (await DataAsync(await alice.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }))).GetProperty("id").GetGuid();
+        await DataAsync(await alice.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        await DataAsync(await bob.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        var nodeId = "node-30h";
+        await NodeUpAsync(nodeId, (callId, 2));
+        await using var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection);
+        var heard = new System.Collections.Concurrent.ConcurrentQueue<NodeCommand>();
+        await valkey.GetSubscriber().SubscribeAsync(RedisChannel.Pattern(NodeCommand.ChannelFor("*")), (_, value) =>
+        {
+            if (NodeCommand.Parse(value.ToString()) is { } command && command.CallId == callId) heard.Enqueue(command);
+        });
+
+        var started = DateTimeOffset.UtcNow;
+        await SweepAsync(started.AddHours(29));
+        (await DataAsync(await alice.Client.GetAsync($"/api/v1/calls/{callId}"))).GetProperty("state").GetInt32().Should().Be((int)CallState.Active);
+        await SweepAsync(started.AddHours(30).AddMinutes(1));
+        (await DataAsync(await alice.Client.GetAsync($"/api/v1/calls/{callId}"))).GetProperty("state").GetInt32().Should().Be((int)CallState.Ended);
+        for (var i = 0; i < 200 && heard.IsEmpty; i++) await Task.Delay(25);
+        heard.Select(c => c.Action).Should().Contain(NodeAction.End, "everyone on the node is let go");
+    }
+
+    [Fact]
     public async Task A_call_from_a_group_chat_holds_twenty_people()
     {
         var tenant = "c20-" + Guid.NewGuid().ToString("N")[..10];

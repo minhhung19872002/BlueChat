@@ -113,6 +113,10 @@ public sealed class CallSweep(BlueChatDbContext db, MediaNodes nodes, IServiceSc
     public static readonly SemaphoreSlim OnePass = new(1, 1);
     public static readonly TimeSpan EmptyFor = TimeSpan.FromSeconds(30);
 
+    /// <summary>How long a call or meeting lasts at most (T-663; Microsoft Learn "Meetings and events feature comparison", updated 2026-09-17,
+    /// read 2026-12-15: Duration "30 hours" for meetings and events); then it ends for everyone.</summary>
+    public static readonly TimeSpan MaxLength = TimeSpan.FromHours(30);
+
     /// <summary>A parked call nobody picked up "within 5 minutes" rings again (T-535): the one who parked it, as a call to answer.</summary>
     public static readonly TimeSpan ParkedFor = TimeSpan.FromMinutes(5);
 
@@ -184,7 +188,13 @@ public sealed class CallSweep(BlueChatDbContext db, MediaNodes nodes, IServiceSc
                     await RingParkerAgainAsync(call, ct);
                 }
 
-                if (await nodes.OccupancyAsync(call.Id) > 0)
+                if ((call.AnsweredAt ?? call.CreatedAt) < now - MaxLength)
+                {
+                    // Everyone on the node is let go, as when the organiser ends it for everyone.
+                    await nodes.SendToCallAsync(call.NodeId, new BlueChat.Media.NodeCommand(call.Id, BlueChat.Media.NodeAction.End));
+                    how = CallEndings.Ended;
+                }
+                else if (await nodes.OccupancyAsync(call.Id) > 0)
                 {
                     await db.Calls.IgnoreQueryFilters().Where(c => c.Id == call.Id).ExecuteUpdateAsync(c => c.SetProperty(x => x.LastOccupiedAt, now), ct);
                     continue;
