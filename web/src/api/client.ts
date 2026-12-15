@@ -2,7 +2,7 @@ import { insufficientClaims, sessionHeaders, signIn } from "../auth/auth";
 import { config } from "../config";
 import i18n from "../i18n";
 import type { FeedbackBody } from "./types";
-import type { TeamAnalytics, TeamAnalyticsRow, ChatMessage, ChatSection, SharedFile, SharedLink, PersonProfile, Conversation, ConversationMember, LinkPreview, Me, Person, MessageChanges, MessagePage, Draft, PinnedMessage, ReadReceipts, SavedMessage, MessageReminder, FollowedPost, ScheduledMessage, UserSettings, Team, TeamChannel, TeamMember, TeamSettings, PublicTeam, DeletedChannel, ChannelPost, TeamJoinRequest, PrivateChannelMember, PrivateChannelSummary, ChannelModeration, TeamTag, ChannelNote, ChannelShare, ChannelInvite, TeamTemplate, TeamCodeJoin, TeamLink, ChannelFolder, ChannelMentions, ActivityEntry, FileHit, FileVersion } from "./types";
+import type { ChatJoinLink, ChatJoinPreview, TeamAnalytics, TeamAnalyticsRow, ChatMessage, ChatSection, SharedFile, SharedLink, PersonProfile, Conversation, ConversationMember, LinkPreview, Me, Person, MessageChanges, MessagePage, Draft, PinnedMessage, ReadReceipts, SavedMessage, MessageReminder, FollowedPost, ScheduledMessage, UserSettings, Team, TeamChannel, TeamMember, TeamSettings, PublicTeam, DeletedChannel, ChannelPost, TeamJoinRequest, PrivateChannelMember, PrivateChannelSummary, ChannelModeration, TeamTag, ChannelNote, ChannelShare, ChannelInvite, TeamTemplate, TeamCodeJoin, TeamLink, ChannelFolder, ChannelMentions, ActivityEntry, FileHit, FileVersion } from "./types";
 import { DRAFT_DEVICE } from "./draftRevision";
 
 // All HTTP calls go through this module (spec §13): it adds the session's CSRF header and the UI language, unwraps the
@@ -288,6 +288,11 @@ export const api = {
     request<ChatMessage>("POST", `/api/v1/chats/${conversationId}/external-members`, { address }),
   addMembers: (conversationId: string, userIds: string[], history: number, historyDays: number | null) =>
     request<ChatMessage>("POST", `/api/v1/chats/${conversationId}/members`, { userIds, history, historyDays }),
+  /** A group chat's join link (T-642). */
+  joinLink: (conversationId: string) => request<ChatJoinLink>("GET", `/api/v1/chats/${conversationId}/join-link`),
+  setJoinLink: (conversationId: string, on: boolean) => request<ChatJoinLink>("PUT", `/api/v1/chats/${conversationId}/join-link`, { on }),
+  joinPreview: (token: string) => request<ChatJoinPreview>("GET", `/api/v1/chats/join/${encodeURIComponent(token)}`),
+  joinByLink: (token: string) => request<{ conversationId: string }>("POST", `/api/v1/chats/join/${encodeURIComponent(token)}`),
   removeMember: (conversationId: string, userId: string) => request<ChatMessage>("DELETE", `/api/v1/chats/${conversationId}/members/${userId}`),
   leave: (conversationId: string, removeHistory = false) =>
     request<ChatMessage>("POST", `/api/v1/chats/${conversationId}/leave${removeHistory ? "?removeHistory=true" : ""}`),

@@ -1,6 +1,6 @@
 import { CloseOutlined, UserAddOutlined } from "@ant-design/icons";
 import { PersonName } from "../../presence/PersonCard";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { EmojiPicker } from "./EmojiPicker";
 import { emojiImage, illustrationImage } from "./emojiImage";
@@ -130,8 +130,10 @@ export interface MemberView { userId: string; displayName: string; self: boolean
   trust?: TrustKind }
 
 /** Members of a group chat: add people with a history choice, remove someone, rename, leave. */
-export function MembersPanel({ title, members, search, onAdd, onAddExternal, onRemove, onRename, onLeave, onClose, onImage }: {
+export function MembersPanel({ title, members, search, onAdd, onAddExternal, onRemove, onRename, onLeave, onClose, onImage, joinLink }: {
   title: string;
+  /** The chat's join link setting (T-642). */
+  joinLink?: ReactNode;
   /** Sets the group chat image from a picture file (PNG, JPEG, GIF or WebP up to 4 MB); null removes it. */
   onImage?: (file: File | null) => Promise<void>;
   members: MemberView[];
@@ -193,6 +195,7 @@ export function MembersPanel({ title, members, search, onAdd, onAddExternal, onR
         // One fixed light background: the picture is shared by everyone in the group, whatever theme each person uses.
         void run(async () => onImage(await emojiImage(emoji, palettes.light.surfaceRaised)), "people.imageFailed");
       }} />}
+      {joinLink}
       <ul className="bc-people-members">
         {members.map((member) => <li key={member.userId}><span>{member.self ? member.displayName : <PersonName userId={member.userId} name={member.displayName} />}{member.trust && <> <TrustBadge kind={member.trust} /></>}</span>
           {!member.self && onRemove && <button type="button" className="bc-chat-action" onClick={() => void run(() => onRemove(member.userId), "people.removeFailed")}>{t("people.removeMember")}</button>}

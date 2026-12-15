@@ -973,7 +973,7 @@ public sealed class ChangeSubscriptionListener(BlueChatDbContext db, ChangeNotif
     /// <summary>A chat's system message about people joining (created) or leaving (deleted).</summary>
     private static (string ChangeType, IReadOnlyList<Guid> People)? MembershipChange(StoredMessage message) => message.Event switch
     {
-        { Type: SystemEventTypes.MembersAdded or SystemEventTypes.MembersAutoAdded } e => ("created", e.UserIds),
+        { Type: SystemEventTypes.MembersAdded or SystemEventTypes.MembersAutoAdded or SystemEventTypes.MemberJoinedByLink } e => ("created", e.UserIds),
         { Type: SystemEventTypes.MemberRemoved or SystemEventTypes.MembersAutoRemoved } e => ("deleted", e.UserIds),
         { Type: SystemEventTypes.MemberLeft } e => ("deleted", e.UserIds.Count > 0 ? e.UserIds : [e.ActorId]),
         _ => null,

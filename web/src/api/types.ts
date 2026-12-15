@@ -217,6 +217,8 @@ export interface Me {
   /** Reporting messages as spam or phishing, and as harmful or for another reason (messaging policy, T-641). */
   reportSecurity?: boolean;
   reportCompliance?: boolean;
+  /** Turning on a group chat's join link (messaging policy, T-642). */
+  groupChatJoinLinks?: boolean;
   /** The messaging policy allows suggestions to schedule a message (T-488). */
   scheduleSendSuggestions?: boolean;
 }
@@ -267,7 +269,8 @@ export const MessageKind = { Text: 0, System: 1 } as const;
 /** Payload of a system message; the client renders it in the reader's language. */
 export interface SystemEvent {
   type: "members.added" | "member.removed" | "member.left" | "conversation.renamed" | "conversation.imageChanged"
-    | "call.missed" | "call.declined" | "call.ended" | "recording.ready" | "recording.failed" | "members.autoAdded" | "members.autoRemoved";
+    | "call.missed" | "call.declined" | "call.ended" | "recording.ready" | "recording.failed" | "members.autoAdded" | "members.autoRemoved"
+    | "member.joinedByLink";
   actorId: string;
   userIds: string[];
   title: string | null;
@@ -839,3 +842,9 @@ export type CalendarAccess = "busy" | "titles" | "details" | "edit" | "delegate"
 export type MeetingChatChoice = "on" | "muteUntilJoin" | "mute";
 
 export type CalendarNotificationKind = "invites" | "updates" | "cancellations" | "forwarded";
+
+/** A group chat's join link (T-642): whether it is on, and its token. */
+export interface ChatJoinLink { on: boolean; token: string | null }
+
+/** What a join link leads to, before joining (T-642). */
+export interface ChatJoinPreview { conversationId: string; title: string | null; people: string[]; count: number; member: boolean }

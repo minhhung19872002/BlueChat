@@ -105,6 +105,11 @@ public sealed record MessagingPolicySettings
     /// of the group"; "Users can add up to 250 members to their recipient list." Off until an admin turns it on, as that page has it.</summary>
     public bool AllowChatWithGroup { get; init; }
 
+    /// <summary>"AllowGroupChatJoinLinks" (T-642; Set-CsTeamsMessagingPolicy, updated 2025-11-06): "This setting determines if users in a group
+    /// chat can create and share join links for other users within the organization to join that chat." The page gives no default;
+    /// BlueChat's is off, as work accounts have had no such links.</summary>
+    public bool AllowGroupChatJoinLinks { get; init; }
+
     /// <summary>"AllowSecurityEndUserReporting" (T-641; Set-CsTeamsMessagingPolicy, updated 2025-11-06, read 2026-12-15): "This setting
     /// determines if users can report any security concern posted in message to their admin." In BlueChat: reporting a message as spam or
     /// phishing (T-324).</summary>

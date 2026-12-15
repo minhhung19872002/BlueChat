@@ -2577,6 +2577,11 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("federation_id");
 
+                    b.Property<string>("JoinLinkToken")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("join_link_token");
+
                     b.Property<DateTimeOffset?>("LastMessageAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("last_message_at");
@@ -2630,6 +2635,11 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_conversations");
+
+                    b.HasIndex("JoinLinkToken")
+                        .IsUnique()
+                        .HasDatabaseName("ix_conversations_join_link_token")
+                        .HasFilter("join_link_token IS NOT NULL");
 
                     b.HasIndex("TenantId")
                         .HasDatabaseName("ix_conversations_tenant_id");

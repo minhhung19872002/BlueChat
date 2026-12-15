@@ -198,6 +198,10 @@ public sealed class Conversation : Entity
     /// <summary>A channel message that is also a reply in this thread ("Thread and channel", T-078): it leads back there.</summary>
     public Guid? RepliedInPostId { get; set; }
 
+    /// <summary>A group chat's join link (T-642): people of the organisation who open it join the chat; null while "Allow join via link"
+    /// is off. Turning it off and on again makes a new one.</summary>
+    public string? JoinLinkToken { get; set; }
+
     /// <summary>The posts of one cross-post share this (T-080): its channels are added and removed by editing.</summary>
     public Guid? CrossPostId { get; set; }
 }

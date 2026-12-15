@@ -160,6 +160,25 @@ public sealed class ChatsController(IMediator mediator) : ControllerBase
         ApiResponse.Ok(await mediator.Send(new AddConversationMembers(conversationId, request.UserIds, request.History,
             request.HistoryDays), ct));
 
+    /// <summary>A group chat's join link (T-642): whether "Allow join via link" is on, and the link's token.</summary>
+    [HttpGet("{conversationId:guid}/join-link")]
+    public async Task<ApiResponse<ChatJoinLinkDto>> JoinLink(Guid conversationId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetChatJoinLink(conversationId), ct));
+
+    [HttpPut("{conversationId:guid}/join-link")]
+    public async Task<ApiResponse<ChatJoinLinkDto>> SetJoinLink(Guid conversationId, ChatJoinLinkRequest request, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SetChatJoinLink(conversationId, request.On), ct));
+
+    /// <summary>What a join link leads to, before joining (T-642).</summary>
+    [HttpGet("join/{token}")]
+    public async Task<ApiResponse<ChatJoinPreviewDto>> JoinPreview(string token, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new PreviewChatJoinLink(token), ct));
+
+    /// <summary>Joins the group chat behind a join link (T-642); answers with the chat's id.</summary>
+    [HttpPost("join/{token}")]
+    public async Task<ApiResponse<object>> Join(string token, CancellationToken ct) =>
+        ApiResponse.Ok<object>(new { conversationId = await mediator.Send(new JoinChatByLink(token), ct) });
+
     [HttpGet("{conversationId:guid}/members")]
     public async Task<ApiResponse<IReadOnlyList<ConversationMemberDto>>> Members(Guid conversationId, CancellationToken ct) =>
         ApiResponse.Ok(OrganisationApps.IsApp(User)
@@ -457,3 +476,5 @@ public sealed record ReactionRequest(string Emoji);
 public sealed record ReadConversationRequest(long Sequence);
 
 public sealed record ReadConversationDto(long LastReadSequence);
+
+public sealed record ChatJoinLinkRequest(bool On);

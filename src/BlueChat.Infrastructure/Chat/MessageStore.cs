@@ -76,6 +76,8 @@ public static class SystemEventTypes
     /// <summary>An org-wide team's sync added (or removed) these people (T-053).</summary>
     public const string MembersAutoAdded = "members.autoAdded";
     public const string MembersAutoRemoved = "members.autoRemoved";
+    /// <summary>Someone joined a group chat through its join link (T-642).</summary>
+    public const string MemberJoinedByLink = "member.joinedByLink";
 }
 
 public static class MessageLimits

@@ -295,3 +295,7 @@ button.bc-chat-status-mark { border: 0; background: transparent; cursor: pointer
 /* A meeting that turned off copying its chat (T-595). */
 .bc-chat-nocopy .bc-chat-messages { user-select: none; -webkit-user-select: none; }
 .bc-chat-nocopy-note { margin: 0.25rem 1.75rem 0; font-size: 0.8rem; color: var(--bc-textMuted); }
+/* A group chat's join link (T-642). */
+.bc-join-link { display: grid; gap: 0.35rem; padding-block: 0.25rem; }
+.bc-join-link small { color: var(--bc-text-muted, inherit); }
+.bc-join-chat-title { font-weight: 600; margin: 0; }

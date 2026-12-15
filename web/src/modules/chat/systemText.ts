@@ -18,5 +18,6 @@ export function systemText(event: SystemEvent, person: (userId: string) => strin
     case "recording.failed": return t("chat.system.recordingFailed", values);
     case "members.autoAdded": return t("chat.system.membersAutoAdded", values);
     case "members.autoRemoved": return t("chat.system.membersAutoRemoved", values);
+    case "member.joinedByLink": return t("chat.system.memberJoinedByLink", values);
   }
 }

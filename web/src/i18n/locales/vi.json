@@ -1106,6 +1106,7 @@
       "recordingReady": "Bản ghi do {actor} bắt đầu đã sẵn sàng.",
       "recordingFailed": "Không tạo được bản ghi do {actor} bắt đầu.",
       "membersAutoAdded": "{people} đã được tự động thêm vào nhóm.",
+      "memberJoinedByLink": "{actor} đã tham gia chat qua liên kết.",
       "membersAutoRemoved": "{people} đã được tự động xoá khỏi nhóm."
     },
     "chatOff": "Tổ chức đã tắt trò chuyện của bạn. Bạn vẫn đọc được những gì đã nói.",
@@ -1382,6 +1383,24 @@
   "languageName": {
     "en": "English",
     "vi": "Tiếng Việt"
+  },
+  "joinLink": {
+    "title": "Liên kết tham gia",
+    "allow": "Cho mọi người tham gia bằng liên kết",
+    "address": "Địa chỉ liên kết tham gia",
+    "copy": "Sao chép liên kết",
+    "copied": "Đã sao chép",
+    "note": "Ai trong tổ chức có liên kết này đều có thể vào chat và đọc từ lúc họ vào.",
+    "changeFailed": "Không đổi được liên kết tham gia.",
+    "joinTitle": "Tham gia chat nhóm",
+    "loading": "Đang tải…",
+    "gone": "Liên kết tham gia này không còn dùng được.",
+    "peopleMore": "{people} và {count} người khác",
+    "historyNote": "Bạn sẽ thấy tin nhắn gửi từ lúc bạn tham gia.",
+    "join": "Tham gia",
+    "open": "Mở chat",
+    "cancel": "Huỷ",
+    "joinFailed": "Không tham gia được chat."
   },
   "people": {
     "leaveRemoveHistory": "Xoá luôn lịch sử chat khỏi danh sách chat và kết quả tìm của tôi",
@@ -2650,6 +2669,7 @@
         "audioMessageEnabledType": "Tin nhắn âm thanh (clip)",
         "allowUserChat": "Trò chuyện",
         "allowChatWithGroup": "Chat với nhóm",
+        "allowGroupChatJoinLinks": "Liên kết tham gia chat nhóm",
         "allowCallForwardingToUser": "Chuyển tiếp và đổ chuông đồng thời tới người khác",
         "allowCallGroups": "Nhóm cuộc gọi",
         "allowDelegation": "Uỷ quyền nhận cuộc gọi",

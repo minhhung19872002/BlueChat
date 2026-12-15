@@ -23,6 +23,7 @@ import { useMessageThread } from "./useMessageThread";
 import { useLinkParams } from "../deepLink";
 import { AppTabFrame } from "../apps/AppTabFrame";
 import { uploadFile } from "../../api/tus";
+import { JoinChatDialog, JoinLinkSetting } from "./ChatJoinLink";
 import type { CloudFile } from "./CloudFilePicker";
 import { MembersPanel, NewChatPanel, type TagChoice } from "./ChatPeople";
 import { FilesPanel } from "./FilesPanel";
@@ -127,6 +128,8 @@ export default function ChatPage() {
   const [searchFilters, setSearchFilters] = useState<SearchFilters>({});
   // ?new=1 (T-451): a window opened to start a chat opens on "New chat".
   const [newChat, setNewChat] = useState(() => params?.get("new") === "1" && !params.get("c"));
+  // A group chat's join link opened (T-642): ?join=<token>.
+  const [joining, setJoining] = useState(() => params?.get("join") ?? null);
   const [showMembers, setShowMembers] = useState(false);
   const [tab, setTab] = useState<ChatTab>("chat");
   const me = useSession((state) => state.me);
@@ -638,6 +641,7 @@ export default function ChatPage() {
       await api.setConversationImage(selectedId, fileId);
       await refreshMembers();
     }}
+    joinLink={selectedChat.external ? undefined : <JoinLinkSetting conversationId={selectedId} canChange={me?.groupChatJoinLinks === true && !isGuest} />}
     onClose={() => setShowMembers(false)} /> : null;
 
   const sectionAction = useCallback(async (action: SectionAction) => {
@@ -735,6 +739,12 @@ export default function ChatPage() {
   // Profile cards from people's names (T-344): chat or call them in their one-to-one chat.
   const personActions = usePersonActions();
   return <PersonCardProvider actions={personActions}>
+    {joining && <JoinChatDialog token={joining} onClose={() => setJoining(null)} onOpen={(id) => {
+      setJoining(null);
+      void queryClient.invalidateQueries({ queryKey: chatsKey });
+      setOpenChannel(null);
+      setSelectedId(id);
+    }} />}
     {webhooksFor && <WebhooksDialog target={{ conversationId: webhooksFor }} onClose={() => setWebhooksFor(null)} />}
     {botsFor && <div className="bc-meeting-dialog" role="dialog" aria-label={t("bots.chatTitle")}>
       <h2>{t("bots.chatTitle")}</h2>
