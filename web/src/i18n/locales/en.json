@@ -599,6 +599,10 @@
     "layoutGrid": "Grid view"
   },
   "activity": {
+    "otherOrgs": "Activity in other organisations",
+    "otherOrgsUnread": "{count} unread",
+    "otherOrgsOpen": "Open their shared channels",
+    "otherOrgsNone": "Nothing new there.",
     "notificationSettings": "Notification settings",
     "from": "From",
     "workspace": "YOUR WORKSPACE",

@@ -8,6 +8,8 @@ import { api } from "../../api/client";
 import { ActivityKind, type ActivityEntry, type UserEvent } from "../../api/types";
 import { ACTIVITY_SEEN_EVENT } from "../../layout/ActivityBadge";
 import { onEvent } from "../../realtime/gateway";
+import { useSession } from "../../store/session";
+import { OtherOrgsActivity } from "./OtherOrgsActivity";
 import { ActivityWorkspace, type ActivityItem, type ActivityKind as ViewKind } from "./ActivityWorkspace";
 
 const activityKey = ["activity"] as const;
@@ -63,6 +65,8 @@ export default function ActivityPage() {
   const queryClient = useQueryClient();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const feed = useQuery({ queryKey: activityKey, queryFn: api.activity });
+  // Activity kept for me by other organisations (T-675); guests have no shared channels of their own elsewhere.
+  const isGuest = useSession((state) => state.me?.isGuest) === true;
   useEffect(() => {
     void api.activitySeen().then(() => window.dispatchEvent(new Event(ACTIVITY_SEEN_EVENT))).catch(() => undefined);
   }, []);
@@ -87,7 +91,7 @@ export default function ActivityPage() {
   const reload = () => queryClient.invalidateQueries({ queryKey: activityKey });
   const personActions = usePersonActions();
   const markRead = async (id: string) => { await api.activityRead(id, true); await reload(); };
-  return <PersonCardProvider actions={personActions}><ActivityWorkspace items={items} selectedId={selectedId} unavailable={feed.isError}
+  return <PersonCardProvider actions={personActions}>{!isGuest && <OtherOrgsActivity />}<ActivityWorkspace items={items} selectedId={selectedId} unavailable={feed.isError}
     onSelect={(id) => { setSelectedId(id); if (!entries.find((entry) => entry.id === id)?.read) void markRead(id); }}
     onMarkRead={(id) => void markRead(id)}
     onMarkAllRead={() => void api.activityReadAll().then(reload)}

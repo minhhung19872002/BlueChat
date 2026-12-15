@@ -599,6 +599,10 @@
     "layoutGrid": "Dạng lưới"
   },
   "activity": {
+    "otherOrgs": "Hoạt động ở tổ chức khác",
+    "otherOrgsUnread": "{count} chưa đọc",
+    "otherOrgsOpen": "Mở kênh chia sẻ của họ",
+    "otherOrgsNone": "Không có gì mới.",
     "notificationSettings": "Cài đặt thông báo",
     "from": "Từ",
     "workspace": "KHÔNG GIAN CỦA BẠN",

@@ -1,7 +1,7 @@
 import { request } from "./client";
 import { fileObjectUrl, uploadFile } from "./tus";
 import type { CallTicket } from "./calls";
-import type { ChannelPost, ChatMessage, PrivateChannelMember } from "./types";
+import type { ActivityEntry, ChannelPost, ChatMessage, PrivateChannelMember } from "./types";
 
 /** A shared channel of another organisation the person is in (T-073, D92); `meId` is the person there, whose messages are theirs. */
 export interface ExternalChannel { hostId: string; hostName: string; teamId: string; teamName: string; channelId: string; channelName: string; meId: string }
@@ -35,6 +35,8 @@ export const externalChannelsApi = {
     request<ChatMessage>("DELETE", `${base(c)}/${postId}/messages/${messageId}`, undefined, host(c)),
   react: (c: ExternalChannel, postId: string, messageId: string, emoji: string, present: boolean) =>
     request<ChatMessage>("PUT", `${base(c)}/${postId}/messages/${messageId}/reactions`, { emoji, present }, host(c)),
+  /** All the person's activity there, newest first (T-675), read through the host. */
+  activity: (c: ExternalChannel) => request<ActivityEntry[]>("GET", "/api/v1/activity?limit=100", undefined, host(c)),
   /** The person's unread activity there (mentions, replies) — kept by the host, read through it (T-073). */
   unread: (c: ExternalChannel) => request<{ id: string; channelId: string | null }[]>("GET", "/api/v1/activity?filter=1&limit=100", undefined, host(c)),
   markRead: (c: ExternalChannel) => request<unknown>("POST", `/api/v1/activity/channels/${c.channelId}/read`, undefined, host(c)),
