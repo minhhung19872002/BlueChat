@@ -425,7 +425,8 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   // above it, or beside it on the right; kept on this device.
   const [galleryAt, setGalleryAt] = useState<GalleryPlace>(() => {
     const kept = localStorage.getItem("bc.call.galleryAt");
-    return kept === "top" || kept === "side" ? kept : "bottom";
+    if (kept === "top" || kept === "side") return kept;
+    return localStorage.getItem("bc.call.galleryTop") === "on" ? "top" : "bottom"; // the earlier switch (T-676)
   });
   const galleryTop = galleryAt === "top";
   // "Swap content with gallery" (T-677; same page: "Select a participant's videos in gallery view to swap the content being shared
@@ -928,6 +929,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
         <label>{t("call.galleryAt")}<select value={galleryAt} onChange={(e) => {
           const place = e.target.value as GalleryPlace;
           setGalleryAt(place);
+          localStorage.removeItem("bc.call.galleryTop");
           if (place === "bottom") localStorage.removeItem("bc.call.galleryAt"); else localStorage.setItem("bc.call.galleryAt", place);
         }}>{(["bottom", "top", "side"] as const).map((place) => <option key={place} value={place}>{t(`call.galleryAt_${place}`)}</option>)}</select></label>
         <label><input type="checkbox" checked={hideSelf} onChange={(e) => setHideSelf(e.target.checked)} />{t("call.hideSelf")}</label>
