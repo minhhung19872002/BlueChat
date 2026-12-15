@@ -144,6 +144,13 @@ describe("chat in a call", () => {
     expect(await screen.findByText("meeting hello")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Close the side chat with An" }));
     expect(within(screen.getByRole("tablist")).queryByRole("tab", { name: "An" })).toBeNull();
+
+    // Closing the chat panel and opening it again keeps the side chats still open.
+    cleanup();
+    render(<CallChat conversationId="chat1" onClose={() => undefined} people={[{ userId: "an", displayName: "An" }, { userId: "bo", displayName: "Bo" }]} />);
+    const kept = within(screen.getByRole("tablist")).getAllByRole("tab");
+    expect(kept.map((tab) => tab.textContent)).toEqual(["Meeting chat", "An, Bo"]);
+    expect(kept[0]!.getAttribute("aria-selected")).toBe("true");
   });
 
   it("offers no side chats when the person turned them off", () => {

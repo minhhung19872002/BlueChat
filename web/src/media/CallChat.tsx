@@ -13,6 +13,10 @@ import { onEvent } from "../realtime/gateway";
 
 const PAGE = 30;
 
+interface SideTab { id: string; title: string }
+/** The side chats open beside each meeting chat (T-048), kept when the chat panel closes, until the page is left. */
+const openSideChats = new Map<string, { tabs: SideTab[]; active: string | null }>();
+
 /**
  * The call's chat beside the call (T-136 "chat trong cuộc gọi"): the newest messages of the chat the call belongs to, new
  * ones as they arrive, and a box to write. The full chat (replies, files, reactions) stays on the Chat screen. Polls show
@@ -32,8 +36,18 @@ export function CallChat({ conversationId, meetingId = null, canPoll = false, ru
   sideChats?: boolean;
 }) {
   const { t } = useTranslation();
-  const [tabs, setTabs] = useState<{ id: string; title: string }[]>([]);
-  const [active, setActive] = useState<string | null>(null);
+  // The side chats stay while the meeting's chat is closed and opened again (T-048): kept per meeting chat for this page.
+  const [tabs, setTabsNow] = useState<SideTab[]>(() => openSideChats.get(conversationId)?.tabs ?? []);
+  const [active, setActiveNow] = useState<string | null>(() => openSideChats.get(conversationId)?.active ?? null);
+  const setTabs = (change: (current: SideTab[]) => SideTab[]) => setTabsNow((current) => {
+    const next = change(current);
+    openSideChats.set(conversationId, { tabs: next, active: openSideChats.get(conversationId)?.active ?? null });
+    return next;
+  });
+  const setActive = (id: string | null) => {
+    setActiveNow(id);
+    openSideChats.set(conversationId, { tabs: openSideChats.get(conversationId)?.tabs ?? [], active: id });
+  };
   const [choosing, setChoosing] = useState(false);
   const open = (tab: { id: string; title: string }) => {
     setTabs((current) => current.some((item) => item.id === tab.id) ? current : [...current, tab]);
