@@ -1132,6 +1132,27 @@ describe("call view", () => {
     localStorage.removeItem("bc.call.mirror");
   });
 
+  it("fits one person's video to its frame and fills it again, for me only (T-679)", () => {
+    vi.stubGlobal("MediaStream", class { constructor(public tracks: unknown[]) {} });
+    const withVideo = { ...snapshot, participants: [{ id: "bob", name: "Bob" }], video: new Map([["bob", {} as MediaStreamTrack]]) };
+    render(<CallView snapshot={withVideo} connection={connection} callId="call-1" onHangUp={() => undefined} />);
+    const tile = document.querySelector("[data-participant='bob']") as HTMLElement;
+    expect(tile.classList.contains("is-fitted")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Fit Bob to frame" }));
+    expect(tile.classList.contains("is-fitted")).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Fill frame with Bob" }));
+    expect(tile.classList.contains("is-fitted")).toBe(false);
+    vi.unstubAllGlobals();
+  });
+
+  it("lets the one in the spotlight leave it (T-680)", () => {
+    const { rerender } = render(<CallView snapshot={{ ...snapshot, spotlight: "bob" }} connection={connection} callId="call-1" onHangUp={() => undefined} />);
+    expect(screen.queryByRole("button", { name: "Exit spotlight" })).toBeNull();
+    rerender(<CallView snapshot={{ ...snapshot, spotlight: "me" }} connection={connection} callId="call-1" onHangUp={() => undefined} />);
+    fireEvent.click(screen.getByRole("button", { name: "Exit spotlight" }));
+    expect(connection.setSpotlight).toHaveBeenLastCalledWith(null);
+  });
+
   it("opens the sound and video dropdowns beside Mic and Camera, one at a time (T-678)", async () => {
     const useMicrophone = vi.fn(() => Promise.resolve());
     vi.stubGlobal("navigator", { ...navigator, mediaDevices: { enumerateDevices: vi.fn().mockResolvedValue([

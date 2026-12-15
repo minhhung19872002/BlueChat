@@ -9,7 +9,7 @@ import { ScreenMarks } from "./ScreenMarks";
 import { useMirror } from "./mirror";
 import { useMeetingEnd } from "./useMeetingEnd";
 import type { ShownReaction } from "../api/brandedReactions";
-import { CommentOutlined, DownOutlined, HourglassOutlined, ReloadOutlined, LockOutlined, SettingOutlined, AppstoreOutlined, AudioMutedOutlined, AudioOutlined, DesktopOutlined, LeftOutlined, LikeOutlined, PushpinOutlined, RightOutlined, StarOutlined, MessageOutlined, PauseCircleOutlined, PhoneOutlined, StopOutlined, TeamOutlined, ApartmentOutlined, FileTextOutlined, QuestionCircleOutlined, VideoCameraAddOutlined, UserAddOutlined, VideoCameraOutlined, EyeOutlined, EyeInvisibleOutlined } from "@ant-design/icons";
+import { CommentOutlined, CompressOutlined, DownOutlined, ExpandOutlined, HourglassOutlined, ReloadOutlined, LockOutlined, SettingOutlined, AppstoreOutlined, AudioMutedOutlined, AudioOutlined, DesktopOutlined, LeftOutlined, LikeOutlined, PushpinOutlined, RightOutlined, StarOutlined, MessageOutlined, PauseCircleOutlined, PhoneOutlined, StopOutlined, TeamOutlined, ApartmentOutlined, FileTextOutlined, QuestionCircleOutlined, VideoCameraAddOutlined, UserAddOutlined, VideoCameraOutlined, EyeOutlined, EyeInvisibleOutlined } from "@ant-design/icons";
 import { CallChat } from "./CallChat";
 import { ChatBubbles } from "./ChatBubbles";
 import { QaPanel } from "./QaPanel";
@@ -425,6 +425,14 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   const [swapped, setSwapped] = useState(false);
   // The dropdowns beside Mic and Camera (T-678); the speaker chosen there plays the call from now on.
   const [deviceMenu, setDeviceMenu] = useState<"audio" | "video" | null>(null);
+  // "Reframe a video" (T-679; Microsoft Support "Use video in Microsoft Teams", read 2026-12-15: "Fit to frame to see the entire video",
+  // "Fill frame to see a closer, cropped view"): tiles fill their frame; these people's videos are shown whole, for me only.
+  const [fitted, setFitted] = useState<ReadonlySet<string>>(new Set());
+  const toggleFitted = (id: string) => setFitted((current) => {
+    const next = new Set(current);
+    if (!next.delete(id)) next.add(id);
+    return next;
+  });
   const [speaker, setSpeaker] = useState(chosenSpeaker);
   const sizeShare = (value: number) => setShareSize(Math.round(Math.min(SHARE_MAX, Math.max(SHARE_MIN, value))));
   // The strip is sized with the slider in View or by dragging its top edge (T-353), in half-rem steps, kept on this device.
@@ -848,7 +856,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
           if (!p || id === arrangement.beside) return null;
           const track = incomingOff ? undefined : snapshot.video.get(p.id);
           const classes = ["bc-call-tile", snapshot.speaker === p.id ? "bc-call-speaking" : "", arrangement.big === p.id ? "bc-call-big" : "",
-            signers.includes(p.id) ? "bc-call-signer" : ""].filter(Boolean).join(" ");
+            signers.includes(p.id) ? "bc-call-signer" : "", track && fitted.has(p.id) ? "is-fitted" : ""].filter(Boolean).join(" ");
           return (
             <figure key={p.id} className={classes} data-participant={p.id}>
               {track ? <TrackVideo track={track} label={p.name} muted /> : <span className="bc-call-initials" aria-hidden="true">{p.name.slice(0, 1).toUpperCase()}</span>}
@@ -864,6 +872,8 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
               <div className="bc-call-tile-actions">
                 <button type="button" aria-pressed={pinned === p.id} aria-label={t(pinned === p.id ? "call.unpin" : "call.pin", { name: p.name })}
                   onClick={() => setPinned((current) => (current === p.id ? null : p.id))}><PushpinOutlined aria-hidden="true" /></button>
+                {track && <button type="button" aria-pressed={fitted.has(p.id)} aria-label={t(fitted.has(p.id) ? "call.fillFrame" : "call.fitFrame", { name: p.name })}
+                  onClick={() => toggleFitted(p.id)}>{fitted.has(p.id) ? <ExpandOutlined aria-hidden="true" /> : <CompressOutlined aria-hidden="true" />}</button>}
                 {runsMeeting(role) && <button type="button" aria-pressed={snapshot.spotlight === p.id}
                   aria-label={t(snapshot.spotlight === p.id ? "call.stopSpotlight" : "call.spotlight", { name: p.name })}
                   onClick={() => connection.setSpotlight(snapshot.spotlight === p.id ? null : p.id)}><StarOutlined aria-hidden="true" /></button>}
@@ -978,6 +988,9 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
           {deviceMenu === "video" && <DeviceMenu kind="video" preview={snapshot.cameraOn ? local : null} onClose={() => setDeviceMenu(null)}
             onCamera={(deviceId) => void connection.useCamera?.(deviceId).catch(() => undefined)} />}
         </span>
+        {/* In the spotlight, I may leave it myself (T-680). */}
+        {snapshot.spotlight === connection.selfId && <button type="button" className="bc-call-exit-spotlight" onClick={() => connection.setSpotlight(null)}>
+          <StarOutlined aria-hidden="true" /> {t("call.exitSpotlight")}</button>}
         {/* My own arrangement of the controls (T-603); someone else's call can be reported as suspicious (T-328). */}
         <ArrangedControls items={[
           ["share", canShare && "getDisplayMedia" in (navigator.mediaDevices ?? {}) && <button type="button" aria-pressed={snapshot.sharingScreen}

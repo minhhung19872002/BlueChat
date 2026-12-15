@@ -490,6 +490,26 @@ public sealed class ModerationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_one_in_the_spotlight_leaves_it_and_nobody_else_can_end_it()
+    {
+        var call = Guid.NewGuid();
+        var org = await JoinAsync(call, "Organiser", CallPermissions.Microphone | CallPermissions.Moderate);
+        var lan = await JoinAsync(call, "Lan");
+        var minh = await JoinAsync(call, "Minh");
+
+        await SendAsync(org.Socket, new { v = 1, type = "spotlight", participant = lan.Id });
+        (await NextAsync(minh.Socket, "spotlight")).GetProperty("participant").GetString().Should().Be(lan.Id);
+        await SendAsync(minh.Socket, new { v = 1, type = "spotlight", participant = (string?)null }); // not theirs to end
+        await SendAsync(lan.Socket, new { v = 1, type = "spotlight", participant = (string?)null });
+        (await NextAsync(minh.Socket, "spotlight")).GetProperty("participant").ValueKind.Should().Be(JsonValueKind.Null, "Lan left the spotlight");
+        await SendAsync(lan.Socket, new { v = 1, type = "spotlight", participant = lan.Id }); // leaving is all they may do
+        await SendAsync(org.Socket, new { v = 1, type = "spotlight", participant = minh.Id });
+        (await NextAsync(lan.Socket, "spotlight")).GetProperty("participant").GetString().Should().Be(lan.Id);
+        (await NextAsync(lan.Socket, "spotlight")).GetProperty("participant").ValueKind.Should().Be(JsonValueKind.Null);
+        (await NextAsync(lan.Socket, "spotlight")).GetProperty("participant").GetString().Should().Be(minh.Id, "the next spotlight is the organiser's");
+    }
+
+    [Fact]
     public async Task A_producer_chooses_which_presenters_the_audience_sees_and_can_show_everyone_again()
     {
         var call = Guid.NewGuid();

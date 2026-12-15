@@ -437,7 +437,11 @@ public sealed class CallRoom : IDisposable
     /// <summary>Puts someone in the room in the spotlight for everyone, or ends it (T-162): the moderator right (the organiser).</summary>
     internal void Spotlight(CallSession session, string? participant)
     {
-        if (!session.Participant.Permissions.HasFlag(CallPermissions.Moderate) || (participant is not null && !_members.ContainsKey(participant)))
+        // Organisers spotlight anyone; the one in the spotlight may leave it themselves (T-680, Microsoft Support "Use video in
+        // Microsoft Teams", read 2026-12-15: "People can also exit the spotlight themselves by selecting Exit spotlight").
+        var leavingIt = participant is null && Volatile.Read(ref _spotlight) == session.Participant.Id;
+        if ((!session.Participant.Permissions.HasFlag(CallPermissions.Moderate) && !leavingIt)
+            || (participant is not null && !_members.ContainsKey(participant)))
         {
             return;
         }
