@@ -1610,6 +1610,9 @@ public sealed class Webinar : Entity
 
     /// <summary>The recording published to registrants (T-654); null: none.</summary>
     public Guid? RecordingId { get; set; }
+
+    /// <summary>jsonb: the organiser's wording of registrant mails (T-655), by kind: {"reminder": {"subject": …, "body": …}, …}.</summary>
+    public string MailTemplates { get; set; } = "{}";
 }
 
 public enum RegistrationStatus
@@ -1868,6 +1871,33 @@ public static class MeetingMailMethods
     public const string Recording = "RECORDING";
 
     public static bool IsNotice(string method) => method is Pending or Waitlisted or Rejected or Recording;
+
+    /// <summary>The registrant mail kinds an organiser may word (T-655).</summary>
+    public static readonly string[] TemplateKinds = ["confirmation", "update", "cancellation", "reminder", "pending", "waitlisted", "rejected", "recording"];
+
+    /// <summary>The kind of a registrant mail, for its template; null for mails that are not a webinar registrant's.</summary>
+    public static string? TemplateKind(string method, int sequence, bool registrant) => method switch
+    {
+        Pending or Waitlisted or Rejected or Recording => method.ToLowerInvariant(),
+        _ when !registrant => null,
+        "REQUEST" => sequence == 0 ? "confirmation" : "update",
+        "CANCEL" => "cancellation",
+        "REMINDER" => "reminder",
+        _ => null,
+    };
+}
+
+/// <summary>An organiser's wording of one registrant mail kind (T-655): the subject instead of the usual one, and a message above the details.</summary>
+public sealed record WebinarMailTemplate(string? Subject, string? Body);
+
+public static class WebinarMailTemplates
+{
+    private static readonly System.Text.Json.JsonSerializerOptions Json = new(System.Text.Json.JsonSerializerDefaults.Web);
+
+    public static Dictionary<string, WebinarMailTemplate> Read(string json) =>
+        System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, WebinarMailTemplate>>(json, Json) ?? [];
+
+    public static string Write(IReadOnlyDictionary<string, WebinarMailTemplate> templates) => System.Text.Json.JsonSerializer.Serialize(templates, Json);
 }
 
 /// <summary>meeting.occurrences: one occurrence of a recurring meeting moved or cancelled on its own (T-141).</summary>

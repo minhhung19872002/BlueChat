@@ -23,7 +23,8 @@ public sealed record MeDto(
     bool Chat = true, bool ChatWithGroups = false,
     bool CallForwarding = true, bool CallGroups = true, bool Delegation = true, bool CallRecording = true,
     bool ReportSecurity = true, bool ReportCompliance = true, bool GroupChatJoinLinks = false, bool PasteInternetImage = true,
-    string EventEngagementReport = "Enabled", bool TownhallChat = true, string RegistrationQuestions = "AllQuestions");
+    string EventEngagementReport = "Enabled", bool TownhallChat = true, string RegistrationQuestions = "AllQuestions",
+    bool EventEmailEditing = true);
 
 public sealed record GetMe : IRequest<MeDto>;
 
@@ -118,6 +119,8 @@ public sealed class GetMeHandler(BlueChatDbContext db, ICurrentUser me, IMediato
             // Turning on my town halls' attendee chat (T-647).
             events.TownhallChatExperience == BlueChat.Infrastructure.Policies.TownhallChat.Optimized,
             // Which questions my webinars' registration forms may have (T-648).
-            events.AllowedQuestionTypesInRegistrationForm.ToString());
+            events.AllowedQuestionTypesInRegistrationForm.ToString(),
+            // Wording my webinars' registrant mails (T-655).
+            events.AllowEmailEditing);
     }
 }

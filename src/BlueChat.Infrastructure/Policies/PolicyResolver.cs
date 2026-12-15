@@ -468,6 +468,11 @@ public sealed record EventsPolicySettings
     /// 2026-11-07, read 2026-12-15): DefaultOnly "can require attendees to only answer required questions", DefaultAndPredefinedOnly "only answer
     /// standard and required questions", AllQuestions "This is the default value" (standard, required and custom).</summary>
     public RegistrationQuestions AllowedQuestionTypesInRegistrationForm { get; init; } = RegistrationQuestions.AllQuestions;
+
+    /// <summary>"AllowEmailEditing" (T-655; Microsoft Learn "Manage email communications for Teams town halls and webinars", updated 2026-10-06,
+    /// read 2026-12-15): Enabled "This is the default value. Organizers and co-organizers can edit all email templates for their events.";
+    /// Disabled "Organizers and co-organizers can't edit any email templates for their events."</summary>
+    public bool AllowEmailEditing { get; init; } = true;
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<RegistrationQuestions>))]

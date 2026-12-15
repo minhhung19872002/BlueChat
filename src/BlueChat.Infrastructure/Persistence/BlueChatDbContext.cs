@@ -581,6 +581,7 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
         {
             e.ToTable("webinars", "meeting");
             e.Property(x => x.Questions).HasColumnType("jsonb");
+            e.Property(x => x.MailTemplates).HasColumnType("jsonb").HasDefaultValueSql("'{}'::jsonb");
             e.HasIndex(x => new { x.TenantId, x.MeetingId }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });

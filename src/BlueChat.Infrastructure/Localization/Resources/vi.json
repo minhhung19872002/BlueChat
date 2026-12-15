@@ -68,6 +68,7 @@
   "error.join_link_not_found": "Liên kết tham gia này không còn dùng được",
   "error.webinar_question_type_disabled": "Chính sách của bạn không cho phép các câu hỏi đăng ký này",
   "error.webinar_registration_end_invalid": "Đăng ký phải mở trước khi đóng và đóng trước khi webinar kết thúc",
+  "error.webinar_mail_editing_disabled": "Chính sách của bạn không cho phép sửa thư sự kiện",
   "error.meeting_interpreters_invalid": "Mỗi phiên dịch viên cần một ngôn ngữ nghe và một ngôn ngữ nói khác nhau, tối đa 16 cặp ngôn ngữ.",
   "error.meeting_interpreter_not_attendee": "Phiên dịch viên phải là người được mời, không phải người tổ chức hay đồng tổ chức.",
   "error.meeting_forwarding_off": "Người tổ chức đã tắt chuyển tiếp cho chat của cuộc họp này.",

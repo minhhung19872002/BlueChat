@@ -28,6 +28,9 @@ export interface WebinarSettings {
   recordingId?: string | null;
 }
 
+/** An organiser's wording of one registrant mail kind (T-655): a subject in place of the usual one, a message above the details. */
+export interface WebinarMailTemplate { subject?: string | null; body?: string | null }
+
 /** What the registration page shows (anyone with the link for a public webinar). */
 export interface WebinarPage {
   code: string;
@@ -109,6 +112,10 @@ export const webinarsApi = {
   recordingUrl: (c: string, token: string) => `/api/v1/webinars/${code(c)}/recording?t=${encodeURIComponent(token)}`,
   recordingFileUrl: (c: string, token: string, file: string) =>
     `/api/v1/webinars/${code(c)}/recording/files/${encodeURIComponent(file)}?t=${encodeURIComponent(token)}`,
+  /** The organiser's wording of registrant mails (T-655), by kind. */
+  mails: (meetingId: string) => request<Record<string, WebinarMailTemplate>>("GET", `/api/v1/meetings/${meetingId}/webinar/mails`),
+  saveMails: (meetingId: string, templates: Record<string, WebinarMailTemplate>) =>
+    request<Record<string, WebinarMailTemplate>>("PUT", `/api/v1/meetings/${meetingId}/webinar/mails`, templates),
   publishRecording: (meetingId: string, recordingId: string | null) =>
     request<WebinarSettings>("PUT", `/api/v1/meetings/${meetingId}/webinar/recording`, { recordingId }),
 

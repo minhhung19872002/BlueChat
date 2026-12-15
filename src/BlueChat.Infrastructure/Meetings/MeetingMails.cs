@@ -152,7 +152,8 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
         var calendar = cancel ? ICalendar.Cancel(e, now) : ICalendar.Request(e, now);
         var zone = TimeZoneInfo.FindSystemTimeZoneById(meeting.TimeZone);
         var when = TimeZoneInfo.ConvertTime(start, zone).ToString("f", culture) + " (" + meeting.TimeZone + ")";
-        var subject = L(cancel ? "meetingMail.cancelSubject" : mail.Method == "REMINDER" ? "meetingMail.reminderSubject"
+        var template = await TemplateAsync(db, meeting, MeetingMailMethods.TemplateKind(mail.Method, mail.Sequence, mail.JoinUrl is not null), ct);
+        var subject = template?.Subject ?? L(cancel ? "meetingMail.cancelSubject" : mail.Method == "REMINDER" ? "meetingMail.reminderSubject"
             : mail.Sequence == 0 ? "meetingMail.subject" : "meetingMail.updateSubject", meeting.Title);
         var text = new StringBuilder().AppendLine(subject).AppendLine(when);
         // The meeting's sensitivity label (T-611): "Recipients in your organization see the sensitivity label"; outside people do not.
@@ -190,6 +191,13 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
         }
 
         html.Append("</p>");
+        // The organiser's message (T-655), as plain text above the details.
+        if (template?.Body is { } message)
+        {
+            text.AppendLine(message).AppendLine();
+            html.Append("<p>").Append(WebUtility.HtmlEncode(message).Replace("\n", "<br>", StringComparison.Ordinal)).Append("</p>");
+        }
+
         if (!cancel)
         {
             html.Append("<p><a href=\"").Append(WebUtility.HtmlEncode(joinUrl)).Append('"').Append(linkStyle).Append('>')
@@ -265,15 +273,28 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
         var culture = CultureInfo.GetCultureInfo(language ?? "en");
         string L(string key, params object[] args) => string.Format(culture, JsonStringLocalizerFactory.Get(key, culture), args);
         var kind = mail.Method.ToLowerInvariant();
-        var subject = L($"meetingMail.{kind}Subject", meeting.Title);
+        var template = await TemplateAsync(db, meeting, kind, ct);
+        var subject = template?.Subject ?? L($"meetingMail.{kind}Subject", meeting.Title);
         var when = TimeZoneInfo.ConvertTime(meeting.StartAt, TimeZoneInfo.FindSystemTimeZoneById(meeting.TimeZone)).ToString("f", culture) + " (" + meeting.TimeZone + ")";
         // The recording mail (T-654) carries the registrant's own recording link; the others point at the registration page.
         var page = mail.Method == MeetingMailMethods.Recording && mail.JoinUrl is { } own ? own : $"{settings.WebUrl}/webinar/{meeting.JoinCode}";
-        var body = L($"meetingMail.{kind}Text", meeting.Title);
+        var body = template?.Body ?? L($"meetingMail.{kind}Text", meeting.Title);
         var text = new StringBuilder().AppendLine(subject).AppendLine(when).AppendLine().AppendLine(body).AppendLine(page).ToString();
-        var html = "<p><strong>" + WebUtility.HtmlEncode(subject) + "</strong><br>" + WebUtility.HtmlEncode(when) + "</p><p>" + WebUtility.HtmlEncode(body)
+        var html = "<p><strong>" + WebUtility.HtmlEncode(subject) + "</strong><br>" + WebUtility.HtmlEncode(when) + "</p><p>" + WebUtility.HtmlEncode(body).Replace("\n", "<br>", StringComparison.Ordinal)
             + "</p><p><a href=\"" + WebUtility.HtmlEncode(page) + "\">" + WebUtility.HtmlEncode(page) + "</a></p>";
         await new SmtpSender(settings.Smtp!, clock).SendAsync(new MailMessage(mail.Email, subject, text, html), ct);
+    }
+
+    /// <summary>The organiser's wording of a webinar registrant mail (T-655), if any.</summary>
+    private static async Task<WebinarMailTemplate?> TemplateAsync(BlueChatDbContext db, Meeting meeting, string? kind, CancellationToken ct)
+    {
+        if (kind is null || meeting.Type != MeetingType.Webinar)
+        {
+            return null;
+        }
+
+        var json = await db.Webinars.IgnoreQueryFilters().Where(w => w.MeetingId == meeting.Id).Select(w => w.MailTemplates).FirstOrDefaultAsync(ct);
+        return json is null ? null : WebinarMailTemplates.Read(json).GetValueOrDefault(kind);
     }
 
     /// <summary>How long a guest's code lasts, as told in the mail (the application's GuestVerifying.Lifetime).</summary>

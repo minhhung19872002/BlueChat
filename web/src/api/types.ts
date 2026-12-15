@@ -166,6 +166,8 @@ export interface Me {
   townhallChat?: boolean;
   /** Which registration questions my webinars may have (events policy, T-648): AllQuestions, DefaultAndPredefinedOnly or DefaultOnly. */
   registrationQuestions?: string;
+  /** Whether I may word my webinars' registrant mails (events policy AllowEmailEditing, T-655). */
+  eventEmailEditing?: boolean;
   /** Whether my meetings may turn on "Prevent copying" (meeting policy, T-619). */
   copyRestriction?: boolean;
   /** Whether my meetings have Q&A (meeting policy, T-620). */

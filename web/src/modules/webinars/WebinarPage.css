@@ -19,3 +19,6 @@
 .bc-webinar-choices { grid-column: 1 / -1; margin: 0; padding-inline-start: 1.5rem; display: grid; gap: 0.25rem; }
 .bc-webinar-answer { border: none; padding: 0; margin: 0; display: grid; gap: 0.25rem; }
 .bc-webinar-note { margin: 0; color: var(--bc-text-muted, inherit); }
+/* Wording registrant mails (T-655). */
+.bc-webinar-mail-preview { border: 1px solid var(--bc-border, currentColor); border-radius: 4px; padding: 0.5rem 0.75rem; }
+.bc-webinar-mail-preview p { margin: 0.5rem 0 0; white-space: pre-line; }

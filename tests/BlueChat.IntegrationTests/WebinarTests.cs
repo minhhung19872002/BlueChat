@@ -406,6 +406,48 @@ public sealed class WebinarTests(StackFixture stack)
         (await anon.GetAsync($"/api/v1/webinars/{code}/recording?t={token}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
+    [Fact]
+    public async Task The_organiser_words_registrant_mails_where_the_events_policy_allows()
+    {
+        // T-655: "You can edit: Sender name; Email subject; Banner and logo images; Body of the email"; AllowEmailEditing Disabled:
+        // "Organizers and co-organizers can't edit any email templates for their events."
+        var tenant = "wm-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var admin = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Admin") with { Roles = ["Chat.Admin"] }), "en");
+        var meeting = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/webinars", Webinar("Deep dive", true, null, true, false, [], [])));
+        var (meetingId, code) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("joinCode").GetString()!);
+        (await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{meetingId}/webinar/mails"))).EnumerateObject().Should().BeEmpty();
+        (await org.Client.PutAsJsonAsync($"/api/v1/meetings/{meetingId}/webinar/mails", new Dictionary<string, object> { ["birthday"] = new { subject = "Hi" } }))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var saved = await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{meetingId}/webinar/mails", new Dictionary<string, object>
+        {
+            ["pending"] = new { subject = " Thanks for signing up ", body = "We read every request.\nExpect news within a day." },
+            ["reminder"] = new { subject = "  ", body = "" },
+        }));
+        saved.EnumerateObject().Select(p => p.Name).Should().Equal("pending");
+
+        var email = $"eve-{tenant}@ext.test";
+        await DataAsync(await stack.Client(language: "en").PostAsJsonAsync($"/api/v1/webinars/{code}/register", new { name = "Eve", email }));
+        (await SubjectsAsync(email, 1)).Should().Equal("Thanks for signing up");
+        using (var http = new HttpClient { BaseAddress = stack.MailApi })
+        {
+            var search = await http.GetFromJsonAsync<JsonElement>($"/api/v1/search?query={Uri.EscapeDataString("to:" + email)}");
+            var id = search.GetProperty("messages").EnumerateArray().First().GetProperty("ID").GetString();
+            var message = await http.GetFromJsonAsync<JsonElement>($"/api/v1/message/{id}");
+            message.GetProperty("Text").GetString().Should().Contain("We read every request.").And.Contain($"/webinar/{code}");
+            message.GetProperty("HTML").GetString().Should().Contain("We read every request.<br>Expect news within a day.");
+        }
+
+        // The policy takes editing away.
+        (await DataAsync(await org.Client.GetAsync("/api/v1/me"))).GetProperty("eventEmailEditing").GetBoolean().Should().BeTrue();
+        await DataAsync(await admin.PostAsJsonAsync("/api/v1/admin/policies",
+            new { type = (int)PolicyType.LiveEvents, name = "No editing", settings = new { allowEmailEditing = false } }));
+        (await DataAsync(await org.Client.GetAsync("/api/v1/me"))).GetProperty("eventEmailEditing").GetBoolean().Should().BeFalse();
+        var refused = await org.Client.PutAsJsonAsync($"/api/v1/meetings/{meetingId}/webinar/mails", new Dictionary<string, object>());
+        (refused.StatusCode, (await refused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString())
+            .Should().Be((HttpStatusCode.Forbidden, "webinar_mail_editing_disabled"));
+    }
+
     /// <summary>The subjects of the mails sent to an address, once there are this many.</summary>
     private async Task<List<string>> SubjectsAsync(string address, int count)
     {

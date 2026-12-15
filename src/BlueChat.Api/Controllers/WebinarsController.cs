@@ -76,6 +76,15 @@ public sealed class WebinarsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<WebinarSettingsDto>> PublishRecording(Guid meetingId, RecordingBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new PublishWebinarRecording(meetingId, body.RecordingId), ct));
 
+    /// <summary>The organiser's wording of the registrant mails (T-655).</summary>
+    [HttpGet("meetings/{meetingId:guid}/webinar/mails")]
+    public async Task<ApiResponse<IReadOnlyDictionary<string, WebinarMailTemplate>>> Mails(Guid meetingId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetWebinarMails(meetingId), ct));
+
+    [HttpPut("meetings/{meetingId:guid}/webinar/mails")]
+    public async Task<ApiResponse<IReadOnlyDictionary<string, WebinarMailTemplate>>> SetMails(Guid meetingId, Dictionary<string, WebinarMailTemplate> body,
+        CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new SetWebinarMails(meetingId, body), ct));
+
     /// <summary>The published recording for a registrant's own link (T-654).</summary>
     [AllowAnonymous]
     [HttpGet("webinars/{code}/recording")]

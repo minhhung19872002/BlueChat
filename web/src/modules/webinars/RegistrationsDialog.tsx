@@ -7,6 +7,7 @@ import { callDuration } from "../../media/duration";
 import "./WebinarPage.css";
 import "../calendar/CalendarWorkspace.css";
 import { questionLabel } from "./RegistrationQuestions";
+import { WebinarMails } from "./WebinarMails";
 
 const STATUS_KEY: Record<number, string> = {
   [RegistrationStatus.Registered]: "webinar.statusRegistered",
@@ -27,6 +28,7 @@ export function RegistrationsDialog({ meeting, onClose }: { meeting: Meeting; on
   const list = useQuery({ queryKey: ["webinar-registrations", meeting.id], queryFn: () => webinarsApi.registrations(meeting.id) });
   const recap = useQuery({ queryKey: ["recap", meeting.id], queryFn: () => meetingsApi.recap(meeting.id) });
   const [error, setError] = useState<string | null>(null);
+  const [mailing, setMailing] = useState(false);
   const when = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" });
   const questions = settings.data?.questions ?? [];
   const seated = (list.data ?? []).filter((r) => r.status === RegistrationStatus.Registered).length;
@@ -131,8 +133,10 @@ export function RegistrationsDialog({ meeting, onClose }: { meeting: Meeting; on
           </tr>)}
         </tbody>
       </table>}
+      {mailing && <WebinarMails meetingId={meeting.id} title={meeting.title} />}
       {error && <p role="alert">{error}</p>}
       <div className="bc-meeting-actions">
+        <button type="button" aria-pressed={mailing} onClick={() => setMailing((on) => !on)}>{t("webinar.mails")}</button>
         <button type="button" disabled={!settings.data} onClick={toggleOpen}>{t(settings.data?.registrationOpen === false ? "webinar.reopen" : "webinar.close")}</button>
         <button type="button" disabled={!list.data || list.data.length === 0} onClick={() => void download()}>{t("attendance.download")}</button>
         <button type="button" className="bc-primary" onClick={onClose}>{t("call.dismiss")}</button>
