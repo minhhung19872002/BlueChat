@@ -9,12 +9,13 @@ import { ScreenMarks } from "./ScreenMarks";
 import { useMirror } from "./mirror";
 import { useMeetingEnd } from "./useMeetingEnd";
 import type { ShownReaction } from "../api/brandedReactions";
-import { CommentOutlined, CompressOutlined, DownOutlined, ExpandOutlined, HourglassOutlined, ReloadOutlined, LockOutlined, SettingOutlined, AppstoreOutlined, AudioMutedOutlined, AudioOutlined, DesktopOutlined, LeftOutlined, LikeOutlined, PushpinOutlined, RightOutlined, StarOutlined, MessageOutlined, PauseCircleOutlined, PhoneOutlined, StopOutlined, TeamOutlined, ApartmentOutlined, FileTextOutlined, QuestionCircleOutlined, VideoCameraAddOutlined, UserAddOutlined, VideoCameraOutlined, EyeOutlined, EyeInvisibleOutlined } from "@ant-design/icons";
+import { AppstoreAddOutlined, CommentOutlined, CompressOutlined, DownOutlined, ExpandOutlined, HourglassOutlined, ReloadOutlined, LockOutlined, SettingOutlined, AppstoreOutlined, AudioMutedOutlined, AudioOutlined, DesktopOutlined, LeftOutlined, LikeOutlined, PushpinOutlined, RightOutlined, StarOutlined, MessageOutlined, PauseCircleOutlined, PhoneOutlined, StopOutlined, TeamOutlined, ApartmentOutlined, FileTextOutlined, QuestionCircleOutlined, VideoCameraAddOutlined, UserAddOutlined, VideoCameraOutlined, EyeOutlined, EyeInvisibleOutlined } from "@ant-design/icons";
 import { CallChat } from "./CallChat";
 import { ChatBubbles } from "./ChatBubbles";
 import { QaPanel } from "./QaPanel";
 import { BreakoutPanel } from "./BreakoutPanel";
 import { BreakoutChooser, useChoosableRooms } from "./BreakoutChooser";
+import { MeetingAppsPanel } from "./MeetingAppsPanel";
 import { MeetingNotesPanel } from "./MeetingNotesPanel";
 import { MeetingOptionsDialog } from "../modules/calendar/MeetingOptionsDialog";
 import { RttPanel } from "./RttPanel";
@@ -750,6 +751,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   const [asking, setAsking] = useState(false);
   const [breaking, setBreaking] = useState(false);
   const [noting, setNoting] = useState(false);
+  const [appsOpen, setAppsOpen] = useState(false);
   // Breakout rooms are run from the meeting they belong to, also while its organiser is in one of them.
   const breakoutMeeting = breakoutOf ?? meetingId;
   // People of the meeting choose their own room when the organiser lets them (T-168).
@@ -1056,6 +1058,8 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
             .catch((error: unknown) => setRecordingError(error instanceof ApiError && error.code === "recording_disabled" ? "recording.disabled" : "recording.failed")); }}><VideoCameraAddOutlined aria-hidden="true" /></button>],
           ["notes", meetingId && <button type="button" aria-pressed={noting} aria-label={t("meetingNotes.title")} onClick={() => setNoting((open) => !open)}>
           <FileTextOutlined aria-hidden="true" /></button>],
+          ["apps", meetingId && conversationId && <button type="button" aria-pressed={appsOpen} aria-label={t("call.apps")} onClick={() => setAppsOpen((open) => !open)}>
+          <AppstoreAddOutlined aria-hidden="true" /></button>],
           ["qa", meetingId && <button type="button" aria-pressed={asking} aria-label={t("qa.title")} onClick={() => setAsking((open) => !open)}>
           <QuestionCircleOutlined aria-hidden="true" /></button>],
           ["people", role !== null && call && <button type="button" aria-pressed={listing} aria-label={t("call.people")} onClick={() => setListing((open) => !open)}>
@@ -1151,6 +1155,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
         onSwitch={(conversationId) => onSwitch(conversationId, conversationId === call.conversationId ? breakoutOf : breakoutMeeting)}
         onClose={() => setBreaking(false)} />}
       {choosing && choosable && <BreakoutChooser state={choosable} onChosen={() => setChoosing(false)} onClose={() => setChoosing(false)} />}
+      {appsOpen && meetingId && conversationId && <MeetingAppsPanel conversationId={conversationId} onClose={() => setAppsOpen(false)} />}
       {noting && meetingId && <MeetingNotesPanel meetingId={meetingId} call={call} onClose={() => setNoting(false)} />}
       {asking && meetingId && <QaPanel meetingId={meetingId} organizer={runsMeeting(role)} presenter={role === CallRole.Presenter} onClose={() => setAsking(false)} />}
       {rttOn && rttOpen && <RttPanel feed={snapshot.rttFeed ?? []} drafts={snapshot.rttDrafts ?? {}} participants={snapshot.participants}

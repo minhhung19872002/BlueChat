@@ -439,6 +439,12 @@
 .bc-call-announce button { margin-inline-start: auto; border: 0; border-radius: 0.4rem; padding: 0.2rem 0.6rem; cursor: pointer; }
 
 /* Meeting notes beside the call (T-173): the channel notes page on the call's dark panel. */
+/* The meeting's apps (T-684): the chat's tabs, an app framed in the panel. */
+.bc-call-apps { grid-template-rows: auto minmax(0, 1fr); inline-size: min(30rem, 92vw); }
+.bc-call-apps-list ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.25rem; }
+.bc-call-apps-list button, .bc-call-apps-list a { display: block; inline-size: 100%; text-align: start; padding: 0.5rem 0.75rem; border-radius: 0.5rem; color: inherit; }
+.bc-call-apps-frame { min-block-size: 0; display: grid; background: var(--bc-surface, #fff); border-radius: 0.5rem; overflow: hidden; }
+.bc-call-apps-frame iframe { inline-size: 100%; block-size: 100%; border: 0; }
 .bc-call-notes { grid-template-rows: auto minmax(0, 1fr); inline-size: min(30rem, 92vw); }
 .bc-call-notes-body { overflow: auto; background: var(--bc-surface, #fff); color: var(--bc-text, #1b1b1b); border-radius: 0.5rem; padding: 0.5rem; }
 
