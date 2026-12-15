@@ -350,6 +350,22 @@ public sealed class MeetingQaTests(StackFixture stack)
         // Someone the meeting is not theirs: not found.
         (await stranger.Client.GetAsync($"/api/v1/meetings/{meeting}/notes")).StatusCode.Should().Be(HttpStatusCode.NotFound);
 
+        // A meeting policy without shared notes (T-616, AllowSharedNotes): An reads them but writes no more.
+        var tenantId = (await DataAsync(await an.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        var (policyScope, policyDb) = stack.Db(tenantId);
+        await using (policyScope)
+        {
+            var off = new Policy { Type = PolicyType.Meeting, Name = "No shared notes", Settings = """{"allowSharedNotes":false}""" };
+            policyDb.Policies.Add(off);
+            policyDb.PolicyAssignments.Add(new PolicyAssignment { PolicyId = off.Id, UserId = an.Id, Type = PolicyType.Meeting });
+            await policyDb.SaveChangesAsync();
+        }
+
+        (await DataAsync(await an.Client.GetAsync("/api/v1/me"))).GetProperty("sharedNotes").GetBoolean().Should().BeFalse();
+        await RefusedAsync(await an.Client.PutAsJsonAsync($"/api/v1/meetings/{meeting}/notes", new { html = "<p>mine</p>", baseVersion = 2 }),
+            HttpStatusCode.Forbidden, "meeting_notes_disabled");
+        (await DataAsync(await an.Client.GetAsync($"/api/v1/meetings/{meeting}/notes"))).GetProperty("version").GetInt32().Should().Be(2);
+
         // The recap after the meeting (T-177) brings the notes, the Q&A and the chat together; attendance only for the organiser.
         var chat = created.GetProperty("meeting").GetProperty("conversationId").GetGuid();
         await DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new { clientMessageId = Guid.NewGuid(), text = "Thanks all" }));

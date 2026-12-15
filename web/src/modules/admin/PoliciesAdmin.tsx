@@ -45,6 +45,7 @@ export const POLICY_FIELDS: Record<number, Field[]> = {
     { key: "externalBotAccessMode", kind: "choice", options: ["AllowBots", "RequireApprovalWhenDetected", "BlockDetectedBots"] },
     { key: "hiddenMeetingTemplates", kind: "set", options: [] }, { key: "requireMeetingLabel", kind: "bool" },
     { key: "allowMeetingReactions", kind: "bool" }, { key: "allowBreakoutRooms", kind: "bool" },
+    { key: "allowSharedNotes", kind: "bool" },
   ],
   [PolicyType.Calling]: [{ key: "allowPrivateCalling", kind: "bool" }, { key: "busyOnBusy", kind: "choice", options: ["Disabled", "Enabled", "Unanswered", "UserOverride"] }],
   [PolicyType.Events]: [

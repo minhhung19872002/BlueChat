@@ -2627,6 +2627,7 @@
         "allowCreateTeams": "Create teams",
         "websiteTabDomains": "Website tab domains (comma-separated; empty: any HTTPS site)",
         "allowBreakoutRooms": "Breakout rooms",
+        "allowSharedNotes": "Shared meeting notes",
         "allowMeetingReactions": "Reactions in meetings",
         "requireMeetingLabel": "Require a sensitivity label on meetings",
         "hiddenMeetingTemplates": "Meeting templates hidden from these people (new templates show)",

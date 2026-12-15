@@ -42,12 +42,19 @@ public sealed class GetMeetingNoteHandler(BlueChatDbContext db, MeetingAccess ac
     }
 }
 
-public sealed class SaveMeetingNoteHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access, IUserEventPublisher events, TimeProvider clock)
+public sealed class SaveMeetingNoteHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access, IUserEventPublisher events, TimeProvider clock,
+    BlueChat.Infrastructure.Policies.IPolicyResolver policies)
     : IRequestHandler<SaveMeetingNote, MeetingNoteDto>
 {
     public async Task<MeetingNoteDto> Handle(SaveMeetingNote request, CancellationToken ct)
     {
         var meeting = await access.RequireAsync(request.MeetingId, ct);
+        // My meeting policy may leave me reading the notes only (T-616).
+        if (!(await policies.MeetingAsync(currentUser.UserId, ct)).AllowSharedNotes)
+        {
+            throw AppException.Forbidden("meeting_notes_disabled");
+        }
+
         var body = MessageContent.FromHtml(request.Html, new HashSet<Guid>());
         if (body.Text.Length > MessageContent.MaxTextLength)
         {

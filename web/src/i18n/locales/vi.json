@@ -2627,6 +2627,7 @@
         "allowCreateTeams": "Tạo nhóm",
         "websiteTabDomains": "Tên miền tab trang web (cách nhau bằng dấu phẩy; để trống: mọi trang HTTPS)",
         "allowBreakoutRooms": "Phòng nhóm nhỏ",
+        "allowSharedNotes": "Ghi chú chung trong cuộc họp",
         "allowMeetingReactions": "Cảm xúc trong cuộc họp",
         "requireMeetingLabel": "Bắt buộc gắn nhãn độ nhạy cho cuộc họp",
         "hiddenMeetingTemplates": "Mẫu cuộc họp ẩn với những người này (mẫu mới vẫn hiện)",

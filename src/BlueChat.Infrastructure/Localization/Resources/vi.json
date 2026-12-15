@@ -58,6 +58,7 @@
   "error.meeting_template_hidden": "Tổ chức không cho bạn lên lịch bằng mẫu cuộc họp này.",
   "error.meeting_label_required": "Tổ chức yêu cầu cuộc họp phải có nhãn độ nhạy. Hãy chọn một nhãn.",
   "error.breakouts_disabled": "Chính sách cuộc họp của người tổ chức không cho phép phòng nhóm nhỏ.",
+  "error.meeting_notes_disabled": "Chính sách cuộc họp không cho phép bạn ghi chú chung trong cuộc họp.",
   "error.meeting_interpreters_invalid": "Mỗi phiên dịch viên cần một ngôn ngữ nghe và một ngôn ngữ nói khác nhau, tối đa 16 cặp ngôn ngữ.",
   "error.meeting_interpreter_not_attendee": "Phiên dịch viên phải là người được mời, không phải người tổ chức hay đồng tổ chức.",
   "error.meeting_forwarding_off": "Người tổ chức đã tắt chuyển tiếp cho chat của cuộc họp này.",

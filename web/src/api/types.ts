@@ -156,6 +156,8 @@ export interface Me {
   requireMeetingLabel?: boolean;
   /** Reactions in the meetings I organise (meeting policy, T-614). */
   meetingReactions?: boolean;
+  /** Writing meetings' shared notes (meeting policy, T-616). */
+  sharedNotes?: boolean;
   scheduleMeetings?: boolean;
   scheduleChannelMeetings?: boolean;
   cloudRecording?: boolean;

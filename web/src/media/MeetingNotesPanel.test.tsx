@@ -14,6 +14,7 @@ vi.mock("../api/meetings", async (original) => ({
 }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); handlers.clear(); });
 
+const { useSession } = await import("../store/session");
 const { MeetingNotesPanel } = await import("./MeetingNotesPanel");
 
 describe("meeting notes beside the call", () => {
@@ -35,5 +36,17 @@ describe("meeting notes beside the call", () => {
     render(<MeetingNotesPanel meetingId="m1" onClose={() => undefined} />);
     (await screen.findByRole("button", { name: "Edit the note" })).click();
     expect(await screen.findByRole("textbox", { name: "Meeting notes" })).toBeTruthy();
+  });
+});
+
+describe("a meeting policy without shared notes (T-616)", () => {
+  it("shows the notes without the edit button", async () => {
+    const before = useSession.getState().me;
+    useSession.setState({ me: { ...(before ?? {}), sharedNotes: false } as NonNullable<typeof before> });
+    notes.mockResolvedValueOnce({ html: "<p>Agenda one</p>", text: "Agenda one", version: 1, updatedBy: "an", updatedAt: "2026-12-06T08:00:00Z" });
+    render(<MeetingNotesPanel meetingId="m1" onClose={() => undefined} />);
+    expect(await screen.findByText("Agenda one")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Edit the note" })).toBeNull();
+    useSession.setState({ me: before });
   });
 });

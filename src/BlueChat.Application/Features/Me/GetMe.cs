@@ -14,7 +14,7 @@ public sealed record MeDto(
     bool Webinars = true, bool TownHalls = true, bool PublicWebinars = true, bool PublicTownHalls = true,
     bool CreateTeams = true, bool PrivateChannels = true, bool SharedChannels = true, bool Feedback = true, bool ReadingView = true,
     bool ScheduleSendSuggestions = true, bool RequireMeetingLabel = false,
-    bool MeetingReactions = true);
+    bool MeetingReactions = true, bool SharedNotes = true);
 
 public sealed record GetMe : IRequest<MeDto>;
 
@@ -65,6 +65,8 @@ public sealed class GetMeHandler(BlueChatDbContext db, ICurrentUser me, IMediato
             // A sensitivity label on every meeting I schedule (T-610).
             meeting.RequireMeetingLabel,
             // Reactions in the meetings I organise (T-614).
-            meeting.AllowMeetingReactions);
+            meeting.AllowMeetingReactions,
+            // Writing meetings' shared notes (T-616).
+            meeting.AllowSharedNotes);
     }
 }

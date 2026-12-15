@@ -163,6 +163,10 @@ public sealed record MeetingPolicySettings
     /// organises: nobody creates rooms there.</summary>
     public bool AllowBreakoutRooms { get; init; } = true;
 
+    /// <summary>"AllowSharedNotes": "Determines whether users are allowed to take shared Meeting notes" (T-616; same page) — this person
+    /// reads a meeting's notes but does not write them.</summary>
+    public bool AllowSharedNotes { get; init; } = true;
+
     /// <summary>"a default expiration time of 120 days"; "Minimum value: 1", "Maximum value: 99999", "-1 … never expire".
     /// "Any changes to this setting only affect newly created recordings."</summary>
     public int NewMeetingRecordingExpirationDays { get; init; } = 120;
