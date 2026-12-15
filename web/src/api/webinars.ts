@@ -20,6 +20,8 @@ export interface WebinarSettings {
   registrationOpen: boolean;
   /** When registration closes (T-649); absent: when the webinar ends. */
   registrationEndsAt?: string | null;
+  /** When registration opens (T-650); absent: at once. */
+  registrationStartsAt?: string | null;
 }
 
 /** What the registration page shows (anyone with the link for a public webinar). */
@@ -38,6 +40,8 @@ export interface WebinarPage {
   cancelled: boolean;
   /** The event's theming (T-337). */
   theming?: EventTheming | null;
+  /** Registration opens later, at this time (T-650). */
+  registrationOpensAt?: string | null;
 }
 
 /** An event's banner, logo and theme colour (T-337); file ids only in the organisers' view. */

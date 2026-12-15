@@ -94,7 +94,9 @@ export function WebinarPage({ signedIn, onSignIn }: { signedIn: boolean; onSignI
       </>)}
 
       {!token && result !== null && <p role="status">{t(RESULT_KEY[result] ?? "webinar.registered")}</p>}
-      {!token && result === null && !w.cancelled && (!w.registrationOpen ? <p role="status">{t("webinar.closed")}</p> : <form onSubmit={(e) => { e.preventDefault(); void register(); }}>
+      {!token && result === null && !w.cancelled && (!w.registrationOpen ? <p role="status">{w.registrationOpensAt
+        ? t("webinar.opensAt", { time: when.format(new Date(w.registrationOpensAt)) })
+        : t("webinar.closed")}</p> : <form onSubmit={(e) => { e.preventDefault(); void register(); }}>
         {w.seatsLeft !== null && <p className="bc-guest-note">{w.seatsLeft > 0 ? t("webinar.seatsLeft", { count: w.seatsLeft }) : t("webinar.full")}</p>}
         {!signedIn && <>
           <label>{t("guest.name")}<input value={name} maxLength={100} autoComplete="name" required onChange={(e) => setName(e.target.value)} /></label>

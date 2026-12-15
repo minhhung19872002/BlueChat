@@ -23,12 +23,12 @@ namespace BlueChat.Application.Features.Meetings;
 public sealed record WebinarQuestion(string Id, string Label, bool Required, string? Kind = null, IReadOnlyList<string>? Choices = null, string? Preset = null);
 
 public sealed record WebinarSettingsDto(bool Public, int? Capacity, bool RequireApproval, bool Waitlist, IReadOnlyList<WebinarQuestion> Questions, bool RegistrationOpen,
-    DateTimeOffset? RegistrationEndsAt = null);
+    DateTimeOffset? RegistrationEndsAt = null, DateTimeOffset? RegistrationStartsAt = null);
 
 /// <summary>What anyone with the link sees of a webinar (its registration page).</summary>
 public sealed record WebinarPageDto(string Code, string Title, string? DescriptionHtml, DateTimeOffset StartAt, DateTimeOffset EndAt, string TimeZone,
     string OrganizerName, bool Public, bool RegistrationOpen, int? SeatsLeft, IReadOnlyList<WebinarQuestion> Questions, bool Cancelled,
-    EventThemingDto? Theming = null);
+    EventThemingDto? Theming = null, DateTimeOffset? RegistrationOpensAt = null);
 
 /// <summary>A registration; <paramref name="AttendedSeconds"/>: time in the webinar's calls all told (T-188), null if they never came.</summary>
 public sealed record WebinarRegistrationDto(Guid Id, string Name, string Email, RegistrationStatus Status, DateTimeOffset RegisteredAt,
@@ -110,17 +110,27 @@ public static class WebinarRules
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     public static WebinarSettingsDto Dto(Webinar w) => new(w.Public, w.Capacity, w.RequireApproval, w.Waitlist, Questions(w.Questions), w.RegistrationOpen,
-        w.RegistrationEndsAt);
+        w.RegistrationEndsAt, w.RegistrationStartsAt);
 
     /// <summary>Whether people may register now (T-649; Microsoft Support "Manage webinar registration in Microsoft Teams", read 2026-12-15:
-    /// "By default, registration is open until the event ends unless the organizer enables and sets a different registration end time").</summary>
+    /// "By default, registration is open until the event ends unless the organizer enables and sets a different registration end time").
+    /// T-650: "Limit when potential attendees can register for the webinar by setting registration start and end times."</summary>
     public static bool Open(Webinar webinar, Meeting meeting, DateTimeOffset now) =>
-        webinar.RegistrationOpen && meeting.CancelledAt is null && now < meeting.EndAt && (webinar.RegistrationEndsAt is not { } end || now < end);
+        webinar.RegistrationOpen && meeting.CancelledAt is null && now < meeting.EndAt && (webinar.RegistrationEndsAt is not { } end || now < end)
+        && (webinar.RegistrationStartsAt is not { } start || now >= start);
+
+    /// <summary>Registration has a start time still to come (T-650): the page says when it opens.</summary>
+    public static DateTimeOffset? OpensLater(Webinar webinar, DateTimeOffset now) => webinar.RegistrationStartsAt is { } start && now < start ? start : null;
 
     /// <summary>A registration end time must come before the webinar ends.</summary>
     public static void CheckEnd(WebinarSettingsDto settings, DateTimeOffset endAt)
     {
         if (settings.RegistrationEndsAt is { } end && end >= endAt)
+        {
+            throw AppException.BadRequest("webinar_registration_end_invalid");
+        }
+
+        if (settings.RegistrationStartsAt is { } start && (start >= endAt || (settings.RegistrationEndsAt is { } close && start >= close)))
         {
             throw AppException.BadRequest("webinar_registration_end_invalid");
         }
@@ -163,6 +173,7 @@ public static class WebinarRules
             : q with { Label = Presets[q.Preset], Kind = null, Choices = null }), Json);
         w.RegistrationOpen = s.RegistrationOpen;
         w.RegistrationEndsAt = s.RegistrationEndsAt?.ToUniversalTime();
+        w.RegistrationStartsAt = s.RegistrationStartsAt?.ToUniversalTime();
     }
 }
 
@@ -288,7 +299,7 @@ public sealed class GetWebinarPageHandler(BlueChatDbContext db, WebinarLookup lo
         var left = webinar.Capacity is { } cap ? Math.Max(0, cap - await lookup.TakenAsync(meeting.Id, ct)) : (int?)null;
         return new WebinarPageDto(meeting.JoinCode, meeting.Title, meeting.DescriptionHtml, meeting.StartAt, meeting.EndAt, meeting.TimeZone, organizer,
             webinar.Public, WebinarRules.Open(webinar, meeting, clock.GetUtcNow()), left, WebinarRules.Questions(webinar.Questions), meeting.CancelledAt is not null,
-            EventThemingDto.Of(meeting));
+            EventThemingDto.Of(meeting), WebinarRules.OpensLater(webinar, clock.GetUtcNow()));
     }
 }
 

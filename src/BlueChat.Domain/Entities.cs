@@ -1601,6 +1601,9 @@ public sealed class Webinar : Entity
 
     /// <summary>When registration closes (T-649); null: "registration is open until the event ends".</summary>
     public DateTimeOffset? RegistrationEndsAt { get; set; }
+
+    /// <summary>When registration opens (T-650); null: at once.</summary>
+    public DateTimeOffset? RegistrationStartsAt { get; set; }
 }
 
 public enum RegistrationStatus

@@ -7771,6 +7771,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("registration_open");
 
+                    b.Property<DateTimeOffset?>("RegistrationStartsAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("registration_starts_at");
+
                     b.Property<bool>("RequireApproval")
                         .HasColumnType("boolean")
                         .HasColumnName("require_approval");

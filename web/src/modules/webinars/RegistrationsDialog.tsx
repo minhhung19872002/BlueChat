@@ -36,16 +36,14 @@ export function RegistrationsDialog({ meeting, onClose }: { meeting: Meeting; on
     void webinarsApi.answer(meeting.id, id, status)
       .then(() => queryClient.invalidateQueries({ queryKey: ["webinar-registrations", meeting.id] })).catch(fail);
   };
-  // A registration end time (T-649): "registration is open until the event ends unless the organizer enables and sets a different
-  // registration end time". Shown and typed in local time.
-  const [endDraft, setEndDraft] = useState<string | null>(null);
+  // Registration start and end times (T-649, T-650): "Limit when potential attendees can register for the webinar by setting registration start
+  // and end times"; without an end time "registration is open until the event ends".
   const savedEnd = settings.data?.registrationEndsAt ?? null;
-  const endValue = endDraft ?? (savedEnd ? localInput(new Date(savedEnd)) : "");
-  const saveEnd = (value: string | null) => {
-    if (!settings.data) return;
+  const saveTime = (field: "registrationStartsAt" | "registrationEndsAt", value: string | null) => {
+    if (!settings.data) return Promise.resolve();
     setError(null);
-    void webinarsApi.saveSettings(meeting.id, { ...settings.data, registrationEndsAt: value ? new Date(value).toISOString() : null })
-      .then((saved) => { queryClient.setQueryData(["webinar-settings", meeting.id], saved); setEndDraft(null); }).catch(fail);
+    return webinarsApi.saveSettings(meeting.id, { ...settings.data, [field]: value ? new Date(value).toISOString() : null })
+      .then((saved) => { queryClient.setQueryData(["webinar-settings", meeting.id], saved); }).catch(fail);
   };
   const toggleOpen = () => {
     if (!settings.data) return;
@@ -76,14 +74,12 @@ export function RegistrationsDialog({ meeting, onClose }: { meeting: Meeting; on
         {settings.data.registrationOpen && savedEnd && <>{" · "}{t("webinar.closesAt", { time: when.format(new Date(savedEnd)) })}</>}
       </p>}
       {settings.data && <fieldset className="bc-webinar-settings">
-        <label><input type="checkbox" checked={savedEnd !== null || endDraft !== null}
-          onChange={(e) => { if (e.target.checked) setEndDraft(localInput(new Date(Math.min(Date.now() + 86_400_000, new Date(meeting.startAt).getTime())))); else { setEndDraft(null); if (savedEnd) saveEnd(null); } }} />
-          {t("webinar.registrationEnd")}</label>
-        {(savedEnd !== null || endDraft !== null) && <>
-          <input type="datetime-local" aria-label={t("webinar.registrationEndTime")} value={endValue} max={localInput(new Date(meeting.endAt))}
-            onChange={(e) => setEndDraft(e.target.value)} />
-          <button type="button" disabled={!endValue || endDraft === null} onClick={() => saveEnd(endValue)}>{t("webinar.saveEnd")}</button>
-        </>}
+        <RegistrationTime label={t("webinar.registrationStart")} timeLabel={t("webinar.registrationStartTime")} saveLabel={t("webinar.saveStart")}
+          saved={settings.data.registrationStartsAt ?? null} first={new Date()} last={new Date(meeting.endAt)}
+          onSave={(value) => saveTime("registrationStartsAt", value)} />
+        <RegistrationTime label={t("webinar.registrationEnd")} timeLabel={t("webinar.registrationEndTime")} saveLabel={t("webinar.saveEnd")}
+          saved={savedEnd} first={new Date(Math.min(Date.now() + 86_400_000, new Date(meeting.startAt).getTime()))} last={new Date(meeting.endAt)}
+          onSave={(value) => saveTime("registrationEndsAt", value)} />
       </fieldset>}
       {list.data?.length === 0 && <p>{t("webinar.noRegistrations")}</p>}
       {list.data && list.data.length > 0 && <table>
@@ -126,4 +122,21 @@ export function RegistrationsDialog({ meeting, onClose }: { meeting: Meeting; on
 function localInput(date: Date): string {
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+/** A registration start or end time: a switch, then a local time to save; turning it off takes the saved one away. */
+function RegistrationTime({ label, timeLabel, saveLabel, saved, first, last, onSave }: {
+  label: string; timeLabel: string; saveLabel: string; saved: string | null; first: Date; last: Date; onSave: (value: string | null) => Promise<void>;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const value = draft ?? (saved ? localInput(new Date(saved)) : "");
+  const on = saved !== null || draft !== null;
+  return <>
+    <label><input type="checkbox" checked={on}
+      onChange={(e) => { if (e.target.checked) setDraft(localInput(first)); else { setDraft(null); if (saved) void onSave(null); } }} />{label}</label>
+    {on && <>
+      <input type="datetime-local" aria-label={timeLabel} value={value} max={localInput(last)} onChange={(e) => setDraft(e.target.value)} />
+      <button type="button" disabled={!value || draft === null} onClick={() => void onSave(value).then(() => setDraft(null))}>{saveLabel}</button>
+    </>}
+  </>;
 }

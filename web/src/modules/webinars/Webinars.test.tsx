@@ -37,6 +37,15 @@ const open = (path: string, signedIn = false, onSignIn = vi.fn()) => render(<Que
   <MemoryRouter initialEntries={[path]}><Routes><Route path="/webinar/:code" element={<WebinarPage signedIn={signedIn} onSignIn={onSignIn} />} /></Routes></MemoryRouter>
 </QueryClientProvider>);
 
+describe("registration times (T-650)", () => {
+  it("says when registration opens instead of offering the form", async () => {
+    calls.page.mockResolvedValue({ ...launch, registrationOpen: false, registrationOpensAt: "2026-12-08T02:00:00Z" });
+    open("/webinar/123456789012");
+    expect((await screen.findByRole("status")).textContent).toMatch(/^Registration opens .+\.$/);
+    expect(screen.queryByRole("button", { name: "Register" })).toBeNull();
+  });
+});
+
 describe("event theming (T-337)", () => {
   it("shows the organiser's banner, logo and colour on the registration page", async () => {
     calls.page.mockResolvedValue({ ...launch, theming: { themeColor: "#1b5e20", banner: true, logo: true } });
@@ -158,7 +167,11 @@ describe("webinar registrations, the organiser's", () => {
       <RegistrationsDialog meeting={{ id: "m1", title: "Launch", joinCode: "123456789012", startAt: "2027-01-10T09:00:00Z", endAt: "2027-01-10T10:00:00Z" } as Meeting}
         onClose={() => undefined} />
     </QueryClientProvider>);
-    fireEvent.click(await screen.findByRole("checkbox", { name: "Close registration at a set time" }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Open registration at a set time" }));
+    fireEvent.change(screen.getByLabelText("Registration opens at"), { target: { value: "2027-01-05T08:00" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save opening time" }));
+    await waitFor(() => expect(calls.saveSettings).toHaveBeenCalledWith("m1", expect.objectContaining({ registrationStartsAt: new Date("2027-01-05T08:00").toISOString() })));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Close registration at a set time" }));
     fireEvent.change(screen.getByLabelText("Registration closes at"), { target: { value: "2027-01-09T18:30" } });
     fireEvent.click(screen.getByRole("button", { name: "Save closing time" }));
     await waitFor(() => expect(calls.saveSettings).toHaveBeenCalledWith("m1", expect.objectContaining({ registrationEndsAt: new Date("2027-01-09T18:30").toISOString() })));

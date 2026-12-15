@@ -67,7 +67,7 @@
   "error.chat_join_links_disabled": "Join links are turned off for you by your organization",
   "error.join_link_not_found": "This join link no longer works",
   "error.webinar_question_type_disabled": "Your policy doesn't allow these registration questions",
-  "error.webinar_registration_end_invalid": "Registration must close before the webinar ends",
+  "error.webinar_registration_end_invalid": "Registration must open before it closes and close before the webinar ends",
   "error.meeting_interpreters_invalid": "Interpreters need a language they hear and a different one they speak, with at most 16 language pairs.",
   "error.meeting_interpreter_not_attendee": "Interpreters are chosen among the invitees, and cannot be the organizer or a co-organizer.",
   "error.meeting_forwarding_off": "The organizer turned off forwarding for this meeting's chat.",
