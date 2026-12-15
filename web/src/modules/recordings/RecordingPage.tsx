@@ -17,6 +17,8 @@ interface Recording {
   expiresAt?: string | null;
   /** The meeting's sensitivity label when recording started (T-612). */
   label?: string | null;
+  /** False: a channel meeting's recording the reader may watch but not save (T-669). */
+  downloadable?: boolean;
   manifest: { version?: number; durationMs?: number; streams?: RecordedStream[]; events?: RecordedEvent[] };
 }
 type Layout = "grid" | "speaker";
@@ -172,15 +174,16 @@ export default function RecordingPage({ source }: { source?: RecordingSource } =
           </select>
         </label>
       </div>
-      <details className="bc-recording-files">
+      {recording.data?.downloadable === false && <p className="bc-recording-note">{t("recording.viewOnly")}</p>}
+      {recording.data?.downloadable !== false && <details className="bc-recording-files">
         <summary>{t("recording.files")}</summary>
         <ul>
           {streams.map((s) => (
-            <li key={s.id}><a href={fileUrl(s.file)} download={s.file}><DownloadOutlined aria-hidden="true" /> {t(`recording.kind_${s.kind}`)} · {s.file}</a>
+            <li key={s.id}><a href={source ? fileUrl(s.file) : `${fileUrl(s.file)}?download=true`} download={s.file}><DownloadOutlined aria-hidden="true" /> {t(`recording.kind_${s.kind}`)} · {s.file}</a>
               {" "}<small>{callDuration(Math.round(s.durationMs / 1000))}</small></li>
           ))}
         </ul>
-      </details>
+      </details>}
     </section>
   );
 }

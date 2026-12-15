@@ -14,7 +14,7 @@ namespace BlueChat.Application.Features.Calls;
 
 /// <summary>A recording as the call's people see it (T-174): its state and, once ready, its manifest for the player (T-175).</summary>
 public sealed record RecordingDto(Guid Id, Guid CallId, Guid ConversationId, Guid StartedBy, RecordingStatus Status, DateTimeOffset StartedAt,
-    DateTimeOffset? EndedAt, long DurationMs, JsonElement Manifest, DateTimeOffset? ExpiresAt = null, string? Label = null);
+    DateTimeOffset? EndedAt, long DurationMs, JsonElement Manifest, DateTimeOffset? ExpiresAt = null, string? Label = null, bool Downloadable = true);
 
 /// <summary>Starts or stops recording a call (spec §6.7): everyone in it sees the "being recorded" banner meanwhile.</summary>
 /// <summary>Starts or stops a call's recording. <paramref name="Continuing"/>: the server carries on a recording that reached its length limit
@@ -24,7 +24,8 @@ public sealed record SetRecording(Guid CallId, bool On, bool Continuing = false)
 public sealed record GetRecording(Guid RecordingId) : IRequest<RecordingDto>;
 
 /// <summary>Where one file of a ready recording is, for someone allowed to watch it (a name the manifest lists, nothing else).</summary>
-public sealed record GetRecordingFile(Guid RecordingId, string File) : IRequest<RecordingFileDto>;
+/// <summary>One file of a recording; <paramref name="Download"/>: to save, refused where the reader may only watch (T-669).</summary>
+public sealed record GetRecordingFile(Guid RecordingId, string File, bool Download = false) : IRequest<RecordingFileDto>;
 
 public sealed record RecordingFileDto(string Bucket, string Key);
 
@@ -156,6 +157,11 @@ public sealed class GetRecordingFileHandler(IMediator mediator, BlueChat.Infrast
             throw AppException.NotFound("recording_not_found");
         }
 
+        if (request.Download && !recording.Downloadable)
+        {
+            throw AppException.Forbidden("recording_download_blocked");
+        }
+
         var tenant = await mediator.Send(new RecordingTenant(request.RecordingId), ct);
         return new RecordingFileDto(settings.RecordingsBucket, RecorderProtocol.ObjectKey(tenant, request.RecordingId, request.File));
     }
@@ -223,7 +229,8 @@ public sealed class RecordingTenantHandler(BlueChatDbContext db) : IRequestHandl
         await db.Recordings.AsNoTracking().Where(r => r.Id == request.RecordingId).Select(r => r.TenantId).SingleAsync(ct);
 }
 
-public sealed class GetRecordingHandler(BlueChatDbContext db, CallAccess access, MeetingRooms rooms, ICurrentUser currentUser)
+public sealed class GetRecordingHandler(BlueChatDbContext db, CallAccess access, MeetingRooms rooms, ICurrentUser currentUser,
+    BlueChat.Infrastructure.Policies.IPolicyResolver policies)
     : IRequestHandler<GetRecording, RecordingDto>
 {
     public async Task<RecordingDto> Handle(GetRecording request, CancellationToken ct)
@@ -233,14 +240,31 @@ public sealed class GetRecordingHandler(BlueChatDbContext db, CallAccess access,
         // The call's chat members watch it (spec §6.7 "quyền xem theo thành viên cuộc họp").
         await access.RequireAsync(recording.CallId, ct);
         // A meeting's options may keep its recordings to the organisers or to specific people (T-372).
-        if (await rooms.ForChatAsync(recording.ConversationId, ct) is { } meeting && !Organizers.WatchesRecordings(meeting, currentUser.UserId))
+        var meeting = await rooms.ForChatAsync(recording.ConversationId, ct);
+        if (meeting is not null && !Organizers.WatchesRecordings(meeting, currentUser.UserId))
         {
             throw AppException.Forbidden("recording_access_forbidden");
         }
 
         using var manifest = JsonDocument.Parse(recording.Manifest);
         return new RecordingDto(recording.Id, recording.CallId, recording.ConversationId, recording.StartedBy, recording.Status, recording.CreatedAt,
-            recording.EndedAt, recording.DurationMs, manifest.RootElement.Clone(), recording.ExpiresAt, recording.Label);
+            recording.EndedAt, recording.DurationMs, manifest.RootElement.Clone(), recording.ExpiresAt, recording.Label,
+            await DownloadableAsync(meeting, ct));
+    }
+
+    /// <summary>A channel meeting's recording whose organiser's policy blocks downloads (T-669): only the channel's owners — the team's owners,
+    /// and a private channel's own — save it; its members watch it.</summary>
+    private async Task<bool> DownloadableAsync(Meeting? meeting, CancellationToken ct)
+    {
+        if (meeting?.ChannelId is not { } channelId
+            || (await policies.MeetingAsync(meeting.OrganizerId, ct)).ChannelRecordingDownload == BlueChat.Infrastructure.Policies.RecordingDownload.Allow)
+        {
+            return true;
+        }
+
+        var teamId = await db.Channels.AsNoTracking().Where(c => c.Id == channelId).Select(c => (Guid?)c.TeamId).FirstOrDefaultAsync(ct);
+        return await db.TeamMembers.AnyAsync(m => m.TeamId == teamId && m.UserId == currentUser.UserId && m.Role == TeamMemberRole.Owner, ct)
+            || await BlueChat.Application.Features.Teams.PrivateChannels.RoleAsync(db, channelId, currentUser.UserId, ct) == ChannelMemberRole.Owner;
     }
 }
 

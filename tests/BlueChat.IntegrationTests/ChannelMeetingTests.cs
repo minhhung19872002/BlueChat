@@ -171,4 +171,56 @@ public sealed class ChannelMeetingTests(StackFixture stack)
         (await ben.Client.GetAsync($"{channel}/meetings?from={Uri.EscapeDataString(DateTimeOffset.UtcNow.ToString("O"))}&to={Uri.EscapeDataString(DateTimeOffset.UtcNow.AddDays(90).ToString("O"))}"))
             .StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
+
+    [Fact]
+    public async Task A_policy_that_blocks_channel_recording_downloads_lets_only_the_channels_owners_save_them()
+    {
+        // T-669 "ChannelRecordingDownload": "Block" — "channel members will have read access without the ability to download."
+        var tenant = "chrec-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = await PersonAsync(tenant, "Ann");
+        var ben = await PersonAsync(tenant, "Ben");
+        var admin = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Admin") with { Roles = ["Chat.Admin"] }), "en");
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-chrec");
+        var team = await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/teams", new { name = "Team", firstChannelName = "General", memberIds = new[] { ben.Id } }));
+        var channel = $"/api/v1/teams/{team.GetProperty("id").GetGuid()}/channels/{team.GetProperty("channels")[0].GetProperty("id").GetGuid()}";
+        var started = await DataAsync(await ann.Client.PostAsJsonAsync($"{channel}/meet-now", new { title = "Sync", video = false }));
+        var postId = started.GetProperty("postId").GetGuid();
+        await DataAsync(await ben.Client.PostAsync($"{channel}/posts/{postId}/join-meeting", null));
+        var tenantId = (await DataAsync(await ann.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        var recording = new Recording
+        {
+            CallId = started.GetProperty("call").GetProperty("id").GetGuid(), ConversationId = postId, StartedBy = ann.Id, RecorderId = "rec-0",
+            Status = RecordingStatus.Ready, EndedAt = DateTimeOffset.UtcNow, DurationMs = 1000,
+            Manifest = """{"version":1,"durationMs":1000,"streams":[{"id":"a","kind":"audio","file":"audio-a.webm","startMs":0,"durationMs":1000}]}""",
+        };
+        var (scope, db) = stack.Db(tenantId);
+        await using (scope)
+        {
+            db.Recordings.Add(recording);
+            await db.SaveChangesAsync();
+        }
+
+        await new BlueChat.Infrastructure.Storage.S3ObjectStore(new HttpClient(), stack.Garage.Options, TimeProvider.System).PutAsync(GarageFixture.RecordingsBucket,
+            BlueChat.Media.Recording.RecorderProtocol.ObjectKey(tenantId, recording.Id, "audio-a.webm"), new byte[] { 1, 2, 3 }, "video/webm", CancellationToken.None);
+        var info = $"/api/v1/recordings/{recording.Id}";
+        var save = $"{info}/files/audio-a.webm?download=true";
+
+        // Allowed by default: the members save it too, as a file.
+        (await DataAsync(await ben.Client.GetAsync(info))).GetProperty("downloadable").GetBoolean().Should().BeTrue();
+        using (var saved = await ben.Client.GetAsync(save))
+        {
+            saved.StatusCode.Should().Be(HttpStatusCode.OK);
+            saved.Content.Headers.ContentDisposition!.DispositionType.Should().Be("attachment");
+        }
+
+        await DataAsync(await admin.PostAsJsonAsync("/api/v1/admin/policies", new { type = (int)PolicyType.Meeting, name = "Global",
+            settings = new { channelRecordingDownload = "Block" } }));
+        (await DataAsync(await ben.Client.GetAsync(info))).GetProperty("downloadable").GetBoolean().Should().BeFalse();
+        await RefusedAsync(await ben.Client.GetAsync(save), HttpStatusCode.Forbidden, "recording_download_blocked");
+        // Watching still works.
+        (await (await ben.Client.GetAsync($"{info}/files/audio-a.webm")).Content.ReadAsByteArrayAsync()).Should().Equal(1, 2, 3);
+        // The team's owner keeps full rights.
+        (await DataAsync(await ann.Client.GetAsync(info))).GetProperty("downloadable").GetBoolean().Should().BeTrue();
+        (await ann.Client.GetAsync(save)).StatusCode.Should().Be(HttpStatusCode.OK);
+    }
 }

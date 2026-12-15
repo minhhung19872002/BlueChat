@@ -162,10 +162,11 @@ public sealed class CallsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<RecordingDto>> GetRecording(Guid recordingId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new GetRecording(recordingId), ct));
 
-    /// <summary>One stream file of a ready recording, with byte ranges so the player seeks (T-175).</summary>
+    /// <summary>One stream file of a ready recording, with byte ranges so the player seeks (T-175); <c>download=true</c> to save it, which a
+    /// channel meeting's members may be refused (T-669).</summary>
     [HttpGet("recordings/{recordingId:guid}/files/{file}")]
     public Task<IActionResult> RecordingFile(Guid recordingId, string file, [FromServices] BlueChat.Infrastructure.Storage.IObjectStore store,
-        CancellationToken ct) => RecordingFiles.ServeAsync(this, mediator, store, recordingId, file, ct);
+        CancellationToken ct, [FromQuery] bool download = false) => RecordingFiles.ServeAsync(this, mediator, store, recordingId, file, ct, download);
 
     /// <summary>A meeting room's attendance (T-176), for its organiser.</summary>
     [HttpGet("calls/{callId:guid}/attendance")]

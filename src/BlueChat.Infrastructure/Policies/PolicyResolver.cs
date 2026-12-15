@@ -311,6 +311,12 @@ public sealed record MeetingPolicySettings
     /// would like to disable authentication for anonymous users joining a meeting" — this person's meetings then never ask guests to verify (T-605).</summary>
     public AnonymousAuthentication AnonymousUserAuthenticationMethod { get; init; } = AnonymousAuthentication.OneTimePasscode;
 
+    /// <summary>"ChannelRecordingDownload" (T-669; Set-CsTeamsMeetingPolicy, updated 2026-12-11, read 2026-12-15): "Controls how channel meeting
+    /// recordings are saved, permissioned, and who can download them." "Allow" (the default): the channel's permissions apply; "Block": "Channel
+    /// owners will have full rights to the recordings in this folder, but channel members will have read access without the ability to download."
+    /// The policy of the meeting's organiser decides.</summary>
+    public RecordingDownload ChannelRecordingDownload { get; init; } = RecordingDownload.Allow;
+
     /// <summary>"MeetingInviteLanguages" (T-628; same page): "Controls how the join information in meeting invitations is displayed by enforcing
     /// a common language or enabling up to two languages to be displayed." Empty: the organisation's language, as before.</summary>
     public IReadOnlyList<string> MeetingInviteLanguages { get; init; } = [];
@@ -684,6 +690,13 @@ public enum EngagementReportMode
 
 /// <summary>Whose meetings a person signed in with their own account joins (T-666). BlueChat's trusted organisations are those external
 /// access lets them reach by direct connect (BlueID contract 4.6), the same trust shared channels rely on.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<RecordingDownload>))]
+public enum RecordingDownload
+{
+    Allow,
+    Block,
+}
+
 [JsonConverter(typeof(JsonStringEnumConverter<AnonymousAuthentication>))]
 public enum AnonymousAuthentication
 {

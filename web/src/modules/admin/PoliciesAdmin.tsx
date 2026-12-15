@@ -58,6 +58,7 @@ export const POLICY_FIELDS: Record<number, Field[]> = {
     { key: "whoCanRecordAndTranscribeAllowOverride", kind: "bool" }, { key: "attendeeIdentityMasking", kind: "bool" },
     { key: "allowWatermarkForScreenSharing", kind: "bool" }, { key: "allowWatermarkForCameraVideo", kind: "bool" },
     { key: "participantNameChange", kind: "bool" }, { key: "limitPresenterRolePermissions", kind: "bool" },
+    { key: "channelRecordingDownload", kind: "choice", options: ["Allow", "Block"] },
     { key: "anonymousUserAuthenticationMethod", kind: "choice", options: ["OneTimePasscode", "None"] },
     { key: "externalMeetingJoin", kind: "choice", options: ["EnabledForAnyone", "EnabledForTrustedOrgs", "Disabled"] },
     { key: "meetingInviteLanguages", kind: "set", options: ["en", "vi"] },

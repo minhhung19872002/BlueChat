@@ -2412,6 +2412,7 @@
     "recordingPreparing": "đang chuẩn bị"
   },
   "recording": {
+    "viewOnly": "Bạn xem được bản ghi này nhưng tổ chức không cho tải về.",
     "deleted": "Bản ghi này đã bị người tổ chức cuộc họp xoá.",
     "title": "Bản ghi",
     "notFound": "Bản ghi này không tồn tại hoặc bạn không được xem.",
@@ -2663,6 +2664,8 @@
         "EnabledForTrustedOrgs": "Chỉ tổ chức tin cậy (kết nối trực tiếp)",
         "FullInformation": "Đầy đủ thông tin",
         "IdentityOnly": "Chỉ danh tính",
+        "Allow": "Thành viên kênh được tải",
+        "Block": "Chỉ chủ kênh được tải",
         "OneTimePasscode": "Mã một lần qua email",
         "EntireScreen": "Toàn màn hình",
         "AllowBots": "Không nhận diện bot",
@@ -2739,6 +2742,7 @@
         "attendeeIdentityMasking": "Người tổ chức được ẩn tên người dự",
         "allowWatermarkForScreenSharing": "Hình mờ trên nội dung chia sẻ",
         "allowWatermarkForCameraVideo": "Hình mờ trên video",
+        "channelRecordingDownload": "Tải bản ghi cuộc họp kênh",
         "anonymousUserAuthenticationMethod": "Cách xác minh khách vào bằng liên kết",
         "externalMeetingJoin": "Được tham gia cuộc họp của tổ chức khác do ai tổ chức",
         "limitPresenterRolePermissions": "Giới hạn người trình bày: không tắt tiếng, xóa người, hạ tay hay quản lý mic, camera người dự (toàn tổ chức, theo chính sách mặc định)",

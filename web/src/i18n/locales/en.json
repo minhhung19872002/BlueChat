@@ -2412,6 +2412,7 @@
     "recordingPreparing": "being prepared"
   },
   "recording": {
+    "viewOnly": "You can watch this recording but your organisation doesn't let you download it.",
     "deleted": "This recording was deleted by the meeting's organisers.",
     "title": "Recording",
     "notFound": "This recording does not exist or is not yours to watch.",
@@ -2663,6 +2664,8 @@
         "EnabledForTrustedOrgs": "Only trusted organisations (direct connect)",
         "FullInformation": "Full information",
         "IdentityOnly": "Identity only",
+        "Allow": "Channel members download",
+        "Block": "Only channel owners download",
         "OneTimePasscode": "One-time code by email",
         "EntireScreen": "Entire screen",
         "AllowBots": "Do not look for bots",
@@ -2739,6 +2742,7 @@
         "attendeeIdentityMasking": "Organizers can hide attendee names",
         "allowWatermarkForScreenSharing": "Watermark shared content",
         "allowWatermarkForCameraVideo": "Watermark video",
+        "channelRecordingDownload": "Downloading channel meeting recordings",
         "anonymousUserAuthenticationMethod": "How guests joining by link are verified",
         "externalMeetingJoin": "People can join other organisations' meetings hosted by",
         "limitPresenterRolePermissions": "Limit presenters: no muting, removing, lowering hands or managing attendee mics and cameras (organisation-wide, from the default policy)",

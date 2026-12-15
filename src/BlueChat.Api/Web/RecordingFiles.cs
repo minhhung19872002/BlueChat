@@ -10,9 +10,16 @@ namespace BlueChat.Api.Web;
 internal static class RecordingFiles
 {
     public static async Task<IActionResult> ServeAsync(ControllerBase controller, IMediator mediator, IObjectStore store, Guid recordingId, string file,
-        CancellationToken ct)
+        CancellationToken ct, bool download = false)
     {
-        var where = await mediator.Send(new GetRecordingFile(recordingId, file), ct);
+        var where = await mediator.Send(new GetRecordingFile(recordingId, file, download), ct);
+        if (download)
+        {
+            // To save (T-669): the file under its own name; the name is one the recording's manifest lists.
+            controller.Response.Headers.ContentDisposition = new Microsoft.Net.Http.Headers.ContentDispositionHeaderValue("attachment") { FileNameStar = file }
+                .ToString();
+        }
+
         return await ServeAsync(controller, store, where, ct);
     }
 
