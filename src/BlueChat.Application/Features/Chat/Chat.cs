@@ -333,7 +333,8 @@ public sealed class GetOrCreateDirectConversationHandler(
     IMediator mediator,
     BlueChat.Infrastructure.Compliance.InformationBarriers barriers,
     TimeProvider clock,
-    BlueChat.Infrastructure.Policies.IPolicyResolver policies) : IRequestHandler<GetOrCreateDirectConversation, ConversationDto>
+    BlueChat.Infrastructure.Policies.IPolicyResolver policies,
+    SupervisedChats supervision) : IRequestHandler<GetOrCreateDirectConversation, ConversationDto>
 {
     public async Task<ConversationDto> Handle(GetOrCreateDirectConversation request, CancellationToken ct)
     {
@@ -368,12 +369,20 @@ public sealed class GetOrCreateDirectConversationHandler(
             throw AppException.Forbidden("barrier_blocked");
         }
 
+        // Supervised chats (T-673): whom I may start a chat with.
+        var supervised = await supervision.OnAsync(ct);
+        if (supervised)
+        {
+            await supervision.RequireMayStartAsync(currentUser.UserId, [request.UserId], ct);
+        }
+
         var now = clock.GetUtcNow();
         var conversation = new Conversation
         {
             Type = ConversationType.OneOnOne,
             DirectUserOneId = firstUserId,
             DirectUserTwoId = secondUserId,
+            Supervised = supervised,
         };
         db.Conversations.Add(conversation);
         db.ConversationMembers.AddRange(
@@ -415,7 +424,8 @@ public sealed class GetOrCreateDirectConversationHandler(
 }
 
 public sealed class CreateGroupConversationHandler(BlueChatDbContext db, ICurrentUser currentUser,
-    BlueChat.Infrastructure.Compliance.InformationBarriers barriers, TimeProvider clock, BlueChat.Infrastructure.Policies.IPolicyResolver policies)
+    BlueChat.Infrastructure.Compliance.InformationBarriers barriers, TimeProvider clock, BlueChat.Infrastructure.Policies.IPolicyResolver policies,
+    SupervisedChats supervision)
     : IRequestHandler<CreateGroupConversation, ConversationDto>
 {
     public async Task<ConversationDto> Handle(CreateGroupConversation request, CancellationToken ct)
@@ -444,8 +454,15 @@ public sealed class CreateGroupConversationHandler(BlueChatDbContext db, ICurren
             throw AppException.Forbidden("barrier_blocked");
         }
 
+        // Supervised chats (T-673).
+        var supervised = await supervision.OnAsync(ct);
+        if (supervised)
+        {
+            await supervision.RequireMayStartAsync(currentUser.UserId, participantIds, ct);
+        }
+
         var now = clock.GetUtcNow();
-        var conversation = new Conversation { Type = ConversationType.Group, Title = request.Title.Trim() };
+        var conversation = new Conversation { Type = ConversationType.Group, Title = request.Title.Trim(), Supervised = supervised };
         db.Conversations.Add(conversation);
         db.ConversationMembers.Add(new ConversationMember
         {

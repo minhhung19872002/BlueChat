@@ -2610,6 +2610,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("self_user_id");
 
+                    b.Property<bool>("Supervised")
+                        .HasColumnType("boolean")
+                        .HasColumnName("supervised");
+
                     b.Property<Guid?>("TeamId")
                         .HasColumnType("uuid")
                         .HasColumnName("team_id");

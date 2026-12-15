@@ -94,7 +94,8 @@ public sealed class AddConversationMembersHandler(
     IMessageStore store,
     BlueChat.Infrastructure.Compliance.InformationBarriers barriers,
     TimeProvider clock,
-    ExternalChatRelay relay) : IRequestHandler<AddConversationMembers, MessageDto>
+    ExternalChatRelay relay,
+    SupervisedChats supervision) : IRequestHandler<AddConversationMembers, MessageDto>
 {
     public async Task<MessageDto> Handle(AddConversationMembers request, CancellationToken ct)
     {
@@ -130,6 +131,8 @@ public sealed class AddConversationMembersHandler(
         {
             throw AppException.Forbidden("barrier_blocked");
         }
+
+        await supervision.RequireMayAddAsync(conversation, currentUser.UserId, members, userIds, ct);
 
         var cutoff = request.History == HistoryVisibility.Days ? clock.GetUtcNow().AddDays(-request.HistoryDays!.Value) : (DateTimeOffset?)null;
         var stored = await store.StoreSystemAsync(conversation.Id,
@@ -199,7 +202,8 @@ public sealed class RemoveConversationMemberHandler(
     IMessageStore store,
     IPolicyResolver policies,
     TimeProvider clock,
-    ExternalChatRelay relay) : IRequestHandler<RemoveConversationMember, MessageDto>
+    ExternalChatRelay relay,
+    SupervisedChats supervision) : IRequestHandler<RemoveConversationMember, MessageDto>
 {
     public async Task<MessageDto> Handle(RemoveConversationMember request, CancellationToken ct)
     {
@@ -214,6 +218,9 @@ public sealed class RemoveConversationMemberHandler(
             throw AppException.Forbidden("policy_denied");
         }
 
+        // Supervisors are not removed from a supervised chat (T-673).
+        await supervision.RequireMayGoAsync(conversation, request.UserId,
+            await db.ConversationMembers.Where(m => m.ConversationId == conversation.Id && m.LeftAt == null).Select(m => m.UserId).ToListAsync(ct), ct);
         var stored = await store.StoreSystemAsync(conversation.Id,
             new SystemEvent(SystemEventTypes.MemberRemoved, currentUser.UserId, [request.UserId]),
             async sequence =>
@@ -242,7 +249,7 @@ public sealed class RemoveConversationMemberHandler(
 
 /// <summary>Leaving is for group chats only; one-to-one and self chats cannot be left. Messages stay in the history.</summary>
 public sealed class LeaveConversationHandler(BlueChatDbContext db, ICurrentUser currentUser, IMessageStore store, TimeProvider clock, ExternalChatRelay relay,
-    BlueChat.Infrastructure.Policies.IPolicyResolver policies)
+    BlueChat.Infrastructure.Policies.IPolicyResolver policies, SupervisedChats supervision)
     : IRequestHandler<LeaveConversation, MessageDto>
 {
     public async Task<MessageDto> Handle(LeaveConversation request, CancellationToken ct)
@@ -264,6 +271,9 @@ public sealed class LeaveConversationHandler(BlueChatDbContext db, ICurrentUser 
             throw AppException.BadRequest("meeting_chat_organizer_leave");
         }
 
+        // Supervisors stay in a supervised chat (T-673).
+        await supervision.RequireMayGoAsync(conversation, currentUser.UserId,
+            await db.ConversationMembers.Where(m => m.ConversationId == conversation.Id && m.LeftAt == null).Select(m => m.UserId).ToListAsync(ct), ct);
         var stored = await store.StoreSystemAsync(conversation.Id,
             new SystemEvent(SystemEventTypes.MemberLeft, currentUser.UserId, [currentUser.UserId]),
             async sequence =>

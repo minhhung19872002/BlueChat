@@ -182,6 +182,9 @@ public sealed class Conversation : Entity
     /// <summary>An external chat (docs/00 D88): the same id on each organisation's own copy of it; null for every other chat.</summary>
     public Guid? FederationId { get; set; }
 
+    /// <summary>Started while the organisation supervises chats (T-673): its people's chat permission roles apply to who joins and leaves it.</summary>
+    public bool Supervised { get; set; }
+
     /// <summary>Team of a channel post (<see cref="ConversationType.ChannelThread"/>); null for all other types.</summary>
     public Guid? TeamId { get; set; }
 

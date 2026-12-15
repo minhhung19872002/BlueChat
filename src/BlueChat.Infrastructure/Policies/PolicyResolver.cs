@@ -124,6 +124,17 @@ public sealed record MessagingPolicySettings
     /// image copied from a web page (the clipboard carries the page's &lt;img&gt; with an http(s) address) from a screenshot.</summary>
     public bool AllowPasteInternetImage { get; init; } = true;
 
+    /// <summary>"ChatPermissionRole" (T-673; Set-CsTeamsMessagingPolicy, updated 2025-11-06, read 2026-12-15): "Determines the Supervised Chat
+    /// role of the user." "Set this to Full to allow the user to supervise chats." "Set this to Limited to allow the user to initiate
+    /// conversations with Full and Limited permissioned users, but not Restricted." "Set this to Restricted to block chat creation with anyone
+    /// other than Full permissioned users." Default "Restricted" — it matters only once the organisation supervises chats.</summary>
+    public ChatPermissionRole ChatPermissionRole { get; init; } = ChatPermissionRole.Restricted;
+
+    /// <summary>"AllowRoleBasedChatPermissions" (T-673; Learn "Use supervised chats", updated 2026-10-08, read 2026-12-15): "Supervised chat is
+    /// disabled by default for your tenant." "Supervised chat must be enabled for all users in the tenant and cannot be enabled for only a
+    /// portion of your users" — read from the organisation's default messaging policy only.</summary>
+    public bool AllowRoleBasedChatPermissions { get; init; }
+
     /// <summary>Whether this policy lets its people report a message for <paramref name="reason"/> (T-641).</summary>
     public bool MayReport(BlueChat.Domain.MessageReportReason reason) =>
         reason is BlueChat.Domain.MessageReportReason.Spam or BlueChat.Domain.MessageReportReason.Phishing
@@ -710,6 +721,14 @@ public enum EngagementReportMode
 
 /// <summary>Whose meetings a person signed in with their own account joins (T-666). BlueChat's trusted organisations are those external
 /// access lets them reach by direct connect (BlueID contract 4.6), the same trust shared channels rely on.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<ChatPermissionRole>))]
+public enum ChatPermissionRole
+{
+    Restricted,
+    Limited,
+    Full,
+}
+
 [JsonConverter(typeof(JsonStringEnumConverter<IPMediaMode>))]
 public enum IPMediaMode
 {
@@ -814,6 +833,9 @@ public interface IPolicyResolver
     /// <summary>The organisation's "LimitPresenterRolePermissions" (T-665): its default meeting policy, whoever the meeting is for.</summary>
     Task<bool> PresentersLimitedAsync(CancellationToken ct = default);
 
+    /// <summary>Whether the organisation supervises chats (T-673): its default messaging policy, for everyone.</summary>
+    Task<bool> ChatsSupervisedAsync(CancellationToken ct = default);
+
     Task<CallingPolicySettings> CallingAsync(Guid userId, CancellationToken ct = default);
 
     Task<EventsPolicySettings> EventsAsync(Guid userId, CancellationToken ct = default);
@@ -872,6 +894,10 @@ public sealed class PolicyResolver(BlueChatDbContext db, Microsoft.Extensions.Ca
 
     public async Task<TeamsPolicySettings> TeamsAsync(Guid userId, CancellationToken ct = default) =>
         Parse<TeamsPolicySettings>(await EffectiveSettingsAsync(PolicyType.Teams, userId, ct));
+
+    public async Task<bool> ChatsSupervisedAsync(CancellationToken ct = default) =>
+        Parse<MessagingPolicySettings>(await db.Policies.Where(policy => policy.Type == PolicyType.Messaging && policy.IsDefault)
+            .Select(policy => policy.Settings).FirstOrDefaultAsync(ct)).AllowRoleBasedChatPermissions;
 
     public async Task<bool> PresentersLimitedAsync(CancellationToken ct = default) =>
         Parse<MeetingPolicySettings>(await db.Policies.Where(policy => policy.Type == PolicyType.Meeting && policy.IsDefault)
