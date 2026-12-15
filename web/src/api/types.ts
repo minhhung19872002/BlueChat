@@ -199,6 +199,8 @@ export interface Me {
   ownerDeleteMessages?: boolean;
   /** Whether I may delete messages sent by bots (messaging policy, T-631). */
   deleteBotMessages?: boolean;
+  /** Whether I may set and see group chat images (messaging policy, T-632). */
+  groupChatImages?: boolean;
   /** The messaging policy allows suggestions to schedule a message (T-488). */
   scheduleSendSuggestions?: boolean;
 }

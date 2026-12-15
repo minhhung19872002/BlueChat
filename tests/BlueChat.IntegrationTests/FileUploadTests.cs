@@ -191,6 +191,37 @@ public sealed class FileUploadTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task A_messaging_policy_without_group_chat_images_neither_sets_nor_shows_them()
+    {
+        // T-632: AllowCustomGroupChatAvatars — "enables, disables updating or fetching custom group chat avatars".
+        var tenant = "files-" + Guid.NewGuid().ToString("N")[..10];
+        var alice = await PersonAsync(tenant, "Alice");
+        var bob = await PersonAsync(tenant, "Bob");
+        var carol = await PersonAsync(tenant, "Carol");
+        var group = (await StackFixture.DataAsync(await alice.Client.PostAsJsonAsync("/api/v1/chats/group",
+            new { title = "Pics", participantIds = new[] { bob.Id, carol.Id } }))).GetProperty("id").GetGuid();
+        byte[] pngBytes = [0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A, 4, 5, 6];
+        await StackFixture.DataAsync(await bob.Client.PutAsJsonAsync($"/api/v1/chats/{group}/image",
+            new { fileId = await UploadAsync(bob.Client, group, "logo.png", pngBytes) }));
+        var tenantId = (await StackFixture.DataAsync(await alice.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        var (scope, db) = stack.Db(tenantId);
+        await using (scope)
+        {
+            var policy = new BlueChat.Domain.Policy { Type = BlueChat.Domain.PolicyType.Messaging, Name = "Plain chats", Settings = """{"allowCustomGroupChatAvatars":false}""" };
+            db.Policies.Add(policy);
+            db.PolicyAssignments.Add(new BlueChat.Domain.PolicyAssignment { PolicyId = policy.Id, UserId = alice.Id, Type = BlueChat.Domain.PolicyType.Messaging });
+            await db.SaveChangesAsync();
+        }
+
+        (await StackFixture.DataAsync(await alice.Client.GetAsync("/api/v1/me"))).GetProperty("groupChatImages").GetBoolean().Should().BeFalse();
+        (await alice.Client.GetAsync($"/api/v1/chats/{group}/image")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await bob.Client.GetByteArrayAsync($"/api/v1/chats/{group}/image")).Should().Equal(pngBytes);
+        var refused = await alice.Client.PutAsJsonAsync($"/api/v1/chats/{group}/image", new { fileId = (Guid?)null });
+        refused.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await refused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().Should().Be("chat_image_disabled");
+    }
+
+    [Fact]
     public async Task Cleanup_removes_abandoned_and_unsent_uploads_but_keeps_sent_files_and_chat_images()
     {
         var tenant = "files-" + Guid.NewGuid().ToString("N")[..10];

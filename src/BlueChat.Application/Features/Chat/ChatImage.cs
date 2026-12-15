@@ -28,11 +28,18 @@ public sealed class SetConversationImageValidator : AbstractValidator<SetConvers
     public SetConversationImageValidator() => RuleFor(request => request.ConversationId).NotEmpty();
 }
 
-public sealed class SetConversationImageHandler(BlueChatDbContext db, ICurrentUser currentUser, IMessageStore store)
+public sealed class SetConversationImageHandler(BlueChatDbContext db, ICurrentUser currentUser, IMessageStore store,
+    BlueChat.Infrastructure.Policies.IPolicyResolver policies)
     : IRequestHandler<SetConversationImage, MessageDto>
 {
     public async Task<MessageDto> Handle(SetConversationImage request, CancellationToken ct)
     {
+        // "updating … custom group chat avatars", as the messaging policy allows (T-632).
+        if (!(await policies.MessagingAsync(currentUser.UserId, ct)).AllowCustomGroupChatAvatars)
+        {
+            throw AppException.Forbidden("chat_image_disabled");
+        }
+
         var conversation = await GroupMembership.RequireActiveGroupMemberAsync(db, currentUser, request.ConversationId, ct);
         if (request.FileId is { } fileId)
         {
@@ -66,12 +73,19 @@ public sealed class SetConversationImageHandler(BlueChatDbContext db, ICurrentUs
 }
 
 /// <summary>Any member of the chat, including people who left it, sees its image.</summary>
-public sealed class GetConversationImageHandler(BlueChatDbContext db, ICurrentUser currentUser, IObjectStore objects, BcSettings settings)
+public sealed class GetConversationImageHandler(BlueChatDbContext db, ICurrentUser currentUser, IObjectStore objects, BcSettings settings,
+    BlueChat.Infrastructure.Policies.IPolicyResolver policies)
     : IRequestHandler<GetConversationImage, StoredObject>
 {
     public async Task<StoredObject> Handle(GetConversationImage request, CancellationToken ct)
     {
         await MessageAccess.RequireReaderAsync(db, currentUser, request.ConversationId, ct);
+        // "… or fetching custom group chat avatars" (T-632): without it the chat shows its generic mark.
+        if (!(await policies.MessagingAsync(currentUser.UserId, ct)).AllowCustomGroupChatAvatars)
+        {
+            throw AppException.NotFound("chat_image_not_found");
+        }
+
         var key = await db.Conversations.Where(item => item.Id == request.ConversationId).Select(item => item.AvatarKey).SingleAsync(ct);
         if (key is null || !Guid.TryParseExact(key, "N", out var fileId))
         {

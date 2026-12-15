@@ -86,6 +86,11 @@ public sealed record MessagingPolicySettings
     /// meeting chats" (messaging-policies-in-teams). Default False, as on that page.</summary>
     public bool UsersCanDeleteBotMessages { get; init; }
 
+    /// <summary>"AllowCustomGroupChatAvatars" (T-632; Set-CsTeamsMessagingPolicy, read 2026-12-15): "enables, disables updating or fetching
+    /// custom group chat avatars for the users included in the messaging policy." Off: this person neither sets nor sees group chat
+    /// images (T-004). The page gives no default; BlueChat allows it, as before.</summary>
+    public bool AllowCustomGroupChatAvatars { get; init; } = true;
+
     /// <summary>Microsoft Support "Schedule send suggestions in Teams chat" (read 2026-12-14): an admin can turn the suggestions off
     /// for the organisation. BlueChat keeps it with the messaging policy (T-488); on by default.</summary>
     public bool AllowScheduleSendSuggestions { get; init; } = true;

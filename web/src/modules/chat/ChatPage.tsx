@@ -68,6 +68,7 @@ export default function ChatPage() {
   const canDeleteSent = useSession((state) => state.me?.deleteSentMessages) !== false;
   // Bots' messages, as my messaging policy allows (T-631; off by default).
   const canDeleteBot = useSession((state) => state.me?.deleteBotMessages) === true;
+  const groupChatImages = useSession((state) => state.me?.groupChatImages) !== false;
   // Calls, as the calling policy allows (BUG-134).
   const canCall = useSession((state) => state.me?.privateCalling) !== false;
   const websiteAllowed = useAppAllowed("website");
@@ -624,7 +625,7 @@ export default function ChatPage() {
       setShowMembers(false);
       if (removeHistory) await queryClient.invalidateQueries({ queryKey: chatsKey }); else await refreshMembers();
     }}
-    onImage={async (file) => {
+    onImage={!groupChatImages ? undefined : async (file) => {
       const fileId = file ? await uploadFile(selectedId, file) : null;
       await api.setConversationImage(selectedId, fileId);
       await refreshMembers();

@@ -61,6 +61,7 @@
   "error.meeting_notes_disabled": "Your meeting policy doesn't allow you to take shared meeting notes.",
   "error.meeting_chat_disabled": "Your meeting policy doesn't let you chat in meetings.",
   "error.chat_delete_disabled": "Your organisation's policy does not let you delete chats.",
+  "error.chat_image_disabled": "Your organisation's policy does not let you change group chat images.",
   "error.meeting_interpreters_invalid": "Interpreters need a language they hear and a different one they speak, with at most 16 language pairs.",
   "error.meeting_interpreter_not_attendee": "Interpreters are chosen among the invitees, and cannot be the organizer or a co-organizer.",
   "error.meeting_forwarding_off": "The organizer turned off forwarding for this meeting's chat.",
