@@ -88,7 +88,9 @@ public static class PolicySettingsSchemas
             TeamsPolicySettings t => t.WebsiteTabDomains.Count <= 200 && t.WebsiteTabDomains.All(d => d.Length is > 0 and <= 253)
                 && t.HiddenTeamTemplates.Count <= TeamsPolicySettings.MaxHiddenTeamTemplates && t.HiddenTeamTemplates.Distinct().Count() == t.HiddenTeamTemplates.Count,
             MeetingPolicySettings m => m.NewMeetingRecordingExpirationDays is -1 or (>= 1 and <= 99_999)
-                && (m.PreMeetingConsentMessage?.Length ?? 0) <= MeetingPolicySettings.MaxConsentMessage,
+                && (m.PreMeetingConsentMessage?.Length ?? 0) <= MeetingPolicySettings.MaxConsentMessage
+                && m.HiddenMeetingTemplates.Count <= MeetingPolicySettings.MaxHiddenMeetingTemplates
+                && m.HiddenMeetingTemplates.Distinct().Count() == m.HiddenMeetingTemplates.Count,
             AppPermissionPolicySettings a => a.BlockedApps.Count <= 500 && a.BlockedApps.All(AppPermissionPolicySettings.IsKnown),
             AppSetupPolicySettings s => RailApps.Valid(s.PinnedApps) && s.InstalledBots.Count <= AppSetupPolicySettings.MaxInstalledBots
                 && s.InstalledBots.Distinct().Count() == s.InstalledBots.Count,

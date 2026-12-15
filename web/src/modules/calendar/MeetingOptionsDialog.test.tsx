@@ -10,12 +10,12 @@ vi.mock("../../api/meetings", () => ({
 }));
 vi.mock("../chat/PollDrafts", () => ({ PollDrafts: () => null }));
 const { themes, labels, templates } = vi.hoisted(() => ({ themes: vi.fn(), labels: vi.fn(), templates: vi.fn() }));
-vi.mock("../../api/meetingTemplates", () => ({ meetingTemplatesApi: { list: () => templates() } }));
+vi.mock("../../api/meetingTemplates", () => ({ meetingTemplatesApi: { ofMeeting: () => templates() } }));
 vi.mock("../../api/meetingLabels", () => ({ meetingLabelsApi: { list: () => labels() } }));
 vi.mock("../../api/meetingThemes", () => ({ meetingThemesApi: { list: () => themes() } }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }) }));
 afterEach(() => { cleanup(); themes.mockReset(); labels.mockReset(); templates.mockReset(); });
-beforeEach(() => { themes.mockResolvedValue([]); labels.mockResolvedValue([]); templates.mockResolvedValue([]); });
+beforeEach(() => { themes.mockResolvedValue([]); labels.mockResolvedValue([]); templates.mockResolvedValue(null); });
 
 const base = { lobbyBypass: "Organization", presenters: "Specific", presenterIds: [], attendeeMic: true, attendeeCamera: true, chat: "On",
   reactions: true, recordAutomatically: false, locked: false, hideAttendeeNames: false, allowForwarding: true, qaModerated: false, coOrganizerIds: [] };
@@ -115,8 +115,8 @@ describe("meeting options: sensitivity label (T-607)", () => {
 describe("meeting options: a meeting scheduled with a template (T-608)", () => {
   it("locks what the template locks and hides what it hides", async () => {
     options.mockResolvedValue({ ...base, templateId: "t1", lobbyBypass: "Invited" });
-    templates.mockResolvedValue([{ id: "t1", name: "Client call", description: null, values: { lobbyBypass: "Invited", reactions: false, chat: "Off" },
-      locked: ["lobbyBypass", "chat"], hidden: ["reactions"] }]);
+    templates.mockResolvedValue({ id: "t1", name: "Client call", description: null, values: { lobbyBypass: "Invited", reactions: false, chat: "Off" },
+      locked: ["lobbyBypass", "chat"], hidden: ["reactions"] });
     open();
     expect((await screen.findByRole("note")).textContent).toBe("meetingOptions.templateNote");
     expect((screen.getByLabelText("meetingOptions.lobbyBypass") as HTMLSelectElement).disabled).toBe(true);

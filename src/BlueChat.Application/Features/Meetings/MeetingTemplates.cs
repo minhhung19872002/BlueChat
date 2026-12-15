@@ -4,6 +4,7 @@ using BlueChat.Domain;
 using BlueChat.Infrastructure.Common;
 using BlueChat.Infrastructure.Identity;
 using BlueChat.Infrastructure.Persistence;
+using BlueChat.Infrastructure.Policies;
 using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -58,7 +59,8 @@ public static class MeetingTemplateRules
         Merge(options, Values(template), template.Locked) ?? options;
 
     /// <summary>A new meeting's options with the template's values (and its label's settings), marked with the template.</summary>
-    public static async Task<string> ApplyAsync(BlueChatDbContext db, Guid? templateId, string options, CancellationToken ct)
+    public static async Task<string> ApplyAsync(BlueChatDbContext db, Guid? templateId, string options, CancellationToken ct,
+        IPolicyResolver? policies = null, Guid? me = null)
     {
         if (templateId is not { } id)
         {
@@ -66,6 +68,12 @@ public static class MeetingTemplateRules
         }
 
         var template = await db.MeetingTemplates.AsNoTracking().FirstOrDefaultAsync(t => t.Id == id, ct) ?? throw AppException.BadRequest("meeting_template_not_found");
+        // A template my meeting policy hides is not mine to schedule with (T-609).
+        if (policies is not null && me is { } user && (await policies.MeetingAsync(user, ct)).HiddenMeetingTemplates.Contains(id))
+        {
+            throw AppException.Forbidden("meeting_template_hidden");
+        }
+
         var values = Values(template);
         var merged = (Merge(MeetingOptionsDto.Read(options), values, values.Select(p => p.Key)) ?? MeetingOptionsDto.Read(options)) with { TemplateId = template.Id };
         if (merged.LabelId is { } labelId && await db.MeetingLabels.AsNoTracking().FirstOrDefaultAsync(l => l.Id == labelId, ct) is { } label)
@@ -83,12 +91,26 @@ public sealed record MeetingTemplateDto(Guid Id, string Name, string? Descriptio
         new(template.Id, template.Name, template.Description, MeetingTemplateRules.Values(template), template.Locked, template.Hidden);
 }
 
-public sealed record GetMeetingTemplates : IRequest<IReadOnlyList<MeetingTemplateDto>>;
+/// <summary>The templates I may schedule with (those my meeting policy hides left out, T-609); <c>All</c> for admins managing them.</summary>
+public sealed record GetMeetingTemplates(bool All = false) : IRequest<IReadOnlyList<MeetingTemplateDto>>;
 
 public sealed record CreateMeetingTemplate(string Name, string? Description, JsonObject Values, IReadOnlyList<string> Locked, IReadOnlyList<string> Hidden)
     : IRequest<MeetingTemplateDto>;
 
 public sealed record DeleteMeetingTemplate(Guid Id) : IRequest;
+
+/// <summary>The template a meeting was scheduled with, for its options dialog (what it locks and hides); null when none or deleted.</summary>
+public sealed record GetMeetingTemplateOf(Guid MeetingId) : IRequest<MeetingTemplateDto?>;
+
+public sealed class GetMeetingTemplateOfHandler(BlueChatDbContext db, MeetingAccess access) : IRequestHandler<GetMeetingTemplateOf, MeetingTemplateDto?>
+{
+    public async Task<MeetingTemplateDto?> Handle(GetMeetingTemplateOf request, CancellationToken ct)
+    {
+        var meeting = await access.RequireAsync(request.MeetingId, ct);
+        return MeetingOptionsDto.Read(meeting.Options).TemplateId is { } id
+            && await db.MeetingTemplates.AsNoTracking().FirstOrDefaultAsync(t => t.Id == id, ct) is { } template ? MeetingTemplateDto.Of(template) : null;
+    }
+}
 
 public sealed class CreateMeetingTemplateValidator : AbstractValidator<CreateMeetingTemplate>
 {
@@ -105,10 +127,21 @@ public sealed class CreateMeetingTemplateValidator : AbstractValidator<CreateMee
     }
 }
 
-public sealed class GetMeetingTemplatesHandler(BlueChatDbContext db) : IRequestHandler<GetMeetingTemplates, IReadOnlyList<MeetingTemplateDto>>
+public sealed class GetMeetingTemplatesHandler(BlueChatDbContext db, ICurrentUser currentUser, IPolicyResolver policies)
+    : IRequestHandler<GetMeetingTemplates, IReadOnlyList<MeetingTemplateDto>>
 {
-    public async Task<IReadOnlyList<MeetingTemplateDto>> Handle(GetMeetingTemplates request, CancellationToken ct) =>
-        (await db.MeetingTemplates.AsNoTracking().OrderBy(t => t.Name).ToListAsync(ct)).Select(MeetingTemplateDto.Of).ToList();
+    public async Task<IReadOnlyList<MeetingTemplateDto>> Handle(GetMeetingTemplates request, CancellationToken ct)
+    {
+        if (request.All && !currentUser.Has(Permissions.PoliciesView))
+        {
+            throw AppException.Forbidden("forbidden");
+        }
+
+        var hidden = request.All ? [] : (await policies.MeetingAsync(currentUser.UserId, ct)).HiddenMeetingTemplates;
+        // Templates are read to show a meeting's locks too; only the list for scheduling leaves the hidden ones out.
+        return (await db.MeetingTemplates.AsNoTracking().OrderBy(t => t.Name).ToListAsync(ct))
+            .Where(t => !hidden.Contains(t.Id)).Select(MeetingTemplateDto.Of).ToList();
+    }
 }
 
 public sealed class CreateMeetingTemplateHandler(BlueChatDbContext db, ICurrentUser currentUser) : IRequestHandler<CreateMeetingTemplate, MeetingTemplateDto>

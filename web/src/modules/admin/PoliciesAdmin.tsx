@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { meetingTemplatesApi } from "../../api/meetingTemplates";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, ApiError } from "../../api/client";
@@ -42,6 +43,7 @@ export const POLICY_FIELDS: Record<number, Field[]> = {
     { key: "allowIPAudio", kind: "bool" }, { key: "allowIPVideo", kind: "bool" },
     { key: "screenSharingMode", kind: "choice", options: ["Disabled", "SingleApplication", "EntireScreen"] },
     { key: "externalBotAccessMode", kind: "choice", options: ["AllowBots", "RequireApprovalWhenDetected", "BlockDetectedBots"] },
+    { key: "hiddenMeetingTemplates", kind: "set", options: [] },
   ],
   [PolicyType.Calling]: [{ key: "allowPrivateCalling", kind: "bool" }, { key: "busyOnBusy", kind: "choice", options: ["Disabled", "Enabled", "Unanswered", "UserOverride"] }],
   [PolicyType.Events]: [
@@ -125,6 +127,7 @@ function PolicyEditor({ type, policy, onSave, onCancel }: { type: number; policy
   const tenantApps = useQuery({ queryKey: ["admin-apps"], queryFn: appsApi.list, enabled: type === PolicyType.AppPermission });
   const bots = useQuery({ queryKey: ["available-bots"], queryFn: botsApi.available, enabled: type === PolicyType.AppSetup });
   const templates = useQuery({ queryKey: ["admin-team-templates"], queryFn: api.allTeamTemplates, enabled: type === PolicyType.Teams });
+  const meetingTemplates = useQuery({ queryKey: ["admin-meeting-templates"], queryFn: meetingTemplatesApi.all, enabled: type === PolicyType.Meeting });
   const set = (key: string, value: unknown) => setValues((v) => {
     const next = { ...v };
     if (value === undefined) delete next[key]; else next[key] = value;
@@ -189,7 +192,8 @@ function PolicyEditor({ type, policy, onSave, onCancel }: { type: number; policy
           const options: [string, string][] = [...f.options.map((o): [string, string] => [o, t(`admin.policies.choice.${o}`)]),
             ...(f.key === "blockedApps" ? (tenantApps.data ?? []).map((app): [string, string] => [`app:${app.id}`, app.name]) : []),
             ...(f.key === "installedBots" ? (bots.data ?? []).map((bot): [string, string] => [bot.id, bot.name]) : []),
-            ...(f.key === "hiddenTeamTemplates" ? (templates.data ?? []).map((template): [string, string] => [template.id, template.name]) : [])];
+            ...(f.key === "hiddenTeamTemplates" ? (templates.data ?? []).map((template): [string, string] => [template.id, template.name]) : []),
+            ...(f.key === "hiddenMeetingTemplates" ? (meetingTemplates.data ?? []).map((template): [string, string] => [template.id, template.name]) : [])];
           return <fieldset key={f.key}><legend>{label}</legend>
             {options.map(([o, text]) => <label key={o}><input type="checkbox" checked={chosen.includes(o)}
               onChange={(e) => {

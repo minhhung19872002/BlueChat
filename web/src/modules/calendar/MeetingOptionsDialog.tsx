@@ -39,8 +39,8 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
   const labels = useQuery({ queryKey: ["meeting-labels"], queryFn: meetingLabelsApi.list });
   const label = labels.data?.find((l) => l.id === options?.labelId);
   // The template it was scheduled with (T-608): what it locks cannot change, what it hides is not shown.
-  const templates = useQuery({ queryKey: ["meeting-templates"], queryFn: meetingTemplatesApi.list, enabled: !!options?.templateId });
-  const template = templates.data?.find((item) => item.id === options?.templateId);
+  const templateOf = useQuery({ queryKey: ["meeting-template", meeting.id], queryFn: () => meetingTemplatesApi.ofMeeting(meeting.id), enabled: !!options?.templateId });
+  const template = templateOf.data ?? undefined;
   const locked = new Set<keyof MeetingOptions>([...lockedBy(label), ...(template?.locked ?? [])]);
   const hidden = new Set<keyof MeetingOptions>(template?.hidden ?? []);
 

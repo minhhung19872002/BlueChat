@@ -365,7 +365,7 @@ public sealed class CreateMeetingHandler(BlueChatDbContext db, ICurrentUser curr
                 // The organisation's default sensitivity label (T-607) goes on new meetings.
                 // Then the template it is scheduled with (T-608).
                 Options = await MeetingTemplateRules.ApplyAsync(db, request.TemplateId,
-                    await MeetingLabelRules.WithDefaultAsync(db, MeetingOptionsDto.FromPolicy(policy), ct), ct),
+                    await MeetingLabelRules.WithDefaultAsync(db, MeetingOptionsDto.FromPolicy(policy), ct), ct, policies, currentUser.UserId),
             };
             db.Meetings.Add(meeting);
             var invitees = request.Invitees.Select(invitee => new MeetingInvitee

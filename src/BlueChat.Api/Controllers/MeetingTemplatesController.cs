@@ -15,9 +15,14 @@ namespace BlueChat.Api.Controllers;
 public sealed class MeetingTemplatesController(IMediator mediator) : ControllerBase
 {
     [HttpGet("meeting-templates")]
-    [SelfGuarded("Everyone in the tenant sees its meeting templates; the tenant filter scopes the list.")]
-    public async Task<ApiResponse<IReadOnlyList<MeetingTemplateDto>>> List(CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new GetMeetingTemplates(), ct));
+    [SelfGuarded("Everyone in the tenant sees the templates their meeting policy shows; all of them only with policies.view (checked in the handler).")]
+    public async Task<ApiResponse<IReadOnlyList<MeetingTemplateDto>>> List([FromQuery] bool all, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetMeetingTemplates(all), ct));
+
+    [HttpGet("meetings/{meetingId:guid}/template")]
+    [SelfGuarded("MeetingAccess: only people who may see the meeting.")]
+    public async Task<ApiResponse<MeetingTemplateDto?>> OfMeeting(Guid meetingId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetMeetingTemplateOf(meetingId), ct));
 
     public sealed record TemplateBody(string Name, string? Description, JsonObject? Values, IReadOnlyList<string>? Locked, IReadOnlyList<string>? Hidden);
 

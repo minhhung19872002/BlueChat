@@ -29,7 +29,7 @@ type Row = { set: boolean; value: string | boolean; locked: boolean; hidden: boo
 export function MeetingTemplatesAdmin({ canEdit }: { canEdit: boolean }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const templates = useQuery({ queryKey: ["admin-meeting-templates"], queryFn: meetingTemplatesApi.list });
+  const templates = useQuery({ queryKey: ["admin-meeting-templates"], queryFn: meetingTemplatesApi.all });
   const labels = useQuery({ queryKey: ["meeting-labels"], queryFn: meetingLabelsApi.list, enabled: canEdit });
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");

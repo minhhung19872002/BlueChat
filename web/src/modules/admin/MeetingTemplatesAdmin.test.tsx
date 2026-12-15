@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../i18n";
 
-const api = { list: vi.fn(), create: vi.fn(), remove: vi.fn() };
+const api = { all: vi.fn(), create: vi.fn(), remove: vi.fn() };
 const labels = vi.fn();
 vi.mock("../../api/meetingTemplates", () => ({ meetingTemplatesApi: api }));
 vi.mock("../../api/meetingLabels", () => ({ meetingLabelsApi: { list: () => labels() } }));
@@ -14,7 +14,7 @@ const show = (canEdit = true) => render(<QueryClientProvider client={new QueryCl
 
 describe("meeting templates admin (T-608)", () => {
   it("makes a template from chosen option values, locked or hidden, and deletes one after confirming", async () => {
-    api.list.mockResolvedValue([{ id: "t1", name: "Client call", description: null, values: { lobbyBypass: "Invited" }, locked: ["lobbyBypass"], hidden: [] }]);
+    api.all.mockResolvedValue([{ id: "t1", name: "Client call", description: null, values: { lobbyBypass: "Invited" }, locked: ["lobbyBypass"], hidden: [] }]);
     api.create.mockResolvedValue({ id: "t2", name: "Board", description: null, values: {}, locked: [], hidden: [] });
     api.remove.mockResolvedValue(undefined);
     labels.mockResolvedValue([]);

@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using BlueChat.Domain;
 using BlueChat.TestSupport;
 
 namespace BlueChat.IntegrationTests;
@@ -53,6 +54,25 @@ public sealed class MeetingTemplatesTests(StackFixture stack)
         var saved = await StackFixture.DataAsync(await ann.PutAsJsonAsync($"/api/v1/meetings/{id}/options", options));
         (saved.GetProperty("lobbyBypass").GetString(), saved.GetProperty("recordAutomatically").GetBoolean(), saved.GetProperty("chat").GetString(),
             saved.GetProperty("templateId").GetGuid()).Should().Be(("Invited", true, "On", templateId));
+
+        // The meeting's own template, for its options dialog.
+        (await StackFixture.DataAsync(await ann.GetAsync($"/api/v1/meetings/{id}/template"))).GetProperty("id").GetGuid().Should().Be(templateId);
+
+        // A meeting policy hides it from some people (T-609): they neither see nor schedule with it; admins see every template.
+        var annId = (await StackFixture.DataAsync(await ann.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        await StackFixture.DataAsync(await admin.PostAsJsonAsync("/api/v1/admin/policies", new { type = (int)PolicyType.Meeting, name = "Global", settings = new { } }));
+        await Expect(await admin.PostAsJsonAsync("/api/v1/admin/policies",
+            new { type = (int)PolicyType.Meeting, name = "Twice", settings = new { hiddenMeetingTemplates = new[] { templateId, templateId } } }),
+            HttpStatusCode.BadRequest, "policy_settings_invalid");
+        var policy = (await StackFixture.DataAsync(await admin.PostAsJsonAsync("/api/v1/admin/policies",
+            new { type = (int)PolicyType.Meeting, name = "No client calls", settings = new { hiddenMeetingTemplates = new[] { templateId } } }))).GetProperty("id").GetGuid();
+        await StackFixture.DataAsync(await admin.PostAsJsonAsync($"/api/v1/admin/policies/{policy}/assignments", new { userIds = new[] { annId } }));
+        (await StackFixture.DataAsync(await ann.GetAsync("/api/v1/meeting-templates"))).GetArrayLength().Should().Be(0);
+        await Expect(await ann.PostAsJsonAsync("/api/v1/meetings", Meeting(templateId)), HttpStatusCode.Forbidden, "meeting_template_hidden");
+        (await StackFixture.DataAsync(await admin.GetAsync("/api/v1/meeting-templates?all=true"))).GetArrayLength().Should().Be(1);
+        await Expect(await ann.GetAsync("/api/v1/meeting-templates?all=true"), HttpStatusCode.Forbidden, "forbidden");
+        // The meeting already scheduled with it stays locked by it.
+        (await StackFixture.DataAsync(await ann.GetAsync($"/api/v1/meetings/{id}/template"))).GetProperty("id").GetGuid().Should().Be(templateId);
 
         // Deleted, it no longer locks its meetings, which keep their options.
         await StackFixture.DataAsync(await admin.DeleteAsync($"/api/v1/admin/meeting-templates/{templateId}"));

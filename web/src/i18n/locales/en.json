@@ -2622,6 +2622,7 @@
         "maxChatFileMegabytes": "Largest file in chats (MB)",
         "allowCreateTeams": "Create teams",
         "websiteTabDomains": "Website tab domains (comma-separated; empty: any HTTPS site)",
+        "hiddenMeetingTemplates": "Meeting templates hidden from these people (new templates show)",
         "hiddenTeamTemplates": "Team templates hidden from these people (new templates show)",
         "allowCloudRecording": "Record meetings",
         "requirePreMeetingConsent": "Ask for consent before joining a meeting",

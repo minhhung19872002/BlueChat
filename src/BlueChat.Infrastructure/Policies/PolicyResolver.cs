@@ -142,6 +142,14 @@ public sealed record MeetingPolicySettings
 
     public const int MaxConsentMessage = 1500;
 
+    /// <summary>Meeting templates hidden from the people of this policy (T-609). Microsoft Learn "Manage meeting templates in Microsoft
+    /// Teams" (read 2026-12-15): in "Viewable templates" "select any templates that you don't want users with this policy to see, and then
+    /// select Hide"; the "Global (Org-wide default)" policy "allows users to see all available templates". Teams keeps it in a meeting
+    /// template policy; BlueChat keeps it with the meeting policy, assigned the same way.</summary>
+    public IReadOnlyList<Guid> HiddenMeetingTemplates { get; init; } = [];
+
+    public const int MaxHiddenMeetingTemplates = 50;
+
     /// <summary>"a default expiration time of 120 days"; "Minimum value: 1", "Maximum value: 99999", "-1 … never expire".
     /// "Any changes to this setting only affect newly created recordings."</summary>
     public int NewMeetingRecordingExpirationDays { get; init; } = 120;
