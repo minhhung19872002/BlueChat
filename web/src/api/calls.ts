@@ -71,6 +71,9 @@ export interface CallInfo {
 }
 
 /** What joining needs: the ticket for the media node and the node's signalling address. */
+/** What a town hall's presenters send (T-670, events policy TownhallMaxResolution and HighBitrateForTownhall). */
+export interface VideoLimits { maxHeight: number; highBitrate: boolean }
+
 export interface CallTicket {
   callId: string;
   ticket: string;
@@ -85,6 +88,8 @@ export interface CallTicket {
   preventScreenCapture?: boolean;
   /** The meeting's watermarks (T-596): on shared content, on video, and my own address to draw. */
   watermark?: { sharedContent: boolean; video: boolean; text: string } | null;
+  /** A town hall's presenters' video (T-670): up to this many lines, at a higher bitrate where the events policy allows. */
+  video?: VideoLimits | null;
 }
 
 /** Calls of another organisation I am in (an external chat or a shared channel, T-239/T-073): their routes go through that host. */

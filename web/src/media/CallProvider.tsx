@@ -162,6 +162,7 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
       return { signalUrl: fresh.signalUrl, ticket: fresh.ticket };
     });
     // The call quality report (T-242): each summary goes to the API; a lost one is not retried.
+    connection.setVideoLimits(ticket.video ?? null);
     connection.onQuality = (summary) => void callsApi.reportQuality(call.id, summary).catch(() => undefined);
     connection.subscribe(setSnapshot);
     setActive({ call: latestRef.current.get(call.id) ?? call, connection, role: ticket.role ?? null, permissions, meetingId: ticket.meetingId ?? null, speaker: prepared?.speaker ?? "",

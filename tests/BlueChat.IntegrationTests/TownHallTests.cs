@@ -123,6 +123,43 @@ public sealed class TownHallTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task The_events_policy_sets_how_sharp_and_how_rich_a_town_halls_presenters_video_is()
+    {
+        // T-670 "TownhallMaxResolution" (default MicrosoftManaged: 720p here) and "HighBitrateForTownhall" (default Disabled).
+        var tenant = "tr-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var admin = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Admin") with { Roles = ["Chat.Admin"] }), "en");
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-tr");
+        var meeting = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/townhalls", new
+        {
+            title = "Launch", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC", presenterIds = Array.Empty<Guid>(),
+            @public = false,
+        }));
+        var callId = (await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{meeting.GetProperty("conversationId").GetGuid()}/calls", new { video = true })))
+            .GetProperty("id").GetGuid();
+        async Task<(int, bool)> VideoAsync()
+        {
+            var video = (await DataAsync(await org.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null))).GetProperty("video");
+            return (video.GetProperty("maxHeight").GetInt32(), video.GetProperty("highBitrate").GetBoolean());
+        }
+
+        (await VideoAsync()).Should().Be((720, false));
+        await DataAsync(await admin.PostAsJsonAsync("/api/v1/admin/policies", new { type = (int)PolicyType.LiveEvents, name = "Events",
+            settings = new { townhallMaxResolution = "Max1080p", highBitrateForTownhall = "Enabled" } }));
+        (await VideoAsync()).Should().Be((1080, true));
+
+        // Other meetings carry no such limit.
+        var plain = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Sync", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC", invitees = Array.Empty<object>(),
+        }));
+        var plainCall = (await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{plain.GetProperty("meeting").GetProperty("conversationId").GetGuid()}/calls",
+            new { video = true }))).GetProperty("id").GetGuid();
+        var none = (await DataAsync(await org.Client.PostAsync($"/api/v1/calls/{plainCall}/ticket", null))).GetProperty("video");
+        none.ValueKind.Should().NotBe(JsonValueKind.Object);
+    }
+
+    [Fact]
     public async Task Someone_given_production_control_starts_and_ends_the_town_hall_but_changes_no_roles()
     {
         var tenant = "tp-" + Guid.NewGuid().ToString("N")[..10];

@@ -478,6 +478,16 @@ public sealed record EventsPolicySettings
 
     public bool RecordingForTownhall { get; init; } = true;
 
+    /// <summary>"TownhallMaxResolution" (T-670; Set-CsTeamsEventsPolicy, updated 2026-08-05, read 2026-12-15): "This policy sets the maximum
+    /// video resolution supported in events optimized for a large audience." "Max720p", "Max1080p", and "MicrosoftManaged" (the default): "up
+    /// to 720p except for those customers whose networks have been assessed by Microsoft to support up to 1080p" — BlueChat assesses no
+    /// networks, so it means 720p.</summary>
+    public TownhallResolution TownhallMaxResolution { get; init; } = TownhallResolution.MicrosoftManaged;
+
+    /// <summary>"HighBitrateForTownhall" (T-670, same page): "This policy controls whether high-bitrate streaming is enabled for events optimized
+    /// for a large audience." "Enabled", "Disabled" (the default).</summary>
+    public FeatureSwitch HighBitrateForTownhall { get; init; } = FeatureSwitch.Disabled;
+
     /// <summary>"AllowEngagementReport" (T-646; Set-CsTeamsEventsPolicy, updated 2026-08-05, read 2026-12-15): "Controls whether attendance
     /// and engagement reports are allowed for events." Enabled "On, but organizers can turn it off."; Disabled "Off, but organizers can turn
     /// it on."; ForceEnabled "On. Organizers cannot turn off attendance and engagement reports."; ForceDisabled "Off. Organizers cannot view
@@ -690,6 +700,21 @@ public enum EngagementReportMode
 
 /// <summary>Whose meetings a person signed in with their own account joins (T-666). BlueChat's trusted organisations are those external
 /// access lets them reach by direct connect (BlueID contract 4.6), the same trust shared channels rely on.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<TownhallResolution>))]
+public enum TownhallResolution
+{
+    MicrosoftManaged,
+    Max720p,
+    Max1080p,
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<FeatureSwitch>))]
+public enum FeatureSwitch
+{
+    Disabled,
+    Enabled,
+}
+
 [JsonConverter(typeof(JsonStringEnumConverter<RecordingDownload>))]
 public enum RecordingDownload
 {

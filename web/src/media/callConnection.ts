@@ -2,10 +2,26 @@
 // up on the first audio and video sections; every section brings one "slot" down (three audio slots for the loudest
 // others, one video slot per visible tile). The node says which participant each slot carries; tiles follow that.
 
+import type { VideoLimits } from "../api/calls";
 import { micConstraints, readDevicePrefs, saveDevicePrefs, withMusicBitrate } from "./devicePrefs";
 
 /** Opus for speech: about the browser's own default (T-500). */
 const SPEECH_BITRATE = 32_000;
+
+/**
+ * How my camera and screen go out (T-670): 720p at most by default; a town hall's events policy may allow 1080p and a higher bitrate.
+ * The camera's full-size simulcast layer and the screen get the bitrate; null leaves the screen's to the browser.
+ */
+export function videoPlan(limits: VideoLimits | null): { camera: MediaTrackConstraints; cameraBitrate: number; screenHeight: number | null; screenBitrate: number | null } {
+  const sharp = limits?.maxHeight === 1080;
+  const high = limits?.highBitrate === true;
+  return {
+    camera: sharp ? { width: { ideal: 1920 }, height: { ideal: 1080 } } : { width: { ideal: 1280 }, height: { ideal: 720 } },
+    cameraBitrate: sharp ? (high ? 4_000_000 : 2_500_000) : (high ? 2_500_000 : 1_200_000),
+    screenHeight: limits ? limits.maxHeight : null,
+    screenBitrate: limits && high ? (sharp ? 6_000_000 : 4_000_000) : null,
+  };
+}
 import { MutedSpeechDetector, QualityWindow, qualityOf, sampleOf, streamOf, type Quality, type QualitySummary } from "./callHealth";
 
 
@@ -174,6 +190,12 @@ export class CallConnection {
   private screenTransceiver: RTCRtpTransceiver | null = null;
   private camera: MediaStreamTrack | null = null;
   private screen: MediaStreamTrack | null = null;
+  private plan = videoPlan(null);
+
+  /** A town hall's limits (T-670), given before joining. */
+  setVideoLimits(limits: VideoLimits | null): void {
+    this.plan = videoPlan(limits);
+  }
   private audioSender: RTCRtpSender | null = null;
   private screenSound: { system: MediaStreamTrack; mix: AudioMix } | null = null;
 
@@ -242,10 +264,12 @@ export class CallConnection {
     // Echo cancellation, noise suppression and gain control are the browser's (spec §6.8).
     this.media = media ?? await navigator.mediaDevices.getUserMedia({
       audio: micConstraints(readDevicePrefs()),
-      video: this.snapshot.cameraOn ? { width: { ideal: 1280 }, height: { ideal: 720 } } : false,
+      video: this.snapshot.cameraOn ? this.plan.camera : false,
     });
     const audio = this.media.getAudioTracks()[0];
     this.camera = this.media.getVideoTracks()[0] ?? null;
+    // A camera opened before joining follows the call's limits.
+    if (media && this.camera) await this.camera.applyConstraints(this.plan.camera).catch(() => undefined);
     await this.connect(signalUrl, ticket);
     this.watchHealth(audio ?? null);
   }
@@ -264,7 +288,7 @@ export class CallConnection {
       sendEncodings: [
         { rid: "q", scaleResolutionDownBy: 4, maxBitrate: 150_000 },
         { rid: "h", scaleResolutionDownBy: 2, maxBitrate: 500_000 },
-        { rid: "f", maxBitrate: 1_200_000 },
+        { rid: "f", maxBitrate: this.plan.cameraBitrate },
       ],
     });
     this.cameraSender = cameraTransceiver.sender;
@@ -558,7 +582,7 @@ export class CallConnection {
   /** Camera on or off at any time in the call (T-135): off stops sending (the others see the name), on opens it again. */
   async setCamera(on: boolean): Promise<void> {
     if (on && !this.camera) {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 } } });
+      const stream = await navigator.mediaDevices.getUserMedia({ video: this.plan.camera });
       this.camera = stream.getVideoTracks()[0] ?? null;
       if (this.camera) this.media?.addTrack(this.camera);
     }
@@ -583,13 +607,23 @@ export class CallConnection {
       chosen?.getTracks().forEach((track) => track.stop());
       return;
     }
-    const stream = chosen ?? await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 15 } }, audio: true });
+    const height = this.plan.screenHeight;
+    const stream = chosen ?? await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 15 }, ...(height ? { height: { max: height } } : {}) },
+      audio: true });
     const track = stream.getVideoTracks()[0];
     if (!track) return;
+    if (chosen && height) await track.applyConstraints({ height: { max: height } }).catch(() => undefined);
     track.contentHint = "detail";
     track.onended = () => void this.stopSharing();
     this.screen = track;
     await this.screenTransceiver.sender.replaceTrack(track);
+    if (this.plan.screenBitrate) {
+      const parameters = this.screenTransceiver.sender.getParameters();
+      if (parameters.encodings?.[0]) {
+        parameters.encodings[0].maxBitrate = this.plan.screenBitrate;
+        await this.screenTransceiver.sender.setParameters(parameters).catch(() => undefined);
+      }
+    }
     const system = stream.getAudioTracks()[0];
     const mic = this.media?.getAudioTracks()[0];
     const AudioContextClass = window.AudioContext as typeof AudioContext | undefined;

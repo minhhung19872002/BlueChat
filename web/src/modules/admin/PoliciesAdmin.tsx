@@ -75,6 +75,8 @@ export const POLICY_FIELDS: Record<number, Field[]> = {
     { key: "recordingForWebinar", kind: "bool" }, { key: "recordingForTownhall", kind: "bool" },
     { key: "allowEngagementReport", kind: "choice", options: ["Enabled", "Disabled", "ForceEnabled", "ForceDisabled"] },
     { key: "townhallChatExperience", kind: "choice", options: ["Optimized", "None"] },
+    { key: "townhallMaxResolution", kind: "choice", options: ["MicrosoftManaged", "Max720p", "Max1080p"] },
+    { key: "highBitrateForTownhall", kind: "choice", options: ["Disabled", "Enabled"] },
     { key: "allowedQuestionTypesInRegistrationForm", kind: "choice", options: ["AllQuestions", "DefaultAndPredefinedOnly", "DefaultOnly"] },
     { key: "allowEmailEditing", kind: "bool" },
     { key: "infoShownInReportMode", kind: "choice", options: ["FullInformation", "IdentityOnly"] },

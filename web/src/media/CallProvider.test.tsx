@@ -26,6 +26,7 @@ vi.mock("./callConnection", () => ({
     constructor() { connections.push(this); }
     subscribe(listener: (snapshot: unknown) => void) { listener({ state: "connecting", participants: [], held: [], video: new Map() }); return () => undefined; }
     join() { return joined(); }
+    setVideoLimits = vi.fn();
     shareScreen = vi.fn(() => Promise.resolve());
     leave() { return undefined; }
     setMic = vi.fn();

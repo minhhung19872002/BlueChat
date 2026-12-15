@@ -59,7 +59,11 @@ public sealed record CallParticipantDto(Guid UserId, CallResponse Response, Date
 /// <summary>What a browser needs to join: the ticket and the node's signalling WebSocket.</summary>
 public sealed record CallTicketDto(Guid CallId, string Ticket, string SignalUrl, string Participant, DateTimeOffset ExpiresAt,
     CallRole? Role = null, CallPermissions Permissions = CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare | CallPermissions.React,
-    Guid? MeetingId = null, bool PreventScreenCapture = false, CallWatermarkDto? Watermark = null);
+    Guid? MeetingId = null, bool PreventScreenCapture = false, CallWatermarkDto? Watermark = null, CallVideoDto? Video = null);
+
+/// <summary>What a town hall's presenters send (T-670): their camera and screen up to <paramref name="MaxHeight"/> lines, at a higher bitrate
+/// where the organiser's events policy allows it.</summary>
+public sealed record CallVideoDto(int MaxHeight, bool HighBitrate);
 
 /// <summary>A meeting's watermarks (T-596): on shared content, on video, and the text drawn — the viewer's own email address.</summary>
 public sealed record CallWatermarkDto(bool SharedContent, bool Video, string Text);
@@ -900,7 +904,16 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
         var ticket = await keys.SignAsync(new CallTicketClaims(call.Id, currentUser.TenantId, currentUser.UserId, name, permissions, node.Id,
             now.ToUnixTimeSeconds(), expires.ToUnixTimeSeconds(), Guid.NewGuid().ToString("N")));
         await RecordAutomaticallyAsync(call, meeting, participant, ct);
-        return new CallTicketDto(call.Id, ticket, node.SignalUrl, currentUser.UserId.ToString("N"), expires, participant.Role, permissions, meetingId, preventCapture, watermark);
+        CallVideoDto? video = null;
+        if (meeting is { Type: MeetingType.TownHall })
+        {
+            var events = await policies.EventsAsync(meeting.OrganizerId, ct);
+            video = new CallVideoDto(events.TownhallMaxResolution == BlueChat.Infrastructure.Policies.TownhallResolution.Max1080p ? 1080 : 720,
+                events.HighBitrateForTownhall == BlueChat.Infrastructure.Policies.FeatureSwitch.Enabled);
+        }
+
+        return new CallTicketDto(call.Id, ticket, node.SignalUrl, currentUser.UserId.ToString("N"), expires, participant.Role, permissions, meetingId, preventCapture,
+            watermark, video);
     }
 
     /// <summary>
