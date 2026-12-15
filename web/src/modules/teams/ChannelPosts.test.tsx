@@ -145,6 +145,15 @@ describe("channel posts", () => {
     expect(within(first).queryByRole("button", { name: "posts.restore" })).toBeNull();
   });
 
+  it("deletes a bot's reply when the messaging policy allows it (T-631)", () => {
+    const onBotDelete = vi.fn().mockResolvedValue(undefined);
+    const withBot: ChannelPostView[] = [{ ...posts[1]!, replyCount: 1, replies: [message("b1", "ann", "All green", { byApp: true, via: "HelpBot" })] }];
+    render(<ChannelPosts {...base} posts={withBot} newestFirst currentUserId="ann" onPost={vi.fn()} onReply={vi.fn()} onBotDelete={onBotDelete} />);
+    // Only the app's reply offers Delete, though it is written under Ann (who added the app).
+    fireEvent.click(screen.getByRole("button", { name: "posts.delete" }));
+    expect(onBotDelete).toHaveBeenCalledWith("p2", "b1");
+  });
+
   it("edits, deletes and restores only the user's own messages and likes any message", async () => {
     const onEdit = vi.fn().mockResolvedValue(undefined);
     const onDelete = vi.fn().mockResolvedValue(undefined);

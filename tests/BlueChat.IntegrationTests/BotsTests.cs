@@ -256,6 +256,24 @@ public sealed class BotsTests(StackFixture stack) : IAsyncLifetime
         (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.Forbidden, "app_message"));
         (await DataAsync(await bot.PutAsJsonAsync($"/api/v1/bot/conversations/{group}/activities/{groupAnswer.GetProperty("id").GetGuid()}", new { text = "No alerts (checked)" })))
             .GetProperty("bodyText").GetString().Should().Be("No alerts (checked)");
+        // T-631: "UsersCanDeleteBotMessages" (default False) lets a person delete a bot's message, never bring it back.
+        var botMessage = $"/api/v1/chats/{group}/messages/{groupAnswer.GetProperty("id").GetGuid()}";
+        refused = await carl.DeleteAsync(botMessage);
+        (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.Forbidden, "app_message"));
+        var carlTenant = (await DataAsync(await carl.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        var (policyScope, policyDb) = stack.Db(carlTenant);
+        await using (policyScope)
+        {
+            var policy = new Policy { Type = PolicyType.Messaging, Name = "Bots tidy", Settings = """{"usersCanDeleteBotMessages":true}""" };
+            policyDb.Policies.Add(policy);
+            policyDb.PolicyAssignments.Add(new PolicyAssignment { PolicyId = policy.Id, UserId = carlId, Type = PolicyType.Messaging });
+            await policyDb.SaveChangesAsync();
+        }
+
+        (await DataAsync(await carl.GetAsync("/api/v1/me"))).GetProperty("deleteBotMessages").GetBoolean().Should().BeTrue();
+        (await DataAsync(await carl.DeleteAsync(botMessage))).GetProperty("isDeleted").GetBoolean().Should().BeTrue();
+        refused = await carl.PostAsync(botMessage + "/restore", null);
+        refused.StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await carl.DeleteAsync($"/api/v1/chats/{group}/bots/{botId}")).StatusCode.Should().Be(HttpStatusCode.OK);
         refused = await bot.PostAsJsonAsync($"/api/v1/bot/conversations/{group}/activities", new { text = "gone" });
         (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.Forbidden, "bot_not_installed"));

@@ -13,7 +13,9 @@ namespace BlueChat.Application.Features.Apps;
 /// </summary>
 public static class AppMessages
 {
-    public static async Task RequireMayChangeAsync(BlueChatDbContext db, BotCaller bot, Guid conversationId, Guid messageId, CancellationToken ct)
+    /// <param name="mayDeleteAppMessage">A person deleting a bot's message, as their messaging policy allows (T-631).</param>
+    public static async Task RequireMayChangeAsync(BlueChatDbContext db, BotCaller bot, Guid conversationId, Guid messageId, CancellationToken ct,
+        bool mayDeleteAppMessage = false)
     {
         var message = await db.Messages.AsNoTracking().Where(m => m.Id == messageId && m.ConversationId == conversationId)
             .Select(m => new { m.SenderId, m.Via, m.ByApp }).FirstOrDefaultAsync(ct);
@@ -22,7 +24,7 @@ public static class AppMessages
             return; // The store answers for a message that is not there.
         }
 
-        var allowed = bot.IsSet ? message.SenderId == bot.BotUserId || (message.ByApp && message.Via == bot.Name) : !message.ByApp;
+        var allowed = bot.IsSet ? message.SenderId == bot.BotUserId || (message.ByApp && message.Via == bot.Name) : !message.ByApp || mayDeleteAppMessage;
         if (!allowed)
         {
             throw AppException.Forbidden("app_message");

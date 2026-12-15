@@ -66,6 +66,8 @@ export interface MessageActions {
   onReport?: (id: string, reason: "spam" | "phishing" | "harmful" | "other", note: string) => Promise<unknown>;
   /** "Copy link" (T-354): puts a link that opens the chat at this message on the clipboard. */
   onCopyLink?: (id: string) => Promise<unknown>;
+  /** Deleting a bot's message, as my messaging policy allows (T-631). */
+  onDeleteBot?: (id: string) => void | Promise<void>;
 }
 
 export function ChatMessageItem({ message, actions }: { message: ChatMessageView; actions: MessageActions }) {
@@ -201,6 +203,8 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
         {actions.onReport && !message.own && !message.system && <ReportMessage onReport={(reason, note) => actions.onReport!(message.id, reason, note)} />}
         {message.own && onEdit && <button type="button" className="bc-chat-action" aria-label={t("chat.edit")} onClick={startEditing}><EditOutlined aria-hidden="true" /></button>}
         {message.own && onDelete && <button type="button" className="bc-chat-action" aria-label={t("chat.delete")} onClick={() => void onDelete(message.id)}><DeleteOutlined aria-hidden="true" /></button>}
+        {!message.own && message.byApp && !message.deleted && actions.onDeleteBot && <button type="button" className="bc-chat-action" aria-label={t("chat.delete")}
+          onClick={() => void actions.onDeleteBot!(message.id)}><DeleteOutlined aria-hidden="true" /></button>}
       </div>}
       {picking && onReact && <div ref={picker} className="bc-chat-reaction-picker" role="group" aria-label={t("chat.addReaction")}>
         {quick.map((emoji) => (

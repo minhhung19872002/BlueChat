@@ -538,7 +538,8 @@ public sealed class SetChannelMessageDeletedHandler(IMessageStore store, Channel
         var (team, _) = await access.RequireChannelAsync(request.TeamId, request.ChannelId, write: true, ct);
         await access.RequirePostAsync(request.TeamId, request.ChannelId, request.PostId, ct);
         await access.EnsureMemberAsync(request.PostId, ct);
-        await BlueChat.Application.Features.Apps.AppMessages.RequireMayChangeAsync(db, bot, request.PostId, request.MessageId, ct);
+        await BlueChat.Application.Features.Apps.AppMessages.RequireMayChangeAsync(db, bot, request.PostId, request.MessageId, ct,
+            mayDeleteAppMessage: !bot.IsSet && request.Deleted && (await policies.MessagingAsync(currentUser.UserId, ct)).UsersCanDeleteBotMessages);
         if (!bot.IsSet)
         {
             await access.RequireTeamMessageRightAsync(team, settings => settings.MembersCanDeleteMessages, ct);

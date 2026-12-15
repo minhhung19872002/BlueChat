@@ -66,6 +66,8 @@ export default function ChatPage() {
   // Editing and deleting sent messages, as the messaging policy allows (BUG-133).
   const canEditSent = useSession((state) => state.me?.editSentMessages) !== false;
   const canDeleteSent = useSession((state) => state.me?.deleteSentMessages) !== false;
+  // Bots' messages, as my messaging policy allows (T-631; off by default).
+  const canDeleteBot = useSession((state) => state.me?.deleteBotMessages) === true;
   // Calls, as the calling policy allows (BUG-134).
   const canCall = useSession((state) => state.me?.privateCalling) !== false;
   const websiteAllowed = useAppAllowed("website");
@@ -744,6 +746,7 @@ export default function ChatPage() {
     } : undefined} onDropChannel={combined ? moveChannel : undefined} forwardChannels={channelTargets}
     onSend={send} onTyping={notifyTyping} onEdit={canEditSent ? edit : undefined} onDelete={canDeleteSent ? remove : undefined} onRestore={canDeleteSent ? restore : undefined} onReact={react} onListAction={listAction} onMovePinned={movePinned} onReorderPinned={reorderPinned} hiddenChats={hiddenChats} onUnhide={unhide} onListSearching={setListSearching}
     onReply={setReplyingTo} onPin={(id) => pin(id)} onUnpin={() => pin(null)}
+    onDeleteBot={canDeleteBot ? remove : undefined}
     onCopyLink={selectedChat?.copyOff ? undefined : async (id) => {
       const message = thread.messages.find((item) => item.id === id);
       if (!message || !selectedId || !navigator.clipboard) throw new Error("copy");

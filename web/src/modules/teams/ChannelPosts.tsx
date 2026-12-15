@@ -95,6 +95,8 @@ interface ChannelPostsProps {
   onDelete?: (postId: string, messageId: string, deleted: boolean) => Promise<void>;
   /** A team owner deleting someone else's post or reply (T-630). */
   onOwnerDelete?: (postId: string, messageId: string) => Promise<void>;
+  /** Deleting a bot's post or reply, as the messaging policy allows (T-631). */
+  onBotDelete?: (postId: string, messageId: string) => Promise<void>;
   onReact?: (postId: string, messageId: string, emoji: string, present: boolean) => Promise<void>;
   /** Saves a message for oneself (T-027); it then shows in the chat list's Saved view. */
   onSave?: (postId: string, messageId: string) => Promise<void>;
@@ -163,7 +165,7 @@ function Banner({ color, imageId, children }: { color: string; imageId?: string 
     style={url ? { "--bc-banner-image": `url("${url}")` } as React.CSSProperties : undefined}>{children}</h3>;
 }
 
-type MessageActions = Pick<ChannelPostsProps, "currentUserId" | "onEdit" | "onDelete" | "onOwnerDelete" | "onReact" | "onSave" | "postLink" | "nameOf" | "formatTime" | "mentionItems" | "otherChannels" | "postChannels" | "trustOf">;
+type MessageActions = Pick<ChannelPostsProps, "currentUserId" | "onEdit" | "onDelete" | "onOwnerDelete" | "onBotDelete" | "onReact" | "onSave" | "postLink" | "nameOf" | "formatTime" | "mentionItems" | "otherChannels" | "postChannels" | "trustOf">;
 
 /** Choosing the channels of one's own post (T-080): this channel and the others the person may post in. */
 function PostChannelsEditor({ postId, postChannels, otherChannels, onDone }: {
@@ -200,7 +202,7 @@ function PostChannelsEditor({ postId, postChannels, otherChannels, onDone }: {
 function MessageBlock({ postId, message, actions, root = false }: { postId: string; message: ChatMessage; actions: MessageActions;
   /** The post itself, not a reply. */ root?: boolean }) {
   const { t } = useTranslation();
-  const { currentUserId, onEdit, onDelete, onOwnerDelete, onReact, onSave, postLink, nameOf, formatTime, mentionItems, postChannels, otherChannels = [], trustOf } = actions;
+  const { currentUserId, onEdit, onDelete, onOwnerDelete, onBotDelete, onReact, onSave, postLink, nameOf, formatTime, mentionItems, postChannels, otherChannels = [], trustOf } = actions;
   const [editing, setEditing] = useState(false);
   const [saved, setSaved] = useState(false);
   const [placing, setPlacing] = useState(false);
@@ -272,7 +274,7 @@ function MessageBlock({ postId, message, actions, root = false }: { postId: stri
           onClick={() => void onReact(postId, message.id, reaction.emoji, !by)}><EmojiGlyph value={reaction.emoji} /> {reaction.userIds.length}</button>
         : <span tabIndex={0} aria-label={who ? t("chat.reactionWho", { label, names: who }) : label}><EmojiGlyph value={reaction.emoji} /> {reaction.userIds.length}</span>}</ReactorsCard>;
     })}</p>}
-    {!editing && (onReact || onSave || postLink || (!message.isDeleted && message.bodyText.trim() !== "") || (own && (onEdit || onDelete || postChannels)) || (!own && onOwnerDelete && !message.isDeleted)) && <div className="bc-post-tools">
+    {!editing && (onReact || onSave || postLink || (!message.isDeleted && message.bodyText.trim() !== "") || (own && (onEdit || onDelete || postChannels)) || (!own && (onOwnerDelete || onBotDelete) && !message.isDeleted)) && <div className="bc-post-tools">
       {onReact && !message.isDeleted && <button type="button" aria-pressed={mine} aria-label={t("posts.like")} onClick={() => void onReact(postId, message.id, QUICK_REACTION, !mine)}>{QUICK_REACTION}</button>}
       {onReact && !message.isDeleted && <button type="button" data-action="react" aria-expanded={picking} aria-label={t("chat.addReaction")}
         onClick={(event) => { pickedByKey.current = event.detail === 0; setPicking((open) => !open); }}><SmileOutlined aria-hidden="true" /></button>}
@@ -289,6 +291,8 @@ function MessageBlock({ postId, message, actions, root = false }: { postId: stri
         onClick={() => setPlacing((open) => !open)}>{t("posts.channels")}</button>}
       {!own && onOwnerDelete && !message.isDeleted && !message.purged && message.kind === 0 && !message.byApp && <button type="button"
         onClick={() => void onOwnerDelete(postId, message.id)}>{t("posts.delete")}</button>}
+      {!own && onBotDelete && message.byApp && !message.isDeleted && !message.purged && <button type="button"
+        onClick={() => void onBotDelete(postId, message.id)}>{t("posts.delete")}</button>}
       {own && onDelete && !message.purged && <button type="button" onClick={() => void onDelete(postId, message.id, !message.isDeleted)}>{t(message.isDeleted ? "posts.restore" : "posts.delete")}</button>}
     </div>}
     {picking && onReact && <div ref={picker} className="bc-post-reaction-picker" role="group" aria-label={t("chat.addReaction")}
@@ -607,9 +611,9 @@ export function ChannelPosts(props: ChannelPostsProps) {
  * opens "the threaded conversation in a side panel"
  * (support.microsoft.com/en-us/teams/teams-channels/send-or-reply-to-a-channel-message-in-microsoft-teams, read 2026-11-29). */
 function ChannelThreads({ posts, loading, nameOf, formatTime, trustOf, canPost, canReply = canPost, onUpload, cloudFiles, onPost, onReply, onShowAllReplies, currentUserId,
-  onEdit, onDelete, onOwnerDelete, onReact, onSave, postLink, mentionItems, onFollow, otherChannels, postChannels, onJoinMeeting, newSince }: ChannelPostsProps) {
+  onEdit, onDelete, onOwnerDelete, onBotDelete, onReact, onSave, postLink, mentionItems, onFollow, otherChannels, postChannels, onJoinMeeting, newSince }: ChannelPostsProps) {
   const { t } = useTranslation();
-  const actions: MessageActions = { currentUserId, onEdit, onDelete, onOwnerDelete, onReact, onSave, postLink, nameOf, formatTime, mentionItems, otherChannels, postChannels, trustOf };
+  const actions: MessageActions = { currentUserId, onEdit, onDelete, onOwnerDelete, onBotDelete, onReact, onSave, postLink, nameOf, formatTime, mentionItems, otherChannels, postChannels, trustOf };
   const { body, setBody, editor, reset } = useBody();
   const form = useRef<HTMLFormElement>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -689,9 +693,9 @@ function ChannelThreads({ posts, loading, nameOf, formatTime, trustOf, canPost, 
 }
 
 function ChannelPostList({ posts, loading, nameOf, formatTime, trustOf, canPost, canReply = canPost, otherChannels = [], onUpload, cloudFiles, onPost, onReply, onShowAllReplies, newestFirst, onOrderChange, currentUserId,
-  onEdit, onDelete, onOwnerDelete, onReact, onSave, postLink, mentionItems, onFollow, onCreatePoll, onPraise, onJoinMeeting, postChannels, newSince }: ChannelPostsProps) {
+  onEdit, onDelete, onOwnerDelete, onBotDelete, onReact, onSave, postLink, mentionItems, onFollow, onCreatePoll, onPraise, onJoinMeeting, postChannels, newSince }: ChannelPostsProps) {
   const { t } = useTranslation();
-  const actions: MessageActions = { currentUserId, onEdit, onDelete, onOwnerDelete, onReact, onSave, postLink, nameOf, formatTime, mentionItems, otherChannels, postChannels, trustOf };
+  const actions: MessageActions = { currentUserId, onEdit, onDelete, onOwnerDelete, onBotDelete, onReact, onSave, postLink, nameOf, formatTime, mentionItems, otherChannels, postChannels, trustOf };
   const [composing, setComposing] = useState(false);
   const [subject, setSubject] = useState("");
   const { body, setBody, editor, reset } = useBody();

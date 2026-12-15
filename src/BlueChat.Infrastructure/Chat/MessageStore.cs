@@ -769,23 +769,27 @@ public sealed class MessageStore(
     public async Task<StoredMessage> SetDeletedAsync(Guid conversationId, Guid messageId, bool deleted, bool byTeamOwner = false,
         CancellationToken ct = default)
     {
-        var mayDeleteOwn = (await policies.MessagingAsync(currentUser.UserId, ct)).AllowDeleteSentMessages;
-        if (!mayDeleteOwn && !byTeamOwner)
+        var messaging = await policies.MessagingAsync(currentUser.UserId, ct);
+        var mayDeleteOwn = messaging.AllowDeleteSentMessages;
+        if (!mayDeleteOwn && !byTeamOwner && !messaging.UsersCanDeleteBotMessages)
         {
             throw AppException.Forbidden("policy_denied");
         }
 
-        return await ChangeAsync(conversationId, messageId, (message, _) =>
+        return await ChangeAsync(conversationId, messageId, async (message, _) =>
         {
+            // A bot's message (shown as the app's, or sent by the bot's own user), as the messaging policy allows (T-631); deleting only.
+            var botMessage = messaging.UsersCanDeleteBotMessages && deleted && message.Kind == MessageKind.Text
+                && (message.ByApp || await db.Bots.AnyAsync(b => b.UserId == message.SenderId, ct));
             // A team owner deletes others' messages (T-630) but never brings back what was deleted: it may have been its author.
-            if (byTeamOwner && message.SenderId != currentUser.UserId)
+            if (!botMessage && byTeamOwner && message.SenderId != currentUser.UserId)
             {
                 if (message.Kind != MessageKind.Text || !deleted)
                 {
                     throw AppException.Forbidden("message_not_own");
                 }
             }
-            else
+            else if (!botMessage)
             {
                 RequireOwnText(message);
                 if (!mayDeleteOwn)
@@ -801,11 +805,11 @@ public sealed class MessageStore(
 
             if ((message.DeletedAt is not null) == deleted)
             {
-                return Task.FromResult(false);
+                return false;
             }
 
             message.DeletedAt = deleted ? clock.GetUtcNow() : null;
-            return Task.FromResult(true);
+            return true;
         }, ct);
     }
 

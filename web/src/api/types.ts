@@ -197,6 +197,8 @@ export interface Me {
   deleteChat?: boolean;
   /** Whether I may delete others' messages in the teams I own (messaging policy, T-630). */
   ownerDeleteMessages?: boolean;
+  /** Whether I may delete messages sent by bots (messaging policy, T-631). */
+  deleteBotMessages?: boolean;
   /** The messaging policy allows suggestions to schedule a message (T-488). */
   scheduleSendSuggestions?: boolean;
 }

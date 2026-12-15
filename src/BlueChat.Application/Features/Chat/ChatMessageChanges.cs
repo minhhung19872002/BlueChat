@@ -165,15 +165,22 @@ public sealed class EditMessageHandler(IMessageStore store, ExternalChatRelay ex
     }
 }
 
-public sealed class SetMessageDeletedHandler(IMessageStore store, ExternalChatRelay external, BlueChatDbContext db, BotCaller bot)
+public sealed class SetMessageDeletedHandler(IMessageStore store, ExternalChatRelay external, BlueChatDbContext db, BotCaller bot,
+    BlueChat.Infrastructure.Policies.IPolicyResolver policies, ICurrentUser currentUser)
     : IRequestHandler<SetMessageDeleted, MessageDto>
 {
     public async Task<MessageDto> Handle(SetMessageDeleted request, CancellationToken ct)
     {
-        await Apps.AppMessages.RequireMayChangeAsync(db, bot, request.ConversationId, request.MessageId, ct);
+        await Apps.AppMessages.RequireMayChangeAsync(db, bot, request.ConversationId, request.MessageId, ct,
+            mayDeleteAppMessage: !bot.IsSet && request.Deleted && (await policies.MessagingAsync(currentUser.UserId, ct)).UsersCanDeleteBotMessages);
         // Deleting one's own message is never refused for the other organisation's sake; it follows to their copy while allowed.
         var stored = await store.SetDeletedAsync(request.ConversationId, request.MessageId, request.Deleted, ct: ct);
-        await external.QueueAsync(request.ConversationId, ExternalChatRelay.Delete, stored.ClientMessageId, new { deleted = request.Deleted }, ct);
+        // Only one's own messages follow to the other organisation; a bot's message deleted here (T-631) is not one's own.
+        if (stored.SenderId == currentUser.UserId && !stored.ByApp)
+        {
+            await external.QueueAsync(request.ConversationId, ExternalChatRelay.Delete, stored.ClientMessageId, new { deleted = request.Deleted }, ct);
+        }
+
         return SendMessageHandler.ToDto(stored);
     }
 }

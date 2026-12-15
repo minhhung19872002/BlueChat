@@ -2630,6 +2630,7 @@
         "allowUserFeedback": "Gửi góp ý cho quản trị viên",
         "allowUserDeleteChat": "Tự xoá cuộc trò chuyện của mình",
         "allowOwnerDeleteMessage": "Chủ nhóm được xoá tin của người khác",
+        "usersCanDeleteBotMessages": "Xoá tin do bot gửi",
         "allowReadingView": "Chế độ đọc trên tin nhắn",
         "allowScheduleSendSuggestions": "Gợi ý hẹn giờ gửi",
         "blockedFileExtensions": "Loại tệp bị chặn (đuôi tệp, cách nhau bằng dấu phẩy)",

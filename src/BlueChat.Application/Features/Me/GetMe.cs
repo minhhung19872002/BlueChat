@@ -18,7 +18,7 @@ public sealed record MeDto(
     bool CopyRestriction = true, bool MeetingQa = true, bool PrivateMeetNow = true,
     bool MeetingChat = true, bool AutoRecording = true, bool ChooseRecorders = true,
     bool HideAttendeeNames = true, bool WatermarkSharedContent = true, bool WatermarkVideo = true, bool DeleteChat = true,
-    bool OwnerDeleteMessages = true);
+    bool OwnerDeleteMessages = true, bool DeleteBotMessages = false);
 
 public sealed record GetMe : IRequest<MeDto>;
 
@@ -89,6 +89,8 @@ public sealed class GetMeHandler(BlueChatDbContext db, ICurrentUser me, IMediato
             // Deleting chats for myself (T-629).
             messaging.AllowUserDeleteChat,
             // Deleting others' messages in the channels of teams I own (T-630).
-            messaging.AllowOwnerDeleteMessage);
+            messaging.AllowOwnerDeleteMessage,
+            // Deleting bots' messages (T-631).
+            messaging.UsersCanDeleteBotMessages);
     }
 }

@@ -81,6 +81,11 @@ public sealed record MessagingPolicySettings
     /// channels. The page gives no default; BlueChat allows it.</summary>
     public bool AllowOwnerDeleteMessage { get; init; } = true;
 
+    /// <summary>"UsersCanDeleteBotMessages" (T-631; learn.microsoft.com Set-CsTeamsMessagingPolicy, read 2026-12-15): "Determines whether a user
+    /// is allowed to delete messages sent by bots" — "in all communications across Teams, including 1:1 chats, group chats, all channels, and
+    /// meeting chats" (messaging-policies-in-teams). Default False, as on that page.</summary>
+    public bool UsersCanDeleteBotMessages { get; init; }
+
     /// <summary>Microsoft Support "Schedule send suggestions in Teams chat" (read 2026-12-14): an admin can turn the suggestions off
     /// for the organisation. BlueChat keeps it with the messaging policy (T-488); on by default.</summary>
     public bool AllowScheduleSendSuggestions { get; init; } = true;
