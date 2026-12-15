@@ -850,7 +850,9 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
         <TileReaction reactions={snapshot.reactions} participant={connection.selfId} branded={branded} /></div>}
       {!snapshot.onHold && snapshot.audio.map((track) => <TrackAudio key={track.id} track={track} speaker={speaker} muted={speakerOff || spatial}
         volume={voiceVolume(snapshot.audioOwners?.get(track.id), interpreting, listen, balance, me)} />)}
-      {!snapshot.onHold && snapshot.participants.length > 0 && snapshot.participants.every((p) => snapshot.held.includes(p.id)) && <HoldTone />}
+      {!snapshot.onHold && snapshot.participants.length > 0 && snapshot.participants.every((p) => snapshot.held.includes(p.id))
+        // Music on hold unless the calling policy of everyone holding me turns it off (T-638).
+        && snapshot.held.some((id) => !(call?.silentHold ?? []).some((userId) => userId.replace(/-/g, "") === id)) && <HoldTone />}
       <div className="bc-call-controls">
         <button type="button" aria-pressed={!snapshot.micOn} disabled={!canMic} title={canMic ? undefined : t("call.micLocked")}
           aria-label={!canMic ? t("call.micLocked") : snapshot.micOn ? t("call.mute") : t("call.unmute")} onClick={() => connection.setMic(!snapshot.micOn)}>

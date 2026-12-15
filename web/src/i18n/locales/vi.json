@@ -2646,6 +2646,7 @@
         "allowDelegation": "Uỷ quyền nhận cuộc gọi",
         "allowCloudRecordingForCalls": "Ghi lại cuộc gọi 1:1 trên đám mây",
         "callRecordingExpirationDays": "Số ngày trước khi bản ghi cuộc gọi 1:1 hết hạn (-1: không bao giờ)",
+        "musicOnHoldEnabledType": "Nhạc chờ cho người tôi giữ máy",
         "allowReadingView": "Chế độ đọc trên tin nhắn",
         "allowScheduleSendSuggestions": "Gợi ý hẹn giờ gửi",
         "blockedFileExtensions": "Loại tệp bị chặn (đuôi tệp, cách nhau bằng dấu phẩy)",

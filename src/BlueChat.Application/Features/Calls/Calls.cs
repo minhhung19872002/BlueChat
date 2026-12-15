@@ -26,7 +26,9 @@ public sealed record CallDto(Guid Id, Guid ConversationId, bool Video, CallState
     /// <summary>A meeting with language interpretation (T-597, T-599): its interpreters, so everyone hears a change at once.</summary>
     IReadOnlyList<BlueChat.Application.Features.Meetings.MeetingInterpreter>? Interpreters = null,
     /// <summary>A one-on-one call: recorded as the calling policy says, not the meeting policy (T-637).</summary>
-    bool OneOnOne = false);
+    bool OneOnOne = false,
+    /// <summary>People holding the call whose calling policy turns music on hold off (T-638): those they hold hear silence.</summary>
+    IReadOnlyList<Guid>? SilentHold = null);
 
 /// <summary><see cref="Guest"/>: an anonymous guest (T-178) — shown with an "Unverified" label.</summary>
 public sealed record CallParticipantDto(Guid UserId, CallResponse Response, DateTimeOffset? JoinedAt, CallRole? Role = null, string? DisplayName = null,
@@ -110,7 +112,8 @@ public sealed class DeclineCallValidator : AbstractValidator<DeclineCall>
 }
 
 /// <summary>Reading a call: the caller and the chat's current members.</summary>
-public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, IUserEventPublisher events, TimeProvider clock)
+public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, IUserEventPublisher events, TimeProvider clock,
+    BlueChat.Infrastructure.Policies.IPolicyResolver policies)
 {
     public async Task<Call> RequireAsync(Guid callId, CancellationToken ct)
     {
@@ -127,6 +130,22 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
 
     public Task<bool> IsMemberAsync(Guid conversationId, Guid userId, CancellationToken ct) =>
         db.ConversationMembers.AnyAsync(m => m.ConversationId == conversationId && m.UserId == userId && m.LeftAt == null, ct);
+
+    private async Task<IReadOnlyList<Guid>?> SilentHoldAsync(Call call, CancellationToken ct)
+    {
+        var holding = await db.CallParticipants.AsNoTracking().Where(p => p.CallId == call.Id && p.HeldAt != null && p.Response == CallResponse.Joined)
+            .Select(p => p.UserId).ToListAsync(ct);
+        var silent = new List<Guid>();
+        foreach (var id in holding)
+        {
+            if ((await policies.CallingAsync(id, ct)).MusicOnHoldEnabledType == BlueChat.Infrastructure.Policies.MusicOnHold.Disabled)
+            {
+                silent.Add(id);
+            }
+        }
+
+        return silent.Count == 0 ? null : silent;
+    }
 
     /// <summary>The call as the caller may see it (a town hall's audience gets the short view, BUG-079).</summary>
     public Task<CallDto> DtoAsync(Call call, CancellationToken ct) =>
@@ -157,7 +176,8 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
         return new CallDto(call.Id, call.ConversationId, call.Video, call.State, call.StartedBy, call.CreatedAt, call.AnsweredAt, call.EndedAt, participants,
             recording, ScreenShare: call.ScreenShare, DelegatesLocked: call.DelegatesLocked, AnnounceDelegates: participants.Any(p => p.OnBehalfOfName != null) && await AnnounceDelegatesAsync(call, ct),
             Parked: call.ParkCode != null, Interpreters: await InterpretersAsync(call, ct),
-            OneOnOne: await db.Conversations.AsNoTracking().AnyAsync(c => c.Id == call.ConversationId && c.Type == ConversationType.OneOnOne, ct));
+            OneOnOne: await db.Conversations.AsNoTracking().AnyAsync(c => c.Id == call.ConversationId && c.Type == ConversationType.OneOnOne, ct),
+            SilentHold: await SilentHoldAsync(call, ct));
     }
 
     private async Task<IReadOnlyList<BlueChat.Application.Features.Meetings.MeetingInterpreter>?> InterpretersAsync(Call call, CancellationToken ct)
@@ -1705,15 +1725,21 @@ public sealed class CallOnBehalfHandler(BlueChatDbContext db, ICurrentUser curre
 /// <summary>My own hold (T-541), told to the API besides the media node so a delegate sees the call held and can resume it.</summary>
 public sealed record SetMyHold(Guid CallId, bool On) : IRequest;
 
-public sealed class SetMyHoldHandler(BlueChatDbContext db, ICurrentUser currentUser, TimeProvider clock) : IRequestHandler<SetMyHold>
+public sealed class SetMyHoldHandler(BlueChatDbContext db, ICurrentUser currentUser, TimeProvider clock, CallAccess access) : IRequestHandler<SetMyHold>
 {
     public async Task Handle(SetMyHold request, CancellationToken ct)
     {
         var mine = await db.CallParticipants.FirstOrDefaultAsync(p => p.CallId == request.CallId && p.UserId == currentUser.UserId
             && p.Response == CallResponse.Joined && db.Calls.Any(c => c.Id == p.CallId && c.State != CallState.Ended), ct)
             ?? throw AppException.NotFound("call_not_found");
+        var was = mine.HeldAt;
         mine.HeldAt = request.On ? mine.HeldAt ?? clock.GetUtcNow() : null;
         await db.SaveChangesAsync(ct);
+        if ((was is null) == request.On)
+        {
+            // Those held learn whether to hear music on hold (T-638), delegates that the call is held (T-541).
+            await access.PublishAsync(await db.Calls.AsNoTracking().FirstAsync(c => c.Id == request.CallId, ct), "call.changed", ct);
+        }
     }
 }
 

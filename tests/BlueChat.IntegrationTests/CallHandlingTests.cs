@@ -272,6 +272,43 @@ public sealed class CallHandlingTests(StackFixture stack)
         await EndAsync(alice, call);
     }
 
+    [Fact]
+    public async Task Music_on_hold_follows_the_calling_policy_of_the_one_who_holds()
+    {
+        // T-638: MusicOnHoldEnabledType "Disabled": those held hear no music.
+        var tenant = "moh-" + Guid.NewGuid().ToString("N")[..10];
+        var alice = await PersonAsync(tenant, "Alice");
+        var bob = await PersonAsync(tenant, "Bob");
+        await using (var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection))
+        {
+            await MediaNodes.ReportAsync(valkey.GetDatabase(), new MediaNodeInfo("node-moh", "wss://node-moh.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow),
+                new Dictionary<Guid, int>());
+        }
+
+        var chat = (await DataAsync(await alice.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = bob.Id }))).GetProperty("id").GetGuid();
+        var callId = (await CallAsync(alice, chat)).GetProperty("id").GetGuid();
+        await DataAsync(await bob.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        async Task<JsonElement> SilentAsync() => (await DataAsync(await bob.Client.GetAsync($"/api/v1/calls/{callId}"))).GetProperty("silentHold");
+
+        // Alice holds with the default policy: music.
+        (await alice.Client.PutAsJsonAsync($"/api/v1/calls/{callId}/hold", new { on = true })).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await SilentAsync()).ValueKind.Should().Be(JsonValueKind.Null);
+
+        var tenantId = (await DataAsync(await alice.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        var (scope, db) = stack.Db(tenantId);
+        await using (scope)
+        {
+            var policy = new Policy { Type = PolicyType.Calling, Name = "Silent hold", Settings = """{"musicOnHoldEnabledType":"Disabled"}""" };
+            db.Policies.Add(policy);
+            db.PolicyAssignments.Add(new PolicyAssignment { PolicyId = policy.Id, UserId = alice.Id, Type = PolicyType.Calling });
+            await db.SaveChangesAsync();
+        }
+
+        (await SilentAsync()).EnumerateArray().Select(e => e.GetGuid()).Should().Equal(alice.Id);
+        (await alice.Client.PutAsJsonAsync($"/api/v1/calls/{callId}/hold", new { on = false })).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await SilentAsync()).ValueKind.Should().Be(JsonValueKind.Null);
+    }
+
     private static Dictionary<Guid, (int, string?)> Responses(JsonElement call) => call.GetProperty("participants").EnumerateArray().ToDictionary(
         p => p.GetProperty("userId").GetGuid(),
         p => (p.GetProperty("response").GetInt32(), p.TryGetProperty("onBehalfOfName", out var name) && name.ValueKind == JsonValueKind.String ? name.GetString() : null));

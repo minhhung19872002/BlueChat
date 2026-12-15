@@ -19,7 +19,7 @@ const makeAttendee = vi.fn((_callId: string, _userId: string) => Promise.resolve
 const setInterpreting = vi.fn((_callId: string, _language: string) => Promise.resolve({}));
 vi.mock("../api/calls", async (original) => ({
   ...(await original<typeof import("../api/calls")>()),
-  callsApi: { people: (q: string) => people(q), invite: (c: string, u: string) => invite(c, u),
+  callsApi: { hold: () => Promise.resolve({}), people: (q: string) => people(q), invite: (c: string, u: string) => invite(c, u),
     lobby: (c: string, u: string[], a: boolean) => lobby(c, u, a), moderate: (c: string, a: string, u?: string[]) => moderate(c, a, u),
     setRole: (c: string, u: string, r: number) => setRole(c, u, r), end: (c: string) => end(c),
     setRecording: (c: string, on: boolean) => setRecording(c, on), notBot: (c: string, u: string) => notBot(c, u),
@@ -52,7 +52,8 @@ const connection = { localStream: null, setHold: vi.fn(), setMic: vi.fn(), setCa
 const reportCall = vi.fn((_callId: string, _reason: string, _note: string) => Promise.resolve({}));
 vi.mock("../api/messageReports", async (original) => ({ ...(await original<object>()),
   messageReportsApi: { reportCall: (c: string, r: string, n: string) => reportCall(c, r, n) } }));
-vi.mock("./ringtone", () => ({ startHoldTone: () => () => undefined, startRing: () => () => undefined }));
+const holdTone = vi.hoisted(() => vi.fn(() => () => undefined));
+vi.mock("./ringtone", () => ({ startHoldTone: () => holdTone(), startRing: () => () => undefined }));
 
 describe("call view", () => {
   it("shows a town hall's attendee how many watch, not who: the audience is one number (T-189)", () => {
@@ -414,6 +415,19 @@ describe("call view", () => {
     expect(screen.getByRole("status").textContent).toBe("The call is on hold");
     rerender(<CallView snapshot={{ ...snapshot, onHold: true }} connection={connection} callId="call-1" onHangUp={() => undefined} />);
     expect(screen.getByRole("button", { name: "Resume" })).toBeTruthy();
+  });
+
+  it("plays music on hold unless the calling policy of the one holding turns it off (T-638)", () => {
+    const call = { id: "call-1", conversationId: "chat-1", video: false, state: 1, startedBy: "bob", startedAt: "", answeredAt: "", endedAt: null,
+      participants: [{ userId: "b-o-b", response: 1, joinedAt: "", role: 0, displayName: "Bob" }] };
+    const held = { ...snapshot, participants: [{ id: "bob", name: "Bob" }], held: ["bob"] };
+    render(<CallView snapshot={held} connection={connection} callId="call-1" call={call} onHangUp={() => undefined} />);
+    expect(holdTone).toHaveBeenCalledTimes(1);
+    cleanup();
+    holdTone.mockClear();
+    render(<CallView snapshot={held} connection={connection} callId="call-1" call={{ ...call, silentHold: ["b-o-b"] }} onHangUp={() => undefined} />);
+    expect(screen.getByText("The call is on hold")).toBeTruthy();
+    expect(holdTone).not.toHaveBeenCalled();
   });
 
   it("shows everyone of a group call, plays the loudest voices and holds only when all the others hold (T-131)", () => {
