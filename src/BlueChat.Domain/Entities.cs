@@ -1829,7 +1829,7 @@ public sealed class MeetingMail : Entity
 
     public string? Name { get; set; }
 
-    /// <summary>"REQUEST" or "CANCEL".</summary>
+    /// <summary>"REQUEST", "CANCEL", "REMINDER", "VERIFY", or a webinar registration notice (<see cref="MeetingMailMethods"/>).</summary>
     public required string Method { get; set; }
 
     public int Sequence { get; set; }
@@ -1849,6 +1849,16 @@ public sealed class MeetingMail : Entity
 
     /// <summary>A webinar registrant's own join link (T-186): used instead of the meeting's code and passcode.</summary>
     public string? JoinUrl { get; set; }
+}
+
+/// <summary>Webinar registration notices without a calendar entry (T-652).</summary>
+public static class MeetingMailMethods
+{
+    public const string Pending = "PENDING";
+    public const string Waitlisted = "WAITLISTED";
+    public const string Rejected = "REJECTED";
+
+    public static bool IsNotice(string method) => method is Pending or Waitlisted or Rejected;
 }
 
 /// <summary>meeting.occurrences: one occurrence of a recurring meeting moved or cancelled on its own (T-141).</summary>

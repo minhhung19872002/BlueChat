@@ -341,6 +341,21 @@ public sealed class WebinarRegistrations(BlueChatDbContext db, BcSettings settin
         Withdraw(meeting, registration);
     }
 
+    /// <summary>Tells a registrant where their registration stands (T-652; Microsoft Support "Manage webinar emails in Microsoft Teams", read
+    /// 2026-12-15): "Attendee pending approval", "Attendee waitlisting", "Attendee rejection", each sent "Immediately". No calendar entry: they
+    /// have no seat.</summary>
+    public void Notify(Meeting meeting, WebinarRegistration registration, string method)
+    {
+        if (!registration.Email.EndsWith(WebinarRules.NoMailDomain, StringComparison.Ordinal))
+        {
+            db.MeetingMails.Add(new MeetingMail
+            {
+                MeetingId = meeting.Id, Email = registration.Email, Name = registration.Name, Method = method, Sequence = meeting.IcsSequence,
+                NextAttemptAt = clock.GetUtcNow(),
+            });
+        }
+    }
+
     private void Withdraw(Meeting meeting, WebinarRegistration registration)
     {
         if (!registration.Email.EndsWith(WebinarRules.NoMailDomain, StringComparison.Ordinal))
@@ -478,10 +493,12 @@ public sealed class RegisterForWebinarHandler(BlueChatDbContext db, WebinarLooku
         if (webinar.RequireApproval)
         {
             registration.Status = RegistrationStatus.Pending;
+            registrations.Notify(meeting, registration, MeetingMailMethods.Pending);
         }
         else if (full)
         {
             registration.Status = webinar.Waitlist ? RegistrationStatus.Waitlisted : throw AppException.Conflict("webinar_full");
+            registrations.Notify(meeting, registration, MeetingMailMethods.Waitlisted);
         }
         else
         {
@@ -566,6 +583,10 @@ public sealed class AnswerWebinarRegistrationHandler(BlueChatDbContext db, Meeti
                 if (wasSeated)
                 {
                     await registrations.WithdrawAsync(meeting, registration, ct);
+                }
+                else if (request.Status == RegistrationStatus.Rejected)
+                {
+                    registrations.Notify(meeting, registration, MeetingMailMethods.Rejected);
                 }
 
                 registration.Status = request.Status;

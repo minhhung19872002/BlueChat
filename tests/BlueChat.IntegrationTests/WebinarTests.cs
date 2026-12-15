@@ -278,4 +278,50 @@ public sealed class WebinarTests(StackFixture stack)
         await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{meetingId}/options", new { registrantsBypassLobby = true }));
         (await JoinAsync(second)).Should().Be(BlueChat.Application.Features.Calls.GuestState.Admitted);
     }
+    [Fact]
+    public async Task Registrants_are_told_by_mail_when_they_wait_for_approval_go_on_the_waitlist_or_are_turned_down()
+    {
+        // T-652: "Attendee pending approval", "Attendee waitlisting" and "Attendee rejection" mails, sent "Immediately".
+        var tenant = "wn-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var anon = stack.Client(language: "en");
+        var approval = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/webinars", Webinar("Deep dive", true, null, true, false, [], [])));
+        var full = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/webinars", Webinar("Launch", true, 1, false, true, [], [])));
+        var (pending, seated, waiting) = ($"p-{tenant}@ext.test", $"s-{tenant}@ext.test", $"w-{tenant}@ext.test");
+        Task<HttpResponseMessage> Register(JsonElement webinar, string email) =>
+            anon.PostAsJsonAsync($"/api/v1/webinars/{webinar.GetProperty("joinCode").GetString()}/register", new { name = "Eve", email });
+        await DataAsync(await Register(approval, pending));
+        await DataAsync(await Register(full, seated));
+        await DataAsync(await Register(full, waiting));
+
+        (await SubjectsAsync(pending, 1)).Should().Equal("Registration received: Deep dive");
+        (await SubjectsAsync(waiting, 1)).Should().Equal("On the waitlist: Launch");
+        (await SubjectsAsync(seated, 1)).Should().Equal("Invitation: Launch");
+
+        var meetingId = approval.GetProperty("id").GetGuid();
+        var registration = (await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{meetingId}/webinar/registrations"))).EnumerateArray().Single();
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{meetingId}/webinar/registrations/{registration.GetProperty("id").GetGuid()}",
+            new { status = RegistrationStatus.Rejected }));
+        (await SubjectsAsync(pending, 2)).Should().Contain("Registration not accepted: Deep dive");
+    }
+
+    /// <summary>The subjects of the mails sent to an address, once there are this many.</summary>
+    private async Task<List<string>> SubjectsAsync(string address, int count)
+    {
+        using var http = new HttpClient { BaseAddress = stack.MailApi };
+        var deadline = DateTime.UtcNow.AddSeconds(60);
+        while (true)
+        {
+            await stack.Api.Services.GetRequiredService<BlueChat.Infrastructure.Meetings.MeetingMails>().RunAsync(CancellationToken.None);
+            var search = await http.GetFromJsonAsync<JsonElement>($"/api/v1/search?query={Uri.EscapeDataString("to:" + address)}");
+            var subjects = search.GetProperty("messages").EnumerateArray().Select(m => m.GetProperty("Subject").GetString()!).ToList();
+            if (subjects.Count >= count)
+            {
+                return subjects;
+            }
+
+            DateTime.UtcNow.Should().BeBefore(deadline, "the mails should arrive");
+            await Task.Delay(200);
+        }
+    }
 }

@@ -96,6 +96,12 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
             return;
         }
 
+        if (MeetingMailMethods.IsNotice(mail.Method))
+        {
+            await SendNoticeAsync(db, meeting, mail, ct);
+            return;
+        }
+
         var invitees = await db.MeetingInvitees.IgnoreQueryFilters()
             .Where(i => i.MeetingId == meeting.Id && i.DeletedAt == null).ToListAsync(ct);
         var people = invitees.Select(i => i.UserId).Append(meeting.OrganizerId).OfType<Guid>().ToList();
@@ -249,6 +255,23 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
         var subject = L("meetingMail.verifySubject", meeting.Title);
         var text = L("meetingMail.verifyText", code, (int)GuestVerifyingMinutes);
         var html = "<p>" + WebUtility.HtmlEncode(text) + "</p>";
+        await new SmtpSender(settings.Smtp!, clock).SendAsync(new MailMessage(mail.Email, subject, text, html), ct);
+    }
+
+    /// <summary>A webinar registration notice (T-652): pending approval, on the waitlist, or turned down; with the webinar's time and page.</summary>
+    private async Task SendNoticeAsync(BlueChatDbContext db, Meeting meeting, MeetingMail mail, CancellationToken ct)
+    {
+        var language = await db.Tenants.IgnoreQueryFilters().Where(t => t.Id == meeting.TenantId).Select(t => t.DefaultLocale).FirstOrDefaultAsync(ct);
+        var culture = CultureInfo.GetCultureInfo(language ?? "en");
+        string L(string key, params object[] args) => string.Format(culture, JsonStringLocalizerFactory.Get(key, culture), args);
+        var kind = mail.Method.ToLowerInvariant();
+        var subject = L($"meetingMail.{kind}Subject", meeting.Title);
+        var when = TimeZoneInfo.ConvertTime(meeting.StartAt, TimeZoneInfo.FindSystemTimeZoneById(meeting.TimeZone)).ToString("f", culture) + " (" + meeting.TimeZone + ")";
+        var page = $"{settings.WebUrl}/webinar/{meeting.JoinCode}";
+        var body = L($"meetingMail.{kind}Text", meeting.Title);
+        var text = new StringBuilder().AppendLine(subject).AppendLine(when).AppendLine().AppendLine(body).AppendLine(page).ToString();
+        var html = "<p><strong>" + WebUtility.HtmlEncode(subject) + "</strong><br>" + WebUtility.HtmlEncode(when) + "</p><p>" + WebUtility.HtmlEncode(body)
+            + "</p><p><a href=\"" + WebUtility.HtmlEncode(page) + "\">" + WebUtility.HtmlEncode(page) + "</a></p>";
         await new SmtpSender(settings.Smtp!, clock).SendAsync(new MailMessage(mail.Email, subject, text, html), ct);
     }
 
