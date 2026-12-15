@@ -105,6 +105,16 @@ export function RegistrationsDialog({ meeting, onClose }: { meeting: Meeting; on
           {REMINDER_HOURS.map((h) => <option key={h} value={h}>{h === 1 ? t("webinar.reminderHour") : h === 24 ? t("webinar.reminderDay") : h % 24 === 0 ? t("webinar.reminderDays", { count: h / 24 })
             : t("webinar.reminderHours", { count: h })}</option>)}
         </select></label>
+        {/* "Enable attendee emails" (T-659): only before anyone registered; a public webinar's guests need their link by mail. */}
+        <label><input type="checkbox" checked={settings.data.attendeeMails !== false}
+          disabled={settings.data.public || (list.data?.length ?? 0) > 0 || list.data === undefined} onChange={(e) => {
+            if (!settings.data) return;
+            setError(null);
+            void webinarsApi.saveSettings(meeting.id, { ...settings.data, attendeeMails: e.target.checked })
+              .then((saved) => queryClient.setQueryData(["webinar-settings", meeting.id], saved)).catch(fail);
+          }} />{t("webinar.attendeeMails")}</label>
+        {(settings.data.public || (list.data?.length ?? 0) > 0) && <p className="bc-webinar-note">
+          {t(settings.data.public ? "webinar.attendeeMailsPublic" : "webinar.attendeeMailsFixed")}</p>}
       </fieldset>}
       {list.data?.length === 0 && <p>{t("webinar.noRegistrations")}</p>}
       {list.data && list.data.length > 0 && <table>

@@ -90,6 +90,14 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
     private async Task SendAsync(BlueChatDbContext db, MeetingMail mail, DateTimeOffset now, CancellationToken ct)
     {
         var meeting = await db.Meetings.IgnoreQueryFilters().FirstAsync(m => m.Id == mail.MeetingId, ct);
+        // "Enable attendee emails" off (T-659): "all Teams webinar emails, including cancellation and event recording emails" stay unsent.
+        if (meeting.Type == MeetingType.Webinar && mail.Method != "VERIFY"
+            && await db.Webinars.IgnoreQueryFilters().AnyAsync(w => w.MeetingId == meeting.Id && !w.AttendeeMails, ct)
+            && await db.WebinarRegistrations.IgnoreQueryFilters().AnyAsync(r => r.MeetingId == meeting.Id && r.Email == mail.Email.ToLower() && r.DeletedAt == null, ct))
+        {
+            return;
+        }
+
         if (mail.Method == "VERIFY")
         {
             await SendCodeAsync(db, meeting, mail, ct);

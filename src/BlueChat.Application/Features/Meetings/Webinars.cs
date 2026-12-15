@@ -23,7 +23,8 @@ namespace BlueChat.Application.Features.Meetings;
 public sealed record WebinarQuestion(string Id, string Label, bool Required, string? Kind = null, IReadOnlyList<string>? Choices = null, string? Preset = null);
 
 public sealed record WebinarSettingsDto(bool Public, int? Capacity, bool RequireApproval, bool Waitlist, IReadOnlyList<WebinarQuestion> Questions, bool RegistrationOpen,
-    DateTimeOffset? RegistrationEndsAt = null, DateTimeOffset? RegistrationStartsAt = null, int? ReminderHours = null, Guid? RecordingId = null);
+    DateTimeOffset? RegistrationEndsAt = null, DateTimeOffset? RegistrationStartsAt = null, int? ReminderHours = null, Guid? RecordingId = null,
+    bool? AttendeeMails = null);
 
 /// <summary>What anyone with the link sees of a webinar (its registration page).</summary>
 public sealed record WebinarPageDto(string Code, string Title, string? DescriptionHtml, DateTimeOffset StartAt, DateTimeOffset EndAt, string TimeZone,
@@ -110,7 +111,7 @@ public static class WebinarRules
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     public static WebinarSettingsDto Dto(Webinar w) => new(w.Public, w.Capacity, w.RequireApproval, w.Waitlist, Questions(w.Questions), w.RegistrationOpen,
-        w.RegistrationEndsAt, w.RegistrationStartsAt, w.ReminderHours, w.RecordingId);
+        w.RegistrationEndsAt, w.RegistrationStartsAt, w.ReminderHours, w.RecordingId, w.AttendeeMails);
 
     /// <summary>Whether people may register now (T-649; Microsoft Support "Manage webinar registration in Microsoft Teams", read 2026-12-15:
     /// "By default, registration is open until the event ends unless the organizer enables and sets a different registration end time").
@@ -252,7 +253,22 @@ public sealed class UpdateWebinarSettingsHandler(BlueChatDbContext db, MeetingAc
         WebinarRules.Allow(await policies.EventsAsync(meeting.OrganizerId, ct), request.Settings);
         WebinarRules.CheckEnd(request.Settings, meeting.EndAt);
         var webinar = await db.Webinars.FirstOrDefaultAsync(w => w.MeetingId == request.MeetingId, ct) ?? throw AppException.NotFound("webinar_not_found");
+        // "Enable attendee emails" (T-659; Microsoft Support "Manage webinar emails in Microsoft Teams", read 2026-12-15): "You can only change
+        // this setting before the event site is published"; here, before anyone registered. People without an account get their join link
+        // only by mail, so a public webinar keeps its mails.
+        var mails = request.Settings.AttendeeMails ?? webinar.AttendeeMails;
+        if (mails != webinar.AttendeeMails && await db.WebinarRegistrations.AnyAsync(r => r.MeetingId == webinar.MeetingId, ct))
+        {
+            throw AppException.Conflict("webinar_attendee_mails_locked");
+        }
+
+        if (!mails && request.Settings.Public)
+        {
+            throw AppException.BadRequest("webinar_attendee_mails_public");
+        }
+
         WebinarRules.Apply(webinar, request.Settings);
+        webinar.AttendeeMails = mails;
         await db.SaveChangesAsync(ct);
         return WebinarRules.Dto(webinar);
     }

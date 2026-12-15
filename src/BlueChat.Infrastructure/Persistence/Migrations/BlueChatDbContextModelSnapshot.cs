@@ -7738,6 +7738,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<bool>("AttendeeMails")
+                        .HasColumnType("boolean")
+                        .HasColumnName("attendee_mails");
+
                     b.Property<int?>("Capacity")
                         .HasColumnType("integer")
                         .HasColumnName("capacity");

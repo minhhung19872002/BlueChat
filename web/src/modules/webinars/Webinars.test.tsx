@@ -219,6 +219,25 @@ describe("webinar registrations, the organiser's", () => {
     fireEvent.change(reminder, { target: { value: "2" } });
     await waitFor(() => expect(calls.saveSettings).toHaveBeenLastCalledWith("m1", expect.objectContaining({ reminderHours: 2 })));
   });
+
+  it("turns attendee emails off for a private webinar nobody registered for yet, and keeps them for a public one (T-659)", async () => {
+    calls.settings.mockResolvedValue({ public: false, capacity: null, requireApproval: false, waitlist: false, questions: [], registrationOpen: true });
+    calls.registrations.mockResolvedValue([]);
+    calls.saveSettings.mockReset();
+    calls.saveSettings.mockImplementation((_: string, s: object) => Promise.resolve(s));
+    const meeting = { id: "m1", title: "Launch", joinCode: "123456789012", startAt: "2027-01-10T09:00:00Z", endAt: "2027-01-10T10:00:00Z" } as Meeting;
+    const { unmount } = render(<QueryClientProvider client={client()}><RegistrationsDialog meeting={meeting} onClose={() => undefined} /></QueryClientProvider>);
+    const mails = await screen.findByRole("checkbox", { name: "Send emails to attendees" }) as HTMLInputElement;
+    await waitFor(() => expect(mails.disabled).toBe(false));
+    expect(mails.checked).toBe(true);
+    fireEvent.click(mails);
+    await waitFor(() => expect(calls.saveSettings).toHaveBeenLastCalledWith("m1", expect.objectContaining({ attendeeMails: false })));
+    unmount();
+    calls.settings.mockResolvedValue({ public: true, capacity: null, requireApproval: false, waitlist: false, questions: [], registrationOpen: true });
+    render(<QueryClientProvider client={client()}><RegistrationsDialog meeting={meeting} onClose={() => undefined} /></QueryClientProvider>);
+    expect(((await screen.findByRole("checkbox", { name: "Send emails to attendees" })) as HTMLInputElement).disabled).toBe(true);
+    expect(screen.getByText(/A public webinar always emails its attendees/)).toBeTruthy();
+  });
 });
 
 const createTownHall = vi.fn();

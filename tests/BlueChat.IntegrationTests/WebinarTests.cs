@@ -448,6 +448,42 @@ public sealed class WebinarTests(StackFixture stack)
             .Should().Be((HttpStatusCode.Forbidden, "webinar_mail_editing_disabled"));
     }
 
+    [Fact]
+    public async Task With_attendee_emails_off_registrants_get_no_mail_and_the_choice_is_fixed_once_someone_registered()
+    {
+        // T-659: "This setting will turn off all Teams webinar emails"; "You can only change this setting before the event site is published."
+        var tenant = "wa-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var email = $"ann-{tenant}@acme.test";
+        var ann = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Ann", email)), "en");
+        var quiet = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/webinars", Webinar("Quiet", false, null, false, false, [], [])));
+        var loud = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/webinars", Webinar("Loud", false, null, false, false, [], [])));
+        var quietId = quiet.GetProperty("id").GetGuid();
+        var settings = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>((await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{quietId}/webinar"))).GetRawText())!;
+        settings["attendeeMails"].GetBoolean().Should().BeTrue("emails are on by default");
+
+        // Guests get their join link only by mail: a public webinar keeps its mails.
+        settings["attendeeMails"] = JsonSerializer.SerializeToElement(false);
+        settings["public"] = JsonSerializer.SerializeToElement(true);
+        var refused = await org.Client.PutAsJsonAsync($"/api/v1/meetings/{quietId}/webinar", settings);
+        (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.BadRequest, "webinar_attendee_mails_public"));
+        settings["public"] = JsonSerializer.SerializeToElement(false);
+        (await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{quietId}/webinar", settings))).GetProperty("attendeeMails").GetBoolean().Should().BeFalse();
+
+        await DataAsync(await ann.PostAsJsonAsync($"/api/v1/webinars/{quiet.GetProperty("joinCode").GetString()}/register", new { }));
+        await DataAsync(await ann.PostAsJsonAsync($"/api/v1/webinars/{loud.GetProperty("joinCode").GetString()}/register", new { }));
+        (await SubjectsAsync(email, 1)).Should().Equal("Invitation: Loud");
+        await stack.Api.Services.GetRequiredService<BlueChat.Infrastructure.Meetings.MeetingMails>().RunAsync(CancellationToken.None);
+        (await SubjectsAsync(email, 1)).Should().Equal(["Invitation: Loud"], "the quiet webinar sends nothing");
+
+        settings["attendeeMails"] = JsonSerializer.SerializeToElement(true);
+        var locked = await org.Client.PutAsJsonAsync($"/api/v1/meetings/{quietId}/webinar", settings);
+        (locked.StatusCode, await CodeAsync(locked)).Should().Be((HttpStatusCode.Conflict, "webinar_attendee_mails_locked"));
+        settings.Remove("attendeeMails");
+        (await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{quietId}/webinar", settings))).GetProperty("attendeeMails").GetBoolean()
+            .Should().BeFalse("left out, the choice stays");
+    }
+
     /// <summary>The subjects of the mails sent to an address, once there are this many.</summary>
     private async Task<List<string>> SubjectsAsync(string address, int count)
     {

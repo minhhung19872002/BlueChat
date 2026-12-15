@@ -1613,6 +1613,9 @@ public sealed class Webinar : Entity
 
     /// <summary>jsonb: the organiser's wording of registrant mails (T-655), by kind: {"reminder": {"subject": …, "body": …}, …}.</summary>
     public string MailTemplates { get; set; } = "{}";
+
+    /// <summary>"Enable attendee emails" (T-659): off, registrants get no mail at all, "including cancellation and event recording emails".</summary>
+    public bool AttendeeMails { get; set; } = true;
 }
 
 public enum RegistrationStatus

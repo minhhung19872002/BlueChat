@@ -26,6 +26,8 @@ export interface WebinarSettings {
   reminderHours?: number | null;
   /** The recording published to registrants (T-654). */
   recordingId?: string | null;
+  /** "Enable attendee emails" (T-659): off, registrants get no mail; fixed once someone registered, always on for a public webinar. */
+  attendeeMails?: boolean;
 }
 
 /** An organiser's wording of one registrant mail kind (T-655): a subject in place of the usual one, a message above the details. */
