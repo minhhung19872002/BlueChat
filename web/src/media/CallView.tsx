@@ -478,6 +478,8 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
     spotlight: snapshot.spotlight, pinned, hideCameraOff, videoFirst, cameraOff, layout: shownLayout, page, slots: slotsFor(perPage), perPage, signers,
     contentOnly: eventLayout === "contentOnly" || (eventLayout === null && focusContent && layout === "content"), beside: !!snapshot.sharing[0] && snapshot.states[snapshot.sharing[0]]?.beside === true });
   // A swap with the gallery lasts while the same screen is shared (T-677).
+  const sharedOnScreen = Boolean(arrangement.screen && snapshot.video.get(`screen:${arrangement.screen}`));
+  const gallerySide = galleryAt === "side" && !swapped && sharedOnScreen;
   useEffect(() => setSwapped(false), [arrangement.screen]);
   // "Turn off incoming video" (T-373; Microsoft Support "Use meeting controls in Microsoft Teams", read 2026-12-14: More actions > Turn off
   // incoming video): nobody's camera is asked for, a shared screen still is. For this meeting only.
@@ -761,7 +763,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   return (
     <section ref={callRoot} className={`bc-call${snapshot.sharingScreen ? " bc-call-presenting" : ""}`}
       data-gallery-top={galleryTop && !swapped && arrangement.screen && snapshot.video.get(`screen:${arrangement.screen}`) ? true : undefined}
-      data-gallery-side={galleryAt === "side" && !swapped && arrangement.screen && snapshot.video.get(`screen:${arrangement.screen}`) ? true : undefined}
+      data-gallery-side={gallerySide ? true : undefined}
       data-swapped={swapped && arrangement.screen && snapshot.video.get(`screen:${arrangement.screen}`) ? true : undefined} aria-label={t("call.title")}
       style={(callPalette || meetingTheme ? { ...callPalette, ...themeStyle(meetingTheme) } : undefined) as React.CSSProperties | undefined}
       data-theme={callPalette ? "dark" : undefined}>
@@ -846,6 +848,28 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
             window.addEventListener("pointerup", up);
           }} />}</>;
       })()}
+      {/* The right-hand gallery's edge (T-689; Microsoft Support "What's new in Microsoft Teams", February 2026, read 2026-12-15: "Resize
+          and reshape your right and top galleries during a Teams meeting."): towards the content widens it, the same size as the strip's. */}
+      {gallerySide && <div className="bc-call-side-edge" role="separator" tabIndex={0} aria-orientation="vertical"
+        aria-label={t("call.sideDivider")} aria-valuemin={STRIP_MIN} aria-valuemax={STRIP_MAX} aria-valuenow={stripSize}
+        onKeyDown={(event) => {
+          const step = event.key === "ArrowLeft" ? 0.5 : event.key === "ArrowRight" ? -0.5 : 0;
+          if (step) { event.preventDefault(); sizeStrip(stripSize + step); }
+          else if (event.key === "Home") { event.preventDefault(); sizeStrip(STRIP_MIN); }
+          else if (event.key === "End") { event.preventDefault(); sizeStrip(STRIP_MAX); }
+        }}
+        onDoubleClick={() => sizeStrip(STRIP_DEFAULT)}
+        onPointerDown={(event) => {
+          event.preventDefault();
+          const startX = event.clientX;
+          const start = stripSize;
+          const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+          // The column is 16:9 tiles: a rem of width is 9/16 rem of tile height.
+          const move = (moved: PointerEvent) => sizeStrip(start + ((startX - moved.clientX) / rem) * (9 / 16));
+          const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
+          window.addEventListener("pointermove", move);
+          window.addEventListener("pointerup", up);
+        }} />}
       <div ref={gallery} className="bc-call-grid" data-count={Math.max(1, arrangement.tiles.length)} data-layout={arrangement.big ? "speaker" : layout}
         data-top={galleryTop && arrangement.big ? true : undefined}
         style={{ "--bc-call-strip": `${stripSize}rem`,

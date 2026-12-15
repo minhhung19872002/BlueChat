@@ -1928,6 +1928,7 @@
     "swapToVideos": "Đưa video vào giữa",
     "swapBack": "Đưa nội dung chia sẻ trở lại giữa",
     "stripDivider": "Đổi cỡ dải video",
+    "sideDivider": "Độ rộng dải video",
     "meetingEndsSoon": "Cuộc họp theo lịch sẽ kết thúc sau {minutes} phút.",
     "weakNetwork": "Kết nối mạng của bạn yếu: người khác có thể không nghe hoặc thấy rõ bạn.",
     "weakNetworkVideo": "Kết nối mạng của bạn yếu. Tắt camera có thể giúp người khác nghe rõ bạn hơn.",

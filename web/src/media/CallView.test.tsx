@@ -1253,9 +1253,17 @@ describe("call view", () => {
     fireEvent.change(screen.getByRole("combobox", { name: "Gallery position" }), { target: { value: "side" } });
     expect(callRoot.hasAttribute("data-gallery-side")).toBe(true);
     expect(localStorage.getItem("bc.call.galleryAt")).toBe("side");
-    expect(screen.queryByRole("separator")).toBeNull();
+    expect(screen.getAllByRole("separator").map((edge) => edge.getAttribute("aria-label"))).toEqual(["Gallery width"]);
+    // Its edge widens it towards the content (T-689), the same size as the strip's, kept on this device.
+    const edge = screen.getByRole("separator", { name: "Gallery width" });
+    const before = Number(edge.getAttribute("aria-valuenow"));
+    fireEvent.keyDown(edge, { key: "ArrowLeft" });
+    expect(Number(screen.getByRole("separator", { name: "Gallery width" }).getAttribute("aria-valuenow"))).toBe(before + 0.5);
+    expect(localStorage.getItem("bc.call.strip")).toBe(String(before + 0.5));
+    fireEvent.keyDown(screen.getByRole("separator", { name: "Gallery width" }), { key: "ArrowRight" });
     fireEvent.change(screen.getByRole("combobox", { name: "Gallery position" }), { target: { value: "bottom" } });
     expect(callRoot.hasAttribute("data-gallery-side")).toBe(false);
+    expect(screen.queryByRole("separator", { name: "Gallery width" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "View" }));
     // The videos swap into the middle (T-677); selecting the small content brings it back; a new sharing starts unswapped.
     const root = document.querySelector(".bc-call") as HTMLElement;
