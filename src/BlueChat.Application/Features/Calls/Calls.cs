@@ -24,7 +24,9 @@ public sealed record CallDto(Guid Id, Guid ConversationId, bool Video, CallState
     /// <summary>Parked (T-535): waiting for someone to pick it up with its code.</summary>
     bool Parked = false,
     /// <summary>A meeting with language interpretation (T-597, T-599): its interpreters, so everyone hears a change at once.</summary>
-    IReadOnlyList<BlueChat.Application.Features.Meetings.MeetingInterpreter>? Interpreters = null);
+    IReadOnlyList<BlueChat.Application.Features.Meetings.MeetingInterpreter>? Interpreters = null,
+    /// <summary>A one-on-one call: recorded as the calling policy says, not the meeting policy (T-637).</summary>
+    bool OneOnOne = false);
 
 /// <summary><see cref="Guest"/>: an anonymous guest (T-178) — shown with an "Unverified" label.</summary>
 public sealed record CallParticipantDto(Guid UserId, CallResponse Response, DateTimeOffset? JoinedAt, CallRole? Role = null, string? DisplayName = null,
@@ -154,7 +156,8 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
         var recording = await db.Recordings.AsNoTracking().AnyAsync(r => r.CallId == call.Id && r.Status == RecordingStatus.Recording, ct);
         return new CallDto(call.Id, call.ConversationId, call.Video, call.State, call.StartedBy, call.CreatedAt, call.AnsweredAt, call.EndedAt, participants,
             recording, ScreenShare: call.ScreenShare, DelegatesLocked: call.DelegatesLocked, AnnounceDelegates: participants.Any(p => p.OnBehalfOfName != null) && await AnnounceDelegatesAsync(call, ct),
-            Parked: call.ParkCode != null, Interpreters: await InterpretersAsync(call, ct));
+            Parked: call.ParkCode != null, Interpreters: await InterpretersAsync(call, ct),
+            OneOnOne: await db.Conversations.AsNoTracking().AnyAsync(c => c.Id == call.ConversationId && c.Type == ConversationType.OneOnOne, ct));
     }
 
     private async Task<IReadOnlyList<BlueChat.Application.Features.Meetings.MeetingInterpreter>?> InterpretersAsync(Call call, CancellationToken ct)

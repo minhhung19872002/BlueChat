@@ -365,6 +365,14 @@ public sealed record CallingPolicySettings
     /// be routed to delegates".</summary>
     public bool AllowDelegation { get; init; } = true;
 
+    /// <summary>"AllowCloudRecordingForCalls" (T-637; same page): "Determines whether cloud recording is allowed in a user's 1:1 Teams or PSTN
+    /// calls. Set this to True to allow the user to be able to record 1:1 calls." The page gives no default; BlueChat's is on, as for
+    /// meetings.</summary>
+    public bool AllowCloudRecordingForCalls { get; init; } = true;
+
+    /// <summary>"CallRecordingExpirationDays" (T-637): "Sets the expiration of the recorded 1:1 calls. Default is 60 days." -1: never.</summary>
+    public int CallRecordingExpirationDays { get; init; } = 60;
+
     /// <summary>BusyOnBusyEnabledType, "how incoming calls are handled when a user is already in a call or conference or has a call placed
     /// on hold": Enabled — "New or incoming calls will be rejected with a busy signal"; Unanswered — "The user's unanswered settings will
     /// take effect" (BlueChat has no voicemail or forwarding: the call is not presented and goes to the person as missed, the caller is

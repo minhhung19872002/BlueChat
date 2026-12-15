@@ -58,7 +58,8 @@ export const POLICY_FIELDS: Record<number, Field[]> = {
     { key: "meetingInviteLanguages", kind: "set", options: ["en", "vi"] },
   ],
   [PolicyType.Calling]: [{ key: "allowPrivateCalling", kind: "bool" }, { key: "busyOnBusy", kind: "choice", options: ["Disabled", "Enabled", "Unanswered", "UserOverride"] },
-    { key: "allowCallForwardingToUser", kind: "bool" }, { key: "allowCallGroups", kind: "bool" }, { key: "allowDelegation", kind: "bool" }],
+    { key: "allowCallForwardingToUser", kind: "bool" }, { key: "allowCallGroups", kind: "bool" }, { key: "allowDelegation", kind: "bool" },
+    { key: "allowCloudRecordingForCalls", kind: "bool" }, { key: "callRecordingExpirationDays", kind: "number", min: -1, max: 99999 }],
   [PolicyType.Events]: [
     { key: "allowWebinars", kind: "bool" }, { key: "allowTownhalls", kind: "bool" },
     { key: "eventAccessType", kind: "choice", options: ["Everyone", "EveryoneInCompanyExcludingGuests"] },

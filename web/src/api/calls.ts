@@ -35,6 +35,8 @@ export interface CallInfo {
   announceDelegates?: boolean;
   /** Parked (T-535): waiting for someone to pick it up with its code. */
   parked?: boolean;
+  /** A one-on-one call: recorded as the calling policy says (T-637). */
+  oneOnOne?: boolean;
   /** A meeting with language interpretation (T-597, T-599): its interpreters; absent or null when it has none. */
   interpreters?: { userId: string; from: string; to: string }[] | null;
   participants: { userId: string; response: number; joinedAt: string | null; role?: number | null; displayName?: string | null;

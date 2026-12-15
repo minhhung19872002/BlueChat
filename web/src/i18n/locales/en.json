@@ -2644,6 +2644,8 @@
         "allowCallForwardingToUser": "Call forwarding and simultaneous ringing to people",
         "allowCallGroups": "Call groups",
         "allowDelegation": "Delegation for calls",
+        "allowCloudRecordingForCalls": "Cloud recording for one-on-one calls",
+        "callRecordingExpirationDays": "Days before one-on-one call recordings expire (-1: never)",
         "allowReadingView": "Reading view on messages",
         "allowScheduleSendSuggestions": "Schedule send suggestions",
         "blockedFileExtensions": "Blocked file types (extensions, separated by commas)",

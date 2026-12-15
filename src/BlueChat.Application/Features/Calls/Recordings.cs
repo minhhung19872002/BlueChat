@@ -71,7 +71,19 @@ public sealed class SetRecordingHandler(BlueChatDbContext db, ICurrentUser curre
             // Meeting policy (docs/00 D46): the one who starts it and the meeting's organiser must both be allowed to record;
             // the starter's policy sets how long the recording lives.
             var mine = await policies.MeetingAsync(currentUser.UserId, ct);
-            if (!mine.AllowCloudRecording
+            var expiryDays = mine.NewMeetingRecordingExpirationDays;
+            // One-on-one calls follow the starter's calling policy instead (T-637).
+            if (meeting is null && await db.Conversations.AsNoTracking().AnyAsync(c => c.Id == call.ConversationId && c.Type == ConversationType.OneOnOne, ct))
+            {
+                var calling = await policies.CallingAsync(currentUser.UserId, ct);
+                if (!calling.AllowCloudRecordingForCalls)
+                {
+                    throw AppException.Forbidden("recording_disabled");
+                }
+
+                expiryDays = calling.CallRecordingExpirationDays;
+            }
+            else if (!mine.AllowCloudRecording
                 || (meeting is not null && meeting.OrganizerId != currentUser.UserId && !(await policies.MeetingAsync(meeting.OrganizerId, ct)).AllowCloudRecording))
             {
                 throw AppException.Forbidden("recording_disabled");
@@ -89,8 +101,7 @@ public sealed class SetRecordingHandler(BlueChatDbContext db, ICurrentUser curre
             var recording = new Recording
             {
                 CallId = call.Id, ConversationId = call.ConversationId, StartedBy = currentUser.UserId, RecorderId = recorder.Id,
-                ExpiresAt = mine.NewMeetingRecordingExpirationDays < 0 ? null
-                    : clock.GetUtcNow().AddDays(Math.Clamp(mine.NewMeetingRecordingExpirationDays, 1, 99_999)),
+                ExpiresAt = expiryDays < 0 ? null : clock.GetUtcNow().AddDays(Math.Clamp(expiryDays, 1, 99_999)),
             };
             // The recording inherits the meeting's sensitivity label as it is now (T-612).
             if (meeting is not null && MeetingOptionsDto.Read(meeting.Options).LabelId is { } labelId)

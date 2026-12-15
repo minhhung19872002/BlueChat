@@ -382,6 +382,23 @@ describe("call view", () => {
     }
   });
 
+  it("records a one-on-one call as the calling policy says, not the meeting policy (T-637)", async () => {
+    const { useSession } = await import("../store/session");
+    const call = { id: "call-1", conversationId: "chat-1", video: true, state: 1, startedBy: "org", startedAt: "", answeredAt: "", endedAt: null, oneOnOne: true,
+      participants: [{ userId: "org", response: 1, joinedAt: "", role: 0, displayName: "Organiser" }] };
+    const before = useSession.getState().me;
+    useSession.setState({ me: { ...(before ?? {}), cloudRecording: false, callRecording: true } as never });
+    try {
+      const { rerender } = render(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={call} role={0} permissions={15} onHangUp={() => undefined} />);
+      expect(screen.getByRole("button", { name: "Start recording" })).toBeTruthy();
+      act(() => useSession.setState({ me: { ...(before ?? {}), cloudRecording: true, callRecording: false } as never }));
+      rerender(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={{ ...call }} role={0} permissions={15} onHangUp={() => undefined} />);
+      expect(screen.queryByRole("button", { name: "Start recording" })).toBeNull();
+    } finally {
+      useSession.setState({ me: before });
+    }
+  });
+
   it("tells a guest the call is being recorded: the node says so, there is no call record to read (BUG-118)", () => {
     const { rerender } = render(<CallView snapshot={snapshot} connection={connection} callId="call-1" onHangUp={() => undefined} />);
     expect(screen.queryByText("This meeting is being recorded")).toBeNull();

@@ -93,6 +93,7 @@ public static class PolicySettingsSchemas
                 && m.HiddenMeetingTemplates.Distinct().Count() == m.HiddenMeetingTemplates.Count
                 && m.MeetingInviteLanguages.Count <= 2 && m.MeetingInviteLanguages.All(MeetingPolicySettings.InviteLanguages.Contains)
                 && m.MeetingInviteLanguages.Distinct().Count() == m.MeetingInviteLanguages.Count,
+            CallingPolicySettings c => c.CallRecordingExpirationDays is -1 or (>= 1 and <= 99_999),
             AppPermissionPolicySettings a => a.BlockedApps.Count <= 500 && a.BlockedApps.All(AppPermissionPolicySettings.IsKnown),
             AppSetupPolicySettings s => RailApps.Valid(s.PinnedApps) && s.InstalledBots.Count <= AppSetupPolicySettings.MaxInstalledBots
                 && s.InstalledBots.Distinct().Count() == s.InstalledBots.Count,

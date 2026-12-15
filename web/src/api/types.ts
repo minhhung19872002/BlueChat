@@ -212,6 +212,8 @@ export interface Me {
   callForwarding?: boolean;
   callGroups?: boolean;
   delegation?: boolean;
+  /** Recording one-on-one calls (calling policy, T-637); meetings and group calls follow cloudRecording. */
+  callRecording?: boolean;
   /** The messaging policy allows suggestions to schedule a message (T-488). */
   scheduleSendSuggestions?: boolean;
 }

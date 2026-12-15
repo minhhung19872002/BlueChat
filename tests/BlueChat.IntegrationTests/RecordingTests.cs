@@ -328,6 +328,55 @@ public sealed class RecordingTests(StackFixture stack)
         (ended.Action, ended.RecordingId).Should().Be((RecorderAction.Stop, second.RecordingId));
     }
 
+    [Fact]
+    public async Task A_one_on_one_call_is_recorded_as_the_starters_calling_policy_says()
+    {
+        // T-637: AllowCloudRecordingForCalls and CallRecordingExpirationDays ("Default is 60 days"), not the meeting policy.
+        var tenant = "r11-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = await PersonAsync(tenant, "Ann");
+        var bob = await PersonAsync(tenant, "Bob");
+        var recorderId = "r11-" + Guid.NewGuid().ToString("N")[..6];
+        await using var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection);
+        await MediaNodes.ReportAsync(valkey.GetDatabase(), new MediaNodeInfo("node-r11", "wss://node-r11.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow,
+            "ws://media-r11:8080"), new Dictionary<Guid, int>());
+        await Recorders.ReportAsync(valkey.GetDatabase(), new RecorderInfo(recorderId, 0, 10, DateTimeOffset.UtcNow));
+        var chat = (await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = bob.Id }))).GetProperty("id").GetGuid();
+        var call = await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }));
+        call.GetProperty("oneOnOne").GetBoolean().Should().BeTrue();
+        var callId = call.GetProperty("id").GetGuid();
+
+        Guid tenantId;
+        var (lookupScope, lookupDb) = stack.Db();
+        await using (lookupScope)
+        {
+            tenantId = (await lookupDb.Users.IgnoreQueryFilters().SingleAsync(u => u.Id == ann.Id)).TenantId;
+        }
+
+        var (scope, db) = stack.Db(tenantId);
+        await using (scope)
+        {
+            var callsOff = new Policy { Type = PolicyType.Calling, Name = "No call recording", Settings = """{"allowCloudRecordingForCalls":false}""" };
+            var meetingsOff = new Policy { Type = PolicyType.Meeting, Name = "No meeting recording", Settings = """{"allowCloudRecording":false}""" };
+            db.Policies.AddRange(callsOff, meetingsOff);
+            db.PolicyAssignments.Add(new PolicyAssignment { PolicyId = callsOff.Id, UserId = ann.Id, Type = PolicyType.Calling });
+            db.PolicyAssignments.Add(new PolicyAssignment { PolicyId = meetingsOff.Id, UserId = ann.Id, Type = PolicyType.Meeting });
+            await db.SaveChangesAsync();
+            (await DataAsync(await ann.Client.GetAsync("/api/v1/me"))).GetProperty("callRecording").GetBoolean().Should().BeFalse();
+            await RefusedAsync(await ann.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/recording", new { on = true }), HttpStatusCode.Forbidden, "recording_disabled");
+
+            // The calling policy allows it: the meeting policy does not matter here, and the recording lives 60 days.
+            await db.PolicyAssignments.Where(a => a.UserId == ann.Id && a.Type == PolicyType.Calling).ExecuteDeleteAsync();
+        }
+
+        (await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/recording", new { on = true }))).GetProperty("recording").GetBoolean().Should().BeTrue();
+        var (readScope, readDb) = stack.Db(tenantId);
+        await using (readScope)
+        {
+            var expires = await readDb.Recordings.Where(r => r.CallId == callId).Select(r => r.ExpiresAt).SingleAsync();
+            expires.Should().BeCloseTo(DateTimeOffset.UtcNow.AddDays(60), TimeSpan.FromMinutes(5));
+        }
+    }
+
     private static string Pad(string base64Url)
     {
         var s = base64Url.Replace('-', '+').Replace('_', '/');

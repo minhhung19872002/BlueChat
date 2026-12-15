@@ -341,7 +341,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   const snapshot = useMemo(() => given.participants.some((p) => !p.name)
     ? { ...given, participants: namedRoster(given.participants, connection.selfId, t("call.hiddenAttendee")) } : given, [given, connection.selfId, t]);
   // The meeting policy's cloud recording (BUG-134): without it the start button is not offered; a running recording can still be stopped.
-  const recordAllowed = useSession((state) => state.me?.cloudRecording) !== false;
+  const recordAllowed = useSession((state) => call?.oneOnOne && !meetingId ? state.me?.callRecording : state.me?.cloudRecording) !== false;
   const sideChats = useSession((state) => state.settings?.meetingSideChats) !== false;
   // "Always use dark theme for calls and meetings" (T-585).
   const darkCalls = useSession((state) => state.settings?.darkCalls === true);

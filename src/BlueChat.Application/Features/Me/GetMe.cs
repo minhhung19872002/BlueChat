@@ -21,7 +21,7 @@ public sealed record MeDto(
     bool OwnerDeleteMessages = true, bool DeleteBotMessages = false,
     bool GroupChatImages = true, bool VideoMessages = true, string AudioMessages = "ChatsAndChannels",
     bool Chat = true, bool ChatWithGroups = false,
-    bool CallForwarding = true, bool CallGroups = true, bool Delegation = true);
+    bool CallForwarding = true, bool CallGroups = true, bool Delegation = true, bool CallRecording = true);
 
 public sealed record GetMe : IRequest<MeDto>;
 
@@ -104,6 +104,6 @@ public sealed class GetMeHandler(BlueChatDbContext db, ICurrentUser me, IMediato
             // Starting chats with directory groups (T-635).
             messaging.AllowChatWithGroup,
             // Where calls to me may be routed (T-636).
-            calling.AllowCallForwardingToUser, calling.AllowCallGroups, calling.AllowDelegation);
+            calling.AllowCallForwardingToUser, calling.AllowCallGroups, calling.AllowDelegation, calling.AllowCloudRecordingForCalls);
     }
 }
