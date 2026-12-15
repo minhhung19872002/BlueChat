@@ -381,6 +381,7 @@
   "meetingMail.subject": "Invitation: {0}",
   "meetingMail.updateSubject": "Updated: {0}",
   "meetingMail.cancelSubject": "Cancelled: {0}",
+  "meetingMail.sensitivity": "Sensitivity: {0}",
   "meetingMail.join": "Join: {0}",
   "meetingMail.joinButton": "Join the meeting",
   "meetingMail.code": "Meeting ID: {0}",

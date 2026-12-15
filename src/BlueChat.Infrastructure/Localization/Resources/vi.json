@@ -381,6 +381,7 @@
   "meetingMail.subject": "Lời mời: {0}",
   "meetingMail.updateSubject": "Đã cập nhật: {0}",
   "meetingMail.cancelSubject": "Đã huỷ: {0}",
+  "meetingMail.sensitivity": "Độ nhạy: {0}",
   "meetingMail.join": "Tham gia: {0}",
   "meetingMail.joinButton": "Tham gia cuộc họp",
   "meetingMail.code": "Mã cuộc họp: {0}",

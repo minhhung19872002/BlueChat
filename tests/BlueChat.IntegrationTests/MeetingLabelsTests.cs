@@ -100,6 +100,52 @@ public sealed class MeetingLabelsTests(StackFixture stack)
             .GetProperty("name").GetString().Should().Be("Internal");
     }
 
+    [Fact]
+    public async Task The_invitation_names_the_label_for_people_of_the_organisation_only()
+    {
+        // T-611: "Recipients in your organization see the sensitivity label".
+        var tenant = "ml-" + Guid.NewGuid().ToString("N")[..10];
+        var admin = Client(tenant, "Admin", StackFixture.BootstrapAdmin);
+        var (ann, _) = await PersonAsync(tenant, "Ann");
+        var inside = $"bo-{tenant}@example.test";
+        var outside = $"partner-{tenant}@elsewhere.test";
+        var bo = Client(tenant, "Bo", inside);
+        var boId = (await StackFixture.DataAsync(await bo.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        await admin.GetAsync("/api/v1/me");
+        await StackFixture.DataAsync(await admin.PostAsJsonAsync("/api/v1/admin/meeting-labels",
+            new { name = "Confidential", @default = true, settings = new { lobbyBypass = "Organizers" } }));
+        await StackFixture.DataAsync(await ann.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Roadmap", startAt = DateTimeOffset.UtcNow.AddHours(1), endAt = DateTimeOffset.UtcNow.AddHours(2), timeZone = "UTC",
+            invitees = new object[] { new { userId = boId, required = true }, new { email = outside, required = true } },
+        }));
+
+        (await MailTextAsync(inside)).Should().Contain("Sensitivity: Confidential");
+        (await MailTextAsync(outside)).Should().Contain("Roadmap").And.NotContain("Confidential");
+    }
+
+    /// <summary>The subject, text and HTML of the mail sent to an address, once the meeting mails have gone out.</summary>
+    private async Task<string> MailTextAsync(string address)
+    {
+        using var http = new HttpClient { BaseAddress = stack.MailApi };
+        var deadline = DateTime.UtcNow.AddSeconds(60);
+        while (true)
+        {
+            await Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions
+                .GetRequiredService<BlueChat.Infrastructure.Meetings.MeetingMails>(stack.Api.Services).RunAsync(CancellationToken.None);
+            var search = await http.GetFromJsonAsync<JsonElement>($"/api/v1/search?query={Uri.EscapeDataString("to:" + address)}");
+            var ids = search.GetProperty("messages").EnumerateArray().Select(m => m.GetProperty("ID").GetString()!).ToList();
+            if (ids.Count > 0)
+            {
+                var message = await http.GetFromJsonAsync<JsonElement>($"/api/v1/message/{ids[0]}");
+                return message.GetProperty("Subject").GetString() + "\n" + message.GetProperty("Text").GetString() + "\n" + message.GetProperty("HTML").GetString();
+            }
+
+            DateTime.UtcNow.Should().BeBefore(deadline, "the invitation should arrive");
+            await Task.Delay(200);
+        }
+    }
+
     private static object NewMeeting(Guid invitee, Guid? labelId) => new
     {
         title = "Sync", startAt = DateTimeOffset.UtcNow.AddHours(1), endAt = DateTimeOffset.UtcNow.AddHours(2), timeZone = "UTC",

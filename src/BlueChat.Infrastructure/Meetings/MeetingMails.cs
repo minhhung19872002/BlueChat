@@ -139,7 +139,19 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
         var when = TimeZoneInfo.ConvertTime(start, zone).ToString("f", culture) + " (" + meeting.TimeZone + ")";
         var subject = L(cancel ? "meetingMail.cancelSubject" : mail.Method == "REMINDER" ? "meetingMail.reminderSubject"
             : mail.Sequence == 0 ? "meetingMail.subject" : "meetingMail.updateSubject", meeting.Title);
-        var text = new StringBuilder().AppendLine(subject).AppendLine(when).AppendLine();
+        var text = new StringBuilder().AppendLine(subject).AppendLine(when);
+        // The meeting's sensitivity label (T-611): "Recipients in your organization see the sensitivity label"; outside people do not.
+        var sensitivity = mail.JoinUrl is null && users.Values.Any(u => string.Equals(u.Email, mail.Email, StringComparison.OrdinalIgnoreCase))
+            && LabelId(meeting.Options) is { } labelId
+            ? await db.MeetingLabels.IgnoreQueryFilters().Where(l => l.Id == labelId && l.TenantId == meeting.TenantId && l.DeletedAt == null)
+                .Select(l => l.Name).FirstOrDefaultAsync(ct)
+            : null;
+        if (sensitivity is not null)
+        {
+            text.AppendLine(L("meetingMail.sensitivity", sensitivity));
+        }
+
+        text.AppendLine();
         if (!cancel)
         {
             text.Append(description);
@@ -156,7 +168,13 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
 
         var linkStyle = themed && meeting.ThemeColor is { } colour
             ? $" style=\"display:inline-block;padding:8px 16px;border-radius:4px;background:{colour};color:#ffffff;text-decoration:none\"" : "";
-        html.Append("<p><strong>").Append(WebUtility.HtmlEncode(subject)).Append("</strong><br>").Append(WebUtility.HtmlEncode(when)).Append("</p>");
+        html.Append("<p><strong>").Append(WebUtility.HtmlEncode(subject)).Append("</strong><br>").Append(WebUtility.HtmlEncode(when));
+        if (sensitivity is not null)
+        {
+            html.Append("<br>").Append(WebUtility.HtmlEncode(L("meetingMail.sensitivity", sensitivity)));
+        }
+
+        html.Append("</p>");
         if (!cancel)
         {
             html.Append("<p><a href=\"").Append(WebUtility.HtmlEncode(joinUrl)).Append('"').Append(linkStyle).Append('>').Append(WebUtility.HtmlEncode(L("meetingMail.joinButton"))).Append("</a></p>");
@@ -185,6 +203,22 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
         }
 
         await new SmtpSender(settings.Smtp!, clock).SendAsync(new MailMessage(mail.Email, subject, text.ToString(), html.ToString(), calendar, mail.Method), ct);
+    }
+
+    /// <summary>The meeting's sensitivity label id from its options (camelCase JSON, see MeetingOptionsDto); null when none.</summary>
+    private static Guid? LabelId(string options)
+    {
+        try
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(string.IsNullOrWhiteSpace(options) ? "{}" : options);
+            return document.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object
+                && document.RootElement.TryGetProperty("labelId", out var id) && id.ValueKind == System.Text.Json.JsonValueKind.String
+                && id.TryGetGuid(out var value) ? value : null;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
     }
 
     /// <summary>A guest's one-time code (T-605): the code alone, no calendar, no link to the meeting.</summary>
