@@ -1,4 +1,5 @@
 import { request } from "./client";
+import type { CallTicket } from "./calls";
 import type { Meeting } from "./meetings";
 
 export interface TownHallInput {
@@ -16,6 +17,8 @@ export interface TownHallInput {
 export const townHallsApi = {
   create: (input: TownHallInput) => request<Meeting>("POST", "/api/v1/townhalls", input),
   start: (meetingId: string) => request<Meeting>("POST", `/api/v1/meetings/${meetingId}/townhall/start`),
+  /** A ticket to watch the live town hall as its audience does (T-660): its own participant, not counted in the attendance. */
+  preview: (meetingId: string) => request<CallTicket>("POST", `/api/v1/meetings/${meetingId}/townhall/preview`),
   /** Restarts a live town hall (T-658): attendees go back to wait for the start, organisers and presenters to the green room. */
   restart: (meetingId: string) => request<Meeting>("POST", `/api/v1/meetings/${meetingId}/townhall/restart`),
   /** The event's group chat for organisers and presenters (T-497, webinars too); made on first use. */

@@ -5,6 +5,7 @@ import { api } from "../api/client";
 import { CallPermission, callsApi, CallResponse, CallState, callSelf, rememberCallHost, runsMeeting, type CallInfo } from "../api/calls";
 import { ApiError } from "../api/errors";
 import { meetingsApi } from "../api/meetings";
+import { townHallsApi } from "../api/townhalls";
 import { onConnected, onEvent } from "../realtime/gateway";
 import { CallConnection, VIDEO_TILES, type CallSnapshot } from "./callConnection";
 // The call screen (and the meeting chat, notes and editor it brings) loads when a call starts, not with every page (Phase 14).
@@ -33,11 +34,13 @@ interface CallContextValue {
   prepare: (conversationId: string, title: string) => void;
   /** Joins a call I am already a participant of (a delegate joining, T-533). */
   joinCall: (call: CallInfo) => Promise<void>;
+  /** Watches a live town hall as its audience does (T-660), from another device or tab than the one I present from. */
+  previewAsAttendee: (meetingId: string) => Promise<void>;
   inCall: boolean;
 }
 
 const CallContext = createContext<CallContextValue>({ start: async () => undefined, startSharing: async () => undefined, prepare: () => undefined,
-  joinCall: async () => undefined, inCall: false });
+  joinCall: async () => undefined, previewAsAttendee: async () => undefined, inCall: false });
 
 export function useCalls(): CallContextValue {
   return useContext(CallContext);
@@ -99,7 +102,7 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
   const joiningRef = useRef<string | null>(null);
   // The newest state of each room heard of: a change that comes while its ticket is fetched is not lost (BUG-128).
   const latestRef = useRef(new Map<string, CallInfo>());
-  const join = useCallback(async (call: CallInfo, video: boolean, prepared?: PreJoinChoice, screen?: MediaStream) => {
+  const join = useCallback(async (call: CallInfo, video: boolean, prepared?: PreJoinChoice, screen?: MediaStream, previewOf?: string) => {
     if (joiningRef.current === call.id) return;
     if (!me || activeRef.current) {
       prepared?.media.getTracks().forEach((track) => track.stop());
@@ -108,18 +111,19 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
     }
     joiningRef.current = call.id;
     try {
-      await joinNow(call, video, prepared, screen);
+      await joinNow(call, video, prepared, screen, false, previewOf);
     } finally {
       joiningRef.current = null;
     }
   }, [me, t]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function joinNow(call: CallInfo, video: boolean, prepared?: PreJoinChoice, screen?: MediaStream, consented = false) {
+  async function joinNow(call: CallInfo, video: boolean, prepared?: PreJoinChoice, screen?: MediaStream, consented = false, previewOf?: string) {
     setError(null);
     let ticket;
     const dropScreen = () => screen?.getTracks().forEach((track) => track.stop());
     try {
-      ticket = await callsApi.ticket(call.id, consented);
+      // A town hall previewed as an attendee (T-660) has its own ticket.
+      ticket = previewOf ? await townHallsApi.preview(previewOf) : await callsApi.ticket(call.id, consented);
     } catch (failure) {
       setRinging(null);
       const code = failure instanceof ApiError ? failure.code : "";
@@ -154,7 +158,7 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
     }
     // A lost connection comes back with a new ticket for the same call (spec 9.3 "kết nối lại").
     const connection = new CallConnection(ticket.participant, VIDEO_TILES, camera, async () => {
-      const fresh = await callsApi.ticket(call.id);
+      const fresh = previewOf ? await townHallsApi.preview(previewOf) : await callsApi.ticket(call.id);
       return { signalUrl: fresh.signalUrl, ticket: fresh.ticket };
     });
     // The call quality report (T-242): each summary goes to the API; a lost one is not retried.
@@ -334,7 +338,16 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
     }).catch(() => undefined);
   }), [switchTo]);
   const joinCall = useCallback((call: CallInfo) => join(call, false), [join]);
-  const value = useMemo(() => ({ start, startSharing, prepare, joinCall, inCall: active !== null }), [start, startSharing, prepare, joinCall, active]);
+  const previewAsAttendee = useCallback(async (meetingId: string) => {
+    try {
+      const ticket = await townHallsApi.preview(meetingId);
+      await join(await callsApi.get(ticket.callId), false, undefined, undefined, meetingId);
+    } catch {
+      setError(t("townHall.previewFailed"));
+    }
+  }, [join, t]);
+  const value = useMemo(() => ({ start, startSharing, prepare, joinCall, previewAsAttendee, inCall: active !== null }),
+    [start, startSharing, prepare, joinCall, previewAsAttendee, active]);
   return (
     <CallContext.Provider value={value}>
       {children}

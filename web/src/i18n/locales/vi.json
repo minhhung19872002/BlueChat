@@ -3253,7 +3253,9 @@
     "takeScreenOff": "Ẩn màn hình của {name} với khán giả",
     "startFailed": "Chưa bắt đầu được town hall. Hãy thử lại.",
     "restart": "Khởi động lại sự kiện",
-    "restartConfirm": "Khởi động lại sự kiện? Người dự quay về màn hình tham gia và chờ đến khi bạn bắt đầu lại; bản ghi tiếp tục thành bản mới."
+    "restartConfirm": "Khởi động lại sự kiện? Người dự quay về màn hình tham gia và chờ đến khi bạn bắt đầu lại; bản ghi tiếp tục thành bản mới.",
+    "preview": "Xem trước như người dự",
+    "previewFailed": "Không mở được bản xem trước. Town hall phải đang diễn ra."
   },
   "apps": {
     "builtIn": "Ứng dụng trong BlueChat",

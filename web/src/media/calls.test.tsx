@@ -20,10 +20,12 @@ vi.mock("../api/calls", async (original) => ({
     history: (before?: string, limit?: number) => history(before, limit) },
 }));
 vi.mock("./ringtone", () => ({ startRing: () => () => undefined }));
+const preview = vi.fn((_meetingId: string): Promise<unknown> => Promise.reject(new Error("not live")));
+vi.mock("../api/townhalls", () => ({ townHallsApi: { preview: (id: string) => preview(id) } }));
 const sendMessage = vi.fn((_chat: string, _clientId: string, _text: string) => Promise.resolve({}));
 vi.mock("../api/client", () => ({ api: { sendMessage: (c: string, id: string, text: string) => sendMessage(c, id, text) } }));
 
-const { CallProvider } = await import("./CallProvider");
+const { CallProvider, useCalls } = await import("./CallProvider");
 
 function emit(type: string, payload: unknown) {
   act(() => handlers.forEach((handler) => handler({ type, payload })));
@@ -42,6 +44,23 @@ describe("calls on the web", () => {
       "m=video 9 UDP/TLS/RTP/SAVPF 96 97", "a=mid:1", "a=ssrc-group:FID 2222 3333", "a=ssrc:2222 cname:bluechat", "a=ssrc:3333 cname:bluechat",
       "m=video 9 UDP/TLS/RTP/SAVPF 96", "a=mid:2"].join("\r\n");
     expect([...slotSsrcsByMid(sdp)]).toEqual([["0", 1111], ["1", 2222]]);
+  });
+
+  it("previews a live town hall with its own attendee ticket, not mine, and says when it cannot (T-660)", async () => {
+    function Preview() {
+      const { previewAsAttendee } = useCalls();
+      return <button type="button" onClick={() => void previewAsAttendee("m1")}>preview</button>;
+    }
+    render(<CallProvider me="me"><Preview /></CallProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "preview" }));
+    expect(await screen.findByText(/The town hall has to be live/)).toBeTruthy();
+    ticket.mockClear();
+    preview.mockResolvedValue({ callId: "c1", ticket: "t", signalUrl: "ws://node", participant: "p1", expiresAt: "", role: 2, permissions: 8, meetingId: "m1" });
+    getCall.mockResolvedValue(call(1, 1));
+    fireEvent.click(screen.getByRole("button", { name: "preview" }));
+    await waitFor(() => expect(getCall).toHaveBeenCalledWith("c1"));
+    await waitFor(() => expect(preview).toHaveBeenCalledTimes(3));
+    expect(ticket).not.toHaveBeenCalled();
   });
 
   it("declines with a message into the chat the call came from", async () => {

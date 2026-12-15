@@ -174,6 +174,39 @@ public sealed class TownHallTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Organisers_and_presenters_preview_the_live_town_hall_as_its_audience_without_being_counted()
+    {
+        // T-660: "preview a town hall as an attendee to monitor the event experience from the audience's point of view".
+        var tenant = "tv-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var speaker = await PersonAsync(tenant, "Speaker");
+        var ann = await PersonAsync(tenant, "Ann");
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-tv");
+        var meeting = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/townhalls", new
+        {
+            title = "Launch", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC", presenterIds = new[] { speaker.Id },
+            @public = false,
+        }));
+        var (id, chat, code) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("conversationId").GetGuid(), meeting.GetProperty("joinCode").GetString()!);
+        (await RefusedAsync(await org.Client.PostAsync($"/api/v1/meetings/{id}/townhall/preview", null))).Should().Be((HttpStatusCode.Conflict, "townhall_not_live"));
+        var callId = (await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = true }))).GetProperty("id").GetGuid();
+        await DataAsync(await org.Client.PostAsync($"/api/v1/meetings/{id}/townhall/start", null));
+        await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/meetings/by-code/{code}/join", new { }));
+        (await RefusedAsync(await ann.Client.PostAsync($"/api/v1/meetings/{id}/townhall/preview", null))).Item1.Should().Be(HttpStatusCode.Forbidden);
+
+        var preview = await DataAsync(await speaker.Client.PostAsync($"/api/v1/meetings/{id}/townhall/preview", null));
+        preview.GetProperty("role").GetInt32().Should().Be((int)CallRole.Attendee);
+        var rights = (CallPermissions)preview.GetProperty("permissions").GetInt32();
+        rights.Should().NotHaveFlag(CallPermissions.Microphone).And.NotHaveFlag(CallPermissions.Camera).And.NotHaveFlag(CallPermissions.Produce);
+        preview.GetProperty("participant").GetString().Should().NotBe(speaker.Id.ToString("N"), "the preview never replaces the presenter's own connection");
+        (await DataAsync(await speaker.Client.PostAsync($"/api/v1/meetings/{id}/townhall/preview", null))).GetProperty("participant").GetString()
+            .Should().Be(preview.GetProperty("participant").GetString(), "opening it again takes over the earlier preview");
+        // Not in the room's people, so not in the attendance.
+        (await DataAsync(await org.Client.GetAsync($"/api/v1/calls/{callId}"))).GetProperty("participants").EnumerateArray()
+            .Select(p => p.GetProperty("userId").GetGuid()).Should().NotContain(speaker.Id);
+    }
+
+    [Fact]
     public async Task Restarting_sends_the_audience_back_to_wait_for_the_start_while_the_organisers_stay()
     {
         // T-658: attendees "return to the join screen, where they can rejoin"; presenters and producers "join the green room".

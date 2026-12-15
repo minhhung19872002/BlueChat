@@ -1,4 +1,5 @@
 using BlueChat.Api.Web;
+using BlueChat.Application.Features.Calls;
 using BlueChat.Application.Features.Meetings;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
@@ -27,6 +28,11 @@ public sealed class TownHallsController(IMediator mediator) : ControllerBase
     [HttpPost("meetings/{meetingId:guid}/townhall/start")]
     public async Task<ApiResponse<MeetingDto>> Start(Guid meetingId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new StartTownHall(meetingId), ct));
+
+    /// <summary>A ticket to watch the live town hall as an attendee (T-660), for its organisers and presenters.</summary>
+    [HttpPost("meetings/{meetingId:guid}/townhall/preview")]
+    public async Task<ApiResponse<CallTicketDto>> Preview(Guid meetingId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new PreviewTownHall(meetingId), ct));
 
     [HttpPost("meetings/{meetingId:guid}/townhall/restart")]
     public async Task<ApiResponse<MeetingDto>> Restart(Guid meetingId, CancellationToken ct) =>

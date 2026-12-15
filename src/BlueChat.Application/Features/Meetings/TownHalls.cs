@@ -34,6 +34,15 @@ public sealed record StartTownHall(Guid MeetingId) : IRequest<MeetingDto>;
 /// </summary>
 public sealed record RestartTownHall(Guid MeetingId) : IRequest<MeetingDto>;
 
+/// <summary>
+/// A ticket to watch a live town hall as its audience does (T-660; Microsoft Support "Host a town hall in Microsoft Teams", read 2026-12-15:
+/// "Organizers, co-organizers, and presenters can also preview a town hall as an attendee to monitor the event experience from the audience's
+/// point of view", "join the event from a different entry point", "The attendance report won't reflect organizers, co-organizers, or
+/// presenters previewing as attendees"). The preview is its own participant on the node, so it never pushes out the person's own connection,
+/// and it leaves no attendance.
+/// </summary>
+public sealed record PreviewTownHall(Guid MeetingId) : IRequest<CallTicketDto>;
+
 public sealed class CreateTownHallValidator : AbstractValidator<CreateTownHall>
 {
     public CreateTownHallValidator() => RuleFor(r => r.PresenterIds).NotNull().Must(p => p.Count <= TownHalls.MaxPresenters).WithErrorCode("townhall_presenters_invalid");
@@ -155,6 +164,51 @@ public sealed class StartTownHallHandler(BlueChatDbContext db, ICurrentUser curr
         }
 
         return await access.DtoAsync(meeting, ct);
+    }
+}
+
+public sealed class PreviewTownHallHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access, CallPlacement placement,
+    CallTicketKeys keys, TimeProvider clock) : IRequestHandler<PreviewTownHall, CallTicketDto>
+{
+    public async Task<CallTicketDto> Handle(PreviewTownHall request, CancellationToken ct)
+    {
+        var meeting = await access.RequireAsync(request.MeetingId, ct);
+        if (meeting.Type != MeetingType.TownHall)
+        {
+            throw AppException.BadRequest("townhall_not_found");
+        }
+
+        var options = MeetingOptionsDto.Read(meeting.Options);
+        if (MeetingRooms.RoleOf(meeting, options, currentUser.UserId) == CallRole.Attendee)
+        {
+            throw AppException.Forbidden("meeting_organizer_only");
+        }
+
+        // "This option appears after the meeting is started"; here, once the event is live (before that, attendees only wait).
+        var call = await db.Calls.AsNoTracking().FirstOrDefaultAsync(c => c.ConversationId == meeting.ConversationId && c.State != CallState.Ended, ct);
+        if (call is null || meeting.EventStartedAt is null)
+        {
+            throw AppException.Conflict("townhall_not_live");
+        }
+
+        var now = clock.GetUtcNow();
+        var name = await db.Users.AsNoTracking().Where(u => u.Id == currentUser.UserId).Select(u => u.DisplayName).FirstAsync(ct);
+        // One preview per person and call: opening it again takes over the earlier preview, never the person's own connection.
+        var viewer = PreviewIdOf(call.Id, currentUser.UserId);
+        var permissions = MeetingRooms.PermissionsOf(CallRole.Attendee, options) & ~(CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare)
+            | (options.HideAttendeeNames ? CallPermissions.Masked : CallPermissions.None);
+        var node = await placement.PlaceAsync(call, meeting, CallRole.Attendee, now);
+        var expires = now.Add(CallTicket.Lifetime);
+        var ticket = await keys.SignAsync(new CallTicketClaims(call.Id, currentUser.TenantId, viewer, name, permissions, node.Id,
+            now.ToUnixTimeSeconds(), expires.ToUnixTimeSeconds(), Guid.NewGuid().ToString("N")));
+        return new CallTicketDto(call.Id, ticket, node.SignalUrl, viewer.ToString("N"), expires, CallRole.Attendee, permissions, meeting.Id);
+    }
+
+    /// <summary>The preview's own participant id: stable for a person and call, never anyone's user id.</summary>
+    public static Guid PreviewIdOf(Guid callId, Guid userId)
+    {
+        var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"townhall-preview:{callId:N}:{userId:N}"));
+        return new Guid(hash.AsSpan(0, 16));
     }
 }
 

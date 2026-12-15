@@ -470,6 +470,8 @@ export function CalendarWorkspace() {
                   <button type="button" onClick={() => setRecapOf(m)}>{t("recap.open")}</button>
                   {m.organizerId === me && m.type === TOWN_HALL && !m.eventStartedAt && <button type="button"
                     onClick={() => void townHallsApi.start(m.id).then(refresh).catch(() => undefined)}>{t("townHall.start")}</button>}
+                  {m.type === TOWN_HALL && m.eventStartedAt && !m.cancelled && <button type="button"
+                    onClick={() => void calls.previewAsAttendee(m.id)}>{t("townHall.preview")}</button>}
                   {m.organizerId === me && m.type === WEBINAR && <button type="button" onClick={() => setRegistrationsOf(m)}>{t("webinar.registrations")}</button>}
                   {m.organizerId === me && (m.type === WEBINAR || m.type === TOWN_HALL) && <button type="button" onClick={() => setThemingOf(m)}>{t("eventTheming.title")}</button>}
                   {m.organizerId === me && <button type="button" onClick={() => setAttendanceOf(m)}>{t("attendance.open")}</button>}

@@ -3253,7 +3253,9 @@
     "takeScreenOff": "Hide {name}'s screen from attendees",
     "startFailed": "The town hall could not start. Try again.",
     "restart": "Restart event",
-    "restartConfirm": "Restart the event? Attendees go back to the join screen and wait until you start it again; the recording continues as a new one."
+    "restartConfirm": "Restart the event? Attendees go back to the join screen and wait until you start it again; the recording continues as a new one.",
+    "preview": "Preview as attendee",
+    "previewFailed": "The attendee preview couldn't open. The town hall has to be live."
   },
   "apps": {
     "builtIn": "Apps in BlueChat",
