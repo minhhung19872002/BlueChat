@@ -208,6 +208,36 @@ public sealed class ChatListStateTests(StackFixture stack)
         (await IdsAsync(me.Client)).Should().Contain(chat);
     }
 
+    [Fact]
+    public async Task A_messaging_policy_without_chat_starts_no_chats_and_sends_nothing_in_them()
+    {
+        // T-634: AllowUserChat — "Set this to FALSE to prohibit all chat"; "chat is disabled for new one-on-one and group chats".
+        var (me, others) = await PeopleAsync(2);
+        var chat = await DirectAsync(me.Client, others[0].Id);
+        await SendAsync(others[0].Client, chat, "said before");
+        var tenantId = (await DataAsync(await me.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        var (scope, db) = stack.Db(tenantId);
+        await using (scope)
+        {
+            var policy = new BlueChat.Domain.Policy { Type = BlueChat.Domain.PolicyType.Messaging, Name = "No chat", Settings = """{"allowUserChat":false}""" };
+            db.Policies.Add(policy);
+            db.PolicyAssignments.Add(new BlueChat.Domain.PolicyAssignment { PolicyId = policy.Id, UserId = me.Id, Type = BlueChat.Domain.PolicyType.Messaging });
+            await db.SaveChangesAsync();
+        }
+
+        (await DataAsync(await me.Client.GetAsync("/api/v1/me"))).GetProperty("chat").GetBoolean().Should().BeFalse();
+        await ExpectCodeAsync(await me.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new { clientMessageId = Guid.NewGuid(), text = "hello" }),
+            HttpStatusCode.Forbidden, "chat_disabled");
+        await ExpectCodeAsync(await me.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = others[1].Id }), HttpStatusCode.Forbidden, "chat_disabled");
+        await ExpectCodeAsync(await me.Client.PostAsJsonAsync("/api/v1/chats/group",
+            new { title = "Desk", participantIds = new[] { others[0].Id, others[1].Id } }), HttpStatusCode.Forbidden, "chat_disabled");
+        // What was said stays readable; the other person still writes; one's own notes stay open.
+        (await DataAsync(await me.Client.GetAsync($"/api/v1/chats/{chat}/messages?beforeSequence=999999"))).GetProperty("messages").GetArrayLength().Should().Be(1);
+        await SendAsync(others[0].Client, chat, "still there?");
+        var notes = (await DataAsync(await me.Client.PostAsync("/api/v1/chats/self", null))).GetProperty("id").GetGuid();
+        await SendAsync(me.Client, notes, "note to self");
+    }
+
     private async Task<((HttpClient Client, Guid Id) Me, List<(HttpClient Client, Guid Id)> Others)> PeopleAsync(int others)
     {
         var tenant = "chat-" + Guid.NewGuid().ToString("N")[..10];

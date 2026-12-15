@@ -324,6 +324,15 @@ public sealed class MessageStore(
         }
 
         await Meetings.MeetingChatGate.RequireOpenAsync(db, request.ConversationId, ct, policies, currentUser.UserId);
+        // "Set this to FALSE to prohibit all chat" (T-634): private, group and meeting chats, not channels nor one's own notes; an app's
+        // answer written under the person who added it is the app's, not their chatting.
+        if (!request.ByApp && !(await policies.MessagingAsync(currentUser.UserId, ct)).AllowUserChat
+            && await db.Conversations.AnyAsync(c => c.Id == request.ConversationId
+                && (c.Type == ConversationType.OneOnOne || c.Type == ConversationType.Group || c.Type == ConversationType.Meeting), ct))
+        {
+            throw AppException.Forbidden("chat_disabled");
+        }
+
         if (member.Role == ConversationMemberRole.Audience)
         {
             throw AppException.Forbidden("audience_chat_disabled"); // a town hall's or webinar's audience (BUG-079)

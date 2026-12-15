@@ -95,6 +95,11 @@ public sealed record MessagingPolicySettings
     /// send video messages" — BlueChat's video and screen clips (T-462, T-464).</summary>
     public bool AllowVideoMessages { get; init; } = true;
 
+    /// <summary>"AllowUserChat" (T-634; Set-CsTeamsMessagingPolicy, read 2026-12-15): "Set this to TRUE to allow a user to chat across private
+    /// chat, group chat and in meetings. Set this to FALSE to prohibit all chat." Off: no new one-on-one or group chats and no messages in
+    /// chats or meeting chats (channels are not chats); old chats stay readable.</summary>
+    public bool AllowUserChat { get; init; } = true;
+
     /// <summary>"AudioMessageEnabledType" (T-633): "Determines whether a user is allowed to send audio messages. Possible values are:
     /// ChatsAndChannels, ChatsOnly, Disabled." — BlueChat's audio clips.</summary>
     public AudioMessages AudioMessageEnabledType { get; init; } = AudioMessages.ChatsAndChannels;

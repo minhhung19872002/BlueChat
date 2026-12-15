@@ -1108,6 +1108,7 @@
       "membersAutoAdded": "Added to the team automatically: {people}.",
       "membersAutoRemoved": "Removed from the team automatically: {people}."
     },
+    "chatOff": "Your organisation has turned off chat for you. You can still read what was said.",
     "left": "You are no longer in this chat. Earlier messages stay available.",
     "edited": "Edited",
     "deleted": "This message was deleted.",
@@ -2636,6 +2637,7 @@
         "allowCustomGroupChatAvatars": "Group chat images",
         "allowVideoMessages": "Video messages (clips)",
         "audioMessageEnabledType": "Audio messages (clips)",
+        "allowUserChat": "Chat",
         "allowReadingView": "Reading view on messages",
         "allowScheduleSendSuggestions": "Schedule send suggestions",
         "blockedFileExtensions": "Blocked file types (extensions, separated by commas)",

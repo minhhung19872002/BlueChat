@@ -69,6 +69,7 @@ export default function ChatPage() {
   // Bots' messages, as my messaging policy allows (T-631; off by default).
   const canDeleteBot = useSession((state) => state.me?.deleteBotMessages) === true;
   const groupChatImages = useSession((state) => state.me?.groupChatImages) !== false;
+  const chatAllowed = useSession((state) => state.me?.chat) !== false;
   // Calls, as the calling policy allows (BUG-134).
   const canCall = useSession((state) => state.me?.privateCalling) !== false;
   const websiteAllowed = useAppAllowed("website");
@@ -218,7 +219,9 @@ export default function ChatPage() {
     subtitle: draftOf.get(conversation.id) ? t("chat.draftLabel", { text: draftOf.get(conversation.id) })
       : listPreviews && conversation.lastSenderId && conversation.lastPreview != null ? listPreview(conversation)
       : conversation.unreadCount >= MAX_UNREAD ? t("chat.unreadMany") : conversation.unreadCount > 0 ? t("chat.unread", { count: conversation.unreadCount }) : undefined,
-    readOnlyNotice: conversation.hasLeft ? t("chat.left") : undefined,
+    readOnlyNotice: conversation.hasLeft ? t("chat.left")
+      // Chat turned off by the messaging policy (T-634): chats and meeting chats only show what was said.
+      : !chatAllowed && conversation.id !== self.data?.id && conversation.type !== ConversationType.ChannelThread ? t("chat.chatOff") : undefined,
     pinned: conversation.pinnedOrder !== null,
     muted: conversation.mutedUntil !== null && new Date(conversation.mutedUntil) > new Date(),
     unread: conversation.unreadCount > 0 || conversation.markedUnread,
@@ -233,7 +236,7 @@ export default function ChatPage() {
       ? (conversation.directUserOneId === currentUserId ? conversation.directUserTwoId : conversation.directUserOneId) : null,
     externalRequest: conversation.externalState === 1 ? "pending" as const : conversation.externalState === 2 ? "blocked" as const : undefined,
     externalRisk: conversation.externalState === 1 && conversation.impersonationSuspected === true,
-  })), [chats.data, currentUserId, draftOf, self.data?.id, t]);
+  })), [chats.data, chatAllowed, currentUserId, draftOf, self.data?.id, t]);
   // People who left or were removed are named from the former members (BUG-096), current members win.
   const formerMembers = useQuery({ queryKey: ["chat", selectedId ?? "none", "former-members", members.data?.length], queryFn: () => api.formerMembers(selectedId!),
     enabled: selectedId !== null && members.data !== undefined });
@@ -813,7 +816,7 @@ export default function ChatPage() {
     onReadBy={async (id) => selectedId ? (await api.readBy(selectedId, id)).map(person) : []}
     onCardAction={(id, action) => selectedId ? api.cardAction(selectedId, id, action) : Promise.reject(new Error("no chat"))}
     sections={sections.data ?? []} onSectionAction={sectionAction}
-    onNewChat={() => setNewChat((open) => !open)}
+    onNewChat={chatAllowed ? () => setNewChat((open) => !open) : undefined}
     listPanel={newChat ? <NewChatPanel search={api.people} searchTags={searchTags} onCreate={createChat} onClose={() => { setNewChat(false); if (isPopOutWindow() && !selectedId) window.close(); /* a window opened to start a chat (T-454) */ }}
       onExternal={isGuest ? undefined : createExternalChat} bots={bots.data ?? []} onBot={isGuest ? undefined : openBotChat} /> : null}
     onShowMembers={() => setShowMembers((open) => !open)}

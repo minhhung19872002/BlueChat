@@ -1,7 +1,7 @@
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import ChatPage, { ChannelEntry, TeamsAndChannels, applyChangedNewest, applyNewMessage, toMessageView } from "./ChatPage";
 
 const { api } = vi.hoisted(() => ({
@@ -115,6 +115,21 @@ describe("chat page", () => {
     // Without a name the preview would be the text alone; it names the stand-in instead.
     expect(await screen.findByText("chat.previewFrom")).toBeTruthy();
     expect(screen.queryByText("A question")).toBeNull();
+  });
+
+  it("shows chats read-only and offers no new chat when the messaging policy turns chat off (T-634)", async () => {
+    window.history.replaceState(null, "", "/chat?c=forum");
+    session.settings = {};
+    session.me = { userId: "me", chat: false };
+    onTestFinished(() => { session.me = { userId: "me" }; });
+    api.selfConversation.mockResolvedValue({ id: "self", title: null });
+    const row = { unreadCount: 0, lastReadSequence: 0, hasLeft: false, pinnedOrder: null, hidden: false, mutedUntil: null, markedUnread: false, imageVersion: null };
+    api.conversations.mockResolvedValue([{ ...row, id: "self", type: 2, title: null }, { ...row, id: "forum", type: 1, title: "Forum" }]);
+    api.messages.mockResolvedValue({ messages: [], hasMore: false, lastSequence: 0, changeCursor: 0, newestSequence: 0 });
+    api.markConversationRead.mockResolvedValue({ lastReadSequence: 0 });
+    render(<MemoryRouter initialEntries={["/chat?c=forum"]}><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ChatPage /></QueryClientProvider></MemoryRouter>);
+    expect(await screen.findByText("chat.chatOff")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "people.newChat" })).toBeNull();
   });
 
   it("shows the newest message under each chat unless previews are turned off (T-359)", async () => {

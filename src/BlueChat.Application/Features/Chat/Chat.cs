@@ -332,7 +332,8 @@ public sealed class GetOrCreateDirectConversationHandler(
     ICurrentUser currentUser,
     IMediator mediator,
     BlueChat.Infrastructure.Compliance.InformationBarriers barriers,
-    TimeProvider clock) : IRequestHandler<GetOrCreateDirectConversation, ConversationDto>
+    TimeProvider clock,
+    BlueChat.Infrastructure.Policies.IPolicyResolver policies) : IRequestHandler<GetOrCreateDirectConversation, ConversationDto>
 {
     public async Task<ConversationDto> Handle(GetOrCreateDirectConversation request, CancellationToken ct)
     {
@@ -353,6 +354,12 @@ public sealed class GetOrCreateDirectConversationHandler(
         {
             // Even between people a barrier separates: the old chat stays readable (sending into it is refused).
             return GetOrCreateSelfConversationHandler.ToDto(existing.Value.Conversation, existing.Value.Member);
+        }
+
+        // "When this setting is off, chat is disabled for new one-on-one and group chats" (T-634).
+        if (!(await policies.MessagingAsync(currentUser.UserId, ct)).AllowUserChat)
+        {
+            throw AppException.Forbidden("chat_disabled");
         }
 
         // Information barriers (T-253): "If the conversation violates an IB policy, the conversation isn't started."
@@ -408,11 +415,17 @@ public sealed class GetOrCreateDirectConversationHandler(
 }
 
 public sealed class CreateGroupConversationHandler(BlueChatDbContext db, ICurrentUser currentUser,
-    BlueChat.Infrastructure.Compliance.InformationBarriers barriers, TimeProvider clock)
+    BlueChat.Infrastructure.Compliance.InformationBarriers barriers, TimeProvider clock, BlueChat.Infrastructure.Policies.IPolicyResolver policies)
     : IRequestHandler<CreateGroupConversation, ConversationDto>
 {
     public async Task<ConversationDto> Handle(CreateGroupConversation request, CancellationToken ct)
     {
+        // No new group chats without chat (T-634).
+        if (!(await policies.MessagingAsync(currentUser.UserId, ct)).AllowUserChat)
+        {
+            throw AppException.Forbidden("chat_disabled");
+        }
+
         var participantIds = request.ParticipantIds.Distinct().ToArray();
         if (participantIds.Contains(currentUser.UserId))
         {

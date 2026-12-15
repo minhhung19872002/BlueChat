@@ -1108,6 +1108,7 @@
       "membersAutoAdded": "{people} đã được tự động thêm vào nhóm.",
       "membersAutoRemoved": "{people} đã được tự động xoá khỏi nhóm."
     },
+    "chatOff": "Tổ chức đã tắt trò chuyện của bạn. Bạn vẫn đọc được những gì đã nói.",
     "left": "Bạn không còn ở trong chat này. Các tin nhắn trước đó vẫn xem được.",
     "edited": "Đã sửa",
     "deleted": "Tin nhắn này đã bị xoá.",
@@ -2636,6 +2637,7 @@
         "allowCustomGroupChatAvatars": "Ảnh chat nhóm",
         "allowVideoMessages": "Tin nhắn video (clip)",
         "audioMessageEnabledType": "Tin nhắn âm thanh (clip)",
+        "allowUserChat": "Trò chuyện",
         "allowReadingView": "Chế độ đọc trên tin nhắn",
         "allowScheduleSendSuggestions": "Gợi ý hẹn giờ gửi",
         "blockedFileExtensions": "Loại tệp bị chặn (đuôi tệp, cách nhau bằng dấu phẩy)",

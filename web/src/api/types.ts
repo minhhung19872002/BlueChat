@@ -204,6 +204,8 @@ export interface Me {
   /** Video (and screen) clips, and where audio clips may be sent (messaging policy, T-633). */
   videoMessages?: boolean;
   audioMessages?: "ChatsAndChannels" | "ChatsOnly" | "Disabled";
+  /** Whether I may chat at all (messaging policy, T-634). */
+  chat?: boolean;
   /** The messaging policy allows suggestions to schedule a message (T-488). */
   scheduleSendSuggestions?: boolean;
 }

@@ -21,7 +21,7 @@ export const POLICY_FIELDS: Record<number, Field[]> = {
     { key: "allowEditSentMessages", kind: "bool" }, { key: "allowDeleteSentMessages", kind: "bool" }, { key: "allowRemoveGroupChatMembers", kind: "bool" },
     { key: "readReceipts", kind: "choice", options: ["UserControlled", "OnForEveryone", "OffForEveryone"] }, { key: "allowUrgentMessages", kind: "bool" },
     { key: "allowUrlPreviews", kind: "bool" }, { key: "allowCustomEmojis", kind: "bool" }, { key: "allowUploadCustomEmojis", kind: "bool" }, { key: "allowStickers", kind: "bool" }, { key: "allowUploadStickers", kind: "bool" }, { key: "allowUserFeedback", kind: "bool" }, { key: "allowReadingView", kind: "bool" }, { key: "allowUserDeleteChat", kind: "bool" }, { key: "allowOwnerDeleteMessage", kind: "bool" }, { key: "usersCanDeleteBotMessages", kind: "bool" }, { key: "allowCustomGroupChatAvatars", kind: "bool" },
-    { key: "allowVideoMessages", kind: "bool" }, { key: "audioMessageEnabledType", kind: "choice", options: ["ChatsAndChannels", "ChatsOnly", "Disabled"] }, { key: "allowScheduleSendSuggestions", kind: "bool" }, { key: "blockedFileExtensions", kind: "list" },
+    { key: "allowUserChat", kind: "bool" }, { key: "allowVideoMessages", kind: "bool" }, { key: "audioMessageEnabledType", kind: "choice", options: ["ChatsAndChannels", "ChatsOnly", "Disabled"] }, { key: "allowScheduleSendSuggestions", kind: "bool" }, { key: "blockedFileExtensions", kind: "list" },
     { key: "allowDeleteCustomEmojis", kind: "bool" }, { key: "maxChatFileMegabytes", kind: "number", min: 1, max: 250000 },
   ],
   [PolicyType.Teams]: [{ key: "allowCreateTeams", kind: "bool" }, { key: "websiteTabDomains", kind: "list" },
