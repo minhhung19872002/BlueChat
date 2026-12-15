@@ -305,6 +305,47 @@ public sealed class WebinarTests(StackFixture stack)
         (await SubjectsAsync(pending, 2)).Should().Contain("Registration not accepted: Deep dive");
     }
 
+    [Fact]
+    public async Task The_first_reminder_goes_as_many_hours_before_as_the_organiser_chose()
+    {
+        // T-653: "Set how many hours or days before the event to send the reminder email"; "a minimum of one hour before the event starts".
+        var tenant = "wr-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var meeting = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/webinars", Webinar("Deep dive", true, null, false, false, [], [])));
+        var (meetingId, code, startAt) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("joinCode").GetString()!, meeting.GetProperty("startAt").GetDateTimeOffset());
+        var settings = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>((await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{meetingId}/webinar"))).GetRawText())!;
+        settings["reminderHours"].ValueKind.Should().Be(JsonValueKind.Null, "a day before unless chosen");
+        settings["reminderHours"] = JsonSerializer.SerializeToElement(0);
+        (await org.Client.PutAsJsonAsync($"/api/v1/meetings/{meetingId}/webinar", settings)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        settings["reminderHours"] = JsonSerializer.SerializeToElement(3);
+        (await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{meetingId}/webinar", settings))).GetProperty("reminderHours").GetInt32().Should().Be(3);
+
+        var email = $"eve-{tenant}@ext.test";
+        await DataAsync(await stack.Client(language: "en").PostAsJsonAsync($"/api/v1/webinars/{code}/register", new { name = "Eve", email }));
+        var tenantId = (await DataAsync(await org.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        List<string> Methods()
+        {
+            var (scope, db) = stack.Db(tenantId);
+            using (scope)
+            {
+                return db.MeetingMails.Where(m => m.MeetingId == meetingId && m.Email == email).OrderBy(m => m.CreatedAt).Select(m => m.Method).ToList();
+            }
+        }
+
+        async Task RemindAsync(DateTimeOffset now)
+        {
+            await using var scope = stack.Api.Services.CreateAsyncScope();
+            await scope.ServiceProvider.GetRequiredService<WebinarReminders>().RunAsync(now, CancellationToken.None);
+        }
+
+        await RemindAsync(startAt.AddHours(-23));
+        Methods().Should().Equal("REQUEST");
+        await RemindAsync(startAt.AddHours(-2.5));
+        await RemindAsync(startAt.AddHours(-2));
+        await RemindAsync(startAt.AddMinutes(-30));
+        Methods().Should().Equal("REQUEST", "REMINDER", "REMINDER");
+    }
+
     /// <summary>The subjects of the mails sent to an address, once there are this many.</summary>
     private async Task<List<string>> SubjectsAsync(string address, int count)
     {

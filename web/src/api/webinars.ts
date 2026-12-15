@@ -22,6 +22,8 @@ export interface WebinarSettings {
   registrationEndsAt?: string | null;
   /** When registration opens (T-650); absent: at once. */
   registrationStartsAt?: string | null;
+  /** How many hours before the start the first reminder mail goes (T-653); absent: a day. */
+  reminderHours?: number | null;
 }
 
 /** What the registration page shows (anyone with the link for a public webinar). */

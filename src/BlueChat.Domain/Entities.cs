@@ -1604,6 +1604,9 @@ public sealed class Webinar : Entity
 
     /// <summary>When registration opens (T-650); null: at once.</summary>
     public DateTimeOffset? RegistrationStartsAt { get; set; }
+
+    /// <summary>How many hours before the start the first reminder goes (T-653); null: a day.</summary>
+    public int? ReminderHours { get; set; }
 }
 
 public enum RegistrationStatus

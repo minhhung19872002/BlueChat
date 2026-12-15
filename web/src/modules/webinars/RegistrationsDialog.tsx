@@ -80,6 +80,16 @@ export function RegistrationsDialog({ meeting, onClose }: { meeting: Meeting; on
         <RegistrationTime label={t("webinar.registrationEnd")} timeLabel={t("webinar.registrationEndTime")} saveLabel={t("webinar.saveEnd")}
           saved={savedEnd} first={new Date(Math.min(Date.now() + 86_400_000, new Date(meeting.startAt).getTime()))} last={new Date(meeting.endAt)}
           onSave={(value) => saveTime("registrationEndsAt", value)} />
+        {/* The first reminder mail (T-653): "Set how many hours or days before the event to send the reminder email". */}
+        <label>{t("webinar.reminder")}<select value={settings.data.reminderHours ?? 24} onChange={(e) => {
+          if (!settings.data) return;
+          setError(null);
+          void webinarsApi.saveSettings(meeting.id, { ...settings.data, reminderHours: Number(e.target.value) })
+            .then((saved) => queryClient.setQueryData(["webinar-settings", meeting.id], saved)).catch(fail);
+        }}>
+          {REMINDER_HOURS.map((h) => <option key={h} value={h}>{h === 1 ? t("webinar.reminderHour") : h === 24 ? t("webinar.reminderDay") : h % 24 === 0 ? t("webinar.reminderDays", { count: h / 24 })
+            : t("webinar.reminderHours", { count: h })}</option>)}
+        </select></label>
       </fieldset>}
       {list.data?.length === 0 && <p>{t("webinar.noRegistrations")}</p>}
       {list.data && list.data.length > 0 && <table>
@@ -140,3 +150,6 @@ function RegistrationTime({ label, timeLabel, saveLabel, saved, first, last, onS
     </>}
   </>;
 }
+
+/** When the first reminder may go: from an hour ("a minimum of one hour before the event starts") to a week before. */
+const REMINDER_HOURS = [1, 2, 4, 12, 24, 48, 72, 168];

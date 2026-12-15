@@ -9,24 +9,33 @@ using Microsoft.Extensions.Logging;
 namespace BlueChat.Application.Features.Meetings;
 
 /// <summary>
-/// Reminder mails to registered people (T-186, docs/00 D60): one a day before and one an hour before the webinar starts,
-/// each carrying the person's own join link. A registration made after a reminder's time does not get that one.
+/// Reminder mails to registered people (T-186, docs/00 D60): one a day before (or as many hours before as the organiser chose, T-653;
+/// Microsoft Support "Manage webinar emails in Microsoft Teams", read 2026-12-15: "Set how many hours or days before the event to send the
+/// reminder email") and one an hour before the webinar starts, each carrying the person's own join link. A registration made after a
+/// reminder's time does not get that one.
 /// </summary>
 public sealed class WebinarReminders(BlueChatDbContext db, ITenantContext tenant, WebinarRegistrations registrations, IServiceScopeFactory scopes)
 {
-    public static readonly TimeSpan DayBefore = TimeSpan.FromDays(1);
+    public const int DefaultReminderHours = 24;
+    public const int MaxReminderHours = 168;
     public static readonly TimeSpan HourBefore = TimeSpan.FromHours(1);
+
+    /// <summary>When the first reminder goes, before the start.</summary>
+    public static TimeSpan FirstBefore(int? hours) => TimeSpan.FromHours(hours ?? DefaultReminderHours);
 
     public async Task<int> RunAsync(DateTimeOffset now, CancellationToken ct)
     {
-        var soon = now + DayBefore;
-        var due = await (from r in db.WebinarRegistrations.IgnoreQueryFilters()
-                         join m in db.Meetings.IgnoreQueryFilters() on r.MeetingId equals m.Id
-                         where r.DeletedAt == null && m.DeletedAt == null && m.CancelledAt == null && r.Status == RegistrationStatus.Registered
-                               && m.StartAt > now && m.StartAt <= soon
-                               && ((r.RemindedDayAt == null && r.CreatedAt < m.StartAt - DayBefore) || (r.RemindedHourAt == null && m.StartAt <= now + HourBefore
-                                   && r.CreatedAt < m.StartAt - HourBefore))
-                         select new { r.Id, r.TenantId }).Take(200).ToListAsync(ct);
+        // Webinars starting within the longest lead; each one's own lead is applied here.
+        var soon = now + TimeSpan.FromHours(MaxReminderHours);
+        var candidates = await (from r in db.WebinarRegistrations.IgnoreQueryFilters()
+                                join m in db.Meetings.IgnoreQueryFilters() on r.MeetingId equals m.Id
+                                join w in db.Webinars.IgnoreQueryFilters() on m.Id equals w.MeetingId
+                                where r.DeletedAt == null && m.DeletedAt == null && m.CancelledAt == null && r.Status == RegistrationStatus.Registered
+                                      && m.StartAt > now && m.StartAt <= soon && (r.RemindedDayAt == null || r.RemindedHourAt == null)
+                                select new { r.Id, r.TenantId, r.CreatedAt, r.RemindedDayAt, r.RemindedHourAt, m.StartAt, w.ReminderHours }).ToListAsync(ct);
+        var due = candidates.Where(c =>
+            (c.RemindedDayAt == null && c.StartAt <= now + FirstBefore(c.ReminderHours) && c.CreatedAt < c.StartAt - FirstBefore(c.ReminderHours))
+            || (c.RemindedHourAt == null && c.StartAt <= now + HourBefore && c.CreatedAt < c.StartAt - HourBefore)).Take(200).ToList();
         foreach (var group in due.GroupBy(d => d.TenantId))
         {
             // A unit of work acts for one organisation: each gets its own scope.

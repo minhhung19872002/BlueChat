@@ -7775,6 +7775,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("registration_starts_at");
 
+                    b.Property<int?>("ReminderHours")
+                        .HasColumnType("integer")
+                        .HasColumnName("reminder_hours");
+
                     b.Property<bool>("RequireApproval")
                         .HasColumnType("boolean")
                         .HasColumnName("require_approval");

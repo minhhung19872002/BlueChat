@@ -23,7 +23,7 @@ namespace BlueChat.Application.Features.Meetings;
 public sealed record WebinarQuestion(string Id, string Label, bool Required, string? Kind = null, IReadOnlyList<string>? Choices = null, string? Preset = null);
 
 public sealed record WebinarSettingsDto(bool Public, int? Capacity, bool RequireApproval, bool Waitlist, IReadOnlyList<WebinarQuestion> Questions, bool RegistrationOpen,
-    DateTimeOffset? RegistrationEndsAt = null, DateTimeOffset? RegistrationStartsAt = null);
+    DateTimeOffset? RegistrationEndsAt = null, DateTimeOffset? RegistrationStartsAt = null, int? ReminderHours = null);
 
 /// <summary>What anyone with the link sees of a webinar (its registration page).</summary>
 public sealed record WebinarPageDto(string Code, string Title, string? DescriptionHtml, DateTimeOffset StartAt, DateTimeOffset EndAt, string TimeZone,
@@ -110,7 +110,7 @@ public static class WebinarRules
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     public static WebinarSettingsDto Dto(Webinar w) => new(w.Public, w.Capacity, w.RequireApproval, w.Waitlist, Questions(w.Questions), w.RegistrationOpen,
-        w.RegistrationEndsAt, w.RegistrationStartsAt);
+        w.RegistrationEndsAt, w.RegistrationStartsAt, w.ReminderHours);
 
     /// <summary>Whether people may register now (T-649; Microsoft Support "Manage webinar registration in Microsoft Teams", read 2026-12-15:
     /// "By default, registration is open until the event ends unless the organizer enables and sets a different registration end time").
@@ -174,6 +174,7 @@ public static class WebinarRules
         w.RegistrationOpen = s.RegistrationOpen;
         w.RegistrationEndsAt = s.RegistrationEndsAt?.ToUniversalTime();
         w.RegistrationStartsAt = s.RegistrationStartsAt?.ToUniversalTime();
+        w.ReminderHours = s.ReminderHours == WebinarReminders.DefaultReminderHours ? null : s.ReminderHours;
     }
 }
 
@@ -182,6 +183,9 @@ public sealed class WebinarSettingsValidator : AbstractValidator<WebinarSettings
     public WebinarSettingsValidator()
     {
         RuleFor(s => s.Capacity).InclusiveBetween(1, 1000).When(s => s.Capacity is not null).WithErrorCode("webinar_settings_invalid");
+        // "Webinar email reminders must be sent a minimum of one hour before the event starts" (T-653); a week at most.
+        RuleFor(s => s.ReminderHours).InclusiveBetween(1, WebinarReminders.MaxReminderHours).When(s => s.ReminderHours is not null)
+            .WithErrorCode("webinar_settings_invalid");
         RuleFor(s => s.Questions).NotNull().Must(q => q.Count <= WebinarRules.MaxQuestions && q.All(x => x.Id is { Length: > 0 and <= 40 }
             && (x.Preset is not null || x.Label is { Length: > 0 and <= 200 }) && WebinarRules.WellFormed(x)) && q.Select(x => x.Id).Distinct().Count() == q.Count
             && q.Where(x => x.Preset is not null).Select(x => x.Preset).Distinct().Count() == q.Count(x => x.Preset is not null)).WithErrorCode("webinar_settings_invalid");
