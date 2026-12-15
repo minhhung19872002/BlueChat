@@ -282,6 +282,14 @@
 .bc-call-strip-edge::after { content: ""; position: absolute; inset-inline: calc(50% - 2rem); inset-block: 0.125rem; border-radius: 999px; background: rgb(255 255 255 / 0.35); }
 .bc-call-strip-edge:hover::after, .bc-call-strip-edge:focus-visible::after { background: rgb(255 255 255 / 0.85); }
 .bc-call-strip-edge:focus-visible { outline: 3px solid var(--bc-focus); outline-offset: 1px; }
+/* Gallery at top (T-676): above the speaker, the strip's rows come first; the edge sits under them. */
+.bc-call-grid[data-layout="speaker"][data-top] .bc-call-big { order: 1; }
+.bc-call-grid[data-top] .bc-call-strip-edge { inset-block-end: auto; inset-block-start: calc(var(--bc-call-strip, 7.5rem) + 0.125rem); }
+/* Above shared content: one row of small tiles over the content, which takes the rest. */
+.bc-call[data-gallery-top] .bc-call-grid { grid-row: 2; grid-template-columns: none !important; grid-template-rows: none !important; grid-auto-rows: 100%; grid-auto-flow: column;
+  grid-auto-columns: calc(var(--bc-call-strip, 7.5rem) * 16 / 9); justify-content: center; block-size: var(--bc-call-strip, 7.5rem); overflow-x: auto; }
+.bc-call[data-gallery-top] .bc-call-grid .bc-call-tile { aspect-ratio: auto !important; block-size: 100%; min-block-size: 0; }
+.bc-call[data-gallery-top] .bc-call-screen { grid-row: 3; aspect-ratio: auto !important; block-size: 100% !important; max-block-size: none !important; min-block-size: 0; overflow: hidden; }
 .bc-call-grid[data-count="2"]:not([data-layout="speaker"]), .bc-call-grid[data-count="4"]:not([data-layout="speaker"]) {
   grid-template-columns: repeat(2, minmax(0, 36rem));
   justify-content: center;

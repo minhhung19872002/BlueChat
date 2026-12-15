@@ -413,6 +413,10 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
     const kept = Number(localStorage.getItem("bc.call.strip"));
     return kept >= STRIP_MIN && kept <= STRIP_MAX ? kept : STRIP_DEFAULT;
   });
+  // "Show gallery at top" (T-676; Microsoft Support "Customize your meeting view in Microsoft Teams", read 2026-12-15: "Change the
+  // orientation of meeting participants to the top of your screen" … "to maintain better eye contact with others while content is being
+  // shared"): the strip goes above the speaker or the shared content, kept on this device.
+  const [galleryTop, setGalleryTop] = useState(() => localStorage.getItem("bc.call.galleryTop") === "on");
   const sizeShare = (value: number) => setShareSize(Math.round(Math.min(SHARE_MAX, Math.max(SHARE_MIN, value))));
   // The strip is sized with the slider in View or by dragging its top edge (T-353), in half-rem steps, kept on this device.
   const sizeStrip = (value: number) => {
@@ -714,7 +718,8 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   const [choosing, setChoosing] = useState(false);
   const local = connection.localStream;
   return (
-    <section ref={callRoot} className={`bc-call${snapshot.sharingScreen ? " bc-call-presenting" : ""}`} aria-label={t("call.title")}
+    <section ref={callRoot} className={`bc-call${snapshot.sharingScreen ? " bc-call-presenting" : ""}`}
+      data-gallery-top={galleryTop && arrangement.screen && snapshot.video.get(`screen:${arrangement.screen}`) ? true : undefined} aria-label={t("call.title")}
       style={(callPalette || meetingTheme ? { ...callPalette, ...themeStyle(meetingTheme) } : undefined) as React.CSSProperties | undefined}
       data-theme={callPalette ? "dark" : undefined}>
       {meetingTheme?.logo && <img className="bc-call-theme-logo" src={meetingTheme.logo} alt="" data-testid="call-theme-logo" />}
@@ -777,7 +782,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
             {zoom > 1 && <button type="button" onClick={() => setZoom(1)}>{t("call.zoomFit")}</button>}
           </div>
         </figure>
-        <div className="bc-call-divider" role="separator" tabIndex={0} aria-orientation="horizontal" aria-label={t("call.shareDivider")}
+        {!galleryTop && <div className="bc-call-divider" role="separator" tabIndex={0} aria-orientation="horizontal" aria-label={t("call.shareDivider")}
           aria-valuemin={SHARE_MIN} aria-valuemax={SHARE_MAX} aria-valuenow={shown}
           onKeyDown={(event) => {
             const step = event.key === "ArrowUp" ? -5 : event.key === "ArrowDown" ? 5 : 0;
@@ -794,14 +799,19 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
             const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
             window.addEventListener("pointermove", move);
             window.addEventListener("pointerup", up);
-          }} /></>;
+          }} />}</>;
       })()}
       <div ref={gallery} className="bc-call-grid" data-count={Math.max(1, arrangement.tiles.length)} data-layout={arrangement.big ? "speaker" : layout}
-        style={{ "--bc-call-strip": `${stripSize}rem` } as CSSProperties}>
+        data-top={galleryTop && arrangement.big ? true : undefined}
+        style={{ "--bc-call-strip": `${stripSize}rem`,
+          // Above the speaker: the strip's rows first, the speaker in the rest.
+          ...(galleryTop && arrangement.big ? { gridTemplateRows: `repeat(${Math.max(1, Math.ceil((arrangement.tiles.length - 1) / 3))}, auto) minmax(0, 1fr)` } : {}),
+        } as CSSProperties}>
         {arrangement.big && arrangement.tiles.length > 1 && <div className="bc-call-strip-edge" role="separator" tabIndex={0} aria-orientation="horizontal"
           aria-label={t("call.stripDivider")} aria-valuemin={STRIP_MIN} aria-valuemax={STRIP_MAX} aria-valuenow={stripSize}
           onKeyDown={(event) => {
-            const step = event.key === "ArrowUp" ? 0.5 : event.key === "ArrowDown" ? -0.5 : 0;
+            // The edge faces the speaker: towards it makes the strip taller.
+            const step = (event.key === "ArrowUp" ? 0.5 : event.key === "ArrowDown" ? -0.5 : 0) * (galleryTop ? -1 : 1);
             if (step) { event.preventDefault(); sizeStrip(stripSize + step); }
             else if (event.key === "Home") { event.preventDefault(); sizeStrip(STRIP_MIN); }
             else if (event.key === "End") { event.preventDefault(); sizeStrip(STRIP_MAX); }
@@ -812,8 +822,8 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
             const startY = event.clientY;
             const start = stripSize;
             const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-            // Up makes the strip taller.
-            const move = (moved: PointerEvent) => sizeStrip(start + (startY - moved.clientY) / rem);
+            // Towards the speaker makes the strip taller: up under it, down above it.
+            const move = (moved: PointerEvent) => sizeStrip(start + ((startY - moved.clientY) / rem) * (galleryTop ? -1 : 1));
             const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
             window.addEventListener("pointermove", move);
             window.addEventListener("pointerup", up);
@@ -874,6 +884,10 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
         {/* The size of the strip of small tiles beside the speaker (T-353), kept on this device. */}
         <label>{t("call.galleryStrip")}<input type="range" min={STRIP_MIN} max={STRIP_MAX} step={0.5} value={stripSize}
           onChange={(e) => sizeStrip(Number(e.target.value))} /></label>
+        <label><input type="checkbox" checked={galleryTop} onChange={(e) => {
+          setGalleryTop(e.target.checked);
+          if (e.target.checked) localStorage.setItem("bc.call.galleryTop", "on"); else localStorage.removeItem("bc.call.galleryTop");
+        }} />{t("call.galleryTop")}</label>
         <label><input type="checkbox" checked={hideSelf} onChange={(e) => setHideSelf(e.target.checked)} />{t("call.hideSelf")}</label>
         <label><input type="checkbox" checked={mirrored} onChange={(e) => setMirrored(e.target.checked)} />{t("call.mirror")}</label>
         <label><input type="checkbox" checked={hideCameraOff} onChange={(e) => setHideCameraOff(e.target.checked)} />{t("call.hideCameraOff")}</label>

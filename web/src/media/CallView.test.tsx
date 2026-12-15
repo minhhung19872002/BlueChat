@@ -1113,6 +1113,18 @@ describe("call view", () => {
     expect((document.querySelector(".bc-call-grid") as HTMLElement).style.getPropertyValue("--bc-call-strip")).toBe("12.5rem");
     expect(localStorage.getItem("bc.call.strip")).toBe("12.5");
     localStorage.removeItem("bc.call.strip");
+    // "Show gallery at top" (T-676): the strip goes above the speaker, kept on this device; its edge then grows downwards.
+    fireEvent.click(screen.getByRole("checkbox", { name: "Show gallery at top" }));
+    const grid = document.querySelector(".bc-call-grid") as HTMLElement;
+    expect(grid.hasAttribute("data-top")).toBe(true);
+    expect(grid.style.gridTemplateRows).toBe("repeat(1, auto) minmax(0px, 1fr)");
+    expect(localStorage.getItem("bc.call.galleryTop")).toBe("on");
+    fireEvent.keyDown(edge, { key: "ArrowDown" });
+    expect(edge.getAttribute("aria-valuenow")).toBe("13");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Show gallery at top" }));
+    expect(grid.hasAttribute("data-top")).toBe(false);
+    expect(localStorage.getItem("bc.call.galleryTop")).toBeNull();
+    localStorage.removeItem("bc.call.strip");
     // My own video is mirrored to me unless I turn it off, kept on this device (T-356).
     fireEvent.click(screen.getByRole("checkbox", { name: "Mirror my video" }));
     expect((screen.getByRole("checkbox", { name: "Mirror my video" }) as HTMLInputElement).checked).toBe(false);

@@ -1899,6 +1899,7 @@
     "yourScreen": "Your shared screen",
     "mirror": "Mirror my video",
     "galleryStrip": "Gallery size",
+    "galleryTop": "Show gallery at top",
     "stripDivider": "Resize the gallery",
     "meetingEndsSoon": "This meeting is scheduled to end in {minutes} min.",
     "weakNetwork": "Your network connection is weak: others may not see or hear you well.",
