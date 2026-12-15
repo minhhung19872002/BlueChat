@@ -12,6 +12,22 @@ import { useSession } from "../store/session";
  * someone else's save keep your text and offer to reload. Reloads when someone else saves ("meeting.notes").
  */
 export function MeetingNotesPanel({ meetingId, call, onClose }: { meetingId: string; call?: CallInfo; onClose: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <aside className="bc-call-chat bc-call-notes" aria-label={t("meetingNotes.title")}>
+      <header>
+        <h2>{t("meetingNotes.title")}</h2>
+        <button type="button" onClick={onClose}>{t("call.dismiss")}</button>
+      </header>
+      <div className="bc-call-notes-body">
+        <MeetingNotesEditor meetingId={meetingId} nameOf={(id) => call?.participants.find((p) => p.userId === id)?.displayName ?? ""} />
+      </div>
+    </aside>
+  );
+}
+
+/** The meeting's shared notes page, during the call or from the Calendar before and after it (T-697). */
+export function MeetingNotesEditor({ meetingId, nameOf }: { meetingId: string; nameOf: (userId: string) => string }) {
   const { t, i18n } = useTranslation();
   const [note, setNote] = useState<ChannelNote | undefined>(undefined);
   const load = useCallback(() => void meetingsApi.notes(meetingId).then(setNote).catch(() => undefined), [meetingId]);
@@ -24,17 +40,7 @@ export function MeetingNotesPanel({ meetingId, call, onClose }: { meetingId: str
   const time = new Intl.DateTimeFormat(i18n.language, { dateStyle: "short", timeStyle: "short" });
   // A meeting policy without shared notes (T-616): read them only.
   const canEdit = useSession((s) => s.me?.sharedNotes) !== false;
-  return (
-    <aside className="bc-call-chat bc-call-notes" aria-label={t("meetingNotes.title")}>
-      <header>
-        <h2>{t("meetingNotes.title")}</h2>
-        <button type="button" onClick={onClose}>{t("call.dismiss")}</button>
-      </header>
-      <div className="bc-call-notes-body">
-        <ChannelNotePanel note={note} loading={note === undefined} canEdit={canEdit} editorLabel={t("meetingNotes.title")}
-          nameOf={(id) => call?.participants.find((p) => p.userId === id)?.displayName ?? ""} formatTime={(iso) => time.format(new Date(iso))}
-          onSave={async (html, baseVersion) => { setNote(await meetingsApi.saveNotes(meetingId, html, baseVersion)); }} onReload={load} />
-      </div>
-    </aside>
-  );
+  return <ChannelNotePanel note={note} loading={note === undefined} canEdit={canEdit} editorLabel={t("meetingNotes.title")}
+    nameOf={nameOf} formatTime={(iso) => time.format(new Date(iso))}
+    onSave={async (html, baseVersion) => { setNote(await meetingsApi.saveNotes(meetingId, html, baseVersion)); }} onReload={load} />;
 }

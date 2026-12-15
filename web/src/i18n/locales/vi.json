@@ -2430,7 +2430,9 @@
     "newName": "Tên của phòng"
   },
   "meetingNotes": {
-    "title": "Ghi chú cuộc họp"
+    "title": "Ghi chú cuộc họp",
+    "open": "Chương trình và ghi chú",
+    "titleOf": "Ghi chú: {title}"
   },
   "recap": {
     "moreOptions": "Thêm tuỳ chọn",

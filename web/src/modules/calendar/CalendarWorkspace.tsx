@@ -11,6 +11,7 @@ import { addDays, civilDayOf, civilToday, sameDay, startOfWeek, zonedInstant, ad
 import { MeetingOptionsDialog } from "./MeetingOptionsDialog";
 import { ForwardMeetingDialog } from "./ForwardMeetingDialog";
 import { AttendanceDialog } from "./AttendanceDialog";
+import { MeetingNotesDialog } from "./MeetingNotesDialog";
 import { RecapDialog } from "./RecapDialog";
 import { RecapsDialog } from "./RecapsDialog";
 import { Scheduler } from "./Scheduler";
@@ -118,6 +119,7 @@ export function CalendarWorkspace() {
   const [notice, setNotice] = useState<string | null>(null);
   const [attendanceOf, setAttendanceOf] = useState<Meeting | null>(null);
   const [recapOf, setRecapOf] = useState<Meeting | null>(null);
+  const [notesOf, setNotesOf] = useState<Meeting | null>(null);
   // My past meetings and their recaps (T-346).
   const [recapsOpen, setRecapsOpen] = useState(false);
   /** The occurrence being moved (T-141), with the new date and time typed so far. */
@@ -467,6 +469,7 @@ export function CalendarWorkspace() {
                     <button type="button" onClick={() => startMoving(m)}>{t("meeting.moveOne")}</button>
                     <button type="button" onClick={() => cancelOne(m)}>{t("meeting.cancelOne")}</button>
                   </>}
+                  {!m.cancelled && <button type="button" onClick={() => setNotesOf(m)}>{t("meetingNotes.open")}</button>}
                   <button type="button" onClick={() => setRecapOf(m)}>{t("recap.open")}</button>
                   {m.organizerId === me && m.type === TOWN_HALL && !m.eventStartedAt && <button type="button"
                     onClick={() => void townHallsApi.start(m.id).then(refresh).catch(() => undefined)}>{t("townHall.start")}</button>}
@@ -497,6 +500,7 @@ export function CalendarWorkspace() {
       </div>
       {recapsOpen && <RecapsDialog onClose={() => setRecapsOpen(false)} onOpen={(meeting) => { setRecapsOpen(false); setRecapOf(meeting); }} />}
       {recapOf && <RecapDialog meeting={recapOf} onClose={() => setRecapOf(null)} onAttendance={() => { setAttendanceOf(recapOf); setRecapOf(null); }} />}
+      {notesOf && <MeetingNotesDialog meeting={notesOf} onClose={() => setNotesOf(null)} />}
       {attendanceOf && <AttendanceDialog meeting={attendanceOf} onClose={() => setAttendanceOf(null)} />}
       {optionsOf && <MeetingOptionsDialog meeting={optionsOf} me={me} onClose={() => setOptionsOf(null)} />}
       {forwarding && <ForwardMeetingDialog meeting={forwarding} onClose={() => setForwarding(null)} onForwarded={refresh} />}

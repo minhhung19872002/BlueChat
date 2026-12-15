@@ -2430,7 +2430,9 @@
     "newName": "Name of the room"
   },
   "meetingNotes": {
-    "title": "Meeting notes"
+    "title": "Meeting notes",
+    "open": "Agenda and notes",
+    "titleOf": "Notes: {title}"
   },
   "recap": {
     "moreOptions": "More options",
