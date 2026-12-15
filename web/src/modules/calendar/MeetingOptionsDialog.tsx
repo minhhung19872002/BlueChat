@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useSession } from "../../store/session";
 import { meetingTemplatesApi } from "../../api/meetingTemplates";
 import { meetingLabelsApi } from "../../api/meetingLabels";
 import { lockedBy, withLabel } from "../../api/meetingLabelOptions";
@@ -41,6 +42,8 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
   // The template it was scheduled with (T-608): what it locks cannot change, what it hides is not shown.
   const templateOf = useQuery({ queryKey: ["meeting-template", meeting.id], queryFn: () => meetingTemplatesApi.ofMeeting(meeting.id), enabled: !!options?.templateId });
   const template = templateOf.data ?? undefined;
+  // "Require users to apply a label" (T-610): the label cannot be taken off.
+  const labelRequired = useSession((s) => s.me?.requireMeetingLabel) === true;
   const locked = new Set<keyof MeetingOptions>([...lockedBy(label), ...(template?.locked ?? [])]);
   const hidden = new Set<keyof MeetingOptions>(template?.hidden ?? []);
 
@@ -66,7 +69,7 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
             const chosen = labels.data?.find((l) => l.id === e.target.value);
             setOptions((o) => (o ? (chosen ? withLabel(o, chosen) : { ...o, labelId: null }) : o));
           }}>
-            <option value="">{t("meetingOptions.labelNone")}</option>
+            <option value="" disabled={labelRequired}>{t("meetingOptions.labelNone")}</option>
             {labels.data?.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
           </select>
         </label>}

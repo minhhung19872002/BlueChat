@@ -75,6 +75,8 @@ export interface MeetingInput {
   channelId?: string;
   /** The meeting template to schedule with (T-608). */
   templateId?: string;
+  /** The sensitivity label to schedule with (T-610). */
+  labelId?: string;
 }
 
 /** Meeting options (T-148); enums as the server names them. */

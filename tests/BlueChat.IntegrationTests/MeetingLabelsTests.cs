@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using BlueChat.Domain;
 using BlueChat.TestSupport;
 
 namespace BlueChat.IntegrationTests;
@@ -69,6 +70,41 @@ public sealed class MeetingLabelsTests(StackFixture stack)
         (await AppliedAsync(bo, chat)).ValueKind.Should().Be(JsonValueKind.Null);
         (await StackFixture.DataAsync(await ann.GetAsync($"/api/v1/meetings/{id}/options"))).GetProperty("recorders").GetString().Should().Be("NoOne");
     }
+
+    [Fact]
+    public async Task A_meeting_policy_that_requires_a_label_wants_one_on_every_meeting_once_there_are_labels()
+    {
+        var tenant = "ml-" + Guid.NewGuid().ToString("N")[..10];
+        var admin = Client(tenant, "Admin", StackFixture.BootstrapAdmin);
+        var (ann, _) = await PersonAsync(tenant, "Ann");
+        var (bo, boId) = await PersonAsync(tenant, "Bo");
+        await admin.GetAsync("/api/v1/me");
+        await StackFixture.DataAsync(await admin.PostAsJsonAsync("/api/v1/admin/policies",
+            new { type = (int)PolicyType.Meeting, name = "Global", settings = new { requireMeetingLabel = true } }));
+        (await StackFixture.DataAsync(await ann.GetAsync("/api/v1/me"))).GetProperty("requireMeetingLabel").GetBoolean().Should().BeTrue();
+
+        // Without labels nothing can be required.
+        await MeetingAsync(ann, boId, "Before labels");
+        var label = await StackFixture.DataAsync(await admin.PostAsJsonAsync("/api/v1/admin/meeting-labels",
+            new { name = "Internal", @default = false, settings = new { lobbyBypass = "Organization" } }));
+        var labelId = label.GetProperty("id").GetGuid();
+
+        await Expect(await ann.PostAsJsonAsync("/api/v1/meetings", NewMeeting(boId, null)), HttpStatusCode.BadRequest, "meeting_label_required");
+        var meeting = (await StackFixture.DataAsync(await ann.PostAsJsonAsync("/api/v1/meetings", NewMeeting(boId, labelId)))).GetProperty("meeting");
+        var id = meeting.GetProperty("id").GetGuid();
+        var options = JsonNode.Parse((await StackFixture.DataAsync(await ann.GetAsync($"/api/v1/meetings/{id}/options"))).GetRawText())!.AsObject();
+        (options["labelId"]!.GetValue<Guid>(), options["lobbyBypass"]!.GetValue<string>()).Should().Be((labelId, "Organization"));
+        options["labelId"] = null;
+        await Expect(await ann.PutAsJsonAsync($"/api/v1/meetings/{id}/options", options), HttpStatusCode.BadRequest, "meeting_label_required");
+        (await StackFixture.DataAsync(await bo.GetAsync($"/api/v1/chats/{meeting.GetProperty("conversationId").GetGuid()}/meeting-label")))
+            .GetProperty("name").GetString().Should().Be("Internal");
+    }
+
+    private static object NewMeeting(Guid invitee, Guid? labelId) => new
+    {
+        title = "Sync", startAt = DateTimeOffset.UtcNow.AddHours(1), endAt = DateTimeOffset.UtcNow.AddHours(2), timeZone = "UTC",
+        invitees = new[] { new { userId = invitee, required = true } }, labelId,
+    };
 
     private HttpClient Client(string tenant, string name, string? email) => stack.Client(stack.BlueId.Token(TestUser.New(tenant, name, email)));
 

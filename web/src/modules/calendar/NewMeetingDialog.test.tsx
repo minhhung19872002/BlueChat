@@ -14,11 +14,13 @@ vi.mock("../../api/meetings", () => ({
 }));
 const templates = vi.hoisted(() => vi.fn());
 vi.mock("../../api/meetingTemplates", () => ({ meetingTemplatesApi: { list: () => templates() } }));
+const labels = vi.hoisted(() => vi.fn());
+vi.mock("../../api/meetingLabels", () => ({ meetingLabelsApi: { list: () => labels() } }));
 vi.mock("../../api/client", () => ({ api: { people: vi.fn().mockResolvedValue([]), teams: () => Promise.resolve([]) } }));
 const session = vi.hoisted(() => ({ me: { userId: "me" } as Record<string, unknown>, settings: {} }));
 vi.mock("../../store/session", () => ({ useSession: (select: (s: unknown) => unknown) => select(session) }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
-beforeEach(() => templates.mockResolvedValue([]));
+beforeEach(() => { templates.mockResolvedValue([]); labels.mockResolvedValue([]); session.me = { userId: "me" }; });
 
 const { NewMeetingDialog } = await import("./NewMeetingDialog");
 
@@ -81,5 +83,36 @@ describe("scheduling with a meeting template (T-608)", () => {
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Plan" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ title: "Plan", templateId: "t1" })));
+  });
+});
+
+describe("scheduling with a sensitivity label (T-610)", () => {
+  const open = () => render(<QueryClientProvider client={new QueryClient()}>
+    <NewMeetingDialog day={new Date("2027-03-01T00:00:00Z")} timeZone="UTC" onClose={() => undefined} onCreated={() => undefined} />
+  </QueryClientProvider>);
+
+  it("asks for a label when the policy requires one, and sends the chosen one", async () => {
+    bookableRooms.mockResolvedValue([]);
+    labels.mockResolvedValue([{ id: "l1", name: "Internal", description: null, default: false, settings: {} }]);
+    create.mockResolvedValue({ meeting, passcode: "abc123" });
+    session.me = { userId: "me", requireMeetingLabel: true };
+    open();
+    await screen.findByRole("option", { name: "Internal" });
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Plan" } });
+    expect(screen.getByText("Your organization requires a sensitivity label on meetings.")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Sensitivity"), { target: { value: "l1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ labelId: "l1" })));
+  });
+
+  it("lets the organisation's default label stand for a required one", async () => {
+    bookableRooms.mockResolvedValue([]);
+    labels.mockResolvedValue([{ id: "l1", name: "Internal", description: null, default: true, settings: {} }]);
+    session.me = { userId: "me", requireMeetingLabel: true };
+    open();
+    await screen.findByRole("option", { name: "Internal" });
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Plan" } });
+    expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(false);
   });
 });

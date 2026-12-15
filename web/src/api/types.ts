@@ -152,6 +152,8 @@ export interface Me {
   /** Calling, meeting and events policies (BUG-134): calls, meet now, scheduling, recording, webinars and town halls. */
   privateCalling?: boolean;
   meetNow?: boolean;
+  /** A sensitivity label on every meeting I schedule, while the organisation has labels (T-610). */
+  requireMeetingLabel?: boolean;
   scheduleMeetings?: boolean;
   scheduleChannelMeetings?: boolean;
   cloudRecording?: boolean;

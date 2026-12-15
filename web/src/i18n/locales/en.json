@@ -2063,6 +2063,9 @@
     "speedDialRemove": "Remove {name} from speed dial"
   },
   "meeting": {
+    "labelDefault": "Organization default",
+    "labelChoose": "Choose a sensitivity label",
+    "labelRequired": "Your organization requires a sensitivity label on meetings.",
     "template": "Template",
     "templateNone": "No template",
     "peopleIn": "In the meeting: {count}",
@@ -2622,6 +2625,7 @@
         "maxChatFileMegabytes": "Largest file in chats (MB)",
         "allowCreateTeams": "Create teams",
         "websiteTabDomains": "Website tab domains (comma-separated; empty: any HTTPS site)",
+        "requireMeetingLabel": "Require a sensitivity label on meetings",
         "hiddenMeetingTemplates": "Meeting templates hidden from these people (new templates show)",
         "hiddenTeamTemplates": "Team templates hidden from these people (new templates show)",
         "allowCloudRecording": "Record meetings",

@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { meetingLabelsApi } from "../../api/meetingLabels";
 import { meetingTemplatesApi } from "../../api/meetingTemplates";
 import { calendarsApi } from "../../api/calendars";
 import { useEffect, useRef, useState } from "react";
@@ -62,6 +63,17 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated, initialCha
   // Meeting templates (T-608): the organisation's preset options, chosen when scheduling.
   const templates = useQuery({ queryKey: ["meeting-templates"], queryFn: meetingTemplatesApi.list });
   const [template, setTemplate] = useState("");
+  // The sensitivity label (T-610): required by the meeting policy while the organisation has labels; a template may lock its own.
+  const labels = useQuery({ queryKey: ["meeting-labels"], queryFn: meetingLabelsApi.list });
+  const [label, setLabel] = useState("");
+  const labelRequired = useSession((s) => s.me?.requireMeetingLabel) === true;
+  const chosenTemplate = templates.data?.find((item) => item.id === template);
+  const labelLocked = !!chosenTemplate?.locked.includes("labelId");
+  const defaultLabel = labels.data?.find((item) => item.default)?.id ?? "";
+  // What the meeting will carry: the template's locked label, mine, the template's, or the organisation's default.
+  const templateLabel = String(chosenTemplate?.values.labelId ?? "");
+  const effectiveLabel = labelLocked ? templateLabel : label || templateLabel || defaultLabel;
+  const labelMissing = labelRequired && (labels.data?.length ?? 0) > 0 && !effectiveLabel;
   const channels = (teams.data ?? []).filter((team) => !team.archived).flatMap((team) => team.channels
     .filter((c) => c.type !== ChannelType.Private).map((c) => ({ key: `${team.id}/${c.id}`, label: `${team.name} › ${c.name}` })));
   // The meeting policy (BUG-134): without private scheduling a meeting goes in a channel; without channel scheduling, in none.
@@ -113,6 +125,7 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated, initialCha
         invitees: invitees.map((i) => (i.userId ? { userId: i.userId, required: i.required } : { email: i.email, required: i.required })),
         ...(channel && !owner ? { teamId: channel.split("/")[0], channelId: channel.split("/")[1] } : {}),
         ...(template ? { templateId: template } : {}),
+        ...(label && !labelLocked ? { labelId: label } : {}),
       };
       const result = owner ? await calendarsApi.createMeeting(owner.userId, input) : await meetingsApi.create(input);
       // The room is booked once the meeting exists; if someone took it meanwhile, the meeting stays without it and says so.
@@ -174,6 +187,15 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated, initialCha
           {templates.data?.map((item) => <option key={item.id} value={item.id} title={item.description ?? undefined}>{item.name}</option>)}
         </select>
       </label>}
+      {(labels.data?.length ?? 0) > 0 && <label>{t("meetingOptions.label")}
+        <select value={labelLocked ? effectiveLabel : label} disabled={labelLocked} onChange={(e) => setLabel(e.target.value)}>
+          {/* Without a choice the default label (if any) goes on; a required label has no "none". */}
+          {!labelRequired && <option value="">{defaultLabel ? t("meeting.labelDefault") : t("meetingOptions.labelNone")}</option>}
+          {labelRequired && <option value="" disabled>{t("meeting.labelChoose")}</option>}
+          {labels.data?.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+        </select>
+      </label>}
+      {labelMissing && <p className="bc-meeting-note">{t("meeting.labelRequired")}</p>}
       <label>{t("meeting.title")}<input value={title} maxLength={256} onChange={(e) => setTitle(e.target.value)} /></label>
       <div className="bc-meeting-when">
         <label>{t("meeting.date")}<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
@@ -234,7 +256,7 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated, initialCha
       {error && <p role="alert">{error}</p>}
       <div className="bc-meeting-actions">
         <button type="button" onClick={onClose}>{t("meeting.cancelEdit")}</button>
-        <button type="button" className="bc-primary" disabled={!title.trim() || roomChoice.busy} title="Ctrl+S" onClick={() => void create()}>{t("meeting.send")}</button>
+        <button type="button" className="bc-primary" disabled={!title.trim() || roomChoice.busy || labelMissing} title="Ctrl+S" onClick={() => void create()}>{t("meeting.send")}</button>
       </div>
     </div>
   );

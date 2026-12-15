@@ -140,7 +140,8 @@ public sealed record CreateMeeting(
     IReadOnlyList<MeetingInviteeInput> Invitees,
     Guid? TeamId = null,
     Guid? ChannelId = null,
-    Guid? TemplateId = null)
+    Guid? TemplateId = null,
+    Guid? LabelId = null)
     : MeetingInput(Title, DescriptionHtml, StartAt, EndAt, TimeZone, Recurrence, Invitees), IRequest<CreatedMeetingDto>;
 
 public sealed record UpdateMeeting(
@@ -364,8 +365,10 @@ public sealed class CreateMeetingHandler(BlueChatDbContext db, ICurrentUser curr
                 IcsUid = $"{Guid.CreateVersion7():N}@bluechat",
                 // The organisation's default sensitivity label (T-607) goes on new meetings.
                 // Then the template it is scheduled with (T-608).
-                Options = await MeetingTemplateRules.ApplyAsync(db, request.TemplateId,
+                // The label chosen when scheduling, unless the template locks one (T-610); a required label must be there.
+                Options = await MeetingLabelRules.ChooseAsync(db, await MeetingTemplateRules.ApplyAsync(db, request.TemplateId,
                     await MeetingLabelRules.WithDefaultAsync(db, MeetingOptionsDto.FromPolicy(policy), ct), ct, policies, currentUser.UserId),
+                    request.LabelId, policy.RequireMeetingLabel, ct),
             };
             db.Meetings.Add(meeting);
             var invitees = request.Invitees.Select(invitee => new MeetingInvitee
@@ -1231,7 +1234,7 @@ public sealed class GetMeetingOptionsHandler(MeetingAccess access) : IRequestHan
 }
 
 public sealed class UpdateMeetingOptionsHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access, BlueChat.Application.Features.Calls.MeetingRooms rooms,
-    BlueChat.Application.Features.Calls.CallAccess calls) : IRequestHandler<UpdateMeetingOptions, MeetingOptionsDto>
+    BlueChat.Application.Features.Calls.CallAccess calls, BlueChat.Infrastructure.Policies.IPolicyResolver policies) : IRequestHandler<UpdateMeetingOptions, MeetingOptionsDto>
 {
     public async Task<MeetingOptionsDto> Handle(UpdateMeetingOptions request, CancellationToken ct)
     {
@@ -1247,6 +1250,13 @@ public sealed class UpdateMeetingOptionsHandler(BlueChatDbContext db, ICurrentUs
         if (current.TemplateId is { } templateId && await db.MeetingTemplates.AsNoTracking().FirstOrDefaultAsync(t => t.Id == templateId, ct) is { } template)
         {
             request = request with { Options = MeetingTemplateRules.Lock(request.Options, template) };
+        }
+
+        // "Require users to apply a label" (T-610): the organiser's meeting policy, while the organisation has labels.
+        if (request.Options.LabelId is null && (await policies.MeetingAsync(meeting.OrganizerId, ct)).RequireMeetingLabel
+            && await db.MeetingLabels.AnyAsync(ct))
+        {
+            throw AppException.BadRequest("meeting_label_required");
         }
 
         if (request.Options.LabelId is { } labelId)

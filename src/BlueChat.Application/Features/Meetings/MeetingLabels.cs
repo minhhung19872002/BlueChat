@@ -51,6 +51,26 @@ public static class MeetingLabelRules
             : JsonSerializer.Serialize(Apply(MeetingOptionsDto.Read(options), MeetingLabelSettings.Read(label.Settings)) with { LabelId = label.Id }, MeetingOptionsDto.Json);
     }
 
+    /// <summary>A new meeting's options with the label chosen when scheduling (unless its template locks the label), and a required one there.</summary>
+    public static async Task<string> ChooseAsync(BlueChatDbContext db, string options, Guid? chosen, bool required, CancellationToken ct)
+    {
+        var current = MeetingOptionsDto.Read(options);
+        var locked = current.TemplateId is { } templateId
+            && await db.MeetingTemplates.AsNoTracking().AnyAsync(t => t.Id == templateId && t.Locked.Contains("labelId"), ct);
+        if (chosen is { } labelId && !locked)
+        {
+            var label = await db.MeetingLabels.AsNoTracking().FirstOrDefaultAsync(l => l.Id == labelId, ct) ?? throw AppException.BadRequest("meeting_label_not_found");
+            current = Apply(current, MeetingLabelSettings.Read(label.Settings)) with { LabelId = label.Id };
+        }
+
+        if (required && current.LabelId is null && await db.MeetingLabels.AnyAsync(ct))
+        {
+            throw AppException.BadRequest("meeting_label_required");
+        }
+
+        return JsonSerializer.Serialize(current, MeetingOptionsDto.Json);
+    }
+
     /// <summary>The meeting of a chat, when I organise it, am invited to it or am in its chat; null otherwise.</summary>
     public static async Task<Meeting?> MeetingOfChatAsync(BlueChatDbContext db, Guid me, Guid conversationId, CancellationToken ct)
     {

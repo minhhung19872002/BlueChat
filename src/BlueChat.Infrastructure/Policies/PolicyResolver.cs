@@ -150,6 +150,11 @@ public sealed record MeetingPolicySettings
 
     public const int MaxHiddenMeetingTemplates = 50;
 
+    /// <summary>"Require users to apply a label to their meetings and calendar events" (T-610; Microsoft Learn "Use sensitivity labels to
+    /// protect calendar items, Teams meetings, and chat", read 2026-12-15). Teams keeps it in a label policy; BlueChat in the meeting policy.
+    /// It only binds while the organisation has labels.</summary>
+    public bool RequireMeetingLabel { get; init; }
+
     /// <summary>"a default expiration time of 120 days"; "Minimum value: 1", "Maximum value: 99999", "-1 … never expire".
     /// "Any changes to this setting only affect newly created recordings."</summary>
     public int NewMeetingRecordingExpirationDays { get; init; } = 120;

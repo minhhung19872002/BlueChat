@@ -2063,6 +2063,9 @@
     "speedDialRemove": "Bỏ {name} khỏi quay số nhanh"
   },
   "meeting": {
+    "labelDefault": "Mặc định của tổ chức",
+    "labelChoose": "Chọn nhãn độ nhạy",
+    "labelRequired": "Tổ chức yêu cầu cuộc họp phải có nhãn độ nhạy.",
     "template": "Mẫu",
     "templateNone": "Không dùng mẫu",
     "peopleIn": "Đang trong cuộc họp: {count}",
@@ -2622,6 +2625,7 @@
         "maxChatFileMegabytes": "Tệp lớn nhất trong chat (MB)",
         "allowCreateTeams": "Tạo nhóm",
         "websiteTabDomains": "Tên miền tab trang web (cách nhau bằng dấu phẩy; để trống: mọi trang HTTPS)",
+        "requireMeetingLabel": "Bắt buộc gắn nhãn độ nhạy cho cuộc họp",
         "hiddenMeetingTemplates": "Mẫu cuộc họp ẩn với những người này (mẫu mới vẫn hiện)",
         "hiddenTeamTemplates": "Mẫu nhóm ẩn với những người này (mẫu mới vẫn hiện)",
         "allowCloudRecording": "Ghi hình cuộc họp",
