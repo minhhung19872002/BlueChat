@@ -2485,6 +2485,9 @@
     "recordingPreparing": "being prepared"
   },
   "recording": {
+    "copyLink": "Copy link",
+    "linkCopied": "Link copied. Only people allowed to watch this recording can open it.",
+    "linkCopyFailed": "Couldn't copy the link",
     "viewOnly": "You can watch this recording but your organisation doesn't let you download it.",
     "deleted": "This recording was deleted by the meeting's organisers.",
     "title": "Recording",

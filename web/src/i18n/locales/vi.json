@@ -2485,6 +2485,9 @@
     "recordingPreparing": "đang chuẩn bị"
   },
   "recording": {
+    "copyLink": "Sao chép liên kết",
+    "linkCopied": "Đã sao chép liên kết. Chỉ người được xem bản ghi này mới mở được.",
+    "linkCopyFailed": "Không sao chép được liên kết",
     "viewOnly": "Bạn xem được bản ghi này nhưng tổ chức không cho tải về.",
     "deleted": "Bản ghi này đã bị người tổ chức cuộc họp xoá.",
     "title": "Bản ghi",

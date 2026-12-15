@@ -140,6 +140,7 @@ export default function RecordingPage({ source }: { source?: RecordingSource } =
         <p>{when} · {callDuration(Math.round(total / 1000))}
           {r.expiresAt && <> · {t("recording.expiresOn", { date: new Intl.DateTimeFormat(i18n.language, { dateStyle: "long" }).format(new Date(r.expiresAt)) })}</>}
           {r.label && <> · <span className="bc-recording-label">{t("call.sensitivity", { name: r.label })}</span></>}</p>
+        <CopyRecordingLink id={id} />
       </header>
       <div className={`bc-recording-stage${large ? " has-large" : ""}`}>
         {visible.map((s) => (
@@ -186,4 +187,28 @@ export default function RecordingPage({ source }: { source?: RecordingSource } =
       </details>}
     </section>
   );
+}
+
+/**
+ * "Copy link" (T-701; Microsoft Support "Play, share, and download meeting recordings in Microsoft Teams", read 2026-12-15: "Hover over
+ * the recording you want to share and select More options > Copy link."): this page's address; who may open it is the meeting's own
+ * rule (T-372), checked when the link is opened.
+ */
+function CopyRecordingLink({ id }: { id: string }) {
+  const { t } = useTranslation();
+  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
+  useEffect(() => {
+    if (state === "idle") return;
+    const timer = window.setTimeout(() => setState("idle"), 3000);
+    return () => window.clearTimeout(timer);
+  }, [state]);
+  const copy = () => {
+    const write = navigator.clipboard?.writeText(`${window.location.origin}/recordings/${encodeURIComponent(id)}`);
+    if (!write) { setState("failed"); return; }
+    void write.then(() => setState("copied"), () => setState("failed"));
+  };
+  return <p className="bc-recording-link">
+    <button type="button" onClick={copy}>{t("recording.copyLink")}</button>
+    {state !== "idle" && <span role="status">{t(state === "copied" ? "recording.linkCopied" : "recording.linkCopyFailed")}</span>}
+  </p>;
 }

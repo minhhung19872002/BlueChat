@@ -50,3 +50,17 @@ describe("a channel meeting's recording to watch only (T-669)", () => {
     expect(screen.queryByRole("link", { name: /audio-a\.webm/ })).toBeNull();
   });
 });
+
+describe("a recording's link to share (T-701)", () => {
+  it("copies this page's address and says so", async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    request.mockResolvedValue({ id: "r1", callId: "c1", conversationId: "m1", status: 2, startedAt: "2026-12-15T08:00:00Z", endedAt: null,
+      durationMs: 1000, manifest: { version: 1, durationMs: 1000, streams: [], events: [] } });
+    show();
+    (await screen.findByRole("button", { name: "Copy link" })).click();
+    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/recordings/r1`);
+    expect((await screen.findByRole("status")).textContent).toBe("Link copied. Only people allowed to watch this recording can open it.");
+    vi.unstubAllGlobals();
+  });
+});

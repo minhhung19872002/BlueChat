@@ -10,6 +10,20 @@ cấp, chỉ thao tác trong chat **"Just me"**. Dòng đã xem trên Teams th�
 khoản do chủ sản phẩm cấp, chat Just me, ngày …"; dòng chưa xem được ghi "chỉ đối chiếu theo tài liệu". Chức năng cần
 nhiều người: ghi kịch bản, chủ sản phẩm đóng vai người thứ hai.
 
+## Trạng thái làm việc (cập nhật 2026-12-15, tạm dừng theo yêu cầu chủ sản phẩm)
+
+- **Đã xong phiên 2026-12-15 (web/desktop, không cần Docker):** T-675 … T-701, gồm cửa sổ họp thu nhỏ (T-695/696), ghi chú cuộc họp từ Lịch
+  (T-697), thông báo phòng chờ (T-698), Tình trạng cuộc gọi (T-699), "Không dùng âm thanh" (T-700), sao chép liên kết bản ghi (T-701),
+  giữ mức thu phóng app desktop (T-694). Mọi commit đã đẩy lên `main`; vitest, tsc, CodeScan, MediaNode, Desktop tests xanh ở lần chạy cuối.
+- **Đang dở:** không có việc nào làm dở trong cây làm việc.
+- **Chờ Docker (Docker Desktop không chạy, không được tự khởi động lại):** chạy lại `SupervisedChatTests` (T-674); các mục cần máy chủ:
+  quản lý phòng nhóm (người quản lý phòng, tắt tự chuyển người vào phòng, điểm danh theo phòng, tạo phòng trước họp, xoá phòng đã đóng),
+  chat với người ở phòng chờ, vị trí/cỡ video người trình bày cạnh nội dung, chuyển cuộc họp sang thiết bị khác / thêm thiết bị / rời trên mọi
+  thiết bị, thông báo "Meet now", văn bản thay thế cho ảnh đính kèm, tệp mở gần đây trong menu đính kèm, tìm theo `Subject:`, xem trước thẻ ứng dụng (T-359).
+- **Việc tiếp theo:** khi Docker chạy lại, làm các mục chờ Docker ở trên; không thì tiếp tục đối chiếu các bài trợ giúp Teams chưa đọc
+  (vai trò cuộc họp, đồng tổ chức, phòng xanh, Q&A, báo cáo điểm danh, người dự chỉ xem, quyền truy cập bản ghi, town hall).
+- **Chờ chủ sản phẩm:** bật lại Docker Desktop; lệnh tiếp tục làm.
+
 ---
 
 ## Giới hạn (Z6)
@@ -529,6 +543,7 @@ Cột "Hành vi" và "Nguồn" điền khi làm chức năng đó (không ghi th
 | T-698 | Thông báo phòng chờ: xem phòng chờ / tắt thông báo | 9.3 | "select View lobby to go right to the lobby or Mute these notifications" | [support.microsoft.com "Using the lobby in Microsoft Teams meetings", không ghi ngày cập nhật, đọc 2026-12-15](https://support.microsoft.com/en-us/teams/meetings/using-the-lobby-in-microsoft-teams-meetings) | Xong — khung "Đang chờ vào" nổi trong cuộc họp có "Xem phòng chờ" (mở Người tham gia, người chờ nằm ở đầu danh sách) và "Tắt các thông báo này" (khung nổi và tiếng báo không hiện nữa trong cuộc gọi này; người chờ vẫn có trong Người tham gia) | Chat với người đang ở phòng chờ ("Lobby chat") cần máy chủ, chưa làm | `CallView.test.tsx` |
 | T-699 | Tình trạng cuộc gọi (Call health) | 9.3 | "Identify and troubleshoot issues during a Teams meeting or call in with call health metrics."; "Call health metrics update every 15 seconds."; các phần Network, Audio, Video, Screen sharing | [support.microsoft.com "Monitor call and meeting quality in Microsoft Teams", không ghi ngày cập nhật, đọc 2026-12-15](https://support.microsoft.com/en-us/teams/meetings/monitor-call-and-meeting-quality-in-microsoft-teams) | Xong — nút "Tình trạng cuộc gọi" trong thanh điều khiển cuộc gọi/họp mở khung bên: Mạng (thời gian khứ hồi, tỉ lệ mất gói nhận, giới hạn gửi), Âm thanh (tốc độ bit, số gói, codec gửi/nhận, jitter, mất gói), Video và Chia sẻ màn hình (khung hình/giây, kích thước, tốc độ bit, codec gửi và nhận; màn hình tách khỏi camera theo track); số đọc từ getStats của trình duyệt, cập nhật mỗi 15 giây | Không có "Teams receive limit" (trình duyệt không cho biết); không có dòng "processing" phần cứng/phần mềm; Teams mở từ More actions › Settings › Call health, BlueChat là một nút điều khiển (ẩn/hiện được như các nút khác) | `callHealthDetails.test.ts`, `CallHealthPanel.test.tsx`, `CallView.test.tsx` |
 | T-700 | Vào họp "Không dùng âm thanh" | 9.3 | "Computer audio": "Your computer's default speaker and mic will be used during the meeting."; "Don't use audio": "You'll join the meeting muted."; về lại: "select Unmute in the Teams meeting controls." | [support.microsoft.com "Manage audio settings in Microsoft Teams meetings", không ghi ngày cập nhật, đọc 2026-12-15](https://support.microsoft.com/en-us/teams/meetings/manage-audio-settings-in-microsoft-teams-meetings) | Xong — màn hình trước khi vào có "Âm thanh": "Âm thanh máy tính" (mặc định) hoặc "Không dùng âm thanh"; chọn không dùng thì vào họp với mic tắt và không phát tiếng cuộc họp (ô "Tắt loa" bật sẵn); bật mic trong cuộc họp thì tiếng trở lại | Không có "Phone audio"/"Room audio" (gọi điện thoại PSTN và phòng họp nằm ngoài phạm vi) | `PreJoin.test.tsx`, `CallView.test.tsx` |
+| T-701 | Sao chép liên kết bản ghi cuộc họp | 9.3 | "Hover over the recording you want to share and select More options > Copy link." | [support.microsoft.com "Play, share, and download meeting recordings in Microsoft Teams", không ghi ngày cập nhật, đọc 2026-12-15](https://support.microsoft.com/en-us/teams/meetings/play-share-and-download-meeting-recordings-in-microsoft-teams) | Xong — trang xem bản ghi có "Sao chép liên kết": chép địa chỉ trang bản ghi, báo đã chép; người mở liên kết vẫn phải có quyền xem theo tuỳ chọn cuộc họp (T-372) | Chưa có hộp "Settings" chỉnh quyền của liên kết như OneDrive | `RecordingLabel.test.tsx` |
 
 ### 8.2 Nhóm
 
