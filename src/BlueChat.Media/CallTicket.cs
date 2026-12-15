@@ -66,6 +66,12 @@ public enum CallPermissions
     /// Not given where the meeting manages what attendees see: "presenters can still lower raised hands" there.
     /// </summary>
     HandsOff = 8192,
+
+    /// <summary>
+    /// No video either way (T-671; Learn Set-CsTeamsMeetingPolicy IPVideoMode, updated 2026-12-11, read 2026-12-15: "Set this to DISABLED to
+    /// prohibit outgoing and incoming video in the meeting."): the node forwards them no one's camera; shared screens still come.
+    /// </summary>
+    NoVideo = 16384,
 }
 
 /// <summary>The claims of a call ticket (docs/00 D33): short-lived, for one call session on one media node.</summary>

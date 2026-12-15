@@ -398,6 +398,18 @@ public sealed class ModerationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Someone_whose_policy_turns_video_off_watches_shared_screens_but_no_cameras()
+    {
+        // T-671 IPVideoMode "DISABLED to prohibit outgoing and incoming video in the meeting".
+        var call = Guid.NewGuid();
+        var lan = await JoinAsync(call, "Lan", CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare);
+        var ann = await JoinAsync(call, "Ann", CallPermissions.Microphone | CallPermissions.NoVideo);
+        await SendAsync(ann.Socket, new { v = 1, type = "watch", participants = new[] { lan.Id, "screen:" + lan.Id } });
+        await EventuallyAsync(() => ParticipantOf(call, ann).Watching.Count == 1);
+        ParticipantOf(call, ann).Watching.Should().Equal("screen:" + lan.Id);
+    }
+
+    [Fact]
     public async Task Attendees_of_a_meeting_hiding_their_names_get_none_for_each_other_and_a_presenter_s_shows()
     {
         // T-507 (Microsoft Support "Hide attendee names in Microsoft Teams meetings and webinars", read 2026-12-14).

@@ -1155,6 +1155,14 @@ public sealed class CallRoom : IDisposable
             layers = null;
         }
 
+        // No video either way (T-671): shared screens only.
+        if (session.Participant.Permissions.HasFlag(CallPermissions.NoVideo))
+        {
+            var kept = participants.Select((tile, i) => (tile, i)).Where(t => t.tile.StartsWith(Room.ScreenPrefix, StringComparison.Ordinal)).ToList();
+            layers = layers is null ? null : kept.Where(t => t.i < layers.Count).Select(t => layers[t.i]).ToList();
+            participants = kept.Select(t => t.tile).ToList();
+        }
+
         Room.Subscribe(session.Participant.Id, participants, layers);
         SendSlots(session.Participant.Id, force: true);
     }

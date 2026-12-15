@@ -522,6 +522,8 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   useEffect(() => { if (rttOn) setRttOpen(true); }, [rttOn]);
   // Voices only (T-592): the meeting prevents screen captures and this app cannot keep them out.
   const audioOnly = (permissions & CallPermission.AudioOnly) !== 0;
+  // My organisation's policy turns video off both ways (T-671): shared screens still come.
+  const noVideo = (permissions & CallPermission.NoVideo) !== 0;
   // Marks on a shared screen (T-366): anyone who may react draws once the person sharing allows it; they or an organiser wipe them.
   const canClearMarks = snapshot.annotation === connection.selfId || (permissions & CallPermission.Moderate) !== 0;
   const aspectOf = (track: MediaStreamTrack) => { const size = track.getSettings?.() ?? {}; return size.width && size.height ? size.width / size.height : 16 / 9; };
@@ -983,6 +985,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
           onClick={() => connection.react(b.key)}><img src={b.image} alt="" /></button>)}
       </div>}
       {audioOnly && <div className="bc-call-notice" role="status"><span>{t("call.audioOnlyCapture")}</span></div>}
+      {noVideo && !audioOnly && <div className="bc-call-notice" role="status"><span>{t("call.noVideoPolicy")}</span></div>}
       {parkCode && <div className="bc-call-notice" role="status">
         <span>{t("call.parkedCode", { code: parkCode })}</span>
         <button type="button" onClick={() => void navigator.clipboard?.writeText(parkCode).catch(() => undefined)}>{t("call.copyParkCode")}</button>

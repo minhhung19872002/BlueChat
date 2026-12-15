@@ -366,6 +366,11 @@ public sealed record MeetingPolicySettings
     /// sharing their video." They still see the others.</summary>
     public bool AllowIPVideo { get; init; } = true;
 
+    /// <summary>"IPVideoMode" (T-671; Set-CsTeamsMeetingPolicy, updated 2026-12-11, read 2026-12-15): "Determines whether video can be turned on
+    /// in meetings and group calls." "Set this to ENABLEDOUTGOINGINCOMING to allow outgoing and incoming video in the meeting." "Set this to
+    /// DISABLED to prohibit outgoing and incoming video in the meeting." The person's own policy: they neither show nor see cameras.</summary>
+    public IPVideo IPVideoMode { get; init; } = IPVideo.EnabledOutgoingIncoming;
+
     /// <summary>"ScreenSharingMode: Determines the mode in which a user can share a screen in calls or meetings": SingleApplication,
     /// EntireScreen, Disabled. The browser lets the person pick what to share, so both share values allow sharing.</summary>
     public ScreenSharingMode ScreenSharingMode { get; init; } = ScreenSharingMode.EntireScreen;
@@ -700,6 +705,13 @@ public enum EngagementReportMode
 
 /// <summary>Whose meetings a person signed in with their own account joins (T-666). BlueChat's trusted organisations are those external
 /// access lets them reach by direct connect (BlueID contract 4.6), the same trust shared channels rely on.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<IPVideo>))]
+public enum IPVideo
+{
+    EnabledOutgoingIncoming,
+    Disabled,
+}
+
 [JsonConverter(typeof(JsonStringEnumConverter<TownhallResolution>))]
 public enum TownhallResolution
 {

@@ -118,6 +118,16 @@ describe("call view", () => {
     }
   });
 
+  it("says when my organisation turns video off both ways (T-671)", () => {
+    const call = { id: "call-1", conversationId: "chat-1", video: false, state: 1, startedBy: "me", startedAt: "", answeredAt: "", endedAt: null,
+      participants: [{ userId: "me", response: 1, joinedAt: "", role: 0, displayName: "Me" }] };
+    const { rerender } = render(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={call} me="me" role={0} permissions={1 | 16384}
+      onHangUp={() => undefined} />);
+    expect(screen.getByText(/Your organisation turns video off for you/)).toBeTruthy();
+    rerender(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={call} me="me" role={0} permissions={3} onHangUp={() => undefined} />);
+    expect(screen.queryByText(/Your organisation turns video off for you/)).toBeNull();
+  });
+
   it("puts trust badges in the people panel (T-329)", () => {
     const call = { id: "call-1", conversationId: "chat-1", video: false, state: 1, startedBy: "me", startedAt: "", answeredAt: "", endedAt: null,
       participants: [{ userId: "me", response: 1, joinedAt: "", role: 0, displayName: "Me" },

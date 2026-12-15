@@ -186,6 +186,16 @@ public sealed class CallingPolicyTests(StackFixture stack)
             ((CallPermissions)(await db.CallParticipants.SingleAsync(p => p.CallId == call && p.UserId == bob.Id)).PolicyDenied)
                 .Should().Be(CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare);
         }
+
+        // IPVideoMode Disabled (T-671): no video either way — no camera, and the node sends him no one's; also in the meeting.
+        ((CallPermissions)(await DataAsync(await ann.Client.PostAsync($"/api/v1/calls/{call}/ticket", null))).GetProperty("permissions").GetInt32())
+            .Should().NotHaveFlag(CallPermissions.NoVideo);
+        await DataAsync(await admin.Client.PutAsJsonAsync($"/api/v1/admin/policies/{policy}",
+            new { type = (int)PolicyType.Meeting, name = "No video", settings = new { ipVideoMode = "Disabled" } }));
+        bobRights = (CallPermissions)(await DataAsync(await bob.Client.PostAsync($"/api/v1/calls/{call}/ticket", null))).GetProperty("permissions").GetInt32();
+        bobRights.Should().HaveFlag(CallPermissions.NoVideo | CallPermissions.Microphone | CallPermissions.ScreenShare).And.NotHaveFlag(CallPermissions.Camera);
+        inMeeting = (CallPermissions)(await DataAsync(await bob.Client.PostAsync($"/api/v1/calls/{meetingCall}/ticket", null))).GetProperty("permissions").GetInt32();
+        inMeeting.Should().HaveFlag(CallPermissions.NoVideo).And.NotHaveFlag(CallPermissions.Camera);
     }
 
     [Fact]
