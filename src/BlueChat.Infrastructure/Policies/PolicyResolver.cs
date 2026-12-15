@@ -473,6 +473,11 @@ public sealed record EventsPolicySettings
     /// or download attendance and engagement reports." Default Enabled. Webinars and town halls follow it instead of the meeting policy.</summary>
     public EventEngagementReport AllowEngagementReport { get; init; } = EventEngagementReport.Enabled;
 
+    /// <summary>"InfoShownInReportMode" (T-667; Set-CsTeamsEventsPolicy, updated 2026-08-05, read 2026-12-15): "Controls what information is
+    /// shown in attendance reports." "FullInformation: Full attendee information is shown in the report." (the default) "IdentityOnly: Only
+    /// attendee identity is shown in the report." — who came (name and address), not when, for how long or in which role.</summary>
+    public ReportInfo InfoShownInReportMode { get; init; } = ReportInfo.FullInformation;
+
     /// <summary>"TownhallChatExperience" (T-647; Microsoft Learn "Manage chat for Teams events", updated 2026-11-07, read 2026-12-15): Optimized
     /// "This is the default value. Organizers with this policy can turn on chat for their attendees."; None "Organizers with this policy can't
     /// turn on chat for their attendees."</summary>
@@ -674,6 +679,13 @@ public enum EngagementReportMode
 
 /// <summary>Whose meetings a person signed in with their own account joins (T-666). BlueChat's trusted organisations are those external
 /// access lets them reach by direct connect (BlueID contract 4.6), the same trust shared channels rely on.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<ReportInfo>))]
+public enum ReportInfo
+{
+    FullInformation,
+    IdentityOnly,
+}
+
 [JsonConverter(typeof(JsonStringEnumConverter<ExternalMeetingJoin>))]
 public enum ExternalMeetingJoin
 {

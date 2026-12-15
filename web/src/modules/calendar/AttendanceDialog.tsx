@@ -49,7 +49,14 @@ export function AttendanceDialog({ meeting, onClose }: { meeting: Meeting; onClo
           {rooms.data.map((r) => <option key={r.callId} value={r.callId}>{when.format(new Date(r.startedAt))} · {t("attendance.people", { count: r.people })}</option>)}
         </select>
       </label>}
-      {report.data && <table>
+      {/* Identities only (T-667): who came, by name and address. */}
+      {report.data?.identityOnly && <><p className="bc-meeting-note">{t("attendance.identityOnly")}</p><table>
+        <thead><tr><th scope="col">{t("attendance.name")}</th><th scope="col">{t("attendance.email")}</th></tr></thead>
+        <tbody>
+          {report.data.people.map((p) => <tr key={p.userId}><th scope="row">{p.displayName}</th><td>{p.email ?? ""}</td></tr>)}
+        </tbody>
+      </table></>}
+      {report.data && !report.data.identityOnly && <table>
         <thead><tr><th scope="col">{t("attendance.name")}</th><th scope="col">{t("attendance.role")}</th><th scope="col">{t("attendance.joined")}</th>
           <th scope="col">{t("attendance.left")}</th><th scope="col">{t("attendance.duration")}</th></tr></thead>
         <tbody>
@@ -57,7 +64,7 @@ export function AttendanceDialog({ meeting, onClose }: { meeting: Meeting; onClo
             <tr key={p.userId}>
               <th scope="row">{p.displayName}</th>
               <td>{p.role === null || p.role === undefined ? "" : t(ROLE_KEY[p.role] ?? "call.attendee")}</td>
-              <td>{time.format(new Date(p.firstJoin))}</td>
+              <td>{p.firstJoin ? time.format(new Date(p.firstJoin)) : ""}</td>
               <td>{p.lastLeave ? time.format(new Date(p.lastLeave)) : t("attendance.stillIn")}</td>
               <td>{callDuration(p.seconds)}</td>
             </tr>

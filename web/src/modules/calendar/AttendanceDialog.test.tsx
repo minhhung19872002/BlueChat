@@ -25,6 +25,17 @@ function show() {
 }
 
 describe("attendance report", () => {
+  it("shows only who came when the organiser's events policy says identities only (T-667)", async () => {
+    rooms.mockResolvedValue([{ callId: "c1", startedAt: "2026-12-01T02:00:00Z", endedAt: "2026-12-01T03:00:00Z", people: 1 }]);
+    attendance.mockResolvedValue({ callId: "c1", meetingId: "m1", title: "Talk", startedAt: "", endedAt: null, identityOnly: true,
+      people: [{ userId: "u1", displayName: "Lan", email: "lan@acme.test", role: null, firstJoin: null, lastLeave: null, seconds: 0, stretches: [] }] });
+    show();
+    expect(await screen.findByText("lan@acme.test")).toBeTruthy();
+    expect(screen.getByText("Your organisation shows only who came to its events.")).toBeTruthy();
+    expect(screen.getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Name", "Email"]);
+    expect(screen.queryByText("still in")).toBeNull();
+  });
+
   it("shows who came to the chosen time the meeting met and downloads the CSV", async () => {
     rooms.mockResolvedValue([
       { callId: "c2", startedAt: "2026-12-08T02:00:00Z", endedAt: "2026-12-08T03:00:00Z", people: 2 },

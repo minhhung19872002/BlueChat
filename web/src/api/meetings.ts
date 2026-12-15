@@ -223,7 +223,7 @@ export interface Attendee {
   displayName: string;
   email: string | null;
   role: number | null;
-  firstJoin: string;
+  firstJoin: string | null;
   lastLeave: string | null;
   seconds: number;
   stretches: { joinedAt: string; leftAt: string | null }[];
@@ -245,7 +245,9 @@ export interface MeetingRecap {
   recordings?: { id: string; callId: string; status: number; startedAt: string; durationMs: number; expiresAt: string | null }[];
 }
 
-export interface AttendanceReport { callId: string; meetingId: string; title: string; startedAt: string; endedAt: string | null; people: Attendee[] }
+export interface AttendanceReport { callId: string; meetingId: string; title: string; startedAt: string; endedAt: string | null; people: Attendee[];
+  /** The organiser's events policy shows only who came (T-667): no times, durations or roles. */
+  identityOnly?: boolean }
 
 export const meetingsApi = {
   get: (id: string) => request<Meeting>("GET", `/api/v1/meetings/${id}`),
