@@ -285,7 +285,7 @@ export function CalendarWorkspace() {
           {!isGuest && <>
             {(policy?.scheduleMeetings !== false || policy?.scheduleChannelMeetings !== false) &&
               <button type="button" className="bc-primary" title="Alt+N" onClick={() => setCreating(true)}><PlusOutlined aria-hidden="true" /> {t("meeting.new")}</button>}
-            {policy?.scheduleMeetings !== false && policy?.meetNow !== false &&
+            {policy?.scheduleMeetings !== false && policy?.privateMeetNow !== false &&
               <button type="button" onClick={() => setMeetingNow(true)}>{t("meeting.meetNow")}</button>}
             {policy?.webinars !== false && <button type="button" onClick={() => setCreatingWebinar(true)}>{t("webinar.new")}</button>}
             {policy?.townHalls !== false && <button type="button" onClick={() => setCreatingTownHall(true)}>{t("townHall.new")}</button>}

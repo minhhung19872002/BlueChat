@@ -164,6 +164,8 @@ export interface Me {
   copyRestriction?: boolean;
   /** Whether my meetings have Q&A (meeting policy, T-620). */
   meetingQa?: boolean;
+  /** Meet now from the calendar (meeting policy, T-622); meetNow is the channels'. */
+  privateMeetNow?: boolean;
   scheduleMeetings?: boolean;
   scheduleChannelMeetings?: boolean;
   cloudRecording?: boolean;

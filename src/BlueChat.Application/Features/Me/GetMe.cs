@@ -15,7 +15,7 @@ public sealed record MeDto(
     bool CreateTeams = true, bool PrivateChannels = true, bool SharedChannels = true, bool Feedback = true, bool ReadingView = true,
     bool ScheduleSendSuggestions = true, bool RequireMeetingLabel = false,
     bool MeetingReactions = true, bool SharedNotes = true, string EngagementReport = "Enabled",
-    bool CopyRestriction = true, bool MeetingQa = true);
+    bool CopyRestriction = true, bool MeetingQa = true, bool PrivateMeetNow = true);
 
 public sealed record GetMe : IRequest<MeDto>;
 
@@ -72,6 +72,8 @@ public sealed class GetMeHandler(BlueChatDbContext db, ICurrentUser me, IMediato
             // Attendance reports of the meetings I organise (T-617).
             meeting.AllowEngagementReport.ToString(),
             // "Prevent copying" and Q&A in the meetings I organise (T-619, T-620).
-            meeting.CopyRestriction, meeting.QnAEngagementMode == BlueChat.Infrastructure.Policies.QnAEngagementMode.Enabled);
+            meeting.CopyRestriction, meeting.QnAEngagementMode == BlueChat.Infrastructure.Policies.QnAEngagementMode.Enabled,
+            // Meet now from the calendar (T-622).
+            meeting.AllowPrivateMeetNow);
     }
 }

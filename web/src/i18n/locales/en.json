@@ -2638,6 +2638,7 @@
         "copyRestriction": "Organizers can prevent copying meeting chat",
         "qnAEngagementMode": "Q&A in meetings",
         "passcodeComplexity": "Meeting passcodes",
+        "allowPrivateMeetNow": "Meet now in private meetings",
         "allowMeetingReactions": "Reactions in meetings",
         "requireMeetingLabel": "Require a sensitivity label on meetings",
         "hiddenMeetingTemplates": "Meeting templates hidden from these people (new templates show)",

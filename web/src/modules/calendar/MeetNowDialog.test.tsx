@@ -19,7 +19,8 @@ describe("Meet now from the calendar (T-514)", () => {
     fireEvent.change(screen.getByLabelText("Meeting name"), { target: { value: "Quick sync" } });
     fireEvent.click(screen.getByRole("button", { name: "Get a link to share" }));
     expect(await screen.findByText(/\/meet\/123456789012$/)).toBeTruthy();
-    const body = create.mock.calls[0]![0] as { title: string; startAt: string; endAt: string; invitees: unknown[] };
+    const body = create.mock.calls[0]![0] as { title: string; startAt: string; endAt: string; invitees: unknown[]; instant?: boolean };
+    expect(body.instant).toBe(true); // checked against the private Meet now policy (T-622)
     expect(body.title).toBe("Quick sync");
     expect(body.invitees).toEqual([]);
     expect(new Date(body.endAt).getTime() - new Date(body.startAt).getTime()).toBe(MEET_NOW_MINUTES * 60_000);

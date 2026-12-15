@@ -27,7 +27,7 @@ export function MeetNowDialog({ timeZone, onClose, onCreated, onOptions, onStart
       const start = new Date();
       return meetingsApi.create({
         title: name.trim() || t("meeting.meetNowName"), descriptionHtml: null, startAt: start.toISOString(),
-        endAt: new Date(start.getTime() + MEET_NOW_MINUTES * 60_000).toISOString(), timeZone, recurrence: null, invitees: [],
+        endAt: new Date(start.getTime() + MEET_NOW_MINUTES * 60_000).toISOString(), timeZone, recurrence: null, invitees: [], instant: true,
       }).then((created) => { setMeeting(created.meeting); onCreated(created.meeting); return created.meeting; })
         .catch((failure: unknown) => { making.current = null; throw failure; });
     })();

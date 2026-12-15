@@ -996,4 +996,31 @@ public sealed class MeetingsTests(StackFixture stack)
         var created = await StackFixture.DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", Body("After", start, [new { userId = an.Id, required = true }])));
         created.GetProperty("passcode").GetString().Should().MatchRegex("^[0-9]{8}$");
     }
+
+    [Fact]
+    public async Task A_meeting_policy_without_private_meet_now_stops_meet_now_from_the_calendar_only()
+    {
+        // T-622: "Meet now in private meetings" — "Controls whether a user can start an instant private meeting".
+        var tenant = "mn-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var tenantId = (await StackFixture.DataAsync(await org.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        var (scope, db) = stack.Db(tenantId);
+        await using (scope)
+        {
+            var off = new Policy { Type = PolicyType.Meeting, Name = "No private meet now", Settings = """{"allowPrivateMeetNow":false}""" };
+            db.Policies.Add(off);
+            db.PolicyAssignments.Add(new PolicyAssignment { PolicyId = off.Id, UserId = org.Id, Type = PolicyType.Meeting });
+            await db.SaveChangesAsync();
+        }
+
+        (await StackFixture.DataAsync(await org.Client.GetAsync("/api/v1/me"))).GetProperty("privateMeetNow").GetBoolean().Should().BeFalse();
+        var now = DateTimeOffset.UtcNow;
+        var instant = await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Quick sync", startAt = now, endAt = now.AddHours(1), timeZone = "UTC", invitees = Array.Empty<object>(), instant = true,
+        });
+        instant.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await instant.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().Should().Be("meet_now_disabled");
+        await StackFixture.DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", Body("Scheduled", now.AddDays(1), [])));
+    }
 }

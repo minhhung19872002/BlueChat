@@ -77,6 +77,8 @@ export interface MeetingInput {
   templateId?: string;
   /** The sensitivity label to schedule with (T-610). */
   labelId?: string;
+  /** Meet now from the calendar (T-622). */
+  instant?: boolean;
 }
 
 /** Meeting options (T-148); enums as the server names them. */

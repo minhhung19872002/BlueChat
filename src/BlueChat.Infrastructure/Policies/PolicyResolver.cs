@@ -190,6 +190,10 @@ public sealed record MeetingPolicySettings
     /// passcodes", default Off (same reference) — for meetings this person schedules from then on.</summary>
     public PasscodeComplexity PasscodeComplexity { get; init; } = PasscodeComplexity.Default;
 
+    /// <summary>"AllowPrivateMeetNow" (T-622): "Meet now in private meetings" — "Controls whether a user can start an instant private
+    /// meeting", default On (same reference). BlueChat: Meet now from the calendar (T-514); <see cref="AllowMeetNow"/> stays the channels'.</summary>
+    public bool AllowPrivateMeetNow { get; init; } = true;
+
     /// <summary>"a default expiration time of 120 days"; "Minimum value: 1", "Maximum value: 99999", "-1 … never expire".
     /// "Any changes to this setting only affect newly created recordings."</summary>
     public int NewMeetingRecordingExpirationDays { get; init; } = 120;

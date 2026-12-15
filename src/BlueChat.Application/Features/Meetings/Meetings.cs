@@ -145,7 +145,8 @@ public sealed record CreateMeeting(
     Guid? TeamId = null,
     Guid? ChannelId = null,
     Guid? TemplateId = null,
-    Guid? LabelId = null)
+    Guid? LabelId = null,
+    bool Instant = false)
     : MeetingInput(Title, DescriptionHtml, StartAt, EndAt, TimeZone, Recurrence, Invitees), IRequest<CreatedMeetingDto>;
 
 public sealed record UpdateMeeting(
@@ -296,6 +297,12 @@ public sealed class CreateMeetingHandler(BlueChatDbContext db, ICurrentUser curr
         if (request.TeamId is not null ? !policy.AllowChannelMeetingScheduling : !policy.AllowPrivateMeetingScheduling)
         {
             throw AppException.Forbidden(request.TeamId is not null ? "channel_meeting_scheduling_disabled" : "meeting_scheduling_disabled");
+        }
+
+        // Meet now from the calendar (T-622): "whether a user can start an instant private meeting".
+        if (request.Instant && request.TeamId is null && !policy.AllowPrivateMeetNow)
+        {
+            throw AppException.Forbidden("meet_now_disabled");
         }
 
         // People of other organisations invited by address come as themselves (T-239).
