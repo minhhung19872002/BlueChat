@@ -47,6 +47,7 @@ export const POLICY_FIELDS: Record<number, Field[]> = {
     { key: "allowMeetingReactions", kind: "bool" }, { key: "allowBreakoutRooms", kind: "bool" },
     { key: "allowSharedNotes", kind: "bool" },
     { key: "allowEngagementReport", kind: "choice", options: ["Enabled", "Disabled", "ForceEnabled"] },
+    { key: "allowedUsersForMeetingDetails", kind: "choice", options: ["UsersAllowedToByPassTheLobby", "Everyone", "None"] },
   ],
   [PolicyType.Calling]: [{ key: "allowPrivateCalling", kind: "bool" }, { key: "busyOnBusy", kind: "choice", options: ["Disabled", "Enabled", "Unanswered", "UserOverride"] }],
   [PolicyType.Events]: [

@@ -822,7 +822,8 @@ public sealed class MeetingCodes(BlueChatDbContext db, ICurrentUser currentUser)
     }
 }
 
-public sealed class GetMeetingByCodeHandler(BlueChatDbContext db, MeetingCodes codes) : IRequestHandler<GetMeetingByCode, MeetingLobbyDto>
+public sealed class GetMeetingByCodeHandler(BlueChatDbContext db, MeetingCodes codes, ICurrentUser currentUser, MeetingRooms rooms,
+    BlueChat.Infrastructure.Policies.IPolicyResolver policies) : IRequestHandler<GetMeetingByCode, MeetingLobbyDto>
 {
     public async Task<MeetingLobbyDto> Handle(GetMeetingByCode request, CancellationToken ct)
     {
@@ -832,7 +833,15 @@ public sealed class GetMeetingByCodeHandler(BlueChatDbContext db, MeetingCodes c
         // "Show meeting info on join screen" (T-604): how many are in and whether the organiser is, before joining.
         int? peopleIn = null;
         bool? organizerIn = null;
-        if (MeetingOptionsDto.Read(meeting.Options).ShowJoinInfo)
+        // Who sees it is the organiser's meeting policy's (T-618): those who bypass the lobby, everyone, or nobody.
+        var options = MeetingOptionsDto.Read(meeting.Options);
+        var shown = options.ShowJoinInfo && (await policies.MeetingAsync(meeting.OrganizerId, ct)).AllowedUsersForMeetingDetails switch
+        {
+            BlueChat.Infrastructure.Policies.MeetingDetailsUsers.None => false,
+            BlueChat.Infrastructure.Policies.MeetingDetailsUsers.Everyone => true,
+            _ => await rooms.BypassesLobbyAsync(meeting, options, currentUser.UserId, ct),
+        };
+        if (shown)
         {
             var inRoom = await db.Calls.Where(c => c.ConversationId == meeting.ConversationId && c.State != CallState.Ended)
                 .SelectMany(c => db.CallParticipants.Where(p => p.CallId == c.Id && p.Response == CallResponse.Joined).Select(p => p.UserId)).ToListAsync(ct);

@@ -311,6 +311,30 @@ public sealed class MeetingRoomTests(StackFixture stack)
         var shown = await DataAsync(await walkIn.Client.GetAsync($"/api/v1/meetings/by-code/{code}"));
         shown.GetProperty("peopleIn").GetInt32().Should().Be(1);
         shown.GetProperty("organizerIn").GetBoolean().Should().BeTrue();
+
+        // AllowedUsersForMeetingDetails (T-618): by default only for those who bypass the lobby; someone who would wait sees nothing.
+        options["lobbyBypass"] = "Organizers";
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", options));
+        (await DataAsync(await walkIn.Client.GetAsync($"/api/v1/meetings/by-code/{code}"))).GetProperty("peopleIn").ValueKind.Should().Be(JsonValueKind.Null);
+        var tenantId = (await DataAsync(await org.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        var policy = new Policy { Type = PolicyType.Meeting, Name = "Details for all", Settings = """{"allowedUsersForMeetingDetails":"Everyone"}""" };
+        var (scope, db) = stack.Db(tenantId);
+        await using (scope)
+        {
+            db.Policies.Add(policy);
+            db.PolicyAssignments.Add(new PolicyAssignment { PolicyId = policy.Id, UserId = org.Id, Type = PolicyType.Meeting });
+            await db.SaveChangesAsync();
+        }
+
+        (await DataAsync(await walkIn.Client.GetAsync($"/api/v1/meetings/by-code/{code}"))).GetProperty("peopleIn").GetInt32().Should().Be(1);
+        var (noneScope, noneDb) = stack.Db(tenantId);
+        await using (noneScope)
+        {
+            await noneDb.Policies.Where(p => p.Id == policy.Id).ExecuteUpdateAsync(set => set.SetProperty(p => p.Settings, """{"allowedUsersForMeetingDetails":"None"}"""));
+        }
+
+        (await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/by-code/{code}"))).GetProperty("peopleIn").ValueKind.Should().Be(JsonValueKind.Null,
+            "None turns it off for everyone, the organiser too");
     }
 
     [Fact]

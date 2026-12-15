@@ -2578,6 +2578,8 @@
         "unsupported": "App permission policies cannot be assigned to groups."
       },
       "choice": {
+        "UsersAllowedToByPassTheLobby": "People who bypass the lobby",
+        "None": "Nobody",
         "UserControlled": "Each person decides",
         "OnForEveryone": "On for everyone",
         "OffForEveryone": "Off for everyone",
@@ -2630,6 +2632,7 @@
         "allowBreakoutRooms": "Breakout rooms",
         "allowSharedNotes": "Shared meeting notes",
         "allowEngagementReport": "Attendance reports",
+        "allowedUsersForMeetingDetails": "Who sees meeting info on the join screen",
         "allowMeetingReactions": "Reactions in meetings",
         "requireMeetingLabel": "Require a sensitivity label on meetings",
         "hiddenMeetingTemplates": "Meeting templates hidden from these people (new templates show)",

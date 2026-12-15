@@ -172,6 +172,11 @@ public sealed record MeetingPolicySettings
     /// prohibit meeting organizer from disabling it." — the meeting option "Allow attendance report" (T-369) of this person's meetings.</summary>
     public EngagementReportMode AllowEngagementReport { get; init; } = EngagementReportMode.Enabled;
 
+    /// <summary>"AllowedUsersForMeetingDetails" (T-618; same page): "Controls which users should have ability to see the meeting info details
+    /// on join screen. 'None' option should disable the feature completely." — who sees "Show meeting info on join screen" (T-604) in the
+    /// meetings this person organises; by default those who bypass the lobby.</summary>
+    public MeetingDetailsUsers AllowedUsersForMeetingDetails { get; init; } = MeetingDetailsUsers.UsersAllowedToByPassTheLobby;
+
     /// <summary>"a default expiration time of 120 days"; "Minimum value: 1", "Maximum value: 99999", "-1 … never expire".
     /// "Any changes to this setting only affect newly created recordings."</summary>
     public int NewMeetingRecordingExpirationDays { get; init; } = 120;
@@ -404,6 +409,14 @@ public static class BuiltInApps
     public const string Polls = "polls";
 
     public static readonly IReadOnlyList<string> All = [IncomingWebhook, OutgoingWebhook, Website, Polls];
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<MeetingDetailsUsers>))]
+public enum MeetingDetailsUsers
+{
+    UsersAllowedToByPassTheLobby,
+    Everyone,
+    None,
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<EngagementReportMode>))]
