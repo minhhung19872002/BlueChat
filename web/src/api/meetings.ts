@@ -144,6 +144,8 @@ export interface MeetingOptions {
   qaOff?: boolean;
   /** Only those who manage the Q&A reply (T-656). */
   qaRepliesOff?: boolean;
+  /** Only those who manage the Q&A post questions (T-657). */
+  qaQuestionsOff?: boolean;
   /** Co-organisers (T-152): invitees of the organisation, at most 10; only the organiser changes the list. */
   coOrganizerIds: string[];
   /** Who controls a town hall's production tools — starts and ends it (T-334). */

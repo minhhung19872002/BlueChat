@@ -2281,6 +2281,7 @@
     "qaModerated": "Moderate Q&A (questions wait for the organiser)",
     "qaOff": "Turn off Q&A",
     "qaRepliesOff": "Only organizers reply to Q&A questions",
+    "qaQuestionsOff": "Only organizers post Q&A questions",
     "qaAnonymousPosts": "Anonymous Q&A questions",
     "coOrganizers": "Co-organisers (they run the meeting with you)",
     "coOrganizersNone": "Invite people of your organisation to choose co-organisers.",
@@ -2312,6 +2313,7 @@
   },
   "qa": {
     "off": "Q&A is turned off for this meeting.",
+    "questionsOff": "Only organizers can post questions here; you can still vote and reply.",
     "export": "Export to CSV",
     "title": "Q&A",
     "askAnonymously": "Ask anonymously",

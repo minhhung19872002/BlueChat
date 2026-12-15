@@ -2281,6 +2281,7 @@
     "qaModerated": "Kiểm duyệt hỏi & đáp (câu hỏi chờ người tổ chức duyệt)",
     "qaOff": "Tắt Hỏi & Đáp",
     "qaRepliesOff": "Chỉ người tổ chức trả lời câu hỏi Hỏi & Đáp",
+    "qaQuestionsOff": "Chỉ người tổ chức đặt câu hỏi Hỏi & Đáp",
     "qaAnonymousPosts": "Cho hỏi ẩn danh trong hỏi & đáp",
     "coOrganizers": "Đồng tổ chức (cùng bạn điều hành cuộc họp)",
     "coOrganizersNone": "Hãy mời người trong tổ chức để chọn đồng tổ chức.",
@@ -2312,6 +2313,7 @@
   },
   "qa": {
     "off": "Hỏi & Đáp của cuộc họp này đang tắt.",
+    "questionsOff": "Chỉ người tổ chức đặt câu hỏi ở đây; bạn vẫn bình chọn và trả lời được.",
     "export": "Xuất ra CSV",
     "title": "Hỏi & đáp",
     "askAnonymously": "Hỏi ẩn danh",

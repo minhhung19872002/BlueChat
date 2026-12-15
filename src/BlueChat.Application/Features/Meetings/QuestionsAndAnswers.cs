@@ -236,6 +236,12 @@ public sealed class AskMeetingQuestionHandler(BlueChatDbContext db, ICurrentUser
         }
 
         var options = MeetingOptionsDto.Read(meeting.Options);
+        // Questions off (T-657): those who manage the Q&A still post.
+        if (options.QaQuestionsOff && !await questions.ManagesAsync(meeting, currentUser.UserId, ct))
+        {
+            throw AppException.Forbidden("questions_off");
+        }
+
         if (request.Anonymous && !options.QaAnonymousPosts)
         {
             throw AppException.BadRequest("qa_anonymous_off");

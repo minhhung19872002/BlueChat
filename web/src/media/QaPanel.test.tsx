@@ -47,6 +47,19 @@ describe("meeting Q&A", () => {
     options.mockResolvedValue({});
   });
 
+  it("leaves asking to those who manage the Q&A when questions are off (T-657)", async () => {
+    options.mockResolvedValue({ qaQuestionsOff: true });
+    questions.mockResolvedValue([q("1", "Open?")]);
+    render(<QaPanel meetingId="m1" organizer={false} onClose={() => undefined} />);
+    expect(await screen.findByText(/Only organizers can post questions here/)).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: "Ask a question" })).toBeNull();
+    expect(screen.getByText("Open?")).toBeTruthy();
+    cleanup();
+    render(<QaPanel meetingId="m1" organizer onClose={() => undefined} />);
+    expect(await screen.findByRole("textbox", { name: "Ask a question" })).toBeTruthy();
+    options.mockResolvedValue({});
+  });
+
   it("offers Reply only to those who manage the Q&A when replies are off (T-656)", async () => {
     options.mockResolvedValue({ qaRepliesOff: true });
     questions.mockResolvedValue([q("1", "Open?")]);

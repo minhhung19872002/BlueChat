@@ -27,11 +27,11 @@ public sealed class MeetingQaTests(StackFixture stack)
     }
 
     // Hidden attendee names need chosen presenters (T-507): none are chosen then, so everyone invited attends.
-    private static object Options(bool moderated, bool hideNames = false, bool anonymous = false, bool off = false, bool repliesOff = false) => new
+    private static object Options(bool moderated, bool hideNames = false, bool anonymous = false, bool off = false, bool repliesOff = false, bool questionsOff = false) => new
     {
         lobbyBypass = "Organization", presenters = hideNames ? "Specific" : "Everyone", presenterIds = Array.Empty<Guid>(), attendeeMic = true, attendeeCamera = true,
         chat = "On", reactions = true, recordAutomatically = false, locked = false, hideAttendeeNames = hideNames, allowForwarding = true,
-        qaModerated = moderated, qaAnonymousPosts = anonymous, qaOff = off, qaRepliesOff = repliesOff,
+        qaModerated = moderated, qaAnonymousPosts = anonymous, qaOff = off, qaRepliesOff = repliesOff, qaQuestionsOff = questionsOff,
     };
 
     [Fact]
@@ -56,6 +56,27 @@ public sealed class MeetingQaTests(StackFixture stack)
             "question_replies_off");
         await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/meetings/questions/{question}/replies", new { text = "Friday", asOrganizer = true }));
         (await ListAsync(an, meeting)).Single().GetProperty("replies").GetArrayLength().Should().Be(2, "earlier replies stay");
+    }
+
+    [Fact]
+    public async Task With_questions_off_only_those_who_manage_the_qa_post_while_others_still_vote()
+    {
+        // T-657: "To prevent attendees from posting questions, turn off the Questions toggle."
+        var tenant = "qq-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var created = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Town", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC",
+            invitees = new object[] { new { userId = an.Id, required = true } },
+        }));
+        var meeting = created.GetProperty("meeting").GetProperty("id").GetGuid();
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{meeting}/options", Options(moderated: false, questionsOff: true)));
+        await RefusedAsync(await an.Client.PostAsJsonAsync($"/api/v1/meetings/{meeting}/questions", new { text = "When?" }), HttpStatusCode.Forbidden, "questions_off");
+        var question = (await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/meetings/{meeting}/questions", new { text = "Which day suits?" }))).GetProperty("id").GetGuid();
+        await DataAsync(await an.Client.PutAsJsonAsync($"/api/v1/meetings/questions/{question}/vote", new { on = true }));
+        await DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/meetings/questions/{question}/replies", new { text = "Friday" }));
+        (await ListAsync(an, meeting)).Single().GetProperty("votes").GetInt32().Should().Be(1);
     }
 
     [Fact]

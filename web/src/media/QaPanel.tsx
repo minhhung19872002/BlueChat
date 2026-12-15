@@ -22,17 +22,19 @@ export function QaPanel({ meetingId, organizer: runs, presenter = false, onClose
   const [off, setOff] = useState(false);
   // Replies left to those who manage the Q&A (T-656).
   const [repliesOff, setRepliesOff] = useState(false);
+  // Questions left to those who manage the Q&A (T-657).
+  const [questionsOff, setQuestionsOff] = useState(false);
   useEffect(() => {
     let live = true;
     void meetingsApi.options(meetingId).then((o) => {
       if (!live) return;
       setPresentersManage(o.qaPresentersManage ?? false);
       setAnonymousAllowed(o.qaAnonymousPosts ?? false);
-      setOff(o.qaOff ?? false); setRepliesOff(o.qaRepliesOff ?? false);
+      setOff(o.qaOff ?? false); setRepliesOff(o.qaRepliesOff ?? false); setQuestionsOff(o.qaQuestionsOff ?? false);
     }).catch(() => undefined);
     const off = onEvent((event) => {
       if (event.type === "meeting.options" && (event.payload as { meetingId?: unknown } | null)?.meetingId === meetingId) {
-        void meetingsApi.options(meetingId).then((o) => { if (live) { setPresentersManage(o.qaPresentersManage ?? false); setAnonymousAllowed(o.qaAnonymousPosts ?? false); setOff(o.qaOff ?? false); setRepliesOff(o.qaRepliesOff ?? false); } })
+        void meetingsApi.options(meetingId).then((o) => { if (live) { setPresentersManage(o.qaPresentersManage ?? false); setAnonymousAllowed(o.qaAnonymousPosts ?? false); setOff(o.qaOff ?? false); setRepliesOff(o.qaRepliesOff ?? false); setQuestionsOff(o.qaQuestionsOff ?? false); } })
           .catch(() => undefined);
       }
     });
@@ -141,12 +143,13 @@ export function QaPanel({ meetingId, organizer: runs, presenter = false, onClose
         {published.length === 0 && waiting.length === 0 ? <p>{t("qa.empty")}</p> : <ul>{published.map(item)}</ul>}
       </div>
       {failed && <p role="alert">{t("qa.failed")}</p>}
-      <form onSubmit={(event) => { event.preventDefault(); ask(); }}>
+      {questionsOff && !organizer && <p role="status">{t("qa.questionsOff")}</p>}
+      {(!questionsOff || organizer) && <form onSubmit={(event) => { event.preventDefault(); ask(); }}>
         <input aria-label={t("qa.ask")} placeholder={t("qa.ask")} value={text} maxLength={1000} onChange={(event) => setText(event.target.value)} />
         <button type="submit" disabled={!text.trim()}>{t("qa.send")}</button>
         {anonymousAllowed && <label className="bc-qa-anonymous"><input type="checkbox" checked={anonymous} onChange={(event) => setAnonymous(event.target.checked)} />
           {t("qa.askAnonymously")}</label>}
-      </form>
+      </form>}
       </>}
     </aside>
   );
