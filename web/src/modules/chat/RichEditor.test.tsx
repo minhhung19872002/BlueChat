@@ -24,6 +24,28 @@ describe("spelling (T-688)", () => {
   });
 });
 
+describe("pasting without formatting (T-692)", () => {
+  /** A paste of rich text as ProseMirror reads it: the HTML and the plain text of the clipboard. */
+  function pasteText(target: Element, html: string, text: string) {
+    const event = new Event("paste", { bubbles: true, cancelable: true }) as Event & { clipboardData: unknown };
+    event.clipboardData = { files: [], types: ["text/html", "text/plain"], getData: (type: string) => (type === "text/html" ? html : type === "text/plain" ? text : "") };
+    target.dispatchEvent(event);
+  }
+
+  it("keeps the formatting of a paste, and drops it with Ctrl+Shift+V", async () => {
+    const onChange = vi.fn();
+    render(<RichEditor label="Message" onChange={onChange} />);
+    const box = await screen.findByRole("textbox", { name: "Message" });
+    pasteText(box, "<p><strong>Bold</strong> words</p>", "Bold words");
+    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith(expect.stringContaining("<strong>Bold</strong>"), "Bold words"));
+    // Ctrl+Shift+V: Shift is down while the paste comes.
+    box.dispatchEvent(new KeyboardEvent("keydown", { key: "Shift", keyCode: 16, shiftKey: true, bubbles: true }));
+    pasteText(box, "<p><em>Plain</em></p>", "Plain");
+    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith(expect.stringContaining("Plain"), expect.stringContaining("Plain")));
+    expect(onChange.mock.lastCall![0]).not.toContain("<em>");
+  });
+});
+
 describe("pasting images copied from web pages (T-643)", () => {
   it("tells an image copied from a web page from a screenshot", () => {
     expect(pastedInternetImage([png], '<meta charset="utf-8"><img src="https://example.com/cat.png" alt="cat">')).toBe(true);
