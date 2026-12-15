@@ -49,6 +49,7 @@ export const POLICY_FIELDS: Record<number, Field[]> = {
     { key: "allowEngagementReport", kind: "choice", options: ["Enabled", "Disabled", "ForceEnabled"] },
     { key: "allowedUsersForMeetingDetails", kind: "choice", options: ["UsersAllowedToByPassTheLobby", "Everyone", "None"] },
     { key: "copyRestriction", kind: "bool" }, { key: "qnAEngagementMode", kind: "choice", options: ["Enabled", "Disabled"] },
+    { key: "passcodeComplexity", kind: "choice", options: ["Default", "NumericOnly"] },
   ],
   [PolicyType.Calling]: [{ key: "allowPrivateCalling", kind: "bool" }, { key: "busyOnBusy", kind: "choice", options: ["Disabled", "Enabled", "Unanswered", "UserOverride"] }],
   [PolicyType.Events]: [

@@ -90,6 +90,10 @@ public static class MeetingRules
     /// <summary>6 characters without look-alikes (0/O, 1/l/I).</summary>
     public static string NewPasscode() => RandomNumberGenerator.GetString("ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789", 6);
 
+    /// <summary>A passcode as the organiser's meeting policy wants it: 8 digits with "numeric-only meeting passcodes" (T-621).</summary>
+    public static string NewPasscode(BlueChat.Infrastructure.Policies.PasscodeComplexity complexity) =>
+        complexity == BlueChat.Infrastructure.Policies.PasscodeComplexity.NumericOnly ? RandomNumberGenerator.GetString("0123456789", 8) : NewPasscode();
+
     private const int Iterations = 100_000;
 
     /// <summary>PBKDF2-SHA256 with a random salt: "pbkdf2$iterations$salt$hash" (base64).</summary>
@@ -298,7 +302,7 @@ public sealed class CreateMeetingHandler(BlueChatDbContext db, ICurrentUser curr
         request = request with { Invitees = await external.ResolveAsync(request.Invitees, [], ct) };
         await access.CheckInviteesAsync(request.Invitees, currentUser.UserId, ct);
         var now = clock.GetUtcNow();
-        var passcode = MeetingRules.NewPasscode();
+        var passcode = MeetingRules.NewPasscode(policy.PasscodeComplexity);
         // A channel meeting (T-142, docs/00 D49): a post in the channel announces it and its thread is the meeting's chat.
         Guid? post = null;
         if (request.TeamId is { } teamId && request.ChannelId is { } channelId)

@@ -186,6 +186,10 @@ public sealed record MeetingPolicySettings
     /// default On (same reference) — Disabled, this person's meetings have no Q&amp;A.</summary>
     public QnAEngagementMode QnAEngagementMode { get; init; } = QnAEngagementMode.Enabled;
 
+    /// <summary>"PasscodeComplexity" (T-621): "Allow numeric-only meeting passcodes" — "Controls whether meetings use 8-digit numeric-only
+    /// passcodes", default Off (same reference) — for meetings this person schedules from then on.</summary>
+    public PasscodeComplexity PasscodeComplexity { get; init; } = PasscodeComplexity.Default;
+
     /// <summary>"a default expiration time of 120 days"; "Minimum value: 1", "Maximum value: 99999", "-1 … never expire".
     /// "Any changes to this setting only affect newly created recordings."</summary>
     public int NewMeetingRecordingExpirationDays { get; init; } = 120;
@@ -418,6 +422,13 @@ public static class BuiltInApps
     public const string Polls = "polls";
 
     public static readonly IReadOnlyList<string> All = [IncomingWebhook, OutgoingWebhook, Website, Polls];
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<PasscodeComplexity>))]
+public enum PasscodeComplexity
+{
+    Default,
+    NumericOnly,
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<QnAEngagementMode>))]

@@ -972,4 +972,28 @@ public sealed class MeetingsTests(StackFixture stack)
         (await an.Client.PutAsJsonAsync("/api/v1/me/settings", settings)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
+
+    [Fact]
+    public async Task A_meeting_policy_with_numeric_only_passcodes_gives_new_meetings_eight_digits()
+    {
+        // T-621: "Allow numeric-only meeting passcodes" — "Controls whether meetings use 8-digit numeric-only passcodes".
+        var tenant = "pc-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var start = DateTimeOffset.UtcNow.AddDays(1);
+        (await StackFixture.DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", Body("Before", start, [new { userId = an.Id, required = true }]))))
+            .GetProperty("passcode").GetString().Should().HaveLength(6);
+        var tenantId = (await StackFixture.DataAsync(await org.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        var (scope, db) = stack.Db(tenantId);
+        await using (scope)
+        {
+            var numeric = new Policy { Type = PolicyType.Meeting, Name = "Numeric passcodes", Settings = """{"passcodeComplexity":"NumericOnly"}""" };
+            db.Policies.Add(numeric);
+            db.PolicyAssignments.Add(new PolicyAssignment { PolicyId = numeric.Id, UserId = org.Id, Type = PolicyType.Meeting });
+            await db.SaveChangesAsync();
+        }
+
+        var created = await StackFixture.DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", Body("After", start, [new { userId = an.Id, required = true }])));
+        created.GetProperty("passcode").GetString().Should().MatchRegex("^[0-9]{8}$");
+    }
 }
