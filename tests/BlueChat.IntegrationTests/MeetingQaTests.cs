@@ -27,12 +27,36 @@ public sealed class MeetingQaTests(StackFixture stack)
     }
 
     // Hidden attendee names need chosen presenters (T-507): none are chosen then, so everyone invited attends.
-    private static object Options(bool moderated, bool hideNames = false, bool anonymous = false, bool off = false) => new
+    private static object Options(bool moderated, bool hideNames = false, bool anonymous = false, bool off = false, bool repliesOff = false) => new
     {
         lobbyBypass = "Organization", presenters = hideNames ? "Specific" : "Everyone", presenterIds = Array.Empty<Guid>(), attendeeMic = true, attendeeCamera = true,
         chat = "On", reactions = true, recordAutomatically = false, locked = false, hideAttendeeNames = hideNames, allowForwarding = true,
-        qaModerated = moderated, qaAnonymousPosts = anonymous, qaOff = off,
+        qaModerated = moderated, qaAnonymousPosts = anonymous, qaOff = off, qaRepliesOff = repliesOff,
     };
+
+    [Fact]
+    public async Task With_replies_off_only_those_who_manage_the_qa_reply_and_earlier_replies_stay()
+    {
+        // T-656: "To prevent attendees from replying to posted questions, turn off the Replies toggle."
+        var tenant = "qr-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var created = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Town", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC",
+            invitees = new object[] { new { userId = an.Id, required = true } },
+        }));
+        var meeting = created.GetProperty("meeting").GetProperty("id").GetGuid();
+        var question = (await DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/meetings/{meeting}/questions", new { text = "When?" }))).GetProperty("id").GetGuid();
+        await DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/meetings/questions/{question}/replies", new { text = "Soon, I hope" }));
+
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{meeting}/options", Options(moderated: false, repliesOff: true)));
+        (await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{meeting}/options"))).GetProperty("qaRepliesOff").GetBoolean().Should().BeTrue();
+        await RefusedAsync(await an.Client.PostAsJsonAsync($"/api/v1/meetings/questions/{question}/replies", new { text = "x" }), HttpStatusCode.Forbidden,
+            "question_replies_off");
+        await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/meetings/questions/{question}/replies", new { text = "Friday", asOrganizer = true }));
+        (await ListAsync(an, meeting)).Single().GetProperty("replies").GetArrayLength().Should().Be(2, "earlier replies stay");
+    }
 
     [Fact]
     public async Task The_organiser_turns_the_qa_off_and_on_again_without_losing_questions()

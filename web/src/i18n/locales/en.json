@@ -2280,6 +2280,7 @@
     "allowInviteForwarding": "Allow forwarding the invitation",
     "qaModerated": "Moderate Q&A (questions wait for the organiser)",
     "qaOff": "Turn off Q&A",
+    "qaRepliesOff": "Only organizers reply to Q&A questions",
     "qaAnonymousPosts": "Anonymous Q&A questions",
     "coOrganizers": "Co-organisers (they run the meeting with you)",
     "coOrganizersNone": "Invite people of your organisation to choose co-organisers.",

@@ -20,17 +20,19 @@ export function QaPanel({ meetingId, organizer: runs, presenter = false, onClose
   const [anonymous, setAnonymous] = useState(false);
   // The organiser turned the Q&A off (T-172).
   const [off, setOff] = useState(false);
+  // Replies left to those who manage the Q&A (T-656).
+  const [repliesOff, setRepliesOff] = useState(false);
   useEffect(() => {
     let live = true;
     void meetingsApi.options(meetingId).then((o) => {
       if (!live) return;
       setPresentersManage(o.qaPresentersManage ?? false);
       setAnonymousAllowed(o.qaAnonymousPosts ?? false);
-      setOff(o.qaOff ?? false);
+      setOff(o.qaOff ?? false); setRepliesOff(o.qaRepliesOff ?? false);
     }).catch(() => undefined);
     const off = onEvent((event) => {
       if (event.type === "meeting.options" && (event.payload as { meetingId?: unknown } | null)?.meetingId === meetingId) {
-        void meetingsApi.options(meetingId).then((o) => { if (live) { setPresentersManage(o.qaPresentersManage ?? false); setAnonymousAllowed(o.qaAnonymousPosts ?? false); setOff(o.qaOff ?? false); } })
+        void meetingsApi.options(meetingId).then((o) => { if (live) { setPresentersManage(o.qaPresentersManage ?? false); setAnonymousAllowed(o.qaAnonymousPosts ?? false); setOff(o.qaOff ?? false); setRepliesOff(o.qaRepliesOff ?? false); } })
           .catch(() => undefined);
       }
     });
@@ -105,7 +107,7 @@ export function QaPanel({ meetingId, organizer: runs, presenter = false, onClose
           onClick={() => act(meetingsApi.moderateQuestion(q.id, q.answered ? "Reopen" : "Answered"))}>{t(q.answered ? "qa.reopen" : "qa.markAnswered")}</button>}
         {organizer && <button type="button" onClick={() => void meetingsApi.moderateQuestion(q.id, "Dismiss")
           .then(() => setQuestions((list) => list.filter((x) => x.id !== q.id))).catch(() => setFailed(true))}>{t("qa.dismiss")}</button>}
-        {q.state === QuestionState.Published && <button type="button" aria-expanded={replying === q.id}
+        {q.state === QuestionState.Published && (organizer || !repliesOff) && <button type="button" aria-expanded={replying === q.id}
           onClick={() => { setReplying(replying === q.id ? null : q.id); setReply(""); }}>{t("qa.reply")}</button>}
       </div>
       {(q.replies ?? []).length > 0 && <ul className="bc-call-qa-replies" aria-label={t("qa.replies")}>

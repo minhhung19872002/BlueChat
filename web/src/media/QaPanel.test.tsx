@@ -47,6 +47,18 @@ describe("meeting Q&A", () => {
     options.mockResolvedValue({});
   });
 
+  it("offers Reply only to those who manage the Q&A when replies are off (T-656)", async () => {
+    options.mockResolvedValue({ qaRepliesOff: true });
+    questions.mockResolvedValue([q("1", "Open?")]);
+    render(<QaPanel meetingId="m1" organizer={false} onClose={() => undefined} />);
+    expect(await screen.findByText("Open?")).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Reply" })).toBeNull());
+    cleanup();
+    render(<QaPanel meetingId="m1" organizer onClose={() => undefined} />);
+    expect(await screen.findByRole("button", { name: "Reply" })).toBeTruthy();
+    options.mockResolvedValue({});
+  });
+
   it("lets those running the meeting export the Q&A as CSV, and no one else (T-172)", async () => {
     questions.mockResolvedValue([]);
     questionsCsv.mockResolvedValue(new Blob(["Question"], { type: "text/csv" }));

@@ -1117,6 +1117,10 @@ public sealed record MeetingOptionsDto
     /// data"). Those who manage the Q&amp;A still see it; turned on again, everything is back.</summary>
     public bool QaOff { get; init; }
 
+    /// <summary>Only those who manage the Q&amp;A reply to questions (T-656; Microsoft Support "Host a town hall in Microsoft Teams", read
+    /// 2026-12-15: "To prevent attendees from replying to posted questions, turn off the Replies toggle"). Earlier replies stay.</summary>
+    public bool QaRepliesOff { get; init; }
+
     /// <summary>Co-organisers (T-152): invitees of the organisation who run the meeting with the organiser, at most 10.</summary>
     public IReadOnlyList<Guid> CoOrganizerIds { get; init; } = [];
 

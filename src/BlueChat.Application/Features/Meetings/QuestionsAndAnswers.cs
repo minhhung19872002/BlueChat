@@ -339,6 +339,12 @@ public sealed class ReplyMeetingQuestionHandler(BlueChatDbContext db, ICurrentUs
             throw AppException.Forbidden("meeting_organizer_only");
         }
 
+        // Replies off (T-656): those who manage the Q&A still answer.
+        if (MeetingOptionsDto.Read(meeting.Options).QaRepliesOff && !await questions.ManagesAsync(meeting, currentUser.UserId, ct))
+        {
+            throw AppException.Forbidden("question_replies_off");
+        }
+
         if (await db.MeetingQuestionReplies.CountAsync(r => r.QuestionId == question.Id, ct) >= MeetingQuestions.MaxReplies)
         {
             throw AppException.Conflict("question_replies_full");
