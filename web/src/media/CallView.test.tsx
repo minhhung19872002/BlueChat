@@ -604,6 +604,14 @@ describe("call view", () => {
     expect(await screen.findByRole("button", { name: "Ringing…" })).toBeTruthy();
   });
 
+  it("opens Call health from the controls (T-699)", async () => {
+    const stats = vi.fn(() => Promise.resolve(new Map() as unknown as RTCStatsReport));
+    render(<CallView snapshot={snapshot} connection={{ ...connection, stats } as unknown as CallConnection} callId="call-1" onHangUp={() => undefined} />);
+    fireEvent.click(screen.getByRole("button", { name: "Call health" }));
+    expect(await screen.findByRole("complementary", { name: "Call health" })).toBeTruthy();
+    await waitFor(() => expect(stats).toHaveBeenCalled());
+  });
+
   it("offers View lobby and Mute these notifications on the lobby notice (T-698)", () => {
     const call = {
       id: "call-1", conversationId: "chat-1", video: true, state: 1, startedBy: "org", startedAt: "", answeredAt: "", endedAt: null,

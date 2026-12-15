@@ -645,3 +645,11 @@
 /* "View lobby" and "Mute these notifications" on the lobby notice (T-698). */
 .bc-call-lobby-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; justify-content: flex-end; }
 .bc-call-lobby-list .bc-call-lobby-actions button { background: transparent; color: inherit; text-decoration: underline; padding-inline: 0.3rem; }
+/* Call health (T-699): label and number on one line, in four parts. */
+.bc-call-health-body { overflow: auto; padding: 0 0.75rem 0.75rem; }
+.bc-call-health-body h3 { margin: 0.75rem 0 0.25rem; font-size: 0.9rem; }
+.bc-call-health-body dl { margin: 0; display: grid; gap: 0.15rem; }
+.bc-call-health-body dl > div { display: flex; justify-content: space-between; gap: 0.75rem; font-size: 0.85rem; }
+.bc-call-health-body dt { opacity: 0.8; }
+.bc-call-health-body dd { margin: 0; font-variant-numeric: tabular-nums; text-align: end; }
+.bc-call-health-note { font-size: 0.8rem; opacity: 0.75; }

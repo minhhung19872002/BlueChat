@@ -519,6 +519,9 @@ export class CallConnection {
   /** My own shared screen, to see the marks others put on it. */
   get localScreen(): MediaStreamTrack | null { return this.screen; }
 
+  /** The connection's statistics now, for "Call health" (T-699). */
+  stats(): Promise<RTCStatsReport> { return this.pc.getStats(); }
+
   private sendState(): void {
     this.send({ type: "state", mic: this.snapshot.micOn, camera: this.snapshot.cameraOn,
       beside: this.snapshot.sharingScreen && this.snapshot.besideContent === true });

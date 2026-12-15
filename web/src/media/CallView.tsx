@@ -9,7 +9,7 @@ import { ScreenMarks } from "./ScreenMarks";
 import { useMirror } from "./mirror";
 import { useMeetingEnd } from "./useMeetingEnd";
 import type { ShownReaction } from "../api/brandedReactions";
-import { AppstoreAddOutlined, ArrowsAltOutlined, ShrinkOutlined, CommentOutlined, CompressOutlined, DownOutlined, ExpandOutlined, HourglassOutlined, ReloadOutlined, LockOutlined, SettingOutlined, AppstoreOutlined, AudioMutedOutlined, AudioOutlined, DesktopOutlined, LeftOutlined, LikeOutlined, PushpinOutlined, RightOutlined, StarOutlined, MessageOutlined, PauseCircleOutlined, PhoneOutlined, StopOutlined, TeamOutlined, ApartmentOutlined, FileTextOutlined, QuestionCircleOutlined, VideoCameraAddOutlined, UserAddOutlined, VideoCameraOutlined, EyeOutlined, EyeInvisibleOutlined } from "@ant-design/icons";
+import { AppstoreAddOutlined, ArrowsAltOutlined, DashboardOutlined, ShrinkOutlined, CommentOutlined, CompressOutlined, DownOutlined, ExpandOutlined, HourglassOutlined, ReloadOutlined, LockOutlined, SettingOutlined, AppstoreOutlined, AudioMutedOutlined, AudioOutlined, DesktopOutlined, LeftOutlined, LikeOutlined, PushpinOutlined, RightOutlined, StarOutlined, MessageOutlined, PauseCircleOutlined, PhoneOutlined, StopOutlined, TeamOutlined, ApartmentOutlined, FileTextOutlined, QuestionCircleOutlined, VideoCameraAddOutlined, UserAddOutlined, VideoCameraOutlined, EyeOutlined, EyeInvisibleOutlined } from "@ant-design/icons";
 import { CallChat } from "./CallChat";
 import { ChatBubbles } from "./ChatBubbles";
 import { QaPanel } from "./QaPanel";
@@ -17,6 +17,7 @@ import { BreakoutPanel } from "./BreakoutPanel";
 import { BreakoutChooser, useChoosableRooms } from "./BreakoutChooser";
 import { MeetingAppsPanel } from "./MeetingAppsPanel";
 import { MeetingNotesPanel } from "./MeetingNotesPanel";
+import { CallHealthPanel } from "./CallHealthPanel";
 import { MeetingOptionsDialog } from "../modules/calendar/MeetingOptionsDialog";
 import { RttPanel } from "./RttPanel";
 import { CommentsPanel } from "./CommentsPanel";
@@ -764,6 +765,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   const [breaking, setBreaking] = useState(false);
   const [noting, setNoting] = useState(false);
   const [appsOpen, setAppsOpen] = useState(false);
+  const [healthOpen, setHealthOpen] = useState(false);
   // The smaller meeting window (T-695; Microsoft Support "Multitask during a Microsoft Teams meeting", read 2026-12-15: "a smaller meeting
   // window will appear in the corner of your screen" … "You can also control your mic and camera, share content, and leave the meeting."):
   // the call shrinks to a corner, the app behind it works as usual, and the call goes on (its sound keeps playing).
@@ -1141,6 +1143,8 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
             .catch((error: unknown) => setRecordingError(error instanceof ApiError && error.code === "recording_disabled" ? "recording.disabled" : "recording.failed")); }}><VideoCameraAddOutlined aria-hidden="true" /></button>],
           ["notes", meetingId && <button type="button" aria-pressed={noting} aria-label={t("meetingNotes.title")} onClick={() => setNoting((open) => !open)}>
           <FileTextOutlined aria-hidden="true" /></button>],
+          ["health", <button type="button" aria-pressed={healthOpen} aria-label={t("health.title")} onClick={() => setHealthOpen((open) => !open)}>
+          <DashboardOutlined aria-hidden="true" /></button>],
           ["apps", meetingId && conversationId && <button type="button" aria-pressed={appsOpen} aria-label={t("call.apps")} onClick={() => setAppsOpen((open) => !open)}>
           <AppstoreAddOutlined aria-hidden="true" /></button>],
           ["qa", meetingId && <button type="button" aria-pressed={asking} aria-label={t("qa.title")} onClick={() => setAsking((open) => !open)}>
@@ -1240,6 +1244,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
         onSwitch={(conversationId) => onSwitch(conversationId, conversationId === call.conversationId ? breakoutOf : breakoutMeeting)}
         onClose={() => setBreaking(false)} />}
       {choosing && choosable && <BreakoutChooser state={choosable} onChosen={() => setChoosing(false)} onClose={() => setChoosing(false)} />}
+      {healthOpen && <CallHealthPanel connection={connection} snapshot={snapshot} onClose={() => setHealthOpen(false)} />}
       {appsOpen && meetingId && conversationId && <MeetingAppsPanel conversationId={conversationId} onClose={() => setAppsOpen(false)} />}
       {noting && meetingId && <MeetingNotesPanel meetingId={meetingId} call={call} onClose={() => setNoting(false)} />}
       {asking && meetingId && <QaPanel meetingId={meetingId} organizer={runsMeeting(role)} presenter={role === CallRole.Presenter} onClose={() => setAsking(false)} />}
