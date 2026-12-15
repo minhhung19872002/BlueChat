@@ -45,8 +45,9 @@ public sealed class MeetingsController(IMediator mediator) : ControllerBase
     /// <summary>My past meetings with their recaps, newest first (T-346).</summary>
     [HttpGet("recaps")]
     public async Task<ApiResponse<IReadOnlyList<MeetingRecapItemDto>>> Recaps([FromQuery] string? q, [FromQuery] bool attended = false,
-        [FromQuery] bool recorded = false, [FromQuery] DateTimeOffset? before = null, [FromQuery] int limit = 30, CancellationToken ct = default) =>
-        ApiResponse.Ok(await mediator.Send(new GetMyMeetingRecaps(q, attended, recorded, before, limit), ct));
+        [FromQuery] bool recorded = false, [FromQuery] DateTimeOffset? before = null, [FromQuery] int limit = 30, [FromQuery] bool missed = false,
+        [FromQuery] bool followed = false, CancellationToken ct = default) =>
+        ApiResponse.Ok(await mediator.Send(new GetMyMeetingRecaps(q, attended, recorded, before, limit, missed, followed), ct));
 
     public sealed record JoinBody(string? Passcode);
 

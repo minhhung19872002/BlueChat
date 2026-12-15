@@ -13,9 +13,13 @@ export function RecapsDialog({ onOpen, onClose }: { onOpen: (meeting: Meeting) =
   const [query, setQuery] = useState("");
   const [attended, setAttended] = useState(false);
   const [recorded, setRecorded] = useState(false);
+  // "Missed" and "Followed" (T-613): invited but never joined; answered "Follow".
+  const [missed, setMissed] = useState(false);
+  const [followed, setFollowed] = useState(false);
   const [opening, setOpening] = useState<string | null>(null);
   const q = query.trim();
-  const recaps = useQuery({ queryKey: ["meeting-recaps", q, attended, recorded], queryFn: () => meetingsApi.recaps({ q, attended, recorded }) });
+  const recaps = useQuery({ queryKey: ["meeting-recaps", q, attended, recorded, missed, followed],
+    queryFn: () => meetingsApi.recaps({ q, attended, recorded, missed, followed }) });
   const when = (iso: string) => new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
   const open = (meetingId: string) => {
     setOpening(meetingId);
@@ -28,6 +32,8 @@ export function RecapsDialog({ onOpen, onClose }: { onOpen: (meeting: Meeting) =
       <input type="search" aria-label={t("recaps.search")} placeholder={t("recaps.search")} value={query} maxLength={100}
         onChange={(event) => setQuery(event.target.value)} />
       <label><input type="checkbox" checked={attended} onChange={(event) => setAttended(event.target.checked)} /> {t("recaps.attended")}</label>
+      <label><input type="checkbox" checked={missed} onChange={(event) => setMissed(event.target.checked)} /> {t("recaps.missed")}</label>
+      <label><input type="checkbox" checked={followed} onChange={(event) => setFollowed(event.target.checked)} /> {t("recaps.followed")}</label>
       <label><input type="checkbox" checked={recorded} onChange={(event) => setRecorded(event.target.checked)} /> {t("recaps.recorded")}</label>
     </div>
     {recaps.isLoading ? <p className="bc-chat-status">{t("app.loading")}</p>
@@ -39,6 +45,7 @@ export function RecapsDialog({ onOpen, onClose }: { onOpen: (meeting: Meeting) =
           <small>{when(item.lastMetAt)}</small>
           <span className="bc-recaps-tags">
             {item.attended && <span>{t("recaps.youAttended")}</span>}
+            {item.followed && <span>{t("recaps.youFollow")}</span>}
             {item.hasRecording && <span>{t("recaps.hasRecording")}</span>}
             {item.hasNotes && <span>{t("recaps.hasNotes")}</span>}
           </span>

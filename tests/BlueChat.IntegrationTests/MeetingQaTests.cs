@@ -307,6 +307,17 @@ public sealed class MeetingQaTests(StackFixture stack)
         var before = Uri.EscapeDataString(all[0].GetProperty("lastMetAt").GetDateTimeOffset().ToString("O"));
         (await DataAsync(await an.Client.GetAsync($"/api/v1/meetings/recaps?before={before}"))).GetArrayLength().Should().Be(1);
         (await DataAsync(await stranger.Client.GetAsync("/api/v1/meetings/recaps"))).GetArrayLength().Should().Be(0);
+
+        // "Missed" and "Followed" (T-613): An was invited to the review and never joined; following it marks it followed.
+        (await DataAsync(await an.Client.GetAsync("/api/v1/meetings/recaps?missed=true"))).EnumerateArray()
+            .Select(item => item.GetProperty("title").GetString()).Should().Equal("Design review");
+        (await DataAsync(await an.Client.GetAsync("/api/v1/meetings/recaps?followed=true"))).GetArrayLength().Should().Be(0);
+        await DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/meetings/{review.Meeting}/response", new { response = (int)MeetingResponse.Follow }));
+        var followed = await DataAsync(await an.Client.GetAsync("/api/v1/meetings/recaps?followed=true"));
+        followed.EnumerateArray().Select(item => item.GetProperty("title").GetString()).Should().Equal("Design review");
+        followed[0].GetProperty("followed").GetBoolean().Should().BeTrue();
+        (await DataAsync(await org.Client.GetAsync("/api/v1/meetings/recaps?missed=true"))).EnumerateArray()
+            .Select(item => item.GetProperty("title").GetString()).Should().Equal("Design review", "Weekly sync");
     }
 
     [Fact]

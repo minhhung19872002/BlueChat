@@ -3318,6 +3318,9 @@
     "showMessage": "Xem tin nhắn"
   },
   "recaps": {
+    "missed": "Chỉ cuộc họp tôi đã bỏ lỡ",
+    "followed": "Chỉ cuộc họp tôi theo dõi",
+    "youFollow": "Đang theo dõi",
     "title": "Tổng kết cuộc họp",
     "search": "Tìm cuộc họp đã qua",
     "attended": "Chỉ cuộc họp tôi đã dự",

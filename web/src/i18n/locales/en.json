@@ -3318,6 +3318,9 @@
     "showMessage": "Show message"
   },
   "recaps": {
+    "missed": "Only meetings I missed",
+    "followed": "Only meetings I follow",
+    "youFollow": "Following",
     "title": "Meeting recaps",
     "search": "Search past meetings",
     "attended": "Only meetings I attended",

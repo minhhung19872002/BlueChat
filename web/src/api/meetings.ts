@@ -19,7 +19,7 @@ export interface PersonAvailability { userId: string; busy: { startAt: string; e
 
 /** One past meeting in the recaps list (T-346). */
 export interface MeetingRecapItem { meetingId: string; title: string; type: number; organizerId: string; lastMetAt: string; attended: boolean;
-  hasRecording: boolean; hasNotes: boolean }
+  hasRecording: boolean; hasNotes: boolean; followed?: boolean }
 
 export interface Meeting {
   id: string;
@@ -256,8 +256,9 @@ export const meetingsApi = {
   availability: (userIds: string[], from: string, to: string, except?: string) =>
     request<PersonAvailability[]>("POST", "/api/v1/meetings/availability", { userIds, from, to, ...(except ? { except } : {}) }),
   /** My past meetings with their recaps, newest first (T-346). */
-  recaps: ({ q, attended, recorded }: { q: string; attended: boolean; recorded: boolean }) => request<MeetingRecapItem[]>("GET",
-    `/api/v1/meetings/recaps?q=${encodeURIComponent(q)}&attended=${attended}&recorded=${recorded}`),
+  recaps: ({ q, attended, recorded, missed = false, followed = false }: { q: string; attended: boolean; recorded: boolean; missed?: boolean;
+    followed?: boolean }) => request<MeetingRecapItem[]>("GET",
+    `/api/v1/meetings/recaps?q=${encodeURIComponent(q)}&attended=${attended}&recorded=${recorded}&missed=${missed}&followed=${followed}`),
   /** "Delete recap content" (T-340): the recordings and notes, for organisers; how many parts went. */
   deleteRecap: (id: string) => request<number>("DELETE", `/api/v1/meetings/${id}/recap`),
   /** The meeting's notes (T-173), written together; a save names the version it started from. */
