@@ -501,6 +501,16 @@ public sealed class GuestJoinTests(StackFixture stack)
         guest.Email = null;
         guest.EmailCode = null;
         State(await guest.JoinAsync()).Should().Be(GuestState.Admitted);
+
+        // "AnonymousUserAuthenticationMethod" None (T-668): the organiser's meetings no longer ask guests to verify, and cannot be set to.
+        var admin = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Admin") with { Roles = ["Chat.Admin"] }), "en");
+        (await DataAsync(await org.Client.GetAsync("/api/v1/me"))).GetProperty("guestVerification").GetBoolean().Should().BeTrue();
+        await DataAsync(await admin.PostAsJsonAsync("/api/v1/admin/policies", new { type = 1, name = "Global",
+            settings = new { anonymousUserAuthenticationMethod = "None" } }));
+        (await DataAsync(await org.Client.GetAsync("/api/v1/me"))).GetProperty("guestVerification").GetBoolean().Should().BeFalse();
+        var another = new Guest(stack.Client(language: "en"), meeting.GetProperty("joinCode").GetString()!, created.GetProperty("passcode").GetString()!, "Courier");
+        State(await another.JoinAsync()).Should().Be(GuestState.Admitted);
+        (await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", options))).GetProperty("verifyGuests").GetBoolean().Should().BeFalse();
     }
 
     [Fact]

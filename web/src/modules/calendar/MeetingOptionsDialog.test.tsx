@@ -253,3 +253,14 @@ describe("meeting options: editing display names only with my meeting policy (T-
     session.me = {};
   });
 });
+
+describe("meeting options: guest verification turned off by my meeting policy (T-668)", () => {
+  it("hides the switch when the policy turns anonymous authentication off", async () => {
+    options.mockResolvedValue(base);
+    session.me = { guestVerification: false };
+    open();
+    await screen.findByLabelText("meetingOptions.attendeeMic");
+    expect(screen.queryByLabelText("meetingOptions.verifyGuests")).toBeNull();
+    session.me = {};
+  });
+});

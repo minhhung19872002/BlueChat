@@ -122,7 +122,9 @@ public sealed class GuestJoinMeetingHandler(BlueChatDbContext db, ITenantContext
         var known = passes.Read(request.Pass);
         var (pass, sealedPass) = passes.Issue(meeting.TenantId, meeting.Id, registration?.Id ?? (known?.MeetingId == meeting.Id ? known.GuestId : null), name);
         // Verified guests only (T-605): a registrant's own link already came to their address.
+        // The organiser's policy may turn anonymous authentication off (T-668), whatever the option says.
         if (registration is null && MeetingOptionsDto.Read(meeting.Options).VerifyGuests
+            && meetingPolicy.AnonymousUserAuthenticationMethod == AnonymousAuthentication.OneTimePasscode
             && await GuestVerifying.CheckAsync(db, meeting, pass.GuestId, request.Email, request.EmailCode, clock, ct) is { } waiting)
         {
             return new GuestJoinDto(sealedPass, waiting, meeting.Title, null);

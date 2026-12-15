@@ -24,7 +24,7 @@ public sealed record MeDto(
     bool CallForwarding = true, bool CallGroups = true, bool Delegation = true, bool CallRecording = true,
     bool ReportSecurity = true, bool ReportCompliance = true, bool GroupChatJoinLinks = false, bool PasteInternetImage = true,
     string EventEngagementReport = "Enabled", bool TownhallChat = true, string RegistrationQuestions = "AllQuestions",
-    bool EventEmailEditing = true, bool ParticipantNameChange = false);
+    bool EventEmailEditing = true, bool ParticipantNameChange = false, bool GuestVerification = true);
 
 public sealed record GetMe : IRequest<MeDto>;
 
@@ -123,6 +123,8 @@ public sealed class GetMeHandler(BlueChatDbContext db, ICurrentUser me, IMediato
             // Wording my webinars' registrant mails (T-655).
             events.AllowEmailEditing,
             // "Let people edit their display name" in the meetings I organise (T-664).
-            meeting.ParticipantNameChange);
+            meeting.ParticipantNameChange,
+            // Asking guests of my meetings to verify their address (T-668).
+            meeting.AnonymousUserAuthenticationMethod == BlueChat.Infrastructure.Policies.AnonymousAuthentication.OneTimePasscode);
     }
 }

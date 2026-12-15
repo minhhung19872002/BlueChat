@@ -1353,6 +1353,12 @@ public sealed class UpdateMeetingOptionsHandler(BlueChatDbContext db, ICurrentUs
             request = request with { Options = request.Options with { HideAttendeeNames = false } };
         }
 
+        // No verifying guests where the organiser's policy turns anonymous authentication off (T-668).
+        if (organizerPolicy.AnonymousUserAuthenticationMethod == BlueChat.Infrastructure.Policies.AnonymousAuthentication.None)
+        {
+            request = request with { Options = request.Options with { VerifyGuests = false } };
+        }
+
         // Editing display names only where the organiser's policy turns it on (T-664).
         if (!organizerPolicy.ParticipantNameChange)
         {

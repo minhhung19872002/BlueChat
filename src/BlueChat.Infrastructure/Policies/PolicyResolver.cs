@@ -306,6 +306,11 @@ public sealed record MeetingPolicySettings
     /// Only people in trusted orgs, or No one ("Users with this policy can only join in org meetings").</summary>
     public ExternalMeetingJoin ExternalMeetingJoin { get; init; } = ExternalMeetingJoin.EnabledForAnyone;
 
+    /// <summary>"AnonymousUserAuthenticationMethod" (T-668; Set-CsTeamsMeetingPolicy, updated 2026-12-11, read 2026-12-15): "Determines how anonymous users will be authenticated when joining a
+    /// meeting": "OneTimePasscode" (the default) "if you would like anonymous users to be sent a one time passcode to their email", "None, if you
+    /// would like to disable authentication for anonymous users joining a meeting" — this person's meetings then never ask guests to verify (T-605).</summary>
+    public AnonymousAuthentication AnonymousUserAuthenticationMethod { get; init; } = AnonymousAuthentication.OneTimePasscode;
+
     /// <summary>"MeetingInviteLanguages" (T-628; same page): "Controls how the join information in meeting invitations is displayed by enforcing
     /// a common language or enabling up to two languages to be displayed." Empty: the organisation's language, as before.</summary>
     public IReadOnlyList<string> MeetingInviteLanguages { get; init; } = [];
@@ -679,6 +684,13 @@ public enum EngagementReportMode
 
 /// <summary>Whose meetings a person signed in with their own account joins (T-666). BlueChat's trusted organisations are those external
 /// access lets them reach by direct connect (BlueID contract 4.6), the same trust shared channels rely on.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<AnonymousAuthentication>))]
+public enum AnonymousAuthentication
+{
+    OneTimePasscode,
+    None,
+}
+
 [JsonConverter(typeof(JsonStringEnumConverter<ReportInfo>))]
 public enum ReportInfo
 {

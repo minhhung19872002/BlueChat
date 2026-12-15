@@ -170,6 +170,8 @@ export interface Me {
   eventEmailEditing?: boolean;
   /** Whether my meetings may let people edit their display name (meeting policy ParticipantNameChange, T-664). */
   participantNameChange?: boolean;
+  /** Whether my meetings may ask guests to verify their address with a one-time code (meeting policy AnonymousUserAuthenticationMethod, T-668). */
+  guestVerification?: boolean;
   /** Whether my meetings may turn on "Prevent copying" (meeting policy, T-619). */
   copyRestriction?: boolean;
   /** Whether my meetings have Q&A (meeting policy, T-620). */

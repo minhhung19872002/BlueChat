@@ -67,12 +67,14 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
   const noVideoMark = useSession((s) => s.me?.watermarkVideo) === false && mine;
   // Editing display names not turned on by my meeting policy (T-664; off by default).
   const noRenaming = useSession((s) => s.me?.participantNameChange) !== true && mine;
+  // Guests' one-time codes turned off by my meeting policy (T-668).
+  const noGuestCodes = useSession((s) => s.me?.guestVerification) === false && mine;
   const locked = new Set<keyof MeetingOptions>([...lockedBy(label), ...(template?.locked ?? []), ...(reactionsOff ? ["reactions" as const] : []),
     ...(reportFixed ? ["attendanceReport" as const] : []), ...(copyOff ? ["preventCopying" as const] : []), ...(qaOff ? ["qaOff" as const] : []),
     ...(recordersFixed ? ["recorders" as const] : []), ...(noMasking && !loaded.data?.hideAttendeeNames ? ["hideAttendeeNames" as const] : []),
     ...(noShareMark ? ["watermarkSharedContent" as const] : []), ...(noVideoMark ? ["watermarkVideo" as const] : [])]);
   const hidden = new Set<keyof MeetingOptions>([...(template?.hidden ?? []), ...(noAutoRecording ? ["recordAutomatically" as const] : []),
-    ...(noRenaming ? ["letPeopleEditName" as const] : [])]);
+    ...(noRenaming ? ["letPeopleEditName" as const] : []), ...(noGuestCodes ? ["verifyGuests" as const] : [])]);
 
   const save = async () => {
     if (!options) return;
