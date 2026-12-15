@@ -141,7 +141,7 @@ interface RichEditorProps {
  * - list, 1. list, > quote, ``` code block. The server sanitises whatever this produces. */
 export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEditor(
   { label, placeholder, initialHtml = "", disabled = false, mentionItems = [], showToolbar = false, onChange, onSubmit, onFiles, enterSends = false }, ref) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const items = useRef(mentionItems);
   items.current = mentionItems;
   const submit = useRef(onSubmit);
@@ -180,7 +180,9 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
     content: initialHtml,
     editable: !disabled,
     editorProps: {
-      attributes: { "aria-label": label, role: "textbox", "aria-multiline": "true", class: "bc-rich-content" },
+      // Spelling (T-688; Microsoft Support "Format a message in Microsoft Teams", read 2026-12-15: "Teams underlines spelling errors in red
+      // as you type." / "Right-click the error to see a list of suggested corrections."): the browser's own checker, in the person's language.
+      attributes: { "aria-label": label, role: "textbox", "aria-multiline": "true", class: "bc-rich-content", spellcheck: "true", lang: i18n.language },
       // A pasted screenshot or a dropped file becomes an attachment instead of being inserted into the text.
       // The messaging policy may forbid pasting images copied from web pages (T-643); the paste then does nothing but say so.
       handlePaste: (_view, event) => {

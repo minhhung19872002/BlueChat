@@ -15,6 +15,15 @@ function paste(target: Element, files: File[], html: string) {
   target.dispatchEvent(event);
 }
 
+describe("spelling (T-688)", () => {
+  it("lets the browser underline spelling errors and suggest corrections, in the person's language", async () => {
+    render(<RichEditor label="Message" onChange={vi.fn()} />);
+    const box = await screen.findByRole("textbox", { name: "Message" });
+    expect(box.getAttribute("spellcheck")).toBe("true");
+    expect(box.getAttribute("lang")).toBe("en");
+  });
+});
+
 describe("pasting images copied from web pages (T-643)", () => {
   it("tells an image copied from a web page from a screenshot", () => {
     expect(pastedInternetImage([png], '<meta charset="utf-8"><img src="https://example.com/cat.png" alt="cat">')).toBe(true);
