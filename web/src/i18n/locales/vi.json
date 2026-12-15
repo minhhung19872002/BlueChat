@@ -2716,6 +2716,7 @@
         "preMeetingConsentMessage": "Thông điệp xin đồng ý (tối đa 1.500 ký tự)",
         "newMeetingRecordingExpirationDays": "Bản ghi hết hạn sau (ngày, -1 không hết hạn)",
         "allowAnonymousUsersToJoinMeeting": "Người không có tài khoản được vào họp",
+        "allowAnonymousUsersToStartMeeting": "Người không có tài khoản được bắt đầu cuộc họp",
         "allowPrivateCalling": "Gọi điện",
         "busyOnBusy": "Báo bận khi đang trong cuộc gọi",
         "allowWebinars": "Tổ chức webinar",

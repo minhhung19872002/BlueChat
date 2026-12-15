@@ -55,7 +55,7 @@ public sealed class GuestJoinMeetingValidator : AbstractValidator<GuestJoinMeeti
 }
 
 public sealed class GuestJoinMeetingHandler(BlueChatDbContext db, ITenantContext tenant, GuestPasses passes, IPolicyResolver policies, CallPlacement placement,
-    CallTicketKeys keys, CallAccess access, GuestJoinLimit limit, TimeProvider clock) : IRequestHandler<GuestJoinMeeting, GuestJoinDto>
+    CallTicketKeys keys, CallAccess access, GuestJoinLimit limit, TimeProvider clock, MediaNodes nodes) : IRequestHandler<GuestJoinMeeting, GuestJoinDto>
 {
     public async Task<GuestJoinDto> Handle(GuestJoinMeeting request, CancellationToken ct)
     {
@@ -127,9 +127,15 @@ public sealed class GuestJoinMeetingHandler(BlueChatDbContext db, ITenantContext
         {
             return new GuestJoinDto(sealedPass, waiting, meeting.Title, null);
         }
-        // Anonymous people wait until someone of the organisation has started the meeting.
+        // Anonymous people wait until someone of the organisation has started the meeting, unless the organiser's meeting policy lets
+        // them start it (T-645): the room then opens on the organiser's behalf, as when the organiser starts it.
         var call = await db.Calls.Where(c => c.ConversationId == meeting.ConversationId && c.State != CallState.Ended)
             .OrderByDescending(c => c.CreatedAt).FirstOrDefaultAsync(ct);
+        if (call is null && meetingPolicy.AllowAnonymousUsersToStartMeeting && meeting.Type is not (MeetingType.Webinar or MeetingType.TownHall))
+        {
+            call = await StartAsync(meeting, ct);
+        }
+
         if (call is null)
         {
             return new GuestJoinDto(sealedPass, GuestState.NotStarted, meeting.Title, null);
@@ -247,6 +253,36 @@ public sealed class GuestJoinMeetingHandler(BlueChatDbContext db, ITenantContext
             now.ToUnixTimeSeconds(), expires.ToUnixTimeSeconds(), Guid.NewGuid().ToString("N")));
         return new GuestJoinDto(sealedPass, GuestState.Admitted, meeting.Title,
             new CallTicketDto(call.Id, ticket, node.SignalUrl, pass.GuestId.ToString("N"), expires, participant.Role, permissions, meeting.Id, preventCapture));
+    }
+
+    /// <summary>Opens the meeting's room for an anonymous person (T-645), on the organiser's behalf; null when no media node is free. Two
+    /// people starting it at once share one room.</summary>
+    private async Task<Call?> StartAsync(Meeting meeting, CancellationToken ct)
+    {
+        if (await nodes.PickAsync() is not { } node)
+        {
+            return null;
+        }
+
+        var now = clock.GetUtcNow();
+        var call = new Call
+        {
+            ConversationId = meeting.ConversationId, Video = true, StartedBy = meeting.OrganizerId, NodeId = node.Id, State = CallState.Active, AnsweredAt = now,
+        };
+        db.Calls.Add(call);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException error) when (BlueChat.Infrastructure.Identity.IdentityResolver.IsUniqueViolation(error))
+        {
+            db.ChangeTracker.Clear();
+            return await db.Calls.FirstAsync(c => c.ConversationId == meeting.ConversationId && c.State != CallState.Ended, ct);
+        }
+
+        // The meeting's chat shows that it has started, as when the organiser starts it.
+        await access.PublishAsync(call, "call.changed", ct);
+        return call;
     }
 
     /// <summary>Anonymous people present only when everyone may; otherwise they attend.</summary>

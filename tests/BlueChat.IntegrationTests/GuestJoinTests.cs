@@ -132,6 +132,35 @@ public sealed class GuestJoinTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task An_anonymous_person_starts_the_meeting_when_the_organisers_meeting_policy_allows_it()
+    {
+        // T-645: AllowAnonymousUsersToStartMeeting "Determines whether anonymous users can initiate a meeting".
+        var tenant = "guest-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var admin = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Admin") with { Roles = ["Chat.Admin"] }), "en");
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-guest-start");
+        var created = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Open door", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC", invitees = Array.Empty<object>(),
+        }));
+        var meeting = created.GetProperty("meeting");
+        var (chat, code, passcode) = (meeting.GetProperty("conversationId").GetGuid(), meeting.GetProperty("joinCode").GetString()!,
+            created.GetProperty("passcode").GetString()!);
+
+        // Off by default: the guest waits for someone of the organisation.
+        var guest = new Guest(stack.Client(language: "en"), code, passcode, "Kim");
+        State(await guest.JoinAsync()).Should().Be(GuestState.NotStarted);
+
+        await DataAsync(await admin.PostAsJsonAsync("/api/v1/admin/policies",
+            new { type = (int)PolicyType.Meeting, name = "Open", settings = new { allowAnonymousUsersToStartMeeting = true } }));
+        // Now the guest's arrival opens the room, on the organiser's behalf, and the guest waits in its lobby.
+        State(await guest.JoinAsync()).Should().Be(GuestState.Lobby);
+        var call = await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }));
+        call.GetProperty("startedBy").GetGuid().Should().Be(org.Id);
+        call.GetProperty("participants").EnumerateArray().Count(p => p.TryGetProperty("guest", out var g) && g.GetBoolean()).Should().Be(1);
+    }
+
+    [Fact]
     public async Task A_guest_asking_to_join_several_times_at_once_waits_once_and_every_answer_says_so()
     {
         var tenant = "guest-" + Guid.NewGuid().ToString("N")[..10];

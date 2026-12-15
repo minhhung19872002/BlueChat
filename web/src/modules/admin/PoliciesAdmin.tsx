@@ -39,7 +39,7 @@ export const POLICY_FIELDS: Record<number, Field[]> = {
   [PolicyType.Meeting]: [
     { key: "allowCloudRecording", kind: "bool" }, { key: "newMeetingRecordingExpirationDays", kind: "number", min: -1, max: 99999 },
     { key: "requirePreMeetingConsent", kind: "bool" }, { key: "preMeetingConsentMessage", kind: "text", max: 1500 },
-    { key: "allowAnonymousUsersToJoinMeeting", kind: "bool" }, { key: "allowMeetNow", kind: "bool" },
+    { key: "allowAnonymousUsersToJoinMeeting", kind: "bool" }, { key: "allowAnonymousUsersToStartMeeting", kind: "bool" }, { key: "allowMeetNow", kind: "bool" },
     { key: "allowPrivateMeetingScheduling", kind: "bool" }, { key: "allowChannelMeetingScheduling", kind: "bool" },
     { key: "autoAdmittedUsers", kind: "choice", options: ["OrganizerOnly", "InvitedUsers", "EveryoneInCompany", "Everyone"] },
     { key: "designatedPresenterRoleMode", kind: "choice", options: ["OrganizerOnlyUserOverride", "EveryoneInCompanyUserOverride", "EveryoneUserOverride"] },

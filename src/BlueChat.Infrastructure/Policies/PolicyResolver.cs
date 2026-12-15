@@ -308,6 +308,12 @@ public sealed record MeetingPolicySettings
     /// updated 2026-11-07, read 2026-12-06). The page does not state the default; BlueChat's platform value is on.</summary>
     public bool AllowAnonymousUsersToJoinMeeting { get; init; } = true;
 
+    /// <summary>"AllowAnonymousUsersToStartMeeting" (T-645; Set-CsTeamsMeetingPolicy, updated 2026-12-11, read 2026-12-15): "Determines whether
+    /// anonymous users can initiate a meeting. Set this to TRUE to allow anonymous users to initiate a meeting. Set this to FALSE to
+    /// prohibit them from initiating a meeting." No default on the page; BlueChat's is off, as before (they wait for someone of the
+    /// organisation). Webinars and town halls are always started by their organisers.</summary>
+    public bool AllowAnonymousUsersToStartMeeting { get; init; }
+
     // The rest from Set-CsTeamsMeetingPolicy (learn.microsoft.com/powershell/module/microsoftteams/set-csteamsmeetingpolicy,
     // updated 2026-12-02, read 2026-12-06), T-232 / docs/00 D81.
 
