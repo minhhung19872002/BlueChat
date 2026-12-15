@@ -22,8 +22,11 @@ public sealed record RecorderSettings(string RecorderId, int Capacity, string Wo
 /// manifest into the bucket under the recording and reports ready — or failed, with why. The folder is removed either way.
 /// </summary>
 public sealed class RecordingJob(RecorderCommand command, RecorderSettings settings, IObjectStore store,
-    Func<Uri, CancellationToken, Task<WebSocket>> connect, Func<RecorderEvent, Task> report, TimeProvider clock, ILogger log, TimeSpan? connectWindow = null)
+    Func<Uri, CancellationToken, Task<WebSocket>> connect, Func<RecorderEvent, Task> report, TimeProvider clock, ILogger log, TimeSpan? connectWindow = null,
+    RecordingLimits? limits = null)
 {
+    private readonly RecordingLimits _limits = limits ?? RecordingLimits.Default;
+
     /// <summary>S3 parts of 8 MB (S3 wants at least 5 MB per part except the last).</summary>
     private const int PartSize = 8 * 1024 * 1024;
 
@@ -57,9 +60,10 @@ public sealed class RecordingJob(RecorderCommand command, RecorderSettings setti
         try
         {
             var session = new RecordingSession(name => File.Create(Path.Combine(folder, name)), clock.GetUtcNow());
+            bool continues;
             using (var socket = await ConnectAsync(stop))
             {
-                await ReceiveAsync(socket, session, stop);
+                continues = await ReceiveAsync(socket, session, stop);
             }
 
             var manifest = session.Finish();
@@ -69,7 +73,7 @@ public sealed class RecordingJob(RecorderCommand command, RecorderSettings setti
             }
 
             await report(new RecorderEvent(RecorderProtocol.Version, RecordingOutcome.Ready, command.RecordingId, command.TenantId, manifest.DurationMs,
-                JsonSerializer.Serialize(manifest)));
+                JsonSerializer.Serialize(manifest), Continues: continues));
         }
         catch (Exception error) when (error is WebSocketException or IOException or HttpRequestException or InvalidOperationException)
         {
@@ -82,9 +86,14 @@ public sealed class RecordingJob(RecorderCommand command, RecorderSettings setti
         }
     }
 
-    /// <summary>Until the node closes (the call ended) or the API says stop; a stop closes the socket politely.</summary>
-    private static async Task ReceiveAsync(WebSocket socket, RecordingSession session, CancellationToken stop)
+    /// <summary>Until the node closes (the call ended), the API says stop, or the recording reaches its limits (T-662: true, a new one
+    /// takes over); a stop or the limit closes the socket politely.</summary>
+    private async Task<bool> ReceiveAsync(WebSocket socket, RecordingSession session, CancellationToken stop)
     {
+        using var tooLong = new CancellationTokenSource(_limits.MaxLength, clock);
+        using var either = CancellationTokenSource.CreateLinkedTokenSource(stop, tooLong.Token);
+        var received = 0L;
+        var full = false;
         var buffer = new byte[256 * 1024];
         var asks = new List<string>();
         session.KeyFrameNeeded = (kind, participant) => asks.Add(RecorderProtocol.KeyFrameRequest(kind, participant));
@@ -101,7 +110,7 @@ public sealed class RecordingJob(RecorderCommand command, RecorderSettings setti
                         Array.Resize(ref buffer, buffer.Length * 2);
                     }
 
-                    result = await socket.ReceiveAsync(new ArraySegment<byte>(buffer, length, buffer.Length - length), stop);
+                    result = await socket.ReceiveAsync(new ArraySegment<byte>(buffer, length, buffer.Length - length), either.Token);
                     length += result.Count;
                 }
                 while (!result.EndOfMessage);
@@ -122,19 +131,29 @@ public sealed class RecordingJob(RecorderCommand command, RecorderSettings setti
 
                 foreach (var ask in asks)
                 {
-                    await socket.SendAsync(Encoding.UTF8.GetBytes(ask), WebSocketMessageType.Text, true, stop);
+                    await socket.SendAsync(Encoding.UTF8.GetBytes(ask), WebSocketMessageType.Text, true, either.Token);
                 }
 
                 asks.Clear();
+                received += length;
+                if (received >= _limits.MaxBytes)
+                {
+                    full = true;
+                    break;
+                }
             }
         }
-        catch (OperationCanceledException) when (stop.IsCancellationRequested)
+        catch (OperationCanceledException) when (either.IsCancellationRequested)
         {
-            if (socket.State == WebSocketState.Open)
-            {
-                await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "stopped", CancellationToken.None);
-            }
+            full = !stop.IsCancellationRequested;
         }
+
+        if ((full || stop.IsCancellationRequested) && socket.State == WebSocketState.Open)
+        {
+            await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, full ? "limit" : "stopped", CancellationToken.None);
+        }
+
+        return full;
     }
 
     private async Task UploadAsync(string path, CancellationToken ct)

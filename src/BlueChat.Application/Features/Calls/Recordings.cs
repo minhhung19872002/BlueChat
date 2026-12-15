@@ -17,7 +17,9 @@ public sealed record RecordingDto(Guid Id, Guid CallId, Guid ConversationId, Gui
     DateTimeOffset? EndedAt, long DurationMs, JsonElement Manifest, DateTimeOffset? ExpiresAt = null, string? Label = null);
 
 /// <summary>Starts or stops recording a call (spec §6.7): everyone in it sees the "being recorded" banner meanwhile.</summary>
-public sealed record SetRecording(Guid CallId, bool On) : IRequest<CallDto>;
+/// <summary>Starts or stops a call's recording. <paramref name="Continuing"/>: the server carries on a recording that reached its length limit
+/// (T-662), as its starter even if they left; the policies still apply.</summary>
+public sealed record SetRecording(Guid CallId, bool On, bool Continuing = false) : IRequest<CallDto>;
 
 public sealed record GetRecording(Guid RecordingId) : IRequest<RecordingDto>;
 
@@ -60,7 +62,7 @@ public sealed class SetRecordingHandler(BlueChatDbContext db, ICurrentUser curre
                 MeetingRecorders.Organizers => runs,
                 _ => runs || presenter,
             };
-        if (!allowed)
+        if (!allowed && !(request.Continuing && request.On))
         {
             throw AppException.Forbidden("recording_forbidden");
         }
@@ -239,5 +241,27 @@ public sealed class GetRecordingHandler(BlueChatDbContext db, CallAccess access,
         using var manifest = JsonDocument.Parse(recording.Manifest);
         return new RecordingDto(recording.Id, recording.CallId, recording.ConversationId, recording.StartedBy, recording.Status, recording.CreatedAt,
             recording.EndedAt, recording.DurationMs, manifest.RootElement.Clone(), recording.ExpiresAt, recording.Label);
+    }
+}
+
+/// <summary>A new recording after one reached its length limit (T-662), under the same rules as pressing Record; refused, the call stays unrecorded.</summary>
+public sealed class RecordingContinuation(BlueChatDbContext db, IMediator mediator, Microsoft.Extensions.Logging.ILogger<RecordingContinuation> logger)
+    : IRecordingContinuation
+{
+    public async Task ContinueAsync(Guid callId, CancellationToken ct)
+    {
+        if (!await db.Calls.AnyAsync(c => c.Id == callId && c.State != CallState.Ended, ct))
+        {
+            return;
+        }
+
+        try
+        {
+            await mediator.Send(new SetRecording(callId, true, Continuing: true), ct);
+        }
+        catch (AppException error)
+        {
+            Microsoft.Extensions.Logging.LoggerExtensions.LogInformation(logger, "The recording of call {Call} did not continue: {Code}", callId, error.Code);
+        }
     }
 }

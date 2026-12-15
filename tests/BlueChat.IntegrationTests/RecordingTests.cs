@@ -329,6 +329,60 @@ public sealed class RecordingTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task A_recording_that_reached_its_length_limit_is_followed_by_a_new_one_while_the_call_goes_on()
+    {
+        // T-662: "Four hours or 1.5 GB. When this limit is reached, the recording ends and automatically restarts."
+        var tenant = "rl-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var recorderId = "rec-" + Guid.NewGuid().ToString("N")[..6];
+        await using var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection);
+        await MediaNodes.ReportAsync(valkey.GetDatabase(), new MediaNodeInfo("node-0rl", "wss://node-0rl.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow,
+            "ws://media-rl:8080"), new Dictionary<Guid, int>());
+        await Recorders.ReportAsync(valkey.GetDatabase(), new RecorderInfo(recorderId, 0, 10, DateTimeOffset.UtcNow));
+        // Other tests' recorders may be live too: listen to every recorder and keep this call's commands.
+        var commands = new ConcurrentQueue<RecorderCommand>();
+        var callId = Guid.Empty;
+        await valkey.GetSubscriber().SubscribeAsync(RedisChannel.Pattern(RecorderProtocol.ControlChannelFor("*")), (_, value) =>
+        {
+            var command = JsonSerializer.Deserialize<RecorderCommand>(value.ToString(), RecorderProtocol.Json)!;
+            if (command.CallId == callId) commands.Enqueue(command);
+        });
+        async Task<RecorderCommand> NextAsync()
+        {
+            for (var i = 0; i < 200 && commands.IsEmpty; i++) await Task.Delay(25);
+            commands.TryDequeue(out var command).Should().BeTrue("the recorder was told");
+            return command!;
+        }
+
+        var chat = (await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Long day", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(9), timeZone = "UTC", invitees = Array.Empty<object>(),
+        }))).GetProperty("meeting").GetProperty("conversationId").GetGuid();
+        callId = (await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = true }))).GetProperty("id").GetGuid();
+        await DataAsync(await org.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/recording", new { on = true }));
+        var first = await NextAsync();
+
+        var manifest = """{"version":1,"durationMs":14400000,"streams":[]}""";
+        await valkey.GetSubscriber().PublishAsync(RedisChannel.Literal(RecorderProtocol.EventsChannel), JsonSerializer.Serialize(
+            new RecorderEvent(RecorderProtocol.Version, RecordingOutcome.Ready, first.RecordingId, first.TenantId, 14_400_000, manifest, Continues: true),
+            RecorderProtocol.Json));
+        for (var i = 0; i < 200; i++)
+        {
+            var status = (RecordingStatus)(await DataAsync(await org.Client.GetAsync($"/api/v1/recordings/{first.RecordingId}"))).GetProperty("status").GetInt32();
+            if (status == RecordingStatus.Ready) break;
+            await Task.Delay(25);
+        }
+
+        ((RecordingStatus)(await DataAsync(await org.Client.GetAsync($"/api/v1/recordings/{first.RecordingId}"))).GetProperty("status").GetInt32())
+            .Should().Be(RecordingStatus.Ready);
+        var next = await NextAsync();
+        (next.Action, next.CallId).Should().Be((RecorderAction.Start, callId));
+        next.RecordingId.Should().NotBe(first.RecordingId, "a separate recording takes over");
+        (await DataAsync(await org.Client.GetAsync($"/api/v1/calls/{callId}"))).GetProperty("recording").GetBoolean().Should().BeTrue();
+    }
+
+    [Fact]
     public async Task A_one_on_one_call_is_recorded_as_the_starters_calling_policy_says()
     {
         // T-637: AllowCloudRecordingForCalls and CallRecordingExpirationDays ("Default is 60 days"), not the meeting policy.

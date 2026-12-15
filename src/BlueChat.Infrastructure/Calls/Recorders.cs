@@ -50,7 +50,8 @@ public sealed class Recorders(IConnectionMultiplexer valkey)
 /// A recorder's word that a recording is done (docs/00 D43): the row becomes ready (with its manifest) or failed, and the
 /// call's chat gets a message saying so, as the person who started it.
 /// </summary>
-public sealed class RecordingFinisher(BlueChatDbContext db, JobIdentity identity, IMessageStore store, IUserEventPublisher events, TimeProvider clock)
+public sealed class RecordingFinisher(BlueChatDbContext db, JobIdentity identity, IMessageStore store, IUserEventPublisher events, TimeProvider clock,
+    IEnumerable<IRecordingContinuation> continuations)
 {
     public const string Ready = "recording.ready";
     public const string Failed = "recording.failed";
@@ -82,7 +83,21 @@ public sealed class RecordingFinisher(BlueChatDbContext db, JobIdentity identity
         var now = clock.GetUtcNow();
         await events.PublishManyAsync(members.Select(userId => new UserEvent(Guid.CreateVersion7(), recording.TenantId, userId, "recording.changed", payload, now))
             .ToList(), ct);
+        // At its length limit with the call going on (T-662): "the recording ends and automatically restarts", as the same person.
+        if (ready && e.Continues)
+        {
+            foreach (var continuation in continuations)
+            {
+                await continuation.ContinueAsync(recording.CallId, ct);
+            }
+        }
     }
+}
+
+/// <summary>Starts the recording that takes over from one that reached its length limit (T-662), as its starter (the job acts as them).</summary>
+public interface IRecordingContinuation
+{
+    Task ContinueAsync(Guid callId, CancellationToken ct);
 }
 
 /// <summary>Listens to the recorders' events channel; each event is handled in its own scope (docs/00 D43).</summary>

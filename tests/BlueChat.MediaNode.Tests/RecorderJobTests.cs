@@ -99,7 +99,7 @@ public sealed class RecorderJobTests : IAsyncLifetime
         return socket;
     }
 
-    private (RecordingJob Job, MemoryStore Store, List<RecorderEvent> Reports, RecorderCommand Command) Job(Guid call)
+    private (RecordingJob Job, MemoryStore Store, List<RecorderEvent> Reports, RecorderCommand Command) Job(Guid call, RecordingLimits? limits = null)
     {
         var command = new RecorderCommand(1, RecorderAction.Start, Guid.NewGuid(), Guid.NewGuid(), call, $"ws://localhost{MediaNodeHost.RecordPath}",
             Ticket(call, Guid.NewGuid(), CallPermissions.Record));
@@ -120,7 +120,7 @@ public sealed class RecorderJobTests : IAsyncLifetime
         }
 
         var job = new RecordingJob(command, settings, store, ConnectAsync, e => { reports.Add(e); return Task.CompletedTask; }, TimeProvider.System,
-            NullLogger.Instance, TimeSpan.FromSeconds(3));
+            NullLogger.Instance, TimeSpan.FromSeconds(3), limits);
         return (job, store, reports, command);
     }
 
@@ -160,6 +160,21 @@ public sealed class RecorderJobTests : IAsyncLifetime
         await stop.CancelAsync();
         await running.WaitAsync(TimeSpan.FromSeconds(10));
         reports.Should().ContainSingle().Which.Outcome.Should().Be(RecordingOutcome.Ready);
+        lan.State.Should().Be(WebSocketState.Open, "the call goes on");
+    }
+
+    [Theory]
+    [InlineData(500, 1_500_000_000)]
+    [InlineData(60_000, 1)]
+    public async Task A_recording_at_its_length_or_size_limit_ends_and_says_a_new_one_takes_over(int maxMs, long maxBytes)
+    {
+        // T-662: "Four hours or 1.5 GB. When this limit is reached, the recording ends and automatically restarts."
+        var call = Guid.NewGuid();
+        var lan = await JoinAsync(call);
+        await Task.Delay(200);
+        var (job, _, reports, _) = Job(call, new RecordingLimits(TimeSpan.FromMilliseconds(maxMs), maxBytes));
+        await job.RunAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
+        reports.Should().ContainSingle().Which.Should().Match<RecorderEvent>(e => e.Outcome == RecordingOutcome.Ready && e.Continues);
         lan.State.Should().Be(WebSocketState.Open, "the call goes on");
     }
 

@@ -51,6 +51,16 @@ public enum RecordingOutcome
     Failed,
 }
 
-/// <summary>Recorder → API: the recording is in the bucket (with its manifest), or it could not be made.</summary>
+/// <summary>Recorder → API: the recording is in the bucket (with its manifest), or it could not be made. <paramref name="Continues"/>: it reached
+/// the length limit while the call went on, so a new recording takes over (T-662).</summary>
 public sealed record RecorderEvent(int V, RecordingOutcome Outcome, Guid RecordingId, Guid TenantId, long DurationMs = 0, string? Manifest = null,
-    string? Error = null);
+    string? Error = null, bool Continues = false);
+
+/// <summary>
+/// How long one recording runs (T-662; Microsoft Learn "Meetings and events feature comparison", updated 2026-09-17, read 2026-12-15:
+/// recording maximum length "Four hours or 1.5 GB. When this limit is reached, the recording ends and automatically restarts").
+/// </summary>
+public sealed record RecordingLimits(TimeSpan MaxLength, long MaxBytes)
+{
+    public static readonly RecordingLimits Default = new(TimeSpan.FromHours(4), 1_500_000_000);
+}
