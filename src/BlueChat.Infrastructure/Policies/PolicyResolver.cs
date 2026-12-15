@@ -458,6 +458,18 @@ public sealed record EventsPolicySettings
     /// it on."; ForceEnabled "On. Organizers cannot turn off attendance and engagement reports."; ForceDisabled "Off. Organizers cannot view
     /// or download attendance and engagement reports." Default Enabled. Webinars and town halls follow it instead of the meeting policy.</summary>
     public EventEngagementReport AllowEngagementReport { get; init; } = EventEngagementReport.Enabled;
+
+    /// <summary>"TownhallChatExperience" (T-647; Microsoft Learn "Manage chat for Teams events", updated 2026-11-07, read 2026-12-15): Optimized
+    /// "This is the default value. Organizers with this policy can turn on chat for their attendees."; None "Organizers with this policy can't
+    /// turn on chat for their attendees."</summary>
+    public TownhallChat TownhallChatExperience { get; init; } = TownhallChat.Optimized;
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<TownhallChat>))]
+public enum TownhallChat
+{
+    Optimized,
+    None,
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<EventEngagementReport>))]

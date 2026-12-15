@@ -1124,6 +1124,10 @@ public sealed record MeetingOptionsDto
     /// <summary>How producers manage what a town hall's attendees see (T-334).</summary>
     public AttendeeView AttendeeView { get; init; } = AttendeeView.On;
 
+    /// <summary>A town hall's attendee chat (T-647): organisers "can turn on Meeting chat in their Meeting options to allow attendees to send
+    /// and view chat messages", where their events policy lets them; off until they do. Town halls only.</summary>
+    public bool AttendeeChat { get; init; }
+
     /// <summary>With <see cref="ProductionControl.Specific"/>: people of the town hall (presenters or invitees) who control it, at most 10.</summary>
     public IReadOnlyList<Guid> ProducerIds { get; init; } = [];
 
@@ -1352,6 +1356,13 @@ public sealed class UpdateMeetingOptionsHandler(BlueChatDbContext db, ICurrentUs
         if (!organizerPolicy.WhoCanRecordAndTranscribeAllowOverride)
         {
             request = request with { Options = request.Options with { Recorders = MeetingOptionsDto.RecordersOf(organizerPolicy) } };
+        }
+
+        // The attendee chat (T-647): town halls only, where the organiser's events policy allows it.
+        if (request.Options.AttendeeChat && (meeting.Type != MeetingType.TownHall
+            || (await policies.EventsAsync(meeting.OrganizerId, ct)).TownhallChatExperience == BlueChat.Infrastructure.Policies.TownhallChat.None))
+        {
+            request = request with { Options = request.Options with { AttendeeChat = false } };
         }
 
         // Attendance reports the organiser's meeting policy (T-617), or for an event the events policy (T-646), turns off or keeps on.

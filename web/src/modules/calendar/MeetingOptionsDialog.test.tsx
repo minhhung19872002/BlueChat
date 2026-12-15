@@ -164,6 +164,25 @@ describe("event options: attendance reports fixed by my events policy (T-646)", 
   });
 });
 
+describe("town hall options: the attendee chat (T-647)", () => {
+  it("offers the switch for a town hall only, locked off when my events policy does not allow it", async () => {
+    options.mockResolvedValue({ ...base, attendeeChat: false });
+    const openAs = (m: Meeting) => render(<QueryClientProvider client={new QueryClient()}><MeetingOptionsDialog meeting={m} me="me" onClose={() => undefined} /></QueryClientProvider>);
+    openAs({ ...meeting, type: 5 } as Meeting);
+    expect((await screen.findByLabelText("meetingOptions.attendeeChat") as HTMLInputElement).disabled).toBe(false);
+    cleanup();
+    openAs(meeting);
+    await screen.findByLabelText("meetingOptions.attendanceReport");
+    expect(screen.queryByLabelText("meetingOptions.attendeeChat")).toBeNull();
+    cleanup();
+    session.me = { townhallChat: false };
+    options.mockResolvedValue({ ...base, attendeeChat: true });
+    openAs({ ...meeting, type: 5 } as Meeting);
+    expect((await screen.findByLabelText("meetingOptions.attendeeChat") as HTMLInputElement).disabled).toBe(true);
+    session.me = {};
+  });
+});
+
 describe("meeting options: no Q&A and no copy prevention by my meeting policy (T-619, T-620)", () => {
   it("locks both switches", async () => {
     options.mockResolvedValue({ ...base, qaOff: true, preventCopying: false });

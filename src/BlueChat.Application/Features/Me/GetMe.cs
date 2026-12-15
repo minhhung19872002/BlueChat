@@ -23,7 +23,7 @@ public sealed record MeDto(
     bool Chat = true, bool ChatWithGroups = false,
     bool CallForwarding = true, bool CallGroups = true, bool Delegation = true, bool CallRecording = true,
     bool ReportSecurity = true, bool ReportCompliance = true, bool GroupChatJoinLinks = false, bool PasteInternetImage = true,
-    string EventEngagementReport = "Enabled");
+    string EventEngagementReport = "Enabled", bool TownhallChat = true);
 
 public sealed record GetMe : IRequest<MeDto>;
 
@@ -114,6 +114,8 @@ public sealed class GetMeHandler(BlueChatDbContext db, ICurrentUser me, IMediato
             // Pasting images copied from web pages (T-643).
             messaging.AllowPasteInternetImage,
             // Attendance and engagement reports of my webinars and town halls (T-646).
-            events.AllowEngagementReport.ToString());
+            events.AllowEngagementReport.ToString(),
+            // Turning on my town halls' attendee chat (T-647).
+            events.TownhallChatExperience == BlueChat.Infrastructure.Policies.TownhallChat.Optimized);
     }
 }

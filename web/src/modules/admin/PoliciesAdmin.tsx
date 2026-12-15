@@ -70,6 +70,7 @@ export const POLICY_FIELDS: Record<number, Field[]> = {
     { key: "townhallEventAttendeeAccess", kind: "choice", options: ["Everyone", "EveryoneInCompanyExcludingGuests"] },
     { key: "recordingForWebinar", kind: "bool" }, { key: "recordingForTownhall", kind: "bool" },
     { key: "allowEngagementReport", kind: "choice", options: ["Enabled", "Disabled", "ForceEnabled", "ForceDisabled"] },
+    { key: "townhallChatExperience", kind: "choice", options: ["Optimized", "None"] },
   ],
   [PolicyType.Guest]: [
     { key: "allowGuestAccess", kind: "bool" }, { key: "allowPrivateCalling", kind: "bool" }, { key: "allowVideo", kind: "bool" },

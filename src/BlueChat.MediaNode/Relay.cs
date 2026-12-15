@@ -44,7 +44,9 @@ public static class RelayProtocol
         [property: JsonPropertyName("mark")] Signals.Mark? Mark = null,
         [property: JsonPropertyName("marks")] IReadOnlyList<MarkEntry>? Marks = null,
         [property: JsonPropertyName("layout")] string? Layout = null,
-        [property: JsonPropertyName("by")] string? By = null);
+        [property: JsonPropertyName("by")] string? By = null,
+        [property: JsonPropertyName("comment")] CommentEntry? Comment = null,
+        [property: JsonPropertyName("comments")] IReadOnlyList<CommentEntry>? Comments = null);
 
     /// <summary>A stroke on the shared screen and who drew it (T-366).</summary>
     public sealed record MarkEntry([property: JsonPropertyName("participant")] string Participant, [property: JsonPropertyName("mark")] Signals.Mark Mark);
@@ -201,6 +203,12 @@ public sealed class RelayTap
     public void Marks(IReadOnlyList<(string Participant, Signals.Mark Mark)> marks) =>
         _sendText(RelayProtocol.Write(new RelayProtocol.Message(RelayProtocol.Version, "marks", Marks: [.. marks.Select(m => new RelayProtocol.MarkEntry(m.Participant, m.Mark))])));
 
+    /// <summary>A comment of the town hall's attendee chat (T-647), and all of them when the edge connects.</summary>
+    public void Comment(CommentEntry entry) => _sendText(RelayProtocol.Write(new RelayProtocol.Message(RelayProtocol.Version, "comment", Comment: entry)));
+
+    public void Comments(IReadOnlyList<CommentEntry> entries) =>
+        _sendText(RelayProtocol.Write(new RelayProtocol.Message(RelayProtocol.Version, "comments", Comments: entries)));
+
     public void Reaction(string participantId, string reaction) =>
         _sendText(RelayProtocol.Write(new RelayProtocol.Message(RelayProtocol.Version, "reaction", participantId, Reaction: reaction)));
 
@@ -237,6 +245,11 @@ public sealed class RelayTap
                 break;
             case "reaction" when message is { Participant: { Length: 32 } who, Reaction: { Length: > 0 and <= 32 } reaction }:
                 _room.RelayedReaction(this, who, reaction);
+                break;
+            // A comment from the edge's audience (it checked their right to comment); the origin numbers it and sends it to everyone.
+            case "comment" when message.Comment is { Participant: { Length: 32 } who, Name: { Length: <= 256 } name, Text: { } text }
+                && Signals.CleanComment(text) is { } clean:
+                _room.RelayedComment(who, name, clean, message.Comment.Masked == true);
                 break;
         }
     }

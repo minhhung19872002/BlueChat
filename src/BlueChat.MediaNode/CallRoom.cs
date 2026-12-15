@@ -40,6 +40,13 @@ public sealed class CallRoom : IDisposable
     private string? _lastSpeaker;
     private string _lastSharing = "";
 
+    // A town hall's attendee chat (T-647): the last comments (oldest first, at most Signals.MaxComments), numbered by the origin, and
+    // when each person last wrote (one comment a second each). It lives with the room: "Chat isn't available before or after the event".
+    private readonly object _commentsSync = new();
+    private readonly List<CommentEntry> _comments = [];
+    private long _commentNumber;
+    private readonly ConcurrentDictionary<string, long> _lastComment = new(StringComparer.Ordinal);
+
     // Origin (docs/00 D62): the edges this call's streams go to.
     private readonly ConcurrentDictionary<string, RelayTap> _relays = new(StringComparer.Ordinal);
 
@@ -138,6 +145,14 @@ public sealed class CallRoom : IDisposable
             {
                 channel.Send(Signals.Annotation(_annotating));
                 channel.Send(Signals.Marks([.. _marks]));
+            }
+        }
+
+        lock (_commentsSync)
+        {
+            if (_comments.Count > 0)
+            {
+                channel.Send(Signals.Comments(_comments, session.Participant));
             }
         }
     }
@@ -528,6 +543,80 @@ public sealed class CallRoom : IDisposable
         Broadcast(Signals.RttText(id, text, done));
     }
 
+    /// <summary>A comment for a town hall's attendee chat (T-647): with the right to comment, at most one a second each. An edge passes it to
+    /// the origin, which numbers it and sends it to everyone.</summary>
+    internal void Comment(CallSession session, string text)
+    {
+        var id = session.Participant.Id;
+        if (!session.Participant.Permissions.HasFlag(CallPermissions.Comment) || !MayComment(id))
+        {
+            return;
+        }
+
+        var masked = session.Participant.Permissions.HasFlag(CallPermissions.Masked) ? true : (bool?)null;
+        if (Upstream is { } upstream)
+        {
+            upstream.Send(new RelayProtocol.Message(RelayProtocol.Version, "comment", Comment: new CommentEntry(0, id, session.DisplayName, text, 0, masked)));
+            return;
+        }
+
+        AddComment(id, session.DisplayName, text, masked);
+    }
+
+    /// <summary>A comment from an edge's audience (origin side).</summary>
+    internal void RelayedComment(string participantId, string name, string text, bool masked)
+    {
+        if (MayComment(participantId))
+        {
+            AddComment(participantId, name, text, masked ? true : null);
+        }
+    }
+
+    private bool MayComment(string participantId)
+    {
+        var now = Clock.GetTimestamp();
+        if (_lastComment.TryGetValue(participantId, out var last) && Clock.GetElapsedTime(last, now) < TimeSpan.FromSeconds(1))
+        {
+            return false;
+        }
+
+        _lastComment[participantId] = now;
+        return true;
+    }
+
+    private void AddComment(string participantId, string name, string text, bool? masked)
+    {
+        CommentEntry entry;
+        lock (_commentsSync)
+        {
+            entry = new CommentEntry(++_commentNumber, participantId, name, text, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), masked);
+            KeepComment(entry);
+        }
+
+        SendComment(entry);
+        foreach (var relay in _relays.Values)
+        {
+            relay.Comment(entry);
+        }
+    }
+
+    private void KeepComment(CommentEntry entry)
+    {
+        _comments.Add(entry);
+        if (_comments.Count > Signals.MaxComments)
+        {
+            _comments.RemoveRange(0, _comments.Count - Signals.MaxComments);
+        }
+    }
+
+    private void SendComment(CommentEntry entry)
+    {
+        foreach (var member in _members.Values)
+        {
+            member.Channel.Send(Signals.Comment(entry, member.Session.Participant));
+        }
+    }
+
     internal void React(CallSession session, string reaction)
     {
         var now = Clock.GetTimestamp();
@@ -717,6 +806,14 @@ public sealed class CallRoom : IDisposable
                 relay.Marks([.. _marks]);
             }
         }
+
+        lock (_commentsSync)
+        {
+            if (_comments.Count > 0)
+            {
+                relay.Comments([.. _comments]);
+            }
+        }
     }
 
     internal void RemoveRelay(RelayTap relay) => _relays.TryRemove(new KeyValuePair<string, RelayTap>(relay.Id, relay));
@@ -832,6 +929,34 @@ public sealed class CallRoom : IDisposable
                 break;
             case "reaction" when message is { Participant: { } who, Reaction: { } reaction }:
                 Broadcast(Signals.Reaction(who, reaction));
+                break;
+            // The origin's attendee chat (T-647): one comment, or all of them when this edge connects.
+            case "comment" when message.Comment is { } comment:
+                lock (_commentsSync)
+                {
+                    KeepComment(comment);
+                }
+
+                SendComment(comment);
+                break;
+            case "comments" when message.Comments is { } comments:
+                lock (_commentsSync)
+                {
+                    _comments.Clear();
+                    foreach (var comment in comments.TakeLast(Signals.MaxComments))
+                    {
+                        _comments.Add(comment);
+                    }
+                }
+
+                foreach (var member in _members.Values)
+                {
+                    lock (_commentsSync)
+                    {
+                        member.Channel.Send(Signals.Comments(_comments, member.Session.Participant));
+                    }
+                }
+
                 break;
             case "annotation":
                 lock (_marksSync)

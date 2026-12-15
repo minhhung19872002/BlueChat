@@ -490,6 +490,10 @@ public sealed class MediaNodeHost(MediaNodeSettings settings, BlueChat.Media.Tra
                 {
                     room.AddMark(session, message.Mark!);
                 }
+                else if (message.Type == "comment" && session is not null)
+                {
+                    room.Comment(session, message.Text!);
+                }
                 else if (message.Type == "rtt" && session is not null)
                 {
                     room.RealTimeText(session);

@@ -304,4 +304,43 @@ public sealed class CascadeTests : IAsyncLifetime
         NodeCommand.Parse(new NodeCommand(call, NodeAction.Upstream, Upstream: "http://media-1:8080/media/relay", Ticket: "a.b.c").Write()).Should().BeNull();
         NodeCommand.Parse(new NodeCommand(call, NodeAction.Upstream, Upstream: "ws://media-1:8080/media/relay").Write()).Should().BeNull();
     }
+
+    [Fact]
+    public async Task A_town_halls_attendee_chat_reaches_everyone_at_the_origin_and_the_edges_with_hidden_names_kept_hidden()
+    {
+        // T-647: "Attendees can only send up to 200 characters of text and emojis"; they see "only the last 200 messages".
+        var call = Guid.NewGuid();
+        var presenter = await JoinAsync(_origin, Ticket(call, Guid.NewGuid(), "Presenter", CallPermissions.Microphone | CallPermissions.Comment, "origin"));
+        var origin = RoomOf(_origin, call);
+        _edge.Services.GetRequiredService<MediaNodeHost>().Apply(new NodeCommand(call, NodeAction.Upstream,
+            Upstream: $"ws://localhost{MediaNodeHost.RelayPath}", Ticket: Ticket(call, Guid.Empty, "relay", CallPermissions.Relay, "origin")));
+        var annId = Guid.NewGuid().ToString("N");
+        var ann = await JoinAsync(_edge, Ticket(call, Guid.Parse(annId), "Ann", CallPermissions.Comment | CallPermissions.Masked, "edge"));
+        var bob = await JoinAsync(_edge, Ticket(call, Guid.NewGuid(), "Bob", CallPermissions.Masked, "edge"));
+        var edge = RoomOf(_edge, call);
+        await EventuallyAsync(() => origin.Relays.Count == 1 && edge.Upstream?.Connected == true);
+
+        // Bob may not write; Ann's comment, on one line, reaches the presenter with her name and Bob without it (names hidden).
+        await SendAsync(bob, new { v = 1, type = "comment", text = "not allowed" });
+        await SendAsync(ann, new { v = 1, type = "comment", text = "  Great talk\nthanks 👏  " });
+        var atOrigin = await NextAsync(presenter, "comment", _ => true);
+        (atOrigin.GetProperty("id").GetInt64(), atOrigin.GetProperty("participant").GetString(), atOrigin.GetProperty("name").GetString(),
+            atOrigin.GetProperty("text").GetString()).Should().Be((1L, annId, "Ann", "Great talk thanks 👏"));
+        var atBob = await NextAsync(bob, "comment", _ => true);
+        (atBob.GetProperty("id").GetInt64(), atBob.GetProperty("name").GetString()).Should().Be((1L, ""));
+        (await NextAsync(ann, "comment", _ => true)).GetProperty("name").GetString().Should().Be("Ann");
+
+        // The presenter answers; one a second each, so Ann's second comment at once is dropped; too long is refused.
+        await SendAsync(ann, new { v = 1, type = "comment", text = "again" });
+        await SendAsync(presenter, new { v = 1, type = "comment", text = new string('x', 201) });
+        await SendAsync(presenter, new { v = 1, type = "comment", text = "Thank you" });
+        var reply = await NextAsync(bob, "comment", m => m.GetProperty("text").GetString() == "Thank you");
+        (reply.GetProperty("id").GetInt64(), reply.GetProperty("name").GetString()).Should().Be((2L, "Presenter"));
+
+        // Someone joining later gets the chat so far.
+        var carol = await JoinAsync(_edge, Ticket(call, Guid.NewGuid(), "Carol", CallPermissions.Comment, "edge"));
+        var history = await NextAsync(carol, "comments", _ => true);
+        history.GetProperty("comments").EnumerateArray().Select(c => (c.GetProperty("name").GetString(), c.GetProperty("text").GetString()))
+            .Should().Equal(("Ann", "Great talk thanks 👏"), ("Presenter", "Thank you"));
+    }
 }

@@ -54,6 +54,12 @@ public enum CallPermissions
     /// Annotation feature"): let others mark my shared screen, and mark one (with <see cref="React"/>, T-366).
     /// </summary>
     Annotate = 2048,
+
+    /// <summary>
+    /// Writing in a town hall's attendee chat (T-647; Microsoft Learn "Manage chat for Teams events", updated 2026-11-07, read 2026-12-15:
+    /// organizers "can turn on Meeting chat in their Meeting options to allow attendees to send and view chat messages").
+    /// </summary>
+    Comment = 4096,
 }
 
 /// <summary>The claims of a call ticket (docs/00 D33): short-lived, for one call session on one media node.</summary>

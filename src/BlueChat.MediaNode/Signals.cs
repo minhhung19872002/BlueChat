@@ -22,6 +22,16 @@ public sealed record MediaState([property: JsonPropertyName("id")] string Id, [p
 public sealed record StageChoice(string Layout, string By);
 
 /// <summary>Someone in the call; <c>masked</c>: an attendee whose name other attendees do not get (T-507).</summary>
+/// <summary>A comment of a town hall's attendee chat (T-647): its number in the event, who wrote it and when (Unix milliseconds).</summary>
+public sealed record CommentEntry([property: JsonPropertyName("id")] long Id, [property: JsonPropertyName("participant")] string Participant,
+    [property: JsonPropertyName("name")] string Name, [property: JsonPropertyName("text")] string Text, [property: JsonPropertyName("at")] long At,
+    [property: JsonPropertyName("masked")] bool? Masked = null)
+{
+    /// <summary>The comment as <paramref name="viewer"/> may see it, as for the roster (T-507).</summary>
+    public CommentEntry For(Participant viewer) =>
+        Masked == true && Participant != viewer.Id && viewer.Permissions.HasFlag(CallPermissions.Masked) ? this with { Name = "" } : this;
+}
+
 public sealed record RosterEntry([property: JsonPropertyName("id")] string Id, [property: JsonPropertyName("name")] string Name,
     [property: JsonPropertyName("masked")] bool? Masked = null)
 {
@@ -254,6 +264,15 @@ public static class Signals
                     return new ClientMessage("clearmarks", null, null);
                 case "rtt":
                     return new ClientMessage("rtt", null, null);
+                case "comment":
+                    if (!root.TryGetProperty("text", out var commentText) || commentText.ValueKind != JsonValueKind.String
+                        || CleanComment(commentText.GetString()!) is not { } comment)
+                    {
+                        error = "bad_message";
+                        return null;
+                    }
+
+                    return new ClientMessage("comment", null, null, Text: comment);
                 case "rtttext":
                     if (!root.TryGetProperty("text", out var rttText) || rttText.ValueKind != JsonValueKind.String || rttText.GetString()!.Length > MaxRttText
                         || !root.TryGetProperty("done", out var rttDone) || rttDone.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
@@ -374,6 +393,27 @@ public static class Signals
 
     /// <summary>What someone is typing in real-time text, whole; <paramref name="done"/>: they stopped, it joins the feed.</summary>
     public static string RttText(string participant, string text, bool done) => Write(new { v = Version, type = "rtttext", participant, text, done });
+
+    /// <summary>Microsoft Learn "Manage chat for Teams events" (T-647): "Attendees can only send up to 200 characters of text and emojis".</summary>
+    public const int MaxCommentLength = 200;
+
+    /// <summary>"only the last 200 messages" are seen during the event.</summary>
+    public const int MaxComments = 200;
+
+    /// <summary>A comment as sent: trimmed, one line, 1 to <see cref="MaxCommentLength"/> characters (counted as text elements); else null.</summary>
+    public static string? CleanComment(string text)
+    {
+        var line = string.Join(' ', text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)).Trim();
+        return line.Length == 0 || new System.Globalization.StringInfo(line).LengthInTextElements > MaxCommentLength ? null : line;
+    }
+
+    /// <summary>A comment of a town hall's attendee chat (T-647) as <paramref name="viewer"/> may see it: a hidden attendee's name only goes
+    /// to those who see names.</summary>
+    public static string Comment(CommentEntry entry, Participant viewer) =>
+        Write(new { v = Version, type = "comment", id = entry.Id, participant = entry.Participant, name = entry.For(viewer).Name, text = entry.Text, at = entry.At });
+
+    public static string Comments(IEnumerable<CommentEntry> entries, Participant viewer) =>
+        Write(new { v = Version, type = "comments", comments = entries.Select(e => new { id = e.Id, participant = e.Participant, name = e.For(viewer).Name, text = e.Text, at = e.At }) });
 
     public static string Error(string code) => Write(new { v = Version, type = "error", code });
 

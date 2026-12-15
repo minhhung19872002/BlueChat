@@ -146,6 +146,8 @@ export interface MeetingOptions {
   productionControl?: "Organizers" | "Presenters" | "Specific";
   /** "Manage what attendees see" (T-334): changes go live at once, are queued for a preview first, or the tools are off. */
   attendeeView?: "On" | "Off" | "Preview";
+  /** A town hall's attendee chat (T-647). */
+  attendeeChat?: boolean;
   /** With "Specific": people of the town hall who control it. */
   producerIds?: string[];
 }

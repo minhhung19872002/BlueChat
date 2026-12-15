@@ -565,3 +565,8 @@
 .bc-call-rtt-typing { margin: 0; padding: 0; list-style: none; font-style: italic; }
 .bc-call-rtt textarea { width: 100%; min-height: 4rem; resize: vertical; font: inherit; }
 .bc-call-rtt-label { font-size: 0.75rem; font-weight: 600; }
+/* A town hall's attendee chat (T-647). */
+.bc-call-comments-form { display: grid; grid-template-columns: 1fr auto; gap: 0.25rem 0.5rem; align-items: center; }
+.bc-call-comments-form small { grid-column: 1; color: var(--bc-text-muted, inherit); }
+.bc-call-comments-form button { grid-column: 2; grid-row: 1; }
+.bc-call-comments-empty { color: var(--bc-text-muted, inherit); margin: 0.5rem 0; }

@@ -50,6 +50,7 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
   // Webinars (4) and town halls (5) follow the events policy, whose Disabled only turns the default off (T-646).
   const meetingReport = useSession((s) => s.me?.engagementReport) ?? "Enabled";
   const eventReport = useSession((s) => s.me?.eventEngagementReport) ?? "Enabled";
+  const townhallChat = useSession((s) => s.me?.townhallChat) !== false;
   const reportFixed = meeting.organizerId === me && (meeting.type === 4 || meeting.type === 5
     ? eventReport === "ForceEnabled" || eventReport === "ForceDisabled" : meetingReport !== "Enabled");
   // No "Prevent copying" (T-619) and no Q&A (T-620) where my meeting policy says so.
@@ -139,6 +140,9 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
             {PRODUCTION.map((v) => <option key={v} value={v}>{t(`meetingOptions.production_${v}`)}</option>)}
           </select>
         </label>}
+        {/* The attendee chat (T-647), where my events policy lets me turn it on. */}
+        {meeting.type === 5 && (townhallChat || options.attendeeChat) && <label className="bc-meeting-switch"><input type="checkbox"
+          checked={options.attendeeChat ?? false} disabled={!townhallChat} onChange={(e) => set({ attendeeChat: e.target.checked })} />{t("meetingOptions.attendeeChat")}</label>}
         {meeting.type === 5 && <label>{t("meetingOptions.attendeeView")}
           <select value={options.attendeeView ?? "On"} onChange={(e) => set({ attendeeView: e.target.value as NonNullable<MeetingOptions["attendeeView"]> })}>
             {ATTENDEE_VIEW.map((v) => <option key={v} value={v}>{t(`meetingOptions.attendeeView_${v}`)}</option>)}

@@ -29,6 +29,26 @@ export interface RttLine { participant: string; text: string }
 /** "RTT messages have a 2,000-character limit" (T-639). */
 export const MAX_RTT_TEXT = 2000;
 
+/** A comment of a town hall's attendee chat (T-647): numbered by the node; an attendee's name is empty where names are hidden. */
+export interface CommentLine { id: number; participant: string; name: string; text: string; at: number }
+
+/** "Attendees can only send up to 200 characters of text and emojis"; "only the last 200 messages" are shown (T-647). */
+export const MAX_COMMENT = 200;
+export const MAX_COMMENTS = 200;
+
+/** A comment as the node takes it: one line, trimmed, at most {@link MAX_COMMENT} characters; null when empty or too long. */
+export function cleanComment(text: string): string | null {
+  const line = text.split(/[\r\n]+/).map((part) => part.trim()).filter(Boolean).join(" ").trim();
+  return line && Array.from(line).length <= MAX_COMMENT ? line : null;
+}
+
+function commentOf(value: unknown): CommentLine | null {
+  if (!value || typeof value !== "object") return null;
+  const item = value as Record<string, unknown>;
+  return typeof item.id === "number" && typeof item.participant === "string" && typeof item.name === "string" && typeof item.text === "string"
+    && typeof item.at === "number" ? { id: item.id, participant: item.participant, name: item.name, text: item.text, at: item.at } : null;
+}
+
 /** BlueChat's reactions (T-155): the node accepts only these names. */
 export const REACTIONS = ["like", "love", "applause", "laugh", "wow"] as const;
 export type Reaction = (typeof REACTIONS)[number];
@@ -115,6 +135,8 @@ export interface CallSnapshot {
   rtt?: boolean;
   rttDrafts?: Record<string, string>;
   rttFeed?: RttLine[];
+  /** A town hall's attendee chat (T-647), oldest first. */
+  comments?: CommentLine[];
   /** A device stopped working during the call (unplugged, taken by another app) (T-167). */
   deviceProblem: "microphone" | "camera" | null;
   error: string | null;
@@ -438,6 +460,13 @@ export class CallConnection {
   }
 
   /** Turns real-time text on for everyone in the call (T-639); it stays on until everyone has left. */
+  /** Writes in a town hall's attendee chat (T-647); the node sends it back to everyone, me included. */
+  comment(text: string): boolean {
+    const line = cleanComment(text);
+    if (line) this.send({ type: "comment", text: line });
+    return line !== null;
+  }
+
   turnOnRtt(): void {
     this.send({ type: "rtt" });
   }
@@ -676,6 +705,18 @@ export class CallConnection {
         break;
       case "rtt":
         this.update({ rtt: message.on === true });
+        break;
+      case "comment": {
+        const comment = commentOf(message);
+        if (!comment) break;
+        const kept = (this.snapshot.comments ?? []).filter((item) => item.id !== comment.id);
+        this.update({ comments: [...kept, comment].sort((a, b) => a.id - b.id).slice(-MAX_COMMENTS) });
+        break;
+      }
+      case "comments":
+        if (Array.isArray(message.comments)) {
+          this.update({ comments: message.comments.map(commentOf).filter((item): item is CommentLine => item !== null).slice(-MAX_COMMENTS) });
+        }
         break;
       case "rtttext": {
         const who = typeof message.participant === "string" ? message.participant : null;

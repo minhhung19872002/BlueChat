@@ -76,6 +76,53 @@ public sealed class TownHallTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task The_organiser_turns_on_the_attendee_chat_where_the_events_policy_allows_and_everyone_in_the_town_hall_may_write()
+    {
+        // T-647: organisers "can turn on Meeting chat in their Meeting options to allow attendees to send and view chat messages";
+        // TownhallChatExperience None: "Organizers with this policy can't turn on chat for their attendees."
+        var tenant = "tc-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var ann = await PersonAsync(tenant, "Ann");
+        var admin = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Admin") with { Roles = ["Chat.Admin"] }), "en");
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-tc");
+        (await DataAsync(await org.Client.GetAsync("/api/v1/me"))).GetProperty("townhallChat").GetBoolean().Should().BeTrue();
+        var meeting = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/townhalls", new
+        {
+            title = "Launch", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC", presenterIds = Array.Empty<Guid>(),
+            @public = false,
+        }));
+        var (id, chat, code) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("conversationId").GetGuid(), meeting.GetProperty("joinCode").GetString()!);
+        (await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{id}/options"))).GetProperty("attendeeChat").GetBoolean().Should().BeFalse("off until turned on");
+
+        var callId = (await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = true }))).GetProperty("id").GetGuid();
+        await DataAsync(await org.Client.PostAsync($"/api/v1/meetings/{id}/townhall/start", null));
+        await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/meetings/by-code/{code}/join", new { }));
+        CallPermissions PermissionsOf(JsonElement ticket) => (CallPermissions)ticket.GetProperty("permissions").GetInt32();
+        PermissionsOf(await DataAsync(await ann.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null))).Should().NotHaveFlag(CallPermissions.Comment);
+
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", new { attendeeChat = true }));
+        (await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{id}/options"))).GetProperty("attendeeChat").GetBoolean().Should().BeTrue();
+        PermissionsOf(await DataAsync(await ann.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null))).Should().HaveFlag(CallPermissions.Comment);
+        PermissionsOf(await DataAsync(await org.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null))).Should().HaveFlag(CallPermissions.Comment);
+
+        // The events policy takes it away: the option cannot be turned on again.
+        await DataAsync(await admin.PostAsJsonAsync("/api/v1/admin/policies",
+            new { type = (int)PolicyType.LiveEvents, name = "No attendee chat", settings = new { townhallChatExperience = "None" } }));
+        (await DataAsync(await org.Client.GetAsync("/api/v1/me"))).GetProperty("townhallChat").GetBoolean().Should().BeFalse();
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", new { attendeeChat = false }));
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", new { attendeeChat = true }));
+        (await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{id}/options"))).GetProperty("attendeeChat").GetBoolean().Should().BeFalse();
+
+        // Other meetings have no attendee chat.
+        var plain = (await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Sync", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC", invitees = Array.Empty<object>(),
+        }))).GetProperty("meeting").GetProperty("id").GetGuid();
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{plain}/options", new { attendeeChat = true }));
+        (await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{plain}/options"))).GetProperty("attendeeChat").GetBoolean().Should().BeFalse();
+    }
+
+    [Fact]
     public async Task Someone_given_production_control_starts_and_ends_the_town_hall_but_changes_no_roles()
     {
         var tenant = "tp-" + Guid.NewGuid().ToString("N")[..10];

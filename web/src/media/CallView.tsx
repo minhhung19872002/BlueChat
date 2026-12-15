@@ -9,7 +9,7 @@ import { ScreenMarks } from "./ScreenMarks";
 import { useMirror } from "./mirror";
 import { useMeetingEnd } from "./useMeetingEnd";
 import type { ShownReaction } from "../api/brandedReactions";
-import { HourglassOutlined, LockOutlined, SettingOutlined, AppstoreOutlined, AudioMutedOutlined, AudioOutlined, DesktopOutlined, LeftOutlined, LikeOutlined, PushpinOutlined, RightOutlined, StarOutlined, MessageOutlined, PauseCircleOutlined, PhoneOutlined, StopOutlined, TeamOutlined, ApartmentOutlined, FileTextOutlined, QuestionCircleOutlined, VideoCameraAddOutlined, UserAddOutlined, VideoCameraOutlined, EyeOutlined, EyeInvisibleOutlined } from "@ant-design/icons";
+import { CommentOutlined, HourglassOutlined, LockOutlined, SettingOutlined, AppstoreOutlined, AudioMutedOutlined, AudioOutlined, DesktopOutlined, LeftOutlined, LikeOutlined, PushpinOutlined, RightOutlined, StarOutlined, MessageOutlined, PauseCircleOutlined, PhoneOutlined, StopOutlined, TeamOutlined, ApartmentOutlined, FileTextOutlined, QuestionCircleOutlined, VideoCameraAddOutlined, UserAddOutlined, VideoCameraOutlined, EyeOutlined, EyeInvisibleOutlined } from "@ant-design/icons";
 import { CallChat } from "./CallChat";
 import { ChatBubbles } from "./ChatBubbles";
 import { QaPanel } from "./QaPanel";
@@ -18,6 +18,7 @@ import { BreakoutChooser, useChoosableRooms } from "./BreakoutChooser";
 import { MeetingNotesPanel } from "./MeetingNotesPanel";
 import { MeetingOptionsDialog } from "../modules/calendar/MeetingOptionsDialog";
 import { RttPanel } from "./RttPanel";
+import { CommentsPanel } from "./CommentsPanel";
 import { startHoldTone } from "./ringtone";
 import { playChime } from "../notify/chime";
 import { useEffect, useMemo, useRef, useState, useCallback, type CSSProperties } from "react";
@@ -486,6 +487,9 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   const canReact = (permissions & CallPermission.React) !== 0;
   // Real-time text (T-639): on for everyone once someone allowed turns it on; the panel opens when it does.
   const canRtt = (permissions & CallPermission.RealTimeText) !== 0;
+  // A town hall's attendee chat (T-647): open while the organiser has it on (my right to write) or while there are comments to read.
+  const canComment = (permissions & CallPermission.Comment) !== 0;
+  const [commentsOpen, setCommentsOpen] = useState(false);
   // Annotations (T-640): my meeting policy may take them away — no marking my screen for others, no marks on theirs.
   const canAnnotate = (permissions & CallPermission.Annotate) !== 0;
   const canMark = canReact && canAnnotate;
@@ -897,6 +901,8 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
           ["rtt", (rttOn || canRtt) && <button type="button" aria-pressed={rttOn && rttOpen} aria-label={t(rttOn ? "call.rtt" : "call.rttTurnOn")}
           onClick={() => { if (rttOn) setRttOpen((open) => !open); else if (window.confirm(t("call.rttConfirm"))) connection.turnOnRtt(); }}>
           <span aria-hidden="true" className="bc-call-rtt-label">{t("call.rttShort")}</span></button>],
+          ["comments", (canComment || (snapshot.comments?.length ?? 0) > 0) && <button type="button" aria-pressed={commentsOpen}
+          aria-label={t("call.comments")} onClick={() => setCommentsOpen((open) => !open)}><CommentOutlined aria-hidden="true" /></button>],
           ["chat", conversationId && <button type="button" aria-pressed={chatting} aria-label={t("call.chat")} onClick={() => setChatting((open) => !open)}>
           <MessageOutlined aria-hidden="true" />
         </button>],
@@ -1006,6 +1012,8 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
       {asking && meetingId && <QaPanel meetingId={meetingId} organizer={runsMeeting(role)} presenter={role === CallRole.Presenter} onClose={() => setAsking(false)} />}
       {rttOn && rttOpen && <RttPanel feed={snapshot.rttFeed ?? []} drafts={snapshot.rttDrafts ?? {}} participants={snapshot.participants}
         selfId={connection.selfId} canType={canRtt} onType={(text, done) => connection.typeRtt(text, done)} onClose={() => setRttOpen(false)} />}
+      {commentsOpen && <CommentsPanel comments={snapshot.comments ?? []} selfId={connection.selfId} canWrite={canComment}
+        onSend={(text) => connection.comment(text)} onClose={() => setCommentsOpen(false)} />}
       {!chatting && bubbles && conversationId && <ChatBubbles conversationId={conversationId} me={me} onOpen={() => setChatting(true)} />}
       {chatting && conversationId && <CallChat conversationId={conversationId} meetingId={meetingId} runsMeeting={runsMeeting(role)} onClose={() => setChatting(false)}
         people={(call?.participants ?? []).filter((p) => p.userId !== me && p.response === CallResponse.Joined && p.displayName)

@@ -47,7 +47,7 @@ const snapshot: CallSnapshot = {
   permissions: null, mutedByOthers: false, closedReason: null, hands: [], reactions: [], states: {}, spotlight: null, annotation: null, marks: [], onScreen: null, quality: null, talkingWhileMuted: false, deviceProblem: null, recording: false,
 };
 const connection = { localStream: null, setHold: vi.fn(), setMic: vi.fn(), setCamera: vi.fn(() => Promise.resolve()), shareScreen: vi.fn(), stopSharing: vi.fn(() => Promise.resolve()),
-  setHand: vi.fn(), lowerHands: vi.fn(), react: vi.fn(), selfId: "me", setView: vi.fn(), setSpotlight: vi.fn(), setOnScreen: vi.fn(), setStageLayout: vi.fn(), setBesideContent: vi.fn(), turnOnRtt: vi.fn(), typeRtt: vi.fn() } as unknown as CallConnection;
+  setHand: vi.fn(), lowerHands: vi.fn(), react: vi.fn(), selfId: "me", setView: vi.fn(), setSpotlight: vi.fn(), setOnScreen: vi.fn(), setStageLayout: vi.fn(), setBesideContent: vi.fn(), turnOnRtt: vi.fn(), comment: vi.fn(() => true), typeRtt: vi.fn() } as unknown as CallConnection;
 
 const reportCall = vi.fn((_callId: string, _reason: string, _note: string) => Promise.resolve({}));
 vi.mock("../api/messageReports", async (original) => ({ ...(await original<object>()),
@@ -432,6 +432,21 @@ describe("call view", () => {
     // Without the right (policy, webinar, town hall) nobody can turn it on from here.
     render(<CallView snapshot={snapshot} connection={connection} callId="call-1" permissions={1} onHangUp={() => undefined} />);
     expect(screen.queryByRole("button", { name: "Turn on real-time text" })).toBeNull();
+  });
+
+  it("opens a town hall's attendee chat where the organiser turned it on, and shows it to read once comments came (T-647)", () => {
+    const { rerender } = render(<CallView snapshot={snapshot} connection={connection} callId="call-1" permissions={16} onHangUp={() => undefined} />);
+    expect(screen.queryByRole("button", { name: "Attendee chat" })).toBeNull();
+    rerender(<CallView snapshot={snapshot} connection={connection} callId="call-1" permissions={16 | 4096} onHangUp={() => undefined} />);
+    fireEvent.click(screen.getByRole("button", { name: "Attendee chat" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Write a message" }), { target: { value: "Great talk" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(connection.comment).toHaveBeenCalledWith("Great talk");
+    // Comments from before the organiser turned it off stay to read; a hidden attendee reads as "Attendee".
+    rerender(<CallView snapshot={{ ...snapshot, comments: [{ id: 1, participant: "x", name: "", text: "Hi all", at: 0 }] }} connection={connection}
+      callId="call-1" permissions={16} onHangUp={() => undefined} />);
+    expect(screen.getByRole("complementary", { name: "Attendee chat" }).textContent).toContain("Attendee Hi all");
+    expect(screen.queryByRole("textbox", { name: "Write a message" })).toBeNull();
   });
 
   it("plays music on hold unless the calling policy of the one holding turns it off (T-638)", () => {
