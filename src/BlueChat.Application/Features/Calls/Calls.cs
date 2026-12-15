@@ -725,6 +725,12 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
         // The person's own policies (T-232; a guest's also the guest access, docs/00 D64), kept on the participant so that new
         // meeting options do not give back what they take away.
         var denied = await MeetingRooms.PolicyDeniedAsync(policies, currentUser.UserId, ct);
+        // The organiser's meeting policy without reactions (T-614), also for meetings set up before it changed.
+        if (meeting is not null && !(await policies.MeetingAsync(meeting.OrganizerId, ct)).AllowMeetingReactions)
+        {
+            denied |= CallPermissions.React;
+        }
+
         participant.PolicyDenied = (int)denied;
         permissions &= ~denied;
 

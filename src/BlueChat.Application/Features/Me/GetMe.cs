@@ -13,7 +13,8 @@ public sealed record MeDto(
     bool PrivateCalling = true, bool MeetNow = true, bool ScheduleMeetings = true, bool ScheduleChannelMeetings = true, bool CloudRecording = true,
     bool Webinars = true, bool TownHalls = true, bool PublicWebinars = true, bool PublicTownHalls = true,
     bool CreateTeams = true, bool PrivateChannels = true, bool SharedChannels = true, bool Feedback = true, bool ReadingView = true,
-    bool ScheduleSendSuggestions = true, bool RequireMeetingLabel = false);
+    bool ScheduleSendSuggestions = true, bool RequireMeetingLabel = false,
+    bool MeetingReactions = true);
 
 public sealed record GetMe : IRequest<MeDto>;
 
@@ -62,6 +63,8 @@ public sealed class GetMeHandler(BlueChatDbContext db, ICurrentUser me, IMediato
             // Suggestions to schedule while the other person is outside their work hours (T-488).
             messaging.AllowScheduleSendSuggestions,
             // A sensitivity label on every meeting I schedule (T-610).
-            meeting.RequireMeetingLabel);
+            meeting.RequireMeetingLabel,
+            // Reactions in the meetings I organise (T-614).
+            meeting.AllowMeetingReactions);
     }
 }

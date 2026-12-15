@@ -1129,6 +1129,7 @@ public sealed record MeetingOptionsDto
                 BlueChat.Infrastructure.Policies.PresenterRoleMode.EveryoneInCompanyUserOverride => Presenters.Organization,
                 _ => Presenters.Everyone,
             },
+            Reactions = policy.AllowMeetingReactions,
         }, Json);
 
     public static MeetingOptionsDto Read(string json) =>
@@ -1252,8 +1253,15 @@ public sealed class UpdateMeetingOptionsHandler(BlueChatDbContext db, ICurrentUs
             request = request with { Options = MeetingTemplateRules.Lock(request.Options, template) };
         }
 
+        // Reactions off by the organiser's meeting policy (T-614) stay off.
+        var organizerPolicy = await policies.MeetingAsync(meeting.OrganizerId, ct);
+        if (!organizerPolicy.AllowMeetingReactions)
+        {
+            request = request with { Options = request.Options with { Reactions = false } };
+        }
+
         // "Require users to apply a label" (T-610): the organiser's meeting policy, while the organisation has labels.
-        if (request.Options.LabelId is null && (await policies.MeetingAsync(meeting.OrganizerId, ct)).RequireMeetingLabel
+        if (request.Options.LabelId is null && organizerPolicy.RequireMeetingLabel
             && await db.MeetingLabels.AnyAsync(ct))
         {
             throw AppException.BadRequest("meeting_label_required");

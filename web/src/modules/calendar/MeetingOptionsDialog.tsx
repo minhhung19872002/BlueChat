@@ -44,7 +44,9 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
   const template = templateOf.data ?? undefined;
   // "Require users to apply a label" (T-610): the label cannot be taken off.
   const labelRequired = useSession((s) => s.me?.requireMeetingLabel) === true;
-  const locked = new Set<keyof MeetingOptions>([...lockedBy(label), ...(template?.locked ?? [])]);
+  // My meeting policy without reactions (T-614): the meetings I organise have none.
+  const reactionsOff = useSession((s) => s.me?.meetingReactions) === false && meeting.organizerId === me;
+  const locked = new Set<keyof MeetingOptions>([...lockedBy(label), ...(template?.locked ?? []), ...(reactionsOff ? ["reactions" as const] : [])]);
   const hidden = new Set<keyof MeetingOptions>(template?.hidden ?? []);
 
   const save = async () => {

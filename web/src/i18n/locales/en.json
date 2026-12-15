@@ -2625,6 +2625,7 @@
         "maxChatFileMegabytes": "Largest file in chats (MB)",
         "allowCreateTeams": "Create teams",
         "websiteTabDomains": "Website tab domains (comma-separated; empty: any HTTPS site)",
+        "allowMeetingReactions": "Reactions in meetings",
         "requireMeetingLabel": "Require a sensitivity label on meetings",
         "hiddenMeetingTemplates": "Meeting templates hidden from these people (new templates show)",
         "hiddenTeamTemplates": "Team templates hidden from these people (new templates show)",

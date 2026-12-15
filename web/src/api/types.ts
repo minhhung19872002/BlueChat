@@ -154,6 +154,8 @@ export interface Me {
   meetNow?: boolean;
   /** A sensitivity label on every meeting I schedule, while the organisation has labels (T-610). */
   requireMeetingLabel?: boolean;
+  /** Reactions in the meetings I organise (meeting policy, T-614). */
+  meetingReactions?: boolean;
   scheduleMeetings?: boolean;
   scheduleChannelMeetings?: boolean;
   cloudRecording?: boolean;

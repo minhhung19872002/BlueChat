@@ -187,4 +187,53 @@ public sealed class CallingPolicyTests(StackFixture stack)
                 .Should().Be(CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare);
         }
     }
+
+    [Fact]
+    public async Task A_meeting_policy_without_reactions_takes_them_out_of_the_meetings_its_people_organise()
+    {
+        // T-614: Set-CsTeamsMeetingPolicy AllowMeetingReactions, "Set to false to disable Meeting Reactions".
+        var tenant = "mrx-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = await PersonAsync(tenant, "Ann");
+        var bob = await PersonAsync(tenant, "Bob");
+        var admin = await PersonAsync(tenant, "Admin", ["Chat.Admin"]);
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-mrx");
+        await DataAsync(await admin.Client.PostAsJsonAsync("/api/v1/admin/policies", new { type = (int)PolicyType.Meeting, name = "Global", settings = new { } }));
+        async Task<(Guid Id, Guid Chat)> MeetingAsync(Person organiser)
+        {
+            var meeting = (await DataAsync(await organiser.Client.PostAsJsonAsync("/api/v1/meetings", new
+            {
+                title = "Sync", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC",
+                invitees = new object[] { new { userId = organiser == ann ? bob.Id : ann.Id, required = true } },
+            }))).GetProperty("meeting");
+            return (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("conversationId").GetGuid());
+        }
+
+        async Task<CallPermissions> RightsAsync(Person who, Guid chat)
+        {
+            var id = (await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = true }))).GetProperty("id").GetGuid();
+            return (CallPermissions)(await DataAsync(await who.Client.PostAsync($"/api/v1/calls/{id}/ticket", null))).GetProperty("permissions").GetInt32();
+        }
+
+        var before = await MeetingAsync(ann);
+        (await RightsAsync(bob, before.Chat)).Should().HaveFlag(CallPermissions.React);
+
+        var policy = (await DataAsync(await admin.Client.PostAsJsonAsync("/api/v1/admin/policies",
+            new { type = (int)PolicyType.Meeting, name = "No reactions", settings = new { allowMeetingReactions = false } }))).GetProperty("id").GetGuid();
+        await DataAsync(await admin.Client.PostAsJsonAsync($"/api/v1/admin/policies/{policy}/assignments", new { userIds = new[] { ann.Id } }));
+        (await DataAsync(await ann.Client.GetAsync("/api/v1/me"))).GetProperty("meetingReactions").GetBoolean().Should().BeFalse();
+
+        // A new meeting starts without them and cannot be given them; Bob in it has none.
+        var after = await MeetingAsync(ann);
+        var options = System.Text.Json.Nodes.JsonNode.Parse((await DataAsync(await ann.Client.GetAsync($"/api/v1/meetings/{after.Id}/options"))).GetRawText())!.AsObject();
+        options["reactions"]!.GetValue<bool>().Should().BeFalse();
+        options["reactions"] = true;
+        await DataAsync(await ann.Client.PutAsJsonAsync($"/api/v1/meetings/{after.Id}/options", options));
+        (await DataAsync(await ann.Client.GetAsync($"/api/v1/meetings/{after.Id}/options"))).GetProperty("reactions").GetBoolean().Should().BeFalse();
+        (await RightsAsync(bob, after.Chat)).Should().NotHaveFlag(CallPermissions.React);
+
+        // A meeting set up before the policy changed loses them too; Bob's own meetings keep them.
+        (await RightsAsync(bob, before.Chat)).Should().NotHaveFlag(CallPermissions.React);
+        var bobs = await MeetingAsync(bob);
+        (await RightsAsync(ann, bobs.Chat)).Should().HaveFlag(CallPermissions.React);
+    }
 }

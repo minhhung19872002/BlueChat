@@ -155,6 +155,10 @@ public sealed record MeetingPolicySettings
     /// It only binds while the organisation has labels.</summary>
     public bool RequireMeetingLabel { get; init; }
 
+    /// <summary>"AllowMeetingReactions": "Set to false to disable Meeting Reactions" (T-614; Microsoft Learn "Set-CsTeamsMeetingPolicy",
+    /// updated 2026-12-11, read 2026-12-15) — in the meetings this person organises.</summary>
+    public bool AllowMeetingReactions { get; init; } = true;
+
     /// <summary>"a default expiration time of 120 days"; "Minimum value: 1", "Maximum value: 99999", "-1 … never expire".
     /// "Any changes to this setting only affect newly created recordings."</summary>
     public int NewMeetingRecordingExpirationDays { get; init; } = 120;

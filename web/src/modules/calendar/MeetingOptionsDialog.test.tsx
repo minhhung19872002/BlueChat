@@ -8,6 +8,8 @@ const { options, setOptions } = vi.hoisted(() => ({ options: vi.fn(), setOptions
 vi.mock("../../api/meetings", () => ({
   meetingsApi: { options: () => options(), setOptions: (...args: unknown[]) => setOptions(...args) },
 }));
+const session = vi.hoisted(() => ({ me: {} as Record<string, unknown> }));
+vi.mock("../../store/session", () => ({ useSession: (pick: (state: typeof session) => unknown) => pick(session) }));
 vi.mock("../chat/PollDrafts", () => ({ PollDrafts: () => null }));
 const { themes, labels, templates } = vi.hoisted(() => ({ themes: vi.fn(), labels: vi.fn(), templates: vi.fn() }));
 vi.mock("../../api/meetingTemplates", () => ({ meetingTemplatesApi: { ofMeeting: () => templates() } }));
@@ -123,5 +125,15 @@ describe("meeting options: a meeting scheduled with a template (T-608)", () => {
     expect((screen.getByLabelText("meetingOptions.chat") as HTMLSelectElement).disabled).toBe(true);
     expect(screen.queryByLabelText("meetingOptions.reactions")).toBeNull();
     expect((screen.getByLabelText("meetingOptions.attendeeMic") as HTMLInputElement).disabled).toBe(false);
+  });
+});
+
+describe("meeting options: a meeting policy without reactions (T-614)", () => {
+  it("keeps reactions off in the meetings I organise", async () => {
+    options.mockResolvedValue({ ...base, reactions: false });
+    session.me = { meetingReactions: false };
+    open();
+    expect((await screen.findByLabelText("meetingOptions.reactions") as HTMLInputElement).disabled).toBe(true);
+    session.me = {};
   });
 });
