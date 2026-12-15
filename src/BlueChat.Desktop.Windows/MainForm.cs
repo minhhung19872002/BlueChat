@@ -174,6 +174,17 @@ internal sealed class MainForm : Form
                 : CoreWebView2PermissionState.Deny;
         };
         core.WebMessageReceived += (_, e) => OnWebMessage(e);
+        // Ctrl+= / Ctrl+- / Ctrl+0 zoom the window (T-694); the level chosen comes back on the next start.
+        _web.ZoomFactor = DesktopZoom.Restore(_settings.Zoom);
+        _web.ZoomFactorChanged += (_, _) =>
+        {
+            var zoom = DesktopZoom.Store(_web.ZoomFactor);
+            if (zoom != _settings.Zoom)
+            {
+                _settings = _settings with { Zoom = zoom };
+                _settings.Save();
+            }
+        };
         // A page asking for full screen (the call's F11, T-387) gets the whole screen: no border, maximised; back as it was after.
         core.ContainsFullScreenElementChanged += (_, _) => FullScreen(core.ContainsFullScreenElement);
         core.Navigate(new Uri(_server, _pendingPath ?? "/").ToString());

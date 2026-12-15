@@ -180,4 +180,23 @@ public sealed class UpdateInstallerTests : IDisposable
         Directory.Exists(Path.Combine(_apps, "2.0.0")).Should().BeTrue();
         File.ReadAllText(Path.Combine(_apps, UpdateInstaller.CurrentFile)).Should().Be("2.0.0");
     }
+
+    [Theory]
+    [InlineData(null, 1.0)]
+    [InlineData(1.25, 1.25)]
+    [InlineData(0.1, 0.25)]
+    [InlineData(9.0, 5.0)]
+    [InlineData(double.NaN, 1.0)]
+    [InlineData(1.3333, 1.33)]
+    public void The_zoom_level_comes_back_within_what_the_window_can_show(double? stored, double expected) =>
+        Assert.Equal(expected, DesktopZoom.Restore(stored));
+
+    [Fact]
+    public void Only_a_zoom_level_other_than_100_percent_is_kept()
+    {
+        Assert.Null(DesktopZoom.Store(1.0));
+        Assert.Null(DesktopZoom.Store(1.001));
+        Assert.Equal(1.5, DesktopZoom.Store(1.5));
+        Assert.Equal(0.25, DesktopZoom.Store(0.1));
+    }
 }

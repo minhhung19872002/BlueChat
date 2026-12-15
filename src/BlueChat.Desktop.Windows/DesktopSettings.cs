@@ -19,6 +19,9 @@ public sealed record DesktopSettings
     /// <summary>The language chosen in the web app's Settings ("en", "vi"); null until one is chosen, which means English.</summary>
     public string? Language { get; init; }
 
+    /// <summary>The window's zoom level other than 100% (T-694, <see cref="BlueChat.Desktop.Core.DesktopZoom"/>); null at 100%.</summary>
+    public double? Zoom { get; init; }
+
     public static string Folder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "BlueChat");
 
     private static string FilePath => Path.Combine(Folder, "desktop.json");
