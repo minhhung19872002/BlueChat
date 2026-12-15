@@ -211,6 +211,10 @@ public sealed record MeetingPolicySettings
     /// -WhoCanRecordAndTranscribeDefaultOption is enforced."</summary>
     public bool WhoCanRecordAndTranscribeAllowOverride { get; init; } = true;
 
+    /// <summary>"AttendeeIdentityMasking" (T-626; same page): "Enabled: Hides attendees' identifying information in meetings. Disabled: Does not
+    /// allow attendees' to hide identifying information in meetings" — off, this person's meetings cannot turn on "Hide attendee names" (T-507).</summary>
+    public bool AttendeeIdentityMasking { get; init; } = true;
+
     /// <summary>"a default expiration time of 120 days"; "Minimum value: 1", "Maximum value: 99999", "-1 … never expire".
     /// "Any changes to this setting only affect newly created recordings."</summary>
     public int NewMeetingRecordingExpirationDays { get; init; } = 120;

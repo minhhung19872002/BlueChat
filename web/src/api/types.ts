@@ -172,6 +172,8 @@ export interface Me {
   autoRecording?: boolean;
   /** Whether I may change who records my meetings (meeting policy, T-625). */
   chooseRecorders?: boolean;
+  /** Whether my meetings may hide attendee names (meeting policy, T-626). */
+  hideAttendeeNames?: boolean;
   scheduleMeetings?: boolean;
   scheduleChannelMeetings?: boolean;
   cloudRecording?: boolean;

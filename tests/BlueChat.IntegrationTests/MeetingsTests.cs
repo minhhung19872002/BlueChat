@@ -1087,4 +1087,30 @@ public sealed class MeetingsTests(StackFixture stack)
         var saved = await StackFixture.DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{id}/options"));
         (saved.GetProperty("recorders").GetString(), saved.GetProperty("recordAutomatically").GetBoolean()).Should().Be(("Organizers", false));
     }
+
+    [Fact]
+    public async Task A_meeting_policy_without_identity_masking_keeps_attendee_names_shown()
+    {
+        // T-626: AttendeeIdentityMasking — "Disabled: Does not allow attendees' to hide identifying information in meetings".
+        var tenant = "im-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var tenantId = (await StackFixture.DataAsync(await org.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        var (scope, db) = stack.Db(tenantId);
+        await using (scope)
+        {
+            var policy = new Policy { Type = PolicyType.Meeting, Name = "Names shown", Settings = """{"attendeeIdentityMasking":false}""" };
+            db.Policies.Add(policy);
+            db.PolicyAssignments.Add(new PolicyAssignment { PolicyId = policy.Id, UserId = org.Id, Type = PolicyType.Meeting });
+            await db.SaveChangesAsync();
+        }
+
+        (await StackFixture.DataAsync(await org.Client.GetAsync("/api/v1/me"))).GetProperty("hideAttendeeNames").GetBoolean().Should().BeFalse();
+        var id = (await StackFixture.DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", Body("Webinar-like", DateTimeOffset.UtcNow.AddDays(1), []))))
+            .GetProperty("meeting").GetProperty("id").GetGuid();
+        var options = System.Text.Json.Nodes.JsonNode.Parse((await StackFixture.DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{id}/options"))).GetRawText())!.AsObject();
+        options["presenters"] = "Organizers";
+        options["hideAttendeeNames"] = true;
+        await StackFixture.DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", options));
+        (await StackFixture.DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{id}/options"))).GetProperty("hideAttendeeNames").GetBoolean().Should().BeFalse();
+    }
 }

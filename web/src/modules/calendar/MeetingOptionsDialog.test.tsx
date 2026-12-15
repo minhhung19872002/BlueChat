@@ -169,3 +169,13 @@ describe("meeting options: recording as my meeting policy says (T-624, T-625)", 
     session.me = {};
   });
 });
+
+describe("meeting options: hidden names not offered by my meeting policy (T-626)", () => {
+  it("locks the switch while names are shown", async () => {
+    options.mockResolvedValue({ ...base, presenters: "Organizers" });
+    session.me = { hideAttendeeNames: false };
+    open();
+    expect((await screen.findByLabelText("meetingOptions.hideAttendeeNames") as HTMLInputElement).disabled).toBe(true);
+    session.me = {};
+  });
+});

@@ -2645,6 +2645,7 @@
         "autoRecording": "Người tổ chức được tự động ghi cuộc họp",
         "whoCanRecordAndTranscribeDefaultOption": "Ai được ghi theo mặc định",
         "whoCanRecordAndTranscribeAllowOverride": "Người tổ chức được đổi ai được ghi",
+        "attendeeIdentityMasking": "Người tổ chức được ẩn tên người dự",
         "allowMeetingReactions": "Cảm xúc trong cuộc họp",
         "requireMeetingLabel": "Bắt buộc gắn nhãn độ nhạy cho cuộc họp",
         "hiddenMeetingTemplates": "Mẫu cuộc họp ẩn với những người này (mẫu mới vẫn hiện)",

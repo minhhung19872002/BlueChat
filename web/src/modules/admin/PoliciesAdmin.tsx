@@ -52,7 +52,7 @@ export const POLICY_FIELDS: Record<number, Field[]> = {
     { key: "passcodeComplexity", kind: "choice", options: ["Default", "NumericOnly"] }, { key: "allowPrivateMeetNow", kind: "bool" },
     { key: "meetingChatEnabled", kind: "bool" }, { key: "autoRecording", kind: "bool" },
     { key: "whoCanRecordAndTranscribeDefaultOption", kind: "choice", options: ["OrganizersAndPresentersOnly", "OrganizersAndCoOrganizersOnly"] },
-    { key: "whoCanRecordAndTranscribeAllowOverride", kind: "bool" },
+    { key: "whoCanRecordAndTranscribeAllowOverride", kind: "bool" }, { key: "attendeeIdentityMasking", kind: "bool" },
   ],
   [PolicyType.Calling]: [{ key: "allowPrivateCalling", kind: "bool" }, { key: "busyOnBusy", kind: "choice", options: ["Disabled", "Enabled", "Unanswered", "UserOverride"] }],
   [PolicyType.Events]: [

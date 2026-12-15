@@ -1308,6 +1308,12 @@ public sealed class UpdateMeetingOptionsHandler(BlueChatDbContext db, ICurrentUs
             request = request with { Options = request.Options with { QaOff = true } };
         }
 
+        // No hidden attendee names without "AttendeeIdentityMasking" (T-626); names already hidden stay hidden (T-507).
+        if (!organizerPolicy.AttendeeIdentityMasking && !current.HideAttendeeNames)
+        {
+            request = request with { Options = request.Options with { HideAttendeeNames = false } };
+        }
+
         // No automatic recording without "AutoRecording" (T-624); who records fixed when organisers may not change it (T-625).
         if (!organizerPolicy.AutoRecording)
         {

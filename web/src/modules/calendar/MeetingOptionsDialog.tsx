@@ -55,9 +55,11 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
   // No automatic recording (T-624) and who records fixed (T-625) by my meeting policy.
   const noAutoRecording = useSession((s) => s.me?.autoRecording) === false && mine;
   const recordersFixed = useSession((s) => s.me?.chooseRecorders) === false && mine;
+  // Hidden attendee names not offered by my meeting policy (T-626).
+  const noMasking = useSession((s) => s.me?.hideAttendeeNames) === false && mine;
   const locked = new Set<keyof MeetingOptions>([...lockedBy(label), ...(template?.locked ?? []), ...(reactionsOff ? ["reactions" as const] : []),
     ...(reportFixed ? ["attendanceReport" as const] : []), ...(copyOff ? ["preventCopying" as const] : []), ...(qaOff ? ["qaOff" as const] : []),
-    ...(recordersFixed ? ["recorders" as const] : [])]);
+    ...(recordersFixed ? ["recorders" as const] : []), ...(noMasking && !loaded.data?.hideAttendeeNames ? ["hideAttendeeNames" as const] : [])]);
   const hidden = new Set<keyof MeetingOptions>([...(template?.hidden ?? []), ...(noAutoRecording ? ["recordAutomatically" as const] : [])]);
 
   const save = async () => {
