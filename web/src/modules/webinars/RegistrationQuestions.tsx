@@ -7,7 +7,9 @@ import type { WebinarQuestion } from "../../api/webinars";
  * 2026-12-15): standard ones ("Organizers can't edit these preset questions") and custom ones as "Text input, Choices, Checkbox (Yes/No)".
  * The events policy's AllowedQuestionTypesInRegistrationForm decides which of them the organiser may add.
  */
-export const PRESETS = ["address", "city", "state", "postalCode", "country", "industry", "jobTitle", "organization"] as const;
+export const PRESETS = ["address", "city", "state", "postalCode", "country", "industry", "jobTitle", "organization", "legalTerms"] as const;
+/** The legal terms the organiser writes (T-661): registrants "view and accept" them. */
+export const MAX_TERMS = 4000;
 export const MAX_QUESTIONS = 10;
 export const MAX_CHOICES = 10;
 type Kind = "text" | "choice" | "yesNo";
@@ -19,6 +21,10 @@ export function questionLabel(t: TFunction, q: WebinarQuestion): string {
 
 /** A question ready to save, or null when it is not filled in yet. */
 export function finished(q: WebinarQuestion): WebinarQuestion | null {
+  if (q.preset === "legalTerms") {
+    const terms = q.terms?.trim() ?? "";
+    return terms ? { id: q.id, label: "", required: q.required, preset: q.preset, terms } : null;
+  }
   if (q.preset) return { id: q.id, label: "", required: q.required, preset: q.preset };
   const label = q.label.trim();
   if (!label) return null;
@@ -57,6 +63,8 @@ export function RegistrationQuestionsEditor({ questions, onChange, allowed }: {
       </>}
       <label><input type="checkbox" checked={q.required} onChange={(e) => set(q.id, { required: e.target.checked })} />{t("meeting.required")}</label>
       <button type="button" aria-label={t("webinar.removeQuestion", { number: index + 1 })} onClick={() => onChange(questions.filter((x) => x.id !== q.id))}>×</button>
+      {q.preset === "legalTerms" && <textarea className="bc-webinar-terms" aria-label={t("webinar.termsText")} value={q.terms ?? ""} maxLength={MAX_TERMS}
+        rows={4} placeholder={t("webinar.termsPlaceholder")} onChange={(e) => set(q.id, { terms: e.target.value })} />}
       {q.kind === "choice" && <ol className="bc-webinar-choices">
         {(q.choices ?? []).map((c, i) => <li key={i}>
           <input aria-label={t("webinar.choiceLabel", { number: i + 1 })} value={c} maxLength={100}
@@ -83,6 +91,13 @@ export function RegistrationAnswer({ question: q, value, onChange }: { question:
   const { t } = useTranslation();
   const label = questionLabel(t, q);
   const title = q.required ? t("webinar.requiredQuestion", { label }) : label;
+  if (q.preset === "legalTerms") {
+    return <fieldset className="bc-webinar-answer"><legend>{title}</legend>
+      <p className="bc-webinar-terms-text">{q.terms}</p>
+      <label><input type="checkbox" checked={value === "yes"} required={q.required} onChange={(e) => onChange(e.target.checked ? "yes" : "")} />
+        {t("webinar.acceptTerms")}</label>
+    </fieldset>;
+  }
   if (q.kind === "choice" || q.kind === "yesNo") {
     const options: [string, string][] = q.kind === "choice" ? (q.choices ?? []).map((c) => [c, c]) : [["yes", t("webinar.yes")], ["no", t("webinar.no")]];
     return <fieldset className="bc-webinar-answer"><legend>{title}</legend>

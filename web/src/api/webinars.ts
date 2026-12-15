@@ -9,7 +9,9 @@ import type { Meeting } from "./meetings";
 export const RegistrationStatus = { Registered: 0, Pending: 1, Waitlisted: 2, Rejected: 3, Cancelled: 4 } as const;
 
 /** A registration question (T-648): a standard one (`preset`, label kept by the server) or a custom one as text, choices or yes/no. */
-export interface WebinarQuestion { id: string; label: string; required: boolean; kind?: "choice" | "yesNo"; choices?: string[]; preset?: string }
+export interface WebinarQuestion { id: string; label: string; required: boolean; kind?: "choice" | "yesNo"; choices?: string[]; preset?: string;
+  /** The text of the "Legal terms" standard question (T-661). */
+  terms?: string }
 
 export interface WebinarSettings {
   public: boolean;

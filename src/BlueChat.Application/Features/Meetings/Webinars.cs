@@ -19,8 +19,10 @@ namespace BlueChat.Application.Features.Meetings;
 
 /// <summary>A question of a webinar's registration form (T-648; Microsoft Learn "Manage the registration form for Teams events", updated
 /// 2026-11-07, read 2026-12-15): a standard one (<paramref name="Preset"/>, "Organizers can't edit these preset questions") or a custom one in
-/// one of the formats "Text input, Choices, Checkbox (Yes/No)" (<paramref name="Kind"/>: text when absent, "choice", "yesNo").</summary>
-public sealed record WebinarQuestion(string Id, string Label, bool Required, string? Kind = null, IReadOnlyList<string>? Choices = null, string? Preset = null);
+/// one of the formats "Text input, Choices, Checkbox (Yes/No)" (<paramref name="Kind"/>: text when absent, "choice", "yesNo").
+/// <paramref name="Terms"/>: the organiser's text of the "Legal terms" standard question (T-661), which registrants read and accept.</summary>
+public sealed record WebinarQuestion(string Id, string Label, bool Required, string? Kind = null, IReadOnlyList<string>? Choices = null, string? Preset = null,
+    string? Terms = null);
 
 public sealed record WebinarSettingsDto(bool Public, int? Capacity, bool RequireApproval, bool Waitlist, IReadOnlyList<WebinarQuestion> Questions, bool RegistrationOpen,
     DateTimeOffset? RegistrationEndsAt = null, DateTimeOffset? RegistrationStartsAt = null, int? ReminderHours = null, Guid? RecordingId = null,
@@ -73,7 +75,14 @@ public static class WebinarRules
     {
         ["address"] = "Address", ["city"] = "City", ["state"] = "State", ["postalCode"] = "Zip or postal code", ["country"] = "Country/region",
         ["industry"] = "Industry", ["jobTitle"] = "Job title", ["organization"] = "Organization",
+        // T-661 (Microsoft Support "Manage webinar registration in Microsoft Teams", read 2026-12-15): "You can also include legal terms for
+        // potential attendees to view and accept"; Learn lists "Legal terms" among the standard questions.
+        [LegalTerms] = "Legal terms",
     };
+
+    public const string LegalTerms = "legalTerms";
+
+    public const int MaxTerms = 4000;
 
     public const string ChoiceKind = "choice";
     public const string YesNoKind = "yesNo";
@@ -90,10 +99,11 @@ public static class WebinarRules
                 && c.Select(x => x.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() == c.Count,
             _ => false,
         }
-        : Presets.ContainsKey(q.Preset) && q.Kind is null or "text" && (q.Choices is null || q.Choices.Count == 0);
+        : Presets.ContainsKey(q.Preset) && q.Kind is null or "text" && (q.Choices is null || q.Choices.Count == 0)
+            && (q.Preset == LegalTerms ? q.Terms?.Trim().Length is > 0 and <= MaxTerms : q.Terms is null);
 
-    /// <summary>Whether an answer fits its question: one of the choices, or yes/no.</summary>
-    public static bool Fits(WebinarQuestion q, string answer) => q.Kind switch
+    /// <summary>Whether an answer fits its question: one of the choices, yes/no, or the legal terms accepted.</summary>
+    public static bool Fits(WebinarQuestion q, string answer) => q.Preset == LegalTerms ? answer.Trim() == "yes" : q.Kind switch
     {
         ChoiceKind => q.Choices!.Contains(answer.Trim()),
         YesNoKind => YesNo.Contains(answer.Trim()),
@@ -171,7 +181,7 @@ public static class WebinarRules
         w.Waitlist = s.Waitlist && s.Capacity is not null;
         w.Questions = JsonSerializer.Serialize(s.Questions.Select(q => q.Preset is null
             ? q with { Label = q.Label.Trim(), Kind = q.Kind is "text" ? null : q.Kind, Choices = q.Kind == ChoiceKind ? q.Choices!.Select(c => c.Trim()).ToList() : null }
-            : q with { Label = Presets[q.Preset], Kind = null, Choices = null }), Json);
+            : q with { Label = Presets[q.Preset], Kind = null, Choices = null, Terms = q.Preset == LegalTerms ? q.Terms!.Trim() : null }), Json);
         w.RegistrationOpen = s.RegistrationOpen;
         w.RegistrationEndsAt = s.RegistrationEndsAt?.ToUniversalTime();
         w.RegistrationStartsAt = s.RegistrationStartsAt?.ToUniversalTime();

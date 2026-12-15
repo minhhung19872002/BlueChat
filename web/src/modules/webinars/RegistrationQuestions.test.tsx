@@ -58,4 +58,19 @@ describe("a webinar's registration questions (T-648)", () => {
     expect((screen.getByRole("radio", { name: "webinar.no" }) as HTMLInputElement).checked).toBe(true);
     expect(screen.getByRole("textbox", { name: "webinar.preset_city" })).toBeTruthy();
   });
+
+  it("takes the organiser's legal terms and has registrants tick that they accept them (T-661)", () => {
+    let last: WebinarQuestion[] = [];
+    render(<Editor allowed="DefaultAndPredefinedOnly" seen={(q) => { last = q; }} />);
+    fireEvent.change(screen.getByRole("combobox", { name: "webinar.addStandard" }), { target: { value: "legalTerms" } });
+    expect(finished(last[0]!)).toBeNull();
+    fireEvent.change(screen.getByRole("textbox", { name: "webinar.termsText" }), { target: { value: "  No resale.  " } });
+    expect(finished(last[0]!)).toEqual({ id: last[0]!.id, label: "", required: false, preset: "legalTerms", terms: "No resale." });
+    cleanup();
+    const onChange = vi.fn();
+    render(<RegistrationAnswer question={{ id: "t", label: "Legal terms", required: true, preset: "legalTerms", terms: "No resale." }} value="" onChange={onChange} />);
+    expect(screen.getByText("No resale.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("checkbox", { name: "webinar.acceptTerms" }));
+    expect(onChange).toHaveBeenCalledWith("yes");
+  });
 });

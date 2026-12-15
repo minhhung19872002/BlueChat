@@ -80,6 +80,32 @@ public sealed class RegistrationFormTests(StackFixture stack)
             .Should().Be((HttpStatusCode.Forbidden, "webinar_question_type_disabled"));
         await DataAsync(await org.PostAsJsonAsync("/api/v1/webinars", Webinar([])));
     }
+
+    [Fact]
+    public async Task Registrants_read_and_accept_the_legal_terms_the_organiser_wrote()
+    {
+        // T-661: "You can also include legal terms for potential attendees to view and accept"; "Legal terms" is a standard question.
+        var tenant = "lt-" + Guid.NewGuid().ToString("N")[..10];
+        var org = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Organiser")), "en");
+        // The terms are the organiser's to write; without them the question is malformed.
+        (await RefusedAsync(await org.PostAsJsonAsync("/api/v1/webinars", Webinar([new { id = "t", label = "", required = true, preset = "legalTerms" }]))))
+            .Should().Be((HttpStatusCode.BadRequest, "validation_failed"));
+        (await RefusedAsync(await org.PostAsJsonAsync("/api/v1/webinars", Webinar([new { id = "c", label = "", required = false, preset = "city", terms = "x" }]))))
+            .Should().Be((HttpStatusCode.BadRequest, "validation_failed"));
+        var meeting = await DataAsync(await org.PostAsJsonAsync("/api/v1/webinars", Webinar(
+            [new { id = "t", label = "", required = true, preset = "legalTerms", terms = "  Recordings may be shared.\nNo resale.  " }])));
+        var code = meeting.GetProperty("joinCode").GetString()!;
+        var anon = stack.Client(language: "en");
+        var question = (await DataAsync(await anon.GetAsync($"/api/v1/webinars/{code}"))).GetProperty("questions").EnumerateArray().Single();
+        (question.GetProperty("label").GetString(), question.GetProperty("terms").GetString()).Should().Be(("Legal terms", "Recordings may be shared.\nNo resale."));
+
+        Task<HttpResponseMessage> Register(string email, Dictionary<string, string> answers) =>
+            anon.PostAsJsonAsync($"/api/v1/webinars/{code}/register", new { name = "Ann", email, answers });
+        (await RefusedAsync(await Register($"a-{tenant}@ext.test", []))).Should().Be((HttpStatusCode.BadRequest, "webinar_answers_invalid"));
+        (await RefusedAsync(await Register($"a-{tenant}@ext.test", new() { ["t"] = "no" }))).Should().Be((HttpStatusCode.BadRequest, "webinar_answers_invalid"));
+        ((RegistrationStatus)(await DataAsync(await Register($"a-{tenant}@ext.test", new() { ["t"] = "yes" }))).GetInt32()).Should().Be(RegistrationStatus.Registered);
+    }
+
     [Fact]
     public async Task Registration_closes_when_the_webinar_ends_or_at_the_end_time_the_organiser_set()
     {

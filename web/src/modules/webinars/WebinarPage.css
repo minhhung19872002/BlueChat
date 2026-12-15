@@ -26,3 +26,6 @@
 .bc-webinar-time { display: flex; gap: 0.5rem; align-items: center; }
 .bc-webinar-time input { flex: 1; min-width: 0; }
 .bc-webinar-time button { flex: none; }
+/* The legal terms a registrant reads and accepts (T-661). */
+.bc-webinar-terms { width: 100%; }
+.bc-webinar-terms-text { white-space: pre-line; max-height: 12rem; overflow-y: auto; margin: 0 0 0.5rem; }
