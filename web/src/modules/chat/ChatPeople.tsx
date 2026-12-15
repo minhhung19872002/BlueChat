@@ -13,7 +13,11 @@ import { TrustBadge, type TrustKind } from "./TrustBadge";
 import { useSession } from "../../store/session";
 
 /** A tag of one of the person's teams, offered where people are chosen (T-036): picking it adds everyone in it. */
-export interface TagChoice { id: string; name: string; place: string; people: Person[] }
+/** A team's tag (T-036) or, with `group`, a directory group (T-635): picking it adds its people. */
+export interface TagChoice { id: string; name: string; place: string; people: Person[]; group?: boolean }
+
+/** "Users can add up to 250 members to their recipient list" (T-635). */
+export const MAX_RECIPIENTS = 250;
 
 /** Finds people (and, with `searchTags`, tags) with a short pause after typing; shows the chosen ones as removable chips. */
 export function PeoplePicker({ search, searchTags, chosen, onChange, exclude = [] }: {
@@ -41,7 +45,8 @@ export function PeoplePicker({ search, searchTags, chosen, onChange, exclude = [
   // Microsoft: type the tag's name and pick it, and everyone in the tag is added to the To: field.
   const addTag = (tag: TagChoice) => {
     const added = tag.people.filter((person) => !hidden.has(person.userId));
-    onChange([...chosen, ...added.filter((person, index) => added.findIndex((other) => other.userId === person.userId) === index)]);
+    const unique = added.filter((person, index) => added.findIndex((other) => other.userId === person.userId) === index);
+    onChange([...chosen, ...unique].slice(0, Math.max(chosen.length, MAX_RECIPIENTS)));
     setQuery("");
   };
   const usefulTags = tags.filter((tag) => tag.people.some((person) => !hidden.has(person.userId)));
@@ -56,7 +61,8 @@ export function PeoplePicker({ search, searchTags, chosen, onChange, exclude = [
       {(found.filter((person) => !hidden.has(person.userId)).length > 0 || usefulTags.length > 0) && <ul className="bc-people-results" role="listbox" aria-label={t("people.results")}>
         {usefulTags.map((tag) => <li key={`tag:${tag.id}`} role="option" aria-selected="false">
           <button type="button" onClick={() => addTag(tag)}>
-            <strong>{t("people.tag", { name: tag.name })}</strong><span>{t("people.tagPeople", { count: tag.people.length, place: tag.place })}</span>
+            <strong>{t(tag.group ? "people.directoryGroup" : "people.tag", { name: tag.name })}</strong>
+            <span>{tag.group ? t("people.groupPeople", { count: tag.people.length }) : t("people.tagPeople", { count: tag.people.length, place: tag.place })}</span>
           </button>
         </li>)}
         {found.filter((person) => !hidden.has(person.userId)).map((person) => <li key={person.userId} role="option" aria-selected="false">

@@ -54,6 +54,19 @@ describe("people panels", () => {
     await waitFor(() => expect(onCreate).toHaveBeenCalledWith([ann, cat], "Design"));
   });
 
+  it("adds a directory group's people, at most 250 recipients (T-635)", async () => {
+    const onCreate = vi.fn().mockResolvedValue(undefined);
+    const many: Person[] = Array.from({ length: 260 }, (_, index) => ({ userId: `u${index}`, displayName: `Person ${index}`, email: null, isGuest: false }));
+    const searchTags = vi.fn().mockResolvedValue([{ id: "group:g1", name: "Everyone", place: "", people: many, group: true }]);
+    render(<NewChatPanel search={vi.fn().mockResolvedValue([])} searchTags={searchTags} onCreate={onCreate} onClose={vi.fn()} />);
+    fireEvent.change(screen.getByRole("textbox", { name: "people.search" }), { target: { value: "every" } });
+    fireEvent.click(await screen.findByText("people.directoryGroup"));
+    fireEvent.change(screen.getByRole("textbox", { name: "people.groupName" }), { target: { value: "All" } });
+    fireEvent.click(screen.getByRole("button", { name: "people.createGroup" }));
+    await waitFor(() => expect(onCreate).toHaveBeenCalled());
+    expect(onCreate.mock.calls[0]![0]).toHaveLength(250);
+  });
+
   it("adds people with a history choice, cannot remove oneself and shows the server's reason on failure", async () => {
     const onAdd = vi.fn().mockResolvedValue(undefined);
     const onRemove = vi.fn().mockRejectedValue(new ApiError(403, "policy_denied", "Not allowed by policy"));

@@ -20,7 +20,7 @@ public sealed record MeDto(
     bool HideAttendeeNames = true, bool WatermarkSharedContent = true, bool WatermarkVideo = true, bool DeleteChat = true,
     bool OwnerDeleteMessages = true, bool DeleteBotMessages = false,
     bool GroupChatImages = true, bool VideoMessages = true, string AudioMessages = "ChatsAndChannels",
-    bool Chat = true);
+    bool Chat = true, bool ChatWithGroups = false);
 
 public sealed record GetMe : IRequest<MeDto>;
 
@@ -99,6 +99,8 @@ public sealed class GetMeHandler(BlueChatDbContext db, ICurrentUser me, IMediato
             // Video and audio clips (T-633).
             messaging.AllowVideoMessages, messaging.AudioMessageEnabledType.ToString(),
             // Chatting at all (T-634).
-            messaging.AllowUserChat);
+            messaging.AllowUserChat,
+            // Starting chats with directory groups (T-635).
+            messaging.AllowChatWithGroup);
     }
 }

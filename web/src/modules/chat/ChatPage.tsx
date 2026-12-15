@@ -81,6 +81,7 @@ export default function ChatPage() {
   const myTeams = useQuery({ queryKey: ["teams"], queryFn: () => api.teams() });
   // Tags of my teams for the new chat's "To" (T-036); each team's tags are read once while the page is open.
   const tagCache = useRef(new Map<string, Promise<TeamTag[]>>());
+  const chatWithGroups = useSession((state) => state.me?.chatWithGroups) === true;
   const searchTags = useCallback(async (query: string): Promise<TagChoice[]> => {
     const text = query.trim().toLocaleLowerCase();
     const teams = (myTeams.data ?? []).filter((team) => !team.archived);
@@ -93,8 +94,12 @@ export default function ChatPage() {
           .map((member) => ({ userId: member.userId, displayName: member.displayName, email: member.email, isGuest: member.role === 2 })),
       }));
     }));
-    return lists.flat().slice(0, 10);
-  }, [currentUserId, myTeams.data]);
+    // "Chat with groups" (T-635): directory groups too, as the messaging policy allows.
+    const groups = chatWithGroups ? (await api.chatGroups(query.trim()).catch(() => [])).map((group) => ({
+      id: `group:${group.id}`, name: group.displayName, place: group.mail ?? "", people: group.people, group: true,
+    })) : [];
+    return [...lists.flat().slice(0, 10), ...groups];
+  }, [chatWithGroups, currentUserId, myTeams.data]);
   const channelTargets = useMemo(() => (myTeams.data ?? []).filter((team) => !team.archived).flatMap((team) => team.channels
     .map((channel) => ({ id: `channel:${team.id}:${channel.id}`, title: `# ${channel.name} · ${team.name}` }))), [myTeams.data]);
   // A link (from the activity feed) opens a chat at a message: ?c=<chat>&s=<sequence>&m=<message>.

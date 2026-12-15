@@ -132,3 +132,51 @@ public sealed class GetPersonHandler(BlueChatDbContext db, ICurrentUser currentU
             workHours);
     }
 }
+
+/// <summary>A directory group found for the new chat's "To", with the people a chat with it would take in (T-635).</summary>
+public sealed record ChatGroupDto(Guid Id, string DisplayName, string? Mail, IReadOnlyList<PersonDto> People);
+
+/// <summary>"Chat with groups" (T-635): directory groups whose name or address contains the text, each with its active members of
+/// the organisation the caller may reach (at most 250, the recipient limit), as the caller's messaging policy allows.</summary>
+public sealed record SearchChatGroups(string Query) : IRequest<IReadOnlyList<ChatGroupDto>>;
+
+public sealed class SearchChatGroupsValidator : AbstractValidator<SearchChatGroups>
+{
+    public SearchChatGroupsValidator() =>
+        RuleFor(request => request.Query).NotNull().Must(query => query.Trim().Length is >= 1 and <= 100 && !query.Contains('\0'))
+            .WithErrorCode("search_invalid");
+}
+
+public sealed class SearchChatGroupsHandler(BlueChatDbContext db, ICurrentUser currentUser, BlueChat.Infrastructure.Compliance.InformationBarriers barriers,
+    BlueChat.Infrastructure.Policies.IPolicyResolver policies) : IRequestHandler<SearchChatGroups, IReadOnlyList<ChatGroupDto>>
+{
+    public const int MaxGroups = 10;
+
+    public async Task<IReadOnlyList<ChatGroupDto>> Handle(SearchChatGroups request, CancellationToken ct)
+    {
+        if (await db.Users.Where(user => user.Id == currentUser.UserId).Select(user => user.IsGuest).SingleAsync(ct)
+            || !(await policies.MessagingAsync(currentUser.UserId, ct)).AllowChatWithGroup)
+        {
+            throw AppException.Forbidden("policy_denied");
+        }
+
+        var pattern = LikePattern.Contains(request.Query.Trim());
+        var groups = await db.DirectoryGroups.AsNoTracking()
+            .Where(g => EF.Functions.Like(BlueChatDbContext.Fold(g.DisplayName), BlueChatDbContext.Fold(pattern), LikePattern.EscapeCharacter)
+                || (g.Mail != null && EF.Functions.Like(BlueChatDbContext.Fold(g.Mail), BlueChatDbContext.Fold(pattern), LikePattern.EscapeCharacter)))
+            .OrderBy(g => g.DisplayName).ThenBy(g => g.Id).Take(MaxGroups)
+            .Select(g => new { g.Id, g.DisplayName, g.Mail }).ToListAsync(ct);
+        var ids = groups.Select(g => g.Id).ToList();
+        var hidden = (await barriers.BlockedForAsync(currentUser.UserId, ct)).ToList();
+        var members = await (
+            from member in db.DirectoryGroupMembers.AsNoTracking()
+            join user in db.Users.AsNoTracking() on member.UserId equals user.Id
+            where ids.Contains(member.GroupId) && user.Id != currentUser.UserId && user.Status == UserStatus.Active && !hidden.Contains(user.Id)
+                && user.ExternalTenantId == null && user.BotId == null && user.ApplicationClientId == null
+            orderby user.DisplayName, user.Id
+            select new { member.GroupId, Person = new PersonDto(user.Id, user.DisplayName, user.Email, user.IsGuest) }).ToListAsync(ct);
+        return groups.Select(g => new ChatGroupDto(g.Id, g.DisplayName, g.Mail,
+                members.Where(m => m.GroupId == g.Id).Select(m => m.Person).Take(BlueChat.Application.Features.Chat.ChatLimits.MaxGroupChatMembers).ToList()))
+            .Where(g => g.People.Count > 0).ToList();
+    }
+}

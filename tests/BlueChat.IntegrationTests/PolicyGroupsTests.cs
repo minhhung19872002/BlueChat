@@ -104,6 +104,44 @@ public sealed class PolicyGroupsTests(StackFixture stack)
         (unsupported.StatusCode, await CodeAsync(unsupported)).Should().Be((HttpStatusCode.BadRequest, "policy_group_type_unsupported"));
     }
 
+    [Fact]
+    public async Task Chat_with_groups_finds_a_directory_group_with_its_people_as_the_messaging_policy_allows()
+    {
+        // T-635: "users can search, select the group, and start chatting with the members of the group" once "Chat with groups" is on.
+        var tid = "cg-" + Guid.NewGuid().ToString("N")[..10];
+        TestUser[] users = [TestUser.New(tid, "Admin") with { Roles = ["Chat.Admin"] }, TestUser.New(tid, "Ann"), TestUser.New(tid, "Bob"), TestUser.New(tid, "Carol")];
+        var clients = users.Select(u => stack.Client(stack.BlueId.Token(u), "en")).ToArray();
+        var (admin, ann) = (clients[0], clients[1]);
+        var ids = new List<Guid>();
+        foreach (var client in clients)
+        {
+            ids.Add((await DataAsync(await client.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid());
+        }
+
+        stack.BlueId.ServeTenant(tid, "Groups Co");
+        foreach (var user in users)
+        {
+            stack.BlueId.PutDirectoryUser(tid, new JsonObject { ["id"] = user.Subject, ["displayName"] = user.Name, ["accountType"] = "MEMBER", ["status"] = "ACTIVE" });
+        }
+
+        stack.BlueId.PutDirectoryGroup(tid, Guid.NewGuid().ToString("N"), "Support desk", users[1].Subject, users[2].Subject, users[3].Subject);
+        await SyncAsync(tid);
+
+        // Off until an admin turns it on.
+        (await DataAsync(await ann.GetAsync("/api/v1/me"))).GetProperty("chatWithGroups").GetBoolean().Should().BeFalse();
+        (await ann.GetAsync("/api/v1/people/groups?q=support")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        await DataAsync(await admin.PostAsJsonAsync("/api/v1/admin/policies",
+            new { type = (int)PolicyType.Messaging, name = "Groups", settings = new { allowChatWithGroup = true } }));
+
+        var found = (await DataAsync(await ann.GetAsync("/api/v1/people/groups?q=support"))).EnumerateArray().Single();
+        found.GetProperty("displayName").GetString().Should().Be("Support desk");
+        // Its people, without the caller.
+        found.GetProperty("people").EnumerateArray().Select(p => p.GetProperty("userId").GetGuid()).Should().BeEquivalentTo([ids[2], ids[3]]);
+        var chat = await DataAsync(await ann.PostAsJsonAsync("/api/v1/chats/group",
+            new { title = "Support desk", participantIds = found.GetProperty("people").EnumerateArray().Select(p => p.GetProperty("userId").GetGuid()).ToArray() }));
+        chat.GetProperty("type").GetInt32().Should().Be((int)ConversationType.Group);
+    }
+
     private async Task SyncAsync(string tid)
     {
         await using var scope = stack.Api.Services.CreateAsyncScope();

@@ -100,6 +100,11 @@ public sealed record MessagingPolicySettings
     /// chats or meeting chats (channels are not chats); old chats stay readable.</summary>
     public bool AllowUserChat { get; init; } = true;
 
+    /// <summary>"Chat with groups" (T-635; learn.microsoft.com/microsoftteams/chat-with-distribution-lists, updated 2026-02-04, read
+    /// 2026-12-15): "Once the Chat with groups setting is enabled, users can search, select the group, and start chatting with the members
+    /// of the group"; "Users can add up to 250 members to their recipient list." Off until an admin turns it on, as that page has it.</summary>
+    public bool AllowChatWithGroup { get; init; }
+
     /// <summary>"AudioMessageEnabledType" (T-633): "Determines whether a user is allowed to send audio messages. Possible values are:
     /// ChatsAndChannels, ChatsOnly, Disabled." — BlueChat's audio clips.</summary>
     public AudioMessages AudioMessageEnabledType { get; init; } = AudioMessages.ChatsAndChannels;

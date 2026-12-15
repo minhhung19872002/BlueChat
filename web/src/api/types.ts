@@ -206,6 +206,8 @@ export interface Me {
   audioMessages?: "ChatsAndChannels" | "ChatsOnly" | "Disabled";
   /** Whether I may chat at all (messaging policy, T-634). */
   chat?: boolean;
+  /** Whether I may start chats with directory groups (messaging policy, T-635). */
+  chatWithGroups?: boolean;
   /** The messaging policy allows suggestions to schedule a message (T-488). */
   scheduleSendSuggestions?: boolean;
 }
