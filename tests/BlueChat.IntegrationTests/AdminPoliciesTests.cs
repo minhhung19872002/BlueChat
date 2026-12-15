@@ -83,4 +83,25 @@ public sealed class AdminPoliciesTests(StackFixture stack)
                 .Contain(["policy.create", "policy.assign", "policy.default", "policy.delete"]);
         }
     }
+
+    [Fact]
+    public async Task A_messaging_policy_sets_which_clips_people_may_send()
+    {
+        // T-633: AllowVideoMessages and AudioMessageEnabledType ("ChatsAndChannels, ChatsOnly, Disabled").
+        var tenant = "pol-" + Guid.NewGuid().ToString("N")[..10];
+        var admin = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Admin") with { Roles = ["Chat.Admin"] }), "en");
+        var ann = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Ann")), "en");
+        var me = await DataAsync(await ann.GetAsync("/api/v1/me"));
+        (me.GetProperty("videoMessages").GetBoolean(), me.GetProperty("audioMessages").GetString()).Should().Be((true, "ChatsAndChannels"));
+        await admin.GetAsync("/api/v1/me");
+        var bad = await admin.PostAsJsonAsync("/api/v1/admin/policies",
+            new { type = (int)PolicyType.Messaging, name = "Odd", settings = new { audioMessageEnabledType = "Everywhere" } });
+        (bad.StatusCode, await CodeAsync(bad)).Should().Be((HttpStatusCode.BadRequest, "policy_settings_invalid"));
+        var policy = await DataAsync(await admin.PostAsJsonAsync("/api/v1/admin/policies",
+            new { type = (int)PolicyType.Messaging, name = "Voice in chats", settings = new { allowVideoMessages = false, audioMessageEnabledType = "ChatsOnly" } }));
+        await DataAsync(await admin.PostAsJsonAsync($"/api/v1/admin/policies/{policy.GetProperty("id").GetGuid()}/assignments",
+            new { userIds = new[] { me.GetProperty("userId").GetGuid() } }));
+        me = await DataAsync(await ann.GetAsync("/api/v1/me"));
+        (me.GetProperty("videoMessages").GetBoolean(), me.GetProperty("audioMessages").GetString()).Should().Be((false, "ChatsOnly"));
+    }
 }

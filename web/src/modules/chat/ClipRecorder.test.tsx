@@ -145,3 +145,26 @@ describe("ClipRecorder (T-462)", () => {
     expect(screen.getByText("1:00 / 1:00")).toBeTruthy();
   });
 });
+
+describe("clips as the messaging policy allows (T-633)", () => {
+  beforeEach(() => {
+    vi.stubGlobal("MediaRecorder", FakeRecorder);
+    Object.defineProperty(navigator, "mediaDevices", { value: { getUserMedia }, configurable: true });
+    getUserMedia.mockReset();
+    getUserMedia.mockImplementation(() => Promise.resolve({ getTracks: () => [{ stop: stopTrack }], getAudioTracks: () => [] } as unknown as MediaStream));
+  });
+  afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+  it("records audio only, with no camera or screen choice, when video messages are off", async () => {
+    render(<ClipRecorder video={false} onDone={vi.fn()} onClose={vi.fn()} />);
+    await waitFor(() => expect(getUserMedia).toHaveBeenCalledWith({ audio: true, video: false }));
+    expect(screen.queryByRole("button", { name: "Camera" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /screen/i })).toBeNull();
+  });
+
+  it("keeps the camera on, with no audio-only choice, when audio messages are off", async () => {
+    render(<ClipRecorder audio={false} onDone={vi.fn()} onClose={vi.fn()} />);
+    await waitFor(() => expect(getUserMedia).toHaveBeenCalledWith({ audio: true, video: true }));
+    expect(screen.queryByRole("button", { name: "Camera" })).toBeNull();
+  });
+});

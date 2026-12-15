@@ -201,6 +201,9 @@ export interface Me {
   deleteBotMessages?: boolean;
   /** Whether I may set and see group chat images (messaging policy, T-632). */
   groupChatImages?: boolean;
+  /** Video (and screen) clips, and where audio clips may be sent (messaging policy, T-633). */
+  videoMessages?: boolean;
+  audioMessages?: "ChatsAndChannels" | "ChatsOnly" | "Disabled";
   /** The messaging policy allows suggestions to schedule a message (T-488). */
   scheduleSendSuggestions?: boolean;
 }

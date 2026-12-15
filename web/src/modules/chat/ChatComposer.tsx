@@ -9,6 +9,7 @@ import { isCustomEmoji, useCustomEmojis } from "../../api/customEmojis";
 import { stickerMessage, type Sticker } from "../../api/stickers";
 import { StickerPicker } from "./StickerPicker";
 import { ClipRecorder } from "./ClipRecorder";
+import { useClipKinds } from "./clipKinds";
 import { CommandList, exactCommand, matchingCommands, statusCommands, windowCommands, type ComposerCommand } from "./composerCommands";
 import { RichEditor, type MentionItem, type RichEditorHandle } from "./RichEditor";
 import { MentionedStatusNotes } from "../../presence/PeerStatusNote";
@@ -99,6 +100,9 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
   const [allEmoji, setAllEmoji] = useState(false);
   const [showStickers, setShowStickers] = useState(false);
   const [recordingClip, setRecordingClip] = useState(false);
+  // Clips my messaging policy allows in chats (T-633); none at all hides the recorder.
+  const clipKinds = useClipKinds("chat");
+  const clips = attachmentsEnabled && (clipKinds.video || clipKinds.audio);
   // The organisation's emojis go into the text too (T-062), loaded when the full picker opens.
   const customLibrary = useCustomEmojis(allEmoji);
   const [sending, setSending] = useState(false);
@@ -140,7 +144,7 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
     ...statusCommands(t),
     { name: "code", label: t("composer.command.code"), run: () => editor.current?.codeBlock() },
     // "/record": "Record a video clip" (same page, read again 2026-12-14; T-466).
-    ...(attachmentsEnabled ? [{ name: "record", label: t("composer.command.record"), run: () => setRecordingClip(true) }] : []),
+    ...(clips ? [{ name: "record", label: t("composer.command.record"), run: () => setRecordingClip(true) }] : []),
     ...(onSchedule ? [{ name: "schedulemessage", label: t("composer.command.schedulemessage"), run: () => setScheduling(true) }] : []),
     ...windowCommands(t),
     ...commands,
@@ -253,7 +257,7 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
           return;
         }
         // "Open video recorder." Alt+Shift+E (T-462).
-        if (event.altKey && event.shiftKey && !mod && event.code === "KeyE" && attachmentsEnabled && !sending) {
+        if (event.altKey && event.shiftKey && !mod && event.code === "KeyE" && clips && !sending) {
           event.preventDefault();
           setRecordingClip(true);
           return;
@@ -286,7 +290,7 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
       {showEmoji && <div className="bc-composer-emoji" role="group" aria-label={t("composer.chooseEmoji")}>{emojis.map((emoji) => <button key={emoji} type="button" disabled={sending} onClick={() => insertEmoji(emoji)} aria-label={t("composer.insertEmoji", { emoji })}>{emoji}</button>)}
         <button type="button" disabled={sending} aria-expanded={allEmoji} onClick={() => setAllEmoji((open) => !open)}>{t("composer.moreEmoji")}</button></div>}
       {showEmoji && allEmoji && <EmojiPicker label={t("composer.chooseEmoji")} custom onClose={() => setAllEmoji(false)} onPick={(emoji) => insertEmoji(emoji)} />}
-      {recordingClip && <ClipRecorder onDone={(file) => addFiles([file])} onClose={() => { setRecordingClip(false); editor.current?.focus(); }} />}
+      {recordingClip && clips && <ClipRecorder video={clipKinds.video} audio={clipKinds.audio} onDone={(file) => addFiles([file])} onClose={() => { setRecordingClip(false); editor.current?.focus(); }} />}
       {showStickers && <StickerPicker disabled={sending} onClose={() => setShowStickers(false)} onPick={(sticker) => void sendSticker(sticker)} />}
       {suggestion && suggestScheduleFor && <div className="bc-composer-suggest" role="note">
         <span>{t("composer.suggestSchedule", { name: suggestScheduleFor.name,
@@ -301,8 +305,8 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
           <button className="bc-composer-icon" type="button" disabled={sending} aria-label={t("composer.chooseEmoji")} aria-expanded={showEmoji} onClick={() => setShowEmoji((value) => !value)}><SmileOutlined aria-hidden="true" /></button>
           {!onSchedule || !scheduling ? <button className="bc-composer-icon" type="button" disabled={sending} aria-label={t("sticker.title")} aria-expanded={showStickers} onClick={() => setShowStickers((value) => !value)}><PictureOutlined aria-hidden="true" /></button> : null}
           {attachmentsEnabled && <><button className="bc-composer-icon" type="button" disabled={sending} aria-label={t("composer.chooseFile")} onClick={() => fileInput.current?.click()}><PaperClipOutlined aria-hidden="true" /></button>
-          <button className="bc-composer-icon" type="button" disabled={sending} aria-label={t("clip.title")} title="Alt+Shift+E" aria-expanded={recordingClip}
-            onClick={() => setRecordingClip((open) => !open)}><VideoCameraOutlined aria-hidden="true" /></button>
+          {clips && <button className="bc-composer-icon" type="button" disabled={sending} aria-label={t("clip.title")} title="Alt+Shift+E" aria-expanded={recordingClip}
+            onClick={() => setRecordingClip((open) => !open)}><VideoCameraOutlined aria-hidden="true" /></button>}
           {loadCloudFiles && !scheduling && <button className="bc-composer-icon" type="button" disabled={sending} aria-label={t("composer.cloudFiles")} aria-expanded={showCloud}
             onClick={() => setShowCloud((open) => !open)}><CloudOutlined aria-hidden="true" /></button>}
           <input ref={fileInput} type="file" multiple className="bc-visually-hidden" aria-label={t("composer.files")} disabled={sending} onChange={(event) => { const chosen = Array.from(event.currentTarget.files ?? []); setFiles((current) => [...current, ...chosen]); event.currentTarget.value = ""; }} /></>}

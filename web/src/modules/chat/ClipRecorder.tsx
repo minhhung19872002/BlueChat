@@ -24,9 +24,11 @@ type Phase = "idle" | "recording" | "paused" | "done";
  * message box to be sent. The clip goes as an ordinary attachment, played in the conversation. "Screen" records the screen instead of the
  * camera (T-464): "Start screen recording", then the screen or window to share; the microphone is recorded with it.
  */
-export function ClipRecorder({ onDone, onClose }: { onDone: (file: File) => void; onClose: () => void }) {
+export function ClipRecorder({ onDone, onClose, video: videoAllowed = true, audio: audioAllowed = true }: {
+  onDone: (file: File) => void; onClose: () => void; video?: boolean; audio?: boolean;
+}) {
   const { t } = useTranslation();
-  const [camera, setCamera] = useState(true);
+  const [camera, setCamera] = useState(videoAllowed);
   const [screen, setScreen] = useState(false);
   const canShareScreen = typeof navigator.mediaDevices?.getDisplayMedia === "function";
   const video = camera || screen;
@@ -179,8 +181,8 @@ export function ClipRecorder({ onDone, onClose }: { onDone: (file: File) => void
       <p className="bc-clip-time" aria-live="polite">{time}</p>
       <div className="bc-clip-actions">
         {phase === "idle" && <>
-          {!screen && <button type="button" aria-pressed={camera} onClick={() => setCamera((on) => !on)}>{t("clip.camera")}</button>}
-          {canShareScreen && <button type="button" aria-pressed={screen} onClick={() => setScreen((on) => !on)}>{t("clip.screen")}</button>}
+          {!screen && videoAllowed && audioAllowed && <button type="button" aria-pressed={camera} onClick={() => setCamera((on) => !on)}>{t("clip.camera")}</button>}
+          {canShareScreen && videoAllowed && <button type="button" aria-pressed={screen} onClick={() => setScreen((on) => !on)}>{t("clip.screen")}</button>}
           <button type="button" className="bc-primary" disabled={failed || !ready} onClick={() => void start()}>{t(screen ? "clip.startScreen" : "clip.start")}</button>
         </>}
         {phase === "recording" && <button type="button" onClick={pause}>{t("clip.pause")}</button>}

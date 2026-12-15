@@ -19,7 +19,7 @@ public sealed record MeDto(
     bool MeetingChat = true, bool AutoRecording = true, bool ChooseRecorders = true,
     bool HideAttendeeNames = true, bool WatermarkSharedContent = true, bool WatermarkVideo = true, bool DeleteChat = true,
     bool OwnerDeleteMessages = true, bool DeleteBotMessages = false,
-    bool GroupChatImages = true);
+    bool GroupChatImages = true, bool VideoMessages = true, string AudioMessages = "ChatsAndChannels");
 
 public sealed record GetMe : IRequest<MeDto>;
 
@@ -94,6 +94,8 @@ public sealed class GetMeHandler(BlueChatDbContext db, ICurrentUser me, IMediato
             // Deleting bots' messages (T-631).
             messaging.UsersCanDeleteBotMessages,
             // Group chat images (T-632).
-            messaging.AllowCustomGroupChatAvatars);
+            messaging.AllowCustomGroupChatAvatars,
+            // Video and audio clips (T-633).
+            messaging.AllowVideoMessages, messaging.AudioMessageEnabledType.ToString());
     }
 }

@@ -2,6 +2,7 @@ import "../chat/NewMessagesLine.css";
 import { ReactorsCard } from "../chat/ReactorsCard";
 import { CommandList, exactCommand, matchingCommands, statusCommands, windowCommands, type ComposerCommand } from "../chat/composerCommands";
 import { ClipRecorder } from "../chat/ClipRecorder";
+import { useClipKinds } from "../chat/clipKinds";
 import { StickerPicker } from "../chat/StickerPicker";
 import { stickerMessage } from "../../api/stickers";
 import { isCustomEmoji, useCustomEmojis } from "../../api/customEmojis";
@@ -380,10 +381,13 @@ function useStickerButton(post: (text: string, html: string) => Promise<void>) {
 function useClipButton(editor: React.RefObject<RichEditorHandle | null>, attach: ((files: File[]) => void) | undefined) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
+  // Clips my messaging policy allows in channels (T-633).
+  const kinds = useClipKinds("channel");
+  if (!kinds.video && !kinds.audio) attach = undefined;
   const button = attach ? <button type="button" className="bc-chat-action bc-post-format" aria-label={t("clip.title")} title="Alt+Shift+E"
     aria-expanded={open} onClick={() => setOpen((value) => !value)}><VideoCameraOutlined aria-hidden="true" /></button> : null;
   const recorder = open && attach
-    ? <ClipRecorder onDone={(file) => attach([file])} onClose={() => { setOpen(false); editor.current?.focus(); }} /> : null;
+    ? <ClipRecorder video={kinds.video} audio={kinds.audio} onDone={(file) => attach([file])} onClose={() => { setOpen(false); editor.current?.focus(); }} /> : null;
   const onKeyDown = (event: React.KeyboardEvent<HTMLFormElement>) => {
     if (!attach || event.code !== "KeyE" || !event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey) return;
     event.preventDefault();

@@ -91,6 +91,14 @@ public sealed record MessagingPolicySettings
     /// images (T-004). The page gives no default; BlueChat allows it, as before.</summary>
     public bool AllowCustomGroupChatAvatars { get; init; } = true;
 
+    /// <summary>"AllowVideoMessages" (T-633; Set-CsTeamsMessagingPolicy, read 2026-12-15): "This setting determines if users can create and
+    /// send video messages" — BlueChat's video and screen clips (T-462, T-464).</summary>
+    public bool AllowVideoMessages { get; init; } = true;
+
+    /// <summary>"AudioMessageEnabledType" (T-633): "Determines whether a user is allowed to send audio messages. Possible values are:
+    /// ChatsAndChannels, ChatsOnly, Disabled." — BlueChat's audio clips.</summary>
+    public AudioMessages AudioMessageEnabledType { get; init; } = AudioMessages.ChatsAndChannels;
+
     /// <summary>Microsoft Support "Schedule send suggestions in Teams chat" (read 2026-12-14): an admin can turn the suggestions off
     /// for the organisation. BlueChat keeps it with the messaging policy (T-488); on by default.</summary>
     public bool AllowScheduleSendSuggestions { get; init; } = true;
@@ -481,6 +489,14 @@ public static class BuiltInApps
     public const string Polls = "polls";
 
     public static readonly IReadOnlyList<string> All = [IncomingWebhook, OutgoingWebhook, Website, Polls];
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<AudioMessages>))]
+public enum AudioMessages
+{
+    ChatsAndChannels,
+    ChatsOnly,
+    Disabled,
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<WhoCanRecord>))]
