@@ -180,7 +180,7 @@ public sealed class CallRoom : IDisposable
         var id = session.Participant.Id;
         if (on)
         {
-            if (!Room.Sharing().Contains(id))
+            if (!Room.Sharing().Contains(id) || !session.Participant.Permissions.HasFlag(CallPermissions.Annotate))
             {
                 return;
             }
@@ -235,7 +235,7 @@ public sealed class CallRoom : IDisposable
     internal void AddMark(CallSession session, Signals.Mark mark)
     {
         var id = session.Participant.Id;
-        if (Upstream is not null || !session.Participant.Permissions.HasFlag(CallPermissions.React))
+        if (Upstream is not null || !session.Participant.Permissions.HasFlag(CallPermissions.React | CallPermissions.Annotate))
         {
             return;
         }

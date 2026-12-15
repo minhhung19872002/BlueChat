@@ -54,7 +54,7 @@ app.MapGet("/ticket", (HttpContext http, MediaNodeHost host, Guid call, string n
     http.Response.Headers.AccessControlAllowOrigin = "*";
     var who = user ?? Guid.NewGuid();
     var permissions = perm == "listen" ? CallPermissions.None : perm == "record" ? CallPermissions.Record : perm == "view" ? CallPermissions.React
-        : CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare | CallPermissions.React | CallPermissions.RealTimeText
+        : CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare | CallPermissions.React | CallPermissions.RealTimeText | CallPermissions.Annotate
         | (perm == "moderate" ? CallPermissions.Moderate : CallPermissions.None);
     var now = DateTimeOffset.UtcNow;
     // An edge lab: tell this node where to relay the call from, with a Relay ticket for the origin, as the API does over

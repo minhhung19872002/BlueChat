@@ -486,6 +486,9 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   const canReact = (permissions & CallPermission.React) !== 0;
   // Real-time text (T-639): on for everyone once someone allowed turns it on; the panel opens when it does.
   const canRtt = (permissions & CallPermission.RealTimeText) !== 0;
+  // Annotations (T-640): my meeting policy may take them away — no marking my screen for others, no marks on theirs.
+  const canAnnotate = (permissions & CallPermission.Annotate) !== 0;
+  const canMark = canReact && canAnnotate;
   const [rttOpen, setRttOpen] = useState(false);
   const rttOn = snapshot.rtt === true;
   useEffect(() => { if (rttOn) setRttOpen(true); }, [rttOn]);
@@ -533,7 +536,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
       else if (event.code === "KeyH") onHangUp();
       else if (event.code === "KeyU") setSpeakerOff((off) => !off);
       // "Go to sharing toolbar." Ctrl+Shift+Spacebar (T-392): the bar shown while I share.
-      else if (event.code === "Space" && snapshot.sharingScreen) callRoot.current?.querySelector<HTMLElement>(".bc-call-presenting-bar button")?.focus();
+      else if (event.code === "Space" && snapshot.sharingScreen) callRoot.current?.querySelector<HTMLElement>(".bc-call-presenting-bar button:not(:disabled)")?.focus();
       // Ctrl+Shift+E ("Toggle share content tray", T-388): BlueChat's tray is the browser's picker, opened as the share button does.
       else if (event.code === "KeyE" && canShare && !snapshot.sharingScreen && "getDisplayMedia" in (navigator.mediaDevices ?? {}))
         void connection.shareScreen().catch(() => undefined);
@@ -679,8 +682,9 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
         <LockOutlined aria-hidden="true" /> {t("call.sensitivity", { name: meetingLabel.name })}</span>}
       {snapshot.sharingScreen && <div className="bc-call-presenting-bar" role="status">
         <span>{snapshot.sharingSound ? t("call.youShareWithSound") : t("call.youShare")}</span>
-        <button type="button" aria-pressed={snapshot.annotation === connection.selfId} onClick={() => connection.annotate(snapshot.annotation !== connection.selfId)}>
-          {t(snapshot.annotation === connection.selfId ? "call.marksStop" : "call.marksStart")}</button>
+        {(canAnnotate || snapshot.annotation === connection.selfId) && <button type="button" aria-pressed={snapshot.annotation === connection.selfId}
+          onClick={() => connection.annotate(snapshot.annotation !== connection.selfId)}>
+          {t(snapshot.annotation === connection.selfId ? "call.marksStop" : "call.marksStart")}</button>}
         {/* My video beside my content for everyone (T-503), with my camera on. */}
         <button type="button" aria-pressed={snapshot.besideContent === true} disabled={!snapshot.cameraOn}
           onClick={() => connection.setBesideContent(snapshot.besideContent !== true)}>{t("call.besideContent")}</button>
@@ -688,7 +692,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
       </div>}
       {snapshot.sharingScreen && snapshot.annotation === connection.selfId && connection.localScreen && <figure className="bc-call-tile bc-call-screen bc-call-own-screen">
         <div className="bc-call-screen-scroll"><div className="bc-call-screen-picture"><TrackVideo track={connection.localScreen} label={t("call.yourScreen")} muted />
-          <ScreenMarks marks={snapshot.marks} aspect={aspectOf(connection.localScreen)} onMark={canReact ? (markId, color, points) => connection.mark(markId, color, points) : undefined}
+          <ScreenMarks marks={snapshot.marks} aspect={aspectOf(connection.localScreen)} onMark={canMark ? (markId, color, points) => connection.mark(markId, color, points) : undefined}
             onClear={() => connection.clearMarks()} /></div></div>
         <figcaption>{t("call.yourScreen")}</figcaption>
       </figure>}
@@ -716,7 +720,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
             <div className="bc-call-screen-picture" style={{ inlineSize: `${zoom * 100}%`, blockSize: `${zoom * 100}%` }}><TrackVideo track={track} label={t("call.screenOf", { name })} muted />
               {watermark?.sharedContent && <Watermark text={watermark.text} />}
               {snapshot.annotation === id && <ScreenMarks marks={snapshot.marks} aspect={aspectOf(track)}
-                onMark={canReact ? (markId, color, points) => connection.mark(markId, color, points) : undefined}
+                onMark={canMark ? (markId, color, points) => connection.mark(markId, color, points) : undefined}
                 onClear={canClearMarks ? () => connection.clearMarks() : undefined} />}</div>
           </div>
           <figcaption>{t("call.screenOf", { name })}</figcaption>

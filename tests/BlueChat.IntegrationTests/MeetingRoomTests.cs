@@ -551,10 +551,10 @@ public sealed class MeetingRoomTests(StackFixture stack)
         Permissions(forOrg).Should().HaveFlag(CallPermissions.Moderate).And.HaveFlag(CallPermissions.ScreenShare);
         var forAn = await DataAsync(await an.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
         Role(forAn).Should().Be(CallRole.Presenter);
-        Permissions(forAn).Should().Be(CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare | CallPermissions.React | CallPermissions.RealTimeText);
+        Permissions(forAn).Should().Be(CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare | CallPermissions.React | CallPermissions.RealTimeText | CallPermissions.Annotate);
         var forDan = await DataAsync(await dan.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
         Role(forDan).Should().Be(CallRole.Attendee);
-        Permissions(forDan).Should().Be(CallPermissions.Camera | CallPermissions.React | CallPermissions.RealTimeText);
+        Permissions(forDan).Should().Be(CallPermissions.Camera | CallPermissions.React | CallPermissions.RealTimeText | CallPermissions.Annotate);
 
         // Carol comes in with the passcode but was not invited: she waits in the lobby.
         await DataAsync(await carol.Client.PostAsJsonAsync($"/api/v1/meetings/by-code/{code}/join", new { passcode }));
@@ -650,7 +650,7 @@ public sealed class MeetingRoomTests(StackFixture stack)
         var changed = await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/calls/{callId}/participants/{dan.Id}/role", new { role = (int)CallRole.Attendee }));
         changed.GetProperty("participants").EnumerateArray().Single(p => p.GetProperty("userId").GetGuid() == dan.Id).GetProperty("role").GetInt32()
             .Should().Be((int)CallRole.Attendee);
-        (await NextAsync(1)).Should().Equal(new NodeCommand(callId, NodeAction.Permissions, N(dan), CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.React | CallPermissions.RealTimeText));
+        (await NextAsync(1)).Should().Equal(new NodeCommand(callId, NodeAction.Permissions, N(dan), CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.React | CallPermissions.RealTimeText | CallPermissions.Annotate));
         await RefusedAsync(await an.Client.PutAsJsonAsync($"/api/v1/calls/{callId}/participants/{dan.Id}/role", new { role = (int)CallRole.Presenter }),
             HttpStatusCode.Forbidden, "call_moderation_forbidden");
         await RefusedAsync(await org.Client.PutAsJsonAsync($"/api/v1/calls/{callId}/participants/{dan.Id}/role", new { role = (int)CallRole.Organizer }),
@@ -665,11 +665,11 @@ public sealed class MeetingRoomTests(StackFixture stack)
         // Dan's microphone is turned off for the meeting (T-164): the node stops it at once, a new ticket keeps it off, until allowed.
         var locked = await DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/moderate", new { action = "DisableMic", userIds = new[] { dan.Id } }));
         locked.GetProperty("participants").EnumerateArray().Single(p => p.GetProperty("userId").GetGuid() == dan.Id).GetProperty("micDisabled").GetBoolean().Should().BeTrue();
-        (await NextAsync(1)).Should().Equal(new NodeCommand(callId, NodeAction.Permissions, N(dan), CallPermissions.Camera | CallPermissions.React | CallPermissions.RealTimeText));
+        (await NextAsync(1)).Should().Equal(new NodeCommand(callId, NodeAction.Permissions, N(dan), CallPermissions.Camera | CallPermissions.React | CallPermissions.RealTimeText | CallPermissions.Annotate));
         ((CallPermissions)(await DataAsync(await dan.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null))).GetProperty("permissions").GetInt32())
-            .Should().Be(CallPermissions.Camera | CallPermissions.React | CallPermissions.RealTimeText);
+            .Should().Be(CallPermissions.Camera | CallPermissions.React | CallPermissions.RealTimeText | CallPermissions.Annotate);
         await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/moderate", new { action = "AllowMic", userIds = new[] { dan.Id } }));
-        (await NextAsync(1)).Should().Equal(new NodeCommand(callId, NodeAction.Permissions, N(dan), CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.React | CallPermissions.RealTimeText));
+        (await NextAsync(1)).Should().Equal(new NodeCommand(callId, NodeAction.Permissions, N(dan), CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.React | CallPermissions.RealTimeText | CallPermissions.Annotate));
 
         // New options while the meeting is on: everyone in the room gets the rights they give now.
         await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", new
@@ -680,9 +680,9 @@ public sealed class MeetingRoomTests(StackFixture stack)
         (await NextAsync(3)).Should().BeEquivalentTo(new[]
         {
             new NodeCommand(callId, NodeAction.Permissions, N(org),
-                CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare | CallPermissions.Moderate | CallPermissions.React | CallPermissions.RealTimeText),
-            new NodeCommand(callId, NodeAction.Permissions, N(an), CallPermissions.Microphone | CallPermissions.React | CallPermissions.RealTimeText),
-            new NodeCommand(callId, NodeAction.Permissions, N(dan), CallPermissions.Microphone | CallPermissions.React | CallPermissions.RealTimeText),
+                CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare | CallPermissions.Moderate | CallPermissions.React | CallPermissions.RealTimeText | CallPermissions.Annotate),
+            new NodeCommand(callId, NodeAction.Permissions, N(an), CallPermissions.Microphone | CallPermissions.React | CallPermissions.RealTimeText | CallPermissions.Annotate),
+            new NodeCommand(callId, NodeAction.Permissions, N(dan), CallPermissions.Microphone | CallPermissions.React | CallPermissions.RealTimeText | CallPermissions.Annotate),
         });
 
         // Removed: off the node, and no ticket for this call any more.

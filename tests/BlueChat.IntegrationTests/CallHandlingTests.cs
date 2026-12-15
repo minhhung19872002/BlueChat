@@ -352,7 +352,19 @@ public sealed class CallHandlingTests(StackFixture stack)
         var group = (await DataAsync(await alice.Client.PostAsJsonAsync("/api/v1/chats/group", new { title = "Three", participantIds = new[] { bob.Id, cara.Id } })))
             .GetProperty("id").GetGuid();
         call = (await CallAsync(alice, group)).GetProperty("id").GetGuid();
-        (await PermissionsAsync(bob, call)).Should().HaveFlag(BlueChat.Media.CallPermissions.RealTimeText);
+        (await PermissionsAsync(bob, call)).Should().HaveFlag(BlueChat.Media.CallPermissions.RealTimeText).And.HaveFlag(BlueChat.Media.CallPermissions.Annotate);
+
+        // Annotations (T-640) follow the person's meeting policy.
+        var (annotScope, annotDb) = stack.Db(tenantId);
+        await using (annotScope)
+        {
+            var noMarks = new Policy { Type = PolicyType.Meeting, Name = "No annotations", Settings = """{"allowAnnotations":false}""" };
+            annotDb.Policies.Add(noMarks);
+            annotDb.PolicyAssignments.Add(new PolicyAssignment { PolicyId = noMarks.Id, UserId = cara.Id, Type = PolicyType.Meeting });
+            await annotDb.SaveChangesAsync();
+        }
+
+        (await PermissionsAsync(cara, call)).Should().NotHaveFlag(BlueChat.Media.CallPermissions.Annotate).And.HaveFlag(BlueChat.Media.CallPermissions.React);
     }
 
     private static Dictionary<Guid, (int, string?)> Responses(JsonElement call) => call.GetProperty("participants").EnumerateArray().ToDictionary(

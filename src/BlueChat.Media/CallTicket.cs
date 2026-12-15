@@ -48,6 +48,12 @@ public enum CallPermissions
     /// participants type"): turn it on for the call and type in it. Everyone sees it once it is on.
     /// </summary>
     RealTimeText = 1024,
+
+    /// <summary>
+    /// Annotations on shared screens (T-640; Set-CsTeamsMeetingPolicy "AllowAnnotations": "choose which users will be able to use the
+    /// Annotation feature"): let others mark my shared screen, and mark one (with <see cref="React"/>, T-366).
+    /// </summary>
+    Annotate = 2048,
 }
 
 /// <summary>The claims of a call ticket (docs/00 D33): short-lived, for one call session on one media node.</summary>

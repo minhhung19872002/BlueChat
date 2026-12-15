@@ -597,7 +597,7 @@ public sealed class MeetingRooms(BlueChatDbContext db, MediaNodes nodes)
     /// </summary>
     /// <summary>A person's rights in the room: their role's, less a microphone or camera turned off for them (T-164).</summary>
     public static CallPermissions PermissionsFor(CallParticipant participant, MeetingOptionsDto options) =>
-        (PermissionsOf(participant.Role ?? CallRole.Attendee, options) | ProduceOf(participant, options) | CallPermissions.RealTimeText
+        (PermissionsOf(participant.Role ?? CallRole.Attendee, options) | ProduceOf(participant, options) | CallPermissions.RealTimeText | CallPermissions.Annotate
             // Hidden attendee names (T-507): an attendee's name goes only to organisers and presenters; made a presenter, it shows.
             | (options.HideAttendeeNames && (participant.Role ?? CallRole.Attendee) == CallRole.Attendee ? CallPermissions.Masked : CallPermissions.None)
             // An attendee brought on screen (T-602) speaks and shows their camera.
@@ -713,7 +713,8 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
             db.CallParticipants.Add(participant);
         }
 
-        var permissions = CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare | CallPermissions.React | CallPermissions.RealTimeText;
+        var permissions = CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare | CallPermissions.React | CallPermissions.RealTimeText
+            | CallPermissions.Annotate;
         Guid? meetingId = null;
         var preventCapture = false;
         CallWatermarkDto? watermark = null;
@@ -774,6 +775,13 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
                 : (await policies.MeetingAsync(currentUser.UserId, ct)).RealTimeText))
         {
             denied |= CallPermissions.RealTimeText;
+        }
+
+        // Annotations (T-640): the person's own meeting policy; a town hall's attendees only watch.
+        if (!(await policies.MeetingAsync(currentUser.UserId, ct)).AllowAnnotations
+            || (meeting?.Type == MeetingType.TownHall && (participant.Role ?? CallRole.Attendee) == CallRole.Attendee))
+        {
+            denied |= CallPermissions.Annotate;
         }
 
         participant.PolicyDenied = (int)denied;

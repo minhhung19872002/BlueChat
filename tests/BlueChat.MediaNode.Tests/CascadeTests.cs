@@ -224,8 +224,9 @@ public sealed class CascadeTests : IAsyncLifetime
         var call = Guid.NewGuid();
         var presenterId = Guid.NewGuid();
         var p = presenterId.ToString("N");
-        var presenter = await JoinAsync(_origin, Ticket(call, presenterId, "Presenter", CallPermissions.Microphone | CallPermissions.ScreenShare | CallPermissions.React, "origin"));
-        var ann = await JoinAsync(_origin, Ticket(call, Guid.NewGuid(), "Ann", CallPermissions.Microphone | CallPermissions.React, "origin"));
+        var presenter = await JoinAsync(_origin, Ticket(call, presenterId, "Presenter", CallPermissions.Microphone | CallPermissions.ScreenShare | CallPermissions.React
+            | CallPermissions.Annotate, "origin"));
+        var ann = await JoinAsync(_origin, Ticket(call, Guid.NewGuid(), "Ann", CallPermissions.Microphone | CallPermissions.React | CallPermissions.Annotate, "origin"));
         var origin = RoomOf(_origin, call);
         const uint screen = 0x5C5C0003;
         origin.Room.Publish(p, screen, MediaKind.Video, isScreen: true);

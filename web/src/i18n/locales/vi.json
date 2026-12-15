@@ -2657,6 +2657,7 @@
         "callRecordingExpirationDays": "Số ngày trước khi bản ghi cuộc gọi 1:1 hết hạn (-1: không bao giờ)",
         "musicOnHoldEnabledType": "Nhạc chờ cho người tôi giữ máy",
         "realTimeText": "Văn bản thời gian thực (RTT)",
+        "allowAnnotations": "Chú thích trên màn hình chia sẻ",
         "allowReadingView": "Chế độ đọc trên tin nhắn",
         "allowScheduleSendSuggestions": "Gợi ý hẹn giờ gửi",
         "blockedFileExtensions": "Loại tệp bị chặn (đuôi tệp, cách nhau bằng dấu phẩy)",

@@ -201,6 +201,10 @@ public sealed record MeetingPolicySettings
     /// in meetings and group calls; "This policy setting is on by default."</summary>
     public bool RealTimeText { get; init; } = true;
 
+    /// <summary>"AllowAnnotations" (T-640; Set-CsTeamsMeetingPolicy, updated 2026-12-11): "This setting will allow admins to choose which
+    /// users will be able to use the Annotation feature." The page gives no default; BlueChat's is on (T-366 stays as it was).</summary>
+    public bool AllowAnnotations { get; init; } = true;
+
     /// <summary>"AllowBreakoutRooms": "enables or disables Breakout Rooms functionality" (T-615; same page) — in the meetings this person
     /// organises: nobody creates rooms there.</summary>
     public bool AllowBreakoutRooms { get; init; } = true;
