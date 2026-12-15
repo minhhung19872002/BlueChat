@@ -1103,6 +1103,15 @@ describe("call view", () => {
     fireEvent.change(screen.getByRole("slider", { name: "Gallery size" }), { target: { value: "11" } });
     expect((document.querySelector(".bc-call-grid") as HTMLElement).style.getPropertyValue("--bc-call-strip")).toBe("11rem");
     expect(localStorage.getItem("bc.call.strip")).toBe("11");
+    // ...or by dragging its top edge (up is taller) and with the arrows on it.
+    const edge = screen.getByRole("separator", { name: "Resize the gallery" });
+    fireEvent.pointerDown(edge, { clientY: 500 });
+    fireEvent.pointerMove(window, { clientY: 468 });
+    fireEvent.pointerUp(window);
+    expect(edge.getAttribute("aria-valuenow")).toBe("13");
+    fireEvent.keyDown(edge, { key: "ArrowDown" });
+    expect((document.querySelector(".bc-call-grid") as HTMLElement).style.getPropertyValue("--bc-call-strip")).toBe("12.5rem");
+    expect(localStorage.getItem("bc.call.strip")).toBe("12.5");
     localStorage.removeItem("bc.call.strip");
     // My own video is mirrored to me unless I turn it off, kept on this device (T-356).
     fireEvent.click(screen.getByRole("checkbox", { name: "Mirror my video" }));

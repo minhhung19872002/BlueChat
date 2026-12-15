@@ -414,6 +414,12 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
     return kept >= STRIP_MIN && kept <= STRIP_MAX ? kept : STRIP_DEFAULT;
   });
   const sizeShare = (value: number) => setShareSize(Math.round(Math.min(SHARE_MAX, Math.max(SHARE_MIN, value))));
+  // The strip is sized with the slider in View or by dragging its top edge (T-353), in half-rem steps, kept on this device.
+  const sizeStrip = (value: number) => {
+    const size = Math.min(STRIP_MAX, Math.max(STRIP_MIN, Math.round(value * 2) / 2));
+    setStripSize(size);
+    localStorage.setItem("bc.call.strip", String(size));
+  };
   // How many people a page of the grid shows (T-375; Microsoft Support "Use meeting controls in Microsoft Teams", read 2026-12-14: View
   // "See more or fewer participants at a time"), kept on this device; a bigger page asks the node for more slots.
   const [perPage, setPerPage] = useState<PageSize>(() => {
@@ -792,6 +798,26 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
       })()}
       <div ref={gallery} className="bc-call-grid" data-count={Math.max(1, arrangement.tiles.length)} data-layout={arrangement.big ? "speaker" : layout}
         style={{ "--bc-call-strip": `${stripSize}rem` } as CSSProperties}>
+        {arrangement.big && arrangement.tiles.length > 1 && <div className="bc-call-strip-edge" role="separator" tabIndex={0} aria-orientation="horizontal"
+          aria-label={t("call.stripDivider")} aria-valuemin={STRIP_MIN} aria-valuemax={STRIP_MAX} aria-valuenow={stripSize}
+          onKeyDown={(event) => {
+            const step = event.key === "ArrowUp" ? 0.5 : event.key === "ArrowDown" ? -0.5 : 0;
+            if (step) { event.preventDefault(); sizeStrip(stripSize + step); }
+            else if (event.key === "Home") { event.preventDefault(); sizeStrip(STRIP_MIN); }
+            else if (event.key === "End") { event.preventDefault(); sizeStrip(STRIP_MAX); }
+          }}
+          onDoubleClick={() => sizeStrip(STRIP_DEFAULT)}
+          onPointerDown={(event) => {
+            event.preventDefault();
+            const startY = event.clientY;
+            const start = stripSize;
+            const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+            // Up makes the strip taller.
+            const move = (moved: PointerEvent) => sizeStrip(start + (startY - moved.clientY) / rem);
+            const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
+            window.addEventListener("pointermove", move);
+            window.addEventListener("pointerup", up);
+          }} />}
         {arrangement.tiles.map((id) => {
           const p = snapshot.participants.find((x) => x.id === id);
           // Their video is drawn beside their shared screen (T-503).
@@ -847,7 +873,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
         </fieldset>}
         {/* The size of the strip of small tiles beside the speaker (T-353), kept on this device. */}
         <label>{t("call.galleryStrip")}<input type="range" min={STRIP_MIN} max={STRIP_MAX} step={0.5} value={stripSize}
-          onChange={(e) => { const value = Number(e.target.value); setStripSize(value); localStorage.setItem("bc.call.strip", String(value)); }} /></label>
+          onChange={(e) => sizeStrip(Number(e.target.value))} /></label>
         <label><input type="checkbox" checked={hideSelf} onChange={(e) => setHideSelf(e.target.checked)} />{t("call.hideSelf")}</label>
         <label><input type="checkbox" checked={mirrored} onChange={(e) => setMirrored(e.target.checked)} />{t("call.mirror")}</label>
         <label><input type="checkbox" checked={hideCameraOff} onChange={(e) => setHideCameraOff(e.target.checked)} />{t("call.hideCameraOff")}</label>

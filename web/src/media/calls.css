@@ -275,6 +275,13 @@
 }
 .bc-call-grid[data-layout="speaker"] .bc-call-big { grid-column: 1 / -1; aspect-ratio: auto; block-size: 100%; min-block-size: 0; }
 .bc-call-grid[data-layout="speaker"] .bc-call-tile:not(.bc-call-big) { aspect-ratio: auto; block-size: var(--bc-call-strip, 7.5rem); }
+/* The strip's top edge, dragged to resize it (T-353); outside the grid's cells. */
+.bc-call-grid[data-layout="speaker"] { position: relative; }
+.bc-call-strip-edge { position: absolute; inset-inline: 0; inset-block-end: calc(var(--bc-call-strip, 7.5rem) + 0.125rem); block-size: 0.5rem; z-index: 2;
+  cursor: row-resize; touch-action: none; }
+.bc-call-strip-edge::after { content: ""; position: absolute; inset-inline: calc(50% - 2rem); inset-block: 0.125rem; border-radius: 999px; background: rgb(255 255 255 / 0.35); }
+.bc-call-strip-edge:hover::after, .bc-call-strip-edge:focus-visible::after { background: rgb(255 255 255 / 0.85); }
+.bc-call-strip-edge:focus-visible { outline: 3px solid var(--bc-focus); outline-offset: 1px; }
 .bc-call-grid[data-count="2"]:not([data-layout="speaker"]), .bc-call-grid[data-count="4"]:not([data-layout="speaker"]) {
   grid-template-columns: repeat(2, minmax(0, 36rem));
   justify-content: center;
