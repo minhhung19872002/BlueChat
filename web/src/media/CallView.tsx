@@ -9,7 +9,7 @@ import { ScreenMarks } from "./ScreenMarks";
 import { useMirror } from "./mirror";
 import { useMeetingEnd } from "./useMeetingEnd";
 import type { ShownReaction } from "../api/brandedReactions";
-import { AppstoreAddOutlined, CommentOutlined, CompressOutlined, DownOutlined, ExpandOutlined, HourglassOutlined, ReloadOutlined, LockOutlined, SettingOutlined, AppstoreOutlined, AudioMutedOutlined, AudioOutlined, DesktopOutlined, LeftOutlined, LikeOutlined, PushpinOutlined, RightOutlined, StarOutlined, MessageOutlined, PauseCircleOutlined, PhoneOutlined, StopOutlined, TeamOutlined, ApartmentOutlined, FileTextOutlined, QuestionCircleOutlined, VideoCameraAddOutlined, UserAddOutlined, VideoCameraOutlined, EyeOutlined, EyeInvisibleOutlined } from "@ant-design/icons";
+import { AppstoreAddOutlined, ArrowsAltOutlined, ShrinkOutlined, CommentOutlined, CompressOutlined, DownOutlined, ExpandOutlined, HourglassOutlined, ReloadOutlined, LockOutlined, SettingOutlined, AppstoreOutlined, AudioMutedOutlined, AudioOutlined, DesktopOutlined, LeftOutlined, LikeOutlined, PushpinOutlined, RightOutlined, StarOutlined, MessageOutlined, PauseCircleOutlined, PhoneOutlined, StopOutlined, TeamOutlined, ApartmentOutlined, FileTextOutlined, QuestionCircleOutlined, VideoCameraAddOutlined, UserAddOutlined, VideoCameraOutlined, EyeOutlined, EyeInvisibleOutlined } from "@ant-design/icons";
 import { CallChat } from "./CallChat";
 import { ChatBubbles } from "./ChatBubbles";
 import { QaPanel } from "./QaPanel";
@@ -754,6 +754,14 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   const [breaking, setBreaking] = useState(false);
   const [noting, setNoting] = useState(false);
   const [appsOpen, setAppsOpen] = useState(false);
+  // The smaller meeting window (T-695; Microsoft Support "Multitask during a Microsoft Teams meeting", read 2026-12-15: "a smaller meeting
+  // window will appear in the corner of your screen" … "You can also control your mic and camera, share content, and leave the meeting."):
+  // the call shrinks to a corner, the app behind it works as usual, and the call goes on (its sound keeps playing).
+  const [mini, setMini] = useState(false);
+  const minimize = () => {
+    if (document.fullscreenElement) void document.exitFullscreen?.().catch(() => undefined);
+    setMini(true);
+  };
   // Breakout rooms are run from the meeting they belong to, also while its organiser is in one of them.
   const breakoutMeeting = breakoutOf ?? meetingId;
   // People of the meeting choose their own room when the organiser lets them (T-168).
@@ -766,7 +774,32 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
       data-gallery-side={gallerySide ? true : undefined}
       data-swapped={swapped && arrangement.screen && snapshot.video.get(`screen:${arrangement.screen}`) ? true : undefined} aria-label={t("call.title")}
       style={(callPalette || meetingTheme ? { ...callPalette, ...themeStyle(meetingTheme) } : undefined) as React.CSSProperties | undefined}
-      data-theme={callPalette ? "dark" : undefined}>
+      data-theme={callPalette ? "dark" : undefined} data-mini={mini ? true : undefined}>
+      {mini && (() => {
+        // The shared content if any, otherwise whoever speaks (or the first person), small.
+        const screenId = arrangement.screen && snapshot.video.get(`screen:${arrangement.screen}`) ? arrangement.screen : null;
+        const person = snapshot.participants.find((p) => p.id === snapshot.speaker) ?? snapshot.participants[0];
+        const track = screenId ? snapshot.video.get(`screen:${screenId}`) : person && !incomingOff ? snapshot.video.get(person.id) : undefined;
+        const label = screenId ? snapshot.participants.find((p) => p.id === screenId)?.name ?? "" : person?.name ?? t("call.waiting");
+        return <figure className="bc-call-tile bc-call-mini-stage" onDoubleClick={() => setMini(false)}>
+          {track ? <TrackVideo track={track} label={label} muted /> : <span className="bc-call-initials" aria-hidden="true">{label.slice(0, 1).toUpperCase()}</span>}
+          <figcaption>{label}</figcaption>
+        </figure>;
+      })()}
+      {mini && <div className="bc-call-mini-bar" role="toolbar" aria-label={t("call.miniWindow")}>
+        <button type="button" aria-pressed={!snapshot.micOn} disabled={!canMic}
+          aria-label={!canMic ? t("call.micLocked") : snapshot.micOn ? t("call.mute") : t("call.unmute")} onClick={() => connection.setMic(!snapshot.micOn)}>
+          {snapshot.micOn ? <AudioOutlined aria-hidden="true" /> : <AudioMutedOutlined aria-hidden="true" />}</button>
+        <button type="button" aria-pressed={!snapshot.cameraOn} disabled={!canCamera}
+          aria-label={!canCamera ? t("call.cameraLocked") : snapshot.cameraOn ? t("call.cameraOff") : t("call.cameraOn")}
+          onClick={() => void connection.setCamera(!snapshot.cameraOn).catch(() => undefined)}><VideoCameraOutlined aria-hidden="true" /></button>
+        {canShare && "getDisplayMedia" in (navigator.mediaDevices ?? {}) && <button type="button" aria-pressed={snapshot.sharingScreen}
+          aria-label={snapshot.sharingScreen ? t("call.stopSharing") : t("call.shareScreen")}
+          onClick={() => void (snapshot.sharingScreen ? connection.stopSharing() : connection.shareScreen()).catch(() => undefined)}>
+          <DesktopOutlined aria-hidden="true" /></button>}
+        <button type="button" aria-label={t("call.restore")} onClick={() => setMini(false)}><ArrowsAltOutlined aria-hidden="true" /></button>
+        <button type="button" className="bc-call-hangup" aria-label={t("call.hangUp")} onClick={onHangUp}><PhoneOutlined aria-hidden="true" /></button>
+      </div>}
       {meetingTheme?.logo && <img className="bc-call-theme-logo" src={meetingTheme.logo} alt="" data-testid="call-theme-logo" />}
       {meetingLabel && <span className="bc-call-label" role="note" title={meetingLabel.description ?? undefined}>
         <LockOutlined aria-hidden="true" /> {t("call.sensitivity", { name: meetingLabel.name })}</span>}
@@ -1097,6 +1130,8 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
           ["report", call && me && call.startedBy !== me && <ReportMessage call onReport={(reason, note) => messageReportsApi.reportCall(callId, reason, note)} />],
           ["add", <button type="button" aria-pressed={adding} aria-label={t("call.addPeople")} onClick={() => setAdding((open) => !open)}><UserAddOutlined aria-hidden="true" /></button>],
         ]} />
+        <button type="button" className="bc-call-minimize" aria-label={t("call.minimize")} title={t("call.minimize")} onClick={minimize}>
+          <ShrinkOutlined aria-hidden="true" /></button>
         <button type="button" className="bc-call-hangup" aria-label={t("call.hangUp")} onClick={onHangUp}><PhoneOutlined aria-hidden="true" /></button>
       </div>
       {role !== null && <p className="bc-call-role">{t(role === CallRole.Organizer ? "call.roleOrganizer" : role === CallRole.CoOrganizer ? "call.roleCoOrganizer"

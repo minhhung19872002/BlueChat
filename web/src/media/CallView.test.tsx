@@ -58,6 +58,27 @@ const holdTone = vi.hoisted(() => vi.fn(() => () => undefined));
 vi.mock("./ringtone", () => ({ startHoldTone: () => holdTone(), startRing: () => () => undefined }));
 
 describe("call view", () => {
+  it("shrinks to a smaller window with mic, camera, share and leave, and comes back (T-695)", () => {
+    const onHangUp = vi.fn();
+    const { container } = render(<CallView snapshot={{ ...snapshot, speaker: "bob" }} connection={connection} callId="call-1" onHangUp={onHangUp} />);
+    const root = container.querySelector<HTMLElement>(".bc-call")!;
+    expect(root.hasAttribute("data-mini")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Minimize meeting" }));
+    expect(root.hasAttribute("data-mini")).toBe(true);
+    const bar = screen.getByRole("toolbar", { name: "Meeting" });
+    expect(container.querySelector(".bc-call-mini-stage figcaption")!.textContent).toBe("Bob");
+    fireEvent.click(within(bar).getByRole("button", { name: "Mute" }));
+    expect(connection.setMic).toHaveBeenCalledWith(false);
+    fireEvent.click(within(bar).getByRole("button", { name: "Turn camera on" }));
+    expect(connection.setCamera).toHaveBeenCalledWith(true);
+    fireEvent.click(within(bar).getByRole("button", { name: "Back to the meeting" }));
+    expect(root.hasAttribute("data-mini")).toBe(false);
+    expect(screen.queryByRole("toolbar", { name: "Meeting" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Minimize meeting" }));
+    fireEvent.click(within(screen.getByRole("toolbar", { name: "Meeting" })).getByRole("button", { name: "Leave the call" }));
+    expect(onHangUp).toHaveBeenCalled();
+  });
+
   it("shows a town hall's attendee how many watch, not who: the audience is one number (T-189)", () => {
     const call = { id: "call-1", conversationId: "chat-1", video: true, state: 1, startedBy: "org", startedAt: "", answeredAt: "", endedAt: null,
       participants: [{ userId: "org", response: 1, joinedAt: "", role: 0, displayName: "Organiser" }], audience: 37 };

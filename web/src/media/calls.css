@@ -627,3 +627,15 @@
 .bc-call-comments-form small { grid-column: 1; color: var(--bc-text-muted, inherit); }
 .bc-call-comments-form button { grid-column: 2; grid-row: 1; }
 .bc-call-comments-empty { color: var(--bc-text-muted, inherit); margin: 0.5rem 0; }
+/* The smaller meeting window (T-695): the call in a corner over the app, which works as usual around it. Everything else of the call
+   stays mounted (its sound plays, its state is kept) but out of sight until "Back to the meeting". */
+.bc-call[data-mini] { inset: auto 1rem 1rem auto; inline-size: min(20rem, calc(100vw - 2rem)); grid-template-rows: auto auto; gap: 0.4rem;
+  padding: 0.5rem; border-radius: 0.75rem; box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 0.45); }
+.bc-call[data-mini] > :not(.bc-call-mini-stage):not(.bc-call-mini-bar) { display: none !important; }
+.bc-call-mini-stage { margin: 0; aspect-ratio: 16 / 9; min-block-size: 0; cursor: default; }
+.bc-call-mini-stage video { inline-size: 100%; block-size: 100%; object-fit: contain; }
+.bc-call-mini-bar { display: flex; justify-content: center; gap: 0.4rem; }
+.bc-call-mini-bar button { inline-size: 2.5rem; block-size: 2.5rem; border-radius: 50%; border: 0; background: #2c3d58; color: inherit; font-size: 1.1rem; cursor: pointer; }
+.bc-call-mini-bar button[aria-pressed="true"] { background: #f4f7fb; color: #0f1a2b; }
+.bc-call-mini-bar button:disabled { opacity: 0.5; cursor: not-allowed; }
+.bc-call-mini-bar .bc-call-hangup { background: #d64545; }

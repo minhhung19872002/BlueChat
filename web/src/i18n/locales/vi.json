@@ -2093,7 +2093,10 @@
     "sideChatStart": "Bắt đầu chat",
     "sideChatCancel": "Huỷ",
     "sideChatFailed": "Không mở được chat.",
-    "shareDivider": "Đổi cỡ nội dung chia sẻ và video (kéo, hoặc phím mũi tên; nhấp đúp để đặt lại)"
+    "shareDivider": "Đổi cỡ nội dung chia sẻ và video (kéo, hoặc phím mũi tên; nhấp đúp để đặt lại)",
+    "minimize": "Thu nhỏ cuộc họp",
+    "restore": "Về cuộc họp",
+    "miniWindow": "Cuộc họp"
   },
   "calls": {
     "contactGroups": "Nhóm liên hệ",

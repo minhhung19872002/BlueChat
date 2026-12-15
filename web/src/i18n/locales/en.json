@@ -2093,7 +2093,10 @@
     "sideChatStart": "Start chat",
     "sideChatCancel": "Cancel",
     "sideChatFailed": "Could not open the chat.",
-    "shareDivider": "Resize shared content and video (drag, or arrow keys; double-click resets)"
+    "shareDivider": "Resize shared content and video (drag, or arrow keys; double-click resets)",
+    "minimize": "Minimize meeting",
+    "restore": "Back to the meeting",
+    "miniWindow": "Meeting"
   },
   "calls": {
     "contactGroups": "Contact groups",
