@@ -732,7 +732,8 @@ public sealed class GetCallHandler(CallAccess access, ICurrentUser currentUser) 
 
 public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser currentUser, CallAccess access, CallPlacement placement, CallTicketKeys keys,
     MeetingRooms rooms, BlueChat.Infrastructure.Policies.IPolicyResolver policies, TimeProvider clock, IMediator mediator,
-    Microsoft.Extensions.Logging.ILogger<GetCallTicketHandler> logger, BlueChat.Infrastructure.Compliance.InformationBarriers barriers)
+    Microsoft.Extensions.Logging.ILogger<GetCallTicketHandler> logger, BlueChat.Infrastructure.Compliance.InformationBarriers barriers,
+    BlueChat.Application.Features.Meetings.ExternalMeetingJoins externalJoins)
     : IRequestHandler<GetCallTicket, CallTicketDto>
 {
     public async Task<CallTicketDto> Handle(GetCallTicket request, CancellationToken ct)
@@ -761,6 +762,8 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
         if (meeting is not null)
         {
             meetingId = meeting.Id;
+            // Someone of another organisation whose own policy keeps them out of other organisations' meetings (T-666).
+            await externalJoins.RequireAsync(meeting, ct);
             var options = MeetingOptionsDto.Read(meeting.Options);
             // Pre-meeting consent (T-494): asked once per call, before the lobby and the ticket.
             if (participant.ConsentedAt is null && (await policies.MeetingAsync(meeting.OrganizerId, ct)).RequirePreMeetingConsent)

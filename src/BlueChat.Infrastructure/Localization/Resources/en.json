@@ -77,6 +77,7 @@
   "error.call_rename_off": "Editing your display name is not turned on for this meeting.",
   "error.call_name_invalid": "A display name has at most 100 characters and no control characters.",
   "error.presenter_role_limited": "Your organisation does not let presenters do this; ask an organiser.",
+  "error.external_meeting_join_blocked": "Your organisation doesn't let you join this organisation's meetings with your account.",
   "error.meeting_interpreters_invalid": "Interpreters need a language they hear and a different one they speak, with at most 16 language pairs.",
   "error.meeting_interpreter_not_attendee": "Interpreters are chosen among the invitees, and cannot be the organizer or a co-organizer.",
   "error.meeting_forwarding_off": "The organizer turned off forwarding for this meeting's chat.",

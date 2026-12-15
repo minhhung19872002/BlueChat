@@ -302,6 +302,10 @@ public sealed record MeetingPolicySettings
     /// it in the organisation's meeting configuration, so BlueChat reads it from the organisation's default meeting policy only, for everyone.</summary>
     public bool LimitPresenterRolePermissions { get; init; }
 
+    /// <summary>"ExternalMeetingJoin" (T-666; Microsoft Learn "Prevent users from joining external Microsoft Teams meetings", updated 2026-07-09, read 2026-12-15): "People can join external meetings hosted by" Anyone ("This is the default value"),
+    /// Only people in trusted orgs, or No one ("Users with this policy can only join in org meetings").</summary>
+    public ExternalMeetingJoin ExternalMeetingJoin { get; init; } = ExternalMeetingJoin.EnabledForAnyone;
+
     /// <summary>"MeetingInviteLanguages" (T-628; same page): "Controls how the join information in meeting invitations is displayed by enforcing
     /// a common language or enabling up to two languages to be displayed." Empty: the organisation's language, as before.</summary>
     public IReadOnlyList<string> MeetingInviteLanguages { get; init; } = [];
@@ -666,6 +670,16 @@ public enum EngagementReportMode
     Enabled,
     Disabled,
     ForceEnabled,
+}
+
+/// <summary>Whose meetings a person signed in with their own account joins (T-666). BlueChat's trusted organisations are those external
+/// access lets them reach by direct connect (BlueID contract 4.6), the same trust shared channels rely on.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<ExternalMeetingJoin>))]
+public enum ExternalMeetingJoin
+{
+    EnabledForAnyone,
+    EnabledForTrustedOrgs,
+    Disabled,
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<ScreenSharingMode>))]

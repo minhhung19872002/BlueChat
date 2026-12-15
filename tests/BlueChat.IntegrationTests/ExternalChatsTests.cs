@@ -530,4 +530,61 @@ public sealed class ExternalChatsTests(StackFixture stack)
         (await DataAsync(await ben.GetAsync("/api/v1/external-meetings"))).EnumerateArray().Should().BeEmpty();
         (await benHost.GetAsync($"/api/v1/meetings/{meetingId}")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
+
+    [Fact]
+    public async Task Their_own_meeting_policy_decides_whose_meetings_people_join_with_their_account()
+    {
+        // T-666: "People can join external meetings hosted by" Anyone (default), Only people in trusted orgs, No one.
+        var north = "jn-" + Guid.NewGuid().ToString("N")[..10];
+        var south = "js-" + Guid.NewGuid().ToString("N")[..10];
+        stack.BlueId.ServeTenant(north, "North");
+        stack.BlueId.ServeTenant(south, "South");
+        var annUser = TestUser.New(north, "Ann") with { Email = $"ann@{north}.test" };
+        var benUser = TestUser.New(south, "Ben") with { Email = $"ben@{south}.test" };
+        var ann = stack.Client(stack.BlueId.Token(annUser), "en");
+        var ben = stack.Client(stack.BlueId.Token(benUser), "en");
+        var southAdmin = stack.Client(stack.BlueId.Token(TestUser.New(south, "Admin") with { Roles = ["Chat.Admin"] }), "en");
+        var northId = (await DataAsync(await ann.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        await DataAsync(await ben.GetAsync("/api/v1/me"));
+        stack.BlueId.PutExternalPerson(benUser.Email!, south, benUser.Subject, "Ben");
+        stack.BlueId.SetExternalAccess(north, south, true);
+        stack.Api.Services.GetRequiredService<BlueChat.Infrastructure.Identity.ExternalAccess>().Forget();
+
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-xjoin");
+        var start = DateTimeOffset.UtcNow.AddMinutes(-5);
+        var meeting = (await DataAsync(await ann.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Partner sync", startAt = start, endAt = start.AddHours(1), timeZone = "UTC",
+            invitees = new object[] { new { email = benUser.Email, required = true } },
+        }))).GetProperty("meeting");
+        var conversationId = meeting.GetProperty("conversationId").GetGuid();
+        var callId = (await DataAsync(await ann.PostAsJsonAsync($"/api/v1/chats/{conversationId}/calls", new { video = false }))).GetProperty("id").GetGuid();
+        var benHost = stack.Client(stack.BlueId.Token(benUser), "en");
+        benHost.DefaultRequestHeaders.Add("X-BlueChat-Host", northId.ToString());
+        await DataAsync(await benHost.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+
+        async Task RefusedAsync()
+        {
+            var response = await benHost.PostAsync($"/api/v1/calls/{callId}/ticket", null);
+            response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+            (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().Should().Be("external_meeting_join_blocked");
+        }
+
+        // South's default meeting policy: No one; then trusted organisations only, which North is once direct connect reaches it.
+        var policy = (await DataAsync(await southAdmin.PostAsJsonAsync("/api/v1/admin/policies",
+            new { type = 1, name = "Global", settings = new { externalMeetingJoin = "Disabled" } }))).GetProperty("id").GetGuid();
+        await RefusedAsync();
+        await DataAsync(await southAdmin.PutAsJsonAsync($"/api/v1/admin/policies/{policy}",
+            new { type = 1, name = "Global", settings = new { externalMeetingJoin = "EnabledForTrustedOrgs" } }));
+        await RefusedAsync();
+        stack.BlueId.SetDirectConnect(north, south, true);
+        stack.Api.Services.GetRequiredService<BlueChat.Infrastructure.Identity.ExternalAccess>().Forget();
+        await DataAsync(await benHost.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+
+        // North's own people are never held by South's policy: Ann joins her meeting whatever it says.
+        await DataAsync(await southAdmin.PutAsJsonAsync($"/api/v1/admin/policies/{policy}",
+            new { type = 1, name = "Global", settings = new { externalMeetingJoin = "Disabled" } }));
+        await RefusedAsync();
+        await DataAsync(await ann.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+    }
 }

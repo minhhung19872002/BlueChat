@@ -143,3 +143,58 @@ public sealed class GetExternalMeetingsHandler(BlueChatDbContext db, ICurrentUse
             r.TimeZone, r.Organizer, r.ConversationId, r.Response, r.MeId, flagged.Contains((r.HostId, r.OrganizerBlueId)))).ToList();
     }
 }
+
+/// <summary>
+/// "People can join external meetings hosted by" (T-666; Microsoft Learn "Prevent users from joining external Microsoft Teams meetings", updated 2026-07-09, read 2026-12-15): someone joining another organisation's meeting as themselves (a
+/// stand-in there, T-239) is held to their own organisation's meeting policy: "Only people in trusted orgs" lets them into meetings of
+/// organisations their external access reaches by direct connect; "No one" keeps them to their own organisation's. It "doesn't affect meetings
+/// in other organizations where your users are signed in as guests", "doesn't prevent users from joining external meeting anonymously", nor
+/// "external shared channel meetings"; events are not covered either ("APPLIES TO" Meetings only).
+/// </summary>
+public sealed class ExternalMeetingJoins(BlueChatDbContext db, ICurrentUser currentUser, ExternalAccess access, IServiceScopeFactory scopes)
+{
+    public async Task RequireAsync(Meeting meeting, CancellationToken ct)
+    {
+        if (meeting.Type is not (MeetingType.Scheduled or MeetingType.MeetNow or MeetingType.Breakout) || meeting.ChannelId is not null)
+        {
+            return;
+        }
+
+        var homes = await SharedChannelGuests.HomesAsync(db, [currentUser.UserId], ct);
+        if (!homes.TryGetValue(currentUser.UserId, out var home))
+        {
+            return; // a person of this organisation, a guest account here, or an anonymous guest
+        }
+
+        ExternalMeetingJoin rule;
+        await using (var scope = scopes.CreateAsyncScope())
+        {
+            if (await scope.ServiceProvider.GetRequiredService<JobIdentity>().ActAsAsync(home.TenantId, home.UserId, ct) != ResolveFailure.None)
+            {
+                throw AppException.Forbidden("external_meeting_join_blocked");
+            }
+
+            rule = (await scope.ServiceProvider.GetRequiredService<IPolicyResolver>().MeetingAsync(home.UserId, ct)).ExternalMeetingJoin;
+        }
+
+        if (rule == ExternalMeetingJoin.EnabledForAnyone)
+        {
+            return;
+        }
+
+        if (rule == ExternalMeetingJoin.EnabledForTrustedOrgs)
+        {
+            var tids = await db.Tenants.IgnoreQueryFilters().AsNoTracking().Where(t => t.Id == home.TenantId || t.Id == meeting.TenantId)
+                .Select(t => new { t.Id, t.BlueIdTenantId }).ToListAsync(ct);
+            var mine = tids.FirstOrDefault(t => t.Id == home.TenantId)?.BlueIdTenantId;
+            var host = tids.FirstOrDefault(t => t.Id == meeting.TenantId)?.BlueIdTenantId;
+            if (mine is not null && host is not null && (await access.BetweenAsync(mine, host, ct))?.DirectOutbound == true)
+            {
+                return;
+            }
+        }
+
+        throw AppException.Forbidden("external_meeting_join_blocked");
+    }
+}
+
