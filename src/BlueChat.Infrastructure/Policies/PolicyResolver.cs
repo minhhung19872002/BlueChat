@@ -167,6 +167,11 @@ public sealed record MeetingPolicySettings
     /// reads a meeting's notes but does not write them.</summary>
     public bool AllowSharedNotes { get; init; } = true;
 
+    /// <summary>"AllowEngagementReport" (T-617; same page): "Enabled: allow the meeting organizer to download the report." "Disabled: disable
+    /// attendee report generation and prohibit meeting organizer from downloading it." "ForceEnabled: enable attendee report generation and
+    /// prohibit meeting organizer from disabling it." — the meeting option "Allow attendance report" (T-369) of this person's meetings.</summary>
+    public EngagementReportMode AllowEngagementReport { get; init; } = EngagementReportMode.Enabled;
+
     /// <summary>"a default expiration time of 120 days"; "Minimum value: 1", "Maximum value: 99999", "-1 … never expire".
     /// "Any changes to this setting only affect newly created recordings."</summary>
     public int NewMeetingRecordingExpirationDays { get; init; } = 120;
@@ -399,6 +404,14 @@ public static class BuiltInApps
     public const string Polls = "polls";
 
     public static readonly IReadOnlyList<string> All = [IncomingWebhook, OutgoingWebhook, Website, Polls];
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<EngagementReportMode>))]
+public enum EngagementReportMode
+{
+    Enabled,
+    Disabled,
+    ForceEnabled,
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<ScreenSharingMode>))]

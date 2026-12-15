@@ -137,3 +137,13 @@ describe("meeting options: a meeting policy without reactions (T-614)", () => {
     session.me = {};
   });
 });
+
+describe("meeting options: attendance reports fixed by my meeting policy (T-617)", () => {
+  it("locks the switch when the policy keeps reports on or off", async () => {
+    options.mockResolvedValue({ ...base, attendanceReport: true });
+    session.me = { engagementReport: "ForceEnabled" };
+    open();
+    expect((await screen.findByLabelText("meetingOptions.attendanceReport") as HTMLInputElement).disabled).toBe(true);
+    session.me = {};
+  });
+});

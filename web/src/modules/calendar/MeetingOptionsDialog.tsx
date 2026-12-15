@@ -46,7 +46,10 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
   const labelRequired = useSession((s) => s.me?.requireMeetingLabel) === true;
   // My meeting policy without reactions (T-614): the meetings I organise have none.
   const reactionsOff = useSession((s) => s.me?.meetingReactions) === false && meeting.organizerId === me;
-  const locked = new Set<keyof MeetingOptions>([...lockedBy(label), ...(template?.locked ?? []), ...(reactionsOff ? ["reactions" as const] : [])]);
+  // Attendance reports my meeting policy turns off or keeps on (T-617).
+  const reportFixed = (useSession((s) => s.me?.engagementReport) ?? "Enabled") !== "Enabled" && meeting.organizerId === me;
+  const locked = new Set<keyof MeetingOptions>([...lockedBy(label), ...(template?.locked ?? []), ...(reactionsOff ? ["reactions" as const] : []),
+    ...(reportFixed ? ["attendanceReport" as const] : [])]);
   const hidden = new Set<keyof MeetingOptions>(template?.hidden ?? []);
 
   const save = async () => {

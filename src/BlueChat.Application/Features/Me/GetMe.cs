@@ -14,7 +14,7 @@ public sealed record MeDto(
     bool Webinars = true, bool TownHalls = true, bool PublicWebinars = true, bool PublicTownHalls = true,
     bool CreateTeams = true, bool PrivateChannels = true, bool SharedChannels = true, bool Feedback = true, bool ReadingView = true,
     bool ScheduleSendSuggestions = true, bool RequireMeetingLabel = false,
-    bool MeetingReactions = true, bool SharedNotes = true);
+    bool MeetingReactions = true, bool SharedNotes = true, string EngagementReport = "Enabled");
 
 public sealed record GetMe : IRequest<MeDto>;
 
@@ -67,6 +67,8 @@ public sealed class GetMeHandler(BlueChatDbContext db, ICurrentUser me, IMediato
             // Reactions in the meetings I organise (T-614).
             meeting.AllowMeetingReactions,
             // Writing meetings' shared notes (T-616).
-            meeting.AllowSharedNotes);
+            meeting.AllowSharedNotes,
+            // Attendance reports of the meetings I organise (T-617).
+            meeting.AllowEngagementReport.ToString());
     }
 }

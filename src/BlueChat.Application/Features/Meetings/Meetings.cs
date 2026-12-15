@@ -1130,7 +1130,17 @@ public sealed record MeetingOptionsDto
                 _ => Presenters.Everyone,
             },
             Reactions = policy.AllowMeetingReactions,
+            AttendanceReport = policy.AllowEngagementReport != BlueChat.Infrastructure.Policies.EngagementReportMode.Disabled,
         }, Json);
+
+    /// <summary>Whether the meeting has attendance reports: its option, unless the organiser's meeting policy decides (T-617).</summary>
+    public static async Task<bool> AttendanceReportAsync(BlueChat.Infrastructure.Policies.IPolicyResolver policies, Meeting meeting, CancellationToken ct) =>
+        (await policies.MeetingAsync(meeting.OrganizerId, ct)).AllowEngagementReport switch
+        {
+            BlueChat.Infrastructure.Policies.EngagementReportMode.Disabled => false,
+            BlueChat.Infrastructure.Policies.EngagementReportMode.ForceEnabled => true,
+            _ => Read(meeting.Options).AttendanceReport,
+        };
 
     public static MeetingOptionsDto Read(string json) =>
         string.IsNullOrWhiteSpace(json) || json == "{}" ? new() : System.Text.Json.JsonSerializer.Deserialize<MeetingOptionsDto>(json, Json) ?? new();
@@ -1258,6 +1268,15 @@ public sealed class UpdateMeetingOptionsHandler(BlueChatDbContext db, ICurrentUs
         if (!organizerPolicy.AllowMeetingReactions)
         {
             request = request with { Options = request.Options with { Reactions = false } };
+        }
+
+        // Attendance reports the organiser's meeting policy turns off or keeps on (T-617).
+        if (organizerPolicy.AllowEngagementReport != BlueChat.Infrastructure.Policies.EngagementReportMode.Enabled)
+        {
+            request = request with { Options = request.Options with
+            {
+                AttendanceReport = organizerPolicy.AllowEngagementReport == BlueChat.Infrastructure.Policies.EngagementReportMode.ForceEnabled,
+            } };
         }
 
         // "Require users to apply a label" (T-610): the organiser's meeting policy, while the organisation has labels.

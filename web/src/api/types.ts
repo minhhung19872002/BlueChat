@@ -158,6 +158,8 @@ export interface Me {
   meetingReactions?: boolean;
   /** Writing meetings' shared notes (meeting policy, T-616). */
   sharedNotes?: boolean;
+  /** Attendance reports of the meetings I organise (meeting policy, T-617): Enabled, Disabled or ForceEnabled. */
+  engagementReport?: string;
   scheduleMeetings?: boolean;
   scheduleChannelMeetings?: boolean;
   cloudRecording?: boolean;

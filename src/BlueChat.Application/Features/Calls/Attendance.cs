@@ -38,7 +38,8 @@ public sealed class GetMeetingRoomsValidator : AbstractValidator<GetMeetingRooms
 }
 
 /// <summary>Attendance reports are the organiser's (as in Teams): a meeting's call, read by its organiser only.</summary>
-public sealed class GetAttendanceHandler(BlueChatDbContext db, ICurrentUser currentUser, CallAccess access, MeetingRooms rooms, TimeProvider clock)
+public sealed class GetAttendanceHandler(BlueChatDbContext db, ICurrentUser currentUser, CallAccess access, MeetingRooms rooms, TimeProvider clock,
+    BlueChat.Infrastructure.Policies.IPolicyResolver policies)
     : IRequestHandler<GetAttendance, AttendanceReportDto>
 {
     public async Task<AttendanceReportDto> Handle(GetAttendance request, CancellationToken ct)
@@ -50,7 +51,7 @@ public sealed class GetAttendanceHandler(BlueChatDbContext db, ICurrentUser curr
             throw AppException.Forbidden("meeting_organizer_only");
         }
 
-        if (!BlueChat.Application.Features.Meetings.MeetingOptionsDto.Read(meeting.Options).AttendanceReport)
+        if (!await BlueChat.Application.Features.Meetings.MeetingOptionsDto.AttendanceReportAsync(policies, meeting, ct))
         {
             throw AppException.Forbidden("attendance_report_off");
         }
@@ -94,7 +95,7 @@ public sealed class GetAttendanceHandler(BlueChatDbContext db, ICurrentUser curr
     }
 }
 
-public sealed class GetMeetingRoomsHandler(BlueChatDbContext db, ICurrentUser currentUser) : IRequestHandler<GetMeetingRooms, IReadOnlyList<MeetingRoomDto>>
+public sealed class GetMeetingRoomsHandler(BlueChatDbContext db, ICurrentUser currentUser, BlueChat.Infrastructure.Policies.IPolicyResolver policies) : IRequestHandler<GetMeetingRooms, IReadOnlyList<MeetingRoomDto>>
 {
     public async Task<IReadOnlyList<MeetingRoomDto>> Handle(GetMeetingRooms request, CancellationToken ct)
     {
@@ -104,7 +105,7 @@ public sealed class GetMeetingRoomsHandler(BlueChatDbContext db, ICurrentUser cu
             throw AppException.Forbidden("meeting_organizer_only");
         }
 
-        if (!BlueChat.Application.Features.Meetings.MeetingOptionsDto.Read(meeting.Options).AttendanceReport)
+        if (!await BlueChat.Application.Features.Meetings.MeetingOptionsDto.AttendanceReportAsync(policies, meeting, ct))
         {
             throw AppException.Forbidden("attendance_report_off");
         }

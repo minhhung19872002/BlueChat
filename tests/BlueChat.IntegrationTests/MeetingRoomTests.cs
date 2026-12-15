@@ -6,6 +6,7 @@ using BlueChat.Infrastructure.Calls;
 using BlueChat.Infrastructure.Realtime;
 using BlueChat.Media;
 using BlueChat.TestSupport;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using StackExchange.Redis;
 using static BlueChat.IntegrationTests.StackFixture;
@@ -818,6 +819,31 @@ public sealed class MeetingRoomTests(StackFixture stack)
         (await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{id}/recap"))).GetProperty("canSeeAttendance").GetBoolean().Should().BeFalse();
         await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", new { attendanceReport = true }));
         (await DataAsync(await org.Client.GetAsync($"/api/v1/calls/{callId}/attendance"))).GetProperty("people").GetArrayLength().Should().Be(2);
+
+        // The organiser's meeting policy (T-617, AllowEngagementReport): Disabled takes the report away whatever the option says;
+        // ForceEnabled keeps it on, and the option cannot turn it off.
+        var tenantId = (await DataAsync(await org.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        var policy = new Policy { Type = PolicyType.Meeting, Name = "No reports", Settings = """{"allowEngagementReport":"Disabled"}""" };
+        var (policyScope, policyDb) = stack.Db(tenantId);
+        await using (policyScope)
+        {
+            policyDb.Policies.Add(policy);
+            policyDb.PolicyAssignments.Add(new PolicyAssignment { PolicyId = policy.Id, UserId = org.Id, Type = PolicyType.Meeting });
+            await policyDb.SaveChangesAsync();
+        }
+
+        (await DataAsync(await org.Client.GetAsync("/api/v1/me"))).GetProperty("engagementReport").GetString().Should().Be("Disabled");
+        await RefusedAsync(await org.Client.GetAsync($"/api/v1/calls/{callId}/attendance"), HttpStatusCode.Forbidden, "attendance_report_off");
+        (await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{id}/recap"))).GetProperty("canSeeAttendance").GetBoolean().Should().BeFalse();
+        var (forceScope, forceDb) = stack.Db(tenantId);
+        await using (forceScope)
+        {
+            await forceDb.Policies.Where(p => p.Id == policy.Id).ExecuteUpdateAsync(set => set.SetProperty(p => p.Settings, """{"allowEngagementReport":"ForceEnabled"}"""));
+        }
+
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", new { attendanceReport = false }));
+        (await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{id}/options"))).GetProperty("attendanceReport").GetBoolean().Should().BeTrue();
+        (await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{id}/rooms"))).GetArrayLength().Should().Be(1);
     }
 
     [Fact]
