@@ -6435,6 +6435,11 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("expires_at");
 
+                    b.Property<string>("Label")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("label");
+
                     b.Property<string>("Manifest")
                         .IsRequired()
                         .HasColumnType("jsonb")

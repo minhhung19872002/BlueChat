@@ -15,6 +15,8 @@ interface Recording {
   id: string; callId: string; conversationId: string; status: number; startedAt: string; endedAt: string | null; durationMs: number;
   /** When it expires (meeting policy); null: never. */
   expiresAt?: string | null;
+  /** The meeting's sensitivity label when recording started (T-612). */
+  label?: string | null;
   manifest: { version?: number; durationMs?: number; streams?: RecordedStream[]; events?: RecordedEvent[] };
 }
 type Layout = "grid" | "speaker";
@@ -130,7 +132,8 @@ export default function RecordingPage() {
       <header>
         <h1>{t("recording.title")}</h1>
         <p>{when} · {callDuration(Math.round(total / 1000))}
-          {r.expiresAt && <> · {t("recording.expiresOn", { date: new Intl.DateTimeFormat(i18n.language, { dateStyle: "long" }).format(new Date(r.expiresAt)) })}</>}</p>
+          {r.expiresAt && <> · {t("recording.expiresOn", { date: new Intl.DateTimeFormat(i18n.language, { dateStyle: "long" }).format(new Date(r.expiresAt)) })}</>}
+          {r.label && <> · <span className="bc-recording-label">{t("call.sensitivity", { name: r.label })}</span></>}</p>
       </header>
       <div className={`bc-recording-stage${large ? " has-large" : ""}`}>
         {visible.map((s) => (

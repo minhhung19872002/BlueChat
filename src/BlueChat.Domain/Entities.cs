@@ -2060,6 +2060,10 @@ public sealed class Recording : Entity
 
     /// <summary>When it expires (meeting policy, set when recording starts and not changed later); null: never.</summary>
     public DateTimeOffset? ExpiresAt { get; set; }
+
+    /// <summary>The meeting's sensitivity label when recording started (T-612): "If the meeting label changes later, the inherited
+    /// label doesn't automatically change".</summary>
+    public string? Label { get; set; }
 }
 
 public enum StreamQuality

@@ -206,16 +206,26 @@ public sealed class RecordingTests(StackFixture stack)
             await db.PolicyAssignments.Where(a => a.UserId == org.Id).ExecuteDeleteAsync();
         }
 
-        // The meeting's options let nobody record (T-371): the organiser neither; back to the default, they may.
-        object Options(string recorders, string recordingAccess = "Everyone", Guid[]? recordingViewerIds = null) => new
+        // The meeting carries a sensitivity label (T-612): the recording inherits it as it is when recording starts.
+        var label = new MeetingLabel { Name = "Confidential", TenantId = tenantId };
+        var (labelScope, labelDb) = stack.Db(tenantId);
+        await using (labelScope)
         {
+            labelDb.MeetingLabels.Add(label);
+            await labelDb.SaveChangesAsync();
+        }
+
+        // The meeting's options let nobody record (T-371): the organiser neither; back to the default, they may.
+        object Options(string recorders, string recordingAccess = "Everyone", Guid[]? recordingViewerIds = null, Guid? labelId = null) => new
+        {
+            labelId,
             lobbyBypass = "Organization", presenters = "Organizers", presenterIds = Array.Empty<Guid>(), attendeeMic = true, attendeeCamera = true,
             chat = "On", reactions = true, recordAutomatically = false, locked = false, hideAttendeeNames = false, allowForwarding = true, recorders,
             recordingAccess, recordingViewerIds = recordingViewerIds ?? [],
         };
         await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", Options("NoOne")));
         await RefusedAsync(await org.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/recording", new { on = true }), HttpStatusCode.Forbidden, "recording_forbidden");
-        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", Options("Organizers")));
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", Options("Organizers", labelId: label.Id)));
 
         var started = await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/recording", new { on = true }));
         started.GetProperty("recording").GetBoolean().Should().BeTrue();
@@ -253,6 +263,7 @@ public sealed class RecordingTests(StackFixture stack)
 
         ((RecordingStatus)recording.GetProperty("status").GetInt32()).Should().Be(RecordingStatus.Ready);
         recording.GetProperty("durationMs").GetInt64().Should().Be(61000);
+        recording.GetProperty("label").GetString().Should().Be("Confidential", "the label the meeting had when recording started");
         recording.GetProperty("manifest").GetProperty("streams")[0].GetProperty("file").GetString().Should().Be("audio-x.webm");
         var messages = await DataAsync(await an.Client.GetAsync($"/api/v1/chats/{chat}/messages?limit=20"));
         messages.GetProperty("messages").EnumerateArray()

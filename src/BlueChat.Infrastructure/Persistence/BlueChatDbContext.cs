@@ -643,6 +643,7 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
         b.Entity<Recording>(e =>
         {
+            e.Property(x => x.Label).HasMaxLength(64);
             e.ToTable("recordings", "chat");
             e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
             e.Property(x => x.RecorderId).HasMaxLength(100);

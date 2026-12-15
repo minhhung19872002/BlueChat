@@ -14,7 +14,7 @@ namespace BlueChat.Application.Features.Calls;
 
 /// <summary>A recording as the call's people see it (T-174): its state and, once ready, its manifest for the player (T-175).</summary>
 public sealed record RecordingDto(Guid Id, Guid CallId, Guid ConversationId, Guid StartedBy, RecordingStatus Status, DateTimeOffset StartedAt,
-    DateTimeOffset? EndedAt, long DurationMs, JsonElement Manifest, DateTimeOffset? ExpiresAt = null);
+    DateTimeOffset? EndedAt, long DurationMs, JsonElement Manifest, DateTimeOffset? ExpiresAt = null, string? Label = null);
 
 /// <summary>Starts or stops recording a call (spec §6.7): everyone in it sees the "being recorded" banner meanwhile.</summary>
 public sealed record SetRecording(Guid CallId, bool On) : IRequest<CallDto>;
@@ -86,6 +86,12 @@ public sealed class SetRecordingHandler(BlueChatDbContext db, ICurrentUser curre
                 ExpiresAt = mine.NewMeetingRecordingExpirationDays < 0 ? null
                     : clock.GetUtcNow().AddDays(Math.Clamp(mine.NewMeetingRecordingExpirationDays, 1, 99_999)),
             };
+            // The recording inherits the meeting's sensitivity label as it is now (T-612).
+            if (meeting is not null && MeetingOptionsDto.Read(meeting.Options).LabelId is { } labelId)
+            {
+                recording.Label = await db.MeetingLabels.Where(l => l.Id == labelId).Select(l => l.Name).FirstOrDefaultAsync(ct);
+            }
+
             db.Recordings.Add(recording);
             try
             {
@@ -215,6 +221,6 @@ public sealed class GetRecordingHandler(BlueChatDbContext db, CallAccess access,
 
         using var manifest = JsonDocument.Parse(recording.Manifest);
         return new RecordingDto(recording.Id, recording.CallId, recording.ConversationId, recording.StartedBy, recording.Status, recording.CreatedAt,
-            recording.EndedAt, recording.DurationMs, manifest.RootElement.Clone(), recording.ExpiresAt);
+            recording.EndedAt, recording.DurationMs, manifest.RootElement.Clone(), recording.ExpiresAt, recording.Label);
     }
 }
