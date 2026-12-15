@@ -22,7 +22,8 @@ namespace BlueChat.Application.Features.Meetings;
 /// one of the formats "Text input, Choices, Checkbox (Yes/No)" (<paramref name="Kind"/>: text when absent, "choice", "yesNo").</summary>
 public sealed record WebinarQuestion(string Id, string Label, bool Required, string? Kind = null, IReadOnlyList<string>? Choices = null, string? Preset = null);
 
-public sealed record WebinarSettingsDto(bool Public, int? Capacity, bool RequireApproval, bool Waitlist, IReadOnlyList<WebinarQuestion> Questions, bool RegistrationOpen);
+public sealed record WebinarSettingsDto(bool Public, int? Capacity, bool RequireApproval, bool Waitlist, IReadOnlyList<WebinarQuestion> Questions, bool RegistrationOpen,
+    DateTimeOffset? RegistrationEndsAt = null);
 
 /// <summary>What anyone with the link sees of a webinar (its registration page).</summary>
 public sealed record WebinarPageDto(string Code, string Title, string? DescriptionHtml, DateTimeOffset StartAt, DateTimeOffset EndAt, string TimeZone,
@@ -108,7 +109,22 @@ public static class WebinarRules
 
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    public static WebinarSettingsDto Dto(Webinar w) => new(w.Public, w.Capacity, w.RequireApproval, w.Waitlist, Questions(w.Questions), w.RegistrationOpen);
+    public static WebinarSettingsDto Dto(Webinar w) => new(w.Public, w.Capacity, w.RequireApproval, w.Waitlist, Questions(w.Questions), w.RegistrationOpen,
+        w.RegistrationEndsAt);
+
+    /// <summary>Whether people may register now (T-649; Microsoft Support "Manage webinar registration in Microsoft Teams", read 2026-12-15:
+    /// "By default, registration is open until the event ends unless the organizer enables and sets a different registration end time").</summary>
+    public static bool Open(Webinar webinar, Meeting meeting, DateTimeOffset now) =>
+        webinar.RegistrationOpen && meeting.CancelledAt is null && now < meeting.EndAt && (webinar.RegistrationEndsAt is not { } end || now < end);
+
+    /// <summary>A registration end time must come before the webinar ends.</summary>
+    public static void CheckEnd(WebinarSettingsDto settings, DateTimeOffset endAt)
+    {
+        if (settings.RegistrationEndsAt is { } end && end >= endAt)
+        {
+            throw AppException.BadRequest("webinar_registration_end_invalid");
+        }
+    }
 
     /// <summary>The organiser's events policy: webinars at all, and public ones only when everyone may join.</summary>
     public static void Allow(EventsPolicySettings policy, WebinarSettingsDto settings)
@@ -146,6 +162,7 @@ public static class WebinarRules
             ? q with { Label = q.Label.Trim(), Kind = q.Kind is "text" ? null : q.Kind, Choices = q.Kind == ChoiceKind ? q.Choices!.Select(c => c.Trim()).ToList() : null }
             : q with { Label = Presets[q.Preset], Kind = null, Choices = null }), Json);
         w.RegistrationOpen = s.RegistrationOpen;
+        w.RegistrationEndsAt = s.RegistrationEndsAt?.ToUniversalTime();
     }
 }
 
@@ -181,6 +198,7 @@ public sealed class CreateWebinarHandler(BlueChatDbContext db, IMediator mediato
     {
         // The events policy (docs/00 D63): may this person hold webinars, and open to everyone?
         WebinarRules.Allow(await policies.EventsAsync(user.UserId, ct), request.Settings);
+        WebinarRules.CheckEnd(request.Settings, request.EndAt);
         // Presenters are invited (their chat, their calendar); attendees come by registering.
         var created = await mediator.Send(new CreateMeeting(request.Title, request.DescriptionHtml, request.StartAt, request.EndAt, request.TimeZone, null,
             request.PresenterIds.Distinct().Select(id => new MeetingInviteeInput(id, null)).ToList()), ct);
@@ -217,6 +235,7 @@ public sealed class UpdateWebinarSettingsHandler(BlueChatDbContext db, MeetingAc
     {
         var meeting = await access.RequireOrganizerAsync(request.MeetingId, ct);
         WebinarRules.Allow(await policies.EventsAsync(meeting.OrganizerId, ct), request.Settings);
+        WebinarRules.CheckEnd(request.Settings, meeting.EndAt);
         var webinar = await db.Webinars.FirstOrDefaultAsync(w => w.MeetingId == request.MeetingId, ct) ?? throw AppException.NotFound("webinar_not_found");
         WebinarRules.Apply(webinar, request.Settings);
         await db.SaveChangesAsync(ct);
@@ -253,7 +272,7 @@ public sealed class WebinarLookup(BlueChatDbContext db, ITenantContext tenant)
         db.WebinarRegistrations.CountAsync(r => r.MeetingId == meetingId && r.Status == RegistrationStatus.Registered, ct);
 }
 
-public sealed class GetWebinarPageHandler(BlueChatDbContext db, WebinarLookup lookup, ICurrentUser user, IPolicyResolver policies)
+public sealed class GetWebinarPageHandler(BlueChatDbContext db, WebinarLookup lookup, ICurrentUser user, IPolicyResolver policies, TimeProvider clock)
     : IRequestHandler<GetWebinarPage, WebinarPageDto>
 {
     public async Task<WebinarPageDto> Handle(GetWebinarPage request, CancellationToken ct)
@@ -268,7 +287,7 @@ public sealed class GetWebinarPageHandler(BlueChatDbContext db, WebinarLookup lo
         var organizer = await db.Users.Where(u => u.Id == meeting.OrganizerId).Select(u => u.DisplayName).FirstOrDefaultAsync(ct) ?? "";
         var left = webinar.Capacity is { } cap ? Math.Max(0, cap - await lookup.TakenAsync(meeting.Id, ct)) : (int?)null;
         return new WebinarPageDto(meeting.JoinCode, meeting.Title, meeting.DescriptionHtml, meeting.StartAt, meeting.EndAt, meeting.TimeZone, organizer,
-            webinar.Public, webinar.RegistrationOpen && meeting.CancelledAt is null, left, WebinarRules.Questions(webinar.Questions), meeting.CancelledAt is not null,
+            webinar.Public, WebinarRules.Open(webinar, meeting, clock.GetUtcNow()), left, WebinarRules.Questions(webinar.Questions), meeting.CancelledAt is not null,
             EventThemingDto.Of(meeting));
     }
 }
@@ -382,7 +401,7 @@ public sealed class RegisterForWebinarValidator : AbstractValidator<RegisterForW
 }
 
 public sealed class RegisterForWebinarHandler(BlueChatDbContext db, WebinarLookup lookup, WebinarRegistrations registrations, ICurrentUser user,
-    IPolicyResolver policies, PublicFormLimit limit) : IRequestHandler<RegisterForWebinar, RegistrationStatus>
+    IPolicyResolver policies, PublicFormLimit limit, TimeProvider clock) : IRequestHandler<RegisterForWebinar, RegistrationStatus>
 {
     public async Task<RegistrationStatus> Handle(RegisterForWebinar request, CancellationToken ct)
     {
@@ -415,7 +434,7 @@ public sealed class RegisterForWebinarHandler(BlueChatDbContext db, WebinarLooku
             throw AppException.Unauthorized("webinar_sign_in_required");
         }
 
-        if (!webinar.RegistrationOpen || meeting.CancelledAt is not null)
+        if (!WebinarRules.Open(webinar, meeting, clock.GetUtcNow()))
         {
             throw AppException.Conflict("webinar_registration_closed");
         }

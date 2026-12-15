@@ -18,6 +18,8 @@ export interface WebinarSettings {
   waitlist: boolean;
   questions: WebinarQuestion[];
   registrationOpen: boolean;
+  /** When registration closes (T-649); absent: when the webinar ends. */
+  registrationEndsAt?: string | null;
 }
 
 /** What the registration page shows (anyone with the link for a public webinar). */

@@ -148,6 +148,24 @@ describe("webinar registrations, the organiser's", () => {
     expect(await screen.findByRole("button", { name: "Reopen registration" })).toBeTruthy();
     expect(calls.saveSettings).toHaveBeenCalledWith("m1", expect.objectContaining({ registrationOpen: false }));
   });
+
+  it("sets a time registration closes and takes it away again (T-649)", async () => {
+    calls.settings.mockResolvedValue({ public: true, capacity: null, requireApproval: false, waitlist: false, questions: [], registrationOpen: true });
+    calls.registrations.mockResolvedValue([]);
+    calls.saveSettings.mockReset();
+    calls.saveSettings.mockImplementation((_: string, s: object) => Promise.resolve(s));
+    render(<QueryClientProvider client={client()}>
+      <RegistrationsDialog meeting={{ id: "m1", title: "Launch", joinCode: "123456789012", startAt: "2027-01-10T09:00:00Z", endAt: "2027-01-10T10:00:00Z" } as Meeting}
+        onClose={() => undefined} />
+    </QueryClientProvider>);
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Close registration at a set time" }));
+    fireEvent.change(screen.getByLabelText("Registration closes at"), { target: { value: "2027-01-09T18:30" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save closing time" }));
+    await waitFor(() => expect(calls.saveSettings).toHaveBeenCalledWith("m1", expect.objectContaining({ registrationEndsAt: new Date("2027-01-09T18:30").toISOString() })));
+    expect(await screen.findByText(/closes/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Close registration at a set time" }));
+    await waitFor(() => expect(calls.saveSettings).toHaveBeenLastCalledWith("m1", expect.objectContaining({ registrationEndsAt: null })));
+  });
 });
 
 const createTownHall = vi.fn();

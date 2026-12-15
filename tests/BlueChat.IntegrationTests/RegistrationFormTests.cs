@@ -57,10 +57,10 @@ public sealed class RegistrationFormTests(StackFixture stack)
 
         Task<HttpResponseMessage> Register(string email, Dictionary<string, string> answers) =>
             anon.PostAsJsonAsync($"/api/v1/webinars/{code}/register", new { name = "Ann", email, answers });
-        (await RefusedAsync(await Register("a@ext.test", new() { ["job"] = "CTO", ["size"] = "50" }))).Should().Be((HttpStatusCode.BadRequest, "webinar_answers_invalid"));
-        (await RefusedAsync(await Register("a@ext.test", new() { ["job"] = "CTO", ["size"] = "More", ["news"] = "maybe" })))
+        (await RefusedAsync(await Register($"a-{tenant}@ext.test", new() { ["job"] = "CTO", ["size"] = "50" }))).Should().Be((HttpStatusCode.BadRequest, "webinar_answers_invalid"));
+        (await RefusedAsync(await Register($"a-{tenant}@ext.test", new() { ["job"] = "CTO", ["size"] = "More", ["news"] = "maybe" })))
             .Should().Be((HttpStatusCode.BadRequest, "webinar_answers_invalid"));
-        ((RegistrationStatus)(await DataAsync(await Register("a@ext.test", new() { ["job"] = "CTO", ["size"] = "11-100", ["news"] = "yes" }))).GetInt32())
+        ((RegistrationStatus)(await DataAsync(await Register($"a-{tenant}@ext.test", new() { ["job"] = "CTO", ["size"] = "11-100", ["news"] = "yes" }))).GetInt32())
             .Should().Be(RegistrationStatus.Registered);
 
         // "Standard and required only": custom questions refused, standard ones still allowed; "Required only": none.
@@ -79,5 +79,45 @@ public sealed class RegistrationFormTests(StackFixture stack)
         (await RefusedAsync(await org.PostAsJsonAsync("/api/v1/webinars", Webinar([new { id = "c", label = "", required = false, preset = "country" }]))))
             .Should().Be((HttpStatusCode.Forbidden, "webinar_question_type_disabled"));
         await DataAsync(await org.PostAsJsonAsync("/api/v1/webinars", Webinar([])));
+    }
+    [Fact]
+    public async Task Registration_closes_when_the_webinar_ends_or_at_the_end_time_the_organiser_set()
+    {
+        // T-649: "By default, registration is open until the event ends unless the organizer enables and sets a different registration end time."
+        var tenant = "re-" + Guid.NewGuid().ToString("N")[..10];
+        var org = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Organiser")), "en");
+        var anon = stack.Client(language: "en");
+        object Settings(DateTimeOffset? registrationEndsAt) => new
+        {
+            @public = true, capacity = (int?)null, requireApproval = false, waitlist = false, questions = Array.Empty<object>(), registrationOpen = true, registrationEndsAt,
+        };
+        object Create(DateTimeOffset start, DateTimeOffset end, DateTimeOffset? registrationEndsAt) => new
+        {
+            title = "Launch", startAt = start, endAt = end, timeZone = "UTC", presenterIds = Array.Empty<Guid>(), settings = Settings(registrationEndsAt),
+        };
+        Task<HttpResponseMessage> Register(string code, string email) =>
+            anon.PostAsJsonAsync($"/api/v1/webinars/{code}/register", new { name = "Ann", email, answers = new Dictionary<string, string>() });
+
+        // The end time must come before the webinar ends.
+        var start = DateTimeOffset.UtcNow.AddDays(2);
+        (await RefusedAsync(await org.PostAsJsonAsync("/api/v1/webinars", Create(start, start.AddHours(1), start.AddHours(1)))))
+            .Should().Be((HttpStatusCode.BadRequest, "webinar_registration_end_invalid"));
+
+        // An end time already past closes registration; moving it later opens it again.
+        var meeting = await DataAsync(await org.PostAsJsonAsync("/api/v1/webinars", Create(start, start.AddHours(1), DateTimeOffset.UtcNow.AddMinutes(-1))));
+        var (id, code) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("joinCode").GetString()!);
+        (await DataAsync(await anon.GetAsync($"/api/v1/webinars/{code}"))).GetProperty("registrationOpen").GetBoolean().Should().BeFalse();
+        (await RefusedAsync(await Register(code, $"a-{tenant}@ext.test"))).Should().Be((HttpStatusCode.Conflict, "webinar_registration_closed"));
+        var later = start.AddMinutes(-30);
+        (await DataAsync(await org.PutAsJsonAsync($"/api/v1/meetings/{id}/webinar", Settings(later)))).GetProperty("registrationEndsAt").GetDateTimeOffset()
+            .Should().Be(later);
+        (await DataAsync(await anon.GetAsync($"/api/v1/webinars/{code}"))).GetProperty("registrationOpen").GetBoolean().Should().BeTrue();
+        ((RegistrationStatus)(await DataAsync(await Register(code, $"a-{tenant}@ext.test"))).GetInt32()).Should().Be(RegistrationStatus.Registered);
+
+        // Without an end time, a webinar that is over takes no one.
+        var past = DateTimeOffset.UtcNow.AddHours(-2);
+        var over = (await DataAsync(await org.PostAsJsonAsync("/api/v1/webinars", Create(past, past.AddHours(1), null)))).GetProperty("joinCode").GetString()!;
+        (await DataAsync(await anon.GetAsync($"/api/v1/webinars/{over}"))).GetProperty("registrationOpen").GetBoolean().Should().BeFalse();
+        (await RefusedAsync(await Register(over, $"b-{tenant}@ext.test"))).Should().Be((HttpStatusCode.Conflict, "webinar_registration_closed"));
     }
 }

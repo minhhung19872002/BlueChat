@@ -1594,10 +1594,13 @@ public sealed class Webinar : Entity
     /// <summary>With a capacity: people past it wait, and move up when someone cancels.</summary>
     public bool Waitlist { get; set; }
 
-    /// <summary>jsonb: custom questions [{id, label, required}].</summary>
+    /// <summary>jsonb: registration questions [{id, label, required, kind?, choices?, preset?}] (T-648).</summary>
     public string Questions { get; set; } = "[]";
 
     public bool RegistrationOpen { get; set; } = true;
+
+    /// <summary>When registration closes (T-649); null: "registration is open until the event ends".</summary>
+    public DateTimeOffset? RegistrationEndsAt { get; set; }
 }
 
 public enum RegistrationStatus

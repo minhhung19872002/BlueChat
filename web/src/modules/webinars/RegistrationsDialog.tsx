@@ -36,6 +36,17 @@ export function RegistrationsDialog({ meeting, onClose }: { meeting: Meeting; on
     void webinarsApi.answer(meeting.id, id, status)
       .then(() => queryClient.invalidateQueries({ queryKey: ["webinar-registrations", meeting.id] })).catch(fail);
   };
+  // A registration end time (T-649): "registration is open until the event ends unless the organizer enables and sets a different
+  // registration end time". Shown and typed in local time.
+  const [endDraft, setEndDraft] = useState<string | null>(null);
+  const savedEnd = settings.data?.registrationEndsAt ?? null;
+  const endValue = endDraft ?? (savedEnd ? localInput(new Date(savedEnd)) : "");
+  const saveEnd = (value: string | null) => {
+    if (!settings.data) return;
+    setError(null);
+    void webinarsApi.saveSettings(meeting.id, { ...settings.data, registrationEndsAt: value ? new Date(value).toISOString() : null })
+      .then((saved) => { queryClient.setQueryData(["webinar-settings", meeting.id], saved); setEndDraft(null); }).catch(fail);
+  };
   const toggleOpen = () => {
     if (!settings.data) return;
     void webinarsApi.saveSettings(meeting.id, { ...settings.data, registrationOpen: !settings.data.registrationOpen })
@@ -62,7 +73,18 @@ export function RegistrationsDialog({ meeting, onClose }: { meeting: Meeting; on
       {settings.data && <p className="bc-meeting-hint">
         {settings.data.capacity === null ? t("webinar.seatedCount", { count: seated }) : t("webinar.seatedOf", { count: seated, capacity: settings.data.capacity })}
         {" · "}{t(settings.data.registrationOpen ? "webinar.open" : "webinar.closedShort")}
+        {settings.data.registrationOpen && savedEnd && <>{" · "}{t("webinar.closesAt", { time: when.format(new Date(savedEnd)) })}</>}
       </p>}
+      {settings.data && <fieldset className="bc-webinar-settings">
+        <label><input type="checkbox" checked={savedEnd !== null || endDraft !== null}
+          onChange={(e) => { if (e.target.checked) setEndDraft(localInput(new Date(Math.min(Date.now() + 86_400_000, new Date(meeting.startAt).getTime())))); else { setEndDraft(null); if (savedEnd) saveEnd(null); } }} />
+          {t("webinar.registrationEnd")}</label>
+        {(savedEnd !== null || endDraft !== null) && <>
+          <input type="datetime-local" aria-label={t("webinar.registrationEndTime")} value={endValue} max={localInput(new Date(meeting.endAt))}
+            onChange={(e) => setEndDraft(e.target.value)} />
+          <button type="button" disabled={!endValue || endDraft === null} onClick={() => saveEnd(endValue)}>{t("webinar.saveEnd")}</button>
+        </>}
+      </fieldset>}
       {list.data?.length === 0 && <p>{t("webinar.noRegistrations")}</p>}
       {list.data && list.data.length > 0 && <table>
         <thead><tr>
@@ -98,4 +120,10 @@ export function RegistrationsDialog({ meeting, onClose }: { meeting: Meeting; on
       </div>
     </div>
   );
+}
+
+/** A time as a datetime-local input shows it, in local time. */
+function localInput(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
