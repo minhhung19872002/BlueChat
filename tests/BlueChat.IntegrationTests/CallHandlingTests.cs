@@ -309,6 +309,52 @@ public sealed class CallHandlingTests(StackFixture stack)
         (await SilentAsync()).ValueKind.Should().Be(JsonValueKind.Null);
     }
 
+    [Fact]
+    public async Task Real_time_text_is_in_the_ticket_as_the_calling_policy_says_for_one_on_one_calls()
+    {
+        // T-639: RealTimeText, "on by default"; the calling policy for 1:1 calls, the meeting policy for group calls.
+        var tenant = "rtt-" + Guid.NewGuid().ToString("N")[..10];
+        var alice = await PersonAsync(tenant, "Alice");
+        var bob = await PersonAsync(tenant, "Bob");
+        var cara = await PersonAsync(tenant, "Cara");
+        await using (var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection))
+        {
+            await MediaNodes.ReportAsync(valkey.GetDatabase(), new MediaNodeInfo("node-rtt", "wss://node-rtt.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow),
+                new Dictionary<Guid, int>());
+        }
+
+        async Task<BlueChat.Media.CallPermissions> PermissionsAsync(Person who, Guid callId)
+        {
+            var ticket = (await DataAsync(await who.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null))).GetProperty("ticket").GetString()!;
+            var payload = ticket.Split('.')[1].Replace('-', '+').Replace('_', '/');
+            payload = payload.PadRight(payload.Length + ((4 - payload.Length % 4) % 4), '=');
+            return (BlueChat.Media.CallPermissions)JsonDocument.Parse(Convert.FromBase64String(payload)).RootElement.GetProperty("perm").GetInt32();
+        }
+
+        var direct = (await DataAsync(await alice.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = bob.Id }))).GetProperty("id").GetGuid();
+        var call = (await CallAsync(alice, direct)).GetProperty("id").GetGuid();
+        (await PermissionsAsync(bob, call)).Should().HaveFlag(BlueChat.Media.CallPermissions.RealTimeText);
+        var tenantId = (await DataAsync(await bob.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        var (scope, db) = stack.Db(tenantId);
+        await using (scope)
+        {
+            var policy = new Policy { Type = PolicyType.Calling, Name = "No RTT in calls", Settings = """{"realTimeText":false}""" };
+            db.Policies.Add(policy);
+            db.PolicyAssignments.Add(new PolicyAssignment { PolicyId = policy.Id, UserId = bob.Id, Type = PolicyType.Calling });
+            await db.SaveChangesAsync();
+        }
+
+        var other = (await DataAsync(await cara.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = bob.Id }))).GetProperty("id").GetGuid();
+        call = (await CallAsync(cara, other)).GetProperty("id").GetGuid();
+        (await PermissionsAsync(bob, call)).Should().NotHaveFlag(BlueChat.Media.CallPermissions.RealTimeText);
+
+        // A group call follows the meeting policy, which still allows it.
+        var group = (await DataAsync(await alice.Client.PostAsJsonAsync("/api/v1/chats/group", new { title = "Three", participantIds = new[] { bob.Id, cara.Id } })))
+            .GetProperty("id").GetGuid();
+        call = (await CallAsync(alice, group)).GetProperty("id").GetGuid();
+        (await PermissionsAsync(bob, call)).Should().HaveFlag(BlueChat.Media.CallPermissions.RealTimeText);
+    }
+
     private static Dictionary<Guid, (int, string?)> Responses(JsonElement call) => call.GetProperty("participants").EnumerateArray().ToDictionary(
         p => p.GetProperty("userId").GetGuid(),
         p => (p.GetProperty("response").GetInt32(), p.TryGetProperty("onBehalfOfName", out var name) && name.ValueKind == JsonValueKind.String ? name.GetString() : null));

@@ -23,6 +23,12 @@ export const STAGE_LAYOUTS = ["speakers", "content", "contentOnly"] as const;
 export type StageLayout = typeof STAGE_LAYOUTS[number];
 export interface CallParticipant { id: string; name: string }
 
+/** One finished real-time text message (T-639): who typed it (a node id) and what. */
+export interface RttLine { participant: string; text: string }
+
+/** "RTT messages have a 2,000-character limit" (T-639). */
+export const MAX_RTT_TEXT = 2000;
+
 /** BlueChat's reactions (T-155): the node accepts only these names. */
 export const REACTIONS = ["like", "love", "applause", "laugh", "wow"] as const;
 export type Reaction = (typeof REACTIONS)[number];
@@ -105,6 +111,10 @@ export interface CallSnapshot {
   musicMode?: boolean;
   /** The node says the call is being recorded (T-174): what a guest, who gets no call events, goes by (BUG-118). */
   recording: boolean;
+  /** Real-time text is on for everyone (T-639), what others are typing now, and the messages so far (mine too), oldest first. */
+  rtt?: boolean;
+  rttDrafts?: Record<string, string>;
+  rttFeed?: RttLine[];
   /** A device stopped working during the call (unplugged, taken by another app) (T-167). */
   deviceProblem: "microphone" | "camera" | null;
   error: string | null;
@@ -427,6 +437,18 @@ export class CallConnection {
     this.send({ type: "annotate", on });
   }
 
+  /** Turns real-time text on for everyone in the call (T-639); it stays on until everyone has left. */
+  turnOnRtt(): void {
+    this.send({ type: "rtt" });
+  }
+
+  /** What I am typing in real-time text, whole, as I type; done: I stopped and it joins the feed. */
+  typeRtt(text: string, done: boolean): void {
+    const whole = text.slice(0, MAX_RTT_TEXT);
+    this.send({ type: "rtttext", text: whole, done });
+    if (done && whole.trim()) this.update({ rttFeed: [...(this.snapshot.rttFeed ?? []), { participant: this.self, text: whole }] });
+  }
+
   /** One stroke, sent in pieces of at most MAX_MARK_POINTS points that join up. */
   mark(id: string, color: number, points: number[]): void {
     const size = MAX_MARK_POINTS * 2;
@@ -652,6 +674,22 @@ export class CallConnection {
       case "recording":
         this.update({ recording: message.on === true });
         break;
+      case "rtt":
+        this.update({ rtt: message.on === true });
+        break;
+      case "rtttext": {
+        const who = typeof message.participant === "string" ? message.participant : null;
+        if (!who || who === this.self || typeof message.text !== "string") break;
+        const drafts = { ...(this.snapshot.rttDrafts ?? {}) };
+        delete drafts[who];
+        if (message.done === true) {
+          if (message.text.trim()) this.update({ rttDrafts: drafts, rttFeed: [...(this.snapshot.rttFeed ?? []), { participant: who, text: message.text }] });
+          else this.update({ rttDrafts: drafts });
+        } else {
+          this.update({ rttDrafts: message.text ? { ...drafts, [who]: message.text } : drafts });
+        }
+        break;
+      }
       case "annotation":
         this.update({ annotation: typeof message.participant === "string" ? message.participant : null });
         break;

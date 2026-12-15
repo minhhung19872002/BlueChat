@@ -197,6 +197,10 @@ public sealed record MeetingPolicySettings
     /// updated 2026-12-11, read 2026-12-15) — in the meetings this person organises.</summary>
     public bool AllowMeetingReactions { get; init; } = true;
 
+    /// <summary>"RealTimeText" (T-639; Learn "Manage real-time text (RTT) in Teams", updated 2026-07-09): whether this person may use RTT
+    /// in meetings and group calls; "This policy setting is on by default."</summary>
+    public bool RealTimeText { get; init; } = true;
+
     /// <summary>"AllowBreakoutRooms": "enables or disables Breakout Rooms functionality" (T-615; same page) — in the meetings this person
     /// organises: nobody creates rooms there.</summary>
     public bool AllowBreakoutRooms { get; init; } = true;
@@ -377,6 +381,10 @@ public sealed record CallingPolicySettings
     /// Enabled — "This is the default"; Disabled — "Music on hold is disabled"; UserOverride — "For now, setting the value to UserOverride is
     /// the same as Enabled." It is the policy of the one who puts the call on hold.</summary>
     public MusicOnHold MusicOnHoldEnabledType { get; init; } = MusicOnHold.Enabled;
+
+    /// <summary>"RealTimeText" (T-639): "Allows users to use real time text during a call" — 1:1 calls (meetings and group calls follow
+    /// the meeting policy); "This policy setting is on by default."</summary>
+    public bool RealTimeText { get; init; } = true;
 
     /// <summary>BusyOnBusyEnabledType, "how incoming calls are handled when a user is already in a call or conference or has a call placed
     /// on hold": Enabled — "New or incoming calls will be rejected with a busy signal"; Unanswered — "The user's unanswered settings will

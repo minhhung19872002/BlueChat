@@ -44,7 +44,9 @@ public sealed record RosterEntry([property: JsonPropertyName("id")] string Id, [
 /// <see cref="MaxOnScreen"/>; null shows everyone on stage; organisers and producers, T-334); <c>{"v":1,"type":"annotate","on":true}</c>
 /// (the person sharing a screen lets others mark it, T-366); <c>{"v":1,"type":"mark","id":"…","color":0,"points":[x,y,…]}</c> (one stroke,
 /// coordinates 0–<see cref="MarkScale"/> across the shared screen); <c>{"v":1,"type":"clearmarks"}</c>; <c>{"v":1,"type":"lowerhands"}</c>
-/// (organisers and presenters lower everyone's hand at once, T-377).
+/// (organisers and presenters lower everyone's hand at once, T-377); <c>{"v":1,"type":"rtt"}</c> turns real-time text on for everyone
+/// and <c>{"v":1,"type":"rtttext","text":"…","done":false}</c> is what I am typing, whole, at most <see cref="MaxRttText"/> characters
+/// (T-639; node → client <c>rtt</c> {on} and <c>rtttext</c> {participant,text,done}).
 /// Node → client: <c>answer</c> {sdp}, <c>roster</c> {participants:[{id,name}]}, <c>slots</c> {audio,video:[{ssrc,participant}]},
 /// <c>speaker</c> {participant}, <c>muted</c> (an organiser muted me), <c>permissions</c> {permissions} (what I may send now),
 /// <c>hands</c> {participants} (raised, in the order raised), <c>reaction</c> {participant,reaction}, <c>states</c>
@@ -59,12 +61,15 @@ public static class Signals
     public const int MaxSdpLength = 128 * 1024;
     public const int MaxWatching = 49;
 
+    /// <summary>"RTT messages have a 2,000-character limit" (T-639).</summary>
+    public const int MaxRttText = 2000;
+
     private static readonly JsonSerializerOptions Json = new() { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
 
     /// <summary>A validated client message, or an error code (<c>bad_message</c>, <c>bad_version</c>, <c>unknown_type</c>).</summary>
     public sealed record ClientMessage(string Type, string? Sdp, IReadOnlyList<string>? Participants, IReadOnlyList<int>? Layers = null,
         string? ScreenMid = null, bool? On = null, string? Participant = null, string? Reaction = null, bool? Camera = null, Mark? Mark = null,
-        string? Layout = null, bool? Beside = null);
+        string? Layout = null, bool? Beside = null, string? Text = null);
 
     /// <summary>One stroke on a shared screen (T-366): an id the drawer chose, one of <see cref="MarkColors"/> colours, and x,y pairs
     /// from 0 to <see cref="MarkScale"/> across the screen.</summary>
@@ -247,6 +252,17 @@ public static class Signals
                     return new ClientMessage("annotate", null, null, On: annotate.GetBoolean());
                 case "clearmarks":
                     return new ClientMessage("clearmarks", null, null);
+                case "rtt":
+                    return new ClientMessage("rtt", null, null);
+                case "rtttext":
+                    if (!root.TryGetProperty("text", out var rttText) || rttText.ValueKind != JsonValueKind.String || rttText.GetString()!.Length > MaxRttText
+                        || !root.TryGetProperty("done", out var rttDone) || rttDone.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                    {
+                        error = "bad_message";
+                        return null;
+                    }
+
+                    return new ClientMessage("rtttext", null, null, On: rttDone.GetBoolean(), Text: rttText.GetString());
                 case "lowerhands":
                     return new ClientMessage("lowerhands", null, null);
                 case "mark":
@@ -352,6 +368,12 @@ public static class Signals
 
     /// <summary>The call is being recorded, or no longer (T-174): everyone in it is told, guests too (BUG-118).</summary>
     public static string Recording(bool on) => JsonSerializer.Serialize(new { v = Version, type = "recording", on });
+
+    /// <summary>Real-time text is on for everyone in the call (T-639).</summary>
+    public static string Rtt(bool on) => JsonSerializer.Serialize(new { v = Version, type = "rtt", on });
+
+    /// <summary>What someone is typing in real-time text, whole; <paramref name="done"/>: they stopped, it joins the feed.</summary>
+    public static string RttText(string participant, string text, bool done) => Write(new { v = Version, type = "rtttext", participant, text, done });
 
     public static string Error(string code) => Write(new { v = Version, type = "error", code });
 

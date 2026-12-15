@@ -283,6 +283,34 @@ public sealed class ModerationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Real_time_text_turned_on_by_someone_allowed_stays_on_for_everyone_and_carries_what_they_type()
+    {
+        // T-639: on for everyone, also those who come later; only those allowed turn it on and type; at most 2,000 characters.
+        var call = Guid.NewGuid();
+        var lan = await JoinAsync(call, "Lan", CallPermissions.Microphone | CallPermissions.RealTimeText);
+        var off = await JoinAsync(call, "NoRtt", CallPermissions.Microphone);
+
+        await SendAsync(off.Socket, new { v = 1, type = "rtt" });
+        await SendAsync(lan.Socket, new { v = 1, type = "rtttext", text = "too early", done = false });
+        await SendAsync(lan.Socket, new { v = 1, type = "rtt" });
+        (await NextAsync(off.Socket, "rtt")).GetProperty("on").GetBoolean().Should().BeTrue();
+
+        await SendAsync(off.Socket, new { v = 1, type = "rtttext", text = "not mine to send", done = true });
+        await SendAsync(lan.Socket, new { v = 1, type = "rtttext", text = "Hel", done = false });
+        var typed = await NextAsync(off.Socket, "rtttext");
+        (typed.GetProperty("participant").GetString(), typed.GetProperty("text").GetString(), typed.GetProperty("done").GetBoolean())
+            .Should().Be((lan.Id, "Hel", false), "nothing came before it was on, nor from someone without the right");
+        await SendAsync(lan.Socket, new { v = 1, type = "rtttext", text = "Hello", done = true });
+        (await NextAsync(off.Socket, "rtttext")).GetProperty("done").GetBoolean().Should().BeTrue("the end of a message always goes");
+
+        await SendAsync(lan.Socket, new { v = 1, type = "rtttext", text = new string('x', 2001), done = false });
+        (await NextAsync(lan.Socket, "error")).GetProperty("code").GetString().Should().Be("bad_message");
+
+        var late = await JoinAsync(call, "Late", CallPermissions.Microphone);
+        (await NextAsync(late.Socket, "rtt")).GetProperty("on").GetBoolean().Should().BeTrue();
+    }
+
+    [Fact]
     public async Task Reactions_go_to_everyone_from_people_allowed_to_react_and_not_faster_than_the_limit()
     {
         var call = Guid.NewGuid();

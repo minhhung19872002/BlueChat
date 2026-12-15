@@ -13,6 +13,9 @@ public sealed class NodeCommandTests
             new(call, NodeAction.Mute, who),
             new(call, NodeAction.Permissions, who, CallPermissions.Camera),
             new(call, NodeAction.Permissions, who, CallPermissions.None),
+            // BUG-152: the higher flags travel too.
+            new(call, NodeAction.Permissions, who, CallPermissions.Microphone | CallPermissions.Produce | CallPermissions.Masked | CallPermissions.AudioOnly
+                | CallPermissions.RealTimeText),
             new(call, NodeAction.Remove, who),
             new(call, NodeAction.End),
         ];

@@ -45,7 +45,7 @@ export const POLICY_FIELDS: Record<number, Field[]> = {
     { key: "screenSharingMode", kind: "choice", options: ["Disabled", "SingleApplication", "EntireScreen"] },
     { key: "externalBotAccessMode", kind: "choice", options: ["AllowBots", "RequireApprovalWhenDetected", "BlockDetectedBots"] },
     { key: "hiddenMeetingTemplates", kind: "set", options: [] }, { key: "requireMeetingLabel", kind: "bool" },
-    { key: "allowMeetingReactions", kind: "bool" }, { key: "allowBreakoutRooms", kind: "bool" },
+    { key: "allowMeetingReactions", kind: "bool" }, { key: "realTimeText", kind: "bool" }, { key: "allowBreakoutRooms", kind: "bool" },
     { key: "allowSharedNotes", kind: "bool" },
     { key: "allowEngagementReport", kind: "choice", options: ["Enabled", "Disabled", "ForceEnabled"] },
     { key: "allowedUsersForMeetingDetails", kind: "choice", options: ["UsersAllowedToByPassTheLobby", "Everyone", "None"] },
@@ -60,7 +60,8 @@ export const POLICY_FIELDS: Record<number, Field[]> = {
   [PolicyType.Calling]: [{ key: "allowPrivateCalling", kind: "bool" }, { key: "busyOnBusy", kind: "choice", options: ["Disabled", "Enabled", "Unanswered", "UserOverride"] },
     { key: "allowCallForwardingToUser", kind: "bool" }, { key: "allowCallGroups", kind: "bool" }, { key: "allowDelegation", kind: "bool" },
     { key: "allowCloudRecordingForCalls", kind: "bool" }, { key: "callRecordingExpirationDays", kind: "number", min: -1, max: 99999 },
-    { key: "musicOnHoldEnabledType", kind: "choice", options: ["Enabled", "Disabled", "UserOverride"] }],
+    { key: "musicOnHoldEnabledType", kind: "choice", options: ["Enabled", "Disabled", "UserOverride"] },
+    { key: "realTimeText", kind: "bool" }],
   [PolicyType.Events]: [
     { key: "allowWebinars", kind: "bool" }, { key: "allowTownhalls", kind: "bool" },
     { key: "eventAccessType", kind: "choice", options: ["Everyone", "EveryoneInCompanyExcludingGuests"] },

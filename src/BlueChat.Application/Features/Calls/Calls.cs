@@ -597,7 +597,7 @@ public sealed class MeetingRooms(BlueChatDbContext db, MediaNodes nodes)
     /// </summary>
     /// <summary>A person's rights in the room: their role's, less a microphone or camera turned off for them (T-164).</summary>
     public static CallPermissions PermissionsFor(CallParticipant participant, MeetingOptionsDto options) =>
-        (PermissionsOf(participant.Role ?? CallRole.Attendee, options) | ProduceOf(participant, options)
+        (PermissionsOf(participant.Role ?? CallRole.Attendee, options) | ProduceOf(participant, options) | CallPermissions.RealTimeText
             // Hidden attendee names (T-507): an attendee's name goes only to organisers and presenters; made a presenter, it shows.
             | (options.HideAttendeeNames && (participant.Role ?? CallRole.Attendee) == CallRole.Attendee ? CallPermissions.Masked : CallPermissions.None)
             // An attendee brought on screen (T-602) speaks and shows their camera.
@@ -713,7 +713,7 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
             db.CallParticipants.Add(participant);
         }
 
-        var permissions = CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare | CallPermissions.React;
+        var permissions = CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare | CallPermissions.React | CallPermissions.RealTimeText;
         Guid? meetingId = null;
         var preventCapture = false;
         CallWatermarkDto? watermark = null;
@@ -764,6 +764,16 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
         if (meeting is not null && !(await policies.MeetingAsync(meeting.OrganizerId, ct)).AllowMeetingReactions)
         {
             denied |= CallPermissions.React;
+        }
+
+        // Real-time text (T-639): "RTT is currently unavailable in Teams webinars and town halls"; otherwise the person's calling policy
+        // in one-on-one calls, their meeting policy in meetings and group calls.
+        if (meeting?.Type is MeetingType.Webinar or MeetingType.TownHall
+            || !(meeting is null && await db.Conversations.AsNoTracking().AnyAsync(c => c.Id == call.ConversationId && c.Type == ConversationType.OneOnOne, ct)
+                ? (await policies.CallingAsync(currentUser.UserId, ct)).RealTimeText
+                : (await policies.MeetingAsync(currentUser.UserId, ct)).RealTimeText))
+        {
+            denied |= CallPermissions.RealTimeText;
         }
 
         participant.PolicyDenied = (int)denied;

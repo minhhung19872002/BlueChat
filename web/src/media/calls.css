@@ -559,3 +559,8 @@
 .bc-call-label { position: absolute; inset-block-start: 0.5rem; inset-inline-start: 50%; transform: translateX(-50%); z-index: 2; display: inline-flex;
   align-items: center; gap: 0.3rem; padding: 0.15rem 0.6rem; border-radius: 1rem; background: var(--bc-surfaceRaised); color: var(--bc-text);
   font-size: 0.8rem; box-shadow: 0 0 0 1px var(--bc-border); pointer-events: none; }
+
+/* Real-time text (T-639): the feed scrolls, what others are typing stays just above the box. */
+.bc-call-rtt-feed { flex: 1; overflow-y: auto; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 0.25rem; }
+.bc-call-rtt-typing { margin: 0; padding: 0; list-style: none; font-style: italic; }
+.bc-call-rtt textarea { width: 100%; min-height: 4rem; resize: vertical; }

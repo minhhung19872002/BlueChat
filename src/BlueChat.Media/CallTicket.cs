@@ -42,6 +42,12 @@ public enum CallPermissions
     /// experience"): the node forwards them no video and no shared screens, and they send neither.
     /// </summary>
     AudioOnly = 512,
+
+    /// <summary>
+    /// Real-time text (T-639; Learn "Manage real-time text (RTT) in Teams", updated 2026-07-09: "RTT displays each character while
+    /// participants type"): turn it on for the call and type in it. Everyone sees it once it is on.
+    /// </summary>
+    RealTimeText = 1024,
 }
 
 /// <summary>The claims of a call ticket (docs/00 D33): short-lived, for one call session on one media node.</summary>

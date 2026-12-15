@@ -36,6 +36,11 @@ public sealed record NodeCommand(Guid CallId, NodeAction Action, string? Partici
     public const int Version = 1;
     public const int MaxBytes = 8192;
 
+    /// <summary>Every permission a command may carry: a person's <see cref="CallPermissions"/> (BUG-152: a fixed 0–63 dropped Produce, Masked,
+    /// AudioOnly and RealTimeText changes on the node).</summary>
+    private static readonly int KnownPermissions = Enum.GetValues<CallPermissions>().Aggregate(0, (all, flag) => all | (int)flag)
+        & ~(int)(CallPermissions.Record | CallPermissions.Relay); // a recorder's or node's ticket only, never handed out by a command
+
     public static string ChannelFor(string nodeId) => "bc:media:control:" + nodeId;
 
     public string Write() => JsonSerializer.Serialize(new
@@ -80,7 +85,7 @@ public sealed record NodeCommand(Guid CallId, NodeAction Action, string? Partici
             CallPermissions? permissions = null;
             if (root.TryGetProperty("permissions", out var perm) && perm.ValueKind != JsonValueKind.Null)
             {
-                if (!perm.TryGetInt32(out var bits) || bits is < 0 or > 63)
+                if (!perm.TryGetInt32(out var bits) || bits < 0 || (bits & ~KnownPermissions) != 0)
                 {
                     return null;
                 }

@@ -33,6 +33,8 @@ public sealed class CallRoom : IDisposable
     private const int MaxMarks = 500;
     private readonly object _marksSync = new();
     private string? _annotating;
+    private int _rtt;
+    private readonly ConcurrentDictionary<string, long> _lastRttText = new(StringComparer.Ordinal);
     private readonly List<(string Participant, Signals.Mark Mark)> _marks = [];
     private readonly ConcurrentDictionary<string, (long Since, int Count)> _markRate = new(StringComparer.Ordinal);
     private string? _lastSpeaker;
@@ -123,6 +125,11 @@ public sealed class CallRoom : IDisposable
         if (_tap is not null || Volatile.Read(ref _remoteRecording))
         {
             channel.Send(Signals.Recording(true));
+        }
+
+        if (Volatile.Read(ref _rtt) == 1)
+        {
+            channel.Send(Signals.Rtt(true));
         }
 
         lock (_marksSync)
@@ -489,6 +496,38 @@ public sealed class CallRoom : IDisposable
     }
 
     /// <summary>A reaction for everyone's screen (T-155): with the right to react, at most one every 300 ms per person.</summary>
+    /// <summary>
+    /// Turns real-time text on (T-639; Microsoft Support "Real-Time Text (RTT) In Microsoft Teams", read 2026-12-15: "When RTT is turned on,
+    /// it'll be turned on for everyone in the meeting. It can't be turned off unless everyone leaves the meeting and rejoins"): it stays
+    /// on until the room empties. Not for a cascaded audience ("RTT is currently unavailable in Teams webinars and town halls").
+    /// </summary>
+    internal void RealTimeText(CallSession session)
+    {
+        if (Upstream is not null || !session.Participant.Permissions.HasFlag(CallPermissions.RealTimeText)
+            || Interlocked.CompareExchange(ref _rtt, 1, 0) != 0)
+        {
+            return;
+        }
+
+        Broadcast(Signals.Rtt(true));
+    }
+
+    /// <summary>What someone types, "character by character as it's typed, without needing to press send"; at most 20 updates a second
+    /// each, but always the one that ends a message.</summary>
+    internal void RealTimeTextTyped(CallSession session, string text, bool done)
+    {
+        var now = Clock.GetTimestamp();
+        var id = session.Participant.Id;
+        if (Volatile.Read(ref _rtt) != 1 || !session.Participant.Permissions.HasFlag(CallPermissions.RealTimeText)
+            || (!done && _lastRttText.TryGetValue(id, out var last) && Clock.GetElapsedTime(last, now) < TimeSpan.FromMilliseconds(50)))
+        {
+            return;
+        }
+
+        _lastRttText[id] = now;
+        Broadcast(Signals.RttText(id, text, done));
+    }
+
     internal void React(CallSession session, string reaction)
     {
         var now = Clock.GetTimestamp();

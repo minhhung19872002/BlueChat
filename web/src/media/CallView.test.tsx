@@ -47,7 +47,7 @@ const snapshot: CallSnapshot = {
   permissions: null, mutedByOthers: false, closedReason: null, hands: [], reactions: [], states: {}, spotlight: null, annotation: null, marks: [], onScreen: null, quality: null, talkingWhileMuted: false, deviceProblem: null, recording: false,
 };
 const connection = { localStream: null, setHold: vi.fn(), setMic: vi.fn(), setCamera: vi.fn(() => Promise.resolve()), shareScreen: vi.fn(), stopSharing: vi.fn(() => Promise.resolve()),
-  setHand: vi.fn(), lowerHands: vi.fn(), react: vi.fn(), selfId: "me", setView: vi.fn(), setSpotlight: vi.fn(), setOnScreen: vi.fn(), setStageLayout: vi.fn(), setBesideContent: vi.fn() } as unknown as CallConnection;
+  setHand: vi.fn(), lowerHands: vi.fn(), react: vi.fn(), selfId: "me", setView: vi.fn(), setSpotlight: vi.fn(), setOnScreen: vi.fn(), setStageLayout: vi.fn(), setBesideContent: vi.fn(), turnOnRtt: vi.fn(), typeRtt: vi.fn() } as unknown as CallConnection;
 
 const reportCall = vi.fn((_callId: string, _reason: string, _note: string) => Promise.resolve({}));
 vi.mock("../api/messageReports", async (original) => ({ ...(await original<object>()),
@@ -415,6 +415,23 @@ describe("call view", () => {
     expect(screen.getByRole("status").textContent).toBe("The call is on hold");
     rerender(<CallView snapshot={{ ...snapshot, onHold: true }} connection={connection} callId="call-1" onHangUp={() => undefined} />);
     expect(screen.getByRole("button", { name: "Resume" })).toBeTruthy();
+  });
+
+  it("turns real-time text on for everyone after asking, and shows it once the node says it is on (T-639)", () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    const { rerender } = render(<CallView snapshot={snapshot} connection={connection} callId="call-1" permissions={1 | 1024} onHangUp={() => undefined} />);
+    fireEvent.click(screen.getByRole("button", { name: "Turn on real-time text" }));
+    expect(confirm).toHaveBeenCalled();
+    expect(connection.turnOnRtt).toHaveBeenCalled();
+    rerender(<CallView snapshot={{ ...snapshot, rtt: true, rttFeed: [{ participant: "bob", text: "Hello" }] }} connection={connection} callId="call-1"
+      permissions={1 | 1024} onHangUp={() => undefined} />);
+    expect(screen.getByRole("complementary", { name: "Real-time text" })).toBeTruthy();
+    expect(screen.getByText("Hello")).toBeTruthy();
+    confirm.mockRestore();
+    cleanup();
+    // Without the right (policy, webinar, town hall) nobody can turn it on from here.
+    render(<CallView snapshot={snapshot} connection={connection} callId="call-1" permissions={1} onHangUp={() => undefined} />);
+    expect(screen.queryByRole("button", { name: "Turn on real-time text" })).toBeNull();
   });
 
   it("plays music on hold unless the calling policy of the one holding turns it off (T-638)", () => {

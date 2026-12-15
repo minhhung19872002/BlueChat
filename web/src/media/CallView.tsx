@@ -17,6 +17,7 @@ import { BreakoutPanel } from "./BreakoutPanel";
 import { BreakoutChooser, useChoosableRooms } from "./BreakoutChooser";
 import { MeetingNotesPanel } from "./MeetingNotesPanel";
 import { MeetingOptionsDialog } from "../modules/calendar/MeetingOptionsDialog";
+import { RttPanel } from "./RttPanel";
 import { startHoldTone } from "./ringtone";
 import { playChime } from "../notify/chime";
 import { useEffect, useMemo, useRef, useState, useCallback, type CSSProperties } from "react";
@@ -483,6 +484,11 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   const canCamera = (permissions & CallPermission.Camera) !== 0;
   const canShare = (permissions & CallPermission.ScreenShare) !== 0;
   const canReact = (permissions & CallPermission.React) !== 0;
+  // Real-time text (T-639): on for everyone once someone allowed turns it on; the panel opens when it does.
+  const canRtt = (permissions & CallPermission.RealTimeText) !== 0;
+  const [rttOpen, setRttOpen] = useState(false);
+  const rttOn = snapshot.rtt === true;
+  useEffect(() => { if (rttOn) setRttOpen(true); }, [rttOn]);
   // Voices only (T-592): the meeting prevents screen captures and this app cannot keep them out.
   const audioOnly = (permissions & CallPermission.AudioOnly) !== 0;
   // Marks on a shared screen (T-366): anyone who may react draws once the person sharing allows it; they or an organiser wipe them.
@@ -884,6 +890,9 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
           ["lock", !meetingId && call && hasDelegates && <button type="button" aria-pressed={!!call.delegatesLocked}
           aria-label={t(call.delegatesLocked ? "call.unlockCall" : "call.lockCall")}
           onClick={() => void callsApi.setDelegatesLocked(callId, !call.delegatesLocked).catch(() => undefined)}><LockOutlined aria-hidden="true" /></button>],
+          ["rtt", (rttOn || canRtt) && <button type="button" aria-pressed={rttOn && rttOpen} aria-label={t(rttOn ? "call.rtt" : "call.rttTurnOn")}
+          onClick={() => { if (rttOn) setRttOpen((open) => !open); else if (window.confirm(t("call.rttConfirm"))) connection.turnOnRtt(); }}>
+          <span aria-hidden="true">{t("call.rttShort")}</span></button>],
           ["chat", conversationId && <button type="button" aria-pressed={chatting} aria-label={t("call.chat")} onClick={() => setChatting((open) => !open)}>
           <MessageOutlined aria-hidden="true" />
         </button>],
@@ -991,6 +1000,8 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
       {choosing && choosable && <BreakoutChooser state={choosable} onChosen={() => setChoosing(false)} onClose={() => setChoosing(false)} />}
       {noting && meetingId && <MeetingNotesPanel meetingId={meetingId} call={call} onClose={() => setNoting(false)} />}
       {asking && meetingId && <QaPanel meetingId={meetingId} organizer={runsMeeting(role)} presenter={role === CallRole.Presenter} onClose={() => setAsking(false)} />}
+      {rttOn && rttOpen && <RttPanel feed={snapshot.rttFeed ?? []} drafts={snapshot.rttDrafts ?? {}} participants={snapshot.participants}
+        selfId={connection.selfId} canType={canRtt} onType={(text, done) => connection.typeRtt(text, done)} onClose={() => setRttOpen(false)} />}
       {!chatting && bubbles && conversationId && <ChatBubbles conversationId={conversationId} me={me} onOpen={() => setChatting(true)} />}
       {chatting && conversationId && <CallChat conversationId={conversationId} meetingId={meetingId} runsMeeting={runsMeeting(role)} onClose={() => setChatting(false)}
         people={(call?.participants ?? []).filter((p) => p.userId !== me && p.response === CallResponse.Joined && p.displayName)
