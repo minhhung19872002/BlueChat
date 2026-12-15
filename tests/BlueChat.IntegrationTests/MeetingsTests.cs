@@ -1113,4 +1113,32 @@ public sealed class MeetingsTests(StackFixture stack)
         await StackFixture.DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", options));
         (await StackFixture.DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{id}/options"))).GetProperty("hideAttendeeNames").GetBoolean().Should().BeFalse();
     }
+
+    [Fact]
+    public async Task A_meeting_policy_may_keep_organisers_from_scheduling_watermarks()
+    {
+        // T-627: AllowWatermarkForScreenSharing, AllowWatermarkForCameraVideo — "allows scheduling meetings with watermarking … enabled".
+        var tenant = "wm-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var tenantId = (await StackFixture.DataAsync(await org.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        var (scope, db) = stack.Db(tenantId);
+        await using (scope)
+        {
+            var policy = new Policy { Type = PolicyType.Meeting, Name = "No video watermark", Settings = """{"allowWatermarkForCameraVideo":false}""" };
+            db.Policies.Add(policy);
+            db.PolicyAssignments.Add(new PolicyAssignment { PolicyId = policy.Id, UserId = org.Id, Type = PolicyType.Meeting });
+            await db.SaveChangesAsync();
+        }
+
+        var me = await StackFixture.DataAsync(await org.Client.GetAsync("/api/v1/me"));
+        (me.GetProperty("watermarkSharedContent").GetBoolean(), me.GetProperty("watermarkVideo").GetBoolean()).Should().Be((true, false));
+        var id = (await StackFixture.DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", Body("Board", DateTimeOffset.UtcNow.AddDays(1), []))))
+            .GetProperty("meeting").GetProperty("id").GetGuid();
+        var options = System.Text.Json.Nodes.JsonNode.Parse((await StackFixture.DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{id}/options"))).GetRawText())!.AsObject();
+        options["watermarkSharedContent"] = true;
+        options["watermarkVideo"] = true;
+        await StackFixture.DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", options));
+        var saved = await StackFixture.DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{id}/options"));
+        (saved.GetProperty("watermarkSharedContent").GetBoolean(), saved.GetProperty("watermarkVideo").GetBoolean()).Should().Be((true, false));
+    }
 }

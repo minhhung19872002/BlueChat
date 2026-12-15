@@ -179,3 +179,14 @@ describe("meeting options: hidden names not offered by my meeting policy (T-626)
     session.me = {};
   });
 });
+
+describe("meeting options: watermarks my meeting policy does not allow (T-627)", () => {
+  it("locks the video watermark and leaves the shared content one", async () => {
+    options.mockResolvedValue(base);
+    session.me = { watermarkVideo: false };
+    open();
+    expect((await screen.findByLabelText("meetingOptions.watermarkVideo") as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByLabelText("meetingOptions.watermarkSharedContent") as HTMLInputElement).disabled).toBe(false);
+    session.me = {};
+  });
+});

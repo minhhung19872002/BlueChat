@@ -1314,6 +1314,16 @@ public sealed class UpdateMeetingOptionsHandler(BlueChatDbContext db, ICurrentUs
             request = request with { Options = request.Options with { HideAttendeeNames = false } };
         }
 
+        // Watermarks only where the organiser's policy allows scheduling them (T-627); a sensitivity label may still put them on.
+        if (!organizerPolicy.AllowWatermarkForScreenSharing || !organizerPolicy.AllowWatermarkForCameraVideo)
+        {
+            request = request with { Options = request.Options with
+            {
+                WatermarkSharedContent = request.Options.WatermarkSharedContent && organizerPolicy.AllowWatermarkForScreenSharing,
+                WatermarkVideo = request.Options.WatermarkVideo && organizerPolicy.AllowWatermarkForCameraVideo,
+            } };
+        }
+
         // No automatic recording without "AutoRecording" (T-624); who records fixed when organisers may not change it (T-625).
         if (!organizerPolicy.AutoRecording)
         {

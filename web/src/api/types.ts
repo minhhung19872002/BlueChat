@@ -174,6 +174,9 @@ export interface Me {
   chooseRecorders?: boolean;
   /** Whether my meetings may hide attendee names (meeting policy, T-626). */
   hideAttendeeNames?: boolean;
+  /** Whether my meetings may watermark shared content and video (meeting policy, T-627). */
+  watermarkSharedContent?: boolean;
+  watermarkVideo?: boolean;
   scheduleMeetings?: boolean;
   scheduleChannelMeetings?: boolean;
   cloudRecording?: boolean;

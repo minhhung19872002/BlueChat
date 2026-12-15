@@ -215,6 +215,13 @@ public sealed record MeetingPolicySettings
     /// allow attendees' to hide identifying information in meetings" — off, this person's meetings cannot turn on "Hide attendee names" (T-507).</summary>
     public bool AttendeeIdentityMasking { get; init; } = true;
 
+    /// <summary>"AllowWatermarkForScreenSharing" (T-627; same page): "This setting allows scheduling meetings with watermarking for screen
+    /// sharing enabled." Teams defaults it to False; BlueChat keeps allowing it, as before the policy existed.</summary>
+    public bool AllowWatermarkForScreenSharing { get; init; } = true;
+
+    /// <summary>"AllowWatermarkForCameraVideo" (T-627): "This setting allows scheduling meetings with watermarking for video enabled."</summary>
+    public bool AllowWatermarkForCameraVideo { get; init; } = true;
+
     /// <summary>"a default expiration time of 120 days"; "Minimum value: 1", "Maximum value: 99999", "-1 … never expire".
     /// "Any changes to this setting only affect newly created recordings."</summary>
     public int NewMeetingRecordingExpirationDays { get; init; } = 120;

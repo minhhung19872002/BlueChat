@@ -17,7 +17,7 @@ public sealed record MeDto(
     bool MeetingReactions = true, bool SharedNotes = true, string EngagementReport = "Enabled",
     bool CopyRestriction = true, bool MeetingQa = true, bool PrivateMeetNow = true,
     bool MeetingChat = true, bool AutoRecording = true, bool ChooseRecorders = true,
-    bool HideAttendeeNames = true);
+    bool HideAttendeeNames = true, bool WatermarkSharedContent = true, bool WatermarkVideo = true);
 
 public sealed record GetMe : IRequest<MeDto>;
 
@@ -82,6 +82,8 @@ public sealed class GetMeHandler(BlueChatDbContext db, ICurrentUser me, IMediato
             // Automatic recording and choosing who records in the meetings I organise (T-624, T-625).
             meeting.AutoRecording, meeting.WhoCanRecordAndTranscribeAllowOverride,
             // "Hide attendee names" in the meetings I organise (T-626).
-            meeting.AttendeeIdentityMasking);
+            meeting.AttendeeIdentityMasking,
+            // Watermarks in the meetings I organise (T-627).
+            meeting.AllowWatermarkForScreenSharing, meeting.AllowWatermarkForCameraVideo);
     }
 }

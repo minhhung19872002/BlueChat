@@ -57,9 +57,13 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
   const recordersFixed = useSession((s) => s.me?.chooseRecorders) === false && mine;
   // Hidden attendee names not offered by my meeting policy (T-626).
   const noMasking = useSession((s) => s.me?.hideAttendeeNames) === false && mine;
+  // Watermarks my meeting policy does not let me schedule (T-627).
+  const noShareMark = useSession((s) => s.me?.watermarkSharedContent) === false && mine;
+  const noVideoMark = useSession((s) => s.me?.watermarkVideo) === false && mine;
   const locked = new Set<keyof MeetingOptions>([...lockedBy(label), ...(template?.locked ?? []), ...(reactionsOff ? ["reactions" as const] : []),
     ...(reportFixed ? ["attendanceReport" as const] : []), ...(copyOff ? ["preventCopying" as const] : []), ...(qaOff ? ["qaOff" as const] : []),
-    ...(recordersFixed ? ["recorders" as const] : []), ...(noMasking && !loaded.data?.hideAttendeeNames ? ["hideAttendeeNames" as const] : [])]);
+    ...(recordersFixed ? ["recorders" as const] : []), ...(noMasking && !loaded.data?.hideAttendeeNames ? ["hideAttendeeNames" as const] : []),
+    ...(noShareMark ? ["watermarkSharedContent" as const] : []), ...(noVideoMark ? ["watermarkVideo" as const] : [])]);
   const hidden = new Set<keyof MeetingOptions>([...(template?.hidden ?? []), ...(noAutoRecording ? ["recordAutomatically" as const] : [])]);
 
   const save = async () => {

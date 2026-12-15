@@ -2646,6 +2646,8 @@
         "whoCanRecordAndTranscribeDefaultOption": "Who can record by default",
         "whoCanRecordAndTranscribeAllowOverride": "Organizers can change who can record",
         "attendeeIdentityMasking": "Organizers can hide attendee names",
+        "allowWatermarkForScreenSharing": "Watermark shared content",
+        "allowWatermarkForCameraVideo": "Watermark video",
         "allowMeetingReactions": "Reactions in meetings",
         "requireMeetingLabel": "Require a sensitivity label on meetings",
         "hiddenMeetingTemplates": "Meeting templates hidden from these people (new templates show)",
