@@ -17,8 +17,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BlueChat.Application.Features.Meetings;
 
-/// <summary>A custom question of a webinar's registration form.</summary>
-public sealed record WebinarQuestion(string Id, string Label, bool Required);
+/// <summary>A question of a webinar's registration form (T-648; Microsoft Learn "Manage the registration form for Teams events", updated
+/// 2026-11-07, read 2026-12-15): a standard one (<paramref name="Preset"/>, "Organizers can't edit these preset questions") or a custom one in
+/// one of the formats "Text input, Choices, Checkbox (Yes/No)" (<paramref name="Kind"/>: text when absent, "choice", "yesNo").</summary>
+public sealed record WebinarQuestion(string Id, string Label, bool Required, string? Kind = null, IReadOnlyList<string>? Choices = null, string? Preset = null);
 
 public sealed record WebinarSettingsDto(bool Public, int? Capacity, bool RequireApproval, bool Waitlist, IReadOnlyList<WebinarQuestion> Questions, bool RegistrationOpen);
 
@@ -61,6 +63,40 @@ public static class WebinarRules
 {
     public const int MaxQuestions = 10;
 
+    public const int MaxChoices = 10;
+
+    /// <summary>The standard questions (T-648) with the label kept for them: "Address, City, State, Zip or postal code, Country/region,
+    /// Industry, Job title, Organization".</summary>
+    public static readonly IReadOnlyDictionary<string, string> Presets = new Dictionary<string, string>
+    {
+        ["address"] = "Address", ["city"] = "City", ["state"] = "State", ["postalCode"] = "Zip or postal code", ["country"] = "Country/region",
+        ["industry"] = "Industry", ["jobTitle"] = "Job title", ["organization"] = "Organization",
+    };
+
+    public const string ChoiceKind = "choice";
+    public const string YesNoKind = "yesNo";
+
+    /// <summary>The answers a yes/no question takes.</summary>
+    public static readonly string[] YesNo = ["yes", "no"];
+
+    /// <summary>Whether a question is well formed: a known standard one as it stands, or a custom one of a known format.</summary>
+    public static bool WellFormed(WebinarQuestion q) => q.Preset is null
+        ? q.Kind switch
+        {
+            null or "text" or YesNoKind => q.Choices is null || q.Choices.Count == 0,
+            ChoiceKind => q.Choices is { Count: >= 2 and <= MaxChoices } c && c.All(x => x is { Length: > 0 } && x.Trim().Length is > 0 and <= 100)
+                && c.Select(x => x.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() == c.Count,
+            _ => false,
+        }
+        : Presets.ContainsKey(q.Preset) && q.Kind is null or "text" && (q.Choices is null || q.Choices.Count == 0);
+
+    /// <summary>Whether an answer fits its question: one of the choices, or yes/no.</summary>
+    public static bool Fits(WebinarQuestion q, string answer) => q.Kind switch
+    {
+        ChoiceKind => q.Choices!.Contains(answer.Trim()),
+        YesNoKind => YesNo.Contains(answer.Trim()),
+        _ => true,
+    };
     /// <summary>The address kept for someone of the organisation who has none (never mailed).</summary>
     public const string NoMailDomain = "@no-mail.invalid";
 
@@ -86,6 +122,14 @@ public static class WebinarRules
         {
             throw AppException.Forbidden("webinar_public_disabled");
         }
+
+        // AllowedQuestionTypesInRegistrationForm (T-648): "Required only", "Standard and required only", or all of them.
+        var allowed = policy.AllowedQuestionTypesInRegistrationForm;
+        if ((allowed == RegistrationQuestions.DefaultOnly && settings.Questions.Count > 0)
+            || (allowed == RegistrationQuestions.DefaultAndPredefinedOnly && settings.Questions.Any(q => q.Preset is null)))
+        {
+            throw AppException.Forbidden("webinar_question_type_disabled");
+        }
     }
 
     /// <summary>Open to people without an account now: set public, and the organiser's policy still lets everyone in.</summary>
@@ -98,7 +142,9 @@ public static class WebinarRules
         w.Capacity = s.Capacity;
         w.RequireApproval = s.RequireApproval;
         w.Waitlist = s.Waitlist && s.Capacity is not null;
-        w.Questions = JsonSerializer.Serialize(s.Questions.Select(q => q with { Label = q.Label.Trim() }), Json);
+        w.Questions = JsonSerializer.Serialize(s.Questions.Select(q => q.Preset is null
+            ? q with { Label = q.Label.Trim(), Kind = q.Kind is "text" ? null : q.Kind, Choices = q.Kind == ChoiceKind ? q.Choices!.Select(c => c.Trim()).ToList() : null }
+            : q with { Label = Presets[q.Preset], Kind = null, Choices = null }), Json);
         w.RegistrationOpen = s.RegistrationOpen;
     }
 }
@@ -109,7 +155,8 @@ public sealed class WebinarSettingsValidator : AbstractValidator<WebinarSettings
     {
         RuleFor(s => s.Capacity).InclusiveBetween(1, 1000).When(s => s.Capacity is not null).WithErrorCode("webinar_settings_invalid");
         RuleFor(s => s.Questions).NotNull().Must(q => q.Count <= WebinarRules.MaxQuestions && q.All(x => x.Id is { Length: > 0 and <= 40 }
-            && x.Label is { Length: > 0 and <= 200 }) && q.Select(x => x.Id).Distinct().Count() == q.Count).WithErrorCode("webinar_settings_invalid");
+            && (x.Preset is not null || x.Label is { Length: > 0 and <= 200 }) && WebinarRules.WellFormed(x)) && q.Select(x => x.Id).Distinct().Count() == q.Count
+            && q.Where(x => x.Preset is not null).Select(x => x.Preset).Distinct().Count() == q.Count(x => x.Preset is not null)).WithErrorCode("webinar_settings_invalid");
     }
 }
 
@@ -376,7 +423,8 @@ public sealed class RegisterForWebinarHandler(BlueChatDbContext db, WebinarLooku
         var answers = request.Answers ?? new Dictionary<string, string>();
         var questions = WebinarRules.Questions(webinar.Questions);
         if (questions.Any(q => q.Required && string.IsNullOrWhiteSpace(answers.GetValueOrDefault(q.Id)))
-            || answers.Keys.Any(k => questions.All(q => q.Id != k)))
+            || answers.Keys.Any(k => questions.All(q => q.Id != k))
+            || questions.Any(q => !string.IsNullOrWhiteSpace(answers.GetValueOrDefault(q.Id)) && !WebinarRules.Fits(q, answers[q.Id])))
         {
             throw AppException.BadRequest("webinar_answers_invalid");
         }

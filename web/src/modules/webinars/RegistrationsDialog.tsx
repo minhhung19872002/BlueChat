@@ -6,6 +6,7 @@ import { RegistrationStatus, webinarLink, webinarsApi } from "../../api/webinars
 import { callDuration } from "../../media/duration";
 import "./WebinarPage.css";
 import "../calendar/CalendarWorkspace.css";
+import { questionLabel } from "./RegistrationQuestions";
 
 const STATUS_KEY: Record<number, string> = {
   [RegistrationStatus.Registered]: "webinar.statusRegistered",
@@ -67,7 +68,7 @@ export function RegistrationsDialog({ meeting, onClose }: { meeting: Meeting; on
         <thead><tr>
           <th scope="col">{t("attendance.name")}</th><th scope="col">{t("webinar.email")}</th><th scope="col">{t("webinar.status")}</th>
           <th scope="col">{t("webinar.registeredAt")}</th><th scope="col">{t("webinar.attended")}</th>
-          {questions.map((q) => <th key={q.id} scope="col">{q.label}</th>)}
+          {questions.map((q) => <th key={q.id} scope="col">{questionLabel(t, q)}</th>)}
           <th scope="col"><span className="bc-visually-hidden">{t("webinar.actions")}</span></th>
         </tr></thead>
         <tbody>

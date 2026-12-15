@@ -7,6 +7,7 @@ import { RegistrationStatus, webinarsApi } from "../../api/webinars";
 import { SafeHtml } from "../chat/SafeHtml";
 import { GuestMeetPage } from "../guest/GuestMeetPage";
 import "../guest/GuestMeetPage.css";
+import { RegistrationAnswer } from "./RegistrationQuestions";
 import "./WebinarPage.css";
 
 const RESULT_KEY: Record<number, string> = {
@@ -99,8 +100,8 @@ export function WebinarPage({ signedIn, onSignIn }: { signedIn: boolean; onSignI
           <label>{t("guest.name")}<input value={name} maxLength={100} autoComplete="name" required onChange={(e) => setName(e.target.value)} /></label>
           <label>{t("webinar.email")}<input type="email" value={email} maxLength={320} autoComplete="email" required onChange={(e) => setEmail(e.target.value)} /></label>
         </>}
-        {w.questions.map((q) => <label key={q.id}>{q.required ? t("webinar.requiredQuestion", { label: q.label }) : q.label}
-          <input value={answers[q.id] ?? ""} maxLength={1000} required={q.required} onChange={(e) => setAnswers({ ...answers, [q.id]: e.target.value })} /></label>)}
+        {w.questions.map((q) => <RegistrationAnswer key={q.id} question={q} value={answers[q.id] ?? ""}
+          onChange={(value) => setAnswers({ ...answers, [q.id]: value })} />)}
         {error && <p role="alert">{error}</p>}
         <div className="bc-guest-actions">
           <button type="submit" className="bc-primary" disabled={!complete}>{t("webinar.register")}</button>

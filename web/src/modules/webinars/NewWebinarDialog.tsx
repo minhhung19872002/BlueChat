@@ -6,6 +6,7 @@ import { webinarLink, webinarsApi, type WebinarQuestion } from "../../api/webina
 import { useSession } from "../../store/session";
 import { zonedInstant } from "../calendar/calendarDates";
 import { bookChosenRoom, formSpan, useRoomChoice } from "../calendar/RoomChoice";
+import { finished, RegistrationQuestionsEditor } from "./RegistrationQuestions";
 import "./WebinarPage.css";
 import "../calendar/CalendarWorkspace.css";
 
@@ -30,6 +31,7 @@ export function NewWebinarDialog({ day, timeZone, onClose, onCreated }: {
   const [found, setFound] = useState<{ userId: string; displayName: string }[]>([]);
   // Kept to the organisation by the events policy: no public choice (BUG-145).
   const publicAllowed = useSession((s) => s.me?.publicWebinars !== false);
+  const questionTypes = useSession((s) => s.me?.registrationQuestions) ?? "AllQuestions";
   const [isPublic, setPublic] = useState(publicAllowed);
   const [capacity, setCapacity] = useState("");
   const [waitlist, setWaitlist] = useState(false);
@@ -61,7 +63,7 @@ export function NewWebinarDialog({ day, timeZone, onClose, onCreated }: {
         presenterIds: presenters.map((p) => p.userId),
         settings: {
           public: isPublic, capacity: seats, waitlist: waitlist && seats !== null, requireApproval: approval, registrationOpen: true,
-          questions: questions.filter((q) => q.label.trim()).map((q) => ({ ...q, label: q.label.trim() })),
+          questions: questions.map(finished).filter((q): q is WebinarQuestion => q !== null),
         },
       });
       const meeting = await bookChosenRoom(scheduled, roomChoice.room, setError, t("meeting.failed"));
@@ -118,18 +120,7 @@ export function NewWebinarDialog({ day, timeZone, onClose, onCreated }: {
         <label><input type="checkbox" checked={waitlist} disabled={seats === null} onChange={(e) => setWaitlist(e.target.checked)} />{t("webinar.waitlist")}</label>
         <label><input type="checkbox" checked={approval} onChange={(e) => setApproval(e.target.checked)} />{t("webinar.approval")}</label>
       </fieldset>
-      <fieldset className="bc-webinar-settings">
-        <legend>{t("webinar.questions")}</legend>
-        {questions.map((q, index) => <div key={q.id} className="bc-webinar-question">
-          <input aria-label={t("webinar.questionLabel", { number: index + 1 })} value={q.label} maxLength={200}
-            onChange={(e) => setQuestions(questions.map((x) => (x.id === q.id ? { ...x, label: e.target.value } : x)))} />
-          <label><input type="checkbox" checked={q.required} onChange={(e) => setQuestions(questions.map((x) => (x.id === q.id ? { ...x, required: e.target.checked } : x)))} />
-            {t("meeting.required")}</label>
-          <button type="button" aria-label={t("webinar.removeQuestion", { number: index + 1 })} onClick={() => setQuestions(questions.filter((x) => x.id !== q.id))}>×</button>
-        </div>)}
-        {questions.length < 10 && <button type="button" onClick={() => setQuestions([...questions, { id: `q${Date.now().toString(36)}${questions.length}`, label: "", required: false }])}>
-          {t("webinar.addQuestion")}</button>}
-      </fieldset>
+      <RegistrationQuestionsEditor questions={questions} onChange={setQuestions} allowed={questionTypes} />
       <label>{t("meeting.details")}<textarea value={details} maxLength={4000} onChange={(e) => setDetails(e.target.value)} /></label>
       {error && <p role="alert">{error}</p>}
       <div className="bc-meeting-actions">

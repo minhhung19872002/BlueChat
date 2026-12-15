@@ -15,3 +15,7 @@
 .bc-webinar-logo { display: block; inline-size: 4rem; block-size: 4rem; object-fit: contain; border-radius: 0.5rem; }
 .bc-webinar-themed .bc-primary { background: var(--bc-event); border-color: var(--bc-event); color: var(--bc-onEvent, #fff); }
 .bc-webinar-themed a { color: var(--bc-event); }
+/* Registration questions (T-648). */
+.bc-webinar-choices { grid-column: 1 / -1; margin: 0; padding-inline-start: 1.5rem; display: grid; gap: 0.25rem; }
+.bc-webinar-answer { border: none; padding: 0; margin: 0; display: grid; gap: 0.25rem; }
+.bc-webinar-note { margin: 0; color: var(--bc-text-muted, inherit); }

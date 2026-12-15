@@ -463,6 +463,19 @@ public sealed record EventsPolicySettings
     /// "This is the default value. Organizers with this policy can turn on chat for their attendees."; None "Organizers with this policy can't
     /// turn on chat for their attendees."</summary>
     public TownhallChat TownhallChatExperience { get; init; } = TownhallChat.Optimized;
+
+    /// <summary>"AllowedQuestionTypesInRegistrationForm" (T-648; Microsoft Learn "Manage the registration form for Teams events", updated
+    /// 2026-11-07, read 2026-12-15): DefaultOnly "can require attendees to only answer required questions", DefaultAndPredefinedOnly "only answer
+    /// standard and required questions", AllQuestions "This is the default value" (standard, required and custom).</summary>
+    public RegistrationQuestions AllowedQuestionTypesInRegistrationForm { get; init; } = RegistrationQuestions.AllQuestions;
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<RegistrationQuestions>))]
+public enum RegistrationQuestions
+{
+    AllQuestions,
+    DefaultAndPredefinedOnly,
+    DefaultOnly,
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<TownhallChat>))]

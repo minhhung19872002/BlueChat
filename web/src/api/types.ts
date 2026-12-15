@@ -164,6 +164,8 @@ export interface Me {
   eventEngagementReport?: string;
   /** Whether I may turn on my town halls' attendee chat (events policy, T-647). */
   townhallChat?: boolean;
+  /** Which registration questions my webinars may have (events policy, T-648): AllQuestions, DefaultAndPredefinedOnly or DefaultOnly. */
+  registrationQuestions?: string;
   /** Whether my meetings may turn on "Prevent copying" (meeting policy, T-619). */
   copyRestriction?: boolean;
   /** Whether my meetings have Q&A (meeting policy, T-620). */
