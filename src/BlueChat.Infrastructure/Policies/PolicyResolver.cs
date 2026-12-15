@@ -135,6 +135,11 @@ public sealed record MessagingPolicySettings
     /// portion of your users" — read from the organisation's default messaging policy only.</summary>
     public bool AllowRoleBasedChatPermissions { get; init; }
 
+    /// <summary>"AllowFullChatPermissionUserToDeleteAnyMessage" (T-674; Set-CsTeamsMessagingPolicy, updated 2025-11-06, read 2026-12-15): "This
+    /// setting determines if users with the 'Full permissions' role can delete any group or meeting chat message within their tenant." No
+    /// default on the page; BlueChat's is off. Only while the organisation supervises chats (T-673).</summary>
+    public bool AllowFullChatPermissionUserToDeleteAnyMessage { get; init; }
+
     /// <summary>Whether this policy lets its people report a message for <paramref name="reason"/> (T-641).</summary>
     public bool MayReport(BlueChat.Domain.MessageReportReason reason) =>
         reason is BlueChat.Domain.MessageReportReason.Spam or BlueChat.Domain.MessageReportReason.Phishing

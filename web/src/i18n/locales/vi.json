@@ -2719,6 +2719,7 @@
         "allowChatWithGroup": "Chat với nhóm",
         "allowGroupChatJoinLinks": "Liên kết tham gia chat nhóm",
         "allowRoleBasedChatPermissions": "Chat có giám sát (toàn tổ chức, theo chính sách mặc định)",
+        "allowFullChatPermissionUserToDeleteAnyMessage": "Người giám sát xoá được mọi tin trong chat nhóm và chat họp",
         "chatPermissionRole": "Vai trò chat khi có giám sát",
         "allowPasteInternetImage": "Dán ảnh từ internet",
         "allowCallForwardingToUser": "Chuyển tiếp và đổ chuông đồng thời tới người khác",

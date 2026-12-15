@@ -2719,6 +2719,7 @@
         "allowChatWithGroup": "Chat with groups",
         "allowGroupChatJoinLinks": "Group chat join links",
         "allowRoleBasedChatPermissions": "Supervised chats (organisation-wide, from the default policy)",
+        "allowFullChatPermissionUserToDeleteAnyMessage": "Supervisors delete any group or meeting chat message",
         "chatPermissionRole": "Chat permission role in supervised chats",
         "allowPasteInternetImage": "Paste images from the internet",
         "allowCallForwardingToUser": "Call forwarding and simultaneous ringing to people",

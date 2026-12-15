@@ -169,6 +169,7 @@ interface ChatWorkspaceProps extends MessageActions {
   onCopyLink?: (id: string) => Promise<unknown>;
   /** Deleting a bot's message (T-631). */
   onDeleteBot?: (id: string) => void | Promise<void>;
+  onDeleteAny?: (id: string) => void | Promise<void>;
   /** The meeting turned off copying its chat (T-595): text cannot be selected, copied or cut. */
   copyOff?: boolean;
   /** Channels offered as forward targets after the chats (T-024); their ids are `channel:<team>:<channel>`. */
@@ -269,7 +270,7 @@ export function hasFilters(filters?: SearchFilters): boolean {
 /** The browser can let me pick a screen to share (not on most phones). */
 const canPickScreen = () => typeof navigator !== "undefined" && typeof navigator.mediaDevices?.getDisplayMedia === "function";
 
-export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, onShareImage, onCopyLink, onDeleteBot, copyOff = false, forwardChannels, onListAction, onWebhooks, onBots, onReorderPinned, onMovePinned, hiddenChats = [], onUnhide, onListSearching, pinnedMessage, onUnpin, onAnswerExternal, onBlockAndReport, replyingTo, onCancelReply, saved, reminders, quickViews, hasMoreSaved, onLoadMoreSaved, onToggleSaved, onUnsave, savedWhere = "All", onSavedWhereChange, draft, draftClearedSignal, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onPraise, onCreatePoll, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, channelsSection, mainOverride, sectionChannel, onDropChannel, uploadProgress, uploads = [], onMarkAllRead, onReport, onReadBy, onCardAction, onShowFiles, onPopOut, onShareScreen, onCall, tab = "chat", onTabChange, tabsExtra, tabContent, onShowMembers, composerCommands = [], threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, firstUnreadId, focusMessageId, search, onSearchChange, onSearchFilesChange, searchFilters = {}, onSearchFiltersChange, searchPeople = [], onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, loadCloudFiles, typingText, previewHint }: ChatWorkspaceProps) {
+export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, onShareImage, onCopyLink, onDeleteBot, onDeleteAny, copyOff = false, forwardChannels, onListAction, onWebhooks, onBots, onReorderPinned, onMovePinned, hiddenChats = [], onUnhide, onListSearching, pinnedMessage, onUnpin, onAnswerExternal, onBlockAndReport, replyingTo, onCancelReply, saved, reminders, quickViews, hasMoreSaved, onLoadMoreSaved, onToggleSaved, onUnsave, savedWhere = "All", onSavedWhereChange, draft, draftClearedSignal, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onPraise, onCreatePoll, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, channelsSection, mainOverride, sectionChannel, onDropChannel, uploadProgress, uploads = [], onMarkAllRead, onReport, onReadBy, onCardAction, onShowFiles, onPopOut, onShareScreen, onCall, tab = "chat", onTabChange, tabsExtra, tabContent, onShowMembers, composerCommands = [], threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, firstUnreadId, focusMessageId, search, onSearchChange, onSearchFilesChange, searchFilters = {}, onSearchFiltersChange, searchPeople = [], onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, loadCloudFiles, typingText, previewHint }: ChatWorkspaceProps) {
   const { t, i18n } = useTranslation();
   const [filter, setFilter] = useState("");
   const searching = filter.trim().length > 0;
@@ -301,7 +302,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
     .map((file) => ({ fileId: file.fileId, name: file.name, messageId: message.id, author: message.author, screenQr: message.authorTrust !== undefined })));
   useEffect(() => setForwarding(null), [selectedId]);
   const onStartForward = onForward && forwardTargets.length > 0 ? (id: string) => setForwarding([id]) : undefined;
-  const actions: MessageActions = readOnly ? { onSave, onRemind: reminders?.onSet, onReport, onCopyLink } : { onCopyLink, onDeleteBot, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onStartForward, mentionItems, onReadBy, onCardAction, onRemind: reminders?.onSet, onReport };
+  const actions: MessageActions = readOnly ? { onSave, onRemind: reminders?.onSet, onReport, onCopyLink } : { onCopyLink, onDeleteBot, onDeleteAny, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onStartForward, mentionItems, onReadBy, onCardAction, onRemind: reminders?.onSet, onReport };
   const hiddenMatches = query && onUnhide ? hiddenChats.filter((chat) => chat.title.toLocaleLowerCase(i18n.language).includes(query)) : [];
   const visible = conversations.filter((conversation) => conversation.title.toLocaleLowerCase(i18n.language).includes(query)
     && matches(conversation, listFilter));

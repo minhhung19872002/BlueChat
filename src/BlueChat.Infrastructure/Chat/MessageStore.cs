@@ -782,6 +782,8 @@ public sealed class MessageStore(
     {
         var messaging = await policies.MessagingAsync(currentUser.UserId, ct);
         var mayDeleteOwn = messaging.AllowDeleteSentMessages;
+        // A supervisor deletes any group or meeting chat message (T-674), as a team owner does in channels: deleting only.
+        byTeamOwner |= deleted && await SupervisorDeletesAsync(messaging, conversationId, ct);
         if (!mayDeleteOwn && !byTeamOwner && !messaging.UsersCanDeleteBotMessages)
         {
             throw AppException.Forbidden("policy_denied");
@@ -823,6 +825,14 @@ public sealed class MessageStore(
             return true;
         }, ct);
     }
+
+    /// <summary>"Users with the 'Full permissions' role can delete any group or meeting chat message within their tenant" (T-674): a member with
+    /// that role, whose policy allows it, while the organisation supervises chats.</summary>
+    private async Task<bool> SupervisorDeletesAsync(MessagingPolicySettings messaging, Guid conversationId, CancellationToken ct) =>
+        messaging.AllowFullChatPermissionUserToDeleteAnyMessage && messaging.ChatPermissionRole == ChatPermissionRole.Full
+        && await policies.GuestAsync(currentUser.UserId, ct) is null
+        && await db.Conversations.AnyAsync(c => c.Id == conversationId && (c.Type == ConversationType.Group || c.Type == ConversationType.Meeting), ct)
+        && await policies.ChatsSupervisedAsync(ct);
 
     public async Task<StoredMessage> SetReactionAsync(Guid conversationId, Guid messageId, string emoji, bool present,
         CancellationToken ct = default) => await ChangeAsync(conversationId, messageId, async (message, _) =>

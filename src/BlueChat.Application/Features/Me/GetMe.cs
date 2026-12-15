@@ -24,7 +24,8 @@ public sealed record MeDto(
     bool CallForwarding = true, bool CallGroups = true, bool Delegation = true, bool CallRecording = true,
     bool ReportSecurity = true, bool ReportCompliance = true, bool GroupChatJoinLinks = false, bool PasteInternetImage = true,
     string EventEngagementReport = "Enabled", bool TownhallChat = true, string RegistrationQuestions = "AllQuestions",
-    bool EventEmailEditing = true, bool ParticipantNameChange = false, bool GuestVerification = true);
+    bool EventEmailEditing = true, bool ParticipantNameChange = false, bool GuestVerification = true,
+    bool DeleteAnyChatMessage = false);
 
 public sealed record GetMe : IRequest<MeDto>;
 
@@ -125,6 +126,9 @@ public sealed class GetMeHandler(BlueChatDbContext db, ICurrentUser me, IMediato
             // "Let people edit their display name" in the meetings I organise (T-664).
             meeting.ParticipantNameChange,
             // Asking guests of my meetings to verify their address (T-668).
-            meeting.AnonymousUserAuthenticationMethod == BlueChat.Infrastructure.Policies.AnonymousAuthentication.OneTimePasscode);
+            meeting.AnonymousUserAuthenticationMethod == BlueChat.Infrastructure.Policies.AnonymousAuthentication.OneTimePasscode,
+            // Deleting anyone's group and meeting chat messages as a supervisor (T-674).
+            messaging is { AllowFullChatPermissionUserToDeleteAnyMessage: true, ChatPermissionRole: BlueChat.Infrastructure.Policies.ChatPermissionRole.Full }
+                && await policies.GuestAsync(me.UserId, ct) is null && await policies.ChatsSupervisedAsync(ct));
     }
 }

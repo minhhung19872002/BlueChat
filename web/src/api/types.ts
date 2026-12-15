@@ -211,6 +211,8 @@ export interface Me {
   ownerDeleteMessages?: boolean;
   /** Whether I may delete messages sent by bots (messaging policy, T-631). */
   deleteBotMessages?: boolean;
+  /** A supervisor deletes anyone's group and meeting chat messages (T-674). */
+  deleteAnyChatMessage?: boolean;
   /** Whether I may set and see group chat images (messaging policy, T-632). */
   groupChatImages?: boolean;
   /** Video (and screen) clips, and where audio clips may be sent (messaging policy, T-633). */

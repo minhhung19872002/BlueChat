@@ -45,10 +45,11 @@ public sealed class SupervisedChatTests(StackFixture stack)
         // The organisation's default messaging policy turns supervision on: everyone is Restricted by default.
         await DataAsync(await admin.PostAsJsonAsync("/api/v1/admin/policies", new { type = (int)PolicyType.Messaging, name = "Global",
             settings = new { allowRoleBasedChatPermissions = true, allowRemoveGroupChatMembers = true } }));
-        async Task AssignAsync(string name, string role, Person person)
+        async Task AssignAsync(string name, string role, Person person, bool deleteAny = false)
         {
             var policy = (await DataAsync(await admin.PostAsJsonAsync("/api/v1/admin/policies", new { type = (int)PolicyType.Messaging, name,
-                settings = new { chatPermissionRole = role, allowRemoveGroupChatMembers = true } }))).GetProperty("id").GetGuid();
+                settings = new { chatPermissionRole = role, allowRemoveGroupChatMembers = true, allowFullChatPermissionUserToDeleteAnyMessage = deleteAny } })))
+                .GetProperty("id").GetGuid();
             await DataAsync(await admin.PostAsJsonAsync($"/api/v1/admin/policies/{policy}/assignments", new { userIds = new[] { person.Id } }));
         }
 
@@ -72,6 +73,16 @@ public sealed class SupervisedChatTests(StackFixture stack)
         await RefusedAsync(await teacher.Client.PostAsync($"/api/v1/chats/{supervised}/leave", null), "chat_supervisor_stays");
         await RefusedAsync(await staff.Client.DeleteAsync($"/api/v1/chats/{supervised}/members/{teacher.Id}"), "chat_supervisor_stays");
         await DataAsync(await teacher.Client.DeleteAsync($"/api/v1/chats/{supervised}/members/{pupil.Id}"));
+
+        // T-674 "AllowFullChatPermissionUserToDeleteAnyMessage": off by default, then a supervisor deletes anyone's group chat message.
+        var said = (await DataAsync(await student.Client.PostAsJsonAsync($"/api/v1/chats/{supervised}/messages",
+            new { clientMessageId = Guid.CreateVersion7(), text = "hello" }))).GetProperty("id").GetGuid();
+        (await DataAsync(await teacher.Client.GetAsync("/api/v1/me"))).GetProperty("deleteAnyChatMessage").GetBoolean().Should().BeFalse();
+        (await teacher.Client.DeleteAsync($"/api/v1/chats/{supervised}/messages/{said}")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        await AssignAsync("Educators who moderate", "Full", teacher, deleteAny: true);
+        (await DataAsync(await teacher.Client.GetAsync("/api/v1/me"))).GetProperty("deleteAnyChatMessage").GetBoolean().Should().BeTrue();
+        await DataAsync(await teacher.Client.DeleteAsync($"/api/v1/chats/{supervised}/messages/{said}"));
+        (await staff.Client.DeleteAsync($"/api/v1/chats/{supervised}/messages/{said}")).StatusCode.Should().NotBe(HttpStatusCode.OK);
 
         // Chats from before supervision are left as they were.
         var newcomer = await PersonAsync(tenant, "Newcomer");

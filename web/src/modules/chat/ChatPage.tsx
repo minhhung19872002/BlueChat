@@ -69,6 +69,8 @@ export default function ChatPage() {
   const canDeleteSent = useSession((state) => state.me?.deleteSentMessages) !== false;
   // Bots' messages, as my messaging policy allows (T-631; off by default).
   const canDeleteBot = useSession((state) => state.me?.deleteBotMessages) === true;
+  // A supervisor deletes anyone's message in group and meeting chats (T-674).
+  const canDeleteAny = useSession((state) => state.me?.deleteAnyChatMessage) === true;
   const groupChatImages = useSession((state) => state.me?.groupChatImages) !== false;
   const chatAllowed = useSession((state) => state.me?.chat) !== false;
   // Calls, as the calling policy allows (BUG-134).
@@ -766,6 +768,7 @@ export default function ChatPage() {
     onSend={send} onTyping={notifyTyping} onEdit={canEditSent ? edit : undefined} onDelete={canDeleteSent ? remove : undefined} onRestore={canDeleteSent ? restore : undefined} onReact={react} onListAction={listAction} onMovePinned={movePinned} onReorderPinned={reorderPinned} hiddenChats={hiddenChats} onUnhide={unhide} onListSearching={setListSearching}
     onReply={setReplyingTo} onPin={(id) => pin(id)} onUnpin={() => pin(null)}
     onDeleteBot={canDeleteBot ? remove : undefined}
+    onDeleteAny={canDeleteAny && (selectedChat?.type === ConversationType.Group || selectedChat?.type === ConversationType.Meeting) ? remove : undefined}
     onCopyLink={selectedChat?.copyOff ? undefined : async (id) => {
       const message = thread.messages.find((item) => item.id === id);
       if (!message || !selectedId || !navigator.clipboard) throw new Error("copy");
