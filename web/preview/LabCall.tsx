@@ -22,6 +22,6 @@ export function LabCall() {
   }, []);
   if (!snapshot) return null;
   const role = query.get("role");
-  return <CallView snapshot={snapshot} connection={connection} callId="lab" role={role === null ? null : Number(role)} permissions={31 | 1024 | 2048}
+  return <CallView snapshot={snapshot} connection={connection} callId="lab" role={role === null ? null : Number(role)} permissions={31 | 1024 | 2048 | 4096}
     onHangUp={() => connection.leave()} />;
 }

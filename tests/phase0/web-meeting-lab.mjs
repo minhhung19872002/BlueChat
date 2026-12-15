@@ -68,6 +68,19 @@ try {
   await ann.page.locator('.bc-call-rtt header button').click();
   await bob.page.locator('.bc-call-rtt header button').click();
 
+  // Attendee chat (T-647): Ann writes one line; it reaches Bob through the node with her name, and she sees her own as hers.
+  const commentsButton = (page) => page.locator('.bc-call-controls button').filter({ has: page.locator('.anticon-comment') });
+  await commentsButton(ann.page).click();
+  await commentsButton(bob.page).click();
+  await ann.page.locator('.bc-call-comments input').fill('Chao moi nguoi');
+  await ann.page.locator('.bc-call-comments input').press('Enter');
+  check(await wait(bob.page, () => /Ann\s*Chao moi nguoi/.test(document.querySelector('.bc-call-comments ol')?.textContent ?? ''), undefined, 5000),
+    'Bob reads Ann\'s comment with her name');
+  check(await wait(ann.page, () => document.querySelector('.bc-call-comments ol li')?.textContent?.includes('Chao moi nguoi') === true, undefined, 5000),
+    'Ann sees her comment come back');
+  await commentsButton(ann.page).click();
+  await commentsButton(bob.page).click();
+
   // A reaction from Ann flies on Bob's screen.
   await ann.page.locator('.bc-call-controls button').filter({ has: ann.page.locator('.anticon-like') }).click();
   await ann.page.locator('.bc-call-reaction-bar button').first().click();
