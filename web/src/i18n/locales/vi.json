@@ -1671,6 +1671,7 @@
     "peerOutOfOffice": "{name} đang vắng mặt. {message}"
   },
   "search": {
+    "syntaxHint": "Thu hẹp bằng From:tên, In:kênh, Sent:2026-12-01 hoặc Sent:2026-12-01..2026-12-05; \"cụm từ\"; tiền tố*",
     "label": "Tìm tin nhắn, người, nhóm và tệp",
     "placeholder": "Tìm kiếm (Ctrl+E)",
     "results": "Kết quả tìm kiếm",

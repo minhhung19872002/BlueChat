@@ -5,6 +5,7 @@ import { api } from "../../api/client";
 import { searchApi, type SearchResults, type SearchFilters } from "../../api/search";
 import type { Team } from "../../api/types";
 import { usePeopleSearch } from "../calls/peopleSearch";
+import { parseSearchSyntax } from "./searchSyntax";
 
 const KINDS = ["messages", "people", "teams", "files"] as const;
 type Kind = (typeof KINDS)[number];
@@ -38,7 +39,28 @@ export default function SearchPage() {
   const [teams, setTeams] = useState<Team[]>([]);
   const [more, setMore] = useState(false);
   const placed = kind === "messages" || kind === "files";
+  // From:, In:, Sent:, quotation marks and a trailing * in the query (T-685): the words go to the server, the rest sets the filters below.
+  const syntax = parseSearchSyntax(query);
+  const words = syntax.text;
   useEffect(() => setText(query), [query]);
+  useEffect(() => {
+    const { from, in: within, sentFrom, sentTo } = parseSearchSyntax(query);
+    if (sentFrom && sentTo) { setFromDay(sentFrom); setToDay(sentTo); }
+    if (within) {
+      const name = within.toLowerCase();
+      const team = teams.find((item) => item.name.toLowerCase() === name);
+      const channel = teams.flatMap((item) => item.channels.map((c) => ({ team: item.id, id: c.id, name: c.name })))
+        .find((c) => c.name.toLowerCase() === name);
+      if (channel) setPlace(`${channel.team}/${channel.id}`); else if (team) setPlace(team.id);
+    }
+    if (!from) return;
+    let live = true;
+    void searchApi.search(from, { scope: "people", limit: 1 }).then((found) => {
+      const person = found.people[0];
+      if (live && person) { setSender({ userId: person.userId, displayName: person.displayName }); setSenderQuery(""); }
+    }).catch(() => undefined);
+    return () => { live = false; };
+  }, [query, teams]);
   useEffect(() => { void api.teams().then(setTeams).catch(() => undefined); }, []);
   const filters = (): SearchFilters => {
     const [teamId, channelId] = place.split("/");
@@ -50,17 +72,17 @@ export default function SearchPage() {
       ...(placed && teamId ? { teamId } : {}), ...(placed && channelId ? { channelId } : {}) };
   };
   useEffect(() => {
-    if (query.trim().length < 2 && !onlyFiles && !mentions && !(placed && place) && !sender && !fromDay && !toDay) { setResults(null); return; }
+    if (words.length < 2 && !onlyFiles && !mentions && !(placed && place) && !sender && !fromDay && !toDay) { setResults(null); return; }
     let live = true;
     setFailed(false);
-    void searchApi.search(query.trim(), filters()).then((found) => { if (live) setResults(found); }).catch(() => { if (live) setFailed(true); });
+    void searchApi.search(words, filters()).then((found) => { if (live) setResults(found); }).catch(() => { if (live) setFailed(true); });
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, kind, onlyFiles, mentions, place, sender, fromDay, toDay]);
+  }, [words, kind, onlyFiles, mentions, place, sender, fromDay, toDay]);
   const loadMore = () => {
     if (!results?.next || more) return;
     setMore(true);
-    void searchApi.search(query.trim(), { ...filters(), cursor: results.next })
+    void searchApi.search(words, { ...filters(), cursor: results.next })
       .then((found) => setResults((shown) => shown && { ...shown, messages: [...shown.messages, ...found.messages], files: [...shown.files, ...found.files], next: found.next ?? null }))
       .catch(() => setFailed(true)).finally(() => setMore(false));
   };
@@ -71,7 +93,7 @@ export default function SearchPage() {
   return <div className="bc-module bc-search-page">
     <section className="bc-content" aria-label={t("search.results")}>
       <form className="bc-search-page-form" role="search" onSubmit={(e) => { e.preventDefault(); set({ q: text.trim() }); }}>
-        <input type="search" aria-label={t("search.label")} value={text} onChange={(e) => setText(e.target.value)} />
+        <input type="search" aria-label={t("search.label")} value={text} onChange={(e) => setText(e.target.value)} title={t("search.syntaxHint")} />
         <button type="submit">{t("search.go")}</button>
       </form>
       <div className="bc-search-filters" role="tablist" aria-label={t("search.kinds")}>

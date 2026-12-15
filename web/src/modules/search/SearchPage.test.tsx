@@ -53,4 +53,16 @@ describe("search results page", () => {
     fireEvent.click(await screen.findByRole("button", { name: /the plan/ }));
     expect(await screen.findByText("at /chat?c=c1&s=3&m=m1")).toBeTruthy();
   });
+
+  it("turns From:, In: and Sent: in the query into the filters (T-685)", async () => {
+    api.teams.mockResolvedValue([{ id: "t1", name: "Stock", channels: [{ id: "ch1", name: "Inbound" }] }]);
+    searchApi.search.mockImplementation((_q: string, filters: { scope: string }) =>
+      Promise.resolve(filters.scope === "people" ? { ...empty, people: [{ userId: "u-lan", displayName: "Lan Pham", email: null }] } : empty));
+    render(<MemoryRouter initialEntries={["/search?q=" + encodeURIComponent('"price list" From:Lan In:Inbound Sent:2026-12-01..2026-12-03')]}>
+      <Routes><Route path="/search" element={<SearchPage />} /></Routes></MemoryRouter>);
+    await waitFor(() => expect(searchApi.search).toHaveBeenLastCalledWith("price list", { scope: "messages", limit: 50, from: "u-lan",
+      after: new Date("2026-12-01T00:00:00").toISOString(), before: new Date("2026-12-03T23:59:59.999").toISOString(), teamId: "t1", channelId: "ch1" }));
+    expect(searchApi.search).toHaveBeenCalledWith("Lan", { scope: "people", limit: 1 });
+    expect(screen.getByText(/Lan Pham/)).toBeTruthy();
+  });
 });
