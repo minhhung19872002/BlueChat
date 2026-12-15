@@ -24,7 +24,7 @@ public sealed record MeDto(
     bool CallForwarding = true, bool CallGroups = true, bool Delegation = true, bool CallRecording = true,
     bool ReportSecurity = true, bool ReportCompliance = true, bool GroupChatJoinLinks = false, bool PasteInternetImage = true,
     string EventEngagementReport = "Enabled", bool TownhallChat = true, string RegistrationQuestions = "AllQuestions",
-    bool EventEmailEditing = true);
+    bool EventEmailEditing = true, bool ParticipantNameChange = false);
 
 public sealed record GetMe : IRequest<MeDto>;
 
@@ -121,6 +121,8 @@ public sealed class GetMeHandler(BlueChatDbContext db, ICurrentUser me, IMediato
             // Which questions my webinars' registration forms may have (T-648).
             events.AllowedQuestionTypesInRegistrationForm.ToString(),
             // Wording my webinars' registrant mails (T-655).
-            events.AllowEmailEditing);
+            events.AllowEmailEditing,
+            // "Let people edit their display name" in the meetings I organise (T-664).
+            meeting.ParticipantNameChange);
     }
 }

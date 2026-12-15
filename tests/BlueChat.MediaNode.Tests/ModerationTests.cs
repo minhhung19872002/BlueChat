@@ -204,6 +204,14 @@ public sealed class ModerationTests : IAsyncLifetime
 
         roster.GetProperty("participants")[0].GetProperty("id").GetString().Should().Be(lan.Id);
 
+        // Someone edits their display name for the meeting (T-664): everyone's roster shows it at once.
+        Host.Apply(new NodeCommand(call, NodeAction.Rename, lan.Id, Name: "Lan (Sales)"));
+        roster = await NextAsync(lan.Socket, "roster");
+        while (roster.GetProperty("participants")[0].GetProperty("name").GetString() != "Lan (Sales)")
+        {
+            roster = await NextAsync(lan.Socket, "roster");
+        }
+
         // A restarting event (T-658) sends its audience back to the join screen with its own reason.
         var hoa = await JoinAsync(call, "Hoa");
         Host.Apply(new NodeCommand(call, NodeAction.Restart, hoa.Id));

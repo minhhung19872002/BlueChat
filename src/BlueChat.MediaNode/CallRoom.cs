@@ -1128,6 +1128,10 @@ public sealed class CallRoom : IDisposable
             case NodeAction.Restart:
                 Disconnect(target, "restarting");
                 break;
+            case NodeAction.Rename when command.Name is { } name && name != target.Session.DisplayName:
+                target.Session.DisplayName = name;
+                BroadcastRoster();
+                break;
         }
     }
 

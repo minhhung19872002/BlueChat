@@ -18,6 +18,7 @@ public sealed class NodeCommandTests
                 | CallPermissions.RealTimeText),
             new(call, NodeAction.Remove, who),
             new(call, NodeAction.End),
+            new(call, NodeAction.Rename, who, Name: "An (Sales)"),
         ];
         foreach (var command in commands)
         {
@@ -39,6 +40,11 @@ public sealed class NodeCommandTests
     [InlineData("""{"v":1,"call":"00000000000000000000000000000001","action":"Mute","participant":"bob"}""")]
     [InlineData("""{"v":1,"call":"00000000000000000000000000000001","action":"Permissions","participant":"00000000000000000000000000000002"}""")]
     [InlineData("""{"v":1,"call":"00000000000000000000000000000001","action":"Permissions","participant":"00000000000000000000000000000002","permissions":99}""")]
+    // A rename (T-664) carries a name: present, not blank, at most 100 characters, no control characters.
+    [InlineData("""{"v":1,"call":"00000000000000000000000000000001","action":"Rename","participant":"00000000000000000000000000000002"}""")]
+    [InlineData("""{"v":1,"call":"00000000000000000000000000000001","action":"Rename","participant":"00000000000000000000000000000002","name":"  "}""")]
+    [InlineData("""{"v":1,"call":"00000000000000000000000000000001","action":"Rename","participant":"00000000000000000000000000000002","name":"a\nb"}""")]
+    [InlineData("""{"v":1,"call":"00000000000000000000000000000001","action":"Rename","name":"An"}""")]
     public void Anything_else_is_not_a_command(string json) => NodeCommand.Parse(json).Should().BeNull();
 
     [Fact]

@@ -46,6 +46,76 @@ public sealed class MeetingRoomTests(StackFixture stack)
         .Single(p => p.GetProperty("userId").GetGuid() == userId).GetProperty("response").GetInt32();
 
     [Fact]
+    public async Task People_edit_their_display_name_for_the_meeting_only_where_the_policy_and_the_organiser_allow_it()
+    {
+        // T-664: "Let people edit their display name"; off by default for every organisation and every meeting.
+        var tenant = "name-" + Guid.NewGuid().ToString("N")[..10];
+        var admin = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Admin") with { Roles = ["Chat.Admin"] }), "en");
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-name");
+        var created = (await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Panel", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC",
+            invitees = new object[] { new { userId = an.Id, required = true } },
+        }))).GetProperty("meeting");
+        var (id, chat) = (created.GetProperty("id").GetGuid(), created.GetProperty("conversationId").GetGuid());
+        object Options(bool edit) => new
+        {
+            lobbyBypass = "Organization", presenters = "Everyone", presenterIds = Array.Empty<Guid>(), attendeeMic = true, attendeeCamera = true,
+            chat = "On", reactions = true, recordAutomatically = false, locked = false, hideAttendeeNames = false, allowForwarding = true,
+            letPeopleEditName = edit,
+        };
+        var callId = (await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }))).GetProperty("id").GetGuid();
+        await DataAsync(await org.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        await DataAsync(await an.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+
+        // Without the policy the organiser cannot turn it on; nobody renames.
+        (await DataAsync(await org.Client.GetAsync("/api/v1/me"))).GetProperty("participantNameChange").GetBoolean().Should().BeFalse();
+        (await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", Options(true)))).GetProperty("letPeopleEditName").GetBoolean()
+            .Should().BeFalse();
+        await RefusedAsync(await an.Client.PutAsJsonAsync($"/api/v1/calls/{callId}/name", new { name = "An (Sales)" }), HttpStatusCode.Forbidden, "call_rename_off");
+        (await DataAsync(await an.Client.GetAsync($"/api/v1/calls/{callId}"))).GetProperty("namesEditable").GetBoolean().Should().BeFalse();
+
+        // The administrator turns the policy on; the meeting still needs its option.
+        await DataAsync(await admin.PostAsJsonAsync("/api/v1/admin/policies", new { type = 1, name = "Global", settings = new { participantNameChange = true } }));
+        (await DataAsync(await org.Client.GetAsync("/api/v1/me"))).GetProperty("participantNameChange").GetBoolean().Should().BeTrue();
+        await RefusedAsync(await an.Client.PutAsJsonAsync($"/api/v1/calls/{callId}/name", new { name = "An (Sales)" }), HttpStatusCode.Forbidden, "call_rename_off");
+        (await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", Options(true)))).GetProperty("letPeopleEditName").GetBoolean()
+            .Should().BeTrue();
+
+        await using var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection);
+        var heard = new System.Collections.Concurrent.ConcurrentQueue<NodeCommand>();
+        await valkey.GetSubscriber().SubscribeAsync(RedisChannel.Pattern(NodeCommand.ChannelFor("*")), (_, value) =>
+        {
+            // Saving the options also sends everyone's rights; only the rename counts here.
+            if (NodeCommand.Parse(value.ToString()) is { Action: NodeAction.Rename } command && command.CallId == callId) heard.Enqueue(command);
+        });
+        await RefusedAsync(await an.Client.PutAsJsonAsync($"/api/v1/calls/{callId}/name", new { name = new string('a', 101) }), HttpStatusCode.BadRequest,
+            "call_name_invalid");
+        var renamed = await DataAsync(await an.Client.PutAsJsonAsync($"/api/v1/calls/{callId}/name", new { name = "  An (Sales)  " }));
+        renamed.GetProperty("namesEditable").GetBoolean().Should().BeTrue();
+        var mine = renamed.GetProperty("participants").EnumerateArray().Single(p => p.GetProperty("userId").GetGuid() == an.Id);
+        (mine.GetProperty("displayName").GetString(), mine.GetProperty("nameEdited").GetBoolean()).Should().Be(("An (Sales)", true));
+        for (var i = 0; i < 200 && heard.IsEmpty; i++) await Task.Delay(25);
+        // Every node serving the call is told.
+        heard.Should().NotBeEmpty().And.OnlyContain(c => c.Name == "An (Sales)" && c.Participant == an.Id.ToString("N"));
+
+        // Reconnecting keeps the meeting name; the organiser sees it too.
+        var ticket = (await DataAsync(await an.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null))).GetProperty("ticket").GetString()!;
+        var payload = ticket.Split('.')[1].Replace('-', '+').Replace('_', '/');
+        var claims = JsonDocument.Parse(Convert.FromBase64String(payload.PadRight(payload.Length + (4 - payload.Length % 4) % 4, '='))).RootElement;
+        claims.GetProperty("name").GetString().Should().Be("An (Sales)");
+        (await DataAsync(await org.Client.GetAsync($"/api/v1/calls/{callId}"))).GetProperty("participants").EnumerateArray()
+            .Single(p => p.GetProperty("userId").GetGuid() == an.Id).GetProperty("nameEdited").GetBoolean().Should().BeTrue();
+
+        // Empty goes back to their own name.
+        var back = await DataAsync(await an.Client.PutAsJsonAsync($"/api/v1/calls/{callId}/name", new { name = "" }));
+        back.GetProperty("participants").EnumerateArray().Single(p => p.GetProperty("userId").GetGuid() == an.Id).GetProperty("nameEdited").GetBoolean()
+            .Should().BeFalse();
+    }
+
+    [Fact]
     public async Task The_organisers_meeting_policy_asks_for_consent_before_anyone_joins()
     {
         // T-494: "Enable pre-meeting participant consent" with the organisation's own message; asked once per call.

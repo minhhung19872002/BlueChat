@@ -17,6 +17,7 @@ const notBot = vi.fn((_callId: string, _userId: string) => Promise.resolve({}));
 const makeInterpreter = vi.fn((_callId: string, _userId: string, _from: string, _to: string) => Promise.resolve({}));
 const makeAttendee = vi.fn((_callId: string, _userId: string) => Promise.resolve({}));
 const setInterpreting = vi.fn((_callId: string, _language: string) => Promise.resolve({}));
+const setName = vi.fn((_callId: string, _name: string) => Promise.resolve({}));
 vi.mock("../api/calls", async (original) => ({
   ...(await original<typeof import("../api/calls")>()),
   callsApi: { hold: () => Promise.resolve({}), people: (q: string) => people(q), invite: (c: string, u: string) => invite(c, u),
@@ -25,7 +26,7 @@ vi.mock("../api/calls", async (original) => ({
     setRecording: (c: string, on: boolean) => setRecording(c, on), notBot: (c: string, u: string) => notBot(c, u),
     setDelegatesLocked: (c: string, l: boolean) => setDelegatesLocked(c, l), park: (c: string) => park(c),
     makeInterpreter: (c: string, u: string, f: string, t: string) => makeInterpreter(c, u, f, t), makeAttendee: (c: string, u: string) => makeAttendee(c, u),
-    setInterpreting: (c: string, l: string) => setInterpreting(c, l) },
+    setInterpreting: (c: string, l: string) => setInterpreting(c, l), setName: (c: string, n: string) => setName(c, n) },
 }));
 const getOptions = vi.fn((_id: string): Promise<{ productionControl?: string; attendeeView?: string; producerIds: string[] }> => Promise.resolve({ producerIds: [] }));
 const getMeeting = vi.fn((_id: string): Promise<{ type: number; eventStartedAt: string | null }> => Promise.resolve({ type: 0, eventStartedAt: null }));
@@ -75,6 +76,29 @@ describe("call view", () => {
     unmount();
     render(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={call} me="bob" onHangUp={() => undefined} />);
     expect(screen.queryByRole("button", { name: "Report this call" })).toBeNull();
+  });
+
+  it("lets me edit my display name for the meeting where it is on, and marks edited names (T-664)", async () => {
+    const base = { id: "call-1", conversationId: "chat-1", video: false, state: 1, startedBy: "me", startedAt: "", answeredAt: "", endedAt: null };
+    const people = [{ userId: "me", response: 1, joinedAt: "", role: 2, displayName: "Me" },
+      { userId: "ben", response: 1, joinedAt: "", role: 2, displayName: "Ben (Sales)", nameEdited: true }];
+    const view = (namesEditable: boolean) => <CallView snapshot={{ ...snapshot, participants: [{ id: "ben", name: "Ben (Sales)" }] }} connection={connection}
+      callId="call-1" call={{ ...base, participants: people, namesEditable }} me="me" role={2} permissions={31} onHangUp={() => undefined} />;
+    const { rerender } = render(view(false));
+    expect(screen.getAllByText("(edited)").length).toBe(1); // on Ben's tile
+    fireEvent.click(screen.getByRole("button", { name: "People" }));
+    expect(screen.getAllByText("(edited)").length).toBe(2);
+    expect(screen.queryByRole("button", { name: "Edit display name" })).toBeNull();
+
+    rerender(view(true));
+    fireEvent.click(screen.getByRole("button", { name: "Edit display name" }));
+    const field = screen.getByRole("textbox", { name: "Your name in this meeting" });
+    expect((field as HTMLInputElement).value).toBe("Me");
+    expect(field.getAttribute("maxlength")).toBe("100");
+    fireEvent.change(field, { target: { value: "  Me (Hanoi) " } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(setName).toHaveBeenCalledWith("call-1", "Me (Hanoi)"));
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: "Your name in this meeting" })).toBeNull());
   });
 
   it("puts trust badges in the people panel (T-329)", () => {

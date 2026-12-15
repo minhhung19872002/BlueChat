@@ -1125,6 +1125,10 @@ public sealed record MeetingOptionsDto
     /// 2026-12-15: "To prevent attendees from posting questions, turn off the Questions toggle"). People still read, vote and reply.</summary>
     public bool QaQuestionsOff { get; init; }
 
+    /// <summary>"Let people edit their display name" (T-664; Microsoft Tech Community "Edit your display name in Teams meetings", updated 2025-03-19, read 2026-12-15): off by default, and only where the organiser's meeting policy has
+    /// ParticipantNameChange.</summary>
+    public bool LetPeopleEditName { get; init; }
+
     /// <summary>Co-organisers (T-152): invitees of the organisation who run the meeting with the organiser, at most 10.</summary>
     public IReadOnlyList<Guid> CoOrganizerIds { get; init; } = [];
 
@@ -1347,6 +1351,12 @@ public sealed class UpdateMeetingOptionsHandler(BlueChatDbContext db, ICurrentUs
         if (!organizerPolicy.AttendeeIdentityMasking && !current.HideAttendeeNames)
         {
             request = request with { Options = request.Options with { HideAttendeeNames = false } };
+        }
+
+        // Editing display names only where the organiser's policy turns it on (T-664).
+        if (!organizerPolicy.ParticipantNameChange)
+        {
+            request = request with { Options = request.Options with { LetPeopleEditName = false } };
         }
 
         // Watermarks only where the organiser's policy allows scheduling them (T-627); a sensitivity label may still put them on.

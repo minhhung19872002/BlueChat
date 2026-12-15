@@ -28,7 +28,9 @@ public sealed record CallDto(Guid Id, Guid ConversationId, bool Video, CallState
     /// <summary>A one-on-one call: recorded as the calling policy says, not the meeting policy (T-637).</summary>
     bool OneOnOne = false,
     /// <summary>People holding the call whose calling policy turns music on hold off (T-638): those they hold hear silence.</summary>
-    IReadOnlyList<Guid>? SilentHold = null);
+    IReadOnlyList<Guid>? SilentHold = null,
+    /// <summary>"Let people edit their display name" is on in this meeting (T-664): those in it may give themselves a name here.</summary>
+    bool NamesEditable = false);
 
 /// <summary><see cref="Guest"/>: an anonymous guest (T-178) — shown with an "Unverified" label.</summary>
 public sealed record CallParticipantDto(Guid UserId, CallResponse Response, DateTimeOffset? JoinedAt, CallRole? Role = null, string? DisplayName = null,
@@ -47,7 +49,9 @@ public sealed record CallParticipantDto(Guid UserId, CallResponse Response, Date
     /// <summary>An interpreter's language now (T-598), when they switched from the one in the meeting's options.</summary>
     string? InterpretingInto = null,
     /// <summary>An attendee brought on screen (T-602).</summary>
-    bool BroughtOnScreen = false);
+    bool BroughtOnScreen = false,
+    /// <summary>The name shown is one they gave themselves in this meeting (T-664): "(Edited)" by it.</summary>
+    bool NameEdited = false);
 
 /// <summary>What a browser needs to join: the ticket and the node's signalling WebSocket.</summary>
 public sealed record CallTicketDto(Guid CallId, string Ticket, string SignalUrl, string Participant, DateTimeOffset ExpiresAt,
@@ -157,14 +161,15 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
         var participants = await db.CallParticipants.AsNoTracking().Where(p => p.CallId == call.Id)
             .Select(p => new
             {
-                p, DisplayName = p.GuestName ?? db.Users.Where(u => u.Id == p.UserId).Select(u => u.DisplayName).FirstOrDefault(),
+                p, DisplayName = p.MeetingName ?? p.GuestName ?? db.Users.Where(u => u.Id == p.UserId).Select(u => u.DisplayName).FirstOrDefault(),
                 Trust = p.GuestName != null ? 0 : db.Users.Where(u => u.Id == p.UserId).Select(u => u.ExternalTenantId != null ? 2 : u.IsGuest ? 1 : 0).FirstOrDefault(),
                 OnBehalfOfName = p.OnBehalfOf == null ? null : db.Users.Where(u => u.Id == p.OnBehalfOf).Select(u => u.DisplayName).FirstOrDefault(),
                 HandedOverToName = p.HandedOverTo == null ? null : db.Users.Where(u => u.Id == p.HandedOverTo).Select(u => u.DisplayName).FirstOrDefault(),
             })
             .Where(x => x.DisplayName != null).OrderBy(x => x.p.CreatedAt)
             .Select(x => new CallParticipantDto(x.p.UserId, x.p.Response, x.p.JoinedAt, x.p.Role, x.DisplayName, x.p.GuestName != null,
-                x.p.MicDisabled, x.p.CameraDisabled, x.Trust, false, x.p.SuspectedBot, x.OnBehalfOfName, x.HandedOverToName, x.p.InterpretingInto, x.p.BroughtOnScreen)).ToListAsync(ct);
+                x.p.MicDisabled, x.p.CameraDisabled, x.Trust, false, x.p.SuspectedBot, x.OnBehalfOfName, x.HandedOverToName, x.p.InterpretingInto, x.p.BroughtOnScreen,
+                x.p.MeetingName != null)).ToListAsync(ct);
         var outsiders = participants.Where(p => p.Trust == 2).Select(p => p.UserId).ToList();
         if (outsiders.Count > 0)
         {
@@ -177,7 +182,15 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
             recording, ScreenShare: call.ScreenShare, DelegatesLocked: call.DelegatesLocked, AnnounceDelegates: participants.Any(p => p.OnBehalfOfName != null) && await AnnounceDelegatesAsync(call, ct),
             Parked: call.ParkCode != null, Interpreters: await InterpretersAsync(call, ct),
             OneOnOne: await db.Conversations.AsNoTracking().AnyAsync(c => c.Id == call.ConversationId && c.Type == ConversationType.OneOnOne, ct),
-            SilentHold: await SilentHoldAsync(call, ct));
+            SilentHold: await SilentHoldAsync(call, ct), NamesEditable: await NamesEditableAsync(call, ct));
+    }
+
+    private async Task<bool> NamesEditableAsync(Call call, CancellationToken ct)
+    {
+        var meeting = await db.Meetings.AsNoTracking().Where(m => m.ConversationId == call.ConversationId).Select(m => new { m.Options, m.OrganizerId })
+            .FirstOrDefaultAsync(ct);
+        return meeting is not null && BlueChat.Application.Features.Meetings.MeetingOptionsDto.Read(meeting.Options).LetPeopleEditName
+            && (await policies.MeetingAsync(meeting.OrganizerId, ct)).ParticipantNameChange;
     }
 
     private async Task<IReadOnlyList<BlueChat.Application.Features.Meetings.MeetingInterpreter>?> InterpretersAsync(Call call, CancellationToken ct)
@@ -851,7 +864,9 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
             await access.PublishAsync(call, "call.changed", ct);
         }
 
-        var name = await db.Users.AsNoTracking().Where(u => u.Id == currentUser.UserId).Select(u => u.DisplayName).FirstAsync(ct);
+        // The name given in this meeting (T-664) also after reconnecting.
+        var name = participant.MeetingName
+            ?? await db.Users.AsNoTracking().Where(u => u.Id == currentUser.UserId).Select(u => u.DisplayName).FirstAsync(ct);
         var expires = now.Add(CallTicket.Lifetime);
         // A town hall's audience may be served by another node relaying from this call's own (docs/00 D62).
         var node = await placement.PlaceAsync(call, meeting, participant.Role, now);
@@ -1869,3 +1884,59 @@ public sealed class GetCallsHeldForMeHandler(BlueChatDbContext db, ICurrentUser 
             others.Where(o => o.CallId == h.CallId).Select(o => new CallPersonDto(o.Id, o.DisplayName)).ToList())).ToList();
     }
 }
+
+/// <summary>
+/// "Edit display name" (T-664; Microsoft Tech Community "Edit your display name in Teams meetings", updated 2025-03-19, read 2026-12-15): in a meeting whose organiser turned on "Let people edit their display name", someone in it
+/// enters "the display name you want everyone to see"; "Name changes will remain in place for the duration of the meeting only and do not get
+/// applied to participants' original name on their People card", and "Permanent meeting artifacts, such as the attendance report and
+/// transcriptions, will not reflect name changes". Empty goes back to their own name. The media node shows the new name at once.
+/// </summary>
+public sealed record SetMeetingName(Guid CallId, string? Name) : IRequest<CallDto>;
+
+public sealed class SetMeetingNameHandler(BlueChatDbContext db, ICurrentUser currentUser, CallAccess access, MediaNodes nodes,
+    BlueChat.Infrastructure.Policies.IPolicyResolver policies) : IRequestHandler<SetMeetingName, CallDto>
+{
+    /// <summary>As long as a display name may be.</summary>
+    public const int MaxName = 100;
+
+    public async Task<CallDto> Handle(SetMeetingName request, CancellationToken ct)
+    {
+        var call = await access.RequireAsync(request.CallId, ct);
+        if (call.State == CallState.Ended)
+        {
+            throw AppException.Conflict("call_ended");
+        }
+
+        var meeting = await db.Meetings.AsNoTracking().FirstOrDefaultAsync(m => m.ConversationId == call.ConversationId, ct);
+        if (meeting is null || !BlueChat.Application.Features.Meetings.MeetingOptionsDto.Read(meeting.Options).LetPeopleEditName
+            || !(await policies.MeetingAsync(meeting.OrganizerId, ct)).ParticipantNameChange)
+        {
+            throw AppException.Forbidden("call_rename_off");
+        }
+
+        var me = await db.CallParticipants.FirstOrDefaultAsync(p => p.CallId == call.Id && p.UserId == currentUser.UserId && p.Response == CallResponse.Joined, ct)
+            ?? throw AppException.Forbidden("call_rename_off");
+        var name = request.Name?.Trim() is { Length: > 0 } given ? given : null;
+        if (name is { Length: > MaxName } || (name is not null && name.Any(char.IsControl)))
+        {
+            throw AppException.BadRequest("call_name_invalid");
+        }
+
+        var own = await db.Users.AsNoTracking().Where(u => u.Id == currentUser.UserId).Select(u => u.DisplayName).FirstAsync(ct);
+        if (name == own)
+        {
+            name = null;
+        }
+
+        if (me.MeetingName != name)
+        {
+            me.MeetingName = name;
+            await db.SaveChangesAsync(ct);
+            await nodes.SendToCallAsync(call.NodeId, new NodeCommand(call.Id, NodeAction.Rename, currentUser.UserId.ToString("N"), Name: name ?? own));
+            await access.PublishAsync(call, "call.changed", ct);
+        }
+
+        return await access.DtoAsync(call, ct);
+    }
+}
+

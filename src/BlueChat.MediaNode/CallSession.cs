@@ -88,7 +88,8 @@ public sealed class CallSession : IDisposable
 
     public PeerTransport Transport { get; }
 
-    public string DisplayName { get; }
+    /// <summary>Changed by a Rename from the API (T-664).</summary>
+    public string DisplayName { get; internal set; }
 
     public int AudioPt { get; private set; } = -1;
 

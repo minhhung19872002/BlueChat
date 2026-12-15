@@ -168,6 +168,8 @@ export interface Me {
   registrationQuestions?: string;
   /** Whether I may word my webinars' registrant mails (events policy AllowEmailEditing, T-655). */
   eventEmailEditing?: boolean;
+  /** Whether my meetings may let people edit their display name (meeting policy ParticipantNameChange, T-664). */
+  participantNameChange?: boolean;
   /** Whether my meetings may turn on "Prevent copying" (meeting policy, T-619). */
   copyRestriction?: boolean;
   /** Whether my meetings have Q&A (meeting policy, T-620). */

@@ -1993,6 +1993,10 @@ public sealed class CallParticipant : Entity
 
     /// <summary>An attendee brought on screen (T-602) where attendees watch what is managed: they get mic and camera until taken off.</summary>
     public bool BroughtOnScreen { get; set; }
+
+    /// <summary>The name this person gave themselves in this meeting (T-664; Microsoft Tech Community "Edit your display name in Teams meetings", updated 2025-03-19, read 2026-12-15: "Name changes will remain in place for the
+    /// duration of the meeting only"); null is their own name. Attendance reports keep the original.</summary>
+    public string? MeetingName { get; set; }
 }
 
 public enum QuestionState

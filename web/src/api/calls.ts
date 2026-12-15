@@ -39,6 +39,8 @@ export interface CallInfo {
   oneOnOne?: boolean;
   /** People holding the call whose calling policy turns music on hold off (T-638). */
   silentHold?: string[] | null;
+  /** "Let people edit their display name" is on in this meeting (T-664). */
+  namesEditable?: boolean;
   /** A meeting with language interpretation (T-597, T-599): its interpreters; absent or null when it has none. */
   interpreters?: { userId: string; from: string; to: string }[] | null;
   participants: { userId: string; response: number; joinedAt: string | null; role?: number | null; displayName?: string | null;
@@ -50,6 +52,8 @@ export interface CallInfo {
     interpretingInto?: string | null;
     /** An attendee brought on screen (T-602): they speak and show their camera. */
     broughtOnScreen?: boolean;
+    /** The name shown is one they gave themselves in this meeting (T-664): "(edited)" by it. */
+    nameEdited?: boolean;
     /** An anonymous guest (T-178): shown as unverified. */
     guest?: boolean;
     /** Microphone or camera turned off for this person by those running the meeting (T-164). */
@@ -191,6 +195,8 @@ export const callsApi = {
   /** A meeting's lobby (T-151): let people in (none named: everyone waiting) or turn them away. */
   lobby: (callId: string, userIds: string[], admit: boolean) => request<CallInfo>("POST", `/api/v1/calls/${callId}/lobby`, { userIds, admit }),
   /** "This is not a bot" (T-515): an organiser clears the suspected-bot mark. */
+  /** "Edit display name" (T-664): my name in this meeting only; empty goes back to my own. */
+  setName: (callId: string, name: string) => request<CallInfo>("PUT", `/api/v1/calls/${callId}/name`, { name }),
   notBot: (callId: string, userId: string) => request<CallInfo>("POST", `/api/v1/calls/${callId}/participants/${userId}/not-bot`),
   decline: (callId: string) => request<CallInfo>("POST", `/api/v1/calls/${callId}/decline`),
   /** Adds someone to the call (T-134): they ring and may join. */

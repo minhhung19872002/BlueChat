@@ -19,7 +19,7 @@ const PRESENTERS = ["Organizers", "Specific", "Organization", "Everyone"] as con
 const PRODUCTION = ["Organizers", "Presenters", "Specific"] as const;
 const ATTENDEE_VIEW = ["On", "Preview", "Off"] as const;
 const CHAT = ["On", "InMeetingOnly", "Off"] as const;
-const SWITCHES = ["attendeeMic", "attendeeCamera", "reactions", "qaOff", "qaModerated", "qaPresentersManage", "qaAnonymousPosts", "qaRepliesOff", "qaQuestionsOff", "recordAutomatically", "locked", "hideAttendeeNames", "verifyGuests", "showJoinInfo", "allowForwarding", "allowInviteForwarding", "preventScreenCapture", "preventCopying", "watermarkSharedContent", "watermarkVideo"] as const;
+const SWITCHES = ["attendeeMic", "attendeeCamera", "reactions", "qaOff", "qaModerated", "qaPresentersManage", "qaAnonymousPosts", "qaRepliesOff", "qaQuestionsOff", "letPeopleEditName", "recordAutomatically", "locked", "hideAttendeeNames", "verifyGuests", "showJoinInfo", "allowForwarding", "allowInviteForwarding", "preventScreenCapture", "preventCopying", "watermarkSharedContent", "watermarkVideo"] as const;
 
 /**
  * Meeting options (T-148): the organiser chooses who goes straight in, who presents (specific people among the invitees),
@@ -65,11 +65,14 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
   // Watermarks my meeting policy does not let me schedule (T-627).
   const noShareMark = useSession((s) => s.me?.watermarkSharedContent) === false && mine;
   const noVideoMark = useSession((s) => s.me?.watermarkVideo) === false && mine;
+  // Editing display names not turned on by my meeting policy (T-664; off by default).
+  const noRenaming = useSession((s) => s.me?.participantNameChange) !== true && mine;
   const locked = new Set<keyof MeetingOptions>([...lockedBy(label), ...(template?.locked ?? []), ...(reactionsOff ? ["reactions" as const] : []),
     ...(reportFixed ? ["attendanceReport" as const] : []), ...(copyOff ? ["preventCopying" as const] : []), ...(qaOff ? ["qaOff" as const] : []),
     ...(recordersFixed ? ["recorders" as const] : []), ...(noMasking && !loaded.data?.hideAttendeeNames ? ["hideAttendeeNames" as const] : []),
     ...(noShareMark ? ["watermarkSharedContent" as const] : []), ...(noVideoMark ? ["watermarkVideo" as const] : [])]);
-  const hidden = new Set<keyof MeetingOptions>([...(template?.hidden ?? []), ...(noAutoRecording ? ["recordAutomatically" as const] : [])]);
+  const hidden = new Set<keyof MeetingOptions>([...(template?.hidden ?? []), ...(noAutoRecording ? ["recordAutomatically" as const] : []),
+    ...(noRenaming ? ["letPeopleEditName" as const] : [])]);
 
   const save = async () => {
     if (!options) return;

@@ -21,7 +21,7 @@ import { RttPanel } from "./RttPanel";
 import { CommentsPanel } from "./CommentsPanel";
 import { startHoldTone } from "./ringtone";
 import { playChime } from "../notify/chime";
-import { useEffect, useMemo, useRef, useState, useCallback, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, useCallback, type CSSProperties, type FormEvent } from "react";
 import { ApiError } from "../api/errors";
 import { meetingsApi, type Meeting, type MeetingOptions } from "../api/meetings";
 import { townHallsApi } from "../api/townhalls";
@@ -37,6 +37,9 @@ import { MicLevel } from "./MicLevel";
 import { Watermark, type CallWatermark } from "./Watermark";
 import { choosableLanguages, INTERPRETATION_LANGUAGES, interpretingNow, languageName, voiceVolume, type MeetingInterpreter } from "./interpretation";
 import { ArrangedControls } from "./ArrangedControls";
+
+/** As long as a display name may be in a meeting (T-664). */
+export const MAX_MEETING_NAME = 100;
 
 /** Meeting type of a town hall (docs/00 D61). */
 const TOWN_HALL = 5;
@@ -226,6 +229,14 @@ function People({ call, me, role, inRoom, snapshot, connection, admits, managesV
     .sort((a, b) => (a.hand || Infinity) - (b.hand || Infinity));
   const act = (promise: Promise<unknown>) => void promise.catch(() => undefined);
   const [interpreterFor, setInterpreterFor] = useState<string | null>(null);
+  // "Edit display name" (T-664): my name in this meeting, typed in my own row.
+  const [naming, setNaming] = useState<string | null>(null);
+  const [nameError, setNameError] = useState(false);
+  const saveName = async (event: FormEvent) => {
+    event.preventDefault();
+    if (naming === null) return;
+    try { await callsApi.setName(call.id, naming.trim()); setNaming(null); setNameError(false); } catch { setNameError(true); }
+  };
   const roleName = (r: number | null | undefined) => t(r === CallRole.Organizer ? "call.organizer" : r === CallRole.CoOrganizer ? "call.coOrganizer"
     : r === CallRole.Presenter ? "call.presenter" : "call.attendee");
   return (
@@ -243,7 +254,15 @@ function People({ call, me, role, inRoom, snapshot, connection, admits, managesV
           const target = moderates && p.userId !== me && p.role !== CallRole.Organizer && (runsMeeting(role) || p.role !== CallRole.CoOrganizer);
           return (
             <li key={p.userId}>
-              <span>{name}</span>{p.guest && <small className="bc-call-unverified">{t("call.unverified")}</small>}
+              <span>{name}</span>{p.nameEdited && <small className="bc-call-edited">{t("call.nameEdited")}</small>}
+              {p.guest && <small className="bc-call-unverified">{t("call.unverified")}</small>}
+              {p.userId === me && call.namesEditable && naming === null && <button type="button" onClick={() => { setNaming(name); setNameError(false); }}>
+                {t("call.editName")}</button>}
+              {p.userId === me && naming !== null && <form className="bc-call-name-form" onSubmit={(event) => void saveName(event)}>
+                <input autoFocus aria-label={t("call.nameInMeeting")} maxLength={MAX_MEETING_NAME} value={naming} onChange={(event) => setNaming(event.target.value)} />
+                <button type="submit">{t("call.nameSave")}</button><button type="button" onClick={() => setNaming(null)}>{t("call.nameCancel")}</button>
+                {nameError && <span role="alert">{t("call.nameFailed")}</span>}
+                <small>{t("call.nameNote")}</small></form>}
               {call.interpreters?.some((i) => i.userId === p.userId) && <small className="bc-call-interpreter-badge">{t("call.interpreter")}</small>}
               {p.trust === 1 && <TrustBadge kind="guest" />}{p.trust === 2 && <TrustBadge kind="external" />}
               {p.scamSuspected && <small className="bc-call-scam-badge">{t("call.scamSuspected")}</small>}
@@ -638,6 +657,8 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   const [listen, setListen] = useState(() => localStorage.getItem("bc.call.listen") ?? "");
   const [balance, setBalance] = useState(() => { const kept = Number(localStorage.getItem("bc.call.balance") ?? "0.25"); return kept >= 0 && kept <= 1 ? kept : 0.25; });
   const interpreting = interpretingNow(interpreters, call?.participants);
+  // Names edited for the meeting (T-664), by node id: "(edited)" on their tiles.
+  const renamed = new Set((call?.participants ?? []).filter((p) => p.nameEdited).map((p) => p.userId.replace(/-/g, "")));
   const listenable = choosableLanguages(interpreters, interpreting);
   const myInterpreting = interpreting.filter((i) => me !== undefined && i.userId.replace(/-/g, "").toLowerCase() === me.replace(/-/g, "").toLowerCase());
   const openOptions = () => {
@@ -778,6 +799,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
               <TileReaction reactions={snapshot.reactions} participant={p.id} branded={branded} />
               <figcaption>{snapshot.spotlight === p.id && <StarOutlined aria-label={t("call.inSpotlight")} />}
                 {snapshot.hands.includes(p.id) && <HandBadge order={snapshot.hands.indexOf(p.id) + 1} />}{p.name}
+                {renamed.has(p.id) && <small className="bc-call-edited">{t("call.nameEdited")}</small>}
                 {signers.includes(p.id) && <span className="bc-call-signer-tag">{t("call.signer")}</span>}
                 {snapshot.states[p.id]?.mic === false && <AudioMutedOutlined aria-label={t("call.micOffOf", { name: p.name })} />}</figcaption>
               <div className="bc-call-tile-actions">

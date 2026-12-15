@@ -25,6 +25,9 @@ public enum NodeAction
 
     /// <summary>Disconnect the participant because the event restarts (T-658): they go back to the join screen and wait for its start.</summary>
     Restart,
+
+    /// <summary>The participant edited their display name for this meeting (T-664): everyone's roster shows <c>name</c> from now on.</summary>
+    Rename,
 }
 
 /// <summary>
@@ -34,9 +37,12 @@ public enum NodeAction
 /// authenticated: the same trust the API already gives the nodes' registrations there.
 /// </summary>
 public sealed record NodeCommand(Guid CallId, NodeAction Action, string? Participant = null, CallPermissions? Permissions = null,
-    string? Upstream = null, string? Ticket = null)
+    string? Upstream = null, string? Ticket = null, string? Name = null)
 {
     public const int Version = 1;
+
+    /// <summary>The longest display name a Rename carries.</summary>
+    public const int MaxName = 100;
     public const int MaxBytes = 8192;
 
     /// <summary>Every permission a command may carry: a person's <see cref="CallPermissions"/> (BUG-152: a fixed 0–63 dropped Produce, Masked,
@@ -49,7 +55,7 @@ public sealed record NodeCommand(Guid CallId, NodeAction Action, string? Partici
     public string Write() => JsonSerializer.Serialize(new
     {
         v = Version, call = CallId.ToString("N"), action = Action.ToString(), participant = Participant, permissions = (int?)Permissions,
-        upstream = Upstream, ticket = Ticket,
+        upstream = Upstream, ticket = Ticket, name = Name,
     });
 
     /// <summary>The command, or null when it is not a valid version 1 command (wrong shape, unknown action, missing fields).</summary>
@@ -109,13 +115,25 @@ public sealed record NodeCommand(Guid CallId, NodeAction Action, string? Partici
                 (upstream, ticket) = (u.GetString(), t.GetString());
             }
 
+            string? name = null;
+            if (action == NodeAction.Rename)
+            {
+                if (!root.TryGetProperty("name", out var n) || n.ValueKind != JsonValueKind.String
+                    || n.GetString() is not { Length: > 0 and <= MaxName } text || text.Trim().Length == 0 || text.Any(char.IsControl))
+                {
+                    return null;
+                }
+
+                name = text;
+            }
+
             // Everything but End and Upstream names someone; Permissions also says what they may do now.
             if ((action is not NodeAction.End and not NodeAction.Upstream && participant is null) || (action == NodeAction.Permissions && permissions is null))
             {
                 return null;
             }
 
-            return new NodeCommand(callId, action, participant, permissions, upstream, ticket);
+            return new NodeCommand(callId, action, participant, permissions, upstream, ticket, name);
         }
         catch (JsonException)
         {

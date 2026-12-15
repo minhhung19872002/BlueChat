@@ -238,3 +238,18 @@ describe("meeting options: watermarks my meeting policy does not allow (T-627)",
     session.me = {};
   });
 });
+
+describe("meeting options: editing display names only with my meeting policy (T-664)", () => {
+  it("offers the switch only when the policy turns it on, which is off by default", async () => {
+    options.mockResolvedValue(base);
+    session.me = {};
+    const first = open();
+    await screen.findByLabelText("meetingOptions.attendeeMic");
+    expect(screen.queryByLabelText("meetingOptions.letPeopleEditName")).toBeNull();
+    first.unmount();
+    session.me = { participantNameChange: true };
+    open();
+    expect((await screen.findByLabelText("meetingOptions.letPeopleEditName") as HTMLInputElement).disabled).toBe(false);
+    session.me = {};
+  });
+});

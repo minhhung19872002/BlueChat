@@ -532,6 +532,10 @@
 
 /* Interpreters in the people list (T-599): their badge and the two languages picked for a new one. */
 .bc-call-interpreter-badge { margin-inline-start: 0.35rem; padding: 0 0.35rem; border-radius: 0.25rem; background: rgba(120, 170, 255, 0.18); font-size: 0.75rem; }
+.bc-call-edited { margin-inline-start: 0.35rem; font-size: 0.75rem; opacity: 0.8; }
+.bc-call-name-form { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; inline-size: 100%; margin-block: 0.35rem; }
+.bc-call-name-form input { flex: 1 1 10rem; min-inline-size: 0; }
+.bc-call-name-form small { flex-basis: 100%; opacity: 0.8; }
 .bc-call-interpreter-pick { display: flex; flex-wrap: wrap; gap: 0.3rem; width: 100%; margin-top: 0.3rem; }
 
 /* Controls I arrange (T-603): each pinned one can be dragged; the rest wait under "More". */

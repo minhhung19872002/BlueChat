@@ -292,6 +292,11 @@ public sealed record MeetingPolicySettings
     /// <summary>"AllowWatermarkForCameraVideo" (T-627): "This setting allows scheduling meetings with watermarking for video enabled."</summary>
     public bool AllowWatermarkForCameraVideo { get; init; } = true;
 
+    /// <summary>"ParticipantNameChange" (T-664; Microsoft Tech Community "Edit your display name in Teams meetings", updated 2025-03-19, read 2026-12-15: "To access this feature, it must first be enabled by your organization's
+    /// admin using this policy. This feature is turned off by default for all tenants."): on, this person's meetings may let people edit
+    /// their display name.</summary>
+    public bool ParticipantNameChange { get; init; }
+
     /// <summary>"MeetingInviteLanguages" (T-628; same page): "Controls how the join information in meeting invitations is displayed by enforcing
     /// a common language or enabling up to two languages to be displayed." Empty: the organisation's language, as before.</summary>
     public IReadOnlyList<string> MeetingInviteLanguages { get; init; } = [];

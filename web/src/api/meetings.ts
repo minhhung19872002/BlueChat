@@ -146,6 +146,8 @@ export interface MeetingOptions {
   qaRepliesOff?: boolean;
   /** Only those who manage the Q&A post questions (T-657). */
   qaQuestionsOff?: boolean;
+  /** "Let people edit their display name" (T-664): only where the organiser's meeting policy allows it. */
+  letPeopleEditName?: boolean;
   /** Co-organisers (T-152): invitees of the organisation, at most 10; only the organiser changes the list. */
   coOrganizerIds: string[];
   /** Who controls a town hall's production tools — starts and ends it (T-334). */

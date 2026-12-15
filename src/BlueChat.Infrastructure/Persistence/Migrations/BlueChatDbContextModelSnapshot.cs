@@ -1112,6 +1112,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("joined_at");
 
+                    b.Property<string>("MeetingName")
+                        .HasColumnType("text")
+                        .HasColumnName("meeting_name");
+
                     b.Property<bool>("MicDisabled")
                         .HasColumnType("boolean")
                         .HasColumnName("mic_disabled");

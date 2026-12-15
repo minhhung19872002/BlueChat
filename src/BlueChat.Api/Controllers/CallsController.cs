@@ -101,6 +101,13 @@ public sealed class CallsController(IMediator mediator) : ControllerBase
 
     public sealed record InterpretingBody(string? Language);
 
+    /// <summary>"Edit display name" (T-664): my name in this meeting only; empty goes back to my own.</summary>
+    [HttpPut("calls/{callId:guid}/name")]
+    public async Task<ApiResponse<CallDto>> SetMeetingName(Guid callId, MeetingNameBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SetMeetingName(callId, body.Name), ct));
+
+    public sealed record MeetingNameBody(string? Name);
+
     /// <summary>"Make an interpreter" (T-599): someone in the meeting interprets from one language into another.</summary>
     [HttpPut("calls/{callId:guid}/participants/{userId:guid}/interpreter")]
     public async Task<ApiResponse<CallDto>> MakeInterpreter(Guid callId, Guid userId, InterpreterBody body, CancellationToken ct) =>
