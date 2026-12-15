@@ -2248,6 +2248,7 @@
     "recorders_Organizers": "Only organisers and co-organisers",
     "recorders_NoOne": "No one",
     "rejectLobby": "Reject anyone who can't bypass the lobby",
+    "registrantsBypassLobby": "Attendees with their registration link bypass the lobby",
     "attendanceReport": "Allow attendance report",
     "lobbyAdmitters": "Who can admit from the lobby?",
     "admitters_OrganizersAndPresenters": "Organisers, co-organisers and presenters",

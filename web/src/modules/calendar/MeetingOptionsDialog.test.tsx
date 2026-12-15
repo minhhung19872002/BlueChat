@@ -164,6 +164,19 @@ describe("event options: attendance reports fixed by my events policy (T-646)", 
   });
 });
 
+describe("webinar options: registrants bypass the lobby (T-651)", () => {
+  it("offers the switch for a webinar only", async () => {
+    options.mockResolvedValue({ ...base });
+    const openAs = (m: Meeting) => render(<QueryClientProvider client={new QueryClient()}><MeetingOptionsDialog meeting={m} me="me" onClose={() => undefined} /></QueryClientProvider>);
+    openAs({ ...meeting, type: 4 } as Meeting);
+    expect((await screen.findByLabelText("meetingOptions.registrantsBypassLobby") as HTMLInputElement).checked).toBe(false);
+    cleanup();
+    openAs(meeting);
+    await screen.findByLabelText("meetingOptions.rejectLobby");
+    expect(screen.queryByLabelText("meetingOptions.registrantsBypassLobby")).toBeNull();
+  });
+});
+
 describe("town hall options: the attendee chat (T-647)", () => {
   it("offers the switch for a town hall only, locked off when my events policy does not allow it", async () => {
     options.mockResolvedValue({ ...base, attendeeChat: false });

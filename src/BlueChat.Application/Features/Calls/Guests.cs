@@ -195,6 +195,8 @@ public sealed class GuestJoinMeetingHandler(BlueChatDbContext db, ITenantContext
                 // A suspected bot waits whatever the lobby settings say.
                 Response = suspectedBot ? CallResponse.Lobby
                     : options.LobbyBypass == LobbyBypass.Everyone && !guestsCurbed && !waitsForStart ? CallResponse.Admitted
+                    // A registrant with their own link is always the same guest, so a curbed guest is not someone new (T-651).
+                    : registration is not null && options.RegistrantsBypassLobby && meeting.Type == MeetingType.Webinar && !waitsForStart ? CallResponse.Admitted
                     // Nobody waits in the lobby (T-370): turned away at once.
                     : options.RejectLobby && !waitsForStart ? CallResponse.Denied : CallResponse.Lobby,
             };

@@ -110,6 +110,8 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
         </label>}
         <label className="bc-meeting-switch"><input type="checkbox" checked={options.rejectLobby ?? false}
           onChange={(e) => set({ rejectLobby: e.target.checked })} />{t("meetingOptions.rejectLobby")}</label>
+        {meeting.type === 4 && <label className="bc-meeting-switch"><input type="checkbox" checked={options.registrantsBypassLobby ?? false}
+          onChange={(e) => set({ registrantsBypassLobby: e.target.checked })} />{t("meetingOptions.registrantsBypassLobby")}</label>}
         {!hidden.has("presenters") && <label>{t("meetingOptions.presenters")}
           <select value={options.presenters} disabled={locked.has("presenters")} onChange={(e) => set({ presenters: e.target.value as MeetingOptions["presenters"] })}>
             {/* Hidden attendee names need chosen presenters, not everyone (T-507). */}

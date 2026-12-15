@@ -88,6 +88,8 @@ export interface MeetingOptions {
   lobbyAdmitters?: "OrganizersAndPresenters" | "Organizers";
   /** Nobody waits in the lobby: whoever cannot bypass it is turned away (T-370). */
   rejectLobby?: boolean;
+  /** A webinar's registrants with their own link go straight in (T-651). */
+  registrantsBypassLobby?: boolean;
   /** Who may start the recording (T-371); older meetings may not say: organisers and presenters. */
   recorders?: "OrganizersAndPresenters" | "Organizers" | "NoOne";
   /** Who watches the recordings (T-372); older meetings may not say: everyone of the meeting. */

@@ -245,4 +245,37 @@ public sealed class WebinarTests(StackFixture stack)
             }
         }
     }
+    [Fact]
+    public async Task Registrants_coming_with_their_own_link_bypass_the_lobby_where_the_organiser_lets_them()
+    {
+        // T-651: "Attendees with a registration link can bypass the lobby."
+        var tenant = "wbl-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-wbl");
+        var meeting = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/webinars", Webinar("Deep dive", true, null, false, false, [], [])));
+        var (meetingId, code, chat) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("joinCode").GetString()!, meeting.GetProperty("conversationId").GetGuid());
+        var tenantId = (await DataAsync(await org.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        var anon = stack.Client(language: "en");
+        async Task<string> RegisterAsync(string email)
+        {
+            await DataAsync(await anon.PostAsJsonAsync($"/api/v1/webinars/{code}/register", new { name = "Eve", email }));
+            var (scope, db) = stack.Db(tenantId);
+            using (scope)
+            {
+                var link = db.MeetingMails.Where(m => m.MeetingId == meetingId && m.Email == email).Select(m => m.JoinUrl).First()!;
+                return link[(link.IndexOf("?t=", StringComparison.Ordinal) + 3)..];
+            }
+        }
+
+        var first = await RegisterAsync($"eve-{tenant}@ext.test");
+        var second = await RegisterAsync($"ivy-{tenant}@ext.test");
+        await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = true }));
+        async Task<BlueChat.Application.Features.Calls.GuestState> JoinAsync(string token) => (BlueChat.Application.Features.Calls.GuestState)
+            (await DataAsync(await stack.Client(language: "en").PostAsJsonAsync($"/api/v1/guest/meetings/{code}/join", new { webinarToken = token })))
+            .GetProperty("state").GetInt32();
+
+        (await JoinAsync(first)).Should().Be(BlueChat.Application.Features.Calls.GuestState.Lobby, "off by default: registrants wait as other guests do");
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{meetingId}/options", new { registrantsBypassLobby = true }));
+        (await JoinAsync(second)).Should().Be(BlueChat.Application.Features.Calls.GuestState.Admitted);
+    }
 }

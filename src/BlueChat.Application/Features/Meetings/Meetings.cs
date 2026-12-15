@@ -1007,6 +1007,10 @@ public sealed record MeetingOptionsDto
     /// Microsoft Teams", read 2026-12-14: "Reject anyone who can't bypass the lobby"). A town hall's attendees still wait for it to start.</summary>
     public bool RejectLobby { get; init; }
 
+    /// <summary>A webinar's registrants coming with their own link go straight in (T-651; Microsoft Support "Manage webinar registration in
+    /// Microsoft Teams", read 2026-12-15: "Attendees with a registration link can bypass the lobby"). Webinars only.</summary>
+    public bool RegistrantsBypassLobby { get; init; }
+
     public Presenters Presenters { get; init; } = Presenters.Everyone;
 
     /// <summary>With <see cref="Presenters.Specific"/>: the people of the organisation who may present.</summary>
