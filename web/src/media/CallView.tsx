@@ -892,7 +892,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
           onClick={() => void callsApi.setDelegatesLocked(callId, !call.delegatesLocked).catch(() => undefined)}><LockOutlined aria-hidden="true" /></button>],
           ["rtt", (rttOn || canRtt) && <button type="button" aria-pressed={rttOn && rttOpen} aria-label={t(rttOn ? "call.rtt" : "call.rttTurnOn")}
           onClick={() => { if (rttOn) setRttOpen((open) => !open); else if (window.confirm(t("call.rttConfirm"))) connection.turnOnRtt(); }}>
-          <span aria-hidden="true">{t("call.rttShort")}</span></button>],
+          <span aria-hidden="true" className="bc-call-rtt-label">{t("call.rttShort")}</span></button>],
           ["chat", conversationId && <button type="button" aria-pressed={chatting} aria-label={t("call.chat")} onClick={() => setChatting((open) => !open)}>
           <MessageOutlined aria-hidden="true" />
         </button>],

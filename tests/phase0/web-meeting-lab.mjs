@@ -56,6 +56,18 @@ try {
   check(await wait(ann.page, () => document.querySelector('.bc-call-tile .bc-call-hand')?.textContent?.includes('1') === true), 'Ann sees Bob\'s hand first');
   check(await wait(bob.page, () => document.querySelector('.bc-call-tile .bc-call-hand')?.textContent?.includes('2') === true), 'Bob sees Ann\'s hand second');
 
+  // Real-time text (T-639): Ann turns it on (after confirming), it opens for Bob too; what she types shows on his side as she types it,
+  // and becomes a line of the feed when she stops.
+  ann.page.once('dialog', (dialog) => dialog.accept());
+  await ann.page.locator('.bc-call-controls button:has-text("RTT")').click();
+  check(await wait(bob.page, () => document.querySelector('.bc-call-rtt') !== null, undefined, 5000), 'RTT opens for Bob once Ann turns it on');
+  await ann.page.locator('.bc-call-rtt textarea').pressSequentially('Xin chao', { delay: 40 });
+  check(await wait(bob.page, () => document.querySelector('.bc-call-rtt-typing')?.textContent?.includes('Xin chao') === true, undefined, 5000), 'Bob sees Ann\'s text as she types');
+  check(await wait(bob.page, () => document.querySelector('.bc-call-rtt-feed')?.textContent?.includes('Xin chao') === true
+    && document.querySelector('.bc-call-rtt-typing') === null, undefined, 5000), 'Ann\'s text joins Bob\'s feed when she stops typing');
+  await ann.page.locator('.bc-call-rtt header button').click();
+  await bob.page.locator('.bc-call-rtt header button').click();
+
   // A reaction from Ann flies on Bob's screen.
   await ann.page.locator('.bc-call-controls button').filter({ has: ann.page.locator('.anticon-like') }).click();
   await ann.page.locator('.bc-call-reaction-bar button').first().click();

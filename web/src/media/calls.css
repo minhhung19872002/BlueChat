@@ -563,4 +563,5 @@
 /* Real-time text (T-639): the feed scrolls, what others are typing stays just above the box. */
 .bc-call-rtt-feed { flex: 1; overflow-y: auto; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 0.25rem; }
 .bc-call-rtt-typing { margin: 0; padding: 0; list-style: none; font-style: italic; }
-.bc-call-rtt textarea { width: 100%; min-height: 4rem; resize: vertical; }
+.bc-call-rtt textarea { width: 100%; min-height: 4rem; resize: vertical; font: inherit; }
+.bc-call-rtt-label { font-size: 0.75rem; font-weight: 600; }
