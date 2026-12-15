@@ -2628,6 +2628,7 @@
         "allowStickers": "Sticker trong hội thoại",
         "allowUploadStickers": "Thêm sticker",
         "allowUserFeedback": "Gửi góp ý cho quản trị viên",
+        "allowUserDeleteChat": "Tự xoá cuộc trò chuyện của mình",
         "allowReadingView": "Chế độ đọc trên tin nhắn",
         "allowScheduleSendSuggestions": "Gợi ý hẹn giờ gửi",
         "blockedFileExtensions": "Loại tệp bị chặn (đuôi tệp, cách nhau bằng dấu phẩy)",

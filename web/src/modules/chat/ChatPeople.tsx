@@ -10,6 +10,7 @@ import { palettes } from "../../theme/tokens";
 import { ApiError } from "../../api/client";
 import type { Person } from "../../api/types";
 import { TrustBadge, type TrustKind } from "./TrustBadge";
+import { useSession } from "../../store/session";
 
 /** A tag of one of the person's teams, offered where people are chosen (T-036): picking it adds everyone in it. */
 export interface TagChoice { id: string; name: string; place: string; people: Person[] }
@@ -151,6 +152,8 @@ export function MembersPanel({ title, members, search, onAdd, onAddExternal, onR
   // Leaving asks first, with the choice to remove the chat's history from my lists (T-588).
   const [leaving, setLeaving] = useState(false);
   const [removeHistory, setRemoveHistory] = useState(false);
+  // Deleting chats for myself, as my messaging policy says (T-629).
+  const deleteChat = useSession((s) => s.me?.deleteChat) !== false;
   const run = async (action: () => Promise<void>, failure: string) => {
     setError(null);
     // The server's own message (for example "your organisation's policy does not allow this") is the most useful.
@@ -208,7 +211,7 @@ export function MembersPanel({ title, members, search, onAdd, onAddExternal, onR
       </div>}
       {error && <p className="bc-composer-error" role="alert">{error}</p>}
       {leaving ? <div className="bc-people-leave-confirm" role="group" aria-label={t("people.leave")}>
-        <label><input type="checkbox" checked={removeHistory} onChange={(event) => setRemoveHistory(event.target.checked)} />{t("people.leaveRemoveHistory")}</label>
+        {deleteChat && <label><input type="checkbox" checked={removeHistory} onChange={(event) => setRemoveHistory(event.target.checked)} />{t("people.leaveRemoveHistory")}</label>}
         <button type="button" className="bc-chat-action bc-people-leave" onClick={() => void run(() => onLeave(removeHistory), "people.leaveFailed")}>{t("people.leaveConfirm")}</button>
         <button type="button" className="bc-chat-action" onClick={() => { setLeaving(false); setRemoveHistory(false); }}>{t("people.leaveCancel")}</button>
       </div>

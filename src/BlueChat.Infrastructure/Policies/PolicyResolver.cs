@@ -71,6 +71,11 @@ public sealed record MessagingPolicySettings
     /// T-475). On by default; a policy can turn it off.</summary>
     public bool AllowReadingView { get; init; } = true;
 
+    /// <summary>"AllowUserDeleteChat" (T-629; learn.microsoft.com Set-CsTeamsMessagingPolicy, read 2026-12-15): "allow users to permanently
+    /// delete their 1:1, group chat, and meeting chat as participants (this deletes the chat only for them, not other users in the chat)".
+    /// Off: no "Remove chat history" (T-478) and no removing history on leaving (T-588). Default TRUE, as on that page.</summary>
+    public bool AllowUserDeleteChat { get; init; } = true;
+
     /// <summary>Microsoft Support "Schedule send suggestions in Teams chat" (read 2026-12-14): an admin can turn the suggestions off
     /// for the organisation. BlueChat keeps it with the messaging policy (T-488); on by default.</summary>
     public bool AllowScheduleSendSuggestions { get; init; } = true;

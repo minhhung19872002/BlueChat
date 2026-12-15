@@ -10,6 +10,8 @@ vi.mock("../../api/client", () => ({
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }) }));
 const { emojiImage, illustrationImage } = vi.hoisted(() => ({ emojiImage: vi.fn(), illustrationImage: vi.fn() }));
 vi.mock("./emojiImage", () => ({ emojiImage, illustrationImage }));
+const session = vi.hoisted(() => ({ me: {} as { deleteChat?: boolean } }));
+vi.mock("../../store/session", () => ({ useSession: (pick: (s: typeof session) => unknown) => pick(session) }));
 afterEach(cleanup);
 
 const { ApiError } = await import("../../api/client");
@@ -94,6 +96,14 @@ describe("people panels", () => {
     fireEvent.change(input, { target: { value: "eve@east.test" } });
     fireEvent.click(add);
     expect((await screen.findByRole("alert")).textContent).toBe("One other organisation per group chat");
+  });
+
+  it("offers no history removal when my messaging policy keeps chats (T-629)", () => {
+    session.me = { deleteChat: false };
+    render(<MembersPanel title="Team" members={[]} search={search} onAdd={vi.fn()} onRename={vi.fn()} onLeave={vi.fn()} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "people.leave" }));
+    expect(screen.queryByLabelText("people.leaveRemoveHistory")).toBeNull();
+    session.me = {};
   });
 
   it("asks before leaving, with the choice to remove the chat history from my lists (T-588)", async () => {

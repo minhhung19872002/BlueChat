@@ -2628,6 +2628,7 @@
         "allowStickers": "Stickers in conversations",
         "allowUploadStickers": "Add stickers",
         "allowUserFeedback": "Send feedback to administrators",
+        "allowUserDeleteChat": "Delete chats for themselves",
         "allowReadingView": "Reading view on messages",
         "allowScheduleSendSuggestions": "Schedule send suggestions",
         "blockedFileExtensions": "Blocked file types (extensions, separated by commas)",

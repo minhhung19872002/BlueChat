@@ -181,6 +181,33 @@ public sealed class ChatListStateTests(StackFixture stack)
         }
     }
 
+    [Fact]
+    public async Task A_messaging_policy_may_keep_people_from_deleting_chats_for_themselves()
+    {
+        // T-629: AllowUserDeleteChat — "permanently delete their 1:1, group chat, and meeting chat as participants".
+        var (me, others) = await PeopleAsync(2);
+        var tenantId = (await DataAsync(await me.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        var (scope, db) = stack.Db(tenantId);
+        await using (scope)
+        {
+            var policy = new BlueChat.Domain.Policy { Type = BlueChat.Domain.PolicyType.Messaging, Name = "Keep chats", Settings = """{"allowUserDeleteChat":false}""" };
+            db.Policies.Add(policy);
+            db.PolicyAssignments.Add(new BlueChat.Domain.PolicyAssignment { PolicyId = policy.Id, UserId = me.Id, Type = BlueChat.Domain.PolicyType.Messaging });
+            await db.SaveChangesAsync();
+        }
+
+        (await DataAsync(await me.Client.GetAsync("/api/v1/me"))).GetProperty("deleteChat").GetBoolean().Should().BeFalse();
+        var chat = await DirectAsync(me.Client, others[0].Id);
+        await SendAsync(others[0].Client, chat, "keep this");
+        await ExpectCodeAsync(await me.Client.DeleteAsync($"/api/v1/chats/{chat}/history"), HttpStatusCode.Forbidden, "chat_delete_disabled");
+        var group = (await DataAsync(await me.Client.PostAsJsonAsync("/api/v1/chats/group",
+            new { title = "Desk", participantIds = new[] { others[0].Id, others[1].Id } }))).GetProperty("id").GetGuid();
+        await ExpectCodeAsync(await me.Client.PostAsync($"/api/v1/chats/{group}/leave?removeHistory=true", null), HttpStatusCode.Forbidden, "chat_delete_disabled");
+        // Leaving without removing the history stays open.
+        await DataAsync(await me.Client.PostAsync($"/api/v1/chats/{group}/leave", null));
+        (await IdsAsync(me.Client)).Should().Contain(chat);
+    }
+
     private async Task<((HttpClient Client, Guid Id) Me, List<(HttpClient Client, Guid Id)> Others)> PeopleAsync(int others)
     {
         var tenant = "chat-" + Guid.NewGuid().ToString("N")[..10];

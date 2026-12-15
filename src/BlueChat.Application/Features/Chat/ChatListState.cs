@@ -170,7 +170,8 @@ public sealed class SetConversationMutedHandler(BlueChatDbContext db, ICurrentUs
     }
 }
 
-public sealed class RemoveConversationHistoryHandler(BlueChatDbContext db, ICurrentUser currentUser, ChatListEvents events)
+public sealed class RemoveConversationHistoryHandler(BlueChatDbContext db, ICurrentUser currentUser, ChatListEvents events,
+    BlueChat.Infrastructure.Policies.IPolicyResolver policies)
     : IRequestHandler<RemoveConversationHistory, ConversationDto>
 {
     public async Task<ConversationDto> Handle(RemoveConversationHistory request, CancellationToken ct)
@@ -179,6 +180,12 @@ public sealed class RemoveConversationHistoryHandler(BlueChatDbContext db, ICurr
         if (conversation.Type != ConversationType.OneOnOne || member.LeftAt is not null)
         {
             throw AppException.BadRequest("chat_history_remove_invalid");
+        }
+
+        // The messaging policy may keep people from deleting chats for themselves (T-629).
+        if (!(await policies.MessagingAsync(currentUser.UserId, ct)).AllowUserDeleteChat)
+        {
+            throw AppException.Forbidden("chat_delete_disabled");
         }
 
         // Everything sent so far leaves my window; read up to it, so nothing counts as unread.

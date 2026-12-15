@@ -193,6 +193,8 @@ export interface Me {
   feedback?: boolean;
   /** The messaging policy offers the reading view on messages (T-475). */
   readingView?: boolean;
+  /** Whether I may delete chats for myself (messaging policy, T-629). */
+  deleteChat?: boolean;
   /** The messaging policy allows suggestions to schedule a message (T-488). */
   scheduleSendSuggestions?: boolean;
 }

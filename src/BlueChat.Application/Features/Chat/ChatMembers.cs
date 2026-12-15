@@ -241,11 +241,18 @@ public sealed class RemoveConversationMemberHandler(
 }
 
 /// <summary>Leaving is for group chats only; one-to-one and self chats cannot be left. Messages stay in the history.</summary>
-public sealed class LeaveConversationHandler(BlueChatDbContext db, ICurrentUser currentUser, IMessageStore store, TimeProvider clock, ExternalChatRelay relay)
+public sealed class LeaveConversationHandler(BlueChatDbContext db, ICurrentUser currentUser, IMessageStore store, TimeProvider clock, ExternalChatRelay relay,
+    BlueChat.Infrastructure.Policies.IPolicyResolver policies)
     : IRequestHandler<LeaveConversation, MessageDto>
 {
     public async Task<MessageDto> Handle(LeaveConversation request, CancellationToken ct)
     {
+        // Removing the history on leaving is deleting the chat for me: the messaging policy may forbid it (T-629).
+        if (request.RemoveHistory && !(await policies.MessagingAsync(currentUser.UserId, ct)).AllowUserDeleteChat)
+        {
+            throw AppException.Forbidden("chat_delete_disabled");
+        }
+
         var conversation = await GroupMembership.RequireActiveGroupMemberAsync(db, currentUser, request.ConversationId, ct,
             notGroupCode: "leave_not_allowed", allowMeeting: true);
         // A meeting's chat can be left by those invited, not by its organiser (T-589; Microsoft Support "Hide a chat, remove chat history or

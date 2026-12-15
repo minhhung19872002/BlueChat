@@ -17,6 +17,7 @@ import { highlightMatches } from "./searchHighlight";
 import "./ChatWorkspace.css";
 import type { TrustKind } from "./TrustBadge";
 import { ExternalRequestBar } from "./ExternalRequestBar";
+import { useSession } from "../../store/session";
 import type { FileHit } from "../../api/types";
 
 export interface ConversationSummary {
@@ -273,6 +274,8 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
   useEffect(() => onListSearching?.(searching), [onListSearching, searching]);
   const [listFilter, setListFilter] = useState<ListFilter>("all");
   const [menuFor, setMenuFor] = useState<string | null>(null);
+  // "Remove chat history" only where my messaging policy lets me delete chats (T-629).
+  const deleteChat = useSession((state) => state.me?.deleteChat) !== false;
   const [mobileThread, setMobileThread] = useState(Boolean(selectedId));
   const overriding = Boolean(mainOverride);
   useEffect(() => { if (overriding) setMobileThread(true); }, [overriding]);
@@ -419,7 +422,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
           <button type="button" role="menuitem" onClick={() => act(conversation.id, conversation.muted ? "unmute" : "mute")}>{t(conversation.muted ? "chat.unmute" : "chat.mute")}</button>
           <button type="button" role="menuitem" onClick={() => act(conversation.id, "markUnread")}>{t("chat.markUnread")}</button>
           <button type="button" role="menuitem" onClick={() => act(conversation.id, "hide")}>{t("chat.hide")}</button>
-          {conversation.direct && <button type="button" role="menuitem" onClick={() => act(conversation.id, "removeHistory")}>{t("chat.removeHistory")}</button>}
+          {conversation.direct && deleteChat && <button type="button" role="menuitem" onClick={() => act(conversation.id, "removeHistory")}>{t("chat.removeHistory")}</button>}
           {conversation.meeting && !conversation.readOnlyNotice && <button type="button" role="menuitem" onClick={() => act(conversation.id, "leave")}>{t("chat.leaveMeetingChat")}</button>}
           {onWebhooks && <button type="button" role="menuitem" onClick={() => { setMenuFor(null); onWebhooks(conversation.id); }}>{t("webhooks.open")}</button>}
           {onBots && conversation.group && <button type="button" role="menuitem" onClick={() => { setMenuFor(null); onBots(conversation.id); }}>{t("bots.openInChat")}</button>}
