@@ -76,6 +76,14 @@ export function sanitizeMessageHtml(html: string): string {
   return DOMPurify.sanitize(template.innerHTML, PURIFY);
 }
 
+/** A bare address longer than this shows shortened (T-691). */
+export const LONG_LINK = 60;
+
+/** "https://example.com/a/very/long/path?with=query" as its start, an ellipsis and its end; the address itself is kept whole. */
+export function shortLink(address: string): string {
+  return address.length <= LONG_LINK ? address : `${address.slice(0, 40)}…${address.slice(-15)}`;
+}
+
 export function SafeHtml({ html, className }: { html: string; className?: string }) {
   const { t } = useTranslation();
   const clean = useMemo(() => sanitizeMessageHtml(html), [html]);
@@ -94,6 +102,16 @@ export function SafeHtml({ html, className }: { html: string; className?: string
       span.tabIndex = 0;
     }
   }, [clean, openPerson]);
+  // Long addresses (T-691; Microsoft Support "Send a file, picture, or link in Microsoft Teams", read 2026-12-15: "Teams may truncate long
+  // URLs for readability"): a link whose text is its own long address shows shortened, the whole address on hover; it opens the same page.
+  useEffect(() => {
+    for (const link of box.current?.querySelectorAll<HTMLAnchorElement>("a[href]") ?? []) {
+      const address = link.getAttribute("href") ?? "";
+      if (link.childElementCount > 0 || link.textContent?.trim() !== address || address.length <= LONG_LINK) continue;
+      link.textContent = shortLink(address);
+      link.title = address;
+    }
+  }, [clean]);
   // Organisation emojis show their image (fetched with the session, as an object URL); the name stays for screen readers.
   useEffect(() => {
     // Code blocks of more than one line get line numbers (T-316; Microsoft Support "What's new in Microsoft Teams", May 2026, read
