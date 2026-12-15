@@ -1171,6 +1171,19 @@ describe("call view", () => {
     expect(divider.getAttribute("aria-valuenow")).toBe("25");
     fireEvent.doubleClick(divider);
     expect((document.querySelector(".bc-call-screen") as HTMLElement).style.blockSize).toBe("");
+
+    // The videos swap into the middle (T-677); selecting the small content brings it back; a new sharing starts unswapped.
+    const root = document.querySelector(".bc-call") as HTMLElement;
+    fireEvent.click(screen.getByRole("button", { name: "Videos in the middle" }));
+    expect(root.hasAttribute("data-swapped")).toBe(true);
+    expect(screen.queryByRole("separator")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Zoom in" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Bring the shared content back to the middle" }));
+    expect(root.hasAttribute("data-swapped")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Videos in the middle" }));
+    rerender(<CallView snapshot={{ ...snapshot, sharing: ["ann"], video: new Map([["screen:ann", track]]) }} connection={connection} callId="call-1"
+      onHangUp={() => undefined} />);
+    expect(root.hasAttribute("data-swapped")).toBe(false);
     vi.unstubAllGlobals();
   });
 

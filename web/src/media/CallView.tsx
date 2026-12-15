@@ -417,6 +417,10 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   // orientation of meeting participants to the top of your screen" … "to maintain better eye contact with others while content is being
   // shared"): the strip goes above the speaker or the shared content, kept on this device.
   const [galleryTop, setGalleryTop] = useState(() => localStorage.getItem("bc.call.galleryTop") === "on");
+  // "Swap content with gallery" (T-677; same page: "Select a participant's videos in gallery view to swap the content being shared
+  // with a gallery" … "To bring shared content back to the center of your meeting view, select the content to swap it back in"):
+  // the videos take the middle and the shared content becomes small above them, for me only, until the sharing ends.
+  const [swapped, setSwapped] = useState(false);
   const sizeShare = (value: number) => setShareSize(Math.round(Math.min(SHARE_MAX, Math.max(SHARE_MIN, value))));
   // The strip is sized with the slider in View or by dragging its top edge (T-353), in half-rem steps, kept on this device.
   const sizeStrip = (value: number) => {
@@ -446,6 +450,8 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   const arrangement = arrange({ participants: snapshot.participants.map((p) => p.id), sharing: snapshot.sharing, speaker: snapshot.speaker,
     spotlight: snapshot.spotlight, pinned, hideCameraOff, videoFirst, cameraOff, layout: shownLayout, page, slots: slotsFor(perPage), perPage, signers,
     contentOnly: eventLayout === "contentOnly", beside: !!snapshot.sharing[0] && snapshot.states[snapshot.sharing[0]]?.beside === true });
+  // A swap with the gallery lasts while the same screen is shared (T-677).
+  useEffect(() => setSwapped(false), [arrangement.screen]);
   // "Turn off incoming video" (T-373; Microsoft Support "Use meeting controls in Microsoft Teams", read 2026-12-14: More actions > Turn off
   // incoming video): nobody's camera is asked for, a shared screen still is. For this meeting only.
   const [incomingOff, setIncomingOff] = useState(false);
@@ -719,7 +725,8 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   const local = connection.localStream;
   return (
     <section ref={callRoot} className={`bc-call${snapshot.sharingScreen ? " bc-call-presenting" : ""}`}
-      data-gallery-top={galleryTop && arrangement.screen && snapshot.video.get(`screen:${arrangement.screen}`) ? true : undefined} aria-label={t("call.title")}
+      data-gallery-top={galleryTop && !swapped && arrangement.screen && snapshot.video.get(`screen:${arrangement.screen}`) ? true : undefined}
+      data-swapped={swapped && arrangement.screen && snapshot.video.get(`screen:${arrangement.screen}`) ? true : undefined} aria-label={t("call.title")}
       style={(callPalette || meetingTheme ? { ...callPalette, ...themeStyle(meetingTheme) } : undefined) as React.CSSProperties | undefined}
       data-theme={callPalette ? "dark" : undefined}>
       {meetingTheme?.logo && <img className="bc-call-theme-logo" src={meetingTheme.logo} alt="" data-testid="call-theme-logo" />}
@@ -775,14 +782,16 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
               aria-label={t(live ? "townHall.takeScreenOff" : "townHall.bringScreenOn", { name })}
               onClick={() => toggleOnScreen(`screen:${id}`)}>{live ? <EyeOutlined aria-hidden="true" /> : <EyeInvisibleOutlined aria-hidden="true" />}</button>;
           })()}
-          <div className="bc-call-zoom" role="group" aria-label={t("call.zoom")}>
+          {swapped ? <button type="button" className="bc-call-swap-back" aria-label={t("call.swapBack")} onClick={() => setSwapped(false)} />
+          : <div className="bc-call-zoom" role="group" aria-label={t("call.zoom")}>
+            <button type="button" onClick={() => setSwapped(true)}>{t("call.swapToVideos")}</button>
             <button type="button" aria-label={t("call.zoomOut")} disabled={zoom <= 1} onClick={() => setZoom((z) => Math.max(1, z - 0.5))}>−</button>
             <span>{Math.round(zoom * 100)}%</span>
             <button type="button" aria-label={t("call.zoomIn")} disabled={zoom >= 3} onClick={() => setZoom((z) => Math.min(3, z + 0.5))}>+</button>
             {zoom > 1 && <button type="button" onClick={() => setZoom(1)}>{t("call.zoomFit")}</button>}
-          </div>
+          </div>}
         </figure>
-        {!galleryTop && <div className="bc-call-divider" role="separator" tabIndex={0} aria-orientation="horizontal" aria-label={t("call.shareDivider")}
+        {!galleryTop && !swapped && <div className="bc-call-divider" role="separator" tabIndex={0} aria-orientation="horizontal" aria-label={t("call.shareDivider")}
           aria-valuemin={SHARE_MIN} aria-valuemax={SHARE_MAX} aria-valuenow={shown}
           onKeyDown={(event) => {
             const step = event.key === "ArrowUp" ? -5 : event.key === "ArrowDown" ? 5 : 0;

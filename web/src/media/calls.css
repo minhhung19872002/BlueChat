@@ -290,6 +290,11 @@
   grid-auto-columns: calc(var(--bc-call-strip, 7.5rem) * 16 / 9); justify-content: center; block-size: var(--bc-call-strip, 7.5rem); overflow-x: auto; }
 .bc-call[data-gallery-top] .bc-call-grid .bc-call-tile { aspect-ratio: auto !important; block-size: 100%; min-block-size: 0; }
 .bc-call[data-gallery-top] .bc-call-screen { grid-row: 3; aspect-ratio: auto !important; block-size: 100% !important; max-block-size: none !important; min-block-size: 0; overflow: hidden; }
+/* Content swapped with the gallery (T-677): the shared content small at the top, the whole of it a button that brings it back. */
+.bc-call[data-swapped] .bc-call-screen { aspect-ratio: 16 / 9 !important; block-size: 9rem !important; max-block-size: none !important;
+  inline-size: auto; justify-self: center; overflow: hidden; }
+.bc-call-swap-back { position: absolute; inset: 0; z-index: 2; border: 0; background: transparent; cursor: pointer; }
+.bc-call-swap-back:hover, .bc-call-swap-back:focus-visible { outline: 3px solid var(--bc-focus); outline-offset: -3px; }
 .bc-call-grid[data-count="2"]:not([data-layout="speaker"]), .bc-call-grid[data-count="4"]:not([data-layout="speaker"]) {
   grid-template-columns: repeat(2, minmax(0, 36rem));
   justify-content: center;

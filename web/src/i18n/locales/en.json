@@ -1900,6 +1900,8 @@
     "mirror": "Mirror my video",
     "galleryStrip": "Gallery size",
     "galleryTop": "Show gallery at top",
+    "swapToVideos": "Videos in the middle",
+    "swapBack": "Bring the shared content back to the middle",
     "stripDivider": "Resize the gallery",
     "meetingEndsSoon": "This meeting is scheduled to end in {minutes} min.",
     "weakNetwork": "Your network connection is weak: others may not see or hear you well.",
