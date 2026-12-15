@@ -22,6 +22,7 @@ import { CallHandlingCard } from "./CallHandlingCard";
 import { usePeopleSearch } from "../calls/peopleSearch";
 import { filterSettings } from "./settingsSearch";
 import { askStartWithWindowsHost, inDesktopApp, LOCK_OFF_KEY, offWhenLocked, onHost, startWithWindowsHost } from "../../desktop/bridge";
+import { JOIN_BAR_KEY, joinBarShown } from "../../notify/MeetingJoinBar";
 
 /**
  * Personal settings, stored on the server (org.user_settings) so they follow the user to every device; each change
@@ -283,6 +284,7 @@ function NotificationsCard({ settings, change }: { settings: UserSettings; chang
   const { t, i18n } = useTranslation();
   const { message } = AntApp.useApp();
   const quiet = settings.quietHours ?? { enabled: false, start: "22:00", end: "07:00", days: [] };
+  const [joinBar, setJoinBar] = useState(joinBarShown);
   const [enabled, setEnabled] = useState(false);
   const [busy, setBusy] = useState(false);
   const supported = pushSupported();
@@ -353,6 +355,14 @@ function NotificationsCard({ settings, change }: { settings: UserSettings; chang
     </Form.Item>
     <Form.Item label={t("settings.meetingStartNotifications")} htmlFor="bc-meeting-start">
       <Switch id="bc-meeting-start" checked={settings.meetingStartNotifications !== false} onChange={(value) => change("meetingStartNotifications", value)} />
+    </Form.Item>
+    {/* T-687: kept on this device. */}
+    <Form.Item label={t("settings.meetingJoinBar")} htmlFor="bc-meeting-join-bar" extra={t("settings.meetingJoinBarHelp")}>
+      <Switch id="bc-meeting-join-bar" checked={joinBar} onChange={(on) => {
+        setJoinBar(on);
+        if (on) localStorage.removeItem(JOIN_BAR_KEY); else localStorage.setItem(JOIN_BAR_KEY, "off");
+        window.dispatchEvent(new Event("bc-join-bar"));
+      }} />
     </Form.Item>
     {/* Meeting chat notifications (T-565; Microsoft Support "Manage notifications in Microsoft Teams", read 2026-12-15). */}
     <Form.Item label={t("settings.meetingChatAccepted")} htmlFor="bc-meeting-chat-accepted">

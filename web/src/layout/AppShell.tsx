@@ -17,6 +17,7 @@ import { PresenceDot } from "../presence/PresenceDot";
 import { PresenceHeartbeat } from "../presence/PresenceHeartbeat";
 import { InAppNotifications } from "../notify/InAppNotifications";
 import { MeetingStartAlerts } from "../notify/MeetingStartAlerts";
+import { MeetingJoinBar, joinBarShown } from "../notify/MeetingJoinBar";
 import { useBannerStyle } from "../notify/bannerStyle";
 import { AvailabilityAlerts } from "../notify/AvailabilityAlerts";
 import { isPopOutWindow, popOutNewChat } from "./popOut";
@@ -82,12 +83,25 @@ function useNarrow(): boolean {
   return narrow;
 }
 
+/** The join bar choice (T-687) as it is now: the settings page announces changes with "bc-join-bar". */
+function useJoinBarShown() {
+  const [shown, setShown] = useState(joinBarShown);
+  useEffect(() => {
+    const update = () => setShown(joinBarShown());
+    window.addEventListener("bc-join-bar", update);
+    window.addEventListener("storage", update);
+    return () => { window.removeEventListener("bc-join-bar", update); window.removeEventListener("storage", update); };
+  }, []);
+  return shown;
+}
+
 export function AppShell({ children, preview = false }: { children: ReactNode; preview?: boolean }) {
   const { t } = useTranslation();
   const me = useSession((s) => s.me);
   // Combined chats and channels (T-015): the channels are in Chat, so Teams leaves the rail.
   const combined = useSession((s) => s.settings?.chatLayout) === "combined";
   const settings = useSession((s) => s.settings);
+  const joinBar = useJoinBarShown();
   useBannerStyle();
   const appBarLabels = settings?.appBarLabels !== false;
   // The app bar as the app setup policy and my own pins make it (T-237); unpinned apps are under "More apps".
@@ -231,6 +245,7 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
         {!preview && me && <PresenceHeartbeat />}
         {!preview && me && <InAppNotifications />}
         {!preview && me && !me.isGuest && settings.meetingStartNotifications !== false && <MeetingStartAlerts />}
+        {!preview && me && !me.isGuest && joinBar && <MeetingJoinBar />}
         {!preview && me && <AvailabilityAlerts />}
         {!preview && <DesktopBridge />}
         {!preview && messageOpen && <Suspense fallback={null}><StatusMessageDialog open onClose={() => setMessageOpen(false)} /></Suspense>}

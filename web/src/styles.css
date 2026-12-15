@@ -642,6 +642,13 @@ html[data-density="compact"] .bc-page {
 .bc-topbar-pin { position: absolute; inset-inline-start: 0.75rem; inset-block-start: 50%; transform: translateY(-50%); inline-size: 2.2rem; block-size: 2.2rem;
   border: 1px solid var(--bc-border); border-radius: 0.5rem; background: var(--bc-surface); color: var(--bc-primary); cursor: pointer; }
 .bc-downloads { position: absolute; inset-inline-end: 0.75rem; inset-block-start: 50%; transform: translateY(-50%); }
+/* The meeting join bar (T-687): a pill in the top bar while a meeting of mine is going on. */
+.bc-join-bar { display: flex; align-items: center; gap: 0.5rem; margin-inline-start: 0.75rem; padding: 0.15rem 0.25rem 0.15rem 0.75rem; max-inline-size: 26rem;
+  border: 1px solid var(--bc-border); border-radius: 1.2rem; background: var(--bc-surface); color: var(--bc-text); }
+.bc-join-bar-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-inline-size: 0; }
+@media (max-width: 720px) { .bc-join-bar-title { display: none; } }
+.bc-join-bar button { flex: none; border-radius: 1rem; padding: 0.2rem 0.75rem; border: 1px solid var(--bc-border); background: transparent; color: inherit; cursor: pointer; }
+.bc-join-bar button.bc-primary { background: var(--bc-primary, #1f5fbf); color: #fff; border-color: transparent; }
 .bc-downloads-button { inline-size: 2.2rem; block-size: 2.2rem; border: 1px solid var(--bc-border); border-radius: 0.5rem; background: var(--bc-surface); color: var(--bc-text); cursor: pointer; }
 .bc-downloads-button[aria-expanded="true"] { background: var(--bc-selected); color: var(--bc-onSelected); }
 .bc-downloads-panel { position: absolute; inset-inline-end: 0; inset-block-start: calc(100% + 0.5rem); z-index: 50; inline-size: min(24rem, 90vw); max-block-size: 60vh; overflow: auto;

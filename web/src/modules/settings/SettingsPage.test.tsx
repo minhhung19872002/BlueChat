@@ -70,6 +70,17 @@ describe("settings persistence", { timeout: 20_000 }, () => {
     expect(screen.getByRole("switch", { name: "settings.callSounds" }).getAttribute("aria-checked")).toBe("true");
     // T-566: the meeting start toggle, on by default.
     expect(screen.getByRole("switch", { name: "settings.meetingStartNotifications" }).getAttribute("aria-checked")).toBe("true");
+    // T-687: the meeting join bar, on by default, kept on this device and announced to the shell.
+    const joinBar = screen.getByRole("switch", { name: "settings.meetingJoinBar" });
+    expect(joinBar.getAttribute("aria-checked")).toBe("true");
+    const told = vi.fn();
+    window.addEventListener("bc-join-bar", told);
+    fireEvent.click(joinBar);
+    expect(localStorage.getItem("bc.meetingJoinBar")).toBe("off");
+    expect(told).toHaveBeenCalled();
+    fireEvent.click(joinBar);
+    expect(localStorage.getItem("bc.meetingJoinBar")).toBeNull();
+    window.removeEventListener("bc-join-bar", told);
   });
 
   it("turns the names under the app bar's icons off and on (T-365)", async () => {
