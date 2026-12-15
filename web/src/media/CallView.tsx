@@ -758,6 +758,9 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   // window will appear in the corner of your screen" … "You can also control your mic and camera, share content, and leave the meeting."):
   // the call shrinks to a corner, the app behind it works as usual, and the call goes on (its sound keeps playing).
   const [mini, setMini] = useState(false);
+  // In it, "Show only active speaker" or "Show more people" (T-696; same page): one picture, or up to four people, speaker first.
+  const [miniMore, setMiniMore] = useState(() => localStorage.getItem("bc.call.miniMore") === "on");
+  const toggleMiniMore = () => setMiniMore((on) => { localStorage.setItem("bc.call.miniMore", on ? "off" : "on"); return !on; });
   const minimize = () => {
     if (document.fullscreenElement) void document.exitFullscreen?.().catch(() => undefined);
     setMini(true);
@@ -768,6 +771,8 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   const choosable = useChoosableRooms(breakoutMeeting ?? null, !runsMeeting(role));
   const [choosing, setChoosing] = useState(false);
   const local = connection.localStream;
+  // Several people in the smaller window, unless content is shared: then the content.
+  const miniPeople = miniMore && !sharedOnScreen;
   return (
     <section ref={callRoot} className={`bc-call${snapshot.sharingScreen ? " bc-call-presenting" : ""}`}
       data-gallery-top={galleryTop && !swapped && arrangement.screen && snapshot.video.get(`screen:${arrangement.screen}`) ? true : undefined}
@@ -775,7 +780,16 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
       data-swapped={swapped && arrangement.screen && snapshot.video.get(`screen:${arrangement.screen}`) ? true : undefined} aria-label={t("call.title")}
       style={(callPalette || meetingTheme ? { ...callPalette, ...themeStyle(meetingTheme) } : undefined) as React.CSSProperties | undefined}
       data-theme={callPalette ? "dark" : undefined} data-mini={mini ? true : undefined}>
-      {mini && (() => {
+      {mini && miniPeople && <div className="bc-call-mini-stage bc-call-mini-people">
+        {[...snapshot.participants].sort((a, b) => Number(b.id === snapshot.speaker) - Number(a.id === snapshot.speaker)).slice(0, 4).map((p) => {
+          const track = incomingOff ? undefined : snapshot.video.get(p.id);
+          return <figure key={p.id} className={`bc-call-tile${snapshot.speaker === p.id ? " bc-call-speaking" : ""}`} onDoubleClick={() => setMini(false)}>
+            {track ? <TrackVideo track={track} label={p.name} muted /> : <span className="bc-call-initials" aria-hidden="true">{p.name.slice(0, 1).toUpperCase()}</span>}
+            <figcaption>{p.name}</figcaption></figure>;
+        })}
+        {snapshot.participants.length === 0 && <figure className="bc-call-tile"><figcaption>{t("call.waiting")}</figcaption></figure>}
+      </div>}
+      {mini && !miniPeople && (() => {
         // The shared content if any, otherwise whoever speaks (or the first person), small.
         const screenId = arrangement.screen && snapshot.video.get(`screen:${arrangement.screen}`) ? arrangement.screen : null;
         const person = snapshot.participants.find((p) => p.id === snapshot.speaker) ?? snapshot.participants[0];
@@ -797,6 +811,8 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
           aria-label={snapshot.sharingScreen ? t("call.stopSharing") : t("call.shareScreen")}
           onClick={() => void (snapshot.sharingScreen ? connection.stopSharing() : connection.shareScreen()).catch(() => undefined)}>
           <DesktopOutlined aria-hidden="true" /></button>}
+        <button type="button" aria-pressed={miniMore} aria-label={t("call.miniMore")} title={t("call.miniMore")} onClick={toggleMiniMore}>
+          <TeamOutlined aria-hidden="true" /></button>
         <button type="button" aria-label={t("call.restore")} onClick={() => setMini(false)}><ArrowsAltOutlined aria-hidden="true" /></button>
         <button type="button" className="bc-call-hangup" aria-label={t("call.hangUp")} onClick={onHangUp}><PhoneOutlined aria-hidden="true" /></button>
       </div>}

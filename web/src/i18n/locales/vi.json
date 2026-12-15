@@ -2096,7 +2096,8 @@
     "shareDivider": "Đổi cỡ nội dung chia sẻ và video (kéo, hoặc phím mũi tên; nhấp đúp để đặt lại)",
     "minimize": "Thu nhỏ cuộc họp",
     "restore": "Về cuộc họp",
-    "miniWindow": "Cuộc họp"
+    "miniWindow": "Cuộc họp",
+    "miniMore": "Hiện thêm người"
   },
   "calls": {
     "contactGroups": "Nhóm liên hệ",

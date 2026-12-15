@@ -58,6 +58,23 @@ const holdTone = vi.hoisted(() => vi.fn(() => () => undefined));
 vi.mock("./ringtone", () => ({ startHoldTone: () => holdTone(), startRing: () => () => undefined }));
 
 describe("call view", () => {
+  it("shows up to four people in the smaller window with Show more people, the speaker first, and remembers it (T-696)", () => {
+    localStorage.removeItem("bc.call.miniMore");
+    const many = { ...snapshot, speaker: "eve", participants: ["ann", "bob", "cat", "dan", "eve"].map((id) => ({ id, name: id.toUpperCase() })) };
+    const { container, unmount } = render(<CallView snapshot={many} connection={connection} callId="call-1" onHangUp={() => undefined} />);
+    fireEvent.click(screen.getByRole("button", { name: "Minimize meeting" }));
+    expect(container.querySelectorAll(".bc-call-mini-stage figcaption")).toHaveLength(1);
+    const more = within(screen.getByRole("toolbar", { name: "Meeting" })).getByRole("button", { name: "Show more people" });
+    fireEvent.click(more);
+    expect(more.getAttribute("aria-pressed")).toBe("true");
+    expect([...container.querySelectorAll(".bc-call-mini-people figcaption")].map((c) => c.textContent)).toEqual(["EVE", "ANN", "BOB", "CAT"]);
+    unmount();
+    render(<CallView snapshot={many} connection={connection} callId="call-1" onHangUp={() => undefined} />);
+    fireEvent.click(screen.getByRole("button", { name: "Minimize meeting" }));
+    expect(document.querySelectorAll(".bc-call-mini-people figcaption")).toHaveLength(4);
+    localStorage.removeItem("bc.call.miniMore");
+  });
+
   it("shrinks to a smaller window with mic, camera, share and leave, and comes back (T-695)", () => {
     const onHangUp = vi.fn();
     const { container } = render(<CallView snapshot={{ ...snapshot, speaker: "bob" }} connection={connection} callId="call-1" onHangUp={onHangUp} />);
