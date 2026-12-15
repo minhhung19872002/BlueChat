@@ -159,6 +159,10 @@ public sealed record MeetingPolicySettings
     /// updated 2026-12-11, read 2026-12-15) — in the meetings this person organises.</summary>
     public bool AllowMeetingReactions { get; init; } = true;
 
+    /// <summary>"AllowBreakoutRooms": "enables or disables Breakout Rooms functionality" (T-615; same page) — in the meetings this person
+    /// organises: nobody creates rooms there.</summary>
+    public bool AllowBreakoutRooms { get; init; } = true;
+
     /// <summary>"a default expiration time of 120 days"; "Minimum value: 1", "Maximum value: 99999", "-1 … never expire".
     /// "Any changes to this setting only affect newly created recordings."</summary>
     public int NewMeetingRecordingExpirationDays { get; init; } = 120;

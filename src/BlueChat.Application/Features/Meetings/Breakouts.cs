@@ -24,7 +24,9 @@ public sealed record BreakoutRoomDto(Guid Id, int Number, string Name, Guid Conv
 /// who is in it; everyone else sees only the room they are in. <see cref="MainConversationId"/> is where to come back.
 /// </summary>
 /// With <see cref="SelfSelect"/>, everyone sees the open rooms too, to choose one.
-public sealed record BreakoutStateDto(Guid MeetingId, Guid MainConversationId, IReadOnlyList<BreakoutRoomDto> Rooms, Guid? MyRoomId, bool SelfSelect = false);
+/// <param name="Allowed">Whether rooms may be created: the organiser's meeting policy (T-615).</param>
+public sealed record BreakoutStateDto(Guid MeetingId, Guid MainConversationId, IReadOnlyList<BreakoutRoomDto> Rooms, Guid? MyRoomId, bool SelfSelect = false,
+    bool Allowed = true);
 
 public sealed record GetBreakouts(Guid MeetingId) : IRequest<BreakoutStateDto>;
 
@@ -80,8 +82,11 @@ public sealed class AnnounceToBreakoutsValidator : AbstractValidator<AnnounceToB
 /// who run the parent meeting, which is what lets them in and nobody else.
 /// </summary>
 public sealed class Breakouts(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access, IUserEventPublisher events, MediaNodes nodes,
-    CallEndings endings, TimeProvider clock)
+    CallEndings endings, TimeProvider clock, BlueChat.Infrastructure.Policies.IPolicyResolver policies)
 {
+    /// <summary>The organiser's meeting policy allows breakout rooms (T-615).</summary>
+    public async Task<bool> AllowedAsync(Meeting meeting, CancellationToken ct) => (await policies.MeetingAsync(meeting.OrganizerId, ct)).AllowBreakoutRooms;
+
     /// <summary>"Meeting · room", within the chat title's 200 characters (the meeting's title is cut, the room name kept; BUG-086).</summary>
     public static string RoomTitle(string meetingTitle, string room)
     {
@@ -120,7 +125,7 @@ public sealed class Breakouts(BlueChatDbContext db, ICurrentUser currentUser, Me
         return new BreakoutStateDto(meeting.Id, meeting.ConversationId, rooms.Where(r => runs || r.Id == mine || (selfSelect && r.Open)).Select(r => new BreakoutRoomDto(r.Id, r.Number,
             r.Name, roomChats[r.RoomMeetingId], r.Open, r.ClosesAt,
             assignments.Where(a => a.RoomId == r.Id).Select(a => new BreakoutPersonDto(a.UserId, names.GetValueOrDefault(a.UserId, ""))).ToList())).ToList(), mine,
-            selfSelect);
+            selfSelect, !runs || await AllowedAsync(meeting, ct));
     }
 
     /// <summary>Everyone in the meeting's chat and in the rooms' chats looks again ("meeting.breakout"); with a text, it is an announcement.</summary>
@@ -198,6 +203,12 @@ public sealed class CreateBreakoutsHandler(BlueChatDbContext db, Breakouts break
         if (meeting.Type == MeetingType.Breakout)
         {
             throw AppException.BadRequest("breakout_in_breakout");
+        }
+
+        // Not where the organiser's meeting policy turns them off (T-615).
+        if (!await breakouts.AllowedAsync(meeting, ct))
+        {
+            throw AppException.Forbidden("breakouts_disabled");
         }
 
         // Not in a town hall (an event for large audiences), nor in a meeting already above the size rooms allow (T-331).

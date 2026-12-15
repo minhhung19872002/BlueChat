@@ -199,7 +199,9 @@ export interface BreakoutRoom {
   people: { userId: string; displayName: string }[];
 }
 
-export interface BreakoutState { meetingId: string; mainConversationId: string; rooms: BreakoutRoom[]; myRoomId: string | null; selfSelect?: boolean }
+export interface BreakoutState { meetingId: string; mainConversationId: string; rooms: BreakoutRoom[]; myRoomId: string | null; selfSelect?: boolean;
+  /** False when the organiser's meeting policy turns breakout rooms off (T-615). */
+  allowed?: boolean }
 
 /** Each time a meeting met (one call of its chat), for picking an attendance report (T-176). */
 export interface MeetingRoom { callId: string; startedAt: string; endedAt: string | null; people: number }

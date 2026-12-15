@@ -32,6 +32,36 @@ public sealed class BreakoutRoomTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task The_organisers_meeting_policy_may_turn_breakout_rooms_off()
+    {
+        // T-615: Set-CsTeamsMeetingPolicy AllowBreakoutRooms.
+        var tenant = "bp-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var meeting = (await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Workshop", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC",
+            invitees = new[] { new { userId = an.Id, required = true } },
+        }))).GetProperty("meeting");
+        var id = meeting.GetProperty("id").GetGuid();
+        (await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{id}/breakouts"))).GetProperty("allowed").GetBoolean().Should().BeTrue();
+
+        var tenantId = (await DataAsync(await org.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        var (scope, db) = stack.Db(tenantId);
+        await using (scope)
+        {
+            var off = new Policy { Type = PolicyType.Meeting, Name = "No breakout rooms", Settings = """{"allowBreakoutRooms":false}""" };
+            db.Policies.Add(off);
+            db.PolicyAssignments.Add(new PolicyAssignment { PolicyId = off.Id, UserId = org.Id, Type = PolicyType.Meeting });
+            await db.SaveChangesAsync();
+        }
+
+        (await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{id}/breakouts"))).GetProperty("allowed").GetBoolean().Should().BeFalse();
+        await RefusedAsync(await org.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/breakouts", new { count = 2, automatic = false }), HttpStatusCode.Forbidden,
+            "breakouts_disabled");
+    }
+
+    [Fact]
     public async Task Breakout_rooms_need_a_meeting_of_up_to_a_thousand_people_which_then_lets_no_more_in_and_never_a_town_hall()
     {
         var tenant = "bl-" + Guid.NewGuid().ToString("N")[..10];
