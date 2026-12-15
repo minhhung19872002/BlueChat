@@ -322,7 +322,7 @@ public sealed class MessageStore(
             return EnsureSameConversation(replay, request.ConversationId);
         }
 
-        await Meetings.MeetingChatGate.RequireOpenAsync(db, request.ConversationId, ct);
+        await Meetings.MeetingChatGate.RequireOpenAsync(db, request.ConversationId, ct, policies, currentUser.UserId);
         if (member.Role == ConversationMemberRole.Audience)
         {
             throw AppException.Forbidden("audience_chat_disabled"); // a town hall's or webinar's audience (BUG-079)

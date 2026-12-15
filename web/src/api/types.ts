@@ -166,6 +166,8 @@ export interface Me {
   meetingQa?: boolean;
   /** Meet now from the calendar (meeting policy, T-622); meetNow is the channels'. */
   privateMeetNow?: boolean;
+  /** Writing in meetings' chats (meeting policy, T-623). */
+  meetingChat?: boolean;
   scheduleMeetings?: boolean;
   scheduleChannelMeetings?: boolean;
   cloudRecording?: boolean;

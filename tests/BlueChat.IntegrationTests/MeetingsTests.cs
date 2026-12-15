@@ -1023,4 +1023,35 @@ public sealed class MeetingsTests(StackFixture stack)
         (await instant.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().Should().Be("meet_now_disabled");
         await StackFixture.DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", Body("Scheduled", now.AddDays(1), [])));
     }
+
+    [Fact]
+    public async Task A_meeting_policy_without_meeting_chat_lets_its_people_read_meeting_chats_but_not_write()
+    {
+        // T-623: MeetingChatEnabledType — "Specifies if users will be able to chat in meetings".
+        var tenant = "mc-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var chat = (await StackFixture.DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings",
+            Body("Sync", DateTimeOffset.UtcNow.AddHours(1), [new { userId = an.Id, required = true }])))).GetProperty("meeting").GetProperty("conversationId").GetGuid();
+        await StackFixture.DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new { clientMessageId = Guid.NewGuid(), text = "Agenda attached" }));
+        var tenantId = (await StackFixture.DataAsync(await org.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        var (scope, db) = stack.Db(tenantId);
+        await using (scope)
+        {
+            var off = new Policy { Type = PolicyType.Meeting, Name = "No meeting chat", Settings = """{"meetingChatEnabled":false}""" };
+            db.Policies.Add(off);
+            db.PolicyAssignments.Add(new PolicyAssignment { PolicyId = off.Id, UserId = an.Id, Type = PolicyType.Meeting });
+            await db.SaveChangesAsync();
+        }
+
+        (await StackFixture.DataAsync(await an.Client.GetAsync("/api/v1/me"))).GetProperty("meetingChat").GetBoolean().Should().BeFalse();
+        var refused = await an.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new { clientMessageId = Guid.NewGuid(), text = "Thanks" });
+        refused.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await refused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().Should().Be("meeting_chat_disabled");
+        (await StackFixture.DataAsync(await an.Client.GetAsync($"/api/v1/chats/{chat}/messages?limit=20"))).GetProperty("messages").EnumerateArray()
+            .Select(m => m.GetProperty("bodyText").GetString()).Should().Contain("Agenda attached");
+        // Other chats are not meetings': An writes there.
+        var direct = (await StackFixture.DataAsync(await an.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = org.Id }))).GetProperty("id").GetGuid();
+        await StackFixture.DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/chats/{direct}/messages", new { clientMessageId = Guid.NewGuid(), text = "Hi" }));
+    }
 }

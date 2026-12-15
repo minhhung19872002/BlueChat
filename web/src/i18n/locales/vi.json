@@ -2639,6 +2639,7 @@
         "qnAEngagementMode": "Hỏi & đáp trong cuộc họp",
         "passcodeComplexity": "Mật mã cuộc họp",
         "allowPrivateMeetNow": "Họp ngay trong cuộc họp riêng",
+        "meetingChatEnabled": "Nhắn tin trong cuộc họp",
         "allowMeetingReactions": "Cảm xúc trong cuộc họp",
         "requireMeetingLabel": "Bắt buộc gắn nhãn độ nhạy cho cuộc họp",
         "hiddenMeetingTemplates": "Mẫu cuộc họp ẩn với những người này (mẫu mới vẫn hiện)",

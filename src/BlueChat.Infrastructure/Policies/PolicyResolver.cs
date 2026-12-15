@@ -194,6 +194,11 @@ public sealed record MeetingPolicySettings
     /// meeting", default On (same reference). BlueChat: Meet now from the calendar (T-514); <see cref="AllowMeetNow"/> stays the channels'.</summary>
     public bool AllowPrivateMeetNow { get; init; } = true;
 
+    /// <summary>"MeetingChatEnabledType" (T-623): "Specifies if users will be able to chat in meetings" (Set-CsTeamsMeetingPolicy); "Meeting chat"
+    /// — "Controls which meeting attendees can participate in the meeting chat" (settings reference). Disabled: this person reads meetings'
+    /// chats but writes nothing there. (Teams' third value, EnabledExceptAnonymous, is not offered: BlueChat's anonymous guests have no chat.)</summary>
+    public bool MeetingChatEnabled { get; init; } = true;
+
     /// <summary>"a default expiration time of 120 days"; "Minimum value: 1", "Maximum value: 99999", "-1 … never expire".
     /// "Any changes to this setting only affect newly created recordings."</summary>
     public int NewMeetingRecordingExpirationDays { get; init; } = 120;

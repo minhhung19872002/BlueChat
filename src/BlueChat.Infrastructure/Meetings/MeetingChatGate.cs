@@ -12,12 +12,19 @@ namespace BlueChat.Infrastructure.Meetings;
 /// </summary>
 public static class MeetingChatGate
 {
-    public static async Task RequireOpenAsync(BlueChatDbContext db, Guid conversationId, CancellationToken ct)
+    public static async Task RequireOpenAsync(BlueChatDbContext db, Guid conversationId, CancellationToken ct,
+        Policies.IPolicyResolver? policies = null, Guid? writer = null)
     {
         var options = await db.Meetings.AsNoTracking().Where(m => m.ConversationId == conversationId).Select(m => m.Options).FirstOrDefaultAsync(ct);
         if (options is null)
         {
             return; // not a meeting's chat
+        }
+
+        // The writer's meeting policy without meeting chat (T-623).
+        if (policies is not null && writer is { } userId && !(await policies.MeetingAsync(userId, ct)).MeetingChatEnabled)
+        {
+            throw AppException.Forbidden("meeting_chat_disabled");
         }
 
         switch (ChatSetting(options))
