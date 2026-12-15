@@ -529,7 +529,8 @@ public sealed class EditChannelMessageHandler(IMessageStore store, ChannelPostAc
     }
 }
 
-public sealed class SetChannelMessageDeletedHandler(IMessageStore store, ChannelPostAccess access, BlueChatDbContext db, BotCaller bot)
+public sealed class SetChannelMessageDeletedHandler(IMessageStore store, ChannelPostAccess access, BlueChatDbContext db, BotCaller bot,
+    IPolicyResolver policies, ICurrentUser currentUser)
     : IRequestHandler<SetChannelMessageDeleted, MessageDto>
 {
     public async Task<MessageDto> Handle(SetChannelMessageDeleted request, CancellationToken ct)
@@ -543,7 +544,12 @@ public sealed class SetChannelMessageDeletedHandler(IMessageStore store, Channel
             await access.RequireTeamMessageRightAsync(team, settings => settings.MembersCanDeleteMessages, ct);
         }
 
-        var stored = await store.SetDeletedAsync(request.PostId, request.MessageId, request.Deleted, ct);
+        // "Owners can delete sent messages … excluding their own" (T-630): a team owner, as the messaging policy allows.
+        var byTeamOwner = !bot.IsSet && request.Deleted
+            && await db.Messages.AnyAsync(m => m.Id == request.MessageId && m.ConversationId == request.PostId && m.SenderId != currentUser.UserId, ct)
+            && await access.RoleInTeamAsync(team.Id, ct) == TeamMemberRole.Owner
+            && (await policies.MessagingAsync(currentUser.UserId, ct)).AllowOwnerDeleteMessage;
+        var stored = await store.SetDeletedAsync(request.PostId, request.MessageId, request.Deleted, byTeamOwner, ct);
         await access.PublishAsync(request.TeamId, request.ChannelId, request.PostId, ct);
         return SendMessageHandler.ToDto(stored);
     }

@@ -135,6 +135,16 @@ describe("channel posts", () => {
     await waitFor(() => expect(onReply).toHaveBeenCalledWith("p2", "Thanks", "Thanks"));
   });
 
+  it("lets a team owner delete others' messages, never restore them (T-630)", () => {
+    const onOwnerDelete = vi.fn().mockResolvedValue(undefined);
+    render(<ChannelPosts {...base} posts={posts} newestFirst currentUserId="ann" onPost={vi.fn()} onReply={vi.fn()} onOwnerDelete={onOwnerDelete} />);
+    const first = screen.getByRole("article", { name: "Plan" });
+    // Ben's reply gets a delete; Ann's own post and her deleted reply do not (owner deletion is for others' messages).
+    fireEvent.click(within(first).getByRole("button", { name: "posts.delete" }));
+    expect(onOwnerDelete).toHaveBeenCalledWith("p1", "r2");
+    expect(within(first).queryByRole("button", { name: "posts.restore" })).toBeNull();
+  });
+
   it("edits, deletes and restores only the user's own messages and likes any message", async () => {
     const onEdit = vi.fn().mockResolvedValue(undefined);
     const onDelete = vi.fn().mockResolvedValue(undefined);

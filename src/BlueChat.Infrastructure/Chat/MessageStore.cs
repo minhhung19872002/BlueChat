@@ -29,7 +29,8 @@ public interface IMessageStore
         string? bodyHtml = null, MentionScope? scope = null, string? dlpOverrideReason = null, CancellationToken ct = default);
 
     /// <summary>Deletes (<paramref name="deleted"/> true) or restores the caller's own text message.</summary>
-    Task<StoredMessage> SetDeletedAsync(Guid conversationId, Guid messageId, bool deleted, CancellationToken ct = default);
+    /// <param name="byTeamOwner">A team owner deleting someone else's channel message (T-630); the caller checked the right.</param>
+    Task<StoredMessage> SetDeletedAsync(Guid conversationId, Guid messageId, bool deleted, bool byTeamOwner = false, CancellationToken ct = default);
 
     /// <summary>Adds or removes one emoji reaction of the caller; repeating either is a no-op.</summary>
     Task<StoredMessage> SetReactionAsync(Guid conversationId, Guid messageId, string emoji, bool present, CancellationToken ct = default);
@@ -765,16 +766,34 @@ public sealed class MessageStore(
         }, ct);
     }
 
-    public async Task<StoredMessage> SetDeletedAsync(Guid conversationId, Guid messageId, bool deleted, CancellationToken ct = default)
+    public async Task<StoredMessage> SetDeletedAsync(Guid conversationId, Guid messageId, bool deleted, bool byTeamOwner = false,
+        CancellationToken ct = default)
     {
-        if (!(await policies.MessagingAsync(currentUser.UserId, ct)).AllowDeleteSentMessages)
+        var mayDeleteOwn = (await policies.MessagingAsync(currentUser.UserId, ct)).AllowDeleteSentMessages;
+        if (!mayDeleteOwn && !byTeamOwner)
         {
             throw AppException.Forbidden("policy_denied");
         }
 
         return await ChangeAsync(conversationId, messageId, (message, _) =>
         {
-            RequireOwnText(message);
+            // A team owner deletes others' messages (T-630) but never brings back what was deleted: it may have been its author.
+            if (byTeamOwner && message.SenderId != currentUser.UserId)
+            {
+                if (message.Kind != MessageKind.Text || !deleted)
+                {
+                    throw AppException.Forbidden("message_not_own");
+                }
+            }
+            else
+            {
+                RequireOwnText(message);
+                if (!mayDeleteOwn)
+                {
+                    throw AppException.Forbidden("policy_denied");
+                }
+            }
+
             if (message.PurgedAt is not null)
             {
                 throw AppException.Conflict("message_purged"); // removed for good by retention (docs/00 D57)

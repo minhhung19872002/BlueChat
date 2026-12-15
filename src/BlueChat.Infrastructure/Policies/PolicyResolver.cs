@@ -76,6 +76,11 @@ public sealed record MessagingPolicySettings
     /// Off: no "Remove chat history" (T-478) and no removing history on leaving (T-588). Default TRUE, as on that page.</summary>
     public bool AllowUserDeleteChat { get; init; } = true;
 
+    /// <summary>"Owners can delete sent messages" (T-630; learn.microsoft.com/microsoftteams/messaging-policies-in-teams, updated 2026-02-04,
+    /// read 2026-12-15): "allow owners to delete messages or posts sent by users, excluding their own" — team owners, in their team's
+    /// channels. The page gives no default; BlueChat allows it.</summary>
+    public bool AllowOwnerDeleteMessage { get; init; } = true;
+
     /// <summary>Microsoft Support "Schedule send suggestions in Teams chat" (read 2026-12-14): an admin can turn the suggestions off
     /// for the organisation. BlueChat keeps it with the messaging policy (T-488); on by default.</summary>
     public bool AllowScheduleSendSuggestions { get; init; } = true;

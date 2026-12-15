@@ -17,7 +17,8 @@ public sealed record MeDto(
     bool MeetingReactions = true, bool SharedNotes = true, string EngagementReport = "Enabled",
     bool CopyRestriction = true, bool MeetingQa = true, bool PrivateMeetNow = true,
     bool MeetingChat = true, bool AutoRecording = true, bool ChooseRecorders = true,
-    bool HideAttendeeNames = true, bool WatermarkSharedContent = true, bool WatermarkVideo = true, bool DeleteChat = true);
+    bool HideAttendeeNames = true, bool WatermarkSharedContent = true, bool WatermarkVideo = true, bool DeleteChat = true,
+    bool OwnerDeleteMessages = true);
 
 public sealed record GetMe : IRequest<MeDto>;
 
@@ -86,6 +87,8 @@ public sealed class GetMeHandler(BlueChatDbContext db, ICurrentUser me, IMediato
             // Watermarks in the meetings I organise (T-627).
             meeting.AllowWatermarkForScreenSharing, meeting.AllowWatermarkForCameraVideo,
             // Deleting chats for myself (T-629).
-            messaging.AllowUserDeleteChat);
+            messaging.AllowUserDeleteChat,
+            // Deleting others' messages in the channels of teams I own (T-630).
+            messaging.AllowOwnerDeleteMessage);
     }
 }

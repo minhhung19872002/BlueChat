@@ -90,6 +90,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
   const isGuest = useSession((state) => state.me?.isGuest) ?? false;
   const canEditSent = useSession((state) => state.me?.editSentMessages) !== false;
   const canDeleteSent = useSession((state) => state.me?.deleteSentMessages) !== false;
+  const ownerDeletes = useSession((state) => state.me?.ownerDeleteMessages) !== false;
   // The teams policy (BUG-146): what it turns off is not offered; the server refuses it anyway.
   const createAllowed = useSession((state) => state.me?.createTeams) !== false;
   const privateAllowed = useSession((state) => state.me?.privateChannels) !== false;
@@ -659,6 +660,10 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     } : undefined}
     onDelete={canDeleteSent && teamAllows("membersCanDeleteMessages") ? async (postId, messageId, deleted) => {
       await api.setPostMessageDeleted(selected.teamId, selected.channelId, postId, messageId, deleted); await reloadPost(postId);
+    } : undefined}
+    // A team owner deletes others' posts and replies, as the messaging policy allows (T-630).
+    onOwnerDelete={ownerDeletes && selectedTeam?.myRole === TeamRole.Owner && !selectedTeam.archived ? async (postId, messageId) => {
+      await api.setPostMessageDeleted(selected.teamId, selected.channelId, postId, messageId, true); await reloadPost(postId);
     } : undefined}
     onReact={async (postId, messageId, emoji, present) => { await api.reactToPostMessage(selected.teamId, selected.channelId, postId, messageId, emoji, present); await reloadPost(postId); }}
     onCreatePoll={pollsAllowed ? () => setPollOpen(true) : undefined}

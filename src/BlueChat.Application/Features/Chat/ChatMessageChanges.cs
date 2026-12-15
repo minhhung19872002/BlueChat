@@ -172,7 +172,7 @@ public sealed class SetMessageDeletedHandler(IMessageStore store, ExternalChatRe
     {
         await Apps.AppMessages.RequireMayChangeAsync(db, bot, request.ConversationId, request.MessageId, ct);
         // Deleting one's own message is never refused for the other organisation's sake; it follows to their copy while allowed.
-        var stored = await store.SetDeletedAsync(request.ConversationId, request.MessageId, request.Deleted, ct);
+        var stored = await store.SetDeletedAsync(request.ConversationId, request.MessageId, request.Deleted, ct: ct);
         await external.QueueAsync(request.ConversationId, ExternalChatRelay.Delete, stored.ClientMessageId, new { deleted = request.Deleted }, ct);
         return SendMessageHandler.ToDto(stored);
     }

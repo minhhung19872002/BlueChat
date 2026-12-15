@@ -195,6 +195,8 @@ export interface Me {
   readingView?: boolean;
   /** Whether I may delete chats for myself (messaging policy, T-629). */
   deleteChat?: boolean;
+  /** Whether I may delete others' messages in the teams I own (messaging policy, T-630). */
+  ownerDeleteMessages?: boolean;
   /** The messaging policy allows suggestions to schedule a message (T-488). */
   scheduleSendSuggestions?: boolean;
 }

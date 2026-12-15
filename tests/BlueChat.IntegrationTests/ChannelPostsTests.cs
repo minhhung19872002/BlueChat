@@ -602,6 +602,37 @@ public sealed class ChannelPostsTests(StackFixture stack)
         await StackFixture.DataAsync(await person.Client.PostAsJsonAsync($"{Base(team, channel)}/posts",
             new { clientMessageId = Guid.CreateVersion7(), subject, text }));
 
+    [Fact]
+    public async Task Team_owners_delete_others_messages_as_the_messaging_policy_allows()
+    {
+        // T-630: "Owners can delete sent messages" — "delete messages or posts sent by users, excluding their own".
+        var (ann, ben, _, team, channel) = await TeamAsync();
+        var benPost = await PostAsync(ben, team, channel, null, "Tin của Ben");
+        var annPost = await PostAsync(ann, team, channel, null, "Tin của Ann");
+        string Message(JsonElement post) => $"{Base(team, channel)}/posts/{post.GetProperty("postId").GetGuid()}/messages/{post.GetProperty("post").GetProperty("id").GetGuid()}";
+
+        // A member deletes no one else's; the owner does, and cannot bring it back.
+        await Expect(await ben.Client.DeleteAsync(Message(annPost)), HttpStatusCode.Forbidden, "message_not_own");
+        (await StackFixture.DataAsync(await ann.Client.DeleteAsync(Message(benPost)))).GetProperty("isDeleted").GetBoolean().Should().BeTrue();
+        await Expect(await ann.Client.PostAsync(Message(benPost) + "/restore", null), HttpStatusCode.Forbidden, "message_not_own");
+
+        // With the policy off, the owner deletes only their own.
+        var tenantId = (await StackFixture.DataAsync(await ann.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        var (scope, db) = stack.Db(tenantId);
+        await using (scope)
+        {
+            var policy = new BlueChat.Domain.Policy { Type = BlueChat.Domain.PolicyType.Messaging, Name = "Own only", Settings = """{"allowOwnerDeleteMessage":false}""" };
+            db.Policies.Add(policy);
+            db.PolicyAssignments.Add(new BlueChat.Domain.PolicyAssignment { PolicyId = policy.Id, UserId = ann.Id, Type = BlueChat.Domain.PolicyType.Messaging });
+            await db.SaveChangesAsync();
+        }
+
+        (await StackFixture.DataAsync(await ann.Client.GetAsync("/api/v1/me"))).GetProperty("ownerDeleteMessages").GetBoolean().Should().BeFalse();
+        var another = await PostAsync(ben, team, channel, null, "Tin khác của Ben");
+        await Expect(await ann.Client.DeleteAsync(Message(another)), HttpStatusCode.Forbidden, "message_not_own");
+        await StackFixture.DataAsync(await ann.Client.DeleteAsync(Message(annPost)));
+    }
+
     private async Task<(Person Ann, Person Ben, Person Outsider, Guid Team, Guid Channel)> TeamAsync()
     {
         var tenant = "post-" + Guid.NewGuid().ToString("N")[..10];
