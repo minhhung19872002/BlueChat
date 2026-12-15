@@ -2633,6 +2633,8 @@
         "allowSharedNotes": "Shared meeting notes",
         "allowEngagementReport": "Attendance reports",
         "allowedUsersForMeetingDetails": "Who sees meeting info on the join screen",
+        "copyRestriction": "Organizers can prevent copying meeting chat",
+        "qnAEngagementMode": "Q&A in meetings",
         "allowMeetingReactions": "Reactions in meetings",
         "requireMeetingLabel": "Require a sensitivity label on meetings",
         "hiddenMeetingTemplates": "Meeting templates hidden from these people (new templates show)",

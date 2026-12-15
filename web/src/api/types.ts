@@ -160,6 +160,10 @@ export interface Me {
   sharedNotes?: boolean;
   /** Attendance reports of the meetings I organise (meeting policy, T-617): Enabled, Disabled or ForceEnabled. */
   engagementReport?: string;
+  /** Whether my meetings may turn on "Prevent copying" (meeting policy, T-619). */
+  copyRestriction?: boolean;
+  /** Whether my meetings have Q&A (meeting policy, T-620). */
+  meetingQa?: boolean;
   scheduleMeetings?: boolean;
   scheduleChannelMeetings?: boolean;
   cloudRecording?: boolean;

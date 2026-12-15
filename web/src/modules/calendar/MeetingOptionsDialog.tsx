@@ -48,8 +48,12 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
   const reactionsOff = useSession((s) => s.me?.meetingReactions) === false && meeting.organizerId === me;
   // Attendance reports my meeting policy turns off or keeps on (T-617).
   const reportFixed = (useSession((s) => s.me?.engagementReport) ?? "Enabled") !== "Enabled" && meeting.organizerId === me;
+  // No "Prevent copying" (T-619) and no Q&A (T-620) where my meeting policy says so.
+  const mine = meeting.organizerId === me;
+  const copyOff = useSession((s) => s.me?.copyRestriction) === false && mine;
+  const qaOff = useSession((s) => s.me?.meetingQa) === false && mine;
   const locked = new Set<keyof MeetingOptions>([...lockedBy(label), ...(template?.locked ?? []), ...(reactionsOff ? ["reactions" as const] : []),
-    ...(reportFixed ? ["attendanceReport" as const] : [])]);
+    ...(reportFixed ? ["attendanceReport" as const] : []), ...(copyOff ? ["preventCopying" as const] : []), ...(qaOff ? ["qaOff" as const] : [])]);
   const hidden = new Set<keyof MeetingOptions>(template?.hidden ?? []);
 
   const save = async () => {

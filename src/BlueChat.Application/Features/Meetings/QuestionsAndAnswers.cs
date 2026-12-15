@@ -67,7 +67,8 @@ public sealed class ModerateMeetingQuestionValidator : AbstractValidator<Moderat
 }
 
 /// <summary>Q&amp;A rules: who sees what, and the event that tells the meeting's people to look again.</summary>
-public sealed class MeetingQuestions(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access, IUserEventPublisher events, TimeProvider clock)
+public sealed class MeetingQuestions(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access, IUserEventPublisher events, TimeProvider clock,
+    BlueChat.Infrastructure.Policies.IPolicyResolver policies)
 {
     /// <summary>Replies kept under one question (BlueChat's bound; Microsoft states none).</summary>
     public const int MaxReplies = 200;
@@ -97,6 +98,12 @@ public sealed class MeetingQuestions(BlueChatDbContext db, ICurrentUser currentU
     /// <summary>With the Q&amp;A turned off, only those who manage it may use it; the questions are kept.</summary>
     public async Task RequireOnAsync(Meeting meeting, CancellationToken ct)
     {
+        // The organiser's meeting policy without Q&A (T-620): nobody uses it, also in meetings set up before the policy changed.
+        if ((await policies.MeetingAsync(meeting.OrganizerId, ct)).QnAEngagementMode == BlueChat.Infrastructure.Policies.QnAEngagementMode.Disabled)
+        {
+            throw AppException.Forbidden("meeting_qa_off");
+        }
+
         if (MeetingOptionsDto.Read(meeting.Options).QaOff && !await ManagesAsync(meeting, currentUser.UserId, ct))
         {
             throw AppException.Forbidden("meeting_qa_off");

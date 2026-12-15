@@ -177,6 +177,15 @@ public sealed record MeetingPolicySettings
     /// meetings this person organises; by default those who bypass the lobby.</summary>
     public MeetingDetailsUsers AllowedUsersForMeetingDetails { get; init; } = MeetingDetailsUsers.UsersAllowedToByPassTheLobby;
 
+    /// <summary>"CopyRestriction" (T-619): "Organizer can restrict participants from copying or forwarding meeting chat messages, live captions,
+    /// and transcripts", default On (Microsoft Learn "Teams settings and policies reference", updated 2026-12-03, read 2026-12-15) — off, this
+    /// person's meetings cannot turn on "Prevent copying" (T-595).</summary>
+    public bool CopyRestriction { get; init; } = true;
+
+    /// <summary>"QnAEngagementMode" (T-620): "Q&amp;A" — "When On, organizers can enable a question and answer experience for their meetings",
+    /// default On (same reference) — Disabled, this person's meetings have no Q&amp;A.</summary>
+    public QnAEngagementMode QnAEngagementMode { get; init; } = QnAEngagementMode.Enabled;
+
     /// <summary>"a default expiration time of 120 days"; "Minimum value: 1", "Maximum value: 99999", "-1 … never expire".
     /// "Any changes to this setting only affect newly created recordings."</summary>
     public int NewMeetingRecordingExpirationDays { get; init; } = 120;
@@ -409,6 +418,13 @@ public static class BuiltInApps
     public const string Polls = "polls";
 
     public static readonly IReadOnlyList<string> All = [IncomingWebhook, OutgoingWebhook, Website, Polls];
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<QnAEngagementMode>))]
+public enum QnAEngagementMode
+{
+    Enabled,
+    Disabled,
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<MeetingDetailsUsers>))]

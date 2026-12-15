@@ -14,7 +14,8 @@ public sealed record MeDto(
     bool Webinars = true, bool TownHalls = true, bool PublicWebinars = true, bool PublicTownHalls = true,
     bool CreateTeams = true, bool PrivateChannels = true, bool SharedChannels = true, bool Feedback = true, bool ReadingView = true,
     bool ScheduleSendSuggestions = true, bool RequireMeetingLabel = false,
-    bool MeetingReactions = true, bool SharedNotes = true, string EngagementReport = "Enabled");
+    bool MeetingReactions = true, bool SharedNotes = true, string EngagementReport = "Enabled",
+    bool CopyRestriction = true, bool MeetingQa = true);
 
 public sealed record GetMe : IRequest<MeDto>;
 
@@ -69,6 +70,8 @@ public sealed class GetMeHandler(BlueChatDbContext db, ICurrentUser me, IMediato
             // Writing meetings' shared notes (T-616).
             meeting.AllowSharedNotes,
             // Attendance reports of the meetings I organise (T-617).
-            meeting.AllowEngagementReport.ToString());
+            meeting.AllowEngagementReport.ToString(),
+            // "Prevent copying" and Q&A in the meetings I organise (T-619, T-620).
+            meeting.CopyRestriction, meeting.QnAEngagementMode == BlueChat.Infrastructure.Policies.QnAEngagementMode.Enabled);
     }
 }

@@ -2633,6 +2633,8 @@
         "allowSharedNotes": "Ghi chú chung trong cuộc họp",
         "allowEngagementReport": "Báo cáo điểm danh",
         "allowedUsersForMeetingDetails": "Ai thấy thông tin cuộc họp ở màn hình vào họp",
+        "copyRestriction": "Người tổ chức được chặn sao chép chat cuộc họp",
+        "qnAEngagementMode": "Hỏi & đáp trong cuộc họp",
         "allowMeetingReactions": "Cảm xúc trong cuộc họp",
         "requireMeetingLabel": "Bắt buộc gắn nhãn độ nhạy cho cuộc họp",
         "hiddenMeetingTemplates": "Mẫu cuộc họp ẩn với những người này (mẫu mới vẫn hiện)",

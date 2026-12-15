@@ -1140,6 +1140,7 @@ public sealed record MeetingOptionsDto
             },
             Reactions = policy.AllowMeetingReactions,
             AttendanceReport = policy.AllowEngagementReport != BlueChat.Infrastructure.Policies.EngagementReportMode.Disabled,
+            QaOff = policy.QnAEngagementMode == BlueChat.Infrastructure.Policies.QnAEngagementMode.Disabled,
         }, Json);
 
     /// <summary>Whether the meeting has attendance reports: its option, unless the organiser's meeting policy decides (T-617).</summary>
@@ -1277,6 +1278,17 @@ public sealed class UpdateMeetingOptionsHandler(BlueChatDbContext db, ICurrentUs
         if (!organizerPolicy.AllowMeetingReactions)
         {
             request = request with { Options = request.Options with { Reactions = false } };
+        }
+
+        // "Prevent copying" only where the organiser's policy lets organisers restrict copying (T-619); no Q&A where it has none (T-620).
+        if (!organizerPolicy.CopyRestriction)
+        {
+            request = request with { Options = request.Options with { PreventCopying = false } };
+        }
+
+        if (organizerPolicy.QnAEngagementMode == BlueChat.Infrastructure.Policies.QnAEngagementMode.Disabled)
+        {
+            request = request with { Options = request.Options with { QaOff = true } };
         }
 
         // Attendance reports the organiser's meeting policy turns off or keeps on (T-617).

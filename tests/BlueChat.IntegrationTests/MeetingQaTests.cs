@@ -381,4 +381,46 @@ public sealed class MeetingQaTests(StackFixture stack)
         (await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{meeting}/recap"))).GetProperty("canSeeAttendance").GetBoolean().Should().BeTrue();
         (await stranger.Client.GetAsync($"/api/v1/meetings/{meeting}/recap")).StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
+
+    [Fact]
+    public async Task The_organisers_meeting_policy_may_take_away_qa_and_preventing_copies()
+    {
+        // T-619 ("Organizer can restrict participants from copying or forwarding meeting chat messages") and T-620 ("Q&A").
+        var tenant = "qp-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var tenantId = (await DataAsync(await org.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        async Task<Guid> MeetingAsync() => (await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Town meeting", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC",
+            invitees = new object[] { new { userId = an.Id, required = true } },
+        }))).GetProperty("meeting").GetProperty("id").GetGuid();
+
+        var before = await MeetingAsync();
+        await DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/meetings/{before}/questions", new { text = "Budget?" }));
+        var (scope, db) = stack.Db(tenantId);
+        await using (scope)
+        {
+            var off = new Policy { Type = PolicyType.Meeting, Name = "Plain meetings", Settings = """{"copyRestriction":false,"qnAEngagementMode":"Disabled"}""" };
+            db.Policies.Add(off);
+            db.PolicyAssignments.Add(new PolicyAssignment { PolicyId = off.Id, UserId = org.Id, Type = PolicyType.Meeting });
+            await db.SaveChangesAsync();
+        }
+
+        var me = await DataAsync(await org.Client.GetAsync("/api/v1/me"));
+        (me.GetProperty("copyRestriction").GetBoolean(), me.GetProperty("meetingQa").GetBoolean()).Should().Be((false, false));
+        var id = await MeetingAsync();
+        var options = System.Text.Json.Nodes.JsonNode.Parse((await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{id}/options"))).GetRawText())!.AsObject();
+        options["qaOff"]!.GetValue<bool>().Should().BeTrue();
+        options["qaOff"] = false;
+        options["preventCopying"] = true;
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", options));
+        var saved = await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{id}/options"));
+        (saved.GetProperty("qaOff").GetBoolean(), saved.GetProperty("preventCopying").GetBoolean()).Should().Be((true, false));
+
+        // Nobody asks, the organiser neither, also in the meeting set up before.
+        await RefusedAsync(await an.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/questions", new { text = "Budget?" }), HttpStatusCode.Forbidden, "meeting_qa_off");
+        await RefusedAsync(await org.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/questions", new { text = "Any?" }), HttpStatusCode.Forbidden, "meeting_qa_off");
+        await RefusedAsync(await an.Client.PostAsJsonAsync($"/api/v1/meetings/{before}/questions", new { text = "Again?" }), HttpStatusCode.Forbidden, "meeting_qa_off");
+    }
 }

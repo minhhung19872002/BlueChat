@@ -147,3 +147,14 @@ describe("meeting options: attendance reports fixed by my meeting policy (T-617)
     session.me = {};
   });
 });
+
+describe("meeting options: no Q&A and no copy prevention by my meeting policy (T-619, T-620)", () => {
+  it("locks both switches", async () => {
+    options.mockResolvedValue({ ...base, qaOff: true, preventCopying: false });
+    session.me = { copyRestriction: false, meetingQa: false };
+    open();
+    expect((await screen.findByLabelText("meetingOptions.qaOff") as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByLabelText("meetingOptions.preventCopying") as HTMLInputElement).disabled).toBe(true);
+    session.me = {};
+  });
+});
