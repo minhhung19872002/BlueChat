@@ -2,10 +2,15 @@
  * The desktop app's bridge (spec Phase 13, docs/00 D69). Inside the Windows app the page runs in WebView2, which gives it
  * `window.chrome.webview`; in a browser there is none and every call here does nothing. Messages are the JSON of
  * BlueChat.Desktop.Core.BridgeMessage: to the host `notify` (title, body, path), `badge` (count) and `keepOnTop`; from the host
- * `navigate` (a path on this server), `toggleMute` and `keptOnTop` (whether the window is pinned on top, T-469).
+ * `navigate` (a path on this server), `toggleMute`, `keptOnTop` (whether the window is pinned on top, T-469) and `screenLocked`
+ * (Windows was locked, T-681).
  */
 export type HostMessage = { type: "navigate"; path: string } | { type: "toggleMute" } | { type: "keptOnTop"; on: boolean }
-  | { type: "startsWithWindows"; on: boolean };
+  | { type: "startsWithWindows"; on: boolean } | { type: "screenLocked" };
+
+/** "Turn off my camera and mic when my screen locks" (T-681), a choice of this device's app. */
+export const LOCK_OFF_KEY = "bc.desktop.lockOff";
+export const offWhenLocked = () => localStorage.getItem(LOCK_OFF_KEY) === "on";
 
 interface WebView {
   postMessage(message: unknown): void;
@@ -68,6 +73,7 @@ export function onHost(handler: (message: HostMessage) => void): () => void {
     if (!data || typeof data !== "object") return;
     const message = data as { type?: unknown; path?: unknown };
     if (message.type === "toggleMute") handler({ type: "toggleMute" });
+    else if (message.type === "screenLocked") handler({ type: "screenLocked" });
     else if (message.type === "keptOnTop") handler({ type: "keptOnTop", on: (data as { on?: unknown }).on === true });
     else if (message.type === "startsWithWindows") handler({ type: "startsWithWindows", on: (data as { on?: unknown }).on === true });
     else if (message.type === "navigate" && typeof message.path === "string" && message.path.startsWith("/") && !message.path.startsWith("//")) {

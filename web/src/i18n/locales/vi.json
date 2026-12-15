@@ -292,6 +292,8 @@
     "desktopApp": "Ứng dụng máy tính",
     "startWithWindows": "Tự khởi động BlueChat",
     "startWithWindowsHelp": "Mở BlueChat chạy nền khi bạn đăng nhập Windows.",
+    "lockOff": "Tắt camera và micro khi khoá màn hình",
+    "lockOffHelp": "Đang trong cuộc gọi mà khoá Windows thì cả hai tắt; bạn tự bật lại.",
     "darkCalls": "Luôn dùng giao diện tối cho cuộc gọi và cuộc họp",
     "search": "Tìm trong cài đặt",
     "searchNone": "Không có cài đặt nào khớp.",

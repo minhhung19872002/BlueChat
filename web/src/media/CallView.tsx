@@ -29,7 +29,7 @@ import { CallPermission, CallResponse, CallRole, callsApi, runsMeeting, type Cal
 import { useTranslation } from "react-i18next";
 import { PAGE_SIZES, REACTIONS, STAGE_LAYOUTS, namedRoster, slotsFor, type CallConnection, type CallSnapshot, type PageSize } from "./callConnection";
 import { arrange, type Layout } from "./layout";
-import { onHost } from "../desktop/bridge";
+import { onHost, offWhenLocked } from "../desktop/bridge";
 import { messageReportsApi } from "../api/messageReports";
 import { ReportMessage } from "../modules/chat/ReportMessage";
 import { TrustBadge } from "../modules/chat/TrustBadge";
@@ -573,6 +573,13 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
     if (previewing) setDraft(next); else connection.setOnScreen(next);
   };
   // The desktop app's global mute shortcut (docs/00 D69), whatever window is in front.
+  // Windows locked (T-681; Microsoft Support "Use video in Microsoft Teams", read 2026-12-15: Settings > Privacy, "Turn off my camera
+  // and mic when my screen locks"): when chosen in the app's settings, both go off; turning them on again is mine to do.
+  useEffect(() => onHost((message) => {
+    if (message.type !== "screenLocked" || !offWhenLocked()) return;
+    if (snapshot.micOn) connection.setMic(false);
+    if (snapshot.cameraOn) void connection.setCamera(false).catch(() => undefined);
+  }), [connection, snapshot.micOn, snapshot.cameraOn]);
   useEffect(() => onHost((message) => { if (message.type === "toggleMute" && canMic) connection.setMic(!snapshot.micOn); }),
     [canMic, connection, snapshot.micOn]);
   // Keyboard (spec 9.3): Ctrl+Shift+M microphone, Ctrl+Shift+O camera, Ctrl+Shift+K hand (T-153, T-154); Ctrl+Shift+H leaves (T-382) and

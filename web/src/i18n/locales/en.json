@@ -292,6 +292,8 @@
     "desktopApp": "Desktop app",
     "startWithWindows": "Auto-start BlueChat",
     "startWithWindowsHelp": "Open BlueChat in the background when you sign in to Windows.",
+    "lockOff": "Turn off my camera and mic when my screen locks",
+    "lockOffHelp": "In a call, locking Windows turns both off; you turn them on again yourself.",
     "darkCalls": "Always use the dark theme for calls and meetings",
     "search": "Search settings",
     "searchNone": "No settings match these words.",

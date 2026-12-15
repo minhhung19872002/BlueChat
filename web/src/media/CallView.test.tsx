@@ -1145,6 +1145,25 @@ describe("call view", () => {
     vi.unstubAllGlobals();
   });
 
+  it("turns my camera and mic off when Windows locks, only when I chose so (T-681)", () => {
+    const listeners: ((event: { data: unknown }) => void)[] = [];
+    (window as unknown as { chrome?: unknown }).chrome = { webview: { postMessage: vi.fn(),
+      addEventListener: (_: string, l: (event: { data: unknown }) => void) => listeners.push(l),
+      removeEventListener: (_: string, l: (event: { data: unknown }) => void) => listeners.splice(listeners.indexOf(l), 1) } };
+    const setMic = vi.fn();
+    const setCamera = vi.fn(() => Promise.resolve());
+    render(<CallView snapshot={{ ...snapshot, micOn: true, cameraOn: true }} connection={{ ...connection, setMic, setCamera } as unknown as CallConnection}
+      callId="call-1" onHangUp={() => undefined} />);
+    act(() => listeners.forEach((l) => l({ data: { type: "screenLocked" } })));
+    expect(setMic).not.toHaveBeenCalled();
+    localStorage.setItem("bc.desktop.lockOff", "on");
+    act(() => listeners.forEach((l) => l({ data: { type: "screenLocked" } })));
+    expect(setMic).toHaveBeenCalledWith(false);
+    expect(setCamera).toHaveBeenCalledWith(false);
+    localStorage.removeItem("bc.desktop.lockOff");
+    delete (window as unknown as { chrome?: unknown }).chrome;
+  });
+
   it("lets the one in the spotlight leave it (T-680)", () => {
     const { rerender } = render(<CallView snapshot={{ ...snapshot, spotlight: "bob" }} connection={connection} callId="call-1" onHangUp={() => undefined} />);
     expect(screen.queryByRole("button", { name: "Exit spotlight" })).toBeNull();

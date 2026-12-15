@@ -10,7 +10,7 @@ namespace BlueChat.Desktop.Core;
 /// others, or no longer, T-410), <c>keepOnTopState</c> (ask for <c>keptOnTop</c>), <c>language</c> (the language the
 /// person chose, for the app's own words). Host to web: <c>toggleMute</c>, <c>navigate</c>
 /// (a path on the server, from a <c>bluechat:</c> link or a clicked notification), <c>keptOnTop</c> (<c>on</c>: whether the window
-/// is pinned on top, T-469).
+/// is pinned on top, T-469), <c>screenLocked</c> (Windows was locked, T-681).
 /// </summary>
 public sealed record BridgeMessage(
     [property: JsonPropertyName("type")] string Type,

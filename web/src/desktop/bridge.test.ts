@@ -33,7 +33,8 @@ describe("desktop bridge (docs/00 D69)", () => {
     send({ type: "navigate", path: "//evil.example/" });
     send({ type: "navigate", path: "https://evil.example/" });
     send("not json");
-    expect(heard.mock.calls.map((c) => c[0])).toEqual([{ type: "navigate", path: "/teams?team=t" }, { type: "toggleMute" }]);
+    send({ type: "screenLocked" });
+    expect(heard.mock.calls.map((c) => c[0])).toEqual([{ type: "navigate", path: "/teams?team=t" }, { type: "toggleMute" }, { type: "screenLocked" }]);
     stop();
     expect(listeners).toHaveLength(0);
   });

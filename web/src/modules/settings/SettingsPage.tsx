@@ -21,7 +21,7 @@ import { MessageShortcutsCard } from "./MessageShortcutsCard";
 import { CallHandlingCard } from "./CallHandlingCard";
 import { usePeopleSearch } from "../calls/peopleSearch";
 import { filterSettings } from "./settingsSearch";
-import { askStartWithWindowsHost, inDesktopApp, onHost, startWithWindowsHost } from "../../desktop/bridge";
+import { askStartWithWindowsHost, inDesktopApp, LOCK_OFF_KEY, offWhenLocked, onHost, startWithWindowsHost } from "../../desktop/bridge";
 
 /**
  * Personal settings, stored on the server (org.user_settings) so they follow the user to every device; each change
@@ -478,9 +478,10 @@ export function QuickReactionsSetting({ value, onChange }: { value: string[]; on
 }
 
 /** The Windows app's own choices (T-586), shown only inside it: auto-start with Windows, kept by the app, not by the server. */
-function DesktopAppCard() {
+export function DesktopAppCard() {
   const { t } = useTranslation();
   const [starts, setStarts] = useState<boolean | null>(null);
+  const [lockOff, setLockOff] = useState(offWhenLocked);
   useEffect(() => {
     const off = onHost((message) => { if (message.type === "startsWithWindows") setStarts(message.on); });
     askStartWithWindowsHost();
@@ -490,6 +491,13 @@ function DesktopAppCard() {
     <Form.Item label={t("settings.startWithWindows")} htmlFor="bc-start-with-windows" extra={t("settings.startWithWindowsHelp")}>
       <Switch id="bc-start-with-windows" checked={starts === true} loading={starts === null} disabled={starts === null}
         onChange={(on) => { setStarts(on); startWithWindowsHost(on); }} />
+    </Form.Item>
+    {/* T-681: Settings > Privacy in Teams; kept by this device's app, applied at once. */}
+    <Form.Item label={t("settings.lockOff")} htmlFor="bc-lock-off" extra={t("settings.lockOffHelp")}>
+      <Switch id="bc-lock-off" checked={lockOff} onChange={(on) => {
+        setLockOff(on);
+        if (on) localStorage.setItem(LOCK_OFF_KEY, "on"); else localStorage.removeItem(LOCK_OFF_KEY);
+      }} />
     </Form.Item>
   </Card>;
 }

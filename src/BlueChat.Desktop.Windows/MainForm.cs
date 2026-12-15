@@ -1,6 +1,7 @@
 using BlueChat.Desktop.Core;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
+using Microsoft.Win32;
 
 namespace BlueChat.Desktop.Windows;
 
@@ -178,6 +179,7 @@ internal sealed class MainForm : Form
         core.Navigate(new Uri(_server, _pendingPath ?? "/").ToString());
         _pendingPath = null;
 
+        SystemEvents.SessionSwitch += OnSessionSwitch;
         if (!WindowsIntegration.TryRegisterShortcut(Handle, MuteShortcutId, _settings.MuteShortcut))
         {
             _tray.ShowBalloonTip(5000, "BlueChat", Texts.ShortcutTaken(_settings.MuteShortcut), ToolTipIcon.Warning);
@@ -380,6 +382,18 @@ internal sealed class MainForm : Form
         Activate();
     }
 
+    /// <summary>
+    /// Windows locked (T-681): the page hears <c>screenLocked</c> and, when the person chose so in Settings, a call turns their camera
+    /// and microphone off. SystemEvents raises this on its own thread; the web view is the window's.
+    /// </summary>
+    private void OnSessionSwitch(object? sender, SessionSwitchEventArgs e)
+    {
+        if (e.Reason == SessionSwitchReason.SessionLock && IsHandleCreated && !IsDisposed)
+        {
+            BeginInvoke(() => _web.CoreWebView2?.PostWebMessageAsJson(new BridgeMessage("screenLocked").ToJson()));
+        }
+    }
+
     protected override void WndProc(ref Message m)
     {
         if (m.Msg == WindowsIntegration.HotkeyMessage && m.WParam == MuteShortcutId)
@@ -454,6 +468,8 @@ internal sealed class MainForm : Form
     {
         if (disposing)
         {
+            // A static event: left subscribed, it would keep the form alive.
+            SystemEvents.SessionSwitch -= OnSessionSwitch;
             _tray.Dispose();
             _web.Dispose();
         }
