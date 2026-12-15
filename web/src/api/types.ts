@@ -214,6 +214,9 @@ export interface Me {
   delegation?: boolean;
   /** Recording one-on-one calls (calling policy, T-637); meetings and group calls follow cloudRecording. */
   callRecording?: boolean;
+  /** Reporting messages as spam or phishing, and as harmful or for another reason (messaging policy, T-641). */
+  reportSecurity?: boolean;
+  reportCompliance?: boolean;
   /** The messaging policy allows suggestions to schedule a message (T-488). */
   scheduleSendSuggestions?: boolean;
 }

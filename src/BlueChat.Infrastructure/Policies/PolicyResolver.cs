@@ -105,6 +105,20 @@ public sealed record MessagingPolicySettings
     /// of the group"; "Users can add up to 250 members to their recipient list." Off until an admin turns it on, as that page has it.</summary>
     public bool AllowChatWithGroup { get; init; }
 
+    /// <summary>"AllowSecurityEndUserReporting" (T-641; Set-CsTeamsMessagingPolicy, updated 2025-11-06, read 2026-12-15): "This setting
+    /// determines if users can report any security concern posted in message to their admin." In BlueChat: reporting a message as spam or
+    /// phishing (T-324).</summary>
+    public bool AllowSecurityEndUserReporting { get; init; } = true;
+
+    /// <summary>"AllowCommunicationComplianceEndUserReporting" (T-641): "This setting determines if users can report offensive messages to
+    /// their admin for Communication Compliance." In BlueChat: reporting a message as harmful or for another reason.</summary>
+    public bool AllowCommunicationComplianceEndUserReporting { get; init; } = true;
+
+    /// <summary>Whether this policy lets its people report a message for <paramref name="reason"/> (T-641).</summary>
+    public bool MayReport(BlueChat.Domain.MessageReportReason reason) =>
+        reason is BlueChat.Domain.MessageReportReason.Spam or BlueChat.Domain.MessageReportReason.Phishing
+            ? AllowSecurityEndUserReporting : AllowCommunicationComplianceEndUserReporting;
+
     /// <summary>"AudioMessageEnabledType" (T-633): "Determines whether a user is allowed to send audio messages. Possible values are:
     /// ChatsAndChannels, ChatsOnly, Disabled." — BlueChat's audio clips.</summary>
     public AudioMessages AudioMessageEnabledType { get; init; } = AudioMessages.ChatsAndChannels;

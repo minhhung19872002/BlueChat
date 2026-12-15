@@ -63,6 +63,7 @@
   "error.chat_delete_disabled": "Your organisation's policy does not let you delete chats.",
   "error.chat_image_disabled": "Your organisation's policy does not let you change group chat images.",
   "error.chat_disabled": "Your organisation's policy does not let you chat.",
+  "error.report_disabled": "Reporting messages is turned off for this reason by your organization",
   "error.meeting_interpreters_invalid": "Interpreters need a language they hear and a different one they speak, with at most 16 language pairs.",
   "error.meeting_interpreter_not_attendee": "Interpreters are chosen among the invitees, and cannot be the organizer or a co-organizer.",
   "error.meeting_forwarding_off": "The organizer turned off forwarding for this meeting's chat.",

@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { useSession } from "../../store/session";
 import { ReportMessage } from "./ReportMessage";
 
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }) }));
@@ -17,5 +18,28 @@ describe("report a message (T-324)", () => {
     fireEvent.click(screen.getByRole("button", { name: "report.send" }));
     await waitFor(() => expect(screen.getByRole("status").textContent).toBe("report.sent"));
     expect(onReport).toHaveBeenLastCalledWith("phishing", "asks for a password");
+  });
+});
+
+describe("reporting as the messaging policy allows (T-641)", () => {
+  it("offers only the reasons the policy allows, nothing when it allows none, and every reason for a call", () => {
+    const before = useSession.getState().me;
+    try {
+      useSession.setState({ me: { ...(before ?? {}), reportSecurity: false } as NonNullable<typeof before> });
+      const { rerender } = render(<ReportMessage onReport={vi.fn()} />);
+      fireEvent.click(screen.getByRole("button", { name: "report.open" }));
+      const options = () => [...screen.getByRole("combobox", { name: "report.reason" }).querySelectorAll("option")].map((o) => o.value);
+      expect(options()).toEqual(["harmful", "other"]);
+      rerender(<ReportMessage onReport={vi.fn()} call />);
+      expect(options()).toHaveLength(4);
+      useSession.setState({ me: { ...(before ?? {}), reportSecurity: false, reportCompliance: false } as NonNullable<typeof before> });
+      rerender(<ReportMessage onReport={vi.fn()} />);
+      expect(screen.queryByRole("button", { name: "report.open" })).toBeNull();
+      rerender(<ReportMessage onReport={vi.fn()} call />);
+      // Still open from before: a call is reported for any reason.
+      expect(options()).toEqual(["spam", "phishing", "harmful", "other"]);
+    } finally {
+      useSession.setState({ me: before });
+    }
   });
 });

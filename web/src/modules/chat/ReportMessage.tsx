@@ -1,6 +1,7 @@
 import { FlagOutlined } from "@ant-design/icons";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useSession } from "../../store/session";
 
 /** Reasons in the server's order (T-324); kept here so this component needs no API import. */
 const REASONS = ["spam", "phishing", "harmful", "other"] as const;
@@ -13,10 +14,16 @@ export function ReportMessage({ onReport, call = false }: { onReport: (reason: (
   /** Reporting a call rather than a message (T-328): the same form under the call's own labels. */
   call?: boolean }) {
   const { t } = useTranslation();
+  // A message's reasons as my messaging policy allows (T-641): spam and phishing are security concerns, the others compliance ones.
+  const security = useSession((state) => state.me?.reportSecurity) !== false;
+  const compliance = useSession((state) => state.me?.reportCompliance) !== false;
+  const reasons = call ? REASONS : REASONS.filter((value) => value === "spam" || value === "phishing" ? security : compliance);
   const [open, setOpen] = useState(false);
-  const [reason, setReason] = useState<(typeof REASONS)[number]>("spam");
+  const [chosen, setReason] = useState<(typeof REASONS)[number]>("spam");
+  const reason = reasons.includes(chosen) ? chosen : reasons[0]!;
   const [note, setNote] = useState("");
   const [state, setState] = useState<"idle" | "sending" | "sent" | "failed">("idle");
+  if (reasons.length === 0) return null;
   return <span className="bc-report">
     <button type="button" className="bc-chat-action" aria-label={t(call ? "report.openCall" : "report.open")} aria-expanded={open} onClick={() => { setOpen((value) => !value); setState("idle"); }}>
       <FlagOutlined aria-hidden="true" /></button>
@@ -27,7 +34,7 @@ export function ReportMessage({ onReport, call = false }: { onReport: (reason: (
     }}>
       {state === "sent" ? <p role="status">{t("report.sent")}</p> : <>
         <label>{t("report.reason")}<select value={reason} onChange={(event) => setReason(event.target.value as (typeof REASONS)[number])}>
-          {REASONS.map((value) => <option key={value} value={value}>{t(`report.reasons.${value}`)}</option>)}</select></label>
+          {reasons.map((value) => <option key={value} value={value}>{t(`report.reasons.${value}`)}</option>)}</select></label>
         <label>{t("report.note")}<textarea value={note} maxLength={500} rows={2} onChange={(event) => setNote(event.target.value)} /></label>
         <p className="bc-report-hint">{t(call ? "report.hintCall" : "report.hint")}</p>
         <div className="bc-report-actions">

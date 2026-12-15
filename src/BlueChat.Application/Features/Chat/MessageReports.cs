@@ -81,7 +81,8 @@ internal static class MessageReportViews
     }
 }
 
-public sealed class ReportMessageHandler(BlueChatDbContext db, ICurrentUser currentUser) : IRequestHandler<ReportMessage, MessageReportDto>
+public sealed class ReportMessageHandler(BlueChatDbContext db, ICurrentUser currentUser, BlueChat.Infrastructure.Policies.IPolicyResolver policies)
+    : IRequestHandler<ReportMessage, MessageReportDto>
 {
     public async Task<MessageReportDto> Handle(ReportMessage request, CancellationToken ct)
     {
@@ -89,6 +90,12 @@ public sealed class ReportMessageHandler(BlueChatDbContext db, ICurrentUser curr
         if (place.Message.SenderId == currentUser.UserId)
         {
             throw AppException.BadRequest("report_own_message");
+        }
+
+        // The person's messaging policy may take reporting for this kind of reason away (T-641).
+        if (!(await policies.MessagingAsync(currentUser.UserId, ct)).MayReport(request.Reason))
+        {
+            throw AppException.Forbidden("report_disabled");
         }
 
         var note = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim();

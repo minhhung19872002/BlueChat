@@ -53,6 +53,34 @@ public sealed class MessageReportTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task The_messaging_policy_decides_which_reasons_a_message_may_be_reported_for()
+    {
+        // T-641: AllowSecurityEndUserReporting (spam, phishing) and AllowCommunicationComplianceEndUserReporting (harmful, other).
+        var tenant = "reppol-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Ann")));
+        var bob = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Bob")));
+        var admin = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Admin") with { Roles = ["Chat.Admin"] }));
+        var annId = (await StackFixture.DataAsync(await ann.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        await StackFixture.DataAsync(await admin.GetAsync("/api/v1/me"));
+        var chat = (await StackFixture.DataAsync(await bob.PostAsJsonAsync("/api/v1/chats/direct", new { userId = annId }))).GetProperty("id").GetGuid();
+        var message = (await StackFixture.DataAsync(await bob.PostAsJsonAsync($"/api/v1/chats/{chat}/messages",
+            new { clientMessageId = Guid.CreateVersion7(), text = "Buy now" }))).GetProperty("id").GetGuid();
+        var report = $"/api/v1/chats/{chat}/messages/{message}/report";
+
+        var policy = (await StackFixture.DataAsync(await admin.PostAsJsonAsync("/api/v1/admin/policies",
+            new { type = (int)PolicyType.Messaging, name = "No security reports", settings = new { allowSecurityEndUserReporting = false } }))).GetProperty("id").GetGuid();
+        await StackFixture.DataAsync(await admin.PostAsJsonAsync($"/api/v1/admin/policies/{policy}/assignments", new { userIds = new[] { annId } }));
+
+        var me = await StackFixture.DataAsync(await ann.GetAsync("/api/v1/me"));
+        (me.GetProperty("reportSecurity").GetBoolean(), me.GetProperty("reportCompliance").GetBoolean()).Should().Be((false, true));
+        var refused = await ann.PostAsJsonAsync(report, new { reason = (int)MessageReportReason.Spam });
+        refused.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await refused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().Should().Be("report_disabled");
+        (await StackFixture.DataAsync(await ann.PostAsJsonAsync(report, new { reason = (int)MessageReportReason.Harmful })))
+            .GetProperty("reason").GetInt32().Should().Be((int)MessageReportReason.Harmful);
+    }
+
+    [Fact]
     public async Task Someone_in_a_call_reports_it_and_the_report_joins_the_same_queue()
     {
         var tenant = "callrep-" + Guid.NewGuid().ToString("N")[..10];
