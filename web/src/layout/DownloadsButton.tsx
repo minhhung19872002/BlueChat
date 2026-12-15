@@ -1,18 +1,21 @@
 import { CheckCircleOutlined, CloseOutlined, DownloadOutlined, ExclamationCircleOutlined, LoadingOutlined } from "@ant-design/icons";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { downloadFile, useDownloads } from "../store/downloads";
+import { downloadFile, keepDownloadsFor, useDownloads } from "../store/downloads";
+import { useSession } from "../store/session";
 
 /** Opens and closes the download manager: Ctrl+Alt+D (T-323). */
 export const DOWNLOADS_SHORTCUT = "Ctrl+Alt+D";
 
 /**
- * The download manager in the top bar (T-323): the files downloaded in this session, newest first, with their state; a failed one can
+ * The download manager in the top bar (T-323): the files the person downloaded on this device, newest first, with their state; a failed one can
  * be tried again, any can be downloaded again or taken off the list. Opens with the button or Ctrl+Alt+D; Escape closes it.
  */
 export function DownloadsButton() {
   const { t, i18n } = useTranslation();
   const { entries, open, setOpen, remove, clear } = useDownloads();
+  const userId = useSession((state) => state.me?.userId ?? null);
+  useEffect(() => keepDownloadsFor(userId), [userId]);
   const button = useRef<HTMLButtonElement>(null);
   const going = entries.filter((entry) => entry.state === "downloading").length;
   useEffect(() => {

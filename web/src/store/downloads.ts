@@ -3,8 +3,9 @@ import { fileObjectUrl } from "../api/tus";
 
 /**
  * The files this session downloaded (T-323; Microsoft Support "What's new in Microsoft Teams", June 2026, read 2026-12-13: the download
- * manager in the title bar, or by a keyboard shortcut, lets you follow downloads while working). Kept for the page's life only; the
- * bytes are fetched with the person's session and handed to the browser, which saves them.
+ * manager in the title bar, or by a keyboard shortcut, lets you follow downloads while working). The list is kept on the device for
+ * the person who downloaded (so it is still there after a reload, and not shown to someone else signing in there); the bytes are
+ * fetched with the person's session and handed to the browser, which saves them.
  */
 export interface DownloadEntry { id: string; fileId: string; name: string; startedAt: number; state: "downloading" | "done" | "failed" }
 
@@ -28,6 +29,30 @@ export const useDownloads = create<DownloadsState>((set) => ({
   // Downloads still going stay.
   clear: () => set((state) => ({ entries: state.entries.filter((entry) => entry.state === "downloading") })),
 }));
+
+const storageKey = (userId: string) => `bc.downloads.${userId}`;
+let keptFor: string | null = null;
+
+/** Shows the list kept on this device for this person, and keeps it from now on; a download cut off by leaving the page counts as failed. */
+export function keepDownloadsFor(userId: string | null) {
+  if (userId === keptFor) return;
+  keptFor = userId;
+  let entries: DownloadEntry[] = [];
+  if (userId) {
+    try {
+      const kept: unknown = JSON.parse(localStorage.getItem(storageKey(userId)) ?? "[]");
+      if (Array.isArray(kept)) entries = kept.filter((item): item is DownloadEntry => typeof item?.id === "string" && typeof item?.fileId === "string"
+        && typeof item?.name === "string" && typeof item?.startedAt === "number" && ["downloading", "done", "failed"].includes(item?.state))
+        .map((entry) => entry.state === "downloading" ? { ...entry, state: "failed" as const } : entry).slice(0, MAX_DOWNLOADS);
+    } catch { /* unreadable: start empty */ }
+  }
+  useDownloads.setState({ entries });
+}
+
+useDownloads.subscribe((state, before) => {
+  if (!keptFor || state.entries === before.entries) return;
+  try { localStorage.setItem(storageKey(keptFor), JSON.stringify(state.entries)); } catch { /* storage full or off: the page still lists them */ }
+});
 
 const update = (id: string, change: Partial<DownloadEntry>) =>
   useDownloads.setState((state) => ({ entries: state.entries.map((entry) => entry.id === id ? { ...entry, ...change } : entry) }));

@@ -30,4 +30,22 @@ describe("download manager (T-323)", () => {
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
   });
+
+  it("keeps each person's list on the device; one cut off by leaving the page shows as failed", async () => {
+    const { keepDownloadsFor } = await import("../store/downloads");
+    fileObjectUrl.mockResolvedValue("blob:c");
+    keepDownloadsFor("ann");
+    await act(async () => { await downloadFile("f3", "notes.txt"); });
+    const kept = JSON.parse(localStorage.getItem("bc.downloads.ann")!) as { name: string; state: string }[];
+    expect(kept.map((entry) => [entry.name, entry.state])).toEqual([["notes.txt", "done"]]);
+    localStorage.setItem("bc.downloads.ann", JSON.stringify([{ ...kept[0], state: "downloading" }]));
+
+    keepDownloadsFor("ben");
+    expect(useDownloads.getState().entries).toEqual([]);
+    keepDownloadsFor("ann");
+    expect(useDownloads.getState().entries.map((entry) => [entry.name, entry.state])).toEqual([["notes.txt", "failed"]]);
+    keepDownloadsFor(null);
+    expect(useDownloads.getState().entries).toEqual([]);
+    localStorage.removeItem("bc.downloads.ann");
+  });
 });
