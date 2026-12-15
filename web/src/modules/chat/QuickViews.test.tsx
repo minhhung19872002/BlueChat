@@ -65,6 +65,11 @@ describe("quick views (T-047)", () => {
     expect((ups[0] as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(ups[1]!);
     await waitFor(() => expect(api.saveSettings.mock.calls.at(-1)![0].quickViewOrder).toEqual(["tagMentions", "mentions", "followed", "drafts", "saved", "reminders"]));
+    // Dragging a view in the list onto another puts it in that place (T-047).
+    fireEvent.dragStart(screen.getByRole("button", { name: /^quickViews.view.mentions/ }));
+    fireEvent.dragOver(screen.getByRole("button", { name: /^quickViews.view.tagMentions/ }));
+    fireEvent.drop(screen.getByRole("button", { name: /^quickViews.view.tagMentions/ }));
+    await waitFor(() => expect(api.saveSettings.mock.calls.at(-1)![0].quickViewOrder).toEqual(["mentions", "tagMentions", "followed", "drafts", "saved", "reminders"]));
   });
 
   it("collapses the section and keeps that choice", async () => {

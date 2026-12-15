@@ -98,6 +98,21 @@ export function QuickViewsSection({ selected, onSelect, drafts }: { selected: Qu
     [next[at], next[to]] = [next[to]!, next[at]!];
     save({ quickViewOrder: next });
   };
+  // Dragging a view onto another puts it there (T-047, "drag to reorder"); the arrows above stay for the keyboard.
+  const [dragging, setDragging] = useState<QuickView | null>(null);
+  const place = (view: QuickView, onto: QuickView) => {
+    if (view === onto) return;
+    const next = order.filter((item) => item !== view);
+    next.splice(order.indexOf(onto), 0, view);
+    save({ quickViewOrder: next });
+  };
+  const dragProps = (view: QuickView) => ({
+    draggable: true,
+    onDragStart: (event: React.DragEvent) => { setDragging(view); event.dataTransfer?.setData("text/plain", view); },
+    onDragOver: (event: React.DragEvent) => { if (dragging) event.preventDefault(); },
+    onDrop: (event: React.DragEvent) => { event.preventDefault(); if (dragging) place(dragging, view); setDragging(null); },
+    onDragEnd: () => setDragging(null),
+  });
   const visible = order.filter((view) => view === selected || shows(modeOf(settings, view), counts[view].has, counts[view].unread));
 
   return <div className="bc-quick-views" role="group" aria-label={t("quickViews.title")}>
@@ -110,7 +125,7 @@ export function QuickViewsSection({ selected, onSelect, drafts }: { selected: Qu
         onClick={() => setManaging((open) => !open)}><EyeOutlined aria-hidden="true" /></button>
     </div>
     {managing && <div className="bc-quick-views-manage" role="group" aria-label={t("quickViews.customize")}>
-      {order.map((view, index) => <div className="bc-quick-views-row" key={view}>
+      {order.map((view, index) => <div className="bc-quick-views-row" key={view} {...dragProps(view)}>
         <label htmlFor={`bc-qv-${view}`}>{t(`quickViews.view.${view}`)}</label>
         <select id={`bc-qv-${view}`} value={modeOf(settings, view)}
           onChange={(event) => save({ quickViews: { ...(settings.quickViews ?? {}), [view]: event.target.value as Mode } })}>
@@ -123,7 +138,7 @@ export function QuickViewsSection({ selected, onSelect, drafts }: { selected: Qu
       </div>)}
     </div>}
     {!collapsed && <div className="bc-quick-views-list">
-      {visible.map((view) => <button key={view} type="button" className={`bc-chat-filter${counts[view].unread > 0 ? " bc-quick-views-unread" : ""}`}
+      {visible.map((view) => <button key={view} type="button" {...dragProps(view)} className={`bc-chat-filter${counts[view].unread > 0 ? " bc-quick-views-unread" : ""}`}
         aria-pressed={selected === view} onClick={() => onSelect(selected === view ? null : view)}>
         {t(`quickViews.view.${view}`)}
         {counts[view].unread > 0 && <span className="bc-reminder-badge" aria-label={t("quickViews.unread", { count: counts[view].unread })}>{counts[view].unread}</span>}
