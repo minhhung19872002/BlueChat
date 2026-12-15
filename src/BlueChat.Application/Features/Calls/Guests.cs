@@ -248,7 +248,7 @@ public sealed class GuestJoinMeetingHandler(BlueChatDbContext db, ITenantContext
             await db.SaveChangesAsync(ct);
         }
 
-        var permissions = MeetingRooms.PermissionsFor(participant, options);
+        var permissions = MeetingRooms.PermissionsFor(participant, options, await MeetingRooms.LimitsPresentersAsync(policies, meeting, options, ct));
         var expires = now.Add(CallTicket.Lifetime);
         var node = await placement.PlaceAsync(call, meeting, participant.Role, now);
         var ticket = await keys.SignAsync(new CallTicketClaims(call.Id, meeting.TenantId, pass.GuestId, name, permissions, node.Id,

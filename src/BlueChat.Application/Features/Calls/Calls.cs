@@ -30,7 +30,10 @@ public sealed record CallDto(Guid Id, Guid ConversationId, bool Video, CallState
     /// <summary>People holding the call whose calling policy turns music on hold off (T-638): those they hold hear silence.</summary>
     IReadOnlyList<Guid>? SilentHold = null,
     /// <summary>"Let people edit their display name" is on in this meeting (T-664): those in it may give themselves a name here.</summary>
-    bool NamesEditable = false);
+    bool NamesEditable = false,
+    /// <summary>The organisation limits presenters (T-665): they neither mute nor remove others; nor lower others' hands or turn attendees' mics
+    /// and cameras on or off, unless the meeting manages what attendees see.</summary>
+    bool PresentersLimited = false);
 
 /// <summary><see cref="Guest"/>: an anonymous guest (T-178) — shown with an "Unverified" label.</summary>
 public sealed record CallParticipantDto(Guid UserId, CallResponse Response, DateTimeOffset? JoinedAt, CallRole? Role = null, string? DisplayName = null,
@@ -182,7 +185,13 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
             recording, ScreenShare: call.ScreenShare, DelegatesLocked: call.DelegatesLocked, AnnounceDelegates: participants.Any(p => p.OnBehalfOfName != null) && await AnnounceDelegatesAsync(call, ct),
             Parked: call.ParkCode != null, Interpreters: await InterpretersAsync(call, ct),
             OneOnOne: await db.Conversations.AsNoTracking().AnyAsync(c => c.Id == call.ConversationId && c.Type == ConversationType.OneOnOne, ct),
-            SilentHold: await SilentHoldAsync(call, ct), NamesEditable: await NamesEditableAsync(call, ct));
+            SilentHold: await SilentHoldAsync(call, ct), NamesEditable: await NamesEditableAsync(call, ct), PresentersLimited: await PresentersLimitedAsync(call, ct));
+    }
+
+    private async Task<bool> PresentersLimitedAsync(Call call, CancellationToken ct)
+    {
+        var meeting = await db.Meetings.AsNoTracking().FirstOrDefaultAsync(m => m.ConversationId == call.ConversationId, ct);
+        return meeting is not null && await policies.PresentersLimitedAsync(ct);
     }
 
     private async Task<bool> NamesEditableAsync(Call call, CancellationToken ct)
@@ -588,8 +597,17 @@ public sealed class StartCallHandler(BlueChatDbContext db, ICurrentUser currentU
 /// A meeting's call is its room (spec §9.3). The meeting options (T-148) decide who goes straight in and who waits in the
 /// lobby (T-151), each person's role (T-152) and so what their ticket lets them send — the media node enforces the ticket.
 /// </summary>
-public sealed class MeetingRooms(BlueChatDbContext db, MediaNodes nodes)
+public sealed class MeetingRooms(BlueChatDbContext db, MediaNodes nodes, BlueChat.Infrastructure.Policies.IPolicyResolver policies)
 {
+    /// <summary>"Manage what attendees see" is on (T-334, T-601).</summary>
+    public static bool ManagesAttendeeView(Meeting meeting, MeetingOptionsDto options) =>
+        (meeting.Type == MeetingType.TownHall && options.AttendeeView != AttendeeView.Off) || (meeting.Type == MeetingType.Scheduled && options.ManageAttendeeView);
+
+    /// <summary>Presenters here have the organisation's limited rights (T-665): not where the meeting manages what attendees see ("When
+    /// Manage what attendees see is enabled, presenters can still lower raised hands, and enable and disable attendees' mics and cameras").</summary>
+    public static async Task<bool> LimitsPresentersAsync(BlueChat.Infrastructure.Policies.IPolicyResolver policies, Meeting meeting, MeetingOptionsDto options,
+        CancellationToken ct) => !ManagesAttendeeView(meeting, options) && await policies.PresentersLimitedAsync(ct);
+
     public Task<Meeting?> ForChatAsync(Guid conversationId, CancellationToken ct) =>
         db.Meetings.FirstOrDefaultAsync(m => m.ConversationId == conversationId, ct);
 
@@ -609,8 +627,10 @@ public sealed class MeetingRooms(BlueChatDbContext db, MediaNodes nodes)
     /// follow the option for everyone.
     /// </summary>
     /// <summary>A person's rights in the room: their role's, less a microphone or camera turned off for them (T-164).</summary>
-    public static CallPermissions PermissionsFor(CallParticipant participant, MeetingOptionsDto options) =>
+    public static CallPermissions PermissionsFor(CallParticipant participant, MeetingOptionsDto options, bool presentersLimited = false) =>
         (PermissionsOf(participant.Role ?? CallRole.Attendee, options) | ProduceOf(participant, options) | CallPermissions.RealTimeText | CallPermissions.Annotate
+            // The organisation limits presenters (T-665): no lowering others' hands.
+            | (presentersLimited && participant.Role == CallRole.Presenter ? CallPermissions.HandsOff : CallPermissions.None)
             // Hidden attendee names (T-507): an attendee's name goes only to organisers and presenters; made a presenter, it shows.
             | (options.HideAttendeeNames && (participant.Role ?? CallRole.Attendee) == CallRole.Attendee ? CallPermissions.Masked : CallPermissions.None)
             // An attendee brought on screen (T-602) speaks and shows their camera.
@@ -687,9 +707,13 @@ public sealed class MeetingRooms(BlueChatDbContext db, MediaNodes nodes)
         return call;
     }
 
-    public Task SendPermissionsAsync(Call call, CallParticipant participant, MeetingOptionsDto options) =>
-        nodes.SendToCallAsync(call.NodeId, new NodeCommand(call.Id, NodeAction.Permissions, participant.UserId.ToString("N"),
-            PermissionsFor(participant, options)));
+    public async Task SendPermissionsAsync(Call call, CallParticipant participant, MeetingOptionsDto options)
+    {
+        var meeting = await db.Meetings.AsNoTracking().FirstOrDefaultAsync(m => m.ConversationId == call.ConversationId);
+        var limited = meeting is not null && await LimitsPresentersAsync(policies, meeting, options, CancellationToken.None);
+        await nodes.SendToCallAsync(call.NodeId, new NodeCommand(call.Id, NodeAction.Permissions, participant.UserId.ToString("N"),
+            PermissionsFor(participant, options, limited)));
+    }
 
     public async Task<bool> BypassesLobbyAsync(Meeting meeting, MeetingOptionsDto options, Guid userId, CancellationToken ct) =>
         Organizers.Includes(meeting, userId) || options.LobbyBypass switch
@@ -766,7 +790,7 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
                 watermark = new CallWatermarkDto(options.WatermarkSharedContent, options.WatermarkVideo, self.Email ?? self.DisplayName);
             }
 
-            permissions = MeetingRooms.PermissionsFor(participant, options);
+            permissions = MeetingRooms.PermissionsFor(participant, options, await MeetingRooms.LimitsPresentersAsync(policies, meeting, options, ct));
         }
         else if (!(await policies.CallingAsync(currentUser.UserId, ct)).AllowPrivateCalling)
         {
@@ -1138,12 +1162,21 @@ public sealed class MeetingModeration(BlueChatDbContext db, ICurrentUser current
 }
 
 public sealed class ModerateCallHandler(BlueChatDbContext db, ICurrentUser currentUser, CallAccess access, MeetingModeration moderation, MediaNodes nodes,
-    MeetingRooms rooms) : IRequestHandler<ModerateCall, CallDto>
+    MeetingRooms rooms, BlueChat.Infrastructure.Policies.IPolicyResolver policies) : IRequestHandler<ModerateCall, CallDto>
 {
     public async Task<CallDto> Handle(ModerateCall request, CancellationToken ct)
     {
         var (call, meeting) = await moderation.RequireAsync(request.CallId, organizerOnly: false, ct);
         var organizing = Organizers.Includes(meeting, currentUser.UserId);
+        // The organisation limits presenters (T-665): "Mute other participants", "Remove participants" and attendee mics and cameras are
+        // "No"; "Manage what attendees see" stays "Yes", and with it presenters still turn attendees' mics and cameras on and off.
+        if (!organizing && request.Action is not (ModerationAction.BringOnScreen or ModerationAction.TakeOffScreen)
+            && await policies.PresentersLimitedAsync(ct)
+            && (request.Action is ModerationAction.Mute or ModerationAction.Remove || !MeetingRooms.ManagesAttendeeView(meeting, MeetingOptionsDto.Read(meeting.Options))))
+        {
+            throw AppException.Forbidden("presenter_role_limited");
+        }
+
         var coOrganizers = MeetingOptionsDto.Read(meeting.Options).CoOrganizerIds;
         var targets = await db.CallParticipants.Where(p => p.CallId == call.Id && p.Response == CallResponse.Joined
                 && p.UserId != meeting.OrganizerId && p.UserId != currentUser.UserId

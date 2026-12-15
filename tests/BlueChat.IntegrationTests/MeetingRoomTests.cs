@@ -46,6 +46,58 @@ public sealed class MeetingRoomTests(StackFixture stack)
         .Single(p => p.GetProperty("userId").GetGuid() == userId).GetProperty("response").GetInt32();
 
     [Fact]
+    public async Task The_organisation_limits_what_presenters_do_to_others_except_where_the_meeting_manages_what_attendees_see()
+    {
+        // T-665: "Limit presenter role permissions": no muting, removing, lowering hands or turning attendees' mics and cameras on or off.
+        var tenant = "lim-" + Guid.NewGuid().ToString("N")[..10];
+        var admin = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Admin") with { Roles = ["Chat.Admin"] }), "en");
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var binh = await PersonAsync(tenant, "Binh");
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-limit");
+        var created = (await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Class", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC",
+            invitees = new object[] { new { userId = an.Id, required = true }, new { userId = binh.Id, required = true } },
+        }))).GetProperty("meeting");
+        var (id, chat) = (created.GetProperty("id").GetGuid(), created.GetProperty("conversationId").GetGuid());
+        object Options(string presenters, bool manage = false) => new
+        {
+            lobbyBypass = "Organization", presenters, presenterIds = presenters == "Specific" ? new[] { an.Id } : Array.Empty<Guid>(), attendeeMic = true,
+            attendeeCamera = true, chat = "On", reactions = true, recordAutomatically = false, locked = false, hideAttendeeNames = false, allowForwarding = true,
+            manageAttendeeView = manage,
+        };
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", Options("Everyone")));
+        var callId = (await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }))).GetProperty("id").GetGuid();
+        await DataAsync(await org.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        await DataAsync(await binh.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        Permissions(await DataAsync(await an.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null))).Should().NotHaveFlag(CallPermissions.HandsOff,
+            "off by default");
+        await DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/moderate", new { action = "Mute", userIds = new[] { binh.Id } }));
+
+        // The organisation's default meeting policy turns the limit on.
+        await DataAsync(await admin.PostAsJsonAsync("/api/v1/admin/policies", new { type = 1, name = "Global", settings = new { limitPresenterRolePermissions = true } }));
+        var ticket = await DataAsync(await an.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        Permissions(ticket).Should().HaveFlag(CallPermissions.HandsOff).And.HaveFlag(CallPermissions.ScreenShare, "presenting itself stays");
+        Permissions(await DataAsync(await org.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null))).Should().NotHaveFlag(CallPermissions.HandsOff);
+        (await DataAsync(await an.Client.GetAsync($"/api/v1/calls/{callId}"))).GetProperty("presentersLimited").GetBoolean().Should().BeTrue();
+        foreach (var action in new[] { "Mute", "Remove", "DisableMic", "AllowCamera" })
+        {
+            await RefusedAsync(await an.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/moderate", new { action, userIds = new[] { binh.Id } }),
+                HttpStatusCode.Forbidden, "presenter_role_limited");
+        }
+
+        await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/moderate", new { action = "DisableMic", userIds = new[] { binh.Id } }));
+
+        // Managing what attendees see: presenters "can still lower raised hands, and enable and disable attendees' mics and cameras"; never mute or remove.
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", Options("Specific", manage: true)));
+        Permissions(await DataAsync(await an.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null))).Should().NotHaveFlag(CallPermissions.HandsOff);
+        await DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/moderate", new { action = "AllowMic", userIds = new[] { binh.Id } }));
+        await RefusedAsync(await an.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/moderate", new { action = "Remove", userIds = new[] { binh.Id } }),
+            HttpStatusCode.Forbidden, "presenter_role_limited");
+    }
+
+    [Fact]
     public async Task People_edit_their_display_name_for_the_meeting_only_where_the_policy_and_the_organiser_allow_it()
     {
         // T-664: "Let people edit their display name"; off by default for every organisation and every meeting.

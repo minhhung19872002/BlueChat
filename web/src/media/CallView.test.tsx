@@ -101,6 +101,23 @@ describe("call view", () => {
     await waitFor(() => expect(screen.queryByRole("textbox", { name: "Your name in this meeting" })).toBeNull());
   });
 
+  it("leaves a presenter whose organisation limits presenters without muting, removing, mics or hands of others (T-665)", () => {
+    const base = { id: "call-1", conversationId: "chat-1", video: false, state: 1, startedBy: "org", startedAt: "", answeredAt: "", endedAt: null,
+      participants: [{ userId: "me", response: 1, joinedAt: "", role: 1, displayName: "Me" }, { userId: "bob", response: 1, joinedAt: "", role: 2, displayName: "Bob" }] };
+    const view = (presentersLimited: boolean) => <CallView snapshot={{ ...snapshot, hands: ["bob"] }} connection={connection} callId="call-1"
+      call={{ ...base, presentersLimited }} me="me" role={1} permissions={7} onHangUp={() => undefined} />;
+    const { rerender } = render(view(false));
+    fireEvent.click(screen.getByRole("button", { name: "People" }));
+    for (const name of ["Mute everyone", "Lower all hands", "Mute Bob", "Remove Bob from the meeting", "Disable mic for Bob", "Lower Bob's hand"]) {
+      expect(screen.getByRole("button", { name })).toBeTruthy();
+    }
+
+    rerender(view(true));
+    for (const name of ["Mute everyone", "Lower all hands", "Mute Bob", "Remove Bob from the meeting", "Disable mic for Bob", "Lower Bob's hand"]) {
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    }
+  });
+
   it("puts trust badges in the people panel (T-329)", () => {
     const call = { id: "call-1", conversationId: "chat-1", video: false, state: 1, startedBy: "me", startedAt: "", answeredAt: "", endedAt: null,
       participants: [{ userId: "me", response: 1, joinedAt: "", role: 0, displayName: "Me" },

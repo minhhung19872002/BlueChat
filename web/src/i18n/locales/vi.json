@@ -2732,6 +2732,7 @@
         "attendeeIdentityMasking": "Người tổ chức được ẩn tên người dự",
         "allowWatermarkForScreenSharing": "Hình mờ trên nội dung chia sẻ",
         "allowWatermarkForCameraVideo": "Hình mờ trên video",
+        "limitPresenterRolePermissions": "Giới hạn người trình bày: không tắt tiếng, xóa người, hạ tay hay quản lý mic, camera người dự (toàn tổ chức, theo chính sách mặc định)",
         "participantNameChange": "Cho phép người tổ chức để mọi người sửa tên hiển thị trong cuộc họp",
         "meetingInviteLanguages": "Ngôn ngữ của thông tin tham gia trong thư mời",
         "allowMeetingReactions": "Cảm xúc trong cuộc họp",

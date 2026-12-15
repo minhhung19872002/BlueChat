@@ -41,6 +41,8 @@ export interface CallInfo {
   silentHold?: string[] | null;
   /** "Let people edit their display name" is on in this meeting (T-664). */
   namesEditable?: boolean;
+  /** The organisation limits presenters (T-665): no muting or removing others; mics, cameras and hands only where attendees' view is managed. */
+  presentersLimited?: boolean;
   /** A meeting with language interpretation (T-597, T-599): its interpreters; absent or null when it has none. */
   interpreters?: { userId: string; from: string; to: string }[] | null;
   participants: { userId: string; response: number; joinedAt: string | null; role?: number | null; displayName?: string | null;

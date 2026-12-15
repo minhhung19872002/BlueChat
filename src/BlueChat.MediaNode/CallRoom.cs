@@ -361,7 +361,7 @@ public sealed class CallRoom : IDisposable
         if (participant is not null && participant != session.Participant.Id)
         {
             // Organisers and presenters lower others' hands (T-154): presenting is the right to share, which attendees lack.
-            if (up || (session.Participant.Permissions & (CallPermissions.Moderate | CallPermissions.ScreenShare)) == 0)
+            if (up || !LowersHands(session.Participant.Permissions))
             {
                 return;
             }
@@ -373,10 +373,14 @@ public sealed class CallRoom : IDisposable
         SetHand(session.Participant.Id, up);
     }
 
+    /// <summary>Organisers, and presenters unless their organisation limits them (T-665).</summary>
+    private static bool LowersHands(CallPermissions permissions) =>
+        permissions.HasFlag(CallPermissions.Moderate) || (permissions.HasFlag(CallPermissions.ScreenShare) && !permissions.HasFlag(CallPermissions.HandsOff));
+
     /// <summary>Lowers everyone's hand at once (T-377): organisers and presenters, as for one other person's hand.</summary>
     internal void LowerHands(CallSession session)
     {
-        if ((session.Participant.Permissions & (CallPermissions.Moderate | CallPermissions.ScreenShare)) == 0)
+        if (!LowersHands(session.Participant.Permissions))
         {
             return;
         }

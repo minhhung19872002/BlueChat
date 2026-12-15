@@ -284,6 +284,17 @@ public sealed class ModerationTests : IAsyncLifetime
         await HandsAsync(lan.Socket, minh.Id);
         await SendAsync(presenter.Socket, new { v = 1, type = "lowerhands" });
         await HandsAsync(lan.Socket);
+
+        // A presenter whose organisation limits presenters (T-665: "Lower hands | Yes | No") lowers neither one hand nor all; only their own.
+        var limited = await JoinAsync(call, "Limited", CallPermissions.Microphone | CallPermissions.ScreenShare | CallPermissions.HandsOff);
+        await SendAsync(minh.Socket, new { v = 1, type = "hand", up = true });
+        await HandsAsync(lan.Socket, minh.Id);
+        await SendAsync(limited.Socket, new { v = 1, type = "hand", up = true });
+        await HandsAsync(lan.Socket, minh.Id, limited.Id);
+        await SendAsync(limited.Socket, new { v = 1, type = "lowerhands" });
+        await SendAsync(limited.Socket, new { v = 1, type = "hand", up = false, participant = minh.Id });
+        await SendAsync(limited.Socket, new { v = 1, type = "hand", up = false });
+        await HandsAsync(lan.Socket, minh.Id);
     }
 
     private static async Task HandsAsync(WebSocket socket, params string[] expected)

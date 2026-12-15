@@ -2732,6 +2732,7 @@
         "attendeeIdentityMasking": "Organizers can hide attendee names",
         "allowWatermarkForScreenSharing": "Watermark shared content",
         "allowWatermarkForCameraVideo": "Watermark video",
+        "limitPresenterRolePermissions": "Limit presenters: no muting, removing, lowering hands or managing attendee mics and cameras (organisation-wide, from the default policy)",
         "participantNameChange": "Let organisers let people edit their display name in meetings",
         "meetingInviteLanguages": "Languages of the join information in invitations",
         "allowMeetingReactions": "Reactions in meetings",

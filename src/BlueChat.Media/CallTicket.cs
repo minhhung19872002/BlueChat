@@ -60,6 +60,12 @@ public enum CallPermissions
     /// organizers "can turn on Meeting chat in their Meeting options to allow attendees to send and view chat messages").
     /// </summary>
     Comment = 4096,
+
+    /// <summary>
+    /// A presenter whose organisation limits presenters (T-665; Microsoft Learn "Limit presenter role permissions for your org", updated 2026-07-09, read 2026-12-15): "Lower hands | Yes | No" — they lower only their own hand.
+    /// Not given where the meeting manages what attendees see: "presenters can still lower raised hands" there.
+    /// </summary>
+    HandsOff = 8192,
 }
 
 /// <summary>The claims of a call ticket (docs/00 D33): short-lived, for one call session on one media node.</summary>

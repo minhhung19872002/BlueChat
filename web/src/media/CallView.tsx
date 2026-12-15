@@ -237,6 +237,11 @@ function People({ call, me, role, inRoom, snapshot, connection, admits, managesV
     if (naming === null) return;
     try { await callsApi.setName(call.id, naming.trim()); setNaming(null); setNameError(false); } catch { setNameError(true); }
   };
+  // The organisation limits presenters (T-665): they neither mute nor remove others; mics, cameras and others' hands only where the
+  // meeting manages what attendees see.
+  const limited = role === CallRole.Presenter && !!call.presentersLimited;
+  const silences = moderates && !limited;
+  const controls = moderates && (!limited || managesView);
   const roleName = (r: number | null | undefined) => t(r === CallRole.Organizer ? "call.organizer" : r === CallRole.CoOrganizer ? "call.coOrganizer"
     : r === CallRole.Presenter ? "call.presenter" : "call.attendee");
   return (
@@ -244,9 +249,9 @@ function People({ call, me, role, inRoom, snapshot, connection, admits, managesV
       {/* With the panel open, the people waiting are listed in it (they would cover it otherwise). */}
       {admits && <Lobby call={call} />}
       <h2>{t("call.people")}</h2>
-      {moderates && <button type="button" onClick={() => act(callsApi.moderate(call.id, "Mute"))}>{t("call.muteEveryone")}</button>}
+      {silences && <button type="button" onClick={() => act(callsApi.moderate(call.id, "Mute"))}>{t("call.muteEveryone")}</button>}
       {/* Microsoft Support "Raise your hand in a Teams meeting" (read 2026-12-14): presenters or organizers lower everyone's hand at once (T-377). */}
-      {moderates && snapshot.hands.length > 0 && <button type="button" onClick={() => connection.lowerHands()}>{t("call.lowerAllHands")}</button>}
+      {controls && snapshot.hands.length > 0 && <button type="button" onClick={() => connection.lowerHands()}>{t("call.lowerAllHands")}</button>}
       <ul>
         {people.map((p) => {
           const name = p.displayName ?? "";
@@ -273,14 +278,14 @@ function People({ call, me, role, inRoom, snapshot, connection, admits, managesV
               {snapshot.states[nodeId(p.userId)]?.mic === false && <AudioMutedOutlined aria-label={t("call.micOffOf", { name })} />}
               {snapshot.states[nodeId(p.userId)]?.camera === false && <span className="bc-call-cam-off" aria-label={t("call.cameraOffOf", { name })}>
                 <VideoCameraOutlined aria-hidden="true" /></span>}
-              {p.hand > 0 && moderates && p.userId !== me && <button type="button" aria-label={t("call.lowerHandOf", { name })}
+              {p.hand > 0 && controls && p.userId !== me && <button type="button" aria-label={t("call.lowerHandOf", { name })}
                 onClick={() => connection.setHand(false, nodeId(p.userId))}>{t("call.lowerHand")}</button>}
-              {target && <button type="button" aria-label={t("call.muteOne", { name })} onClick={() => act(callsApi.moderate(call.id, "Mute", [p.userId]))}>
+              {target && silences && <button type="button" aria-label={t("call.muteOne", { name })} onClick={() => act(callsApi.moderate(call.id, "Mute", [p.userId]))}>
                 <AudioMutedOutlined aria-hidden="true" /></button>}
-              {target && <button type="button" aria-pressed={p.micDisabled ?? false} aria-label={t(p.micDisabled ? "call.allowMicOf" : "call.disableMicOf", { name })}
+              {target && controls && <button type="button" aria-pressed={p.micDisabled ?? false} aria-label={t(p.micDisabled ? "call.allowMicOf" : "call.disableMicOf", { name })}
                 onClick={() => act(callsApi.moderate(call.id, p.micDisabled ? "AllowMic" : "DisableMic", [p.userId]))}>
                 {t(p.micDisabled ? "call.allowMic" : "call.disableMic")}</button>}
-              {target && <button type="button" aria-pressed={p.cameraDisabled ?? false} aria-label={t(p.cameraDisabled ? "call.allowCameraOf" : "call.disableCameraOf", { name })}
+              {target && controls && <button type="button" aria-pressed={p.cameraDisabled ?? false} aria-label={t(p.cameraDisabled ? "call.allowCameraOf" : "call.disableCameraOf", { name })}
                 onClick={() => act(callsApi.moderate(call.id, p.cameraDisabled ? "AllowCamera" : "DisableCamera", [p.userId]))}>
                 {t(p.cameraDisabled ? "call.allowCamera" : "call.disableCamera")}</button>}
               {target && runsMeeting(role) && !runsMeeting(p.role) && <button type="button"
@@ -303,7 +308,7 @@ function People({ call, me, role, inRoom, snapshot, connection, admits, managesV
                     connection.setOnScreen(p.broughtOnScreen ? snapshot.onScreen.filter((x) => x !== id) : [...snapshot.onScreen.filter((x) => x !== id), id].slice(-7));
                   }
                 }}>{t(p.broughtOnScreen ? "call.takeAttendeeOff" : "call.bringAttendeeOn")}</button>}
-              {target && <button type="button" aria-label={t("call.removeOne", { name })} onClick={() => act(callsApi.moderate(call.id, "Remove", [p.userId]))}>
+              {target && silences && <button type="button" aria-label={t("call.removeOne", { name })} onClick={() => act(callsApi.moderate(call.id, "Remove", [p.userId]))}>
                 {t("call.remove")}</button>}
             </li>
           );

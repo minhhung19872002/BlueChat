@@ -76,6 +76,7 @@
   "error.webinar_attendee_mails_public": "Webinar công khai phải gửi thư: khách nhận liên kết tham gia qua thư",
   "error.call_rename_off": "Cuộc họp này chưa cho phép sửa tên hiển thị.",
   "error.call_name_invalid": "Tên hiển thị dài tối đa 100 ký tự và không có ký tự điều khiển.",
+  "error.presenter_role_limited": "Tổ chức của bạn không cho người trình bày làm việc này; hãy nhờ người tổ chức.",
   "error.meeting_interpreters_invalid": "Mỗi phiên dịch viên cần một ngôn ngữ nghe và một ngôn ngữ nói khác nhau, tối đa 16 cặp ngôn ngữ.",
   "error.meeting_interpreter_not_attendee": "Phiên dịch viên phải là người được mời, không phải người tổ chức hay đồng tổ chức.",
   "error.meeting_forwarding_off": "Người tổ chức đã tắt chuyển tiếp cho chat của cuộc họp này.",

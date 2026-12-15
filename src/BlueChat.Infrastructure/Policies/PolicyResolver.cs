@@ -297,6 +297,11 @@ public sealed record MeetingPolicySettings
     /// their display name.</summary>
     public bool ParticipantNameChange { get; init; }
 
+    /// <summary>"LimitPresenterRolePermissions" (T-665; Microsoft Learn "Limit presenter role permissions for your org", updated 2026-07-09, read 2026-12-15): "Presenters can't enable or disable attendees' mics and cameras, change
+    /// the roles of other participants, lower hands, or remove other participants from the meeting"; False "is the default value". Teams keeps
+    /// it in the organisation's meeting configuration, so BlueChat reads it from the organisation's default meeting policy only, for everyone.</summary>
+    public bool LimitPresenterRolePermissions { get; init; }
+
     /// <summary>"MeetingInviteLanguages" (T-628; same page): "Controls how the join information in meeting invitations is displayed by enforcing
     /// a common language or enabling up to two languages to be displayed." Empty: the organisation's language, as before.</summary>
     public IReadOnlyList<string> MeetingInviteLanguages { get; init; } = [];
@@ -713,6 +718,9 @@ public interface IPolicyResolver
 
     Task<MeetingPolicySettings> MeetingAsync(Guid userId, CancellationToken ct = default);
 
+    /// <summary>The organisation's "LimitPresenterRolePermissions" (T-665): its default meeting policy, whoever the meeting is for.</summary>
+    Task<bool> PresentersLimitedAsync(CancellationToken ct = default);
+
     Task<CallingPolicySettings> CallingAsync(Guid userId, CancellationToken ct = default);
 
     Task<EventsPolicySettings> EventsAsync(Guid userId, CancellationToken ct = default);
@@ -771,6 +779,10 @@ public sealed class PolicyResolver(BlueChatDbContext db, Microsoft.Extensions.Ca
 
     public async Task<TeamsPolicySettings> TeamsAsync(Guid userId, CancellationToken ct = default) =>
         Parse<TeamsPolicySettings>(await EffectiveSettingsAsync(PolicyType.Teams, userId, ct));
+
+    public async Task<bool> PresentersLimitedAsync(CancellationToken ct = default) =>
+        Parse<MeetingPolicySettings>(await db.Policies.Where(policy => policy.Type == PolicyType.Meeting && policy.IsDefault)
+            .Select(policy => policy.Settings).FirstOrDefaultAsync(ct)).LimitPresenterRolePermissions;
 
     public async Task<MeetingPolicySettings> MeetingAsync(Guid userId, CancellationToken ct = default)
     {
