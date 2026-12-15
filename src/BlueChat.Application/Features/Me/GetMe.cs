@@ -22,7 +22,8 @@ public sealed record MeDto(
     bool GroupChatImages = true, bool VideoMessages = true, string AudioMessages = "ChatsAndChannels",
     bool Chat = true, bool ChatWithGroups = false,
     bool CallForwarding = true, bool CallGroups = true, bool Delegation = true, bool CallRecording = true,
-    bool ReportSecurity = true, bool ReportCompliance = true, bool GroupChatJoinLinks = false, bool PasteInternetImage = true);
+    bool ReportSecurity = true, bool ReportCompliance = true, bool GroupChatJoinLinks = false, bool PasteInternetImage = true,
+    string EventEngagementReport = "Enabled");
 
 public sealed record GetMe : IRequest<MeDto>;
 
@@ -111,6 +112,8 @@ public sealed class GetMeHandler(BlueChatDbContext db, ICurrentUser me, IMediato
             // Group chat join links (T-642).
             messaging.AllowGroupChatJoinLinks,
             // Pasting images copied from web pages (T-643).
-            messaging.AllowPasteInternetImage);
+            messaging.AllowPasteInternetImage,
+            // Attendance and engagement reports of my webinars and town halls (T-646).
+            events.AllowEngagementReport.ToString());
     }
 }

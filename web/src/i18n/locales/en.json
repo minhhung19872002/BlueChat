@@ -2627,6 +2627,7 @@
         "OffForEveryone": "Off for everyone",
         "Disabled": "Off",
         "ForceEnabled": "Always on",
+        "ForceDisabled": "Always off",
         "Enabled": "On",
         "Everyone": "Everyone",
         "EveryoneInCompanyExcludingGuests": "My organization only",

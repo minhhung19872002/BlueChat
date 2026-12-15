@@ -72,6 +72,8 @@ public sealed class CreateTownHallHandler(BlueChatDbContext db, IMediator mediat
         {
             LobbyBypass = request.Public ? LobbyBypass.Everyone : LobbyBypass.Organization, Presenters = Presenters.Specific, PresenterIds = presenters,
             QaModerated = true,
+            // Attendance and engagement reports as the events policy sets them (T-646).
+            AttendanceReport = (await MeetingOptionsDto.ReportRuleAsync(policies, meeting, ct)).Default,
         }), MeetingOptionsDto.Json);
         await db.SaveChangesAsync(ct);
         return await access.DtoAsync(meeting, ct);

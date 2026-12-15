@@ -47,7 +47,11 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
   // My meeting policy without reactions (T-614): the meetings I organise have none.
   const reactionsOff = useSession((s) => s.me?.meetingReactions) === false && meeting.organizerId === me;
   // Attendance reports my meeting policy turns off or keeps on (T-617).
-  const reportFixed = (useSession((s) => s.me?.engagementReport) ?? "Enabled") !== "Enabled" && meeting.organizerId === me;
+  // Webinars (4) and town halls (5) follow the events policy, whose Disabled only turns the default off (T-646).
+  const meetingReport = useSession((s) => s.me?.engagementReport) ?? "Enabled";
+  const eventReport = useSession((s) => s.me?.eventEngagementReport) ?? "Enabled";
+  const reportFixed = meeting.organizerId === me && (meeting.type === 4 || meeting.type === 5
+    ? eventReport === "ForceEnabled" || eventReport === "ForceDisabled" : meetingReport !== "Enabled");
   // No "Prevent copying" (T-619) and no Q&A (T-620) where my meeting policy says so.
   const mine = meeting.organizerId === me;
   const copyOff = useSession((s) => s.me?.copyRestriction) === false && mine;

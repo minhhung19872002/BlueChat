@@ -148,6 +148,22 @@ describe("meeting options: attendance reports fixed by my meeting policy (T-617)
   });
 });
 
+describe("event options: attendance reports fixed by my events policy (T-646)", () => {
+  it("locks the switch for a webinar or town hall only when the events policy forces it, whatever the meeting policy says", async () => {
+    options.mockResolvedValue({ ...base, attendanceReport: false });
+    const webinar = { ...meeting, type: 4 } as Meeting;
+    const openEvent = (m: Meeting) => render(<QueryClientProvider client={new QueryClient()}><MeetingOptionsDialog meeting={m} me="me" onClose={() => undefined} /></QueryClientProvider>);
+    session.me = { engagementReport: "Disabled", eventEngagementReport: "Disabled" };
+    openEvent(webinar);
+    expect((await screen.findByLabelText("meetingOptions.attendanceReport") as HTMLInputElement).disabled).toBe(false);
+    cleanup();
+    session.me = { engagementReport: "Enabled", eventEngagementReport: "ForceDisabled" };
+    openEvent({ ...meeting, type: 5 } as Meeting);
+    expect((await screen.findByLabelText("meetingOptions.attendanceReport") as HTMLInputElement).disabled).toBe(true);
+    session.me = {};
+  });
+});
+
 describe("meeting options: no Q&A and no copy prevention by my meeting policy (T-619, T-620)", () => {
   it("locks both switches", async () => {
     options.mockResolvedValue({ ...base, qaOff: true, preventCopying: false });

@@ -452,6 +452,21 @@ public sealed record EventsPolicySettings
     public bool RecordingForWebinar { get; init; } = true;
 
     public bool RecordingForTownhall { get; init; } = true;
+
+    /// <summary>"AllowEngagementReport" (T-646; Set-CsTeamsEventsPolicy, updated 2026-08-05, read 2026-12-15): "Controls whether attendance
+    /// and engagement reports are allowed for events." Enabled "On, but organizers can turn it off."; Disabled "Off, but organizers can turn
+    /// it on."; ForceEnabled "On. Organizers cannot turn off attendance and engagement reports."; ForceDisabled "Off. Organizers cannot view
+    /// or download attendance and engagement reports." Default Enabled. Webinars and town halls follow it instead of the meeting policy.</summary>
+    public EventEngagementReport AllowEngagementReport { get; init; } = EventEngagementReport.Enabled;
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<EventEngagementReport>))]
+public enum EventEngagementReport
+{
+    Enabled,
+    Disabled,
+    ForceEnabled,
+    ForceDisabled,
 }
 
 /// <summary>

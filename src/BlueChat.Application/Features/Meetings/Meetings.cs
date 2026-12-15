@@ -1160,14 +1160,33 @@ public sealed record MeetingOptionsDto
         policy.WhoCanRecordAndTranscribeDefaultOption == BlueChat.Infrastructure.Policies.WhoCanRecord.OrganizersAndCoOrganizersOnly
             ? MeetingRecorders.Organizers : MeetingRecorders.OrganizersAndPresenters;
 
-    /// <summary>Whether the meeting has attendance reports: its option, unless the organiser's meeting policy decides (T-617).</summary>
+    /// <summary>Whether the meeting has attendance reports: its option, unless the organiser's meeting policy decides (T-617), or for a
+    /// webinar or town hall the organiser's events policy (T-646).</summary>
     public static async Task<bool> AttendanceReportAsync(BlueChat.Infrastructure.Policies.IPolicyResolver policies, Meeting meeting, CancellationToken ct) =>
-        (await policies.MeetingAsync(meeting.OrganizerId, ct)).AllowEngagementReport switch
+        (await ReportRuleAsync(policies, meeting, ct)).Forced ?? Read(meeting.Options).AttendanceReport;
+
+    /// <summary>The organiser's policy on attendance reports for this meeting: whether it fixes them on or off, and their default.</summary>
+    public static async Task<(bool? Forced, bool Default)> ReportRuleAsync(BlueChat.Infrastructure.Policies.IPolicyResolver policies, Meeting meeting,
+        CancellationToken ct)
+    {
+        if (meeting.Type is MeetingType.Webinar or MeetingType.TownHall)
         {
-            BlueChat.Infrastructure.Policies.EngagementReportMode.Disabled => false,
-            BlueChat.Infrastructure.Policies.EngagementReportMode.ForceEnabled => true,
-            _ => Read(meeting.Options).AttendanceReport,
+            return (await policies.EventsAsync(meeting.OrganizerId, ct)).AllowEngagementReport switch
+            {
+                BlueChat.Infrastructure.Policies.EventEngagementReport.Disabled => (null, false),
+                BlueChat.Infrastructure.Policies.EventEngagementReport.ForceEnabled => (true, true),
+                BlueChat.Infrastructure.Policies.EventEngagementReport.ForceDisabled => (false, false),
+                _ => (null, true),
+            };
+        }
+
+        return (await policies.MeetingAsync(meeting.OrganizerId, ct)).AllowEngagementReport switch
+        {
+            BlueChat.Infrastructure.Policies.EngagementReportMode.Disabled => (false, false),
+            BlueChat.Infrastructure.Policies.EngagementReportMode.ForceEnabled => (true, true),
+            _ => (null, true),
         };
+    }
 
     public static MeetingOptionsDto Read(string json) =>
         string.IsNullOrWhiteSpace(json) || json == "{}" ? new() : System.Text.Json.JsonSerializer.Deserialize<MeetingOptionsDto>(json, Json) ?? new();
@@ -1335,13 +1354,10 @@ public sealed class UpdateMeetingOptionsHandler(BlueChatDbContext db, ICurrentUs
             request = request with { Options = request.Options with { Recorders = MeetingOptionsDto.RecordersOf(organizerPolicy) } };
         }
 
-        // Attendance reports the organiser's meeting policy turns off or keeps on (T-617).
-        if (organizerPolicy.AllowEngagementReport != BlueChat.Infrastructure.Policies.EngagementReportMode.Enabled)
+        // Attendance reports the organiser's meeting policy (T-617), or for an event the events policy (T-646), turns off or keeps on.
+        if ((await MeetingOptionsDto.ReportRuleAsync(policies, meeting, ct)).Forced is { } forcedReport)
         {
-            request = request with { Options = request.Options with
-            {
-                AttendanceReport = organizerPolicy.AllowEngagementReport == BlueChat.Infrastructure.Policies.EngagementReportMode.ForceEnabled,
-            } };
+            request = request with { Options = request.Options with { AttendanceReport = forcedReport } };
         }
 
         // "Require users to apply a label" (T-610): the organiser's meeting policy, while the organisation has labels.

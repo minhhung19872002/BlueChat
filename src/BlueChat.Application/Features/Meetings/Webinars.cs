@@ -143,6 +143,8 @@ public sealed class CreateWebinarHandler(BlueChatDbContext db, IMediator mediato
         meeting.Options = JsonSerializer.Serialize(new MeetingOptionsDto
         {
             Presenters = Presenters.Specific, PresenterIds = request.PresenterIds.Distinct().ToList(), AttendeeMic = false, AttendeeCamera = false,
+            // Attendance and engagement reports as the events policy sets them (T-646).
+            AttendanceReport = (await MeetingOptionsDto.ReportRuleAsync(policies, meeting, ct)).Default,
         }, MeetingOptionsDto.Json);
         var webinar = new Webinar { MeetingId = meeting.Id };
         WebinarRules.Apply(webinar, request.Settings);
