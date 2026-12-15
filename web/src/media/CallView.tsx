@@ -9,7 +9,7 @@ import { ScreenMarks } from "./ScreenMarks";
 import { useMirror } from "./mirror";
 import { useMeetingEnd } from "./useMeetingEnd";
 import type { ShownReaction } from "../api/brandedReactions";
-import { CommentOutlined, HourglassOutlined, ReloadOutlined, LockOutlined, SettingOutlined, AppstoreOutlined, AudioMutedOutlined, AudioOutlined, DesktopOutlined, LeftOutlined, LikeOutlined, PushpinOutlined, RightOutlined, StarOutlined, MessageOutlined, PauseCircleOutlined, PhoneOutlined, StopOutlined, TeamOutlined, ApartmentOutlined, FileTextOutlined, QuestionCircleOutlined, VideoCameraAddOutlined, UserAddOutlined, VideoCameraOutlined, EyeOutlined, EyeInvisibleOutlined } from "@ant-design/icons";
+import { CommentOutlined, DownOutlined, HourglassOutlined, ReloadOutlined, LockOutlined, SettingOutlined, AppstoreOutlined, AudioMutedOutlined, AudioOutlined, DesktopOutlined, LeftOutlined, LikeOutlined, PushpinOutlined, RightOutlined, StarOutlined, MessageOutlined, PauseCircleOutlined, PhoneOutlined, StopOutlined, TeamOutlined, ApartmentOutlined, FileTextOutlined, QuestionCircleOutlined, VideoCameraAddOutlined, UserAddOutlined, VideoCameraOutlined, EyeOutlined, EyeInvisibleOutlined } from "@ant-design/icons";
 import { CallChat } from "./CallChat";
 import { ChatBubbles } from "./ChatBubbles";
 import { QaPanel } from "./QaPanel";
@@ -37,6 +37,7 @@ import { MicLevel } from "./MicLevel";
 import { Watermark, type CallWatermark } from "./Watermark";
 import { choosableLanguages, INTERPRETATION_LANGUAGES, interpretingNow, languageName, voiceVolume, type MeetingInterpreter } from "./interpretation";
 import { ArrangedControls } from "./ArrangedControls";
+import { DeviceMenu } from "./DeviceMenu";
 
 /** As long as a display name may be in a meeting (T-664). */
 export const MAX_MEETING_NAME = 100;
@@ -111,7 +112,8 @@ function TrackAudio({ track, speaker = "", muted = false, volume = 1 }: { track:
   // The speaker chosen before joining (T-150); browsers without setSinkId play on the default one.
   useEffect(() => {
     const element = ref.current as (HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> }) | null;
-    if (element?.setSinkId && speaker) void element.setSinkId(speaker).catch(() => undefined);
+    // "" is the system default, also when going back to it from another speaker (T-678).
+    if (element?.setSinkId && (speaker || element.sinkId)) void element.setSinkId(speaker).catch(() => undefined);
   }, [speaker]);
   return <audio ref={ref} autoPlay muted={muted} />;
 }
@@ -351,7 +353,7 @@ const STRIP_DEFAULT = 7.5;
 export const HAND_LOWER_MS = 5000;
 
 export function CallView({ snapshot: given, connection, callId, conversationId, call, role: ticketRole = null, permissions: ticketPermissions = 7, me, meetingId = null,
-  speaker = "", breakoutOf = null, branded = [], watermark = null, onSwitch, onHangUp }: {
+  speaker: chosenSpeaker = "", breakoutOf = null, branded = [], watermark = null, onSwitch, onHangUp }: {
   snapshot: CallSnapshot; connection: CallConnection; callId: string; conversationId?: string; call?: CallInfo; role?: number | null;
   permissions?: number; me?: string; meetingId?: string | null; speaker?: string;
   /** In a breakout room: the meeting it belongs to (its rooms are managed from there). */
@@ -421,6 +423,9 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   // with a gallery" … "To bring shared content back to the center of your meeting view, select the content to swap it back in"):
   // the videos take the middle and the shared content becomes small above them, for me only, until the sharing ends.
   const [swapped, setSwapped] = useState(false);
+  // The dropdowns beside Mic and Camera (T-678); the speaker chosen there plays the call from now on.
+  const [deviceMenu, setDeviceMenu] = useState<"audio" | "video" | null>(null);
+  const [speaker, setSpeaker] = useState(chosenSpeaker);
   const sizeShare = (value: number) => setShareSize(Math.round(Math.min(SHARE_MAX, Math.max(SHARE_MIN, value))));
   // The strip is sized with the slider in View or by dragging its top edge (T-353), in half-rem steps, kept on this device.
   const sizeStrip = (value: number) => {
@@ -953,11 +958,26 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
           {snapshot.micOn ? <AudioOutlined aria-hidden="true" /> : <AudioMutedOutlined aria-hidden="true" />}
           {snapshot.micOn && <MicLevel subscribe={micLevel} />}
         </button>
+        <span className="bc-call-device">
+          <button type="button" className="bc-call-device-toggle" aria-expanded={deviceMenu === "audio"} aria-label={t("call.soundSettings")}
+            onClick={() => setDeviceMenu((open) => open === "audio" ? null : "audio")}><DownOutlined aria-hidden="true" /></button>
+          {deviceMenu === "audio" && <DeviceMenu kind="audio" speaker={speaker} onClose={() => setDeviceMenu(null)}
+            onMicrophone={(deviceId) => void connection.useMicrophone?.(deviceId).catch(() => undefined)}
+            onSpeaker={(deviceId) => { saveDevicePrefs({ speaker: deviceId }); setSpeaker(deviceId); }}
+            musicMode={snapshot.musicMode === true} musicLocked={snapshot.sharingSound}
+            onMusicMode={(on) => void connection.setMusicMode?.(on).catch(() => undefined)} />}
+        </span>
         <button type="button" aria-pressed={!snapshot.cameraOn} disabled={!canCamera} title={canCamera ? undefined : t("call.cameraLocked")}
           aria-label={!canCamera ? t("call.cameraLocked") : snapshot.cameraOn ? t("call.cameraOff") : t("call.cameraOn")}
           onClick={() => void connection.setCamera(!snapshot.cameraOn).catch(() => undefined)}>
           <VideoCameraOutlined aria-hidden="true" />
         </button>
+        <span className="bc-call-device">
+          <button type="button" className="bc-call-device-toggle" aria-expanded={deviceMenu === "video"} aria-label={t("call.videoSettings")}
+            onClick={() => setDeviceMenu((open) => open === "video" ? null : "video")}><DownOutlined aria-hidden="true" /></button>
+          {deviceMenu === "video" && <DeviceMenu kind="video" preview={snapshot.cameraOn ? local : null} onClose={() => setDeviceMenu(null)}
+            onCamera={(deviceId) => void connection.useCamera?.(deviceId).catch(() => undefined)} />}
+        </span>
         {/* My own arrangement of the controls (T-603); someone else's call can be reported as suspicious (T-328). */}
         <ArrangedControls items={[
           ["share", canShare && "getDisplayMedia" in (navigator.mediaDevices ?? {}) && <button type="button" aria-pressed={snapshot.sharingScreen}

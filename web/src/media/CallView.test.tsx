@@ -1132,6 +1132,22 @@ describe("call view", () => {
     localStorage.removeItem("bc.call.mirror");
   });
 
+  it("opens the sound and video dropdowns beside Mic and Camera, one at a time (T-678)", async () => {
+    const useMicrophone = vi.fn(() => Promise.resolve());
+    vi.stubGlobal("navigator", { ...navigator, mediaDevices: { enumerateDevices: vi.fn().mockResolvedValue([
+      { kind: "audioinput", deviceId: "mic-2", label: "Headset mic" }]) } });
+    render(<CallView snapshot={snapshot} connection={{ ...connection, useMicrophone } as unknown as CallConnection} callId="call-1" onHangUp={() => undefined} />);
+    fireEvent.click(screen.getByRole("button", { name: "Sound settings" }));
+    await screen.findByRole("option", { name: "Headset mic" });
+    fireEvent.change(screen.getByLabelText("Microphone"), { target: { value: "mic-2" } });
+    expect(useMicrophone).toHaveBeenCalledWith("mic-2");
+    fireEvent.click(screen.getByRole("button", { name: "Video settings" }));
+    expect(screen.queryByRole("dialog", { name: "Sound settings" })).toBeNull();
+    expect(screen.getByRole("dialog", { name: "Video settings" })).toBeTruthy();
+    vi.unstubAllGlobals();
+    localStorage.clear();
+  });
+
   it("shows my connection's quality, that I am talking into a muted mic, and a device that stopped", () => {
     const { rerender } = render(<CallView snapshot={{ ...snapshot, quality: "good" }} connection={connection} callId="call-1" onHangUp={() => undefined} />);
     expect(screen.getByLabelText("Connection: good")).toBeTruthy();

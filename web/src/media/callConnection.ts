@@ -571,6 +571,50 @@ export class CallConnection {
     await this.capAudio();
   }
 
+  /**
+   * Another microphone during the call (T-678; Microsoft Support "Use meeting controls in Microsoft Teams", read 2026-12-15: "Select the
+   * dropdown arrow next to Mic to adjust your sound settings"): kept as the choice, and the capture opens again on it. Muted stays muted.
+   * While my screen's sound is mixed in, the choice waits for the next call.
+   */
+  async useMicrophone(deviceId: string): Promise<void> {
+    const prefs = saveDevicePrefs({ microphone: deviceId });
+    const old = this.media?.getAudioTracks()[0];
+    if (!this.media || !old || !this.audioSender || this.screenSound) return;
+    const enabled = old.enabled;
+    this.watchMic(null);
+    old.stop();
+    let track: MediaStreamTrack;
+    try {
+      track = (await navigator.mediaDevices.getUserMedia({ audio: micConstraints(prefs, deviceId) })).getAudioTracks()[0]!;
+    } catch (failure) {
+      // That device could not be opened: the system's default keeps me heard.
+      console.warn("microphone change failed", failure);
+      track = (await navigator.mediaDevices.getUserMedia({ audio: micConstraints(prefs, "") })).getAudioTracks()[0]!;
+    }
+    track.enabled = enabled;
+    await this.audioSender.replaceTrack(track);
+    this.media.removeTrack(old);
+    this.media.addTrack(track);
+    this.watchMic(track);
+    this.update({});
+  }
+
+  /** Another camera during the call (T-678, the dropdown next to Camera): kept as the choice; an open camera switches to it. */
+  async useCamera(deviceId: string): Promise<void> {
+    saveDevicePrefs({ camera: deviceId });
+    if (!this.camera) return;
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { ...this.plan.camera, ...(deviceId ? { deviceId: { exact: deviceId } } : {}) } });
+    const track = stream.getVideoTracks()[0];
+    if (!track) return;
+    const old = this.camera;
+    await this.cameraSender?.replaceTrack(track);
+    this.media?.removeTrack(old);
+    this.media?.addTrack(track);
+    old.stop();
+    this.camera = track;
+    this.update({});
+  }
+
   setMic(on: boolean): void {
     this.media?.getAudioTracks().forEach((track) => { track.enabled = on; });
     // Muted by someone else: the node forwards my microphone again only once I say so.
@@ -582,7 +626,9 @@ export class CallConnection {
   /** Camera on or off at any time in the call (T-135): off stops sending (the others see the name), on opens it again. */
   async setCamera(on: boolean): Promise<void> {
     if (on && !this.camera) {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: this.plan.camera });
+      // The camera chosen in the dropdown (T-678) or before joining.
+      const camera = readDevicePrefs().camera;
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { ...this.plan.camera, ...(camera ? { deviceId: { ideal: camera } } : {}) } });
       this.camera = stream.getVideoTracks()[0] ?? null;
       if (this.camera) this.media?.addTrack(this.camera);
     }

@@ -295,6 +295,16 @@
   inline-size: auto; justify-self: center; overflow: hidden; }
 .bc-call-swap-back { position: absolute; inset: 0; z-index: 2; border: 0; background: transparent; cursor: pointer; }
 .bc-call-swap-back:hover, .bc-call-swap-back:focus-visible { outline: 3px solid var(--bc-focus); outline-offset: -3px; }
+/* The dropdowns beside Mic and Camera (T-678): a narrow arrow button, the menu above the controls. */
+.bc-call-device { position: relative; display: inline-flex; margin-inline-start: -0.6rem; }
+.bc-call-controls .bc-call-device-toggle { inline-size: 1.5rem; padding: 0; border-radius: 0.75rem; font-size: 0.7rem; }
+.bc-call-device-menu { position: absolute; inset-block-end: calc(100% + 0.5rem); inset-inline-start: 50%; translate: -50% 0; z-index: 6;
+  display: grid; gap: 0.5rem; inline-size: 18rem; padding: 0.75rem; border-radius: 0.75rem; background: #1c2a40; color: #fff;
+  box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 0.4); text-align: start; }
+.bc-call-device-menu label { display: grid; gap: 0.25rem; font-size: 0.85rem; }
+.bc-call-device-menu label:has(> input[type="checkbox"]) { display: flex; align-items: center; gap: 0.4rem; }
+.bc-call-device-preview { inline-size: 100%; aspect-ratio: 16 / 9; border-radius: 0.5rem; background: #000; object-fit: cover; transform: scaleX(-1); }
+.bc-call-device-note { margin: 0; font-size: 0.85rem; opacity: 0.8; }
 .bc-call-grid[data-count="2"]:not([data-layout="speaker"]), .bc-call-grid[data-count="4"]:not([data-layout="speaker"]) {
   grid-template-columns: repeat(2, minmax(0, 36rem));
   justify-content: center;
