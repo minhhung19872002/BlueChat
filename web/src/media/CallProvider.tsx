@@ -100,6 +100,8 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
   // The call being joined now: the room's changes come in quick succession and each says I am let in; one join per call,
   // or a second connection pushes out the first and its devices are closed (BUG-126).
   const joiningRef = useRef<string | null>(null);
+  /** The next join starts with the microphone off (a breakout room, T-693). */
+  const joinMuted = useRef(false);
   // The newest state of each room heard of: a change that comes while its ticket is fetched is not lost (BUG-128).
   const latestRef = useRef(new Map<string, CallInfo>());
   const join = useCallback(async (call: CallInfo, video: boolean, prepared?: PreJoinChoice, screen?: MediaStream, previewOf?: string) => {
@@ -171,7 +173,9 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
     try {
       await connection.join(ticket.signalUrl, ticket.ticket, prepared?.media);
       // Sharing from a chat (T-477) opens the call muted, as Microsoft describes it; unmuting is up to me.
-      if ((permissions & CallPermission.Microphone) === 0 || prepared?.micOn === false || screen) connection.setMic(false);
+      const muted = joinMuted.current;
+      joinMuted.current = false;
+      if ((permissions & CallPermission.Microphone) === 0 || prepared?.micOn === false || screen || muted) connection.setMic(false);
       // The screen chosen before the call (T-477) goes out once I am in, where sharing is allowed.
       if (screen && (permissions & CallPermission.ScreenShare) !== 0) await connection.shareScreen(screen);
       else dropScreen();
@@ -311,7 +315,12 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
   /** Leaves the call I am in and joins the one of another chat at once (a breakout room, or back to the main room). */
   const switchTo = useCallback(async (conversationId: string, parentMeeting: string | null) => {
     const current = activeRef.current;
-    const video = snapshotRef.current?.cameraOn ?? cameraRef.current;
+    // Into a breakout room camera and mic go off until I turn them on (T-693; Microsoft Support "Join a breakout room in Microsoft Teams",
+    // read 2026-12-15: "When you join the breakout room, your camera and mic will be turned off until you turn them on."); back in the
+    // main meeting the camera is as it was.
+    const intoRoom = parentMeeting !== null;
+    const video = intoRoom ? false : snapshotRef.current?.cameraOn ?? cameraRef.current;
+    joinMuted.current = intoRoom;
     breakoutOf.current = parentMeeting;
     if (current) {
       current.connection.leave();

@@ -35,7 +35,9 @@ vi.mock("./callConnection", () => ({
 const shown: { audience?: number | null }[] = [];
 const rang: string[] = [];
 vi.mock("./IncomingCall", () => ({ IncomingCall: (props: { callerName: string }) => { rang.push(props.callerName); return <p>ringing {props.callerName}</p>; } }));
-vi.mock("./CallView", () => ({ CallView: (props: { call: { audience?: number | null } }) => { shown.push(props.call); return null; } }));
+let switchCall: ((conversationId: string, parent: string | null) => void) | undefined;
+vi.mock("./CallView", () => ({ CallView: (props: { call: { audience?: number | null }; onSwitch?: (conversationId: string, parent: string | null) => void }) => {
+  shown.push(props.call); switchCall = props.onSwitch; return null; } }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); handlers.clear(); connections.length = 0; shown.length = 0; joined = () => new Promise(() => undefined); });
 
 const { ApiError } = await import("../api/errors");
@@ -48,6 +50,22 @@ function Starter() {
 }
 
 describe("call provider", () => {
+  it("goes into a breakout room with camera and mic off, and back to the main meeting as I was (T-693)", async () => {
+    ticket.mockResolvedValue({ callId: "call-1", participant: "p-me", signalUrl: "wss://node/ws", ticket: "t", role: 2, permissions: 7, meetingId: "m1" });
+    joined = () => Promise.resolve();
+    render(<CallProvider me="me"><Starter /></CallProvider>);
+    await waitFor(() => expect(connections).toHaveLength(1));
+    expect((connections[0] as { setMic: ReturnType<typeof vi.fn> }).setMic).not.toHaveBeenCalled();
+    await act(async () => { switchCall!("room-1", "m1"); });
+    await waitFor(() => expect(connections).toHaveLength(2));
+    expect(started).toHaveBeenLastCalledWith("room-1", false, false);
+    await waitFor(() => expect((connections[1] as { setMic: ReturnType<typeof vi.fn> }).setMic).toHaveBeenCalledWith(false));
+    await act(async () => { switchCall!("town-hall", null); });
+    await waitFor(() => expect(connections).toHaveLength(3));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect((connections[2] as { setMic: ReturnType<typeof vi.fn> }).setMic).not.toHaveBeenCalled();
+  });
+
   it("joins once when let in from the lobby, however many changes say so before the room opens (BUG-126)", async () => {
     ticket.mockRejectedValueOnce(new ApiError(409, "call_in_lobby", "Conflict"))
       .mockResolvedValue({ callId: "call-1", participant: "p-me", signalUrl: "wss://node/ws", ticket: "t", role: 2, permissions: 16, meetingId: "m1" });
