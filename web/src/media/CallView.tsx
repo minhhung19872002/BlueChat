@@ -349,6 +349,9 @@ const STRIP_MIN = 5;
 const STRIP_MAX = 14;
 const STRIP_DEFAULT = 7.5;
 
+/** Where the strip of small tiles goes (T-676, T-682): side only beside shared content. */
+type GalleryPlace = "bottom" | "top" | "side";
+
 /** How long the "your hand will be lowered" notice stays before it does (T-378). */
 export const HAND_LOWER_MS = 5000;
 
@@ -418,7 +421,13 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   // "Show gallery at top" (T-676; Microsoft Support "Customize your meeting view in Microsoft Teams", read 2026-12-15: "Change the
   // orientation of meeting participants to the top of your screen" … "to maintain better eye contact with others while content is being
   // shared"): the strip goes above the speaker or the shared content, kept on this device.
-  const [galleryTop, setGalleryTop] = useState(() => localStorage.getItem("bc.call.galleryTop") === "on");
+  // Where the strip goes (T-682; Microsoft Support "Customize your meeting view", read 2026-12-15: "videos move to side or top"): under the content (BlueChat's default),
+  // above it, or beside it on the right; kept on this device.
+  const [galleryAt, setGalleryAt] = useState<GalleryPlace>(() => {
+    const kept = localStorage.getItem("bc.call.galleryAt");
+    return kept === "top" || kept === "side" ? kept : "bottom";
+  });
+  const galleryTop = galleryAt === "top";
   // "Swap content with gallery" (T-677; same page: "Select a participant's videos in gallery view to swap the content being shared
   // with a gallery" … "To bring shared content back to the center of your meeting view, select the content to swap it back in"):
   // the videos take the middle and the shared content becomes small above them, for me only, until the sharing ends.
@@ -746,6 +755,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   return (
     <section ref={callRoot} className={`bc-call${snapshot.sharingScreen ? " bc-call-presenting" : ""}`}
       data-gallery-top={galleryTop && !swapped && arrangement.screen && snapshot.video.get(`screen:${arrangement.screen}`) ? true : undefined}
+      data-gallery-side={galleryAt === "side" && !swapped && arrangement.screen && snapshot.video.get(`screen:${arrangement.screen}`) ? true : undefined}
       data-swapped={swapped && arrangement.screen && snapshot.video.get(`screen:${arrangement.screen}`) ? true : undefined} aria-label={t("call.title")}
       style={(callPalette || meetingTheme ? { ...callPalette, ...themeStyle(meetingTheme) } : undefined) as React.CSSProperties | undefined}
       data-theme={callPalette ? "dark" : undefined}>
@@ -811,7 +821,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
             {zoom > 1 && <button type="button" onClick={() => setZoom(1)}>{t("call.zoomFit")}</button>}
           </div>}
         </figure>
-        {!galleryTop && !swapped && <div className="bc-call-divider" role="separator" tabIndex={0} aria-orientation="horizontal" aria-label={t("call.shareDivider")}
+        {galleryAt === "bottom" && !swapped && <div className="bc-call-divider" role="separator" tabIndex={0} aria-orientation="horizontal" aria-label={t("call.shareDivider")}
           aria-valuemin={SHARE_MIN} aria-valuemax={SHARE_MAX} aria-valuenow={shown}
           onKeyDown={(event) => {
             const step = event.key === "ArrowUp" ? -5 : event.key === "ArrowDown" ? 5 : 0;
@@ -915,10 +925,11 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
         {/* The size of the strip of small tiles beside the speaker (T-353), kept on this device. */}
         <label>{t("call.galleryStrip")}<input type="range" min={STRIP_MIN} max={STRIP_MAX} step={0.5} value={stripSize}
           onChange={(e) => sizeStrip(Number(e.target.value))} /></label>
-        <label><input type="checkbox" checked={galleryTop} onChange={(e) => {
-          setGalleryTop(e.target.checked);
-          if (e.target.checked) localStorage.setItem("bc.call.galleryTop", "on"); else localStorage.removeItem("bc.call.galleryTop");
-        }} />{t("call.galleryTop")}</label>
+        <label>{t("call.galleryAt")}<select value={galleryAt} onChange={(e) => {
+          const place = e.target.value as GalleryPlace;
+          setGalleryAt(place);
+          if (place === "bottom") localStorage.removeItem("bc.call.galleryAt"); else localStorage.setItem("bc.call.galleryAt", place);
+        }}>{(["bottom", "top", "side"] as const).map((place) => <option key={place} value={place}>{t(`call.galleryAt_${place}`)}</option>)}</select></label>
         <label><input type="checkbox" checked={hideSelf} onChange={(e) => setHideSelf(e.target.checked)} />{t("call.hideSelf")}</label>
         <label><input type="checkbox" checked={mirrored} onChange={(e) => setMirrored(e.target.checked)} />{t("call.mirror")}</label>
         <label><input type="checkbox" checked={hideCameraOff} onChange={(e) => setHideCameraOff(e.target.checked)} />{t("call.hideCameraOff")}</label>

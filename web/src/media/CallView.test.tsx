@@ -1114,16 +1114,16 @@ describe("call view", () => {
     expect(localStorage.getItem("bc.call.strip")).toBe("12.5");
     localStorage.removeItem("bc.call.strip");
     // "Show gallery at top" (T-676): the strip goes above the speaker, kept on this device; its edge then grows downwards.
-    fireEvent.click(screen.getByRole("checkbox", { name: "Show gallery at top" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Gallery position" }), { target: { value: "top" } });
     const grid = document.querySelector(".bc-call-grid") as HTMLElement;
     expect(grid.hasAttribute("data-top")).toBe(true);
     expect(grid.style.gridTemplateRows).toBe("repeat(1, auto) minmax(0px, 1fr)");
-    expect(localStorage.getItem("bc.call.galleryTop")).toBe("on");
+    expect(localStorage.getItem("bc.call.galleryAt")).toBe("top");
     fireEvent.keyDown(edge, { key: "ArrowDown" });
     expect(edge.getAttribute("aria-valuenow")).toBe("13");
-    fireEvent.click(screen.getByRole("checkbox", { name: "Show gallery at top" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Gallery position" }), { target: { value: "bottom" } });
     expect(grid.hasAttribute("data-top")).toBe(false);
-    expect(localStorage.getItem("bc.call.galleryTop")).toBeNull();
+    expect(localStorage.getItem("bc.call.galleryAt")).toBeNull();
     localStorage.removeItem("bc.call.strip");
     // My own video is mirrored to me unless I turn it off, kept on this device (T-356).
     fireEvent.click(screen.getByRole("checkbox", { name: "Mirror my video" }));
@@ -1228,6 +1228,16 @@ describe("call view", () => {
     fireEvent.doubleClick(divider);
     expect((document.querySelector(".bc-call-screen") as HTMLElement).style.blockSize).toBe("");
 
+    // Beside the shared content on the right (T-682), kept on this device; no divider then.
+    const callRoot = document.querySelector(".bc-call") as HTMLElement;
+    fireEvent.click(screen.getByRole("button", { name: "View" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Gallery position" }), { target: { value: "side" } });
+    expect(callRoot.hasAttribute("data-gallery-side")).toBe(true);
+    expect(localStorage.getItem("bc.call.galleryAt")).toBe("side");
+    expect(screen.queryByRole("separator")).toBeNull();
+    fireEvent.change(screen.getByRole("combobox", { name: "Gallery position" }), { target: { value: "bottom" } });
+    expect(callRoot.hasAttribute("data-gallery-side")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "View" }));
     // The videos swap into the middle (T-677); selecting the small content brings it back; a new sharing starts unswapped.
     const root = document.querySelector(".bc-call") as HTMLElement;
     fireEvent.click(screen.getByRole("button", { name: "Videos in the middle" }));
