@@ -208,6 +208,10 @@ export interface Me {
   chat?: boolean;
   /** Whether I may start chats with directory groups (messaging policy, T-635). */
   chatWithGroups?: boolean;
+  /** Forwarding and simultaneous ring to a person, call groups and delegates (calling policy, T-636). */
+  callForwarding?: boolean;
+  callGroups?: boolean;
+  delegation?: boolean;
   /** The messaging policy allows suggestions to schedule a message (T-488). */
   scheduleSendSuggestions?: boolean;
 }

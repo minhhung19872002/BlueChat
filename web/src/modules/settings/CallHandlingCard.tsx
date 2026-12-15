@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import type { UserSettings } from "../../api/types";
 import { usePeopleSearch } from "../calls/peopleSearch";
+import { useSession } from "../../store/session";
 import "./SignLanguageCard.css";
 
 /** As many people as a call group holds (UserSettingsDto.MaxCallGroup): "A call group can contain up to 25 people." */
@@ -27,22 +28,27 @@ export function CallHandlingCard({ settings, apply, own = true }: { settings: Us
   const managers = settings.delegatesWhoManage ?? [];
   const noPickUp = settings.delegatesWithoutHeldPickUp ?? [];
   const delegators = useQuery({ queryKey: ["me", "delegators"], queryFn: api.delegators, enabled: own });
+  // What my calling policy lets me set up (T-636); someone else's settings are checked by the server when calls come.
+  const me = useSession((s) => s.me);
+  const allows = { person: !own || me?.callForwarding !== false, callGroup: !own || me?.callGroups !== false, delegates: !own || me?.delegation !== false };
+  const targets = ([["person", "settings.aContact"], ["callGroup", "settings.myCallGroup"], ["delegates", "settings.myDelegates"]] as const)
+    .filter(([value]) => allows[value]).map(([value, label]) => ({ value, label: t(label) }));
   return <Card title={<h2 className="bc-card-title">{t("settings.callHandling")}</h2>}>
     <Form.Item label={t("settings.whenCalled")} htmlFor="bc-call-handling">
       <Select id="bc-call-handling" value={handling} onChange={(value: "ring" | "forward" | "alsoRing") => apply({ callHandling: value })}
-        options={[{ value: "ring", label: t("settings.ringMe") }, { value: "forward", label: t("settings.forwardTo") }, { value: "alsoRing", label: t("settings.alsoRing") }]} />
+        options={[{ value: "ring", label: t("settings.ringMe") }, ...(targets.length > 0 ? [{ value: "forward", label: t("settings.forwardTo") },
+          { value: "alsoRing", label: t("settings.alsoRing") }] : [])]} />
     </Form.Item>
-    {handling !== "ring" && <Form.Item label={t("settings.ringWhom")} htmlFor="bc-call-target">
+    {handling !== "ring" && targets.length > 0 && <Form.Item label={t("settings.ringWhom")} htmlFor="bc-call-target">
       <Select id="bc-call-target" value={target} onChange={(value: "person" | "callGroup" | "delegates") => apply({ callTarget: value })}
-        options={[{ value: "person", label: t("settings.aContact") }, { value: "callGroup", label: t("settings.myCallGroup") },
-          { value: "delegates", label: t("settings.myDelegates") }]} />
+        options={targets} />
     </Form.Item>}
-    {handling !== "ring" && target === "person" && <People legend={t("settings.contact")} chosen={contact ? [contact] : []} max={1}
+    {handling !== "ring" && target === "person" && allows.person && <People legend={t("settings.contact")} chosen={contact ? [contact] : []} max={1}
       onChange={(ids) => apply({ callTargetUserId: ids[0] ?? null })} />}
-    <People legend={t("settings.callGroup", { count: group.length, max: MAX_CALL_GROUP })} chosen={group} max={MAX_CALL_GROUP}
-      onChange={(ids) => apply({ callGroup: ids })} />
+    {allows.callGroup && <People legend={t("settings.callGroup", { count: group.length, max: MAX_CALL_GROUP })} chosen={group} max={MAX_CALL_GROUP}
+      onChange={(ids) => apply({ callGroup: ids })} />}
     {/* Delegates (T-529): "people who make and receive calls on someone else's behalf"; here, who forwarding can ring. */}
-    <People legend={t("settings.delegates", { count: delegates.length, max: MAX_CALL_GROUP })} chosen={delegates} max={MAX_CALL_GROUP}
+    {allows.delegates && <People legend={t("settings.delegates", { count: delegates.length, max: MAX_CALL_GROUP })} chosen={delegates} max={MAX_CALL_GROUP}
       onChange={(ids) => apply({ delegates: ids, delegatesWhoManage: managers.filter((id) => ids.includes(id)),
         delegatesWithoutHeldPickUp: noPickUp.filter((id) => ids.includes(id)) })}
       // "Change call and delegate settings" (T-540), for each delegate.
@@ -54,7 +60,7 @@ export function CallHandlingCard({ settings, apply, own = true }: { settings: Us
       extraPickUp={(id, name) => <label className="bc-settings-permission"><input type="checkbox" checked={!noPickUp.includes(id)}
         aria-label={t("settings.delegatePicksUp", { name })}
         onChange={(event) => apply({ delegatesWithoutHeldPickUp: event.target.checked ? noPickUp.filter((other) => other !== id) : [...noPickUp, id] })} />
-        {t("settings.delegatePicksUpShort")}</label>} />
+        {t("settings.delegatePicksUpShort")}</label>} />}
     {/* T-530: whose calls reach me as their delegate. */}
     {own && (delegators.data ?? []).length > 0 && <p>{t("settings.delegateFor", { names: delegators.data!.map((d) => d.displayName).join(", ") })}</p>}
     {delegates.length > 0 && <Form.Item label={t("settings.announceDelegateJoins")} htmlFor="bc-announce-delegates">

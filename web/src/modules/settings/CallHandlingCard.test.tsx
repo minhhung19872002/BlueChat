@@ -14,6 +14,7 @@ Object.defineProperty(window, "matchMedia", { writable: true, value: () => ({ ma
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 const { CallHandlingCard } = await import("./CallHandlingCard");
+const { useSession } = await import("../../store/session");
 
 const show = (settings: Partial<UserSettings>, apply = vi.fn()) => {
   render(<QueryClientProvider client={new QueryClient()}><CallHandlingCard settings={settings as UserSettings} apply={apply} /></QueryClientProvider>);
@@ -81,5 +82,21 @@ describe("call handling (T-528)", () => {
     expect(apply).toHaveBeenCalledWith({ delegatesWithoutHeldPickUp: ["u2", "u1"] });
     fireEvent.click(await screen.findByLabelText("Dan can pick up my held calls"));
     expect(apply).toHaveBeenCalledWith({ delegatesWithoutHeldPickUp: [] });
+  });
+});
+
+describe("call handling as the calling policy allows (T-636)", () => {
+  it("offers only what the policy allows, and only ringing me when it allows nothing", () => {
+    const before = useSession.getState().me;
+    useSession.setState({ me: { ...(before ?? {}), callForwarding: false, callGroups: false } as NonNullable<typeof before> });
+    show({ callHandling: "forward", callTarget: "delegates" });
+    expect(screen.queryByText(/My call group/)).toBeNull();
+    expect(screen.queryByText("Contact")).toBeNull();
+    expect(screen.getByText(/Manage delegates/)).toBeTruthy();
+    cleanup();
+    useSession.setState({ me: { ...(before ?? {}), callForwarding: false, callGroups: false, delegation: false } as NonNullable<typeof before> });
+    show({});
+    expect(screen.queryByText(/Manage delegates/)).toBeNull();
+    useSession.setState({ me: before });
   });
 });

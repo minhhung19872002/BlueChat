@@ -461,6 +461,18 @@ public sealed class StartCallHandler(BlueChatDbContext db, ICurrentUser currentU
             return (false, []);
         }
 
+        // The called person's calling policy decides where their calls may be routed (T-636); otherwise the call rings them only.
+        var calledPolicy = await policies.CallingAsync(called, ct);
+        if (own.CallTarget switch
+            {
+                "callGroup" => !calledPolicy.AllowCallGroups,
+                "delegates" => !calledPolicy.AllowDelegation,
+                _ => !calledPolicy.AllowCallForwardingToUser,
+            })
+        {
+            return (false, []);
+        }
+
         var wanted = own.CallTarget switch
         {
             "callGroup" => own.CallGroup.ToList(),

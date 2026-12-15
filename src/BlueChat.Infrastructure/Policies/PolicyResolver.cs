@@ -353,6 +353,18 @@ public sealed record CallingPolicySettings
     /// functionality in Teams." The page gives no default; BlueChat's platform value is on.</summary>
     public bool AllowPrivateCalling { get; init; } = true;
 
+    /// <summary>"AllowCallForwardingToUser" (T-636; Set-CsTeamsCallingPolicy, updated 2026-12-09, read 2026-12-15): "Enables the user to
+    /// configure in the Microsoft Teams client call forwarding or simultaneous ringing of inbound calls to other users in your tenant."</summary>
+    public bool AllowCallForwardingToUser { get; init; } = true;
+
+    /// <summary>"AllowCallGroups" (T-636): "Enables the user to configure call groups in the Microsoft Teams client and that inbound calls
+    /// should be routed to call groups."</summary>
+    public bool AllowCallGroups { get; init; } = true;
+
+    /// <summary>"AllowDelegation" (T-636): "Enables the user to configure delegation in the Microsoft Teams client and that inbound calls to
+    /// be routed to delegates".</summary>
+    public bool AllowDelegation { get; init; } = true;
+
     /// <summary>BusyOnBusyEnabledType, "how incoming calls are handled when a user is already in a call or conference or has a call placed
     /// on hold": Enabled — "New or incoming calls will be rejected with a busy signal"; Unanswered — "The user's unanswered settings will
     /// take effect" (BlueChat has no voicemail or forwarding: the call is not presented and goes to the person as missed, the caller is

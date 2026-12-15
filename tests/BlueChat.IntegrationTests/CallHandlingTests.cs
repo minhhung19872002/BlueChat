@@ -228,6 +228,50 @@ public sealed class CallHandlingTests(StackFixture stack)
         Responses(after)[bob.Id].Item1.Should().Be((int)CallResponse.Pending);
     }
 
+    [Fact]
+    public async Task The_calling_policy_decides_whether_calls_are_forwarded_to_a_person_a_call_group_or_delegates()
+    {
+        // T-636: AllowCallForwardingToUser, AllowCallGroups, AllowDelegation (Set-CsTeamsCallingPolicy).
+        var tenant = "fwp-" + Guid.NewGuid().ToString("N")[..10];
+        var alice = await PersonAsync(tenant, "Alice");
+        var bob = await PersonAsync(tenant, "Bob");
+        var cara = await PersonAsync(tenant, "Cara");
+        await using (var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection))
+        {
+            await MediaNodes.ReportAsync(valkey.GetDatabase(), new MediaNodeInfo("node-fwp", "wss://node-fwp.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow),
+                new Dictionary<Guid, int>());
+        }
+
+        var tenantId = (await DataAsync(await bob.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        var (scope, db) = stack.Db(tenantId);
+        await using (scope)
+        {
+            var policy = new Policy { Type = PolicyType.Calling, Name = "Delegates only",
+                Settings = """{"allowCallForwardingToUser":false,"allowCallGroups":false}""" };
+            db.Policies.Add(policy);
+            db.PolicyAssignments.Add(new PolicyAssignment { PolicyId = policy.Id, UserId = bob.Id, Type = PolicyType.Calling });
+            await db.SaveChangesAsync();
+        }
+
+        var me = await DataAsync(await bob.Client.GetAsync("/api/v1/me"));
+        (me.GetProperty("callForwarding").GetBoolean(), me.GetProperty("callGroups").GetBoolean(), me.GetProperty("delegation").GetBoolean())
+            .Should().Be((false, false, true));
+        var chat = (await DataAsync(await alice.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = bob.Id }))).GetProperty("id").GetGuid();
+
+        // Forwarding to a person: the call rings Bob alone.
+        await SettingsAsync(bob, new() { ["callHandling"] = "forward", ["callTarget"] = "person", ["callTargetUserId"] = cara.Id });
+        var call = await CallAsync(alice, chat);
+        Responses(call).Keys.Should().BeEquivalentTo([alice.Id, bob.Id]);
+        Responses(call)[bob.Id].Item1.Should().Be((int)CallResponse.Pending);
+        await EndAsync(alice, call);
+
+        // Delegates stay allowed.
+        await SettingsAsync(bob, new() { ["callTarget"] = "delegates", ["delegates"] = new[] { cara.Id } });
+        call = await CallAsync(alice, chat);
+        Responses(call)[cara.Id].Should().Be(((int)CallResponse.Pending, "Bob"));
+        await EndAsync(alice, call);
+    }
+
     private static Dictionary<Guid, (int, string?)> Responses(JsonElement call) => call.GetProperty("participants").EnumerateArray().ToDictionary(
         p => p.GetProperty("userId").GetGuid(),
         p => (p.GetProperty("response").GetInt32(), p.TryGetProperty("onBehalfOfName", out var name) && name.ValueKind == JsonValueKind.String ? name.GetString() : null));

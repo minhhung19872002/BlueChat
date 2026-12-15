@@ -57,7 +57,8 @@ export const POLICY_FIELDS: Record<number, Field[]> = {
     { key: "allowWatermarkForScreenSharing", kind: "bool" }, { key: "allowWatermarkForCameraVideo", kind: "bool" },
     { key: "meetingInviteLanguages", kind: "set", options: ["en", "vi"] },
   ],
-  [PolicyType.Calling]: [{ key: "allowPrivateCalling", kind: "bool" }, { key: "busyOnBusy", kind: "choice", options: ["Disabled", "Enabled", "Unanswered", "UserOverride"] }],
+  [PolicyType.Calling]: [{ key: "allowPrivateCalling", kind: "bool" }, { key: "busyOnBusy", kind: "choice", options: ["Disabled", "Enabled", "Unanswered", "UserOverride"] },
+    { key: "allowCallForwardingToUser", kind: "bool" }, { key: "allowCallGroups", kind: "bool" }, { key: "allowDelegation", kind: "bool" }],
   [PolicyType.Events]: [
     { key: "allowWebinars", kind: "bool" }, { key: "allowTownhalls", kind: "bool" },
     { key: "eventAccessType", kind: "choice", options: ["Everyone", "EveryoneInCompanyExcludingGuests"] },
