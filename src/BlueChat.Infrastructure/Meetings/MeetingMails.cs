@@ -104,6 +104,10 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
         var language = await db.Tenants.IgnoreQueryFilters().Where(t => t.Id == meeting.TenantId).Select(t => t.DefaultLocale).FirstOrDefaultAsync(ct);
         var culture = CultureInfo.GetCultureInfo(language ?? "en");
         string L(string key, params object[] args) => string.Format(culture, JsonStringLocalizerFactory.Get(key, culture), args);
+        // The join information in the languages the organiser's meeting policy names (T-628), else the organisation's.
+        var joinCultures = (await InviteLanguagesAsync(meeting, ct)).Select(CultureInfo.GetCultureInfo).DefaultIfEmpty(culture).ToList();
+        IEnumerable<string> J(string key, params object[] args) =>
+            joinCultures.Select(c => string.Format(c, JsonStringLocalizerFactory.Get(key, c), args)).Distinct();
 
         // A webinar registrant's own link (T-186) stands in for the code and passcode.
         var joinUrl = mail.JoinUrl ?? $"{settings.WebUrl}/meet/{meeting.JoinCode}";
@@ -114,15 +118,20 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
                 : i.Email is { } email ? new ICalendarAttendee(email, null, i.Required, PartStat(i.Response)) : null)
             .OfType<ICalendarAttendee>().ToList();
         var code = string.Join(' ', Enumerable.Range(0, 4).Select(k => meeting.JoinCode.Substring(k * 3, 3)));
-        var description = new StringBuilder().AppendLine(L("meetingMail.join", joinUrl));
-        if (mail.JoinUrl is null)
+        var description = new StringBuilder();
+        foreach (var c in joinCultures)
         {
-            description.AppendLine(L("meetingMail.code", code));
-        }
+            string Lc(string key, params object[] args) => string.Format(c, JsonStringLocalizerFactory.Get(key, c), args);
+            description.AppendLine(Lc("meetingMail.join", joinUrl));
+            if (mail.JoinUrl is null)
+            {
+                description.AppendLine(Lc("meetingMail.code", code));
+            }
 
-        if (mail.Passcode is { } passcode)
-        {
-            description.AppendLine(L("meetingMail.passcode", passcode));
+            if (mail.Passcode is { } passcode)
+            {
+                description.AppendLine(Lc("meetingMail.passcode", passcode));
+            }
         }
 
         // One occurrence (T-141): its own times and RECURRENCE-ID; the series: the rule with the occurrences cancelled on their own left out.
@@ -177,13 +186,14 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
         html.Append("</p>");
         if (!cancel)
         {
-            html.Append("<p><a href=\"").Append(WebUtility.HtmlEncode(joinUrl)).Append('"').Append(linkStyle).Append('>').Append(WebUtility.HtmlEncode(L("meetingMail.joinButton"))).Append("</a></p>");
+            html.Append("<p><a href=\"").Append(WebUtility.HtmlEncode(joinUrl)).Append('"').Append(linkStyle).Append('>')
+                .Append(WebUtility.HtmlEncode(string.Join(" / ", J("meetingMail.joinButton")))).Append("</a></p>");
             if (mail.JoinUrl is null)
             {
-                html.Append("<p>").Append(WebUtility.HtmlEncode(L("meetingMail.code", code)));
+                html.Append("<p>").Append(string.Join("<br>", J("meetingMail.code", code).Select(WebUtility.HtmlEncode)));
                 if (mail.Passcode is { } p)
                 {
-                    html.Append("<br>").Append(WebUtility.HtmlEncode(L("meetingMail.passcode", p)));
+                    html.Append("<br>").Append(string.Join("<br>", J("meetingMail.passcode", p).Select(WebUtility.HtmlEncode)));
                 }
 
                 html.Append("</p>");
@@ -203,6 +213,14 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
         }
 
         await new SmtpSender(settings.Smtp!, clock).SendAsync(new MailMessage(mail.Email, subject, text.ToString(), html.ToString(), calendar, mail.Method), ct);
+    }
+
+    /// <summary>The organiser's meeting policy's invitation languages (T-628), read within the meeting's organisation.</summary>
+    private async Task<IReadOnlyList<string>> InviteLanguagesAsync(Meeting meeting, CancellationToken ct)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<Tenancy.ITenantContext>().Set(meeting.TenantId, null);
+        return (await scope.ServiceProvider.GetRequiredService<Policies.IPolicyResolver>().MeetingAsync(meeting.OrganizerId, ct)).MeetingInviteLanguages;
     }
 
     /// <summary>The meeting's sensitivity label id from its options (camelCase JSON, see MeetingOptionsDto); null when none.</summary>

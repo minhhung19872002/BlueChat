@@ -2578,6 +2578,8 @@
         "unsupported": "App permission policies cannot be assigned to groups."
       },
       "choice": {
+        "en": "English",
+        "vi": "Vietnamese",
         "OrganizersAndPresentersOnly": "Organizers, co-organizers and presenters",
         "OrganizersAndCoOrganizersOnly": "Organizers and co-organizers",
         "Default": "Letters and digits",
@@ -2648,6 +2650,7 @@
         "attendeeIdentityMasking": "Organizers can hide attendee names",
         "allowWatermarkForScreenSharing": "Watermark shared content",
         "allowWatermarkForCameraVideo": "Watermark video",
+        "meetingInviteLanguages": "Languages of the join information in invitations",
         "allowMeetingReactions": "Reactions in meetings",
         "requireMeetingLabel": "Require a sensitivity label on meetings",
         "hiddenMeetingTemplates": "Meeting templates hidden from these people (new templates show)",

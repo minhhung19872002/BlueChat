@@ -124,6 +124,33 @@ public sealed class MeetingLabelsTests(StackFixture stack)
         (await MailTextAsync(outside)).Should().Contain("Roadmap").And.NotContain("Confidential");
     }
 
+    [Fact]
+    public async Task The_invitation_gives_the_join_information_in_the_languages_of_the_organisers_policy()
+    {
+        // T-628: MeetingInviteLanguages — "enforcing a common language or enabling up to two languages to be displayed".
+        var tenant = "il-" + Guid.NewGuid().ToString("N")[..10];
+        var admin = Client(tenant, "Admin", StackFixture.BootstrapAdmin);
+        var (ann, annId) = await PersonAsync(tenant, "Ann");
+        var inside = $"bo-{tenant}@example.test";
+        var bo = Client(tenant, "Bo", inside);
+        var boId = (await StackFixture.DataAsync(await bo.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        await admin.GetAsync("/api/v1/me");
+        await Expect(await admin.PostAsJsonAsync("/api/v1/admin/policies",
+            new { type = (int)PolicyType.Meeting, name = "Three languages", settings = new { meetingInviteLanguages = new[] { "en", "vi", "fr" } } }),
+            HttpStatusCode.BadRequest, "policy_settings_invalid");
+        var policy = await StackFixture.DataAsync(await admin.PostAsJsonAsync("/api/v1/admin/policies",
+            new { type = (int)PolicyType.Meeting, name = "Two languages", settings = new { meetingInviteLanguages = new[] { "en", "vi" } } }));
+        await StackFixture.DataAsync(await admin.PostAsJsonAsync($"/api/v1/admin/policies/{policy.GetProperty("id").GetGuid()}/assignments",
+            new { userIds = new[] { annId } }));
+        await StackFixture.DataAsync(await ann.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Planning", startAt = DateTimeOffset.UtcNow.AddHours(1), endAt = DateTimeOffset.UtcNow.AddHours(2), timeZone = "UTC",
+            invitees = new object[] { new { userId = boId, required = true } },
+        }));
+
+        (await MailTextAsync(inside)).Should().Contain("Meeting ID: ").And.Contain("Mã cuộc họp: ").And.Contain("Tham gia: ");
+    }
+
     /// <summary>The subject, text and HTML of the mail sent to an address, once the meeting mails have gone out.</summary>
     private async Task<string> MailTextAsync(string address)
     {

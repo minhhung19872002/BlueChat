@@ -54,6 +54,7 @@ export const POLICY_FIELDS: Record<number, Field[]> = {
     { key: "whoCanRecordAndTranscribeDefaultOption", kind: "choice", options: ["OrganizersAndPresentersOnly", "OrganizersAndCoOrganizersOnly"] },
     { key: "whoCanRecordAndTranscribeAllowOverride", kind: "bool" }, { key: "attendeeIdentityMasking", kind: "bool" },
     { key: "allowWatermarkForScreenSharing", kind: "bool" }, { key: "allowWatermarkForCameraVideo", kind: "bool" },
+    { key: "meetingInviteLanguages", kind: "set", options: ["en", "vi"] },
   ],
   [PolicyType.Calling]: [{ key: "allowPrivateCalling", kind: "bool" }, { key: "busyOnBusy", kind: "choice", options: ["Disabled", "Enabled", "Unanswered", "UserOverride"] }],
   [PolicyType.Events]: [

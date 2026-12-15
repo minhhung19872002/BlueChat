@@ -222,6 +222,13 @@ public sealed record MeetingPolicySettings
     /// <summary>"AllowWatermarkForCameraVideo" (T-627): "This setting allows scheduling meetings with watermarking for video enabled."</summary>
     public bool AllowWatermarkForCameraVideo { get; init; } = true;
 
+    /// <summary>"MeetingInviteLanguages" (T-628; same page): "Controls how the join information in meeting invitations is displayed by enforcing
+    /// a common language or enabling up to two languages to be displayed." Empty: the organisation's language, as before.</summary>
+    public IReadOnlyList<string> MeetingInviteLanguages { get; init; } = [];
+
+    /// <summary>The languages BlueChat writes invitations in.</summary>
+    public static readonly IReadOnlySet<string> InviteLanguages = new HashSet<string>(StringComparer.Ordinal) { "en", "vi" };
+
     /// <summary>"a default expiration time of 120 days"; "Minimum value: 1", "Maximum value: 99999", "-1 … never expire".
     /// "Any changes to this setting only affect newly created recordings."</summary>
     public int NewMeetingRecordingExpirationDays { get; init; } = 120;
