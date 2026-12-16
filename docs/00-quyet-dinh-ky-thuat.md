@@ -3187,3 +3187,7 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   (3) đầu trang Lịch họp ở 768 bóp tiêu đề thành ba dòng và chữ "Lịch họp" đè lên khoảng ngày → tiêu đề giữ nguyên, nút xuống dòng, nhóm
   Hôm nay/‹/› không tách rời; ở điện thoại ô tìm chiếm cả dòng.
 - Thử: `apps.test.tsx` (chia thanh đáy); `layout-all.mjs` chạy tay trước khi sửa giao diện (không có CI trong repo).
+- Lần đo 2026-12-16 (sau T-695…T-701, cuộc họp ở 375×812 và 1366×768 chụp thêm bằng tay): sửa thêm (4) cửa sổ họp thu nhỏ đè thanh
+  ứng dụng ở đáy điện thoại → nâng lên trên thanh; (5) dải "Bạn đang chia sẻ màn hình" (z-index 5) che đầu khung bên (chat, ghi chú,
+  Tình trạng cuộc gọi…) và khung "Đang chờ vào" → ở màn hẹp khung bên nằm trên dải, khung chờ xuống dưới dải; (6) chữ của dải bị bóp
+  thành cột hẹp → chữ một dòng, nút xuống dòng dưới. Cả ba chỉ ở `@media (max-width: 720px)` trong `media/calls.css`.
