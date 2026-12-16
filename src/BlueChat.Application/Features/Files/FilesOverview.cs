@@ -20,6 +20,10 @@ public enum FilesView
 
     /// <summary>Files I opened (T-708), the last opened first: "Select from the list of recently opened files".</summary>
     RecentlyOpened,
+
+    /// <summary>Files I marked as favourites (T-735; Microsoft Support "Explore the Files list in Microsoft Teams", read 2026-12-16:
+    /// "Favorites" "shows files you've marked as your favorite files."), the last marked first.</summary>
+    Favorites,
 }
 
 public sealed record GetFilesOverview(FilesView View, int Limit = 100) : IRequest<IReadOnlyList<FileHitDto>>;
@@ -54,10 +58,16 @@ public sealed class GetFilesOverviewHandler(BlueChatDbContext db, ICurrentUser c
             _ => rows,
         };
         var opened = db.FileOpens.AsNoTracking().Where(open => open.UserId == currentUser.UserId);
+        var favorites = db.FileFavorites.AsNoTracking().Where(favorite => favorite.UserId == currentUser.UserId);
         var ordered = request.View == FilesView.RecentlyOpened
             ? from row in rows
               join open in opened on row.file.Id equals open.FileId
               orderby open.OpenedAt descending, row.message.CreatedAt descending, row.file.Id
+              select row
+            : request.View == FilesView.Favorites
+            ? from row in rows
+              join favorite in favorites on row.file.Id equals favorite.FileId
+              orderby favorite.AddedAt descending, row.message.CreatedAt descending, row.file.Id
               select row
             : rows.OrderByDescending(row => row.message.CreatedAt).ThenBy(row => row.file.Id);
         var list = await ordered.Take(request.Limit)
@@ -68,9 +78,48 @@ public sealed class GetFilesOverviewHandler(BlueChatDbContext db, ICurrentUser c
                 row.message.SenderId, SenderName = db.Users.Where(user => user.Id == row.message.SenderId).Select(user => user.DisplayName).FirstOrDefault(),
                 Team = db.Teams.Where(team => team.Id == row.conversation.TeamId).Select(team => team.Name).FirstOrDefault(),
                 Channel = db.Channels.Where(channel => channel.Id == row.conversation.ChannelId).Select(channel => channel.Name).FirstOrDefault(),
+                Favorite = favorites.Any(favorite => favorite.FileId == row.file.Id),
             }).ToListAsync(ct);
         return list.Select(row => new FileHitDto(row.Id, row.Name, row.Size, row.MessageId, row.ConversationId, row.Sequence, row.TeamId, row.ChannelId,
-            row.CreatedAt, row.ChannelId is not null ? $"{row.Team} · {row.Channel}" : row.Title, row.ContentType, row.Inline, row.SenderId, row.SenderName)).ToList();
+            row.CreatedAt, row.ChannelId is not null ? $"{row.Team} · {row.Channel}" : row.Title, row.ContentType, row.Inline, row.SenderId, row.SenderName,
+            row.Favorite)).ToList();
+    }
+}
+
+/// <summary>The caller marks a file they may read as a favourite, or takes the mark off (T-735).</summary>
+public sealed record SetFileFavorite(Guid FileId, bool Favorite) : IRequest;
+
+public sealed class SetFileFavoriteHandler(BlueChatDbContext db, ICurrentUser currentUser, TimeProvider clock) : IRequestHandler<SetFileFavorite>
+{
+    public async Task Handle(SetFileFavorite request, CancellationToken ct)
+    {
+        await FileAccess.RequireReadableAsync(db, currentUser, request.FileId, ct);
+        var mark = await db.FileFavorites.FirstOrDefaultAsync(item => item.UserId == currentUser.UserId && item.FileId == request.FileId, ct);
+        if (!request.Favorite)
+        {
+            if (mark is not null)
+            {
+                db.FileFavorites.Remove(mark);
+                await db.SaveChangesAsync(ct);
+            }
+
+            return;
+        }
+
+        if (mark is not null)
+        {
+            return;
+        }
+
+        db.FileFavorites.Add(new FileFavorite { UserId = currentUser.UserId, FileId = request.FileId, AddedAt = clock.GetUtcNow() });
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            // Marked twice at once: the other request kept it.
+        }
     }
 }
 

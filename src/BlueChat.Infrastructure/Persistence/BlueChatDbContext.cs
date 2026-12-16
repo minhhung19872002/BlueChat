@@ -61,6 +61,8 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<FileOpen> FileOpens => Set<FileOpen>();
 
+    public DbSet<FileFavorite> FileFavorites => Set<FileFavorite>();
+
     public DbSet<MessageAttachment> Attachments => Set<MessageAttachment>();
 
     public DbSet<ChatSection> Sections => Set<ChatSection>();
@@ -1114,6 +1116,13 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.ToTable("file_opens", "files");
             e.HasIndex(x => new { x.TenantId, x.UserId, x.FileId }).IsUnique();
             e.HasIndex(x => new { x.TenantId, x.UserId, x.OpenedAt });
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<FileFavorite>(e =>
+        {
+            e.ToTable("file_favorites", "files");
+            e.HasIndex(x => new { x.TenantId, x.UserId, x.FileId }).IsUnique();
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

@@ -109,6 +109,16 @@ public sealed class FilesController(IMediator mediator, FileUploads uploads) : C
 
     public sealed record RenameBody(string Name);
 
+    public sealed record FavoriteBody(bool Favorite);
+
+    /// <summary>Marks a file as one of my favourites, or takes the mark off (T-735).</summary>
+    [HttpPut("{fileId:guid}/favorite")]
+    public async Task<IActionResult> Favorite(Guid fileId, FavoriteBody body, CancellationToken ct)
+    {
+        await mediator.Send(new BlueChat.Application.Features.Files.SetFileFavorite(fileId, body.Favorite), ct);
+        return NoContent();
+    }
+
     public sealed record AltTextBody(string? AltText);
 
     /// <summary>I opened the file (T-708): it heads my recently opened files.</summary>

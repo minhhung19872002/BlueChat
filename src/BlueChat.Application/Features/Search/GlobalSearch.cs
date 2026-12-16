@@ -38,7 +38,8 @@ public sealed record PersonHitDto(Guid UserId, string DisplayName, string? Email
 public sealed record ChannelHitDto(Guid TeamId, string TeamName, Guid? ChannelId, string? ChannelName);
 
 public sealed record FileHitDto(Guid FileId, string Name, long Size, Guid MessageId, Guid ConversationId, long Sequence, Guid? TeamId, Guid? ChannelId,
-    DateTimeOffset SentAt, string? Place, string? ContentType = null, bool Inline = false, Guid? SenderId = null, string? SenderName = null);
+    DateTimeOffset SentAt, string? Place, string? ContentType = null, bool Inline = false, Guid? SenderId = null, string? SenderName = null,
+    bool Favorite = false);
 
 /// <summary><c>Next</c>: there may be more messages or files (the scope asked for); pass it back as <c>cursor</c>.</summary>
 public sealed record SearchResultsDto(IReadOnlyList<MessageHitDto> Messages, IReadOnlyList<PersonHitDto> People, IReadOnlyList<ChannelHitDto> Teams,
