@@ -107,6 +107,39 @@ public sealed class IncomingWebhookTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task A_message_card_shows_as_a_card_with_its_sections_facts_and_links()
+    {
+        // T-731: "Workflows webhooks support Adaptive Card and MessageCard payloads."; no HTTP POST buttons.
+        var tenant = "hookmc-" + Guid.NewGuid().ToString("N")[..8];
+        var ann = await PersonAsync(tenant, "Ann");
+        var ben = await PersonAsync(tenant, "Ben");
+        var chat = (await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = ben.Id }))).GetProperty("id").GetGuid();
+        var url = (await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/webhooks", new { name = "Monitor", conversationId = chat }))).GetProperty("url").GetString()!;
+        const string messageCard = """
+            {"@type":"MessageCard","@context":"http://schema.org/extensions","summary":"Disk alert","themeColor":"d64545","title":"Disk almost full",
+             "text":"Server **db-1** is at 92 %","sections":[{"activityTitle":"Monitoring","activitySubtitle":"just now",
+             "facts":[{"name":"Host","value":"db-1"},{"name":"Used","value":"92 %"}]}],
+             "potentialAction":[{"@type":"OpenUri","name":"Open dashboard","targets":[{"os":"default","uri":"https://monitor.example.test/db-1"}]},
+               {"@type":"HttpPOST","name":"Acknowledge","target":"https://monitor.example.test/ack"}]}
+            """;
+        (await PostAsync(url, messageCard)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await PostAsync(url, $$"""{"type":"message","attachments":[{"contentType":"application/vnd.microsoft.teams.card.o365connector","content":{{messageCard}}}]}"""))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var cards = (await DataAsync(await ben.Client.GetAsync($"/api/v1/chats/{chat}/messages?beforeSequence=999999"))).GetProperty("messages")
+            .EnumerateArray().Where(m => m.GetProperty("card").ValueKind == JsonValueKind.Object).ToList();
+        cards.Should().HaveCount(2);
+        foreach (var message in cards)
+        {
+            message.GetProperty("bodyText").GetString().Should().Contain("Disk almost full").And.Contain("Host db-1");
+            var card = message.GetProperty("card");
+            card.GetProperty("body")[0].GetProperty("text").GetString().Should().Be("Disk almost full");
+            card.GetProperty("actions").GetArrayLength().Should().Be(1, "only the link: HttpPOST buttons are not supported");
+            card.GetProperty("actions")[0].GetProperty("url").GetString().Should().Be("https://monitor.example.test/db-1");
+        }
+    }
+
+    [Fact]
     public async Task A_channel_webhook_starts_posts_and_is_throttled_at_four_a_second()
     {
         var tenant = "hook-" + Guid.NewGuid().ToString("N")[..10];

@@ -131,7 +131,8 @@ public sealed class DeleteIncomingWebhookHandler(BlueChatDbContext db, ICurrentU
 
 /// <summary>
 /// A post to a webhook (docs/00 D48): <c>{"text": "…"}</c>, or Teams' message envelope
-/// <c>{"type":"message","attachments":[{"contentType":"application/vnd.microsoft.card.adaptive","content":{…}}]}</c> with one card.
+/// <c>{"type":"message","attachments":[{"contentType":"application/vnd.microsoft.card.adaptive","content":{…}}]}</c> with one card, or a
+/// MessageCard (T-731), on its own or in that envelope.
 /// The message is sent as the webhook's owner (who must still be allowed to post there), marked "via" the webhook's name.
 /// An unknown id, a wrong secret or a turned-off webhook all answer 404 alike.
 /// </summary>
@@ -183,6 +184,12 @@ public sealed class PostToIncomingWebhookHandler(BlueChatDbContext db, JobIdenti
             throw AppException.BadRequest("webhook_payload_invalid");
         }
 
+        // A MessageCard posted as the whole body (T-731): its text belongs to the card.
+        if (MessageCards.IsMessageCard(body))
+        {
+            return ("", AdaptiveCards.Check(MessageCards.ToAdaptiveCard(body)));
+        }
+
         var text = body.TryGetProperty("text", out var t) && t.ValueKind == JsonValueKind.String ? t.GetString()!.Trim() : "";
         if (text.Length > 20_000)
         {
@@ -194,14 +201,14 @@ public sealed class PostToIncomingWebhookHandler(BlueChatDbContext db, JobIdenti
         {
             var cards = attachments.ValueKind == JsonValueKind.Array
                 ? attachments.EnumerateArray().Where(a => a.ValueKind == JsonValueKind.Object).ToList() : [];
-            // One Adaptive Card per message; MessageCard (legacy connectors) is not supported.
-            if (cards.Count != 1 || !cards[0].TryGetProperty("contentType", out var type) || type.GetString() != AdaptiveCards.ContentType
+            // One card per message: an Adaptive Card, or a MessageCard shown as one (T-731).
+            if (cards.Count != 1 || !cards[0].TryGetProperty("contentType", out var type) || type.GetString() is not (AdaptiveCards.ContentType or MessageCards.ContentType)
                 || !cards[0].TryGetProperty("content", out var content))
             {
                 throw AppException.BadRequest("webhook_payload_invalid");
             }
 
-            card = AdaptiveCards.Check(content);
+            card = AdaptiveCards.Check(type.GetString() == MessageCards.ContentType ? MessageCards.ToAdaptiveCard(content) : content);
         }
 
         return text.Length == 0 && card is null ? throw AppException.BadRequest("webhook_payload_invalid") : (text, card);
