@@ -54,6 +54,7 @@ export const POLICY_FIELDS: Record<number, Field[]> = {
     { key: "hiddenMeetingTemplates", kind: "set", options: [] }, { key: "requireMeetingLabel", kind: "bool" },
     { key: "allowMeetingReactions", kind: "bool" }, { key: "realTimeText", kind: "bool" }, { key: "allowAnnotations", kind: "bool" }, { key: "allowBreakoutRooms", kind: "bool" },
     { key: "allowSharedNotes", kind: "bool" },
+    { key: "streamingAttendeeMode", kind: "bool" },
     { key: "allowEngagementReport", kind: "choice", options: ["Enabled", "Disabled", "ForceEnabled"] },
     { key: "allowedUsersForMeetingDetails", kind: "choice", options: ["UsersAllowedToByPassTheLobby", "Everyone", "None"] },
     { key: "copyRestriction", kind: "bool" }, { key: "qnAEngagementMode", kind: "choice", options: ["Enabled", "Disabled"] },

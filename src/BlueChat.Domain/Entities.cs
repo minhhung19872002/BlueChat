@@ -2029,6 +2029,9 @@ public sealed class CallParticipant : Entity
     /// kept for this join so that later option changes do not lift it ("it will take effect after everyone leaves and rejoins").</summary>
     public bool AudioOnly { get; set; }
 
+    /// <summary>Came in after the meeting was full (T-719): watches and listens only, for as long as the call lasts.</summary>
+    public bool ViewOnly { get; set; }
+
     public string? GuestName { get; set; }
 
     /// <summary>The guest's browser showed signs of being driven by a program (T-515): kept apart in the lobby and marked in the meeting

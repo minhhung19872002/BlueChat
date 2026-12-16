@@ -606,6 +606,13 @@ describe("call view", () => {
     vi.unstubAllGlobals();
   });
 
+  it("tells me I am in a full meeting view-only (T-719)", () => {
+    render(<CallView snapshot={snapshot} connection={connection} callId="call-1" conversationId="conv-1" viewOnly onHangUp={() => undefined} />);
+    expect(screen.getByText(/joining in view-only mode/)).toBeTruthy();
+    // "View-only attendees can't: ... See or participate in the meeting chat."
+    expect(screen.queryByRole("button", { name: "Chat" })).toBeNull();
+  });
+
   it("leaves on all my devices (T-718)", () => {
     const hangUp = vi.fn();
     render(<CallView snapshot={snapshot} connection={connection} callId="call-1" onHangUp={hangUp} />);

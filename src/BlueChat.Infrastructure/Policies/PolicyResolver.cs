@@ -253,6 +253,11 @@ public sealed record MeetingPolicySettings
     /// reads a meeting's notes but does not write them.</summary>
     public bool AllowSharedNotes { get; init; } = true;
 
+    /// <summary>"StreamingAttendeeMode" (T-719; Learn "View-only meeting experience", updated 2026-09-03, read 2026-12-16: "If you turn off the
+    /// view-only experience, the meeting is limited to the first 1,000 attendees.") — in the meetings this person organises. The page gives
+    /// no default; BlueChat's is on.</summary>
+    public bool StreamingAttendeeMode { get; init; } = true;
+
     /// <summary>"AllowEngagementReport" (T-617; same page): "Enabled: allow the meeting organizer to download the report." "Disabled: disable
     /// attendee report generation and prohibit meeting organizer from downloading it." "ForceEnabled: enable attendee report generation and
     /// prohibit meeting organizer from disabling it." — the meeting option "Allow attendance report" (T-369) of this person's meetings.</summary>

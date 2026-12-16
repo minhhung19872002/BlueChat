@@ -92,6 +92,8 @@ export interface CallTicket {
   video?: VideoLimits | null;
   /** I am in this call on another device already (T-718): transfer it here, or add this device. */
   elsewhere?: boolean;
+  /** The meeting was full when I came (T-719): I watch and listen only. */
+  viewOnly?: boolean;
 }
 
 /** Calls of another organisation I am in (an external chat or a shared channel, T-239/T-073): their routes go through that host. */

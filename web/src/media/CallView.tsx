@@ -392,7 +392,7 @@ type GalleryPlace = "bottom" | "top" | "side";
 export const HAND_LOWER_MS = 5000;
 
 export function CallView({ snapshot: given, connection, callId, conversationId, call, role: ticketRole = null, permissions: ticketPermissions = 7, me, meetingId = null,
-  speaker: chosenSpeaker = "", noAudio: joinedWithoutAudio = false, breakoutOf = null, branded = [], watermark = null, onSwitch, onHangUp }: {
+  speaker: chosenSpeaker = "", noAudio: joinedWithoutAudio = false, breakoutOf = null, branded = [], watermark = null, viewOnly: fullMeeting = false, onSwitch, onHangUp }: {
   snapshot: CallSnapshot; connection: CallConnection; callId: string; conversationId?: string; call?: CallInfo; role?: number | null;
   permissions?: number; me?: string; meetingId?: string | null; speaker?: string;
   /** Joined with "Don't use audio" (T-700): the call is silent until I unmute. */
@@ -403,6 +403,8 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   branded?: ShownReaction[];
   /** The meeting's watermarks (T-596). */
   watermark?: CallWatermark | null;
+  /** Came in after the meeting was full (T-719): watching and listening only. */
+  viewOnly?: boolean;
   onSwitch?: (conversationId: string, parentMeeting: string | null) => void; onHangUp: () => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -1179,7 +1181,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
           <span aria-hidden="true" className="bc-call-rtt-label">{t("call.rttShort")}</span></button>],
           ["comments", (canComment || (snapshot.comments?.length ?? 0) > 0) && <button type="button" aria-pressed={commentsOpen}
           aria-label={t("call.comments")} onClick={() => setCommentsOpen((open) => !open)}><CommentOutlined aria-hidden="true" /></button>],
-          ["chat", conversationId && <button type="button" aria-pressed={chatting} aria-label={t("call.chat")} onClick={() => setChatting((open) => !open)}>
+          ["chat", conversationId && !fullMeeting && <button type="button" aria-pressed={chatting} aria-label={t("call.chat")} onClick={() => setChatting((open) => !open)}>
           <MessageOutlined aria-hidden="true" />
         </button>],
           ["breakout", breakoutMeeting && !townHall && managesRooms && onSwitch && call && <button type="button" aria-pressed={breaking} aria-label={t("breakout.title")}
@@ -1218,6 +1220,8 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
           <ShrinkOutlined aria-hidden="true" /></button>
         <button type="button" className="bc-call-hangup" aria-label={t("call.hangUp")} onClick={onHangUp}><PhoneOutlined aria-hidden="true" /></button>
       </div>
+      {/* T-719: "meeting attendees are informed ... that they're joining in view-only mode." */}
+      {fullMeeting && <p className="bc-call-role" role="status">{t("call.viewOnly")}</p>}
       {role !== null && <p className="bc-call-role">{t(role === CallRole.Organizer ? "call.roleOrganizer" : role === CallRole.CoOrganizer ? "call.roleCoOrganizer"
         : role === CallRole.Presenter ? "call.rolePresenter" : "call.roleAttendee")}</p>}
       {admits && call && !listing && !lobbyMuted && <Lobby call={call} onView={() => setListing(true)} onMute={() => setLobbyMuted(true)}

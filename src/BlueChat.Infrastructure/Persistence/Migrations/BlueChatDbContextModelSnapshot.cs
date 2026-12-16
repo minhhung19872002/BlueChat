@@ -1171,6 +1171,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("user_id");
 
+                    b.Property<bool>("ViewOnly")
+                        .HasColumnType("boolean")
+                        .HasColumnName("view_only");
+
                     b.HasKey("Id")
                         .HasName("pk_call_participants");
 

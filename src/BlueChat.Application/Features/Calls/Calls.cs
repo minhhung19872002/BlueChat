@@ -60,7 +60,7 @@ public sealed record CallParticipantDto(Guid UserId, CallResponse Response, Date
 public sealed record CallTicketDto(Guid CallId, string Ticket, string SignalUrl, string Participant, DateTimeOffset ExpiresAt,
     CallRole? Role = null, CallPermissions Permissions = CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare | CallPermissions.React,
     Guid? MeetingId = null, bool PreventScreenCapture = false, CallWatermarkDto? Watermark = null, CallVideoDto? Video = null,
-    bool Elsewhere = false);
+    bool Elsewhere = false, bool ViewOnly = false);
 
 /// <summary>What a town hall's presenters send (T-670): their camera and screen up to <paramref name="MaxHeight"/> lines, at a higher bitrate
 /// where the organiser's events policy allows it.</summary>
@@ -866,6 +866,33 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
             throw AppException.Conflict("meeting_full");
         }
 
+        // A full meeting (T-719; Learn "View-only meeting experience", updated 2026-09-03, read 2026-12-16: "Once the main meeting reaches
+        // capacity at around 1,000 users, additional attendees join with a view-only experience."; "the main meeting reserves space for up to
+        // 50 presenters"; "Organizers are always guaranteed space in the main meeting."). Past it, newcomers watch and listen only, or, with
+        // the organiser's StreamingAttendeeMode off, do not get in ("the meeting is limited to the first 1,000 attendees").
+        if (meeting is { Type: not MeetingType.TownHall } && participant.Response != CallResponse.Joined && !participant.ViewOnly
+            && meeting.OrganizerId != currentUser.UserId)
+        {
+            var interactive = await db.CallParticipants.CountAsync(p => p.CallId == call.Id && p.Response == CallResponse.Joined && !p.ViewOnly
+                && p.UserId != currentUser.UserId, ct);
+            var presenter = (participant.Role ?? CallRole.Attendee) != CallRole.Attendee;
+            if (interactive >= MainMeetingCapacity - (presenter ? 0 : ReservedForPresenters))
+            {
+                if (!(await policies.MeetingAsync(meeting.OrganizerId, ct)).StreamingAttendeeMode)
+                {
+                    throw AppException.Conflict("meeting_full");
+                }
+
+                participant.ViewOnly = true;
+            }
+        }
+
+        // "View-only attendees can't: Share their audio or video. ... Raise their hand in the meeting. Send or see reactions."
+        if (participant.ViewOnly)
+        {
+            permissions = permissions & (CallPermissions.NoAudio | CallPermissions.NoVideo) | CallPermissions.NoHand;
+        }
+
         // Coming in changes who is in: announced for everyone, the call's starter too (a town hall's first attendee starts its
         // call by arriving and comes in only when let in, BUG-127). Only someone else's coming in answers a ringing call.
         var comingIn = participant.Response != CallResponse.Joined;
@@ -926,8 +953,11 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
         }
 
         return new CallTicketDto(call.Id, ticket, node.SignalUrl, (device ?? currentUser.UserId).ToString("N"), expires, participant.Role, permissions, meetingId,
-            preventCapture, watermark, video, elsewhere);
+            preventCapture, watermark, video, elsewhere, participant.ViewOnly);
     }
+
+    /// <summary>People with the full meeting experience before newcomers join view-only (T-719), and the room kept for presenters.</summary>
+    public const int MainMeetingCapacity = 1000, ReservedForPresenters = 50;
 
     /// <summary>The participant id of a person's second device in a call (T-718): derived, so it never names another person.</summary>
     private static Guid CompanionId(Guid user, Guid call)

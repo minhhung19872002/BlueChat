@@ -78,6 +78,66 @@ public sealed class MeetingRoomTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Past_capacity_attendees_join_view_only_presenters_keep_their_room_and_without_the_policy_nobody_more_gets_in()
+    {
+        // T-719 (Learn "View-only meeting experience", updated 2026-09-03, read 2026-12-16).
+        var tenant = "full-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var binh = await PersonAsync(tenant, "Binh");
+        var cuong = await PersonAsync(tenant, "Cuong");
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-full");
+        var created = (await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "All hands", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC",
+            invitees = new object[] { new { userId = an.Id, required = true }, new { userId = binh.Id, required = true }, new { userId = cuong.Id, required = true } },
+        }))).GetProperty("meeting");
+        var (id, chat) = (created.GetProperty("id").GetGuid(), created.GetProperty("conversationId").GetGuid());
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", new
+        {
+            lobbyBypass = "Organization", presenters = "Specific", presenterIds = new[] { an.Id }, attendeeMic = true, attendeeCamera = true, chat = "On",
+            reactions = true, raiseHands = true, recordAutomatically = false, locked = false, hideAttendeeNames = false, allowForwarding = true,
+        }));
+        var callId = (await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }))).GetProperty("id").GetGuid();
+        await DataAsync(await org.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        // The organiser and 949 others in: 950, the attendees' share of the 1,000 (50 kept for presenters).
+        var tenantId = (await DataAsync(await org.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        var (scope, db) = stack.Db(tenantId);
+        await using (scope)
+        {
+            for (var i = 0; i < 949; i++)
+            {
+                db.CallParticipants.Add(new CallParticipant { CallId = callId, UserId = Guid.NewGuid(), Response = CallResponse.Joined, Role = CallRole.Attendee });
+            }
+
+            await db.SaveChangesAsync();
+        }
+
+        var presenter = await DataAsync(await an.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        presenter.GetProperty("viewOnly").GetBoolean().Should().BeFalse("50 places are kept for presenters");
+        var watcher = await DataAsync(await binh.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        watcher.GetProperty("viewOnly").GetBoolean().Should().BeTrue();
+        var watching = Permissions(watcher);
+        watching.Should().NotHaveFlag(CallPermissions.Microphone).And.NotHaveFlag(CallPermissions.Camera).And.NotHaveFlag(CallPermissions.ScreenShare)
+            .And.NotHaveFlag(CallPermissions.React).And.HaveFlag(CallPermissions.NoHand);
+        // Joining again keeps it view-only; the organiser always has a place.
+        (await DataAsync(await binh.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null))).GetProperty("viewOnly").GetBoolean().Should().BeTrue();
+        (await DataAsync(await org.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null))).GetProperty("viewOnly").GetBoolean().Should().BeFalse();
+
+        // The organiser's policy turns the view-only experience off: nobody more gets in.
+        (scope, db) = stack.Db(tenantId);
+        await using (scope)
+        {
+            var off = new Policy { Type = PolicyType.Meeting, Name = "No view-only", Settings = """{"streamingAttendeeMode":false}""" };
+            db.Policies.Add(off);
+            db.PolicyAssignments.Add(new PolicyAssignment { PolicyId = off.Id, UserId = org.Id, Type = PolicyType.Meeting });
+            await db.SaveChangesAsync();
+        }
+
+        await RefusedAsync(await cuong.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null), HttpStatusCode.Conflict, "meeting_full");
+    }
+
+    [Fact]
     public async Task The_organisation_limits_what_presenters_do_to_others_except_where_the_meeting_manages_what_attendees_see()
     {
         // T-665: "Limit presenter role permissions": no muting, removing, lowering hands or turning attendees' mics and cameras on or off.

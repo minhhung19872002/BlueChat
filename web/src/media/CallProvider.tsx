@@ -56,7 +56,7 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
   const { t } = useTranslation();
   const [ringing, setRinging] = useState<Ringing | null>(null);
   const [active, setActive] = useState<{ call: CallInfo; connection: CallConnection; role: number | null; permissions: number; meetingId: string | null;
-    speaker: string; noAudio?: boolean; preventScreenCapture?: boolean; watermark?: CallWatermark | null } | null>(null);
+    speaker: string; noAudio?: boolean; preventScreenCapture?: boolean; watermark?: CallWatermark | null; viewOnly?: boolean } | null>(null);
   // A meeting that prevents screen captures (T-592): the Windows app keeps its windows out of them while I am in it.
   const protectCapture = active?.preventScreenCapture === true;
   useEffect(() => {
@@ -188,7 +188,7 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
     connection.onQuality = (summary) => void callsApi.reportQuality(call.id, summary).catch(() => undefined);
     connection.subscribe(setSnapshot);
     setActive({ call: latestRef.current.get(call.id) ?? call, connection, role: ticket.role ?? null, permissions, meetingId: ticket.meetingId ?? null, speaker: prepared?.speaker ?? "", noAudio: prepared?.noAudio === true,
-      preventScreenCapture: ticket.preventScreenCapture === true, watermark: ticket.watermark ?? null });
+      preventScreenCapture: ticket.preventScreenCapture === true, watermark: ticket.watermark ?? null, viewOnly: ticket.viewOnly === true });
     setRinging(null);
     try {
       await connection.join(ticket.signalUrl, ticket.ticket, prepared?.media);
@@ -436,7 +436,7 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
       </section>}
       {active && snapshot && snapshot.state !== "closed" && <Suspense fallback={null}><CallView snapshot={snapshot} connection={active.connection} callId={active.call.id}
         conversationId={active.call.conversationId} call={active.call} role={active.role} permissions={active.permissions} me={callSelf(active.call.id) ?? me} meetingId={active.meetingId} speaker={active.speaker} noAudio={active.noAudio} breakoutOf={breakoutOf.current}
-        branded={branded} watermark={active.watermark} onSwitch={(conversationId, parent) => void switchTo(conversationId, parent)} onHangUp={hangUp} /></Suspense>}
+        branded={branded} watermark={active.watermark} viewOnly={active.viewOnly === true} onSwitch={(conversationId, parent) => void switchTo(conversationId, parent)} onHangUp={hangUp} /></Suspense>}
       {active && roomClosesAt && <RoomCountdown closesAt={roomClosesAt} />}
       {breakoutOffer && <div className="bc-call-announce bc-call-breakout-offer" role="alertdialog" aria-label={t(breakoutOffer.main ? "breakout.roomClosed" : "breakout.roomOpen")}>
         <strong>{t(breakoutOffer.main ? "breakout.roomClosed" : "breakout.roomOpen")}</strong>
