@@ -940,7 +940,12 @@ public sealed class MeetingRoomTests(StackFixture stack)
         changed.GetProperty("participants").EnumerateArray().Single(p => p.GetProperty("userId").GetGuid() == dan.Id).GetProperty("role").GetInt32()
             .Should().Be((int)CallRole.Attendee);
         (await NextAsync(1)).Should().Equal(new NodeCommand(callId, NodeAction.Permissions, N(dan), CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.React | CallPermissions.RealTimeText | CallPermissions.Annotate));
-        await RefusedAsync(await an.Client.PutAsJsonAsync($"/api/v1/calls/{callId}/participants/{dan.Id}/role", new { role = (int)CallRole.Presenter }),
+        // A presenter switches others between presenter and attendee (T-724); an attendee does not.
+        await DataAsync(await an.Client.PutAsJsonAsync($"/api/v1/calls/{callId}/participants/{dan.Id}/role", new { role = (int)CallRole.Presenter }));
+        await NextAsync(1);
+        await DataAsync(await an.Client.PutAsJsonAsync($"/api/v1/calls/{callId}/participants/{dan.Id}/role", new { role = (int)CallRole.Attendee }));
+        await NextAsync(1);
+        await RefusedAsync(await dan.Client.PutAsJsonAsync($"/api/v1/calls/{callId}/participants/{an.Id}/role", new { role = (int)CallRole.Attendee }),
             HttpStatusCode.Forbidden, "call_moderation_forbidden");
         await RefusedAsync(await org.Client.PutAsJsonAsync($"/api/v1/calls/{callId}/participants/{dan.Id}/role", new { role = (int)CallRole.Organizer }),
             HttpStatusCode.BadRequest, "validation_failed");

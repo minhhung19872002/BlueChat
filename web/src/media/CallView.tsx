@@ -243,8 +243,10 @@ function Lobby({ call, onView, onMute, chat = false }: { call: CallInfo; onView?
  * Who is in a meeting's room (T-157) and, for moderators, what they can do to each: mute (organiser and presenters), remove,
  * and — for the organiser — make someone a presenter or an attendee (T-152, T-164, T-165). The organiser is never a target.
  */
-function People({ call, me, role, inRoom, snapshot, connection, admits, managesView = false, meetingId = null }: {
+function People({ call, me, role, inRoom, snapshot, connection, admits, managesView = false, meetingId = null, event = false }: {
   call: CallInfo; me?: string; role: number | null; inRoom: string[]; snapshot: CallSnapshot; connection: CallConnection;
+  /** A town hall: only its organisers change roles in it (T-724). */
+  event?: boolean;
   /** The meeting of this call: its organisers download the attendance list from here (T-703). */
   meetingId?: string | null;
   /** I let people in from the lobby (T-368). */
@@ -342,7 +344,8 @@ function People({ call, me, role, inRoom, snapshot, connection, admits, managesV
               {target && controls && <button type="button" aria-pressed={p.cameraDisabled ?? false} aria-label={t(p.cameraDisabled ? "call.allowCameraOf" : "call.disableCameraOf", { name })}
                 onClick={() => act(callsApi.moderate(call.id, p.cameraDisabled ? "AllowCamera" : "DisableCamera", [p.userId]))}>
                 {t(p.cameraDisabled ? "call.allowCamera" : "call.disableCamera")}</button>}
-              {target && runsMeeting(role) && !runsMeeting(p.role) && <button type="button"
+              {/* Presenters too: "Change the roles of other participants" (T-724), between presenter and attendee. */}
+              {target && (runsMeeting(role) || (role === CallRole.Presenter && !event)) && !runsMeeting(p.role) && <button type="button"
                 onClick={() => act(callsApi.setRole(call.id, p.userId, p.role === CallRole.Presenter ? CallRole.Attendee : CallRole.Presenter))}>
                 {t(p.role === CallRole.Presenter ? "call.makeAttendee" : "call.makePresenter")}</button>}
               {/* "Make an interpreter" / "Make an attendee" (T-599): only in a meeting scheduled with interpretation. */}
@@ -1246,7 +1249,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
         : role === CallRole.Presenter ? "call.rolePresenter" : "call.roleAttendee")}</p>}
       {admits && call && !listing && !lobbyMuted && <Lobby call={call} onView={() => setListing(true)} onMute={() => setLobbyMuted(true)}
         chat={runsMeeting(role)} />}
-      {listing && call && <People call={call} me={me} role={role} admits={admits} managesView={manages} meetingId={meetingId} inRoom={[...snapshot.participants.map((p) => p.id), (me ?? "").replace(/-/g, "")]}
+      {listing && call && <People call={call} me={me} role={role} admits={admits} managesView={manages} meetingId={meetingId} event={townHall} inRoom={[...snapshot.participants.map((p) => p.id), (me ?? "").replace(/-/g, "")]}
         snapshot={snapshot} connection={connection} />}
       <div className="bc-call-reactions" aria-live="polite">
         {snapshot.reactions.map((r) => {

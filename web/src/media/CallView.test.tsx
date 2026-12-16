@@ -663,6 +663,16 @@ describe("call view", () => {
     expect(screen.queryByText(/anyone who joins now joins view-only/)).toBeNull(); // attendees are not told
   });
 
+  it("lets a presenter make an attendee a presenter (T-724)", async () => {
+    const call = { id: "call-1", conversationId: "chat-1", video: false, state: 1, startedBy: "me", startedAt: "", answeredAt: "", endedAt: null,
+      participants: [{ userId: "me", response: 1, joinedAt: "", role: 1, displayName: "Me" }, { userId: "ben", response: 1, joinedAt: "", role: 2, displayName: "Ben" }] };
+    render(<CallView snapshot={{ ...snapshot, participants: [{ id: "ben", name: "Ben" }] }} connection={connection} callId="call-1" call={call} me="me"
+      role={1} permissions={31} onHangUp={() => undefined} />);
+    fireEvent.click(screen.getByRole("button", { name: "People" }));
+    fireEvent.click(within(screen.getByRole("complementary", { name: "People" })).getByRole("button", { name: "Make presenter" }));
+    await waitFor(() => expect(setRole).toHaveBeenCalledWith("call-1", "ben", 1));
+  });
+
   it("plays nothing after joining without audio until the mic is on (T-700)", () => {
     vi.stubGlobal("MediaStream", class { constructor(public tracks: unknown[]) {} });
     const track = { id: "a1", kind: "audio" } as unknown as MediaStreamTrack;

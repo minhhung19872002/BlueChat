@@ -1367,12 +1367,20 @@ public sealed class ModerateCallHandler(BlueChatDbContext db, ICurrentUser curre
     }
 }
 
-public sealed class SetCallRoleHandler(BlueChatDbContext db, CallAccess access, MeetingModeration moderation, MeetingRooms rooms)
+public sealed class SetCallRoleHandler(BlueChatDbContext db, CallAccess access, MeetingModeration moderation, MeetingRooms rooms, ICurrentUser currentUser)
     : IRequestHandler<SetCallRole, CallDto>
 {
     public async Task<CallDto> Handle(SetCallRole request, CancellationToken ct)
     {
-        var (call, meeting) = await moderation.RequireAsync(request.CallId, organizerOnly: true, ct);
+        // Presenters change others between presenter and attendee too (T-724; Microsoft Support "Roles in Microsoft Teams meetings", read
+        // 2026-12-16: "Change the roles of other participants" for organizer, co-organizer and presenter; "Select Make a presenter or Make an
+        // attendee."); making a co-organizer, and roles in an event (town hall, webinar), stay the organisers'.
+        var (call, meeting) = await moderation.RequireAsync(request.CallId, organizerOnly: request.Role is not (CallRole.Presenter or CallRole.Attendee), ct);
+        if (meeting.Type is MeetingType.TownHall or MeetingType.Webinar && !Organizers.Includes(meeting, currentUser.UserId))
+        {
+            throw AppException.Forbidden("call_moderation_forbidden");
+        }
+
         var target = await db.CallParticipants.FirstOrDefaultAsync(p => p.CallId == call.Id && p.UserId == request.UserId
             && (p.Response == CallResponse.Joined || p.Response == CallResponse.Lobby || p.Response == CallResponse.Admitted), ct);
         if (target is null || Organizers.Includes(meeting, request.UserId))
