@@ -40,6 +40,8 @@ export default function SearchPage() {
   const [toDay, setToDay] = useState("");
   // "team" or "team/channel"; empty for everywhere.
   const [place, setPlace] = useState("");
+  // "hide messages about apps and bots" (T-710).
+  const [hideApps, setHideApps] = useState(false);
   // The group chat an In: names (T-709), shown in the place list while it is chosen.
   const [chatName, setChatName] = useState("");
   const [teams, setTeams] = useState<Team[]>([]);
@@ -85,6 +87,7 @@ export default function SearchPage() {
     const [teamId, channelId] = chatId ? [] : place.split("/");
     const dated = kind === "messages";
     return { scope: kind, limit: PAGE, ...(onlyFiles && kind === "messages" ? { hasFile: true } : {}), ...(mentions && kind === "messages" ? { mentionsMe: true } : {}),
+      ...(hideApps && kind === "messages" ? { hideApps: true } : {}),
       ...(dated && sender ? { from: sender.userId } : {}),
       ...(dated && fromDay ? { after: new Date(`${fromDay}T00:00:00`).toISOString() } : {}),
       ...(dated && toDay ? { before: new Date(`${toDay}T23:59:59.999`).toISOString() } : {}),
@@ -99,7 +102,7 @@ export default function SearchPage() {
     void searchApi.search(words, filters(kind)).then((found) => { if (live) setResults(found); }).catch(() => { if (live) setFailed(true); });
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [words, kind, onlyFiles, mentions, place, sender, fromDay, toDay, syntax.subject]);
+  }, [words, kind, onlyFiles, mentions, place, sender, fromDay, toDay, syntax.subject, hideApps]);
   const loadMore = () => {
     if (!results?.next || more || kind === "chats") return;
     setMore(true);
@@ -125,6 +128,7 @@ export default function SearchPage() {
         {kind === "messages" && <>
           <label><input type="checkbox" checked={onlyFiles} onChange={(e) => setOnlyFiles(e.target.checked)} />{t("search.filter.files")}</label>
           <label><input type="checkbox" checked={mentions} onChange={(e) => setMentions(e.target.checked)} />{t("search.filter.mentions")}</label>
+          <label><input type="checkbox" checked={hideApps} onChange={(e) => setHideApps(e.target.checked)} />{t("search.filter.hideApps")}</label>
           {sender ? <span className="bc-search-sender">{t("search.filter.fromPerson", { name: sender.displayName })}
             <button type="button" aria-label={t("search.filter.clearFrom")} onClick={() => { setSender(null); setSenderQuery(""); }}>×</button></span>
             : <label>{t("search.filter.from")}{" "}<input value={senderQuery} onChange={(e) => setSenderQuery(e.target.value)} /></label>}

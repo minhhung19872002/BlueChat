@@ -1710,7 +1710,8 @@
       "before": "Gửi đến ngày",
       "none": "Tất cả",
       "files": "Có tệp",
-      "mentions": "Nhắc tới tôi"
+      "mentions": "Nhắc tới tôi",
+      "hideApps": "Ẩn tin từ ứng dụng và bot"
     },
     "commands": "Lệnh",
     "command": {

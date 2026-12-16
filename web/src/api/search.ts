@@ -29,6 +29,8 @@ export interface SearchFilters {
   cursor?: string;
   /** Channel posts whose subject has these words; messages of one chat (T-709: "Subject:", "In:" a group chat). */
   subject?: string; chatId?: string;
+  /** Leave out messages sent through an app or by a bot (T-710). */
+  hideApps?: boolean;
 }
 
 // The shell's search box loads with every page, so it calls the API without the full client.
@@ -56,6 +58,7 @@ export const searchApi = {
     if (filters.cursor) params.set("cursor", filters.cursor);
     if (filters.subject) params.set("subject", filters.subject);
     if (filters.chatId) params.set("chatId", filters.chatId);
+    if (filters.hideApps) params.set("hideApps", "true");
     return call<SearchResults>("GET", `/api/v1/search?${params.toString()}`);
   },
   /** A person found by search opens the one-on-one chat with them. */

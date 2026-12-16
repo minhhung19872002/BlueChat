@@ -1710,7 +1710,8 @@
       "before": "Sent until",
       "none": "All",
       "files": "Has a file",
-      "mentions": "Mentions me"
+      "mentions": "Mentions me",
+      "hideApps": "Hide messages from apps and bots"
     },
     "commands": "Commands",
     "command": {

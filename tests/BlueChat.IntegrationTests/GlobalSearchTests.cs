@@ -174,6 +174,23 @@ public sealed class GlobalSearchTests(StackFixture stack)
         (await ben.Client.GetAsync($"/api/v1/search?q=kiem&chatId={group}&teamId={team}")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
+    [Fact]
+    public async Task Messages_about_apps_and_bots_can_be_left_out()
+    {
+        // T-710: "hide messages about apps and bots".
+        var (ann, ben, cat) = await PeopleAsync();
+        var chat = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/group", new { title = "Builds", participantIds = new[] { ben.Id, cat.Id } })))
+            .GetProperty("id").GetGuid();
+        var hook = await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/webhooks", new { name = "CI", conversationId = chat }));
+        (await stack.Client(language: "en").PostAsync(new Uri(hook.GetProperty("url").GetString()!).PathAndQuery,
+            new StringContent("""{"text":"build report green"}""", Encoding.UTF8, "application/json"))).StatusCode.Should().Be(HttpStatusCode.OK);
+        await SendAsync(ann, chat, "build report looks fine");
+
+        (await SearchAsync(ben, "build report", "&scope=messages")).GetProperty("messages").GetArrayLength().Should().Be(2);
+        (await SearchAsync(ben, "build report", "&scope=messages&hideApps=true")).GetProperty("messages").EnumerateArray()
+            .Select(hit => hit.GetProperty("text").GetString()).Should().Equal("build report looks fine");
+    }
+
     private async Task<(Person Ann, Person Ben, Person Cat)> PeopleAsync()
     {
         var tenant = "gs-" + Guid.NewGuid().ToString("N")[..10];

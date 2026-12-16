@@ -26,7 +26,7 @@ public enum SearchScope
 /// "Subject: …", "In: Channel or group chat name").</summary>
 public sealed record GlobalSearch(string Query, SearchScope Scope = SearchScope.All, Guid? From = null, DateTimeOffset? After = null,
     DateTimeOffset? Before = null, bool HasFile = false, bool MentionsMe = false, int Limit = 20, Guid? TeamId = null, Guid? ChannelId = null,
-    string? Cursor = null, string? FileType = null, string? Subject = null, Guid? ChatId = null) : IRequest<SearchResultsDto>;
+    string? Cursor = null, string? FileType = null, string? Subject = null, Guid? ChatId = null, bool HideApps = false) : IRequest<SearchResultsDto>;
 
 /// <summary>A message hit: a chat (<c>ConversationId</c>, <c>Sequence</c>) or a channel post (<c>TeamId</c>, <c>ChannelId</c>,
 /// <c>PostId</c>), to open in context.</summary>
@@ -164,6 +164,13 @@ public sealed class GlobalSearchHandler(BlueChatDbContext db, ICurrentUser curre
         {
             var withType = BlueChat.Application.Features.Chat.SearchFileTypes.MessagesWith(db.Attachments, db, type);
             messages = messages.Where(message => withType.Contains(message.Id));
+        }
+
+        // "hide messages about apps and bots" (T-710): nothing sent through an app or by a bot.
+        if (request.HideApps)
+        {
+            messages = messages.Where(message => message.Via == null && !message.ByApp
+                && !db.Users.Any(user => user.Id == message.SenderId && user.BotId != null));
         }
 
         // Posts whose subject has the words (T-709): the post itself, not its replies.

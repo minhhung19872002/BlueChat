@@ -38,6 +38,10 @@ describe("search results page", () => {
     await waitFor(() => expect(searchApi.search).toHaveBeenCalledWith("plan", { scope: "messages", limit: 50 }));
     fireEvent.click(screen.getByLabelText("Mentions me"));
     await waitFor(() => expect(searchApi.search).toHaveBeenLastCalledWith("plan", { scope: "messages", limit: 50, mentionsMe: true }));
+    // T-710: messages from apps and bots left out.
+    fireEvent.click(screen.getByLabelText("Hide messages from apps and bots"));
+    await waitFor(() => expect(searchApi.search).toHaveBeenLastCalledWith("plan", { scope: "messages", limit: 50, mentionsMe: true, hideApps: true }));
+    fireEvent.click(screen.getByLabelText("Hide messages from apps and bots"));
     // T-579: from one day on.
     fireEvent.change(screen.getByLabelText("Sent from"), { target: { value: "2026-12-01" } });
     await waitFor(() => expect(searchApi.search).toHaveBeenLastCalledWith("plan",
