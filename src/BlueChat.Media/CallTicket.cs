@@ -78,6 +78,12 @@ public enum CallPermissions
     /// prohibit outgoing and incoming audio in the meeting."): the node forwards them no one's voice.
     /// </summary>
     NoAudio = 32768,
+
+    /// <summary>
+    /// An attendee of a meeting whose options turn raised hands off (T-704; Microsoft Support "Attend a town hall in Microsoft Teams", read
+    /// 2026-12-16: "In Participation, turn the Allow raise hands toggle off."): the node ignores their hand going up.
+    /// </summary>
+    NoHand = 65536,
 }
 
 /// <summary>The claims of a call ticket (docs/00 D33): short-lived, for one call session on one media node.</summary>

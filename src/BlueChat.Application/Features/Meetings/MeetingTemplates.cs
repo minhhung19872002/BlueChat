@@ -24,7 +24,7 @@ public static class MeetingTemplateRules
     /// <summary>The meeting options a template may set, by their JSON names.</summary>
     public static readonly IReadOnlySet<string> Keys = new HashSet<string>(StringComparer.Ordinal)
     {
-        "lobbyBypass", "lobbyAdmitters", "presenters", "attendeeMic", "attendeeCamera", "chat", "reactions", "qaOff", "recordAutomatically",
+        "lobbyBypass", "lobbyAdmitters", "presenters", "attendeeMic", "attendeeCamera", "chat", "reactions", "raiseHands", "qaOff", "recordAutomatically",
         "recorders", "preventCopying", "watermarkVideo", "watermarkSharedContent", "hideAttendeeNames", "attendanceReport", "labelId",
     };
 

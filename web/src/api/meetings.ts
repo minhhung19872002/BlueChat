@@ -101,6 +101,8 @@ export interface MeetingOptions {
   attendeeCamera: boolean;
   chat: "On" | "Off" | "InMeetingOnly";
   reactions: boolean;
+  /** "Allow raise hands" (T-704); absent means on. */
+  raiseHands?: boolean;
   recordAutomatically: boolean;
   locked: boolean;
   hideAttendeeNames: boolean;

@@ -617,6 +617,14 @@ describe("call view", () => {
     vi.unstubAllGlobals();
   });
 
+  it("has no raise hand for an attendee where the meeting does not allow it (T-704)", () => {
+    const { unmount } = render(<CallView snapshot={snapshot} connection={connection} callId="call-1" permissions={1 | 2 | 65536} onHangUp={() => undefined} />);
+    expect(screen.queryByRole("button", { name: "Raise your hand" })).toBeNull();
+    unmount();
+    render(<CallView snapshot={snapshot} connection={connection} callId="call-1" permissions={1 | 2} onHangUp={() => undefined} />);
+    expect(screen.getByRole("button", { name: "Raise your hand" })).toBeTruthy();
+  });
+
   it("lets the organiser download the attendance list from People during the meeting (T-703)", async () => {
     const call = { id: "call-1", conversationId: "chat-1", video: true, state: 1, startedBy: "org", startedAt: "", answeredAt: "", endedAt: null,
       participants: [{ userId: "org", response: 1, joinedAt: "", role: 0, displayName: "Organiser" }] };

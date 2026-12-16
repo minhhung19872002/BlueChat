@@ -2328,6 +2328,7 @@
     "attendeeMic": "Allow mic for attendees",
     "attendeeCamera": "Allow camera for attendees",
     "reactions": "Allow reactions",
+    "raiseHands": "Allow raise hands",
     "recordAutomatically": "Record automatically",
     "locked": "Lock the meeting (no one else can join)",
     "hideAttendeeNames": "Hide attendee names",

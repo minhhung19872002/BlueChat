@@ -681,6 +681,8 @@ public sealed class MeetingRooms(BlueChatDbContext db, MediaNodes nodes, BlueCha
     public static CallPermissions PermissionsOf(CallRole role, MeetingOptionsDto options) => (options.Reactions ? CallPermissions.React : CallPermissions.None)
         // A town hall's attendee chat (T-647): everyone in it, "attendees, organizers, co-organizers, and presenters", writes there.
         | (options.AttendeeChat ? CallPermissions.Comment : CallPermissions.None)
+        // "Allow raise hands" off (T-704): attendees keep their hands down.
+        | (!options.RaiseHands && role is not (CallRole.Organizer or CallRole.CoOrganizer or CallRole.Presenter) ? CallPermissions.NoHand : CallPermissions.None)
         | role switch
         {
             CallRole.Organizer or CallRole.CoOrganizer => CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare | CallPermissions.Moderate,

@@ -46,6 +46,38 @@ public sealed class MeetingRoomTests(StackFixture stack)
         .Single(p => p.GetProperty("userId").GetGuid() == userId).GetProperty("response").GetInt32();
 
     [Fact]
+    public async Task Without_raised_hands_allowed_attendees_get_no_hand_and_organisers_and_presenters_keep_theirs()
+    {
+        // T-704: "In Participation, turn the Allow raise hands toggle off."
+        var tenant = "hand-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var binh = await PersonAsync(tenant, "Binh");
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-hands");
+        var created = (await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Review", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC",
+            invitees = new object[] { new { userId = an.Id, required = true }, new { userId = binh.Id, required = true } },
+        }))).GetProperty("meeting");
+        var (id, chat) = (created.GetProperty("id").GetGuid(), created.GetProperty("conversationId").GetGuid());
+        (await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{id}/options"))).GetProperty("raiseHands").GetBoolean().Should().BeTrue("on by default");
+        object Options(bool raiseHands) => new
+        {
+            lobbyBypass = "Organization", presenters = "Specific", presenterIds = new[] { an.Id }, attendeeMic = true, attendeeCamera = true, chat = "On",
+            reactions = true, raiseHands, recordAutomatically = false, locked = false, hideAttendeeNames = false, allowForwarding = true,
+        };
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", Options(false)));
+        (await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{id}/options"))).GetProperty("raiseHands").GetBoolean().Should().BeFalse();
+        var callId = (await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }))).GetProperty("id").GetGuid();
+        Permissions(await DataAsync(await org.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null))).Should().NotHaveFlag(CallPermissions.NoHand);
+        Permissions(await DataAsync(await an.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null))).Should().NotHaveFlag(CallPermissions.NoHand, "a presenter");
+        Permissions(await DataAsync(await binh.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null))).Should().HaveFlag(CallPermissions.NoHand);
+
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", Options(true)));
+        Permissions(await DataAsync(await binh.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null))).Should().NotHaveFlag(CallPermissions.NoHand);
+    }
+
+    [Fact]
     public async Task The_organisation_limits_what_presenters_do_to_others_except_where_the_meeting_manages_what_attendees_see()
     {
         // T-665: "Limit presenter role permissions": no muting, removing, lowering hands or turning attendees' mics and cameras on or off.

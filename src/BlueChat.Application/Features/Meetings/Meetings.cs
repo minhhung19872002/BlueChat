@@ -1024,6 +1024,9 @@ public sealed record MeetingOptionsDto
 
     public bool Reactions { get; init; } = true;
 
+    /// <summary>"Allow raise hands" (T-704): off, attendees can't raise a hand; organisers and presenters still can.</summary>
+    public bool RaiseHands { get; init; } = true;
+
     public bool RecordAutomatically { get; init; }
 
     public MeetingRecorders Recorders { get; init; } = MeetingRecorders.OrganizersAndPresenters;

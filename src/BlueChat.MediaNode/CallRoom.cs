@@ -370,6 +370,12 @@ public sealed class CallRoom : IDisposable
             return;
         }
 
+        // A meeting that doesn't allow raised hands (T-704): an attendee's hand stays down.
+        if (up && session.Participant.Permissions.HasFlag(CallPermissions.NoHand))
+        {
+            return;
+        }
+
         SetHand(session.Participant.Id, up);
     }
 
@@ -1123,6 +1129,11 @@ public sealed class CallRoom : IDisposable
                 var wasMasked = target.Session.Participant.Permissions.HasFlag(CallPermissions.Masked);
                 Room.SetPermissions(id, command.Permissions!.Value);
                 target.Channel.Send(Signals.Permissions(command.Permissions.Value));
+                // Raised hands turned off while the meeting is on (T-704): an attendee's raised hand comes down.
+                if (command.Permissions.Value.HasFlag(CallPermissions.NoHand))
+                {
+                    SetHand(id, false);
+                }
                 // Made a presenter in a meeting that hides attendee names (T-507): their name shows, and they see everyone's.
                 if (wasMasked != command.Permissions.Value.HasFlag(CallPermissions.Masked))
                 {

@@ -257,6 +257,27 @@ public sealed class ModerationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task An_attendee_raises_no_hand_where_the_meeting_does_not_allow_it_and_a_raised_one_comes_down_when_it_is_turned_off()
+    {
+        // T-704 ("Allow raise hands" off): the node ignores an attendee's hand going up; organisers still raise theirs.
+        var call = Guid.NewGuid();
+        var org = await JoinAsync(call, "Organiser", CallPermissions.Microphone | CallPermissions.Moderate);
+        var lan = await JoinAsync(call, "Lan", CallPermissions.Microphone | CallPermissions.NoHand);
+        var minh = await JoinAsync(call, "Minh");
+
+        await SendAsync(lan.Socket, new { v = 1, type = "hand", up = true });
+        await Task.Delay(500);
+        await SendAsync(minh.Socket, new { v = 1, type = "hand", up = true });
+        await HandsAsync(org.Socket, minh.Id);
+        await SendAsync(org.Socket, new { v = 1, type = "hand", up = true });
+        await HandsAsync(org.Socket, minh.Id, org.Id);
+
+        // Turned off while Minh's hand is up: it comes down; the organiser's stays.
+        Host.Apply(new NodeCommand(call, NodeAction.Permissions, minh.Id, CallPermissions.Microphone | CallPermissions.NoHand));
+        await HandsAsync(org.Socket, org.Id);
+    }
+
+    [Fact]
     public async Task Organisers_and_presenters_lower_every_hand_at_once_and_attendees_cannot()
     {
         // T-377 (Microsoft Support "Raise your hand in a Teams meeting", read 2026-12-14: presenters or organizers "lower everyone's hand at once").

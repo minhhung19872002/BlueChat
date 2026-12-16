@@ -587,6 +587,8 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   const canCamera = (permissions & CallPermission.Camera) !== 0;
   const canShare = (permissions & CallPermission.ScreenShare) !== 0;
   const canReact = (permissions & CallPermission.React) !== 0;
+  // "Allow raise hands" off (T-704): an attendee has no hand to raise; one already up can still come down.
+  const canRaise = (permissions & CallPermission.NoHand) === 0;
   // Real-time text (T-639): on for everyone once someone allowed turns it on; the panel opens when it does.
   const canRtt = (permissions & CallPermission.RealTimeText) !== 0;
   // A town hall's attendee chat (T-647): open while the organiser has it on (my right to write) or while there are comments to read.
@@ -656,7 +658,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
       if (!event.ctrlKey || !event.shiftKey || event.altKey || event.metaKey) return;
       if (event.code === "KeyM" && canMic) connection.setMic(!snapshot.micOn);
       else if (event.code === "KeyO" && canCamera) void connection.setCamera(!snapshot.cameraOn).catch(() => undefined);
-      else if (event.code === "KeyK") connection.setHand(!handUp);
+      else if (event.code === "KeyK" && (canRaise || handUp)) connection.setHand(!handUp);
       else if (event.code === "KeyH") onHangUp();
       else if (event.code === "KeyU") setSpeakerOff((off) => !off);
       // "Go to sharing toolbar." Ctrl+Shift+Spacebar (T-392): the bar shown while I share.
@@ -1142,7 +1144,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
         </button>],
           ["view", <button type="button" aria-pressed={viewing} aria-label={t("call.view")} onClick={() => setViewing((open) => !open)}>
           <AppstoreOutlined aria-hidden="true" /></button>],
-          ["hand", <button type="button" aria-pressed={handUp} aria-label={handUp ? t("call.lowerHand") : t("call.raiseHand")} title="Ctrl+Shift+K"
+          ["hand", (canRaise || handUp) && <button type="button" aria-pressed={handUp} aria-label={handUp ? t("call.lowerHand") : t("call.raiseHand")} title="Ctrl+Shift+K"
           onClick={() => connection.setHand(!handUp)}><span aria-hidden="true">✋</span></button>],
           ["react", canReact && <button type="button" aria-pressed={reacting} aria-label={t("call.reactions")} onClick={() => setReacting((open) => !open)}>
           <LikeOutlined aria-hidden="true" /></button>],

@@ -2328,6 +2328,7 @@
     "attendeeMic": "Cho người dự bật mic",
     "attendeeCamera": "Cho người dự bật camera",
     "reactions": "Cho phép bày tỏ cảm xúc",
+    "raiseHands": "Cho phép giơ tay",
     "recordAutomatically": "Tự động ghi lại",
     "locked": "Khoá cuộc họp (không ai vào thêm)",
     "hideAttendeeNames": "Ẩn tên người dự",
