@@ -11,7 +11,8 @@ describe("search box modifiers (T-685)", () => {
 
   it("keeps the words of quotation marks, prefixes and Subject:, and leaves what it cannot read as words", () => {
     expect(parseSearchSyntax('"quarterly plan" budg*')).toEqual({ text: "quarterly plan budg" });
-    expect(parseSearchSyntax("Subject:launch notes")).toEqual({ text: "notes launch" });
+    // Subject: searches channel post subjects (T-709).
+    expect(parseSearchSyntax('Subject:"launch plan" notes')).toEqual({ text: "notes", subject: "launch plan" });
     expect(parseSearchSyntax("Sent:yesterday")).toEqual({ text: "sent:yesterday" });
     expect(parseSearchSyntax("ratio 3:2 From:")).toEqual({ text: "ratio 3:2 From:" });
   });

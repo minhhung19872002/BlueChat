@@ -143,6 +143,37 @@ public sealed class GlobalSearchTests(StackFixture stack)
 
     private sealed record Person(HttpClient Client, Guid Id, string Tenant);
 
+    [Fact]
+    public async Task Subject_finds_channel_posts_by_their_subject_and_a_chat_narrows_to_one_group_chat()
+    {
+        // T-709: "Subject:" on post subjects, "In:" a group chat.
+        var (ann, ben, cat) = await PeopleAsync();
+        var created = await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/teams", new { name = "Ops", firstChannelName = "General", memberIds = new[] { ben.Id } }));
+        var (team, channel) = (created.GetProperty("id").GetGuid(), created.GetProperty("channels")[0].GetProperty("id").GetGuid());
+        async Task<Guid> PostAsync(string? subject, string text) => (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync(
+            $"/api/v1/teams/{team}/channels/{channel}/posts", new { clientMessageId = Guid.CreateVersion7(), subject, text }))).GetProperty("postId").GetGuid();
+        await PostAsync("Kế hoạch quý I", "bản nháp");
+        await PostAsync(null, "kế hoạch không có tiêu đề");
+        await PostAsync("Ngân sách", "kế hoạch chi");
+
+        var bySubject = (await SearchAsync(ben, "", "&scope=messages&subject=ke%20hoach")).GetProperty("messages").EnumerateArray().ToList();
+        bySubject.Select(hit => hit.GetProperty("text").GetString()).Should().Equal("bản nháp");
+        (await SearchAsync(ben, "ban", "&scope=messages&subject=ngan%20sach")).GetProperty("messages").GetArrayLength().Should().Be(0, "words and subject both");
+        (await SearchAsync(cat, "", "&scope=messages&subject=ke%20hoach")).GetProperty("messages").GetArrayLength().Should().Be(0, "Cat reads no such channel");
+
+        var group = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/group", new { title = "Kho", participantIds = new[] { ben.Id, cat.Id } })))
+            .GetProperty("id").GetGuid();
+        var dan = await PersonAsync(ann.Tenant, "Dan");
+        var other = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/group", new { title = "Khác", participantIds = new[] { ben.Id, dan.Id } })))
+            .GetProperty("id").GetGuid();
+        await SendAsync(ann, group, "kiểm kê tháng 12");
+        await SendAsync(ann, other, "kiểm kê nơi khác");
+        (await SearchAsync(ben, "kiem ke", $"&scope=messages&chatId={group}")).GetProperty("messages").EnumerateArray()
+            .Select(hit => hit.GetProperty("text").GetString()).Should().Equal("kiểm kê tháng 12");
+        (await SearchAsync(cat, "kiem ke", $"&scope=messages&chatId={other}")).GetProperty("messages").GetArrayLength().Should().Be(0, "not Cat's chat");
+        (await ben.Client.GetAsync($"/api/v1/search?q=kiem&chatId={group}&teamId={team}")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
     private async Task<(Person Ann, Person Ben, Person Cat)> PeopleAsync()
     {
         var tenant = "gs-" + Guid.NewGuid().ToString("N")[..10];

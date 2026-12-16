@@ -3,13 +3,15 @@
  * name", "In: Channel or group chat name", "Subject: Keyword…", "Sent: Date"; "there's no space between the colon and the search terms";
  * "Use an asterisk * to get results for any words with a matching prefix"; "Use quotation marks to search for an exact match").
  * BlueChat matches any part of a word and the words in order already, so a trailing * and the quotation marks only leave the words;
- * the modifiers become the page's own filters. A value with spaces goes in quotation marks: From:"Lan Anh".
+ * the modifiers become the page's own filters; Subject: searches channel post subjects and In: a group chat too (T-709). A value with spaces goes in quotation marks: From:"Lan Anh".
  */
 export interface SearchSyntax {
   /** What is left to match in the text. */
   text: string;
   from?: string;
   in?: string;
+  /** Words of a channel post's subject (T-709). */
+  subject?: string;
   /** Days as yyyy-mm-dd: one day (both the same) or from..to. */
   sentFrom?: string;
   sentTo?: string;
@@ -27,8 +29,8 @@ export function parseSearchSyntax(query: string): SearchSyntax {
     switch (key.toLowerCase()) {
       case "from": found.from = value; break;
       case "in": found.in = value; break;
-      // No separate subject search: the subject's words are searched like any other.
-      case "subject": words.push(value); break;
+      // Searched in channel post subjects (T-709).
+      case "subject": found.subject = value; break;
       case "sent": {
         const [first = "", last = first] = value.split("..");
         if (DAY.test(first) && DAY.test(last)) { found.sentFrom = first <= last ? first : last; found.sentTo = first <= last ? last : first; }

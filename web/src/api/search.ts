@@ -27,6 +27,8 @@ export interface SearchFilters {
   teamId?: string; channelId?: string;
   /** The `next` of the page before (messages or files only). */
   cursor?: string;
+  /** Channel posts whose subject has these words; messages of one chat (T-709: "Subject:", "In:" a group chat). */
+  subject?: string; chatId?: string;
 }
 
 // The shell's search box loads with every page, so it calls the API without the full client.
@@ -52,6 +54,8 @@ export const searchApi = {
     if (filters.teamId) params.set("teamId", filters.teamId);
     if (filters.channelId) params.set("channelId", filters.channelId);
     if (filters.cursor) params.set("cursor", filters.cursor);
+    if (filters.subject) params.set("subject", filters.subject);
+    if (filters.chatId) params.set("chatId", filters.chatId);
     return call<SearchResults>("GET", `/api/v1/search?${params.toString()}`);
   },
   /** A person found by search opens the one-on-one chat with them. */

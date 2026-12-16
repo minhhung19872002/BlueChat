@@ -15,6 +15,7 @@ public sealed class SearchController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<SearchResultsDto>> Search([FromQuery] string? q, [FromQuery] SearchScope scope = SearchScope.All, [FromQuery] Guid? from = null,
         [FromQuery] DateTimeOffset? after = null, [FromQuery] DateTimeOffset? before = null, [FromQuery] bool hasFile = false, [FromQuery] bool mentionsMe = false,
         [FromQuery] int limit = 20, [FromQuery] Guid? teamId = null, [FromQuery] Guid? channelId = null, [FromQuery] string? cursor = null,
-        [FromQuery] string? fileType = null, CancellationToken ct = default) =>
-        ApiResponse.Ok(await mediator.Send(new GlobalSearch(q ?? "", scope, from, after, before, hasFile, mentionsMe, limit, teamId, channelId, cursor, fileType), ct));
+        [FromQuery] string? fileType = null, [FromQuery] string? subject = null, [FromQuery] Guid? chatId = null, CancellationToken ct = default) =>
+        ApiResponse.Ok(await mediator.Send(new GlobalSearch(q ?? "", scope, from, after, before, hasFile, mentionsMe, limit, teamId, channelId, cursor, fileType,
+            subject, chatId), ct));
 }

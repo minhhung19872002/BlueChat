@@ -21,10 +21,12 @@ public enum SearchScope
 /// Words match without accents or case, in any language BlueChat speaks. Only what the caller may read is returned, and
 /// that is decided inside the query. <c>TeamId</c> (and <c>ChannelId</c>) keep messages and files to one team (channel);
 /// <c>Cursor</c> is the <c>Next</c> of the page before, for messages or files alone (T-110, T-111). <c>FileType</c> keeps messages with a
-/// file of that kind (<see cref="BlueChat.Application.Features.Chat.SearchFileTypes"/>; T-364).</summary>
+/// file of that kind (<see cref="BlueChat.Application.Features.Chat.SearchFileTypes"/>; T-364). <c>Subject</c> keeps channel posts whose subject has
+/// those words, <c>ChatId</c> one group chat (T-709; Microsoft Support "Search for messages and more in Microsoft Teams", read 2026-12-15:
+/// "Subject: …", "In: Channel or group chat name").</summary>
 public sealed record GlobalSearch(string Query, SearchScope Scope = SearchScope.All, Guid? From = null, DateTimeOffset? After = null,
     DateTimeOffset? Before = null, bool HasFile = false, bool MentionsMe = false, int Limit = 20, Guid? TeamId = null, Guid? ChannelId = null,
-    string? Cursor = null, string? FileType = null) : IRequest<SearchResultsDto>;
+    string? Cursor = null, string? FileType = null, string? Subject = null, Guid? ChatId = null) : IRequest<SearchResultsDto>;
 
 /// <summary>A message hit: a chat (<c>ConversationId</c>, <c>Sequence</c>) or a channel post (<c>TeamId</c>, <c>ChannelId</c>,
 /// <c>PostId</c>), to open in context.</summary>
@@ -67,10 +69,13 @@ public sealed class GlobalSearchValidator : AbstractValidator<GlobalSearch>
             var length = query.Trim().Length;
             // A filter alone may search with no words (all files, all mentions of me…).
             return length <= 200 && (length >= 2 || (length == 0 && (request.HasFile || request.MentionsMe || request.From is not null || request.After is not null
-                || request.FileType is not null
+                || request.FileType is not null || !string.IsNullOrWhiteSpace(request.Subject) || request.ChatId is not null
                 || request.TeamId is not null)));
         }).WithErrorCode("search_query_invalid");
         RuleFor(request => request.Scope).IsInEnum();
+        RuleFor(request => request.Subject).MaximumLength(200);
+        // One place at a time: a team (or channel) or a chat.
+        RuleFor(request => request.ChatId).Null().When(request => request.TeamId is not null).WithErrorCode("search_query_invalid");
         RuleFor(request => request.Limit).InclusiveBetween(1, 50);
         RuleFor(request => request).Must(request => request.After is null || request.Before is null || request.After < request.Before)
             .WithErrorCode("search_query_invalid");
@@ -107,7 +112,7 @@ public sealed class GlobalSearchHandler(BlueChatDbContext db, ICurrentUser curre
             SearchScope.Files when files.Count == take => new SearchCursor(files[^1].SentAt, files[^1].MessageId, files[^1].FileId).ToString(),
             _ => null,
         };
-        var inPlace = request.TeamId is not null;
+        var inPlace = request.TeamId is not null || request.ChatId is not null || !string.IsNullOrWhiteSpace(request.Subject);
         var hidden = (await barriers.BlockedForAsync(currentUser.UserId, ct)).ToList(); // information barriers (T-253)
         var people = Wants(SearchScope.People) && query.Length > 0 && !request.HasFile && !request.MentionsMe && !inPlace
             ? await db.Users.AsNoTracking().Where(user => user.Status == UserStatus.Active && !hidden.Contains(user.Id)
@@ -159,6 +164,21 @@ public sealed class GlobalSearchHandler(BlueChatDbContext db, ICurrentUser curre
         {
             var withType = BlueChat.Application.Features.Chat.SearchFileTypes.MessagesWith(db.Attachments, db, type);
             messages = messages.Where(message => withType.Contains(message.Id));
+        }
+
+        // Posts whose subject has the words (T-709): the post itself, not its replies.
+        if (!string.IsNullOrWhiteSpace(request.Subject))
+        {
+            var subject = LikePattern.Contains(request.Subject.Trim());
+            messages = messages.Where(message => message.Sequence == 1 && db.Conversations.Any(conversation => conversation.Id == message.ConversationId
+                && conversation.Type == ConversationType.ChannelThread && conversation.Title != null
+                && EF.Functions.Like(BlueChatDbContext.Fold(conversation.Title), BlueChatDbContext.Fold(subject), LikePattern.EscapeCharacter)));
+        }
+
+        // One chat (T-709: "In:" a group chat's name); the reading rule above still decides what of it the caller sees.
+        if (request.ChatId is { } chat)
+        {
+            messages = messages.Where(message => message.ConversationId == chat);
         }
 
         // One team's channels, or one channel (posts and replies): what the caller reads there, as everywhere.

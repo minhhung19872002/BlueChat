@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../../api/client";
 import { searchApi, type SearchResults, type SearchFilters } from "../../api/search";
-import type { Team } from "../../api/types";
+import { ConversationType, type Team } from "../../api/types";
 import { usePeopleSearch } from "../calls/peopleSearch";
 import { GroupChatResults } from "./GroupChatResults";
 import { parseSearchSyntax } from "./searchSyntax";
@@ -40,6 +40,8 @@ export default function SearchPage() {
   const [toDay, setToDay] = useState("");
   // "team" or "team/channel"; empty for everywhere.
   const [place, setPlace] = useState("");
+  // The group chat an In: names (T-709), shown in the place list while it is chosen.
+  const [chatName, setChatName] = useState("");
   const [teams, setTeams] = useState<Team[]>([]);
   const [more, setMore] = useState(false);
   // File results as a list or a grid (T-690; Microsoft Support "What's new in Microsoft Teams", February 2026, read 2026-12-15: "View file
@@ -63,6 +65,11 @@ export default function SearchPage() {
       const channel = teams.flatMap((item) => item.channels.map((c) => ({ team: item.id, id: c.id, name: c.name })))
         .find((c) => c.name.toLowerCase() === name);
       if (channel) setPlace(`${channel.team}/${channel.id}`); else if (team) setPlace(team.id);
+      // A group chat by its name (T-709).
+      else void api.conversations().then((list) => {
+        const chat = list.find((item) => item.type === ConversationType.Group && (item.title ?? "").toLowerCase() === name);
+        if (chat) { setChatName(chat.title ?? ""); setPlace(`chat:${chat.id}`); }
+      }).catch(() => undefined);
     }
     if (!from) return;
     let live = true;
@@ -74,23 +81,25 @@ export default function SearchPage() {
   }, [query, teams]);
   useEffect(() => { void api.teams().then(setTeams).catch(() => undefined); }, []);
   const filters = (kind: ServerKind): SearchFilters => {
-    const [teamId, channelId] = place.split("/");
+    const chatId = place.startsWith("chat:") ? place.slice(5) : undefined;
+    const [teamId, channelId] = chatId ? [] : place.split("/");
     const dated = kind === "messages";
     return { scope: kind, limit: PAGE, ...(onlyFiles && kind === "messages" ? { hasFile: true } : {}), ...(mentions && kind === "messages" ? { mentionsMe: true } : {}),
       ...(dated && sender ? { from: sender.userId } : {}),
       ...(dated && fromDay ? { after: new Date(`${fromDay}T00:00:00`).toISOString() } : {}),
       ...(dated && toDay ? { before: new Date(`${toDay}T23:59:59.999`).toISOString() } : {}),
-      ...(placed && teamId ? { teamId } : {}), ...(placed && channelId ? { channelId } : {}) };
+      ...(placed && teamId ? { teamId } : {}), ...(placed && channelId ? { channelId } : {}), ...(placed && chatId ? { chatId } : {}),
+      ...(dated && syntax.subject ? { subject: syntax.subject } : {}) };
   };
   useEffect(() => {
     if (kind === "chats") { setResults(null); return; }
-    if (words.length < 2 && !onlyFiles && !mentions && !(placed && place) && !sender && !fromDay && !toDay) { setResults(null); return; }
+    if (words.length < 2 && !onlyFiles && !mentions && !(placed && place) && !sender && !fromDay && !toDay && !syntax.subject) { setResults(null); return; }
     let live = true;
     setFailed(false);
     void searchApi.search(words, filters(kind)).then((found) => { if (live) setResults(found); }).catch(() => { if (live) setFailed(true); });
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [words, kind, onlyFiles, mentions, place, sender, fromDay, toDay]);
+  }, [words, kind, onlyFiles, mentions, place, sender, fromDay, toDay, syntax.subject]);
   const loadMore = () => {
     if (!results?.next || more || kind === "chats") return;
     setMore(true);
@@ -127,6 +136,7 @@ export default function SearchPage() {
         {teams.length > 0 && <label>{t("search.place")}{" "}
           <select value={place} onChange={(e) => setPlace(e.target.value)}>
             <option value="">{t("search.everywhere")}</option>
+            {place.startsWith("chat:") && <option value={place}>{chatName}</option>}
             {teams.map((team) => <optgroup key={team.id} label={team.name}>
               <option value={team.id}>{t("search.allOfTeam", { name: team.name })}</option>
               {team.channels.map((channel) => <option key={channel.id} value={`${team.id}/${channel.id}`}>{channel.name}</option>)}

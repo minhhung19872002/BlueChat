@@ -5,7 +5,7 @@ import "../../i18n";
 
 const { searchApi } = vi.hoisted(() => ({ searchApi: { search: vi.fn(), chatWith: vi.fn() } }));
 vi.mock("../../api/search", () => ({ searchApi }));
-const { api } = vi.hoisted(() => ({ api: { teams: vi.fn() } }));
+const { api } = vi.hoisted(() => ({ api: { teams: vi.fn(), conversations: vi.fn() } }));
 vi.mock("../../api/client", () => ({ api }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 beforeEach(() => api.teams.mockResolvedValue([]));
@@ -67,6 +67,16 @@ describe("search results page", () => {
     fireEvent.click(screen.getByRole("radio", { name: "List view" }));
     expect(screen.getByRole("tabpanel").classList.contains("is-grid")).toBe(false);
     expect(localStorage.getItem("bc.search.files")).toBeNull();
+  });
+
+  it("searches channel post subjects and one group chat named by In: (T-709)", async () => {
+    api.conversations.mockResolvedValue([{ id: "g1", type: 1, title: "Stock team" }, { id: "d1", type: 0, title: null }]);
+    api.teams.mockResolvedValue([{ id: "t1", name: "Stock", channels: [{ id: "ch1", name: "Inbound" }] }]);
+    searchApi.search.mockResolvedValue(empty);
+    render(<MemoryRouter initialEntries={["/search?q=" + encodeURIComponent('Subject:budget In:"Stock team" counts')]}>
+      <Routes><Route path="/search" element={<SearchPage />} /></Routes></MemoryRouter>);
+    await waitFor(() => expect(searchApi.search).toHaveBeenLastCalledWith("counts", { scope: "messages", limit: 50, chatId: "g1", subject: "budget" }));
+    expect((screen.getByRole("combobox") as HTMLSelectElement).selectedOptions[0]!.textContent).toBe("Stock team");
   });
 
   it("turns From:, In: and Sent: in the query into the filters (T-685)", async () => {
