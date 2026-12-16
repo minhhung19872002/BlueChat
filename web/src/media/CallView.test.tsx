@@ -29,7 +29,7 @@ vi.mock("../api/calls", async (original) => ({
     setInterpreting: (c: string, l: string) => setInterpreting(c, l), setName: (c: string, n: string) => setName(c, n) },
 }));
 const getOptions = vi.fn((_id: string): Promise<{ productionControl?: string; attendeeView?: string; producerIds: string[] }> => Promise.resolve({ producerIds: [] }));
-const getMeeting = vi.fn((_id: string): Promise<{ type: number; eventStartedAt: string | null }> => Promise.resolve({ type: 0, eventStartedAt: null }));
+const getMeeting = vi.fn((_id: string): Promise<{ type: number; eventStartedAt: string | null; invitees?: unknown[] }> => Promise.resolve({ type: 0, eventStartedAt: null }));
 vi.mock("../api/meetings", async (original) => {
   const real = await original<typeof import("../api/meetings")>();
   return { ...real, meetingsApi: { ...real.meetingsApi, get: (id: string) => getMeeting(id), options: (id: string) => getOptions(id),
@@ -283,7 +283,7 @@ describe("call view", () => {
     expect(screen.queryByRole("button", { name: "Bring Lan on screen" })).toBeNull();
     // An ordinary meeting has no such control.
     cleanup();
-    getMeeting.mockResolvedValue({ type: 0, eventStartedAt: null } as never);
+    getMeeting.mockResolvedValue({ type: 0, eventStartedAt: null });
     render(<CallView snapshot={people} connection={connection} callId="call-1" call={call} me="org" role={0} permissions={15 | 16}
       meetingId="m1" onHangUp={() => undefined} />);
     expect(screen.queryByRole("button", { name: "Take Lan off the attendees' screen" })).toBeNull();
@@ -661,6 +661,22 @@ describe("call view", () => {
     unmount();
     render(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={call} me="me" role={2} permissions={1} onHangUp={() => undefined} />);
     expect(screen.queryByText(/anyone who joins now joins view-only/)).toBeNull(); // attendees are not told
+  });
+
+  it("lists others invited who are not in and rings one to ask them in (T-725)", async () => {
+    getMeeting.mockResolvedValue({ type: 0, eventStartedAt: null, invitees: [{ userId: "ben", email: null, displayName: "Ben", required: true, response: 0 },
+      { userId: "cara", email: null, displayName: "Cara", required: false, response: 0 }, { userId: null, email: "x@y.z", displayName: null, required: false, response: 0 }] });
+    const call = { id: "call-1", conversationId: "chat-1", video: false, state: 1, startedBy: "me", startedAt: "", answeredAt: "", endedAt: null,
+      participants: [{ userId: "me", response: 1, joinedAt: "", role: 0, displayName: "Me" }, { userId: "ben", response: 1, joinedAt: "", role: 2, displayName: "Ben" }] };
+    render(<CallView snapshot={{ ...snapshot, participants: [{ id: "ben", name: "Ben" }] }} connection={connection} callId="call-1" call={call} me="me"
+      meetingId="m-1" role={0} permissions={31} onHangUp={() => undefined} />);
+    fireEvent.click(screen.getByRole("button", { name: "People" }));
+    const pane = screen.getByRole("complementary", { name: "People" });
+    await waitFor(() => expect(getMeeting).toHaveBeenCalledWith("m-1"));
+    expect(await within(pane).findByText("Others invited (1)")).toBeTruthy();
+    fireEvent.click(within(pane).getByRole("button", { name: "Ask to join" }));
+    await waitFor(() => expect(invite).toHaveBeenCalledWith("call-1", "cara"));
+    getMeeting.mockResolvedValue({ type: 0, eventStartedAt: null });
   });
 
   it("lets a presenter make an attendee a presenter (T-724)", async () => {

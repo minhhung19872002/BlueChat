@@ -277,6 +277,19 @@ function People({ call, me, role, inRoom, snapshot, connection, admits, managesV
   const limited = role === CallRole.Presenter && !!call.presentersLimited;
   const silences = moderates && !limited;
   const controls = moderates && (!limited || managesView);
+  // "a list of others invited but not currently in the meeting" (T-725; Microsoft Support "Use meeting controls in Microsoft Teams", read
+  // 2026-12-16): the meeting's invitees with an account who are not in; those who run it or present ring one to ask them in.
+  const [invited, setInvited] = useState<{ userId: string; name: string }[]>([]);
+  const [asked, setAsked] = useState<string[]>([]);
+  useEffect(() => {
+    if (!meetingId) { setInvited([]); return; }
+    let live = true;
+    meetingsApi.get(meetingId).then((m) => {
+      if (live) setInvited((m.invitees ?? []).flatMap((i) => (i.userId ? [{ userId: i.userId, name: i.displayName ?? i.email ?? "" }] : [])));
+    }, () => undefined);
+    return () => { live = false; };
+  }, [meetingId]);
+  const othersInvited = invited.filter((i) => i.userId !== me && !people.some((p) => p.userId === i.userId));
   const [attendanceFailed, setAttendanceFailed] = useState(false);
   const downloadAttendance = async () => {
     setAttendanceFailed(false);
@@ -371,6 +384,15 @@ function People({ call, me, role, inRoom, snapshot, connection, admits, managesV
           );
         })}
       </ul>
+      {othersInvited.length > 0 && <>
+        <h3>{t("call.othersInvited", { count: othersInvited.length })}</h3>
+        <ul className="bc-call-people-invited">
+          {othersInvited.map((i) => <li key={i.userId}><span>{i.name}</span>
+            {moderates && <button type="button" disabled={asked.includes(i.userId)}
+              onClick={() => void callsApi.invite(call.id, i.userId).then(() => setAsked((a) => [...a, i.userId]), () => undefined)}>
+              {t(asked.includes(i.userId) ? "call.askedToJoin" : "call.askToJoin")}</button>}</li>)}
+        </ul>
+      </>}
     </aside>
   );
 }
