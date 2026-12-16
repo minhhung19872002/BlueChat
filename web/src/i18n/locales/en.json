@@ -2460,6 +2460,7 @@
     "note": "Updated every 15 seconds. Low frame rates don't always mean a poor call: video sends fewer frames when little changes."
   },
   "meetingNotes": {
+    "popOut": "Open in new window",
     "title": "Meeting notes",
     "open": "Agenda and notes",
     "titleOf": "Notes: {title}"

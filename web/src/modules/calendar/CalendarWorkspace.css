@@ -182,3 +182,6 @@
 /* Interpreters of a meeting (T-597): one row per interpreter. */
 .bc-meeting-interpreters { display: grid; gap: 0.4rem; border: 1px solid var(--bc-border); border-radius: 0.5rem; padding: 0.5rem 0.6rem; }
 .bc-meeting-interpreter { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
+/* A meeting's notes on a page of their own (T-702). */
+.bc-meeting-notes-page { display: grid; gap: 0.75rem; padding: 1rem; max-inline-size: 60rem; }
+.bc-meeting-notes-page h1 { margin: 0; font-size: 1.25rem; }

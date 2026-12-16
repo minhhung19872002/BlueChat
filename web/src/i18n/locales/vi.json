@@ -2460,6 +2460,7 @@
     "note": "Cập nhật mỗi 15 giây. Ít khung hình chưa hẳn là cuộc gọi kém: hình ít thay đổi thì gửi ít khung hơn."
   },
   "meetingNotes": {
+    "popOut": "Mở trong cửa sổ mới",
     "title": "Ghi chú cuộc họp",
     "open": "Chương trình và ghi chú",
     "titleOf": "Ghi chú: {title}"

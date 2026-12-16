@@ -4,6 +4,7 @@ import type { CallInfo } from "../api/calls";
 import { meetingsApi } from "../api/meetings";
 import type { ChannelNote } from "../api/types";
 import { ChannelNotePanel } from "../modules/teams/ChannelNotePanel";
+import { isPopOutWindow, popOutMeetingNotes } from "../layout/popOut";
 import { onEvent } from "../realtime/gateway";
 import { useSession } from "../store/session";
 
@@ -17,6 +18,7 @@ export function MeetingNotesPanel({ meetingId, call, onClose }: { meetingId: str
     <aside className="bc-call-chat bc-call-notes" aria-label={t("meetingNotes.title")}>
       <header>
         <h2>{t("meetingNotes.title")}</h2>
+        {!isPopOutWindow() && <button type="button" onClick={() => { popOutMeetingNotes(meetingId); onClose(); }}>{t("meetingNotes.popOut")}</button>}
         <button type="button" onClick={onClose}>{t("call.dismiss")}</button>
       </header>
       <div className="bc-call-notes-body">

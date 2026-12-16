@@ -49,4 +49,15 @@ describe("a meeting policy without shared notes (T-616)", () => {
     expect(screen.queryByRole("button", { name: "Edit the note" })).toBeNull();
     useSession.setState({ me: before });
   });
+
+  it("opens the notes in a window of their own beside the call (T-702)", async () => {
+    notes.mockResolvedValueOnce({ html: "", text: "", version: 0, updatedBy: null, updatedAt: null });
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    const onClose = vi.fn();
+    render(<MeetingNotesPanel meetingId="m 1" onClose={onClose} />);
+    (await screen.findByRole("button", { name: "Open in new window" })).click();
+    expect(open).toHaveBeenCalledWith(`${window.location.origin}/meeting-notes/m%201?popout=1`, "bc-notes-m 1", expect.stringContaining("popup"));
+    expect(onClose).toHaveBeenCalled();
+    open.mockRestore();
+  });
 });
