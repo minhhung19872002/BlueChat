@@ -836,11 +836,27 @@ public sealed class MeetingRoomTests(StackFixture stack)
         Role(forCarol).Should().Be(CallRole.Attendee);
         ResponseOf(await DataAsync(await org.Client.GetAsync($"/api/v1/calls/{callId}")), carol.Id).Should().Be(CallResponse.Joined);
 
-        // Locked: nobody new gets in, those already in come back.
+        // Locked: nobody new gets in; those still in (or dropped within two minutes) come back, those who left do not (T-721).
         await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", Options("Organization", locked: true)));
         await DataAsync(await eve.Client.PostAsJsonAsync($"/api/v1/meetings/by-code/{code}/join", new { passcode }));
         await RefusedAsync(await eve.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null), HttpStatusCode.Forbidden, "meeting_locked");
+        await using (var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection))
+        {
+            await MediaNodes.ReportPeopleAsync(valkey.GetDatabase(), "node-room", callId, [dan.Id]);
+        }
+
         await DataAsync(await dan.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        var lockedTenant = (await DataAsync(await org.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        var (lockScope, lockDb) = stack.Db(lockedTenant);
+        await using (lockScope)
+        {
+            lockDb.CallAttendance.Add(new CallAttendance { CallId = callId, UserId = carol.Id, JoinedAt = DateTimeOffset.UtcNow.AddMinutes(-20), LeftAt = DateTimeOffset.UtcNow.AddMinutes(-10) });
+            lockDb.CallAttendance.Add(new CallAttendance { CallId = callId, UserId = an.Id, JoinedAt = DateTimeOffset.UtcNow.AddMinutes(-20), LeftAt = DateTimeOffset.UtcNow.AddSeconds(-30) });
+            await lockDb.SaveChangesAsync();
+        }
+
+        await RefusedAsync(await carol.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null), HttpStatusCode.Forbidden, "meeting_locked");
+        await DataAsync(await an.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null)); // dropped 30 s ago: reconnects
 
         // Only the organiser goes straight in: Eve waits, everyone waiting is let in or turned away.
         // Only the organisers admit (T-368): the presenter in the room no longer can.

@@ -1003,6 +1003,21 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
     /// The meeting's door: the organiser always enters; someone already in (or let in) comes back; a locked meeting takes
     /// nobody new; whoever the options do not let straight in waits in the lobby (409 call_in_lobby) until let in or turned away.
     /// </summary>
+    /// <summary>In the call now, or out of it for less than <see cref="ReconnectWindow"/> (T-721).</summary>
+    private async Task<bool> StillInAsync(Guid callId, CancellationToken ct)
+    {
+        if ((await nodes.PeopleAsync(callId)).Contains(currentUser.UserId))
+        {
+            return true;
+        }
+
+        var since = clock.GetUtcNow() - ReconnectWindow;
+        return await db.CallAttendance.AnyAsync(a => a.CallId == callId && a.UserId == currentUser.UserId && (a.LeftAt == null || a.LeftAt >= since), ct);
+    }
+
+    /// <summary>How long a dropped connection may come back into a locked meeting (spec 9.3: reconnecting within two minutes).</summary>
+    public static readonly TimeSpan ReconnectWindow = TimeSpan.FromMinutes(2);
+
     private async Task PastTheDoorAsync(Call call, Meeting meeting, MeetingOptionsDto options, CallParticipant participant, CancellationToken ct)
     {
         if (Organizers.Includes(meeting, currentUser.UserId))
@@ -1016,14 +1031,22 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
             throw AppException.Forbidden("call_denied");
         }
 
-        if (participant.JoinedAt is not null || participant.Response == CallResponse.Admitted)
+        if (participant.Response == CallResponse.Admitted)
         {
             return;
         }
 
-        if (options.Locked)
+        // A locked meeting takes nobody new, nor anyone who left (T-721; Microsoft Support "Lock a meeting in Microsoft Teams", read
+        // 2026-12-16: "After participants leave the meeting, they cannot join again until the meeting is unlocked."). Someone still in,
+        // or whose connection dropped within the last two minutes (spec 9.3, reconnecting), comes back.
+        if (options.Locked && !(participant.JoinedAt is not null && await StillInAsync(call.Id, ct)))
         {
             throw AppException.Forbidden("meeting_locked");
+        }
+
+        if (participant.JoinedAt is not null)
+        {
+            return;
         }
 
         // A town hall's attendees wait until it starts (T-189); its organisers and presenters gather before.
