@@ -1,13 +1,15 @@
 // Wire types of /api/v1 (camelCase JSON).
 
 export type ThemeName = "light" | "dark" | "contrast";
+/** The theme setting: one of the themes, or "system" to follow the operating system (T-729). */
+export type ThemeChoice = ThemeName | "system";
 export type Density = "comfortable" | "compact";
 export const fontScales = [0.875, 1, 1.125, 1.25, 1.5] as const;
 export type FontScale = (typeof fontScales)[number];
 export type HourCycle = "h12" | "h23";
 
 export interface UserSettings {
-  theme: ThemeName;
+  theme: ThemeChoice;
   density: Density;
   fontScale: FontScale;
   /** null = follow the browser's language. */

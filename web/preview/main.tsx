@@ -11,6 +11,7 @@ import { AppShell } from "../src/layout/AppShell";
 import { EmptyModule } from "../src/layout/EmptyModule";
 import { railApps } from "../src/layout/apps";
 import { antdTheme, applyAppearance } from "../src/theme/tokens";
+import { resolveTheme } from "../src/theme/systemTheme";
 import { ChatPreview } from "./ChatPreview";
 import { Scheduler } from "../src/modules/calendar/Scheduler";
 import { ActivityPreview } from "./ActivityPreview";
@@ -57,11 +58,11 @@ function Preview() {
       ] } },
   ]);
   useEffect(() => {
-    applyAppearance(settings.theme, settings.density, settings.fontScale);
+    applyAppearance(resolveTheme(settings.theme), settings.density, settings.fontScale);
     void applyLanguage(settings.language);
   }, [settings]);
   return (
-    <ConfigProvider theme={antdTheme(settings.theme, settings.density)}>
+    <ConfigProvider theme={antdTheme(resolveTheme(settings.theme), settings.density)}>
       <AntApp className="bc-root"><QueryClientProvider client={queryClient}><MemoryRouter initialEntries={["/chat"]}>
       <div className="preview-layout">
         <header className="preview-bar">
@@ -110,14 +111,14 @@ const sampleBusy = (userIds: string[]) => Promise.resolve(userIds.map((userId, i
 ] })));
 function SchedulerPreview() {
   const [time, setTime] = useState("09:00");
-  useEffect(() => applyAppearance(defaultSettings.theme, defaultSettings.density, defaultSettings.fontScale), []);
+  useEffect(() => applyAppearance(resolveTheme(defaultSettings.theme), defaultSettings.density, defaultSettings.fontScale), []);
   return <div style={{ padding: 24, maxWidth: 760 }} className="bc-meeting-dialog"><Scheduler date="2027-03-01" timeZone="Asia/Ho_Chi_Minh" time={time} minutes={60}
     onPick={setTime} load={sampleBusy} people={[{ userId: "me", label: "Bạn" }, { userId: "an", label: "An Nguyễn" }, { userId: "binh", label: "Bình Trần" }]} /></div>;
 }
 const callQueries = new QueryClient();
 /** The call screen with the app's colours on the page, as the app sets them (marks use the theme's pens, T-366). */
 function ThemedCallPreview() {
-  useEffect(() => applyAppearance(defaultSettings.theme, defaultSettings.density, defaultSettings.fontScale), []);
+  useEffect(() => applyAppearance(resolveTheme(defaultSettings.theme), defaultSettings.density, defaultSettings.fontScale), []);
   return <QueryClientProvider client={callQueries}><CallPreview /></QueryClientProvider>;
 }
 /** A webinar's registrations dialog with sample data (T-649–T-655), everything it reads already in the query cache. */
@@ -132,7 +133,7 @@ webinarQueries.setQueryData(["webinar-registrations", "w1"], [
 webinarQueries.setQueryData(["recap", "w1"], { recordings: [{ id: "rec-1", callId: "c1", status: 2, startedAt: "2027-03-01T02:00:00Z", durationMs: 3_540_000, expiresAt: null }] });
 webinarQueries.setQueryData(["webinar-mails", "w1"], { reminder: { subject: "Hẹn gặp bạn ngày mai", body: "Chuẩn bị câu hỏi nhé." } });
 function WebinarPreview() {
-  useEffect(() => { applyAppearance(defaultSettings.theme, defaultSettings.density, defaultSettings.fontScale); void applyLanguage("vi"); }, []);
+  useEffect(() => { applyAppearance(resolveTheme(defaultSettings.theme), defaultSettings.density, defaultSettings.fontScale); void applyLanguage("vi"); }, []);
   return <QueryClientProvider client={webinarQueries}><RegistrationsDialog onClose={() => undefined} meeting={{ id: "w1", title: "Ra mắt sản phẩm",
     joinCode: "123456789012", startAt: "2027-03-01T02:00:00Z", endAt: "2027-03-01T03:00:00Z" } as Meeting} /></QueryClientProvider>;
 }

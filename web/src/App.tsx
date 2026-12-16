@@ -1,3 +1,4 @@
+import { useResolvedTheme } from "./theme/systemTheme";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { App as AntApp, ConfigProvider } from "antd";
 import enUS from "antd/locale/en_US";
@@ -92,16 +93,18 @@ export default function App() {
     return off;
   }, [enterApp, setSettings, t]);
 
+  // "system" follows the operating system's dark mode and high contrast as they change (T-729).
+  const theme = useResolvedTheme(settings.theme);
   // Appearance and language follow the settings everywhere, including live updates from other sessions.
   useEffect(() => {
-    applyAppearance(settings.theme, settings.density, settings.fontScale);
+    applyAppearance(theme, settings.density, settings.fontScale);
     void applyLanguage(settings.language);
-  }, [settings]);
+  }, [settings, theme]);
 
   const direction = directionOf(i18n.language);
   return (
     <ConfigProvider
-      theme={antdTheme(settings.theme, settings.density)}
+      theme={antdTheme(theme, settings.density)}
       direction={direction}
       locale={i18n.language === "vi" ? viVN : enUS}
     >

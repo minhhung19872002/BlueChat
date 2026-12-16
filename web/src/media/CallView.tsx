@@ -8,6 +8,7 @@ import { readDevicePrefs, saveDevicePrefs } from "./devicePrefs";
 import { ScreenMarks } from "./ScreenMarks";
 import { useMirror } from "./mirror";
 import { useMeetingEnd } from "./useMeetingEnd";
+import { useResolvedTheme } from "../theme/systemTheme";
 import type { ShownReaction } from "../api/brandedReactions";
 import { AppstoreAddOutlined, LogoutOutlined, ArrowsAltOutlined, DashboardOutlined, ShrinkOutlined, CommentOutlined, CompressOutlined, DownOutlined, ExpandOutlined, HourglassOutlined, ReloadOutlined, LockOutlined, SettingOutlined, AppstoreOutlined, AudioMutedOutlined, AudioOutlined, DesktopOutlined, LeftOutlined, LikeOutlined, PushpinOutlined, RightOutlined, StarOutlined, MessageOutlined, PauseCircleOutlined, PhoneOutlined, StopOutlined, TeamOutlined, ApartmentOutlined, FileTextOutlined, QuestionCircleOutlined, VideoCameraAddOutlined, UserAddOutlined, VideoCameraOutlined, EyeOutlined, EyeInvisibleOutlined } from "@ant-design/icons";
 import { CallChat } from "./CallChat";
@@ -457,7 +458,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   const sideChats = useSession((state) => state.settings?.meetingSideChats) !== false;
   // "Always use dark theme for calls and meetings" (T-585).
   const darkCalls = useSession((state) => state.settings?.darkCalls === true);
-  const pageTheme = useSession((state) => state.settings?.theme ?? "light");
+  const pageTheme = useResolvedTheme(useSession((state) => state.settings?.theme ?? "light"));
   const callPalette = darkCalls ? scopedPalette("dark", pageTheme) : undefined;
   // The meeting's theme (T-606): its colour on the controls, its logo in the corner.
   const meetingTheme = useMeetingTheme(conversationId);

@@ -277,6 +277,10 @@ public sealed class IdentityAndSettingsTests(StackFixture stack)
         evt.Type.Should().Be("settings.changed");
         evt.TenantId.Should().Be(me.GetProperty("tenantId").GetGuid());
         evt.Payload.GetProperty("theme").GetString().Should().Be("contrast");
+        // "Follow operating system theme" (T-729) is a choice of its own.
+        (await StackFixture.DataAsync(await c.PutAsJsonAsync("/api/v1/me/settings", new { theme = "system", density = "comfortable", fontScale = 1 })))
+            .GetProperty("theme").GetString().Should().Be("system");
+        await StackFixture.DataAsync(await c.PutAsJsonAsync("/api/v1/me/settings", new { theme = "contrast", density = "comfortable", fontScale = 1 }));
 
         // The row was already committed when the event went out.
         var (scope, db) = stack.Db(evt.TenantId);

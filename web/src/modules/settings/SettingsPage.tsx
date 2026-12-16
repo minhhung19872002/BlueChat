@@ -94,6 +94,7 @@ export default function SettingsPage({ saveSettings = api.saveSettings }: { save
               value={settings.theme}
               onChange={(e) => change("theme", e.target.value as UserSettings["theme"])}
               options={[
+                { value: "system", label: t("settings.themeSystem") },
                 { value: "light", label: t("settings.themeLight") },
                 { value: "dark", label: t("settings.themeDark") },
                 { value: "contrast", label: t("settings.themeContrast") },

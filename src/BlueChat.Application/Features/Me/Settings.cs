@@ -343,7 +343,7 @@ public sealed class UpdateMySettingsValidator : AbstractValidator<UpdateMySettin
             && map.Values.All(key => key == "" || key == "Delete" || (key.Length == 1 && !char.IsWhiteSpace(key[0]) && !char.IsControl(key[0]) && key == key.ToLowerInvariant()))
             && UserSettingsDto.EffectiveShortcuts(map).Values.Where(key => key != "") is var keys && keys.Distinct().Count() == keys.Count())
             .WithErrorCode("settings_invalid");
-        RuleFor(x => x.Settings.Theme).Must(t => t is "light" or "dark" or "contrast").WithErrorCode("settings_invalid");
+        RuleFor(x => x.Settings.Theme).Must(t => t is "light" or "dark" or "contrast" or "system").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.Density).Must(d => d is "comfortable" or "compact").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.FontScale).Must(v => FontScales.Contains(v)).WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.Language)
