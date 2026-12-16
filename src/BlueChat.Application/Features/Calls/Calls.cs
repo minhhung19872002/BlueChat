@@ -993,6 +993,7 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
         if (participant.Response != CallResponse.Lobby)
         {
             participant.Response = CallResponse.Lobby;
+            participant.LobbyAt = clock.GetUtcNow(); // the lobby chat from here on (T-711)
             participant.Role = MeetingRooms.RoleOf(meeting, options, currentUser.UserId);
             try
             {

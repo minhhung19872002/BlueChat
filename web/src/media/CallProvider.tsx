@@ -17,6 +17,7 @@ import { MeetingThemeHeader } from "./MeetingThemeHeader";
 import { themeStyle } from "../api/meetingThemes";
 import { useMeetingTheme } from "./useMeetingTheme";
 import { PreJoin, type PreJoinChoice } from "./PreJoin";
+import { LobbyArrivals, LobbyChat } from "./LobbyChat";
 import "./calls.css";
 import { useActiveCall } from "./activeCall";
 import { captureProtectionHost } from "../desktop/bridge";
@@ -72,6 +73,8 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
   const [preJoin, setPreJoin] = useState<{ conversationId: string; title: string } | null>(null);
   // The meeting's theme in its lobby (T-606).
   const lobbyTheme = useMeetingTheme(lobby?.call.conversationId);
+  const [lobbyChat, setLobbyChat] = useState(false);
+  useEffect(() => { if (!lobby) setLobbyChat(false); }, [lobby]);
   const lobbyRef = useRef(lobby);
   lobbyRef.current = lobby;
   const [snapshot, setSnapshot] = useState<CallSnapshot | null>(null);
@@ -390,6 +393,10 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
         <MeetingThemeHeader theme={lobbyTheme} />
         <p className="bc-call-status" role="status">{t("call.lobbyTitle")}</p>
         <p>{t("call.lobbyWaiting")}</p>
+        {/* The lobby chat (T-711): opens by itself when the organisers write. */}
+        {lobbyChat ? <LobbyChat callId={lobby.call.id} canSend={false} />
+          : <><button type="button" onClick={() => setLobbyChat(true)}>{t("call.lobbyChat")}</button>
+            <LobbyArrivals callId={lobby.call.id} onArrive={() => setLobbyChat(true)} /></>}
         <div className="bc-call-controls">
           <button type="button" className="bc-call-hangup" onClick={leaveLobby}>{t("call.lobbyLeave")}</button>
         </div>

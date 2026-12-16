@@ -440,6 +440,49 @@ public sealed class MeetingRoomTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Organisers_message_the_lobby_and_each_waiting_person_sees_what_came_while_they_waited()
+    {
+        // T-711 (Microsoft Support "Using the lobby in Microsoft Teams meetings", read 2026-12-16: lobby chat).
+        var tenant = "lchat-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var dan = await PersonAsync(tenant, "Dan");
+        await NodeUpAsync("node-lobbychat");
+        var created = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Interviews", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC",
+            invitees = new object[] { new { userId = an.Id, required = true }, new { userId = dan.Id, required = true } },
+        }));
+        var meeting = created.GetProperty("meeting");
+        var (id, chat) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("conversationId").GetGuid());
+        var options = System.Text.Json.Nodes.JsonNode.Parse((await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{id}/options"))).GetRawText())!.AsObject();
+        options["lobbyBypass"] = "Organizers";
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", options));
+        var callId = (await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }))).GetProperty("id").GetGuid();
+        await DataAsync(await org.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        var messages = $"/api/v1/calls/{callId}/lobby/messages";
+
+        // "If the lobby is empty, lobby chat won't be available."
+        await RefusedAsync(await org.Client.PostAsJsonAsync(messages, new { text = "Hello" }), HttpStatusCode.Conflict, "lobby_empty");
+        await RefusedAsync(await an.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null), HttpStatusCode.Conflict, "call_in_lobby");
+        await RefusedAsync(await an.Client.PostAsJsonAsync(messages, new { text = "Let me in" }), HttpStatusCode.Forbidden, "lobby_chat_forbidden");
+        await RefusedAsync(await org.Client.PostAsJsonAsync(messages, new { text = " " }), HttpStatusCode.BadRequest, "validation_failed");
+        var first = await DataAsync(await org.Client.PostAsJsonAsync(messages, new { text = "We start in five minutes." }));
+        first.GetProperty("senderName").GetString().Should().Be("Organiser");
+        await RefusedAsync(await dan.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null), HttpStatusCode.Conflict, "call_in_lobby");
+        await DataAsync(await org.Client.PostAsJsonAsync(messages, new { text = "One at a time, please." }));
+
+        static IEnumerable<string?> Texts(JsonElement list) => list.EnumerateArray().Select(item => item.GetProperty("text").GetString());
+        Texts(await DataAsync(await an.Client.GetAsync(messages))).Should().Equal("We start in five minutes.", "One at a time, please.");
+        Texts(await DataAsync(await dan.Client.GetAsync(messages))).Should().Equal(["One at a time, please."], "sent before Dan came");
+
+        // Let in, An sees none of it; the organiser keeps all of it.
+        await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/lobby", new { userIds = new[] { an.Id }, admit = true }));
+        (await DataAsync(await an.Client.GetAsync(messages))).GetArrayLength().Should().Be(0);
+        Texts(await DataAsync(await org.Client.GetAsync(messages))).Should().HaveCount(2);
+    }
+
+    [Fact]
     public async Task The_join_screen_shows_who_is_in_only_when_the_meeting_says_so()
     {
         // T-604 (Microsoft Support "Meeting options in Microsoft Teams", read 2026-12-15: "Show meeting info on join screen").

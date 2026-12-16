@@ -20,7 +20,7 @@ const setInterpreting = vi.fn((_callId: string, _language: string) => Promise.re
 const setName = vi.fn((_callId: string, _name: string) => Promise.resolve({}));
 vi.mock("../api/calls", async (original) => ({
   ...(await original<typeof import("../api/calls")>()),
-  callsApi: { hold: () => Promise.resolve({}), people: (q: string) => people(q), invite: (c: string, u: string) => invite(c, u),
+  callsApi: { hold: () => Promise.resolve({}), lobbyMessages: () => Promise.resolve([]), sendLobbyMessage: () => Promise.resolve({}), people: (q: string) => people(q), invite: (c: string, u: string) => invite(c, u),
     lobby: (c: string, u: string[], a: boolean) => lobby(c, u, a), moderate: (c: string, a: string, u?: string[]) => moderate(c, a, u),
     setRole: (c: string, u: string, r: number) => setRole(c, u, r), end: (c: string) => end(c),
     setRecording: (c: string, on: boolean) => setRecording(c, on), notBot: (c: string, u: string) => notBot(c, u),
@@ -692,6 +692,7 @@ describe("call view", () => {
       ],
     };
     const { rerender } = render(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={call} role={0} permissions={15} onHangUp={() => undefined} />);
+    expect(screen.getByRole("textbox", { name: "Message the lobby" })).toBeTruthy(); // the organiser writes to the lobby (T-711)
     expect(screen.getByRole("complementary", { name: "Waiting to join (2)" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Let Carol in" }));
     expect(lobby).toHaveBeenCalledWith("call-1", ["carol"], true);

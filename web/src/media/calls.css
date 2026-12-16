@@ -645,6 +645,16 @@
 /* "View lobby" and "Mute these notifications" on the lobby notice (T-698). */
 .bc-call-lobby-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; justify-content: flex-end; }
 .bc-call-lobby-list .bc-call-lobby-actions button { background: transparent; color: inherit; text-decoration: underline; padding-inline: 0.3rem; }
+/* The lobby chat (T-711): in the organiser's lobby list and on the waiting screen. */
+.bc-lobby-chat { display: grid; gap: 0.4rem; text-align: start; inline-size: min(100%, 26rem); margin-inline: auto; }
+.bc-lobby-chat h3 { margin: 0; font-size: 0.9rem; }
+.bc-lobby-chat ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; max-block-size: 12rem; overflow: auto; }
+.bc-call-lobby-list .bc-lobby-chat li, .bc-lobby-chat li { display: block; }
+.bc-lobby-chat li p { margin: 0.1rem 0 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.bc-lobby-chat time { opacity: 0.7; font-size: 0.8em; }
+.bc-lobby-chat-empty { margin: 0; opacity: 0.75; font-size: 0.85rem; }
+.bc-lobby-chat form { display: flex; gap: 0.4rem; }
+.bc-lobby-chat input { flex: 1 1 auto; min-inline-size: 0; border-radius: 0.4rem; border: 1px solid currentColor; padding: 0.3rem 0.5rem; background: transparent; color: inherit; }
 /* Call health (T-699): label and number on one line, in four parts. */
 .bc-call-health-body { overflow: auto; padding: 0 0.75rem 0.75rem; }
 .bc-call-health-body h3 { margin: 0.75rem 0 0.25rem; font-size: 0.9rem; }

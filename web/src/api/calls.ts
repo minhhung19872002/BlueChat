@@ -100,6 +100,9 @@ export const callSelf = (callId: string) => hosts.get(callId)?.meId;
 const hostOf = (path: string) => { const id = /^\/api\/v1\/calls\/([0-9a-f-]{36})/i.exec(path)?.[1]; return id ? hosts.get(id)?.hostId : undefined; };
 
 // Calls ring and run app-wide (outside the chat screen), so they call the API without the full client.
+/** A message the organisers sent to the lobby (T-711). */
+export interface LobbyMessage { id: string; senderId: string; senderName: string; text: string; sentAt: string }
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json", "Accept-Language": document.documentElement.lang || "en" };
   Object.assign(headers, sessionHeaders());
@@ -201,6 +204,9 @@ export const callsApi = {
   makeAttendee: (callId: string, userId: string) => request<CallInfo>("DELETE", `/api/v1/calls/${callId}/participants/${userId}/interpreter`),
   /** A meeting's lobby (T-151): let people in (none named: everyone waiting) or turn them away. */
   lobby: (callId: string, userIds: string[], admit: boolean) => request<CallInfo>("POST", `/api/v1/calls/${callId}/lobby`, { userIds, admit }),
+  /** The lobby chat (T-711): all of it for the organisers, what came while I wait for someone in the lobby. */
+  lobbyMessages: (callId: string) => request<LobbyMessage[]>("GET", `/api/v1/calls/${callId}/lobby/messages`),
+  sendLobbyMessage: (callId: string, text: string) => request<LobbyMessage>("POST", `/api/v1/calls/${callId}/lobby/messages`, { text }),
   /** "This is not a bot" (T-515): an organiser clears the suspected-bot mark. */
   /** "Edit display name" (T-664): my name in this meeting only; empty goes back to my own. */
   setName: (callId: string, name: string) => request<CallInfo>("PUT", `/api/v1/calls/${callId}/name`, { name }),

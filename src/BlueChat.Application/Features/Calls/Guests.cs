@@ -194,6 +194,7 @@ public sealed class GuestJoinMeetingHandler(BlueChatDbContext db, ITenantContext
             {
                 CallId = call.Id, UserId = pass.GuestId, GuestName = name, Role = GuestRole(options), ConsentedAt = consentNeeded ? clock.GetUtcNow() : null,
                 SuspectedBot = suspectedBot,
+                LobbyAt = clock.GetUtcNow(), // the lobby chat from here on (T-711)
                 // A suspected bot waits whatever the lobby settings say.
                 Response = suspectedBot ? CallResponse.Lobby
                     : options.LobbyBypass == LobbyBypass.Everyone && !guestsCurbed && !waitsForStart ? CallResponse.Admitted

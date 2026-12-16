@@ -126,6 +126,18 @@ public sealed class CallsController(IMediator mediator) : ControllerBase
 
     public sealed record LobbyBody(IReadOnlyList<Guid>? UserIds, bool Admit);
 
+    public sealed record LobbyMessageBody(string Text);
+
+    /// <summary>The lobby chat (T-711): the organisers write to the people waiting.</summary>
+    [HttpPost("calls/{callId:guid}/lobby/messages")]
+    public async Task<ApiResponse<LobbyMessageDto>> SendLobbyMessage(Guid callId, LobbyMessageBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SendLobbyMessage(callId, body.Text ?? ""), ct));
+
+    /// <summary>The lobby chat as the caller may see it (T-711).</summary>
+    [HttpGet("calls/{callId:guid}/lobby/messages")]
+    public async Task<ApiResponse<IReadOnlyList<LobbyMessageDto>>> LobbyMessages(Guid callId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetLobbyMessages(callId), ct));
+
     /// <summary>A meeting's lobby (T-151): let people in (no ids: everyone waiting) or turn them away.</summary>
     [HttpPost("calls/{callId:guid}/lobby")]
     public async Task<ApiResponse<CallDto>> Lobby(Guid callId, LobbyBody body, CancellationToken ct) =>

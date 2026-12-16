@@ -155,6 +155,7 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
     public DbSet<Call> Calls => Set<Call>();
 
     public DbSet<CallParticipant> CallParticipants => Set<CallParticipant>();
+    public DbSet<LobbyMessage> LobbyMessages => Set<LobbyMessage>();
 
     public DbSet<CallAttendance> CallAttendance => Set<CallAttendance>();
 
@@ -444,6 +445,14 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.Property(x => x.InterpretingInto).HasMaxLength(16);
             e.HasIndex(x => new { x.TenantId, x.CallId, x.UserId }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasIndex(x => new { x.TenantId, x.UserId, x.CreatedAt });
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<LobbyMessage>(e =>
+        {
+            e.ToTable("lobby_messages", "chat");
+            e.Property(x => x.Text).HasMaxLength(LobbyMessage.MaxText);
+            e.HasIndex(x => new { x.TenantId, x.CallId, x.SentAt });
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

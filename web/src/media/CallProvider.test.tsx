@@ -17,7 +17,8 @@ let joined: () => Promise<void> = () => new Promise(() => undefined);
 vi.mock("../api/calls", async (original) => ({
   ...(await original<typeof import("../api/calls")>()),
   callsApi: { start: (...args: unknown[]) => { started(...args); return Promise.resolve(call); }, ticket: (id: string, consent?: boolean) => ticket(id, consent),
-    consent: (id: string) => consentOf(id), reportQuality: () => Promise.resolve(), history: () => Promise.resolve([]) },
+    consent: (id: string) => consentOf(id), reportQuality: () => Promise.resolve(), history: () => Promise.resolve([]),
+    lobbyMessages: () => Promise.resolve([{ id: "l1", senderId: "o", senderName: "Olga", text: "Five more minutes.", sentAt: "2026-12-16T05:00:00Z" }]) },
 }));
 const connections: unknown[] = [];
 vi.mock("./callConnection", () => ({
@@ -69,8 +70,13 @@ describe("call provider", () => {
   it("joins once when let in from the lobby, however many changes say so before the room opens (BUG-126)", async () => {
     ticket.mockRejectedValueOnce(new ApiError(409, "call_in_lobby", "Conflict"))
       .mockResolvedValue({ callId: "call-1", participant: "p-me", signalUrl: "wss://node/ws", ticket: "t", role: 2, permissions: 16, meetingId: "m1" });
-    render(<CallProvider me="me"><Starter /></CallProvider>);
+    const view = render(<CallProvider me="me"><Starter /></CallProvider>);
     await waitFor(() => expect(ticket).toHaveBeenCalledTimes(1));
+    // T-711: the organisers write to the lobby; the pane opens by itself, read only.
+    expect(await view.findByRole("button", { name: "Lobby chat" })).toBeTruthy();
+    act(() => handlers.forEach((h) => h({ type: "call.lobbyMessage", payload: { callId: "call-1", message: { id: "l1" } } })));
+    expect(await view.findByText("Five more minutes.")).toBeTruthy();
+    expect(view.queryByRole("textbox", { name: "Message the lobby" })).toBeNull();
     // Let in, then at once another change of the room (someone else let in) that still shows me let in.
     const admitted = { ...call, participants: [{ userId: "me", response: 5, joinedAt: null, role: 2 }] };
     act(() => {

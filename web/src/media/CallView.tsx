@@ -40,6 +40,7 @@ import { Watermark, type CallWatermark } from "./Watermark";
 import { choosableLanguages, INTERPRETATION_LANGUAGES, interpretingNow, languageName, voiceVolume, type MeetingInterpreter } from "./interpretation";
 import { ArrangedControls } from "./ArrangedControls";
 import { DeviceMenu } from "./DeviceMenu";
+import { LobbyChat } from "./LobbyChat";
 
 /** As long as a display name may be in a meeting (T-664). */
 export const MAX_MEETING_NAME = 100;
@@ -185,7 +186,9 @@ export function useDelegateJoinTone(call: CallInfo | undefined) {
  * meetings", read 2026-12-15: "select View lobby to go right to the lobby or Mute these notifications"): muted, the notice and its chime
  * stay away for the rest of this call, and the people waiting are still listed in People.
  */
-function Lobby({ call, onView, onMute }: { call: CallInfo; onView?: () => void; onMute?: () => void }) {
+function Lobby({ call, onView, onMute, chat = false }: { call: CallInfo; onView?: () => void; onMute?: () => void;
+  /** I run the meeting: I write to the people waiting (T-711). */
+  chat?: boolean }) {
   const { t } = useTranslation();
   const waiting = call.participants.filter((p) => p.response === CallResponse.Lobby);
   if (waiting.length === 0) return null;
@@ -218,6 +221,7 @@ function Lobby({ call, onView, onMute }: { call: CallInfo; onView?: () => void; 
         <p className="bc-call-scam">{t("call.suspectedBotsHint")}</p>
         <ul>{bots.map(row)}</ul>
       </section>}
+      {chat && <LobbyChat callId={call.id} canSend />}
     </aside>
   );
 }
@@ -277,7 +281,7 @@ function People({ call, me, role, inRoom, snapshot, connection, admits, managesV
   return (
     <aside className="bc-call-people" aria-label={t("call.people")}>
       {/* With the panel open, the people waiting are listed in it (they would cover it otherwise). */}
-      {admits && <Lobby call={call} />}
+      {admits && <Lobby call={call} chat={runsMeeting(role)} />}
       <h2>{t("call.people")}</h2>
       {/* "Download attendance list" during the meeting (T-703; Microsoft Support "Manage meeting attendance reports in Microsoft Teams",
           read 2026-12-16: "You can also download an attendance report during a meeting by selecting People"): the report so far, as CSV. */}
@@ -1198,7 +1202,8 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
       </div>
       {role !== null && <p className="bc-call-role">{t(role === CallRole.Organizer ? "call.roleOrganizer" : role === CallRole.CoOrganizer ? "call.roleCoOrganizer"
         : role === CallRole.Presenter ? "call.rolePresenter" : "call.roleAttendee")}</p>}
-      {admits && call && !listing && !lobbyMuted && <Lobby call={call} onView={() => setListing(true)} onMute={() => setLobbyMuted(true)} />}
+      {admits && call && !listing && !lobbyMuted && <Lobby call={call} onView={() => setListing(true)} onMute={() => setLobbyMuted(true)}
+        chat={runsMeeting(role)} />}
       {listing && call && <People call={call} me={me} role={role} admits={admits} managesView={manages} meetingId={meetingId} inRoom={[...snapshot.participants.map((p) => p.id), (me ?? "").replace(/-/g, "")]}
         snapshot={snapshot} connection={connection} />}
       <div className="bc-call-reactions" aria-live="polite">

@@ -1955,6 +1955,21 @@ public sealed class MeetingOccurrenceResponse : Entity
     public MeetingResponse Response { get; set; }
 }
 
+/// <summary>chat.lobby_messages (T-711): what a meeting's organisers write to the people waiting in its lobby. Kept for the organisers;
+/// each person waiting sees what was sent while they waited, and none of it once let in.</summary>
+public sealed class LobbyMessage : Entity
+{
+    public const int MaxText = 1000;
+
+    public Guid CallId { get; set; }
+
+    public Guid SenderId { get; set; }
+
+    public required string Text { get; set; }
+
+    public DateTimeOffset SentAt { get; set; }
+}
+
 /// <summary>chat.call_participants: one row per person invited to a call (the caller included, as joined).</summary>
 public sealed class CallParticipant : Entity
 {
@@ -1995,6 +2010,9 @@ public sealed class CallParticipant : Entity
     /// policy's AllowIPAudio, AllowIPVideo, ScreenSharingMode and the guest access settings, T-232), worked out when they join so that
     /// rights given again by new meeting options never hand them back.</summary>
     public int PolicyDenied { get; set; }
+
+    /// <summary>When they last began waiting in the meeting's lobby (T-711): they see the lobby chat from then on.</summary>
+    public DateTimeOffset? LobbyAt { get; set; }
 
     /// <summary>Joined a meeting that prevents screen captures from an app that cannot (T-592): voices only, no video or shared screens,
     /// kept for this join so that later option changes do not lift it ("it will take effect after everyone leaves and rejoins").</summary>
