@@ -70,6 +70,8 @@ describe("settings persistence", { timeout: 20_000 }, () => {
     expect(screen.getByRole("switch", { name: "settings.callSounds" }).getAttribute("aria-checked")).toBe("true");
     // T-566: the meeting start toggle, on by default.
     expect(screen.getByRole("switch", { name: "settings.meetingStartNotifications" }).getAttribute("aria-checked")).toBe("true");
+    // T-706: Meet now start notifications, on by default.
+    expect(screen.getByRole("switch", { name: "settings.meetNowStartNotifications" }).getAttribute("aria-checked")).toBe("true");
     // T-687: the meeting join bar, on by default, kept on this device and announced to the shell.
     const joinBar = screen.getByRole("switch", { name: "settings.meetingJoinBar" });
     expect(joinBar.getAttribute("aria-checked")).toBe("true");

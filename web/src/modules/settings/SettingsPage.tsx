@@ -359,6 +359,9 @@ function NotificationsCard({ settings, change }: { settings: UserSettings; chang
     <Form.Item label={t("settings.meetingStartNotifications")} htmlFor="bc-meeting-start">
       <Switch id="bc-meeting-start" checked={settings.meetingStartNotifications !== false} onChange={(value) => change("meetingStartNotifications", value)} />
     </Form.Item>
+    <Form.Item label={t("settings.meetNowStartNotifications")} htmlFor="bc-meet-now-start">
+      <Switch id="bc-meet-now-start" checked={settings.meetNowStartNotifications !== false} onChange={(value) => change("meetNowStartNotifications", value)} />
+    </Form.Item>
     {/* T-687: kept on this device. */}
     <Form.Item label={t("settings.meetingJoinBar")} htmlFor="bc-meeting-join-bar" extra={t("settings.meetingJoinBarHelp")}>
       <Switch id="bc-meeting-join-bar" checked={joinBar} onChange={(on) => {

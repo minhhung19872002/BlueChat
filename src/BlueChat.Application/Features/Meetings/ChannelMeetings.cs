@@ -28,7 +28,7 @@ public sealed class MeetInChannelValidator : AbstractValidator<MeetInChannel>
 }
 
 public sealed class MeetInChannelHandler(BlueChatDbContext db, ICurrentUser currentUser, IMediator mediator, BlueChat.Infrastructure.Policies.IPolicyResolver policies,
-    TimeProvider clock) : IRequestHandler<MeetInChannel, ChannelMeetingDto>
+    TimeProvider clock, BlueChat.Infrastructure.Activity.ActivityFeed activity) : IRequestHandler<MeetInChannel, ChannelMeetingDto>
 {
     public async Task<ChannelMeetingDto> Handle(MeetInChannel request, CancellationToken ct)
     {
@@ -59,6 +59,7 @@ public sealed class MeetInChannelHandler(BlueChatDbContext db, ICurrentUser curr
             Options = MeetingOptionsDto.FromPolicy(policy),
         };
         db.Meetings.Add(meeting);
+        await activity.MeetNowStartedAsync(post.PostId, request.TeamId, request.ChannelId, title, ct);
         await db.SaveChangesAsync(ct);
         var call = await mediator.Send(new StartCall(post.PostId, request.Video), ct);
         return new ChannelMeetingDto(post.PostId, meeting.Id, title, call);

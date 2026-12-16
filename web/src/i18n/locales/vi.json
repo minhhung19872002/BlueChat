@@ -341,6 +341,7 @@
     "calendarShow_feed": "Chỉ trong Hoạt động",
     "calendarShow_off": "Tắt",
     "meetingStartNotifications": "Thông báo cuộc họp bắt đầu",
+    "meetNowStartNotifications": "Thông báo khi có người họp ngay",
     "meetingJoinBar": "Hiện thanh tham gia cuộc họp",
     "meetingJoinBarHelp": "Khi cuộc họp của bạn đang diễn ra, thanh trên cùng mời bạn tham gia. Lưu trên máy này.",
     "meetingChatAccepted": "Thông báo chat cuộc họp với cuộc họp tôi đã chấp nhận",
@@ -658,6 +659,7 @@
       "meetingForwarded": "{name} đã chuyển tiếp cuộc họp: {title}",
       "meetingUpdated": "{name} đã cập nhật {title}",
       "meetingCancelled": "{name} đã huỷ {title}",
+      "meetingStarted": "{name} đã bắt đầu cuộc họp trong {place}: {title}",
       "addedAsDelegate": "{name} đã chọn bạn làm người được ủy quyền: cuộc gọi tới họ có thể đổ chuông cho bạn",
       "appNotification": "{name}: {title}",
       "reminder": "Lời nhắc về một tin nhắn"

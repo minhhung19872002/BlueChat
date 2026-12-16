@@ -341,6 +341,7 @@
     "calendarShow_feed": "Only show in feed",
     "calendarShow_off": "Off",
     "meetingStartNotifications": "Meeting start notifications",
+    "meetNowStartNotifications": "Meet now start notifications",
     "meetingJoinBar": "Show meeting join bar",
     "meetingJoinBarHelp": "While a meeting of yours is going on, the top bar offers to join it. Kept on this device.",
     "meetingChatAccepted": "Meeting chat notifications for meetings I've accepted",
@@ -658,6 +659,7 @@
       "meetingForwarded": "{name} forwarded {title}",
       "meetingUpdated": "{name} updated {title}",
       "meetingCancelled": "{name} cancelled {title}",
+      "meetingStarted": "{name} started a meeting in {place}: {title}",
       "addedAsDelegate": "{name} made you their delegate: their calls can ring you",
       "appNotification": "{name}: {title}",
       "reminder": "Reminder about a message"

@@ -257,6 +257,10 @@ public sealed record UserSettingsDto
     /// <summary>"Meeting start notifications" (T-566): "can be turned on or off using the toggle".</summary>
     public bool MeetingStartNotifications { get; init; } = true;
 
+    /// <summary>"Turn on or off Meet now start notifications." (T-706; Microsoft Support "Manage notifications in Microsoft Teams", read
+    /// 2026-12-16): someone starting "Meet now" in a channel I read.</summary>
+    public bool MeetNowStartNotifications { get; init; } = true;
+
     /// <summary>Suggest scheduling a message while the other person is outside their work hours (T-486, T-487); Microsoft Support
     /// "Schedule send suggestions in Teams chat": people can turn the suggestions off.</summary>
     public bool ScheduleSendSuggestions { get; init; } = true;

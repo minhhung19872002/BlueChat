@@ -43,9 +43,20 @@ public sealed class ChannelMeetingTests(StackFixture stack)
         var (teamId, channelId) = (team.GetProperty("id").GetGuid(), team.GetProperty("channels")[0].GetProperty("id").GetGuid());
         var channel = $"/api/v1/teams/{teamId}/channels/{channelId}";
 
+        // Cy turned "Meet now start notifications" off (T-706).
+        await DataAsync(await cy.Client.PutAsJsonAsync("/api/v1/me/settings", new { meetNowStartNotifications = false }));
         var started = await DataAsync(await ann.Client.PostAsJsonAsync($"{channel}/meet-now", new { title = "Daily sync", video = true }));
         var postId = started.GetProperty("postId").GetGuid();
         ((CallState)started.GetProperty("call").GetProperty("state").GetInt32()).Should().Be(CallState.Active, "the room opens at once");
+        // Ben hears that Ann started it; the entry opens its post. Cy and Ann don't.
+        async Task<List<JsonElement>> StartedAsync(Person person) => (await DataAsync(await person.Client.GetAsync("/api/v1/activity?filter=all")))
+            .EnumerateArray().Where(a => a.GetProperty("kind").GetInt32() == (int)ActivityKind.MeetingStarted).ToList();
+        var startedEntry = (await StartedAsync(ben)).Should().ContainSingle().Subject;
+        (startedEntry.GetProperty("detail").GetString(), startedEntry.GetProperty("actorName").GetString(), startedEntry.GetProperty("conversationId").GetGuid(),
+            startedEntry.GetProperty("channelId").GetGuid())
+            .Should().Be(("Daily sync", "Ann", postId, channelId));
+        (await StartedAsync(cy)).Should().BeEmpty();
+        (await StartedAsync(ann)).Should().BeEmpty();
 
         // The post shows the meeting and that its room is open.
         var post = (await DataAsync(await ben.Client.GetAsync($"{channel}/posts"))).EnumerateArray().Single(p => p.GetProperty("postId").GetGuid() == postId);

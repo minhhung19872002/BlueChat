@@ -1287,6 +1287,9 @@ public enum ActivityKind
 
     /// <summary>The organiser cancelled a meeting this person is invited to (T-567): the title in <c>Detail</c>.</summary>
     MeetingCancelled,
+
+    /// <summary>Someone started "Meet now" in a channel this person reads (T-706): the title in <c>Detail</c>; the entry opens its post.</summary>
+    MeetingStarted,
 }
 
 /// <summary>activity.items: one entry of a person's activity feed (spec 8.4). What it points at (conversation, message,

@@ -580,6 +580,7 @@
   "push.meetingforwarded": "{0} forwarded your meeting",
   "push.meetingupdated": "{0} updated a meeting: {1}",
   "push.meetingcancelled": "{0} cancelled a meeting: {1}",
+  "push.meetingstarted": "{0} started a meeting: {1}",
   "digest.unreadChats": "Chats with unread messages: {0}",
   "error.questions_full": "This meeting has as many questions as it can take from you.",
   "admin_center.summary.active_users": "People active (7 days)",

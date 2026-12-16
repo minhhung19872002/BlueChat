@@ -176,6 +176,32 @@ public sealed class ActivityFeed(BlueChatDbContext db, ICurrentUser currentUser,
         }
     }
 
+    /// <summary>
+    /// "Meet now" started in a channel (T-706): everyone who reads the channel hears of it, unless they turned "Meet now start
+    /// notifications" off; the entry opens the meeting's post.
+    /// </summary>
+    public async Task MeetNowStartedAsync(Guid postId, Guid teamId, Guid channelId, string title, CancellationToken ct)
+    {
+        var channel = await db.Channels.AsNoTracking().SingleAsync(item => item.Id == channelId, ct);
+        var readers = await ChannelReaders.UserIds(db, channel).Where(id => id != currentUser.UserId).ToListAsync(ct);
+        var settings = await db.UserSettings.AsNoTracking().Where(s => readers.Contains(s.UserId)).Select(s => new { s.UserId, s.Settings }).ToListAsync(ct);
+        var off = new HashSet<Guid>();
+        foreach (var row in settings)
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(row.Settings);
+            if (doc.RootElement.TryGetProperty("meetNowStartNotifications", out var value) && value.ValueKind == System.Text.Json.JsonValueKind.False)
+            {
+                off.Add(row.UserId);
+            }
+        }
+
+        foreach (var userId in readers.Where(id => !off.Contains(id)))
+        {
+            Add(new ActivityItem { UserId = userId, Kind = ActivityKind.MeetingStarted, ActorId = currentUser.UserId, ConversationId = postId,
+                TeamId = teamId, ChannelId = channelId, Detail = Short(title) });
+        }
+    }
+
     /// <summary>A reply in a channel post: its author hears of it ("replies to your posts"), unless they wrote it.</summary>
     public async Task ReplyAsync(ChatMessage reply, CancellationToken ct)
     {
