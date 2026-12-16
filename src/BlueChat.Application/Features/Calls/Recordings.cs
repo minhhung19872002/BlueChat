@@ -63,6 +63,14 @@ public sealed class SetRecordingHandler(BlueChatDbContext db, ICurrentUser curre
                 MeetingRecorders.Organizers => runs,
                 _ => runs || presenter,
             };
+        // Guests and people of another organisation neither start nor stop a recording (T-726; Microsoft Support "Start, stop, and find meeting
+        // recordings in Microsoft Teams", read 2026-12-16: "Guests can't record meetings."; another organisation, guest or anonymous: "No").
+        if (allowed && (me?.GuestName is not null
+            || await db.Users.AsNoTracking().AnyAsync(u => u.Id == currentUser.UserId && (u.IsGuest || u.ExternalTenantId != null), ct)))
+        {
+            allowed = false;
+        }
+
         if (!allowed && !(request.Continuing && request.On))
         {
             throw AppException.Forbidden("recording_forbidden");

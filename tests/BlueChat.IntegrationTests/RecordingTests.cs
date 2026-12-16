@@ -383,6 +383,32 @@ public sealed class RecordingTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task A_guest_neither_starts_nor_stops_a_recording()
+    {
+        // T-726: "Guests can't record meetings."; another organisation, guest or anonymous: "No".
+        var tenant = "r12-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = await PersonAsync(tenant, "Ann");
+        var gus = await PersonAsync(tenant, "Gus");
+        await using var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection);
+        await MediaNodes.ReportAsync(valkey.GetDatabase(), new MediaNodeInfo("node-r12", "wss://node-r12.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow,
+            "ws://media-r12:8080"), new Dictionary<Guid, int>());
+        await Recorders.ReportAsync(valkey.GetDatabase(), new RecorderInfo("r12-" + Guid.NewGuid().ToString("N")[..6], 0, 10, DateTimeOffset.UtcNow));
+        var chat = (await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = gus.Id }))).GetProperty("id").GetGuid();
+        var callId = (await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }))).GetProperty("id").GetGuid();
+        await DataAsync(await ann.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        await DataAsync(await gus.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        var (scope, db) = stack.Db();
+        await using (scope)
+        {
+            await db.Users.IgnoreQueryFilters().Where(u => u.Id == gus.Id).ExecuteUpdateAsync(u => u.SetProperty(x => x.IsGuest, true));
+        }
+
+        await RefusedAsync(await gus.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/recording", new { on = true }), HttpStatusCode.Forbidden, "recording_forbidden");
+        await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/recording", new { on = true }));
+        await RefusedAsync(await gus.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/recording", new { on = false }), HttpStatusCode.Forbidden, "recording_forbidden");
+    }
+
+    [Fact]
     public async Task A_one_on_one_call_is_recorded_as_the_starters_calling_policy_says()
     {
         // T-637: AllowCloudRecordingForCalls and CallRecordingExpirationDays ("Default is 60 days"), not the meeting policy.
