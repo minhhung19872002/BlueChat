@@ -89,11 +89,12 @@ public sealed class MeetingRoomTests(StackFixture stack)
         var binh = await PersonAsync(tenant, "Binh");
         var cuong = await PersonAsync(tenant, "Cuong");
         await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-full");
-        var created = (await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        var response = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
         {
             title = "All hands", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC",
             invitees = new object[] { new { userId = an.Id, required = true }, new { userId = binh.Id, required = true }, new { userId = cuong.Id, required = true } },
-        }))).GetProperty("meeting");
+        }));
+        var created = response.GetProperty("meeting");
         var (id, chat) = (created.GetProperty("id").GetGuid(), created.GetProperty("conversationId").GetGuid());
         await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", new
         {
@@ -129,6 +130,14 @@ public sealed class MeetingRoomTests(StackFixture stack)
         var full = await DataAsync(await org.Client.GetAsync($"/api/v1/calls/{callId}"));
         full.GetProperty("atCapacity").GetBoolean().Should().BeTrue();
         full.GetProperty("participants").EnumerateArray().Single(p => p.GetProperty("userId").GetGuid() == binh.Id).GetProperty("viewOnly").GetBoolean().Should().BeTrue();
+
+        // Someone in through the link who lands view-only neither reads nor writes the meeting chat; an invitee keeps it (T-723).
+        var dung = await PersonAsync(tenant, "Dung");
+        await DataAsync(await dung.Client.PostAsJsonAsync($"/api/v1/meetings/by-code/{created.GetProperty("joinCode").GetString()}/join",
+            new { passcode = response.GetProperty("passcode").GetString() }));
+        (await DataAsync(await dung.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null))).GetProperty("viewOnly").GetBoolean().Should().BeTrue();
+        await RefusedAsync(await dung.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new { clientMessageId = Guid.NewGuid(), text = "hello", importance = 0 }), HttpStatusCode.Forbidden, "audience_chat_disabled");
+        (await binh.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new { clientMessageId = Guid.NewGuid(), text = "hello", importance = 0 })).IsSuccessStatusCode.Should().BeTrue("an invitee keeps the chat");
 
         // The organiser's policy turns the view-only experience off: nobody more gets in.
         (scope, db) = stack.Db(tenantId);

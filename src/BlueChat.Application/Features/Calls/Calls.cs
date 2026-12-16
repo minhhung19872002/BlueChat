@@ -891,6 +891,16 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
                 }
 
                 participant.ViewOnly = true;
+
+                // "View-only attendees can't: ... See or participate in the meeting chat." Someone in its chat only through the link (not an
+                // invitee) is its audience from now on: neither reading nor writing it, as a town hall's audience (BUG-079).
+                if (!await db.MeetingInvitees.AnyAsync(i => i.MeetingId == meeting.Id && i.UserId == currentUser.UserId, ct)
+                    && await db.ConversationMembers.FirstOrDefaultAsync(m => m.ConversationId == meeting.ConversationId && m.UserId == currentUser.UserId
+                        && m.Role == ConversationMemberRole.Member, ct) is { } chatMember)
+                {
+                    chatMember.Role = ConversationMemberRole.Audience;
+                    chatMember.HistoryToSequence = 0;
+                }
             }
         }
 
