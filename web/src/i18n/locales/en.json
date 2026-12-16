@@ -2392,6 +2392,8 @@
     "email": "Email",
     "hidden": "Identity hidden",
     "stillIn": "still in",
+    "breakoutRooms": "Breakout rooms",
+    "inRoom": "{room}: {from}–{to}",
     "download": "Download CSV",
     "downloadFailed": "The report could not be downloaded."
   },

@@ -54,7 +54,8 @@ describe("attendance report", () => {
       callId: id, meetingId: "m1", title: "Weekly", startedAt: "", endedAt: null,
       people: id === "c2"
         ? [{ userId: "u1", displayName: "Lan", email: null, role: 0, firstJoin: "2026-12-08T02:00:00Z", lastLeave: "2026-12-08T02:45:00Z", seconds: 2700, stretches: [] },
-          { userId: "u2", displayName: "Minh", email: null, role: 2, firstJoin: "2026-12-08T02:05:00Z", lastLeave: null, seconds: 65, stretches: [] }]
+          { userId: "u2", displayName: "Minh", email: null, role: 2, firstJoin: "2026-12-08T02:05:00Z", lastLeave: null, seconds: 65, stretches: [],
+            rooms: [{ room: "Budget", joinedAt: "2026-12-08T02:10:00Z", leftAt: "2026-12-08T02:30:00Z" }] }]
         : [{ userId: "u3", displayName: "Thu", email: null, role: 2, firstJoin: "2026-12-01T02:00:00Z", lastLeave: "2026-12-01T02:10:00Z", seconds: 600, stretches: [] }],
     }));
     const createObjectURL = vi.fn(() => "blob:x");
@@ -65,8 +66,12 @@ describe("attendance report", () => {
     expect(await screen.findByRole("rowheader", { name: "Lan" })).toBeTruthy();
     expect(screen.getByRole("row", { name: /Minh/ }).textContent).toContain("still in");
     expect(screen.getByRole("row", { name: /Lan/ }).textContent).toContain("45:00");
+    // T-716: which breakout room, from when until when.
+    expect(screen.getByRole("columnheader", { name: "Breakout rooms" })).toBeTruthy();
+    expect(screen.getByRole("row", { name: /Minh/ }).textContent).toMatch(/Budget: .+–.+/);
     fireEvent.change(screen.getByLabelText("When"), { target: { value: "c1" } });
     expect(await screen.findByRole("rowheader", { name: "Thu" })).toBeTruthy();
+    expect(screen.queryByRole("columnheader", { name: "Breakout rooms" })).toBeNull(); // nobody went into one that time
 
     fireEvent.click(screen.getByRole("button", { name: "Download CSV" }));
     await waitFor(() => expect(attendanceCsv).toHaveBeenCalledWith("c1"));

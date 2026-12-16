@@ -17,7 +17,12 @@ public sealed record AttendanceStretchDto(DateTimeOffset JoinedAt, DateTimeOffse
 /// An event whose organiser's events policy shows identities only (T-667) leaves the times, the duration and the role out (null, 0, none).</summary>
 /// <remarks>Someone who turned "Identify me in attendance reports" off (T-705) comes with <c>Hidden</c>, no name and no email.</remarks>
 public sealed record AttendeeDto(Guid UserId, string DisplayName, string? Email, CallRole? Role, DateTimeOffset? FirstJoin, DateTimeOffset? LastLeave,
-    int Seconds, IReadOnlyList<AttendanceStretchDto> Stretches, bool Hidden = false);
+    int Seconds, IReadOnlyList<AttendanceStretchDto> Stretches, bool Hidden = false, IReadOnlyList<BreakoutVisitDto>? Rooms = null);
+
+/// <summary>A time someone was in one of the meeting's breakout rooms (T-716; Microsoft Support "Manage breakout rooms in Microsoft Teams",
+/// read 2026-12-16: "Learn which breakout room each person has joined, when they entered it, and when they left."; "Attendance reports don't
+/// include data from deleted breakout rooms.").</summary>
+public sealed record BreakoutVisitDto(string Room, DateTimeOffset JoinedAt, DateTimeOffset? LeftAt);
 
 /// <summary>The attendance of one meeting room (one call of the meeting's chat).</summary>
 public sealed record AttendanceReportDto(Guid CallId, Guid MeetingId, string Title, DateTimeOffset StartedAt, DateTimeOffset? EndedAt, IReadOnlyList<AttendeeDto> People,
@@ -76,6 +81,25 @@ public sealed class GetAttendanceHandler(BlueChatDbContext db, ICurrentUser curr
                 list.All(s => s.LeftAt is not null) ? list.Max(s => s.LeftAt) : null, Math.Max(0, seconds),
                 list.Select(s => new AttendanceStretchDto(s.JoinedAt, s.LeftAt)).ToList());
         }).OrderBy(p => p.FirstJoin).ToList();
+        // Their breakout rooms (T-716): the rooms' calls while this one ran; deleted rooms are gone from the query.
+        var roomRows = await (from room in db.BreakoutRooms.AsNoTracking()
+                              where room.MeetingId == meeting.Id
+                              join roomMeeting in db.Meetings.AsNoTracking() on room.RoomMeetingId equals roomMeeting.Id
+                              select new { room.Name, roomMeeting.ConversationId }).ToListAsync(ct);
+        if (roomRows.Count > 0)
+        {
+            var end = call.EndedAt ?? now;
+            var roomChats = roomRows.Select(r => r.ConversationId).ToList();
+            var roomCalls = await db.Calls.AsNoTracking().Where(c => roomChats.Contains(c.ConversationId) && c.CreatedAt >= call.CreatedAt && c.CreatedAt <= end)
+                .Select(c => new { c.Id, c.ConversationId }).ToListAsync(ct);
+            var roomOf = roomCalls.ToDictionary(c => c.Id, c => roomRows.First(r => r.ConversationId == c.ConversationId).Name);
+            var callIds = roomOf.Keys.ToList();
+            var inRooms = await db.CallAttendance.AsNoTracking().Where(a => callIds.Contains(a.CallId) && ids.Contains(a.UserId)).OrderBy(a => a.JoinedAt).ToListAsync(ct);
+            var visits = inRooms.GroupBy(a => a.UserId).ToDictionary(g => g.Key,
+                g => (IReadOnlyList<BreakoutVisitDto>)g.Select(a => new BreakoutVisitDto(roomOf[a.CallId], a.JoinedAt, a.LeftAt)).ToList());
+            people = people.Select(p => visits.TryGetValue(p.UserId, out var v) ? p with { Rooms = v } : p).ToList();
+        }
+
         // People who don't want to be identified in attendance reports (T-705): their attendance counts, without who they are.
         var settings = await db.UserSettings.AsNoTracking().Where(s => ids.Contains(s.UserId)).Select(s => new { s.UserId, s.Settings }).ToListAsync(ct);
         var hidden = settings.Where(s => !System.Text.Json.JsonSerializer.Deserialize<BlueChat.Application.Features.Me.UserSettingsDto>(s.Settings,
@@ -86,7 +110,7 @@ public sealed class GetAttendanceHandler(BlueChatDbContext db, ICurrentUser curr
             && (await policies.EventsAsync(meeting.OrganizerId, ct)).InfoShownInReportMode == BlueChat.Infrastructure.Policies.ReportInfo.IdentityOnly;
         if (identityOnly)
         {
-            people = people.Select(p => p with { Role = null, FirstJoin = null, LastLeave = null, Seconds = 0, Stretches = [] })
+            people = people.Select(p => p with { Role = null, FirstJoin = null, LastLeave = null, Seconds = 0, Stretches = [], Rooms = null })
                 .OrderBy(p => p.DisplayName, StringComparer.CurrentCultureIgnoreCase).ToList();
         }
 
@@ -112,12 +136,20 @@ public sealed class GetAttendanceHandler(BlueChatDbContext db, ICurrentUser curr
             return csv.ToString();
         }
 
-        csv.Append("Name,Email,Role,First join,Last leave,Duration (s)\r\n");
+        // Breakout rooms (T-716): "To reference breakout room data later, download the attendance report in CSV format."
+        var rooms = report.People.Any(p => p.Rooms is { Count: > 0 });
+        csv.Append("Name,Email,Role,First join,Last leave,Duration (s)").Append(rooms ? ",Breakout rooms\r\n" : "\r\n");
         foreach (var p in report.People)
         {
             csv.Append(CsvCells.Text(NameOf(p))).Append(',').Append(CsvCells.Text(p.Email)).Append(',').Append(p.Role?.ToString() ?? "")
                 .Append(',').Append(CsvCells.Time(p.FirstJoin)).Append(',').Append(CsvCells.Time(p.LastLeave)).Append(',')
-                .Append(p.Seconds.ToString(CultureInfo.InvariantCulture)).Append("\r\n");
+                .Append(p.Seconds.ToString(CultureInfo.InvariantCulture));
+            if (rooms)
+            {
+                csv.Append(',').Append(CsvCells.Text(string.Join("; ", (p.Rooms ?? []).Select(v => $"{v.Room} {CsvCells.Time(v.JoinedAt)}/{CsvCells.Time(v.LeftAt)}"))));
+            }
+
+            csv.Append("\r\n");
         }
 
         return csv.ToString();

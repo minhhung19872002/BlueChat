@@ -2392,6 +2392,8 @@
     "email": "Email",
     "hidden": "Đã ẩn danh tính",
     "stillIn": "đang trong họp",
+    "breakoutRooms": "Phòng nhóm",
+    "inRoom": "{room}: {from}–{to}",
     "download": "Tải CSV",
     "downloadFailed": "Không tải được báo cáo."
   },

@@ -236,6 +236,8 @@ export interface Attendee {
   lastLeave: string | null;
   seconds: number;
   stretches: { joinedAt: string; leftAt: string | null }[];
+  /** The breakout rooms they entered, when, and until when (T-716). */
+  rooms?: { room: string; joinedAt: string; leftAt: string | null }[] | null;
 }
 
 /** After a meeting (T-177). */

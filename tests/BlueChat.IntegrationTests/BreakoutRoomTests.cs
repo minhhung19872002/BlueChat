@@ -202,10 +202,30 @@ public sealed class BreakoutRoomTests(StackFixture stack)
         ((CallState)(await DataAsync(await org.Client.GetAsync($"/api/v1/calls/{roomCall}"))).GetProperty("state").GetInt32()).Should().Be(CallState.Ended);
         await RefusedAsync(await org.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/breakouts/announce", new { text = "Hello?" }), HttpStatusCode.Conflict,
             "breakouts_closed");
+        // T-716: the attendance report says which room each person entered, when, and until when; the CSV too.
+        var tenantId = (await DataAsync(await org.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        var at = DateTimeOffset.UtcNow;
+        var (reportScope, db) = stack.Db(tenantId);
+        await using (reportScope)
+        {
+            db.CallAttendance.Add(new CallAttendance { CallId = main, UserId = chi.Id, JoinedAt = at.AddMinutes(-10), LeftAt = at.AddMinutes(-9) });
+            db.CallAttendance.Add(new CallAttendance { CallId = roomCall, UserId = chi.Id, JoinedAt = at.AddMinutes(-8), LeftAt = at.AddMinutes(-2) });
+            await db.SaveChangesAsync();
+        }
+
+        static IEnumerable<string?> RoomsOf(JsonElement report, Guid userId) => report.GetProperty("people").EnumerateArray()
+            .Single(p => p.GetProperty("userId").GetGuid() == userId).GetProperty("rooms") is { ValueKind: JsonValueKind.Array } rooms
+            ? rooms.EnumerateArray().Select(v => v.GetProperty("room").GetString()) : [];
+        RoomsOf(await DataAsync(await org.Client.GetAsync($"/api/v1/calls/{main}/attendance")), chi.Id).Should().Contain("Budget");
+        var csv = await (await org.Client.GetAsync($"/api/v1/calls/{main}/attendance.csv")).Content.ReadAsStringAsync();
+        csv.Should().Contain("Breakout rooms").And.Contain("Budget " + at.AddMinutes(-8).UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'"));
+
         // New rooms replace the closed ones.
         var again = await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/breakouts", new { count = 3, automatic = false }));
         again.GetProperty("rooms").GetArrayLength().Should().Be(3);
         again.GetProperty("rooms").EnumerateArray().Should().OnlyContain(r => r.GetProperty("people").GetArrayLength() == 0);
+        // "Attendance reports don't include data from deleted breakout rooms."
+        RoomsOf(await DataAsync(await org.Client.GetAsync($"/api/v1/calls/{main}/attendance")), chi.Id).Should().BeEmpty();
     }
 
     [Fact]

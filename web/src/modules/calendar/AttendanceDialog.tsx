@@ -21,6 +21,8 @@ export function AttendanceDialog({ meeting, onClose }: { meeting: Meeting; onClo
   const [error, setError] = useState<string | null>(null);
   const when = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" });
   const time = new Intl.DateTimeFormat(i18n.language, { timeStyle: "short" });
+  // A column for breakout rooms when anyone went into one (T-716).
+  const breakouts = !!report.data?.people.some((p) => (p.rooms ?? []).length > 0);
 
   const download = async () => {
     if (!callId) return;
@@ -58,7 +60,8 @@ export function AttendanceDialog({ meeting, onClose }: { meeting: Meeting; onClo
       </table></>}
       {report.data && !report.data.identityOnly && <table>
         <thead><tr><th scope="col">{t("attendance.name")}</th><th scope="col">{t("attendance.role")}</th><th scope="col">{t("attendance.joined")}</th>
-          <th scope="col">{t("attendance.left")}</th><th scope="col">{t("attendance.duration")}</th></tr></thead>
+          <th scope="col">{t("attendance.left")}</th><th scope="col">{t("attendance.duration")}</th>
+          {breakouts && <th scope="col">{t("attendance.breakoutRooms")}</th>}</tr></thead>
         <tbody>
           {report.data.people.map((p) => (
             <tr key={p.userId}>
@@ -67,6 +70,9 @@ export function AttendanceDialog({ meeting, onClose }: { meeting: Meeting; onClo
               <td>{p.firstJoin ? time.format(new Date(p.firstJoin)) : ""}</td>
               <td>{p.lastLeave ? time.format(new Date(p.lastLeave)) : t("attendance.stillIn")}</td>
               <td>{callDuration(p.seconds)}</td>
+              {/* T-716: "which breakout room each person has joined, when they entered it, and when they left" */}
+              {breakouts && <td>{(p.rooms ?? []).map((v, i) => <div key={i}>{t("attendance.inRoom", { room: v.room,
+                from: time.format(new Date(v.joinedAt)), to: v.leftAt ? time.format(new Date(v.leftAt)) : t("attendance.stillIn") })}</div>)}</td>}
             </tr>
           ))}
         </tbody>
