@@ -42,6 +42,14 @@ public sealed class AdminAuditLogTests(StackFixture stack)
         lines.Should().HaveCount(4);
         csv.Should().NotContain(",{\"Type\"", "JSON cells are quoted").And.NotContain("Elsewhere");
 
+        // A keyword anywhere in the row, any case, % and _ taken literally (T-733); the export follows it.
+        var found = (await DataAsync(await admin.GetAsync("/api/v1/admin/audit?keyword=hyperlink"))).EnumerateArray().ToList();
+        found.Should().ContainSingle().Which.GetProperty("newValue").GetString().Should().Contain("HYPERLINK");
+        (await DataAsync(await admin.GetAsync("/api/v1/admin/audit?keyword=elsewhere"))).GetArrayLength().Should().Be(0, "only this organisation's rows");
+        (await DataAsync(await admin.GetAsync("/api/v1/admin/audit?keyword=%25"))).GetArrayLength().Should().Be(0);
+        (await (await admin.GetAsync("/api/v1/admin/audit/export?keyword=HyperLink")).Content.ReadAsStringAsync())
+            .TrimStart('\ufeff').Split("\r\n", StringSplitOptions.RemoveEmptyEntries).Should().HaveCount(2);
+
         // Without the permission: nothing.
         var member = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Member")), "en");
         (await member.GetAsync("/api/v1/admin/audit")).StatusCode.Should().Be(HttpStatusCode.Forbidden);

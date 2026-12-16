@@ -29,9 +29,10 @@ export function AuditAdmin() {
         e.preventDefault();
         const from = day(draft.from, false);
         const to = day(draft.to, true);
-        setFilter({ action: draft.action?.trim() || undefined, from: from ? new Date(from).toISOString() : undefined, to: to ? new Date(to).toISOString() : undefined });
+        setFilter({ action: draft.action?.trim() || undefined, keyword: draft.keyword?.trim() || undefined, from: from ? new Date(from).toISOString() : undefined, to: to ? new Date(to).toISOString() : undefined });
       }}>
         <label>{t("admin.audit.action")}<input value={draft.action ?? ""} placeholder="policy." onChange={(e) => setDraft({ ...draft, action: e.target.value })} /></label>
+        <label>{t("admin.audit.keyword")}<input type="search" value={draft.keyword ?? ""} onChange={(e) => setDraft({ ...draft, keyword: e.target.value })} /></label>
         <label>{t("admin.audit.from")}<input type="date" value={draft.from ?? ""} onChange={(e) => setDraft({ ...draft, from: e.target.value })} /></label>
         <label>{t("admin.audit.to")}<input type="date" value={draft.to ?? ""} onChange={(e) => setDraft({ ...draft, to: e.target.value })} /></label>
         <button type="submit">{t("admin.audit.apply")}</button>

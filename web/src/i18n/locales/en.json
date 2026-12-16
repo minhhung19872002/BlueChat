@@ -2950,6 +2950,7 @@
     },
     "audit": {
       "title": "Audit log",
+      "keyword": "Keyword",
       "action": "Action",
       "from": "From",
       "to": "To",

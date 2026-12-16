@@ -6,7 +6,7 @@ export interface AuditRow {
   entity: string | null; entityId: string | null; oldValue: string | null; newValue: string | null;
 }
 export interface AuditVerification { valid: boolean; checked: number; firstBrokenId: number | null }
-export interface AuditFilter { from?: string; to?: string; action?: string }
+export interface AuditFilter { from?: string; to?: string; action?: string; keyword?: string }
 
 const query = (f: AuditFilter, extra: Record<string, string> = {}) => new URLSearchParams(Object.entries({ ...f, ...extra })
   .filter(([, v]) => v !== undefined && v !== "") as [string, string][]).toString();

@@ -23,7 +23,11 @@ describe("audit log admin", () => {
     expect(audit.list).toHaveBeenLastCalledWith({}, 101);
     fireEvent.change(screen.getByLabelText("Action"), { target: { value: " policy. " } });
     fireEvent.click(screen.getByRole("button", { name: "Show" }));
-    await waitFor(() => expect(audit.list).toHaveBeenLastCalledWith({ action: "policy.", from: undefined, to: undefined }, undefined));
+    await waitFor(() => expect(audit.list).toHaveBeenLastCalledWith({ action: "policy.", keyword: undefined, from: undefined, to: undefined }, undefined));
+    // A keyword anywhere in the row (T-733).
+    fireEvent.change(screen.getByLabelText("Keyword"), { target: { value: " 10.0.0.7 " } });
+    fireEvent.click(screen.getByRole("button", { name: "Show" }));
+    await waitFor(() => expect(audit.list).toHaveBeenLastCalledWith({ action: "policy.", keyword: "10.0.0.7", from: undefined, to: undefined }, undefined));
     expect(screen.getByRole("link", { name: "Download CSV" }).getAttribute("href")).toContain("action=policy.");
     fireEvent.click(screen.getByRole("button", { name: "Check the chain" }));
     expect(await screen.findByText("The chain is intact (1234 rows checked).")).toBeTruthy();

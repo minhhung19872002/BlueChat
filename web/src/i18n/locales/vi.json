@@ -2950,6 +2950,7 @@
     },
     "audit": {
       "title": "Nhật ký kiểm toán",
+      "keyword": "Từ khoá",
       "action": "Hành động",
       "from": "Từ ngày",
       "to": "Đến ngày",

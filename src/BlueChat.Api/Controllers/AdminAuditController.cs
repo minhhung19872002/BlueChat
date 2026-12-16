@@ -23,13 +23,13 @@ public sealed class AdminAuditController(IMediator mediator) : ControllerBase
     [HttpGet]
     [RequirePermission(Permissions.AuditView)]
     public async Task<ApiResponse<IReadOnlyList<AuditRowDto>>> List([FromQuery] DateTimeOffset? from, [FromQuery] DateTimeOffset? to, [FromQuery] string? action,
-        [FromQuery] Guid? userId, [FromQuery] long? before, [FromQuery] int limit = 100, CancellationToken ct = default) =>
-        ApiResponse.Ok(await mediator.Send(new GetAuditLog(from, to, action, userId, before, limit), ct));
+        [FromQuery] Guid? userId, [FromQuery] long? before, [FromQuery] int limit = 100, [FromQuery] string? keyword = null, CancellationToken ct = default) =>
+        ApiResponse.Ok(await mediator.Send(new GetAuditLog(from, to, action, userId, before, limit, keyword), ct));
 
     /// <summary>The same rows as a CSV download.</summary>
     [HttpGet("export")]
     [RequirePermission(Permissions.AuditView)]
     public async Task<IActionResult> Export([FromQuery] DateTimeOffset? from, [FromQuery] DateTimeOffset? to, [FromQuery] string? action,
-        [FromQuery] Guid? userId, CancellationToken ct) =>
-        File(System.Text.Encoding.UTF8.GetBytes(await mediator.Send(new ExportAuditLog(from, to, action, userId), ct)), "text/csv; charset=utf-8", "audit-log.csv");
+        [FromQuery] Guid? userId, [FromQuery] string? keyword, CancellationToken ct) =>
+        File(System.Text.Encoding.UTF8.GetBytes(await mediator.Send(new ExportAuditLog(from, to, action, userId, keyword), ct)), "text/csv; charset=utf-8", "audit-log.csv");
 }
