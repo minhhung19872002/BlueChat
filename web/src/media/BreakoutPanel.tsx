@@ -56,6 +56,8 @@ export function BreakoutPanel({ meetingId, call, inConversation, onSwitch, onClo
         </form>}
         {rooms.length > 0 && <>
           {state?.selfSelect && <p className="bc-call-breakout-note">{t("breakout.peopleChoose")}</p>}
+          {!state?.selfSelect && <label className="bc-call-breakout-automove"><input type="checkbox" checked={state?.autoMove !== false}
+            onChange={(e) => act(meetingsApi.setBreakoutAutoMove(meetingId, e.target.checked))} />{t("breakout.autoMove")}</label>}
           <ul className="bc-call-breakout-rooms">
             {rooms.map((r) => (
               <li key={r.id}>

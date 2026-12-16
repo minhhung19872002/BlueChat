@@ -243,6 +243,15 @@ public sealed class BreakoutRoomTests(StackFixture stack)
         // The next room added takes the next number after the last left.
         (await DataAsync(await org.Client.PostAsync(rooms, null))).GetProperty("rooms").EnumerateArray().Select(r => r.GetProperty("name").GetString())
             .Should().Equal("1", "2", "3");
+
+        // T-713: "Automatically move people to rooms" is on until turned off, for every room, those added later too.
+        var settings = $"/api/v1/meetings/{id}/breakouts/settings";
+        (await DataAsync(await an.Client.GetAsync($"/api/v1/meetings/{id}/breakouts"))).GetProperty("autoMove").GetBoolean().Should().BeTrue();
+        await RefusedAsync(await an.Client.PutAsJsonAsync(settings, new { autoMove = false }), HttpStatusCode.Forbidden, "meeting_organizer_only");
+        (await DataAsync(await org.Client.PutAsJsonAsync(settings, new { autoMove = false }))).GetProperty("autoMove").GetBoolean().Should().BeFalse();
+        await DataAsync(await org.Client.PostAsync(rooms, null));
+        (await DataAsync(await an.Client.GetAsync($"/api/v1/meetings/{id}/breakouts"))).GetProperty("autoMove").GetBoolean().Should().BeFalse();
+        (await DataAsync(await org.Client.PutAsJsonAsync(settings, new { autoMove = true }))).GetProperty("autoMove").GetBoolean().Should().BeTrue();
     }
 
     [Fact]

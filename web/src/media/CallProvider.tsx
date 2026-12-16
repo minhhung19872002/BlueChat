@@ -97,6 +97,8 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
   const breakoutOf = useRef<string | null>(null);
   /** An announcement from the organiser to the breakout rooms (T-169). */
   const [notice, setNotice] = useState<string | null>(null);
+  // With "Automatically move people to rooms" off (T-713): where I am asked to go, instead of being moved.
+  const [breakoutOffer, setBreakoutOffer] = useState<{ target: string; meetingId: string; main: boolean } | null>(null);
   /** When the breakout room I am in closes, if the organiser set a timer (T-169). */
   const [roomClosesAt, setRoomClosesAt] = useState<string | null>(null);
 
@@ -347,7 +349,10 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
       const here = activeRef.current?.call.conversationId ?? null;
       const target = breakoutTarget(state, here, runsMeeting(activeRef.current?.role), breakoutOf.current === meetingId);
       setRoomClosesAt(state.rooms.find((room) => room.open && room.conversationId === target)?.closesAt ?? null);
-      if (target !== here) void switchTo(target, target === state.mainConversationId ? null : meetingId);
+      const main = target === state.mainConversationId;
+      if (target === here) setBreakoutOffer(null);
+      else if (state.autoMove === false && !runsMeeting(activeRef.current?.role)) setBreakoutOffer({ target, meetingId, main });
+      else void switchTo(target, main ? null : meetingId);
     }).catch(() => undefined);
   }), [switchTo]);
   const joinCall = useCallback((call: CallInfo) => join(call, false), [join]);
@@ -405,6 +410,12 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
         conversationId={active.call.conversationId} call={active.call} role={active.role} permissions={active.permissions} me={callSelf(active.call.id) ?? me} meetingId={active.meetingId} speaker={active.speaker} noAudio={active.noAudio} breakoutOf={breakoutOf.current}
         branded={branded} watermark={active.watermark} onSwitch={(conversationId, parent) => void switchTo(conversationId, parent)} onHangUp={hangUp} /></Suspense>}
       {active && roomClosesAt && <RoomCountdown closesAt={roomClosesAt} />}
+      {breakoutOffer && <div className="bc-call-announce bc-call-breakout-offer" role="alertdialog" aria-label={t(breakoutOffer.main ? "breakout.roomClosed" : "breakout.roomOpen")}>
+        <strong>{t(breakoutOffer.main ? "breakout.roomClosed" : "breakout.roomOpen")}</strong>
+        <button type="button" className="bc-primary" onClick={() => { const offer = breakoutOffer; setBreakoutOffer(null);
+          void switchTo(offer.target, offer.main ? null : offer.meetingId); }}>{t(breakoutOffer.main ? "breakout.backToMain" : "breakout.joinMyRoom")}</button>
+        <button type="button" onClick={() => setBreakoutOffer(null)}>{t(breakoutOffer.main && !active ? "breakout.leaveMeeting" : "breakout.notNow")}</button>
+      </div>}
       {notice && <div className="bc-call-announce" role="status"><strong>{t("breakout.fromOrganizer")}</strong> {notice}
         <button type="button" onClick={() => setNotice(null)}>{t("call.dismiss")}</button></div>}
       {error && <div className="bc-call-error" role="alert">{error}<button type="button" onClick={() => setError(null)}>{t("call.dismiss")}</button></div>}

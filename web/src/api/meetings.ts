@@ -215,7 +215,9 @@ export interface BreakoutRoom {
 
 export interface BreakoutState { meetingId: string; mainConversationId: string; rooms: BreakoutRoom[]; myRoomId: string | null; selfSelect?: boolean;
   /** False when the organiser's meeting policy turns breakout rooms off (T-615). */
-  allowed?: boolean }
+  allowed?: boolean;
+  /** "Automatically move people to rooms" (T-713); off, people are asked to join and to come back. */
+  autoMove?: boolean }
 
 /** Each time a meeting met (one call of its chat), for picking an attendance report (T-176). */
 export interface MeetingRoom { callId: string; startedAt: string; endedAt: string | null; people: number }
@@ -294,6 +296,7 @@ export const meetingsApi = {
     request<BreakoutState>("PUT", `/api/v1/meetings/${id}/breakouts/assignments`, { userId, roomId }),
   openBreakouts: (id: string, minutes: number | null) => request<BreakoutState>("POST", `/api/v1/meetings/${id}/breakouts/open`, { minutes }),
   closeBreakouts: (id: string) => request<BreakoutState>("POST", `/api/v1/meetings/${id}/breakouts/close`),
+  setBreakoutAutoMove: (id: string, autoMove: boolean) => request<BreakoutState>("PUT", `/api/v1/meetings/${id}/breakouts/settings`, { autoMove }),
   /** One more room, closed until opened; deleting needs the room closed (T-712). */
   addBreakout: (id: string) => request<BreakoutState>("POST", `/api/v1/meetings/${id}/breakouts/rooms`),
   deleteBreakout: (id: string, roomId: string) => request<BreakoutState>("DELETE", `/api/v1/meetings/${id}/breakouts/rooms/${roomId}`),

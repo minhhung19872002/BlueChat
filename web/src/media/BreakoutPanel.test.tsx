@@ -16,6 +16,7 @@ const closeBreakouts = vi.fn();
 const announceToBreakouts = vi.fn();
 const renameBreakout = vi.fn();
 const addBreakout = vi.fn();
+const setBreakoutAutoMove = vi.fn();
 const deleteBreakout = vi.fn();
 const chooseBreakout = vi.fn();
 vi.mock("../api/meetings", async (original) => ({
@@ -25,7 +26,7 @@ vi.mock("../api/meetings", async (original) => ({
     openBreakouts: (...a: unknown[]) => openBreakouts(...a), closeBreakouts: (...a: unknown[]) => closeBreakouts(...a),
     announceToBreakouts: (...a: unknown[]) => announceToBreakouts(...a), renameBreakout: (...a: unknown[]) => renameBreakout(...a),
     chooseBreakout: (...a: unknown[]) => chooseBreakout(...a), addBreakout: (...a: unknown[]) => addBreakout(...a),
-    deleteBreakout: (...a: unknown[]) => deleteBreakout(...a),
+    deleteBreakout: (...a: unknown[]) => deleteBreakout(...a), setBreakoutAutoMove: (...a: unknown[]) => setBreakoutAutoMove(...a),
   },
 }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); handlers.clear(); });
@@ -118,6 +119,13 @@ describe("breakout rooms panel", () => {
     deleteBreakout.mockResolvedValue(rooms(false));
     fireEvent.click(screen.getByRole("button", { name: "Delete room 2" }));
     await waitFor(() => expect(deleteBreakout).toHaveBeenCalledWith("m1", "r2"));
+    // T-713: on unless turned off.
+    setBreakoutAutoMove.mockResolvedValue({ ...rooms(false), autoMove: false });
+    const autoMove = screen.getByRole("checkbox", { name: "Automatically move people to rooms" }) as HTMLInputElement;
+    expect(autoMove.checked).toBe(true);
+    fireEvent.click(autoMove);
+    await waitFor(() => expect(setBreakoutAutoMove).toHaveBeenCalledWith("m1", false));
+    await waitFor(() => expect((screen.getByRole("checkbox", { name: "Automatically move people to rooms" }) as HTMLInputElement).checked).toBe(false));
 
     fireEvent.change(screen.getByLabelText("Close after (minutes)"), { target: { value: "15" } });
     fireEvent.click(screen.getByRole("button", { name: "Open rooms" }));

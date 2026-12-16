@@ -51,6 +51,24 @@ function Starter() {
 }
 
 describe("call provider", () => {
+  it("asks me to join my open room instead of moving me when the organiser turned automatic moves off (T-713)", async () => {
+    const { meetingsApi } = await import("../api/meetings");
+    const state = { meetingId: "m1", mainConversationId: "town-hall", myRoomId: "r1", autoMove: false,
+      rooms: [{ id: "r1", number: 1, name: "1", conversationId: "room-1", open: true, closesAt: null, people: [] }] };
+    const breakouts = vi.spyOn(meetingsApi, "breakouts").mockResolvedValue(state);
+    ticket.mockResolvedValue({ callId: "call-1", participant: "p-me", signalUrl: "wss://node/ws", ticket: "t", role: 2, permissions: 7, meetingId: "m1" });
+    joined = () => Promise.resolve();
+    const view = render(<CallProvider me="me"><Starter /></CallProvider>);
+    await waitFor(() => expect(connections).toHaveLength(1), { timeout: 5000 });
+    act(() => handlers.forEach((h) => h({ type: "meeting.breakout", payload: { meetingId: "m1" } })));
+    expect(await view.findByRole("alertdialog", { name: "Your breakout room is open" })).toBeTruthy();
+    expect(started).toHaveBeenCalledTimes(1); // not moved
+    fireEvent.click(view.getByRole("button", { name: "Join room" }));
+    await waitFor(() => expect(started).toHaveBeenLastCalledWith("room-1", false, false), { timeout: 5000 });
+    expect(view.queryByRole("alertdialog")).toBeNull();
+    breakouts.mockRestore();
+  });
+
   it("goes into a breakout room with camera and mic off, and back to the main meeting as I was (T-693)", async () => {
     ticket.mockResolvedValue({ callId: "call-1", participant: "p-me", signalUrl: "wss://node/ws", ticket: "t", role: 2, permissions: 7, meetingId: "m1" });
     joined = () => Promise.resolve();

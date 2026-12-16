@@ -25,8 +25,9 @@ public sealed record BreakoutRoomDto(Guid Id, int Number, string Name, Guid Conv
 /// </summary>
 /// With <see cref="SelfSelect"/>, everyone sees the open rooms too, to choose one.
 /// <param name="Allowed">Whether rooms may be created: the organiser's meeting policy (T-615).</param>
+/// <param name="AutoMove">People go into their room when it opens and back when it closes (T-713); off, they are asked.</param>
 public sealed record BreakoutStateDto(Guid MeetingId, Guid MainConversationId, IReadOnlyList<BreakoutRoomDto> Rooms, Guid? MyRoomId, bool SelfSelect = false,
-    bool Allowed = true);
+    bool Allowed = true, bool AutoMove = true);
 
 public sealed record GetBreakouts(Guid MeetingId) : IRequest<BreakoutStateDto>;
 
@@ -156,7 +157,7 @@ public sealed class Breakouts(BlueChatDbContext db, ICurrentUser currentUser, Me
         return new BreakoutStateDto(meeting.Id, meeting.ConversationId, rooms.Where(r => runs || r.Id == mine || (selfSelect && r.Open)).Select(r => new BreakoutRoomDto(r.Id, r.Number,
             r.Name, roomChats[r.RoomMeetingId], r.Open, r.ClosesAt,
             assignments.Where(a => a.RoomId == r.Id).Select(a => new BreakoutPersonDto(a.UserId, names.GetValueOrDefault(a.UserId, ""))).ToList())).ToList(), mine,
-            selfSelect, !runs || await AllowedAsync(meeting, ct));
+            selfSelect, !runs || await AllowedAsync(meeting, ct), !rooms.Any(r => r.ManualMove));
     }
 
     /// <summary>Everyone in the meeting's chat and in the rooms' chats looks again ("meeting.breakout"); with a text, it is an announcement.</summary>
@@ -448,6 +449,27 @@ public sealed class AnnounceToBreakoutsHandler(BlueChatDbContext db, IMessageSto
     }
 }
 
+/// <summary>"Automatically move people to rooms" (T-713; Microsoft Support "Manage breakout rooms in Microsoft Teams", read 2026-12-16:
+/// "they'll join the open rooms right away unless you turn off the Automatically move people to rooms toggle"; off, "to allow
+/// participants to either rejoin the main meeting or leave altogether after time expires").</summary>
+public sealed record SetBreakoutAutoMove(Guid MeetingId, bool AutoMove) : IRequest<BreakoutStateDto>;
+
+public sealed class SetBreakoutAutoMoveHandler(BlueChatDbContext db, Breakouts breakouts) : IRequestHandler<SetBreakoutAutoMove, BreakoutStateDto>
+{
+    public async Task<BreakoutStateDto> Handle(SetBreakoutAutoMove request, CancellationToken ct)
+    {
+        var meeting = await breakouts.RequireRunAsync(request.MeetingId, ct);
+        var manual = !request.AutoMove;
+        if (await db.BreakoutRooms.Where(r => r.MeetingId == meeting.Id).ExecuteUpdateAsync(r => r.SetProperty(x => x.ManualMove, manual), ct) == 0)
+        {
+            throw AppException.NotFound("breakout_room_not_found");
+        }
+
+        await breakouts.PublishAsync(meeting, null, ct);
+        return await breakouts.StateAsync(meeting, ct);
+    }
+}
+
 public sealed class AddBreakoutHandler(BlueChatDbContext db, Breakouts breakouts, TimeProvider clock) : IRequestHandler<AddBreakout, BreakoutStateDto>
 {
     public async Task<BreakoutStateDto> Handle(AddBreakout request, CancellationToken ct)
@@ -468,7 +490,8 @@ public sealed class AddBreakoutHandler(BlueChatDbContext db, Breakouts breakouts
             throw AppException.BadRequest("breakout_in_town_hall");
         }
 
-        var rooms = await db.BreakoutRooms.AsNoTracking().Where(r => r.MeetingId == meeting.Id).Select(r => new { r.Number, r.SelfSelect }).ToListAsync(ct);
+        var rooms = await db.BreakoutRooms.AsNoTracking().Where(r => r.MeetingId == meeting.Id).Select(r => new { r.Number, r.SelfSelect, r.ManualMove })
+            .ToListAsync(ct);
         if (rooms.Count >= Breakouts.MaxRooms)
         {
             throw AppException.Conflict("breakouts_full");
@@ -476,6 +499,7 @@ public sealed class AddBreakoutHandler(BlueChatDbContext db, Breakouts breakouts
 
         var room = breakouts.NewRoom(meeting, rooms.Count == 0 ? 1 : rooms.Max(r => r.Number) + 1, rooms.Count > 0 && rooms.All(r => r.SelfSelect),
             clock.GetUtcNow());
+        room.ManualMove = rooms.Any(r => r.ManualMove);
         await db.SaveChangesAsync(ct);
         await breakouts.SyncMembersAsync(meeting, room, ct);
         await db.SaveChangesAsync(ct);
