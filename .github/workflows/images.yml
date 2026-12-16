@@ -1,0 +1,53 @@
+# Builds BlueChat's two images on GitHub's runners and pushes them to GHCR, so no server has to build them
+# (the shared BlueStar VM only pulls: deploy/vm/bluechat.sh up <version>).
+#   ghcr.io/<owner>/bluechat-server:<first 8 of the commit>   every .NET process (api, gateway, media, recorder)
+#   ghcr.io/<owner>/bluechat-web:<first 8 of the commit>      the web app
+name: images
+
+on:
+  push:
+    branches: [main]
+    paths: ["src/**", "web/**", "deploy/docker/**", "Directory.*.props", "BlueChat.slnx", "nuget.config", ".github/workflows/images.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: images-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  images:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - id: version
+        run: echo "tag=${GITHUB_SHA::8}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: server image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/docker/server.Dockerfile
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/bluechat-server:${{ steps.version.outputs.tag }}
+          # BlueID.AspNetCore comes from GitHub Packages (docs/00 D32); the token is a BuildKit secret, never a layer.
+          secrets: github_packages_token=${{ secrets.BLUEID_PACKAGES_TOKEN }}
+          cache-from: type=gha,scope=server
+          cache-to: type=gha,mode=max,scope=server
+      - name: web image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/docker/web.Dockerfile
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/bluechat-web:${{ steps.version.outputs.tag }}
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,mode=max,scope=web

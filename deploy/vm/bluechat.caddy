@@ -1,0 +1,45 @@
+# Site file for the shared proxy on the BlueStar VM (~/proxy/sites/bluechat.caddy). Same routing as deploy/caddy/Caddyfile,
+# with the full container names of the "bluechat" compose project (the shared Caddy joins many networks; short names could
+# resolve into another project). Sign-in is BlueID's (id.bluestar.com.vn).
+
+chat.bluestar.com.vn {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+	encode zstd gzip
+
+	handle /api/* {
+		reverse_proxy bluechat-api-1:8080
+	}
+	handle /health/* {
+		reverse_proxy bluechat-api-1:8080
+	}
+	# Web sign-in through the API (BFF, docs/00 D32) and the endpoints BlueID calls.
+	@auth path /auth/* /signin-oidc /signout-callback-oidc /blueid/* /invite/*
+	handle @auth {
+		reverse_proxy bluechat-api-1:8080
+	}
+	# Node-to-node relay and recorder sockets stay inside the deployment (docs/00 D41, D62).
+	@internal_media path /media/relay /media/relay/* /media/record /media/record/*
+	handle @internal_media {
+		respond 404
+	}
+	handle /media/* {
+		reverse_proxy bluechat-media-1:8080
+	}
+	handle /hubs/* {
+		reverse_proxy bluechat-gateway-1:8080
+	}
+	handle {
+		reverse_proxy bluechat-web-1:8080
+	}
+	handle_errors {
+		@api path /api/* /health/*
+		header @api Content-Type "application/problem+json; charset=utf-8"
+		respond @api `{"success":false,"title":"The service is temporarily unavailable.","status":{err.status_code},"code":"service_unavailable","errors":[]}` {err.status_code}
+	}
+}

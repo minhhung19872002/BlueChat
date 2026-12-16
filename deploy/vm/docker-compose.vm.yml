@@ -1,0 +1,51 @@
+# BlueChat on the shared BlueStar VM (14.225.83.93), behind the Caddy that serves every app there (~/proxy).
+#   deploy/vm/bluechat.sh up <version>
+# - Images come from GHCR (.github/workflows/images.yml), never built here: a .NET publish can starve the shared host.
+# - No Caddy of our own: the shared proxy serves chat.bluestar.com.vn (deploy/vm/bluechat.caddy), so no port 80/443 here and
+#   databases publish nothing on the host.
+# - Memory limits sized for a 4 vCPU host with ~4 GB free shared by many apps; the recorder is off.
+# - The media node publishes its one UDP/TCP port (50000) on the public IP; media never passes through Caddy (spec §1).
+
+services:
+  caddy:
+    profiles: ["own-caddy"]   # off: the shared proxy-caddy takes this role
+
+  recorder:
+    profiles: ["recorder"]    # off on the shared VM
+
+  postgres:
+    command: ["postgres", "-c", "max_connections=120", "-c", "shared_buffers=192MB", "-c", "effective_cache_size=512MB",
+              "-c", "work_mem=8MB", "-c", "maintenance_work_mem=64MB"]
+    ports: !reset []
+    deploy: { resources: { limits: { memory: 768m, cpus: "2" } } }
+
+  valkey:
+    command: ["valkey-server", "--save", "", "--appendonly", "no", "--maxmemory", "128mb", "--maxmemory-policy", "noeviction"]
+    ports: !reset []
+    deploy: { resources: { limits: { memory: 192m } } }
+
+  garage:
+    ports: !reset []
+    deploy: { resources: { limits: { memory: 256m } } }
+
+  api:
+    environment:
+      BC_DB_MAX_POOL: "20"
+      DOTNET_gcServer: "0"
+    volumes: ["./secrets/bluechat.key.pem:/run/secrets/bluechat.key.pem:ro"]
+    deploy: { resources: { limits: { memory: 640m, cpus: "2" } } }
+
+  gateway:
+    environment:
+      BC_DB_MAX_POOL: "10"
+      DOTNET_gcServer: "0"
+    volumes: ["./secrets/bluechat.key.pem:/run/secrets/bluechat.key.pem:ro"]
+    deploy: { resources: { limits: { memory: 384m, cpus: "1" } } }
+
+  media:
+    environment:
+      DOTNET_gcServer: "0"
+    deploy: { resources: { limits: { memory: 512m, cpus: "2" } } }
+
+  web:
+    deploy: { resources: { limits: { memory: 64m } } }
