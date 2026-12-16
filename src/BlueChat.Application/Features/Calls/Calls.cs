@@ -688,7 +688,7 @@ public sealed class MeetingRooms(BlueChatDbContext db, MediaNodes nodes, BlueCha
         | role switch
         {
             CallRole.Organizer or CallRole.CoOrganizer => CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare | CallPermissions.Moderate,
-            CallRole.Presenter => CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare,
+            CallRole.Presenter => CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare | CallPermissions.Spotlight,
             _ => (options.AttendeeMic ? CallPermissions.Microphone : CallPermissions.None) | (options.AttendeeCamera ? CallPermissions.Camera : CallPermissions.None),
         };
 

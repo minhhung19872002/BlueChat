@@ -71,6 +71,8 @@ public sealed class MeetingRoomTests(StackFixture stack)
         var callId = (await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }))).GetProperty("id").GetGuid();
         Permissions(await DataAsync(await org.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null))).Should().NotHaveFlag(CallPermissions.NoHand);
         Permissions(await DataAsync(await an.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null))).Should().NotHaveFlag(CallPermissions.NoHand, "a presenter");
+        Permissions(await DataAsync(await an.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null))).Should().HaveFlag(CallPermissions.Spotlight, "presenters spotlight (T-720)");
+        Permissions(await DataAsync(await binh.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null))).Should().NotHaveFlag(CallPermissions.Spotlight);
         Permissions(await DataAsync(await binh.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null))).Should().HaveFlag(CallPermissions.NoHand);
 
         await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", Options(true)));
@@ -808,7 +810,8 @@ public sealed class MeetingRoomTests(StackFixture stack)
         Permissions(forOrg).Should().HaveFlag(CallPermissions.Moderate).And.HaveFlag(CallPermissions.ScreenShare);
         var forAn = await DataAsync(await an.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
         Role(forAn).Should().Be(CallRole.Presenter);
-        Permissions(forAn).Should().Be(CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare | CallPermissions.React | CallPermissions.RealTimeText | CallPermissions.Annotate);
+        Permissions(forAn).Should().Be(CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare | CallPermissions.React | CallPermissions.RealTimeText | CallPermissions.Annotate
+            | CallPermissions.Spotlight);
         var forDan = await DataAsync(await dan.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
         Role(forDan).Should().Be(CallRole.Attendee);
         Permissions(forDan).Should().Be(CallPermissions.Camera | CallPermissions.React | CallPermissions.RealTimeText | CallPermissions.Annotate);

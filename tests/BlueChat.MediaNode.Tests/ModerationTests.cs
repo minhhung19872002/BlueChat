@@ -563,6 +563,19 @@ public sealed class ModerationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_presenter_spotlights_anyone_including_themselves()
+    {
+        // T-720: "Organizers and presenters can spotlight anyone's video feed, including their own."
+        var call = Guid.NewGuid();
+        var presenter = await JoinAsync(call, "Presenter", CallPermissions.Microphone | CallPermissions.Spotlight);
+        var lan = await JoinAsync(call, "Lan");
+        await SendAsync(presenter.Socket, new { v = 1, type = "spotlight", participant = presenter.Id });
+        (await NextAsync(lan.Socket, "spotlight")).GetProperty("participant").GetString().Should().Be(presenter.Id);
+        await SendAsync(presenter.Socket, new { v = 1, type = "spotlight", participant = lan.Id });
+        (await NextAsync(lan.Socket, "spotlight")).GetProperty("participant").GetString().Should().Be(lan.Id);
+    }
+
+    [Fact]
     public async Task The_one_in_the_spotlight_leaves_it_and_nobody_else_can_end_it()
     {
         var call = Guid.NewGuid();

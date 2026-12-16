@@ -84,6 +84,12 @@ public enum CallPermissions
     /// 2026-12-16: "In Participation, turn the Allow raise hands toggle off."): the node ignores their hand going up.
     /// </summary>
     NoHand = 65536,
+
+    /// <summary>
+    /// Spotlights anyone for everyone (T-720; Microsoft Support "Use video in Microsoft Teams", read 2026-12-16: "Organizers and presenters can
+    /// spotlight anyone's video feed, including their own."): presenters, who do not moderate; organisers spotlight through Moderate.
+    /// </summary>
+    Spotlight = 131072,
 }
 
 /// <summary>The claims of a call ticket (docs/00 D33): short-lived, for one call session on one media node.</summary>

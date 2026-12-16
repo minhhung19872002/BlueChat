@@ -1050,7 +1050,8 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
                   onClick={() => setPinned((current) => (current === p.id ? null : p.id))}><PushpinOutlined aria-hidden="true" /></button>
                 {track && <button type="button" aria-pressed={fitted.has(p.id)} aria-label={t(fitted.has(p.id) ? "call.fillFrame" : "call.fitFrame", { name: p.name })}
                   onClick={() => toggleFitted(p.id)}>{fitted.has(p.id) ? <ExpandOutlined aria-hidden="true" /> : <CompressOutlined aria-hidden="true" />}</button>}
-                {runsMeeting(role) && <button type="button" aria-pressed={snapshot.spotlight === p.id}
+                {/* "Organizers and presenters can spotlight anyone's video feed" (T-720). */}
+                {(runsMeeting(role) || role === CallRole.Presenter) && <button type="button" aria-pressed={snapshot.spotlight === p.id}
                   aria-label={t(snapshot.spotlight === p.id ? "call.stopSpotlight" : "call.spotlight", { name: p.name })}
                   onClick={() => connection.setSpotlight(snapshot.spotlight === p.id ? null : p.id)}><StarOutlined aria-hidden="true" /></button>}
                 {manages && stageIds.includes(p.id) && (() => {
