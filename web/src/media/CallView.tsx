@@ -919,6 +919,8 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
         <LockOutlined aria-hidden="true" /> {t("call.sensitivity", { name: meetingLabel.name })}</span>}
       {snapshot.sharingScreen && <div className="bc-call-presenting-bar" role="status">
         <span>{snapshot.sharingSound ? t("call.youShareWithSound") : t("call.youShare")}</span>
+        {snapshot.canShareSound && <button type="button" aria-pressed={snapshot.sharingSound}
+          onClick={() => connection.setShareSound(!snapshot.sharingSound)}>{t("call.includeSound")}</button>}
         {(canAnnotate || snapshot.annotation === connection.selfId) && <button type="button" aria-pressed={snapshot.annotation === connection.selfId}
           onClick={() => connection.annotate(snapshot.annotation !== connection.selfId)}>
           {t(snapshot.annotation === connection.selfId ? "call.marksStop" : "call.marksStart")}</button>}

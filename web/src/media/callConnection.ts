@@ -120,6 +120,8 @@ export interface CallSnapshot {
   sharingScreen: boolean;
   /** ...with its sound, mixed into my microphone's track. */
   sharingSound: boolean;
+  /** The browser gave the shared screen's sound, so it can be turned on and off while sharing (T-734). */
+  canShareSound?: boolean;
   /** I put the call on hold (T-137). */
   onHold: boolean;
   /** Others who put the call on hold. */
@@ -696,7 +698,18 @@ export class CallConnection {
     } else {
       system?.stop();
     }
-    this.update({ sharingScreen: true, sharingSound: this.screenSound !== null });
+    this.update({ sharingScreen: true, sharingSound: this.screenSound !== null, canShareSound: this.screenSound !== null });
+  }
+
+  /**
+   * Turns the shared screen's sound off or back on while sharing (T-734; Microsoft Support "Share sound from your computer in
+   * Microsoft Teams meetings or live events", read 2026-12-16: during a share, "Include sound" turns it on or off). The sound
+   * stays in the mix; switched off it is silence, so nothing is renegotiated. Without sound from the browser there is nothing to turn on.
+   */
+  setShareSound(on: boolean): void {
+    if (!this.screenSound) return;
+    this.screenSound.system.enabled = on;
+    this.update({ sharingSound: on });
   }
 
   /** Hold (T-137): the node stops my media both ways until I resume. */
@@ -716,7 +729,7 @@ export class CallConnection {
       await this.audioSender?.replaceTrack(this.media?.getAudioTracks()[0] ?? null);
     }
     const wasBeside = this.snapshot.besideContent === true;
-    this.update({ sharingScreen: false, sharingSound: false, besideContent: false });
+    this.update({ sharingScreen: false, sharingSound: false, canShareSound: false, besideContent: false });
     if (wasBeside) this.sendState();
   }
 

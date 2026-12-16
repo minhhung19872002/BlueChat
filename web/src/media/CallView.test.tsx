@@ -50,7 +50,7 @@ const snapshot: CallSnapshot = {
   cameraOn: false, error: null, sharing: [], sharingScreen: false, sharingSound: false, onHold: false, held: [],
   permissions: null, mutedByOthers: false, closedReason: null, hands: [], reactions: [], states: {}, spotlight: null, annotation: null, marks: [], onScreen: null, quality: null, talkingWhileMuted: false, deviceProblem: null, recording: false,
 };
-const connection = { localStream: null, setHold: vi.fn(), setMic: vi.fn(), setCamera: vi.fn(() => Promise.resolve()), shareScreen: vi.fn(), stopSharing: vi.fn(() => Promise.resolve()),
+const connection = { localStream: null, setHold: vi.fn(), setMic: vi.fn(), setCamera: vi.fn(() => Promise.resolve()), shareScreen: vi.fn(), stopSharing: vi.fn(() => Promise.resolve()), setShareSound: vi.fn(),
   setHand: vi.fn(), lowerHands: vi.fn(), react: vi.fn(), selfId: "me", setView: vi.fn(), setSpotlight: vi.fn(), setOnScreen: vi.fn(), setStageLayout: vi.fn(), setBesideContent: vi.fn(), setBesideLayout: vi.fn(), leaveEverywhere: vi.fn(), turnOnRtt: vi.fn(), comment: vi.fn(() => true), typeRtt: vi.fn() } as unknown as CallConnection;
 
 const reportCall = vi.fn((_callId: string, _reason: string, _note: string) => Promise.resolve({}));
@@ -1447,6 +1447,14 @@ describe("call view", () => {
     const { rerender } = render(<CallView snapshot={{ ...snapshot, sharingScreen: true, sharingSound: true }} connection={connection} callId="call-1"
       onHangUp={() => undefined} />);
     expect(screen.getByText("You're sharing your screen and its sound")).toBeTruthy();
+    // No sound from the browser: nothing to switch (T-734).
+    expect(screen.queryByRole("button", { name: "Include sound" })).toBeNull();
+    rerender(<CallView snapshot={{ ...snapshot, sharingScreen: true, sharingSound: true, canShareSound: true }} connection={connection} callId="call-1"
+      onHangUp={() => undefined} />);
+    const sound = screen.getByRole("button", { name: "Include sound" });
+    expect(sound.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(sound);
+    expect(connection.setShareSound).toHaveBeenCalledWith(false);
     fireEvent.click(screen.getAllByRole("button", { name: "Stop sharing" })[0]!);
     expect(connection.stopSharing).toHaveBeenCalled();
 
