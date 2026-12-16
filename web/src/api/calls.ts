@@ -90,6 +90,8 @@ export interface CallTicket {
   watermark?: { sharedContent: boolean; video: boolean; text: string } | null;
   /** A town hall's presenters' video (T-670): up to this many lines, at a higher bitrate where the events policy allows. */
   video?: VideoLimits | null;
+  /** I am in this call on another device already (T-718): transfer it here, or add this device. */
+  elsewhere?: boolean;
 }
 
 /** Calls of another organisation I am in (an external chat or a shared channel, T-239/T-073): their routes go through that host. */
@@ -164,8 +166,10 @@ export const callsApi = {
     request<CallInfo>("POST", `/api/v1/chats/${conversationId}/calls`, screenShare ? { video, screenShare } : { video }),
   get: (callId: string) => request<CallInfo>("GET", `/api/v1/calls/${callId}`),
   // The Windows app says it can keep a meeting out of screen captures (T-592).
-  ticket: (callId: string, consent = false) => request<CallTicket>("POST", `/api/v1/calls/${callId}/ticket`,
-    consent || inDesktopApp() ? { ...(consent ? { consent: true } : {}), ...(inDesktopApp() ? { captureProtected: true } : {}) } : undefined),
+  // companion: this device joins beside my other one (T-718, "Add this device").
+  ticket: (callId: string, consent = false, companion = false) => request<CallTicket>("POST", `/api/v1/calls/${callId}/ticket`,
+    consent || companion || inDesktopApp() ? { ...(consent ? { consent: true } : {}), ...(companion ? { companion: true } : {}),
+      ...(inDesktopApp() ? { captureProtected: true } : {}) } : undefined),
   /** Whether joining this meeting asks for consent first, and the organisation's message (T-494). */
   consent: (callId: string) => request<{ required: boolean; message: string | null }>("GET", `/api/v1/calls/${callId}/consent`),
   /** Mute people (none named: everyone but me) or remove them from a meeting's room (T-164, T-165). */

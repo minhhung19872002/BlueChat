@@ -33,12 +33,12 @@ public sealed class CallsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<MessageReportDto>> Report(Guid callId, [FromBody] ChatsController.ReportBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new ReportCall(callId, body.Reason, body.Note), ct));
 
-    public sealed record TicketBody(bool Consent = false, bool CaptureProtected = false);
+    public sealed record TicketBody(bool Consent = false, bool CaptureProtected = false, bool Companion = false);
 
     /// <summary>A ticket for the media node; <c>consent</c> agrees to the meeting's consent message when it asks for one (T-494).</summary>
     [HttpPost("calls/{callId:guid}/ticket")]
     public async Task<ApiResponse<CallTicketDto>> Ticket(Guid callId, [FromBody] TicketBody? body, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new GetCallTicket(callId, body?.Consent == true, body?.CaptureProtected == true), ct));
+        ApiResponse.Ok(await mediator.Send(new GetCallTicket(callId, body?.Consent == true, body?.CaptureProtected == true, body?.Companion == true), ct));
 
     /// <summary>Whether joining this call's meeting asks for consent first, and the message (T-494).</summary>
     [HttpGet("calls/{callId:guid}/consent")]

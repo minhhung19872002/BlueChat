@@ -9,7 +9,7 @@ import { ScreenMarks } from "./ScreenMarks";
 import { useMirror } from "./mirror";
 import { useMeetingEnd } from "./useMeetingEnd";
 import type { ShownReaction } from "../api/brandedReactions";
-import { AppstoreAddOutlined, ArrowsAltOutlined, DashboardOutlined, ShrinkOutlined, CommentOutlined, CompressOutlined, DownOutlined, ExpandOutlined, HourglassOutlined, ReloadOutlined, LockOutlined, SettingOutlined, AppstoreOutlined, AudioMutedOutlined, AudioOutlined, DesktopOutlined, LeftOutlined, LikeOutlined, PushpinOutlined, RightOutlined, StarOutlined, MessageOutlined, PauseCircleOutlined, PhoneOutlined, StopOutlined, TeamOutlined, ApartmentOutlined, FileTextOutlined, QuestionCircleOutlined, VideoCameraAddOutlined, UserAddOutlined, VideoCameraOutlined, EyeOutlined, EyeInvisibleOutlined } from "@ant-design/icons";
+import { AppstoreAddOutlined, LogoutOutlined, ArrowsAltOutlined, DashboardOutlined, ShrinkOutlined, CommentOutlined, CompressOutlined, DownOutlined, ExpandOutlined, HourglassOutlined, ReloadOutlined, LockOutlined, SettingOutlined, AppstoreOutlined, AudioMutedOutlined, AudioOutlined, DesktopOutlined, LeftOutlined, LikeOutlined, PushpinOutlined, RightOutlined, StarOutlined, MessageOutlined, PauseCircleOutlined, PhoneOutlined, StopOutlined, TeamOutlined, ApartmentOutlined, FileTextOutlined, QuestionCircleOutlined, VideoCameraAddOutlined, UserAddOutlined, VideoCameraOutlined, EyeOutlined, EyeInvisibleOutlined } from "@ant-design/icons";
 import { CallChat } from "./CallChat";
 import { ChatBubbles } from "./ChatBubbles";
 import { QaPanel } from "./QaPanel";
@@ -1210,6 +1210,9 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
           <StopOutlined aria-hidden="true" /></button>],
           ["report", call && me && call.startedBy !== me && <ReportMessage call onReport={(reason, note) => messageReportsApi.reportCall(callId, reason, note)} />],
           ["add", <button type="button" aria-pressed={adding} aria-label={t("call.addPeople")} onClick={() => setAdding((open) => !open)}><UserAddOutlined aria-hidden="true" /></button>],
+          // Leave on all my devices (T-718): this one and any other I joined on.
+          ["leaveAll", <button type="button" aria-label={t("call.leaveAllDevices")} title={t("call.leaveAllDevices")}
+            onClick={() => { connection.leaveEverywhere(); onHangUp(); }}><LogoutOutlined aria-hidden="true" /></button>],
         ]} />
         <button type="button" className="bc-call-minimize" aria-label={t("call.minimize")} title={t("call.minimize")} onClick={minimize}>
           <ShrinkOutlined aria-hidden="true" /></button>

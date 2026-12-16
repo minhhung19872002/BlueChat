@@ -16,7 +16,7 @@ const started = vi.fn();
 let joined: () => Promise<void> = () => new Promise(() => undefined);
 vi.mock("../api/calls", async (original) => ({
   ...(await original<typeof import("../api/calls")>()),
-  callsApi: { start: (...args: unknown[]) => { started(...args); return Promise.resolve(call); }, ticket: (id: string, consent?: boolean) => ticket(id, consent),
+  callsApi: { start: (...args: unknown[]) => { started(...args); return Promise.resolve(call); }, ticket: (id: string, consent?: boolean, companion?: boolean) => (companion ? ticket(id, consent, companion) : ticket(id, consent)),
     consent: (id: string) => consentOf(id), reportQuality: () => Promise.resolve(), history: () => Promise.resolve([]),
     lobbyMessages: () => Promise.resolve([{ id: "l1", senderId: "o", senderName: "Olga", text: "Five more minutes.", sentAt: "2026-12-16T05:00:00Z" }]) },
 }));
@@ -132,6 +132,29 @@ describe("call provider", () => {
     await waitFor(() => expect(connections).toHaveLength(1));
     expect(ticket).toHaveBeenLastCalledWith("call-1", true);
     expect(view.queryByRole("dialog", { name: "Before you join" })).toBeNull();
+  });
+
+  it("asks whether to move the meeting here or add this device when I am in it elsewhere, and adds it muted (T-718)", async () => {
+    ticket.mockResolvedValue({ callId: "call-1", participant: "p-me", signalUrl: "wss://node/ws", ticket: "t", role: 2, permissions: 7, meetingId: "m1", elsewhere: true });
+    joined = () => Promise.resolve();
+    const view = render(<CallProvider me="me"><Starter /></CallProvider>);
+    await view.findByRole("dialog", { name: "You're in this meeting on another device" });
+    expect(connections).toHaveLength(0);
+    ticket.mockResolvedValue({ callId: "call-1", participant: "p-phone", signalUrl: "wss://node/ws", ticket: "t2", role: 2, permissions: 7, meetingId: "m1" });
+    fireEvent.click(view.getByRole("button", { name: "Add this device" }));
+    await waitFor(() => expect(connections).toHaveLength(1));
+    expect(ticket).toHaveBeenLastCalledWith("call-1", false, true);
+    await waitFor(() => expect((connections[0] as { setMic: ReturnType<typeof vi.fn> }).setMic).toHaveBeenCalledWith(false));
+  });
+
+  it("transfers the meeting here when I choose so (T-718)", async () => {
+    ticket.mockResolvedValue({ callId: "call-1", participant: "p-me", signalUrl: "wss://node/ws", ticket: "t", role: 2, permissions: 7, meetingId: "m1", elsewhere: true });
+    joined = () => Promise.resolve();
+    const view = render(<CallProvider me="me"><Starter /></CallProvider>);
+    fireEvent.click(await view.findByRole("button", { name: "Transfer to this device" }));
+    await waitFor(() => expect(connections).toHaveLength(1));
+    expect(ticket).toHaveBeenCalledTimes(2);
+    expect(ticket).toHaveBeenLastCalledWith("call-1", false);
   });
 
   it("does not join when I do not agree (T-494)", async () => {

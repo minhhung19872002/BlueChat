@@ -91,6 +91,9 @@ public sealed class CallSession : IDisposable
     /// <summary>Changed by a Rename from the API (T-664).</summary>
     public string DisplayName { get; internal set; }
 
+    /// <summary>The person (the ticket's subject, N format); differs from the participant id on their second device (T-718).</summary>
+    public string UserId { get; internal set; } = "";
+
     public int AudioPt { get; private set; } = -1;
 
     public int VideoPt { get; private set; } = -1;

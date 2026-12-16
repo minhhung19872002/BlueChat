@@ -510,6 +510,10 @@ public sealed class MediaNodeHost(MediaNodeSettings settings, BlueChat.Media.Tra
                 {
                     room.LowerHands(session);
                 }
+                else if (message.Type == "leaveall" && session is not null)
+                {
+                    room.LeaveEverywhere(session);
+                }
                 else if (message.Type == "onscreen" && session is not null)
                 {
                     room.OnScreen(session, message.Participants);
@@ -580,9 +584,10 @@ public sealed class MediaNodeHost(MediaNodeSettings settings, BlueChat.Media.Tra
         IceCredentials localIce;
         if (session is null)
         {
-            var participant = room.Room.Join(claims.UserId.ToString("N"), claims.Permissions);
+            // A second device joins under its own participant id (T-718); the first one stays in.
+            var participant = room.Room.Join((claims.Device ?? claims.UserId).ToString("N"), claims.Permissions);
             var transport = node.CreateTransport(remoteIce, fingerprint.Value);
-            session = new CallSession(room, participant, transport, claims.DisplayName);
+            session = new CallSession(room, participant, transport, claims.DisplayName) { UserId = claims.UserId.ToString("N") };
             room.Add(session, channel);
             localIce = transport.LocalIce;
         }

@@ -309,7 +309,7 @@ export class CallConnection {
     ws.onclose = (event) => {
       if (ws !== this.ws || this.snapshot.state === "closed") return;
       // The node ended it on purpose (removed, ended for everyone, my other device took over), or I left: closed for good.
-      if (this.leaving || ["removed", "ended", "replaced", "restarting"].includes(event.reason) || !this.renew) {
+      if (this.leaving || ["removed", "ended", "replaced", "restarting", "leftall"].includes(event.reason) || !this.renew) {
         this.update({ state: "closed", closedReason: event.reason || null });
         return;
       }
@@ -731,6 +731,15 @@ export class CallConnection {
   setBesideLayout(side: BesideSide, size: number): void {
     this.update({ besideSide: side, besideSize: Math.min(BESIDE_MAX, Math.max(BESIDE_MIN, Math.round(size))) });
     this.sendState();
+  }
+
+  /**
+   * "Leave on all my devices" (T-718; Microsoft Support "Join a Microsoft Teams meeting on a second device", read 2026-12-16: "Ensure your
+   * privacy by leaving your meeting from all the devices you joined on with one tap."): the node closes my other devices too.
+   */
+  leaveEverywhere(): void {
+    this.send({ type: "leaveall" });
+    this.leave();
   }
 
   leave(): void {

@@ -59,7 +59,8 @@ public sealed record CallParticipantDto(Guid UserId, CallResponse Response, Date
 /// <summary>What a browser needs to join: the ticket and the node's signalling WebSocket.</summary>
 public sealed record CallTicketDto(Guid CallId, string Ticket, string SignalUrl, string Participant, DateTimeOffset ExpiresAt,
     CallRole? Role = null, CallPermissions Permissions = CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare | CallPermissions.React,
-    Guid? MeetingId = null, bool PreventScreenCapture = false, CallWatermarkDto? Watermark = null, CallVideoDto? Video = null);
+    Guid? MeetingId = null, bool PreventScreenCapture = false, CallWatermarkDto? Watermark = null, CallVideoDto? Video = null,
+    bool Elsewhere = false);
 
 /// <summary>What a town hall's presenters send (T-670): their camera and screen up to <paramref name="MaxHeight"/> lines, at a higher bitrate
 /// where the organiser's events policy allows it.</summary>
@@ -75,7 +76,8 @@ public sealed record GetCall(Guid CallId) : IRequest<CallDto>;
 
 /// <summary>A ticket for the media node; <c>Consent</c>: I agree to the meeting's consent message (T-494);
 /// <c>CaptureProtected</c>: the app joining keeps its window out of screen captures (T-592, the BlueChat Windows app).</summary>
-public sealed record GetCallTicket(Guid CallId, bool Consent = false, bool CaptureProtected = false) : IRequest<CallTicketDto>;
+/// <param name="Companion">Join as another device of mine, keeping the first one in the call (T-718, "Add this device").</param>
+public sealed record GetCallTicket(Guid CallId, bool Consent = false, bool CaptureProtected = false, bool Companion = false) : IRequest<CallTicketDto>;
 
 /// <summary>The consent message of a meeting's call before joining (T-494): required or not, and its text (null: BlueChat's default).</summary>
 public sealed record MeetingConsentDto(bool Required, string? Message);
@@ -743,7 +745,7 @@ public sealed class GetCallHandler(CallAccess access, ICurrentUser currentUser) 
 public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser currentUser, CallAccess access, CallPlacement placement, CallTicketKeys keys,
     MeetingRooms rooms, BlueChat.Infrastructure.Policies.IPolicyResolver policies, TimeProvider clock, IMediator mediator,
     Microsoft.Extensions.Logging.ILogger<GetCallTicketHandler> logger, BlueChat.Infrastructure.Compliance.InformationBarriers barriers,
-    BlueChat.Application.Features.Meetings.ExternalMeetingJoins externalJoins)
+    BlueChat.Application.Features.Meetings.ExternalMeetingJoins externalJoins, BlueChat.Infrastructure.Calls.MediaNodes nodes)
     : IRequestHandler<GetCallTicket, CallTicketDto>
 {
     public async Task<CallTicketDto> Handle(GetCallTicket request, CancellationToken ct)
@@ -907,8 +909,13 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
         var expires = now.Add(CallTicket.Lifetime);
         // A town hall's audience may be served by another node relaying from this call's own (docs/00 D62).
         var node = await placement.PlaceAsync(call, meeting, participant.Role, now);
+        // A second device (T-718; Microsoft Support "Join a Microsoft Teams meeting on a second device", read 2026-12-16: "You can either
+        // transfer the meeting to the second device or keep both devices in the meeting."): its own participant id, the same one each
+        // time for this person and call, so reconnecting replaces it instead of adding a third.
+        var device = request.Companion ? CompanionId(currentUser.UserId, call.Id) : (Guid?)null;
+        var elsewhere = !request.Companion && (await nodes.PeopleAsync(call.Id)).Contains(currentUser.UserId);
         var ticket = await keys.SignAsync(new CallTicketClaims(call.Id, currentUser.TenantId, currentUser.UserId, name, permissions, node.Id,
-            now.ToUnixTimeSeconds(), expires.ToUnixTimeSeconds(), Guid.NewGuid().ToString("N")));
+            now.ToUnixTimeSeconds(), expires.ToUnixTimeSeconds(), Guid.NewGuid().ToString("N"), device));
         await RecordAutomaticallyAsync(call, meeting, participant, ct);
         CallVideoDto? video = null;
         if (meeting is { Type: MeetingType.TownHall })
@@ -918,8 +925,22 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
                 events.HighBitrateForTownhall == BlueChat.Infrastructure.Policies.FeatureSwitch.Enabled);
         }
 
-        return new CallTicketDto(call.Id, ticket, node.SignalUrl, currentUser.UserId.ToString("N"), expires, participant.Role, permissions, meetingId, preventCapture,
-            watermark, video);
+        return new CallTicketDto(call.Id, ticket, node.SignalUrl, (device ?? currentUser.UserId).ToString("N"), expires, participant.Role, permissions, meetingId,
+            preventCapture, watermark, video, elsewhere);
+    }
+
+    /// <summary>The participant id of a person's second device in a call (T-718): derived, so it never names another person.</summary>
+    private static Guid CompanionId(Guid user, Guid call)
+    {
+        Span<byte> input = stackalloc byte[33];
+        user.TryWriteBytes(input);
+        call.TryWriteBytes(input[16..]);
+        input[32] = 2;
+        Span<byte> hash = stackalloc byte[32];
+        System.Security.Cryptography.SHA256.HashData(input, hash);
+        hash[6] = (byte)((hash[6] & 0x0F) | 0x80); // version 8 (RFC 9562): custom
+        hash[8] = (byte)((hash[8] & 0x3F) | 0x80);
+        return new Guid(hash[..16]);
     }
 
     /// <summary>

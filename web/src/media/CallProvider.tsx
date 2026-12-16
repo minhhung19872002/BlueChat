@@ -70,6 +70,8 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
   const [lobby, setLobby] = useState<{ call: CallInfo; video: boolean; prepared?: PreJoinChoice } | null>(null);
   // A meeting that asks for consent before joining (T-494): its message, and how to go on once I agree.
   const [consent, setConsent] = useState<{ message: string; agree: () => void; cancel: () => void } | null>(null);
+  // In this call on another device already (T-718): move it here, or keep both.
+  const [otherDevice, setOtherDevice] = useState<{ choose: (device: "transfer" | "add") => void; cancel: () => void } | null>(null);
   const [preJoin, setPreJoin] = useState<{ conversationId: string; title: string } | null>(null);
   // The meeting's theme in its lobby (T-606).
   const lobbyTheme = useMeetingTheme(lobby?.call.conversationId);
@@ -124,13 +126,14 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
     }
   }, [me, t]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function joinNow(call: CallInfo, video: boolean, prepared?: PreJoinChoice, screen?: MediaStream, consented = false, previewOf?: string) {
+  async function joinNow(call: CallInfo, video: boolean, prepared?: PreJoinChoice, screen?: MediaStream, consented = false, previewOf?: string,
+    device?: "transfer" | "add") {
     setError(null);
     let ticket;
     const dropScreen = () => screen?.getTracks().forEach((track) => track.stop());
     try {
       // A town hall previewed as an attendee (T-660) has its own ticket.
-      ticket = previewOf ? await townHallsApi.preview(previewOf) : await callsApi.ticket(call.id, consented);
+      ticket = previewOf ? await townHallsApi.preview(previewOf) : await callsApi.ticket(call.id, consented, device === "add");
     } catch (failure) {
       setRinging(null);
       const code = failure instanceof ApiError ? failure.code : "";
@@ -155,17 +158,29 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
       return;
     }
     setLobby(null);
+    // Already in on another device (T-718; Microsoft Support "Join a Microsoft Teams meeting on a second device", read 2026-12-16: "You can
+    // either transfer the meeting to the second device or keep both devices in the meeting."): I choose; the devices stay open meanwhile.
+    if (ticket.elsewhere && !device && !previewOf) {
+      setRinging(null);
+      setOtherDevice({
+        choose: (chosen) => { setOtherDevice(null); void joinNow(call, video, prepared, screen, consented, previewOf, chosen); },
+        cancel: () => { setOtherDevice(null); dropScreen(); prepared?.media.getTracks().forEach((track) => track.stop()); },
+      });
+      return;
+    }
+    // "To prevent an echo effect, Teams will automatically turn off the camera and mic on the second device before it enters the meeting."
+    const added = device === "add";
     // A meeting's attendees may be without camera or microphone (meeting options, T-148): the node drops what the ticket
     // does not allow, and the buttons say so.
     const permissions = ticket.permissions ?? (CallPermission.Microphone | CallPermission.Camera | CallPermission.ScreenShare);
-    const camera = video && (permissions & CallPermission.Camera) !== 0;
+    const camera = video && !added && (permissions & CallPermission.Camera) !== 0;
     if (prepared && !camera) {
       // A camera chosen before joining but not allowed in this meeting is closed, not sent.
       prepared.media.getVideoTracks().forEach((track) => { track.stop(); prepared.media.removeTrack(track); });
     }
     // A lost connection comes back with a new ticket for the same call (spec 9.3 "kết nối lại").
     const connection = new CallConnection(ticket.participant, VIDEO_TILES, camera, async () => {
-      const fresh = previewOf ? await townHallsApi.preview(previewOf) : await callsApi.ticket(call.id);
+      const fresh = previewOf ? await townHallsApi.preview(previewOf) : await callsApi.ticket(call.id, false, added);
       return { signalUrl: fresh.signalUrl, ticket: fresh.ticket };
     });
     // The call quality report (T-242): each summary goes to the API; a lost one is not retried.
@@ -180,7 +195,7 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
       // Sharing from a chat (T-477) opens the call muted, as Microsoft describes it; unmuting is up to me.
       const muted = joinMuted.current;
       joinMuted.current = false;
-      if ((permissions & CallPermission.Microphone) === 0 || prepared?.micOn === false || screen || muted) connection.setMic(false);
+      if ((permissions & CallPermission.Microphone) === 0 || prepared?.micOn === false || screen || muted || added) connection.setMic(false);
       // The screen chosen before the call (T-477) goes out once I am in, where sharing is allowed.
       if (screen && (permissions & CallPermission.ScreenShare) !== 0) await connection.shareScreen(screen);
       else dropScreen();
@@ -310,6 +325,8 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
     setActive(null);
     setSnapshot(null);
     if (snapshot.closedReason === "removed") setError(t("call.removed"));
+    // My other device took the meeting over (T-718: "your first device will leave the meeting").
+    else if (snapshot.closedReason === "replaced") setError(t("call.transferred"));
     // The event restarts (T-658): back to the join screen, to join again once it starts.
     else if (snapshot.closedReason === "restarting") setError(t("call.restarting"));
     else if (snapshot.closedReason === "lost") setError(t("call.lost"));
@@ -388,6 +405,15 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
         setPreJoin(null);
         void start(conversationId, choice.cameraOn, choice);
       }} />}
+      {otherDevice && !active && <div className="bc-call-consent" role="dialog" aria-modal="true" aria-labelledby="bc-call-device-title">
+        <h2 id="bc-call-device-title">{t("call.otherDeviceTitle")}</h2>
+        <p className="bc-call-consent-text">{t("call.otherDeviceText")}</p>
+        <div className="bc-call-controls">
+          <button type="button" className="bc-call-accept" autoFocus onClick={() => otherDevice.choose("transfer")}>{t("call.transferHere")}</button>
+          <button type="button" onClick={() => otherDevice.choose("add")}>{t("call.addThisDevice")}</button>
+          <button type="button" onClick={otherDevice.cancel}>{t("call.consentCancel")}</button>
+        </div>
+      </div>}
       {consent && !active && <div className="bc-call-consent" role="dialog" aria-modal="true" aria-labelledby="bc-call-consent-title">
         <h2 id="bc-call-consent-title">{t("call.consentTitle")}</h2>
         <p className="bc-call-consent-text">{consent.message}</p>

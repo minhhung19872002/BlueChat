@@ -51,7 +51,7 @@ const snapshot: CallSnapshot = {
   permissions: null, mutedByOthers: false, closedReason: null, hands: [], reactions: [], states: {}, spotlight: null, annotation: null, marks: [], onScreen: null, quality: null, talkingWhileMuted: false, deviceProblem: null, recording: false,
 };
 const connection = { localStream: null, setHold: vi.fn(), setMic: vi.fn(), setCamera: vi.fn(() => Promise.resolve()), shareScreen: vi.fn(), stopSharing: vi.fn(() => Promise.resolve()),
-  setHand: vi.fn(), lowerHands: vi.fn(), react: vi.fn(), selfId: "me", setView: vi.fn(), setSpotlight: vi.fn(), setOnScreen: vi.fn(), setStageLayout: vi.fn(), setBesideContent: vi.fn(), setBesideLayout: vi.fn(), turnOnRtt: vi.fn(), comment: vi.fn(() => true), typeRtt: vi.fn() } as unknown as CallConnection;
+  setHand: vi.fn(), lowerHands: vi.fn(), react: vi.fn(), selfId: "me", setView: vi.fn(), setSpotlight: vi.fn(), setOnScreen: vi.fn(), setStageLayout: vi.fn(), setBesideContent: vi.fn(), setBesideLayout: vi.fn(), leaveEverywhere: vi.fn(), turnOnRtt: vi.fn(), comment: vi.fn(() => true), typeRtt: vi.fn() } as unknown as CallConnection;
 
 const reportCall = vi.fn((_callId: string, _reason: string, _note: string) => Promise.resolve({}));
 vi.mock("../api/messageReports", async (original) => ({ ...(await original<object>()),
@@ -604,6 +604,14 @@ describe("call view", () => {
     rerender(<CallView snapshot={{ ...group, onHold: true }} connection={connection} callId="call-1" onHangUp={() => undefined} />);
     expect(container.querySelectorAll("audio")).toHaveLength(0);
     vi.unstubAllGlobals();
+  });
+
+  it("leaves on all my devices (T-718)", () => {
+    const hangUp = vi.fn();
+    render(<CallView snapshot={snapshot} connection={connection} callId="call-1" onHangUp={hangUp} />);
+    fireEvent.click(screen.getByRole("button", { name: "Leave on all my devices" }));
+    expect(connection.leaveEverywhere).toHaveBeenCalled();
+    expect(hangUp).toHaveBeenCalled();
   });
 
   it("adds someone found in the organisation, not someone already in the call", async () => {

@@ -90,8 +90,11 @@ public sealed class CallRoom : IDisposable
 
     public IEnumerable<CallSession> Sessions => _members.Values.Select(m => m.Session);
 
-    /// <summary>Who is connected now (their user ids, N format).</summary>
+    /// <summary>Who is connected now (their participant ids, N format: a second device has its own, T-718).</summary>
     public IReadOnlyList<string> ParticipantIds => [.. _members.Keys];
+
+    /// <summary>The people connected now (user ids, N format), each once however many devices they use (T-718).</summary>
+    public IReadOnlyList<string> UserIds => [.. _members.Values.Select(m => m.Session.UserId is "" ? m.Session.Participant.Id : m.Session.UserId).Distinct()];
 
     internal void Add(CallSession session, ISignalChannel channel)
     {
@@ -1115,11 +1118,21 @@ public sealed class CallRoom : IDisposable
             return;
         }
 
-        if (command.Participant is not { } id || !_members.TryGetValue(id, out var target))
+        if (command.Participant is not { } person)
         {
             return;
         }
 
+        // Every device of the person (T-718): removed, muted or given new rights on each of them.
+        foreach (var target in _members.Values.Where(m => m.Session.Participant.Id == person || m.Session.UserId == person).ToList())
+        {
+            Apply(command, target);
+        }
+    }
+
+    private void Apply(NodeCommand command, Member target)
+    {
+        var id = target.Session.Participant.Id;
         switch (command.Action)
         {
             case NodeAction.Mute:
@@ -1156,6 +1169,19 @@ public sealed class CallRoom : IDisposable
     }
 
     /// <summary>Media stops at once; the socket closes with the reason the browser shows.</summary>
+    /// <summary>
+    /// "Leave on all my devices" (T-718; Microsoft Support "Join a Microsoft Teams meeting on a second device", read 2026-12-16:
+    /// "Ensure your privacy by leaving your meeting from all the devices you joined on with one tap."): every connection of this person.
+    /// </summary>
+    internal void LeaveEverywhere(CallSession session)
+    {
+        var user = session.UserId is "" ? session.Participant.Id : session.UserId;
+        foreach (var member in _members.Values.Where(m => (m.Session.UserId is "" ? m.Session.Participant.Id : m.Session.UserId) == user).ToList())
+        {
+            Disconnect(member, "leftall");
+        }
+    }
+
     private void Disconnect(Member member, string reason)
     {
         Remove(member.Session);

@@ -270,6 +270,8 @@ public static class Signals
                     return new ClientMessage("annotate", null, null, On: annotate.GetBoolean());
                 case "clearmarks":
                     return new ClientMessage("clearmarks", null, null);
+                case "leaveall":
+                    return new ClientMessage("leaveall", null, null);
                 case "rtt":
                     return new ClientMessage("rtt", null, null);
                 case "comment":

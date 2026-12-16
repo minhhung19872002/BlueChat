@@ -96,7 +96,9 @@ public sealed record CallTicketClaims(
     [property: JsonPropertyName("node")] string Node,
     [property: JsonPropertyName("iat")] long IssuedAt,
     [property: JsonPropertyName("exp")] long Expires,
-    [property: JsonPropertyName("jti")] string Id);
+    [property: JsonPropertyName("jti")] string Id,
+    // A second device of the same person (T-718): its own participant id in the call, the person stays "sub".
+    [property: JsonPropertyName("dev")] Guid? Device = null);
 
 /// <summary>
 /// Call tickets: a compact JWS (RFC 7515) signed with ES256 (RFC 7518 §3.4) by the API, checked by the media node with the

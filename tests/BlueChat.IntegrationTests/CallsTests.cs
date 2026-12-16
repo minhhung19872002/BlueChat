@@ -57,6 +57,34 @@ public sealed class CallsTests(StackFixture stack)
         .ToList();
 
     [Fact]
+    public async Task Joining_again_says_I_am_in_on_another_device_and_a_second_device_gets_its_own_participant_id()
+    {
+        // T-718 (Microsoft Support "Join a Microsoft Teams meeting on a second device", read 2026-12-16).
+        var (alice, bob, chat) = await DirectChatAsync();
+        await NodeUpAsync("node-2dev");
+        var callId = (await DataAsync(await alice.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }))).GetProperty("id").GetGuid();
+        var first = await DataAsync(await alice.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        first.GetProperty("elsewhere").GetBoolean().Should().BeFalse();
+        first.GetProperty("participant").GetString().Should().Be(alice.Id.ToString("N"));
+
+        await using (var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection))
+        {
+            await NodeUpAsync("node-2dev", (callId, 1));
+            await MediaNodes.ReportPeopleAsync(valkey.GetDatabase(), "node-2dev", callId, [alice.Id]);
+        }
+
+        (await DataAsync(await alice.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null))).GetProperty("elsewhere").GetBoolean().Should().BeTrue();
+        (await DataAsync(await bob.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null))).GetProperty("elsewhere").GetBoolean().Should().BeFalse();
+        // "Add this device": another participant id, the same each time, never the person's own.
+        var phone = await DataAsync(await alice.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/ticket", new { companion = true }));
+        var phoneId = phone.GetProperty("participant").GetString();
+        phoneId.Should().NotBe(alice.Id.ToString("N")).And.HaveLength(32);
+        phone.GetProperty("elsewhere").GetBoolean().Should().BeFalse();
+        (await DataAsync(await alice.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/ticket", new { companion = true }))).GetProperty("participant").GetString()
+            .Should().Be(phoneId);
+    }
+
+    [Fact]
     public async Task A_call_ends_for_everyone_after_thirty_hours_even_with_people_in_it()
     {
         // T-663: Duration "30 hours" for meetings and events.

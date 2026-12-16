@@ -60,18 +60,19 @@ public sealed class ModerationTests : IAsyncLifetime
 
     private sealed record Person(WebSocket Socket, string Id);
 
-    private async Task<Person> JoinAsync(Guid call, string name, CallPermissions permissions = CallPermissions.Microphone | CallPermissions.Camera)
+    private async Task<Person> JoinAsync(Guid call, string name, CallPermissions permissions = CallPermissions.Microphone | CallPermissions.Camera,
+        Guid? user = null, Guid? device = null)
     {
-        var user = Guid.NewGuid();
+        user ??= Guid.NewGuid();
         var now = DateTimeOffset.UtcNow;
-        var ticket = CallTicket.Sign(new CallTicketClaims(call, Guid.NewGuid(), user, name, permissions, NodeId, now.ToUnixTimeSeconds(),
-            now.Add(CallTicket.Lifetime).ToUnixTimeSeconds(), Guid.NewGuid().ToString("N")), _key, KeyId);
+        var ticket = CallTicket.Sign(new CallTicketClaims(call, Guid.NewGuid(), user.Value, name, permissions, NodeId, now.ToUnixTimeSeconds(),
+            now.Add(CallTicket.Lifetime).ToUnixTimeSeconds(), Guid.NewGuid().ToString("N"), device), _key, KeyId);
         var socket = await _app.GetTestServer().CreateWebSocketClient()
             .ConnectAsync(new Uri($"ws://localhost{MediaNodeHost.SignalPath}?ticket={Uri.EscapeDataString(ticket)}"), CancellationToken.None);
         var sdp = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Corpus", "chromium-audio-video.sdp"));
         await SendAsync(socket, new { v = 1, type = "offer", sdp });
         (await NextAsync(socket, "answer")).GetProperty("sdp").GetString().Should().StartWith("v=0");
-        return new Person(socket, user.ToString("N"));
+        return new Person(socket, (device ?? user.Value).ToString("N"));
     }
 
     private static Task SendAsync(WebSocket socket, object message) =>
@@ -516,6 +517,31 @@ public sealed class ModerationTests : IAsyncLifetime
         }
 
         Of(seen, lan.Id)!.Value.TryGetProperty("side", out _).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task A_second_device_joins_beside_the_first_is_removed_with_it_and_leaving_on_all_devices_closes_both()
+    {
+        // T-718 (Microsoft Support "Join a Microsoft Teams meeting on a second device", read 2026-12-16).
+        var call = Guid.NewGuid();
+        var lanUser = Guid.NewGuid();
+        var lan = await JoinAsync(call, "Lan", user: lanUser);
+        var lanPhone = await JoinAsync(call, "Lan", user: lanUser, device: Guid.NewGuid());
+        var minh = await JoinAsync(call, "Minh");
+        var room = Host.Rooms.Single(r => r.CallId == call);
+        room.ParticipantIds.Should().Contain([lan.Id, lanPhone.Id]); // both devices stay in
+        room.UserIds.Should().BeEquivalentTo([lanUser.ToString("N"), minh.Id]); // one person, counted once
+
+        await SendAsync(lanPhone.Socket, new { v = 1, type = "leaveall" });
+        (await NextAsync(lan.Socket, "closed")).GetProperty("reason").GetString().Should().Be("leftall");
+        (await NextAsync(lanPhone.Socket, "closed")).GetProperty("reason").GetString().Should().Be("leftall");
+        room.UserIds.Should().BeEquivalentTo([minh.Id]);
+
+        // Removed by the organiser: from every device.
+        var minhPhone = await JoinAsync(call, "Minh", user: Guid.ParseExact(minh.Id, "N"), device: Guid.NewGuid());
+        Host.Apply(new NodeCommand(call, NodeAction.Remove, minh.Id));
+        (await NextAsync(minh.Socket, "closed")).GetProperty("reason").GetString().Should().Be("removed");
+        (await NextAsync(minhPhone.Socket, "closed")).GetProperty("reason").GetString().Should().Be("removed");
     }
 
     [Fact]

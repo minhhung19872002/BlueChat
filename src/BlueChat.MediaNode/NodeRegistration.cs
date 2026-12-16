@@ -47,7 +47,7 @@ public sealed class NodeRegistration(MediaNodeHost host, IConnectionMultiplexer 
         {
             // Per node: a cascaded call is on several (docs/00 D62).
             await db.StringSetAsync($"bc:media:call:{room.CallId:N}:{settings.NodeId}", room.Count.ToString(CultureInfo.InvariantCulture), Expiry);
-            await db.StringSetAsync($"bc:media:people:{room.CallId:N}:{settings.NodeId}", string.Join(',', room.ParticipantIds), Expiry);
+            await db.StringSetAsync($"bc:media:people:{room.CallId:N}:{settings.NodeId}", string.Join(',', room.UserIds), Expiry);
             await db.StringSetAsync($"bc:media:screens:{room.CallId:N}:{settings.NodeId}", string.Join(',', room.Room.Sharing()), Expiry);
             // Each person's audio as it arrived here over the last minute (T-242): the API adds it to their quality reports.
             var uplink = room.Sessions.Select(s => (s.Participant.Id, Audio: s.UplinkAudio())).Where(s => s.Audio is not null)
