@@ -74,9 +74,9 @@ public sealed record RosterEntry([property: JsonPropertyName("id")] string Id, [
 public static class Signals
 {
     public const int Version = 1;
-    // A page of sixteen tiles means about twenty video sections; Chromium writes about 4 KB for each (T-375).
-    public const int MaxMessageBytes = 160 * 1024;
-    public const int MaxSdpLength = 128 * 1024;
+    // A large gallery of 49 tiles (T-730) means about 55 video sections; Chromium writes about 4 KB for each (T-375).
+    public const int MaxMessageBytes = 360 * 1024;
+    public const int MaxSdpLength = 320 * 1024;
     public const int MaxWatching = 49;
 
     /// <summary>"RTT messages have a 2,000-character limit" (T-639).</summary>

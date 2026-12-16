@@ -30,7 +30,7 @@ import { meetingsApi, type Meeting, type MeetingOptions } from "../api/meetings"
 import { townHallsApi } from "../api/townhalls";
 import { CallPermission, CallResponse, CallRole, callsApi, runsMeeting, type CallInfo } from "../api/calls";
 import { useTranslation } from "react-i18next";
-import { BESIDE_DEFAULT, BESIDE_MAX, BESIDE_MIN, PAGE_SIZES, REACTIONS, STAGE_LAYOUTS, namedRoster, slotsFor, type BesideSide, type CallConnection, type CallSnapshot, type PageSize } from "./callConnection";
+import { BESIDE_DEFAULT, BESIDE_MAX, BESIDE_MIN, LARGE_GALLERY, LARGE_GALLERY_CAMERAS, PAGE_SIZES, REACTIONS, STAGE_LAYOUTS, namedRoster, slotsFor, type BesideSide, type CallConnection, type CallSnapshot, type PageSize } from "./callConnection";
 import { arrange, type Layout } from "./layout";
 import { onHost, offWhenLocked } from "../desktop/bridge";
 import { messageReportsApi } from "../api/messageReports";
@@ -542,8 +542,11 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
     const kept = Number(localStorage.getItem("bc.call.perPage"));
     return (PAGE_SIZES as readonly number[]).includes(kept) ? kept as PageSize : 4;
   });
-  useEffect(() => { void connection.useTiles?.(slotsFor(perPage)).catch((e: unknown) => console.warn("more video slots failed", e)); }, [connection, perPage]);
   const cameraOff = useMemo(() => new Set(Object.entries(snapshot.states).filter(([, s]) => !s.camera).map(([id]) => id)), [snapshot.states]);
+  // The large gallery needs ten cameras on (T-730); with fewer it shows sixteen until there are enough again.
+  const largeGallery = snapshot.participants.filter((p) => !cameraOff.has(p.id)).length + (snapshot.cameraOn ? 1 : 0) >= LARGE_GALLERY_CAMERAS;
+  const pageSize: PageSize = perPage === LARGE_GALLERY && !largeGallery ? 16 : perPage;
+  useEffect(() => { void connection.useTiles?.(slotsFor(pageSize)).catch((e: unknown) => console.warn("more video slots failed", e)); }, [connection, pageSize]);
   // Sign language mode (T-498): my preferred signers with their camera on, the first two to join, stay on the stage.
   const signers = useMemo(() => {
     if (!signLanguage || !preferredSigners?.length) return [];
@@ -556,7 +559,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   const eventLayout = viewOnly && snapshot.sharing.length > 0 ? snapshot.stageLayout ?? null : null;
   const shownLayout: Layout = eventLayout === "speakers" ? "speaker" : eventLayout ? "content" : layout;
   const arrangement = arrange({ participants: snapshot.participants.map((p) => p.id), sharing: snapshot.sharing, speaker: snapshot.speaker,
-    spotlight: snapshot.spotlight, pinned, hideCameraOff, videoFirst, cameraOff, layout: shownLayout, page, slots: slotsFor(perPage), perPage, signers,
+    spotlight: snapshot.spotlight, pinned, hideCameraOff, videoFirst, cameraOff, layout: shownLayout, page, slots: slotsFor(pageSize), perPage: pageSize, signers,
     contentOnly: eventLayout === "contentOnly" || (eventLayout === null && focusContent && layout === "content"), beside: !!snapshot.sharing[0] && snapshot.states[snapshot.sharing[0]]?.beside === true });
   // A swap with the gallery lasts while the same screen is shared (T-677).
   const sharedOnScreen = Boolean(arrangement.screen && snapshot.video.get(`screen:${arrangement.screen}`));
@@ -1157,7 +1160,8 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
           setPerPage(value);
           setPage(0);
           localStorage.setItem("bc.call.perPage", String(value));
-        }}>{PAGE_SIZES.map((size) => <option key={size} value={size}>{t("call.perPageCount", { count: size })}</option>)}</select></label>
+        }}>{PAGE_SIZES.filter((size) => size !== LARGE_GALLERY || largeGallery || perPage === LARGE_GALLERY).map((size) => <option key={size} value={size}>
+          {size === LARGE_GALLERY ? t("call.largeGallery") : t("call.perPageCount", { count: size })}</option>)}</select></label>
         {conversationId && <label><input type="checkbox" checked={!bubbles} onChange={(e) => {
           setBubbles(!e.target.checked);
           if (e.target.checked) localStorage.setItem("bc.call.bubbles", "off"); else localStorage.removeItem("bc.call.bubbles");

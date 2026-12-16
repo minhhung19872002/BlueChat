@@ -82,7 +82,13 @@ export interface FlyingReaction { key: number; participant: string; reaction: st
 /** Video slots each connection opens (D33: one per visible tile; the shared screen takes one of them). */
 export const VIDEO_TILES = 4;
 /** People a page of the grid may show (T-375), each with a slot (one more for a shared screen when more than four). */
-export const PAGE_SIZES = [4, 9, 16] as const;
+export const PAGE_SIZES = [4, 9, 16, 49] as const;
+/**
+ * "Large gallery" (T-730; Microsoft Support "Customize your meeting view in Microsoft Teams", read 2026-12-16: it shows "more than 49
+ * participants" with "navigation controls < >", available "when at least ten people have their cameras turned on"): 49 to a page.
+ */
+export const LARGE_GALLERY = 49;
+export const LARGE_GALLERY_CAMERAS = 10;
 export type PageSize = (typeof PAGE_SIZES)[number];
 /** The slots a page of this size needs. */
 export const slotsFor = (perPage: PageSize): number => (perPage === 4 ? VIDEO_TILES : perPage + 1);

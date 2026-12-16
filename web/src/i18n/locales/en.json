@@ -1901,6 +1901,7 @@
     "askedToJoin": "Asked",
     "videoFirst": "Put people with video first",
     "perPage": "People at a time",
+    "largeGallery": "Large gallery (49)",
     "perPageCount": "{count} people",
     "meetingOptions": "Meeting options",
     "incomingVideoOff": "Turn off incoming video",

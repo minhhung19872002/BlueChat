@@ -1256,6 +1256,30 @@ describe("call view", () => {
     localStorage.removeItem("bc.call.perPage");
   });
 
+  it("offers the large gallery with ten cameras on and falls back to sixteen without them (T-730)", () => {
+    localStorage.removeItem("bc.call.perPage");
+    const useTiles = vi.fn(() => Promise.resolve());
+    const growing = { ...connection, useTiles, setView: vi.fn() } as unknown as CallConnection;
+    const many = { ...snapshot, participants: Array.from({ length: 60 }, (_, i) => ({ id: `p${i}`, name: `P${i}` })) };
+    const { rerender } = render(<CallView snapshot={many} connection={growing} callId="call-1" permissions={7} onHangUp={() => undefined} />);
+    fireEvent.click(screen.getByRole("button", { name: "View" }));
+    fireEvent.change(screen.getByLabelText("People at a time"), { target: { value: "49" } });
+    expect(useTiles).toHaveBeenLastCalledWith(50);
+    expect(screen.getByText("1 / 2")).toBeTruthy();
+    const dark = { ...many, states: Object.fromEntries(many.participants.map((p) => [p.id, { mic: true, camera: false }])) } as CallSnapshot;
+    rerender(<CallView snapshot={dark} connection={growing} callId="call-1" permissions={7} onHangUp={() => undefined} />);
+    expect(screen.getByText("1 / 4")).toBeTruthy(); // sixteen to a page
+    localStorage.removeItem("bc.call.perPage");
+  });
+
+  it("does not offer the large gallery with fewer than ten cameras on (T-730)", () => {
+    const few = { ...snapshot, participants: Array.from({ length: 12 }, (_, i) => ({ id: `p${i}`, name: `P${i}` })),
+      states: Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`p${i}`, { mic: true, camera: i < 3 }])) } as CallSnapshot;
+    render(<CallView snapshot={few} connection={connection} callId="call-1" permissions={7} onHangUp={() => undefined} />);
+    fireEvent.click(screen.getByRole("button", { name: "View" }));
+    expect(screen.queryByRole("option", { name: "Large gallery (49)" })).toBeNull();
+  });
+
   it("turns off incoming video: no camera is asked for, a shared screen still is (T-373)", () => {
     vi.stubGlobal("MediaStream", class { constructor(public tracks: unknown[]) {} });
     const track = {} as MediaStreamTrack;
