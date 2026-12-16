@@ -51,7 +51,7 @@ const snapshot: CallSnapshot = {
   permissions: null, mutedByOthers: false, closedReason: null, hands: [], reactions: [], states: {}, spotlight: null, annotation: null, marks: [], onScreen: null, quality: null, talkingWhileMuted: false, deviceProblem: null, recording: false,
 };
 const connection = { localStream: null, setHold: vi.fn(), setMic: vi.fn(), setCamera: vi.fn(() => Promise.resolve()), shareScreen: vi.fn(), stopSharing: vi.fn(() => Promise.resolve()),
-  setHand: vi.fn(), lowerHands: vi.fn(), react: vi.fn(), selfId: "me", setView: vi.fn(), setSpotlight: vi.fn(), setOnScreen: vi.fn(), setStageLayout: vi.fn(), setBesideContent: vi.fn(), turnOnRtt: vi.fn(), comment: vi.fn(() => true), typeRtt: vi.fn() } as unknown as CallConnection;
+  setHand: vi.fn(), lowerHands: vi.fn(), react: vi.fn(), selfId: "me", setView: vi.fn(), setSpotlight: vi.fn(), setOnScreen: vi.fn(), setStageLayout: vi.fn(), setBesideContent: vi.fn(), setBesideLayout: vi.fn(), turnOnRtt: vi.fn(), comment: vi.fn(() => true), typeRtt: vi.fn() } as unknown as CallConnection;
 
 const reportCall = vi.fn((_callId: string, _reason: string, _note: string) => Promise.resolve({}));
 vi.mock("../api/messageReports", async (original) => ({ ...(await original<object>()),
@@ -334,6 +334,12 @@ describe("call view", () => {
     rerender(<CallView snapshot={{ ...mine, cameraOn: true }} connection={connection} callId="call-1" permissions={7} onHangUp={() => undefined} />);
     fireEvent.click(screen.getByRole("button", { name: "Me beside my content" }));
     expect(connection.setBesideContent).toHaveBeenCalledWith(true);
+    // T-717: where and how wide, once beside.
+    rerender(<CallView snapshot={{ ...mine, cameraOn: true, besideContent: true }} connection={connection} callId="call-1" permissions={7} onHangUp={() => undefined} />);
+    fireEvent.change(screen.getByLabelText("Position"), { target: { value: "right" } });
+    expect(connection.setBesideLayout).toHaveBeenCalledWith("right", 28);
+    fireEvent.change(screen.getByLabelText("Size"), { target: { value: "40" } });
+    expect(connection.setBesideLayout).toHaveBeenLastCalledWith("left", 40);
     // Lan shares beside her content: her video inside the screen's frame, not again among the tiles.
     const lan = { ...snapshot, participants: [{ id: "lan", name: "Lan" }, { id: "ann", name: "Ann" }], sharing: ["lan"],
       states: { lan: { mic: true, camera: true, beside: true } }, video: new Map([["screen:lan", {} as MediaStreamTrack], ["lan", {} as MediaStreamTrack]]) };
@@ -341,6 +347,13 @@ describe("call view", () => {
     const frame = document.querySelector(".bc-call-screen") as HTMLElement;
     expect(frame.classList.contains("bc-call-screen-beside")).toBe(true);
     expect(frame.querySelector(".bc-call-beside video")).toBeTruthy();
+    expect(frame.style.gridTemplateColumns).toBe("minmax(8rem, 28%) 1fr");
+    // She moves her video right and makes it wider: everyone sees it (T-717).
+    rerender(<CallView snapshot={{ ...lan, states: { lan: { mic: true, camera: true, beside: true, side: "right", size: 40 } } }} connection={connection}
+      callId="call-1" permissions={7} onHangUp={() => undefined} />);
+    const moved = document.querySelector(".bc-call-screen") as HTMLElement;
+    expect(moved.dataset.side).toBe("right");
+    expect(moved.style.gridTemplateColumns).toBe("1fr minmax(8rem, 40%)");
     const tiles = [...document.querySelectorAll(".bc-call-grid > figure figcaption")].map((c) => c.textContent ?? "");
     expect(tiles.some((name) => name.includes("Ann"))).toBe(true);
     expect(tiles.some((name) => name.includes("Lan"))).toBe(false);

@@ -670,11 +670,12 @@ public sealed class CallRoom : IDisposable
     }
 
     /// <summary>My microphone and camera as I say (T-157); the list goes to everyone when it changes.</summary>
-    internal void State(CallSession session, bool mic, bool camera, bool beside = false)
+    internal void State(CallSession session, bool mic, bool camera, bool beside = false, string? side = null, int? size = null)
     {
-        // Beside the content (T-503) only means something with a camera on and a screen shared, and only from someone allowed to share.
+        // Beside the content (T-503) only means something with a camera on and a screen shared, and only from someone allowed to share;
+        // its side and size (T-717) only with it.
         var shows = beside && camera && session.Participant.Permissions.HasFlag(CallPermissions.ScreenShare);
-        var state = new MediaState(session.Participant.Id, mic, camera, shows ? true : null);
+        var state = new MediaState(session.Participant.Id, mic, camera, shows ? true : null, shows ? side : null, shows ? size : null);
         if (_states.TryGetValue(state.Id, out var previous) && previous == state)
         {
             return;

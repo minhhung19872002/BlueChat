@@ -29,7 +29,7 @@ import { meetingsApi, type Meeting, type MeetingOptions } from "../api/meetings"
 import { townHallsApi } from "../api/townhalls";
 import { CallPermission, CallResponse, CallRole, callsApi, runsMeeting, type CallInfo } from "../api/calls";
 import { useTranslation } from "react-i18next";
-import { PAGE_SIZES, REACTIONS, STAGE_LAYOUTS, namedRoster, slotsFor, type CallConnection, type CallSnapshot, type PageSize } from "./callConnection";
+import { BESIDE_DEFAULT, BESIDE_MAX, BESIDE_MIN, PAGE_SIZES, REACTIONS, STAGE_LAYOUTS, namedRoster, slotsFor, type BesideSide, type CallConnection, type CallSnapshot, type PageSize } from "./callConnection";
 import { arrange, type Layout } from "./layout";
 import { onHost, offWhenLocked } from "../desktop/bridge";
 import { messageReportsApi } from "../api/messageReports";
@@ -878,6 +878,14 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
         {/* My video beside my content for everyone (T-503), with my camera on. */}
         <button type="button" aria-pressed={snapshot.besideContent === true} disabled={!snapshot.cameraOn}
           onClick={() => connection.setBesideContent(snapshot.besideContent !== true)}>{t("call.besideContent")}</button>
+        {/* Edit my view (T-717): position and size, seen by everyone as I change them. */}
+        {snapshot.besideContent === true && snapshot.cameraOn && <>
+          <label>{t("call.besidePosition")}{" "}<select value={snapshot.besideSide ?? "left"}
+            onChange={(e) => connection.setBesideLayout(e.target.value as BesideSide, snapshot.besideSize ?? BESIDE_DEFAULT)}>
+            <option value="left">{t("call.besideLeft")}</option><option value="right">{t("call.besideRight")}</option></select></label>
+          <label>{t("call.besideSize")}{" "}<input type="range" min={BESIDE_MIN} max={BESIDE_MAX} step={2} value={snapshot.besideSize ?? BESIDE_DEFAULT}
+            onChange={(e) => connection.setBesideLayout(snapshot.besideSide ?? "left", Number(e.target.value))} /></label>
+        </>}
         <button type="button" onClick={() => void connection.stopSharing().catch(() => undefined)}>{t("call.stopSharing")}</button>
       </div>}
       {snapshot.sharingScreen && snapshot.annotation === connection.selfId && connection.localScreen && <figure className="bc-call-tile bc-call-screen bc-call-own-screen">
@@ -899,8 +907,12 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
         const name = snapshot.participants.find((p) => p.id === id)?.name ?? "";
         const size = shareSize ?? (eventLayout === "speakers" ? SPEAKERS_SHARE : null);
         const shown = size ?? (shownLayout === "content" ? 70 : 60);
+        // The presenter's chosen side and width beside the content (T-717).
+        const placed = arrangement.beside === id ? snapshot.states[id] : undefined;
+        const besideColumns = placed ? (placed.side === "right" ? `1fr minmax(8rem, ${placed.size ?? BESIDE_DEFAULT}%)` : `minmax(8rem, ${placed.size ?? BESIDE_DEFAULT}%) 1fr`) : undefined;
         return track && <><figure key={`screen-${id}`} className={`bc-call-tile bc-call-screen${shownLayout === "content" ? " bc-call-screen-large" : ""}${arrangement.beside === id ? " bc-call-screen-beside" : ""}`}
-          data-stage={eventLayout ?? undefined} style={size === null ? undefined : { blockSize: `${size}vh`, maxBlockSize: `${size}vh` }}>
+          data-stage={eventLayout ?? undefined} data-side={placed?.side ?? undefined}
+          style={{ ...(size === null ? {} : { blockSize: `${size}vh`, maxBlockSize: `${size}vh` }), ...(besideColumns ? { gridTemplateColumns: besideColumns } : {}) }}>
           {arrangement.beside === id && (() => {
             const face = incomingOff ? undefined : snapshot.video.get(id);
             return <div className="bc-call-beside">{face ? <TrackVideo track={face} label={name} muted />

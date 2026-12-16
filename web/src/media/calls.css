@@ -332,6 +332,8 @@
 .bc-call-screen-beside { display: grid; grid-template-columns: minmax(8rem, 28%) 1fr; align-items: center; gap: 0.5rem; }
 .bc-call-beside { position: relative; block-size: 100%; display: grid; place-items: center; overflow: hidden; border-radius: 0.5rem; background: #111a29; }
 .bc-call-beside video { inline-size: 100%; block-size: 100%; object-fit: cover; }
+/* The presenter chose the right side (T-717): their video after the content. */
+.bc-call-screen-beside[data-side="right"] > .bc-call-beside { order: 2; }
 .bc-call-screen-beside > figcaption { inset-inline-start: auto; inset-inline-end: 0.5rem; inset-block-end: auto; inset-block-start: 0.5rem; }
 .bc-call-tile-actions { position: absolute; inset-block-start: 0.4rem; inset-inline-end: 0.4rem; display: flex; gap: 0.25rem; opacity: 0; transition: opacity 0.15s; }
 .bc-call-tile:hover .bc-call-tile-actions, .bc-call-tile:focus-within .bc-call-tile-actions { opacity: 1; }

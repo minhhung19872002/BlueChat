@@ -90,6 +90,10 @@ export const slotsFor = (perPage: PageSize): number => (perPage === 4 ? VIDEO_TI
 /** How long a reaction stays on screen. */
 export const REACTION_MS = 3000;
 
+/** Where a presenter's video sits beside their content, and its width in % (T-717); the media node takes 10–50. */
+export type BesideSide = "left" | "right";
+export const BESIDE_MIN = 10, BESIDE_MAX = 50, BESIDE_DEFAULT = 28;
+
 export interface CallSnapshot {
   state: "connecting" | "connected" | "reconnecting" | "closed";
   participants: CallParticipant[];
@@ -125,7 +129,7 @@ export interface CallSnapshot {
   /** Reactions on screen now (T-155). */
   reactions: FlyingReaction[];
   /** Others' microphone and camera as they say (T-157), by participant id. */
-  states: Record<string, { mic: boolean; camera: boolean; beside?: boolean }>;
+  states: Record<string, { mic: boolean; camera: boolean; beside?: boolean; side?: BesideSide; size?: number }>;
   /** In the spotlight for everyone (T-162). */
   spotlight: string | null;
   /** Whose shared screen takes marks now (T-366), and the strokes on it. */
@@ -133,8 +137,10 @@ export interface CallSnapshot {
   marks: ScreenMark[];
   /** Who a town hall's audience sees (T-334); null: everyone on stage. */
   onScreen: string[] | null;
-  /** While I share: my video beside my content for everyone (T-503). */
+  /** While I share: my video beside my content for everyone (T-503), on which side and how wide in % (T-717). */
   besideContent?: boolean;
+  besideSide?: BesideSide;
+  besideSize?: number;
   /** How a town hall's audience sees shared content, chosen by a producer (T-502); null until chosen. */
   stageLayout?: StageLayout | null;
   /** Who chose it last (T-506). */
@@ -524,7 +530,8 @@ export class CallConnection {
 
   private sendState(): void {
     this.send({ type: "state", mic: this.snapshot.micOn, camera: this.snapshot.cameraOn,
-      beside: this.snapshot.sharingScreen && this.snapshot.besideContent === true });
+      beside: this.snapshot.sharingScreen && this.snapshot.besideContent === true,
+      ...(this.snapshot.besideSide ? { side: this.snapshot.besideSide } : {}), ...(this.snapshot.besideSize ? { size: this.snapshot.besideSize } : {}) });
   }
 
   get localStream(): MediaStream | null { return this.media; }
@@ -716,6 +723,16 @@ export class CallConnection {
     this.sendState();
   }
 
+  /**
+   * Where my video sits beside my content and how wide (T-717; Microsoft Support "Presenter modes in Microsoft Teams", read 2026-12-16:
+   * "In Position, select where you want your video to appear relative to the shared content."; "Move the Size slider…";
+   * "Your audience will see your changes in real time.").
+   */
+  setBesideLayout(side: BesideSide, size: number): void {
+    this.update({ besideSide: side, besideSize: Math.min(BESIDE_MAX, Math.max(BESIDE_MIN, Math.round(size))) });
+    this.sendState();
+  }
+
   leave(): void {
     this.leaving = true;
     if (this.healthTimer) clearInterval(this.healthTimer);
@@ -836,8 +853,10 @@ export class CallConnection {
       }
       case "states": {
         const states: CallSnapshot["states"] = {};
-        for (const s of (message.participants as { id: string; mic: boolean; camera: boolean; beside?: boolean }[]) ?? [])
-          states[s.id] = s.beside === true ? { mic: s.mic, camera: s.camera, beside: true } : { mic: s.mic, camera: s.camera };
+        for (const s of (message.participants as { id: string; mic: boolean; camera: boolean; beside?: boolean; side?: string; size?: number }[]) ?? [])
+          states[s.id] = s.beside === true ? { mic: s.mic, camera: s.camera, beside: true,
+            ...(s.side === "left" || s.side === "right" ? { side: s.side } : {}), ...(typeof s.size === "number" ? { size: s.size } : {}) }
+            : { mic: s.mic, camera: s.camera };
         this.update({ states });
         break;
       }

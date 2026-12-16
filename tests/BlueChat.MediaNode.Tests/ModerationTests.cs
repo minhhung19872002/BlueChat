@@ -490,6 +490,32 @@ public sealed class ModerationTests : IAsyncLifetime
         Beside(seen, minh.Id).Should().BeFalse();
         await SendAsync(lan.Socket, new { v = 1, type = "state", mic = true, camera = true, beside = "yes" });
         (await NextAsync(lan.Socket, "error")).GetProperty("code").GetString().Should().Be("bad_message");
+
+        // T-717: where and how large, seen by everyone as it changes; out of range or unknown sides are refused.
+        await SendAsync(lan.Socket, new { v = 1, type = "state", mic = true, camera = true, beside = true, side = "left", size = 35 });
+        static JsonElement? Of(JsonElement states, string id) => states.GetProperty("participants").EnumerateArray()
+            .Where(e => e.GetProperty("id").GetString() == id).Select(e => (JsonElement?)e).FirstOrDefault();
+        seen = await NextAsync(minh.Socket, "states");
+        while (Of(seen, lan.Id) is not { } placed || !placed.TryGetProperty("side", out _))
+        {
+            seen = await NextAsync(minh.Socket, "states");
+        }
+
+        var lanState = Of(seen, lan.Id)!.Value;
+        (lanState.GetProperty("side").GetString(), lanState.GetProperty("size").GetInt32()).Should().Be(("left", 35));
+        await SendAsync(lan.Socket, new { v = 1, type = "state", mic = true, camera = true, beside = true, side = "top" });
+        (await NextAsync(lan.Socket, "error")).GetProperty("code").GetString().Should().Be("bad_message");
+        await SendAsync(lan.Socket, new { v = 1, type = "state", mic = true, camera = true, beside = true, size = 80 });
+        (await NextAsync(lan.Socket, "error")).GetProperty("code").GetString().Should().Be("bad_message");
+        // Not beside the content: no side or size either.
+        await SendAsync(lan.Socket, new { v = 1, type = "state", mic = true, camera = true, side = "right", size = 20 });
+        seen = await NextAsync(minh.Socket, "states");
+        while (Of(seen, lan.Id) is { } still && still.TryGetProperty("beside", out _))
+        {
+            seen = await NextAsync(minh.Socket, "states");
+        }
+
+        Of(seen, lan.Id)!.Value.TryGetProperty("side", out _).Should().BeFalse();
     }
 
     [Fact]

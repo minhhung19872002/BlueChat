@@ -14,9 +14,17 @@ public interface ISignalChannel
 
 public sealed record SlotInfo([property: JsonPropertyName("ssrc")] uint Ssrc, [property: JsonPropertyName("participant")] string? Participant);
 
-/// <summary>Someone's microphone and camera (T-157); <c>beside</c>: while sharing, they show their video beside the content (T-503).</summary>
+/// <summary>Someone's microphone and camera (T-157); <c>beside</c>: while sharing, they show their video beside the content (T-503),
+/// on the <c>side</c> they chose ("left" or "right") at <c>size</c> percent of the width (T-717; Microsoft Support "Presenter modes in Microsoft
+/// Teams", read 2026-12-16: "In Position, select where you want your video to appear relative to the shared content."; "Move the Size slider to
+/// change the relative sizes of your shared content and video."; "Your audience will see your changes in real time.").</summary>
 public sealed record MediaState([property: JsonPropertyName("id")] string Id, [property: JsonPropertyName("mic")] bool Mic,
-    [property: JsonPropertyName("camera")] bool Camera, [property: JsonPropertyName("beside")] bool? Beside = null);
+    [property: JsonPropertyName("camera")] bool Camera, [property: JsonPropertyName("beside")] bool? Beside = null,
+    [property: JsonPropertyName("side")] string? Side = null, [property: JsonPropertyName("size")] int? Size = null)
+{
+    /// <summary>The presenter's video takes 10–50 % of the width beside the content (T-717).</summary>
+    public const int MinSize = 10, MaxSize = 50;
+}
 
 /// <summary>A town hall's layout for shared content (T-502) and the name of the producer who chose it (T-506).</summary>
 public sealed record StageChoice(string Layout, string By);
@@ -79,7 +87,7 @@ public static class Signals
     /// <summary>A validated client message, or an error code (<c>bad_message</c>, <c>bad_version</c>, <c>unknown_type</c>).</summary>
     public sealed record ClientMessage(string Type, string? Sdp, IReadOnlyList<string>? Participants, IReadOnlyList<int>? Layers = null,
         string? ScreenMid = null, bool? On = null, string? Participant = null, string? Reaction = null, bool? Camera = null, Mark? Mark = null,
-        string? Layout = null, bool? Beside = null, string? Text = null);
+        string? Layout = null, bool? Beside = null, string? Text = null, string? Side = null, int? Size = null);
 
     /// <summary>One stroke on a shared screen (T-366): an id the drawer chose, one of <see cref="MarkColors"/> colours, and x,y pairs
     /// from 0 to <see cref="MarkScale"/> across the screen.</summary>
@@ -315,8 +323,20 @@ public static class Signals
                         return null;
                     }
 
+                    // Where and how large beside the content (T-717), both optional: "side" left or right, "size" 10–50 (% of the width).
+                    var where = root.TryGetProperty("side", out var sideOf) ? sideOf : default;
+                    var large = root.TryGetProperty("size", out var sizeOf) ? sizeOf : default;
+                    if ((where.ValueKind != JsonValueKind.Undefined && (where.ValueKind != JsonValueKind.String || where.GetString() is not ("left" or "right")))
+                        || (large.ValueKind != JsonValueKind.Undefined && (large.ValueKind != JsonValueKind.Number || !large.TryGetInt32(out var percent)
+                            || percent is < MediaState.MinSize or > MediaState.MaxSize)))
+                    {
+                        error = "bad_message";
+                        return null;
+                    }
+
                     return new ClientMessage("state", null, null, On: mic.GetBoolean(), Camera: camera.GetBoolean(),
-                        Beside: beside.ValueKind == JsonValueKind.True);
+                        Beside: beside.ValueKind == JsonValueKind.True, Side: where.ValueKind == JsonValueKind.String ? where.GetString() : null,
+                        Size: large.ValueKind == JsonValueKind.Number ? large.GetInt32() : null);
                 default:
                     error = "unknown_type";
                     return null;
