@@ -239,8 +239,8 @@ export default function ChatPage() {
   // The newest message under each chat (T-359): "You: …" for mine, the sender's first name in a group, the text alone one-on-one.
   const listPreviews = useListPreviews();
   const listPreview = useCallback((conversation: Conversation) => {
-    // A message with no text carries files only.
-    const text = conversation.lastPreview || t("chat.previewFile");
+    // A message with no text carries an app's card (T-359) or files only.
+    const text = conversation.lastPreview || t(conversation.lastCard ? "chat.previewCard" : "chat.previewFile");
     if (conversation.lastSenderId === currentUserId) return t("chat.previewMine", { text });
     // A meeting chat hiding attendee names gives an attendee's name as empty (T-508).
     const name = conversation.lastSenderName === "" ? t("call.hiddenAttendee") : conversation.lastSenderName;
@@ -952,7 +952,7 @@ export function toMessageView(message: ChatMessage, currentUserId: string | unde
  * message (rename, members, image), a chat not in the list (new or hidden), or no list yet. */
 export function applyNewMessage(queryClient: QueryClient, payload: unknown, currentUserId: string | undefined): boolean {
   const message = (payload as { message?: { conversationId?: string; senderId?: string; kind?: number; sentAt?: string;
-    preview?: string | null; senderName?: string | null } } | null)?.message;
+    preview?: string | null; card?: boolean; senderName?: string | null } } | null)?.message;
   if (!message?.conversationId || !message.sentAt || message.kind !== MessageKind.Text) return false;
   // A fetch of the list already running would overwrite an in-place change with older data: reload instead.
   if (queryClient.isFetching({ queryKey: chatsKey, exact: true }) > 0) return false;
@@ -964,7 +964,8 @@ export function applyNewMessage(queryClient: QueryClient, payload: unknown, curr
     lastMessageAt: !chat.lastMessageAt || Date.parse(chat.lastMessageAt) < Date.parse(message.sentAt!) ? message.sentAt! : chat.lastMessageAt,
     unreadCount: message.senderId === currentUserId ? chat.unreadCount : Math.min(MAX_UNREAD, chat.unreadCount + 1),
     // The list's preview (T-359) comes with the notice.
-    ...(typeof message.preview === "string" ? { lastSenderId: message.senderId ?? null, lastSenderName: message.senderName ?? null, lastPreview: message.preview } : {}),
+    ...(typeof message.preview === "string" ? { lastSenderId: message.senderId ?? null, lastSenderName: message.senderName ?? null, lastPreview: message.preview,
+      lastCard: message.card === true } : {}),
   });
   // Server order: pinned first by their order, then by latest message, newest first.
   next.sort((a, b) => (a.pinnedOrder === null) !== (b.pinnedOrder === null) ? (a.pinnedOrder === null ? 1 : -1)
@@ -979,13 +980,13 @@ export function applyNewMessage(queryClient: QueryClient, payload: unknown, curr
  * again, which finds the message before it. Older messages leave the list alone.
  */
 export function applyChangedNewest(queryClient: QueryClient, payload: unknown): "applied" | "reload" | "none" {
-  const message = (payload as { message?: { conversationId?: string; sentAt?: string; kind?: number; isDeleted?: boolean; preview?: string | null } } | null)?.message;
+  const message = (payload as { message?: { conversationId?: string; sentAt?: string; kind?: number; isDeleted?: boolean; preview?: string | null; card?: boolean } } | null)?.message;
   if (!message?.conversationId || !message.sentAt || message.kind !== MessageKind.Text) return "none";
   const list = queryClient.getQueryData<Conversation[]>(chatsKey);
   const chat = list?.find((item) => item.id === message.conversationId);
   if (!list || !chat?.lastMessageAt || Date.parse(chat.lastMessageAt) !== Date.parse(message.sentAt)) return "none";
   if (message.isDeleted || typeof message.preview !== "string") return "reload";
-  queryClient.setQueryData(chatsKey, list.map((item) => item === chat ? { ...item, lastPreview: message.preview } : item));
+  queryClient.setQueryData(chatsKey, list.map((item) => item === chat ? { ...item, lastPreview: message.preview, lastCard: message.card === true } : item));
   return "applied";
 }
 

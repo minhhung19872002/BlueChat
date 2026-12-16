@@ -68,6 +68,9 @@ public sealed class IncomingWebhookTests(StackFixture stack)
 
         (await PostAsync(url, """{"text":"Deploy started"}""")).StatusCode.Should().Be(HttpStatusCode.OK);
         (await PostAsync(url, Card)).StatusCode.Should().Be(HttpStatusCode.OK);
+        // The chat list says a card came last (T-359).
+        var listed = (await DataAsync(await ben.Client.GetAsync("/api/v1/chats"))).EnumerateArray().Single(item => item.GetProperty("id").GetGuid() == chat);
+        listed.GetProperty("lastCard").GetBoolean().Should().BeTrue();
 
         var messages = (await DataAsync(await ben.Client.GetAsync($"/api/v1/chats/{chat}/messages?beforeSequence=999999"))).GetProperty("messages")
             .EnumerateArray().ToList();

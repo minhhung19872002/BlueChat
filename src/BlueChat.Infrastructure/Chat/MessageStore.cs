@@ -1041,6 +1041,7 @@ public sealed class MessageStore(
                 message.Id, message.ConversationId, message.Sequence, message.ChangeSequence, message.SenderId, message.Kind,
                 message.SentAt, message.IsDeleted,
                 preview = listPreview ? ListPreview(message.BodyText) : null,
+                card = listPreview && message.Card is not null,
                 senderName,
             },
         }, JsonSerializerOptions.Web);
@@ -1057,6 +1058,7 @@ public sealed class MessageStore(
                     message.Id, message.ConversationId, message.Sequence, message.ChangeSequence, SenderId = seen, message.Kind,
                     message.SentAt, message.IsDeleted,
                     preview = listPreview ? ListPreview(message.BodyText) : null,
+                    card = listPreview && message.Card is not null,
                     senderName = listPreview ? "" : null,
                 },
             }, JsonSerializerOptions.Web)

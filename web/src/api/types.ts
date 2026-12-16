@@ -256,6 +256,8 @@ export interface Conversation {
   lastSenderId?: string | null;
   lastSenderName?: string | null;
   lastPreview?: string | null;
+  /** The newest message carries an app's card (T-359). */
+  lastCard?: boolean;
   /** True after the user left or was removed: past messages stay readable, sending is not possible. */
   hasLeft: boolean;
   /** Position among the user's pinned chats; null when not pinned. */

@@ -1089,6 +1089,7 @@
     "reactionMore": "và {count} người khác",
     "listWidth": "Độ rộng danh sách trò chuyện",
     "previewFile": "Đã gửi tệp",
+    "previewCard": "Đã gửi một thẻ",
     "previewMine": "Bạn: {text}",
     "previewFrom": "{name}: {text}",
     "copyLink": "Sao chép liên kết",

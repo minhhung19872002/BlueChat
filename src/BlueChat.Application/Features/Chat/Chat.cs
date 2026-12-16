@@ -41,7 +41,9 @@ public sealed record ConversationDto(
     string? LastSenderName = null,
     string? LastPreview = null,
     /// <summary>The meeting turned off copying its chat (T-595): no copying, no copy link, no forwarding.</summary>
-    bool CopyOff = false);
+    bool CopyOff = false,
+    /// <summary>The newest message carries an app's card (T-359): the list says so when it has no text.</summary>
+    bool LastCard = false);
 
 public sealed record MessageDto(
     Guid Id,
@@ -220,17 +222,19 @@ public sealed class GetMyConversationsHandler(BlueChatDbContext db, ICurrentUser
                     && message.DeletedAt == null && message.Sequence >= member.HistoryFromSequence
                     && (member.HistoryToSequence == null || message.Sequence <= member.HistoryToSequence))
                 .OrderByDescending(message => message.Sequence)
-                .Select(message => new { message.SenderId, Text = message.BodyText.Substring(0, BlueChat.Infrastructure.Chat.MessageStore.ChatPreviewLength) })
+                .Select(message => new { message.SenderId, Text = message.BodyText.Substring(0, BlueChat.Infrastructure.Chat.MessageStore.ChatPreviewLength),
+                    Card = message.Card != null })
                 .FirstOrDefault()
             where last != null
-            select new { member.ConversationId, last.SenderId, last.Text })
+            select new { member.ConversationId, last.SenderId, last.Text, last.Card })
             .ToListAsync(ct);
         var newestOf = newest.ToDictionary(item => item.ConversationId);
         var senders = newest.Select(item => item.SenderId).Distinct().ToList();
         var senderNames = await db.Users.AsNoTracking().IgnoreQueryFilters().Where(user => senders.Contains(user.Id))
             .Select(user => new { user.Id, user.DisplayName }).ToDictionaryAsync(user => user.Id, user => user.DisplayName, ct);
         list = list.Select(c => newestOf.TryGetValue(c.Id, out var item)
-            ? c with { LastSenderId = item.SenderId, LastSenderName = senderNames.GetValueOrDefault(item.SenderId), LastPreview = BlueChat.Infrastructure.Chat.MessageStore.ListPreview(item.Text) }
+            ? c with { LastSenderId = item.SenderId, LastSenderName = senderNames.GetValueOrDefault(item.SenderId), LastPreview = BlueChat.Infrastructure.Chat.MessageStore.ListPreview(item.Text),
+                LastCard = item.Card }
             : c).ToList();
         var meetingChats = list.Where(c => c.Type == ConversationType.Meeting).Select(c => c.Id).ToList();
         if (meetingChats.Count > 0)
