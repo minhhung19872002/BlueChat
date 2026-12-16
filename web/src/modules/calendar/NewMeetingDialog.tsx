@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import { useSession } from "../../store/session";
 import { ChannelType } from "../../api/types";
-import { meetingsApi, type Meeting } from "../../api/meetings";
+import { MEETING_CATEGORIES, meetingsApi, type Meeting } from "../../api/meetings";
 import { zonedInstant } from "./calendarDates";
 import { Scheduler } from "./Scheduler";
 import { bookChosenRoom, formSpan, useRoomChoice } from "./RoomChoice";
@@ -50,6 +50,8 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated, initialCha
 }) {
   const { t } = useTranslation();
   const [title, setTitle] = useState("");
+  // "selecting Category at the top of the scheduling form" (T-727): my own categories, set once the meeting exists.
+  const [categories, setCategories] = useState<string[]>([]);
   const [date, setDate] = useState(day.toISOString().slice(0, 10));
   const [time, setTime] = useState("09:00");
   const [minutes, setMinutes] = useState(30);
@@ -129,7 +131,8 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated, initialCha
       };
       const result = owner ? await calendarsApi.createMeeting(owner.userId, input) : await meetingsApi.create(input);
       // The room is booked once the meeting exists; if someone took it meanwhile, the meeting stays without it and says so.
-      const meeting = owner ? result.meeting : await bookChosenRoom(result.meeting, room, setError, t("meeting.failed"));
+      const booked = owner ? result.meeting : await bookChosenRoom(result.meeting, room, setError, t("meeting.failed"));
+      const meeting = !owner && categories.length > 0 ? await meetingsApi.setCategories(booked.id, categories).catch(() => booked) : booked;
       setCreated({ ...result, meeting });
       onCreated(meeting);
     } catch (failure) {
@@ -196,6 +199,11 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated, initialCha
         </select>
       </label>}
       {labelMissing && <p className="bc-meeting-note">{t("meeting.labelRequired")}</p>}
+      {!owner && <span className="bc-calendar-categories" role="group" aria-label={t("meeting.category")}>
+        {t("meeting.category")}
+        {MEETING_CATEGORIES.map((c) => <button key={c} type="button" className={`bc-calendar-category bc-cat-${c}`} aria-pressed={categories.includes(c)}
+          aria-label={t(`meeting.category_${c}`)} title={t(`meeting.category_${c}`)}
+          onClick={() => setCategories((all) => (all.includes(c) ? all.filter((x) => x !== c) : [...all, c]))} />)}</span>}
       <label>{t("meeting.title")}<input value={title} maxLength={256} onChange={(e) => setTitle(e.target.value)} /></label>
       <div className="bc-meeting-when">
         <label>{t("meeting.date")}<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>

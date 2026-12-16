@@ -6,8 +6,11 @@ import "../../i18n";
 const bookableRooms = vi.fn();
 const create = vi.fn();
 const setRoom = vi.fn();
+const setCategories = vi.fn();
 vi.mock("../../api/meetings", () => ({
+  MEETING_CATEGORIES: ["red", "orange", "yellow", "green", "blue", "purple"],
   meetingsApi: {
+    setCategories: (id: string, c: string[]) => setCategories(id, c),
     bookableRooms: (from?: string, to?: string) => bookableRooms(from, to), create: (body: unknown) => create(body),
     setRoom: (id: string, room: string | null) => setRoom(id, room), availability: vi.fn().mockResolvedValue([]),
   },
@@ -83,6 +86,21 @@ describe("scheduling with a meeting template (T-608)", () => {
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Plan" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ title: "Plan", templateId: "t1" })));
+  });
+});
+
+describe("categorising a new meeting (T-727)", () => {
+  it("files the new meeting under the chosen categories", async () => {
+    bookableRooms.mockResolvedValue([]);
+    create.mockResolvedValue({ meeting, passcode: "abc123" });
+    setCategories.mockResolvedValue({ ...meeting, myCategories: ["blue"] });
+    render(<QueryClientProvider client={new QueryClient()}>
+      <NewMeetingDialog day={new Date("2027-03-01T00:00:00Z")} timeZone="UTC" onClose={() => undefined} onCreated={() => undefined} />
+    </QueryClientProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "Blue category" }));
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Plan" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(setCategories).toHaveBeenCalledWith("m1", ["blue"]));
   });
 });
 
