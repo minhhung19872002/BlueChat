@@ -427,6 +427,8 @@
     "weekStartAuto": "Theo ngôn ngữ ({day})",
     "readReceipts": "Thông báo đã xem",
     "readReceiptsHelp": "Cho người khác biết khi bạn đã đọc tin của họ, và xem khi họ đã đọc tin của bạn.",
+    "identifyInAttendance": "Hiện tôi trong báo cáo điểm danh",
+    "identifyInAttendanceHelp": "Người tổ chức thấy tên và email của bạn trong báo cáo điểm danh các cuộc họp bạn dự. Tắt đi, họ chỉ thấy có người dự và dự bao lâu, không biết là ai.",
     "preview": "Xem trước: {time}",
     "saved": "Đã lưu cài đặt",
     "saveFailed": "Chưa lưu được cài đặt: {reason}",
@@ -2367,6 +2369,7 @@
     "duration": "Thời gian họp",
     "identityOnly": "Tổ chức của bạn chỉ cho xem ai đã tham dự sự kiện.",
     "email": "Email",
+    "hidden": "Đã ẩn danh tính",
     "stillIn": "đang trong họp",
     "download": "Tải CSV",
     "downloadFailed": "Không tải được báo cáo."

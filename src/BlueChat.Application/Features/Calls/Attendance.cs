@@ -15,8 +15,9 @@ public sealed record AttendanceStretchDto(DateTimeOffset JoinedAt, DateTimeOffse
 
 /// <summary>One person in an attendance report (T-176): when they first came, last left, how long in all, their role.
 /// An event whose organiser's events policy shows identities only (T-667) leaves the times, the duration and the role out (null, 0, none).</summary>
+/// <remarks>Someone who turned "Identify me in attendance reports" off (T-705) comes with <c>Hidden</c>, no name and no email.</remarks>
 public sealed record AttendeeDto(Guid UserId, string DisplayName, string? Email, CallRole? Role, DateTimeOffset? FirstJoin, DateTimeOffset? LastLeave,
-    int Seconds, IReadOnlyList<AttendanceStretchDto> Stretches);
+    int Seconds, IReadOnlyList<AttendanceStretchDto> Stretches, bool Hidden = false);
 
 /// <summary>The attendance of one meeting room (one call of the meeting's chat).</summary>
 public sealed record AttendanceReportDto(Guid CallId, Guid MeetingId, string Title, DateTimeOffset StartedAt, DateTimeOffset? EndedAt, IReadOnlyList<AttendeeDto> People,
@@ -75,6 +76,11 @@ public sealed class GetAttendanceHandler(BlueChatDbContext db, ICurrentUser curr
                 list.All(s => s.LeftAt is not null) ? list.Max(s => s.LeftAt) : null, Math.Max(0, seconds),
                 list.Select(s => new AttendanceStretchDto(s.JoinedAt, s.LeftAt)).ToList());
         }).OrderBy(p => p.FirstJoin).ToList();
+        // People who don't want to be identified in attendance reports (T-705): their attendance counts, without who they are.
+        var settings = await db.UserSettings.AsNoTracking().Where(s => ids.Contains(s.UserId)).Select(s => new { s.UserId, s.Settings }).ToListAsync(ct);
+        var hidden = settings.Where(s => !System.Text.Json.JsonSerializer.Deserialize<BlueChat.Application.Features.Me.UserSettingsDto>(s.Settings,
+            BlueChat.Application.Features.Me.UserSettingsDto.Json)!.IdentifyInAttendance).Select(s => s.UserId).ToHashSet();
+        people = people.Select(p => hidden.Contains(p.UserId) ? p with { UserId = Guid.NewGuid(), DisplayName = "", Email = null, Hidden = true } : p).ToList();
         // Identities only (T-667): a webinar's or town hall's organiser whose events policy says so sees who came, by name.
         var identityOnly = meeting.Type is MeetingType.Webinar or MeetingType.TownHall
             && (await policies.EventsAsync(meeting.OrganizerId, ct)).InfoShownInReportMode == BlueChat.Infrastructure.Policies.ReportInfo.IdentityOnly;
@@ -93,13 +99,14 @@ public sealed class GetAttendanceHandler(BlueChatDbContext db, ICurrentUser curr
     /// </summary>
     public static string Csv(AttendanceReportDto report)
     {
+        static string NameOf(AttendeeDto p) => p.Hidden ? "(identity hidden)" : p.DisplayName;
         var csv = new StringBuilder("﻿");
         if (report.IdentityOnly)
         {
             csv.Append("Name,Email\r\n");
             foreach (var p in report.People)
             {
-                csv.Append(CsvCells.Text(p.DisplayName)).Append(',').Append(CsvCells.Text(p.Email)).Append("\r\n");
+                csv.Append(CsvCells.Text(NameOf(p))).Append(',').Append(CsvCells.Text(p.Email)).Append("\r\n");
             }
 
             return csv.ToString();
@@ -108,7 +115,7 @@ public sealed class GetAttendanceHandler(BlueChatDbContext db, ICurrentUser curr
         csv.Append("Name,Email,Role,First join,Last leave,Duration (s)\r\n");
         foreach (var p in report.People)
         {
-            csv.Append(CsvCells.Text(p.DisplayName)).Append(',').Append(CsvCells.Text(p.Email)).Append(',').Append(p.Role?.ToString() ?? "")
+            csv.Append(CsvCells.Text(NameOf(p))).Append(',').Append(CsvCells.Text(p.Email)).Append(',').Append(p.Role?.ToString() ?? "")
                 .Append(',').Append(CsvCells.Time(p.FirstJoin)).Append(',').Append(CsvCells.Time(p.LastLeave)).Append(',')
                 .Append(p.Seconds.ToString(CultureInfo.InvariantCulture)).Append("\r\n");
         }

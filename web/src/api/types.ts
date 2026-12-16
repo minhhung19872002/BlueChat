@@ -20,6 +20,8 @@ export interface UserSettings {
   /** Chats and channels apart (Chat and Teams apps) or together in the chat list (T-015). */
   chatLayout: "separate" | "combined";
   readReceiptsEnabled: boolean;
+  /** "Identify me in attendance reports" (T-705). */
+  identifyInAttendance?: boolean;
   /** A sound with notifications shown inside the app (T-094). */
   notificationSound: boolean;
   /** Quiet time (T-095): no pushes in these hours ("HH:mm", may pass midnight) or on these days (0 = Sunday). */

@@ -427,6 +427,8 @@
     "weekStartAuto": "Language default ({day})",
     "readReceipts": "Read receipts",
     "readReceiptsHelp": "Let others see when you have read their messages, and see when they have read yours.",
+    "identifyInAttendance": "Identify me in attendance reports",
+    "identifyInAttendanceHelp": "Meeting organisers see your name and email in the attendance reports of meetings you join. Off, they see that someone attended and for how long, but not who.",
     "preview": "Preview: {time}",
     "saved": "Settings saved",
     "saveFailed": "Settings were not saved: {reason}",
@@ -2367,6 +2369,7 @@
     "duration": "Time in meeting",
     "identityOnly": "Your organisation shows only who came to its events.",
     "email": "Email",
+    "hidden": "Identity hidden",
     "stillIn": "still in",
     "download": "Download CSV",
     "downloadFailed": "The report could not be downloaded."

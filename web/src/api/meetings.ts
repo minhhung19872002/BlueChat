@@ -223,6 +223,8 @@ export interface MeetingRoom { callId: string; startedAt: string; endedAt: strin
 export interface Attendee {
   userId: string;
   displayName: string;
+  /** Turned "Identify me in attendance reports" off (T-705): no name or email. */
+  hidden?: boolean;
   email: string | null;
   role: number | null;
   firstJoin: string | null;

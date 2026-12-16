@@ -988,6 +988,19 @@ public sealed class MeetingRoomTests(StackFixture stack)
         (await app.GetAsync($"/api/v1/users/{an.Id}/meetings/{id}/attendance-reports")).StatusCode.Should().Be(HttpStatusCode.NotFound, "An is only invited");
         (await app.GetAsync($"/api/v1/users/{org.Id}/meetings/{id}/attendance-reports/{Guid.NewGuid()}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
 
+        // "Identify me in attendance reports" off (T-705): An's attendance stays, without name, email or user id, everywhere it is read.
+        await DataAsync(await an.Client.PutAsJsonAsync("/api/v1/me/settings", new { identifyInAttendance = false }));
+        var masked = (await DataAsync(await org.Client.GetAsync($"/api/v1/calls/{callId}/attendance"))).GetProperty("people").EnumerateArray().ToList();
+        masked.Should().HaveCount(2);
+        masked.Should().NotContain(p => p.GetProperty("userId").GetGuid() == an.Id);
+        var anonymous = masked.Single(p => p.GetProperty("hidden").GetBoolean());
+        (anonymous.GetProperty("displayName").GetString(), anonymous.GetProperty("email").ValueKind).Should().Be(("", JsonValueKind.Null));
+        anonymous.GetProperty("seconds").GetInt32().Should().Be(120);
+        (await (await org.Client.GetAsync($"/api/v1/calls/{callId}/attendance.csv")).Content.ReadAsStringAsync()).Should().Contain("(identity hidden),,")
+            .And.NotContain("=lead");
+        (await DataAsync(await app.GetAsync($"/api/v1/users/{org.Id}/meetings/{id}/attendance-reports/{callId}"))).GetRawText().Should().NotContain(an.Id.ToString());
+        await DataAsync(await an.Client.PutAsJsonAsync("/api/v1/me/settings", new { identifyInAttendance = true }));
+
         // The meeting's options turn the report off (T-369): neither the organiser nor the application gets it, nor the recap's link;
         // turned on again, it is all there (who was in is still recorded).
         await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", new { attendanceReport = false }));

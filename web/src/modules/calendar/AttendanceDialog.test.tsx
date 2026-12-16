@@ -36,6 +36,15 @@ describe("attendance report", () => {
     expect(screen.queryByText("still in")).toBeNull();
   });
 
+  it("shows someone who asked not to be identified without a name (T-705)", async () => {
+    rooms.mockResolvedValue([{ callId: "c1", startedAt: "2026-12-01T02:00:00Z", endedAt: "2026-12-01T03:00:00Z", people: 1 }]);
+    attendance.mockResolvedValue({ callId: "c1", meetingId: "m1", title: "Weekly", startedAt: "", endedAt: null,
+      people: [{ userId: "x1", displayName: "", email: null, role: 2, firstJoin: "2026-12-01T02:00:00Z", lastLeave: "2026-12-01T02:10:00Z", seconds: 600, stretches: [], hidden: true }] });
+    show();
+    expect(await screen.findByRole("rowheader", { name: "Identity hidden" })).toBeTruthy();
+    expect(screen.getByRole("row", { name: /Identity hidden/ }).textContent).toContain("10:00");
+  });
+
   it("shows who came to the chosen time the meeting met and downloads the CSV", async () => {
     rooms.mockResolvedValue([
       { callId: "c2", startedAt: "2026-12-08T02:00:00Z", endedAt: "2026-12-08T03:00:00Z", people: 2 },
