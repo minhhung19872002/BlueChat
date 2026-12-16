@@ -155,6 +155,20 @@ describe("breakout rooms panel", () => {
   });
 });
 
+describe("breakout rooms set up before the meeting (T-715)", () => {
+  it("places the invitees and leaves opening the rooms to the meeting", async () => {
+    breakouts.mockResolvedValue({ ...rooms(false), manages: true, inControl: true, managers: [] });
+    render(<BreakoutPanel meetingId="m1" invitees={[{ userId: "an", displayName: "An" }, { userId: "cy", displayName: "Cy" }]} onClose={() => undefined} />);
+    const assign = await screen.findByRole("group", { name: "Who goes where" });
+    expect((within(assign).getByLabelText("An") as HTMLSelectElement).value).toBe("r1");
+    fireEvent.change(within(assign).getByLabelText("Cy"), { target: { value: "r2" } });
+    await waitFor(() => expect(assignBreakout).toHaveBeenCalledWith("m1", "cy", "r2"));
+    expect(screen.getByText("Rooms open during the meeting.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Open rooms" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Join" })).toBeNull();
+  });
+});
+
 describe("breakout room managers (T-714)", () => {
   it("lets the organiser make a presenter a manager, who is not placed in a room", async () => {
     breakouts.mockResolvedValue({ ...rooms(false), manages: true, inControl: true, managers: [] });

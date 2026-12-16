@@ -298,10 +298,14 @@ public sealed class CreateBreakoutsHandler(BlueChatDbContext db, Breakouts break
         // People choose for themselves: nobody is placed beforehand.
         if (request.Automatic && !request.SelfSelect)
         {
-            // The people in the meeting's room now, except those who run it, spread evenly in the order they came.
+            // The people in the meeting's room now, except those who run it, spread evenly in the order they came. Before the meeting
+            // (T-715: rooms made from the calendar), its invitees: the people of its chat.
             var call = await db.Calls.AsNoTracking().FirstOrDefaultAsync(c => c.ConversationId == meeting.ConversationId && c.State != CallState.Ended, ct);
-            var present = call is null ? [] : await db.CallParticipants.AsNoTracking()
-                .Where(p => p.CallId == call.Id && p.Response == CallResponse.Joined).OrderBy(p => p.JoinedAt).Select(p => p.UserId).ToListAsync(ct);
+            var present = call is not null
+                ? await db.CallParticipants.AsNoTracking().Where(p => p.CallId == call.Id && p.Response == CallResponse.Joined).OrderBy(p => p.JoinedAt)
+                    .Select(p => p.UserId).ToListAsync(ct)
+                : await db.ConversationMembers.AsNoTracking().Where(m => m.ConversationId == meeting.ConversationId && m.LeftAt == null)
+                    .OrderBy(m => m.JoinedAt).ThenBy(m => m.UserId).Select(m => m.UserId).ToListAsync(ct);
             var index = 0;
             foreach (var userId in present.Where(id => !Breakouts.Manages(meeting, id)))
             {

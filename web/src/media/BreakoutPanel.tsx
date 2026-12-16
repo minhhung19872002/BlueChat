@@ -8,8 +8,14 @@ import { onEvent } from "../realtime/gateway";
  * Breakout rooms for those who run the meeting (T-168–T-170): create rooms (spread automatically or by hand), move people,
  * open them with an optional timer, announce to every room, close them, and go into any room or back to the main one.
  */
-export function BreakoutPanel({ meetingId, call, inConversation, onSwitch, onClose, organizer = true }: {
-  meetingId: string; call: CallInfo; inConversation: string; onSwitch: (conversationId: string) => void; onClose: () => void;
+export function BreakoutPanel({ meetingId, call, invitees = [], inConversation = null, onSwitch, onClose, organizer = true, frame = "bc-call-chat" }: {
+  meetingId: string;
+  /** In the meeting: its call. Before it (T-715, from the calendar): none, and the invitees are who goes where. */
+  call?: CallInfo;
+  invitees?: { userId: string; displayName: string }[];
+  inConversation?: string | null; onSwitch?: (conversationId: string) => void; onClose: () => void;
+  /** The class it is drawn as: beside the call, or the opener's own dialog. */
+  frame?: string;
   /** I am an organiser: I appoint breakout room managers (T-714). */
   organizer?: boolean;
 }) {
@@ -40,15 +46,17 @@ export function BreakoutPanel({ meetingId, call, inConversation, onSwitch, onClo
   const assigned = new Map(rooms.flatMap((r) => r.people.map((p) => [p.userId, r.id] as const)));
   // Those who run the rooms stay out of them: the organisers and the breakout room managers (T-714).
   const managerIds = new Set((state?.managers ?? []).map((m) => m.userId));
-  const people = call.participants.filter((p) => p.response === CallResponse.Joined && p.role !== 0 && p.role !== 3 && !managerIds.has(p.userId));
+  // Before the meeting the invitees stand in for the people in its room (T-715).
+  const participants = call?.participants ?? invitees.map((i) => ({ userId: i.userId, displayName: i.displayName, response: CallResponse.Joined, role: CallRole.Attendee }));
+  const people = participants.filter((p) => p.response === CallResponse.Joined && p.role !== 0 && p.role !== 3 && !managerIds.has(p.userId));
   // Presenters an organiser may make managers (T-714: "first invite them to the meeting and make them a presenter").
-  const presenters = call.participants.filter((p) => p.role === CallRole.Presenter && p.response === CallResponse.Joined);
+  const presenters = participants.filter((p) => p.role === CallRole.Presenter && p.response === CallResponse.Joined);
   // "Only one breakout manager can take control of breakout rooms at a time" (T-714): the others see who has it and may take it.
   const waiting = state?.manages === true && state.inControl === false;
   const time = new Intl.DateTimeFormat(i18n.language, { timeStyle: "short" });
 
   return (
-    <aside className="bc-call-chat bc-call-breakouts" aria-label={t("breakout.title")}>
+    <aside className={`${frame} bc-call-breakouts`} aria-label={t("breakout.title")}>
       <header>
         <h2>{t("breakout.title")}</h2>
         <button type="button" onClick={onClose}>{t("call.dismiss")}</button>
@@ -84,7 +92,7 @@ export function BreakoutPanel({ meetingId, call, inConversation, onSwitch, onClo
                 <strong>{t("breakout.room", { name: r.name })}</strong> <small>{r.open ? t("breakout.open") : t("breakout.closed")}</small>
                 {r.open && r.closesAt && <small> · {t("breakout.closesAt", { time: time.format(new Date(r.closesAt)) })}</small>}
                 <span>{r.people.map((p) => p.displayName).join(", ") || t("breakout.empty")}</span>
-                {r.open && inConversation !== r.conversationId && <button type="button" onClick={() => onSwitch(r.conversationId)}>{t("breakout.join")}</button>}
+                {r.open && onSwitch && inConversation !== r.conversationId && <button type="button" onClick={() => onSwitch?.(r.conversationId)}>{t("breakout.join")}</button>}
                 <button type="button" aria-label={t("breakout.renameRoom", { name: r.name })} onClick={() => {
                   const name = window.prompt(t("breakout.newName"), r.name)?.trim();
                   if (name && name !== r.name) act(meetingsApi.renameBreakout(meetingId, r.id, name.slice(0, 100)));
@@ -96,7 +104,7 @@ export function BreakoutPanel({ meetingId, call, inConversation, onSwitch, onClo
             ))}
           </ul>
           {rooms.length < 100 && <button type="button" onClick={() => act(meetingsApi.addBreakout(meetingId))}>{t("breakout.addRoom")}</button>}
-          {state && inConversation !== state.mainConversationId && <button type="button" onClick={() => onSwitch(state.mainConversationId)}>{t("breakout.backToMain")}</button>}
+          {state && onSwitch && inConversation !== state.mainConversationId && <button type="button" onClick={() => onSwitch(state.mainConversationId)}>{t("breakout.backToMain")}</button>}
           {people.length > 0 && <fieldset className="bc-call-breakout-assign">
             <legend>{t("breakout.assign")}</legend>
             {people.map((p) => (
@@ -108,7 +116,9 @@ export function BreakoutPanel({ meetingId, call, inConversation, onSwitch, onClo
               </label>
             ))}
           </fieldset>}
-          {!open ? <form onSubmit={(e) => { e.preventDefault(); act(meetingsApi.openBreakouts(meetingId, minutes ? Number(minutes) : null)); }}>
+          {/* Rooms open during the meeting; before it they are only set up (T-715). */}
+          {!call ? <p className="bc-call-breakout-note">{t("breakout.opensInMeeting")}</p>
+          : !open ? <form onSubmit={(e) => { e.preventDefault(); act(meetingsApi.openBreakouts(meetingId, minutes ? Number(minutes) : null)); }}>
             <label>{t("breakout.timer")}<input type="number" min={1} max={240} value={minutes} placeholder={t("breakout.noTimer")}
               onChange={(e) => setMinutes(e.target.value)} /></label>
             <button type="submit" className="bc-primary">{t("breakout.openRooms")}</button>

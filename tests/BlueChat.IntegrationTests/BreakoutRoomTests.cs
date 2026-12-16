@@ -222,6 +222,10 @@ public sealed class BreakoutRoomTests(StackFixture stack)
         }));
         var id = created.GetProperty("meeting").GetProperty("id").GetGuid();
         var rooms = $"/api/v1/meetings/{id}/breakouts/rooms";
+        // T-715: made before the meeting (from the calendar), automatic rooms take the invitees, never the organiser.
+        var early = await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/breakouts", new { count = 2, automatic = true }));
+        early.GetProperty("rooms").EnumerateArray().SelectMany(r => r.GetProperty("people").EnumerateArray()).Select(p => p.GetProperty("userId").GetGuid())
+            .Should().Equal(an.Id);
         await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/breakouts", new { count = 2, automatic = false }));
         await RefusedAsync(await an.Client.PostAsync(rooms, null), HttpStatusCode.Forbidden, "meeting_organizer_only");
 

@@ -2458,6 +2458,7 @@
     "timeLeft": "Time left in this room",
     "closesIn": "Room closes in {time}",
     "rename": "Rename",
+    "opensInMeeting": "Rooms open during the meeting.",
     "inControl": "{name} is managing the rooms",
     "organizerInControl": "The organizer is managing the rooms",
     "manageRooms": "Manage rooms",

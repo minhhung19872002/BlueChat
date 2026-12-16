@@ -2458,6 +2458,7 @@
     "timeLeft": "Thời gian còn lại của phòng",
     "closesIn": "Phòng đóng sau {time}",
     "rename": "Đổi tên",
+    "opensInMeeting": "Các phòng được mở trong cuộc họp.",
     "inControl": "{name} đang quản lý các phòng",
     "organizerInControl": "Người tổ chức đang quản lý các phòng",
     "manageRooms": "Quản lý phòng",

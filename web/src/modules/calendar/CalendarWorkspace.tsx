@@ -9,6 +9,7 @@ import { localeWeekStart } from "../../format";
 import { useSession } from "../../store/session";
 import { addDays, civilDayOf, civilToday, sameDay, startOfWeek, zonedInstant, addMonths, monthGrid } from "./calendarDates";
 import { MeetingOptionsDialog } from "./MeetingOptionsDialog";
+import { BreakoutPanel } from "../../media/BreakoutPanel";
 import { ForwardMeetingDialog } from "./ForwardMeetingDialog";
 import { AttendanceDialog } from "./AttendanceDialog";
 import { MeetingNotesDialog } from "./MeetingNotesDialog";
@@ -115,6 +116,8 @@ export function CalendarWorkspace() {
   const [registrationsOf, setRegistrationsOf] = useState<Meeting | null>(null);
   const [themingOf, setThemingOf] = useState<Meeting | null>(null);
   const [optionsOf, setOptionsOf] = useState<Meeting | null>(null);
+  // Breakout rooms set up before the meeting (T-715).
+  const [breakoutsOf, setBreakoutsOf] = useState<Meeting | null>(null);
   const [forwarding, setForwarding] = useState<Meeting | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [attendanceOf, setAttendanceOf] = useState<Meeting | null>(null);
@@ -465,6 +468,8 @@ export function CalendarWorkspace() {
                     </select></label>}
                   <button type="button" onClick={() => setOptionsOf(m)}>{t("meetingOptions.title")}</button>
                   {m.organizerId === me && <MeetingRoomPicker meeting={m} onChanged={refresh} onError={setNotice} />}
+                  {m.organizerId === me && !m.cancelled && m.type !== TOWN_HALL
+                    && <button type="button" onClick={() => setBreakoutsOf(m)}>{t("breakout.title")}</button>}
                   {m.organizerId === me && m.recurrence && m.occurrenceStart && <>
                     <button type="button" onClick={() => startMoving(m)}>{t("meeting.moveOne")}</button>
                     <button type="button" onClick={() => cancelOne(m)}>{t("meeting.cancelOne")}</button>
@@ -503,6 +508,9 @@ export function CalendarWorkspace() {
       {notesOf && <MeetingNotesDialog meeting={notesOf} onClose={() => setNotesOf(null)} />}
       {attendanceOf && <AttendanceDialog meeting={attendanceOf} onClose={() => setAttendanceOf(null)} />}
       {optionsOf && <MeetingOptionsDialog meeting={optionsOf} me={me} onClose={() => setOptionsOf(null)} />}
+      {breakoutsOf && <BreakoutPanel meetingId={breakoutsOf.id} onClose={() => setBreakoutsOf(null)} frame="bc-meeting-dialog"
+        invitees={breakoutsOf.invitees.filter((i) => i.userId && i.userId !== breakoutsOf.organizerId)
+          .map((i) => ({ userId: i.userId!, displayName: i.displayName ?? i.email ?? "" }))} />}
       {forwarding && <ForwardMeetingDialog meeting={forwarding} onClose={() => setForwarding(null)} onForwarded={refresh} />}
       {registrationsOf && <RegistrationsDialog meeting={registrationsOf} onClose={() => setRegistrationsOf(null)} />}
       {themingOf && <EventThemingDialog meeting={themingOf} onClose={() => setThemingOf(null)} />}
