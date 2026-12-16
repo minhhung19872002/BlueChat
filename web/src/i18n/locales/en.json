@@ -2103,7 +2103,8 @@
     "muteLobby": "Mute these notifications",
     "audioFor": "Audio",
     "computerAudio": "Computer audio",
-    "noAudio": "Don't use audio"
+    "noAudio": "Don't use audio",
+    "downloadAttendance": "Download attendance list"
   },
   "calls": {
     "contactGroups": "Contact groups",

@@ -2103,7 +2103,8 @@
     "muteLobby": "Tắt các thông báo này",
     "audioFor": "Âm thanh",
     "computerAudio": "Âm thanh máy tính",
-    "noAudio": "Không dùng âm thanh"
+    "noAudio": "Không dùng âm thanh",
+    "downloadAttendance": "Tải danh sách người dự"
   },
   "calls": {
     "contactGroups": "Nhóm liên hệ",

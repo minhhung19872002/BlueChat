@@ -226,8 +226,10 @@ function Lobby({ call, onView, onMute }: { call: CallInfo; onView?: () => void; 
  * Who is in a meeting's room (T-157) and, for moderators, what they can do to each: mute (organiser and presenters), remove,
  * and — for the organiser — make someone a presenter or an attendee (T-152, T-164, T-165). The organiser is never a target.
  */
-function People({ call, me, role, inRoom, snapshot, connection, admits, managesView = false }: {
+function People({ call, me, role, inRoom, snapshot, connection, admits, managesView = false, meetingId = null }: {
   call: CallInfo; me?: string; role: number | null; inRoom: string[]; snapshot: CallSnapshot; connection: CallConnection;
+  /** The meeting of this call: its organisers download the attendance list from here (T-703). */
+  meetingId?: string | null;
   /** I let people in from the lobby (T-368). */
   admits: boolean;
   /** I manage what attendees see (T-602): I bring attendees on screen and take them off. */
@@ -255,6 +257,21 @@ function People({ call, me, role, inRoom, snapshot, connection, admits, managesV
   const limited = role === CallRole.Presenter && !!call.presentersLimited;
   const silences = moderates && !limited;
   const controls = moderates && (!limited || managesView);
+  const [attendanceFailed, setAttendanceFailed] = useState(false);
+  const downloadAttendance = async () => {
+    setAttendanceFailed(false);
+    try {
+      const { blob, name } = await meetingsApi.attendanceCsv(call.id);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = name;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      setAttendanceFailed(true);
+    }
+  };
   const roleName = (r: number | null | undefined) => t(r === CallRole.Organizer ? "call.organizer" : r === CallRole.CoOrganizer ? "call.coOrganizer"
     : r === CallRole.Presenter ? "call.presenter" : "call.attendee");
   return (
@@ -262,6 +279,10 @@ function People({ call, me, role, inRoom, snapshot, connection, admits, managesV
       {/* With the panel open, the people waiting are listed in it (they would cover it otherwise). */}
       {admits && <Lobby call={call} />}
       <h2>{t("call.people")}</h2>
+      {/* "Download attendance list" during the meeting (T-703; Microsoft Support "Manage meeting attendance reports in Microsoft Teams",
+          read 2026-12-16: "You can also download an attendance report during a meeting by selecting People"): the report so far, as CSV. */}
+      {meetingId && runsMeeting(role) && <button type="button" onClick={() => void downloadAttendance()}>{t("call.downloadAttendance")}</button>}
+      {attendanceFailed && <p role="alert">{t("attendance.downloadFailed")}</p>}
       {silences && <button type="button" onClick={() => act(callsApi.moderate(call.id, "Mute"))}>{t("call.muteEveryone")}</button>}
       {/* Microsoft Support "Raise your hand in a Teams meeting" (read 2026-12-14): presenters or organizers lower everyone's hand at once (T-377). */}
       {controls && snapshot.hands.length > 0 && <button type="button" onClick={() => connection.lowerHands()}>{t("call.lowerAllHands")}</button>}
@@ -1176,7 +1197,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
       {role !== null && <p className="bc-call-role">{t(role === CallRole.Organizer ? "call.roleOrganizer" : role === CallRole.CoOrganizer ? "call.roleCoOrganizer"
         : role === CallRole.Presenter ? "call.rolePresenter" : "call.roleAttendee")}</p>}
       {admits && call && !listing && !lobbyMuted && <Lobby call={call} onView={() => setListing(true)} onMute={() => setLobbyMuted(true)} />}
-      {listing && call && <People call={call} me={me} role={role} admits={admits} managesView={manages} inRoom={[...snapshot.participants.map((p) => p.id), (me ?? "").replace(/-/g, "")]}
+      {listing && call && <People call={call} me={me} role={role} admits={admits} managesView={manages} meetingId={meetingId} inRoom={[...snapshot.participants.map((p) => p.id), (me ?? "").replace(/-/g, "")]}
         snapshot={snapshot} connection={connection} />}
       <div className="bc-call-reactions" aria-live="polite">
         {snapshot.reactions.map((r) => {

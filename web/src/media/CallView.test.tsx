@@ -33,9 +33,11 @@ const getMeeting = vi.fn((_id: string): Promise<{ type: number; eventStartedAt: 
 vi.mock("../api/meetings", async (original) => {
   const real = await original<typeof import("../api/meetings")>();
   return { ...real, meetingsApi: { ...real.meetingsApi, get: (id: string) => getMeeting(id), options: (id: string) => getOptions(id),
+    attendanceCsv: (callId: string) => attendanceCsv(callId),
     setOptions: (id: string, o: unknown) => setOptions(id, o) } };
 });
 const setOptions = vi.fn((_id: string, o: unknown) => Promise.resolve(o));
+const attendanceCsv = vi.fn((_callId: string) => Promise.resolve({ blob: new Blob(["Name\n"]), name: "attendance.csv" }));
 const startTownHall = vi.fn((_id: string) => Promise.resolve({}));
 const restartTownHall = vi.fn((_id: string) => Promise.resolve({}));
 vi.mock("../api/townhalls", () => ({ townHallsApi: { start: (id: string) => startTownHall(id), restart: (id: string) => restartTownHall(id) } }));
@@ -612,6 +614,22 @@ describe("call view", () => {
     expect(container.querySelector("audio")!.muted).toBe(true);
     rerender(<CallView snapshot={{ ...muted, micOn: true }} connection={connection} callId="call-1" noAudio onHangUp={() => undefined} />);
     expect(container.querySelector("audio")!.muted).toBe(false);
+    vi.unstubAllGlobals();
+  });
+
+  it("lets the organiser download the attendance list from People during the meeting (T-703)", async () => {
+    const call = { id: "call-1", conversationId: "chat-1", video: true, state: 1, startedBy: "org", startedAt: "", answeredAt: "", endedAt: null,
+      participants: [{ userId: "org", response: 1, joinedAt: "", role: 0, displayName: "Organiser" }] };
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: vi.fn(() => "blob:x"), revokeObjectURL: vi.fn() }));
+    const { unmount } = render(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={call} role={0} meetingId="m1" permissions={15} onHangUp={() => undefined} />);
+    fireEvent.click(screen.getByRole("button", { name: "People" }));
+    fireEvent.click(screen.getByRole("button", { name: "Download attendance list" }));
+    await waitFor(() => expect(attendanceCsv).toHaveBeenCalledWith("call-1"));
+    unmount();
+    // An attendee has no such button.
+    render(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={call} role={2} meetingId="m1" permissions={15} onHangUp={() => undefined} />);
+    fireEvent.click(screen.getByRole("button", { name: "People" }));
+    expect(screen.queryByRole("button", { name: "Download attendance list" })).toBeNull();
     vi.unstubAllGlobals();
   });
 
