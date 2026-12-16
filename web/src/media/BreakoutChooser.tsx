@@ -5,6 +5,12 @@ import { onEvent } from "../realtime/gateway";
 
 /** The meeting's breakout state when people choose their room and at least one is open (T-168); null otherwise. */
 export function useChoosableRooms(meetingId: string | null, enabled: boolean): BreakoutState | null {
+  const state = useBreakoutState(meetingId, enabled);
+  return state?.selfSelect && state.rooms.some((r) => r.open) ? state : null;
+}
+
+/** The meeting's breakout rooms as I see them, kept current (T-168, T-714: whether I manage them). */
+export function useBreakoutState(meetingId: string | null, enabled: boolean): BreakoutState | null {
   const [state, setState] = useState<BreakoutState | null>(null);
   useEffect(() => {
     if (!meetingId || !enabled) { setState(null); return; }
@@ -16,7 +22,7 @@ export function useChoosableRooms(meetingId: string | null, enabled: boolean): B
     });
     return () => { live = false; off(); };
   }, [meetingId, enabled]);
-  return state?.selfSelect && state.rooms.some((r) => r.open) ? state : null;
+  return state;
 }
 
 /**

@@ -4026,6 +4026,15 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("banner_file_id");
 
+                    b.Property<Guid?>("BreakoutControllerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("breakout_controller_id");
+
+                    b.PrimitiveCollection<List<Guid>>("BreakoutManagerIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("breakout_manager_ids");
+
                     b.Property<DateTimeOffset?>("CancelledAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("cancelled_at");

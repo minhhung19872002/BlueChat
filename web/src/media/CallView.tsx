@@ -14,7 +14,7 @@ import { CallChat } from "./CallChat";
 import { ChatBubbles } from "./ChatBubbles";
 import { QaPanel } from "./QaPanel";
 import { BreakoutPanel } from "./BreakoutPanel";
-import { BreakoutChooser, useChoosableRooms } from "./BreakoutChooser";
+import { BreakoutChooser, useBreakoutState } from "./BreakoutChooser";
 import { MeetingAppsPanel } from "./MeetingAppsPanel";
 import { MeetingNotesPanel } from "./MeetingNotesPanel";
 import { CallHealthPanel } from "./CallHealthPanel";
@@ -816,7 +816,10 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   // Breakout rooms are run from the meeting they belong to, also while its organiser is in one of them.
   const breakoutMeeting = breakoutOf ?? meetingId;
   // People of the meeting choose their own room when the organiser lets them (T-168).
-  const choosable = useChoosableRooms(breakoutMeeting ?? null, !runsMeeting(role));
+  const breakoutState = useBreakoutState(breakoutMeeting ?? null, !runsMeeting(role));
+  const choosable = breakoutState?.selfSelect && !breakoutState.manages && breakoutState.rooms.some((r) => r.open) ? breakoutState : null;
+  // Organisers and the presenters they made breakout room managers run the rooms (T-714).
+  const managesRooms = runsMeeting(role) || breakoutState?.manages === true;
   const [choosing, setChoosing] = useState(false);
   const local = connection.localStream;
   // Several people in the smaller window, unless content is shared: then the content.
@@ -1167,7 +1170,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
           ["chat", conversationId && <button type="button" aria-pressed={chatting} aria-label={t("call.chat")} onClick={() => setChatting((open) => !open)}>
           <MessageOutlined aria-hidden="true" />
         </button>],
-          ["breakout", breakoutMeeting && !townHall && runsMeeting(role) && onSwitch && call && <button type="button" aria-pressed={breaking} aria-label={t("breakout.title")}
+          ["breakout", breakoutMeeting && !townHall && managesRooms && onSwitch && call && <button type="button" aria-pressed={breaking} aria-label={t("breakout.title")}
           onClick={() => setBreaking((open) => !open)}><ApartmentOutlined aria-hidden="true" /></button>],
           ["options", meetingId && runsMeeting(role) && <button type="button" aria-pressed={optionsOf !== null} aria-label={t("call.meetingOptions")}
           onClick={openOptions}><SettingOutlined aria-hidden="true" /></button>],
@@ -1279,7 +1282,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
         onClose={() => { setOptionsOf(null); setOptionsRead((n) => n + 1); }} /></div>}
       {breaking && breakoutMeeting && call && onSwitch && <BreakoutPanel meetingId={breakoutMeeting} call={call} inConversation={call.conversationId}
         onSwitch={(conversationId) => onSwitch(conversationId, conversationId === call.conversationId ? breakoutOf : breakoutMeeting)}
-        onClose={() => setBreaking(false)} />}
+        onClose={() => setBreaking(false)} organizer={runsMeeting(role)} />}
       {choosing && choosable && <BreakoutChooser state={choosable} onChosen={() => setChoosing(false)} onClose={() => setChoosing(false)} />}
       {healthOpen && <CallHealthPanel connection={connection} snapshot={snapshot} onClose={() => setHealthOpen(false)} />}
       {appsOpen && meetingId && conversationId && <MeetingAppsPanel conversationId={conversationId} onClose={() => setAppsOpen(false)} />}

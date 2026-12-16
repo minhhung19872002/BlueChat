@@ -255,6 +255,58 @@ public sealed class BreakoutRoomTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Presenters_made_room_managers_take_control_one_at_a_time()
+    {
+        // T-714 (Microsoft Support "Manage breakout rooms in Microsoft Teams", read 2026-12-16: breakout room managers).
+        var tenant = "bo-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var pia = await PersonAsync(tenant, "Pia");
+        var quy = await PersonAsync(tenant, "Quy");
+        var an = await PersonAsync(tenant, "An");
+        var created = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Training", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC",
+            invitees = new[] { new { userId = pia.Id, required = true }, new { userId = quy.Id, required = true }, new { userId = an.Id, required = true } },
+        }));
+        var id = created.GetProperty("meeting").GetProperty("id").GetGuid();
+        var options = System.Text.Json.Nodes.JsonNode.Parse((await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{id}/options"))).GetRawText())!.AsObject();
+        options["presenters"] = "Specific";
+        options["presenterIds"] = new System.Text.Json.Nodes.JsonArray(pia.Id.ToString(), quy.Id.ToString());
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", options));
+        var managers = $"/api/v1/meetings/{id}/breakouts/managers";
+        var control = $"/api/v1/meetings/{id}/breakouts/control";
+        var rooms = $"/api/v1/meetings/{id}/breakouts/rooms";
+
+        // Only presenters, appointed by the organisers.
+        await RefusedAsync(await org.Client.PutAsJsonAsync(managers, new { userIds = new[] { an.Id } }), HttpStatusCode.BadRequest, "breakout_manager_not_presenter");
+        await RefusedAsync(await pia.Client.PutAsJsonAsync(managers, new { userIds = new[] { pia.Id } }), HttpStatusCode.Forbidden, "meeting_organizer_only");
+        await RefusedAsync(await pia.Client.PostAsync(control, null), HttpStatusCode.Forbidden, "meeting_organizer_only");
+        var set = await DataAsync(await org.Client.PutAsJsonAsync(managers, new { userIds = new[] { pia.Id, quy.Id } }));
+        set.GetProperty("managers").EnumerateArray().Select(m => m.GetProperty("displayName").GetString()).Should().BeEquivalentTo("Pia", "Quy");
+        set.GetProperty("inControl").GetBoolean().Should().BeTrue("nobody took control: the organiser has it");
+
+        // A manager runs the rooms once in control; the organiser then waits for control too.
+        var seen = await DataAsync(await pia.Client.GetAsync($"/api/v1/meetings/{id}/breakouts"));
+        (seen.GetProperty("manages").GetBoolean(), seen.GetProperty("inControl").GetBoolean()).Should().Be((true, false));
+        await RefusedAsync(await pia.Client.PostAsync(rooms, null), HttpStatusCode.Conflict, "breakouts_other_in_control");
+        var taken = await DataAsync(await pia.Client.PostAsync(control, null));
+        taken.GetProperty("controller").GetProperty("displayName").GetString().Should().Be("Pia");
+        (await DataAsync(await pia.Client.PostAsync(rooms, null))).GetProperty("rooms").GetArrayLength().Should().Be(1);
+        await RefusedAsync(await org.Client.PostAsync(rooms, null), HttpStatusCode.Conflict, "breakouts_other_in_control");
+        await RefusedAsync(await quy.Client.PostAsync(rooms, null), HttpStatusCode.Conflict, "breakouts_other_in_control");
+        await DataAsync(await quy.Client.PostAsync(control, null));
+        (await DataAsync(await quy.Client.PostAsync(rooms, null))).GetProperty("rooms").GetArrayLength().Should().Be(2);
+        await RefusedAsync(await pia.Client.PostAsync(rooms, null), HttpStatusCode.Conflict, "breakouts_other_in_control");
+
+        // An attendee sees none of this; a manager taken off loses control and the organiser has it again.
+        var attendee = await DataAsync(await an.Client.GetAsync($"/api/v1/meetings/{id}/breakouts"));
+        (attendee.GetProperty("manages").GetBoolean(), attendee.GetProperty("managers").GetArrayLength()).Should().Be((false, 0));
+        var after = await DataAsync(await org.Client.PutAsJsonAsync(managers, new { userIds = new[] { pia.Id } }));
+        (after.GetProperty("inControl").GetBoolean(), after.GetProperty("controller").ValueKind).Should().Be((true, JsonValueKind.Null));
+        await RefusedAsync(await quy.Client.PostAsync(control, null), HttpStatusCode.Forbidden, "meeting_organizer_only");
+    }
+
+    [Fact]
     public async Task When_people_choose_they_see_the_open_rooms_join_one_switch_and_go_back_to_the_main_meeting()
     {
         var tenant = "bo-" + Guid.NewGuid().ToString("N")[..10];

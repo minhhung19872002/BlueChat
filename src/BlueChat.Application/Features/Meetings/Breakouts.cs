@@ -26,8 +26,13 @@ public sealed record BreakoutRoomDto(Guid Id, int Number, string Name, Guid Conv
 /// With <see cref="SelfSelect"/>, everyone sees the open rooms too, to choose one.
 /// <param name="Allowed">Whether rooms may be created: the organiser's meeting policy (T-615).</param>
 /// <param name="AutoMove">People go into their room when it opens and back when it closes (T-713); off, they are asked.</param>
+/// <param name="Manages">I run the rooms: an organiser or a breakout room manager (T-714).</param>
+/// <param name="InControl">I am the one in control of the rooms now (T-714).</param>
+/// <param name="Controller">Who took control, when someone did (T-714).</param>
+/// <param name="Managers">The breakout room managers (T-714).</param>
 public sealed record BreakoutStateDto(Guid MeetingId, Guid MainConversationId, IReadOnlyList<BreakoutRoomDto> Rooms, Guid? MyRoomId, bool SelfSelect = false,
-    bool Allowed = true, bool AutoMove = true);
+    bool Allowed = true, bool AutoMove = true, bool Manages = false, bool InControl = false, BreakoutPersonDto? Controller = null,
+    IReadOnlyList<BreakoutPersonDto>? Managers = null);
 
 public sealed record GetBreakouts(Guid MeetingId) : IRequest<BreakoutStateDto>;
 
@@ -137,10 +142,23 @@ public sealed class Breakouts(BlueChatDbContext db, ICurrentUser currentUser, Me
         return room;
     }
 
+    /// <summary>Runs the rooms (T-714): the organisers and the breakout room managers.</summary>
+    public static bool Manages(Meeting meeting, Guid userId) => Organizers.Includes(meeting, userId) || meeting.BreakoutManagerIds.Contains(userId);
+
+    /// <summary>In control of the rooms now (T-714): whoever took control, or the organisers while nobody has.</summary>
+    public static bool InControl(Meeting meeting, Guid userId) =>
+        meeting.BreakoutControllerId is { } controller ? controller == userId && Manages(meeting, userId) : Organizers.Includes(meeting, userId);
+
+    /// <summary>The meeting, for someone who runs its rooms and is in control of them now (T-714).</summary>
     public async Task<Meeting> RequireRunAsync(Guid meetingId, CancellationToken ct)
     {
         var meeting = await access.RequireAsync(meetingId, ct);
-        return Organizers.Includes(meeting, currentUser.UserId) ? meeting : throw AppException.Forbidden("meeting_organizer_only");
+        if (!Manages(meeting, currentUser.UserId))
+        {
+            throw AppException.Forbidden("meeting_organizer_only");
+        }
+
+        return InControl(meeting, currentUser.UserId) ? meeting : throw AppException.Conflict("breakouts_other_in_control");
     }
 
     public async Task<BreakoutStateDto> StateAsync(Meeting meeting, CancellationToken ct)
@@ -152,12 +170,17 @@ public sealed class Breakouts(BlueChatDbContext db, ICurrentUser currentUser, Me
         var roomChats = await db.Meetings.AsNoTracking().Where(m => rooms.Select(r => r.RoomMeetingId).Contains(m.Id))
             .ToDictionaryAsync(m => m.Id, m => m.ConversationId, ct);
         var mine = assignments.FirstOrDefault(a => a.UserId == currentUser.UserId)?.RoomId;
-        var runs = Organizers.Includes(meeting, currentUser.UserId);
+        var runs = Manages(meeting, currentUser.UserId);
+        // Who runs the rooms and who is in control (T-714), for those who run them.
+        var managing = runs ? meeting.BreakoutManagerIds.Append(meeting.BreakoutControllerId ?? Guid.Empty).Where(id => id != Guid.Empty).Distinct().ToList() : [];
+        var managerNames = managing.Count == 0 ? [] : await db.Users.AsNoTracking().Where(u => managing.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.DisplayName, ct);
         var selfSelect = rooms.Count > 0 && rooms.All(r => r.SelfSelect);
         return new BreakoutStateDto(meeting.Id, meeting.ConversationId, rooms.Where(r => runs || r.Id == mine || (selfSelect && r.Open)).Select(r => new BreakoutRoomDto(r.Id, r.Number,
             r.Name, roomChats[r.RoomMeetingId], r.Open, r.ClosesAt,
             assignments.Where(a => a.RoomId == r.Id).Select(a => new BreakoutPersonDto(a.UserId, names.GetValueOrDefault(a.UserId, ""))).ToList())).ToList(), mine,
-            selfSelect, !runs || await AllowedAsync(meeting, ct), !rooms.Any(r => r.ManualMove));
+            selfSelect, !runs || await AllowedAsync(meeting, ct), !rooms.Any(r => r.ManualMove), runs, runs && InControl(meeting, currentUser.UserId),
+            runs && meeting.BreakoutControllerId is { } controller ? new BreakoutPersonDto(controller, managerNames.GetValueOrDefault(controller, "")) : null,
+            runs ? meeting.BreakoutManagerIds.Select(id => new BreakoutPersonDto(id, managerNames.GetValueOrDefault(id, ""))).ToList() : []);
     }
 
     /// <summary>Everyone in the meeting's chat and in the rooms' chats looks again ("meeting.breakout"); with a text, it is an announcement.</summary>
@@ -181,6 +204,7 @@ public sealed class Breakouts(BlueChatDbContext db, ICurrentUser currentUser, Me
         var wanted = await db.BreakoutAssignments.Where(a => a.RoomId == room.Id).Select(a => a.UserId).ToListAsync(ct);
         wanted.Add(meeting.OrganizerId);
         wanted.AddRange(MeetingOptionsDto.Read(meeting.Options).CoOrganizerIds);
+        wanted.AddRange(meeting.BreakoutManagerIds); // "Join any room" (T-714)
         var members = await db.ConversationMembers.Where(m => m.ConversationId == chat).ToListAsync(ct);
         var now = clock.GetUtcNow();
         foreach (var member in members)
@@ -279,7 +303,7 @@ public sealed class CreateBreakoutsHandler(BlueChatDbContext db, Breakouts break
             var present = call is null ? [] : await db.CallParticipants.AsNoTracking()
                 .Where(p => p.CallId == call.Id && p.Response == CallResponse.Joined).OrderBy(p => p.JoinedAt).Select(p => p.UserId).ToListAsync(ct);
             var index = 0;
-            foreach (var userId in present.Where(id => !Organizers.Includes(meeting, id)))
+            foreach (var userId in present.Where(id => !Breakouts.Manages(meeting, id)))
             {
                 db.BreakoutAssignments.Add(new BreakoutAssignment { MeetingId = meeting.Id, RoomId = rooms[index++ % rooms.Count].Id, UserId = userId });
             }
@@ -303,7 +327,7 @@ public sealed class AssignBreakoutHandler(BlueChatDbContext db, Breakouts breako
     {
         var meeting = await breakouts.RequireRunAsync(request.MeetingId, ct);
         // Someone of the meeting (its chat), not someone who runs it.
-        if (Organizers.Includes(meeting, request.UserId)
+        if (Breakouts.Manages(meeting, request.UserId)
             || !await db.ConversationMembers.AnyAsync(m => m.ConversationId == meeting.ConversationId && m.UserId == request.UserId && m.LeftAt == null, ct))
         {
             throw AppException.NotFound("user_not_found");
@@ -347,7 +371,7 @@ public sealed class ChooseBreakoutHandler(BlueChatDbContext db, ICurrentUser cur
         var meeting = await access.RequireAsync(request.MeetingId, ct);
         var me = currentUser.UserId;
         // Those who run the meeting join any room as managers; choosing is for the people of the meeting (its chat).
-        if (Organizers.Includes(meeting, me)
+        if (Breakouts.Manages(meeting, me)
             || !await db.ConversationMembers.AnyAsync(m => m.ConversationId == meeting.ConversationId && m.UserId == me && m.LeftAt == null, ct))
         {
             throw AppException.Forbidden("breakout_choose_denied");
@@ -446,6 +470,85 @@ public sealed class AnnounceToBreakoutsHandler(BlueChatDbContext db, IMessageSto
 
         await breakouts.PublishAsync(meeting, request.Text.Trim(), ct);
         return await breakouts.StateAsync(meeting, ct);
+    }
+}
+
+/// <summary>The organisers make presenters breakout room managers (T-714; Microsoft Support "Manage breakout rooms in Microsoft Teams", read
+/// 2026-12-16: "To make someone a breakout room manager, first invite them to the meeting and make them a presenter."; "Turn the Assign presenters
+/// to manage rooms toggle on."). None: only the organisers.</summary>
+public sealed record SetBreakoutManagers(Guid MeetingId, IReadOnlyList<Guid> UserIds) : IRequest<BreakoutStateDto>;
+
+public sealed class SetBreakoutManagersValidator : AbstractValidator<SetBreakoutManagers>
+{
+    public SetBreakoutManagersValidator() => RuleFor(r => r.UserIds).NotNull().Must(ids => ids.Count <= 50 && ids.Distinct().Count() == ids.Count);
+}
+
+public sealed class SetBreakoutManagersHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access, Breakouts breakouts)
+    : IRequestHandler<SetBreakoutManagers, BreakoutStateDto>
+{
+    public async Task<BreakoutStateDto> Handle(SetBreakoutManagers request, CancellationToken ct)
+    {
+        var meeting = await access.RequireAsync(request.MeetingId, ct);
+        if (!Organizers.Includes(meeting, currentUser.UserId))
+        {
+            throw AppException.Forbidden("meeting_organizer_only");
+        }
+
+        // Presenters of this meeting, of the organiser's organisation, who are not organisers already.
+        var options = MeetingOptionsDto.Read(meeting.Options);
+        var ids = request.UserIds.Where(id => !Organizers.Includes(meeting, id)).ToList();
+        var known = await db.Users.AsNoTracking().CountAsync(u => ids.Contains(u.Id) && u.Status == UserStatus.Active, ct);
+        var presenting = options.Presenters switch
+        {
+            Presenters.Everyone or Presenters.Organization => true,
+            Presenters.Specific => ids.All(options.PresenterIds.Contains),
+            _ => ids.Count == 0,
+        };
+        if (known != ids.Count || !presenting)
+        {
+            throw AppException.BadRequest("breakout_manager_not_presenter");
+        }
+
+        var tracked = await db.Meetings.FirstAsync(m => m.Id == meeting.Id, ct);
+        tracked.BreakoutManagerIds = ids;
+        // A manager taken off loses control; the organisers have it again.
+        if (tracked.BreakoutControllerId is { } controller && !Breakouts.Manages(tracked, controller))
+        {
+            tracked.BreakoutControllerId = null;
+        }
+
+        await db.SaveChangesAsync(ct);
+        foreach (var room in await db.BreakoutRooms.Where(r => r.MeetingId == meeting.Id).ToListAsync(ct))
+        {
+            await breakouts.SyncMembersAsync(tracked, room, ct);
+        }
+
+        await db.SaveChangesAsync(ct);
+        await breakouts.PublishAsync(tracked, null, ct);
+        return await breakouts.StateAsync(tracked, ct);
+    }
+}
+
+/// <summary>Takes control of the breakout rooms (T-714: "Select Manage rooms."; "Only one breakout manager can take control of breakout rooms at a
+/// time"): from whoever had it.</summary>
+public sealed record TakeBreakoutControl(Guid MeetingId) : IRequest<BreakoutStateDto>;
+
+public sealed class TakeBreakoutControlHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access, Breakouts breakouts)
+    : IRequestHandler<TakeBreakoutControl, BreakoutStateDto>
+{
+    public async Task<BreakoutStateDto> Handle(TakeBreakoutControl request, CancellationToken ct)
+    {
+        var meeting = await access.RequireAsync(request.MeetingId, ct);
+        if (!Breakouts.Manages(meeting, currentUser.UserId))
+        {
+            throw AppException.Forbidden("meeting_organizer_only");
+        }
+
+        var tracked = await db.Meetings.FirstAsync(m => m.Id == meeting.Id, ct);
+        tracked.BreakoutControllerId = currentUser.UserId;
+        await db.SaveChangesAsync(ct);
+        await breakouts.PublishAsync(tracked, null, ct);
+        return await breakouts.StateAsync(tracked, ct);
     }
 }
 

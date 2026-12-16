@@ -106,6 +106,18 @@ public sealed class MeetingsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<BreakoutStateDto>> Breakouts(Guid meetingId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new GetBreakouts(meetingId), ct));
 
+    public sealed record BreakoutManagersBody(IReadOnlyList<Guid>? UserIds);
+
+    /// <summary>Breakout room managers (T-714): presenters the organisers appoint.</summary>
+    [HttpPut("{meetingId:guid}/breakouts/managers")]
+    public async Task<ApiResponse<BreakoutStateDto>> BreakoutManagers(Guid meetingId, BreakoutManagersBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SetBreakoutManagers(meetingId, body.UserIds ?? []), ct));
+
+    /// <summary>Takes control of the breakout rooms (T-714): one manager at a time.</summary>
+    [HttpPost("{meetingId:guid}/breakouts/control")]
+    public async Task<ApiResponse<BreakoutStateDto>> TakeBreakoutControl(Guid meetingId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new TakeBreakoutControl(meetingId), ct));
+
     public sealed record BreakoutSettingsBody(bool AutoMove);
 
     /// <summary>"Automatically move people to rooms" (T-713).</summary>

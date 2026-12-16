@@ -1758,6 +1758,13 @@ public sealed class Meeting : Entity
 
     public required string IcsUid { get; set; }
 
+    /// <summary>Presenters the organiser made breakout room managers (T-714): they run the rooms as the organisers do.</summary>
+    public List<Guid> BreakoutManagerIds { get; set; } = [];
+
+    /// <summary>Who has taken control of the breakout rooms (T-714: "Only one breakout manager can take control of breakout rooms at a time");
+    /// nobody: the organisers.</summary>
+    public Guid? BreakoutControllerId { get; set; }
+
     public int IcsSequence { get; set; }
 
     /// <summary>Meeting options (lobby, presenters, mic/camera, chat, reactions…), JSON; Phase 7 fills them in.</summary>

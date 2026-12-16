@@ -347,11 +347,13 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
     if (payload.announcement) setNotice(payload.announcement);
     void meetingsApi.breakouts(meetingId).then((state) => {
       const here = activeRef.current?.call.conversationId ?? null;
-      const target = breakoutTarget(state, here, runsMeeting(activeRef.current?.role), breakoutOf.current === meetingId);
+      // Breakout room managers stay where they are, as the organisers do (T-714).
+      const runs = runsMeeting(activeRef.current?.role) || state.manages === true;
+      const target = breakoutTarget(state, here, runs, breakoutOf.current === meetingId);
       setRoomClosesAt(state.rooms.find((room) => room.open && room.conversationId === target)?.closesAt ?? null);
       const main = target === state.mainConversationId;
       if (target === here) setBreakoutOffer(null);
-      else if (state.autoMove === false && !runsMeeting(activeRef.current?.role)) setBreakoutOffer({ target, meetingId, main });
+      else if (state.autoMove === false && !runs) setBreakoutOffer({ target, meetingId, main });
       else void switchTo(target, main ? null : meetingId);
     }).catch(() => undefined);
   }), [switchTo]);

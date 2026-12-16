@@ -17,6 +17,8 @@ const announceToBreakouts = vi.fn();
 const renameBreakout = vi.fn();
 const addBreakout = vi.fn();
 const setBreakoutAutoMove = vi.fn();
+const setBreakoutManagers = vi.fn();
+const takeBreakoutControl = vi.fn();
 const deleteBreakout = vi.fn();
 const chooseBreakout = vi.fn();
 vi.mock("../api/meetings", async (original) => ({
@@ -27,6 +29,7 @@ vi.mock("../api/meetings", async (original) => ({
     announceToBreakouts: (...a: unknown[]) => announceToBreakouts(...a), renameBreakout: (...a: unknown[]) => renameBreakout(...a),
     chooseBreakout: (...a: unknown[]) => chooseBreakout(...a), addBreakout: (...a: unknown[]) => addBreakout(...a),
     deleteBreakout: (...a: unknown[]) => deleteBreakout(...a), setBreakoutAutoMove: (...a: unknown[]) => setBreakoutAutoMove(...a),
+    setBreakoutManagers: (...a: unknown[]) => setBreakoutManagers(...a), takeBreakoutControl: (...a: unknown[]) => takeBreakoutControl(...a),
   },
 }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); handlers.clear(); });
@@ -149,6 +152,31 @@ describe("breakout rooms panel", () => {
     breakouts.mockResolvedValueOnce(rooms(true));
     act(() => handlers.forEach((h) => h({ type: "meeting.breakout", payload: { meetingId: "m1" } })));
     await waitFor(() => expect(breakouts).toHaveBeenCalledTimes(2));
+  });
+});
+
+describe("breakout room managers (T-714)", () => {
+  it("lets the organiser make a presenter a manager, who is not placed in a room", async () => {
+    breakouts.mockResolvedValue({ ...rooms(false), manages: true, inControl: true, managers: [] });
+    setBreakoutManagers.mockResolvedValue({ ...rooms(false), manages: true, inControl: true, managers: [{ userId: "bo", displayName: "Bo" }] });
+    render(<BreakoutPanel meetingId="m1" call={call} inConversation="main" onSwitch={() => undefined} onClose={() => undefined} />);
+    const managers = await screen.findByRole("group", { name: "Presenters who manage rooms" });
+    expect(within(managers).queryByLabelText("An")).toBeNull(); // attendees cannot manage
+    fireEvent.click(within(managers).getByLabelText("Bo"));
+    await waitFor(() => expect(setBreakoutManagers).toHaveBeenCalledWith("m1", ["bo"]));
+    await waitFor(() => expect(within(screen.getByRole("group", { name: "Who goes where" })).queryByLabelText("Bo")).toBeNull());
+  });
+
+  it("shows a manager who has control and lets them take it", async () => {
+    breakouts.mockResolvedValue({ ...rooms(false), manages: true, inControl: false, controller: { userId: "cy", displayName: "Cy" }, managers: [] });
+    takeBreakoutControl.mockResolvedValue({ ...rooms(false), manages: true, inControl: true, controller: { userId: "bo", displayName: "Bo" }, managers: [] });
+    render(<BreakoutPanel meetingId="m1" call={call} inConversation="main" onSwitch={() => undefined} onClose={() => undefined} organizer={false} />);
+    expect(await screen.findByText("Cy is managing the rooms")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Open rooms" }).matches(":disabled")).toBe(true);
+    expect(screen.queryByRole("group", { name: "Presenters who manage rooms" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Manage rooms" }));
+    await waitFor(() => expect(takeBreakoutControl).toHaveBeenCalledWith("m1"));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Open rooms" }).matches(":disabled")).toBe(false));
   });
 });
 

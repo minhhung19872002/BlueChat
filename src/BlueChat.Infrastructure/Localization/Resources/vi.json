@@ -88,6 +88,8 @@
   "error.lobby_empty": "Không có ai đang chờ trong phòng chờ.",
   "error.breakout_room_open": "Hãy đóng phòng trước khi xoá.",
   "error.breakouts_full": "Một cuộc họp có tối đa 100 phòng nhóm.",
+  "error.breakouts_other_in_control": "Người khác đang quản lý phòng nhóm. Hãy nhận quyền điều khiển trước.",
+  "error.breakout_manager_not_presenter": "Người quản lý phòng nhóm phải là người trình bày trong cuộc họp này.",
   "error.meeting_interpreters_invalid": "Mỗi phiên dịch viên cần một ngôn ngữ nghe và một ngôn ngữ nói khác nhau, tối đa 16 cặp ngôn ngữ.",
   "error.meeting_interpreter_not_attendee": "Phiên dịch viên phải là người được mời, không phải người tổ chức hay đồng tổ chức.",
   "error.meeting_forwarding_off": "Người tổ chức đã tắt chuyển tiếp cho chat của cuộc họp này.",
