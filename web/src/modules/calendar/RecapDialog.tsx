@@ -4,6 +4,8 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { meetingsApi, type Meeting } from "../../api/meetings";
 import { SafeHtml } from "../chat/SafeHtml";
+import { AttachmentList } from "../chat/Attachments";
+import { api } from "../../api/client";
 import { callDuration } from "../../media/duration";
 import "./CalendarWorkspace.css";
 
@@ -17,6 +19,10 @@ export function RecapDialog({ meeting, onAttendance, onClose }: { meeting: Meeti
   const recap = useQuery({ queryKey: ["meeting-recap", meeting.id], queryFn: () => meetingsApi.recap(meeting.id) });
   const when = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" });
   const r = recap.data;
+  // "the event recording, transcript, shared files, notes" (T-728; Microsoft Support "Recap in Microsoft Teams", read 2026-12-16): the files
+  // shared in the meeting's chat that I may read; none when I am not in its chat.
+  const files = useQuery({ queryKey: ["meeting-recap-files", meeting.conversationId], queryFn: () => api.chatFiles(meeting.conversationId, false),
+    retry: false });
   const queryClient = useQueryClient();
   const [more, setMore] = useState(false);
   const [deleteFailed, setDeleteFailed] = useState(false);
@@ -58,6 +64,10 @@ export function RecapDialog({ meeting, onAttendance, onClose }: { meeting: Meeti
           <h3>{t("recap.chat")}</h3>
           <p>{t("recap.messages", { count: r.chatMessages })} <button type="button" onClick={() => navigate(`/chat?c=${r.conversationId}`)}>{t("meeting.openChat")}</button></p>
         </section>
+        {(files.data?.length ?? 0) > 0 && <section aria-label={t("recap.files")}>
+          <h3>{t("recap.files")}</h3>
+          <AttachmentList attachments={files.data!} />
+        </section>}
         <section aria-label={t("meetingNotes.title")}>
           <h3>{t("meetingNotes.title")}</h3>
           {r.notes && r.notes.text.trim() ? <SafeHtml className="bc-recap-notes" html={r.notes.html} /> : <p>{t("recap.noNotes")}</p>}

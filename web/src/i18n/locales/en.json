@@ -2530,6 +2530,7 @@
     "titleOf": "Notes: {title}"
   },
   "recap": {
+    "files": "Shared files",
     "moreOptions": "More options",
     "deleteContent": "Delete recap content",
     "deleteConfirm": "Delete this meeting's recordings and notes for good? This can't be undone. The chat and files shared in it stay.",

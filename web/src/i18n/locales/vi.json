@@ -2530,6 +2530,7 @@
     "titleOf": "Ghi chú: {title}"
   },
   "recap": {
+    "files": "Tệp đã chia sẻ",
     "moreOptions": "Thêm tuỳ chọn",
     "deleteContent": "Xoá nội dung tổng kết",
     "deleteConfirm": "Xoá vĩnh viễn bản ghi và ghi chú của cuộc họp này? Không thể hoàn tác. Chat và tệp đã chia sẻ trong đó vẫn được giữ.",

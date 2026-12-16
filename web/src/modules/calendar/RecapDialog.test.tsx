@@ -11,12 +11,14 @@ vi.mock("../../api/meetings", async (original) => ({
   ...(await original<typeof import("../../api/meetings")>()),
   meetingsApi: { recap: (id: string) => recap(id), deleteRecap: (id: string) => deleteRecap(id) },
 }));
+const chatFiles = vi.fn((_id: string, _images: boolean) => Promise.resolve([] as unknown[]));
+vi.mock("../../api/client", () => ({ api: { chatFiles: (id: string, images: boolean) => chatFiles(id, images) } }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 const { RecapDialog } = await import("./RecapDialog");
 
 const show = (onAttendance = vi.fn()) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-  <MemoryRouter><RecapDialog meeting={{ id: "m1", title: "Weekly" } as Meeting} onAttendance={onAttendance} onClose={() => undefined} /></MemoryRouter>
+  <MemoryRouter><RecapDialog meeting={{ id: "m1", title: "Weekly", conversationId: "chat-m1" } as Meeting} onAttendance={onAttendance} onClose={() => undefined} /></MemoryRouter>
 </QueryClientProvider>);
 
 describe("meeting recap", () => {
@@ -36,6 +38,17 @@ describe("meeting recap", () => {
     expect(screen.getByText(/Lunch\?/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Attendance" }));
     expect(onAttendance).toHaveBeenCalled();
+  });
+
+  it("lists the files shared in the meeting's chat (T-728)", async () => {
+    recap.mockResolvedValue({ meetingId: "m1", title: "Weekly", conversationId: "chat-m1", chatMessages: 1, questions: 0, answeredQuestions: 0,
+      canSeeAttendance: false, rooms: [], polls: [], notes: null });
+    chatFiles.mockResolvedValue([{ fileId: "f1", name: "budget.xlsx", size: 2048, contentType: "application/vnd.ms-excel", inline: false,
+      messageId: "x", sequence: 3, sentBy: "u1", sentAt: "2026-12-07T02:10:00Z" }]);
+    show();
+    expect(await screen.findByText("budget.xlsx")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Shared files" })).toBeTruthy();
+    expect(chatFiles).toHaveBeenCalledWith("chat-m1", false);
   });
 
   it("lets organisers delete the recap content after confirming, and shows the recordings as deleted (T-340)", async () => {
