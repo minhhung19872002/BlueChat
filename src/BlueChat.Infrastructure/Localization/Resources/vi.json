@@ -213,6 +213,7 @@
   "error.question_not_published": "Câu hỏi này chưa mở để bình chọn.",
   "error.meeting_chat_off": "Chat đã bị tắt cho cuộc họp này.",
   "error.meeting_chat_closed": "Chat của cuộc họp này chỉ mở trong lúc đang họp.",
+  "error.meeting_category_invalid": "Chọn tối đa sáu loại màu có sẵn.",
   "error.meeting_range_invalid": "Chọn khoảng thời gian tối đa 62 ngày.",
   "error.meeting_response_invalid": "Hãy trả lời chấp nhận, có thể hoặc từ chối.",
   "error.meeting_not_invited": "Bạn không được mời vào cuộc họp này.",

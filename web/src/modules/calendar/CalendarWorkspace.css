@@ -185,3 +185,15 @@
 /* A meeting's notes on a page of their own (T-702). */
 .bc-meeting-notes-page { display: grid; gap: 0.75rem; padding: 1rem; max-inline-size: 60rem; }
 .bc-meeting-notes-page h1 { margin: 0; font-size: 1.25rem; }
+
+/* Colour categories (T-727): BlueChat's own palette; the first category marks the entry's edge. */
+.bc-cat-red { --bc-cat: #d64545; }
+.bc-cat-orange { --bc-cat: #e07b28; }
+.bc-cat-yellow { --bc-cat: #d4a514; }
+.bc-cat-green { --bc-cat: #3f9a4e; }
+.bc-cat-blue { --bc-cat: #2f74c0; }
+.bc-cat-purple { --bc-cat: #8a55c4; }
+li[data-category], .bc-calendar-timeline-event[data-category] { border-inline-start: 4px solid var(--bc-cat); }
+.bc-calendar-categories { display: inline-flex; gap: 0.25rem; align-items: center; }
+.bc-calendar-category { inline-size: 1.1rem; block-size: 1.1rem; border-radius: 50%; border: 2px solid transparent; background: var(--bc-cat); padding: 0; }
+.bc-calendar-category[aria-pressed="true"] { border-color: currentColor; box-shadow: 0 0 0 1px var(--bc-cat); }

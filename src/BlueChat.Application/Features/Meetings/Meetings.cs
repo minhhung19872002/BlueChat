@@ -49,7 +49,9 @@ public sealed record MeetingDto(
     // "Enable Green room" (T-600): organisers and presenters gather first and attendees wait until it starts.
     bool GreenRoom = false,
     // "Manage what attendees see" in a scheduled meeting (T-601): attendees watch only who and what is brought on screen.
-    bool ManagesAttendeeView = false);
+    bool ManagesAttendeeView = false,
+    // My own colour categories for this meeting (T-727).
+    IReadOnlyList<string>? MyCategories = null);
 
 /// <summary>A new meeting and its passcode: shown to the organiser and put in the first invitations (only its hash is kept).</summary>
 public sealed record CreatedMeetingDto(MeetingDto Meeting, string Passcode);
@@ -244,6 +246,8 @@ public sealed class MeetingAccess(BlueChatDbContext db, ICurrentUser currentUser
         var me = currentUser.UserId;
         var showAs = await db.MeetingShowAs.AsNoTracking().Where(s => ids.Contains(s.MeetingId) && s.UserId == me)
             .ToDictionaryAsync(s => s.MeetingId, s => s.ShowAs, ct);
+        var categories = await db.MeetingCategoryChoices.AsNoTracking().Where(c => ids.Contains(c.MeetingId) && c.UserId == me)
+            .ToDictionaryAsync(c => c.MeetingId, c => (IReadOnlyList<string>)c.Categories.Split(',', StringSplitOptions.RemoveEmptyEntries), ct);
         var roomIds = meetings.Where(m => m.RoomId is not null).Select(m => m.RoomId!.Value).Distinct().ToList();
         var rooms = roomIds.Count == 0 ? new Dictionary<Guid, string>()
             : await db.BookableRooms.AsNoTracking().Where(r => roomIds.Contains(r.Id)).ToDictionaryAsync(r => r.Id, r => r.Name, ct);
@@ -263,7 +267,8 @@ public sealed class MeetingAccess(BlueChatDbContext db, ICurrentUser currentUser
                 EventStaff: m.Type is MeetingType.Webinar or MeetingType.TownHall && OpenEventChatHandler.Staff(m).Contains(me),
                 RoomId: m.RoomId is { } room && rooms.ContainsKey(room) ? room : null, RoomName: m.RoomId is { } named ? rooms.GetValueOrDefault(named) : null,
                 GreenRoom: m.Type == MeetingType.Scheduled && MeetingOptionsDto.Read(m.Options).GreenRoom,
-                ManagesAttendeeView: m.Type == MeetingType.Scheduled && MeetingOptionsDto.Read(m.Options).ManageAttendeeView);
+                ManagesAttendeeView: m.Type == MeetingType.Scheduled && MeetingOptionsDto.Read(m.Options).ManageAttendeeView,
+                MyCategories: categories.GetValueOrDefault(m.Id, []));
         }).ToList();
     }
 
@@ -1554,6 +1559,45 @@ public sealed class SetMeetingShowAsHandler(BlueChatDbContext db, ICurrentUser c
         else
         {
             choice.ShowAs = request.ShowAs;
+        }
+
+        await db.SaveChangesAsync(ct);
+        return await access.DtoAsync(meeting, ct);
+    }
+}
+
+/// <summary>My own colour categories for a meeting (T-727): mine only, as "Show as"; I must be the organiser or invited. Empty clears them.</summary>
+public sealed record SetMeetingCategories(Guid MeetingId, IReadOnlyList<string> Categories) : IRequest<MeetingDto>;
+
+public sealed class SetMeetingCategoriesValidator : AbstractValidator<SetMeetingCategories>
+{
+    public SetMeetingCategoriesValidator() =>
+        RuleFor(x => x.Categories).NotNull().Must(c => c.Count <= MeetingCategories.All.Count && c.All(MeetingCategories.All.Contains))
+            .WithErrorCode("meeting_category_invalid");
+}
+
+public sealed class SetMeetingCategoriesHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access)
+    : IRequestHandler<SetMeetingCategories, MeetingDto>
+{
+    public async Task<MeetingDto> Handle(SetMeetingCategories request, CancellationToken ct)
+    {
+        var meeting = await access.RequireAsync(request.MeetingId, ct);
+        var me = currentUser.UserId;
+        if (meeting.OrganizerId != me && !await db.MeetingInvitees.AnyAsync(i => i.MeetingId == meeting.Id && i.UserId == me, ct))
+        {
+            throw AppException.Forbidden("meeting_not_invited");
+        }
+
+        // Kept in the order of the palette, each once.
+        var value = string.Join(',', MeetingCategories.All.Where(request.Categories.Contains));
+        var choice = await db.MeetingCategoryChoices.FirstOrDefaultAsync(c => c.MeetingId == meeting.Id && c.UserId == me, ct);
+        if (choice is null)
+        {
+            db.MeetingCategoryChoices.Add(new MeetingCategoryChoice { MeetingId = meeting.Id, UserId = me, Categories = value });
+        }
+        else
+        {
+            choice.Categories = value;
         }
 
         await db.SaveChangesAsync(ct);

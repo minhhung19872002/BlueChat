@@ -21,6 +21,9 @@ export interface PersonAvailability { userId: string; busy: { startAt: string; e
 export interface MeetingRecapItem { meetingId: string; title: string; type: number; organizerId: string; lastMetAt: string; attended: boolean;
   hasRecording: boolean; hasNotes: boolean; followed?: boolean }
 
+/** The colour categories a person files meetings under (T-727), as the server knows them. */
+export const MEETING_CATEGORIES = ["red", "orange", "yellow", "green", "blue", "purple"] as const;
+
 export interface Meeting {
   id: string;
   title: string;
@@ -50,6 +53,8 @@ export interface Meeting {
   channelId?: string | null;
   /** My own "Show as" (T-349): 0 busy, 1 free, 2 tentative, 3 out of office. */
   myShowAs?: number;
+  /** My own colour categories for this meeting (T-727), in palette order. */
+  myCategories?: string[];
   /** Only this occurrence is cancelled, not the whole series (T-457). */
   occurrenceCancelled?: boolean;
   /** A webinar or town hall I run or present in: its event group chat is open to me (T-497). */
@@ -272,6 +277,7 @@ export const meetingsApi = {
   recap: (id: string) => request<MeetingRecap>("GET", `/api/v1/meetings/${id}/recap`),
   /** My own "Show as" for a meeting (T-349). */
   setShowAs: (id: string, showAs: number) => request<Meeting>("PUT", `/api/v1/meetings/${id}/show-as`, { showAs }),
+  setCategories: (id: string, categories: string[]) => request<Meeting>("PUT", `/api/v1/meetings/${id}/categories`, { categories }),
   /** The organisation's rooms (T-511); with a time, whether each is free then (the meeting being edited aside). */
   bookableRooms: (from?: string, to?: string, meetingId?: string) => request<BookableRoom[]>("GET", "/api/v1/meeting-rooms"
     + (from && to ? `?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}${meetingId ? `&meetingId=${meetingId}` : ""}` : "")),

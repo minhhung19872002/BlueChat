@@ -1847,6 +1847,26 @@ public sealed class MeetingShowAsChoice : Entity
     public MeetingShowAs ShowAs { get; set; }
 }
 
+/// <summary>
+/// meeting.categories: one person's own colour categories for one meeting (T-727; Microsoft Support "Schedule a meeting in Microsoft Teams",
+/// read 2026-12-16: "You can also categorize a meeting when you schedule it by selecting Category at the top of the scheduling form.").
+/// Comma-separated keys of <see cref="MeetingCategories.All"/>.
+/// </summary>
+public sealed class MeetingCategoryChoice : Entity
+{
+    public Guid MeetingId { get; set; }
+
+    public Guid UserId { get; set; }
+
+    public string Categories { get; set; } = "";
+}
+
+/// <summary>The colour categories a person files meetings under (T-727).</summary>
+public static class MeetingCategories
+{
+    public static readonly IReadOnlyList<string> All = ["red", "orange", "yellow", "green", "blue", "purple"];
+}
+
 public sealed class MeetingInvitee : Entity
 {
     public Guid MeetingId { get; set; }

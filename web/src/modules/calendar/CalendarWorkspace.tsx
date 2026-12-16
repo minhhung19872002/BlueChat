@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { useCalls } from "../../media/CallProvider";
-import { MeetingResponse, meetingsApi, type Meeting } from "../../api/meetings";
+import { MEETING_CATEGORIES, MeetingResponse, meetingsApi, type Meeting } from "../../api/meetings";
 import { localeWeekStart } from "../../format";
 import { useSession } from "../../store/session";
 import { addDays, civilDayOf, civilToday, sameDay, startOfWeek, zonedInstant, addMonths, monthGrid } from "./calendarDates";
@@ -394,7 +394,8 @@ export function CalendarWorkspace() {
           )}
           <ul className="bc-calendar-meetings">
             {dayMeetings.map((m) => (
-              <li key={`${m.id}-${m.startAt}`} className={m.cancelled ? "is-cancelled" : ""} onKeyDown={(event) => {
+              <li key={`${m.id}-${m.startAt}`} className={[m.cancelled ? "is-cancelled" : "", m.myCategories?.length ? `bc-cat-${m.myCategories[0]}` : ""].join(" ").trim()}
+                data-category={m.myCategories?.[0]} onKeyDown={(event) => {
                 // On the meeting whose row has the focus (Microsoft Support "Keyboard shortcuts for Microsoft Teams", read 2026-12-14):
                 // "Join from meeting details." Alt+Shift+J (T-395) and "Join event" Ctrl+J; "Delete an event." Delete — the organiser
                 // cancels it, after the usual question (T-399).
@@ -466,6 +467,15 @@ export function CalendarWorkspace() {
                     <select value={m.myShowAs ?? 0} onChange={(event) => void meetingsApi.setShowAs(m.id, Number(event.target.value)).then(refresh).catch(() => undefined)}>
                       {SHOW_AS.map((name, value) => <option key={name} value={value}>{t(`meeting.showAs_${name}`)}</option>)}
                     </select></label>}
+                  {/* "Category" (T-727): my own colour categories for this meeting, several at once. */}
+                  {!m.cancelled && <span className="bc-calendar-categories" role="group" aria-label={t("meeting.category")}>
+                    {MEETING_CATEGORIES.map((c) => {
+                      const on = (m.myCategories ?? []).includes(c);
+                      return <button key={c} type="button" className={`bc-calendar-category bc-cat-${c}`} aria-pressed={on}
+                        aria-label={t(`meeting.category_${c}`)} title={t(`meeting.category_${c}`)}
+                        onClick={() => void meetingsApi.setCategories(m.id, on ? (m.myCategories ?? []).filter((x) => x !== c) : [...(m.myCategories ?? []), c])
+                          .then(refresh).catch(() => undefined)} />;
+                    })}</span>}
                   <button type="button" onClick={() => setOptionsOf(m)}>{t("meetingOptions.title")}</button>
                   {m.organizerId === me && <MeetingRoomPicker meeting={m} onChanged={refresh} onError={setNotice} />}
                   {m.organizerId === me && !m.cancelled && m.type !== TOWN_HALL

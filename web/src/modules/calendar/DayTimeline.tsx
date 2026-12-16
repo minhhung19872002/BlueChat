@@ -40,7 +40,8 @@ export function DayTimeline({ meetings, day, timeZone, scale }: { meetings: Meet
       {meetings.map((m) => {
         const start = minutesInto(new Date(m.startAt), day, timeZone);
         const end = Math.max(start + scale / 2, minutesInto(new Date(m.endAt), day, timeZone));
-        return <div key={`${m.id}|${m.occurrenceStart ?? ""}`} className={m.cancelled ? "bc-calendar-timeline-event is-cancelled" : "bc-calendar-timeline-event"}
+        return <div key={`${m.id}|${m.occurrenceStart ?? ""}`} data-category={m.myCategories?.[0]}
+          className={["bc-calendar-timeline-event", m.cancelled ? "is-cancelled" : "", m.myCategories?.length ? `bc-cat-${m.myCategories[0]}` : ""].join(" ").trim()}
           style={{ top: start * px, height: Math.max(ROW_PX * 0.75, (end - start) * px) }}>{m.title}</div>;
       })}
     </div>

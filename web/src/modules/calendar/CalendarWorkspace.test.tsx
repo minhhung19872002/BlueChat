@@ -12,12 +12,13 @@ const setOptions = vi.fn((_id: string, o: unknown) => Promise.resolve(o));
 const cancelOccurrence = vi.fn((_id: string, _at: string) => Promise.resolve({}));
 const moveOccurrence = vi.fn((_id: string, _at: string, _start: Date, _end: Date) => Promise.resolve({}));
 const setShowAs = vi.fn();
+const setCategories = vi.fn((_id: string, _c: string[]) => Promise.resolve({}));
 const cancelMeeting = vi.fn((_id: string) => Promise.resolve({}));
 const removeFromCalendar = vi.fn((_id: string) => Promise.resolve(true));
 const forward = vi.fn((_id: string, _ids: string[], _note: string | null) => Promise.resolve({}));
 vi.mock("../../api/meetings", async (original) => ({
   ...(await original<typeof import("../../api/meetings")>()),
-  meetingsApi: { setShowAs: (id: string, v: number) => setShowAs(id, v), availability: vi.fn().mockResolvedValue([]), list: (from: Date, to: Date) => list(from, to), respond: (id: string, r: number, note?: string, occurrence?: string) => occurrence ? respond(id, r, note, occurrence) : note === undefined ? respond(id, r) : respond(id, r, note), create: (i: unknown) => create(i), cancel: (id: string) => cancelMeeting(id), removeFromCalendar: (id: string) => removeFromCalendar(id),
+  meetingsApi: { setShowAs: (id: string, v: number) => setShowAs(id, v), setCategories: (id: string, c: string[]) => setCategories(id, c), availability: vi.fn().mockResolvedValue([]), list: (from: Date, to: Date) => list(from, to), respond: (id: string, r: number, note?: string, occurrence?: string) => occurrence ? respond(id, r, note, occurrence) : note === undefined ? respond(id, r) : respond(id, r, note), create: (i: unknown) => create(i), cancel: (id: string) => cancelMeeting(id), removeFromCalendar: (id: string) => removeFromCalendar(id),
     forward: (id: string, ids: string[], note: string | null) => forward(id, ids, note),
     options: () => options(), setOptions: (id: string, o: unknown) => setOptions(id, o),
     cancelOccurrence: (id: string, at: string) => cancelOccurrence(id, at),
@@ -378,6 +379,19 @@ describe("calendar", () => {
     expect(select.value).toBe("0");
     fireEvent.change(select, { target: { value: "3" } });
     await waitFor(() => expect(setShowAs).toHaveBeenCalledWith("m1", 3));
+  });
+
+  it("files a meeting under my colour categories and marks its entry (T-727)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-02T03:00:00Z") });
+    list.mockResolvedValue([meeting({ startAt: "2026-12-02T02:00:00Z", endAt: "2026-12-02T02:30:00Z", myCategories: ["green"] })]);
+    const { container } = renderCalendar();
+    const group = await screen.findByRole("group", { name: "Category" });
+    expect(within(group).getByRole("button", { name: "Green category" }).getAttribute("aria-pressed")).toBe("true");
+    expect(container.querySelector('li[data-category="green"]')).toBeTruthy();
+    fireEvent.click(within(group).getByRole("button", { name: "Red category" }));
+    await waitFor(() => expect(setCategories).toHaveBeenCalledWith("m1", ["green", "red"]));
+    fireEvent.click(within(group).getByRole("button", { name: "Green category" }));
+    await waitFor(() => expect(setCategories).toHaveBeenCalledWith("m1", []));
   });
 
   it("shows a month with each day's meetings and picks a day from it", async () => {

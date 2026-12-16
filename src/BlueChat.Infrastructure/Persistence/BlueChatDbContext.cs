@@ -206,6 +206,7 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<MeetingInvitee> MeetingInvitees => Set<MeetingInvitee>();
     public DbSet<MeetingShowAsChoice> MeetingShowAs => Set<MeetingShowAsChoice>();
+    public DbSet<MeetingCategoryChoice> MeetingCategoryChoices => Set<MeetingCategoryChoice>();
 
     public DbSet<MeetingMail> MeetingMails => Set<MeetingMail>();
 
@@ -729,6 +730,14 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
         {
             e.ToTable("show_as", "meeting");
             e.Property(x => x.ShowAs).HasConversion<string>().HasMaxLength(20);
+            e.HasIndex(x => new { x.TenantId, x.MeetingId, x.UserId }).IsUnique().HasFilter("deleted_at IS NULL");
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<MeetingCategoryChoice>(e =>
+        {
+            e.ToTable("categories", "meeting");
+            e.Property(x => x.Categories).HasMaxLength(100);
             e.HasIndex(x => new { x.TenantId, x.MeetingId, x.UserId }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });

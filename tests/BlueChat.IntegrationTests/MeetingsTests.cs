@@ -87,6 +87,13 @@ public sealed class MeetingsTests(StackFixture stack)
             .Should().Equal((day, 2));
         (await StackFixture.DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{morning}"))).GetProperty("myShowAs").GetInt32().Should().Be(0, "the organiser's own stays Busy");
 
+        // T-727: each person files the meeting under their own colour categories.
+        (await StackFixture.DataAsync(await an.Client.PutAsJsonAsync($"/api/v1/meetings/{morning}/categories", new { categories = new[] { "green", "red", "green" } })))
+            .GetProperty("myCategories").EnumerateArray().Select(c => c.GetString()).Should().Equal("red", "green");
+        (await StackFixture.DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{morning}"))).GetProperty("myCategories").GetArrayLength().Should().Be(0, "An's own only");
+        (await an.Client.PutAsJsonAsync($"/api/v1/meetings/{morning}/categories", new { categories = new[] { "pink" } })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await me.Client.PutAsJsonAsync($"/api/v1/meetings/{morning}/categories", new { categories = new[] { "red" } })).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
         // Moving the morning meeting: it does not count against its own new time.
         (await StackFixture.DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings/availability", new { userIds = new[] { an.Id }, from = day, to = day.AddHours(1), except = morning })))
             [0].GetProperty("busy").GetArrayLength().Should().Be(0);
