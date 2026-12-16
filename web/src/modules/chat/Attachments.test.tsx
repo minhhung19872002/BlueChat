@@ -9,6 +9,8 @@ const { downloadFile } = vi.hoisted(() => ({ downloadFile: vi.fn() }));
 vi.mock("../../store/downloads", () => ({ downloadFile }));
 const { setFileAltText } = vi.hoisted(() => ({ setFileAltText: vi.fn() }));
 vi.mock("../../api/client", () => ({ api: { setFileAltText } }));
+const { markFileOpened } = vi.hoisted(() => ({ markFileOpened: vi.fn() }));
+vi.mock("../../api/fileOpens", () => ({ markFileOpened }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }) }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 URL.revokeObjectURL = vi.fn();
@@ -39,6 +41,7 @@ describe("attachments", () => {
     render(<AttachmentList attachments={[{ fileId: "v", name: "clip.mp4", size: 1000, contentType: "video/mp4", inline: true }]} />);
     expect(fileObjectUrl).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "files.play" }));
+    expect(markFileOpened).toHaveBeenCalledWith("v"); // playing it opens it (T-708)
     expect((await screen.findByLabelText("clip.mp4")).tagName).toBe("VIDEO");
   });
 

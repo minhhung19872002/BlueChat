@@ -1351,6 +1351,8 @@
     "insertEmoji": "Insert {emoji}",
     "cloudFiles": "Attach files from BlueChat",
     "cloudFilter": "Filter by name",
+    "cloudRecentlyOpened": "Recently opened",
+    "cloudOther": "Other files",
     "cloudNone": "No files you can share yet.",
     "cloudAttach": "Attach ({count})",
     "cloudCancel": "Cancel",

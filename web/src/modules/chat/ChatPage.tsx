@@ -479,7 +479,11 @@ export default function ChatPage() {
       .catch(() => undefined);
   }, [newestShown, queryClient, selectedId, opened]);
 
-  const loadCloudFiles = useCallback(() => api.filesOverview("recent"), []);
+  // The files I opened lately first (T-708: "Select from the list of recently opened files"), then every file I can read.
+  const loadCloudFiles = useCallback(async () => {
+    const [opened, recent] = await Promise.all([api.filesOverview("recentlyOpened").catch(() => []), api.filesOverview("recent")]);
+    return [...opened.slice(0, 20).map((hit) => ({ ...hit, recentlyOpened: true })), ...recent];
+  }, []);
   const send = useCallback(async ({ text, html, importance, files, cloudFiles = [], draftRevision }: { text: string; html: string; importance: number; files: File[];
     cloudFiles?: CloudFile[]; draftRevision: number }) => {
     if (!selectedId) return;

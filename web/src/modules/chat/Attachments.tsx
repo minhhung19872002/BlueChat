@@ -1,6 +1,7 @@
 import { CopyOutlined, DownloadOutlined, FileOutlined, FontSizeOutlined, LinkOutlined, ShareAltOutlined } from "@ant-design/icons";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { markFileOpened } from "../../api/fileOpens";
 import { fileBlob, fileObjectUrl } from "../../api/tus";
 import { AltTextForm } from "./AltTextForm";
 import { LightboxContext } from "./Lightbox";
@@ -71,7 +72,7 @@ function InlineMedia({ attachment }: { attachment: AttachmentView }) {
   if (failed) return <FileChip attachment={attachment} />;
   if (!url) {
     return <span className="bc-attachment-file"><FileOutlined aria-hidden="true" /> <span>{attachment.name}</span>
-      <button type="button" className="bc-chat-action" onClick={load}>
+      <button type="button" className="bc-chat-action" onClick={() => { markFileOpened(attachment.fileId); load(); }}>
         {t("files.play", { name: attachment.name })}</button></span>;
   }
 
@@ -177,7 +178,7 @@ function InlineImage({ attachment, onCopyLink, screenQr, editAltText = false }: 
   return <span className="bc-image-share" onContextMenu={(event) => { event.preventDefault(); setMenu(true); }}
     onKeyDown={(event) => { if (event.shiftKey && event.key === "F10") { event.preventDefault(); setMenu(true); } }}
     onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setMenu(false); }}>
-    {view ? <button type="button" className="bc-attachment-open" aria-label={t("files.viewImage", { name: attachment.name })} onClick={() => view(attachment.fileId)}>{image}</button> : image}
+    {view ? <button type="button" className="bc-attachment-open" aria-label={t("files.viewImage", { name: attachment.name })} onClick={() => { markFileOpened(attachment.fileId); view(attachment.fileId); }}>{image}</button> : image}
     <ImageShare attachment={attachment} url={url} onCopyLink={onCopyLink} menu={menu} onCloseMenu={() => setMenu(false)}
       onDescribe={editAltText ? () => setDescribing(true) : undefined} />
     {describing && <AltTextForm name={attachment.name} initial={attachment.altText ?? ""} onCancel={() => setDescribing(false)}
@@ -204,6 +205,7 @@ function FileChip({ attachment, openable = false }: { attachment: AttachmentView
     // Opened before the fetch so a popup blocker sees the click; filled once the bytes are here.
     const tab = window.open("", "_blank");
     if (tab) tab.opener = null;
+    markFileOpened(attachment.fileId);
     try {
       const url = await fileObjectUrl(attachment.fileId);
       if (tab) tab.location.href = url; else window.open(url, "_blank");

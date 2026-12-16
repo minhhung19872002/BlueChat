@@ -59,6 +59,8 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<FileItem> Files => Set<FileItem>();
 
+    public DbSet<FileOpen> FileOpens => Set<FileOpen>();
+
     public DbSet<MessageAttachment> Attachments => Set<MessageAttachment>();
 
     public DbSet<ChatSection> Sections => Set<ChatSection>();
@@ -1086,6 +1088,14 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.ToTable("saved_messages", "chat");
             e.HasIndex(x => new { x.TenantId, x.UserId, x.MessageId }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasIndex(x => new { x.TenantId, x.UserId, x.CreatedAt });
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<FileOpen>(e =>
+        {
+            e.ToTable("file_opens", "files");
+            e.HasIndex(x => new { x.TenantId, x.UserId, x.FileId }).IsUnique();
+            e.HasIndex(x => new { x.TenantId, x.UserId, x.OpenedAt });
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

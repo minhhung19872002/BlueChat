@@ -3522,6 +3522,64 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                     b.ToTable("files", "files");
                 });
 
+            modelBuilder.Entity("BlueChat.Domain.FileOpen", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<Guid>("FileId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("file_id");
+
+                    b.Property<DateTimeOffset>("OpenedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("opened_at");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_file_opens");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_file_opens_tenant_id");
+
+                    b.HasIndex("TenantId", "UserId", "FileId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_file_opens_tenant_id_user_id_file_id");
+
+                    b.HasIndex("TenantId", "UserId", "OpenedAt")
+                        .HasDatabaseName("ix_file_opens_tenant_id_user_id_opened_at");
+
+                    b.ToTable("file_opens", "files");
+                });
+
             modelBuilder.Entity("BlueChat.Domain.GuestVerification", b =>
                 {
                     b.Property<Guid>("Id")

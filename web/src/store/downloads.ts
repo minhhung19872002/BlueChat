@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { fileObjectUrl } from "../api/tus";
+import { markFileOpened } from "../api/fileOpens";
 
 /**
  * The files this session downloaded (T-323; Microsoft Support "What's new in Microsoft Teams", June 2026, read 2026-12-13: the download
@@ -59,6 +60,7 @@ const update = (id: string, change: Partial<DownloadEntry>) =>
 
 /** Fetches a file and has the browser save it, listing it in the download manager; rejects when the file could not be fetched. */
 export async function downloadFile(fileId: string, name: string): Promise<void> {
+  markFileOpened(fileId);
   const id = crypto.randomUUID();
   useDownloads.setState((state) => ({ entries: [{ id, fileId, name, startedAt: Date.now(), state: "downloading" as const }, ...state.entries].slice(0, MAX_DOWNLOADS) }));
   try {

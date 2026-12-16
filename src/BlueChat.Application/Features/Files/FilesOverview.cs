@@ -17,6 +17,9 @@ public enum FilesView
 
     /// <summary>Files other people sent me in chats (T-362), not in channels.</summary>
     SharedWithMe,
+
+    /// <summary>Files I opened (T-708), the last opened first: "Select from the list of recently opened files".</summary>
+    RecentlyOpened,
 }
 
 public sealed record GetFilesOverview(FilesView View, int Limit = 100) : IRequest<IReadOnlyList<FileHitDto>>;
@@ -50,7 +53,14 @@ public sealed class GetFilesOverviewHandler(BlueChatDbContext db, ICurrentUser c
             FilesView.SharedWithMe => rows.Where(row => row.message.SenderId != currentUser.UserId && row.conversation.ChannelId == null),
             _ => rows,
         };
-        var list = await rows.OrderByDescending(row => row.message.CreatedAt).ThenBy(row => row.file.Id).Take(request.Limit)
+        var opened = db.FileOpens.AsNoTracking().Where(open => open.UserId == currentUser.UserId);
+        var ordered = request.View == FilesView.RecentlyOpened
+            ? from row in rows
+              join open in opened on row.file.Id equals open.FileId
+              orderby open.OpenedAt descending, row.message.CreatedAt descending, row.file.Id
+              select row
+            : rows.OrderByDescending(row => row.message.CreatedAt).ThenBy(row => row.file.Id);
+        var list = await ordered.Take(request.Limit)
             .Select(row => new
             {
                 row.file.Id, row.file.Name, row.file.Size, MessageId = row.message.Id, row.message.ConversationId, row.message.Sequence,
@@ -67,6 +77,36 @@ public sealed class GetFilesOverviewHandler(BlueChatDbContext db, ICurrentUser c
 /// <summary>T-122: the uploader renames a file. The name is cleaned like an upload's, and may not end in a program's
 /// extension. The content type stays what the bytes said.</summary>
 public sealed record RenameFile(Guid FileId, string Name) : IRequest<BlueChat.Application.Features.Files.FileDto>;
+
+/// <summary>The caller opened a file they may read (T-708): viewing, playing, opening or downloading it.</summary>
+public sealed record MarkFileOpened(Guid FileId) : IRequest;
+
+public sealed class MarkFileOpenedHandler(BlueChatDbContext db, ICurrentUser currentUser, TimeProvider clock) : IRequestHandler<MarkFileOpened>
+{
+    public async Task Handle(MarkFileOpened request, CancellationToken ct)
+    {
+        await FileAccess.RequireReadableAsync(db, currentUser, request.FileId, ct);
+        var now = clock.GetUtcNow();
+        var open = await db.FileOpens.FirstOrDefaultAsync(item => item.UserId == currentUser.UserId && item.FileId == request.FileId, ct);
+        if (open is null)
+        {
+            db.FileOpens.Add(new FileOpen { UserId = currentUser.UserId, FileId = request.FileId, OpenedAt = now });
+        }
+        else
+        {
+            open.OpenedAt = now;
+        }
+
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException) when (open is null)
+        {
+            // Opened twice at once: the other request recorded it.
+        }
+    }
+}
 
 /// <summary>
 /// T-707 (Microsoft Support "Send a file, picture, or link in Microsoft Teams", read 2026-12-16: "Enter alt text up to 240 characters, then

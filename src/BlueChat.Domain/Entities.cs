@@ -727,6 +727,16 @@ public sealed class FileItem : Entity
     public string? AltText { get; set; }
 }
 
+/// <summary>files.file_opens: when a person last opened a file (T-708), for "the list of recently opened files" when attaching.</summary>
+public sealed class FileOpen : Entity
+{
+    public Guid UserId { get; set; }
+
+    public Guid FileId { get; set; }
+
+    public DateTimeOffset OpenedAt { get; set; }
+}
+
 /// <summary>chat.attachments: a file sent with a message.</summary>
 public sealed class MessageAttachment : Entity
 {

@@ -111,6 +111,14 @@ public sealed class FilesController(IMediator mediator, FileUploads uploads) : C
 
     public sealed record AltTextBody(string? AltText);
 
+    /// <summary>I opened the file (T-708): it heads my recently opened files.</summary>
+    [HttpPost("{fileId:guid}/opened")]
+    public async Task<IActionResult> Opened(Guid fileId, CancellationToken ct)
+    {
+        await mediator.Send(new BlueChat.Application.Features.Files.MarkFileOpened(fileId), ct);
+        return NoContent();
+    }
+
     /// <summary>An image's alt text (T-707), by its uploader.</summary>
     [HttpPut("{fileId:guid}/alt-text")]
     public async Task<ApiResponse<FileDto>> SetAltText(Guid fileId, AltTextBody body, CancellationToken ct) =>

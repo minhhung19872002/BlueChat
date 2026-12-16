@@ -1351,6 +1351,8 @@
     "insertEmoji": "Chèn {emoji}",
     "cloudFiles": "Đính kèm tệp trong BlueChat",
     "cloudFilter": "Lọc theo tên",
+    "cloudRecentlyOpened": "Đã mở gần đây",
+    "cloudOther": "Tệp khác",
     "cloudNone": "Chưa có tệp nào để chia sẻ.",
     "cloudAttach": "Đính kèm ({count})",
     "cloudCancel": "Huỷ",

@@ -840,6 +840,8 @@ export interface FileHit {
   /** The type the server found in the bytes; inline when it is safe to show in the page (images, PDF, video, audio). */
   contentType?: string | null;
   inline?: boolean;
+  /** Set by the attach picker's loader (T-708): among the files I opened lately. */
+  recentlyOpened?: boolean;
   /** Who sent the message the file came with (T-362). */
   senderId?: string | null;
   senderName?: string | null;
