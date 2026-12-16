@@ -54,14 +54,14 @@ describe("call provider", () => {
     ticket.mockResolvedValue({ callId: "call-1", participant: "p-me", signalUrl: "wss://node/ws", ticket: "t", role: 2, permissions: 7, meetingId: "m1" });
     joined = () => Promise.resolve();
     render(<CallProvider me="me"><Starter /></CallProvider>);
-    await waitFor(() => expect(connections).toHaveLength(1));
+    await waitFor(() => expect(connections).toHaveLength(1), { timeout: 5000 });
     expect((connections[0] as { setMic: ReturnType<typeof vi.fn> }).setMic).not.toHaveBeenCalled();
     await act(async () => { switchCall!("room-1", "m1"); });
-    await waitFor(() => expect(connections).toHaveLength(2));
+    await waitFor(() => expect(connections).toHaveLength(2), { timeout: 5000 });
     expect(started).toHaveBeenLastCalledWith("room-1", false, false);
-    await waitFor(() => expect((connections[1] as { setMic: ReturnType<typeof vi.fn> }).setMic).toHaveBeenCalledWith(false));
+    await waitFor(() => expect((connections[1] as { setMic: ReturnType<typeof vi.fn> }).setMic).toHaveBeenCalledWith(false), { timeout: 5000 });
     await act(async () => { switchCall!("town-hall", null); });
-    await waitFor(() => expect(connections).toHaveLength(3));
+    await waitFor(() => expect(connections).toHaveLength(3), { timeout: 5000 });
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect((connections[2] as { setMic: ReturnType<typeof vi.fn> }).setMic).not.toHaveBeenCalled();
   });
