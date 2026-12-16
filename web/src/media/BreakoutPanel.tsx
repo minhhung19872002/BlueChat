@@ -67,9 +67,13 @@ export function BreakoutPanel({ meetingId, call, inConversation, onSwitch, onClo
                   const name = window.prompt(t("breakout.newName"), r.name)?.trim();
                   if (name && name !== r.name) act(meetingsApi.renameBreakout(meetingId, r.id, name.slice(0, 100)));
                 }}>{t("breakout.rename")}</button>
+                {/* T-712: "To delete a breakout room, the room must be closed first." */}
+                {!r.open && <button type="button" aria-label={t("breakout.deleteRoom", { name: r.name })}
+                  onClick={() => act(meetingsApi.deleteBreakout(meetingId, r.id))}>{t("breakout.delete")}</button>}
               </li>
             ))}
           </ul>
+          {rooms.length < 100 && <button type="button" onClick={() => act(meetingsApi.addBreakout(meetingId))}>{t("breakout.addRoom")}</button>}
           {state && inConversation !== state.mainConversationId && <button type="button" onClick={() => onSwitch(state.mainConversationId)}>{t("breakout.backToMain")}</button>}
           {people.length > 0 && <fieldset className="bc-call-breakout-assign">
             <legend>{t("breakout.assign")}</legend>

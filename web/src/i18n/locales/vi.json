@@ -2458,6 +2458,9 @@
     "timeLeft": "Thời gian còn lại của phòng",
     "closesIn": "Phòng đóng sau {time}",
     "rename": "Đổi tên",
+    "addRoom": "Thêm phòng",
+    "delete": "Xoá",
+    "deleteRoom": "Xoá phòng {name}",
     "renameRoom": "Đổi tên phòng {name}",
     "newName": "Tên của phòng"
   },

@@ -86,6 +86,8 @@
   "error.lobby_message_invalid": "Write a message of up to 1000 characters.",
   "error.lobby_chat_forbidden": "Only the meeting's organisers can message the lobby.",
   "error.lobby_empty": "Nobody is waiting in the lobby.",
+  "error.breakout_room_open": "Close the room before deleting it.",
+  "error.breakouts_full": "A meeting has at most 100 breakout rooms.",
   "error.meeting_interpreters_invalid": "Interpreters need a language they hear and a different one they speak, with at most 16 language pairs.",
   "error.meeting_interpreter_not_attendee": "Interpreters are chosen among the invitees, and cannot be the organizer or a co-organizer.",
   "error.meeting_forwarding_off": "The organizer turned off forwarding for this meeting's chat.",

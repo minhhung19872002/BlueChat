@@ -86,6 +86,8 @@
   "error.lobby_message_invalid": "Hãy viết tin tối đa 1000 ký tự.",
   "error.lobby_chat_forbidden": "Chỉ người tổ chức cuộc họp mới nhắn được cho phòng chờ.",
   "error.lobby_empty": "Không có ai đang chờ trong phòng chờ.",
+  "error.breakout_room_open": "Hãy đóng phòng trước khi xoá.",
+  "error.breakouts_full": "Một cuộc họp có tối đa 100 phòng nhóm.",
   "error.meeting_interpreters_invalid": "Mỗi phiên dịch viên cần một ngôn ngữ nghe và một ngôn ngữ nói khác nhau, tối đa 16 cặp ngôn ngữ.",
   "error.meeting_interpreter_not_attendee": "Phiên dịch viên phải là người được mời, không phải người tổ chức hay đồng tổ chức.",
   "error.meeting_forwarding_off": "Người tổ chức đã tắt chuyển tiếp cho chat của cuộc họp này.",

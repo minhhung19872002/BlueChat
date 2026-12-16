@@ -2458,6 +2458,9 @@
     "timeLeft": "Time left in this room",
     "closesIn": "Room closes in {time}",
     "rename": "Rename",
+    "addRoom": "Add room",
+    "delete": "Delete",
+    "deleteRoom": "Delete room {name}",
     "renameRoom": "Rename room {name}",
     "newName": "Name of the room"
   },

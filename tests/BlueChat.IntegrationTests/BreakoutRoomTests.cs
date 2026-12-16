@@ -209,6 +209,43 @@ public sealed class BreakoutRoomTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Rooms_are_added_one_at_a_time_and_a_closed_room_is_deleted_with_its_assignments()
+    {
+        // T-712 (Microsoft Support "Manage breakout rooms in Microsoft Teams", read 2026-12-16: "Add room"; "the room must be closed first").
+        var tenant = "bo-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var created = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Workshop", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC",
+            invitees = new[] { new { userId = an.Id, required = true } },
+        }));
+        var id = created.GetProperty("meeting").GetProperty("id").GetGuid();
+        var rooms = $"/api/v1/meetings/{id}/breakouts/rooms";
+        await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/breakouts", new { count = 2, automatic = false }));
+        await RefusedAsync(await an.Client.PostAsync(rooms, null), HttpStatusCode.Forbidden, "meeting_organizer_only");
+
+        var added = await DataAsync(await org.Client.PostAsync(rooms, null));
+        added.GetProperty("rooms").EnumerateArray().Select(r => r.GetProperty("name").GetString()).Should().Equal("1", "2", "3");
+        var third = added.GetProperty("rooms")[2];
+        third.GetProperty("open").GetBoolean().Should().BeFalse();
+        var thirdId = third.GetProperty("id").GetGuid();
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/breakouts/assignments", new { userId = an.Id, roomId = thirdId }));
+
+        // Open, it stays; closed, it goes and An is in no room.
+        await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/breakouts/open", new { minutes = (int?)null }));
+        await RefusedAsync(await org.Client.DeleteAsync($"{rooms}/{thirdId}"), HttpStatusCode.Conflict, "breakout_room_open");
+        await DataAsync(await org.Client.PostAsync($"/api/v1/meetings/{id}/breakouts/close", null));
+        var left = await DataAsync(await org.Client.DeleteAsync($"{rooms}/{thirdId}"));
+        left.GetProperty("rooms").EnumerateArray().Select(r => r.GetProperty("name").GetString()).Should().Equal("1", "2");
+        (await DataAsync(await an.Client.GetAsync($"/api/v1/meetings/{id}/breakouts"))).GetProperty("myRoomId").ValueKind.Should().Be(JsonValueKind.Null);
+        await RefusedAsync(await org.Client.DeleteAsync($"{rooms}/{thirdId}"), HttpStatusCode.NotFound, "breakout_room_not_found");
+        // The next room added takes the next number after the last left.
+        (await DataAsync(await org.Client.PostAsync(rooms, null))).GetProperty("rooms").EnumerateArray().Select(r => r.GetProperty("name").GetString())
+            .Should().Equal("1", "2", "3");
+    }
+
+    [Fact]
     public async Task When_people_choose_they_see_the_open_rooms_join_one_switch_and_go_back_to_the_main_meeting()
     {
         var tenant = "bo-" + Guid.NewGuid().ToString("N")[..10];

@@ -106,6 +106,16 @@ public sealed class MeetingsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<BreakoutStateDto>> Breakouts(Guid meetingId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new GetBreakouts(meetingId), ct));
 
+    /// <summary>One more breakout room (T-712).</summary>
+    [HttpPost("{meetingId:guid}/breakouts/rooms")]
+    public async Task<ApiResponse<BreakoutStateDto>> AddBreakout(Guid meetingId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new AddBreakout(meetingId), ct));
+
+    /// <summary>Deletes a closed breakout room (T-712).</summary>
+    [HttpDelete("{meetingId:guid}/breakouts/rooms/{roomId:guid}")]
+    public async Task<ApiResponse<BreakoutStateDto>> DeleteBreakout(Guid meetingId, Guid roomId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new DeleteBreakout(meetingId, roomId), ct));
+
     public sealed record CreateBreakoutsBody(int Count, bool Automatic, bool SelfSelect = false);
 
     [HttpPost("{meetingId:guid}/breakouts")]

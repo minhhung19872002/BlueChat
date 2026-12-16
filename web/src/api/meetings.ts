@@ -294,6 +294,9 @@ export const meetingsApi = {
     request<BreakoutState>("PUT", `/api/v1/meetings/${id}/breakouts/assignments`, { userId, roomId }),
   openBreakouts: (id: string, minutes: number | null) => request<BreakoutState>("POST", `/api/v1/meetings/${id}/breakouts/open`, { minutes }),
   closeBreakouts: (id: string) => request<BreakoutState>("POST", `/api/v1/meetings/${id}/breakouts/close`),
+  /** One more room, closed until opened; deleting needs the room closed (T-712). */
+  addBreakout: (id: string) => request<BreakoutState>("POST", `/api/v1/meetings/${id}/breakouts/rooms`),
+  deleteBreakout: (id: string, roomId: string) => request<BreakoutState>("DELETE", `/api/v1/meetings/${id}/breakouts/rooms/${roomId}`),
   renameBreakout: (id: string, roomId: string, name: string) =>
     request<BreakoutState>("PUT", `/api/v1/meetings/${id}/breakouts/rooms/${roomId}/name`, { name }),
   announceToBreakouts: (id: string, text: string) => request<BreakoutState>("POST", `/api/v1/meetings/${id}/breakouts/announce`, { text }),

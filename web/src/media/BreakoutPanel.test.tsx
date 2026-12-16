@@ -15,6 +15,8 @@ const openBreakouts = vi.fn();
 const closeBreakouts = vi.fn();
 const announceToBreakouts = vi.fn();
 const renameBreakout = vi.fn();
+const addBreakout = vi.fn();
+const deleteBreakout = vi.fn();
 const chooseBreakout = vi.fn();
 vi.mock("../api/meetings", async (original) => ({
   ...(await original<typeof import("../api/meetings")>()),
@@ -22,7 +24,8 @@ vi.mock("../api/meetings", async (original) => ({
     breakouts: (id: string) => breakouts(id), createBreakouts: (...a: unknown[]) => createBreakouts(...a), assignBreakout: (...a: unknown[]) => assignBreakout(...a),
     openBreakouts: (...a: unknown[]) => openBreakouts(...a), closeBreakouts: (...a: unknown[]) => closeBreakouts(...a),
     announceToBreakouts: (...a: unknown[]) => announceToBreakouts(...a), renameBreakout: (...a: unknown[]) => renameBreakout(...a),
-    chooseBreakout: (...a: unknown[]) => chooseBreakout(...a),
+    chooseBreakout: (...a: unknown[]) => chooseBreakout(...a), addBreakout: (...a: unknown[]) => addBreakout(...a),
+    deleteBreakout: (...a: unknown[]) => deleteBreakout(...a),
   },
 }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); handlers.clear(); });
@@ -108,6 +111,13 @@ describe("breakout rooms panel", () => {
     expect((within(assign).getByLabelText("An") as HTMLSelectElement).value).toBe("r1");
     fireEvent.change(within(assign).getByLabelText("Bo"), { target: { value: "r2" } });
     await waitFor(() => expect(assignBreakout).toHaveBeenCalledWith("m1", "bo", "r2"));
+    // T-712: add one room; delete a closed one.
+    addBreakout.mockResolvedValue(rooms(false));
+    fireEvent.click(screen.getByRole("button", { name: "Add room" }));
+    await waitFor(() => expect(addBreakout).toHaveBeenCalledWith("m1"));
+    deleteBreakout.mockResolvedValue(rooms(false));
+    fireEvent.click(screen.getByRole("button", { name: "Delete room 2" }));
+    await waitFor(() => expect(deleteBreakout).toHaveBeenCalledWith("m1", "r2"));
 
     fireEvent.change(screen.getByLabelText("Close after (minutes)"), { target: { value: "15" } });
     fireEvent.click(screen.getByRole("button", { name: "Open rooms" }));
@@ -115,6 +125,7 @@ describe("breakout rooms panel", () => {
     fireEvent.change(await screen.findByRole("textbox", { name: "Message to every room" }), { target: { value: "Wrap up" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(announceToBreakouts).toHaveBeenCalledWith("m1", "Wrap up"));
+    expect(screen.queryByRole("button", { name: "Delete room 2" })).toBeNull(); // open rooms are closed first
 
     renameBreakout.mockResolvedValue(rooms(true));
     vi.spyOn(window, "prompt").mockReturnValue("Budget");
