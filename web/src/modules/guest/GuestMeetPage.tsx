@@ -119,6 +119,15 @@ export function GuestMeetPage({ onSignIn, webinarToken }: { onSignIn: () => void
       {step.kind === "waiting" && <section role="status">
         <h2>{step.join.title}</h2>
         <p>{t(step.join.state === GuestState.NotStarted ? "guest.notStarted" : "guest.lobby")}</p>
+        {/* The organisers' lobby chat (T-732), read-only, as for people with an account (T-711). */}
+        {(step.join.lobbyMessages?.length ?? 0) > 0 && <section className="bc-lobby-chat" aria-label={t("call.lobbyChat")}>
+          <h3>{t("call.lobbyChat")}</h3>
+          <ol aria-live="polite">{step.join.lobbyMessages!.map((message) => <li key={message.id}>
+            <strong>{message.senderName}</strong>{" "}
+            <time dateTime={message.sentAt}>{new Date(message.sentAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time>
+            <p>{message.text}</p>
+          </li>)}</ol>
+        </section>}
       </section>}
       {step.kind === "consent" && <section aria-labelledby="bc-guest-consent">
         <h2 id="bc-guest-consent">{t("call.consentTitle")}</h2>

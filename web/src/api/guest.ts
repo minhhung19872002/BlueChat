@@ -1,14 +1,16 @@
 import i18n from "../i18n";
 import { config } from "../config";
 import { ApiError } from "./client";
-import type { CallTicket } from "./calls";
+import type { CallTicket, LobbyMessage } from "./calls";
 
 /** Where an anonymous guest stands, as numbered by the server (T-178). */
 export const GuestState = { NotStarted: 0, Lobby: 1, Admitted: 2, Denied: 3, ConsentRequired: 4, VerificationRequired: 5, CodeSent: 6 } as const;
 
 export interface GuestJoin { pass: string; state: number; title: string; ticket: CallTicket | null;
   /** The meeting's consent message when it asks for consent first (T-495); null: BlueChat's default text. */
-  consentMessage?: string | null }
+  consentMessage?: string | null;
+  /** In the lobby (T-732): the lobby chat sent since I arrived, with each answer (a guest has no live events). */
+  lobbyMessages?: LobbyMessage[] | null }
 
 /** The guest's pass for one meeting, kept for this tab only (a reload keeps their place in the lobby). */
 const passKey = (code: string) => `bc.guest.${code}`;

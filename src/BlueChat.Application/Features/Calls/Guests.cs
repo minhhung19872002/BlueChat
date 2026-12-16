@@ -31,7 +31,9 @@ public enum GuestState
 }
 
 /// <summary>The guest's pass (kept by the browser for the next call) and, once let in, the call ticket.</summary>
-public sealed record GuestJoinDto(string Pass, GuestState State, string Title, CallTicketDto? Ticket, string? ConsentMessage = null);
+public sealed record GuestJoinDto(string Pass, GuestState State, string Title, CallTicketDto? Ticket, string? ConsentMessage = null,
+    /// <summary>In the lobby (T-732): the lobby chat sent since they arrived — a guest has no live events, so it comes with each answer.</summary>
+    IReadOnlyList<LobbyMessageDto>? LobbyMessages = null);
 
 /// <summary>
 /// Someone without an account joins a meeting by its link with a name (T-178, docs/00 D47). The browser calls this again
@@ -222,7 +224,8 @@ public sealed class GuestJoinMeetingHandler(BlueChatDbContext db, ITenantContext
             case CallResponse.Denied:
                 return new GuestJoinDto(sealedPass, GuestState.Denied, meeting.Title, null);
             case CallResponse.Lobby or CallResponse.Pending:
-                return new GuestJoinDto(sealedPass, GuestState.Lobby, meeting.Title, null);
+                return new GuestJoinDto(sealedPass, GuestState.Lobby, meeting.Title, null,
+                    LobbyMessages: participant.LobbyAt is { } since ? await LobbyChat.SinceAsync(db, call.Id, since, ct) : []);
         }
 
         var now = clock.GetUtcNow();

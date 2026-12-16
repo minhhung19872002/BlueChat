@@ -41,6 +41,17 @@ describe("joining a meeting without an account", () => {
     expect(guestJoin).toHaveBeenCalledTimes(3);
   });
 
+  it("shows the organisers' lobby chat while waiting in the lobby (T-732)", async () => {
+    guestJoin.mockResolvedValueOnce({ pass: "p", state: 1, title: "Open day", ticket: null, lobbyMessages: [
+      { id: "m1", senderId: "o", senderName: "Organiser", text: "Starting in five minutes", sentAt: "2026-12-16T09:00:00Z" }] });
+    show();
+    fill();
+    const chat = await screen.findByRole("region", { name: "Lobby chat" });
+    expect(chat.textContent).toContain("Organiser");
+    expect(chat.textContent).toContain("Starting in five minutes");
+    expect(chat.querySelector("input")).toBeNull();
+  });
+
   it("shows the meeting's consent message and asks again agreeing to it (T-495)", async () => {
     guestJoin.mockResolvedValueOnce({ pass: "p", state: 4, title: "Open day", ticket: null, consentMessage: "Recorded for training." })
       .mockResolvedValueOnce({ pass: "p", state: 1, title: "Open day", ticket: null });

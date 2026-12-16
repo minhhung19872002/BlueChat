@@ -333,6 +333,11 @@ public sealed class GuestJoinTests(StackFixture stack)
         ((CallResponse)knocking.GetProperty("response").GetInt32()).Should().Be(CallResponse.Lobby);
         var guestId = knocking.GetProperty("userId").GetGuid();
 
+        // The organiser's lobby chat reaches the waiting guest with each answer (T-732).
+        await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/lobby/messages", new { text = "Starting in five minutes" }));
+        var told = (await guest.JoinAsync()).GetProperty("lobbyMessages").EnumerateArray().Single();
+        (told.GetProperty("text").GetString(), told.GetProperty("senderName").GetString()).Should().Be(("Starting in five minutes", "Organiser"));
+
         // Let in: a ticket as an attendee, under the guest's own id and name; asking again (reconnecting) keeps the same id.
         await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/lobby", new { userIds = new[] { guestId }, admit = true }));
         var admitted = await guest.JoinAsync();

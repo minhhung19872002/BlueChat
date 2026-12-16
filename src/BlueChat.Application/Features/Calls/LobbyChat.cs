@@ -88,18 +88,22 @@ public sealed class GetLobbyMessagesHandler(BlueChatDbContext db, ICurrentUser c
             start = since;
         }
 
-        return await (from message in db.LobbyMessages.AsNoTracking()
-                      where message.CallId == call.Id && message.SentAt >= start
-                      join user in db.Users.AsNoTracking().IgnoreQueryFilters() on message.SenderId equals user.Id into senders
-                      from sender in senders.DefaultIfEmpty()
-                      orderby message.SentAt, message.Id
-                      select new LobbyMessageDto(message.Id, message.SenderId, sender == null ? "" : sender.DisplayName, message.Text, message.SentAt))
-            .ToListAsync(ct);
+        return await LobbyChat.SinceAsync(db, call.Id, start, ct);
     }
 }
 
 public static class LobbyChat
 {
+    /// <summary>The lobby chat of a call sent from <paramref name="start"/> on, oldest first.</summary>
+    public static async Task<IReadOnlyList<LobbyMessageDto>> SinceAsync(BlueChatDbContext db, Guid callId, DateTimeOffset start, CancellationToken ct) =>
+        await (from message in db.LobbyMessages.AsNoTracking()
+               where message.CallId == callId && message.SentAt >= start
+               join user in db.Users.AsNoTracking().IgnoreQueryFilters() on message.SenderId equals user.Id into senders
+               from sender in senders.DefaultIfEmpty()
+               orderby message.SentAt, message.Id
+               select new LobbyMessageDto(message.Id, message.SenderId, sender == null ? "" : sender.DisplayName, message.Text, message.SentAt))
+            .ToListAsync(ct);
+
     public static IEnumerable<Guid> OrganizerIds(Meeting meeting) =>
         new[] { meeting.OrganizerId }.Concat(MeetingOptionsDto.Read(meeting.Options).CoOrganizerIds);
 }
