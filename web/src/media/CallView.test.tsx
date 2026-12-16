@@ -647,6 +647,22 @@ describe("call view", () => {
     await waitFor(() => expect(invite).toHaveBeenCalledWith("call-1", "carol"));
   });
 
+  it("tells presenters the meeting is full and leaves view-only attendees out of People (T-722)", () => {
+    const call = { id: "call-1", conversationId: "chat-1", video: false, state: 1, startedBy: "me", startedAt: "", answeredAt: "", endedAt: null, atCapacity: true,
+      participants: [{ userId: "me", response: 1, joinedAt: "", role: null, displayName: "Me" }, { userId: "ben", response: 1, joinedAt: "", role: null, displayName: "Ben" },
+        { userId: "vera", response: 1, joinedAt: "", role: null, displayName: "Vera", viewOnly: true }] };
+    const { unmount } = render(<CallView snapshot={{ ...snapshot, participants: [{ id: "ben", name: "Ben" }, { id: "vera", name: "Vera" }] }} connection={connection}
+      callId="call-1" call={call} me="me" role={1} permissions={31} onHangUp={() => undefined} />);
+    expect(screen.getByText(/anyone who joins now joins view-only/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "People" }));
+    const pane = screen.getByRole("complementary", { name: "People" });
+    expect(within(pane).queryByText("Ben")).toBeTruthy();
+    expect(within(pane).queryByText("Vera")).toBeNull();
+    unmount();
+    render(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={call} me="me" role={2} permissions={1} onHangUp={() => undefined} />);
+    expect(screen.queryByText(/anyone who joins now joins view-only/)).toBeNull(); // attendees are not told
+  });
+
   it("plays nothing after joining without audio until the mic is on (T-700)", () => {
     vi.stubGlobal("MediaStream", class { constructor(public tracks: unknown[]) {} });
     const track = { id: "a1", kind: "audio" } as unknown as MediaStreamTrack;

@@ -1988,6 +1988,7 @@
     "hiddenAttendee": "Attendee",
     "besideContent": "Me beside my content",
     "viewOnly": "The meeting is full: you're joining in view-only mode. You can watch and listen, but not talk, share or react.",
+    "atCapacity": "This meeting is full: anyone who joins now joins view-only. They watch and listen, and are not listed under People.",
     "otherDeviceTitle": "You're in this meeting on another device",
     "otherDeviceText": "Move the meeting to this device, or keep both in it. An added device joins with its camera and mic off.",
     "transferHere": "Transfer to this device",

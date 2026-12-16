@@ -43,6 +43,8 @@ export interface CallInfo {
   namesEditable?: boolean;
   /** The organisation limits presenters (T-665): no muting or removing others; mics, cameras and hands only where attendees' view is managed. */
   presentersLimited?: boolean;
+  /** The meeting is full (T-722): newcomers join view-only; its organisers and presenters see a banner. */
+  atCapacity?: boolean;
   /** A meeting with language interpretation (T-597, T-599): its interpreters; absent or null when it has none. */
   interpreters?: { userId: string; from: string; to: string }[] | null;
   participants: { userId: string; response: number; joinedAt: string | null; role?: number | null; displayName?: string | null;
@@ -56,6 +58,8 @@ export interface CallInfo {
     broughtOnScreen?: boolean;
     /** The name shown is one they gave themselves in this meeting (T-664): "(edited)" by it. */
     nameEdited?: boolean;
+    /** Joined view-only after the meeting was full (T-719): left out of the People panel (T-722). */
+    viewOnly?: boolean;
     /** An anonymous guest (T-178): shown as unverified. */
     guest?: boolean;
     /** Microphone or camera turned off for this person by those running the meeting (T-164). */

@@ -125,6 +125,10 @@ public sealed class MeetingRoomTests(StackFixture stack)
         // Joining again keeps it view-only; the organiser always has a place.
         (await DataAsync(await binh.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null))).GetProperty("viewOnly").GetBoolean().Should().BeTrue();
         (await DataAsync(await org.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null))).GetProperty("viewOnly").GetBoolean().Should().BeFalse();
+        // T-722: the call says it is full (organisers and presenters see a banner) and marks who watches view-only (not in People).
+        var full = await DataAsync(await org.Client.GetAsync($"/api/v1/calls/{callId}"));
+        full.GetProperty("atCapacity").GetBoolean().Should().BeTrue();
+        full.GetProperty("participants").EnumerateArray().Single(p => p.GetProperty("userId").GetGuid() == binh.Id).GetProperty("viewOnly").GetBoolean().Should().BeTrue();
 
         // The organiser's policy turns the view-only experience off: nobody more gets in.
         (scope, db) = stack.Db(tenantId);

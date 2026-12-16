@@ -33,7 +33,9 @@ public sealed record CallDto(Guid Id, Guid ConversationId, bool Video, CallState
     bool NamesEditable = false,
     /// <summary>The organisation limits presenters (T-665): they neither mute nor remove others; nor lower others' hands or turn attendees' mics
     /// and cameras on or off, unless the meeting manages what attendees see.</summary>
-    bool PresentersLimited = false);
+    bool PresentersLimited = false,
+    /// <summary>The meeting is full (T-722): newcomers join view-only, which its organisers and presenters are told.</summary>
+    bool AtCapacity = false);
 
 /// <summary><see cref="Guest"/>: an anonymous guest (T-178) — shown with an "Unverified" label.</summary>
 public sealed record CallParticipantDto(Guid UserId, CallResponse Response, DateTimeOffset? JoinedAt, CallRole? Role = null, string? DisplayName = null,
@@ -54,7 +56,9 @@ public sealed record CallParticipantDto(Guid UserId, CallResponse Response, Date
     /// <summary>An attendee brought on screen (T-602).</summary>
     bool BroughtOnScreen = false,
     /// <summary>The name shown is one they gave themselves in this meeting (T-664): "(Edited)" by it.</summary>
-    bool NameEdited = false);
+    bool NameEdited = false,
+    /// <summary>Came in view-only after the meeting was full (T-719): not listed in the People panel (T-722).</summary>
+    bool ViewOnly = false);
 
 /// <summary>What a browser needs to join: the ticket and the node's signalling WebSocket.</summary>
 public sealed record CallTicketDto(Guid CallId, string Ticket, string SignalUrl, string Participant, DateTimeOffset ExpiresAt,
@@ -178,7 +182,7 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
             .Where(x => x.DisplayName != null).OrderBy(x => x.p.CreatedAt)
             .Select(x => new CallParticipantDto(x.p.UserId, x.p.Response, x.p.JoinedAt, x.p.Role, x.DisplayName, x.p.GuestName != null,
                 x.p.MicDisabled, x.p.CameraDisabled, x.Trust, false, x.p.SuspectedBot, x.OnBehalfOfName, x.HandedOverToName, x.p.InterpretingInto, x.p.BroughtOnScreen,
-                x.p.MeetingName != null)).ToListAsync(ct);
+                x.p.MeetingName != null, x.p.ViewOnly)).ToListAsync(ct);
         var outsiders = participants.Where(p => p.Trust == 2).Select(p => p.UserId).ToList();
         if (outsiders.Count > 0)
         {
@@ -191,7 +195,10 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
             recording, ScreenShare: call.ScreenShare, DelegatesLocked: call.DelegatesLocked, AnnounceDelegates: participants.Any(p => p.OnBehalfOfName != null) && await AnnounceDelegatesAsync(call, ct),
             Parked: call.ParkCode != null, Interpreters: await InterpretersAsync(call, ct),
             OneOnOne: await db.Conversations.AsNoTracking().AnyAsync(c => c.Id == call.ConversationId && c.Type == ConversationType.OneOnOne, ct),
-            SilentHold: await SilentHoldAsync(call, ct), NamesEditable: await NamesEditableAsync(call, ct), PresentersLimited: await PresentersLimitedAsync(call, ct));
+            SilentHold: await SilentHoldAsync(call, ct), NamesEditable: await NamesEditableAsync(call, ct), PresentersLimited: await PresentersLimitedAsync(call, ct),
+            AtCapacity: participants.Any(p => p.ViewOnly) || (participants.Count(p => p.Response == CallResponse.Joined && !p.ViewOnly)
+                >= GetCallTicketHandler.MainMeetingCapacity - GetCallTicketHandler.ReservedForPresenters
+                && await db.Meetings.AsNoTracking().AnyAsync(m => m.ConversationId == call.ConversationId && m.Type != MeetingType.TownHall, ct)));
     }
 
     private async Task<bool> PresentersLimitedAsync(Call call, CancellationToken ct)

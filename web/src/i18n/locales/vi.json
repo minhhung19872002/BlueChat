@@ -1988,6 +1988,7 @@
     "hiddenAttendee": "Người dự",
     "besideContent": "Tôi bên cạnh nội dung",
     "viewOnly": "Cuộc họp đã đầy: bạn tham gia ở chế độ chỉ xem. Bạn xem và nghe được, nhưng không nói, chia sẻ hay bày tỏ cảm xúc được.",
+    "atCapacity": "Cuộc họp đã đầy: ai vào từ giờ sẽ ở chế độ chỉ xem. Họ xem và nghe được, và không có trong danh sách Người tham gia.",
     "otherDeviceTitle": "Bạn đang ở trong cuộc họp này trên thiết bị khác",
     "otherDeviceText": "Chuyển cuộc họp sang thiết bị này, hoặc giữ cả hai. Thiết bị thêm vào sẽ tắt camera và mic khi vào.",
     "transferHere": "Chuyển sang thiết bị này",

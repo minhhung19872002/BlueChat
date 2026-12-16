@@ -256,7 +256,8 @@ function People({ call, me, role, inRoom, snapshot, connection, admits, managesV
   const moderates = runsMeeting(role) || role === CallRole.Presenter;
   const nodeId = (userId: string) => userId.replace(/-/g, "");
   // Hands first, in the order raised (T-154), then everyone else.
-  const people = call.participants.filter((p) => p.response === CallResponse.Joined && inRoom.includes(nodeId(p.userId)))
+  // View-only attendees are not listed (T-722: "Users in the main meeting can't see the view-only attendees in the People panel.").
+  const people = call.participants.filter((p) => p.response === CallResponse.Joined && !p.viewOnly && inRoom.includes(nodeId(p.userId)))
     .map((p) => ({ ...p, hand: snapshot.hands.indexOf(nodeId(p.userId)) + 1 }))
     .sort((a, b) => (a.hand || Infinity) - (b.hand || Infinity));
   const act = (promise: Promise<unknown>) => void promise.catch(() => undefined);
@@ -1238,6 +1239,9 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
       </div>
       {/* T-719: "meeting attendees are informed ... that they're joining in view-only mode." */}
       {fullMeeting && <p className="bc-call-role" role="status">{t("call.viewOnly")}</p>}
+      {/* "the meeting organizer and presenters see a banner informing them that new attendees might join as view-only attendees" (T-722). */}
+      {!fullMeeting && call?.atCapacity && (runsMeeting(role) || role === CallRole.Presenter)
+        && <p className="bc-call-role" role="status">{t("call.atCapacity")}</p>}
       {role !== null && <p className="bc-call-role">{t(role === CallRole.Organizer ? "call.roleOrganizer" : role === CallRole.CoOrganizer ? "call.roleCoOrganizer"
         : role === CallRole.Presenter ? "call.rolePresenter" : "call.roleAttendee")}</p>}
       {admits && call && !listing && !lobbyMuted && <Lobby call={call} onView={() => setListing(true)} onMute={() => setLobbyMuted(true)}
