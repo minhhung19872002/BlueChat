@@ -2,7 +2,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../auth/auth", () => ({ sessionHeaders: () => ({ "X-BlueChat-Csrf": "1" }) }));
 vi.mock("../config", () => ({ config: () => ({ apiUrl: "https://api.test" }) }));
+const setFileAltText = vi.fn((_id: string, _alt: string) => Promise.resolve({}));
 vi.mock("./client", () => ({
+  api: { setFileAltText: (id: string, alt: string) => setFileAltText(id, alt) },
   ApiError: class ApiError extends Error {
     constructor(public readonly status: number, public readonly code: string, public readonly title: string) { super(code); }
   },
@@ -10,6 +12,7 @@ vi.mock("./client", () => ({
 afterEach(() => vi.unstubAllGlobals());
 
 const { uploadFile, CHUNK_BYTES } = await import("./tus");
+const { setAltText, altTextOf } = await import("./altText");
 
 const headers = (values: Record<string, string>) => ({ get: (name: string) => values[name] ?? null });
 
@@ -37,6 +40,23 @@ describe("tus upload", () => {
     expect(calls[1]).toMatchObject({ offset: "0", size: CHUNK_BYTES });
     expect(calls[4]).toMatchObject({ offset: String(CHUNK_BYTES + 10), size: 90 });
     expect(progress).toHaveBeenLastCalledWith({ sent: CHUNK_BYTES + 100, total: CHUNK_BYTES + 100 });
+  });
+
+  it("sends an image's alt text once it is uploaded (T-707)", async () => {
+    const image = new File([new Uint8Array(4)], "chart.png", { type: "image/png" });
+    setAltText(image, "  Sales by month  ");
+    expect(altTextOf(image)).toBe("Sales by month");
+    setAltText(image, "x".repeat(300));
+    expect(altTextOf(image)).toHaveLength(240);
+    setAltText(image, "Sales by month");
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => init.method === "POST"
+      ? { ok: true, status: 201, headers: headers({ Location: "/api/v1/files/f9", "Upload-Offset": "0" }) }
+      : { ok: true, status: 204, headers: headers({ "Upload-Offset": "4" }) }));
+    expect(await uploadFile("c1", image)).toBe("f9");
+    expect(setFileAltText).toHaveBeenCalledWith("f9", "Sales by month");
+    setFileAltText.mockClear();
+    await uploadFile("c1", new File([new Uint8Array(4)], "plain.png", { type: "image/png" }));
+    expect(setFileAltText).not.toHaveBeenCalled();
   });
 
   it("gives up at once when the server refuses the file", async () => {

@@ -1,7 +1,8 @@
-import { CopyOutlined, DownloadOutlined, FileOutlined, LinkOutlined, ShareAltOutlined } from "@ant-design/icons";
+import { CopyOutlined, DownloadOutlined, FileOutlined, FontSizeOutlined, LinkOutlined, ShareAltOutlined } from "@ant-design/icons";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { fileBlob, fileObjectUrl } from "../../api/tus";
+import { AltTextForm } from "./AltTextForm";
 import { LightboxContext } from "./Lightbox";
 import { downloadFile } from "../../store/downloads";
 import { useQrScreen } from "./qrScreen";
@@ -9,18 +10,21 @@ import { useQrScreen } from "./qrScreen";
 /** Sharing one image to another chat or channel (T-542): opens the picker for that image. */
 export const ImageShareContext = createContext<((image: { fileId: string; name: string }) => void) | null>(null);
 
-interface AttachmentView { fileId: string; name: string; size: number; contentType: string; inline: boolean }
+interface AttachmentView { fileId: string; name: string; size: number; contentType: string; inline: boolean; altText?: string | null }
+
 
 /** Images that are safe to show appear in the message; every file can be downloaded. Bytes are fetched with the
  * user's token and handed to the page as object URLs, released when the message leaves the screen. */
-export function AttachmentList({ attachments, onCopyLink, screenQr = false }: { attachments: AttachmentView[];
+export function AttachmentList({ attachments, onCopyLink, screenQr = false, editAltText = false }: { attachments: AttachmentView[];
+  /** My own message (T-707): its images' alt text can be changed after sending. */
+  editAltText?: boolean;
   /** A link to the message the files came with (T-491: "copy links" from an image). */
   onCopyLink?: () => Promise<unknown>;
   /** Sent by a guest or someone of another organisation: images with a QR code stay blurred until shown (T-496). */
   screenQr?: boolean }) {
   return <ul className="bc-attachments">{attachments.map((attachment) => <li key={attachment.fileId}>
     {!attachment.inline ? <FileChip attachment={attachment} />
-      : attachment.contentType.startsWith("image/") ? <InlineImage attachment={attachment} onCopyLink={onCopyLink} screenQr={screenQr} />
+      : attachment.contentType.startsWith("image/") ? <InlineImage attachment={attachment} onCopyLink={onCopyLink} screenQr={screenQr} editAltText={editAltText} />
       : attachment.contentType.startsWith("video/") || attachment.contentType.startsWith("audio/") ? <InlineMedia attachment={attachment} />
       : attachment.contentType === "application/pdf" ? <InlinePdf attachment={attachment} />
       : <FileChip attachment={attachment} openable />}
@@ -99,8 +103,10 @@ export async function copyImageToClipboard(fileId: string, url: string): Promise
  * options are available from hover, right-click, overflow menus". Here: copy the image, copy a link to its message, download it, from a
  * bar shown on hover or focus and from the image's own menu on right-click (or Shift+F10).
  */
-function ImageShare({ attachment, url, onCopyLink, menu, onCloseMenu }: { attachment: AttachmentView; url: string;
-  onCopyLink?: () => Promise<unknown>; menu: boolean; onCloseMenu: () => void }) {
+function ImageShare({ attachment, url, onCopyLink, menu, onCloseMenu, onDescribe }: { attachment: AttachmentView; url: string;
+  onCopyLink?: () => Promise<unknown>; menu: boolean; onCloseMenu: () => void;
+  /** "More actions > Edit alt text" after sending (T-707), on my own image. */
+  onDescribe?: () => void }) {
   const { t } = useTranslation();
   const [state, setState] = useState<string | null>(null);
   const shareTo = useContext(ImageShareContext);
@@ -118,6 +124,8 @@ function ImageShare({ attachment, url, onCopyLink, menu, onCloseMenu }: { attach
     onCopyLink ? { key: "link", label: t("chat.copyLink"), icon: <LinkOutlined aria-hidden="true" />, act: () => run(onCopyLink, "chat.linkCopied") } : null,
     { key: "download", label: t("files.download", { name: attachment.name }), icon: <DownloadOutlined aria-hidden="true" />,
       act: () => run(() => downloadFile(attachment.fileId, attachment.name), "files.downloadStarted") },
+    onDescribe ? { key: "alt", label: t(attachment.altText ? "files.editAltTextOf" : "files.addAltTextOf", { name: attachment.name }), icon: <FontSizeOutlined aria-hidden="true" />,
+      act: () => { onCloseMenu(); onDescribe(); } } : null,
   ].filter((item): item is NonNullable<typeof item> => item !== null);
   return <>
     <span className="bc-image-actions" role="group" aria-label={t("files.imageActions", { name: attachment.name })}>
@@ -143,8 +151,10 @@ export function QrNotice({ name, url, found, onReveal }: { name: string; url: st
   </span>;
 }
 
-function InlineImage({ attachment, onCopyLink, screenQr }: { attachment: AttachmentView; onCopyLink?: () => Promise<unknown>; screenQr: boolean }) {
+function InlineImage({ attachment, onCopyLink, screenQr, editAltText = false }: { attachment: AttachmentView; onCopyLink?: () => Promise<unknown>; screenQr: boolean;
+  editAltText?: boolean }) {
   const { t } = useTranslation();
+  const [describing, setDescribing] = useState(false);
   const [url, setUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -162,12 +172,16 @@ function InlineImage({ attachment, onCopyLink, screenQr }: { attachment: Attachm
   if (failed) return <FileChip attachment={attachment} />;
   if (!url) return <span className="bc-chat-status">{t("app.loading")}</span>;
   if (qr.hidden) return <QrNotice name={attachment.name} url={url} found={qr.found} onReveal={qr.reveal} />;
-  const image = <img className="bc-attachment-image" src={url} alt={attachment.name} />;
+  // Its alt text when the sender gave one (T-707), else its name.
+  const image = <img className="bc-attachment-image" src={url} alt={attachment.altText || attachment.name} />;
   return <span className="bc-image-share" onContextMenu={(event) => { event.preventDefault(); setMenu(true); }}
     onKeyDown={(event) => { if (event.shiftKey && event.key === "F10") { event.preventDefault(); setMenu(true); } }}
     onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setMenu(false); }}>
     {view ? <button type="button" className="bc-attachment-open" aria-label={t("files.viewImage", { name: attachment.name })} onClick={() => view(attachment.fileId)}>{image}</button> : image}
-    <ImageShare attachment={attachment} url={url} onCopyLink={onCopyLink} menu={menu} onCloseMenu={() => setMenu(false)} />
+    <ImageShare attachment={attachment} url={url} onCopyLink={onCopyLink} menu={menu} onCloseMenu={() => setMenu(false)}
+      onDescribe={editAltText ? () => setDescribing(true) : undefined} />
+    {describing && <AltTextForm name={attachment.name} initial={attachment.altText ?? ""} onCancel={() => setDescribing(false)}
+      onSave={async (text) => (await import("../../api/client")).api.setFileAltText(attachment.fileId, text)} />}
   </span>;
 }
 

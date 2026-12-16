@@ -300,3 +300,10 @@ button.bc-chat-status-mark { border: 0; background: transparent; cursor: pointer
 .bc-join-link small { color: var(--bc-text-muted, inherit); }
 .bc-join-chat-title { font-weight: 600; margin: 0; }
 .bc-join-link .bc-qr { justify-self: start; border-radius: 0.25rem; }
+
+/* Alt text for an image (T-707), while composing or on a sent image. */
+.bc-alt-text { display: grid; gap: 0.35rem; margin-block: 0.35rem; padding: 0.5rem 0.6rem; border: 1px solid var(--bc-border, #c8ccd4); border-radius: 0.5rem; background: var(--bc-surface, #fff); max-inline-size: 28rem; }
+.bc-alt-text label { display: grid; gap: 0.25rem; font-weight: 600; }
+.bc-alt-text textarea { font: inherit; font-weight: 400; resize: vertical; }
+.bc-alt-text-count { justify-self: end; font-size: 0.8rem; opacity: 0.75; }
+.bc-alt-text-actions { display: flex; gap: 0.5rem; justify-content: flex-end; }

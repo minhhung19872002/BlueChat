@@ -10,10 +10,10 @@ using Microsoft.EntityFrameworkCore;
 namespace BlueChat.Application.Features.Files;
 
 public sealed record FileDto(Guid Id, Guid ConversationId, string Name, long Size, string ContentType, FileStatus Status, bool Inline, long ReceivedBytes,
-    int Version = 1)
+    int Version = 1, string? AltText = null)
 {
     public static FileDto From(FileItem file) =>
-        new(file.Id, file.ConversationId, file.Name, file.Size, file.ContentType, file.Status, file.Inline, file.ReceivedBytes, file.Version);
+        new(file.Id, file.ConversationId, file.Name, file.Size, file.ContentType, file.Status, file.Inline, file.ReceivedBytes, file.Version, file.AltText);
 }
 
 public sealed record GetFile(Guid FileId) : IRequest<FileDto>;

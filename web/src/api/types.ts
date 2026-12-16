@@ -366,6 +366,8 @@ export interface Attachment {
   size: number;
   contentType: string;
   inline: boolean;
+  /** T-707. */
+  altText?: string | null;
 }
 
 /** One of the user's own sections of the chat list, with its chats in order. */

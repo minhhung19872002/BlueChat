@@ -68,6 +68,44 @@ public sealed class GetFilesOverviewHandler(BlueChatDbContext db, ICurrentUser c
 /// extension. The content type stays what the bytes said.</summary>
 public sealed record RenameFile(Guid FileId, string Name) : IRequest<BlueChat.Application.Features.Files.FileDto>;
 
+/// <summary>
+/// T-707 (Microsoft Support "Send a file, picture, or link in Microsoft Teams", read 2026-12-16: "Enter alt text up to 240 characters, then
+/// select Save."; "To update the description after sending, go to the message and choose Edit."): the uploader sets an image's alt text,
+/// before or after sending; empty removes it.
+/// </summary>
+public sealed record SetFileAltText(Guid FileId, string? AltText) : IRequest<BlueChat.Application.Features.Files.FileDto>;
+
+public sealed class SetFileAltTextValidator : AbstractValidator<SetFileAltText>
+{
+    public const int MaxLength = 240;
+
+    public SetFileAltTextValidator()
+    {
+        RuleFor(request => request.FileId).NotEmpty();
+        RuleFor(request => request.AltText).MaximumLength(MaxLength);
+    }
+}
+
+public sealed class SetFileAltTextHandler(BlueChatDbContext db, ICurrentUser currentUser, BlueChat.Infrastructure.Chat.IMessageStore messages)
+    : IRequestHandler<SetFileAltText, FileDto>
+{
+    public async Task<FileDto> Handle(SetFileAltText request, CancellationToken ct)
+    {
+        var file = await db.Files.FirstOrDefaultAsync(item => item.Id == request.FileId && item.UploadedBy == currentUser.UserId && item.VersionOf == null, ct)
+            ?? throw BlueChat.Infrastructure.Common.AppException.NotFound("file_not_found");
+        if (!file.ContentType.StartsWith("image/", StringComparison.Ordinal))
+        {
+            throw BlueChat.Infrastructure.Common.AppException.BadRequest("alt_text_images_only");
+        }
+
+        file.AltText = string.IsNullOrWhiteSpace(request.AltText) ? null : request.AltText.Trim();
+        await db.SaveChangesAsync(ct);
+        // Open chats show the new description on the messages that carry the image.
+        await messages.RefreshAsync(await db.Attachments.Where(a => a.FileId == file.Id).Select(a => a.MessageId).ToListAsync(ct), ct);
+        return FileDto.From(file);
+    }
+}
+
 /// <summary>T-122: the uploader deletes a file; it leaves every message it was sent with, and its bytes are removed.</summary>
 public sealed record DeleteFile(Guid FileId) : IRequest;
 

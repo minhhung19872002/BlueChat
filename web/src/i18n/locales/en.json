@@ -493,6 +493,15 @@
     "sideChatsHelp": "Chat one-on-one or with a few people from the meeting chat without leaving the meeting. The chats stay in Chat."
   },
   "files": {
+    "altText": "Alt text",
+    "altTextFor": "Alt text for {name}",
+    "altTextFailed": "The alt text could not be saved.",
+    "altTextSave": "Save",
+    "altTextCancel": "Cancel",
+    "addAltText": "Add alt text",
+    "editAltText": "Edit alt text",
+    "addAltTextOf": "Add alt text to {name}",
+    "editAltTextOf": "Edit alt text of {name}",
     "shareImageTo": "Share to a chat or channel",
     "sharingImage": "Share {name}",
     "qrHidden": "This image has a QR code from someone outside your organisation. It's hidden to keep you safe, which doesn't mean it's harmful. Only scan codes you trust.",

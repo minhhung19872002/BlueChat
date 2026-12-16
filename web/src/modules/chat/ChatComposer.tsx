@@ -13,6 +13,8 @@ import { useClipKinds } from "./clipKinds";
 import { CommandList, exactCommand, matchingCommands, statusCommands, windowCommands, type ComposerCommand } from "./composerCommands";
 import { RichEditor, type MentionItem, type RichEditorHandle } from "./RichEditor";
 import { MentionedStatusNotes } from "../../presence/PeerStatusNote";
+import { altTextOf, setAltText } from "../../api/altText";
+import { AltTextForm } from "./AltTextForm";
 import { useSession } from "../../store/session";
 import { ApiError } from "../../api/errors";
 import "./ChatComposer.css";
@@ -96,6 +98,8 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
   const [expanded, setExpanded] = useState(false);
   const draftTimer = useRef<number>();
   const [files, setFiles] = useState<File[]>([]);
+  // The image whose alt text is being written (T-707).
+  const [describing, setDescribing] = useState<File | null>(null);
   const [showEmoji, setShowEmoji] = useState(false);
   const [allEmoji, setAllEmoji] = useState(false);
   const [showStickers, setShowStickers] = useState(false);
@@ -283,7 +287,13 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
       <RichEditor ref={editor} label={t("composer.label")} placeholder={t("composer.placeholder")} initialHtml={initialHtml} disabled={sending}
         mentionItems={mentionItems} showToolbar={expanded} enterSends={!expanded} onChange={changeBody} onSubmit={() => void send()}
         onFiles={attachmentsEnabled ? addFiles : undefined} />
-      {attachmentsEnabled && files.length > 0 && <ul className="bc-composer-attachments">{files.map((file, index) => <li key={`${file.name}-${index}`}><PaperClipOutlined aria-hidden="true" /> {file.name}<button type="button" disabled={sending} onClick={() => setFiles((current) => current.filter((_, i) => i !== index))} aria-label={t("composer.removeFile", { name: file.name })}>×</button></li>)}</ul>}
+      {attachmentsEnabled && files.length > 0 && <ul className="bc-composer-attachments">{files.map((file, index) => <li key={`${file.name}-${index}`}><PaperClipOutlined aria-hidden="true" /> {file.name}
+        {/* Alt text before sending (T-707): "Select More actions on the attachment. Select Add alt text." */}
+        {file.type.startsWith("image/") && <button type="button" disabled={sending} onClick={() => setDescribing(file)}
+          aria-label={t(altTextOf(file) ? "files.editAltTextOf" : "files.addAltTextOf", { name: file.name })}>{t(altTextOf(file) ? "files.editAltText" : "files.addAltText")}</button>}
+        <button type="button" disabled={sending} onClick={() => setFiles((current) => current.filter((_, i) => i !== index))} aria-label={t("composer.removeFile", { name: file.name })}>×</button></li>)}</ul>}
+      {describing && <AltTextForm name={describing.name} initial={altTextOf(describing)} onCancel={() => setDescribing(null)}
+        onSave={(text) => setAltText(describing, text)} />}
       {attachmentsEnabled && cloud.length > 0 && <ul className="bc-composer-attachments">{cloud.map((file) => <li key={file.fileId}><CloudOutlined aria-hidden="true" /> {file.name}<button type="button" disabled={sending} onClick={() => setCloud((current) => current.filter((x) => x.fileId !== file.fileId))} aria-label={t("composer.removeFile", { name: file.name })}>×</button></li>)}</ul>}
       {showCloud && loadCloudFiles && <CloudFilePicker load={loadCloudFiles} max={Math.max(0, MAX_FILES - files.length - cloud.length)} onClose={() => setShowCloud(false)}
         onPick={(picked) => { setCloud((current) => [...current, ...picked.filter((file) => !current.some((x) => x.fileId === file.fileId))]); setShowCloud(false); }} />}

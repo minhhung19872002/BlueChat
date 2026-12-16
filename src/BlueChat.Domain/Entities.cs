@@ -722,6 +722,9 @@ public sealed class FileItem : Entity
     public Guid? VersionBy { get; set; }
 
     public DateTimeOffset? VersionAt { get; set; }
+
+    /// <summary>T-707: an image's alternative text, at most <c>240</c> characters, set by the uploader while composing or after sending.</summary>
+    public string? AltText { get; set; }
 }
 
 /// <summary>chat.attachments: a file sent with a message.</summary>

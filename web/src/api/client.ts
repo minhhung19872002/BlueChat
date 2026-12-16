@@ -184,6 +184,8 @@ export const api = {
   followPost: (teamId: string, channelId: string, postId: string, following: boolean) =>
     request<unknown>(following ? "PUT" : "DELETE", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}/follow`),
   renameFile: (fileId: string, name: string) => request<unknown>("PUT", `/api/v1/files/${fileId}/name`, { name }),
+  /** An image's alt text (T-707), by its uploader; empty removes it. */
+  setFileAltText: (fileId: string, altText: string) => request<unknown>("PUT", `/api/v1/files/${fileId}/alt-text`, { altText }),
   deleteFile: (fileId: string) => request<unknown>("DELETE", `/api/v1/files/${fileId}`),
   fileVersions: (fileId: string) => request<FileVersion[]>("GET", `/api/v1/files/${fileId}/versions`),
   addFileVersion: (fileId: string, uploadId: string) => request<unknown>("POST", `/api/v1/files/${fileId}/versions`, { fileId: uploadId }),

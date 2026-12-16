@@ -225,6 +225,19 @@ describe("chat composer", () => {
     expect(screen.queryByText("photo.png")).toBeNull();
   });
 
+  it("describes an attached image with alt text before sending (T-707)", async () => {
+    const { altTextOf } = await import("../../api/altText");
+    const image = new File(["x"], "chart.png", { type: "image/png" });
+    render(<ChatComposer onSend={vi.fn()} />);
+    fireEvent.drop(screen.getByRole("form"), { dataTransfer: { files: [image, new File(["y"], "notes.txt", { type: "text/plain" })] } });
+    expect(screen.getAllByRole("button", { name: "files.addAltTextOf" })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "files.addAltTextOf" }));
+    fireEvent.change(screen.getByLabelText("files.altText"), { target: { value: "Sales by month" } });
+    fireEvent.click(screen.getByRole("button", { name: "files.altTextSave" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "files.editAltTextOf" })).toBeTruthy());
+    expect(altTextOf(image)).toBe("Sales by month");
+  });
+
   it("saves a pending draft at once when the chat is left", () => {
     const onDraftChange = vi.fn();
     const { unmount } = render(<ChatComposer onSend={vi.fn()} onDraftChange={onDraftChange} />);

@@ -266,7 +266,7 @@ function MessageBlock({ postId, message, actions, root = false }: { postId: stri
   return <div className="bc-post-message" tabIndex={0} onKeyDown={onKey} aria-keyshortcuts={[keys.reply, keys.edit, keys.delete, keys.save].filter(Boolean).map((k) => k.length === 1 ? k.toUpperCase() : k).concat("ArrowUp", "ArrowDown").join(" ")} data-root={root || undefined}
     id={`bc-post-msg-${message.id}`}>
     <Byline message={message} nameOf={nameOf} formatTime={formatTime} trustOf={trustOf} />
-    {!editing && !message.isDeleted && message.attachments.length > 0 && <div data-message-id={message.id}><AttachmentList attachments={message.attachments}
+    {!editing && !message.isDeleted && message.attachments.length > 0 && <div data-message-id={message.id}><AttachmentList attachments={message.attachments} editAltText={own}
       onCopyLink={postLink ? copyLink : undefined} screenQr={!message.byApp && trustOf?.(message.senderId) !== undefined} /></div>}
     {editing ? <form ref={form} className="bc-post-reply" onSubmit={(event) => { event.preventDefault(); void send(body.text.trim(), body.html).then((sent) => { if (sent) setEditing(false); }); }}
       onKeyDown={(event) => { if (event.key === "Escape") setEditing(false); }}>

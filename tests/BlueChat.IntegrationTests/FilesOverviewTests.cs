@@ -168,6 +168,40 @@ public sealed class FilesOverviewTests(StackFixture stack)
 
     private static string? Name(JsonElement file) => file.GetProperty("name").GetString();
 
+    [Fact]
+    public async Task The_uploader_describes_an_image_with_alt_text_before_and_after_sending()
+    {
+        // T-707: "Enter alt text up to 240 characters, then select Save."; editable after sending; only images, only the uploader.
+        var tenant = "alt-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = await PersonAsync(tenant, "Ann");
+        var ben = await PersonAsync(tenant, "Ben");
+        var chat = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = ben.Id }))).GetProperty("id").GetGuid();
+        byte[] png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0];
+        var image = await FileUploadTests.UploadAsync(ann.Client, chat, "chart.png", png);
+        var pdf = await FileUploadTests.UploadAsync(ann.Client, chat, "notes.pdf", Encoding.ASCII.GetBytes("%PDF-1.4\n%%EOF"));
+
+        (await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync($"/api/v1/files/{image}/alt-text", new { altText = " Sales by month " })))
+            .GetProperty("altText").GetString().Should().Be("Sales by month");
+        (await ann.Client.PutAsJsonAsync($"/api/v1/files/{image}/alt-text", new { altText = new string('a', 241) })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var notImage = await ann.Client.PutAsJsonAsync($"/api/v1/files/{pdf}/alt-text", new { altText = "x" });
+        notImage.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await notImage.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().Should().Be("alt_text_images_only");
+        (await ben.Client.PutAsJsonAsync($"/api/v1/files/{image}/alt-text", new { altText = "mine" })).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages",
+            new { clientMessageId = Guid.CreateVersion7(), text = "", attachmentIds = new[] { image } }));
+        var page = await StackFixture.DataAsync(await ben.Client.GetAsync($"/api/v1/chats/{chat}/messages"));
+        page.GetProperty("messages").EnumerateArray().Last().GetProperty("attachments")[0].GetProperty("altText").GetString().Should().Be("Sales by month");
+
+        // After sending: the open chat gets the message again with the new description; empty removes it.
+        var cursor = page.GetProperty("changeCursor").GetInt64();
+        await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync($"/api/v1/files/{image}/alt-text", new { altText = "Sales by month, 2026" }));
+        (await StackFixture.DataAsync(await ben.Client.GetAsync($"/api/v1/chats/{chat}/changes?after={cursor}"))).GetProperty("messages")[0]
+            .GetProperty("attachments")[0].GetProperty("altText").GetString().Should().Be("Sales by month, 2026");
+        (await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync($"/api/v1/files/{image}/alt-text", new { altText = "" })))
+            .GetProperty("altText").ValueKind.Should().Be(JsonValueKind.Null);
+    }
+
     private async Task<Person> PersonAsync(string tenant, string name)
     {
         var client = stack.Client(stack.BlueId.Token(TestUser.New(tenant, name)));

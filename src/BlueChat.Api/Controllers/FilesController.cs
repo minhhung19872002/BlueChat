@@ -109,6 +109,13 @@ public sealed class FilesController(IMediator mediator, FileUploads uploads) : C
 
     public sealed record RenameBody(string Name);
 
+    public sealed record AltTextBody(string? AltText);
+
+    /// <summary>An image's alt text (T-707), by its uploader.</summary>
+    [HttpPut("{fileId:guid}/alt-text")]
+    public async Task<ApiResponse<FileDto>> SetAltText(Guid fileId, AltTextBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new BlueChat.Application.Features.Files.SetFileAltText(fileId, body.AltText), ct));
+
     [HttpPut("{fileId:guid}/name")]
     public async Task<ApiResponse<FileDto>> Rename(Guid fileId, RenameBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new BlueChat.Application.Features.Files.RenameFile(fileId, body.Name ?? ""), ct));

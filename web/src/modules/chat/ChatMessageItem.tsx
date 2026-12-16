@@ -176,7 +176,7 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
         <figure className="bc-chat-forwarded" key={index}><figcaption>{t("chat.forwardedFrom", { author: copy.author })}</figcaption><p>{copy.text}</p></figure>
       ))}
       {message.files.map((file, index) => <p key={`${file}-${index}`}><PaperClipOutlined aria-hidden="true" /> {file}</p>)}
-      {(message.attachments?.length ?? 0) > 0 && <AttachmentList attachments={message.attachments!} screenQr={message.authorTrust !== undefined}
+      {(message.attachments?.length ?? 0) > 0 && <AttachmentList attachments={message.attachments!} screenQr={message.authorTrust !== undefined} editAltText={message.own && !message.system}
         onCopyLink={actions.onCopyLink && !message.system ? () => actions.onCopyLink!(message.id) : undefined} />}
       {message.poll && !message.deleted && <PollCard poll={message.poll} />}
       {(message.reactions?.length ?? 0) > 0 && <div className="bc-chat-reactions">

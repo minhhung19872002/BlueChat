@@ -129,7 +129,7 @@ public sealed record ForwardedMessage(Guid ConversationId, Guid MessageId, Guid 
     string BodyText, string? SenderName = null);
 
 /// <summary>A file sent with a message; the bytes are fetched from <c>/api/v1/files/{FileId}/content</c>.</summary>
-public sealed record AttachmentView(Guid FileId, string Name, long Size, string ContentType, bool Inline);
+public sealed record AttachmentView(Guid FileId, string Name, long Size, string ContentType, bool Inline, string? AltText = null);
 
 /// <summary>The message a reply answers, as it is now: edits show, a deleted original shows as deleted.</summary>
 public sealed record QuotedMessage(Guid Id, long Sequence, Guid SenderId, string Preview, bool IsDeleted);
@@ -1133,7 +1133,7 @@ public static class MessageViews
                 join file in db.Files.AsNoTracking() on attachment.FileId equals file.Id
                 where ids.Contains(attachment.MessageId)
                 orderby attachment.SortOrder
-                select new { attachment.MessageId, View = new AttachmentView(file.Id, file.Name, file.Size, file.ContentType, file.Inline) })
+                select new { attachment.MessageId, View = new AttachmentView(file.Id, file.Name, file.Size, file.ContentType, file.Inline, file.AltText) })
             .ToListAsync(ct);
         var attachmentsOf = files.ToLookup(item => item.MessageId, item => item.View);
         var polls = ids.Length == 0 || fresh is { HasPoll: false } ? [] : await db.Polls.AsNoTracking().Where(poll => ids.Contains(poll.MessageId)).ToListAsync(ct);

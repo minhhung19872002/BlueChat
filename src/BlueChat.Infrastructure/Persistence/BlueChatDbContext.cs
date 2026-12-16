@@ -1035,6 +1035,7 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.Property(x => x.Sha256).HasMaxLength(64);
             e.Property(x => x.ObjectKey).HasMaxLength(300);
             e.Property(x => x.UploadId).HasMaxLength(300);
+            e.Property(x => x.AltText).HasMaxLength(240);
             e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
             e.Property(x => x.Parts).HasColumnType("jsonb");
             e.HasIndex(x => new { x.TenantId, x.ConversationId, x.CreatedAt });

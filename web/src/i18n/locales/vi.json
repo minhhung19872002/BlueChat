@@ -493,6 +493,15 @@
     "sideChatsHelp": "Chat riêng một-một hoặc với vài người ngay trong khung chat cuộc họp, không phải rời cuộc họp. Các chat này vẫn nằm trong Trò chuyện."
   },
   "files": {
+    "altText": "Văn bản thay thế",
+    "altTextFor": "Văn bản thay thế cho {name}",
+    "altTextFailed": "Không lưu được văn bản thay thế.",
+    "altTextSave": "Lưu",
+    "altTextCancel": "Huỷ",
+    "addAltText": "Thêm văn bản thay thế",
+    "editAltText": "Sửa văn bản thay thế",
+    "addAltTextOf": "Thêm văn bản thay thế cho {name}",
+    "editAltTextOf": "Sửa văn bản thay thế của {name}",
     "shareImageTo": "Chia sẻ sang chat hoặc kênh",
     "sharingImage": "Chia sẻ {name}",
     "qrHidden": "Ảnh này có mã QR từ người ngoài tổ chức của bạn. Ảnh được ẩn để giữ an toàn cho bạn, không có nghĩa là mã độc hại. Chỉ quét mã bạn tin cậy.",

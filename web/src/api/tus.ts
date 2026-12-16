@@ -1,6 +1,7 @@
 import { sessionHeaders } from "../auth/auth";
 import { config } from "../config";
-import { ApiError } from "./client";
+import { altTextOf } from "./altText";
+import { api, ApiError } from "./client";
 
 /** Bytes per PATCH; the server stores 8 MiB parts, so this keeps one request per part. */
 export const CHUNK_BYTES = 8 * 1024 * 1024;
@@ -55,6 +56,9 @@ export async function uploadFile(target: string | { teamId: string; channelId: s
     }
   }
 
+  // Its description (T-707) once the image is there; another organisation's channel keeps the file, so not there.
+  const alt = altTextOf(file);
+  if (alt && !host["X-BlueChat-Host"]) await api.setFileAltText(id, alt);
   return id;
 }
 

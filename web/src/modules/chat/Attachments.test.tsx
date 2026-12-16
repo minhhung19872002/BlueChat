@@ -7,11 +7,33 @@ const { fileObjectUrl, fileBlob } = vi.hoisted(() => ({ fileObjectUrl: vi.fn(), 
 vi.mock("../../api/tus", () => ({ fileObjectUrl, fileBlob }));
 const { downloadFile } = vi.hoisted(() => ({ downloadFile: vi.fn() }));
 vi.mock("../../store/downloads", () => ({ downloadFile }));
+const { setFileAltText } = vi.hoisted(() => ({ setFileAltText: vi.fn() }));
+vi.mock("../../api/client", () => ({ api: { setFileAltText } }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }) }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 URL.revokeObjectURL = vi.fn();
 
 describe("attachments", () => {
+  it("shows an image by its alt text, and lets its sender change it after sending (T-707)", async () => {
+    fileObjectUrl.mockResolvedValue("blob:chart");
+    setFileAltText.mockResolvedValue({});
+    const image = { fileId: "i1", name: "chart.png", size: 10, contentType: "image/png", inline: true, altText: "Sales by month" };
+    const view = render(<AttachmentList attachments={[image]} />);
+    expect(await screen.findByAltText("Sales by month")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "files.editAltTextOf" })).toBeNull();
+    view.unmount();
+
+    render(<AttachmentList attachments={[image]} editAltText />);
+    fireEvent.click(await screen.findByRole("button", { name: "files.editAltTextOf" }));
+    const box = screen.getByLabelText("files.altText") as HTMLTextAreaElement;
+    expect(box.value).toBe("Sales by month");
+    expect(box.maxLength).toBe(240);
+    fireEvent.change(box, { target: { value: "Sales by month, 2026" } });
+    fireEvent.click(screen.getByRole("button", { name: "files.altTextSave" }));
+    await waitFor(() => expect(setFileAltText).toHaveBeenCalledWith("i1", "Sales by month, 2026"));
+    await waitFor(() => expect(screen.queryByLabelText("files.altText")).toBeNull());
+  });
+
   it("loads a video only when asked and then shows a player", async () => {
     fileObjectUrl.mockResolvedValue("blob:video");
     render(<AttachmentList attachments={[{ fileId: "v", name: "clip.mp4", size: 1000, contentType: "video/mp4", inline: true }]} />);
