@@ -634,6 +634,19 @@ describe("call view", () => {
     expect(await screen.findByRole("button", { name: "Ringing…" })).toBeTruthy();
   });
 
+  it("invites someone from the search box in the people pane (T-134)", async () => {
+    people.mockResolvedValue([{ userId: "ben", displayName: "Ben", email: null }, { userId: "carol", displayName: "Carol", email: null }]);
+    const call = { id: "call-1", conversationId: "chat-1", video: false, state: 1, startedBy: "me", startedAt: "", answeredAt: "", endedAt: null,
+      participants: [{ userId: "me", response: 1, joinedAt: "", role: null, displayName: "Me" }, { userId: "ben", response: 1, joinedAt: "", role: null, displayName: "Ben" }] };
+    render(<CallView snapshot={{ ...snapshot, participants: [{ id: "ben", name: "Ben" }] }} connection={connection} callId="call-1" call={call} me="me"
+      role={2} permissions={31} onHangUp={() => undefined} />);
+    fireEvent.click(screen.getByRole("button", { name: "People" }));
+    const pane = screen.getByRole("complementary", { name: "People" });
+    fireEvent.change(within(pane).getByRole("textbox", { name: "Search people" }), { target: { value: "ca" } });
+    fireEvent.click(await within(pane).findByRole("button", { name: "Add" })); // Ben is in already: only Carol
+    await waitFor(() => expect(invite).toHaveBeenCalledWith("call-1", "carol"));
+  });
+
   it("plays nothing after joining without audio until the mic is on (T-700)", () => {
     vi.stubGlobal("MediaStream", class { constructor(public tracks: unknown[]) {} });
     const track = { id: "a1", kind: "audio" } as unknown as MediaStreamTrack;

@@ -124,6 +124,20 @@ function TrackAudio({ track, speaker = "", muted = false, volume = 1 }: { track:
 /** Adds people to the call (T-134): search the organisation, pick someone; they ring. */
 function AddPeople({ callId, inCall, onClose }: { callId: string; inCall: string[]; onClose: () => void }) {
   const { t } = useTranslation();
+  return (
+    <div className="bc-call-add" role="dialog" aria-label={t("call.addPeople")}>
+      <InviteSearch callId={callId} inCall={inCall} autoFocus />
+      <button type="button" onClick={onClose}>{t("call.dismiss")}</button>
+    </div>
+  );
+}
+
+/**
+ * Finds someone in the organisation and rings them into this call (T-134; Microsoft Support "Add someone to a call in Microsoft Teams",
+ * read 2026-12-16: "select People > Participants in your call controls, then type their name or phone number in the search box.").
+ */
+function InviteSearch({ callId, inCall, autoFocus = false }: { callId: string; inCall: string[]; autoFocus?: boolean }) {
+  const { t } = useTranslation();
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<{ userId: string; displayName: string }[]>([]);
   const [added, setAdded] = useState<string[]>([]);
@@ -134,10 +148,10 @@ function AddPeople({ callId, inCall, onClose }: { callId: string; inCall: string
     return () => { live = false; window.clearTimeout(timer); };
   }, [query]);
   return (
-    <div className="bc-call-add" role="dialog" aria-label={t("call.addPeople")}>
-      <input autoFocus aria-label={t("call.searchPeople")} placeholder={t("call.searchPeople")} value={query} onChange={(event) => setQuery(event.target.value)} />
+    <>
+      <input autoFocus={autoFocus} aria-label={t("call.searchPeople")} placeholder={t("call.searchPeople")} value={query} onChange={(event) => setQuery(event.target.value)} />
       <ul>
-        {found.filter((p) => !inCall.includes(p.userId)).map((p) => (
+        {found.filter((p) => !inCall.includes(p.userId) && !inCall.includes(p.userId.replace(/-/g, ""))).map((p) => (
           <li key={p.userId}>
             <span>{p.displayName}</span>
             <button type="button" disabled={added.includes(p.userId)} onClick={() => void callsApi.invite(callId, p.userId).then(() => setAdded((a) => [...a, p.userId]))}>
@@ -146,8 +160,7 @@ function AddPeople({ callId, inCall, onClose }: { callId: string; inCall: string
           </li>
         ))}
       </ul>
-      <button type="button" onClick={onClose}>{t("call.dismiss")}</button>
-    </div>
+    </>
   );
 }
 
@@ -283,6 +296,8 @@ function People({ call, me, role, inRoom, snapshot, connection, admits, managesV
       {/* With the panel open, the people waiting are listed in it (they would cover it otherwise). */}
       {admits && <Lobby call={call} chat={runsMeeting(role)} />}
       <h2>{t("call.people")}</h2>
+      {/* Invite from the people pane (T-134). */}
+      <div className="bc-call-people-invite"><InviteSearch callId={call.id} inCall={inRoom} /></div>
       {/* "Download attendance list" during the meeting (T-703; Microsoft Support "Manage meeting attendance reports in Microsoft Teams",
           read 2026-12-16: "You can also download an attendance report during a meeting by selecting People"): the report so far, as CSV. */}
       {meetingId && runsMeeting(role) && <button type="button" onClick={() => void downloadAttendance()}>{t("call.downloadAttendance")}</button>}
