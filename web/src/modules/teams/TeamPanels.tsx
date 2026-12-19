@@ -460,7 +460,7 @@ export function ChannelMembersPanel({ channelName, members, teamMembers, current
 }
 
 /** Team management: name and description, member permissions, members and roles, deleted channels, leaving. */
-export function TeamManagePanel({ team, members, currentUserId, deleted, search, onRename, onSettings, onAdd, onInviteGuest, onRole, onRemove, onRestore, onUnarchive, onLeave, onArchive, onDelete, onCode, requests = [], onRequest, onAnswer, privateChannels = [], onDeletePrivate, tagsSection, appsSection, onImage, onAvatar, channelInvites = [], onAnswerInvite, onAnalytics, onClose }: {
+export function TeamManagePanel({ team, members, currentUserId, deleted, search, onRename, onSettings, onAdd, onInviteGuest, onRole, onRemove, onRestore, onUnarchive, onLeave, onArchive, onRenew, onDelete, onCode, requests = [], onRequest, onAnswer, privateChannels = [], onDeletePrivate, tagsSection, appsSection, onImage, onAvatar, channelInvites = [], onAnswerInvite, onAnalytics, onClose }: {
   team: Team;
   members: TeamMember[];
   currentUserId: string | null;
@@ -478,6 +478,8 @@ export function TeamManagePanel({ team, members, currentUserId, deleted, search,
   onUnarchive?: (channelId: string) => Promise<void>;
   onLeave: () => Promise<void>;
   onArchive?: (archived: boolean) => Promise<void>;
+  /** "Settings > Team Expiration": "Renew now" (T-741). */
+  onRenew?: () => Promise<void>;
   onDelete?: () => Promise<void>;
   /** Makes (or replaces) the team code when true, removes it when false. */
   onCode?: (generate: boolean) => Promise<void>;
@@ -641,6 +643,11 @@ export function TeamManagePanel({ team, members, currentUserId, deleted, search,
         <button type="button" className="bc-chat-action" disabled={busy} aria-label={t("teams.restoreChannel", { name: channel.name })} onClick={() => void run(() => onRestore(channel.id))}>{t("teams.restore")}</button>
       </li>)}</ul>
     </>}
+    {owner && team.expiresAt && <section aria-label={t("teams.expiration")}>
+      <h3>{t("teams.expiration")}</h3>
+      <p>{t("teams.expiresOn", { date: day(team.expiresAt) })}</p>
+      {onRenew && <button type="button" className="bc-chat-action" disabled={busy} onClick={() => void run(onRenew)}>{t("teams.renewNow")}</button>}
+    </section>}
     {error && <p className="bc-composer-error" role="alert">{error}</p>}
     <div className="bc-team-danger">
       {owner && onArchive && <button type="button" className="bc-chat-action" disabled={busy} onClick={() => void run(() => onArchive(!team.archived))}>

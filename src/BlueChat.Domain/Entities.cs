@@ -52,6 +52,12 @@ public sealed class Tenant : Entity
 
     /// <summary>jsonb: tenant limits (Z6 targets) overriding the platform defaults.</summary>
     public string Limits { get; set; } = "{}";
+
+    /// <summary>Team expiration policy (T-741): how many days a team lives without renewal; null when expiration is off (the default).</summary>
+    public int? TeamLifetimeDays { get; set; }
+
+    /// <summary>When the expiration policy was turned on: no team expires sooner than 35 days after it.</summary>
+    public DateTimeOffset? TeamLifetimeSince { get; set; }
 }
 
 public enum UserStatus
@@ -1313,6 +1319,9 @@ public enum ActivityKind
 
     /// <summary>Someone started "Meet now" in a channel this person reads (T-706): the title in <c>Detail</c>; the entry opens its post.</summary>
     MeetingStarted,
+
+    /// <summary>A team this person owns expires soon (T-741): the days left in <c>Detail</c>; the entry opens the team.</summary>
+    TeamExpiring,
 }
 
 /// <summary>activity.items: one entry of a person's activity feed (spec 8.4). What it points at (conversation, message,

@@ -35,6 +35,7 @@ const TEXT_KEYS: Record<number, string> = {
   [ActivityKind.MeetingInvite]: "meetingInvite", [ActivityKind.TeamJoinRequest]: "teamJoinRequest", [ActivityKind.AppNotification]: "appNotification", [ActivityKind.Reminder]: "reminder",
   [ActivityKind.MeetingForwarded]: "meetingForwarded", [ActivityKind.AddedAsDelegate]: "addedAsDelegate",
   [ActivityKind.MeetingUpdated]: "meetingUpdated", [ActivityKind.MeetingCancelled]: "meetingCancelled", [ActivityKind.MeetingStarted]: "meetingStarted",
+  [ActivityKind.TeamExpiring]: "teamExpiring",
 };
 
 /** An answer to my meeting (T-549): "1|Title" — which answer, and the meeting's title. */

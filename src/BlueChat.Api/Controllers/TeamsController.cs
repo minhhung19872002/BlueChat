@@ -136,6 +136,10 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
         return File(image.Content, image.ContentType.StartsWith("image/", StringComparison.Ordinal) ? image.ContentType : "application/octet-stream");
     }
 
+    /// <summary>"Renew now" (T-741): owners start the team's lifetime again under the expiration policy.</summary>
+    [HttpPost("{teamId:guid}/renew")]
+    public async Task<ApiResponse<TeamDto>> Renew(Guid teamId, CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new RenewTeam(teamId), ct));
+
     [HttpPost("{teamId:guid}/archive")]
     public async Task<ApiResponse<TeamDto>> Archive(Guid teamId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new SetTeamArchived(teamId, true), ct));

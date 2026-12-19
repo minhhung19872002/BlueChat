@@ -7321,6 +7321,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(1024)")
                         .HasColumnName("description");
 
+                    b.Property<int?>("ExpiryNoticeDays")
+                        .HasColumnType("integer")
+                        .HasColumnName("expiry_notice_days");
+
                     b.Property<string>("JoinCode")
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)")
@@ -7331,6 +7335,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)")
                         .HasColumnName("name");
+
+                    b.Property<DateTimeOffset?>("RenewedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("renewed_at");
 
                     b.Property<string>("Settings")
                         .IsRequired()
@@ -7730,6 +7738,14 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
                         .HasColumnName("status");
+
+                    b.Property<int?>("TeamLifetimeDays")
+                        .HasColumnType("integer")
+                        .HasColumnName("team_lifetime_days");
+
+                    b.Property<DateTimeOffset?>("TeamLifetimeSince")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("team_lifetime_since");
 
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")

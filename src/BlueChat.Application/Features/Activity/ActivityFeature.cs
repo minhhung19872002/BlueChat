@@ -1,3 +1,4 @@
+using BlueChat.Application.Features.Teams;
 using BlueChat.Domain;
 using BlueChat.Infrastructure.Activity;
 using BlueChat.Infrastructure.Common;
@@ -170,6 +171,8 @@ public sealed class MarkChannelActivityReadHandler(BlueChatDbContext db, ICurren
         preference.LastVisitedAt = now;
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
+        // "any team that has at least one channel visit from any team member before its expiration date is automatically renewed" (T-741).
+        await TeamExpiry.RenewOnVisitAsync(db, currentUser.TenantId, channel.TeamId, now, ct);
     }
 }
 

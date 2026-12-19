@@ -27,6 +27,7 @@ export function TeamsAdmin({ canEdit }: { canEdit: boolean }) {
   return (
     <section className="bc-admin-section" aria-label={t("admin.teams.title")}>
       <h2>{t("admin.teams.title")}</h2>
+      <TeamExpirationSetting canEdit={canEdit} />
       <div className="bc-admin-filters">
         <label>{t("admin.teams.search")}<input value={query} onChange={(e) => setQuery(e.target.value)} /></label>
         <label>{t("admin.teams.show")}
@@ -149,4 +150,41 @@ function TeamMembers({ team, run }: { team: AdminTeam; run: (work: Promise<unkno
       <button type="button" onClick={() => { run(adminTeamsApi.setMember(team.id, p.userId, TeamRole.Member)); setQuery(""); }}>{t("admin.teams.addMember")}</button>
     </li>)}</ul>
   </div>;
+}
+
+/**
+ * The team expiration policy (T-741; Microsoft Learn "Microsoft 365 group expiration policy", updated 2026-03-13): "180, 365 or ... a custom
+ * value", "at least 30 days"; "expiration is turned off by default". It covers every team of the organisation.
+ */
+export function TeamExpirationSetting({ canEdit }: { canEdit: boolean }) {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const policy = useQuery({ queryKey: ["admin-team-expiration"], queryFn: adminTeamsApi.expiration });
+  const [custom, setCustom] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  const days = policy.data?.lifetimeDays ?? null;
+  const choice = custom !== null ? "custom" : days === null ? "off" : days === 180 || days === 365 ? String(days) : "custom";
+  const save = (value: number | null) => {
+    setFailed(false);
+    void adminTeamsApi.setExpiration(value).then((saved) => { queryClient.setQueryData(["admin-team-expiration"], saved); setCustom(null); }, () => setFailed(true));
+  };
+  if (!policy.data) return null;
+  return <fieldset className="bc-admin-filters" disabled={!canEdit}>
+    <legend>{t("admin.teams.expiration")}</legend>
+    <label>{t("admin.teams.lifetime")}
+      <select value={choice} onChange={(event) => {
+        const value = event.target.value;
+        if (value === "custom") { setCustom(String(days ?? 90)); return; }
+        save(value === "off" ? null : Number(value));
+      }}>
+        <option value="off">{t("admin.teams.expirationOff")}</option>
+        <option value="180">{t("admin.teams.days", { count: 180 })}</option>
+        <option value="365">{t("admin.teams.days", { count: 365 })}</option>
+        <option value="custom">{t("admin.teams.customDays")}</option>
+      </select></label>
+    {choice === "custom" && <label>{t("admin.teams.customDays")}
+      <input type="number" min={30} max={3650} value={custom ?? String(days ?? "")} onChange={(event) => setCustom(event.target.value)} />
+      <button type="button" disabled={Number(custom ?? days) < 30 || Number(custom ?? days) > 3650} onClick={() => save(Number(custom ?? days))}>{t("admin.teams.saveLifetime")}</button></label>}
+    {failed && <p role="alert">{t("admin.teams.expirationFailed")}</p>}
+  </fieldset>;
 }

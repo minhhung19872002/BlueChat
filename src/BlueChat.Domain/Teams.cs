@@ -41,6 +41,12 @@ public sealed class Team : Entity
     /// <summary>The team code people of the organisation join with (T-057); null when the owners have not made one.</summary>
     public string? JoinCode { get; set; }
 
+    /// <summary>When the team was last renewed under the expiration policy (T-741), by an owner or by a channel visit; null: never.</summary>
+    public DateTimeOffset? RenewedAt { get; set; }
+
+    /// <summary>The last expiry notice the owners got in this period (30, 15 or 1 days ahead); null after a renewal.</summary>
+    public int? ExpiryNoticeDays { get; set; }
+
     /// <summary>Set while the team is archived (read only); null otherwise.</summary>
     public DateTimeOffset? ArchivedAt { get; set; }
 

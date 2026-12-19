@@ -415,6 +415,10 @@ public sealed class ActivityFeed(BlueChatDbContext db, ICurrentUser currentUser,
             ChannelId = channelId, Preview = preview,
         }, banner: false);
 
+    /// <summary>An owner's team expires in <paramref name="days"/> days (T-741); told as if by themselves.</summary>
+    public void TeamExpiring(Guid userId, Guid teamId, int days) =>
+        Add(new ActivityItem { UserId = userId, Kind = ActivityKind.TeamExpiring, ActorId = userId, TeamId = teamId, Detail = days.ToString(System.Globalization.CultureInfo.InvariantCulture) });
+
     /// <summary>Someone was added to a team, or made one of its owners.</summary>
     public void Team(Guid userId, Guid teamId, ActivityKind kind)
     {

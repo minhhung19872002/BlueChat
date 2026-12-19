@@ -27,6 +27,9 @@ export const adminTeamsApi = {
   setArchived: (teamId: string, archived: boolean) => request<boolean>("PUT", `/api/v1/admin/teams/${teamId}/archived`, { archived }),
   remove: (teamId: string) => request<boolean>("DELETE", `/api/v1/admin/teams/${teamId}`),
   restore: (teamId: string) => request<boolean>("POST", `/api/v1/admin/teams/${teamId}/restore`),
+  /** The team expiration policy (T-741): lifetime in days, null when off. */
+  expiration: () => request<{ lifetimeDays: number | null }>("GET", "/api/v1/admin/teams/expiration"),
+  setExpiration: (lifetimeDays: number | null) => request<{ lifetimeDays: number | null }>("PUT", "/api/v1/admin/teams/expiration", { lifetimeDays }),
   setMember: (teamId: string, userId: string, role: number) => request<TeamMember[]>("PUT", `/api/v1/admin/teams/${teamId}/members/${userId}`, { role }),
   removeMember: (teamId: string, userId: string) => request<boolean>("DELETE", `/api/v1/admin/teams/${teamId}/members/${userId}`),
   /** A private or shared channel's own people (T-230): role 0 owner, 1 member. */

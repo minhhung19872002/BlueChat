@@ -616,6 +616,8 @@ export interface Team {
   imageKey?: string | null;
   /** The user is not in this team, only in some of its shared channels. */
   sharedOnly?: boolean;
+  /** When the team expires under the organisation's expiration policy (T-741); null when expiration is off. */
+  expiresAt?: string | null;
 }
 
 /** One team in the analytics across teams (T-593). */
@@ -827,7 +829,7 @@ export interface ChannelMentions {
 }
 
 /** Activity kinds as the API numbers them. */
-export const ActivityKind = { Mention: 0, TeamMention: 1, ChannelMention: 2, TagMention: 3, EveryoneMention: 4, Reply: 5, Reaction: 6, AddedToTeam: 7, MadeTeamOwner: 8, NewPost: 9, ThreadReply: 10, MissedCall: 11, MeetingInvite: 12, TeamJoinRequest: 13, AppNotification: 14, Reminder: 15, MeetingForwarded: 16, AddedAsDelegate: 17, MeetingResponse: 18, MeetingUpdated: 19, MeetingCancelled: 20, MeetingStarted: 21 } as const;
+export const ActivityKind = { Mention: 0, TeamMention: 1, ChannelMention: 2, TagMention: 3, EveryoneMention: 4, Reply: 5, Reaction: 6, AddedToTeam: 7, MadeTeamOwner: 8, NewPost: 9, ThreadReply: 10, MissedCall: 11, MeetingInvite: 12, TeamJoinRequest: 13, AppNotification: 14, Reminder: 15, MeetingForwarded: 16, AddedAsDelegate: 17, MeetingResponse: 18, MeetingUpdated: 19, MeetingCancelled: 20, MeetingStarted: 21, TeamExpiring: 22 } as const;
 
 /** One entry of the activity feed (spec 8.4). */
 export interface ActivityEntry {

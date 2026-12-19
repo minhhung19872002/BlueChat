@@ -36,6 +36,7 @@ builder.Services.AddHostedService<BlueChat.Application.Features.Apps.OutgoingWeb
 builder.Services.AddHostedService<BlueChat.Application.Features.Chat.ExternalChatWorker>();
 builder.Services.AddHostedService<BlueChat.Application.Features.Apps.ChangeNotificationWorker>();
 builder.Services.AddHostedService<BlueChat.Application.Features.Chat.MessageReminderWorker>();
+builder.Services.AddHostedService<BlueChat.Application.Features.Teams.TeamExpiryWorker>();
 builder.Services.AddHostedService<BlueChat.Application.Features.Apps.BotActivityWorker>();
 builder.Services.AddHostedService<BlueChat.Infrastructure.Compliance.RetentionWorker>();
 builder.Services.AddHostedService<BlueChat.Application.Features.Meetings.WebinarReminderWorker>();

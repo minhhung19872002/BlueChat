@@ -286,6 +286,7 @@
   "error.team_owners_full": "Một nhóm có tối đa 100 chủ nhóm.",
   "error.team_member_not_found": "Người này không ở trong nhóm.",
   "error.team_last_owner": "Hãy đặt người khác làm chủ nhóm trước: nhóm cần ít nhất một chủ nhóm.",
+  "error.team_expiration_off": "Tổ chức chưa bật hết hạn nhóm.",
   "error.team_archived": "Nhóm đã lưu trữ, chỉ đọc.",
   "error.channel_archived": "Kênh đã lưu trữ, chỉ đọc.",
   "error.team_channels_full": "Nhóm đã dùng hết 1.000 kênh, kể cả kênh đã xoá.",

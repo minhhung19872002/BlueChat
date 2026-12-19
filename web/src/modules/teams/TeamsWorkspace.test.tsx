@@ -142,6 +142,15 @@ describe("teams workspace", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("marks an owner's team that expires in fewer than 30 days (T-741)", () => {
+    const soon = new Date(Date.now() + 10 * 24 * 3600 * 1000).toISOString();
+    const later = new Date(Date.now() + 90 * 24 * 3600 * 1000).toISOString();
+    const { rerender } = render(<TeamsWorkspace teams={[{ ...teams[0]!, isOwner: true, expiresAt: soon }, { id: "t2", name: "Later", isOwner: true, expiresAt: later, channels: [] }]} selected={null} />);
+    expect(screen.getAllByRole("img", { name: "teams.expiresOn" })).toHaveLength(1);
+    rerender(<TeamsWorkspace teams={[{ ...teams[0]!, isOwner: false, expiresAt: soon }]} selected={null} />);
+    expect(screen.queryByRole("img", { name: "teams.expiresOn" })).toBeNull();
+  });
+
   it("marks a channel with a meeting going on (T-326)", () => {
     render(<TeamsWorkspace teams={[{ id: "t1", name: "Project", channels: [{ id: "c1", name: "General", meetingLive: true }, { id: "c2", name: "Ideas" }] }]} selected={null} />);
     expect(screen.getAllByRole("img", { name: "teams.meetingLive" })).toHaveLength(1);

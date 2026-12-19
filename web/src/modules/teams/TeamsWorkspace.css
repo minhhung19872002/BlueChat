@@ -121,3 +121,6 @@
   background: var(--bc-surface, #fff); border: 1px solid var(--bc-border, #d0d4dc); border-radius: 8px; box-shadow: 0 6px 20px rgba(0, 0, 0, .15); }
 .bc-channel-card p { margin: 4px 0; font-size: 13px; }
 .bc-channel-card-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+
+/* Team expiring in fewer than 30 days (T-741). */
+.bc-team-expiring { margin-inline-start: 6px; color: var(--bc-danger, #c4314b); }

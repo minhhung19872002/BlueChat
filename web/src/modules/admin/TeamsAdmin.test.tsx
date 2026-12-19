@@ -5,16 +5,34 @@ import "../../i18n";
 
 const teams = { list: vi.fn(), members: vi.fn(), setArchived: vi.fn(), remove: vi.fn(), restore: vi.fn(), setMember: vi.fn(), removeMember: vi.fn(),
   channels: vi.fn(), updateChannel: vi.fn(), removeChannel: vi.fn(), restoreChannel: vi.fn(), channelMembers: vi.fn(), setChannelMember: vi.fn(),
-  removeChannelMember: vi.fn() };
+  removeChannelMember: vi.fn(), expiration: vi.fn(), setExpiration: vi.fn() };
 const people = vi.fn();
 vi.mock("../../api/adminTeams", () => ({ adminTeamsApi: teams }));
 vi.mock("../../api/client", async (original) => ({ ...(await original<typeof import("../../api/client")>()), api: { people: (q: string) => people(q) } }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
-const { TeamsAdmin } = await import("./TeamsAdmin");
+const { TeamsAdmin, TeamExpirationSetting } = await import("./TeamsAdmin");
 const team = { id: "t1", name: "Lonely", visibility: 0, members: 1, owners: 0, channels: 1, archived: false, createdAt: "", deletedAt: null };
 
 describe("teams admin", () => {
+  it("turns team expiration on with 180, 365 or a custom number of days, and off (T-741)", async () => {
+    teams.expiration.mockResolvedValue({ lifetimeDays: null });
+    teams.setExpiration.mockImplementation((lifetimeDays: number | null) => Promise.resolve({ lifetimeDays }));
+    render(<QueryClientProvider client={new QueryClient()}><TeamExpirationSetting canEdit /></QueryClientProvider>);
+    const lifetime = await screen.findByLabelText("Team lifetime");
+    fireEvent.change(lifetime, { target: { value: "365" } });
+    await waitFor(() => expect(teams.setExpiration).toHaveBeenCalledWith(365));
+    fireEvent.change(screen.getByLabelText("Team lifetime"), { target: { value: "custom" } });
+    const custom = screen.getByRole("spinbutton");
+    fireEvent.change(custom, { target: { value: "20" } });
+    expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(custom, { target: { value: "45" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(teams.setExpiration).toHaveBeenCalledWith(45));
+    fireEvent.change(screen.getByLabelText("Team lifetime"), { target: { value: "off" } });
+    await waitFor(() => expect(teams.setExpiration).toHaveBeenCalledWith(null));
+  });
+
   it("flags an ownerless team and makes someone its owner", async () => {
     teams.list.mockResolvedValue([team]);
     teams.members.mockResolvedValue([{ userId: "b", displayName: "Bob", email: null, role: 1 }]);

@@ -217,7 +217,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     }
   }, [link, teams.isSuccess]);
   const summaries: TeamSummary[] = useMemo(() => list.map((team) => ({
-    id: team.id, name: team.name, archived: team.archived, imageKey: team.imageKey, sharedOnly: team.sharedOnly, ...channelRights(team, privateAllowed),
+    id: team.id, name: team.name, archived: team.archived, imageKey: team.imageKey, sharedOnly: team.sharedOnly, expiresAt: team.expiresAt, ...channelRights(team, privateAllowed),
     channels: team.channels.map((channel) => ({ id: channel.id, name: channel.name, description: channel.description, isGeneral: channel.isGeneral,
       hidden: channel.hidden, pinnedOrder: channel.pinnedOrder, isPrivate: channel.type !== ChannelType.Standard, isShared: channel.type === ChannelType.Shared, meetingLive: channel.meetingLive, archived: channel.archived, channelOwner: channel.myChannelRole === ChannelRole.Owner,
       hostTeamId: channel.hostTeamId })),
@@ -455,6 +455,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
         onUnarchive={async (channelId) => { await api.setChannelArchived(team.id, channelId, false); await refresh(); }}
         onLeave={async () => { await api.leaveTeam(team.id); setPanel(null); await refresh(); }}
         onArchive={async (archived) => { await api.archiveTeam(team.id, archived); await refresh(); }}
+        onRenew={async () => { await api.renewTeam(team.id); await refresh(); }}
         onCode={async (generate) => { await api.setTeamCode(team.id, generate); await refresh(); }}
         requests={requests.data ?? []}
         privateChannels={privateChannels.data ?? []}

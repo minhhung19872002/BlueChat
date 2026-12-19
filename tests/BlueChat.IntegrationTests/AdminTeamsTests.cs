@@ -4,6 +4,7 @@ using System.Text.Json;
 using BlueChat.Domain;
 using BlueChat.TestSupport;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using static BlueChat.IntegrationTests.StackFixture;
 
 namespace BlueChat.IntegrationTests;
@@ -19,6 +20,76 @@ public sealed class AdminTeamsTests(StackFixture stack)
         var user = TestUser.New(tenant, name);
         var client = stack.Client(stack.BlueId.Token(roles is null ? user : user with { Roles = roles }), "en");
         return new Person(client, (await DataAsync(await client.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid());
+    }
+
+    [Fact]
+    public async Task Teams_expire_under_the_policy_unless_renewed_by_an_owner_or_a_channel_visit()
+    {
+        // T-741: lifetime "180, 365 or ... a custom value" of "at least 30 days"; notices 30, 15 and 1 days ahead; a channel visit renews;
+        // an expired team is soft deleted and can be restored.
+        var tenant = "expiry-" + Guid.NewGuid().ToString("N")[..10];
+        var admin = await PersonAsync(tenant, "Admin", ["Chat.Admin"]);
+        var bob = await PersonAsync(tenant, "Bob");
+        var cat = await PersonAsync(tenant, "Cat");
+        var tenantId = (await DataAsync(await admin.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        var created = await DataAsync(await bob.Client.PostAsJsonAsync("/api/v1/teams", new { name = "Short lived", firstChannelName = "General", memberIds = new[] { cat.Id } }));
+        var teamId = created.GetProperty("id").GetGuid();
+        var channelId = created.GetProperty("channels")[0].GetProperty("id").GetGuid();
+        created.GetProperty("expiresAt").ValueKind.Should().Be(JsonValueKind.Null, "expiration is off by default");
+        (await DataAsync(await admin.Client.GetAsync("/api/v1/admin/teams/expiration"))).GetProperty("lifetimeDays").ValueKind.Should().Be(JsonValueKind.Null);
+        (await admin.Client.PutAsJsonAsync("/api/v1/admin/teams/expiration", new { lifetimeDays = 10 })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await bob.Client.PutAsJsonAsync("/api/v1/admin/teams/expiration", new { lifetimeDays = 180 })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await DataAsync(await admin.Client.PutAsJsonAsync("/api/v1/admin/teams/expiration", new { lifetimeDays = 180 }))).GetProperty("lifetimeDays").GetInt32().Should().Be(180);
+        async Task<DateTimeOffset> ExpiresAsync() => (await DataAsync(await bob.Client.GetAsync($"/api/v1/teams/{teamId}"))).GetProperty("expiresAt").GetDateTimeOffset();
+        (await ExpiresAsync()).Should().BeCloseTo(DateTimeOffset.UtcNow.AddDays(180), TimeSpan.FromMinutes(5));
+        (await cat.Client.PostAsync($"/api/v1/teams/{teamId}/renew", null)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        // Ten days left: the owner is told once, not again on the next pass.
+        await AgeAsync(tenantId, teamId, TimeSpan.FromDays(170), TimeSpan.FromDays(200));
+        await ExpirySweepAsync();
+        await ExpirySweepAsync();
+        var notices = (await DataAsync(await bob.Client.GetAsync("/api/v1/activity"))).EnumerateArray()
+            .Where(item => item.GetProperty("kind").GetInt32() == (int)ActivityKind.TeamExpiring).ToList();
+        notices.Should().ContainSingle().Which.GetProperty("detail").GetString().Should().Be("10");
+        (await DataAsync(await cat.Client.GetAsync("/api/v1/activity"))).EnumerateArray()
+            .Should().NotContain(item => item.GetProperty("kind").GetInt32() == (int)ActivityKind.TeamExpiring, "only owners are told");
+
+        // A member's channel visit renews it.
+        await DataAsync(await cat.Client.PostAsync($"/api/v1/activity/channels/{channelId}/read", null));
+        (await ExpiresAsync()).Should().BeCloseTo(DateTimeOffset.UtcNow.AddDays(180), TimeSpan.FromMinutes(5));
+
+        // Past its lifetime it is soft deleted; an admin restores it with a new lifetime.
+        await AgeAsync(tenantId, teamId, TimeSpan.FromDays(181), TimeSpan.FromDays(400), renewed: true);
+        await ExpirySweepAsync();
+        (await bob.Client.GetAsync($"/api/v1/teams/{teamId}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await DataAsync(await admin.Client.GetAsync("/api/v1/admin/teams?deleted=true"))).EnumerateArray().Should().Contain(t => t.GetProperty("id").GetGuid() == teamId);
+        await DataAsync(await admin.Client.PostAsync($"/api/v1/admin/teams/{teamId}/restore", null));
+        (await ExpiresAsync()).Should().BeCloseTo(DateTimeOffset.UtcNow.AddDays(180), TimeSpan.FromMinutes(5));
+        (await DataAsync(await bob.Client.PostAsync($"/api/v1/teams/{teamId}/renew", null))).GetProperty("expiresAt").GetDateTimeOffset()
+            .Should().BeCloseTo(DateTimeOffset.UtcNow.AddDays(180), TimeSpan.FromMinutes(5));
+
+        await DataAsync(await admin.Client.PutAsJsonAsync("/api/v1/admin/teams/expiration", new { lifetimeDays = (int?)null }));
+        (await DataAsync(await bob.Client.GetAsync($"/api/v1/teams/{teamId}"))).GetProperty("expiresAt").ValueKind.Should().Be(JsonValueKind.Null);
+        (await bob.Client.PostAsync($"/api/v1/teams/{teamId}/renew", null)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    private async Task AgeAsync(Guid tenantId, Guid teamId, TimeSpan teamAge, TimeSpan policyAge, bool renewed = false)
+    {
+        var (scope, db) = stack.Db();
+        await using (scope)
+        {
+            var at = DateTimeOffset.UtcNow - teamAge;
+            await db.Teams.IgnoreQueryFilters().Where(t => t.Id == teamId)
+                .ExecuteUpdateAsync(set => set.SetProperty(t => t.CreatedAt, at).SetProperty(t => t.RenewedAt, renewed ? at : null), CancellationToken.None);
+            await db.Tenants.IgnoreQueryFilters().Where(t => t.Id == tenantId)
+                .ExecuteUpdateAsync(set => set.SetProperty(t => t.TeamLifetimeSince, DateTimeOffset.UtcNow - policyAge), CancellationToken.None);
+        }
+    }
+
+    private async Task ExpirySweepAsync()
+    {
+        await using var scope = stack.Api.Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<BlueChat.Application.Features.Teams.TeamExpirySweep>().RunAsync(CancellationToken.None);
     }
 
     [Fact]

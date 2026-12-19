@@ -110,6 +110,15 @@ describe("team panels", () => {
     expect(screen.queryByRole("button", { name: "teams.generateCode" })).toBeNull();
   });
 
+  it("shows when the team expires and renews it now (T-741)", async () => {
+    const onRenew = vi.fn().mockResolvedValue(undefined);
+    render(<TeamManagePanel team={{ ...team, expiresAt: "2027-01-10T00:00:00Z" }} members={members} currentUserId="me" deleted={[]} search={vi.fn().mockResolvedValue([])}
+      onRename={vi.fn()} onSettings={vi.fn()} onAdd={vi.fn()} onRole={vi.fn()} onRemove={vi.fn()} onRestore={vi.fn()} onRenew={onRenew} onLeave={vi.fn()} onClose={vi.fn()} />);
+    expect(screen.getByRole("region", { name: "teams.expiration" }).textContent).toContain("teams.expiresOn");
+    fireEvent.click(screen.getByRole("button", { name: "teams.renewNow" }));
+    await waitFor(() => expect(onRenew).toHaveBeenCalled());
+  });
+
   it("lists archived channels in Manage team and restores them (T-738)", async () => {
     const onUnarchive = vi.fn().mockResolvedValue(undefined);
     const archivedTeam = { ...team, channels: [...team.channels, { ...team.channels[0]!, id: "c2", name: "Old", isGeneral: false, archived: true }] };

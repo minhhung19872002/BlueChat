@@ -23,6 +23,18 @@ public sealed class AdminTeamsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<IReadOnlyList<AdminTeamDto>>> List([FromQuery] string? q, [FromQuery] bool ownerless = false, [FromQuery] bool deleted = false,
         CancellationToken ct = default) => ApiResponse.Ok(await mediator.Send(new GetAdminTeams(q, ownerless, deleted), ct));
 
+    public sealed record ExpirationBody(int? LifetimeDays);
+
+    /// <summary>The team expiration policy (T-741): lifetime in days, null when off.</summary>
+    [HttpGet("expiration")]
+    [RequirePermission(Permissions.TeamsView)]
+    public async Task<ApiResponse<TeamExpirationPolicyDto>> Expiration(CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new GetTeamExpirationPolicy(), ct));
+
+    [HttpPut("expiration")]
+    [RequirePermission(Permissions.TeamsEdit)]
+    public async Task<ApiResponse<TeamExpirationPolicyDto>> SetExpiration(ExpirationBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SetTeamExpirationPolicy(body.LifetimeDays), ct));
+
     [HttpGet("{teamId:guid}/members")]
     [RequirePermission(Permissions.TeamsView)]
     public async Task<ApiResponse<IReadOnlyList<TeamMemberDto>>> Members(Guid teamId, CancellationToken ct) =>

@@ -136,7 +136,9 @@ public sealed record ChannelNotificationsDto(bool NewPosts, bool Banner, bool In
 /// <summary><c>Archived</c>: the team is read only (T-066). <c>JoinCode</c> is shown to owners only (T-057). <c>ImageKey</c>
 /// changes whenever the team image does, so clients reload it (T-064); null without an image.</summary>
 public sealed record TeamDto(Guid Id, string Name, string? Description, TeamVisibility Visibility, TeamMemberRole MyRole,
-    TeamSettings Settings, IReadOnlyList<ChannelDto> Channels, bool Archived, string? JoinCode = null, string? ImageKey = null, bool SharedOnly = false);
+    TeamSettings Settings, IReadOnlyList<ChannelDto> Channels, bool Archived, string? JoinCode = null, string? ImageKey = null, bool SharedOnly = false,
+    /// <summary>When the team expires under the organisation's expiration policy (T-741); null when expiration is off.</summary>
+    DateTimeOffset? ExpiresAt = null);
 
 public sealed record TeamMemberDto(Guid UserId, string DisplayName, string? Email, TeamMemberRole Role);
 
@@ -456,8 +458,9 @@ public sealed class TeamAccess(BlueChatDbContext db, ICurrentUser currentUser, I
         var channels = (await ChannelReaders.Readable(db, currentUser.UserId).AsNoTracking().Where(channel => channel.TeamId == team.Id)
             .OrderByDescending(channel => channel.IsGeneral).ThenBy(channel => channel.SortOrder).ToListAsync(ct))
             .Select(channel => ChannelPreferences.ToDto(channel, preferences, roles)).ToList();
+        var (lifetime, since) = await TeamExpiry.PolicyAsync(db, currentUser.TenantId, ct);
         return new TeamDto(team.Id, team.Name, team.Description, team.Visibility, myRole, TeamSettings.Parse(team.Settings), channels, team.ArchivedAt is not null,
-            myRole == TeamMemberRole.Owner ? team.JoinCode : null, team.AvatarKey);
+            myRole == TeamMemberRole.Owner ? team.JoinCode : null, team.AvatarKey, ExpiresAt: TeamExpiry.ExpiresAt(team, lifetime, since));
     }
 
     public async Task<IReadOnlyList<TeamMemberDto>> MembersAsync(Guid teamId, CancellationToken ct) =>
@@ -533,6 +536,7 @@ public sealed class GetMyTeamsHandler(BlueChatDbContext db, ICurrentUser current
                            join post in db.Conversations.AsNoTracking() on call.ConversationId equals post.Id
                            where call.State != CallState.Ended && post.ChannelId != null && readableIds.Contains(post.ChannelId.Value)
                            select post.ChannelId!.Value).Distinct().ToListAsync(ct)).ToHashSet();
+        var (lifetime, since) = await TeamExpiry.PolicyAsync(db, currentUser.TenantId, ct);
         ChannelDto Dto(Channel channel) => ChannelPreferences.ToDto(channel, preferences, roles) with
         {
             LastActivityAt = activity.GetValueOrDefault(channel.Id), MeetingLive = live.Contains(channel.Id),
@@ -545,7 +549,7 @@ public sealed class GetMyTeamsHandler(BlueChatDbContext db, ICurrentUser current
                     .Select(channel => Dto(channel) with { HostTeamId = channel.TeamId }))
                 .ToList(),
             item.team.ArchivedAt is not null, item.Role == TeamMemberRole.Owner ? item.team.JoinCode : null, item.team.AvatarKey,
-            !mineIds.Contains(item.team.Id))).ToList();
+            !mineIds.Contains(item.team.Id), mineIds.Contains(item.team.Id) ? TeamExpiry.ExpiresAt(item.team, lifetime, since) : null)).ToList();
     }
 }
 

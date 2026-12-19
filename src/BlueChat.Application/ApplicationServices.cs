@@ -62,6 +62,8 @@ public static class ApplicationServices
         services.AddScoped<BlueChat.Infrastructure.Chat.IMessageChangeListener, BlueChat.Application.Features.Apps.ChangeSubscriptionListener>();
         services.AddScoped<BlueChat.Application.Features.Apps.ChangeNotificationDispatch>();
         services.AddScoped<BlueChat.Application.Features.Chat.MessageReminderSweep>();
+        services.AddScoped<BlueChat.Application.Features.Teams.TeamExpirySweep>();
+        services.AddScoped<BlueChat.Application.Features.Teams.TeamExpiryStep>();
         services.AddScoped<BlueChat.Application.Features.Chat.MessageReminderTeller>();
         services.AddScoped<BlueChat.Application.Features.Apps.PresenceChangeWatch>();
         services.AddSingleton<BlueChat.Application.Features.Apps.ChangeNotificationSignal>();

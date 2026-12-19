@@ -160,6 +160,8 @@ export const api = {
   createChannel: (teamId: string, name: string, description: string | null, type = 0, memberIds: string[] = []) =>
     request<TeamChannel>("POST", `/api/v1/teams/${teamId}/channels`, { name, description, type, memberIds }),
   channelModeration: (teamId: string, channelId: string) => request<ChannelModeration>("GET", `/api/v1/teams/${teamId}/channels/${channelId}/moderation`),
+  /** "Renew now" (T-741). */
+  renewTeam: (teamId: string) => request<Team>("POST", `/api/v1/teams/${teamId}/renew`),
   /** Team owners recommend a standard channel (T-740). */
   setChannelRecommended: (teamId: string, channelId: string, recommended: boolean) =>
     request<unknown>("PUT", `/api/v1/teams/${teamId}/channels/${channelId}/recommended`, { recommended }),
