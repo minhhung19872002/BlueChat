@@ -113,6 +113,8 @@ public sealed partial class CrossAccessTests(StackFixture stack)
                     "sectionId" => section.ToString(),
                     "fileId" => file.ToString(),
                     "versionId" => version.ToString(),
+                    // A chat join link (T-642) nobody made: joining with it finds nothing.
+                    "token" => Guid.NewGuid().ToString("N"),
                     var other => throw new InvalidOperationException($"No value for {{{other}}} in {template}"),
                 });
                 using var request = new HttpRequestMessage(new HttpMethod(method), path);
@@ -193,7 +195,7 @@ public sealed partial class CrossAccessTests(StackFixture stack)
     }
 
     private static readonly HashSet<string> AccessCodes =
-        ["conversation_not_found", "message_not_found", "file_not_found", "section_not_found", "scheduled_message_not_found"];
+        ["conversation_not_found", "message_not_found", "file_not_found", "section_not_found", "scheduled_message_not_found", "join_link_not_found"];
 
     private static IEnumerable<(string Method, string Template)> Routes(Type controller, string prefix) =>
         controller.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
