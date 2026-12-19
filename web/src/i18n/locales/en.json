@@ -877,6 +877,7 @@
     "channelIsArchived": "This channel is archived. Its posts and files are read only.",
     "archiveChannelConfirm": "Archive this channel? No one will be able to post or reply until it is restored.",
     "archiveChannelFailed": "Couldn't change the channel.",
+    "archivedChannels": "Archived channels",
     "membersCanPin": "Allow members to pin posts",
     "membersCanReply": "Everyone can reply",
     "botsCanPost": "Apps (bots) can post",

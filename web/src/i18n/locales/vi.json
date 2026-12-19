@@ -877,6 +877,7 @@
     "channelIsArchived": "Kênh đã được lưu trữ. Bài đăng và tệp chỉ xem được.",
     "archiveChannelConfirm": "Lưu trữ kênh này? Không ai đăng hay trả lời được cho tới khi kênh được khôi phục.",
     "archiveChannelFailed": "Không đổi được kênh.",
+    "archivedChannels": "Kênh đã lưu trữ",
     "membersCanPin": "Cho thành viên ghim bài",
     "membersCanReply": "Mọi người được trả lời",
     "botsCanPost": "Ứng dụng (bot) được đăng",

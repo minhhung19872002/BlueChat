@@ -110,6 +110,16 @@ describe("team panels", () => {
     expect(screen.queryByRole("button", { name: "teams.generateCode" })).toBeNull();
   });
 
+  it("lists archived channels in Manage team and restores them (T-738)", async () => {
+    const onUnarchive = vi.fn().mockResolvedValue(undefined);
+    const archivedTeam = { ...team, channels: [...team.channels, { ...team.channels[0]!, id: "c2", name: "Old", isGeneral: false, archived: true }] };
+    render(<TeamManagePanel team={archivedTeam} members={members} currentUserId="me" deleted={[]} search={vi.fn().mockResolvedValue([])} onRename={vi.fn()}
+      onSettings={vi.fn()} onAdd={vi.fn()} onRole={vi.fn()} onRemove={vi.fn()} onRestore={vi.fn()} onUnarchive={onUnarchive} onLeave={vi.fn()} onClose={vi.fn()} />);
+    expect(screen.getByRole("heading", { name: "teams.archivedChannels" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "teams.unarchiveChannel" }));
+    await waitFor(() => expect(onUnarchive).toHaveBeenCalledWith("c2"));
+  });
+
   it("lets owners add a guest by e-mail, and nobody leave an org-wide team (T-240, T-053)", async () => {
     const onInviteGuest = vi.fn().mockResolvedValue(undefined);
     const props = { members, deleted: [], search: vi.fn().mockResolvedValue([]), onRename: vi.fn(), onSettings: vi.fn(), onAdd: vi.fn(), onRole: vi.fn(),

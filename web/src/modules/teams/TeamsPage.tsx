@@ -442,6 +442,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
         onRole={async (userId, role) => { await api.setTeamRole(team.id, userId, role); await reloadManaged(team.id); }}
         onRemove={async (userId) => { await api.removeTeamMember(team.id, userId); await reloadManaged(team.id); }}
         onRestore={async (channelId) => { await api.restoreChannel(team.id, channelId); await reloadManaged(team.id); }}
+        onUnarchive={async (channelId) => { await api.setChannelArchived(team.id, channelId, false); await refresh(); }}
         onLeave={async () => { await api.leaveTeam(team.id); setPanel(null); await refresh(); }}
         onArchive={async (archived) => { await api.archiveTeam(team.id, archived); await refresh(); }}
         onCode={async (generate) => { await api.setTeamCode(team.id, generate); await refresh(); }}

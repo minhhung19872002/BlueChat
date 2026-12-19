@@ -460,7 +460,7 @@ export function ChannelMembersPanel({ channelName, members, teamMembers, current
 }
 
 /** Team management: name and description, member permissions, members and roles, deleted channels, leaving. */
-export function TeamManagePanel({ team, members, currentUserId, deleted, search, onRename, onSettings, onAdd, onInviteGuest, onRole, onRemove, onRestore, onLeave, onArchive, onDelete, onCode, requests = [], onRequest, onAnswer, privateChannels = [], onDeletePrivate, tagsSection, appsSection, onImage, onAvatar, channelInvites = [], onAnswerInvite, onAnalytics, onClose }: {
+export function TeamManagePanel({ team, members, currentUserId, deleted, search, onRename, onSettings, onAdd, onInviteGuest, onRole, onRemove, onRestore, onUnarchive, onLeave, onArchive, onDelete, onCode, requests = [], onRequest, onAnswer, privateChannels = [], onDeletePrivate, tagsSection, appsSection, onImage, onAvatar, channelInvites = [], onAnswerInvite, onAnalytics, onClose }: {
   team: Team;
   members: TeamMember[];
   currentUserId: string | null;
@@ -474,6 +474,8 @@ export function TeamManagePanel({ team, members, currentUserId, deleted, search,
   onRole: (userId: string, role: number) => Promise<void>;
   onRemove: (userId: string) => Promise<void>;
   onRestore: (channelId: string) => Promise<void>;
+  /** Restores an archived channel (T-738: "Manage team > Channels", "Archived"). */
+  onUnarchive?: (channelId: string) => Promise<void>;
   onLeave: () => Promise<void>;
   onArchive?: (archived: boolean) => Promise<void>;
   onDelete?: () => Promise<void>;
@@ -622,6 +624,14 @@ export function TeamManagePanel({ team, members, currentUserId, deleted, search,
         <span><strong>{channel.name}</strong> <small>{t("teams.memberCount", { count: channel.memberCount })}</small></span>
         {onDeletePrivate && !team.archived && <button type="button" className="bc-chat-action" disabled={busy} aria-label={t("teams.deleteChannel", { name: channel.name })}
           onClick={() => { if (window.confirm(t("teams.deleteConfirm", { name: channel.name }))) void run(() => onDeletePrivate(channel.id)); }}>{t("posts.delete")}</button>}
+      </li>)}</ul>
+    </>}
+    {owner && !team.archived && team.channels.some((channel) => channel.archived) && <>
+      <h3>{t("teams.archivedChannels")}</h3>
+      <ul className="bc-people-members">{team.channels.filter((channel) => channel.archived).map((channel) => <li key={channel.id} className="bc-team-member">
+        <span><strong>{channel.name}</strong> <small>{t("teams.archivedChannel")}</small></span>
+        {onUnarchive && <button type="button" className="bc-chat-action" disabled={busy} aria-label={t("teams.unarchiveChannel", { name: channel.name })}
+          onClick={() => void run(() => onUnarchive(channel.id))}>{t("teams.restore")}</button>}
       </li>)}</ul>
     </>}
     {canRestore && deleted.length > 0 && <>
