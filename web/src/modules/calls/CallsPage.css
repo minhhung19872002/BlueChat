@@ -29,3 +29,9 @@
 .bc-calls-for ul { list-style: none; margin: 0; padding: 0; }
 .bc-calls-filter { display: flex; gap: 0.4rem; margin-block-end: 0.5rem; }
 .bc-calls-filter button[aria-pressed="true"] { font-weight: 600; text-decoration: underline; }
+
+/* Voicemail (T-760): new messages stand out until played. */
+.bc-voicemail-new .bc-calls-who strong { font-weight: 700; }
+.bc-voicemail-new { border-inline-start: 3px solid var(--bc-accent, #3b6fd8); padding-inline-start: 0.5rem; }
+.bc-voicemail-count { font-size: 0.85rem; font-weight: 400; opacity: 0.8; }
+.bc-voicemail-list audio { display: block; inline-size: min(100%, 20rem); margin-block-start: 0.3rem; }

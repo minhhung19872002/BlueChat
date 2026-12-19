@@ -1,0 +1,102 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using BlueChat.Domain;
+using BlueChat.TestSupport;
+using static BlueChat.IntegrationTests.StackFixture;
+
+namespace BlueChat.IntegrationTests;
+
+/// <summary>Voicemail (T-760): the caller of an unanswered one-on-one call leaves a message; the person called lists, plays, marks and deletes it.</summary>
+[Collection(StackCollection.Name)]
+public sealed class VoicemailTests(StackFixture stack)
+{
+    private sealed record Person(HttpClient Client, Guid Id);
+
+    private async Task<Person> PersonAsync(string tenant, string name, string[]? roles = null)
+    {
+        var user = TestUser.New(tenant, name);
+        var client = stack.Client(stack.BlueId.Token(roles is null ? user : user with { Roles = roles }), "en");
+        return new Person(client, (await DataAsync(await client.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid());
+    }
+
+    private static async Task<string?> CodeAsync(HttpResponseMessage r) => (await r.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString();
+
+    /// <summary>The start of a WebM file, as a browser's MediaRecorder writes it, then some bytes.</summary>
+    private static readonly byte[] Recording = [0x1A, 0x45, 0xDF, 0xA3, 0x9F, 0x42, 0x86, 0x81, 0x01, 0x42, 0xF7, 0x81, 1, 2, 3, 4, 5, 6, 7, 8];
+
+    private static async Task<HttpResponseMessage> LeaveAsync(Person caller, Guid call, int seconds = 12)
+    {
+        using var body = new ByteArrayContent(Recording);
+        body.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/octet-stream");
+        return await caller.Client.PostAsync($"/api/v1/calls/{call}/voicemail?seconds={seconds}", body);
+    }
+
+    [Fact]
+    public async Task A_caller_leaves_a_voicemail_after_a_declined_call_and_the_person_called_plays_marks_and_deletes_it()
+    {
+        var tenant = "vm-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = await PersonAsync(tenant, "Ann");
+        var bob = await PersonAsync(tenant, "Bob");
+        var cy = await PersonAsync(tenant, "Cy");
+        var admin = await PersonAsync(tenant, "Admin", ["Chat.Admin"]);
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-vm");
+        await DataAsync(await admin.Client.PostAsJsonAsync("/api/v1/admin/policies", new { type = (int)PolicyType.Calling, name = "Global", settings = new { } }));
+        var chat = (await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = bob.Id }))).GetProperty("id").GetGuid();
+        async Task<Guid> DeclinedCallAsync()
+        {
+            var call = (await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }))).GetProperty("id").GetGuid();
+            await DataAsync(await bob.Client.PostAsync($"/api/v1/calls/{call}/decline", null));
+            return call;
+        }
+
+        // Not while it still rings; not for anyone but the caller.
+        var ringing = (await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }))).GetProperty("id").GetGuid();
+        (await CodeAsync(await ann.Client.GetAsync($"/api/v1/calls/{ringing}/voicemail"))).Should().Be("voicemail_unavailable");
+        await DataAsync(await bob.Client.PostAsync($"/api/v1/calls/{ringing}/decline", null));
+
+        var target = await DataAsync(await ann.Client.GetAsync($"/api/v1/calls/{ringing}/voicemail"));
+        (target.GetProperty("recipientId").GetGuid(), target.GetProperty("recipientName").GetString(), target.GetProperty("maxSeconds").GetInt32())
+            .Should().Be((bob.Id, "Bob", 180));
+        (await cy.Client.GetAsync($"/api/v1/calls/{ringing}/voicemail")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await bob.Client.GetAsync($"/api/v1/calls/{ringing}/voicemail")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await LeaveAsync(ann, ringing, 181)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        await DataAsync(await LeaveAsync(ann, ringing));
+        (await CodeAsync(await LeaveAsync(ann, ringing))).Should().Be("voicemail_unavailable", "one message per call");
+
+        // Bob's list: the caller, the length, when, unread; he plays it, marks it read, then deletes it.
+        var list = await DataAsync(await bob.Client.GetAsync("/api/v1/me/voicemails"));
+        list.GetArrayLength().Should().Be(1);
+        var item = list[0];
+        (item.GetProperty("callerId").GetGuid(), item.GetProperty("callerName").GetString(), item.GetProperty("durationSeconds").GetInt32(),
+            item.GetProperty("conversationId").GetGuid(), item.GetProperty("read").GetBoolean()).Should().Be((ann.Id, "Ann", 12, chat, false));
+        var id = item.GetProperty("id").GetGuid();
+        (await DataAsync(await ann.Client.GetAsync("/api/v1/me/voicemails"))).GetArrayLength().Should().Be(0);
+        (await ann.Client.GetAsync($"/api/v1/me/voicemails/{id}/audio")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        var audio = await bob.Client.GetAsync($"/api/v1/me/voicemails/{id}/audio");
+        audio.Content.Headers.ContentType!.MediaType.Should().Be("audio/webm");
+        (await audio.Content.ReadAsByteArrayAsync()).Should().Equal(Recording);
+        await DataAsync(await bob.Client.PutAsJsonAsync($"/api/v1/me/voicemails/{id}/read", new { read = true }));
+        (await DataAsync(await bob.Client.GetAsync("/api/v1/me/voicemails")))[0].GetProperty("read").GetBoolean().Should().BeTrue();
+        await DataAsync(await bob.Client.DeleteAsync($"/api/v1/me/voicemails/{id}"));
+        (await DataAsync(await bob.Client.GetAsync("/api/v1/me/voicemails"))).GetArrayLength().Should().Be(0);
+
+        // Bob turns voicemail off in his settings: no message; his calling policy can turn it off, or on whatever he set.
+        var mine = System.Text.Json.Nodes.JsonNode.Parse((await DataAsync(await bob.Client.GetAsync("/api/v1/me/settings"))).GetRawText())!.AsObject();
+        mine["voicemail"].Should().NotBeNull();
+        mine["voicemail"] = false;
+        await DataAsync(await bob.Client.PutAsJsonAsync("/api/v1/me/settings", mine));
+        var off = await DeclinedCallAsync();
+        (await CodeAsync(await ann.Client.GetAsync($"/api/v1/calls/{off}/voicemail"))).Should().Be("voicemail_unavailable");
+        var always = (await DataAsync(await admin.Client.PostAsJsonAsync("/api/v1/admin/policies",
+            new { type = (int)PolicyType.Calling, name = "Voicemail", settings = new { allowVoicemail = "AlwaysEnabled" } }))).GetProperty("id").GetGuid();
+        await DataAsync(await admin.Client.PostAsJsonAsync($"/api/v1/admin/policies/{always}/assignments", new { userIds = new[] { bob.Id } }));
+        await DataAsync(await ann.Client.GetAsync($"/api/v1/calls/{off}/voicemail"));
+        mine["voicemail"] = true;
+        await DataAsync(await bob.Client.PutAsJsonAsync("/api/v1/me/settings", mine));
+        await DataAsync(await admin.Client.PutAsJsonAsync($"/api/v1/admin/policies/{always}",
+            new { type = (int)PolicyType.Calling, name = "Voicemail", settings = new { allowVoicemail = "AlwaysDisabled" } }));
+        (await CodeAsync(await ann.Client.GetAsync($"/api/v1/calls/{await DeclinedCallAsync()}/voicemail"))).Should().Be("voicemail_unavailable");
+    }
+}

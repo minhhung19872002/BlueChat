@@ -1,0 +1,182 @@
+using System.Text.Json;
+using BlueChat.Application.Features.Me;
+using BlueChat.Application.Features.People;
+using BlueChat.Domain;
+using BlueChat.Infrastructure.Common;
+using BlueChat.Infrastructure.Configuration;
+using BlueChat.Infrastructure.Identity;
+using BlueChat.Infrastructure.Persistence;
+using BlueChat.Infrastructure.Policies;
+using BlueChat.Infrastructure.Realtime;
+using BlueChat.Infrastructure.Storage;
+using FluentValidation;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+
+namespace BlueChat.Application.Features.Calls;
+
+/// <summary>
+/// Voicemail (T-760). Microsoft Learn "Configure call forwarding and delegation settings" (updated 2026-12-07): "unanswered calls are
+/// forwarded to voicemail after 30 seconds by default"; Set-CsTeamsCallingPolicy "AllowVoicemail: Enables inbound calls to be routed to
+/// voicemail"; Microsoft Support "Check your voicemail in Microsoft Teams" (read 2026-12-20): "Calls > History > All > Voicemail", "The
+/// voicemail table lists the caller, duration, date, and time of each voicemail message", "Listen to your voicemails by using the playback
+/// controls", "Call someone back". In BlueChat the caller of a one-on-one call nobody answered records the message in their browser.
+/// </summary>
+public static class VoicemailRules
+{
+    /// <summary>The longest message, in seconds (BlueChat's own limit; Microsoft's pages give none).</summary>
+    public const int MaxSeconds = 180;
+
+    /// <summary>Three minutes of Opus as browsers record it stays far below this.</summary>
+    public const int MaxBytes = 4 * 1024 * 1024;
+
+    /// <summary>How long after the call ended the caller may still leave the message.</summary>
+    public static readonly TimeSpan LeaveWithin = TimeSpan.FromMinutes(10);
+
+    /// <summary>Whether unanswered calls to this person go to voicemail: their calling policy, then their own setting.</summary>
+    public static async Task<bool> AcceptsAsync(BlueChatDbContext db, IPolicyResolver policies, Guid userId, CancellationToken ct)
+    {
+        var mode = (await policies.CallingAsync(userId, ct)).AllowVoicemail;
+        if (mode != VoicemailMode.UserOverride)
+        {
+            return mode == VoicemailMode.AlwaysEnabled;
+        }
+
+        var json = await db.UserSettings.AsNoTracking().Where(s => s.UserId == userId).Select(s => s.Settings).FirstOrDefaultAsync(ct);
+        return json is null || JsonSerializer.Deserialize<UserSettingsDto>(json, UserSettingsDto.Json)!.Voicemail;
+    }
+
+    /// <summary>The call I placed that nobody answered, and who I called, when I may still leave them a voicemail; refused otherwise.</summary>
+    public static async Task<(Call Call, Guid RecipientId)> TargetAsync(BlueChatDbContext db, IPolicyResolver policies, Guid me, Guid callId,
+        DateTimeOffset now, CancellationToken ct)
+    {
+        var call = await db.Calls.AsNoTracking().FirstOrDefaultAsync(c => c.Id == callId, ct) ?? throw AppException.NotFound("call_not_found");
+        var direct = await db.Conversations.AsNoTracking().AnyAsync(c => c.Id == call.ConversationId && c.Type == ConversationType.OneOnOne, ct);
+        if (call.StartedBy != me || !direct)
+        {
+            throw AppException.NotFound("call_not_found");
+        }
+
+        var recipient = await db.CallParticipants.AsNoTracking().Where(p => p.CallId == call.Id && p.UserId != me && p.OnBehalfOf == null)
+            .Select(p => new { p.UserId, p.Response }).FirstOrDefaultAsync(ct);
+        if (call.State != CallState.Ended || call.AnsweredAt is not null || call.EndedAt is not { } ended || ended + LeaveWithin < now
+            || recipient is null || recipient.Response is not (CallResponse.Missed or CallResponse.Declined or CallResponse.Pending)
+            || await db.Voicemails.AnyAsync(v => v.CallId == call.Id, ct)
+            || !await AcceptsAsync(db, policies, recipient.UserId, ct))
+        {
+            throw AppException.Forbidden("voicemail_unavailable");
+        }
+
+        return (call, recipient.UserId);
+    }
+}
+
+public sealed record VoicemailTargetDto(Guid RecipientId, string RecipientName, int MaxSeconds);
+
+public sealed record VoicemailDto(Guid Id, Guid CallerId, string CallerName, Guid ConversationId, int DurationSeconds, DateTimeOffset ReceivedAt, bool Read);
+
+/// <summary>Whether I may leave a voicemail after the call I placed, and to whom (the browser asks when the call ends unanswered).</summary>
+public sealed record GetVoicemailTarget(Guid CallId) : IRequest<VoicemailTargetDto>;
+
+public sealed record LeaveVoicemail(Guid CallId, byte[] Content, int DurationSeconds) : IRequest<Guid>;
+
+public sealed record GetMyVoicemails : IRequest<IReadOnlyList<VoicemailDto>>;
+
+public sealed record GetVoicemailAudio(Guid Id) : IRequest<StoredObject>;
+
+public sealed record MarkVoicemail(Guid Id, bool Read) : IRequest;
+
+public sealed record DeleteVoicemail(Guid Id) : IRequest;
+
+public sealed class LeaveVoicemailValidator : AbstractValidator<LeaveVoicemail>
+{
+    public LeaveVoicemailValidator()
+    {
+        RuleFor(r => r.Content).NotEmpty().Must(c => c.Length <= VoicemailRules.MaxBytes).WithErrorCode("voicemail_too_large");
+        RuleFor(r => r.DurationSeconds).InclusiveBetween(1, VoicemailRules.MaxSeconds).WithErrorCode("voicemail_too_long");
+    }
+}
+
+public sealed class GetVoicemailTargetHandler(BlueChatDbContext db, ICurrentUser currentUser, IPolicyResolver policies, TimeProvider clock)
+    : IRequestHandler<GetVoicemailTarget, VoicemailTargetDto>
+{
+    public async Task<VoicemailTargetDto> Handle(GetVoicemailTarget request, CancellationToken ct)
+    {
+        var (_, recipient) = await VoicemailRules.TargetAsync(db, policies, currentUser.UserId, request.CallId, clock.GetUtcNow(), ct);
+        var name = await db.Users.AsNoTracking().Where(u => u.Id == recipient).Select(u => u.DisplayName).FirstAsync(ct);
+        return new VoicemailTargetDto(recipient, name, VoicemailRules.MaxSeconds);
+    }
+}
+
+public sealed class LeaveVoicemailHandler(BlueChatDbContext db, ICurrentUser currentUser, IPolicyResolver policies, IObjectStore objects,
+    BcSettings settings, IUserEventPublisher events, TimeProvider clock) : IRequestHandler<LeaveVoicemail, Guid>
+{
+    public async Task<Guid> Handle(LeaveVoicemail request, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var (call, recipient) = await VoicemailRules.TargetAsync(db, policies, currentUser.UserId, request.CallId, now, ct);
+        var contentType = NamePronunciationRules.SniffAudio(request.Content) ?? throw AppException.BadRequest("voicemail_audio_invalid");
+        var voicemail = new Voicemail
+        {
+            CallId = call.Id, ConversationId = call.ConversationId, CallerId = currentUser.UserId, RecipientId = recipient,
+            ObjectKey = $"voicemails/{currentUser.TenantId:N}/{Guid.CreateVersion7():N}", ContentType = contentType, DurationSeconds = request.DurationSeconds,
+        };
+        await objects.PutAsync(settings.FilesBucket, voicemail.ObjectKey, request.Content, contentType, ct);
+        db.Voicemails.Add(voicemail);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            // Two messages for one call at once: the first stays.
+            throw AppException.Forbidden("voicemail_unavailable");
+        }
+
+        await events.PublishAsync(new UserEvent(Guid.CreateVersion7(), currentUser.TenantId, recipient, "voicemail.received",
+            JsonSerializer.SerializeToElement(new { voicemailId = voicemail.Id, callerId = currentUser.UserId }, ValkeyUserEventPublisher.Json), now), ct);
+        return voicemail.Id;
+    }
+}
+
+public sealed class GetMyVoicemailsHandler(BlueChatDbContext db, ICurrentUser currentUser) : IRequestHandler<GetMyVoicemails, IReadOnlyList<VoicemailDto>>
+{
+    public async Task<IReadOnlyList<VoicemailDto>> Handle(GetMyVoicemails request, CancellationToken ct) =>
+        await db.Voicemails.AsNoTracking().Where(v => v.RecipientId == currentUser.UserId).OrderByDescending(v => v.CreatedAt).Take(200)
+            .Select(v => new VoicemailDto(v.Id, v.CallerId, db.Users.Where(u => u.Id == v.CallerId).Select(u => u.DisplayName).FirstOrDefault() ?? "",
+                v.ConversationId, v.DurationSeconds, v.CreatedAt, v.ReadAt != null))
+            .ToListAsync(ct);
+}
+
+public sealed class GetVoicemailAudioHandler(BlueChatDbContext db, ICurrentUser currentUser, IObjectStore objects, BcSettings settings)
+    : IRequestHandler<GetVoicemailAudio, StoredObject>
+{
+    public async Task<StoredObject> Handle(GetVoicemailAudio request, CancellationToken ct)
+    {
+        var key = await db.Voicemails.AsNoTracking().Where(v => v.Id == request.Id && v.RecipientId == currentUser.UserId).Select(v => v.ObjectKey)
+            .FirstOrDefaultAsync(ct) ?? throw AppException.NotFound("voicemail_not_found");
+        return await objects.GetAsync(settings.FilesBucket, key, ct) ?? throw AppException.NotFound("voicemail_not_found");
+    }
+}
+
+public sealed class MarkVoicemailHandler(BlueChatDbContext db, ICurrentUser currentUser, TimeProvider clock) : IRequestHandler<MarkVoicemail>
+{
+    public async Task Handle(MarkVoicemail request, CancellationToken ct)
+    {
+        var voicemail = await db.Voicemails.FirstOrDefaultAsync(v => v.Id == request.Id && v.RecipientId == currentUser.UserId, ct)
+            ?? throw AppException.NotFound("voicemail_not_found");
+        voicemail.ReadAt = request.Read ? voicemail.ReadAt ?? clock.GetUtcNow() : null;
+        await db.SaveChangesAsync(ct);
+    }
+}
+
+public sealed class DeleteVoicemailHandler(BlueChatDbContext db, ICurrentUser currentUser, TimeProvider clock) : IRequestHandler<DeleteVoicemail>
+{
+    public async Task Handle(DeleteVoicemail request, CancellationToken ct)
+    {
+        var voicemail = await db.Voicemails.FirstOrDefaultAsync(v => v.Id == request.Id && v.RecipientId == currentUser.UserId, ct)
+            ?? throw AppException.NotFound("voicemail_not_found");
+        voicemail.DeletedAt = clock.GetUtcNow();
+        await db.SaveChangesAsync(ct);
+    }
+}

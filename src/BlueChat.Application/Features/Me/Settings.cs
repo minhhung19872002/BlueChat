@@ -104,6 +104,10 @@ public sealed record UserSettingsDto
     /// (ring me and them at once).</summary>
     public string CallHandling { get; init; } = "ring";
 
+    /// <summary>"Unanswered calls are forwarded to voicemail" (T-760; Microsoft Learn "Configure call forwarding and delegation settings",
+    /// updated 2026-12-07): on by default; used when my calling policy's AllowVoicemail is UserOverride.</summary>
+    public bool Voicemail { get; init; } = true;
+
     /// <summary>Who <see cref="CallHandling"/> rings: "person" (<see cref="CallTargetUserId"/>), "callGroup" (<see cref="CallGroup"/>) or
     /// "delegates" (<see cref="Delegates"/>, T-529).</summary>
     public string CallTarget { get; init; } = "person";

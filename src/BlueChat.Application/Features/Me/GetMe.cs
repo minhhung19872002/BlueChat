@@ -25,7 +25,9 @@ public sealed record MeDto(
     bool ReportSecurity = true, bool ReportCompliance = true, bool GroupChatJoinLinks = false, bool PasteInternetImage = true,
     string EventEngagementReport = "Enabled", bool TownhallChat = true, string RegistrationQuestions = "AllQuestions",
     bool EventEmailEditing = true, bool ParticipantNameChange = false, bool GuestVerification = true,
-    bool DeleteAnyChatMessage = false, bool PriorityChatControl = false, bool NamePronunciation = true);
+    bool DeleteAnyChatMessage = false, bool PriorityChatControl = false, bool NamePronunciation = true,
+    /// <summary>The calling policy's AllowVoicemail is UserOverride (T-760): I choose in Settings whether unanswered calls go to voicemail.</summary>
+    bool ChooseVoicemail = true);
 
 public sealed record GetMe : IRequest<MeDto>;
 
@@ -133,6 +135,7 @@ public sealed class GetMeHandler(BlueChatDbContext db, ICurrentUser me, IMediato
             // Blocking colleagues' one-on-one chats (T-743).
             messaging.AllowPriorityAccountChatControl && await db.Tenants.AsNoTracking().Select(t => t.PriorityChatControl).FirstOrDefaultAsync(ct),
             // Name pronunciation on profile cards (T-751).
-            await BlueChat.Application.Features.People.NamePronunciationRules.OnAsync(db, ct));
+            await BlueChat.Application.Features.People.NamePronunciationRules.OnAsync(db, ct),
+            calling.AllowVoicemail == BlueChat.Infrastructure.Policies.VoicemailMode.UserOverride);
     }
 }

@@ -1,7 +1,8 @@
 import { useSession } from "../../store/session";
 import { PersonCardProvider, PersonName } from "../../presence/PersonCard";
 import { usePersonActions } from "../../presence/usePersonActions";
-import { CloseOutlined, PhoneOutlined, VideoCameraOutlined } from "@ant-design/icons";
+import { CloseOutlined, DeleteOutlined, EyeInvisibleOutlined, EyeOutlined, PhoneOutlined, PlayCircleOutlined, VideoCameraOutlined } from "@ant-design/icons";
+import { voicemailApi } from "../../api/voicemail";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -287,6 +288,55 @@ function CallFor({ delegators }: { delegators: { userId: string; displayName: st
 }
 
 /** Calls (T-138): speed dial, then the history of calls I was in or rung for, newest first, with "call back". */
+/**
+ * Voicemail (T-760; Microsoft Support "Check your voicemail in Microsoft Teams", read 2026-12-20): "The voicemail table lists the caller,
+ * duration, date, and time of each voicemail message"; "Listen to your voicemails by using the playback controls"; "Call someone back".
+ * New ones are marked until played; each can be marked unread again or deleted.
+ */
+export function Voicemails({ canCall }: { canCall: boolean }) {
+  const { t, i18n } = useTranslation();
+  const calls = useCalls();
+  const queryClient = useQueryClient();
+  const list = useQuery({ queryKey: voicemailsKey, queryFn: voicemailApi.mine });
+  const [playing, setPlaying] = useState<{ id: string; url: string } | null>(null);
+  const { refetch } = list;
+  useEffect(() => onEvent((event) => { if (event.type === "voicemail.received") void refetch(); }), [refetch]);
+  useEffect(() => () => { if (playing) URL.revokeObjectURL(playing.url); }, [playing]);
+  const refresh = () => void queryClient.invalidateQueries({ queryKey: voicemailsKey });
+  const time = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" });
+  const items = list.data ?? [];
+  if (items.length === 0) return null;
+  const unread = items.filter((v) => !v.read).length;
+  const play = async (id: string, read: boolean) => {
+    setPlaying({ id, url: await voicemailApi.audioUrl(id) });
+    if (!read) { await voicemailApi.mark(id, true).catch(() => undefined); refresh(); }
+  };
+  return <section aria-labelledby="bc-voicemail-title">
+    <h2 id="bc-voicemail-title">{t("voicemail.title")}{unread > 0 && <span className="bc-voicemail-count"> {t("voicemail.unread", { count: unread })}</span>}</h2>
+    <ul className="bc-calls-list bc-voicemail-list">
+      {items.map((v) => <li key={v.id} className={v.read ? undefined : "bc-voicemail-new"}>
+        <div className="bc-calls-who">
+          <strong><PersonName userId={v.callerId} name={v.callerName} /></strong>
+          <span>{callDuration(v.durationSeconds)}</span>
+          <time dateTime={v.receivedAt}>{time.format(new Date(v.receivedAt))}</time>
+          {playing?.id === v.id && <audio src={playing.url} controls autoPlay aria-label={t("voicemail.player", { name: v.callerName })} />}
+        </div>
+        <div className="bc-calls-actions">
+          <button type="button" aria-label={t("voicemail.play", { name: v.callerName })} onClick={() => void play(v.id, v.read)}><PlayCircleOutlined aria-hidden="true" /></button>
+          {canCall && !calls.inCall && <button type="button" aria-label={t("voicemail.callBack", { name: v.callerName })}
+            onClick={() => void calls.start(v.conversationId, false)}><PhoneOutlined aria-hidden="true" /></button>}
+          <button type="button" aria-label={t(v.read ? "voicemail.markUnread" : "voicemail.markRead", { name: v.callerName })}
+            onClick={() => void voicemailApi.mark(v.id, !v.read).then(refresh)}>{v.read ? <EyeInvisibleOutlined aria-hidden="true" /> : <EyeOutlined aria-hidden="true" />}</button>
+          <button type="button" aria-label={t("voicemail.delete", { name: v.callerName })}
+            onClick={() => void voicemailApi.remove(v.id).then(() => { if (playing?.id === v.id) setPlaying(null); refresh(); })}><DeleteOutlined aria-hidden="true" /></button>
+        </div>
+      </li>)}
+    </ul>
+  </section>;
+}
+
+const voicemailsKey = ["calls", "voicemails"] as const;
+
 export default function CallsPage() {
   const { t, i18n } = useTranslation();
   const calls = useCalls();
@@ -315,6 +365,7 @@ export default function CallsPage() {
       <ContactGroups />
       <Delegators />
       <HeldForMe />
+      <Voicemails canCall={canCall} />
       <h2>{t("calls.history")}</h2>
       {(hasShared || shared) && <div className="bc-calls-filter" role="group" aria-label={t("calls.historyFilter")}>
         <button type="button" aria-pressed={!shared} onClick={() => setShared(false)}>{t("calls.historyAll")}</button>

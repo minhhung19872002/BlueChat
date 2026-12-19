@@ -21,6 +21,8 @@ import { LobbyArrivals, LobbyChat } from "./LobbyChat";
 import "./calls.css";
 import { useActiveCall } from "./activeCall";
 import { captureProtectionHost } from "../desktop/bridge";
+import { voicemailApi, type VoicemailTarget } from "../api/voicemail";
+import { LeaveVoicemail } from "./LeaveVoicemail";
 import type { CallWatermark } from "./Watermark";
 
 interface Ringing { call: CallInfo; callerName: string; scamSuspected?: boolean; onBehalfOf?: string | null }
@@ -81,6 +83,8 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
   lobbyRef.current = lobby;
   const [snapshot, setSnapshot] = useState<CallSnapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // A one-on-one call I placed ended unanswered (T-760): the person may take a voicemail.
+  const [voicemail, setVoicemail] = useState<{ callId: string; target: VoicemailTarget } | null>(null);
   const activeRef = useRef(active);
   activeRef.current = active;
   // Other parts of the app learn which chat the call shows (BUG-112).
@@ -300,8 +304,14 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
       setRinging((current) => current?.call.id === payload.callId ? null : current);
       setLobby((current) => current?.call.id === payload.callId ? null : current);
       if (activeRef.current?.call.id === payload.callId) {
+        const ended = activeRef.current.call;
         activeRef.current.connection.leave();
         setActive(null);
+        // Nobody answered the call I placed (they declined or it rang out; hanging up myself never gets here): the server says whether
+        // they take voicemail.
+        if (ended.startedBy === self && !ended.participants.some((p) => p.userId !== self && p.response === CallResponse.Joined)) {
+          void voicemailApi.target(ended.id).then((target) => { if (target) setVoicemail({ callId: ended.id, target }); }).catch(() => undefined);
+        }
       }
     }
   }), [me, join, t]);
@@ -446,6 +456,7 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
       </div>}
       {notice && <div className="bc-call-announce" role="status"><strong>{t("breakout.fromOrganizer")}</strong> {notice}
         <button type="button" onClick={() => setNotice(null)}>{t("call.dismiss")}</button></div>}
+      {voicemail && <LeaveVoicemail callId={voicemail.callId} target={voicemail.target} onClose={() => setVoicemail(null)} />}
       {error && <div className="bc-call-error" role="alert">{error}<button type="button" onClick={() => setError(null)}>{t("call.dismiss")}</button></div>}
     </CallContext.Provider>
   );

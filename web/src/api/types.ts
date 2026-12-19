@@ -34,6 +34,8 @@ export interface UserSettings {
   busyOnBusy?: "Disabled" | "Enabled" | "Unanswered";
   /** Call handling (T-528): one-on-one calls ring me, are forwarded, or also ring a contact or my call group. */
   callHandling?: "ring" | "forward" | "alsoRing";
+  /** Unanswered calls go to voicemail (T-760), on by default. */
+  voicemail?: boolean;
   callTarget?: "person" | "callGroup" | "delegates";
   /** My delegates (T-529): a choice for forwarding and also ringing. */
   delegates?: string[];
@@ -147,6 +149,8 @@ export interface Me {
   blockedApps?: string[];
   /** The calling policy lets the person choose their busy option in Settings (T-233). */
   chooseBusyOption?: boolean;
+  /** I choose whether unanswered calls go to voicemail (T-760, the calling policy's AllowVoicemail is UserOverride). */
+  chooseVoicemail?: boolean;
   /** The app setup policy (T-237): the admin's pinned apps in order, and whether the person pins their own. */
   appSetup?: { pinnedApps: string[]; userPinning: boolean; uploadCustomApps?: boolean };
   /** The messaging policy lets the person remove people from group chats (T-006). */

@@ -1,0 +1,78 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import "../i18n";
+
+Object.defineProperty(window, "matchMedia", { writable: true, value: () => ({ matches: false, addListener: () => undefined, removeListener: () => undefined,
+  addEventListener: () => undefined, removeEventListener: () => undefined }) });
+const { vm } = vi.hoisted(() => ({ vm: { leave: vi.fn().mockResolvedValue(undefined), mine: vi.fn(), audioUrl: vi.fn().mockResolvedValue("blob:vm"),
+  mark: vi.fn().mockResolvedValue(undefined), remove: vi.fn().mockResolvedValue(undefined), target: vi.fn() } }));
+vi.mock("../api/voicemail", () => ({ voicemailApi: vm }));
+const start = vi.fn(() => Promise.resolve());
+vi.mock("./CallProvider", () => ({ useCalls: () => ({ start, inCall: false }) }));
+vi.mock("../realtime/gateway", () => ({ onEvent: () => () => undefined }));
+
+/** A recorder that hands over one chunk when stopped. */
+class FakeRecorder {
+  state = "inactive"; mimeType = "audio/webm"; ondataavailable: ((event: { data: Blob }) => void) | null = null; onstop: (() => void) | null = null;
+  constructor(public stream: MediaStream) {}
+  start() { this.state = "recording"; }
+  stop() { this.state = "inactive"; this.ondataavailable?.({ data: new Blob(["x"], { type: "audio/webm" }) }); this.onstop?.(); }
+}
+const stopTrack = vi.fn();
+beforeEach(() => {
+  vi.stubGlobal("MediaRecorder", FakeRecorder);
+  Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [{ stop: stopTrack }] }) } });
+  URL.createObjectURL = vi.fn(() => "blob:take");
+  URL.revokeObjectURL = vi.fn();
+});
+afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals(); });
+
+const { LeaveVoicemail } = await import("./LeaveVoicemail");
+const { Voicemails } = await import("../modules/calls/CallsPage");
+
+describe("voicemail (T-760)", () => {
+  it("records a message for the person who did not answer, plays it back and sends it", async () => {
+    const onClose = vi.fn();
+    render(<LeaveVoicemail callId="c1" target={{ recipientId: "b", recipientName: "Binh", maxSeconds: 180 }} onClose={onClose} />);
+    expect(await screen.findByText("Leave a voicemail for Binh")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Record" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Stop recording" }));
+    expect(await screen.findByLabelText("Your voicemail")).toBeTruthy();
+    expect(stopTrack).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Send voicemail" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(vm.leave).toHaveBeenCalledWith("c1", expect.any(Blob), 1);
+  });
+
+  it("closes without sending anything on No thanks", async () => {
+    const onClose = vi.fn();
+    render(<LeaveVoicemail callId="c1" target={{ recipientId: "b", recipientName: "Binh", maxSeconds: 180 }} onClose={onClose} />);
+    fireEvent.click(await screen.findByRole("button", { name: "No thanks" }));
+    expect(onClose).toHaveBeenCalled();
+    expect(vm.leave).not.toHaveBeenCalled();
+  });
+
+  it("lists the caller, length, date and time; plays (marking it heard), calls back, marks new again and deletes", async () => {
+    vm.mine.mockResolvedValue([
+      { id: "v1", callerId: "a", callerName: "An", conversationId: "chat-a", durationSeconds: 75, receivedAt: "2026-12-20T09:30:00Z", read: false },
+      { id: "v2", callerId: "b", callerName: "Binh", conversationId: "chat-b", durationSeconds: 8, receivedAt: "2026-12-19T15:00:00Z", read: true }]);
+    render(<QueryClientProvider client={new QueryClient()}><Voicemails canCall /></QueryClientProvider>);
+    const section = await screen.findByRole("region", { name: /Voicemail/ });
+    expect(section.textContent).toContain("(1 new)");
+    const [first, second] = within(section).getAllByRole("listitem") as [HTMLElement, HTMLElement];
+    expect(first.className).toContain("bc-voicemail-new");
+    expect(first.textContent).toContain("An");
+    expect(first.querySelector("time")?.getAttribute("dateTime")).toBe("2026-12-20T09:30:00Z");
+    expect(second.className).not.toContain("bc-voicemail-new");
+    fireEvent.click(within(first).getByRole("button", { name: "Play voicemail from An" }));
+    expect((await screen.findByLabelText("Voicemail from An")).getAttribute("src")).toBe("blob:vm");
+    await waitFor(() => expect(vm.mark).toHaveBeenCalledWith("v1", true));
+    fireEvent.click(within(first).getByRole("button", { name: "Call An back" }));
+    expect(start).toHaveBeenCalledWith("chat-a", false);
+    fireEvent.click(within(second).getByRole("button", { name: "Mark voicemail from Binh as new" }));
+    await waitFor(() => expect(vm.mark).toHaveBeenCalledWith("v2", false));
+    fireEvent.click(within(second).getByRole("button", { name: "Delete voicemail from Binh" }));
+    await waitFor(() => expect(vm.remove).toHaveBeenCalledWith("v2"));
+  });
+});

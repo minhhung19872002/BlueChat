@@ -537,6 +537,18 @@ public sealed record CallingPolicySettings
     /// not told busy); Disabled — "presented to the user"; UserOverride — "Users can set their busy options directly from call settings"
     /// (their own setting, presented when they set nothing).</summary>
     public BusyOnBusyMode BusyOnBusy { get; init; } = BusyOnBusyMode.Disabled;
+
+    /// <summary>"AllowVoicemail: Enables inbound calls to be routed to voicemail." (T-760, Set-CsTeamsCallingPolicy, updated 2026-12-09):
+    /// AlwaysEnabled — unanswered calls always go to voicemail; AlwaysDisabled — never; UserOverride — as the person's own setting says.</summary>
+    public VoicemailMode AllowVoicemail { get; init; } = VoicemailMode.UserOverride;
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<VoicemailMode>))]
+public enum VoicemailMode
+{
+    UserOverride,
+    AlwaysEnabled,
+    AlwaysDisabled,
 }
 
 /// <summary>

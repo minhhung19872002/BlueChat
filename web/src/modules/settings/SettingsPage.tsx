@@ -36,6 +36,7 @@ export default function SettingsPage({ saveSettings = api.saveSettings }: { save
   const { message } = AntApp.useApp();
   const settings = useSession((s) => s.settings);
   const chooseBusy = useSession((s) => s.me?.chooseBusyOption ?? false);
+  const chooseVoicemail = useSession((s) => s.me?.chooseVoicemail ?? false);
   const appSetup = useSession((s) => s.me?.appSetup);
   const setSettings = useSession((s) => s.setSettings);
   const zones = useMemo(() => timeZones(), []);
@@ -206,6 +207,10 @@ export default function SettingsPage({ saveSettings = api.saveSettings }: { save
                 { value: "Unanswered", label: t("settings.busyUnanswered") },
               ]}
             />
+          </Form.Item>}
+          {/* "Unanswered calls are forwarded to voicemail" (T-760), when my calling policy lets me choose. */}
+          {chooseVoicemail && <Form.Item label={t("settings.voicemail")} extra={t("settings.voicemailHelp")} htmlFor="bc-voicemail">
+            <Switch id="bc-voicemail" checked={settings.voicemail !== false} onChange={(v) => change("voicemail", v)} />
           </Form.Item>}
           <Typography.Text type="secondary" data-testid="time-preview">
             {t("settings.preview", { time: formatDateTime(new Date(), language, settings) })}
