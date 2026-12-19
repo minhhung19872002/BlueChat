@@ -2450,6 +2450,26 @@
     "inRoom": "Phòng: {name}",
     "noChannel": "Không có kênh"
   },
+  "meetingTemplates": {
+    "yours": "Mẫu của bạn",
+    "yoursHelp": "Tuỳ chọn cuộc họp bạn đã lưu thành mẫu. Sửa mẫu thì các cuộc họp lên lịch sau đó theo mẫu mới, cuộc họp đã lên lịch giữ nguyên.",
+    "none": "Bạn chưa có mẫu nào. Trong tuỳ chọn cuộc họp, chọn Lưu thành mẫu.",
+    "saveAs": "Lưu thành mẫu",
+    "saveTo": "Lưu vào",
+    "newTemplate": "Mẫu mới",
+    "name": "Tên",
+    "description": "Mô tả (không bắt buộc)",
+    "noLabel": "Nhãn độ nhạy không được lưu trong mẫu cá nhân.",
+    "full": "Bạn giữ được tối đa {count} mẫu.",
+    "save": "Lưu",
+    "saved": "Đã lưu mẫu",
+    "edit": "Sửa",
+    "editOf": "Sửa {name}",
+    "apply": "Áp dụng",
+    "delete": "Xoá",
+    "deleteOf": "Xoá {name}",
+    "deleteConfirm": "Mẫu đã xoá không khôi phục được."
+  },
   "meetingOptions": {
     "templateNote": "Lên lịch bằng mẫu \"{name}\": một số tuỳ chọn do mẫu đặt và không đổi được ở đây.",
     "label": "Độ nhạy",

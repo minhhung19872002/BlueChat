@@ -2450,6 +2450,26 @@
     "inRoom": "Room: {name}",
     "noChannel": "No channel"
   },
+  "meetingTemplates": {
+    "yours": "Your templates",
+    "yoursHelp": "Meeting options you saved as templates. Editing one changes meetings you schedule with it from now on, not those already scheduled.",
+    "none": "You have no templates yet. In a meeting's options, select Save as template.",
+    "saveAs": "Save as template",
+    "saveTo": "Save to",
+    "newTemplate": "New template",
+    "name": "Name",
+    "description": "Description (optional)",
+    "noLabel": "The sensitivity label is not saved in a personal template.",
+    "full": "You can keep up to {count} templates.",
+    "save": "Save",
+    "saved": "Template saved",
+    "edit": "Edit",
+    "editOf": "Edit {name}",
+    "apply": "Apply",
+    "delete": "Delete",
+    "deleteOf": "Delete {name}",
+    "deleteConfirm": "A deleted template can't be recovered."
+  },
   "meetingOptions": {
     "templateNote": "Scheduled with the template \"{name}\": some options are set by it and can't be changed here.",
     "label": "Sensitivity",

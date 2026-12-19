@@ -10,6 +10,7 @@ import { meetingsApi, type Meeting, type MeetingOptions } from "../../api/meetin
 import { PollDrafts } from "../chat/PollDrafts";
 import "./CalendarWorkspace.css";
 import { INTERPRETATION_LANGUAGES, languageName } from "../../media/interpretation";
+import { SaveAsTemplate } from "./PersonalTemplates";
 
 const BYPASS = ["Organizers", "Invited", "Organization", "Everyone"] as const;
 const ADMITTERS = ["OrganizersAndPresenters", "Organizers"] as const;
@@ -220,6 +221,8 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
         <button type="button" onClick={onClose}>{canEdit ? t("meeting.cancelEdit") : t("meeting.done")}</button>
         {canEdit && <button type="button" className="bc-primary" disabled={!options} onClick={() => void save()}>{t("meetingOptions.save")}</button>}
       </div>
+      {/* "Select Save as template" (T-753): these options as a template of my own. */}
+      {organizer && options && <SaveAsTemplate options={options} />}
     </div>
   );
 }

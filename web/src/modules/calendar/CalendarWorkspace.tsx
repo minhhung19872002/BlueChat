@@ -42,6 +42,7 @@ import { OtherCalendars, ShareCalendarDialog } from "./SharedCalendars";
 import { DayTimeline, TIME_SCALES, type TimeScale } from "./DayTimeline";
 import { PrintCalendarDialog } from "./PrintCalendarDialog";
 import { ExternalMeetingsSection } from "./ExternalMeetings";
+import { PersonalTemplatesDialog } from "./PersonalTemplates";
 
 /**
  * The Calendar screen (spec §9.2, T-145): a week in the person's time zone and first weekday, the meetings they organise
@@ -92,6 +93,8 @@ export function CalendarWorkspace() {
   useEffect(() => {
     if (view === "workweek" && !isWorkday(selection)) setSelection((day) => addDays(day, day.getUTCDay() === 0 ? 1 : 2));
   }, [selection, view]);
+  // "Your templates" (T-753).
+  const [managingTemplates, setManagingTemplates] = useState(false);
   const [creating, setCreating] = useState(false);
   // The meeting and events policies decide which kinds I may schedule (BUG-134).
   const policy = useSession((s) => s.me);
@@ -294,6 +297,7 @@ export function CalendarWorkspace() {
               <button type="button" onClick={() => setMeetingNow(true)}>{t("meeting.meetNow")}</button>}
             {policy?.webinars !== false && <button type="button" onClick={() => setCreatingWebinar(true)}>{t("webinar.new")}</button>}
             {policy?.townHalls !== false && <button type="button" onClick={() => setCreatingTownHall(true)}>{t("townHall.new")}</button>}
+            {policy?.scheduleMeetings !== false && <button type="button" onClick={() => setManagingTemplates(true)}>{t("meetingTemplates.yours")}</button>}
           </>}
           <button type="button" onClick={() => setRecapsOpen(true)}>{t("recaps.title")}</button>
           <button type="button" title="Ctrl+P" onClick={() => setPrinting(true)}>{t("calendar.print")}</button>
@@ -529,6 +533,7 @@ export function CalendarWorkspace() {
       {meetingNow && <MeetNowDialog timeZone={timeZone} onClose={() => setMeetingNow(false)} onCreated={refresh}
         onOptions={(made) => setOptionsOf(made)}
         onStart={(made) => { setMeetingNow(false); calls.prepare(made.conversationId, made.title); }} />}
+      {managingTemplates && <PersonalTemplatesDialog onClose={() => setManagingTemplates(false)} />}
       {creating && <NewMeetingDialog day={selection} timeZone={timeZone} onClose={() => setCreating(false)} onCreated={refresh} />}
     </div>
   );

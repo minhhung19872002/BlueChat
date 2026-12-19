@@ -904,7 +904,9 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.Property(x => x.Name).HasMaxLength(64);
             e.Property(x => x.Description).HasMaxLength(256);
             e.Property(x => x.Values).HasColumnType("jsonb");
-            e.HasIndex(x => new { x.TenantId, x.Name }).IsUnique().HasFilter("deleted_at IS NULL");
+            // Names are unique among the organisation's templates, and among each person's own (T-753).
+            e.HasIndex(x => new { x.TenantId, x.Name }).IsUnique().HasFilter("deleted_at IS NULL AND owner_id IS NULL");
+            e.HasIndex(x => new { x.TenantId, x.OwnerId, x.Name }).IsUnique().HasFilter("deleted_at IS NULL AND owner_id IS NOT NULL");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

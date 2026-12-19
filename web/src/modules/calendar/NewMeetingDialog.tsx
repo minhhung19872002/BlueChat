@@ -187,7 +187,11 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated, initialCha
       {(templates.data?.length ?? 0) > 0 && <label>{t("meeting.template")}
         <select value={template} onChange={(e) => setTemplate(e.target.value)}>
           <option value="">{t("meeting.templateNone")}</option>
-          {templates.data?.map((item) => <option key={item.id} value={item.id} title={item.description ?? undefined}>{item.name}</option>)}
+          {/* The organisation's, then "Your templates" (T-753). */}
+          {templates.data?.filter((item) => !item.personal).map((item) => <option key={item.id} value={item.id} title={item.description ?? undefined}>{item.name}</option>)}
+          {templates.data?.some((item) => item.personal) && <optgroup label={t("meetingTemplates.yours")}>
+            {templates.data.filter((item) => item.personal).map((item) => <option key={item.id} value={item.id} title={item.description ?? undefined}>{item.name}</option>)}
+          </optgroup>}
         </select>
       </label>}
       {(labels.data?.length ?? 0) > 0 && <label>{t("meetingOptions.label")}

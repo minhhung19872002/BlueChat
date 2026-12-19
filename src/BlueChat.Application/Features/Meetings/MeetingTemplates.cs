@@ -21,6 +21,9 @@ public static class MeetingTemplateRules
 {
     public const int MaxPerTenant = 50;
 
+    /// <summary>"Save up to 40 personal templates in Teams." (T-753)</summary>
+    public const int MaxPersonal = 40;
+
     /// <summary>The meeting options a template may set, by their JSON names.</summary>
     public static readonly IReadOnlySet<string> Keys = new HashSet<string>(StringComparer.Ordinal)
     {
@@ -67,7 +70,8 @@ public static class MeetingTemplateRules
             return options;
         }
 
-        var template = await db.MeetingTemplates.AsNoTracking().FirstOrDefaultAsync(t => t.Id == id, ct) ?? throw AppException.BadRequest("meeting_template_not_found");
+        var template = await db.MeetingTemplates.AsNoTracking().FirstOrDefaultAsync(t => t.Id == id && (t.OwnerId == null || t.OwnerId == me), ct)
+            ?? throw AppException.BadRequest("meeting_template_not_found");
         // A template my meeting policy hides is not mine to schedule with (T-609).
         if (policies is not null && me is { } user && (await policies.MeetingAsync(user, ct)).HiddenMeetingTemplates.Contains(id))
         {
@@ -85,10 +89,12 @@ public static class MeetingTemplateRules
     }
 }
 
-public sealed record MeetingTemplateDto(Guid Id, string Name, string? Description, JsonObject Values, IReadOnlyList<string> Locked, IReadOnlyList<string> Hidden)
+/// <para><c>Personal</c> (T-753): one of my own templates, not the organisation's.</para>
+public sealed record MeetingTemplateDto(Guid Id, string Name, string? Description, JsonObject Values, IReadOnlyList<string> Locked, IReadOnlyList<string> Hidden,
+    bool Personal = false)
 {
     public static MeetingTemplateDto Of(MeetingTemplate template) =>
-        new(template.Id, template.Name, template.Description, MeetingTemplateRules.Values(template), template.Locked, template.Hidden);
+        new(template.Id, template.Name, template.Description, MeetingTemplateRules.Values(template), template.Locked, template.Hidden, template.OwnerId is not null);
 }
 
 /// <summary>The templates I may schedule with (those my meeting policy hides left out, T-609); <c>All</c> for admins managing them.</summary>
@@ -138,8 +144,11 @@ public sealed class GetMeetingTemplatesHandler(BlueChatDbContext db, ICurrentUse
         }
 
         var hidden = request.All ? [] : (await policies.MeetingAsync(currentUser.UserId, ct)).HiddenMeetingTemplates;
-        // Templates are read to show a meeting's locks too; only the list for scheduling leaves the hidden ones out.
-        return (await db.MeetingTemplates.AsNoTracking().OrderBy(t => t.Name).ToListAsync(ct))
+        // Templates are read to show a meeting's locks too; only the list for scheduling leaves the hidden ones out. The organisation's
+        // first, then my own (T-753); admins managing them see only the organisation's.
+        var me = currentUser.UserId;
+        return (await db.MeetingTemplates.AsNoTracking().Where(t => t.OwnerId == null || (!request.All && t.OwnerId == me))
+                .OrderBy(t => t.OwnerId != null).ThenBy(t => t.Name).ToListAsync(ct))
             .Where(t => !hidden.Contains(t.Id)).Select(MeetingTemplateDto.Of).ToList();
     }
 }
@@ -163,12 +172,12 @@ public sealed class CreateMeetingTemplateHandler(BlueChatDbContext db, ICurrentU
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         // One tenant's additions run one at a time, so the limit and the unique name hold.
         await UserLock.AcquireAsync(db, currentUser.TenantId, currentUser.TenantId, "meeting-template", ct);
-        if (await db.MeetingTemplates.CountAsync(ct) >= MeetingTemplateRules.MaxPerTenant)
+        if (await db.MeetingTemplates.CountAsync(t => t.OwnerId == null, ct) >= MeetingTemplateRules.MaxPerTenant)
         {
             throw AppException.BadRequest("meeting_templates_full");
         }
 
-        if (await db.MeetingTemplates.AnyAsync(t => t.Name == request.Name, ct))
+        if (await db.MeetingTemplates.AnyAsync(t => t.OwnerId == null && t.Name == request.Name, ct))
         {
             throw AppException.Conflict("meeting_template_name_taken");
         }
@@ -189,8 +198,85 @@ public sealed class DeleteMeetingTemplateHandler(BlueChatDbContext db, TimeProvi
 {
     public async Task Handle(DeleteMeetingTemplate request, CancellationToken ct)
     {
-        var template = await db.MeetingTemplates.FirstOrDefaultAsync(t => t.Id == request.Id, ct) ?? throw AppException.NotFound("meeting_template_not_found");
+        var template = await db.MeetingTemplates.FirstOrDefaultAsync(t => t.Id == request.Id && t.OwnerId == null, ct)
+            ?? throw AppException.NotFound("meeting_template_not_found");
         // Its meetings keep their options and are no longer locked by it.
+        template.DeletedAt = clock.GetUtcNow();
+        await db.SaveChangesAsync(ct);
+    }
+}
+
+/// <summary>
+/// Personal meeting templates (T-753; Microsoft Support "Personal meeting templates in Microsoft Teams", read 2026-12-20): "pre-saving meeting
+/// options as templates you can use to quickly organize meetings"; "Save up to 40 personal templates"; "Sensitivity labels can't be saved as part
+/// of a personal template"; edited ones apply to "all future meetings you schedule with it" (scheduled ones keep their options); "Once a template
+/// is deleted it can't be recovered". A personal template locks and hides nothing.
+/// </summary>
+public sealed record SavePersonalMeetingTemplate(Guid? Id, string Name, string? Description, JsonObject Values) : IRequest<MeetingTemplateDto>;
+
+public sealed record DeletePersonalMeetingTemplate(Guid Id) : IRequest;
+
+public sealed class SavePersonalMeetingTemplateValidator : AbstractValidator<SavePersonalMeetingTemplate>
+{
+    public SavePersonalMeetingTemplateValidator()
+    {
+        RuleFor(r => r.Name).Must(MeetingTemplateRules.IsValidName).WithErrorCode("meeting_template_name_invalid");
+        RuleFor(r => r.Description).MaximumLength(256);
+        RuleFor(r => r.Values).Must(values => values is not null && values.All(p => p.Key != "labelId" && MeetingTemplateRules.Keys.Contains(p.Key)))
+            .WithErrorCode("meeting_template_values_invalid");
+    }
+}
+
+public sealed class SavePersonalMeetingTemplateHandler(BlueChatDbContext db, ICurrentUser currentUser)
+    : IRequestHandler<SavePersonalMeetingTemplate, MeetingTemplateDto>
+{
+    public async Task<MeetingTemplateDto> Handle(SavePersonalMeetingTemplate request, CancellationToken ct)
+    {
+        if (MeetingTemplateRules.Merge(new MeetingOptionsDto(), request.Values, request.Values.Select(p => p.Key)) is not { } merged
+            || merged.Presenters == Presenters.Specific)
+        {
+            throw AppException.BadRequest("meeting_template_values_invalid");
+        }
+
+        var me = currentUser.UserId;
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await UserLock.AcquireAsync(db, currentUser.TenantId, me, "meeting-template", ct);
+        MeetingTemplate template;
+        if (request.Id is { } id)
+        {
+            template = await db.MeetingTemplates.FirstOrDefaultAsync(t => t.Id == id && t.OwnerId == me, ct) ?? throw AppException.NotFound("meeting_template_not_found");
+        }
+        else
+        {
+            if (await db.MeetingTemplates.CountAsync(t => t.OwnerId == me, ct) >= MeetingTemplateRules.MaxPersonal)
+            {
+                throw AppException.BadRequest("meeting_templates_full");
+            }
+
+            template = new MeetingTemplate { OwnerId = me, Name = request.Name };
+            db.MeetingTemplates.Add(template);
+        }
+
+        if (await db.MeetingTemplates.AnyAsync(t => t.OwnerId == me && t.Name == request.Name && t.Id != template.Id, ct))
+        {
+            throw AppException.Conflict("meeting_template_name_taken");
+        }
+
+        template.Name = request.Name;
+        template.Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim();
+        template.Values = request.Values.ToJsonString();
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return MeetingTemplateDto.Of(template);
+    }
+}
+
+public sealed class DeletePersonalMeetingTemplateHandler(BlueChatDbContext db, ICurrentUser currentUser, TimeProvider clock) : IRequestHandler<DeletePersonalMeetingTemplate>
+{
+    public async Task Handle(DeletePersonalMeetingTemplate request, CancellationToken ct)
+    {
+        var template = await db.MeetingTemplates.FirstOrDefaultAsync(t => t.Id == request.Id && t.OwnerId == currentUser.UserId, ct)
+            ?? throw AppException.NotFound("meeting_template_not_found");
         template.DeletedAt = clock.GetUtcNow();
         await db.SaveChangesAsync(ct);
     }

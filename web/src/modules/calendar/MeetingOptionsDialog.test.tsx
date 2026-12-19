@@ -57,7 +57,7 @@ describe("meeting options: language interpretation (T-597)", () => {
     const who = screen.getByLabelText("meetingOptions.interpreter") as HTMLSelectElement;
     expect([...who.options].map((o) => o.textContent)).toEqual(["meetingOptions.interpreterPick", "Lan"]);
     fireEvent.change(screen.getByLabelText("meetingOptions.interpretTo"), { target: { value: "fr" } });
-    fireEvent.click(screen.getByRole("button", { name: /save/i }));
+    fireEvent.click(screen.getByRole("button", { name: "meetingOptions.save" }));
     await vi.waitFor(() => expect(setOptions).toHaveBeenCalled());
     expect(setOptions.mock.calls[0]![1]).toMatchObject({ interpretation: true, interpreters: [{ userId: "lan", from: "en", to: "fr" }] });
   });

@@ -1227,6 +1227,9 @@ public sealed class BrandedReaction : Entity
 /// <summary>meeting.templates: a meeting template (T-608): option values (a JSON object of meeting options) and which of them are locked or hidden.</summary>
 public sealed class MeetingTemplate : Entity
 {
+    /// <summary>A personal template's owner (T-753); null for the organisation's templates.</summary>
+    public Guid? OwnerId { get; set; }
+
     public required string Name { get; set; }
 
     public string? Description { get; set; }
