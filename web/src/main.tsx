@@ -4,6 +4,9 @@ import App from "./App";
 import "./i18n";
 import "./styles.css";
 import { startDiagnostics } from "./diagnostics";
+import { applyEfficiency } from "./media/efficiency";
+
+applyEfficiency();
 
 startDiagnostics();
 

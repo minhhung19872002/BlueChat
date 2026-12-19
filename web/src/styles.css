@@ -733,3 +733,8 @@ body.bc-banners-compact .ant-notification-notice-description { overflow: hidden;
 
 /* The settings search box (T-584). */
 .bc-settings-search { max-width: 28rem; margin-block-end: 1rem; }
+
+/* Efficiency mode (T-748): no animations or transitions. */
+html[data-efficiency="on"] *, html[data-efficiency="on"] *::before, html[data-efficiency="on"] *::after {
+  animation: none !important; transition: none !important;
+}

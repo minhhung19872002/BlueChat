@@ -4,6 +4,7 @@
 
 import type { VideoLimits } from "../api/calls";
 import { micConstraints, readDevicePrefs, saveDevicePrefs, withMusicBitrate } from "./devicePrefs";
+import { efficiencyOn } from "./efficiency";
 
 /** Opus for speech: about the browser's own default (T-500). */
 const SPEECH_BITRATE = 32_000;
@@ -12,9 +13,14 @@ const SPEECH_BITRATE = 32_000;
  * How my camera and screen go out (T-670): 720p at most by default; a town hall's events policy may allow 1080p and a higher bitrate.
  * The camera's full-size simulcast layer and the screen get the bitrate; null leaves the screen's to the browser.
  */
-export function videoPlan(limits: VideoLimits | null): { camera: MediaTrackConstraints; cameraBitrate: number; screenHeight: number | null; screenBitrate: number | null } {
+export function videoPlan(limits: VideoLimits | null, efficient: boolean = efficiencyOn()): { camera: MediaTrackConstraints; cameraBitrate: number; screenHeight: number | null; screenBitrate: number | null } {
   const sharp = limits?.maxHeight === 1080;
   const high = limits?.highBitrate === true;
+  // Efficiency mode (T-748): the camera at 360p, 15 frames a second.
+  if (efficient) {
+    return { camera: { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 15 } }, cameraBitrate: 500_000,
+      screenHeight: limits ? limits.maxHeight : null, screenBitrate: null };
+  }
   return {
     camera: sharp ? { width: { ideal: 1920 }, height: { ideal: 1080 } } : { width: { ideal: 1280 }, height: { ideal: 720 } },
     cameraBitrate: sharp ? (high ? 4_000_000 : 2_500_000) : (high ? 2_500_000 : 1_200_000),
