@@ -42,7 +42,7 @@ public static class ChannelPreferences
             preference?.Hidden == true, preference?.PinnedOrder, channel.Type, role, channel.Layout,
             Notifications: new ChannelNotificationsDto(preference?.NotifyNewPosts ?? false, preference?.NotifyBanner ?? true, preference?.IncludeThreadReplies ?? false,
                 preference?.Muted ?? false, preference?.NotifyTagMentions ?? true),
-            LastVisitedAt: preference?.LastVisitedAt, Archived: channel.ArchivedAt is not null);
+            LastVisitedAt: preference?.LastVisitedAt, Archived: channel.ArchivedAt is not null, Recommended: channel.Recommended);
     }
 }
 

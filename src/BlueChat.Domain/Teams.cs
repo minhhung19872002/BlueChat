@@ -81,6 +81,9 @@ public sealed class Channel : Entity
 
     public DateTimeOffset? ArchivedAt { get; set; }
 
+    /// <summary>Team owners recommend the channel to the team's members (T-740: "Recommended channels are those recommended by team owners").</summary>
+    public bool Recommended { get; set; }
+
     /// <summary>jsonb: channel moderation (T-081) — on or off, who starts posts, whether members reply, the moderators.</summary>
     public string Moderation { get; set; } = "{}";
 }

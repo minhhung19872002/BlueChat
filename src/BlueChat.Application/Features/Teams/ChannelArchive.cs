@@ -54,3 +54,34 @@ public sealed class SetChannelArchivedHandler(BlueChatDbContext db, ICurrentUser
         return ChannelRules.ToDto(channel, role);
     }
 }
+
+/// <summary>
+/// Team owners recommend a standard channel to the team (T-740; Microsoft Support "Choose channels to display in Microsoft Teams", read 2026-12-20:
+/// "Recommended channels are those recommended by team owners"; "To list recommended channels first, select Recommended first").
+/// </summary>
+public sealed record SetChannelRecommended(Guid TeamId, Guid ChannelId, bool Recommended) : IRequest<ChannelDto>;
+
+public sealed class SetChannelRecommendedValidator : AbstractValidator<SetChannelRecommended>
+{
+    public SetChannelRecommendedValidator() => ChannelPostValidation.Ids(this, request => request.TeamId, request => request.ChannelId);
+}
+
+public sealed class SetChannelRecommendedHandler(BlueChatDbContext db, TeamAccess access) : IRequestHandler<SetChannelRecommended, ChannelDto>
+{
+    public async Task<ChannelDto> Handle(SetChannelRecommended request, CancellationToken ct)
+    {
+        var (team, _) = await access.RequireOwnerAsync(request.TeamId, ct);
+        TeamAccess.RequireActive(team);
+        // Private and shared channels have their own people, who see them anyway: only standard channels are recommended to the team.
+        var channel = await db.Channels.FirstOrDefaultAsync(item => item.Id == request.ChannelId && item.TeamId == request.TeamId && item.Type == ChannelType.Standard, ct)
+            ?? throw AppException.NotFound("channel_not_found");
+        if (channel.Recommended != request.Recommended)
+        {
+            channel.Recommended = request.Recommended;
+            await db.SaveChangesAsync(ct);
+            await access.PublishAsync(request.TeamId, null, ct);
+        }
+
+        return ChannelRules.ToDto(channel);
+    }
+}

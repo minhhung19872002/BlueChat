@@ -27,7 +27,7 @@ export interface TeamSummary { id: string; name: string; channels: ChannelSummar
   sharedOnly?: boolean;
   /** May create private channels; and is a team owner (who may delete private channels). */
   canCreatePrivate?: boolean; isOwner?: boolean }
-export type TeamAction = "manage" | "addChannel" | "moveUp" | "moveDown";
+export type TeamAction = "manage" | "addChannel" | "moveUp" | "moveDown" | "allChannels";
 export type ChannelAction = "edit" | "delete" | "pin" | "unpin" | "hide" | "show" | "members" | "moderation" | "notifications" | "find" | "copyLink" | "details" | "archive" | "restore";
 export interface ChannelSelection { teamId: string; channelId: string }
 
@@ -267,6 +267,9 @@ export function TeamsWorkspace({ teams, onMarkAllRead, selected, onSelect, unava
               {expanded && !query && !hiddenTeam && team.channels.some((channel) => channel.hidden) && <button type="button" className="bc-channel-more" aria-expanded={showHidden.has(team.id)}
                 onClick={() => setShowHidden((previous) => { const next = new Set(previous); if (next.has(team.id)) next.delete(team.id); else next.add(team.id); return next; })}>
                 {t(showHidden.has(team.id) ? "teams.hideHidden" : "teams.showHidden", { count: team.channels.filter((channel) => channel.hidden).length })}</button>}
+              {/* "Select See all channels to view the team's channels" (T-740). */}
+              {expanded && !query && onTeamAction && !team.sharedOnly && <button type="button" className="bc-channel-more" onClick={() => onTeamAction(team.id, "allChannels")}>
+                {t("teams.seeAllChannels")}</button>}
             </div>;
           })}
         </>}

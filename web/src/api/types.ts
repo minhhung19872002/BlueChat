@@ -562,6 +562,8 @@ export interface TeamChannel {
   lastVisitedAt?: string | null;
   /** Archived and read only (T-738). */
   archived?: boolean;
+  /** Team owners recommend it (T-740). */
+  recommended?: boolean;
   /** The user's notifications for this channel (T-082). */
   notifications?: { newPosts: boolean; banner: boolean; includeThreadReplies: boolean; muted?: boolean; tagMentions?: boolean } | null;
 }

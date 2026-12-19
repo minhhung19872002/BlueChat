@@ -32,6 +32,7 @@ import { ChannelNotePanel } from "./ChannelNotePanel";
 import { ChannelSearchPanel } from "./ChannelSearchPanel";
 import { ChannelDetailsPanel } from "./ChannelDetailsPanel";
 import { ChannelCard } from "./ChannelCard";
+import { AllChannelsPanel } from "./AllChannelsPanel";
 import { searchApi } from "../../api/search";
 import { FilesPanel } from "../chat/FilesPanel";
 import { ChannelFolders, MoveToFolder } from "./ChannelFolders";
@@ -59,7 +60,8 @@ type Panel =
   | { kind: "moderation"; teamId: string; channelId: string }
   | { kind: "notifications"; teamId: string; channelId: string }
   | { kind: "find"; teamId: string; channelId: string }
-  | { kind: "details"; teamId: string; channelId: string };
+  | { kind: "details"; teamId: string; channelId: string }
+  | { kind: "allChannels"; teamId: string };
 
 /**
  * What the user may do with a team's channels: owners always; members when the owners allow it; guests when the owners allow
@@ -275,6 +277,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
       void api.reorderTeams([...ids, ...list.filter((team) => team.archived && !team.sharedOnly).map((team) => team.id)]).then(refresh);
       return;
     }
+    if (action === "allChannels") { setPanel({ kind: "allChannels", teamId }); return; }
     setPanel(action === "manage" ? { kind: "manage", teamId } : { kind: "addChannel", teamId });
   };
   const onChannelAction = (selection: ChannelSelection, action: ChannelAction) => {
@@ -387,6 +390,12 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     if (channel) panelView = <ChannelSearchPanel key={`find-${channelId}`} teamId={teamId} channelId={channelId} channelName={channel.name} search={searchApi.search}
       people={findPeople.data ?? []}
       onClose={() => setPanel(null)} onOpenPost={(postId) => { setPanel(null); setSelected({ teamId, channelId }); setOpenPost(postId); }} />;
+  } else if (panel?.kind === "allChannels") {
+    const team = list.find((item) => item.id === panel.teamId);
+    if (team) panelView = <AllChannelsPanel key={`all-${team.id}`} team={team} isOwner={team.myRole === TeamRole.Owner} onClose={() => setPanel(null)}
+      onShow={async (channelId, show) => { await api.setChannelPreference(team.id, channelId, { hidden: !show }); await refresh(); }}
+      onRecommend={async (channelId, recommended) => { await api.setChannelRecommended(team.id, channelId, recommended); await refresh(); }}
+      onOpen={(channelId) => { setPanel(null); setSelected({ teamId: team.id, channelId }); }} />;
   } else if (panel?.kind === "details") {
     const { teamId, channelId } = panel;
     const channel = locate(teamId, channelId)?.channel;

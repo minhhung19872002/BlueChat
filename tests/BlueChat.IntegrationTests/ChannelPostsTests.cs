@@ -212,6 +212,22 @@ public sealed class ChannelPostsTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Team_owners_recommend_standard_channels_to_members()
+    {
+        // T-740: "Recommended channels are those recommended by team owners".
+        var (ann, ben, outsider, team, _) = await TeamAsync();
+        var channel = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{team}/channels", new { name = "Gợi ý" }))).GetProperty("id").GetGuid();
+        (await ben.Client.PutAsJsonAsync($"{Base(team, channel)}/recommended", new { recommended = true })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await outsider.Client.PutAsJsonAsync($"{Base(team, channel)}/recommended", new { recommended = true })).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync($"{Base(team, channel)}/recommended", new { recommended = true })))
+            .GetProperty("recommended").GetBoolean().Should().BeTrue();
+        var seen = await StackFixture.DataAsync(await ben.Client.GetAsync($"/api/v1/teams/{team}"));
+        seen.GetProperty("channels").EnumerateArray().Single(c => c.GetProperty("id").GetGuid() == channel).GetProperty("recommended").GetBoolean().Should().BeTrue();
+        (await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync($"{Base(team, channel)}/recommended", new { recommended = false })))
+            .GetProperty("recommended").GetBoolean().Should().BeFalse();
+    }
+
+    [Fact]
     public async Task Owners_archive_a_channel_to_read_only_and_restore_it()
     {
         // T-738: "Only team owners ... can archive and restore channels"; "The conversations and files in the channel become read-only".

@@ -153,7 +153,7 @@ export function TeamsPreview() {
         });
         return;
       }
-      setPanel({ kind: action, teamId });
+      if (action !== "allChannels") setPanel({ kind: action, teamId });
     }}
     onChannelAction={(selection, action) => {
       if (action === "edit") { setPanel({ kind: "editChannel", ...selection }); return; }
