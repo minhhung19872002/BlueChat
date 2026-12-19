@@ -4422,6 +4422,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("meeting_id");
 
+                    b.Property<DateTimeOffset?>("OnlyOccurrence")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("only_occurrence");
+
                     b.Property<bool>("RemovedFromCalendar")
                         .HasColumnType("boolean")
                         .HasColumnName("removed_from_calendar");

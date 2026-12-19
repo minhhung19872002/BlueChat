@@ -1913,6 +1913,9 @@ public sealed class MeetingInvitee : Entity
 
     /// <summary>The invitee took the cancelled meeting off their own calendar (T-456).</summary>
     public bool RemovedFromCalendar { get; set; }
+
+    /// <summary>Invited to one occurrence of a recurring meeting only (T-747: forwarded "this occurrence"): its original start; null for all.</summary>
+    public DateTimeOffset? OnlyOccurrence { get; set; }
 }
 
 /// <summary>

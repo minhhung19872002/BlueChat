@@ -358,7 +358,9 @@ export const meetingsApi = {
   respond: (id: string, response: number, note?: string, occurrenceStart?: string) => request<Meeting>("POST", `/api/v1/meetings/${id}/response`,
     { response, ...(note ? { note } : {}), ...(occurrenceStart ? { occurrenceStart } : {}) }),
   /** Forwards a meeting I was invited to (T-458): the people come as optional invitees. */
-  forward: (id: string, userIds: string[], note: string | null) => request<Meeting>("POST", `/api/v1/meetings/${id}/forward`, { userIds, note }),
+  /** occurrenceStart: just that occurrence of a recurring meeting (T-747); otherwise the whole series. */
+  forward: (id: string, userIds: string[], note: string | null, occurrenceStart?: string | null) =>
+    request<Meeting>("POST", `/api/v1/meetings/${id}/forward`, { userIds, note, occurrenceStart: occurrenceStart ?? null }),
   /** Takes a cancelled meeting off my own calendar (T-456). */
   removeFromCalendar: (id: string) => request<boolean>("POST", `/api/v1/meetings/${id}/remove-from-calendar`),
 };

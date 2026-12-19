@@ -263,7 +263,7 @@ public sealed class MeetingsController(IMediator mediator) : ControllerBase
     /// <summary>Forwards a meeting I was invited to (T-458): the people come as optional invitees, the organiser is told.</summary>
     [HttpPost("{meetingId:guid}/forward")]
     public async Task<ApiResponse<MeetingDto>> Forward(Guid meetingId, [FromBody] ForwardMeetingRequest request, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new ForwardMeeting(meetingId, request.UserIds ?? [], request.Note), ct));
+        ApiResponse.Ok(await mediator.Send(new ForwardMeeting(meetingId, request.UserIds ?? [], request.Note, request.OccurrenceStart), ct));
 
     /// <summary>Takes a cancelled meeting off my own calendar (T-456).</summary>
     [HttpPost("{meetingId:guid}/remove-from-calendar")]
@@ -278,4 +278,4 @@ public sealed class MeetingsController(IMediator mediator) : ControllerBase
         ApiResponse.Ok(await mediator.Send(new RespondToMeeting(meetingId, body.Response, body.Note, body.OccurrenceStart), ct));
 }
 
-public sealed record ForwardMeetingRequest(IReadOnlyList<Guid>? UserIds, string? Note);
+public sealed record ForwardMeetingRequest(IReadOnlyList<Guid>? UserIds, string? Note, DateTimeOffset? OccurrenceStart = null);

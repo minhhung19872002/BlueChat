@@ -551,6 +551,9 @@ public sealed class GetMyMeetingsHandler(BlueChatDbContext db, ICurrentUser curr
             .ToDictionary(r => (r.MeetingId, r.OriginalStart), r => r.Response);
         MeetingResponse? AnswerTo(MeetingDto dto, DateTimeOffset start) =>
             dto.MyResponse is not null && mine.TryGetValue((dto.Id, start), out var own) ? own : dto.MyResponse;
+        // Invited to one occurrence only (T-747): just that one shows.
+        var onlyOne = (await db.MeetingInvitees.AsNoTracking().Where(i => recurringIds.Contains(i.MeetingId) && i.UserId == me && i.OnlyOccurrence != null)
+            .Select(i => new { i.MeetingId, i.OnlyOccurrence }).ToListAsync(ct)).ToDictionary(i => i.MeetingId, i => i.OnlyOccurrence!.Value);
         var occurrences = new List<MeetingDto>();
         foreach (var (meeting, dto) in meetings.Zip(dtos))
         {
@@ -564,9 +567,10 @@ public sealed class GetMyMeetingsHandler(BlueChatDbContext db, ICurrentUser curr
             // own shows as it is now, also when it was moved into the range from outside it.
             var length = meeting.EndAt - meeting.StartAt;
             var changed = exceptions.Where(o => o.MeetingId == meeting.Id).ToDictionary(o => o.OriginalStart);
+            var only = onlyOne.TryGetValue(meeting.Id, out var single) && meeting.OrganizerId != me ? single : (DateTimeOffset?)null;
             foreach (var start in Recurrence.Occurrences(meeting.StartAt, meeting.TimeZone, meeting.Recurrence, from - length, to))
             {
-                if (changed.ContainsKey(start))
+                if (changed.ContainsKey(start) || (only is not null && start != only))
                 {
                     continue;
                 }
@@ -577,7 +581,7 @@ public sealed class GetMyMeetingsHandler(BlueChatDbContext db, ICurrentUser curr
                 }
             }
 
-            foreach (var exception in changed.Values.Where(o => o.StartAt < to && o.EndAt > from))
+            foreach (var exception in changed.Values.Where(o => o.StartAt < to && o.EndAt > from && (only is null || o.OriginalStart == only)))
             {
                 occurrences.Add(dto with { StartAt = exception.StartAt, EndAt = exception.EndAt, OccurrenceStart = exception.OriginalStart,
                     MyResponse = AnswerTo(dto, exception.OriginalStart),
@@ -728,10 +732,11 @@ public sealed class RemoveMeetingFromCalendarHandler(BlueChatDbContext db, ICurr
 /// <summary>
 /// Forward a meeting (T-458; Microsoft Support "Invite people to a meeting in Microsoft Teams", read 2026-12-14): "Invite someone to a meeting
 /// you didn't organize by forwarding the meeting to them", with "an optional message"; they get the meeting request "that appears to come
-/// from the meeting organizer" and "The meeting organizer will be notified". People of the organisation, added as optional invitees; a
-/// recurring meeting goes whole (BlueChat invites to a series, not to one occurrence).
+/// from the meeting organizer" and "The meeting organizer will be notified". People of the organisation, added as optional invitees. A
+/// recurring meeting goes whole, or just one occurrence of it (T-747, <paramref name="OccurrenceStart"/>: its original start), which is
+/// then the only one on their calendar.
 /// </summary>
-public sealed record ForwardMeeting(Guid MeetingId, IReadOnlyList<Guid> UserIds, string? Note) : IRequest<MeetingDto>;
+public sealed record ForwardMeeting(Guid MeetingId, IReadOnlyList<Guid> UserIds, string? Note, DateTimeOffset? OccurrenceStart = null) : IRequest<MeetingDto>;
 
 public sealed class ForwardMeetingValidator : AbstractValidator<ForwardMeeting>
 {
@@ -763,6 +768,23 @@ public sealed class ForwardMeetingHandler(BlueChatDbContext db, ICurrentUser cur
             throw AppException.Forbidden("meeting_invite_forwarding_off");
         }
 
+        DateTimeOffset? only = null;
+        if (request.OccurrenceStart is { } occurrence)
+        {
+            only = occurrence.ToUniversalTime();
+            if (meeting.Recurrence is null)
+            {
+                throw AppException.BadRequest("meeting_not_recurring");
+            }
+
+            if (!Recurrence.Occurrences(meeting.StartAt, meeting.TimeZone, meeting.Recurrence, only.Value.AddMinutes(-1), only.Value.AddMinutes(1))
+                    .Any(o => o == only.Value)
+                || await db.MeetingOccurrences.AnyAsync(o => o.MeetingId == meeting.Id && o.OriginalStart == only.Value && o.Cancelled, ct))
+            {
+                throw AppException.NotFound("occurrence_not_found");
+            }
+        }
+
         await access.CheckInviteesAsync(request.UserIds.Select(id => new MeetingInviteeInput(id, null, false)).ToList(), meeting.OrganizerId, ct);
         var already = await db.MeetingInvitees.Where(i => i.MeetingId == meeting.Id && i.UserId != null).Select(i => i.UserId!.Value).ToListAsync(ct);
         var chatMembers = await db.ConversationMembers.Where(m => m.ConversationId == meeting.ConversationId).Select(m => m.UserId).ToListAsync(ct);
@@ -772,7 +794,7 @@ public sealed class ForwardMeetingHandler(BlueChatDbContext db, ICurrentUser cur
         await activity.PrepareCalendarAsync(request.UserIds, "invites", ct);
         foreach (var userId in request.UserIds.Where(id => !already.Contains(id)))
         {
-            var invitee = new MeetingInvitee { MeetingId = meeting.Id, UserId = userId, Required = false };
+            var invitee = new MeetingInvitee { MeetingId = meeting.Id, UserId = userId, Required = false, OnlyOccurrence = only };
             db.MeetingInvitees.Add(invitee);
             added.Add(invitee);
             if (!chatMembers.Contains(userId))
@@ -781,7 +803,9 @@ public sealed class ForwardMeetingHandler(BlueChatDbContext db, ICurrentUser cur
                 var member = new ConversationMember
                 {
                     ConversationId = meeting.ConversationId, UserId = userId, Role = ConversationMemberRole.Member, JoinedAt = now,
-                    AccessEndsAt = Recurrence.EndOf(meeting),
+                    // One occurrence: the chat is theirs until it ends (as moved, if it was).
+                    AccessEndsAt = only is { } one ? (await db.MeetingOccurrences.AsNoTracking().Where(o => o.MeetingId == meeting.Id && o.OriginalStart == one)
+                        .Select(o => (DateTimeOffset?)o.EndAt).FirstOrDefaultAsync(ct)) ?? one + (meeting.EndAt - meeting.StartAt) : Recurrence.EndOf(meeting),
                 };
                 BlueChat.Infrastructure.Meetings.MeetingChatNotifications.MuteNew(member,
                     (await BlueChat.Infrastructure.Meetings.MeetingChatNotifications.PreferencesAsync(db, [userId], ct)).GetValueOrDefault(userId));

@@ -19,12 +19,14 @@ export function ForwardMeetingDialog({ meeting, onClose, onForwarded }: { meetin
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  // "forward the event or series" (T-747): an occurrence of a recurring meeting goes alone unless the whole series is chosen.
+  const [series, setSeries] = useState(!meeting.occurrenceStart);
   const invited = [meeting.organizerId, ...meeting.invitees.flatMap((i) => (i.userId ? [i.userId] : []))];
   const send = async () => {
     setSending(true);
     setError(null);
     try {
-      await meetingsApi.forward(meeting.id, people.map((p) => p.userId), note.trim() || null);
+      await meetingsApi.forward(meeting.id, people.map((p) => p.userId), note.trim() || null, series ? null : meeting.occurrenceStart);
       onForwarded();
       onClose();
     } catch (failure) {
@@ -37,7 +39,11 @@ export function ForwardMeetingDialog({ meeting, onClose, onForwarded }: { meetin
       if (event.key === "Escape") { event.stopPropagation(); onClose(); }
     }}>
       <h2>{t("meeting.forwardTitle")}</h2>
-      <p>{meeting.title}{meeting.recurrence ? ` · ${t("meeting.forwardSeries")}` : ""}</p>
+      <p>{meeting.title}{meeting.recurrence && series ? ` · ${t("meeting.forwardSeries")}` : ""}</p>
+      {meeting.recurrence && meeting.occurrenceStart && <fieldset className="bc-meeting-forward-scope"><legend>{t("meeting.forwardScope")}</legend>
+        <label><input type="radio" name="bc-forward-scope" checked={!series} onChange={() => setSeries(false)} /> {t("meeting.forwardOccurrence")}</label>
+        <label><input type="radio" name="bc-forward-scope" checked={series} onChange={() => setSeries(true)} /> {t("meeting.forwardWholeSeries")}</label>
+      </fieldset>}
       <PeoplePicker search={search} chosen={people} onChange={setPeople} exclude={invited} />
       <label>{t("meeting.forwardNote")}
         <textarea value={note} maxLength={500} rows={3} onChange={(event) => setNote(event.target.value)} />

@@ -255,6 +255,33 @@ public sealed class MeetingsTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task An_invitee_forwards_one_occurrence_of_a_recurring_meeting()
+    {
+        // T-747: forwarded "this occurrence" only, the person sees just that one on their calendar.
+        var tenant = "meet-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var binh = await PersonAsync(tenant, "Binh");
+        var start = new DateTimeOffset(DateTime.UtcNow.Date.AddDays(2).AddHours(3), TimeSpan.Zero);
+        var id = (await StackFixture.DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings",
+            Body("Standup", start, [new { userId = an.Id, required = true }], rrule: "FREQ=DAILY;COUNT=5")))).GetProperty("meeting").GetProperty("id").GetGuid();
+        string Range(DateTimeOffset from, DateTimeOffset to) =>
+            $"/api/v1/meetings?from={Uri.EscapeDataString(from.ToString("O"))}&to={Uri.EscapeDataString(to.ToString("O"))}";
+
+        // Not an occurrence: refused.
+        (await an.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/forward", new { userIds = new[] { binh.Id }, occurrenceStart = start.AddHours(1) }))
+            .StatusCode.Should().Be(HttpStatusCode.NotFound);
+        await StackFixture.DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/forward",
+            new { userIds = new[] { binh.Id }, occurrenceStart = start.AddDays(2) }));
+        var binhs = (await StackFixture.DataAsync(await binh.Client.GetAsync(Range(start.AddDays(-1), start.AddDays(6))))).EnumerateArray()
+            .Where(m => m.GetProperty("id").GetGuid() == id).ToList();
+        binhs.Should().ContainSingle().Which.GetProperty("startAt").GetDateTimeOffset().Should().Be(start.AddDays(2));
+        // An still sees all five.
+        (await StackFixture.DataAsync(await an.Client.GetAsync(Range(start.AddDays(-1), start.AddDays(6))))).EnumerateArray()
+            .Count(m => m.GetProperty("id").GetGuid() == id).Should().Be(5);
+    }
+
+    [Fact]
     public async Task An_invitee_leaves_the_meeting_chat_and_the_organiser_cannot()
     {
         // T-589: "If you're a meeting owner, you can't delete or leave the meeting chat. However, if you're a participant ... you can".
