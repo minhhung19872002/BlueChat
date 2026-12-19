@@ -1444,6 +1444,10 @@
       "unmute": "Bật tiếng chat này",
       "hide": "Ẩn chat này"
     },
+    "shareContact": "Chia sẻ thông tin liên hệ của ai đó",
+    "shareContactHelp": "Chỉ người trong tổ chức. Họ sẽ không nhận thông báo.",
+    "cancel": "Huỷ",
+    "ok": "OK",
     "label": "Soạn tin nhắn",
     "placeholder": "Viết tin nhắn…",
     "chooseEmoji": "Chọn biểu cảm",

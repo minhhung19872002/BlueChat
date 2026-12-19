@@ -79,6 +79,10 @@ public static partial class MessageContent
 
     public const int MaxStickerName = 40;
 
+    /// <summary>The longest name a shared contact keeps (T-750).</summary>
+
+    private const int MaxContactName = 256;
+
     [GeneratedRegex(@"^(?:[a-z]{3,20}|#[0-9a-f]{3,8}|rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*(?:,\s*(?:0|1|0?\.\d+)\s*)?\))$", RegexOptions.IgnoreCase)]
     private static partial Regex Colour();
 
@@ -127,6 +131,23 @@ public static partial class MessageContent
                 {
                     var label = span.TextContent.Trim();
                     span.TextContent = CustomEmojiLabel().IsMatch(label) ? label : ":emoji:";
+                    continue;
+                }
+
+                span.RemoveAttribute("data-type");
+                span.RemoveAttribute("data-id");
+                continue;
+            }
+
+            // A shared contact (T-750): <span data-type="contact" data-id="<guid>">Name</span>, a link to the person's card that, unlike a
+            // mention, notifies no one. Readers look the person up in their own organisation; the name is only what the sender saw.
+            if (span.GetAttribute("data-type") == "contact")
+            {
+                if (Guid.TryParse(id, out var contact) && contact != Guid.Empty)
+                {
+                    span.SetAttribute("data-id", contact.ToString());
+                    var name = span.TextContent.Trim();
+                    span.TextContent = name.Length is > 0 and <= MaxContactName ? name : "contact";
                     continue;
                 }
 

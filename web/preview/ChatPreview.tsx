@@ -81,6 +81,7 @@ export function ChatPreview({ messages, onMessage }: { messages: ChatMessageView
 
   return <PersonCardProvider actions={previewPeople}><ChatWorkspace conversations={conversations} selectedId="notes" messages={views} firstUnreadId={views[1]?.id ?? null} previewHint="Chỉ xem thử · Ctrl+Enter để gửi"
     sections={[{ id: "project", name: "Dự án", conversationIds: ["design"] }]}
+    findPeopleToShare={async () => [{ userId: "00000000-0000-7000-8000-000000000002", displayName: "Hoa Lê", email: "hoa@acme.test", isGuest: false }]}
     detailsOpen={details} onToggleDetails={() => setDetails((open) => !open)}
     threadPanel={details ? <QueryClientProvider client={detailsQueries}><ChatDetailsPane conversationId="notes" members={detailsPeople}
       onClose={() => setDetails(false)} onSeeShared={() => setDetails(false)} onJump={() => undefined} /></QueryClientProvider> : undefined}

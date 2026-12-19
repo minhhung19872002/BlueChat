@@ -23,6 +23,11 @@ export const RichEditor = forwardRef<RichEditorHandle, StubProps>(function RichE
       return html;
     }),
     clear: () => setValue(""),
+    insertContacts: (people) => setValue((current) => {
+      const html = current + people.map((person) => `<span data-type="contact" data-id="${person.id}">${person.label}</span>`).join(", ");
+      onChange(html, current + people.map((person) => person.label).join(", "));
+      return html;
+    }),
     focus: () => undefined,
     codeBlock: () => setValue((current) => { const html = `<pre><code>${current}</code></pre>`; onChange(html, current); return html; }),
   }));

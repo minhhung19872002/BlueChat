@@ -15,6 +15,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "re
 import { useTranslation } from "react-i18next";
 import "./RichEditor.css";
 import { CustomEmojiNode } from "./customEmojiNode";
+import { ContactNode } from "./contactNode";
 import { searchEmoji, type EmojiSuggestion } from "./EmojiPicker";
 import { customEmojiImage, loadCustomEmojis } from "../../api/customEmojis";
 import { colourChannels, highlights, type HighlightName } from "../../theme/tokens";
@@ -117,6 +118,8 @@ export interface RichEditorHandle {
   focus: () => void;
   /** Turns the current paragraph into a code block (the /code command). */
   codeBlock: () => void;
+  /** Shared contacts (T-750), each a link to the person's card that notifies no one. */
+  insertContacts?: (people: MentionItem[]) => void;
 }
 
 interface RichEditorProps {
@@ -126,6 +129,9 @@ interface RichEditorProps {
   disabled?: boolean;
   /** People who can be mentioned with @ (plus "everyone"). */
   mentionItems?: MentionItem[];
+  /** "Share someone's contact info" first in the @ list (T-750); called when it is chosen. */
+  onShareContact?: () => void;
+  shareContactLabel?: string;
   /** Show the formatting toolbar ("expanded compose box"). */
   showToolbar?: boolean;
   onChange: (html: string, text: string) => void;
@@ -140,10 +146,13 @@ interface RichEditorProps {
 /** TipTap editor (spec §1). Markdown-style shortcuts come from StarterKit's input rules and teamsMarkdown: *bold*, _italic_, ~struck~, # heading,
  * - list, 1. list, > quote, ``` code block. The server sanitises whatever this produces. */
 export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEditor(
-  { label, placeholder, initialHtml = "", disabled = false, mentionItems = [], showToolbar = false, onChange, onSubmit, onFiles, enterSends = false }, ref) {
+  { label, placeholder, initialHtml = "", disabled = false, mentionItems = [], showToolbar = false, onChange, onSubmit, onFiles, enterSends = false,
+    onShareContact, shareContactLabel }, ref) {
   const { t, i18n } = useTranslation();
   const items = useRef(mentionItems);
   items.current = mentionItems;
+  const share = useRef<{ run?: () => void; label: string }>({ label: "" });
+  share.current = { run: onShareContact, label: shareContactLabel ?? "" };
   const submit = useRef(onSubmit);
   submit.current = onSubmit;
   // "Enter starts a new line" in Settings (T-339) leaves sending to Ctrl/Cmd+Enter in every compose box.
@@ -172,7 +181,8 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
       TextStyleKit.configure({ fontFamily: false, lineHeight: false }),
       TableKit.configure({ table: { resizable: false } }),
       Placeholder.configure({ placeholder: placeholder ?? "" }),
-      Mention.configure({ suggestion: mentionSuggestion(() => items.current, suggesting) }),
+      Mention.configure({ suggestion: mentionSuggestion(() => items.current, suggesting, share) }),
+      ContactNode,
       emojiShortcuts(suggesting),
       CustomEmojiNode,
       teamsFormatKeys(() => t("composer.format.linkPrompt")),
@@ -216,6 +226,10 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
       editor?.chain().focus().insertContent([{ type: "customEmoji", attrs: { id: key, label: `:${name}:` } }, { type: "text", text: " " }]).run();
     },
     clear: () => { editor?.commands.clearContent(true); },
+    insertContacts: (people) => {
+      editor?.chain().focus().insertContent(people.flatMap((person, index) => [
+        ...(index > 0 ? [{ type: "text", text: ", " }] : []), { type: "contact", attrs: { id: person.id, label: person.label } }]).concat([{ type: "text", text: " " }])).run();
+    },
     focus: () => { editor?.commands.focus(); },
     codeBlock: () => { editor?.chain().focus().setCodeBlock(codeAttributes()).run(); },
   }), [editor]);
@@ -342,13 +356,22 @@ function headingOf(editor: Editor): string {
 }
 
 /** A small list under the caret while typing @name; arrows choose, Enter or Tab inserts, Escape closes. */
-function mentionSuggestion(source: () => MentionItem[], open: { current: boolean }) {
+const SHARE_CONTACT = "\u0000share-contact";
+
+function mentionSuggestion(source: () => MentionItem[], open: { current: boolean }, share: { current: { run?: () => void; label: string } }) {
   return {
     items: ({ query }: { query: string }) => {
       const q = query.toLocaleLowerCase();
-      return source().filter((item) => item.label.toLocaleLowerCase().includes(q)).slice(0, 8);
+      const people = source().filter((item) => item.label.toLocaleLowerCase().includes(q)).slice(0, 8);
+      // "type @. Select Share someone's contact info." (T-750): first in the list while nothing or only its own words are typed.
+      const offer = share.current.run && share.current.label && (q === "" || share.current.label.toLocaleLowerCase().includes(q));
+      return offer ? [{ id: SHARE_CONTACT, label: share.current.label }, ...people] : people;
     },
-    render: () => suggestionList<MentionItem>((item) => item.label, (props, item) => props.command({ id: item.id, label: item.label }), open),
+    render: () => suggestionList<MentionItem>((item) => item.label, (props, item) => {
+      if (item.id !== SHARE_CONTACT) { props.command({ id: item.id, label: item.label }); return; }
+      props.editor.chain().focus().deleteRange(props.range).run();
+      share.current.run?.();
+    }, open, (option, item) => { if (item.id === SHARE_CONTACT) option.classList.add("bc-mention-share-contact"); }),
   };
 }
 

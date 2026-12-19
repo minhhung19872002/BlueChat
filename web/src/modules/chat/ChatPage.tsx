@@ -915,6 +915,7 @@ export default function ChatPage() {
     threadPanel={membersPanel ?? (detailsOpen && selectedId ? <ChatDetailsPane key={selectedId} conversationId={selectedId} members={members.data ?? []}
       onClose={() => setDetailsOpen(false)} onSeeAllPeople={() => { setDetailsOpen(false); setShowMembers(true); }}
       onSeeShared={(next) => { setDetailsOpen(false); setTab(next); }} onJump={(sequence, id) => jumpTo(sequence, id)} /> : null)}
+    findPeopleToShare={api.people}
     detailsOpen={detailsOpen} onToggleDetails={selectedId ? () => { setShowMembers(false); setDetailsOpen((open) => !open); } : undefined}
     loading={self.isLoading || chats.isLoading || thread.loading} />
     {selectedId && praiseOpen && <PraiseDialog open people={praisePeople} onClose={() => setPraiseOpen(false)}

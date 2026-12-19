@@ -27,6 +27,7 @@ const LANGUAGE_CLASS = /^language-[a-z0-9+#-]{1,30}$/;
 const ABSOLUTE_LINK = /^(?:https?:\/\/\S|mailto:\S)/i;
 /** A mention points at a person (GUID) or at everyone in the chat. */
 const MENTION_ID = /^(?:everyone|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+const PERSON_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** An organisation emoji (T-062), as the server keeps it. */
 const EMOJI_ID = /^custom:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** An organisation sticker (docs/00 D82), as the server keeps it. */
@@ -56,7 +57,9 @@ export function sanitizeMessageHtml(html: string): string {
     const mention = element.localName === "span" && element.getAttribute("data-type") === "mention" && MENTION_ID.test(element.getAttribute("data-id") ?? "");
     const emoji = element.localName === "span" && element.getAttribute("data-type") === "emoji" && EMOJI_ID.test(element.getAttribute("data-id") ?? "");
     const sticker = element.localName === "span" && element.getAttribute("data-type") === "sticker" && STICKER_ID.test(element.getAttribute("data-id") ?? "");
-    if (!mention && !emoji && !sticker) { element.removeAttribute("data-id"); element.removeAttribute("data-type"); }
+    // A shared contact (T-750): a person's id, never "everyone".
+    const contact = element.localName === "span" && element.getAttribute("data-type") === "contact" && PERSON_ID.test(element.getAttribute("data-id") ?? "");
+    if (!mention && !emoji && !sticker && !contact) { element.removeAttribute("data-id"); element.removeAttribute("data-type"); }
     // DOMPurify keeps style as it is; keep only the allowed properties with their allowed values.
     const style = element.getAttribute("style");
     if (style !== null) {
@@ -91,12 +94,13 @@ export function SafeHtml({ html, className }: { html: string; className?: string
   // A person mentioned opens their profile card (T-344), by click or Enter, where the page provides cards.
   const openPerson = usePersonCardOpener();
   const personMention = (target: EventTarget | null) => {
-    const span = target instanceof Element ? target.closest<HTMLElement>("span[data-type='mention']") : null;
+    // A shared contact opens the same card (T-750: "Select the shared name to open the contact's profile").
+    const span = target instanceof Element ? target.closest<HTMLElement>("span[data-type='mention'], span[data-type='contact']") : null;
     const id = span?.getAttribute("data-id") ?? "";
     return span && id !== "everyone" && MENTION_ID.test(id) ? { id, name: (span.textContent ?? "").replace(/^@/, "") } : null;
   };
   useEffect(() => {
-    for (const span of box.current?.querySelectorAll<HTMLElement>("span[data-type='mention']") ?? []) {
+    for (const span of box.current?.querySelectorAll<HTMLElement>("span[data-type='mention'], span[data-type='contact']") ?? []) {
       if (!openPerson || span.getAttribute("data-id") === "everyone") continue;
       span.setAttribute("role", "button");
       span.tabIndex = 0;

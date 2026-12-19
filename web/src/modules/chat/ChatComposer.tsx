@@ -1,7 +1,7 @@
 import { useFileDrop } from "./useFileDrop";
 import { usePresence } from "../../presence/presenceStore";
 import { ClockCircleOutlined, CloudOutlined, FontSizeOutlined, PaperClipOutlined, SendOutlined, SmileOutlined, BarChartOutlined, TrophyOutlined, PictureOutlined, VideoCameraOutlined } from "@ant-design/icons";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { nextDraftRevision } from "../../api/draftRevision";
 import { EmojiPicker } from "./EmojiPicker";
@@ -19,7 +19,7 @@ import { useSession } from "../../store/session";
 import { ApiError } from "../../api/errors";
 import "./ChatComposer.css";
 import { CloudFilePicker, type CloudFile } from "./CloudFilePicker";
-import type { FileHit } from "../../api/types";
+import type { FileHit, Person } from "../../api/types";
 
 export interface ComposedMessage {
   /** Plain text of the message (what search, previews and quotes use). */
@@ -67,7 +67,12 @@ interface ChatComposerProps {
   onPraise?: () => void;
   /** Offers files already in BlueChat besides those on this device (T-335): how to list them. */
   loadCloudFiles?: () => Promise<FileHit[]>;
+  /** "Share someone's contact info" in the @ list (T-750): how to find people in the organisation. */
+  searchPeople?: (query: string) => Promise<Person[]>;
 }
+
+// Loaded when first opened: the people picker brings the rest of the people module with it (T-750).
+const ShareContactDialog = lazy(() => import("./ShareContactDialog").then((module) => ({ default: module.ShareContactDialog })));
 
 /** At most this many files on one message (the server's limit). */
 const MAX_FILES = 10;
@@ -77,9 +82,10 @@ const DRAFT_SAVE_DELAY_MS = 800;
 const emojis = ["😀", "😊", "👍", "❤️", "🎉", "👀"];
 
 /** Reusable composer. The caller owns delivery; a failed delivery leaves the draft intact. */
-export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true, initialHtml = "", initialImportance = 0, draftClearedSignal = 0, onDraftChange, importanceEnabled = false, onSchedule, mentionItems, suggestScheduleFor, onCreatePoll, onPraise, commands = [], loadCloudFiles }: ChatComposerProps) {
+export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true, initialHtml = "", initialImportance = 0, draftClearedSignal = 0, onDraftChange, importanceEnabled = false, onSchedule, mentionItems, suggestScheduleFor, onCreatePoll, onPraise, commands = [], loadCloudFiles, searchPeople }: ChatComposerProps) {
   const [cloud, setCloud] = useState<CloudFile[]>([]);
   const [showCloud, setShowCloud] = useState(false);
+  const [sharingContact, setSharingContact] = useState(false);
   // Urgent messages, as the messaging policy allows (BUG-133).
   const urgentAllowed = useSession((state) => state.me?.urgentMessages) !== false;
   const { t, i18n } = useTranslation();
@@ -286,7 +292,11 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
       <MentionedStatusNotes html={body.html} nameOf={(userId) => mentionItems?.find((item) => item.id === userId)?.label ?? ""} />
       <RichEditor ref={editor} label={t("composer.label")} placeholder={t("composer.placeholder")} initialHtml={initialHtml} disabled={sending}
         mentionItems={mentionItems} showToolbar={expanded} enterSends={!expanded} onChange={changeBody} onSubmit={() => void send()}
-        onFiles={attachmentsEnabled ? addFiles : undefined} />
+        onFiles={attachmentsEnabled ? addFiles : undefined}
+        onShareContact={searchPeople ? () => setSharingContact(true) : undefined} shareContactLabel={t("composer.shareContact")} />
+      {sharingContact && searchPeople && <Suspense fallback={null}><ShareContactDialog search={searchPeople}
+        onClose={() => { setSharingContact(false); editor.current?.focus(); }}
+        onShare={(people) => { setSharingContact(false); editor.current?.insertContacts?.(people.map((person) => ({ id: person.userId, label: person.displayName }))); }} /></Suspense>}
       {attachmentsEnabled && files.length > 0 && <ul className="bc-composer-attachments">{files.map((file, index) => <li key={`${file.name}-${index}`}><PaperClipOutlined aria-hidden="true" /> {file.name}
         {/* Alt text before sending (T-707): "Select More actions on the attachment. Select Add alt text." */}
         {file.type.startsWith("image/") && <button type="button" disabled={sending} onClick={() => setDescribing(file)}

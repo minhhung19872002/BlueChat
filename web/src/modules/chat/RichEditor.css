@@ -13,6 +13,9 @@
 .bc-rich-content table, .bc-message-body table { border-collapse: collapse; margin: 0.3rem 0; }
 .bc-rich-content td, .bc-rich-content th, .bc-message-body td, .bc-message-body th { border: 1px solid var(--bc-border); padding: 0.25rem 0.5rem; }
 .bc-rich-content span[data-type="mention"], .bc-message-body span[data-type="mention"] { color: var(--bc-primary); font-weight: 700; }
+/* A shared contact (T-750): the name as a card link, with a person glyph; no "@" because no one is notified. */
+.bc-rich-content span[data-type="contact"], .bc-message-body span[data-type="contact"] { color: var(--bc-primary); text-decoration: underline; cursor: pointer; white-space: nowrap; }
+.bc-rich-content span[data-type="contact"]::before, .bc-message-body span[data-type="contact"]::before { content: "👤 "; text-decoration: none; display: inline-block; }
 .bc-mention-list { position: absolute; z-index: 1000; list-style: none; margin: 0; padding: 0.25rem; min-inline-size: 12rem; background: var(--bc-surfaceRaised); color: var(--bc-text); border: 1px solid var(--bc-border); border-radius: 0.5rem; box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); }
 .bc-mention-list li { padding: 0.35rem 0.5rem; border-radius: 0.35rem; cursor: pointer; }
 .bc-mention-list li[aria-selected="true"] { background: var(--bc-selected); color: var(--bc-onSelected); }

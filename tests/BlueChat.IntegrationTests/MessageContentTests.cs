@@ -12,6 +12,20 @@ public sealed class MessageContentTests
 {
     private static readonly HashSet<Guid> NoMembers = [];
 
+    /// <summary>T-750: a shared contact keeps its person id and name, and is not a mention (no one is notified).</summary>
+    [Fact]
+    public void A_shared_contact_is_kept_and_notifies_no_one()
+    {
+        var person = Guid.NewGuid();
+        var body = MessageContent.FromHtml(
+            $"<p>Ask <span data-type=\"contact\" data-id=\"{person}\">Binh Tran</span> or <span data-type=\"contact\" data-id=\"nobody\">Fake</span></p>",
+            new HashSet<Guid> { person });
+        body.Html.Should().Contain($"data-type=\"contact\" data-id=\"{person}\"").And.Contain(">Binh Tran<");
+        body.Html.Should().NotContain("data-id=\"nobody\"");
+        body.Mentions.Should().BeEmpty();
+        body.Text.Should().Be("Ask Binh Tran or Fake");
+    }
+
     [Fact]
     public void Formatting_lists_tables_links_and_code_blocks_survive()
     {

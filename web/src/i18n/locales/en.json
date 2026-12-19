@@ -1444,6 +1444,10 @@
       "unmute": "Unmute this chat",
       "hide": "Hide this chat"
     },
+    "shareContact": "Share someone's contact info",
+    "shareContactHelp": "Only people in your organisation. They won't be notified.",
+    "cancel": "Cancel",
+    "ok": "OK",
     "label": "Compose message",
     "placeholder": "Write a message…",
     "chooseEmoji": "Choose emoji",
