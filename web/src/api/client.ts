@@ -298,6 +298,8 @@ export const api = {
   /** An Action.Execute or Action.Submit on a bot's card (T-212), in a chat or a channel post's conversation. */
   cardAction: (conversationId: string, messageId: string, action: { type: string; verb?: string; data?: unknown; inputs: Record<string, string> }) =>
     request<boolean>("POST", `/api/v1/chats/${conversationId}/messages/${messageId}/card-actions`, action),
+  /** People of other organisations I blocked (T-742: "Settings > Privacy > Edit blocked contacts"). */
+  blockedContacts: () => request<{ conversationId: string; displayName: string; email: string | null; group: boolean }[]>("GET", "/api/v1/me/blocked-contacts"),
   /** Accepts (or unblocks) a chat someone of another organisation started, or blocks them (T-239). */
   answerExternal: (conversationId: string, blocked: boolean) =>
     request<Conversation>("PUT", `/api/v1/chats/${conversationId}/external-request`, { blocked }),

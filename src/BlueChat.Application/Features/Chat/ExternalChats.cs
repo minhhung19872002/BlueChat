@@ -759,3 +759,30 @@ public sealed class ExternalChatWorker(IServiceScopeFactory scopes, ExternalChat
         }
     }
 }
+
+/// <summary>A chat with someone of another organisation that I blocked (T-742).</summary>
+public sealed record BlockedContactDto(Guid ConversationId, string DisplayName, string? Email, bool Group);
+
+/// <summary>
+/// "Settings > Privacy > Edit blocked contacts" (T-742; Microsoft Support "Block or unblock people outside your org in Microsoft Teams", read
+/// 2026-12-20): the people of other organisations I blocked, by name, to unblock ("Find the person you'd like to unblock, and then select
+/// Unblock"). Unblocking is <see cref="AnswerExternalChat"/> with <c>Blocked</c> false.
+/// </summary>
+public sealed record GetBlockedContacts : IRequest<IReadOnlyList<BlockedContactDto>>;
+
+public sealed class GetBlockedContactsHandler(BlueChatDbContext db, ICurrentUser currentUser) : IRequestHandler<GetBlockedContacts, IReadOnlyList<BlockedContactDto>>
+{
+    public async Task<IReadOnlyList<BlockedContactDto>> Handle(GetBlockedContacts request, CancellationToken ct)
+    {
+        var rows = await (from member in db.ConversationMembers.AsNoTracking()
+                          join chat in db.Conversations.AsNoTracking() on member.ConversationId equals chat.Id
+                          where member.UserId == currentUser.UserId && member.LeftAt == null && member.ExternalState == ExternalChatState.Blocked
+                              && chat.FederationId != null
+                          let otherId = chat.DirectUserOneId == currentUser.UserId ? chat.DirectUserTwoId : chat.DirectUserOneId
+                          let other = db.Users.IgnoreQueryFilters().FirstOrDefault(user => user.Id == otherId)
+                          select new { chat.Id, chat.Title, Group = chat.Type == ConversationType.Group, Name = other == null ? null : other.DisplayName,
+                              Email = other == null ? null : other.Email }).ToListAsync(ct);
+        return rows.Select(row => new BlockedContactDto(row.Id, row.Group ? row.Title ?? row.Name ?? "" : row.Name ?? row.Title ?? "", row.Group ? null : row.Email, row.Group))
+            .OrderBy(row => row.DisplayName, StringComparer.CurrentCultureIgnoreCase).ToList();
+    }
+}

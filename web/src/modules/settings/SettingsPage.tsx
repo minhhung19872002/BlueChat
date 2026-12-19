@@ -19,6 +19,7 @@ import { DeviceSettings } from "./DeviceSettings";
 import { SignLanguageCard } from "./SignLanguageCard";
 import { MessageShortcutsCard } from "./MessageShortcutsCard";
 import { CallHandlingCard } from "./CallHandlingCard";
+import { BlockedContacts } from "./BlockedContacts";
 import { usePeopleSearch } from "../calls/peopleSearch";
 import { filterSettings } from "./settingsSearch";
 import { askStartWithWindowsHost, inDesktopApp, LOCK_OFF_KEY, offWhenLocked, onHost, startWithWindowsHost } from "../../desktop/bridge";
@@ -227,6 +228,7 @@ export default function SettingsPage({ saveSettings = api.saveSettings }: { save
           <Form.Item label={t("settings.keyboardUnmute")} extra={t("settings.keyboardUnmuteHelp")} htmlFor="bc-keyboard-unmute">
             <Switch id="bc-keyboard-unmute" checked={settings.keyboardUnmute === true} onChange={(v) => change("keyboardUnmute", v)} />
           </Form.Item>
+          <BlockedContacts />
         </Card>
       </Form>
       </div>

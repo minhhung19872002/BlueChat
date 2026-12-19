@@ -307,7 +307,14 @@ public sealed class ExternalChatsTests(StackFixture stack)
         (await DataAsync(await ann.GetAsync($"/api/v1/presence?ids={benThere}"))).GetArrayLength().Should().Be(0);
         refusedByBlock = await ben.PostAsJsonAsync($"/api/v1/chats/{benChatId}/messages", new { clientMessageId = Guid.NewGuid(), text = "hm" });
         (refusedByBlock.StatusCode, await CodeAsync(refusedByBlock)).Should().Be((HttpStatusCode.Forbidden, "external_access_blocked"));
+        // "Settings > Privacy > Edit blocked contacts" lists her (T-742); unblocking empties it.
+        var blockedList = (await DataAsync(await ben.GetAsync("/api/v1/me/blocked-contacts"))).EnumerateArray().ToList();
+        blockedList.Should().ContainSingle().Which.GetProperty("conversationId").GetGuid().Should().Be(benChatId);
+        blockedList[0].GetProperty("group").GetBoolean().Should().BeFalse();
+        blockedList[0].GetProperty("displayName").GetString().Should().NotBeNullOrEmpty();
+        (await DataAsync(await ann.GetAsync("/api/v1/me/blocked-contacts"))).GetArrayLength().Should().Be(0);
         await DataAsync(await ben.PutAsJsonAsync($"/api/v1/chats/{benChatId}/external-request", new { blocked = false }));
+        (await DataAsync(await ben.GetAsync("/api/v1/me/blocked-contacts"))).GetArrayLength().Should().Be(0);
         (await ann.PostAsJsonAsync($"/api/v1/chats/{annChat}/messages", new { clientMessageId = Guid.NewGuid(), text = "unblocked" })).IsSuccessStatusCode
             .Should().BeTrue();
 
