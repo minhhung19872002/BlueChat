@@ -391,7 +391,7 @@ public sealed class GetOrCreateDirectConversationHandler(
         db.Conversations.Add(conversation);
         // "When you receive a message from a new internal contact, you have the option to accept or block messages from that person"
         // (T-743): with priority account chat control, the first one-on-one chat from a colleague is a request.
-        var asRequest = request.UserId != currentUser.UserId && (await policies.MessagingAsync(request.UserId, ct)).AllowPriorityAccountChatControl;
+        var asRequest = request.UserId != currentUser.UserId && await PriorityChatControl.OnForAsync(db, policies, request.UserId, ct);
         db.ConversationMembers.AddRange(
             new ConversationMember { ConversationId = conversation.Id, UserId = currentUser.UserId, Role = ConversationMemberRole.Member, JoinedAt = now },
             new ConversationMember { ConversationId = conversation.Id, UserId = request.UserId, Role = ConversationMemberRole.Member, JoinedAt = now,

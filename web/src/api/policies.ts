@@ -24,5 +24,9 @@ export const policiesApi = {
     request<PolicyGroupAssignment>("POST", `/api/v1/admin/policies/${id}/groups`, { groupId, rank }),
   removeGroup: (assignmentId: string) => request<boolean>("DELETE", `/api/v1/admin/policies/groups/${assignmentId}`),
   directoryGroups: (q: string) => request<DirectoryGroup[]>("GET", `/api/v1/admin/policies/directory-groups?q=${encodeURIComponent(q)}`),
+  /** The organisation's messaging settings (T-743): priority account chat control is on only when this and the policy both are. */
+  messagingSettings: () => request<{ priorityAccountChatControl: boolean }>("GET", "/api/v1/admin/messaging-settings"),
+  setMessagingSettings: (priorityAccountChatControl: boolean) =>
+    request<{ priorityAccountChatControl: boolean }>("PUT", "/api/v1/admin/messaging-settings", { priorityAccountChatControl }),
   effective: (userId: string) => request<EffectivePolicy[]>("GET", `/api/v1/admin/policies/users/${userId}`),
 };

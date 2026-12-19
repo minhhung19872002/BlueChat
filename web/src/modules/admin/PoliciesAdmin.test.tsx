@@ -4,7 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../i18n";
 
 const policies = { list: vi.fn(), create: vi.fn(), update: vi.fn(), makeDefault: vi.fn(), remove: vi.fn(), assign: vi.fn(), unassign: vi.fn(), effective: vi.fn(),
-  groupAssignments: vi.fn().mockResolvedValue([]), assignGroup: vi.fn(), removeGroup: vi.fn(), directoryGroups: vi.fn() };
+  groupAssignments: vi.fn().mockResolvedValue([]), assignGroup: vi.fn(), removeGroup: vi.fn(), directoryGroups: vi.fn(),
+  messagingSettings: vi.fn().mockResolvedValue({ priorityAccountChatControl: false }), setMessagingSettings: vi.fn() };
 const people = vi.fn();
 const allTemplates = vi.fn().mockResolvedValue([]);
 const availableBots = vi.fn().mockResolvedValue([]);
@@ -14,7 +15,7 @@ const tenantApps = vi.fn().mockResolvedValue([]);
 vi.mock("../../api/apps", async (original) => ({ ...(await original<typeof import("../../api/apps")>()),
   appsApi: { list: () => tenantApps() } }));
 vi.mock("../../api/client", async (original) => ({ ...(await original<typeof import("../../api/client")>()), api: { people: (q: string) => people(q), allTeamTemplates: () => allTemplates() } }));
-afterEach(() => { cleanup(); vi.clearAllMocks(); policies.groupAssignments.mockResolvedValue([]); });
+afterEach(() => { cleanup(); vi.clearAllMocks(); policies.groupAssignments.mockResolvedValue([]); policies.messagingSettings.mockResolvedValue({ priorityAccountChatControl: false }); });
 
 const { PoliciesAdmin } = await import("./PoliciesAdmin");
 const show = (canEdit = true) => render(<QueryClientProvider client={new QueryClient()}><PoliciesAdmin canEdit={canEdit} /></QueryClientProvider>);
@@ -147,5 +148,17 @@ describe("policies admin", () => {
     fireEvent.click(await screen.findByRole("checkbox", { name: "Project" }));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(policies.create).toHaveBeenCalledWith(8, "Shops only", { hiddenTeamTemplates: ["b1"] }));
+  });
+});
+
+describe("messaging settings (T-743)", () => {
+  it("turns priority account chat control on for the organisation", async () => {
+    policies.list.mockResolvedValue([]);
+    policies.setMessagingSettings.mockResolvedValue({ priorityAccountChatControl: true });
+    show();
+    const box = await screen.findByRole("checkbox", { name: "Priority account chat control" });
+    fireEvent.click(box);
+    await waitFor(() => expect(policies.setMessagingSettings).toHaveBeenCalledWith(true));
+    await waitFor(() => expect((screen.getByRole("checkbox", { name: "Priority account chat control" }) as HTMLInputElement).checked).toBe(true));
   });
 });

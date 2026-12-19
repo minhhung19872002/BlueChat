@@ -7733,6 +7733,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(50)")
                         .HasColumnName("plan");
 
+                    b.Property<bool>("PriorityChatControl")
+                        .HasColumnType("boolean")
+                        .HasColumnName("priority_chat_control");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(20)

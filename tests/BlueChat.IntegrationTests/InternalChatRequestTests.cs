@@ -41,6 +41,11 @@ public sealed class InternalChatRequestTests(StackFixture stack)
 
         await DataAsync(await admin.PostAsJsonAsync("/api/v1/admin/policies",
             new { type = (int)PolicyType.Messaging, name = "Priority", settings = new { allowPriorityAccountChatControl = true } }));
+        // The policy alone is not enough: the organisation's messaging setting must be on too.
+        (await DataAsync(await bob.GetAsync("/api/v1/me"))).GetProperty("priorityChatControl").GetBoolean().Should().BeFalse();
+        (await bob.PutAsJsonAsync("/api/v1/admin/messaging-settings", new { priorityAccountChatControl = true })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await DataAsync(await admin.PutAsJsonAsync("/api/v1/admin/messaging-settings", new { priorityAccountChatControl = true })))
+            .GetProperty("priorityAccountChatControl").GetBoolean().Should().BeTrue();
         (await DataAsync(await bob.GetAsync("/api/v1/me"))).GetProperty("priorityChatControl").GetBoolean().Should().BeTrue();
 
         // Ann writes to Bob for the first time: Bob sees a request and answers only after accepting.

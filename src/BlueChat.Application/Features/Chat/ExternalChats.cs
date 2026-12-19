@@ -202,7 +202,7 @@ public sealed class AnswerExternalChatHandler(BlueChatDbContext db, ICurrentUser
             && m.LeftAt == null, ct) ?? throw AppException.NotFound("conversation_not_found");
         // A one-on-one chat with a colleague (T-743): a request to answer, or, under priority account chat control, anyone to block.
         if (conversation.FederationId is null && !(conversation.Type == ConversationType.OneOnOne
-                && (member.ExternalState != ExternalChatState.None || (await policies.MessagingAsync(currentUser.UserId, ct)).AllowPriorityAccountChatControl)))
+                && (member.ExternalState != ExternalChatState.None || await PriorityChatControl.OnForAsync(db, policies, currentUser.UserId, ct))))
         {
             throw AppException.BadRequest("external_chat_only");
         }

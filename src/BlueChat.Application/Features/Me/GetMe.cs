@@ -131,6 +131,6 @@ public sealed class GetMeHandler(BlueChatDbContext db, ICurrentUser me, IMediato
             messaging is { AllowFullChatPermissionUserToDeleteAnyMessage: true, ChatPermissionRole: BlueChat.Infrastructure.Policies.ChatPermissionRole.Full }
                 && await policies.GuestAsync(me.UserId, ct) is null && await policies.ChatsSupervisedAsync(ct),
             // Blocking colleagues' one-on-one chats (T-743).
-            messaging.AllowPriorityAccountChatControl);
+            messaging.AllowPriorityAccountChatControl && await db.Tenants.AsNoTracking().Select(t => t.PriorityChatControl).FirstOrDefaultAsync(ct));
     }
 }

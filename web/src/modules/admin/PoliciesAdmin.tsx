@@ -148,6 +148,7 @@ export function PoliciesAdmin({ canEdit }: { canEdit: boolean }) {
       {assigning && <AssignPeople policy={assigning} onAssign={(ids) => run(policiesApi.assign(assigning.id, ids)).then(() => setAssigning(null))}
         onCancel={() => setAssigning(null)} />}
       <GroupAssignments type={type} policies={policies.data ?? []} canEdit={canEdit} run={run} />
+      {type === PolicyType.Messaging && <MessagingSettings canEdit={canEdit} />}
       <EffectiveLookup canEdit={canEdit} />
     </section>
   );
@@ -343,4 +344,27 @@ function EffectiveLookup({ canEdit }: { canEdit: boolean }) {
       </tr>)}</tbody>
     </table>}
   </div>;
+}
+
+/**
+ * Organisation-wide messaging settings (T-743; Microsoft Learn "Block incoming chats from people inside your organization", updated 2026-02-04):
+ * "The messaging setting and the messaging policy must both be enabled for a user to be able to block new incoming chats."
+ */
+function MessagingSettings({ canEdit }: { canEdit: boolean }) {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const settings = useQuery({ queryKey: ["admin-messaging-settings"], queryFn: policiesApi.messagingSettings });
+  const [failed, setFailed] = useState(false);
+  const set = (on: boolean) => {
+    setFailed(false);
+    void policiesApi.setMessagingSettings(on).then((saved) => queryClient.setQueryData(["admin-messaging-settings"], saved)).catch(() => setFailed(true));
+  };
+  if (!settings.data) return null;
+  return <section aria-label={t("admin.policies.messagingSettings")}>
+    <h3>{t("admin.policies.messagingSettings")}</h3>
+    <label><input type="checkbox" checked={settings.data.priorityAccountChatControl} disabled={!canEdit} onChange={(event) => set(event.target.checked)} />
+      {" "}{t("admin.policies.orgPriorityChatControl")}</label>
+    <p>{t("admin.policies.orgPriorityChatControlHelp")}</p>
+    {failed && <p role="alert">{t("error.generic")}</p>}
+  </section>;
 }

@@ -53,6 +53,10 @@ public sealed class Tenant : Entity
     /// <summary>jsonb: tenant limits (Z6 targets) overriding the platform defaults.</summary>
     public string Limits { get; set; } = "{}";
 
+    /// <summary>"Messaging settings > Priority account chat control" (T-743): on for the organisation; people also need it in their messaging
+    /// policy ("The messaging setting and the messaging policy must both be enabled"). Off by default.</summary>
+    public bool PriorityChatControl { get; set; }
+
     /// <summary>Team expiration policy (T-741): how many days a team lives without renewal; null when expiration is off (the default).</summary>
     public int? TeamLifetimeDays { get; set; }
 
