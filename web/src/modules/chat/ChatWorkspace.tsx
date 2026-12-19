@@ -36,6 +36,8 @@ export interface ConversationSummary {
   externalRequest?: "pending" | "blocked";
   /** A message request that may be impersonation (T-330): a high-risk warning, and accepting asks once more. */
   externalRisk?: boolean;
+  /** The request is from someone in my organisation (T-743), not another organisation. */
+  requestFromColleague?: boolean;
 }
 export type ListAction = "pin" | "unpin" | "hide" | "mute" | "unmute" | "markUnread" | "removeHistory" | "leave";
 /** Changes to the user's own sections of the chat list. */
@@ -844,7 +846,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
           {replyingTo && !readOnly && <div className="bc-chat-replying" role="status"><span>{t("chat.replyingTo", { author: replyingTo.author })}</span> <q>{replyingTo.text}</q>{onCancelReply && <button type="button" className="bc-chat-action" onClick={onCancelReply}>{t("chat.cancel")}</button>}</div>}
           {selected.presenceUserId && !selected.readOnlyNotice && <PeerStatusNote userId={selected.presenceUserId} name={selected.title} />}
           {selected.externalRequest ? <ExternalRequestBar key={selected.id} state={selected.externalRequest} name={selected.title}
-            risk={selected.externalRisk === true} onAnswer={(blocked) => onAnswerExternal?.(blocked)} onBlockAndReport={onBlockAndReport} />
+            risk={selected.externalRisk === true} colleague={selected.requestFromColleague === true} onAnswer={(blocked) => onAnswerExternal?.(blocked)} onBlockAndReport={onBlockAndReport} />
           : selected.readOnlyNotice ? <p className="bc-chat-readonly" role="status">{selected.readOnlyNotice}</p> : onSend && <ChatComposer key={`${selected.id}:${draftsReady}`} hint={previewHint} attachmentsEnabled={attachmentsEnabled} loadCloudFiles={attachmentsEnabled ? loadCloudFiles : undefined} onSend={onSend} onTyping={onTyping}
             initialHtml={draft?.html} initialImportance={draft?.importance} draftClearedSignal={draftClearedSignal} onDraftChange={onDraftChange} importanceEnabled={Boolean(onDraftChange)} onSchedule={onSchedule}
             suggestScheduleFor={selected.presenceUserId ? { userId: selected.presenceUserId, name: selected.title } : undefined} onCreatePoll={onCreatePoll} onPraise={onPraise}

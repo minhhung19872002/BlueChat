@@ -190,7 +190,8 @@ public sealed class AddExternalGroupMemberHandler(BlueChatDbContext db, ICurrent
 /// </summary>
 public sealed record AnswerExternalChat(Guid ConversationId, bool Blocked) : IRequest<ConversationDto>;
 
-public sealed class AnswerExternalChatHandler(BlueChatDbContext db, ICurrentUser currentUser, ChatListEvents listEvents)
+public sealed class AnswerExternalChatHandler(BlueChatDbContext db, ICurrentUser currentUser, ChatListEvents listEvents,
+    BlueChat.Infrastructure.Policies.IPolicyResolver policies)
     : IRequestHandler<AnswerExternalChat, ConversationDto>
 {
     public async Task<ConversationDto> Handle(AnswerExternalChat request, CancellationToken ct)
@@ -199,7 +200,9 @@ public sealed class AnswerExternalChatHandler(BlueChatDbContext db, ICurrentUser
             ?? throw AppException.NotFound("conversation_not_found");
         var member = await db.ConversationMembers.FirstOrDefaultAsync(m => m.ConversationId == conversation.Id && m.UserId == currentUser.UserId
             && m.LeftAt == null, ct) ?? throw AppException.NotFound("conversation_not_found");
-        if (conversation.FederationId is null)
+        // A one-on-one chat with a colleague (T-743): a request to answer, or, under priority account chat control, anyone to block.
+        if (conversation.FederationId is null && !(conversation.Type == ConversationType.OneOnOne
+                && (member.ExternalState != ExternalChatState.None || (await policies.MessagingAsync(currentUser.UserId, ct)).AllowPriorityAccountChatControl)))
         {
             throw AppException.BadRequest("external_chat_only");
         }
@@ -362,6 +365,15 @@ public sealed class ExternalChatRelay(BlueChatDbContext db, ICurrentUser current
     {
         if (await LinkAsync(conversationId, ct) is not { } link)
         {
+            // A chat request from a colleague (T-743): accept first; once I blocked them, unblock first. Their side is not told.
+            switch (await StateAsync(conversationId, ct))
+            {
+                case ExternalChatState.Pending:
+                    throw AppException.Conflict("external_request_pending");
+                case ExternalChatState.Blocked:
+                    throw AppException.Forbidden("external_access_blocked");
+            }
+
             return;
         }
 
@@ -777,7 +789,7 @@ public sealed class GetBlockedContactsHandler(BlueChatDbContext db, ICurrentUser
         var rows = await (from member in db.ConversationMembers.AsNoTracking()
                           join chat in db.Conversations.AsNoTracking() on member.ConversationId equals chat.Id
                           where member.UserId == currentUser.UserId && member.LeftAt == null && member.ExternalState == ExternalChatState.Blocked
-                              && chat.FederationId != null
+                              && (chat.FederationId != null || chat.Type == ConversationType.OneOnOne)
                           let otherId = chat.DirectUserOneId == currentUser.UserId ? chat.DirectUserTwoId : chat.DirectUserOneId
                           let other = db.Users.IgnoreQueryFilters().FirstOrDefault(user => user.Id == otherId)
                           select new { chat.Id, chat.Title, Group = chat.Type == ConversationType.Group, Name = other == null ? null : other.DisplayName,

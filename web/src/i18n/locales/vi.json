@@ -1315,6 +1315,7 @@
     "externalRequest": {
       "label": "Yêu cầu chat",
       "pending": "{name} ở ngoài tổ chức của bạn và muốn chat. Chấp nhận để trả lời, hoặc chặn người này.",
+      "pendingColleague": "{name} muốn trò chuyện với bạn lần đầu. Chấp nhận để trả lời, hoặc chặn: người đó sẽ không được báo.",
       "accept": "Chấp nhận",
       "block": "Chặn",
       "blocked": "Bạn đã chặn {name}: người này không gửi tin được cho bạn và không xem được trạng thái của bạn.",
@@ -2942,6 +2943,7 @@
         "realTimeText": "Văn bản thời gian thực (RTT)",
         "allowAnnotations": "Chú thích trên màn hình chia sẻ",
         "allowSecurityEndUserReporting": "Báo cáo tin nhắn đáng ngờ về bảo mật (thư rác, lừa đảo)",
+        "allowPriorityAccountChatControl": "Kiểm soát chat cho tài khoản ưu tiên (chặn chat 1:1 mới từ người trong tổ chức)",
         "allowCommunicationComplianceEndUserReporting": "Báo cáo tin nhắn xúc phạm (độc hại, khác)",
         "allowReadingView": "Chế độ đọc trên tin nhắn",
         "allowScheduleSendSuggestions": "Gợi ý hẹn giờ gửi",

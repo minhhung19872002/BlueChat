@@ -25,7 +25,7 @@ public sealed record MeDto(
     bool ReportSecurity = true, bool ReportCompliance = true, bool GroupChatJoinLinks = false, bool PasteInternetImage = true,
     string EventEngagementReport = "Enabled", bool TownhallChat = true, string RegistrationQuestions = "AllQuestions",
     bool EventEmailEditing = true, bool ParticipantNameChange = false, bool GuestVerification = true,
-    bool DeleteAnyChatMessage = false);
+    bool DeleteAnyChatMessage = false, bool PriorityChatControl = false);
 
 public sealed record GetMe : IRequest<MeDto>;
 
@@ -129,6 +129,8 @@ public sealed class GetMeHandler(BlueChatDbContext db, ICurrentUser me, IMediato
             meeting.AnonymousUserAuthenticationMethod == BlueChat.Infrastructure.Policies.AnonymousAuthentication.OneTimePasscode,
             // Deleting anyone's group and meeting chat messages as a supervisor (T-674).
             messaging is { AllowFullChatPermissionUserToDeleteAnyMessage: true, ChatPermissionRole: BlueChat.Infrastructure.Policies.ChatPermissionRole.Full }
-                && await policies.GuestAsync(me.UserId, ct) is null && await policies.ChatsSupervisedAsync(ct));
+                && await policies.GuestAsync(me.UserId, ct) is null && await policies.ChatsSupervisedAsync(ct),
+            // Blocking colleagues' one-on-one chats (T-743).
+            messaging.AllowPriorityAccountChatControl);
     }
 }

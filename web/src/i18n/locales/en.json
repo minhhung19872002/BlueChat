@@ -1315,6 +1315,7 @@
     "externalRequest": {
       "label": "Chat request",
       "pending": "{name} is outside your organisation and wants to chat. Accept to reply, or block them.",
+      "pendingColleague": "{name} wants to chat with you for the first time. Accept to reply, or block them: they won't be told.",
       "accept": "Accept",
       "block": "Block",
       "blocked": "You blocked {name}: they can't send you messages or see your status.",
@@ -2942,6 +2943,7 @@
         "realTimeText": "Real-time text (RTT)",
         "allowAnnotations": "Annotations on shared screens",
         "allowSecurityEndUserReporting": "Report messages as a security concern (spam, phishing)",
+        "allowPriorityAccountChatControl": "Priority account chat control (block new one-on-one chats from people in the organisation)",
         "allowCommunicationComplianceEndUserReporting": "Report offensive messages (harmful, other)",
         "allowReadingView": "Reading view on messages",
         "allowScheduleSendSuggestions": "Schedule send suggestions",

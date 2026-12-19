@@ -272,6 +272,8 @@ export default function ChatPage() {
       ? (conversation.directUserOneId === currentUserId ? conversation.directUserTwoId : conversation.directUserOneId) : null,
     externalRequest: conversation.externalState === 1 ? "pending" as const : conversation.externalState === 2 ? "blocked" as const : undefined,
     externalRisk: conversation.externalState === 1 && conversation.impersonationSuspected === true,
+    // A request from a colleague under priority account chat control (T-743).
+    requestFromColleague: conversation.externalState !== undefined && conversation.externalState !== 0 && conversation.external !== true,
   })), [chats.data, chatAllowed, currentUserId, draftOf, self.data?.id, t]);
   // People who left or were removed are named from the former members (BUG-096), current members win.
   const formerMembers = useQuery({ queryKey: ["chat", selectedId ?? "none", "former-members", members.data?.length], queryFn: () => api.formerMembers(selectedId!),

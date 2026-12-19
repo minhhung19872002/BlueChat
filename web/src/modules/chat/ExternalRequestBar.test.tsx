@@ -41,3 +41,13 @@ describe("a message request from another organisation (T-330)", () => {
     expect(onAnswer).not.toHaveBeenCalled();
   });
 });
+
+describe("a chat request from a colleague (T-743)", () => {
+  it("says it is a first chat and blocks without telling them", () => {
+    const onAnswer = vi.fn();
+    render(<ExternalRequestBar state="pending" name="Ann" risk={false} colleague onAnswer={onAnswer} />);
+    expect(screen.getByText("chat.externalRequest.pendingColleague")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "chat.externalRequest.block" }));
+    expect(onAnswer).toHaveBeenCalledWith(true);
+  });
+});

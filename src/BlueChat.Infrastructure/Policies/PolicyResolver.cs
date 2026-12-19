@@ -115,6 +115,12 @@ public sealed record MessagingPolicySettings
     /// phishing (T-324).</summary>
     public bool AllowSecurityEndUserReporting { get; init; } = true;
 
+    /// <summary>"Priority account chat control" (T-743; Microsoft Learn "Block incoming chats from people inside your organization",
+    /// updated 2026-02-04, read 2026-12-20): "When someone initiates a chat, users who have this policy assigned to them can block that
+    /// person"; "This feature only affects 1:1 chats from other people inside your organization." The page names no PowerShell
+    /// parameter; off unless an admin turns it on.</summary>
+    public bool AllowPriorityAccountChatControl { get; init; }
+
     /// <summary>"AllowCommunicationComplianceEndUserReporting" (T-641): "This setting determines if users can report offensive messages to
     /// their admin for Communication Compliance." In BlueChat: reporting a message as harmful or for another reason.</summary>
     public bool AllowCommunicationComplianceEndUserReporting { get; init; } = true;

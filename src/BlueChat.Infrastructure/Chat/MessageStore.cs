@@ -595,7 +595,9 @@ public sealed class MessageStore(
 
         var reached = activity.Reached(message.Id);
         var recipients = await db.ConversationMembers.AsNoTracking().Where(member => member.ConversationId == message.ConversationId
-                && member.LeftAt == null && member.UserId != currentUser.UserId && (member.MutedUntil == null || member.MutedUntil <= now))
+                && member.LeftAt == null && member.UserId != currentUser.UserId && (member.MutedUntil == null || member.MutedUntil <= now)
+                // "You'll no longer receive their messages" (T-743): no notice for someone who blocked the sender.
+                && member.ExternalState != ExternalChatState.Blocked)
             .Select(member => member.UserId).ToListAsync(ct);
         // A hidden attendee is pushed to other attendees as their stand-in, which names nobody (T-508).
         var seenAs = await SeenAsAsync(message.ConversationId, message.SenderId, ct);
@@ -609,7 +611,7 @@ public sealed class MessageStore(
     private async Task ScheduleUrgentRemindersAsync(ChatMessage message, DateTimeOffset sentAt, CancellationToken ct)
     {
         var recipients = await db.ConversationMembers.AsNoTracking().Where(member => member.ConversationId == message.ConversationId
-                && member.LeftAt == null && member.UserId != currentUser.UserId)
+                && member.LeftAt == null && member.UserId != currentUser.UserId && member.ExternalState != ExternalChatState.Blocked)
             .Select(member => member.UserId).ToListAsync(ct);
         foreach (var recipient in recipients)
         {
