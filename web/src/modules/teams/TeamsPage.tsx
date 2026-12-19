@@ -31,6 +31,7 @@ import { LinksPanel } from "../chat/LinksPanel";
 import { ChannelNotePanel } from "./ChannelNotePanel";
 import { ChannelSearchPanel } from "./ChannelSearchPanel";
 import { ChannelDetailsPanel } from "./ChannelDetailsPanel";
+import { ChannelCard } from "./ChannelCard";
 import { searchApi } from "../../api/search";
 import { FilesPanel } from "../chat/FilesPanel";
 import { ChannelFolders, MoveToFolder } from "./ChannelFolders";
@@ -726,9 +727,21 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     </div>;
   }
 
+  // The channel card (T-739).
+  const cardOf = selected ? locate(selected.teamId, selected.channelId) : undefined;
+  const channelCard = selected && cardOf ? <ChannelCard key={selected.channelId} teamId={selected.teamId} channelId={selected.channelId}
+    channelName={cardOf.channel.name} teamName={cardOf.team.name} lastActivityAt={cardOf.channel.lastActivityAt}
+    kind={cardOf.channel.type === ChannelType.Shared ? "shared" : cardOf.channel.type === ChannelType.Private ? "private" : "standard"}
+    onNotifications={() => onChannelAction(selected, "notifications")} onCopyLink={() => onChannelAction(selected, "copyLink")}
+    onDetails={() => onChannelAction(selected, "details")}
+    onLeave={cardOf.channel.type !== ChannelType.Standard && currentUserId ? () => {
+      if (!window.confirm(t("teams.leaveChannelConfirm", { name: cardOf.channel.name }))) return;
+      void api.removeChannelMember(selected.teamId, selected.channelId, currentUserId).then(async () => { setSelected(null); await refresh(); },
+        () => message.error(t("teams.leaveChannelFailed")));
+    } : undefined} /> : null;
   return <PersonCardProvider actions={personActions}>
     {webhooks && <WebhooksDialog target={webhooks} onClose={() => setWebhooks(null)} />}
-    <TeamsWorkspace teams={summaries} channelContent={channelContent} selected={selected} onSelect={(selection) => { setPanel(null); setSelected(selection); }}
+    <TeamsWorkspace teams={summaries} channelContent={channelContent} channelCard={channelCard} selected={selected} onSelect={(selection) => { setPanel(null); setSelected(selection); }}
     unavailable={teams.isError} panel={showExternal && externalCount > 0
       ? <ExternalChannelsPanel channels={externalChannels.data ?? []} formatTime={formatTime} onClose={() => setShowExternal(false)}
         invites={<ExternalTeamInvites invites={externalInvites.data ?? []}

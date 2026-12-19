@@ -7,7 +7,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BlueChat.Application.Features.Teams;
 
-public sealed record ChannelPersonDto(Guid UserId, string? DisplayName);
+/// <summary>Owner: an owner of the channel (the team's owners for a standard channel, the channel's own owners otherwise; T-739's "channel owners").</summary>
+public sealed record ChannelPersonDto(Guid UserId, string? DisplayName, bool Owner = false);
 
 /// <summary>A recent change of the team or channel shown in the channel's details (T-737): a person joined, or the channel was made.</summary>
 public sealed record ChannelUpdateDto(string Kind, Guid? UserId, string? DisplayName, DateTimeOffset At);
@@ -47,8 +48,12 @@ public sealed class GetChannelDetailsHandler(BlueChatDbContext db, ICurrentUser 
         var readers = ChannelReaders.UserIds(db, channel);
         var people = db.Users.AsNoTracking().IgnoreQueryFilters().Where(user => user.TenantId == currentUser.TenantId || readers.Contains(user.Id));
         var memberCount = await readers.Distinct().CountAsync(ct);
-        var members = await people.Where(user => readers.Contains(user.Id)).OrderBy(user => user.DisplayName).ThenBy(user => user.Id)
-            .Take(ChannelDetailsRules.Members).Select(user => new ChannelPersonDto(user.Id, user.DisplayName)).ToListAsync(ct);
+        var owners = channel.Type == ChannelType.Standard
+            ? db.TeamMembers.Where(member => member.TeamId == team.Id && member.Role == TeamMemberRole.Owner).Select(member => member.UserId)
+            : db.ChannelMembers.Where(member => member.ChannelId == channel.Id && member.Role == ChannelMemberRole.Owner).Select(member => member.UserId);
+        // Owners first, then everyone else by name.
+        var members = await people.Where(user => readers.Contains(user.Id)).OrderByDescending(user => owners.Contains(user.Id)).ThenBy(user => user.DisplayName)
+            .ThenBy(user => user.Id).Take(ChannelDetailsRules.Members).Select(user => new ChannelPersonDto(user.Id, user.DisplayName, owners.Contains(user.Id))).ToListAsync(ct);
 
         // Who wrote here lately, the latest first: posts and replies of the channel's threads.
         var since = now - ChannelDetailsRules.ContributorWindow;

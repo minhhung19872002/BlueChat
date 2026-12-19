@@ -762,7 +762,8 @@ export interface PinnedPost { postId: string; subject: string | null; text: stri
 export interface ChannelDetails {
   description: string | null;
   memberCount: number;
-  members: { userId: string; displayName: string | null }[];
+  /** Owners first (T-739). */
+  members: { userId: string; displayName: string | null; owner?: boolean }[];
   recentContributors: { userId: string; displayName: string | null }[];
   /** The three newest pins; pinnedCount says how many there are. */
   pinned: PinnedPost[];

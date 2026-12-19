@@ -50,6 +50,8 @@ interface TeamsWorkspaceProps {
   onChannelAction?: (selection: ChannelSelection, action: ChannelAction) => void;
   /** What the selected channel shows (its posts); without it the channel shows that its content is not ready. */
   channelContent?: ReactNode;
+  /** The selected channel's card, shown while the pointer or focus is on its name (T-739). */
+  channelCard?: ReactNode;
 }
 
 /** Groups and channels supplied by the caller; no local representation of server state. */
@@ -66,9 +68,10 @@ export function moveKey(event: Pick<KeyboardEvent, "ctrlKey" | "altKey" | "shift
   return at < 0 || next < 0 || next >= order.length ? null : order[next]!;
 }
 
-export function TeamsWorkspace({ teams, onMarkAllRead, selected, onSelect, unavailable = false, actions, panel, onTeamAction, onMoveTeam, onMovePinned, onChannelAction, channelContent }: TeamsWorkspaceProps) {
+export function TeamsWorkspace({ teams, onMarkAllRead, selected, onSelect, unavailable = false, actions, panel, onTeamAction, onMoveTeam, onMovePinned, onChannelAction, channelContent, channelCard }: TeamsWorkspaceProps) {
   const { t, i18n } = useTranslation();
   const [filter, setFilter] = useState("");
+  const [cardOpen, setCardOpen] = useState(false);
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
   const [dropOn, setDropOn] = useState<string | null>(null);
   const [mobileDetail, setMobileDetail] = useState(Boolean(selected));
@@ -97,6 +100,7 @@ export function TeamsWorkspace({ teams, onMarkAllRead, selected, onSelect, unava
     && (selectedChannel?.isPrivate ? Boolean(selectedChannel.channelOwner) || (Boolean(selectedTeam?.isOwner) && !selectedChannel.hostTeamId) : Boolean(selectedTeam?.isOwner));
 
   useEffect(() => { if (selected?.channelId) setMobileDetail(true); }, [selected?.teamId, selected?.channelId]);
+  useEffect(() => setCardOpen(false), [selected?.channelId]);
   useEffect(() => { if (panel) setMobileDetail(true); }, [panel]);
   // Moving between the parts of a channel, as in chat (T-423; Microsoft Support "Keyboard shortcuts for Microsoft Teams", read
   // 2026-12-14): "Move focus to chat or channel list." Ctrl+L, "Move focus to message pane." Ctrl+M, "Go to compose box." Ctrl+R,
@@ -272,7 +276,10 @@ export function TeamsWorkspace({ teams, onMarkAllRead, selected, onSelect, unava
       <section className="bc-teams-detail" aria-label={selectedChannel?.name ?? t("shell.content")}>
         {panel ? <div className="bc-teams-panel"><button type="button" className="bc-teams-back" aria-label={t("teams.back")} onClick={() => setMobileDetail(false)}><ArrowLeftOutlined aria-hidden="true" /></button>{panel}</div>
         : selectedTeam && selectedChannel ? <>
-          <header className="bc-teams-detail-header"><button type="button" className="bc-teams-back" aria-label={t("teams.back")} onClick={() => setMobileDetail(false)}><ArrowLeftOutlined aria-hidden="true" /></button><TeamAvatar teamId={selectedTeam.id} imageKey={selectedTeam.imageKey} /><div><h2>{selectedChannel.name}</h2><p>{selectedTeam.name}</p></div>
+          <header className="bc-teams-detail-header"><button type="button" className="bc-teams-back" aria-label={t("teams.back")} onClick={() => setMobileDetail(false)}><ArrowLeftOutlined aria-hidden="true" /></button><TeamAvatar teamId={selectedTeam.id} imageKey={selectedTeam.imageKey} /><div className="bc-channel-card-anchor" onMouseEnter={() => setCardOpen(true)} onMouseLeave={() => setCardOpen(false)}
+            onFocus={() => setCardOpen(true)} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setCardOpen(false); }}
+            onKeyDown={(event) => { if (event.key === "Escape") setCardOpen(false); }}>
+            <h2 tabIndex={channelCard ? 0 : undefined}>{selectedChannel.name}</h2><p>{selectedTeam.name}</p>{cardOpen && channelCard}</div>
             {/* "Open channel details" (T-737). */}
             {onChannelAction && <button type="button" className="bc-team-tool" aria-label={t("teams.openChannelDetails", { name: selectedChannel.name })}
               onClick={() => onChannelAction({ teamId: homeOf(selectedTeam, selectedChannel), channelId: selectedChannel.id }, "details")}><InfoCircleOutlined aria-hidden="true" /></button>}

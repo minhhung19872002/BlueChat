@@ -128,6 +128,20 @@ describe("teams workspace", () => {
     expect(screen.queryByRole("button", { name: "teams.archiveChannel" })).toBeNull();
   });
 
+  it("shows the channel card while the pointer or focus is on the channel name (T-739)", () => {
+    render(<TeamsWorkspace teams={teams} selected={{ teamId: "t1", channelId: "c2" }} channelCard={<div role="dialog">card</div>} />);
+    const name = screen.getByRole("heading", { name: "Ideas" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.mouseEnter(name.parentElement!);
+    expect(screen.getByRole("dialog").textContent).toBe("card");
+    fireEvent.mouseLeave(name.parentElement!);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.focus(name);
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    fireEvent.keyDown(name, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("marks a channel with a meeting going on (T-326)", () => {
     render(<TeamsWorkspace teams={[{ id: "t1", name: "Project", channels: [{ id: "c1", name: "General", meetingLive: true }, { id: "c2", name: "Ideas" }] }]} selected={null} />);
     expect(screen.getAllByRole("img", { name: "teams.meetingLive" })).toHaveLength(1);

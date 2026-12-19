@@ -261,6 +261,9 @@ public sealed class ChannelPostsTests(StackFixture stack)
         var details = await StackFixture.DataAsync(await ben.Client.GetAsync($"{Base(team, channel)}/details"));
         details.GetProperty("description").GetString().Should().Be("Việc của dự án A");
         (details.GetProperty("memberCount").GetInt32(), details.GetProperty("members").GetArrayLength()).Should().Be((2, 2));
+        // Owners first, marked (T-739).
+        details.GetProperty("members")[0].GetProperty("userId").GetGuid().Should().Be(ann.Id);
+        details.GetProperty("members").EnumerateArray().Select(p => p.GetProperty("owner").GetBoolean()).Should().Equal(true, false);
         details.GetProperty("recentContributors").EnumerateArray().Select(p => p.GetProperty("userId").GetGuid()).Should().Equal(ben.Id, ann.Id);
         details.GetProperty("pinned").EnumerateArray().Select(p => p.GetProperty("text").GetString()).Should().Equal("bốn", "ba", "hai");
         details.GetProperty("pinnedCount").GetInt32().Should().Be(4);
