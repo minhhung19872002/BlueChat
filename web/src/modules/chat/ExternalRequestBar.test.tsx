@@ -51,3 +51,16 @@ describe("a chat request from a colleague (T-743)", () => {
     expect(onAnswer).toHaveBeenCalledWith(true);
   });
 });
+
+describe("a group chat request from outside (T-744)", () => {
+  it("accepts or deletes", () => {
+    const onAnswer = vi.fn(); const onDelete = vi.fn();
+    render(<ExternalRequestBar state="pending" name="Launch" risk={false} onAnswer={onAnswer} onDelete={onDelete} />);
+    expect(screen.getByText("chat.externalRequest.pendingGroup")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "chat.externalRequest.block" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "chat.externalRequest.delete" }));
+    expect(onDelete).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "chat.externalRequest.accept" }));
+    expect(onAnswer).toHaveBeenCalledWith(false);
+  });
+});

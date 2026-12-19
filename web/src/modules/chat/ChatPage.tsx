@@ -816,6 +816,10 @@ export default function ChatPage() {
       if (!message || !selectedId || !navigator.clipboard) throw new Error("copy");
       await navigator.clipboard.writeText(messageLink(selectedId, message.sequence, id));
     }}
+    onDeleteRequest={(id) => {
+      if (!window.confirm(t("chat.externalRequest.deleteConfirm"))) return;
+      void api.leave(id, true).then(() => queryClient.invalidateQueries({ queryKey: chatsKey }));
+    }}
     onAnswerExternal={(blocked) => { if (selectedId) void api.answerExternal(selectedId, blocked).then(() => queryClient.invalidateQueries({ queryKey: chatsKey })); }}
     onBlockAndReport={(() => {
       // A request that looks like impersonation (T-330): their latest message goes to the organisation's reports as phishing, then they are blocked.

@@ -453,6 +453,12 @@ public sealed class ExternalChatsTests(StackFixture stack)
         // Messages go both ways, to everyone in each copy.
         await DataAsync(await cat.PostAsJsonAsync($"/api/v1/chats/{group}/messages", new { clientMessageId = Guid.NewGuid(), text = "Hello South" }));
         await UntilAsync(ben, benGroup, m => m.Any(x => x.GetProperty("bodyText").GetString() == "Hello South"));
+        // Added from outside, Ben answers only once he accepts (T-744: "Select Accept or Delete").
+        (await DataAsync(await ben.GetAsync("/api/v1/chats"))).EnumerateArray().Single(c => c.GetProperty("id").GetGuid() == benGroup)
+            .GetProperty("externalState").GetInt32().Should().Be(1);
+        var early = await ben.PostAsJsonAsync($"/api/v1/chats/{benGroup}/messages", new { clientMessageId = Guid.NewGuid(), text = "too soon" });
+        (early.StatusCode, await CodeAsync(early)).Should().Be((HttpStatusCode.Conflict, "external_request_pending"));
+        await DataAsync(await ben.PutAsJsonAsync($"/api/v1/chats/{benGroup}/external-request", new { blocked = false }));
         await DataAsync(await ben.PostAsJsonAsync($"/api/v1/chats/{benGroup}/messages", new { clientMessageId = Guid.NewGuid(), text = "Hello North" }));
         await UntilAsync(cat, group, m => m.Any(x => x.GetProperty("bodyText").GetString() == "Hello North"));
 

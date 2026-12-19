@@ -715,15 +715,20 @@ public sealed class ExternalChatDispatch(BlueChatDbContext db, JobIdentity ident
         foreach (var userId in theirs.Concat(added).Distinct())
         {
             var row = rows.FirstOrDefault(r => r.UserId == userId);
+            // Added to a group chat by someone outside the organisation (T-744; Microsoft Support "Accept, block, or delete chat or meeting
+            // requests from people outside your organization"): "Select Accept or Delete" before taking part.
+            var request = added.Contains(userId) ? ExternalChatState.Pending : ExternalChatState.None;
             if (row is null)
             {
-                db.ConversationMembers.Add(new ConversationMember { ConversationId = chat.Id, UserId = userId, Role = ConversationMemberRole.Member, JoinedAt = now });
+                db.ConversationMembers.Add(new ConversationMember { ConversationId = chat.Id, UserId = userId, Role = ConversationMemberRole.Member, JoinedAt = now,
+                    ExternalState = request });
             }
             else if (row.LeftAt is not null && (added.Contains(userId) || theirs.Contains(userId)))
             {
                 row.LeftAt = null;
                 row.JoinedAt = now;
                 row.HistoryToSequence = null;
+                row.ExternalState = request;
             }
         }
 
