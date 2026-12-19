@@ -738,3 +738,6 @@ body.bc-banners-compact .ant-notification-notice-description { overflow: hidden;
 html[data-efficiency="on"] *, html[data-efficiency="on"] *::before, html[data-efficiency="on"] *::after {
   animation: none !important; transition: none !important;
 }
+/* A channel conversation in a window of its own (T-752): only the conversation, no teams list. */
+.bc-shell.is-popout .bc-teams { grid-template-columns: minmax(0, 1fr); }
+.bc-shell.is-popout .bc-teams-list, .bc-shell.is-popout .bc-teams-divider, .bc-shell.is-popout .bc-teams-back { display: none; }

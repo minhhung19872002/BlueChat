@@ -93,6 +93,8 @@ interface ChannelPostsProps {
   onPin?: (postId: string, pinned: boolean) => Promise<void>;
   /** The channel's pinned posts (T-736). */
   pinnedIds?: ReadonlySet<string>;
+  /** "Open conversation in new window" on a post (T-752); absent in that window itself. */
+  onOpenInWindow?: (postId: string) => void;
   /** Loads every reply of a post; the post's view then lists them all. */
   onShowAllReplies: (postId: string) => void;
   newestFirst: boolean;
@@ -173,7 +175,7 @@ function Banner({ color, imageId, children }: { color: string; imageId?: string 
     style={url ? { "--bc-banner-image": `url("${url}")` } as React.CSSProperties : undefined}>{children}</h3>;
 }
 
-type MessageActions = Pick<ChannelPostsProps, "currentUserId" | "onEdit" | "onDelete" | "onOwnerDelete" | "onBotDelete" | "onReact" | "onSave" | "postLink" | "nameOf" | "formatTime" | "mentionItems" | "otherChannels" | "postChannels" | "trustOf">;
+type MessageActions = Pick<ChannelPostsProps, "currentUserId" | "onEdit" | "onDelete" | "onOwnerDelete" | "onBotDelete" | "onReact" | "onSave" | "postLink" | "onOpenInWindow" | "nameOf" | "formatTime" | "mentionItems" | "otherChannels" | "postChannels" | "trustOf">;
 
 /** Choosing the channels of one's own post (T-080): this channel and the others the person may post in. */
 function PostChannelsEditor({ postId, postChannels, otherChannels, onDone }: {
@@ -210,7 +212,7 @@ function PostChannelsEditor({ postId, postChannels, otherChannels, onDone }: {
 function MessageBlock({ postId, message, actions, root = false }: { postId: string; message: ChatMessage; actions: MessageActions;
   /** The post itself, not a reply. */ root?: boolean }) {
   const { t } = useTranslation();
-  const { currentUserId, onEdit, onDelete, onOwnerDelete, onBotDelete, onReact, onSave, postLink, nameOf, formatTime, mentionItems, postChannels, otherChannels = [], trustOf } = actions;
+  const { currentUserId, onEdit, onDelete, onOwnerDelete, onBotDelete, onReact, onSave, postLink, onOpenInWindow, nameOf, formatTime, mentionItems, postChannels, otherChannels = [], trustOf } = actions;
   const [editing, setEditing] = useState(false);
   const [saved, setSaved] = useState(false);
   const [placing, setPlacing] = useState(false);
@@ -299,6 +301,7 @@ function MessageBlock({ postId, message, actions, root = false }: { postId: stri
         onClick={() => void onSave(postId, message.id).then(() => setSaved(true)).catch(() => undefined)}>{t(saved ? "posts.saved" : "posts.save")}</button>}
       {!message.isDeleted && message.kind === 0 && message.bodyText.trim() !== "" && <ReadingView author={message.senderId ? nameOf(message.senderId) : ""} text={message.bodyText} />}
       {postLink && !message.isDeleted && <CopyMessageLink asText onCopy={copyLink} />}
+      {root && onOpenInWindow && !message.isDeleted && <button type="button" data-action="window" onClick={() => onOpenInWindow(postId)}>{t("posts.openInWindow")}</button>}
       {onSave && !message.isDeleted && message.kind === 0 && <RemindMe onSet={(at) => api.setReminder(message.id, at.toISOString())} label={t("reminders.remindMe")} />}
       {/* Someone else's post or reply can be reported as suspicious (T-324). */}
       {onSave && !own && currentUserId != null && !message.isDeleted && message.kind === 0 && !message.byApp
@@ -636,9 +639,9 @@ export function ChannelPosts(props: ChannelPostsProps) {
  * opens "the threaded conversation in a side panel"
  * (support.microsoft.com/en-us/teams/teams-channels/send-or-reply-to-a-channel-message-in-microsoft-teams, read 2026-11-29). */
 function ChannelThreads({ posts, loading, nameOf, formatTime, trustOf, canPost, canReply = canPost, onUpload, cloudFiles, onPost, onReply, onShowAllReplies, currentUserId,
-  onEdit, onDelete, onOwnerDelete, onBotDelete, onReact, onSave, postLink, mentionItems, onFollow, onPin, pinnedIds, otherChannels, postChannels, onJoinMeeting, newSince }: ChannelPostsProps) {
+  onEdit, onDelete, onOwnerDelete, onBotDelete, onReact, onSave, postLink, onOpenInWindow, mentionItems, onFollow, onPin, pinnedIds, otherChannels, postChannels, onJoinMeeting, newSince }: ChannelPostsProps) {
   const { t } = useTranslation();
-  const actions: MessageActions = { currentUserId, onEdit, onDelete, onOwnerDelete, onBotDelete, onReact, onSave, postLink, nameOf, formatTime, mentionItems, otherChannels, postChannels, trustOf };
+  const actions: MessageActions = { currentUserId, onEdit, onDelete, onOwnerDelete, onBotDelete, onReact, onSave, postLink, onOpenInWindow, nameOf, formatTime, mentionItems, otherChannels, postChannels, trustOf };
   const { body, setBody, editor, reset } = useBody();
   const shareContact = useShareContact(editor, findPeople);
   const form = useRef<HTMLFormElement>(null);
@@ -722,9 +725,9 @@ function ChannelThreads({ posts, loading, nameOf, formatTime, trustOf, canPost, 
 }
 
 function ChannelPostList({ posts, loading, nameOf, formatTime, trustOf, canPost, canReply = canPost, otherChannels = [], onUpload, cloudFiles, onPost, onReply, onShowAllReplies, newestFirst, onOrderChange, currentUserId,
-  onEdit, onDelete, onOwnerDelete, onBotDelete, onReact, onSave, postLink, mentionItems, onFollow, onPin, pinnedIds, onCreatePoll, onPraise, onJoinMeeting, postChannels, newSince }: ChannelPostsProps) {
+  onEdit, onDelete, onOwnerDelete, onBotDelete, onReact, onSave, postLink, onOpenInWindow, mentionItems, onFollow, onPin, pinnedIds, onCreatePoll, onPraise, onJoinMeeting, postChannels, newSince }: ChannelPostsProps) {
   const { t } = useTranslation();
-  const actions: MessageActions = { currentUserId, onEdit, onDelete, onOwnerDelete, onBotDelete, onReact, onSave, postLink, nameOf, formatTime, mentionItems, otherChannels, postChannels, trustOf };
+  const actions: MessageActions = { currentUserId, onEdit, onDelete, onOwnerDelete, onBotDelete, onReact, onSave, postLink, onOpenInWindow, nameOf, formatTime, mentionItems, otherChannels, postChannels, trustOf };
   const [composing, setComposing] = useState(false);
   const [subject, setSubject] = useState("");
   const { body, setBody, editor, reset } = useBody();

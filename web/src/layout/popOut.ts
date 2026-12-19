@@ -10,6 +10,15 @@ export function popOut(conversationId: string): void {
   window.open(`${window.location.origin}/chat?c=${encodeURIComponent(conversationId)}&popout=1`, `bc-chat-${conversationId}`, "popup,width=520,height=760");
 }
 
+/**
+ * A channel conversation in a window of its own (T-752; Microsoft Support "View or open a full channel conversation in a new window",
+ * read 2026-12-20: "Open conversation in new window"): the post with all its replies, which can be resized beside the app.
+ */
+export function popOutChannelPost(teamId: string, channelId: string, postId: string): void {
+  const query = `team=${encodeURIComponent(teamId)}&channel=${encodeURIComponent(channelId)}&post=${encodeURIComponent(postId)}`;
+  window.open(`${window.location.origin}/teams?${query}&popout=1`, `bc-post-${postId}`, "popup,width=640,height=800");
+}
+
 /** A meeting's notes in a window of their own (T-702), beside the call. */
 export function popOutMeetingNotes(meetingId: string): void {
   window.open(`${window.location.origin}/meeting-notes/${encodeURIComponent(meetingId)}?popout=1`, `bc-notes-${meetingId}`, "popup,width=640,height=760");

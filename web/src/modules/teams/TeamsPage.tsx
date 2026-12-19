@@ -22,6 +22,7 @@ import { PraiseDialog } from "../chat/PraiseDialog";
 import { praiseApi } from "../../api/praise";
 import { pollsApi } from "../../api/polls";
 import { useLinkParams } from "../deepLink";
+import { isPopOutWindow, popOutChannelPost } from "../../layout/popOut";
 import { ChannelView } from "./ChannelView";
 import { useCalls } from "../../media/CallProvider";
 import { ChannelCalendar } from "./ChannelCalendar";
@@ -123,6 +124,8 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
   // A link to a channel's tab (T-591): ?team=…&channel=…&tab=files (read once, for that channel only).
   const linkedTab = useRef(linkParams?.get("tab") ? { channel: linkParams.get("channel"), tab: linkParams.get("tab")! } : null);
   const [openPost, setOpenPost] = useState<string | null>(null);
+  // This window shows one channel conversation (T-752): only that post, with all its replies and the reply box.
+  const [windowPost] = useState(() => (isPopOutWindow() ? linkParams?.get("post") ?? null : null));
   // A linked reply (T-440): shown and focused once its post is open with all its replies.
   const linkedReply = useRef<string | null>(null);
   // The open channel stays in the address, so reloading or copying it keeps the channel (the link above is read once).
@@ -638,9 +641,11 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     postLink={(postId, replyId) => `${window.location.origin}/teams?team=${encodeURIComponent(selected.teamId)}&channel=${encodeURIComponent(selected.channelId)}&post=${encodeURIComponent(postId)}${replyId ? `&reply=${encodeURIComponent(replyId)}` : ""}`}
     onJoinMeeting={calls.inCall ? undefined : (postId) => void api.joinChannelMeeting(selected.teamId, selected.channelId, postId)
       .then((m) => calls.prepare(m.postId, m.title)).catch(() => undefined)}
-    posts={(posts.data ?? []).map((post) => fullPosts[post.postId] && fullPosts[post.postId]!.replyCount >= post.replyCount ? fullPosts[post.postId]! : post)}
+    posts={(posts.data ?? []).filter((post) => windowPost === null || post.postId === windowPost)
+      .map((post) => fullPosts[post.postId] && fullPosts[post.postId]!.replyCount >= post.replyCount ? fullPosts[post.postId]! : post)}
+    onOpenInWindow={windowPost === null ? (postId) => popOutChannelPost(selected.teamId, selected.channelId, postId) : undefined}
     // Standard channels without moderation: "anyone can post, react, and reply" (moderation is T-081).
-    canPost={!frozen && (!moderation.data?.enabled || moderation.data.youModerate
+    canPost={windowPost === null && !frozen && (!moderation.data?.enabled || moderation.data.youModerate
       || (moderation.data.everyoneExceptGuestsCanPost && selectedTeam.myRole !== TeamRole.Guest))}
     canReply={!frozen && (!moderation.data?.enabled || moderation.data.youModerate || moderation.data.membersCanReply)}
     newestFirst={newestFirst} onOrderChange={(value) => { setNewestFirst(value); localStorage.setItem("bc.posts.newestFirst", String(value)); }}

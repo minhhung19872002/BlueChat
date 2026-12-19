@@ -44,6 +44,16 @@ describe("channel posts", () => {
     expect(screen.getAllByText("Second reply").length).toBeGreaterThan(1);
   });
 
+  it("opens a post's whole conversation in a new window, from the post only (T-752)", () => {
+    const onOpenInWindow = vi.fn();
+    render(<ChannelPosts {...base} posts={posts} newestFirst onPost={vi.fn()} onReply={vi.fn()} onOpenInWindow={onOpenInWindow} />);
+    const first = screen.getByRole("article", { name: "Plan" });
+    const buttons = within(first).getAllByRole("button", { name: "posts.openInWindow" });
+    expect(buttons).toHaveLength(1);
+    fireEvent.click(buttons[0]!);
+    expect(onOpenInWindow).toHaveBeenCalledWith("p1");
+  });
+
   it("copies a link to a post, and to a reply (T-354, T-440)", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
