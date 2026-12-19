@@ -14,6 +14,8 @@ export interface PersonCardActions {
   load: (userId: string) => Promise<PersonProfile>;
   chat: (userId: string) => void;
   call: (userId: string, video: boolean) => void;
+  /** "More options > Block contact" / "Unblock contact" (T-743, T-239): whether I may block them in our one-on-one chat, and doing it. */
+  blocking?: { state: (userId: string) => Promise<"blocked" | "blockable" | null>; set: (userId: string, blocked: boolean) => Promise<void> };
 }
 
 const Context = createContext<((userId: string, name: string) => void) | null>(null);
@@ -56,6 +58,17 @@ export function PersonCard({ userId, name, actions, onClose, onOpen }: { userId:
   const alerting = useAvailabilityAlert(userId);
   const [person, setPerson] = useState<PersonProfile | null>(null);
   const [copied, setCopied] = useState(false);
+  const [block, setBlock] = useState<"blocked" | "blockable" | null>(null);
+  useEffect(() => {
+    let live = true;
+    void actions.blocking?.state(userId).then((found) => { if (live) setBlock(found); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [actions, userId]);
+  const toggleBlock = async () => {
+    if (!block || !actions.blocking || (block === "blockable" && !window.confirm(t("chat.blockConfirm")))) return;
+    await actions.blocking.set(userId, block === "blockable").catch(() => undefined);
+    setBlock(await actions.blocking.state(userId).catch(() => null));
+  };
   useEffect(() => {
     let live = true;
     void actions.load(userId).then((found) => { if (live) setPerson(found); }).catch(() => undefined);
@@ -103,6 +116,7 @@ export function PersonCard({ userId, name, actions, onClose, onOpen }: { userId:
       <button type="button" onClick={() => { actions.chat(userId); onClose(); }}><MessageOutlined aria-hidden="true" /> {t("person.chat")}</button>
       <button type="button" onClick={() => { actions.call(userId, false); onClose(); }}><PhoneOutlined aria-hidden="true" /> {t("person.call")}</button>
       <button type="button" onClick={() => { actions.call(userId, true); onClose(); }}><VideoCameraOutlined aria-hidden="true" /> {t("person.videoCall")}</button>
+      {block && <button type="button" onClick={() => void toggleBlock()}>{t(block === "blocked" ? "person.unblockContact" : "person.blockContact")}</button>}
     </div>
     {/* Told when they become available (T-360), kept on this device. */}
     <label className="bc-person-alert"><input type="checkbox" checked={alerting}

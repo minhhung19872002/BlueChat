@@ -100,3 +100,19 @@ describe("profile card (T-344)", () => {
       .toBe("Mon–Thu 9:00–17:00, Fri 9:00–12:00 (UTC)");
   });
 });
+
+describe("block contact on the profile card (T-743)", () => {
+  it("blocks the person in our chat, then offers unblocking", async () => {
+    presenceApi.get.mockResolvedValue([]);
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const state = vi.fn().mockResolvedValueOnce("blockable").mockResolvedValue("blocked");
+    const set = vi.fn().mockResolvedValue(undefined);
+    const actions = { load: vi.fn().mockResolvedValue({ userId: "u1", displayName: "Lan Pham", email: null, isGuest: false, department: null, jobTitle: null,
+      managers: [], directReports: [] }), chat: vi.fn(), call: vi.fn(), blocking: { state, set } };
+    render(<PersonCardProvider actions={actions}><PersonName userId="u1" name="Lan" /></PersonCardProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "person.open:Lan" }));
+    fireEvent.click(await screen.findByRole("button", { name: "person.blockContact" }));
+    await waitFor(() => expect(set).toHaveBeenCalledWith("u1", true));
+    expect(await screen.findByRole("button", { name: "person.unblockContact" })).toBeTruthy();
+  });
+});

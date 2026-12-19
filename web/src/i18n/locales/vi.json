@@ -3752,6 +3752,8 @@
     "copied": "Đã sao chép",
     "chat": "Nhắn tin",
     "call": "Gọi",
+    "blockContact": "Chặn liên hệ",
+    "unblockContact": "Bỏ chặn liên hệ",
     "videoCall": "Gọi video"
   },
   "links": {

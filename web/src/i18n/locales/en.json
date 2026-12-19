@@ -3752,6 +3752,8 @@
     "copied": "Copied",
     "chat": "Chat",
     "call": "Call",
+    "blockContact": "Block contact",
+    "unblockContact": "Unblock contact",
     "videoCall": "Video call"
   },
   "links": {
