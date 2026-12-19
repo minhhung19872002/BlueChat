@@ -26,6 +26,7 @@ import { SafeHtml } from "../chat/SafeHtml";
 import { AttachmentList } from "../chat/Attachments";
 import { ImageLightbox, LightboxContext, type LightboxImage } from "../chat/Lightbox";
 import { RichEditor, type MentionItem, type RichEditorHandle } from "../chat/RichEditor";
+import { useShareContact } from "../chat/useShareContact";
 import { EmojiGlyph } from "../chat/EmojiGlyph";
 import { PollCard } from "../chat/PollCard";
 import { AdaptiveCard } from "../chat/AdaptiveCard";
@@ -551,6 +552,9 @@ function plainHtml(text: string): string {
 }
 
 /** A composer's body: the editor's HTML (formatting and mentions) and its plain text. */
+/** People in the organisation, for sharing a contact (T-750); the client is read only when searching. */
+const findPeople = (query: string) => api.people(query);
+
 function useBody() {
   const [body, setBody] = useState({ html: "", text: "" });
   const editor = useRef<RichEditorHandle>(null);
@@ -567,6 +571,7 @@ function ReplyBox({ postId, onReply, startOpen = false, mentionItems, offerChann
   const [open, setOpen] = useState(startOpen);
   const [alsoToChannel, setAlsoToChannel] = useState(false);
   const { body, setBody, editor, reset } = useBody();
+  const shareContact = useShareContact(editor, findPeople);
   const form = useRef<HTMLFormElement>(null);
   const attachments = useAttachments(onUpload, cloudFiles?.copy);
   const fileDrop = useFileDrop<HTMLFormElement>(onUpload ? attachments.attach : undefined);
@@ -592,7 +597,8 @@ function ReplyBox({ postId, onReply, startOpen = false, mentionItems, offerChann
     {commands.list}
     <RichEditor ref={editor} label={t("posts.replyLabel")} placeholder={t("posts.replyLabel")} mentionItems={mentionItems} enterSends
       onFiles={onUpload ? attachments.attach : undefined} showToolbar={format.on}
-      onChange={(html, text) => setBody({ html, text })} onSubmit={() => form.current?.requestSubmit()} />
+      onChange={(html, text) => setBody({ html, text })} onSubmit={() => form.current?.requestSubmit()} {...shareContact.editorProps} />
+    {shareContact.dialog}
     <AttachmentChips attachments={attachments} />
     <div className="bc-post-new-actions">
       {format.button}{emoji.button}{sticker.button}{clip.button}
@@ -634,6 +640,7 @@ function ChannelThreads({ posts, loading, nameOf, formatTime, trustOf, canPost, 
   const { t } = useTranslation();
   const actions: MessageActions = { currentUserId, onEdit, onDelete, onOwnerDelete, onBotDelete, onReact, onSave, postLink, nameOf, formatTime, mentionItems, otherChannels, postChannels, trustOf };
   const { body, setBody, editor, reset } = useBody();
+  const shareContact = useShareContact(editor, findPeople);
   const form = useRef<HTMLFormElement>(null);
   const [open, setOpen] = useState<string | null>(null);
   const attachments = useAttachments(onUpload, cloudFiles?.copy);
@@ -678,7 +685,8 @@ function ChannelThreads({ posts, loading, nameOf, formatTime, trustOf, canPost, 
         {commands.list}
         <RichEditor ref={editor} label={t("posts.message")} placeholder={t("posts.threadPlaceholder")} mentionItems={mentionItems} enterSends
           onFiles={onUpload ? attachments.attach : undefined} showToolbar={format.on}
-          onChange={(html, text) => setBody({ html, text })} onSubmit={() => form.current?.requestSubmit()} />
+          onChange={(html, text) => setBody({ html, text })} onSubmit={() => form.current?.requestSubmit()} {...shareContact.editorProps} />
+        {shareContact.dialog}
         <AttachmentChips attachments={attachments} />
         <div className="bc-post-new-actions">
           {format.button}{emoji.button}{sticker.button}{clip.button}
@@ -720,6 +728,7 @@ function ChannelPostList({ posts, loading, nameOf, formatTime, trustOf, canPost,
   const [composing, setComposing] = useState(false);
   const [subject, setSubject] = useState("");
   const { body, setBody, editor, reset } = useBody();
+  const shareContact = useShareContact(editor, findPeople);
   const form = useRef<HTMLFormElement>(null);
   const [announcement, setAnnouncement] = useState<string | null>(null);
   const [alsoIn, setAlsoIn] = useState<Set<string> | null>(null);
@@ -769,7 +778,8 @@ function ChannelPostList({ posts, loading, nameOf, formatTime, trustOf, canPost,
       {commands.list}
       <RichEditor ref={editor} label={t("posts.message")} placeholder={t("posts.message")} mentionItems={mentionItems}
         onFiles={onUpload ? attachments.attach : undefined} showToolbar={format.on}
-        onChange={(html, text) => setBody({ html, text })} onSubmit={() => form.current?.requestSubmit()} />
+        onChange={(html, text) => setBody({ html, text })} onSubmit={() => form.current?.requestSubmit()} {...shareContact.editorProps} />
+      {shareContact.dialog}
       <AttachmentChips attachments={attachments} />
       {alsoIn !== null && announcement === null && <fieldset className="bc-team-choice"><legend>{t("posts.crossPostTo")}</legend>
         {otherChannels.map((channel) => <label key={channel.id}><input type="checkbox" checked={alsoIn.has(channel.id)}

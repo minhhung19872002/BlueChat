@@ -1,7 +1,8 @@
 import { useFileDrop } from "./useFileDrop";
 import { usePresence } from "../../presence/presenceStore";
 import { ClockCircleOutlined, CloudOutlined, FontSizeOutlined, PaperClipOutlined, SendOutlined, SmileOutlined, BarChartOutlined, TrophyOutlined, PictureOutlined, VideoCameraOutlined } from "@ant-design/icons";
-import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useShareContact } from "./useShareContact";
 import { useTranslation } from "react-i18next";
 import { nextDraftRevision } from "../../api/draftRevision";
 import { EmojiPicker } from "./EmojiPicker";
@@ -71,9 +72,6 @@ interface ChatComposerProps {
   searchPeople?: (query: string) => Promise<Person[]>;
 }
 
-// Loaded when first opened: the people picker brings the rest of the people module with it (T-750).
-const ShareContactDialog = lazy(() => import("./ShareContactDialog").then((module) => ({ default: module.ShareContactDialog })));
-
 /** At most this many files on one message (the server's limit). */
 const MAX_FILES = 10;
 
@@ -85,11 +83,11 @@ const emojis = ["😀", "😊", "👍", "❤️", "🎉", "👀"];
 export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true, initialHtml = "", initialImportance = 0, draftClearedSignal = 0, onDraftChange, importanceEnabled = false, onSchedule, mentionItems, suggestScheduleFor, onCreatePoll, onPraise, commands = [], loadCloudFiles, searchPeople }: ChatComposerProps) {
   const [cloud, setCloud] = useState<CloudFile[]>([]);
   const [showCloud, setShowCloud] = useState(false);
-  const [sharingContact, setSharingContact] = useState(false);
   // Urgent messages, as the messaging policy allows (BUG-133).
   const urgentAllowed = useSession((state) => state.me?.urgentMessages) !== false;
   const { t, i18n } = useTranslation();
   const editor = useRef<RichEditorHandle>(null);
+  const shareContact = useShareContact(editor, searchPeople);
   const [body, setBody] = useState({ html: initialHtml, text: textOf(initialHtml) });
   const [importance, setImportance] = useState(initialImportance);
   const [scheduling, setScheduling] = useState(false);
@@ -293,10 +291,8 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
       <RichEditor ref={editor} label={t("composer.label")} placeholder={t("composer.placeholder")} initialHtml={initialHtml} disabled={sending}
         mentionItems={mentionItems} showToolbar={expanded} enterSends={!expanded} onChange={changeBody} onSubmit={() => void send()}
         onFiles={attachmentsEnabled ? addFiles : undefined}
-        onShareContact={searchPeople ? () => setSharingContact(true) : undefined} shareContactLabel={t("composer.shareContact")} />
-      {sharingContact && searchPeople && <Suspense fallback={null}><ShareContactDialog search={searchPeople}
-        onClose={() => { setSharingContact(false); editor.current?.focus(); }}
-        onShare={(people) => { setSharingContact(false); editor.current?.insertContacts?.(people.map((person) => ({ id: person.userId, label: person.displayName }))); }} /></Suspense>}
+        {...shareContact.editorProps} />
+      {shareContact.dialog}
       {attachmentsEnabled && files.length > 0 && <ul className="bc-composer-attachments">{files.map((file, index) => <li key={`${file.name}-${index}`}><PaperClipOutlined aria-hidden="true" /> {file.name}
         {/* Alt text before sending (T-707): "Select More actions on the attachment. Select Add alt text." */}
         {file.type.startsWith("image/") && <button type="button" disabled={sending} onClick={() => setDescribing(file)}
