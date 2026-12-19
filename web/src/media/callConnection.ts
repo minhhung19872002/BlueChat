@@ -13,6 +13,15 @@ const SPEECH_BITRATE = 32_000;
  * How my camera and screen go out (T-670): 720p at most by default; a town hall's events policy may allow 1080p and a higher bitrate.
  * The camera's full-size simulcast layer and the screen get the bitrate; null leaves the screen's to the browser.
  */
+/**
+ * My meeting policy's media bit rate (T-756; Set-CsTeamsMeetingPolicy MediaBitRateKb, "the media bit rate for audio/video/app sharing
+ * transmissions in meetings"): the lower of a stream's own rate and the cap, in bit/s; no cap leaves the stream's rate as it is.
+ */
+export function capBitrate(rate: number | undefined, capKbps: number | null | undefined): number | undefined {
+  if (!capKbps) return rate;
+  return rate === undefined ? capKbps * 1000 : Math.min(rate, capKbps * 1000);
+}
+
 export function videoPlan(limits: VideoLimits | null, efficient: boolean = efficiencyOn()): { camera: MediaTrackConstraints; cameraBitrate: number; screenHeight: number | null; screenBitrate: number | null } {
   const sharp = limits?.maxHeight === 1080;
   const high = limits?.highBitrate === true;
@@ -212,9 +221,13 @@ export class CallConnection {
   private screen: MediaStreamTrack | null = null;
   private plan = videoPlan(null);
 
-  /** A town hall's limits (T-670), given before joining. */
-  setVideoLimits(limits: VideoLimits | null): void {
+  /** My policy's cap per stream in kbit/s (T-756); null for none. */
+  private bitRateCap: number | null = null;
+
+  /** A town hall's limits (T-670) and my policy's bit rate cap (T-756), given before joining. */
+  setVideoLimits(limits: VideoLimits | null, bitRateKb: number | null = null): void {
     this.plan = videoPlan(limits);
+    this.bitRateCap = bitRateKb;
   }
   private audioSender: RTCRtpSender | null = null;
   private screenSound: { system: MediaStreamTrack; mix: AudioMix } | null = null;
@@ -306,9 +319,9 @@ export class CallConnection {
     const cameraTransceiver = this.pc.addTransceiver("video", {
       direction: "sendrecv", streams: [media],
       sendEncodings: [
-        { rid: "q", scaleResolutionDownBy: 4, maxBitrate: 150_000 },
-        { rid: "h", scaleResolutionDownBy: 2, maxBitrate: 500_000 },
-        { rid: "f", maxBitrate: this.plan.cameraBitrate },
+        { rid: "q", scaleResolutionDownBy: 4, maxBitrate: capBitrate(150_000, this.bitRateCap) },
+        { rid: "h", scaleResolutionDownBy: 2, maxBitrate: capBitrate(500_000, this.bitRateCap) },
+        { rid: "f", maxBitrate: capBitrate(this.plan.cameraBitrate, this.bitRateCap) },
       ],
     });
     this.cameraSender = cameraTransceiver.sender;
@@ -555,7 +568,7 @@ export class CallConnection {
     if (!this.audioSender) return;
     const parameters = this.audioSender.getParameters();
     if (!parameters.encodings?.length) return;
-    parameters.encodings[0]!.maxBitrate = readDevicePrefs().musicMode ? undefined : SPEECH_BITRATE;
+    parameters.encodings[0]!.maxBitrate = capBitrate(readDevicePrefs().musicMode ? undefined : SPEECH_BITRATE, this.bitRateCap);
     await this.audioSender.setParameters(parameters).catch((e: unknown) => console.warn("audio bitrate cap failed", e));
   }
 
@@ -687,10 +700,11 @@ export class CallConnection {
     track.onended = () => void this.stopSharing();
     this.screen = track;
     await this.screenTransceiver.sender.replaceTrack(track);
-    if (this.plan.screenBitrate) {
+    const screenRate = capBitrate(this.plan.screenBitrate ?? undefined, this.bitRateCap);
+    if (screenRate) {
       const parameters = this.screenTransceiver.sender.getParameters();
       if (parameters.encodings?.[0]) {
-        parameters.encodings[0].maxBitrate = this.plan.screenBitrate;
+        parameters.encodings[0].maxBitrate = screenRate;
         await this.screenTransceiver.sender.setParameters(parameters).catch(() => undefined);
       }
     }

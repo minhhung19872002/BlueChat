@@ -410,6 +410,12 @@ public sealed record MeetingPolicySettings
     /// <summary>"Manage external bots and their access to meetings" (learn.microsoft.com/microsoftteams/manage-external-bots, updated
     /// 2026-11-24, read 2026-12-14; T-515): ExternalBotAccessMode, by default "When detected, require approval before joining".</summary>
     public ExternalBotAccessMode ExternalBotAccessMode { get; init; } = ExternalBotAccessMode.RequireApprovalWhenDetected;
+
+    /// <summary>"MediaBitRateKb: Determines the media bit rate for audio/video/app sharing transmissions in meetings." (T-756; learn.microsoft.com
+    /// Set-CsTeamsMeetingPolicy, updated 2026-12-11, read 2026-12-20): the most each stream a person sends may use, in kbit/s; null for no cap.</summary>
+    public int? MediaBitRateKb { get; init; }
+
+    public const int MinMediaBitRateKb = 30, MaxMediaBitRateKb = 100_000;
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<ExternalBotAccessMode>))]

@@ -3127,6 +3127,7 @@
         "allowChannelMeetingScheduling": "Schedule channel meetings",
         "autoAdmittedUsers": "Who goes straight in (new meetings)",
         "designatedPresenterRoleMode": "Who presents (new meetings)",
+        "mediaBitRateKb": "Media bit rate per stream they send (kbit/s)",
         "screenSharingMode": "Their screen sharing in calls and meetings",
         "externalBotAccessMode": "Automated participants joining by the link",
         "ipAudioMode": "Audio in meetings and group calls",

@@ -100,6 +100,8 @@ export interface CallTicket {
   elsewhere?: boolean;
   /** The meeting was full when I came (T-719): I watch and listen only. */
   viewOnly?: boolean;
+  /** My meeting policy's cap per stream I send, kbit/s (T-756). */
+  mediaBitRateKb?: number | null;
 }
 
 /** Calls of another organisation I am in (an external chat or a shared channel, T-239/T-073): their routes go through that host. */

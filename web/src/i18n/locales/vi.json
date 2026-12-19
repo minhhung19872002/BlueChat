@@ -3127,6 +3127,7 @@
         "allowChannelMeetingScheduling": "Lên lịch cuộc họp trong kênh",
         "autoAdmittedUsers": "Ai vào thẳng (cuộc họp mới)",
         "designatedPresenterRoleMode": "Ai trình bày (cuộc họp mới)",
+        "mediaBitRateKb": "Tốc độ bit tối đa mỗi luồng họ gửi (kbit/s)",
         "screenSharingMode": "Chia sẻ màn hình của họ trong cuộc gọi và cuộc họp",
         "externalBotAccessMode": "Người dự tự động vào bằng liên kết",
         "ipAudioMode": "Âm thanh trong cuộc họp và cuộc gọi nhóm",

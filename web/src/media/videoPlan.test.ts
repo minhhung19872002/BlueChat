@@ -21,3 +21,14 @@ describe("how my camera and screen go out (T-670)", () => {
     expect(videoPlan({ maxHeight: 1080, highBitrate: false }).cameraBitrate).toBe(2_500_000);
   });
 });
+
+describe("my meeting policy's media bit rate (T-756)", async () => {
+  const { capBitrate } = await import("./callConnection");
+  it("caps each stream at the policy's rate and leaves it alone without one", () => {
+    expect(capBitrate(1_200_000, 800)).toBe(800_000);
+    expect(capBitrate(150_000, 800)).toBe(150_000);
+    expect(capBitrate(undefined, 800)).toBe(800_000);
+    expect(capBitrate(1_200_000, null)).toBe(1_200_000);
+    expect(capBitrate(undefined, null)).toBeUndefined();
+  });
+});

@@ -142,6 +142,29 @@ public sealed class CallingPolicyTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task The_meeting_policy_caps_the_bit_rate_of_what_someone_sends()
+    {
+        var tenant = "mbr-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = await PersonAsync(tenant, "Ann");
+        var bob = await PersonAsync(tenant, "Bob");
+        var admin = await PersonAsync(tenant, "Admin", ["Chat.Admin"]);
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-mbr");
+
+        // T-756: Set-CsTeamsMeetingPolicy MediaBitRateKb; out-of-range values are refused.
+        await DataAsync(await admin.Client.PostAsJsonAsync("/api/v1/admin/policies", new { type = (int)PolicyType.Meeting, name = "Global", settings = new { } }));
+        (await admin.Client.PostAsJsonAsync("/api/v1/admin/policies",
+            new { type = (int)PolicyType.Meeting, name = "Too low", settings = new { mediaBitRateKb = 10 } })).StatusCode.Should().Be(System.Net.HttpStatusCode.BadRequest);
+        var policy = (await DataAsync(await admin.Client.PostAsJsonAsync("/api/v1/admin/policies",
+            new { type = (int)PolicyType.Meeting, name = "Branch office", settings = new { mediaBitRateKb = 800 } }))).GetProperty("id").GetGuid();
+        await DataAsync(await admin.Client.PostAsJsonAsync($"/api/v1/admin/policies/{policy}/assignments", new { userIds = new[] { bob.Id } }));
+        var chat = (await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = bob.Id }))).GetProperty("id").GetGuid();
+        var call = (await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = true }))).GetProperty("id").GetGuid();
+        (await DataAsync(await bob.Client.PostAsync($"/api/v1/calls/{call}/ticket", null))).GetProperty("mediaBitRateKb").GetInt32().Should().Be(800);
+        (await DataAsync(await ann.Client.PostAsync($"/api/v1/calls/{call}/ticket", null))).GetProperty("mediaBitRateKb").ValueKind
+            .Should().Be(System.Text.Json.JsonValueKind.Null);
+    }
+
+    [Fact]
     public async Task The_meeting_policy_takes_away_someones_camera_microphone_or_screen_sharing_in_calls()
     {
         var tenant = "mpol-" + Guid.NewGuid().ToString("N")[..10];

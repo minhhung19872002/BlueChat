@@ -88,6 +88,7 @@ public static class PolicySettingsSchemas
             TeamsPolicySettings t => t.WebsiteTabDomains.Count <= 200 && t.WebsiteTabDomains.All(d => d.Length is > 0 and <= 253)
                 && t.HiddenTeamTemplates.Count <= TeamsPolicySettings.MaxHiddenTeamTemplates && t.HiddenTeamTemplates.Distinct().Count() == t.HiddenTeamTemplates.Count,
             MeetingPolicySettings m => m.NewMeetingRecordingExpirationDays is -1 or (>= 1 and <= 99_999)
+                && m.MediaBitRateKb is null or (>= MeetingPolicySettings.MinMediaBitRateKb and <= MeetingPolicySettings.MaxMediaBitRateKb)
                 && (m.PreMeetingConsentMessage?.Length ?? 0) <= MeetingPolicySettings.MaxConsentMessage
                 && m.HiddenMeetingTemplates.Count <= MeetingPolicySettings.MaxHiddenMeetingTemplates
                 && m.HiddenMeetingTemplates.Distinct().Count() == m.HiddenMeetingTemplates.Count
