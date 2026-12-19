@@ -542,6 +542,8 @@
   "error.webinar_other_organization": "Bạn đang đăng nhập tổ chức khác. Đăng xuất để đăng ký với tư cách khách.",
   "error.app_message": "Tin này do ứng dụng đăng: chỉ ứng dụng sửa hoặc xoá được.",
   "error.external_chat_only": "Chỉ chat với người của tổ chức khác mới có mục này.",
+  "error.call_timer_forbidden": "Chỉ người tổ chức và người trình bày đặt được đồng hồ của cuộc họp.",
+  "error.call_timer_state": "Đồng hồ không làm được việc đó lúc này.",
   "error.external_request_pending": "Hãy chấp nhận yêu cầu chat trước.",
   "error.card_action_unsupported": "Chỉ thẻ của bot mới gửi hành động về bot.",
   "error.card_action_invalid": "Hành động thẻ không hợp lệ.",

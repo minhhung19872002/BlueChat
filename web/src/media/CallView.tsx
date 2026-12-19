@@ -10,7 +10,8 @@ import { useMirror } from "./mirror";
 import { useMeetingEnd } from "./useMeetingEnd";
 import { useResolvedTheme } from "../theme/systemTheme";
 import type { ShownReaction } from "../api/brandedReactions";
-import { AppstoreAddOutlined, LogoutOutlined, ArrowsAltOutlined, DashboardOutlined, ShrinkOutlined, CommentOutlined, CompressOutlined, DownOutlined, ExpandOutlined, HourglassOutlined, ReloadOutlined, LockOutlined, SettingOutlined, AppstoreOutlined, AudioMutedOutlined, AudioOutlined, DesktopOutlined, LeftOutlined, LikeOutlined, PushpinOutlined, RightOutlined, StarOutlined, MessageOutlined, PauseCircleOutlined, PhoneOutlined, StopOutlined, TeamOutlined, ApartmentOutlined, FileTextOutlined, QuestionCircleOutlined, VideoCameraAddOutlined, UserAddOutlined, VideoCameraOutlined, EyeOutlined, EyeInvisibleOutlined } from "@ant-design/icons";
+import { FieldTimeOutlined, AppstoreAddOutlined, LogoutOutlined, ArrowsAltOutlined, DashboardOutlined, ShrinkOutlined, CommentOutlined, CompressOutlined, DownOutlined, ExpandOutlined, HourglassOutlined, ReloadOutlined, LockOutlined, SettingOutlined, AppstoreOutlined, AudioMutedOutlined, AudioOutlined, DesktopOutlined, LeftOutlined, LikeOutlined, PushpinOutlined, RightOutlined, StarOutlined, MessageOutlined, PauseCircleOutlined, PhoneOutlined, StopOutlined, TeamOutlined, ApartmentOutlined, FileTextOutlined, QuestionCircleOutlined, VideoCameraAddOutlined, UserAddOutlined, VideoCameraOutlined, EyeOutlined, EyeInvisibleOutlined } from "@ant-design/icons";
+import { StageTimer } from "./StageTimer";
 import { CallChat } from "./CallChat";
 import { ChatBubbles } from "./ChatBubbles";
 import { QaPanel } from "./QaPanel";
@@ -849,6 +850,9 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   const [noting, setNoting] = useState(false);
   const [appsOpen, setAppsOpen] = useState(false);
   const [healthOpen, setHealthOpen] = useState(false);
+  // The stage timer's controls (T-746), for those who run the meeting or present.
+  const [timing, setTiming] = useState(false);
+  const mayTime = runsMeeting(role) || role === CallRole.Presenter;
   // The smaller meeting window (T-695; Microsoft Support "Multitask during a Microsoft Teams meeting", read 2026-12-15: "a smaller meeting
   // window will appear in the corner of your screen" … "You can also control your mic and camera, share content, and leave the meeting."):
   // the call shrinks to a corner, the app behind it works as usual, and the call goes on (its sound keeps playing).
@@ -943,6 +947,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
             onClear={() => connection.clearMarks()} /></div></div>
         <figcaption>{t("call.yourScreen")}</figcaption>
       </figure>}
+      {meetingId && call && <StageTimer callId={callId} timer={call.timer} canSet={mayTime} open={timing} />}
       <p className="bc-call-status" role="status">
         {snapshot.state === "connecting" ? t("call.connecting") : snapshot.state === "reconnecting" ? t("call.reconnecting")
           : snapshot.onHold ? t("call.youHold")
@@ -1243,6 +1248,8 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
           aria-label={t(call.recording ? "recording.stop" : "recording.start")}
           onClick={() => { setRecordingError(null); void callsApi.setRecording(callId, !call.recording)
             .catch((error: unknown) => setRecordingError(error instanceof ApiError && error.code === "recording_disabled" ? "recording.disabled" : "recording.failed")); }}><VideoCameraAddOutlined aria-hidden="true" /></button>],
+          ["timer", meetingId && mayTime && <button type="button" aria-pressed={timing} aria-label={t("call.timer.title")} onClick={() => setTiming((open) => !open)}>
+          <FieldTimeOutlined aria-hidden="true" /></button>],
           ["notes", meetingId && <button type="button" aria-pressed={noting} aria-label={t("meetingNotes.title")} onClick={() => setNoting((open) => !open)}>
           <FileTextOutlined aria-hidden="true" /></button>],
           ["health", <button type="button" aria-pressed={healthOpen} aria-label={t("health.title")} onClick={() => setHealthOpen((open) => !open)}>

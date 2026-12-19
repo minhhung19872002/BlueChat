@@ -542,6 +542,8 @@
   "error.webinar_other_organization": "You're signed in to another organization. Sign out to register as a guest.",
   "error.app_message": "An app posted this message: only the app can change it.",
   "error.external_chat_only": "Only a chat with someone of another organisation has this.",
+  "error.call_timer_forbidden": "Only the meeting's organisers and presenters can set the timer.",
+  "error.call_timer_state": "The timer can't do that now.",
   "error.external_request_pending": "Accept the chat request first.",
   "error.card_action_unsupported": "Only a bot's card sends its actions back to it.",
   "error.card_action_invalid": "This card action is not valid.",

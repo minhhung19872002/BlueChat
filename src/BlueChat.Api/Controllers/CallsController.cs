@@ -94,6 +94,13 @@ public sealed class CallsController(IMediator mediator) : ControllerBase
 
     public sealed record LockBody(bool Locked);
 
+    /// <summary>The timer on the meeting stage (T-746): start (with seconds), pause, resume, reset or stop.</summary>
+    [HttpPut("calls/{callId:guid}/timer")]
+    public async Task<ApiResponse<CallDto>> SetTimer(Guid callId, TimerBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SetCallTimer(callId, body.Action, body.Seconds), ct));
+
+    public sealed record TimerBody(CallTimerAction Action, int? Seconds);
+
     /// <summary>An interpreter switches the language they interpret into (T-598).</summary>
     [HttpPut("calls/{callId:guid}/interpreting")]
     public async Task<ApiResponse<CallDto>> SetInterpreting(Guid callId, InterpretingBody body, CancellationToken ct) =>

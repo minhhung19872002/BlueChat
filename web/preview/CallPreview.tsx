@@ -17,6 +17,8 @@ const call: CallInfo = {
   participants: [{ userId: "me", response: 1, joinedAt: "", role: 0, displayName: "Bạn" },
     ...people.map((p, i) => ({ userId: p.id, response: 1, joinedAt: "", role: i === 0 ? 1 : 2, displayName: p.name })),
     { userId: "w1", response: 4, joinedAt: null, role: 2, displayName: "Khách chờ" }],
+  // ?call&options&timer: the stage timer running (T-746).
+  timer: new URLSearchParams(window.location.search).has("timer") ? { seconds: 300, endsAt: new Date(Date.now() + 185000).toISOString(), remainingSeconds: null } : null,
 };
 
 /** ?call&share: Lan shares a screen (a canvas) and I share mine too, to see the frame, the stop bar and the zoom. */

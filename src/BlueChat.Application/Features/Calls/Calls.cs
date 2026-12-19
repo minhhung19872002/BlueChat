@@ -35,7 +35,12 @@ public sealed record CallDto(Guid Id, Guid ConversationId, bool Video, CallState
     /// and cameras on or off, unless the meeting manages what attendees see.</summary>
     bool PresentersLimited = false,
     /// <summary>The meeting is full (T-722): newcomers join view-only, which its organisers and presenters are told.</summary>
-    bool AtCapacity = false);
+    bool AtCapacity = false,
+    /// <summary>The timer on the meeting stage (T-746), for everyone in it.</summary>
+    CallTimerDto? Timer = null);
+
+/// <summary>A meeting stage timer (T-746): set for <c>Seconds</c>; running until <c>EndsAt</c>, or paused with <c>RemainingSeconds</c> left.</summary>
+public sealed record CallTimerDto(int Seconds, DateTimeOffset? EndsAt, int? RemainingSeconds);
 
 /// <summary><see cref="Guest"/>: an anonymous guest (T-178) — shown with an "Unverified" label.</summary>
 public sealed record CallParticipantDto(Guid UserId, CallResponse Response, DateTimeOffset? JoinedAt, CallRole? Role = null, string? DisplayName = null,
@@ -198,7 +203,8 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
             SilentHold: await SilentHoldAsync(call, ct), NamesEditable: await NamesEditableAsync(call, ct), PresentersLimited: await PresentersLimitedAsync(call, ct),
             AtCapacity: participants.Any(p => p.ViewOnly) || (participants.Count(p => p.Response == CallResponse.Joined && !p.ViewOnly)
                 >= GetCallTicketHandler.MainMeetingCapacity - GetCallTicketHandler.ReservedForPresenters
-                && await db.Meetings.AsNoTracking().AnyAsync(m => m.ConversationId == call.ConversationId && m.Type != MeetingType.TownHall, ct)));
+                && await db.Meetings.AsNoTracking().AnyAsync(m => m.ConversationId == call.ConversationId && m.Type != MeetingType.TownHall, ct)),
+            Timer: call.TimerSeconds is { } seconds ? new CallTimerDto(seconds, call.TimerEndsAt, call.TimerRemainingSeconds) : null);
     }
 
     private async Task<bool> PresentersLimitedAsync(Call call, CancellationToken ct)

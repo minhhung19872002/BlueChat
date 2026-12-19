@@ -956,6 +956,18 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("tenant_id");
 
+                    b.Property<DateTimeOffset?>("TimerEndsAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("timer_ends_at");
+
+                    b.Property<int?>("TimerRemainingSeconds")
+                        .HasColumnType("integer")
+                        .HasColumnName("timer_remaining_seconds");
+
+                    b.Property<int?>("TimerSeconds")
+                        .HasColumnType("integer")
+                        .HasColumnName("timer_seconds");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");

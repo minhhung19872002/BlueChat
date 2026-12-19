@@ -1568,6 +1568,15 @@ public sealed class Call : Entity
     /// <summary>Locked by a delegator in it (T-533): delegates may not join it.</summary>
     public bool DelegatesLocked { get; set; }
 
+    /// <summary>A timer on the meeting stage (T-746): how long it was set for; null when there is none.</summary>
+    public int? TimerSeconds { get; set; }
+
+    /// <summary>When a running timer reaches zero; null while it is paused (or none).</summary>
+    public DateTimeOffset? TimerEndsAt { get; set; }
+
+    /// <summary>What a paused timer has left.</summary>
+    public int? TimerRemainingSeconds { get; set; }
+
     /// <summary>Parked (T-535): the code that picks it up, who parked it and when (it rings them again after five minutes).</summary>
     public string? ParkCode { get; set; }
 

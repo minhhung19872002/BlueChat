@@ -45,6 +45,8 @@ export interface CallInfo {
   presentersLimited?: boolean;
   /** The meeting is full (T-722): newcomers join view-only; its organisers and presenters see a banner. */
   atCapacity?: boolean;
+  /** The timer on the meeting stage (T-746). */
+  timer?: CallTimer | null;
   /** A meeting with language interpretation (T-597, T-599): its interpreters; absent or null when it has none. */
   interpreters?: { userId: string; from: string; to: string }[] | null;
   participants: { userId: string; response: number; joinedAt: string | null; role?: number | null; displayName?: string | null;
@@ -205,6 +207,8 @@ export const callsApi = {
   delegateResume: (callId: string) => request<CallInfo>("POST", `/api/v1/calls/${callId}/delegate-resume`),
   delegateJoin: (callId: string) => request<CallInfo>("POST", `/api/v1/calls/${callId}/delegate-join`),
   /** "Lock call" (T-533): delegates may not join it. */
+  /** action: 0 start (with seconds), 1 pause, 2 resume, 3 reset, 4 stop (T-746). */
+  setTimer: (callId: string, action: number, seconds?: number) => request<CallInfo>("PUT", `/api/v1/calls/${callId}/timer`, { action, seconds: seconds ?? null }),
   setDelegatesLocked: (callId: string, locked: boolean) => request<CallInfo>("PUT", `/api/v1/calls/${callId}/delegates-locked`, { locked }),
   /** An interpreter switches the language they interpret into (T-598): one of their two. */
   setInterpreting: (callId: string, language: string) => request<CallInfo>("PUT", `/api/v1/calls/${callId}/interpreting`, { language }),
@@ -237,3 +241,6 @@ export const callsApi = {
   /** People of the organisation, for adding to a call. */
   people: (q: string) => request<{ userId: string; displayName: string; email: string | null }[]>("GET", `/api/v1/people?q=${encodeURIComponent(q)}`),
 };
+
+/** A meeting stage timer (T-746): set for `seconds`; running until `endsAt`, or paused with `remainingSeconds` left. */
+export interface CallTimer { seconds: number; endsAt: string | null; remainingSeconds: number | null }

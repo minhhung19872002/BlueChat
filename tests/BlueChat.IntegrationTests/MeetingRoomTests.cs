@@ -80,6 +80,52 @@ public sealed class MeetingRoomTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Organisers_and_presenters_run_a_timer_on_the_stage_that_everyone_sees()
+    {
+        // T-746: a timer on the meeting stage, started, paused, resumed, reset and stopped.
+        var tenant = "tmr-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var binh = await PersonAsync(tenant, "Binh");
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-timer");
+        var created = (await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Standup", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC",
+            invitees = new object[] { new { userId = an.Id, required = true }, new { userId = binh.Id, required = true } },
+        }))).GetProperty("meeting");
+        var (id, chat) = (created.GetProperty("id").GetGuid(), created.GetProperty("conversationId").GetGuid());
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", new
+        {
+            lobbyBypass = "Organization", presenters = "Specific", presenterIds = new[] { an.Id }, attendeeMic = true, attendeeCamera = true, chat = "On",
+            reactions = true, raiseHands = true, recordAutomatically = false, locked = false, hideAttendeeNames = false, allowForwarding = true,
+        }));
+        var callId = (await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }))).GetProperty("id").GetGuid();
+        await DataAsync(await an.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        await DataAsync(await binh.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+
+        // An attendee may not; the presenter starts five minutes, which everyone sees.
+        var refused = await binh.Client.PutAsJsonAsync($"/api/v1/calls/{callId}/timer", new { action = 0, seconds = 300 });
+        refused.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await an.Client.PutAsJsonAsync($"/api/v1/calls/{callId}/timer", new { action = 0, seconds = 5 })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var timer = (await DataAsync(await an.Client.PutAsJsonAsync($"/api/v1/calls/{callId}/timer", new { action = 0, seconds = 300 }))).GetProperty("timer");
+        timer.GetProperty("seconds").GetInt32().Should().Be(300);
+        timer.GetProperty("endsAt").GetDateTimeOffset().Should().BeCloseTo(DateTimeOffset.UtcNow.AddMinutes(5), TimeSpan.FromSeconds(30));
+        (await DataAsync(await binh.Client.GetAsync($"/api/v1/calls/{callId}"))).GetProperty("timer").GetProperty("seconds").GetInt32().Should().Be(300);
+
+        // Paused it keeps what is left; resumed it runs again; reset is back to five minutes, paused; stopped it goes.
+        timer = (await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/calls/{callId}/timer", new { action = 1 }))).GetProperty("timer");
+        timer.GetProperty("endsAt").ValueKind.Should().Be(JsonValueKind.Null);
+        timer.GetProperty("remainingSeconds").GetInt32().Should().BeInRange(270, 300);
+        (await org.Client.PutAsJsonAsync($"/api/v1/calls/{callId}/timer", new { action = 1 })).StatusCode.Should().Be(HttpStatusCode.Conflict);
+        timer = (await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/calls/{callId}/timer", new { action = 2 }))).GetProperty("timer");
+        timer.GetProperty("endsAt").ValueKind.Should().NotBe(JsonValueKind.Null);
+        timer = (await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/calls/{callId}/timer", new { action = 3 }))).GetProperty("timer");
+        timer.GetProperty("remainingSeconds").GetInt32().Should().Be(300);
+        (await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/calls/{callId}/timer", new { action = 4 }))).GetProperty("timer").ValueKind
+            .Should().Be(JsonValueKind.Null);
+    }
+
+    [Fact]
     public async Task Past_capacity_attendees_join_view_only_presenters_keep_their_room_and_without_the_policy_nobody_more_gets_in()
     {
         // T-719 (Learn "View-only meeting experience", updated 2026-09-03, read 2026-12-16).
