@@ -76,7 +76,10 @@ public sealed record CallTicketDto(Guid CallId, string Ticket, string SignalUrl,
 public sealed record CallVideoDto(int MaxHeight, bool HighBitrate);
 
 /// <summary>A meeting's watermarks (T-596): on shared content, on video, and the text drawn — the viewer's own email address.</summary>
-public sealed record CallWatermarkDto(bool SharedContent, bool Video, string Text);
+public sealed record CallWatermarkDto(bool SharedContent, bool Video, string Text,
+    /// <summary>How it looks, from the organiser's meeting policy (T-759): opacity in percent and the pattern ("Tiled" or "Centered").</summary>
+    int VideoOpacity = BlueChat.Infrastructure.Policies.MeetingPolicySettings.DefaultWatermarkOpacity, string VideoPattern = "Tiled",
+    int SharedContentOpacity = BlueChat.Infrastructure.Policies.MeetingPolicySettings.DefaultWatermarkOpacity, string SharedContentPattern = "Tiled");
 
 /// <summary><c>ScreenShare</c> (T-481): started from "Share screen" in the chat, so the others are invited to watch a screen.</summary>
 public sealed record StartCall(Guid ConversationId, bool Video, bool ScreenShare = false) : IRequest<CallDto>;
@@ -815,7 +818,10 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
             {
                 // Everyone sees their own email address (or their name when they have none) over the meeting's video and shared content.
                 var self = await db.Users.AsNoTracking().Where(u => u.Id == currentUser.UserId).Select(u => new { u.Email, u.DisplayName }).FirstAsync(ct);
-                watermark = new CallWatermarkDto(options.WatermarkSharedContent, options.WatermarkVideo, self.Email ?? self.DisplayName);
+                var look = await policies.MeetingAsync(meeting.OrganizerId, ct);
+                watermark = new CallWatermarkDto(options.WatermarkSharedContent, options.WatermarkVideo, self.Email ?? self.DisplayName,
+                    look.WatermarkForCameraVideoOpacity, look.WatermarkForCameraVideoPattern.ToString(),
+                    look.WatermarkForScreenSharingOpacity, look.WatermarkForScreenSharingPattern.ToString());
             }
 
             permissions = MeetingRooms.PermissionsFor(participant, options, await MeetingRooms.LimitsPresentersAsync(policies, meeting, options, ct));

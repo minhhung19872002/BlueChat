@@ -978,7 +978,8 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
           })()}
           <div className="bc-call-screen-scroll" data-zoomed={zoom > 1} ref={screenScroll}>
             <div className="bc-call-screen-picture" style={{ inlineSize: `${zoom * 100}%`, blockSize: `${zoom * 100}%` }}><TrackVideo track={track} label={t("call.screenOf", { name })} muted />
-              {watermark?.sharedContent && <Watermark text={watermark.text} />}
+              {watermark?.sharedContent && <Watermark text={watermark.text} opacity={watermark.sharedContentOpacity}
+                pattern={watermark.sharedContentPattern} />}
               {snapshot.annotation === id && <ScreenMarks marks={snapshot.marks} aspect={aspectOf(track)}
                 onMark={canMark ? (markId, color, points) => connection.mark(markId, color, points) : undefined}
                 onClear={canClearMarks ? () => connection.clearMarks() : undefined} />}</div>
@@ -1077,7 +1078,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
           return (
             <figure key={p.id} className={classes} data-participant={p.id}>
               {track ? <TrackVideo track={track} label={p.name} muted /> : <span className="bc-call-initials" aria-hidden="true">{p.name.slice(0, 1).toUpperCase()}</span>}
-              {track && watermark?.video && <Watermark text={watermark.text} />}
+              {track && watermark?.video && <Watermark text={watermark.text} opacity={watermark.videoOpacity} pattern={watermark.videoPattern} />}
               {/* Microsoft Support "Express yourself in Teams meetings with live reactions" (read 2026-12-14): reactions "also appear on the
                   profile pictures of participants who send reactions" (T-379); the flying one above already says it to screen readers. */}
               <TileReaction reactions={snapshot.reactions} participant={p.id} branded={branded} />

@@ -319,6 +319,19 @@ public sealed record MeetingPolicySettings
     /// <summary>"AllowWatermarkForCameraVideo" (T-627): "This setting allows scheduling meetings with watermarking for video enabled."</summary>
     public bool AllowWatermarkForCameraVideo { get; init; } = true;
 
+    /// <summary>"WatermarkForCameraVideoOpacity" / "WatermarkForScreenSharingOpacity: Allows the transparency of watermark to be customizable."
+    /// and the "…Pattern" pair, "Allows the pattern design of watermark to be customizable." (T-759, same page; values not listed there):
+    /// how opaque the text is, in percent, and whether it is tiled across the picture or written once across its middle (Centered).</summary>
+    public int WatermarkForCameraVideoOpacity { get; init; } = DefaultWatermarkOpacity;
+
+    public WatermarkPattern WatermarkForCameraVideoPattern { get; init; } = WatermarkPattern.Tiled;
+
+    public int WatermarkForScreenSharingOpacity { get; init; } = DefaultWatermarkOpacity;
+
+    public WatermarkPattern WatermarkForScreenSharingPattern { get; init; } = WatermarkPattern.Tiled;
+
+    public const int DefaultWatermarkOpacity = 22, MinWatermarkOpacity = 5, MaxWatermarkOpacity = 80;
+
     /// <summary>"ParticipantNameChange" (T-664; Microsoft Tech Community "Edit your display name in Teams meetings", updated 2025-03-19, read 2026-12-15: "To access this feature, it must first be enabled by your organization's
     /// admin using this policy. This feature is turned off by default for all tenants."): on, this person's meetings may let people edit
     /// their display name.</summary>
@@ -438,6 +451,13 @@ public enum ExternalBotAccessMode
 
     /// <summary>Detected bots are turned away; nobody can let them in.</summary>
     BlockDetectedBots,
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<WatermarkPattern>))]
+public enum WatermarkPattern
+{
+    Tiled,
+    Centered,
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<CaptchaVerification>))]

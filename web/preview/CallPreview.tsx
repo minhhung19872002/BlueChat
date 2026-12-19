@@ -74,7 +74,9 @@ export function CallPreview() {
   // ?call&options: a meeting's call, so its options open from the controls (T-374; the page routes the API).
   const meetingId = new URLSearchParams(window.location.search).has("options") ? "preview-meeting" : null;
   // "&watermark" draws the meeting watermarks (T-596) over shared content and video.
-  const watermark = new URLSearchParams(window.location.search).has("watermark") ? { sharedContent: true, video: true, text: "ban@vidu.test" } : null;
+  const watermark = new URLSearchParams(window.location.search).has("watermark") ? { sharedContent: true, video: true, text: "ban@vidu.test",
+    // "&watermark=centered" draws it once across the middle, as the meeting policy may say (T-759).
+    ...(new URLSearchParams(window.location.search).get("watermark") === "centered" ? { sharedContentPattern: "Centered", sharedContentOpacity: 35 } : {}) } : null;
   return <CallView snapshot={shown} connection={connection} callId="preview" call={call} role={0} permissions={31} me="me" meetingId={meetingId}
     watermark={watermark} onHangUp={() => undefined} />;
 }

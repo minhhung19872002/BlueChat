@@ -89,6 +89,9 @@ public static class PolicySettingsSchemas
                 && t.HiddenTeamTemplates.Count <= TeamsPolicySettings.MaxHiddenTeamTemplates && t.HiddenTeamTemplates.Distinct().Count() == t.HiddenTeamTemplates.Count,
             MeetingPolicySettings m => m.NewMeetingRecordingExpirationDays is -1 or (>= 1 and <= 99_999)
                 && m.MediaBitRateKb is null or (>= MeetingPolicySettings.MinMediaBitRateKb and <= MeetingPolicySettings.MaxMediaBitRateKb)
+                && m.WatermarkForCameraVideoOpacity is >= MeetingPolicySettings.MinWatermarkOpacity and <= MeetingPolicySettings.MaxWatermarkOpacity
+                && m.WatermarkForScreenSharingOpacity is >= MeetingPolicySettings.MinWatermarkOpacity and <= MeetingPolicySettings.MaxWatermarkOpacity
+                && Enum.IsDefined(m.WatermarkForCameraVideoPattern) && Enum.IsDefined(m.WatermarkForScreenSharingPattern)
                 && (m.PreMeetingConsentMessage?.Length ?? 0) <= MeetingPolicySettings.MaxConsentMessage
                 && m.HiddenMeetingTemplates.Count <= MeetingPolicySettings.MaxHiddenMeetingTemplates
                 && m.HiddenMeetingTemplates.Distinct().Count() == m.HiddenMeetingTemplates.Count

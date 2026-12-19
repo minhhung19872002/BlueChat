@@ -16,4 +16,15 @@ describe("watermark (T-596)", () => {
     expect(id(first)).not.toBe(id(second));
     expect(first.querySelector("rect")?.getAttribute("fill")).toBe(`url(#${id(first)})`);
   });
+
+  it("is as faint and laid out as the organiser's policy says (T-759)", () => {
+    const { container } = render(<><Watermark text="an@acme.test" opacity={40} pattern="Centered" /><Watermark text="an@acme.test" /></>);
+    const [centred, tiled] = [...container.querySelectorAll("svg.bc-call-watermark")] as [SVGElement, SVGElement];
+    expect(centred.getAttribute("data-pattern")).toBe("Centered");
+    expect(centred.querySelector("pattern")).toBeNull();
+    expect(centred.querySelectorAll("text")).toHaveLength(1);
+    expect((centred.querySelector("text") as SVGTextElement).style.fillOpacity).toBe("0.4");
+    expect(tiled.getAttribute("data-pattern")).toBe("Tiled");
+    expect((tiled.querySelector("text") as SVGTextElement).style.fillOpacity).toBe("0.22");
+  });
 });

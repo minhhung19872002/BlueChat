@@ -593,7 +593,7 @@
 
 /* Watermarks (T-596): the viewer's address over shared content and video, faint, letting clicks through. */
 .bc-call-watermark { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; pointer-events: none; z-index: 1; }
-.bc-call-watermark text { fill: #fff; fill-opacity: 0.22; stroke: #000; stroke-opacity: 0.12; stroke-width: 0.5; }
+.bc-call-watermark text { fill: #fff; stroke: #000; stroke-width: 0.5; }
 
 /* Interpreters in the people list (T-599): their badge and the two languages picked for a new one. */
 .bc-call-interpreter-badge { margin-inline-start: 0.35rem; padding: 0 0.35rem; border-radius: 0.25rem; background: rgba(120, 170, 255, 0.18); font-size: 0.75rem; }

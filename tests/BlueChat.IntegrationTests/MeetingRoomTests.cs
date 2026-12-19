@@ -685,6 +685,17 @@ public sealed class MeetingRoomTests(StackFixture stack)
         marked.GetProperty("text").GetString().Should().Be(email ?? "An");
         var organiser = (await DataAsync(await org.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null))).GetProperty("watermark");
         organiser.GetProperty("text").GetString().Should().NotBe(marked.GetProperty("text").GetString(), "each person sees their own");
+        (marked.GetProperty("sharedContentOpacity").GetInt32(), marked.GetProperty("sharedContentPattern").GetString()).Should().Be((22, "Tiled"));
+
+        // T-759: the organiser's meeting policy sets how it looks ("WatermarkForScreenSharingOpacity", "…Pattern"); out-of-range is refused.
+        var admin = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Admin") with { Roles = ["Chat.Admin"] }), "en");
+        (await admin.PostAsJsonAsync("/api/v1/admin/policies", new { type = (int)PolicyType.Meeting, name = "Bad",
+            settings = new { watermarkForScreenSharingOpacity = 100 } })).StatusCode.Should().Be(System.Net.HttpStatusCode.BadRequest);
+        await DataAsync(await admin.PostAsJsonAsync("/api/v1/admin/policies", new { type = (int)PolicyType.Meeting, name = "Global",
+            settings = new { watermarkForScreenSharingOpacity = 40, watermarkForScreenSharingPattern = "Centered", watermarkForCameraVideoOpacity = 10 } }));
+        var looked = (await DataAsync(await an.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null))).GetProperty("watermark");
+        (looked.GetProperty("sharedContentOpacity").GetInt32(), looked.GetProperty("sharedContentPattern").GetString(),
+            looked.GetProperty("videoOpacity").GetInt32(), looked.GetProperty("videoPattern").GetString()).Should().Be((40, "Centered", 10, "Tiled"));
     }
 
     [Fact]

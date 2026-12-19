@@ -93,7 +93,7 @@ export interface CallTicket {
   /** The meeting prevents screen captures (T-592): the Windows app keeps its windows out of them; elsewhere only voices come. */
   preventScreenCapture?: boolean;
   /** The meeting's watermarks (T-596): on shared content, on video, and my own address to draw. */
-  watermark?: { sharedContent: boolean; video: boolean; text: string } | null;
+  watermark?: import("../media/Watermark").CallWatermark | null;
   /** A town hall's presenters' video (T-670): up to this many lines, at a higher bitrate where the events policy allows. */
   video?: VideoLimits | null;
   /** I am in this call on another device already (T-718): transfer it here, or add this device. */
