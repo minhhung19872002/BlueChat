@@ -210,6 +210,11 @@
 }
 .bc-call-people > ul { flex: 1; min-block-size: 0; }
 .bc-call-people h2 { margin: 0; font-size: 0.95rem; }
+/* The People panel's inner edge and Expand (T-755): the panel's width comes from its style. */
+.bc-call-panel-edge { position: absolute; inset-block: 0.75rem; inset-inline-start: -0.25rem; inline-size: 0.5rem; cursor: col-resize; border-radius: 0.25rem; touch-action: none; }
+.bc-call-panel-edge:hover, .bc-call-panel-edge:focus-visible { background: rgba(255, 255, 255, 0.35); outline: none; }
+.bc-call-panel-expand { align-self: flex-end; font-size: 0.8rem; }
+
 .bc-call-people .bc-call-lobby-list { position: static; inline-size: auto; padding: 0; background: none; }
 .bc-call-people ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem; align-content: start; overflow: auto; }
 /* Name and state on the first line, the moderator's actions wrap beneath: a long list of buttons never squeezes the name. */

@@ -43,6 +43,7 @@ import { choosableLanguages, INTERPRETATION_LANGUAGES, interpretingNow, language
 import { ArrangedControls } from "./ArrangedControls";
 import { DeviceMenu } from "./DeviceMenu";
 import { LobbyChat } from "./LobbyChat";
+import { PanelSizer, usePanelWidth } from "./PanelSizer";
 
 /** As long as a display name may be in a meeting (T-664). */
 export const MAX_MEETING_NAME = 100;
@@ -307,10 +308,13 @@ function People({ call, me, role, inRoom, snapshot, connection, admits, managesV
       setAttendanceFailed(true);
     }
   };
+  const [panelWidth, setPanelWidth] = usePanelWidth();
   const roleName = (r: number | null | undefined) => t(r === CallRole.Organizer ? "call.organizer" : r === CallRole.CoOrganizer ? "call.coOrganizer"
     : r === CallRole.Presenter ? "call.presenter" : "call.attendee");
   return (
-    <aside className="bc-call-people" aria-label={t("call.people")}>
+    <aside className="bc-call-people" aria-label={t("call.people")} style={{ inlineSize: `min(${panelWidth}rem, 90vw)` }}>
+      {/* Resize and expand (T-755). */}
+      <PanelSizer width={panelWidth} onWidth={setPanelWidth} />
       {/* With the panel open, the people waiting are listed in it (they would cover it otherwise). */}
       {admits && <Lobby call={call} chat={runsMeeting(role)} />}
       <h2>{t("call.people")}</h2>
