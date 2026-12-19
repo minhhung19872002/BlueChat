@@ -95,6 +95,7 @@ export default function ChatPage() {
   const canDeleteBot = useSession((state) => state.me?.deleteBotMessages) === true;
   // A supervisor deletes anyone's message in group and meeting chats (T-674).
   const canDeleteAny = useSession((state) => state.me?.deleteAnyChatMessage) === true;
+  const priorityChatControl = useSession((state) => state.me?.priorityChatControl) === true;
   const groupChatImages = useSession((state) => state.me?.groupChatImages) !== false;
   const chatAllowed = useSession((state) => state.me?.chat) !== false;
   // Calls, as the calling policy allows (BUG-134).
@@ -274,7 +275,8 @@ export default function ChatPage() {
     externalRisk: conversation.externalState === 1 && conversation.impersonationSuspected === true,
     // A request from a colleague under priority account chat control (T-743).
     requestFromColleague: conversation.externalState !== undefined && conversation.externalState !== 0 && conversation.external !== true,
-  })), [chats.data, chatAllowed, currentUserId, draftOf, self.data?.id, t]);
+    blockable: conversation.type === ConversationType.OneOnOne && (conversation.external === true || priorityChatControl),
+  })), [chats.data, chatAllowed, currentUserId, draftOf, self.data?.id, t, priorityChatControl]);
   // People who left or were removed are named from the former members (BUG-096), current members win.
   const formerMembers = useQuery({ queryKey: ["chat", selectedId ?? "none", "former-members", members.data?.length], queryFn: () => api.formerMembers(selectedId!),
     enabled: selectedId !== null && members.data !== undefined });
@@ -735,6 +737,14 @@ export default function ChatPage() {
         window.alert(refusal.title || refusal.code || String(error));
       }
       await queryClient.invalidateQueries({ queryKey: chatsKey });
+      return;
+    }
+    // "More options > Block" / "Unblock" (T-743): blocking says once what it means.
+    if (action === "block" || action === "unblock") {
+      if (action === "block" && !window.confirm(t("chat.blockConfirm"))) return;
+      await api.answerExternal(id, action === "block");
+      await queryClient.invalidateQueries({ queryKey: chatsKey });
+      void queryClient.invalidateQueries({ queryKey: ["me", "blocked-contacts"] });
       return;
     }
     await api.listAction(id, action);

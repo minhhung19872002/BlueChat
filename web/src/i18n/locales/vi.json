@@ -1147,6 +1147,7 @@
     "leaveMeetingChatConfirm": "Rời chat của cuộc họp này? Lịch sử vẫn còn nhưng bạn không gửi tin trong đó được nữa.",
     "codeWrap": "Ngắt dòng",
     "removeHistory": "Xoá lịch sử chat",
+    "blockConfirm": "Chặn người này? Họ không liên lạc được với bạn và sẽ không được báo.",
     "removeHistoryConfirm": "Xoá lịch sử chat này với bạn? Chat sẽ rời danh sách và kết quả tìm kiếm của bạn; người kia vẫn giữ. Tin nhắn mới sẽ bắt đầu lịch sử mới.",
     "shareScreen": "Chia sẻ màn hình",
     "newMessages": "Tin nhắn mới",

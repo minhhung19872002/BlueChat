@@ -219,6 +219,8 @@ export interface Me {
   deleteBotMessages?: boolean;
   /** A supervisor deletes anyone's group and meeting chat messages (T-674). */
   deleteAnyChatMessage?: boolean;
+  /** Priority account chat control (T-743): I may block colleagues' one-on-one chats. */
+  priorityChatControl?: boolean;
   /** Whether I may set and see group chat images (messaging policy, T-632). */
   groupChatImages?: boolean;
   /** Video (and screen) clips, and where audio clips may be sent (messaging policy, T-633). */

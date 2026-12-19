@@ -272,6 +272,20 @@ describe("chat messages", () => {
     expect(onListAction).toHaveBeenCalledWith("a", "removeHistory");
   });
 
+  it("blocks and unblocks from the chat list's More options (T-743)", () => {
+    const onListAction = vi.fn();
+    render(<ChatWorkspace conversations={[{ id: "a", title: "Ann", direct: true, blockable: true }, { id: "b", title: "Ben", direct: true, externalRequest: "blocked" },
+      { id: "c", title: "Cam", direct: true }]} selectedId={null} messages={[]} onListAction={onListAction} />);
+    fireEvent.click(screen.getAllByRole("button", { name: "chat.moreOptions" })[2]!);
+    expect(screen.queryByRole("menuitem", { name: "chat.externalRequest.block" })).toBeNull();
+    fireEvent.click(screen.getAllByRole("button", { name: "chat.moreOptions" })[0]!);
+    fireEvent.click(screen.getByRole("menuitem", { name: "chat.externalRequest.block" }));
+    expect(onListAction).toHaveBeenCalledWith("a", "block");
+    fireEvent.click(screen.getAllByRole("button", { name: "chat.moreOptions" })[1]!);
+    fireEvent.click(screen.getByRole("menuitem", { name: "chat.externalRequest.unblock" }));
+    expect(onListAction).toHaveBeenCalledWith("b", "unblock");
+  });
+
   it("finds hidden chats by searching and unhides them", () => {
     const onUnhide = vi.fn();
     render(<ChatWorkspace conversations={[{ id: "a", title: "Alpha" }]} selectedId={null} messages={[]}

@@ -1147,6 +1147,7 @@
     "leaveMeetingChatConfirm": "Leave this meeting's chat? Its history stays, but you can no longer send messages in it.",
     "codeWrap": "Wrap text",
     "removeHistory": "Remove chat history",
+    "blockConfirm": "Block this person? They can't communicate with you and won't be told.",
     "removeHistoryConfirm": "Remove this chat's history for you? It leaves your chat list and search; the other person keeps it. New messages start a fresh history.",
     "shareScreen": "Share screen",
     "newMessages": "New messages",

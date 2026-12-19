@@ -38,8 +38,10 @@ export interface ConversationSummary {
   externalRisk?: boolean;
   /** The request is from someone in my organisation (T-743), not another organisation. */
   requestFromColleague?: boolean;
+  /** "More options > Block" / "Unblock" in the chat list (T-743, T-239): a one-on-one chat I may block. */
+  blockable?: boolean;
 }
-export type ListAction = "pin" | "unpin" | "hide" | "mute" | "unmute" | "markUnread" | "removeHistory" | "leave";
+export type ListAction = "pin" | "unpin" | "hide" | "mute" | "unmute" | "markUnread" | "removeHistory" | "leave" | "block" | "unblock";
 /** Changes to the user's own sections of the chat list. */
 export type SectionAction =
   | { type: "create"; conversationId?: string }
@@ -428,6 +430,9 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
           <button type="button" role="menuitem" onClick={() => act(conversation.id, "markUnread")}>{t("chat.markUnread")}</button>
           <button type="button" role="menuitem" onClick={() => act(conversation.id, "hide")}>{t("chat.hide")}</button>
           {conversation.direct && deleteChat && <button type="button" role="menuitem" onClick={() => act(conversation.id, "removeHistory")}>{t("chat.removeHistory")}</button>}
+          {(conversation.blockable || conversation.externalRequest === "blocked") && <button type="button" role="menuitem"
+            onClick={() => act(conversation.id, conversation.externalRequest === "blocked" ? "unblock" : "block")}>
+            {t(conversation.externalRequest === "blocked" ? "chat.externalRequest.unblock" : "chat.externalRequest.block")}</button>}
           {conversation.meeting && !conversation.readOnlyNotice && <button type="button" role="menuitem" onClick={() => act(conversation.id, "leave")}>{t("chat.leaveMeetingChat")}</button>}
           {onWebhooks && <button type="button" role="menuitem" onClick={() => { setMenuFor(null); onWebhooks(conversation.id); }}>{t("webhooks.open")}</button>}
           {onBots && conversation.group && <button type="button" role="menuitem" onClick={() => { setMenuFor(null); onBots(conversation.id); }}>{t("bots.openInChat")}</button>}
