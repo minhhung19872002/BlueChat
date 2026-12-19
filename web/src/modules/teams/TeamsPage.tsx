@@ -164,6 +164,10 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
   const moderation = useQuery({ queryKey: ["teams", selected?.teamId ?? "none", "channel", selected?.channelId ?? "none", "moderation"],
     queryFn: () => api.channelModeration(selected!.teamId, selected!.channelId), enabled: selected !== null });
   const people = useQuery({ queryKey: ["teams", selected?.teamId ?? "none", "members"], queryFn: () => api.teamMembers(selected!.teamId), enabled: selected !== null });
+  // Pinned posts (T-736).
+  const pins = useQuery({ queryKey: ["teams", selected?.teamId ?? "none", "channel", selected?.channelId ?? "none", "pins"],
+    queryFn: () => api.channelPins(selected!.teamId, selected!.channelId), enabled: selected !== null });
+  const pinnedIds = useMemo(() => new Set((pins.data?.posts ?? []).map((post) => post.postId)), [pins.data]);
   // Posts whose every reply the user asked to see, as last loaded.
   const [fullPosts, setFullPosts] = useState<Record<string, ChannelPost>>({});
   const [newestFirst, setNewestFirst] = useState(() => localStorage.getItem("bc.posts.newestFirst") !== "false");
@@ -674,6 +678,8 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     onCreatePoll={pollsAllowed ? () => setPollOpen(true) : undefined}
     onPraise={() => setPraiseOpen(true)}
     onFollow={async (postId, following) => { await api.followPost(selected.teamId, selected.channelId, postId, following); await reloadPost(postId); }}
+    pinnedIds={pinnedIds}
+    onPin={pins.data?.youMayPin ? async (postId, pinned) => { await api.setPostPinned(selected.teamId, selected.channelId, postId, pinned); await pins.refetch(); } : undefined}
     onReply={async (postId, text, html, alsoToChannel, attachmentIds) => {
       const clientMessageId = crypto.randomUUID();
       await withDlpReason((reason) => api.replyToPost(selected.teamId, selected.channelId, postId, clientMessageId, text, html ?? null, reason, alsoToChannel === true,

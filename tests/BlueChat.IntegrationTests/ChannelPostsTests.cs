@@ -175,6 +175,43 @@ public sealed class ChannelPostsTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Owners_and_moderators_pin_posts_and_members_too_when_moderation_allows_it()
+    {
+        // T-736: "Pin" from a post's More options; members pin with Moderation "On" and "Allow members to pin channel messages".
+        var (ann, ben, outsider, team, general) = await TeamAsync();
+        var channel = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{team}/channels", new { name = "Tin" }))).GetProperty("id").GetGuid();
+        var first = (await PostAsync(ann, team, channel, "Lịch", "lịch tuần")).GetProperty("postId").GetGuid();
+        var second = (await PostAsync(ben, team, channel, null, "quy định")).GetProperty("postId").GetGuid();
+        string Pin(Guid post) => $"{Base(team, channel)}/posts/{post}/pinned";
+
+        var none = await StackFixture.DataAsync(await ben.Client.GetAsync($"{Base(team, channel)}/pinned"));
+        (none.GetProperty("posts").GetArrayLength(), none.GetProperty("youMayPin").GetBoolean()).Should().Be((0, false));
+        await Expect(await ben.Client.PutAsJsonAsync(Pin(first), new { pinned = true }), HttpStatusCode.Forbidden, "channel_pin_forbidden");
+
+        await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync(Pin(first), new { pinned = true }));
+        await Task.Delay(20);
+        var pins = await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync(Pin(second), new { pinned = true }));
+        pins.GetProperty("posts").EnumerateArray().Select(p => p.GetProperty("postId").GetGuid()).Should().Equal(second, first);
+        var top = pins.GetProperty("posts")[1];
+        (top.GetProperty("subject").GetString(), top.GetProperty("text").GetString(), top.GetProperty("authorId").GetGuid()).Should().Be(("Lịch", "lịch tuần", ann.Id));
+        (await StackFixture.DataAsync(await ben.Client.GetAsync($"{Base(team, channel)}/pinned"))).GetProperty("posts").GetArrayLength().Should().Be(2);
+        (await outsider.Client.GetAsync($"{Base(team, channel)}/pinned")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        // With moderation on and members allowed, Ben unpins and pins again.
+        await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync($"{Base(team, channel)}/moderation",
+            new { enabled = true, everyoneExceptGuestsCanPost = true, membersCanReply = true, membersCanPin = true }));
+        (await StackFixture.DataAsync(await ben.Client.GetAsync($"{Base(team, channel)}/moderation"))).GetProperty("membersCanPin").GetBoolean().Should().BeTrue();
+        (await StackFixture.DataAsync(await ben.Client.PutAsJsonAsync(Pin(first), new { pinned = false }))).GetProperty("posts").GetArrayLength().Should().Be(1);
+        (await StackFixture.DataAsync(await ben.Client.PutAsJsonAsync(Pin(first), new { pinned = true }))).GetProperty("posts")[0]
+            .GetProperty("postId").GetGuid().Should().Be(first);
+        // Moderation off again: members no longer pin; a post of another channel is not this channel's.
+        await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync($"{Base(team, channel)}/moderation", new { enabled = false, everyoneExceptGuestsCanPost = true }));
+        await Expect(await ben.Client.PutAsJsonAsync(Pin(second), new { pinned = false }), HttpStatusCode.Forbidden, "channel_pin_forbidden");
+        var elsewhere = (await PostAsync(ann, team, general, null, "chung")).GetProperty("postId").GetGuid();
+        await Expect(await ann.Client.PutAsJsonAsync(Pin(elsewhere), new { pinned = true }), HttpStatusCode.NotFound, "post_not_found");
+    }
+
+    [Fact]
     public async Task Owners_decide_whether_members_edit_and_delete_their_channel_messages()
     {
         var (ann, ben, _, team, channel) = await TeamAsync();

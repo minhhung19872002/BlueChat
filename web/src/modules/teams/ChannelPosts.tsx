@@ -88,6 +88,10 @@ interface ChannelPostsProps {
   onPraise?: () => void;
   /** Follows or stops following a post (its replies land in the feed). */
   onFollow?: (postId: string, following: boolean) => Promise<void>;
+  /** Pins or unpins a post in the channel (T-736); absent when I may not pin. */
+  onPin?: (postId: string, pinned: boolean) => Promise<void>;
+  /** The channel's pinned posts (T-736). */
+  pinnedIds?: ReadonlySet<string>;
   /** Loads every reply of a post; the post's view then lists them all. */
   onShowAllReplies: (postId: string) => void;
   newestFirst: boolean;
@@ -626,7 +630,7 @@ export function ChannelPosts(props: ChannelPostsProps) {
  * opens "the threaded conversation in a side panel"
  * (support.microsoft.com/en-us/teams/teams-channels/send-or-reply-to-a-channel-message-in-microsoft-teams, read 2026-11-29). */
 function ChannelThreads({ posts, loading, nameOf, formatTime, trustOf, canPost, canReply = canPost, onUpload, cloudFiles, onPost, onReply, onShowAllReplies, currentUserId,
-  onEdit, onDelete, onOwnerDelete, onBotDelete, onReact, onSave, postLink, mentionItems, onFollow, otherChannels, postChannels, onJoinMeeting, newSince }: ChannelPostsProps) {
+  onEdit, onDelete, onOwnerDelete, onBotDelete, onReact, onSave, postLink, mentionItems, onFollow, onPin, pinnedIds, otherChannels, postChannels, onJoinMeeting, newSince }: ChannelPostsProps) {
   const { t } = useTranslation();
   const actions: MessageActions = { currentUserId, onEdit, onDelete, onOwnerDelete, onBotDelete, onReact, onSave, postLink, nameOf, formatTime, mentionItems, otherChannels, postChannels, trustOf };
   const { body, setBody, editor, reset } = useBody();
@@ -696,6 +700,8 @@ function ChannelThreads({ posts, loading, nameOf, formatTime, trustOf, canPost, 
         {/* Following a thread lands its replies in the feed, as following a post does (T-082). */}
         {onFollow && <button type="button" className="bc-post-reply-link" aria-pressed={Boolean(thread.following)}
           onClick={() => void onFollow(thread.postId, !thread.following)}>{t(thread.following ? "posts.following" : "posts.follow")}</button>}
+        {onPin && <button type="button" className="bc-post-reply-link" aria-pressed={pinnedIds?.has(thread.postId) === true}
+          onClick={() => void onPin(thread.postId, !pinnedIds?.has(thread.postId))}>{t(pinnedIds?.has(thread.postId) ? "posts.unpin" : "posts.pin")}</button>}
         <button type="button" className="bc-chat-more" aria-label={t("people.close")} onClick={() => setOpen(null)}><CloseOutlined aria-hidden="true" /></button></header>
       <MessageBlock postId={thread.postId} message={thread.post} actions={actions} root />
       <ul className="bc-post-replies" aria-label={t("posts.replies")}>{thread.replies.map((reply) => <li key={reply.id}>
@@ -708,7 +714,7 @@ function ChannelThreads({ posts, loading, nameOf, formatTime, trustOf, canPost, 
 }
 
 function ChannelPostList({ posts, loading, nameOf, formatTime, trustOf, canPost, canReply = canPost, otherChannels = [], onUpload, cloudFiles, onPost, onReply, onShowAllReplies, newestFirst, onOrderChange, currentUserId,
-  onEdit, onDelete, onOwnerDelete, onBotDelete, onReact, onSave, postLink, mentionItems, onFollow, onCreatePoll, onPraise, onJoinMeeting, postChannels, newSince }: ChannelPostsProps) {
+  onEdit, onDelete, onOwnerDelete, onBotDelete, onReact, onSave, postLink, mentionItems, onFollow, onPin, pinnedIds, onCreatePoll, onPraise, onJoinMeeting, postChannels, newSince }: ChannelPostsProps) {
   const { t } = useTranslation();
   const actions: MessageActions = { currentUserId, onEdit, onDelete, onOwnerDelete, onBotDelete, onReact, onSave, postLink, nameOf, formatTime, mentionItems, otherChannels, postChannels, trustOf };
   const [composing, setComposing] = useState(false);
@@ -809,6 +815,9 @@ function ChannelPostList({ posts, loading, nameOf, formatTime, trustOf, canPost,
           {canReply && <ReplyBox postId={item.postId} onReply={onReply} mentionItems={mentionItems} onUpload={onUpload} cloudFiles={cloudFiles} />}
           {onFollow && <button type="button" className="bc-post-reply-link" aria-pressed={Boolean(item.following)}
             onClick={() => void onFollow(item.postId, !item.following)}>{t(item.following ? "posts.following" : "posts.follow")}</button>}
+          {pinnedIds?.has(item.postId) && !onPin && <span className="bc-post-pinned">{t("posts.pinned")}</span>}
+          {onPin && <button type="button" className="bc-post-reply-link" aria-pressed={pinnedIds?.has(item.postId) === true}
+            onClick={() => void onPin(item.postId, !pinnedIds?.has(item.postId))}>{t(pinnedIds?.has(item.postId) ? "posts.unpin" : "posts.pin")}</button>}
         </article></>}
       </li>)}</ol>}
     {!newestFirst && composer}

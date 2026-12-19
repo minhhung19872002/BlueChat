@@ -1,7 +1,7 @@
 import { insufficientClaims, sessionHeaders, signIn } from "../auth/auth";
 import { config } from "../config";
 import i18n from "../i18n";
-import type { FeedbackBody } from "./types";
+import type { ChannelPins, FeedbackBody } from "./types";
 import type { ChatJoinLink, ChatJoinPreview, TeamAnalytics, TeamAnalyticsRow, ChatMessage, ChatSection, SharedFile, SharedLink, PersonProfile, Conversation, ConversationMember, LinkPreview, Me, Person, MessageChanges, MessagePage, Draft, PinnedMessage, ReadReceipts, SavedMessage, MessageReminder, FollowedPost, ScheduledMessage, UserSettings, Team, TeamChannel, TeamMember, TeamSettings, PublicTeam, DeletedChannel, ChannelPost, TeamJoinRequest, PrivateChannelMember, PrivateChannelSummary, ChannelModeration, TeamTag, ChannelNote, ChannelShare, ChannelInvite, TeamTemplate, TeamCodeJoin, TeamLink, ChannelFolder, ChannelMentions, ActivityEntry, FileHit, FileVersion } from "./types";
 import { DRAFT_DEVICE } from "./draftRevision";
 
@@ -160,6 +160,10 @@ export const api = {
   createChannel: (teamId: string, name: string, description: string | null, type = 0, memberIds: string[] = []) =>
     request<TeamChannel>("POST", `/api/v1/teams/${teamId}/channels`, { name, description, type, memberIds }),
   channelModeration: (teamId: string, channelId: string) => request<ChannelModeration>("GET", `/api/v1/teams/${teamId}/channels/${channelId}/moderation`),
+  /** The channel's pinned posts (T-736). */
+  channelPins: (teamId: string, channelId: string) => request<ChannelPins>("GET", `/api/v1/teams/${teamId}/channels/${channelId}/pinned`),
+  setPostPinned: (teamId: string, channelId: string, postId: string, pinned: boolean) =>
+    request<ChannelPins>("PUT", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}/pinned`, { pinned }),
   setChannelModeration: (teamId: string, channelId: string, moderation: Omit<ChannelModeration, "youModerate">) =>
     request<ChannelModeration>("PUT", `/api/v1/teams/${teamId}/channels/${channelId}/moderation`, moderation),
   teamTags: (teamId: string) => request<TeamTag[]>("GET", `/api/v1/teams/${teamId}/tags`),

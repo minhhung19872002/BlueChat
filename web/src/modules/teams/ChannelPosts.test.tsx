@@ -237,6 +237,19 @@ describe("channel posts", () => {
     expect(within(post).getByRole("button", { name: "posts.edit" })).toBeTruthy();
   });
 
+  it("pins and unpins posts when I may, and only marks pinned ones otherwise (T-736)", async () => {
+    const onPin = vi.fn().mockResolvedValue(undefined);
+    const { unmount } = render(<ChannelPosts {...base} posts={posts} newestFirst onPost={vi.fn()} onReply={vi.fn()} onPin={onPin} pinnedIds={new Set(["p1"])} />);
+    fireEvent.click(screen.getByRole("button", { name: "posts.unpin" }));
+    expect(onPin).toHaveBeenCalledWith("p1", false);
+    fireEvent.click(screen.getByRole("button", { name: "posts.pin" }));
+    expect(onPin).toHaveBeenCalledWith("p2", true);
+    unmount();
+    render(<ChannelPosts {...base} posts={posts} newestFirst onPost={vi.fn()} onReply={vi.fn()} pinnedIds={new Set(["p1"])} />);
+    expect(screen.queryByRole("button", { name: "posts.pin" })).toBeNull();
+    expect(screen.getAllByText("posts.pinned")).toHaveLength(1);
+  });
+
   it("follows and stops following a post", async () => {
     const onFollow = vi.fn().mockResolvedValue(undefined);
     render(<ChannelPosts {...base} posts={[{ ...posts[0]!, following: true }, posts[1]!]} newestFirst onPost={vi.fn()} onReply={vi.fn()} onFollow={onFollow} />);

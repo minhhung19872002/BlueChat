@@ -216,9 +216,11 @@ describe("team panels", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: "Lan" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "teams.membersCanReply" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "teams.connectorsCanPost" }));
+    // "Allow members to pin channel messages" (T-736).
+    fireEvent.click(screen.getByRole("checkbox", { name: "teams.membersCanPin" }));
     fireEvent.click(screen.getByRole("button", { name: "teams.save" }));
     await waitFor(() => expect(onSave).toHaveBeenCalledWith({ enabled: true, everyoneExceptGuestsCanPost: false, membersCanReply: false, moderators: ["u2"],
-      botsCanPost: true, connectorsCanPost: false }));
+      botsCanPost: true, connectorsCanPost: false, membersCanPin: true }));
   });
 
   it("lists tags with their people and lets those allowed add, change and delete them", async () => {

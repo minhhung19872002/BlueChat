@@ -134,6 +134,20 @@ public sealed class ChannelPreference : Entity
 /// <summary>team.post_follows: someone follows (or chose not to follow) a channel post. Microsoft: "You'll automatically
 /// follow a thread if you replied in the thread, if you're @mentioned in the thread, or if someone else starts a thread
 /// from your original message"; "Follow thread" by hand.</summary>
+/// <summary>team.channel_pinned_posts: a post pinned in its channel (T-736), shown in the channel's details.</summary>
+public sealed class ChannelPinnedPost : Entity
+{
+    public Guid TeamId { get; set; }
+
+    public Guid ChannelId { get; set; }
+
+    public Guid PostId { get; set; }
+
+    public Guid PinnedBy { get; set; }
+
+    public DateTimeOffset PinnedAt { get; set; }
+}
+
 public sealed class PostFollow : Entity
 {
     public Guid PostId { get; set; }

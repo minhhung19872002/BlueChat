@@ -235,7 +235,19 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
     [HttpPut("{teamId:guid}/channels/{channelId:guid}/moderation")]
     public async Task<ApiResponse<ChannelModerationDto>> SetModeration(Guid teamId, Guid channelId, ChannelModerationRequest request, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new SetChannelModeration(teamId, channelId, request.Enabled, request.EveryoneExceptGuestsCanPost,
-            request.MembersCanReply ?? true, request.Moderators ?? [], request.BotsCanPost, request.ConnectorsCanPost), ct));
+            request.MembersCanReply ?? true, request.Moderators ?? [], request.BotsCanPost, request.ConnectorsCanPost, request.MembersCanPin), ct));
+
+    /// <summary>The channel's pinned posts, newest pin first, and whether the caller may pin (T-736).</summary>
+    [HttpGet("{teamId:guid}/channels/{channelId:guid}/pinned")]
+    public async Task<ApiResponse<ChannelPinsDto>> Pinned(Guid teamId, Guid channelId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetChannelPins(teamId, channelId), ct));
+
+    public sealed record PinnedBody(bool Pinned);
+
+    /// <summary>Pins or unpins a post in its channel (T-736).</summary>
+    [HttpPut("{teamId:guid}/channels/{channelId:guid}/posts/{postId:guid}/pinned")]
+    public async Task<ApiResponse<ChannelPinsDto>> SetPinned(Guid teamId, Guid channelId, Guid postId, PinnedBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SetChannelPostPinned(teamId, channelId, postId, body.Pinned), ct));
 
     [HttpGet("{teamId:guid}/tags")]
     public async Task<ApiResponse<IReadOnlyList<TeamTagDto>>> Tags(Guid teamId, CancellationToken ct) =>
@@ -599,7 +611,7 @@ public sealed record CrossPostChannelsRequest(IReadOnlyList<CrossPostTarget>? Ch
 public sealed record CrossPostRequest(Guid ClientMessageId, IReadOnlyList<CrossPostTarget>? Channels, string? Subject, string? Text, string? Html);
 
 public sealed record ChannelModerationRequest(bool Enabled, bool EveryoneExceptGuestsCanPost, bool? MembersCanReply, IReadOnlyList<Guid>? Moderators,
-    bool? BotsCanPost = null, bool? ConnectorsCanPost = null);
+    bool? BotsCanPost = null, bool? ConnectorsCanPost = null, bool? MembersCanPin = null);
 
 public sealed record OrderRequest(IReadOnlyList<Guid>? Ids);
 

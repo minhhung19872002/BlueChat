@@ -35,6 +35,9 @@ public sealed record ChannelModeration
     /// <summary>Incoming webhooks (connectors) may post while moderation is on.</summary>
     public bool ConnectorsCanPost { get; init; } = true;
 
+    /// <summary>"Allow members to pin channel messages" (T-736): with moderation on, members pin posts too.</summary>
+    public bool MembersCanPin { get; init; }
+
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     public static ChannelModeration Parse(string json) =>
@@ -90,13 +93,13 @@ public static class ChannelWriters
 }
 
 public sealed record ChannelModerationDto(bool Enabled, bool EveryoneExceptGuestsCanPost, bool MembersCanReply, IReadOnlyList<Guid> Moderators, bool YouModerate,
-    bool BotsCanPost = true, bool ConnectorsCanPost = true);
+    bool BotsCanPost = true, bool ConnectorsCanPost = true, bool MembersCanPin = false);
 
 public sealed record GetChannelModeration(Guid TeamId, Guid ChannelId) : IRequest<ChannelModerationDto>;
 
 /// <summary>Team owners turn moderation on or off and choose the rules and moderators (team members).</summary>
 public sealed record SetChannelModeration(Guid TeamId, Guid ChannelId, bool Enabled, bool EveryoneExceptGuestsCanPost, bool MembersCanReply,
-    IReadOnlyList<Guid> Moderators, bool? BotsCanPost = null, bool? ConnectorsCanPost = null) : IRequest<ChannelModerationDto>;
+    IReadOnlyList<Guid> Moderators, bool? BotsCanPost = null, bool? ConnectorsCanPost = null, bool? MembersCanPin = null) : IRequest<ChannelModerationDto>;
 
 public sealed class GetChannelModerationValidator : AbstractValidator<GetChannelModeration>
 {
@@ -126,7 +129,7 @@ public sealed class GetChannelModerationHandler(BlueChatDbContext db, ICurrentUs
         var role = await posts.RoleInTeamAsync(request.TeamId, ct);
         var moderation = ChannelModeration.Parse((await db.Channels.AsNoTracking().SingleAsync(item => item.Id == channel.Id, ct)).Moderation);
         return new ChannelModerationDto(moderation.Enabled, moderation.EveryoneExceptGuestsCanPost, moderation.MembersCanReply, moderation.Moderators,
-            moderation.IsModerator(role, currentUser.UserId), moderation.BotsCanPost, moderation.ConnectorsCanPost);
+            moderation.IsModerator(role, currentUser.UserId), moderation.BotsCanPost, moderation.ConnectorsCanPost, moderation.MembersCanPin);
     }
 }
 
@@ -156,12 +159,13 @@ public sealed class SetChannelModerationHandler(BlueChatDbContext db, TeamAccess
         {
             Enabled = request.Enabled, EveryoneExceptGuestsCanPost = request.EveryoneExceptGuestsCanPost, MembersCanReply = request.MembersCanReply, Moderators = moderators,
             BotsCanPost = request.BotsCanPost ?? before.BotsCanPost, ConnectorsCanPost = request.ConnectorsCanPost ?? before.ConnectorsCanPost,
+            MembersCanPin = request.MembersCanPin ?? before.MembersCanPin,
         };
         channel.Moderation = moderation.Serialize();
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         await teams.PublishAsync(team.Id, null, ct);
         return new ChannelModerationDto(moderation.Enabled, moderation.EveryoneExceptGuestsCanPost, moderation.MembersCanReply, moderation.Moderators,
-            YouModerate: true, moderation.BotsCanPost, moderation.ConnectorsCanPost);
+            YouModerate: true, moderation.BotsCanPost, moderation.ConnectorsCanPost, moderation.MembersCanPin);
     }
 }

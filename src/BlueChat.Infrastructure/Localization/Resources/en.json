@@ -310,6 +310,8 @@
   "error.channel_full": "A private channel can have up to 5,000 people.",
   "error.channel_member_not_found": "This person is not in the channel.",
   "error.channel_last_owner": "Make someone else an owner of the private channel first.",
+  "error.channel_pin_forbidden": "You can't pin posts in this channel.",
+  "error.channel_pins_full": "This channel has as many pinned posts as it can hold.",
   "error.channel_posts_moderated": "Only moderators start posts in this channel.",
   "error.channel_replies_moderated": "Only moderators reply in this channel.",
   "error.channel_moderation_unavailable": "Moderation is for standard channels other than the first one.",

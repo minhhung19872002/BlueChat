@@ -63,6 +63,8 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<FileFavorite> FileFavorites => Set<FileFavorite>();
 
+    public DbSet<ChannelPinnedPost> ChannelPinnedPosts => Set<ChannelPinnedPost>();
+
     public DbSet<MessageAttachment> Attachments => Set<MessageAttachment>();
 
     public DbSet<ChatSection> Sections => Set<ChatSection>();
@@ -823,6 +825,14 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
         {
             e.ToTable("digests", "activity");
             e.HasIndex(x => new { x.TenantId, x.UserId }).IsUnique().HasFilter("deleted_at IS NULL");
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<ChannelPinnedPost>(e =>
+        {
+            e.ToTable("channel_pinned_posts", "team");
+            e.HasIndex(x => new { x.TenantId, x.ChannelId, x.PostId }).IsUnique().HasFilter("deleted_at IS NULL");
+            e.HasIndex(x => new { x.TenantId, x.ChannelId, x.PinnedAt });
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

@@ -749,7 +749,15 @@ export interface ChannelModeration {
   /** Bots and incoming webhooks (connectors) may post while moderation is on; both start allowed. */
   botsCanPost?: boolean;
   connectorsCanPost?: boolean;
+  /** "Allow members to pin channel messages" (T-736): with moderation on, members pin posts too. */
+  membersCanPin?: boolean;
 }
+
+/** A pinned post of a channel (T-736). */
+export interface PinnedPost { postId: string; subject: string | null; text: string; authorId: string; authorName: string | null; pinnedAt: string; pinnedBy: string }
+
+/** A channel's pinned posts, newest pin first, and whether I may pin or unpin. */
+export interface ChannelPins { posts: PinnedPost[]; youMayPin: boolean }
 
 /** A channel's shared note page; saves name the version they started from. */
 export interface ChannelNote {
