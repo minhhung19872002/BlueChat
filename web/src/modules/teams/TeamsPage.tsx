@@ -41,6 +41,7 @@ import { FileVersions } from "../files/FileVersions";
 import { uploadFile } from "../../api/tus";
 import { ChannelMembersPanel, ChannelNotificationsPanel, ChannelPanel, CreateTeamPanel, JoinTeamPanel, ModerationPanel, TagsSection, TeamLinkPanel, TeamManagePanel } from "./TeamPanels";
 import { TeamAnalyticsPanel } from "./TeamAnalyticsPanel";
+import { ChannelEmailPanel } from "./ChannelEmailPanel";
 import { TeamsWorkspace, type ChannelAction, type ChannelSelection, type TeamAction, type TeamSummary } from "./TeamsWorkspace";
 import { markAllChannelActivityRead, markChannelActivityRead } from "../../api/activityBadge";
 import type { TrustKind } from "../chat/TrustBadge";
@@ -62,6 +63,7 @@ type Panel =
   | { kind: "notifications"; teamId: string; channelId: string }
   | { kind: "find"; teamId: string; channelId: string }
   | { kind: "details"; teamId: string; channelId: string }
+  | { kind: "email"; teamId: string; channelId: string }
   | { kind: "allChannels"; teamId: string };
 
 /**
@@ -290,6 +292,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     if (action === "notifications") { setPanel({ kind: "notifications", ...selection }); return; }
     if (action === "find") { setPanel({ kind: "find", ...selection }); return; }
     if (action === "details") { setPanel({ kind: "details", ...selection }); return; }
+    if (action === "email") { setPanel({ kind: "email", ...selection }); return; }
     if (action === "archive" || action === "restore") {
       if (action === "archive" && !window.confirm(t("teams.archiveChannelConfirm"))) return;
       void api.setChannelArchived(selection.teamId, selection.channelId, action === "archive").then(() => refresh(), () => message.error(t("teams.archiveChannelFailed")));
@@ -381,6 +384,10 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
       panelView = <ChannelPanel key={`edit-${channelId}`} title={t("teams.editChannel", { name: channel.name })} initial={channel} onClose={() => setPanel(null)}
         onSave={async (name, description, _type, _members, layout) => { await api.updateChannel(teamId, channelId, name, description, layout); await refresh(); setPanel(null); }} />;
     }
+  } else if (panel?.kind === "email") {
+    const { teamId, channelId } = panel;
+    const channel = locate(teamId, channelId)?.channel;
+    if (channel) panelView = <ChannelEmailPanel key={`email-${channelId}`} teamId={teamId} channelId={channelId} channelName={channel.name} onClose={() => setPanel(null)} />;
   } else if (panel?.kind === "notifications") {
     const { teamId, channelId } = panel;
     const channel = locate(teamId, channelId)?.channel;

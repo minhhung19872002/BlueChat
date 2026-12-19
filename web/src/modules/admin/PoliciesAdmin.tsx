@@ -370,6 +370,14 @@ function MessagingSettings({ canEdit }: { canEdit: boolean }) {
     <label><input type="checkbox" checked={settings.data.namePronunciation !== false} disabled={!canEdit}
       onChange={(event) => set(settings.data!.priorityAccountChatControl, event.target.checked)} />{" "}{t("admin.policies.namePronunciation")}</label>
     <p>{t("admin.policies.namePronunciationHelp")}</p>
+    {/* E-mail to channels (T-754): "This feature needs to be turned on by your IT admin". */}
+    <label><input type="checkbox" checked={settings.data.channelEmail !== false} disabled={!canEdit}
+      onChange={(event) => {
+        setFailed(false);
+        void policiesApi.setChannelEmail(settings.data!.priorityAccountChatControl, event.target.checked)
+          .then((saved) => queryClient.setQueryData(["admin-messaging-settings"], saved)).catch(() => setFailed(true));
+      }} />{" "}{t("admin.policies.channelEmail")}</label>
+    <p>{t("admin.policies.channelEmailHelp")}</p>
     {failed && <p role="alert">{t("error.generic")}</p>}
   </section>;
 }

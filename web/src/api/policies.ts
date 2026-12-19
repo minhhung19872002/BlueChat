@@ -10,7 +10,7 @@ export interface EffectivePolicy { type: number; policyId: string | null; policy
 export interface DirectoryGroup { id: string; displayName: string; mail: string | null; members: number }
 export interface PolicyGroupAssignment { id: string; type: number; policyId: string; policyName: string; groupId: string; groupName: string; rank: number; members: number }
 
-export interface MessagingSettings { priorityAccountChatControl: boolean; namePronunciation: boolean }
+export interface MessagingSettings { priorityAccountChatControl: boolean; namePronunciation: boolean; channelEmail?: boolean }
 
 export const policiesApi = {
   list: (type: number) => request<Policy[]>("GET", `/api/v1/admin/policies?type=${type}`),
@@ -31,5 +31,8 @@ export const policiesApi = {
   messagingSettings: () => request<MessagingSettings>("GET", "/api/v1/admin/messaging-settings"),
   setMessagingSettings: (priorityAccountChatControl: boolean, namePronunciation?: boolean) =>
     request<MessagingSettings>("PUT", "/api/v1/admin/messaging-settings", { priorityAccountChatControl, namePronunciation }),
+  /** channelEmail (T-754): people may get e-mail addresses for channels. */
+  setChannelEmail: (priorityAccountChatControl: boolean, channelEmail: boolean) =>
+    request<MessagingSettings>("PUT", "/api/v1/admin/messaging-settings", { priorityAccountChatControl, channelEmail }),
   effective: (userId: string) => request<EffectivePolicy[]>("GET", `/api/v1/admin/policies/users/${userId}`),
 };

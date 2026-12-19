@@ -1,5 +1,5 @@
 import { PaneDivider, usePaneWidth } from "../../layout/PaneDivider";
-import { ArrowDownOutlined, BellOutlined, ClockCircleOutlined, InboxOutlined, InfoCircleOutlined, LinkOutlined, ArrowLeftOutlined, ArrowUpOutlined, AuditOutlined, DeleteOutlined, ShareAltOutlined, DownOutlined, EditOutlined, EyeInvisibleOutlined, EyeOutlined, LockOutlined, PlusOutlined, PushpinOutlined, RightOutlined, SearchOutlined, SettingOutlined, TeamOutlined, UserOutlined, VideoCameraOutlined } from "@ant-design/icons";
+import { ArrowDownOutlined, BellOutlined, MailOutlined, ClockCircleOutlined, InboxOutlined, InfoCircleOutlined, LinkOutlined, ArrowLeftOutlined, ArrowUpOutlined, AuditOutlined, DeleteOutlined, ShareAltOutlined, DownOutlined, EditOutlined, EyeInvisibleOutlined, EyeOutlined, LockOutlined, PlusOutlined, PushpinOutlined, RightOutlined, SearchOutlined, SettingOutlined, TeamOutlined, UserOutlined, VideoCameraOutlined } from "@ant-design/icons";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { TeamAvatar } from "./TeamAvatar";
@@ -35,7 +35,7 @@ export interface TeamSummary { id: string; name: string; channels: ChannelSummar
   /** When the team expires (T-741). */
   expiresAt?: string | null }
 export type TeamAction = "manage" | "addChannel" | "moveUp" | "moveDown" | "allChannels";
-export type ChannelAction = "edit" | "delete" | "pin" | "unpin" | "hide" | "show" | "members" | "moderation" | "notifications" | "find" | "copyLink" | "details" | "archive" | "restore";
+export type ChannelAction = "edit" | "delete" | "pin" | "unpin" | "hide" | "show" | "members" | "moderation" | "notifications" | "find" | "copyLink" | "details" | "archive" | "restore" | "email";
 export interface ChannelSelection { teamId: string; channelId: string }
 
 interface TeamsWorkspaceProps {
@@ -300,6 +300,9 @@ export function TeamsWorkspace({ teams, onMarkAllRead, selected, onSelect, unava
                 2026-12-15: "The link will be automatically copied to your clipboard. Paste the channel link in a chat or channel conversation"). */}
             {onChannelAction && <button type="button" className="bc-team-tool" aria-label={t("teams.copyChannelLink", { name: selectedChannel.name })}
               onClick={() => onChannelAction({ teamId: homeOf(selectedTeam, selectedChannel), channelId: selectedChannel.id }, "copyLink")}><LinkOutlined aria-hidden="true" /></button>}
+            {/* "More options > Get email address" (T-754). */}
+            {onChannelAction && !selectedTeam.archived && <button type="button" className="bc-team-tool" aria-label={t("channelEmail.title", { name: selectedChannel.name })}
+              onClick={() => onChannelAction({ teamId: homeOf(selectedTeam, selectedChannel), channelId: selectedChannel.id }, "email")}><MailOutlined aria-hidden="true" /></button>}
             {onChannelAction && <button type="button" className="bc-team-tool" aria-label={t("teams.channelNotifications", { name: selectedChannel.name })}
               onClick={() => onChannelAction({ teamId: homeOf(selectedTeam, selectedChannel), channelId: selectedChannel.id }, "notifications")}><BellOutlined aria-hidden="true" /></button>}
             {onChannelAction && <button type="button" className="bc-team-tool" aria-pressed={selectedChannel.pinnedOrder != null} aria-label={t(selectedChannel.pinnedOrder != null ? "teams.unpinChannel" : "teams.pinChannel", { name: selectedChannel.name })}

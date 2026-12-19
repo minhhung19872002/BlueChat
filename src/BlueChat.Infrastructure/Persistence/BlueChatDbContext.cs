@@ -125,6 +125,8 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
     public DbSet<MeetingLabel> MeetingLabels => Set<MeetingLabel>();
 
     public DbSet<MeetingTemplate> MeetingTemplates => Set<MeetingTemplate>();
+
+    public DbSet<ChannelEmail> ChannelEmails => Set<ChannelEmail>();
     public DbSet<BookableRoom> BookableRooms => Set<BookableRoom>();
 
     public DbSet<Sticker> Stickers => Set<Sticker>();
@@ -895,6 +897,17 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.ToTable("branded_reactions", "meeting");
             e.Property(x => x.Name).HasMaxLength(32);
             e.HasIndex(x => new { x.TenantId, x.Name }).IsUnique().HasFilter("deleted_at IS NULL");
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<ChannelEmail>(e =>
+        {
+            e.ToTable("channel_emails", "teams");
+            e.Property(x => x.LocalPart).HasMaxLength(32);
+            e.Property(x => x.Senders).HasConversion<string>().HasMaxLength(16);
+            // The address is found before the tenant is known, so its local part is unique everywhere.
+            e.HasIndex(x => x.LocalPart).IsUnique().HasFilter("deleted_at IS NULL");
+            e.HasIndex(x => new { x.TenantId, x.ChannelId }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

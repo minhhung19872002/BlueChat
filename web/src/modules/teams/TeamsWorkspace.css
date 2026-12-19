@@ -124,3 +124,7 @@
 
 /* Team expiring in fewer than 30 days (T-741). */
 .bc-team-expiring { margin-inline-start: 6px; color: var(--bc-danger, #c4314b); }
+
+/* Channel e-mail address (T-754). */
+.bc-channel-email-address { display: flex; gap: 0.5rem; }
+.bc-channel-email-address input { flex: 1; min-inline-size: 0; font-family: ui-monospace, monospace; }

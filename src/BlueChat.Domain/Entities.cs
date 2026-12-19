@@ -60,6 +60,9 @@ public sealed class Tenant : Entity
     /// <summary>Name pronunciation on profile cards (T-751) turned off for the organisation; on unless an administrator turns it off.</summary>
     public bool NamePronunciationOff { get; set; }
 
+    /// <summary>E-mail to channels (T-754) turned off for the organisation; on unless an administrator turns it off.</summary>
+    public bool ChannelEmailOff { get; set; }
+
     /// <summary>Team expiration policy (T-741): how many days a team lives without renewal; null when expiration is off (the default).</summary>
     public int? TeamLifetimeDays { get; set; }
 
@@ -1225,6 +1228,31 @@ public sealed class BrandedReaction : Entity
 }
 
 /// <summary>meeting.templates: a meeting template (T-608): option values (a JSON object of meeting options) and which of them are locked or hidden.</summary>
+/// <summary>Who may send e-mail to a channel's address (T-754).</summary>
+public enum ChannelEmailSenders
+{
+    Anyone,
+    Organization,
+    Domains,
+}
+
+/// <summary>teams.channel_emails: a channel's e-mail address (T-754): its random local part, who got it, who may send to it.</summary>
+public sealed class ChannelEmail : Entity
+{
+    public Guid TeamId { get; set; }
+
+    public Guid ChannelId { get; set; }
+
+    /// <summary>The person who got the address; mail is posted in their name, marked as from the sender.</summary>
+    public Guid OwnerId { get; set; }
+
+    public required string LocalPart { get; set; }
+
+    public ChannelEmailSenders Senders { get; set; }
+
+    public List<string> Domains { get; set; } = [];
+}
+
 public sealed class MeetingTemplate : Entity
 {
     /// <summary>A personal template's owner (T-753); null for the organisation's templates.</summary>

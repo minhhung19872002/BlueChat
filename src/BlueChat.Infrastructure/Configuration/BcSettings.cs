@@ -32,6 +32,13 @@ public sealed class BcSettings
 
     public string? BlueIdKeyId { get; init; }
 
+    /// <summary>The mail domain of channel addresses (BC_CHANNEL_EMAIL_DOMAIN, T-754), e.g. <c>channels.chat.example.com</c>; unset: no channel
+    /// e-mail. Mail to it reaches <c>POST /api/v1/inbound/channel-mail</c> from the mail system.</summary>
+    public string? ChannelEmailDomain { get; init; }
+
+    /// <summary>The bearer the mail system sends with each received channel e-mail (BC_INBOUND_MAIL_SECRET); unset: none accepted.</summary>
+    public string? InboundMailSecret { get; init; }
+
     /// <summary>BlueAdmin's address (BC_BLUEADMIN_URL), for the organisation's custom app tiles (P-CHAT-15, BlueAdmin contract 2.5); unset:
     /// no tiles.</summary>
     public string? BlueAdminUrl { get; init; }
@@ -140,6 +147,8 @@ public sealed class BcSettings
             BlueIdKeyId = Optional(config["BC_BLUEID_KEY_ID"]),
             BlueIdEventToken = Optional(config["BC_BLUEID_EVENT_TOKEN"]),
             BlueAdminUrl = Optional(config["BC_BLUEADMIN_URL"])?.TrimEnd('/'),
+            ChannelEmailDomain = Optional(config["BC_CHANNEL_EMAIL_DOMAIN"])?.Trim().ToLowerInvariant(),
+            InboundMailSecret = Optional(config["BC_INBOUND_MAIL_SECRET"]),
             BlueAdminResource = Optional(config["BC_BLUEADMIN_RESOURCE"]),
             BlueAdminCaFile = Optional(config["BC_BLUEADMIN_CA_FILE"]),
             BlueIdCaFile = Optional(config["BC_BLUEID_CA_FILE"]),
