@@ -115,7 +115,7 @@ internal static class ChannelPinList
             }).Take(ChannelPinRules.MaxPins).ToListAsync(ct);
         var posts = rows.Select(row => new PinnedPostDto(row.PostId, row.Title, row.BodyText.Length > 200 ? row.BodyText[..200] + "…" : row.BodyText,
             row.SenderId, row.AuthorName, row.PinnedAt, row.PinnedBy)).ToList();
-        var mayPin = team.ArchivedAt is null && ChannelPinRules.MayPin(ChannelModeration.Parse(channel.Moderation), role, userId);
+        var mayPin = team.ArchivedAt is null && channel.ArchivedAt is null && ChannelPinRules.MayPin(ChannelModeration.Parse(channel.Moderation), role, userId);
         return new ChannelPinsDto(posts, mayPin);
     }
 }

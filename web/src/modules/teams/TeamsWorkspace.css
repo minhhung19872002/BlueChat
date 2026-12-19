@@ -110,3 +110,7 @@
 .bc-channel-details-pin { display: grid; width: 100%; gap: 2px; text-align: start; background: none; border: 1px solid var(--bc-border, #d0d4dc); border-radius: 6px; padding: 6px 8px; cursor: pointer; }
 .bc-channel-details-pin span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bc-post-pinned { font-size: 12px; opacity: .75; margin-inline-start: 8px; }
+
+/* Archived channels (T-738). */
+.bc-channel-archived { margin-inline-start: 6px; opacity: .7; }
+.bc-teams-channel-archived { margin: 0; padding: 6px 12px; font-size: 13px; background: var(--bc-surface-2, #f1f3f6); }

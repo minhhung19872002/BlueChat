@@ -1,5 +1,5 @@
 import { PaneDivider, usePaneWidth } from "../../layout/PaneDivider";
-import { ArrowDownOutlined, BellOutlined, InfoCircleOutlined, LinkOutlined, ArrowLeftOutlined, ArrowUpOutlined, AuditOutlined, DeleteOutlined, ShareAltOutlined, DownOutlined, EditOutlined, EyeInvisibleOutlined, EyeOutlined, LockOutlined, PlusOutlined, PushpinOutlined, RightOutlined, SearchOutlined, SettingOutlined, TeamOutlined, UserOutlined, VideoCameraOutlined } from "@ant-design/icons";
+import { ArrowDownOutlined, BellOutlined, InboxOutlined, InfoCircleOutlined, LinkOutlined, ArrowLeftOutlined, ArrowUpOutlined, AuditOutlined, DeleteOutlined, ShareAltOutlined, DownOutlined, EditOutlined, EyeInvisibleOutlined, EyeOutlined, LockOutlined, PlusOutlined, PushpinOutlined, RightOutlined, SearchOutlined, SettingOutlined, TeamOutlined, UserOutlined, VideoCameraOutlined } from "@ant-design/icons";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { TeamAvatar } from "./TeamAvatar";
@@ -12,7 +12,9 @@ export interface ChannelSummary { id: string; name: string;
   /** A shared channel (T-072); `isPrivate` is also set, since only its own people are in it. */
   isShared?: boolean;
   /** Listed under a team it is shared with: the team it lives in, which selections name. */
-  hostTeamId?: string | null }
+  hostTeamId?: string | null;
+  /** Archived and read only (T-738). */
+  archived?: boolean }
 
 /** The team a listed channel lives in: selections and calls use it. */
 export const homeOf = (team: { id: string }, channel: ChannelSummary) => channel.hostTeamId ?? team.id;
@@ -26,7 +28,7 @@ export interface TeamSummary { id: string; name: string; channels: ChannelSummar
   /** May create private channels; and is a team owner (who may delete private channels). */
   canCreatePrivate?: boolean; isOwner?: boolean }
 export type TeamAction = "manage" | "addChannel" | "moveUp" | "moveDown";
-export type ChannelAction = "edit" | "delete" | "pin" | "unpin" | "hide" | "show" | "members" | "moderation" | "notifications" | "find" | "copyLink" | "details";
+export type ChannelAction = "edit" | "delete" | "pin" | "unpin" | "hide" | "show" | "members" | "moderation" | "notifications" | "find" | "copyLink" | "details" | "archive" | "restore";
 export interface ChannelSelection { teamId: string; channelId: string }
 
 interface TeamsWorkspaceProps {
@@ -90,6 +92,9 @@ export function TeamsWorkspace({ teams, onMarkAllRead, selected, onSelect, unava
   // A channel received from another team is that team's to delete, not the receiving team's owners'.
   const canDeleteSelected = selectedChannel?.isPrivate ? (Boolean(selectedChannel.channelOwner) || (Boolean(selectedTeam?.isOwner) && !selectedChannel.hostTeamId)) && !selectedTeam?.archived
     : Boolean(selectedTeam?.canDeleteChannels);
+  // Archive and restore (T-738): team owners for every channel, a private or shared channel's own owners too; never the first channel.
+  const canArchiveSelected = Boolean(selectedChannel) && !selectedChannel?.isGeneral && !selectedTeam?.archived
+    && (selectedChannel?.isPrivate ? Boolean(selectedChannel.channelOwner) || (Boolean(selectedTeam?.isOwner) && !selectedChannel.hostTeamId) : Boolean(selectedTeam?.isOwner));
 
   useEffect(() => { if (selected?.channelId) setMobileDetail(true); }, [selected?.teamId, selected?.channelId]);
   useEffect(() => { if (panel) setMobileDetail(true); }, [panel]);
@@ -254,7 +259,7 @@ export function TeamsWorkspace({ teams, onMarkAllRead, selected, onSelect, unava
                 {onTeamAction && !team.sharedOnly && !query && !team.archived && index < active.length - 1 && <button type="button" className="bc-team-tool" aria-label={t("teams.moveDown", { name: team.name })} onClick={() => onTeamAction(team.id, "moveDown")}><ArrowDownOutlined aria-hidden="true" /></button>}
                 {onTeamAction && !team.sharedOnly && <button type="button" className="bc-team-tool" aria-label={t("teams.manage", { name: team.name })} onClick={() => onTeamAction(team.id, "manage")}><SettingOutlined aria-hidden="true" /></button>}
               </div>
-              {expanded && <ul className="bc-channel-list">{team.channels.filter((channel) => !channel.hidden || hiddenTeam || Boolean(query) || showHidden.has(team.id) || selected?.channelId === channel.id).map((channel) => <li key={channel.id}><button type="button" className={isSelected(selected, team, channel) ? "is-selected" : ""} aria-current={isSelected(selected, team, channel) ? "true" : undefined} onClick={() => { onSelect?.({ teamId: homeOf(team, channel), channelId: channel.id }); setMobileDetail(true); }}>{channel.isShared ? <ShareAltOutlined aria-label={t("teams.sharedChannel")} /> : channel.isPrivate ? <LockOutlined aria-label={t("teams.privateChannel")} /> : <span aria-hidden="true">#</span>}{channel.name}{channel.meetingLive && <span className="bc-channel-live" role="img" aria-label={t("teams.meetingLive")}><VideoCameraOutlined aria-hidden="true" /></span>}{channel.hidden && <small className="bc-channel-hidden"> {t("teams.hiddenBadge")}</small>}</button></li>)}</ul>}
+              {expanded && <ul className="bc-channel-list">{team.channels.filter((channel) => !channel.hidden || hiddenTeam || Boolean(query) || showHidden.has(team.id) || selected?.channelId === channel.id).map((channel) => <li key={channel.id}><button type="button" className={isSelected(selected, team, channel) ? "is-selected" : ""} aria-current={isSelected(selected, team, channel) ? "true" : undefined} onClick={() => { onSelect?.({ teamId: homeOf(team, channel), channelId: channel.id }); setMobileDetail(true); }}>{channel.isShared ? <ShareAltOutlined aria-label={t("teams.sharedChannel")} /> : channel.isPrivate ? <LockOutlined aria-label={t("teams.privateChannel")} /> : <span aria-hidden="true">#</span>}{channel.name}{channel.meetingLive && <span className="bc-channel-live" role="img" aria-label={t("teams.meetingLive")}><VideoCameraOutlined aria-hidden="true" /></span>}{channel.hidden && <small className="bc-channel-hidden"> {t("teams.hiddenBadge")}</small>}{channel.archived && <span className="bc-channel-archived" role="img" aria-label={t("teams.archivedChannel")}><InboxOutlined aria-hidden="true" /></span>}</button></li>)}</ul>}
               {expanded && !query && !hiddenTeam && team.channels.some((channel) => channel.hidden) && <button type="button" className="bc-channel-more" aria-expanded={showHidden.has(team.id)}
                 onClick={() => setShowHidden((previous) => { const next = new Set(previous); if (next.has(team.id)) next.delete(team.id); else next.add(team.id); return next; })}>
                 {t(showHidden.has(team.id) ? "teams.hideHidden" : "teams.showHidden", { count: team.channels.filter((channel) => channel.hidden).length })}</button>}
@@ -288,8 +293,12 @@ export function TeamsWorkspace({ teams, onMarkAllRead, selected, onSelect, unava
             {onChannelAction && selectedChannel.isPrivate && <button type="button" className="bc-team-tool" aria-label={t("teams.channelPeople", { name: selectedChannel.name })}
               onClick={() => onChannelAction({ teamId: homeOf(selectedTeam, selectedChannel), channelId: selectedChannel.id }, "members")}><UserOutlined aria-hidden="true" /></button>}
             {onChannelAction && canEditSelected && <button type="button" className="bc-team-tool" aria-label={t("teams.editChannel", { name: selectedChannel.name })} onClick={() => onChannelAction({ teamId: homeOf(selectedTeam, selectedChannel), channelId: selectedChannel.id }, "edit")}><EditOutlined aria-hidden="true" /></button>}
+            {onChannelAction && canArchiveSelected && <button type="button" className="bc-team-tool" aria-pressed={selectedChannel.archived === true}
+              aria-label={t(selectedChannel.archived ? "teams.unarchiveChannel" : "teams.archiveChannel", { name: selectedChannel.name })}
+              onClick={() => onChannelAction({ teamId: homeOf(selectedTeam, selectedChannel), channelId: selectedChannel.id }, selectedChannel.archived ? "restore" : "archive")}><InboxOutlined aria-hidden="true" /></button>}
             {onChannelAction && canDeleteSelected && !selectedChannel.isGeneral && <button type="button" className="bc-team-tool" aria-label={t("teams.deleteChannel", { name: selectedChannel.name })} onClick={() => onChannelAction({ teamId: homeOf(selectedTeam, selectedChannel), channelId: selectedChannel.id }, "delete")}><DeleteOutlined aria-hidden="true" /></button>}
           </header>
+          {selectedChannel.archived && <p className="bc-teams-channel-archived" role="status">{t("teams.channelIsArchived")}</p>}
           {selectedChannel.description && <p className="bc-teams-channel-about">{selectedChannel.description}</p>}
           {selectedTeam.archived && <p className="bc-teams-archived" role="status">{t("teams.archivedNotice")}</p>}
           {channelContent ?? <div className="bc-teams-empty"><span className="bc-teams-empty-icon"><TeamOutlined aria-hidden="true" /></span><h3>{t("teams.channelUnavailableTitle")}</h3><p>{t("teams.channelUnavailableBody")}</p></div>}

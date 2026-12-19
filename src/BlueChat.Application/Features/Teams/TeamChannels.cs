@@ -174,7 +174,8 @@ internal static class ChannelRules
     }
 
     public static ChannelDto ToDto(Channel channel, ChannelMemberRole? role = null) =>
-        new(channel.Id, channel.Name, channel.Description, channel.IsGeneral, channel.SortOrder, Type: channel.Type, MyChannelRole: role, Layout: channel.Layout);
+        new(channel.Id, channel.Name, channel.Description, channel.IsGeneral, channel.SortOrder, Type: channel.Type, MyChannelRole: role, Layout: channel.Layout,
+            Archived: channel.ArchivedAt is not null);
 
     /// <summary>Who changes a channel. Standard: owners, and members when the owners allow it. Private (Learn's table): only
     /// the channel's owners edit it; its owners or a team owner delete and restore it; anyone else outside it does not see it.</summary>

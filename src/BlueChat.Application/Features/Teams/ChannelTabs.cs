@@ -105,6 +105,12 @@ internal static class ChannelTabAccess
     public static async Task RequireMayChangeAsync(BlueChatDbContext db, ICurrentUser currentUser, Team team, Channel channel, CancellationToken ct)
     {
         TeamAccess.RequireActive(team);
+        // No apps are added to an archived channel (T-738).
+        if (channel.ArchivedAt is not null)
+        {
+            throw AppException.BadRequest("channel_archived");
+        }
+
         var role = await db.TeamMembers.Where(member => member.TeamId == team.Id && member.UserId == currentUser.UserId)
             .Select(member => (TeamMemberRole?)member.Role).FirstOrDefaultAsync(ct);
         var channelOwner = await PrivateChannels.RoleAsync(db, channel.Id, currentUser.UserId, ct) == ChannelMemberRole.Owner;

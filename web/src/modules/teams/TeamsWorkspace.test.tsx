@@ -109,6 +109,25 @@ describe("teams workspace", () => {
     expect(localStorage.getItem("bc.teams.listWidth")).toBeNull();
   });
 
+  it("archives and restores a channel for team owners, marks archived ones and says they are read only (T-738)", () => {
+    const action = vi.fn();
+    const owned = [{ id: "t1", name: "Project", isOwner: true, channels: [{ id: "c1", name: "General", isGeneral: true }, { id: "c2", name: "Ideas", archived: true },
+      { id: "c3", name: "Plans" }] }];
+    const { rerender } = render(<TeamsWorkspace teams={owned} selected={{ teamId: "t1", channelId: "c3" }} onChannelAction={action} />);
+    expect(screen.getAllByRole("img", { name: "teams.archivedChannel" })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "teams.archiveChannel" }));
+    expect(action).toHaveBeenCalledWith({ teamId: "t1", channelId: "c3" }, "archive");
+    rerender(<TeamsWorkspace teams={owned} selected={{ teamId: "t1", channelId: "c2" }} onChannelAction={action} />);
+    expect(screen.getByRole("status").textContent).toBe("teams.channelIsArchived");
+    fireEvent.click(screen.getByRole("button", { name: "teams.unarchiveChannel" }));
+    expect(action).toHaveBeenCalledWith({ teamId: "t1", channelId: "c2" }, "restore");
+    // Never the first channel, and not for members.
+    rerender(<TeamsWorkspace teams={owned} selected={{ teamId: "t1", channelId: "c1" }} onChannelAction={action} />);
+    expect(screen.queryByRole("button", { name: "teams.archiveChannel" })).toBeNull();
+    rerender(<TeamsWorkspace teams={[{ ...owned[0]!, isOwner: false }]} selected={{ teamId: "t1", channelId: "c3" }} onChannelAction={action} />);
+    expect(screen.queryByRole("button", { name: "teams.archiveChannel" })).toBeNull();
+  });
+
   it("marks a channel with a meeting going on (T-326)", () => {
     render(<TeamsWorkspace teams={[{ id: "t1", name: "Project", channels: [{ id: "c1", name: "General", meetingLive: true }, { id: "c2", name: "Ideas" }] }]} selected={null} />);
     expect(screen.getAllByRole("img", { name: "teams.meetingLive" })).toHaveLength(1);

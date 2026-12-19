@@ -212,6 +212,33 @@ public sealed class ChannelPostsTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Owners_archive_a_channel_to_read_only_and_restore_it()
+    {
+        // T-738: "Only team owners ... can archive and restore channels"; "The conversations and files in the channel become read-only".
+        var (ann, ben, _, team, general) = await TeamAsync();
+        var channel = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{team}/channels", new { name = "Cũ" }))).GetProperty("id").GetGuid();
+        var post = (await PostAsync(ben, team, channel, null, "trước khi lưu trữ")).GetProperty("postId").GetGuid();
+        (await ben.Client.PutAsJsonAsync($"{Base(team, channel)}/archived", new { archived = true })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await ann.Client.PutAsJsonAsync($"{Base(team, general)}/archived", new { archived = true })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var archived = await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync($"{Base(team, channel)}/archived", new { archived = true }));
+        archived.GetProperty("archived").GetBoolean().Should().BeTrue();
+
+        var listed = await StackFixture.DataAsync(await ben.Client.GetAsync($"/api/v1/teams/{team}"));
+        listed.GetProperty("channels").EnumerateArray().Single(c => c.GetProperty("id").GetGuid() == channel).GetProperty("archived").GetBoolean().Should().BeTrue();
+        (await ben.Client.GetAsync($"{Base(team, channel)}/posts")).StatusCode.Should().Be(HttpStatusCode.OK);
+        var refused = await ben.Client.PostAsJsonAsync($"{Base(team, channel)}/posts", new { clientMessageId = Guid.NewGuid(), text = "mới" });
+        refused.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await refused.Content.ReadAsStringAsync()).Should().Contain("channel_archived");
+        (await ben.Client.PostAsJsonAsync($"{Base(team, channel)}/posts/{post}/replies", new { clientMessageId = Guid.NewGuid(), text = "trả lời" }))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await StackFixture.DataAsync(await ann.Client.GetAsync($"{Base(team, channel)}/pinned"))).GetProperty("youMayPin").GetBoolean().Should().BeFalse();
+
+        (await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync($"{Base(team, channel)}/archived", new { archived = false })))
+            .GetProperty("archived").GetBoolean().Should().BeFalse();
+        await PostAsync(ben, team, channel, null, "sau khi khôi phục");
+    }
+
+    [Fact]
     public async Task Channel_details_show_the_description_people_recent_contributors_three_newest_pins_and_updates()
     {
         // T-737: "a channel description, member list, recent contributors, pinned posts, and updates"; "only the three most recent pinned posts".

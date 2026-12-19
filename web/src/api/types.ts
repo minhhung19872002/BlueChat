@@ -560,6 +560,8 @@ export interface TeamChannel {
   meetingLive?: boolean;
   /** When the user last opened the channel (T-471); null if never. */
   lastVisitedAt?: string | null;
+  /** Archived and read only (T-738). */
+  archived?: boolean;
   /** The user's notifications for this channel (T-082). */
   notifications?: { newPosts: boolean; banner: boolean; includeThreadReplies: boolean; muted?: boolean; tagMentions?: boolean } | null;
 }

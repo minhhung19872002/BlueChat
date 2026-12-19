@@ -287,6 +287,7 @@
   "error.team_member_not_found": "This person is not in the team.",
   "error.team_last_owner": "Make someone else an owner first: a team needs at least one owner.",
   "error.team_archived": "This team is archived and read only.",
+  "error.channel_archived": "This channel is archived and read only.",
   "error.team_channels_full": "The team has used its 1,000 channels, deleted ones included.",
   "error.analytics_period_invalid": "Analytics cover the last 7, 30 or 90 days.",
   "error.channel_name_invalid": "Channel names have up to 50 characters, no ~ # % & * { } + / \\ : < > ? | ' \" , or .., and cannot start with _ or . or end with .",

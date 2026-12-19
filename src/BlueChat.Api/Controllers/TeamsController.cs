@@ -249,6 +249,8 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
 
     public sealed record PinnedBody(bool Pinned);
 
+    public sealed record ArchivedBody(bool Archived);
+
     /// <summary>Pins or unpins a post in its channel (T-736).</summary>
     [HttpPut("{teamId:guid}/channels/{channelId:guid}/posts/{postId:guid}/pinned")]
     public async Task<ApiResponse<ChannelPinsDto>> SetPinned(Guid teamId, Guid channelId, Guid postId, PinnedBody body, CancellationToken ct) =>
@@ -412,6 +414,11 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
     [HttpPut("{teamId:guid}/channels/{channelId:guid}")]
     public async Task<ApiResponse<ChannelDto>> UpdateChannel(Guid teamId, Guid channelId, ChannelRequest request, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new UpdateChannel(teamId, channelId, request.Name, request.Description, request.Layout), ct));
+
+    /// <summary>Archives or restores a channel (T-738): read only while archived.</summary>
+    [HttpPut("{teamId:guid}/channels/{channelId:guid}/archived")]
+    public async Task<ApiResponse<ChannelDto>> SetChannelArchived(Guid teamId, Guid channelId, ArchivedBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SetChannelArchived(teamId, channelId, body.Archived), ct));
 
     [HttpDelete("{teamId:guid}/channels/{channelId:guid}")]
     public async Task<ApiResponse<object>> DeleteChannel(Guid teamId, Guid channelId, CancellationToken ct)

@@ -160,6 +160,9 @@ export const api = {
   createChannel: (teamId: string, name: string, description: string | null, type = 0, memberIds: string[] = []) =>
     request<TeamChannel>("POST", `/api/v1/teams/${teamId}/channels`, { name, description, type, memberIds }),
   channelModeration: (teamId: string, channelId: string) => request<ChannelModeration>("GET", `/api/v1/teams/${teamId}/channels/${channelId}/moderation`),
+  /** Archives or restores a channel (T-738). */
+  setChannelArchived: (teamId: string, channelId: string, archived: boolean) =>
+    request<unknown>("PUT", `/api/v1/teams/${teamId}/channels/${channelId}/archived`, { archived }),
   /** The channel details pane (T-737). */
   channelDetails: (teamId: string, channelId: string) => request<ChannelDetails>("GET", `/api/v1/teams/${teamId}/channels/${channelId}/details`),
   /** The channel's pinned posts (T-736). */

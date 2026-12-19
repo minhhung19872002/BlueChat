@@ -216,7 +216,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
   const summaries: TeamSummary[] = useMemo(() => list.map((team) => ({
     id: team.id, name: team.name, archived: team.archived, imageKey: team.imageKey, sharedOnly: team.sharedOnly, ...channelRights(team, privateAllowed),
     channels: team.channels.map((channel) => ({ id: channel.id, name: channel.name, description: channel.description, isGeneral: channel.isGeneral,
-      hidden: channel.hidden, pinnedOrder: channel.pinnedOrder, isPrivate: channel.type !== ChannelType.Standard, isShared: channel.type === ChannelType.Shared, meetingLive: channel.meetingLive, channelOwner: channel.myChannelRole === ChannelRole.Owner,
+      hidden: channel.hidden, pinnedOrder: channel.pinnedOrder, isPrivate: channel.type !== ChannelType.Standard, isShared: channel.type === ChannelType.Shared, meetingLive: channel.meetingLive, archived: channel.archived, channelOwner: channel.myChannelRole === ChannelRole.Owner,
       hostTeamId: channel.hostTeamId })),
   })), [list, privateAllowed]);
   // Opening a channel clears its share of the Teams badge (T-092: "The count clears when the channel is opened").
@@ -283,6 +283,11 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     if (action === "notifications") { setPanel({ kind: "notifications", ...selection }); return; }
     if (action === "find") { setPanel({ kind: "find", ...selection }); return; }
     if (action === "details") { setPanel({ kind: "details", ...selection }); return; }
+    if (action === "archive" || action === "restore") {
+      if (action === "archive" && !window.confirm(t("teams.archiveChannelConfirm"))) return;
+      void api.setChannelArchived(selection.teamId, selection.channelId, action === "archive").then(() => refresh(), () => message.error(t("teams.archiveChannelFailed")));
+      return;
+    }
     if (action === "copyLink") {
       // Opens the channel for anyone who may see it (T-590); others get the page's usual "not found".
       const link = `${window.location.origin}/teams?team=${encodeURIComponent(selection.teamId)}&channel=${encodeURIComponent(selection.channelId)}`;
@@ -481,6 +486,8 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     : people.data?.find((person) => person.userId === userId)?.role === TeamRole.Guest ? "guest" : undefined;
   // The team the selected channel is listed under (its own, or one it is shared with).
   const selectedTeam = selected ? locate(selected.teamId, selected.channelId)?.team : undefined;
+  // Read only: the team or this channel is archived (T-066, T-738).
+  const frozen = Boolean(selectedTeam?.archived || (selected ? locate(selected.teamId, selected.channelId)?.channel.archived : false));
   const loadFull = async (postId: string) => {
     if (!selected) return;
     const full = await api.channelPost(selected.teamId, selected.channelId, postId);
@@ -530,12 +537,12 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
   // Team owners, the channel's owners, and members when the team allows it (T-085).
   const teamAllows = (right: "membersCanEditMessages" | "membersCanDeleteMessages") =>
     !selectedTeam || selectedTeam.myRole === TeamRole.Owner || (selectedTeam.settings[right] ?? true);
-  const mayManageTabs = selectedTeam !== undefined && !selectedTeam.archived && (selectedTeam.myRole === TeamRole.Owner
+  const mayManageTabs = selectedTeam !== undefined && !frozen && (selectedTeam.myRole === TeamRole.Owner
     || selectedChannelInfo?.myChannelRole === ChannelRole.Owner
     || (selectedTeam.myRole === TeamRole.Member && (selectedTeam.settings.membersCanManageTabs ?? true)));
   const tabsKey = ["teams", selected?.teamId ?? "none", "channel", selected?.channelId ?? "none", "tabs"] as const;
   const channelContent = selected && selectedTeam ? <ChannelView key={selected.channelId} onFilesShown={() => setShowFiles(true)} onLinksShown={() => setShowLinks(true)} onNotesShown={() => setShowNotes(true)}
-    onMeetNow={!selectedTeam.archived && !calls.inCall && canMeetNow ? (title) => void api.meetNow(selected.teamId, selected.channelId, title)
+    onMeetNow={!frozen && !calls.inCall && canMeetNow ? (title) => void api.meetNow(selected.teamId, selected.channelId, title)
       .then((m) => calls.prepare(m.postId, m.title)).catch(() => undefined) : undefined}
     websiteTabs={channelTabs.data ?? []}
     initialTab={linkedTab.current?.channel === selected.channelId ? linkedTab.current.tab : undefined}
@@ -548,17 +555,17 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     appContext={{ user: { displayName: me?.displayName ?? "", loginHint: me?.email ?? null }, tenant: { name: me?.tenantName ?? "" },
       team: { id: selectedTeam.id, name: selectedTeam.name },
       channel: { id: selected.channelId, name: selectedChannelInfo?.name ?? "" } }}
-    onWebhooks={!selectedTeam.archived && incomingAllowed ? () => setWebhooks({ teamId: selected.teamId, channelId: selected.channelId }) : undefined}
+    onWebhooks={!frozen && incomingAllowed ? () => setWebhooks({ teamId: selected.teamId, channelId: selected.channelId }) : undefined}
     onAddTab={mayManageTabs && (websiteAllowed || (apps.data ?? []).length > 0) ? async (name, url, appId) => {
       await api.addChannelTab(selected.teamId, selected.channelId, name, url, appId); await queryClient.invalidateQueries({ queryKey: tabsKey }); } : undefined}
     onRenameTab={mayManageTabs ? async (id, name) => { await api.renameChannelTab(selected.teamId, selected.channelId, id, name); await queryClient.invalidateQueries({ queryKey: tabsKey }); } : undefined}
     onRemoveTab={mayManageTabs ? async (id) => { await api.removeChannelTab(selected.teamId, selected.channelId, id); await queryClient.invalidateQueries({ queryKey: tabsKey }); } : undefined}
     calendar={locate(selected.teamId, selected.channelId)?.channel.type === ChannelType.Private ? undefined
       : <ChannelCalendar teamId={selected.teamId} channelId={selected.channelId} timeZone={Intl.DateTimeFormat().resolvedOptions().timeZone}
-        canSchedule={!selectedTeam.archived}
+        canSchedule={!frozen}
         onJoin={calls.inCall ? undefined : (postId) => void api.joinChannelMeeting(selected.teamId, selected.channelId, postId)
           .then((m) => calls.prepare(m.postId, m.title)).catch(() => undefined)} />}
-    notes={<ChannelNotePanel note={channelNote.data} loading={channelNote.isLoading} canEdit={!selectedTeam.archived} nameOf={nameOf} formatTime={formatTime}
+    notes={<ChannelNotePanel note={channelNote.data} loading={channelNote.isLoading} canEdit={!frozen} nameOf={nameOf} formatTime={formatTime}
       onReload={() => void channelNote.refetch()}
       onSave={async (html, baseVersion) => {
         await api.saveChannelNote(selected.teamId, selected.channelId, html, baseVersion);
@@ -576,20 +583,20 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
       }} />}
     files={<>
       <ChannelFolders folders={channelFolders.data ?? []} current={folder} onOpen={setFolder}
-        onCreate={selectedTeam.archived ? undefined : async (name) => {
+        onCreate={frozen ? undefined : async (name) => {
           await api.createChannelFolder(selected.teamId, selected.channelId, name, folder);
           await channelFolders.refetch();
         }}
-        onRename={selectedTeam.archived ? undefined : async (id, name) => {
+        onRename={frozen ? undefined : async (id, name) => {
           await api.renameChannelFolder(selected.teamId, selected.channelId, id, name);
           await channelFolders.refetch();
         }}
-        onDelete={selectedTeam.archived ? undefined : async (id) => {
+        onDelete={frozen ? undefined : async (id) => {
           await api.deleteChannelFolder(selected.teamId, selected.channelId, id);
           await channelFolders.refetch();
         }} />
       <FilesPanel photos={false} loading={channelFiles.isLoading}
-        onUpload={selectedTeam.archived ? undefined : async (file) => {
+        onUpload={frozen ? undefined : async (file) => {
           // A file of the same name already in this folder of the tab: offer to make the upload its new version (T-122).
           const same = (channelFiles.data ?? []).find((item) => item.messageId === null
             && item.name.toLocaleLowerCase() === file.name.toLocaleLowerCase());
@@ -605,13 +612,13 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
           const item = (channelFiles.data ?? []).find((entry) => entry.fileId === file.fileId);
           const inTab = item?.messageId === null;
           return <>
-            {!selectedTeam.archived && inTab && (channelFolders.data ?? []).length > 0
+            {!frozen && inTab && (channelFolders.data ?? []).length > 0
               && <MoveToFolder fileName={file.name} folders={channelFolders.data ?? []} current={folder} onMove={async (target) => {
                 await api.moveChannelFile(selected.teamId, selected.channelId, file.fileId, target);
                 await channelFiles.refetch();
               }} />}
             <FileVersions fileId={file.fileId} name={file.name} target={{ teamId: selected.teamId, channelId: selected.channelId }}
-              canEdit={!selectedTeam.archived && (inTab || item?.sentBy === currentUserId)} onChanged={() => channelFiles.refetch()} />
+              canEdit={!frozen && (inTab || item?.sentBy === currentUserId)} onChanged={() => channelFiles.refetch()} />
           </>;
         }}
         files={(channelFiles.data ?? []).map((file) => ({ ...file, author: nameOf(file.sentBy), when: formatTime(file.sentAt) }))} /></>}
@@ -621,15 +628,15 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
       .then((m) => calls.prepare(m.postId, m.title)).catch(() => undefined)}
     posts={(posts.data ?? []).map((post) => fullPosts[post.postId] && fullPosts[post.postId]!.replyCount >= post.replyCount ? fullPosts[post.postId]! : post)}
     // Standard channels without moderation: "anyone can post, react, and reply" (moderation is T-081).
-    canPost={!selectedTeam.archived && (!moderation.data?.enabled || moderation.data.youModerate
+    canPost={!frozen && (!moderation.data?.enabled || moderation.data.youModerate
       || (moderation.data.everyoneExceptGuestsCanPost && selectedTeam.myRole !== TeamRole.Guest))}
-    canReply={!selectedTeam.archived && (!moderation.data?.enabled || moderation.data.youModerate || moderation.data.membersCanReply)}
+    canReply={!frozen && (!moderation.data?.enabled || moderation.data.youModerate || moderation.data.membersCanReply)}
     newestFirst={newestFirst} onOrderChange={(value) => { setNewestFirst(value); localStorage.setItem("bc.posts.newestFirst", String(value)); }}
     onShowAllReplies={(postId) => void loadFull(postId)}
     otherChannels={list.filter((team) => !team.archived).flatMap((team) => team.channels.filter((channel) => channel.id !== selected.channelId)
       .map((channel) => ({ id: channel.id, label: `${channel.name} · ${team.name}` })))}
     onUpload={(file) => uploadFile({ teamId: selected.teamId, channelId: selected.channelId }, file)}
-    cloudFiles={selectedTeam?.archived ? undefined : { load: loadCloudFiles,
+    cloudFiles={frozen ? undefined : { load: loadCloudFiles,
       copy: async (fileId) => (await api.copyFileToChannel(selected.teamId, selected.channelId, fileId)).id }}
     onSave={async (postId, messageId) => {
       await api.setPostMessageSaved(selected.teamId, selected.channelId, postId, messageId, true);
@@ -676,7 +683,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
       await api.setPostMessageDeleted(selected.teamId, selected.channelId, postId, messageId, deleted); await reloadPost(postId);
     } : undefined}
     // A team owner deletes others' posts and replies, as the messaging policy allows (T-630).
-    onOwnerDelete={ownerDeletes && selectedTeam?.myRole === TeamRole.Owner && !selectedTeam.archived ? async (postId, messageId) => {
+    onOwnerDelete={ownerDeletes && selectedTeam?.myRole === TeamRole.Owner && !frozen ? async (postId, messageId) => {
       await api.setPostMessageDeleted(selected.teamId, selected.channelId, postId, messageId, true); await reloadPost(postId);
     } : undefined}
     // Bots' posts and replies, as the messaging policy allows (T-631).

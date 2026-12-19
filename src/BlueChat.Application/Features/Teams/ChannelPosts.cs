@@ -264,6 +264,12 @@ public sealed class ChannelPostAccess(BlueChatDbContext db, ICurrentUser current
             throw AppException.BadRequest("team_archived");
         }
 
+        // An archived channel is read only (T-738): "All channel activity is frozen once the channel is archived".
+        if (write && channel.ArchivedAt is not null)
+        {
+            throw AppException.BadRequest("channel_archived");
+        }
+
         return (team, channel);
     }
 

@@ -124,7 +124,9 @@ public sealed record ChannelDto(Guid Id, string Name, string? Description, bool 
     /// <summary>A meeting started in one of the channel's posts is going on now (T-326): the list shows it.</summary>
     bool MeetingLive = false,
     /// <summary>When the caller last opened the channel (T-471); null if never.</summary>
-    DateTimeOffset? LastVisitedAt = null);
+    DateTimeOffset? LastVisitedAt = null,
+    /// <summary>The channel is archived and read only (T-738).</summary>
+    bool Archived = false);
 
 /// <summary>The caller's notification settings for a channel (T-082).</summary>
 public sealed record ChannelNotificationsDto(bool NewPosts, bool Banner, bool IncludeThreadReplies, bool Muted = false, bool TagMentions = true);
