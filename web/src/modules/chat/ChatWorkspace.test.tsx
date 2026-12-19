@@ -310,7 +310,10 @@ describe("chat workspace", () => {
     fireEvent.click(screen.getByRole("button", { name: "chat.filter.meetings" }));
     fireEvent.click(screen.getByRole("button", { name: "chat.moreOptions" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "chat.leaveMeetingChat" }));
-    expect(onListAction).toHaveBeenCalledWith("x", "leave");
+    // T-745: the Leave dialog, optionally removing the chat history.
+    fireEvent.click(screen.getByRole("checkbox", { name: "chat.leaveRemoveHistory" }));
+    fireEvent.click(screen.getByRole("button", { name: "chat.leaveConfirmButton" }));
+    expect(onListAction).toHaveBeenCalledWith("x", "leaveRemoveHistory");
   });
 
   it("shows a channel filed in a section among its chats, in the section's order (T-014)", () => {

@@ -728,10 +728,10 @@ export default function ChatPage() {
     // Removing a chat's history (T-478) cannot be undone: asked once more.
     if (action === "removeHistory" && !window.confirm(t("chat.removeHistoryConfirm"))) return;
     // Leaving a meeting's chat (T-589); its organiser is refused by the server, with the reason shown.
-    if (action === "leave") {
-      if (!window.confirm(t("chat.leaveMeetingChatConfirm"))) return;
+    // Group chats too, and "remove chat history" when leaving (T-745): asked in the list's Leave dialog.
+    if (action === "leave" || action === "leaveRemoveHistory") {
       try {
-        await api.leave(id);
+        await api.leave(id, action === "leaveRemoveHistory");
       } catch (error) {
         const refusal = error as { title?: string; code?: string };
         window.alert(refusal.title || refusal.code || String(error));

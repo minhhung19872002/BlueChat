@@ -41,7 +41,7 @@ export interface ConversationSummary {
   /** "More options > Block" / "Unblock" in the chat list (T-743, T-239): a one-on-one chat I may block. */
   blockable?: boolean;
 }
-export type ListAction = "pin" | "unpin" | "hide" | "mute" | "unmute" | "markUnread" | "removeHistory" | "leave" | "block" | "unblock";
+export type ListAction = "pin" | "unpin" | "hide" | "mute" | "unmute" | "markUnread" | "removeHistory" | "leave" | "leaveRemoveHistory" | "block" | "unblock";
 /** Changes to the user's own sections of the chat list. */
 export type SectionAction =
   | { type: "create"; conversationId?: string }
@@ -283,6 +283,8 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
   useEffect(() => onListSearching?.(searching), [onListSearching, searching]);
   const [listFilter, setListFilter] = useState<ListFilter>("all");
   const [menuFor, setMenuFor] = useState<string | null>(null);
+  // "More options > Leave" (T-745): a group or meeting chat, with "remove chat history from your chat and search lists when you leave".
+  const [leaving, setLeaving] = useState<{ id: string; title: string; removeHistory: boolean } | null>(null);
   // "Remove chat history" only where my messaging policy lets me delete chats (T-629).
   const deleteChat = useSession((state) => state.me?.deleteChat) !== false;
   const [mobileThread, setMobileThread] = useState(Boolean(selectedId));
@@ -422,6 +424,14 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
       </button>
       {onListAction && <>
         <button type="button" className="bc-chat-more" aria-label={t("chat.moreOptions", { title: conversation.title })} aria-haspopup="menu" aria-expanded={menuFor === conversation.id} onClick={() => setMenuFor((open) => open === conversation.id ? null : conversation.id)}><MoreOutlined aria-hidden="true" /></button>
+        {leaving?.id === conversation.id && <div className="bc-chat-menu bc-chat-leave" role="dialog" aria-label={t("chat.leaveTitle", { title: leaving.title })}>
+          <p>{t("chat.leaveText")}</p>
+          <label><input type="checkbox" checked={leaving.removeHistory} disabled={!deleteChat}
+            onChange={(event) => setLeaving({ ...leaving, removeHistory: event.target.checked })} /> {t("chat.leaveRemoveHistory")}</label>
+          <button type="button" className="bc-primary" onClick={() => { const { id, removeHistory } = leaving; setLeaving(null);
+            void onListAction?.(id, removeHistory ? "leaveRemoveHistory" : "leave"); }}>{t("chat.leaveConfirmButton")}</button>
+          <button type="button" onClick={() => setLeaving(null)}>{t("chat.cancel")}</button>
+        </div>}
         {menuFor === conversation.id && <div className="bc-chat-menu" role="menu">
           <button type="button" role="menuitem" onClick={() => act(conversation.id, conversation.pinned ? "unpin" : "pin")}><PushpinOutlined aria-hidden="true" /> {t(conversation.pinned ? "chat.unpin" : "chat.pin")}</button>
           {conversation.pinned && onMovePinned && pinnedIds.indexOf(conversation.id) > 0 &&
@@ -435,7 +445,9 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
           {(conversation.blockable || conversation.externalRequest === "blocked") && <button type="button" role="menuitem"
             onClick={() => act(conversation.id, conversation.externalRequest === "blocked" ? "unblock" : "block")}>
             {t(conversation.externalRequest === "blocked" ? "chat.externalRequest.unblock" : "chat.externalRequest.block")}</button>}
-          {conversation.meeting && !conversation.readOnlyNotice && <button type="button" role="menuitem" onClick={() => act(conversation.id, "leave")}>{t("chat.leaveMeetingChat")}</button>}
+          {(conversation.meeting || conversation.group) && !conversation.readOnlyNotice && <button type="button" role="menuitem"
+            onClick={() => { setMenuFor(null); setLeaving({ id: conversation.id, title: conversation.title, removeHistory: false }); }}>
+            {t(conversation.meeting ? "chat.leaveMeetingChat" : "chat.leaveChat")}</button>}
           {onWebhooks && <button type="button" role="menuitem" onClick={() => { setMenuFor(null); onWebhooks(conversation.id); }}>{t("webhooks.open")}</button>}
           {onBots && conversation.group && <button type="button" role="menuitem" onClick={() => { setMenuFor(null); onBots(conversation.id); }}>{t("bots.openInChat")}</button>}
           {onSectionAction && <>

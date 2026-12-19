@@ -1143,6 +1143,11 @@
   },
   "chat": {
     "copyOff": "Cuộc họp này đã tắt sao chép và chuyển tiếp chat.",
+    "leaveChat": "Rời chat",
+    "leaveTitle": "Rời {title}",
+    "leaveText": "Lịch sử chat vẫn còn, nhưng bạn không gửi tin trong chat này được nữa.",
+    "leaveRemoveHistory": "Xoá lịch sử chat khỏi danh sách chat và tìm kiếm của bạn khi rời",
+    "leaveConfirmButton": "Rời",
     "leaveMeetingChat": "Rời chat cuộc họp",
     "leaveMeetingChatConfirm": "Rời chat của cuộc họp này? Lịch sử vẫn còn nhưng bạn không gửi tin trong đó được nữa.",
     "codeWrap": "Ngắt dòng",

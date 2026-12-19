@@ -1143,6 +1143,11 @@
   },
   "chat": {
     "copyOff": "Copying and forwarding are turned off for this meeting chat.",
+    "leaveChat": "Leave",
+    "leaveTitle": "Leave {title}",
+    "leaveText": "The chat history stays, but you can't send messages in this chat.",
+    "leaveRemoveHistory": "Remove chat history from your chat and search lists when you leave",
+    "leaveConfirmButton": "Leave",
     "leaveMeetingChat": "Leave the meeting chat",
     "leaveMeetingChatConfirm": "Leave this meeting's chat? Its history stays, but you can no longer send messages in it.",
     "codeWrap": "Wrap text",
