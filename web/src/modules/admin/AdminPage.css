@@ -22,3 +22,18 @@
 .bc-admin-reports p { margin: 0.25rem 0; }
 .bc-admin-reports blockquote { margin: 0.4rem 0; padding-inline-start: 0.75rem; border-inline-start: 3px solid var(--bc-border); white-space: pre-wrap; overflow-wrap: anywhere; }
 .bc-admin-reaction { inline-size: 2rem; block-size: 2rem; object-fit: contain; }
+
+/* The watermark preview in a meeting policy (T-759): a dark picture the size of a small video tile. */
+.bc-watermark-preview { margin: 0; display: grid; gap: 0.3rem; }
+.bc-watermark-preview-picture {
+  position: relative;
+  inline-size: min(100%, 20rem);
+  aspect-ratio: 16 / 9;
+  border-radius: 6px;
+  overflow: hidden;
+  background: linear-gradient(135deg, #2b3a55, #0f1726);
+}
+.bc-watermark-preview figcaption { font-size: 0.8rem; opacity: 0.75; }
+/* The same look as in a call, without depending on the call screen's styles being loaded. */
+.bc-watermark-preview-picture .bc-call-watermark { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; pointer-events: none; }
+.bc-watermark-preview-picture .bc-call-watermark text { fill: #fff; stroke: #000; stroke-width: 0.5; }

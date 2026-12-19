@@ -2943,6 +2943,8 @@
       "confirmDelete": "Delete the policy {name}? People who had it get the default.",
       "none": "No policies of this kind yet: everyone has the platform's values.",
       "new": "New policy",
+      "watermarkSample": "name@example.test",
+      "watermarkPreview": "Preview with the values above",
       "editor": "Policy settings",
       "name": "Name",
       "platform": "Platform value",

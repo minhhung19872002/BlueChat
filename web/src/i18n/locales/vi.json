@@ -2943,6 +2943,8 @@
       "confirmDelete": "Xoá chính sách {name}? Người đang có nó sẽ dùng chính sách mặc định.",
       "none": "Chưa có chính sách loại này: mọi người dùng giá trị của nền tảng.",
       "new": "Chính sách mới",
+      "watermarkSample": "ten@vidu.test",
+      "watermarkPreview": "Xem trước với các giá trị ở trên",
       "editor": "Cài đặt chính sách",
       "name": "Tên",
       "platform": "Theo nền tảng",

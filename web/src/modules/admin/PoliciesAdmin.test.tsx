@@ -14,6 +14,7 @@ vi.mock("../../api/policies", async (original) => ({ ...(await original<typeof i
 const tenantApps = vi.fn().mockResolvedValue([]);
 vi.mock("../../api/apps", async (original) => ({ ...(await original<typeof import("../../api/apps")>()),
   appsApi: { list: () => tenantApps() } }));
+vi.mock("../../api/meetingTemplates", () => ({ meetingTemplatesApi: { all: () => Promise.resolve([]) } }));
 vi.mock("../../api/client", async (original) => ({ ...(await original<typeof import("../../api/client")>()), api: { people: (q: string) => people(q), allTeamTemplates: () => allTemplates() } }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); policies.groupAssignments.mockResolvedValue([]); policies.messagingSettings.mockResolvedValue({ priorityAccountChatControl: false }); });
 
@@ -148,6 +149,26 @@ describe("policies admin", () => {
     fireEvent.click(await screen.findByRole("checkbox", { name: "Project" }));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(policies.create).toHaveBeenCalledWith(8, "Shops only", { hiddenTeamTemplates: ["b1"] }));
+  });
+});
+
+describe("meeting policy watermark (T-759)", () => {
+  it("previews the watermark's pattern and opacity as they are set", async () => {
+    policies.list.mockResolvedValue([{ id: "p4", type: 1, name: "Global", isDefault: true, settings: {}, assigned: 0 }]);
+    policies.create.mockResolvedValue({});
+    show();
+    fireEvent.click(await screen.findByRole("tab", { name: "Meetings" }));
+    fireEvent.click(await screen.findByRole("button", { name: "New policy" }));
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Faint" } });
+    const preview = () => screen.getAllByText("Preview with the values above")[0]!.closest("figure")!.querySelector("svg")!;
+    expect(preview().getAttribute("data-pattern")).toBe("Tiled");
+    fireEvent.change(screen.getByLabelText("Watermark on shared content: pattern"), { target: { value: "Centered" } });
+    fireEvent.change(screen.getByLabelText("Watermark on shared content: opacity (%)"), { target: { value: "40" } });
+    expect(preview().getAttribute("data-pattern")).toBe("Centered");
+    expect((preview().querySelector("text") as SVGTextElement).style.fillOpacity).toBe("0.4");
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(policies.create).toHaveBeenCalledWith(1, "Faint",
+      { watermarkForScreenSharingPattern: "Centered", watermarkForScreenSharingOpacity: 40 }));
   });
 });
 

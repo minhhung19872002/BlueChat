@@ -9,6 +9,13 @@ import { BUILT_IN_APPS } from "../apps/appAccess";
 import { appsApi } from "../../api/apps";
 import { botsApi } from "../../api/bots";
 import { railApps } from "../../layout/apps";
+import { DEFAULT_WATERMARK_OPACITY, Watermark } from "../../media/Watermark";
+
+/** The watermark settings shown with a preview under their pattern (T-759: "To set the watermark pattern or transparency, or see a preview"). */
+const WATERMARK_PREVIEWS: Record<string, string> = {
+  watermarkForScreenSharingPattern: "watermarkForScreenSharingOpacity",
+  watermarkForCameraVideoPattern: "watermarkForCameraVideoOpacity",
+};
 
 /** One setting of a policy type, as the form shows it; an absent key means "the platform's value". */
 type Field = { key: string; kind: "bool" } | { key: string; kind: "number"; min: number; max: number } | { key: string; kind: "choice"; options: string[] }
@@ -189,11 +196,21 @@ function PolicyEditor({ type, policy, onSave, onCancel }: { type: number; policy
             </select></label>;
         }
         if (f.kind === "choice") {
-          return <label key={f.key}>{label}
+          const opacity = WATERMARK_PREVIEWS[f.key];
+          const select = <label key={f.key}>{label}
             <select value={value === undefined ? "" : String(value)} onChange={(e) => set(f.key, e.target.value || undefined)}>
               <option value="">{t("admin.policies.platform")}</option>
               {f.options.map((o) => <option key={o} value={o}>{t(`admin.policies.choice.${o}`)}</option>)}
             </select></label>;
+          if (!opacity) return select;
+          const shown = values[opacity];
+          return [select, <figure key={`${f.key}-preview`} className="bc-watermark-preview">
+            <div className="bc-watermark-preview-picture">
+              <Watermark text={t("admin.policies.watermarkSample")} pattern={typeof value === "string" ? value : "Tiled"}
+                opacity={typeof shown === "number" ? shown : DEFAULT_WATERMARK_OPACITY} />
+            </div>
+            <figcaption>{t("admin.policies.watermarkPreview")}</figcaption>
+          </figure>];
         }
         if (f.kind === "number") {
           return <label key={f.key}>{label}
