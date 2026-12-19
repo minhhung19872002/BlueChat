@@ -51,6 +51,7 @@ export const POLICY_FIELDS: Record<number, Field[]> = {
     { key: "ipAudioMode", kind: "choice", options: ["EnabledOutgoingIncoming", "Disabled"] },
     { key: "screenSharingMode", kind: "choice", options: ["Disabled", "SingleApplication", "EntireScreen"] },
     { key: "mediaBitRateKb", kind: "number", min: 30, max: 100000 },
+    { key: "usersCanAdmitFromLobby", kind: "choice", options: ["OrganizersAndPresenters", "OrganizersOnly"] },
     { key: "externalBotAccessMode", kind: "choice", options: ["AllowBots", "RequireApprovalWhenDetected", "BlockDetectedBots"] },
     { key: "hiddenMeetingTemplates", kind: "set", options: [] }, { key: "requireMeetingLabel", kind: "bool" },
     { key: "allowMeetingReactions", kind: "bool" }, { key: "realTimeText", kind: "bool" }, { key: "allowAnnotations", kind: "bool" }, { key: "allowBreakoutRooms", kind: "bool" },

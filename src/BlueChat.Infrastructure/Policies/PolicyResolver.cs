@@ -416,6 +416,10 @@ public sealed record MeetingPolicySettings
     public int? MediaBitRateKb { get; init; }
 
     public const int MinMediaBitRateKb = 30, MaxMediaBitRateKb = 100_000;
+
+    /// <summary>"UsersCanAdmitFromLobby: This policy controls who can admit from the lobby." (T-757, same page): organisers and presenters
+    /// (the meeting option's default), or organisers only, which the organiser's meetings then keep.</summary>
+    public LobbyAdmitPolicy UsersCanAdmitFromLobby { get; init; } = LobbyAdmitPolicy.OrganizersAndPresenters;
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<ExternalBotAccessMode>))]
@@ -429,6 +433,13 @@ public enum ExternalBotAccessMode
 
     /// <summary>Detected bots are turned away; nobody can let them in.</summary>
     BlockDetectedBots,
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<LobbyAdmitPolicy>))]
+public enum LobbyAdmitPolicy
+{
+    OrganizersAndPresenters,
+    OrganizersOnly,
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<AutoAdmittedUsers>))]

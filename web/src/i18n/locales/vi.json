@@ -2968,6 +2968,8 @@
         "unsupported": "Chính sách quyền ứng dụng không gán cho nhóm được."
       },
       "choice": {
+        "OrganizersAndPresenters": "Người tổ chức và người trình bày",
+        "OrganizersOnly": "Chỉ người tổ chức",
         "ChatsAndChannels": "Chat và kênh",
         "ChatsOnly": "Chỉ trong chat",
         "en": "Tiếng Anh",
@@ -3127,6 +3129,7 @@
         "allowChannelMeetingScheduling": "Lên lịch cuộc họp trong kênh",
         "autoAdmittedUsers": "Ai vào thẳng (cuộc họp mới)",
         "designatedPresenterRoleMode": "Ai trình bày (cuộc họp mới)",
+        "usersCanAdmitFromLobby": "Ai được cho vào từ phòng chờ (cuộc họp của họ)",
         "mediaBitRateKb": "Tốc độ bit tối đa mỗi luồng họ gửi (kbit/s)",
         "screenSharingMode": "Chia sẻ màn hình của họ trong cuộc gọi và cuộc họp",
         "externalBotAccessMode": "Người dự tự động vào bằng liên kết",

@@ -2968,6 +2968,8 @@
         "unsupported": "App permission policies cannot be assigned to groups."
       },
       "choice": {
+        "OrganizersAndPresenters": "Organisers and presenters",
+        "OrganizersOnly": "Organisers only",
         "ChatsAndChannels": "Chats and channels",
         "ChatsOnly": "Chats only",
         "en": "English",
@@ -3127,6 +3129,7 @@
         "allowChannelMeetingScheduling": "Schedule channel meetings",
         "autoAdmittedUsers": "Who goes straight in (new meetings)",
         "designatedPresenterRoleMode": "Who presents (new meetings)",
+        "usersCanAdmitFromLobby": "Who can admit from the lobby (their meetings)",
         "mediaBitRateKb": "Media bit rate per stream they send (kbit/s)",
         "screenSharingMode": "Their screen sharing in calls and meetings",
         "externalBotAccessMode": "Automated participants joining by the link",

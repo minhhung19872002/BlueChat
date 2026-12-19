@@ -228,6 +228,37 @@ public sealed class CallingPolicyTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task A_meeting_policy_lets_only_organisers_admit_from_the_lobby()
+    {
+        // T-757: Set-CsTeamsMeetingPolicy UsersCanAdmitFromLobby, "This policy controls who can admit from the lobby."
+        var tenant = "mla-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = await PersonAsync(tenant, "Ann");
+        var admin = await PersonAsync(tenant, "Admin", ["Chat.Admin"]);
+        await DataAsync(await admin.Client.PostAsJsonAsync("/api/v1/admin/policies", new { type = (int)PolicyType.Meeting, name = "Global", settings = new { } }));
+        async Task<Guid> MeetingAsync() => (await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Sync", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC", invitees = Array.Empty<object>(),
+        }))).GetProperty("meeting").GetProperty("id").GetGuid();
+
+        var before = await MeetingAsync();
+        (await DataAsync(await ann.Client.GetAsync($"/api/v1/meetings/{before}/options"))).GetProperty("lobbyAdmitters").GetString().Should().Be("OrganizersAndPresenters");
+        (await admin.Client.PostAsJsonAsync("/api/v1/admin/policies", new { type = (int)PolicyType.Meeting, name = "Bad", settings = new { usersCanAdmitFromLobby = "Anyone" } }))
+            .IsSuccessStatusCode.Should().BeFalse();
+        var policy = (await DataAsync(await admin.Client.PostAsJsonAsync("/api/v1/admin/policies",
+            new { type = (int)PolicyType.Meeting, name = "Organisers admit", settings = new { usersCanAdmitFromLobby = "OrganizersOnly" } }))).GetProperty("id").GetGuid();
+        await DataAsync(await admin.Client.PostAsJsonAsync($"/api/v1/admin/policies/{policy}/assignments", new { userIds = new[] { ann.Id } }));
+
+        // New meetings start with organisers only and keep it; one set up before takes it on its next save.
+        var after = await MeetingAsync();
+        var options = System.Text.Json.Nodes.JsonNode.Parse((await DataAsync(await ann.Client.GetAsync($"/api/v1/meetings/{after}/options"))).GetRawText())!.AsObject();
+        options["lobbyAdmitters"]!.GetValue<string>().Should().Be("Organizers");
+        options["lobbyAdmitters"] = "OrganizersAndPresenters";
+        (await DataAsync(await ann.Client.PutAsJsonAsync($"/api/v1/meetings/{after}/options", options))).GetProperty("lobbyAdmitters").GetString().Should().Be("Organizers");
+        var old = System.Text.Json.Nodes.JsonNode.Parse((await DataAsync(await ann.Client.GetAsync($"/api/v1/meetings/{before}/options"))).GetRawText())!.AsObject();
+        (await DataAsync(await ann.Client.PutAsJsonAsync($"/api/v1/meetings/{before}/options", old))).GetProperty("lobbyAdmitters").GetString().Should().Be("Organizers");
+    }
+
+    [Fact]
     public async Task A_meeting_policy_without_reactions_takes_them_out_of_the_meetings_its_people_organise()
     {
         // T-614: Set-CsTeamsMeetingPolicy AllowMeetingReactions, "Set to false to disable Meeting Reactions".

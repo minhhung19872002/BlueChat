@@ -1205,6 +1205,8 @@ public sealed record MeetingOptionsDto
             AttendanceReport = policy.AllowEngagementReport != BlueChat.Infrastructure.Policies.EngagementReportMode.Disabled,
             QaOff = policy.QnAEngagementMode == BlueChat.Infrastructure.Policies.QnAEngagementMode.Disabled,
             Recorders = RecordersOf(policy),
+            LobbyAdmitters = policy.UsersCanAdmitFromLobby == BlueChat.Infrastructure.Policies.LobbyAdmitPolicy.OrganizersOnly
+                ? LobbyAdmitters.Organizers : LobbyAdmitters.OrganizersAndPresenters,
         }, Json);
 
     /// <summary>Who records by default, as the organiser's meeting policy says (T-625).</summary>
@@ -1377,6 +1379,12 @@ public sealed class UpdateMeetingOptionsHandler(BlueChatDbContext db, ICurrentUs
         if (organizerPolicy.QnAEngagementMode == BlueChat.Infrastructure.Policies.QnAEngagementMode.Disabled)
         {
             request = request with { Options = request.Options with { QaOff = true } };
+        }
+
+        // "UsersCanAdmitFromLobby" organisers only (T-757): presenters do not admit in my meetings.
+        if (organizerPolicy.UsersCanAdmitFromLobby == BlueChat.Infrastructure.Policies.LobbyAdmitPolicy.OrganizersOnly)
+        {
+            request = request with { Options = request.Options with { LobbyAdmitters = LobbyAdmitters.Organizers } };
         }
 
         // No hidden attendee names without "AttendeeIdentityMasking" (T-626); names already hidden stay hidden (T-507).
