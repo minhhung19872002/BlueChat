@@ -71,7 +71,8 @@ public sealed record OrgPersonDto(Guid UserId, string DisplayName, string? JobTi
 /// Microsoft Support "Show your hybrid-work location, availability to meet, work hours, and more" (read 2026-12-14): the card's local
 /// time follows the cardholder's time zone setting.</para>
 public sealed record PersonProfileDto(Guid UserId, string DisplayName, string? Email, bool IsGuest, string? Department, string? JobTitle,
-    IReadOnlyList<OrgPersonDto> Managers, IReadOnlyList<OrgPersonDto> DirectReports, string? TimeZone = null, WorkHoursDto? WorkHours = null);
+    IReadOnlyList<OrgPersonDto> Managers, IReadOnlyList<OrgPersonDto> DirectReports, string? TimeZone = null, WorkHoursDto? WorkHours = null,
+    bool NamePronunciation = false);
 
 /// <summary>Their work hours (T-484): minutes after midnight, the days as bits (Sunday bit 0), in the time zone they set them in.</summary>
 public sealed record WorkHoursDto(int StartMinute, int EndMinute, int Days, string TimeZone, IReadOnlyList<int>? ByDay = null);
@@ -128,8 +129,10 @@ public sealed class GetPersonHandler(BlueChatDbContext db, ICurrentUser currentU
             ? new WorkHoursDto(start, end, days, hours.WorkPlanTimeZone ?? "UTC",
                 BlueChat.Application.Features.Presence.PresenceRules.ReadHoursByDay(new PresenceSettings { WorkHoursByDay = hours.WorkHoursByDay }))
             : null;
+        // A recording of how they say their name (T-751), while the organisation has name pronunciation on.
+        var pronunciation = await NamePronunciationRules.OnAsync(db, ct) && await db.NamePronunciations.AnyAsync(item => item.UserId == person.Id, ct);
         return new PersonProfileDto(person.Id, person.DisplayName, person.Email, person.IsGuest, person.Department, person.JobTitle, managers, reports, zone,
-            workHours);
+            workHours, pronunciation);
     }
 }
 

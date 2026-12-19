@@ -116,6 +116,7 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
     public DbSet<TeamTemplate> TeamTemplates => Set<TeamTemplate>();
 
     public DbSet<CustomEmoji> CustomEmojis => Set<CustomEmoji>();
+    public DbSet<NamePronunciation> NamePronunciations => Set<NamePronunciation>();
 
     public DbSet<BrandedReaction> BrandedReactions => Set<BrandedReaction>();
 
@@ -927,6 +928,15 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.Property(x => x.ImageKey).HasMaxLength(200);
             e.Property(x => x.ImageType).HasMaxLength(64);
             e.HasIndex(x => new { x.TenantId, x.Name }).IsUnique().HasFilter("deleted_at IS NULL");
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<NamePronunciation>(e =>
+        {
+            e.ToTable("name_pronunciations", "presence");
+            e.Property(x => x.ObjectKey).HasMaxLength(200);
+            e.Property(x => x.ContentType).HasMaxLength(64);
+            e.HasIndex(x => new { x.TenantId, x.UserId }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

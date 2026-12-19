@@ -21,6 +21,24 @@ public sealed class MeController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<UserSettingsDto>> PutSettings(UserSettingsDto settings, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new UpdateMySettings(settings), ct));
 
+    /// <summary>My name pronunciation (T-751): the recording is the request body (at most 512 KB); its type comes from its bytes.</summary>
+    [HttpPut("name-pronunciation")]
+    [RequestSizeLimit(BlueChat.Application.Features.People.NamePronunciationRules.MaxBytes + 1024)]
+    public async Task<ApiResponse<object>> SetNamePronunciation(CancellationToken ct)
+    {
+        using var buffer = new MemoryStream();
+        await Request.Body.CopyToAsync(buffer, ct);
+        await mediator.Send(new BlueChat.Application.Features.People.SetNamePronunciation(buffer.ToArray()), ct);
+        return ApiResponse.Ok<object>(new { saved = true });
+    }
+
+    [HttpDelete("name-pronunciation")]
+    public async Task<ApiResponse<object>> DeleteNamePronunciation(CancellationToken ct)
+    {
+        await mediator.Send(new BlueChat.Application.Features.People.DeleteNamePronunciation(), ct);
+        return ApiResponse.Ok<object>(new { deleted = true });
+    }
+
     /// <summary>People of other organisations the caller blocked (T-742: "Settings > Privacy > Edit blocked contacts").</summary>
     [HttpGet("blocked-contacts")]
     public async Task<ApiResponse<IReadOnlyList<BlueChat.Application.Features.Chat.BlockedContactDto>>> BlockedContacts(CancellationToken ct) =>

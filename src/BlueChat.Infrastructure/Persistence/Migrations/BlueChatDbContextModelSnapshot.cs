@@ -5640,6 +5640,66 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                     b.ToTable("message_versions", "chat");
                 });
 
+            modelBuilder.Entity("BlueChat.Domain.NamePronunciation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("content_type");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("ObjectKey")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("object_key");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_name_pronunciations");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_name_pronunciations_tenant_id");
+
+                    b.HasIndex("TenantId", "UserId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_name_pronunciations_tenant_id_user_id")
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.ToTable("name_pronunciations", "presence");
+                });
+
             modelBuilder.Entity("BlueChat.Domain.NetworkSite", b =>
                 {
                     b.Property<Guid>("Id")
@@ -7742,6 +7802,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("name");
+
+                    b.Property<bool>("NamePronunciationOff")
+                        .HasColumnType("boolean")
+                        .HasColumnName("name_pronunciation_off");
 
                     b.Property<string>("Plan")
                         .IsRequired()

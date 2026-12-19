@@ -5,6 +5,8 @@ vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string, valu
   : values?.count ? `${key}:${values.count}` : key }) }));
 vi.mock("../realtime/gateway", () => ({ onEvent: () => () => undefined }));
 const { presenceApi } = vi.hoisted(() => ({ presenceApi: { get: vi.fn() } }));
+const { pron } = vi.hoisted(() => ({ pron: { url: vi.fn() } }));
+vi.mock("../api/namePronunciation", () => ({ namePronunciationApi: pron }));
 vi.mock("../api/presence", () => ({ presenceApi, Availability: { Available: 0, Busy: 1, DoNotDisturb: 2, BeRightBack: 3, Away: 4, Offline: 5 }, WorkLocation: { Office: 1, Remote: 2 } }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
@@ -114,5 +116,26 @@ describe("block contact on the profile card (T-743)", () => {
     fireEvent.click(await screen.findByRole("button", { name: "person.blockContact" }));
     await waitFor(() => expect(set).toHaveBeenCalledWith("u1", true));
     expect(await screen.findByRole("button", { name: "person.unblockContact" })).toBeTruthy();
+  });
+});
+
+describe("name pronunciation on the profile card (T-751)", () => {
+  it("plays their recording from the speaker next to the name, only when they have one", async () => {
+    presenceApi.get.mockResolvedValue([]);
+    const play = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("Audio", class { onended: (() => void) | null = null; onerror: (() => void) | null = null; constructor(public src: string) {} play = play; });
+    pron.url.mockResolvedValue("blob:name");
+    const base = { email: null, isGuest: false, department: null, jobTitle: null, managers: [], directReports: [] };
+    const actions = { load: vi.fn().mockResolvedValueOnce({ ...base, userId: "u1", displayName: "Lan Pham", namePronunciation: true })
+      .mockResolvedValueOnce({ ...base, userId: "u2", displayName: "Minh", namePronunciation: false }), chat: vi.fn(), call: vi.fn() };
+    render(<PersonCardProvider actions={actions}><PersonName userId="u1" name="Lan" /><PersonName userId="u2" name="Minh" /></PersonCardProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "person.open:Lan" }));
+    fireEvent.click(await screen.findByRole("button", { name: "person.playName:Lan Pham" }));
+    await waitFor(() => expect(play).toHaveBeenCalled());
+    expect(pron.url).toHaveBeenCalledWith("u1");
+    fireEvent.click(screen.getByRole("button", { name: "person.open:Minh" }));
+    await screen.findByRole("dialog", { name: "person.card:Minh" });
+    expect(screen.queryByRole("button", { name: /person.playName/ })).toBeNull();
+    vi.unstubAllGlobals();
   });
 });

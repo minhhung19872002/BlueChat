@@ -1,4 +1,5 @@
-import { CopyOutlined, MessageOutlined, PhoneOutlined, VideoCameraOutlined } from "@ant-design/icons";
+import { CopyOutlined, MessageOutlined, PhoneOutlined, SoundOutlined, VideoCameraOutlined } from "@ant-design/icons";
+import { namePronunciationApi } from "../api/namePronunciation";
 import { setAvailabilityAlert, useAvailabilityAlert } from "../notify/AvailabilityAlerts";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -86,7 +87,7 @@ export function PersonCard({ userId, name, actions, onClose, onOpen }: { userId:
     <header>
       <span className="bc-presence-anchor"><span className="bc-person-initials" aria-hidden="true">{initials}</span><PresenceDot userId={userId} /></span>
       <div>
-        <h2>{shownName}</h2>
+        <h2>{shownName}{person?.namePronunciation && <PlayName userId={userId} name={shownName} />}</h2>
         {person?.isGuest && <small>{t("person.guest")}</small>}
         {(person?.jobTitle || person?.department) && <small>{[person.jobTitle, person.department].filter(Boolean).join(" · ")}</small>}
         {presence && <p>{t(`presence.${availabilityName(presence.availability)}`)}</p>}
@@ -194,4 +195,20 @@ function LocalTime({ timeZone }: { timeZone: string }) {
   return <p className="bc-person-time">
     {[t("person.localTime", { time }), ahead !== 0 ? t(ahead > 0 ? "person.hoursAhead" : "person.hoursBehind", { hours }) : null].filter(Boolean).join(" · ")}
   </p>;
+}
+
+/** Plays how they say their name (T-751): the speaker next to the name on their profile card. */
+function PlayName({ userId, name }: { userId: string; name: string }) {
+  const { t } = useTranslation();
+  const [playing, setPlaying] = useState(false);
+  const play = async () => {
+    const url = await namePronunciationApi.url(userId).catch(() => null);
+    if (!url) return;
+    const audio = new Audio(url);
+    setPlaying(true);
+    audio.onended = audio.onerror = () => { setPlaying(false); URL.revokeObjectURL(url); };
+    await audio.play().catch(() => { setPlaying(false); URL.revokeObjectURL(url); });
+  };
+  return <button type="button" className="bc-person-pronounce" aria-label={t("person.playName", { name })} aria-pressed={playing}
+    onClick={() => void play()}><SoundOutlined aria-hidden="true" /></button>;
 }

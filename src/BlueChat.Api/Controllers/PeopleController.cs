@@ -22,4 +22,15 @@ public sealed class PeopleController(IMediator mediator) : ControllerBase
     /// <summary>One person for their profile card (T-344).</summary>
     [HttpGet("{userId:guid}")]
     public async Task<ApiResponse<PersonProfileDto>> Get(Guid userId, CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new GetPerson(userId), ct));
+
+    /// <summary>How they say their name (T-751), played from their profile card.</summary>
+    [HttpGet("{userId:guid}/name-pronunciation")]
+    public async Task<IActionResult> NamePronunciation(Guid userId, CancellationToken ct)
+    {
+        var audio = await mediator.Send(new GetNamePronunciation(userId), ct);
+        Response.RegisterForDisposeAsync(audio);
+        Response.Headers.XContentTypeOptions = "nosniff";
+        Response.Headers.CacheControl = "private, no-cache";
+        return File(audio.Content, audio.ContentType.StartsWith("audio/", StringComparison.Ordinal) ? audio.ContentType : "application/octet-stream");
+    }
 }

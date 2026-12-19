@@ -21,6 +21,7 @@ import { MessageShortcutsCard } from "./MessageShortcutsCard";
 import { CallHandlingCard } from "./CallHandlingCard";
 import { BlockedContacts } from "./BlockedContacts";
 import { EfficiencyCard } from "./EfficiencyCard";
+import { NamePronunciationCard } from "./NamePronunciationCard";
 import { usePeopleSearch } from "../calls/peopleSearch";
 import { filterSettings } from "./settingsSearch";
 import { askStartWithWindowsHost, inDesktopApp, LOCK_OFF_KEY, offWhenLocked, onHost, startWithWindowsHost } from "../../desktop/bridge";
@@ -219,6 +220,7 @@ export default function SettingsPage({ saveSettings = api.saveSettings }: { save
         <AppBarCard settings={settings} setup={appSetup} apply={changeMany} />
         <MessageShortcutsCard settings={settings} apply={changeMany} />
         <EfficiencyCard />
+        <NamePronunciationCard />
 
         <Card title={<h2 className="bc-card-title">{t("settings.privacy")}</h2>}>
           <Form.Item label={t("settings.readReceipts")} extra={t("settings.readReceiptsHelp")} htmlFor="bc-receipts">

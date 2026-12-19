@@ -22,16 +22,20 @@ public static class PriorityChatControl
 }
 
 /// <summary>The organisation's messaging settings (Teams admin center > Messaging > Messaging settings).</summary>
-public sealed record MessagingSettingsDto(bool PriorityAccountChatControl);
+/// <para><c>NamePronunciation</c> (T-751): people may record how they say their name for their profile card.</para>
+public sealed record MessagingSettingsDto(bool PriorityAccountChatControl, bool NamePronunciation = true);
 
 public sealed record GetMessagingSettings : IRequest<MessagingSettingsDto>;
 
-public sealed record SetMessagingSettings(bool PriorityAccountChatControl) : IRequest<MessagingSettingsDto>;
+public sealed record SetMessagingSettings(bool PriorityAccountChatControl, bool? NamePronunciation = null) : IRequest<MessagingSettingsDto>;
 
 public sealed class GetMessagingSettingsHandler(BlueChatDbContext db) : IRequestHandler<GetMessagingSettings, MessagingSettingsDto>
 {
-    public async Task<MessagingSettingsDto> Handle(GetMessagingSettings request, CancellationToken ct) =>
-        new(await db.Tenants.AsNoTracking().Select(t => t.PriorityChatControl).FirstOrDefaultAsync(ct));
+    public async Task<MessagingSettingsDto> Handle(GetMessagingSettings request, CancellationToken ct)
+    {
+        var tenant = await db.Tenants.AsNoTracking().Select(t => new { t.PriorityChatControl, t.NamePronunciationOff }).FirstAsync(ct);
+        return new(tenant.PriorityChatControl, !tenant.NamePronunciationOff);
+    }
 }
 
 public sealed class SetMessagingSettingsHandler(BlueChatDbContext db, ICurrentUser currentUser, AuditWriter audit) : IRequestHandler<SetMessagingSettings, MessagingSettingsDto>
@@ -39,16 +43,18 @@ public sealed class SetMessagingSettingsHandler(BlueChatDbContext db, ICurrentUs
     public async Task<MessagingSettingsDto> Handle(SetMessagingSettings request, CancellationToken ct)
     {
         var tenant = await db.Tenants.IgnoreQueryFilters().SingleAsync(item => item.Id == currentUser.TenantId, ct);
-        if (tenant.PriorityChatControl != request.PriorityAccountChatControl)
+        var pronunciation = request.NamePronunciation ?? !tenant.NamePronunciationOff;
+        if (tenant.PriorityChatControl != request.PriorityAccountChatControl || tenant.NamePronunciationOff == pronunciation)
         {
-            var before = tenant.PriorityChatControl;
+            var before = new { priorityAccountChatControl = tenant.PriorityChatControl, namePronunciation = !tenant.NamePronunciationOff };
             tenant.PriorityChatControl = request.PriorityAccountChatControl;
+            tenant.NamePronunciationOff = !pronunciation;
             await db.SaveChangesAsync(ct);
             await audit.WriteAsync(new AuditEntry("messaging.settings", AuditResult.Success, currentUser.TenantId, currentUser.UserId, Entity: "tenant",
-                EntityId: tenant.Id.ToString(), OldValueJson: JsonSerializer.Serialize(new { priorityAccountChatControl = before }),
-                NewValueJson: JsonSerializer.Serialize(new { priorityAccountChatControl = request.PriorityAccountChatControl })), ct);
+                EntityId: tenant.Id.ToString(), OldValueJson: JsonSerializer.Serialize(before),
+                NewValueJson: JsonSerializer.Serialize(new { priorityAccountChatControl = request.PriorityAccountChatControl, namePronunciation = pronunciation })), ct);
         }
 
-        return new MessagingSettingsDto(tenant.PriorityChatControl);
+        return new MessagingSettingsDto(tenant.PriorityChatControl, !tenant.NamePronunciationOff);
     }
 }

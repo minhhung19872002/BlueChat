@@ -57,6 +57,9 @@ public sealed class Tenant : Entity
     /// policy ("The messaging setting and the messaging policy must both be enabled"). Off by default.</summary>
     public bool PriorityChatControl { get; set; }
 
+    /// <summary>Name pronunciation on profile cards (T-751) turned off for the organisation; on unless an administrator turns it off.</summary>
+    public bool NamePronunciationOff { get; set; }
+
     /// <summary>Team expiration policy (T-741): how many days a team lives without renewal; null when expiration is off (the default).</summary>
     public int? TeamLifetimeDays { get; set; }
 
@@ -1262,6 +1265,16 @@ public sealed class MeetingTheme : Entity
     public string? ImageKey { get; set; }
 
     public string? ImageType { get; set; }
+}
+
+/// <summary>How someone says their name (T-751): a short recording of at most ten seconds, one per person, played from their profile card.</summary>
+public sealed class NamePronunciation : Entity
+{
+    public Guid UserId { get; set; }
+
+    public required string ObjectKey { get; set; }
+
+    public required string ContentType { get; set; }
 }
 
 public sealed class CustomEmoji : Entity

@@ -221,6 +221,8 @@ export interface Me {
   deleteAnyChatMessage?: boolean;
   /** Priority account chat control (T-743): I may block colleagues' one-on-one chats. */
   priorityChatControl?: boolean;
+  /** Name pronunciation on profile cards is on for the organisation (T-751). */
+  namePronunciation?: boolean;
   /** Whether I may set and see group chat images (messaging policy, T-632). */
   groupChatImages?: boolean;
   /** Video (and screen) clips, and where audio clips may be sent (messaging policy, T-633). */
@@ -347,7 +349,9 @@ export interface PersonProfile { userId: string; displayName: string; email: str
   /** Their time zone (T-480): their own setting, else their organisation's. */
   timeZone?: string | null;
   /** Their work hours (T-484), in the time zone they set them in. */
-  workHours?: { startMinute: number; endMinute: number; days: number; timeZone: string; byDay?: number[] | null } | null }
+  workHours?: { startMinute: number; endMinute: number; days: number; timeZone: string; byDay?: number[] | null } | null;
+  /** They recorded how they say their name (T-751). */
+  namePronunciation?: boolean }
 
 /** A link shared in a chat or channel (T-345). */
 export interface SharedLink { url: string; messageId: string; sequence: number; conversationId: string; sentBy: string; sentAt: string }

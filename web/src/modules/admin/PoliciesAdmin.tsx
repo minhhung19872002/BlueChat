@@ -355,9 +355,10 @@ function MessagingSettings({ canEdit }: { canEdit: boolean }) {
   const queryClient = useQueryClient();
   const settings = useQuery({ queryKey: ["admin-messaging-settings"], queryFn: policiesApi.messagingSettings });
   const [failed, setFailed] = useState(false);
-  const set = (on: boolean) => {
+  const set = (priority: boolean, pronunciation?: boolean) => {
     setFailed(false);
-    void policiesApi.setMessagingSettings(on).then((saved) => queryClient.setQueryData(["admin-messaging-settings"], saved)).catch(() => setFailed(true));
+    void (pronunciation === undefined ? policiesApi.setMessagingSettings(priority) : policiesApi.setMessagingSettings(priority, pronunciation)).then((saved) => queryClient.setQueryData(["admin-messaging-settings"], saved))
+      .catch(() => setFailed(true));
   };
   if (!settings.data) return null;
   return <section aria-label={t("admin.policies.messagingSettings")}>
@@ -365,6 +366,10 @@ function MessagingSettings({ canEdit }: { canEdit: boolean }) {
     <label><input type="checkbox" checked={settings.data.priorityAccountChatControl} disabled={!canEdit} onChange={(event) => set(event.target.checked)} />
       {" "}{t("admin.policies.orgPriorityChatControl")}</label>
     <p>{t("admin.policies.orgPriorityChatControlHelp")}</p>
+    {/* Name pronunciation (T-751): "If your administrator has turned on name pronunciation in your organization". */}
+    <label><input type="checkbox" checked={settings.data.namePronunciation !== false} disabled={!canEdit}
+      onChange={(event) => set(settings.data!.priorityAccountChatControl, event.target.checked)} />{" "}{t("admin.policies.namePronunciation")}</label>
+    <p>{t("admin.policies.namePronunciationHelp")}</p>
     {failed && <p role="alert">{t("error.generic")}</p>}
   </section>;
 }

@@ -10,6 +10,8 @@ export interface EffectivePolicy { type: number; policyId: string | null; policy
 export interface DirectoryGroup { id: string; displayName: string; mail: string | null; members: number }
 export interface PolicyGroupAssignment { id: string; type: number; policyId: string; policyName: string; groupId: string; groupName: string; rank: number; members: number }
 
+export interface MessagingSettings { priorityAccountChatControl: boolean; namePronunciation: boolean }
+
 export const policiesApi = {
   list: (type: number) => request<Policy[]>("GET", `/api/v1/admin/policies?type=${type}`),
   create: (type: number, name: string, settings: Record<string, unknown>) => request<Policy>("POST", "/api/v1/admin/policies", { type, name, settings }),
@@ -25,8 +27,9 @@ export const policiesApi = {
   removeGroup: (assignmentId: string) => request<boolean>("DELETE", `/api/v1/admin/policies/groups/${assignmentId}`),
   directoryGroups: (q: string) => request<DirectoryGroup[]>("GET", `/api/v1/admin/policies/directory-groups?q=${encodeURIComponent(q)}`),
   /** The organisation's messaging settings (T-743): priority account chat control is on only when this and the policy both are. */
-  messagingSettings: () => request<{ priorityAccountChatControl: boolean }>("GET", "/api/v1/admin/messaging-settings"),
-  setMessagingSettings: (priorityAccountChatControl: boolean) =>
-    request<{ priorityAccountChatControl: boolean }>("PUT", "/api/v1/admin/messaging-settings", { priorityAccountChatControl }),
+  /** namePronunciation (T-751): people may record how they say their name for their profile card. */
+  messagingSettings: () => request<MessagingSettings>("GET", "/api/v1/admin/messaging-settings"),
+  setMessagingSettings: (priorityAccountChatControl: boolean, namePronunciation?: boolean) =>
+    request<MessagingSettings>("PUT", "/api/v1/admin/messaging-settings", { priorityAccountChatControl, namePronunciation }),
   effective: (userId: string) => request<EffectivePolicy[]>("GET", `/api/v1/admin/policies/users/${userId}`),
 };

@@ -161,4 +161,15 @@ describe("messaging settings (T-743)", () => {
     await waitFor(() => expect(policies.setMessagingSettings).toHaveBeenCalledWith(true));
     await waitFor(() => expect((screen.getByRole("checkbox", { name: "Priority account chat control" }) as HTMLInputElement).checked).toBe(true));
   });
+
+  it("turns name pronunciation off for the organisation (T-751)", async () => {
+    policies.list.mockResolvedValue([]);
+    policies.messagingSettings.mockResolvedValue({ priorityAccountChatControl: false, namePronunciation: true });
+    policies.setMessagingSettings.mockResolvedValue({ priorityAccountChatControl: false, namePronunciation: false });
+    show();
+    const box = await screen.findByRole("checkbox", { name: "Name pronunciation" });
+    expect((box as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(box);
+    await waitFor(() => expect(policies.setMessagingSettings).toHaveBeenCalledWith(false, false));
+  });
 });
