@@ -1164,7 +1164,11 @@
       "shared": "Shared",
       "noShared": "No files or links shared yet.",
       "allFiles": "All files",
-      "allLinks": "All links"
+      "allLinks": "All links",
+      "moreOptions": "More options for {name}",
+      "view": "Open",
+      "download": "Download",
+      "copyLink": "Copy link"
     },
     "leaveMeetingChat": "Leave the meeting chat",
     "leaveMeetingChatConfirm": "Leave this meeting's chat? Its history stays, but you can no longer send messages in it.",

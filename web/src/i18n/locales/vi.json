@@ -1164,7 +1164,11 @@
       "shared": "Đã chia sẻ",
       "noShared": "Chưa chia sẻ tệp hay liên kết nào.",
       "allFiles": "Tất cả tệp",
-      "allLinks": "Tất cả liên kết"
+      "allLinks": "Tất cả liên kết",
+      "moreOptions": "Tuỳ chọn khác cho {name}",
+      "view": "Mở",
+      "download": "Tải xuống",
+      "copyLink": "Sao chép liên kết"
     },
     "leaveMeetingChat": "Rời chat cuộc họp",
     "leaveMeetingChatConfirm": "Rời chat của cuộc họp này? Lịch sử vẫn còn nhưng bạn không gửi tin trong đó được nữa.",

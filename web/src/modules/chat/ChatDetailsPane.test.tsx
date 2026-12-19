@@ -7,6 +7,8 @@ vi.mock("../../presence/PresenceDot", () => ({ PresenceDot: () => null }));
 vi.mock("../../presence/PersonCard", () => ({ PersonName: ({ name }: { name: string }) => <span>{name}</span> }));
 const { api } = vi.hoisted(() => ({ api: { pinnedMessage: vi.fn(), chatFiles: vi.fn(), chatLinks: vi.fn() } }));
 vi.mock("../../api/client", () => ({ api }));
+const { tus } = vi.hoisted(() => ({ tus: { fileObjectUrl: vi.fn().mockResolvedValue("blob:file") } }));
+vi.mock("../../api/tus", () => tus);
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 const { ChatDetailsPane } = await import("./ChatDetailsPane");
@@ -31,6 +33,17 @@ describe("chat details pane (T-749)", () => {
     expect(items[0]!.textContent).toContain("example.test");
     fireEvent.click(screen.getByRole("button", { name: "chat.details.allFiles" }));
     expect(onSeeShared).toHaveBeenCalledWith("files");
+    // "More options … to copy, download or view files and links".
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    fireEvent.click(screen.getAllByRole("button", { name: "chat.details.moreOptions" })[0]!);
+    fireEvent.click(screen.getByRole("menuitem", { name: "chat.details.copyLink" }));
+    expect(writeText).toHaveBeenCalledWith("https://example.test");
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    fireEvent.click(screen.getAllByRole("button", { name: "chat.details.moreOptions" })[1]!);
+    fireEvent.click(screen.getByRole("menuitem", { name: "chat.details.view" }));
+    await vi.waitFor(() => expect(open).toHaveBeenCalledWith("blob:file", "_blank", "noopener"));
+    expect(tus.fileObjectUrl).toHaveBeenCalledWith("f1");
     fireEvent.keyDown(screen.getByRole("complementary"), { key: "Escape" });
     expect(onClose).toHaveBeenCalled();
   });
