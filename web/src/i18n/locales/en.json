@@ -565,7 +565,8 @@
       "recent": "Recent",
       "sharedWithMe": "Shared with me",
       "sharedByMe": "Shared by me",
-      "inTeams": "In teams"
+      "inTeams": "In teams",
+        "favorites": "Favorites"
     },
     "all": "All files",
     "photos": "Photos",
@@ -593,6 +594,9 @@
     "views": "Which files",
     "openWhere": "Open where it was sent",
     "chat": "Chat",
+    "favorite": "Add to favorites",
+    "unfavorite": "Remove from favorites",
+    "favoriteFailed": "Couldn't change favorites.",
     "downloadAction": "Download",
     "copyLink": "Copy link",
     "linkCopied": "Link copied. Only people who can read the message can open it.",

@@ -196,6 +196,38 @@ public sealed class FilesOverviewTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Favorites_list_the_files_I_marked_last_marked_first_and_only_files_I_may_read()
+    {
+        // T-735: "Favorites" "shows files you've marked as your favorite files."
+        var tenant = "fav-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = await PersonAsync(tenant, "Ann");
+        var ben = await PersonAsync(tenant, "Ben");
+        var outsider = await PersonAsync(tenant, "Out");
+        var chat = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = ben.Id }))).GetProperty("id").GetGuid();
+        var plan = await FileUploadTests.UploadAsync(ann.Client, chat, "plan.pdf", Encoding.ASCII.GetBytes("%PDF-1.4\n%%EOF"));
+        var budget = await FileUploadTests.UploadAsync(ann.Client, chat, "budget.pdf", Encoding.ASCII.GetBytes("%PDF-1.4\n%%EOF"));
+        await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages",
+            new { clientMessageId = Guid.CreateVersion7(), text = "files", attachmentIds = new[] { plan, budget } }));
+
+        (await ViewAsync(ben, "favorites")).Should().BeEmpty();
+        (await ben.Client.PutAsJsonAsync($"/api/v1/files/{plan}/favorite", new { favorite = true })).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        await Task.Delay(20);
+        (await ben.Client.PutAsJsonAsync($"/api/v1/files/{budget}/favorite", new { favorite = true })).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await ben.Client.PutAsJsonAsync($"/api/v1/files/{budget}/favorite", new { favorite = true })).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await ViewAsync(ben, "favorites")).Select(Name).Should().Equal("budget.pdf", "plan.pdf");
+        // Every view says which are mine.
+        (await ViewAsync(ben, "recent")).Should().OnlyContain(f => f.GetProperty("favorite").GetBoolean());
+        (await ViewAsync(ann, "recent")).Should().OnlyContain(f => !f.GetProperty("favorite").GetBoolean(), "each person's own");
+
+        // Taken off, and marked again.
+        (await ben.Client.PutAsJsonAsync($"/api/v1/files/{plan}/favorite", new { favorite = false })).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await ViewAsync(ben, "favorites")).Select(Name).Should().Equal("budget.pdf");
+        (await ben.Client.PutAsJsonAsync($"/api/v1/files/{plan}/favorite", new { favorite = true })).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await ViewAsync(ben, "favorites")).Select(Name).Should().Equal("plan.pdf", "budget.pdf");
+        (await outsider.Client.PutAsJsonAsync($"/api/v1/files/{plan}/favorite", new { favorite = true })).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
     public async Task The_uploader_describes_an_image_with_alt_text_before_and_after_sending()
     {
         // T-707: "Enter alt text up to 240 characters, then select Save."; editable after sending; only images, only the uploader.

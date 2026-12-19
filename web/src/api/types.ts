@@ -848,6 +848,8 @@ export interface FileHit {
   recentlyOpened?: boolean;
   /** Who sent the message the file came with (T-362). */
   senderId?: string | null;
+  /** I marked it as a favorite (T-735). */
+  favorite?: boolean;
   senderName?: string | null;
 }
 

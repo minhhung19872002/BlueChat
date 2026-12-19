@@ -737,6 +737,16 @@ public sealed class FileOpen : Entity
     public DateTimeOffset OpenedAt { get; set; }
 }
 
+/// <summary>files.file_favorites: a file a person marked as a favourite (T-735), for the Files screen's Favorites.</summary>
+public sealed class FileFavorite : Entity
+{
+    public Guid UserId { get; set; }
+
+    public Guid FileId { get; set; }
+
+    public DateTimeOffset AddedAt { get; set; }
+}
+
 /// <summary>chat.attachments: a file sent with a message.</summary>
 public sealed class MessageAttachment : Entity
 {

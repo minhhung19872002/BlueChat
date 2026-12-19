@@ -192,7 +192,9 @@ export const api = {
   restoreFileVersion: (fileId: string, versionId: string) => request<unknown>("POST", `/api/v1/files/${fileId}/versions/${versionId}/restore`),
   /** I opened a file (T-708). */
   markFileOpened: (fileId: string) => request<unknown>("POST", `/api/v1/files/${fileId}/opened`),
-  filesOverview: (view: "recent" | "sharedByMe" | "sharedWithMe" | "inTeams" | "recentlyOpened") => request<FileHit[]>("GET", `/api/v1/files/overview?view=${view}`),
+  filesOverview: (view: "recent" | "sharedByMe" | "sharedWithMe" | "inTeams" | "recentlyOpened" | "favorites") => request<FileHit[]>("GET", `/api/v1/files/overview?view=${view}`),
+  /** Marks a file as one of my favorites, or takes the mark off (T-735). */
+  setFileFavorite: (fileId: string, favorite: boolean) => request<void>("PUT", `/api/v1/files/${fileId}/favorite`, { favorite }),
   chatTabs: (conversationId: string) => request<{ id: string; name: string; url: string; app?: import("./apps").AppTabInfo | null }[]>("GET", `/api/v1/chats/${conversationId}/tabs`),
   addChatTab: (conversationId: string, name: string, url: string, appId?: string) =>
     request<unknown>("POST", `/api/v1/chats/${conversationId}/tabs`, appId ? { name, url, appId } : { name, url }),

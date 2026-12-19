@@ -565,7 +565,8 @@
       "recent": "Gần đây",
       "sharedWithMe": "Được chia sẻ với tôi",
       "sharedByMe": "Tôi đã chia sẻ",
-      "inTeams": "Trong các nhóm"
+      "inTeams": "Trong các nhóm",
+        "favorites": "Yêu thích"
     },
     "all": "Tất cả tệp",
     "photos": "Ảnh",
@@ -593,6 +594,9 @@
     "views": "Những tệp nào",
     "openWhere": "Mở nơi đã gửi",
     "chat": "Chat",
+    "favorite": "Thêm vào Yêu thích",
+    "unfavorite": "Bỏ khỏi Yêu thích",
+    "favoriteFailed": "Không đổi được mục Yêu thích.",
     "downloadAction": "Tải xuống",
     "copyLink": "Sao chép liên kết",
     "linkCopied": "Đã sao chép liên kết. Chỉ người đọc được tin mới mở được.",

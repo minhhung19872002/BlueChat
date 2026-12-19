@@ -6,7 +6,7 @@ import FilesPage from "./FilesPage";
 
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }) }));
 vi.mock("../../store/session", () => ({ useSession: (pick: (state: { settings: { timeZone: null; hourCycle: null } }) => unknown) => pick({ settings: { timeZone: null, hourCycle: null } }) }));
-const { api } = vi.hoisted(() => ({ api: { filesOverview: vi.fn() } }));
+const { api } = vi.hoisted(() => ({ api: { filesOverview: vi.fn(), setFileFavorite: vi.fn() } }));
 vi.mock("../../api/client", () => ({ api }));
 const { fileText, fileObjectUrl } = vi.hoisted(() => ({ fileText: vi.fn(), fileObjectUrl: vi.fn() }));
 vi.mock("../../api/tus", () => ({ fileObjectUrl, fileText }));
@@ -25,6 +25,21 @@ describe("files page", () => {
     fireEvent.click(await screen.findByRole("button", { name: /plan\.pdf/ }));
     fireEvent.click(screen.getByRole("button", { name: "files.openWhere" }));
     expect(await screen.findByText("at /teams?team=t1&channel=ch1&post=p1")).toBeTruthy();
+  });
+
+  it("marks a file as a favorite and lists favorites in their own view (T-735)", async () => {
+    api.filesOverview.mockResolvedValue([{ fileId: "f1", name: "plan.pdf", size: 2048, messageId: "m1", conversationId: "c1", sequence: 1,
+      teamId: null, channelId: null, sentAt: "2026-11-30T00:00:00Z", place: "Ann", favorite: false }]);
+    api.setFileFavorite.mockResolvedValue(undefined);
+    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={["/files"]}><Routes>
+      <Route path="/files" element={<FilesPage />} /></Routes></MemoryRouter></QueryClientProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: /plan\.pdf/ }));
+    const mark = screen.getByRole("button", { name: "files.favorite" });
+    expect(mark.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(mark);
+    await waitFor(() => expect(api.setFileFavorite).toHaveBeenCalledWith("f1", true));
+    fireEvent.click(screen.getByRole("button", { name: "files.view.favorites" }));
+    await waitFor(() => expect(api.filesOverview).toHaveBeenLastCalledWith("favorites"));
   });
 
   it("narrows the files shared with me to one person's (T-362)", async () => {

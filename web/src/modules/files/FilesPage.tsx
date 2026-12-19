@@ -92,6 +92,12 @@ export default function FilesPage() {
     if (!hit || !name || name.trim() === hit.name) return;
     try { await api.renameFile(hit.fileId, name.trim()); await reload(); } catch { setNotice(t("files.renameFailed")); }
   };
+  /** Favorites (T-735): mark or unmark, then every view shows the new state. */
+  const toggleFavorite = async (id: string) => {
+    const hit = hitOf(id);
+    if (!hit) return;
+    try { await api.setFileFavorite(hit.fileId, !hit.favorite); await reload(); } catch { setNotice(t("files.favoriteFailed")); }
+  };
   const remove = async (id: string) => {
     const hit = hitOf(id);
     if (!hit || !window.confirm(t("files.deleteConfirm", { name: hit.name }))) return;
@@ -110,6 +116,8 @@ export default function FilesPage() {
     </div>}
     actions={(file) => <>
       <button type="button" onClick={() => void download(file.id)}>{t("files.downloadAction")}</button>
+      <button type="button" aria-pressed={hitOf(file.id)?.favorite === true} onClick={() => void toggleFavorite(file.id)}>
+        {t(hitOf(file.id)?.favorite ? "files.unfavorite" : "files.favorite")}</button>
       <button type="button" onClick={() => open(file.id)}>{t("files.openWhere")}</button>
       <button type="button" onClick={() => void copyLink(file.id)}>{t("files.copyLink")}</button>
       {TEXT_PREVIEW.test(file.name) && file.sizeBytes <= TEXT_PREVIEW_MAX && <button type="button" onClick={() => void showText(file.id)}>{t("files.preview")}</button>}
