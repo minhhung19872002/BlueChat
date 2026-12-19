@@ -30,6 +30,7 @@ import { usePersonActions } from "../../presence/usePersonActions";
 import { LinksPanel } from "../chat/LinksPanel";
 import { ChannelNotePanel } from "./ChannelNotePanel";
 import { ChannelSearchPanel } from "./ChannelSearchPanel";
+import { ChannelDetailsPanel } from "./ChannelDetailsPanel";
 import { searchApi } from "../../api/search";
 import { FilesPanel } from "../chat/FilesPanel";
 import { ChannelFolders, MoveToFolder } from "./ChannelFolders";
@@ -56,7 +57,8 @@ type Panel =
   | { kind: "channelMembers"; teamId: string; channelId: string }
   | { kind: "moderation"; teamId: string; channelId: string }
   | { kind: "notifications"; teamId: string; channelId: string }
-  | { kind: "find"; teamId: string; channelId: string };
+  | { kind: "find"; teamId: string; channelId: string }
+  | { kind: "details"; teamId: string; channelId: string };
 
 /**
  * What the user may do with a team's channels: owners always; members when the owners allow it; guests when the owners allow
@@ -280,6 +282,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     if (action === "moderation") { setPanel({ kind: "moderation", ...selection }); return; }
     if (action === "notifications") { setPanel({ kind: "notifications", ...selection }); return; }
     if (action === "find") { setPanel({ kind: "find", ...selection }); return; }
+    if (action === "details") { setPanel({ kind: "details", ...selection }); return; }
     if (action === "copyLink") {
       // Opens the channel for anyone who may see it (T-590); others get the page's usual "not found".
       const link = `${window.location.origin}/teams?team=${encodeURIComponent(selection.teamId)}&channel=${encodeURIComponent(selection.channelId)}`;
@@ -378,6 +381,12 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     if (channel) panelView = <ChannelSearchPanel key={`find-${channelId}`} teamId={teamId} channelId={channelId} channelName={channel.name} search={searchApi.search}
       people={findPeople.data ?? []}
       onClose={() => setPanel(null)} onOpenPost={(postId) => { setPanel(null); setSelected({ teamId, channelId }); setOpenPost(postId); }} />;
+  } else if (panel?.kind === "details") {
+    const { teamId, channelId } = panel;
+    const channel = locate(teamId, channelId)?.channel;
+    if (channel) panelView = <ChannelDetailsPanel key={`details-${channelId}`} teamId={teamId} channelId={channelId} channelName={channel.name}
+      onClose={() => setPanel(null)} onSeeAllPeople={() => setPanel({ kind: "channelMembers", teamId, channelId })}
+      onOpenPost={(postId) => { setPanel(null); setSelected({ teamId, channelId }); setOpenPost(postId); }} />;
   } else if (panel?.kind === "moderation") {
     const { teamId, channelId } = panel;
     const channel = locate(teamId, channelId)?.channel;

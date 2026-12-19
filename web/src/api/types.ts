@@ -756,6 +756,18 @@ export interface ChannelModeration {
 /** A pinned post of a channel (T-736). */
 export interface PinnedPost { postId: string; subject: string | null; text: string; authorId: string; authorName: string | null; pinnedAt: string; pinnedBy: string }
 
+/** The channel details pane (T-737). */
+export interface ChannelDetails {
+  description: string | null;
+  memberCount: number;
+  members: { userId: string; displayName: string | null }[];
+  recentContributors: { userId: string; displayName: string | null }[];
+  /** The three newest pins; pinnedCount says how many there are. */
+  pinned: PinnedPost[];
+  pinnedCount: number;
+  updates: { kind: "memberAdded" | "channelCreated"; userId: string | null; displayName: string | null; at: string }[];
+}
+
 /** A channel's pinned posts, newest pin first, and whether I may pin or unpin. */
 export interface ChannelPins { posts: PinnedPost[]; youMayPin: boolean }
 

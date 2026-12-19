@@ -101,3 +101,12 @@
 .bc-team-analytics-figures div { padding: 0.5rem 0.6rem; border-radius: 0.5rem; border: 1px solid var(--bc-border); }
 .bc-team-analytics-figures dt { font-size: 0.8rem; opacity: 0.8; }
 .bc-team-analytics-figures dd { margin: 0; font-size: 1.3rem; font-variant-numeric: tabular-nums; }
+
+/* Channel details (T-737): pinned posts open where they are. */
+.bc-channel-details section { margin-block: 12px; }
+.bc-channel-details h3 { margin: 0 0 6px; font-size: 14px; }
+.bc-channel-details h4 { margin: 8px 0 4px; font-size: 12px; font-weight: 600; }
+.bc-channel-details ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.bc-channel-details-pin { display: grid; width: 100%; gap: 2px; text-align: start; background: none; border: 1px solid var(--bc-border, #d0d4dc); border-radius: 6px; padding: 6px 8px; cursor: pointer; }
+.bc-channel-details-pin span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bc-post-pinned { font-size: 12px; opacity: .75; margin-inline-start: 8px; }

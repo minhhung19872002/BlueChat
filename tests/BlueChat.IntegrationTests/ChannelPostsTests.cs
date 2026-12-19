@@ -212,6 +212,38 @@ public sealed class ChannelPostsTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Channel_details_show_the_description_people_recent_contributors_three_newest_pins_and_updates()
+    {
+        // T-737: "a channel description, member list, recent contributors, pinned posts, and updates"; "only the three most recent pinned posts".
+        var (ann, ben, outsider, team, _) = await TeamAsync();
+        var channel = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{team}/channels",
+            new { name = "Dự án", description = "Việc của dự án A" }))).GetProperty("id").GetGuid();
+        var posts = new List<Guid>();
+        foreach (var (who, text) in new[] { (ann, "một"), (ann, "hai"), (ann, "ba"), (ben, "bốn") })
+        {
+            posts.Add((await PostAsync(who, team, channel, null, text)).GetProperty("postId").GetGuid());
+            await Task.Delay(15);
+        }
+
+        foreach (var post in posts)
+        {
+            await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync($"{Base(team, channel)}/posts/{post}/pinned", new { pinned = true }));
+            await Task.Delay(15);
+        }
+
+        var details = await StackFixture.DataAsync(await ben.Client.GetAsync($"{Base(team, channel)}/details"));
+        details.GetProperty("description").GetString().Should().Be("Việc của dự án A");
+        (details.GetProperty("memberCount").GetInt32(), details.GetProperty("members").GetArrayLength()).Should().Be((2, 2));
+        details.GetProperty("recentContributors").EnumerateArray().Select(p => p.GetProperty("userId").GetGuid()).Should().Equal(ben.Id, ann.Id);
+        details.GetProperty("pinned").EnumerateArray().Select(p => p.GetProperty("text").GetString()).Should().Equal("bốn", "ba", "hai");
+        details.GetProperty("pinnedCount").GetInt32().Should().Be(4);
+        var updates = details.GetProperty("updates").EnumerateArray().ToList();
+        updates.Should().Contain(u => u.GetProperty("kind").GetString() == "channelCreated");
+        updates.Where(u => u.GetProperty("kind").GetString() == "memberAdded").Select(u => u.GetProperty("userId").GetGuid()).Should().Contain(ben.Id);
+        (await outsider.Client.GetAsync($"{Base(team, channel)}/details")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
     public async Task Owners_decide_whether_members_edit_and_delete_their_channel_messages()
     {
         var (ann, ben, _, team, channel) = await TeamAsync();

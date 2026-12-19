@@ -237,6 +237,11 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
         ApiResponse.Ok(await mediator.Send(new SetChannelModeration(teamId, channelId, request.Enabled, request.EveryoneExceptGuestsCanPost,
             request.MembersCanReply ?? true, request.Moderators ?? [], request.BotsCanPost, request.ConnectorsCanPost, request.MembersCanPin), ct));
 
+    /// <summary>The channel's details pane (T-737): description, people, recent contributors, the newest pinned posts, updates.</summary>
+    [HttpGet("{teamId:guid}/channels/{channelId:guid}/details")]
+    public async Task<ApiResponse<ChannelDetailsDto>> Details(Guid teamId, Guid channelId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetChannelDetails(teamId, channelId), ct));
+
     /// <summary>The channel's pinned posts, newest pin first, and whether the caller may pin (T-736).</summary>
     [HttpGet("{teamId:guid}/channels/{channelId:guid}/pinned")]
     public async Task<ApiResponse<ChannelPinsDto>> Pinned(Guid teamId, Guid channelId, CancellationToken ct) =>
