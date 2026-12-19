@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { ChatDetailsPane } from "../src/modules/chat/ChatDetailsPane";
 import { NewChatPanel } from "../src/modules/chat/ChatPeople";
 import { PersonCardProvider } from "../src/presence/PersonCard";
 
@@ -32,6 +34,13 @@ const initialConversations: ConversationSummary[] = [
 
 // A local, explicitly labelled visual prototype; it is not part of the production bundle. Every action changes local
 // sample data only and nothing is sent to a server.
+// The chat details pane (T-749) with sample data seeded, so nothing is fetched.
+const detailsQueries = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
+detailsQueries.setQueryData(["chat", "notes", "pinned"], { message: { id: "plan", sequence: 2, senderId: "minh", bodyText: "Kế hoạch quý 1 ở đây nhé" }, pinnedBy: "minh", pinnedAt: "" });
+detailsQueries.setQueryData(["chat", "notes", "details-files"], [{ fileId: "f1", name: "ke-hoach-quy-1.xlsx", size: 1, contentType: "", inline: false, messageId: "plan", sequence: 2, sentBy: "minh", sentAt: "2026-12-18T02:00:00Z" }]);
+detailsQueries.setQueryData(["chat", "notes", "details-links"], [{ url: "https://tailieu.example.test/ke-hoach/quy-1?ban=2", messageId: "plan", sequence: 2, conversationId: "notes", sentBy: "minh", sentAt: "2026-12-19T02:00:00Z" }]);
+const detailsPeople = ["Minh Trần", "Hoa Lê", "Chi Phạm", "An Nguyễn", "Bạn"].map((displayName, i) => ({ userId: `p${i}`, displayName, email: null, role: 0, isGuest: false }));
+
 export function ChatPreview({ messages, onMessage }: { messages: ChatMessageView[]; onMessage: (message: ChatMessageView) => void }) {
   const [conversations, setConversations] = useState(initialConversations);
   const [changes, setChanges] = useState<Record<string, Partial<ChatMessageView>>>({});
@@ -43,6 +52,7 @@ export function ChatPreview({ messages, onMessage }: { messages: ChatMessageView
   const [searchFiles, setSearchFiles] = useState(false);
   const [focusId, setFocusId] = useState<string | null>(null);
   const when = (iso: string) => new Date(iso).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" });
+  const [details, setDetails] = useState(false);
   const [startingChat, setStartingChat] = useState(() => new URLSearchParams(window.location.search).get("new") === "1");
   const views = messages.map((message) => ({ ...message, ...changes[message.id] }));
   const change = (id: string, patch: Partial<ChatMessageView>) => setChanges((current) => ({ ...current, [id]: { ...current[id], ...patch } }));
@@ -71,6 +81,9 @@ export function ChatPreview({ messages, onMessage }: { messages: ChatMessageView
 
   return <PersonCardProvider actions={previewPeople}><ChatWorkspace conversations={conversations} selectedId="notes" messages={views} firstUnreadId={views[1]?.id ?? null} previewHint="Chỉ xem thử · Ctrl+Enter để gửi"
     sections={[{ id: "project", name: "Dự án", conversationIds: ["design"] }]}
+    detailsOpen={details} onToggleDetails={() => setDetails((open) => !open)}
+    threadPanel={details ? <QueryClientProvider client={detailsQueries}><ChatDetailsPane conversationId="notes" members={detailsPeople}
+      onClose={() => setDetails(false)} onSeeShared={() => setDetails(false)} onJump={() => undefined} /></QueryClientProvider> : undefined}
     // ?new=1 (T-451): the "New chat" panel, as a window opened with Ctrl+Shift+N shows it.
     listPanel={startingChat ? <NewChatPanel search={async () => [{ userId: "00000000-0000-7000-8000-000000000001", displayName: "Minh", email: "minh@acme.test", isGuest: false }]}
       onCreate={async () => setStartingChat(false)} onClose={() => setStartingChat(false)} /> : undefined}

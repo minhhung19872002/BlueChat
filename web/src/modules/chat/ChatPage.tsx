@@ -42,6 +42,7 @@ import { useNavigate } from "react-router-dom";
 import { messageReportsApi } from "../../api/messageReports";
 import { trustOf } from "./TrustBadge";
 import { PersonCardProvider } from "../../presence/PersonCard";
+import { ChatDetailsPane } from "./ChatDetailsPane";
 import { usePersonActions } from "../../presence/usePersonActions";
 
 const chatsKey = ["chats"] as const;
@@ -159,6 +160,8 @@ export default function ChatPage() {
   const [joining, setJoining] = useState(() => params?.get("join") ?? null);
   const [showMembers, setShowMembers] = useState(false);
   const [tab, setTab] = useState<ChatTab>("chat");
+  // Chat details pane (T-749).
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const me = useSession((state) => state.me);
   // Each chat comes back as it was left (T-313; Microsoft Support "What's new in Microsoft Teams", June 2026, read 2026-12-13: "Chat layout
   // and open panels are kept when moving between conversations"): its open tab and whether its people panel was open, kept on this
@@ -909,7 +912,10 @@ export default function ChatPage() {
         onShowMessage={(link) => { const found = sharedLinks.data?.find((item) => item.messageId === link.messageId); setTab("chat"); if (found) jumpTo(found.sequence, found.messageId); }} />
       : <FilesPanel photos={photosOnly} loading={sharedFiles.isLoading}
       files={(sharedFiles.data ?? []).map((file) => ({ ...file, author: person(file.sentBy), when: formatWhen(file.sentAt) }))} />}
-    threadPanel={membersPanel}
+    threadPanel={membersPanel ?? (detailsOpen && selectedId ? <ChatDetailsPane key={selectedId} conversationId={selectedId} members={members.data ?? []}
+      onClose={() => setDetailsOpen(false)} onSeeAllPeople={() => { setDetailsOpen(false); setShowMembers(true); }}
+      onSeeShared={(next) => { setDetailsOpen(false); setTab(next); }} onJump={(sequence, id) => jumpTo(sequence, id)} /> : null)}
+    detailsOpen={detailsOpen} onToggleDetails={selectedId ? () => { setShowMembers(false); setDetailsOpen((open) => !open); } : undefined}
     loading={self.isLoading || chats.isLoading || thread.loading} />
     {selectedId && praiseOpen && <PraiseDialog open people={praisePeople} onClose={() => setPraiseOpen(false)}
       onSend={(praise, clientMessageId) => praiseApi.inChat(selectedId, praise, clientMessageId).then(() => queryClient.invalidateQueries({ queryKey: chatsKey }))} />}

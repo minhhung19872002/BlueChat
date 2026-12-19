@@ -1,0 +1,60 @@
+import { useQuery } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
+import { api } from "../../api/client";
+import type { ConversationMember } from "../../api/types";
+import { PresenceDot } from "../../presence/PresenceDot";
+import { PersonName } from "../../presence/PersonCard";
+import "./ChatDetailsPane.css";
+
+/** "The People section shows up to seven members of the chat"; shared items shown before "See all". */
+const PEOPLE = 7;
+const SHARED = 8;
+
+/**
+ * Chat details (T-749; Microsoft Support "Show chat info in Microsoft Teams", read 2026-12-20): "A pane showing a member list, pinned posts,
+ * and shared links and files will open to the right of the chat", for "one-on-one, group and meeting chats". Up to seven people with their
+ * status and "See all"; the pinned message; files and links shared in the chat, newest first, with "See all" opening their tab.
+ */
+export function ChatDetailsPane({ conversationId, members, onClose, onSeeAllPeople, onSeeShared, onJump }: {
+  conversationId: string; members: ConversationMember[]; onClose: () => void;
+  onSeeAllPeople?: () => void; onSeeShared: (tab: "files" | "links") => void; onJump: (sequence: number, messageId: string) => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const pinned = useQuery({ queryKey: ["chat", conversationId, "pinned"], queryFn: () => api.pinnedMessage(conversationId) });
+  const files = useQuery({ queryKey: ["chat", conversationId, "details-files"], queryFn: () => api.chatFiles(conversationId, false) });
+  const links = useQuery({ queryKey: ["chat", conversationId, "details-links"], queryFn: () => api.chatLinks(conversationId) });
+  const shared = [
+    ...(files.data ?? []).map((file) => ({ key: `f:${file.fileId}`, kind: "files" as const, label: file.name, sentAt: file.sentAt, sequence: file.sequence, messageId: file.messageId })),
+    ...(links.data ?? []).map((link) => ({ key: `l:${link.messageId}:${link.url}`, kind: "links" as const, label: link.url, sentAt: link.sentAt, sequence: link.sequence, messageId: link.messageId })),
+  ].sort((a, b) => b.sentAt.localeCompare(a.sentAt));
+  return <aside className="bc-chat-details" aria-label={t("chat.details.title")}
+    onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); onClose(); } }}>
+    <header><h2>{t("chat.details.title")}</h2>
+      <button type="button" className="bc-chat-more" aria-label={t("chat.details.close")} onClick={onClose}>×</button></header>
+    <section aria-label={t("chat.details.people")}>
+      <h3>{t("chat.details.people")} <small>{members.length}</small></h3>
+      <ul>{members.slice(0, PEOPLE).map((member) => <li key={member.userId}>
+        <span className="bc-presence-anchor"><PresenceDot userId={member.userId} /></span> <PersonName userId={member.userId} name={member.displayName} />
+      </li>)}</ul>
+      {members.length > PEOPLE && onSeeAllPeople && <button type="button" className="bc-link" onClick={onSeeAllPeople}>{t("chat.details.seeAll")}</button>}
+    </section>
+    <section aria-label={t("chat.details.pinned")}>
+      <h3>{t("chat.details.pinned")}</h3>
+      {pinned.data ? <button type="button" className="bc-chat-details-item" onClick={() => onJump(pinned.data!.message.sequence, pinned.data!.message.id)}>
+        <strong>{members.find((member) => member.userId === pinned.data!.message.senderId)?.displayName ?? ""}</strong> {pinned.data.message.bodyText}</button>
+        : pinned.isSuccess && <p>{t("chat.details.noPinned")}</p>}
+    </section>
+    <section aria-label={t("chat.details.shared")}>
+      <h3>{t("chat.details.shared")}</h3>
+      {shared.length === 0 && files.isSuccess && links.isSuccess && <p>{t("chat.details.noShared")}</p>}
+      <ul>{shared.slice(0, SHARED).map((item) => <li key={item.key}>
+        <button type="button" className="bc-chat-details-item" disabled={item.sequence === null || item.messageId === null}
+          onClick={() => { if (item.sequence !== null && item.messageId) onJump(item.sequence, item.messageId); }}>
+          <span>{item.label}</span> <small>{new Date(item.sentAt).toLocaleDateString(i18n?.language)}</small></button>
+      </li>)}</ul>
+      {shared.length > 0 && <span className="bc-chat-details-all">
+        <button type="button" className="bc-link" onClick={() => onSeeShared("files")}>{t("chat.details.allFiles")}</button>
+        <button type="button" className="bc-link" onClick={() => onSeeShared("links")}>{t("chat.details.allLinks")}</button></span>}
+    </section>
+  </aside>;
+}
