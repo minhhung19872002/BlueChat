@@ -47,11 +47,14 @@ public sealed class GuestJoinTests(StackFixture stack)
 
         public string? EmailCode { get; set; }
 
+        /// <summary>What the guest typed for the CAPTCHA (T-758).</summary>
+        public string? Captcha { get; set; }
+
         public async Task<HttpResponseMessage> TryJoinAsync(string? withPasscode = null)
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/guest/meetings/{code}/join")
             {
-                Content = JsonContent.Create(new { name, passcode = withPasscode ?? passcode, consent = Consent, automated = Automated, email = Email, emailCode = EmailCode }),
+                Content = JsonContent.Create(new { name, passcode = withPasscode ?? passcode, consent = Consent, automated = Automated, email = Email, emailCode = EmailCode, captcha = Captcha }),
             };
             if (UserAgent is not null)
             {
@@ -262,6 +265,96 @@ public sealed class GuestJoinTests(StackFixture stack)
             .Should().Equal((3, "Scraper", true), (2, "Recorder", true), (2, "Note taker", true));
         report.GetProperty("items")[0].GetProperty("detail").GetString().Should().Be("python-requests/2.32");
         report.GetProperty("items")[1].GetProperty("detail").GetString().Should().Be(Browser);
+    }
+
+    [Fact]
+    public async Task A_guest_solves_a_captcha_when_the_organisers_meeting_policy_asks_for_one()
+    {
+        // T-758: CaptchaVerificationForMeetingJoin AnonymousUsersAndUntrustedOrganizations.
+        var tenant = "guest-" + Guid.NewGuid().ToString("N")[..10];
+        var admin = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Admin") with { Roles = ["Chat.Admin"] }), "en");
+        var org = await PersonAsync(tenant, "Organiser");
+        await DataAsync(await admin.PostAsJsonAsync("/api/v1/admin/policies", new { type = 1, name = "Global",
+            settings = new { captchaVerificationForMeetingJoin = "AnonymousUsersAndUntrustedOrganizations" } }));
+        var created = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Open day", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC", invitees = Array.Empty<object>(),
+        }));
+        var meeting = created.GetProperty("meeting");
+        var (id, code, passcode) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("joinCode").GetString()!, created.GetProperty("passcode").GetString()!);
+        var tenantId = (await DataAsync(await org.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        async Task PlantAsync(string answer)
+        {
+            // The picture cannot be read back here: give the stored challenge a known answer.
+            var (scope, db) = stack.Db(tenantId);
+            await using (scope)
+            {
+                var captcha = await db.GuestCaptchas.SingleAsync(c => c.MeetingId == id);
+                captcha.AnswerHash = BlueChat.Application.Features.Calls.GuestCaptchas.Hash(captcha.GuestId, answer);
+                await db.SaveChangesAsync();
+            }
+        }
+
+        var guest = new Guest(stack.Client(language: "en"), code, passcode, "Visitor Vy");
+        var asked = await guest.JoinAsync();
+        State(asked).Should().Be(GuestState.CaptchaRequired);
+        var picture = asked.GetProperty("captchaImage").GetString()!;
+        picture.Should().StartWith("data:image/png;base64,");
+
+        // A wrong answer brings another picture; the right one (any case, spaces ignored) lets them on, and they are not asked again.
+        await PlantAsync("ACE42");
+        guest.Captcha = "XXXXX";
+        var again = await guest.JoinAsync();
+        State(again).Should().Be(GuestState.CaptchaRequired);
+        again.GetProperty("captchaImage").GetString().Should().NotBe(picture);
+        await PlantAsync("ACE42");
+        guest.Captcha = "ace 42";
+        State(await guest.JoinAsync()).Should().Be(GuestState.NotStarted);
+        guest.Captcha = null;
+        State(await guest.JoinAsync()).Should().Be(GuestState.NotStarted);
+
+        // Five wrong answers in ten minutes and a new guest is refused for a while.
+        var other = new Guest(stack.Client(language: "en"), code, passcode, "Bot");
+        await other.JoinAsync();
+        other.Captcha = "XXXXX";
+        for (var i = 0; i < 4; i++)
+        {
+            State(await other.JoinAsync()).Should().Be(GuestState.CaptchaRequired);
+        }
+
+        await RefusedAsync(await other.TryJoinAsync(), HttpStatusCode.BadRequest, "guest_captcha_attempts");
+    }
+
+    [Fact]
+    public void A_captcha_picture_is_a_valid_greyscale_png()
+    {
+        var png = BlueChat.Infrastructure.Calls.CaptchaImage.Png("ACE42");
+        png[..8].Should().Equal(0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A);
+        var (offset, pixels) = (8, new MemoryStream());
+        while (offset < png.Length)
+        {
+            var length = System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(offset));
+            var typed = png.AsSpan(offset + 4, 4 + length);
+            System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(png.AsSpan(offset + 8 + length))
+                .Should().Be(BlueChat.Infrastructure.Calls.CaptchaImage.Crc32(typed));
+            var type = System.Text.Encoding.ASCII.GetString(typed[..4]);
+            if (type == "IHDR")
+            {
+                System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(typed[4..]).Should().Be(BlueChat.Infrastructure.Calls.CaptchaImage.Width);
+            }
+            else if (type == "IDAT")
+            {
+                using var zlib = new System.IO.Compression.ZLibStream(new MemoryStream(typed[4..].ToArray()), System.IO.Compression.CompressionMode.Decompress);
+                zlib.CopyTo(pixels);
+            }
+
+            offset += 12 + length;
+        }
+
+        var rows = pixels.ToArray();
+        rows.Length.Should().Be((BlueChat.Infrastructure.Calls.CaptchaImage.Width + 1) * BlueChat.Infrastructure.Calls.CaptchaImage.Height);
+        rows.Count(b => b < 100).Should().BeGreaterThan(400, "the characters are drawn");
+        BlueChat.Infrastructure.Calls.CaptchaImage.Crc32("123456789"u8).Should().Be(0xCBF43926u);
     }
 
     [Fact]

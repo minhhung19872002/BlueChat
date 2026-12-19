@@ -17,6 +17,7 @@ type Step =
   | { kind: "consent"; join: GuestJoin }
   | { kind: "verify"; error?: string }
   | { kind: "code"; error?: string }
+  | { kind: "captcha"; image: string; error?: string }
   | { kind: "denied" }
   | { kind: "left" }
   | { kind: "in"; connection: CallConnection; join: GuestJoin };
@@ -33,7 +34,9 @@ export function GuestMeetPage({ onSignIn, webinarToken }: { onSignIn: () => void
   const [passcode, setPasscode] = useState("");
   const [step, setStep] = useState<Step>({ kind: "form" });
   const [snapshot, setSnapshot] = useState<CallSnapshot | null>(null);
-  const details = useRef({ name: "", passcode: "", consent: false, email: "", emailCode: "" });
+  const details = useRef({ name: "", passcode: "", consent: false, email: "", emailCode: "", captcha: "" });
+  // The CAPTCHA the organiser's policy may ask for (T-758).
+  const [captcha, setCaptcha] = useState("");
   // Verifying my address (T-605): the address, then the code mailed to it.
   const [email, setEmail] = useState("");
   const [emailCode, setEmailCode] = useState("");
@@ -43,8 +46,14 @@ export function GuestMeetPage({ onSignIn, webinarToken }: { onSignIn: () => void
     try {
       const join = await (webinarToken ? guestJoin(code, "", "", webinarToken, details.current.consent)
         : guestJoin(code, details.current.name, details.current.passcode, undefined, details.current.consent,
-        { email: details.current.email, emailCode: details.current.emailCode }));
-      if (join.state === GuestState.Denied) setStep({ kind: "denied" });
+        { email: details.current.email, emailCode: details.current.emailCode, captcha: details.current.captcha }));
+      // A wrong answer comes back with a new picture; once solved, the server remembers it.
+      const answered = details.current.captcha !== "";
+      details.current = { ...details.current, captcha: "" };
+      if (join.state === GuestState.CaptchaRequired && join.captchaImage) {
+        setCaptcha("");
+        setStep({ kind: "captcha", image: join.captchaImage, error: answered ? t("guest.captchaWrong") : undefined });
+      } else if (join.state === GuestState.Denied) setStep({ kind: "denied" });
       else if (join.state === GuestState.ConsentRequired) setStep({ kind: "consent", join });
       else if (join.state === GuestState.VerificationRequired) { verifying.current = "verify"; setStep({ kind: "verify" }); }
       else if (join.state === GuestState.CodeSent) { verifying.current = "code"; setStep({ kind: "code" }); }
@@ -104,7 +113,7 @@ export function GuestMeetPage({ onSignIn, webinarToken }: { onSignIn: () => void
       {step.kind === "form" && webinarToken && (step.error ? <p role="alert">{step.error}</p> : <p role="status">{t("call.connecting")}</p>)}
       {step.kind === "form" && !webinarToken && <form onSubmit={(e) => {
         e.preventDefault();
-        details.current = { name: name.trim(), passcode: passcode.trim(), consent: false, email: "", emailCode: "" };
+        details.current = { name: name.trim(), passcode: passcode.trim(), consent: false, email: "", emailCode: "", captcha: "" };
         void ask();
       }}>
         <label>{t("guest.name")}<input value={name} maxLength={64} autoComplete="name" required onChange={(e) => setName(e.target.value)} /></label>
@@ -163,6 +172,23 @@ export function GuestMeetPage({ onSignIn, webinarToken }: { onSignIn: () => void
           <button type="submit" className="bc-primary" disabled={emailCode.length !== 6}>{t("guest.verify")}</button>
           <button type="button" onClick={() => { details.current = { ...details.current, emailCode: "" }; setEmailCode(""); void ask(); }}>{t("guest.newCode")}</button>
           <button type="button" onClick={() => { verifying.current = "verify"; setStep({ kind: "verify" }); }}>{t("guest.otherEmail")}</button>
+        </div>
+      </form>}
+      {/* "Anonymous users … must complete a CAPTCHA challenge to join the meeting" (T-758). */}
+      {step.kind === "captcha" && <form aria-labelledby="bc-guest-captcha" onSubmit={(e) => {
+        e.preventDefault();
+        details.current = { ...details.current, captcha: captcha.trim() };
+        void ask();
+      }}>
+        <h2 id="bc-guest-captcha">{t("guest.captchaTitle")}</h2>
+        <p>{t("guest.captchaText")}</p>
+        <img className="bc-guest-captcha" src={step.image} alt={t("guest.captchaImage")} />
+        <label>{t("guest.captchaAnswer")}<input value={captcha} maxLength={16} autoComplete="off" autoCapitalize="characters" spellCheck={false} required
+          onChange={(e) => setCaptcha(e.target.value)} /></label>
+        {step.error && <p role="alert">{step.error}</p>}
+        <div className="bc-guest-actions">
+          <button type="submit" className="bc-primary" disabled={!captcha.trim()}>{t("guest.captchaSubmit")}</button>
+          <button type="button" onClick={() => void ask()}>{t("guest.captchaNew")}</button>
         </div>
       </form>}
       {step.kind === "in" && <p role="status">{t("call.connecting")}</p>}

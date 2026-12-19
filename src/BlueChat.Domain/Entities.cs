@@ -2161,6 +2161,23 @@ public enum QuestionState
 /// meeting.guest_verifications: a guest's address checked with a one-time code (T-605; Microsoft Support "Meeting options in Microsoft Teams", read 2026-12-15: "Require unverified participants
 /// to verify their info before joining"). Only the code's hash is kept; it lasts ten minutes and five tries.
 /// </summary>
+/// <summary>meeting.guest_captchas: the CAPTCHA a guest without an account is asked to solve before joining (T-758).</summary>
+public sealed class GuestCaptcha : Entity
+{
+    public Guid MeetingId { get; set; }
+
+    /// <summary>The guest's id from their pass.</summary>
+    public Guid GuestId { get; set; }
+
+    public required byte[] AnswerHash { get; set; }
+
+    public DateTimeOffset ExpiresAt { get; set; }
+
+    public int Attempts { get; set; }
+
+    public DateTimeOffset? PassedAt { get; set; }
+}
+
 public sealed class GuestVerification : Entity
 {
     public Guid MeetingId { get; set; }

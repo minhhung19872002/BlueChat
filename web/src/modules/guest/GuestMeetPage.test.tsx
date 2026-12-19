@@ -33,7 +33,7 @@ describe("joining a meeting without an account", () => {
     expect(screen.getByText(/marked "Unverified"/)).toBeTruthy();
     fill();
     expect(await screen.findByText(/has not started yet/)).toBeTruthy();
-    expect(guestJoin).toHaveBeenCalledWith("123456789012", "Vy", "abc123", undefined, false, { email: "", emailCode: "" });
+    expect(guestJoin).toHaveBeenCalledWith("123456789012", "Vy", "abc123", undefined, false, { email: "", emailCode: "", captcha: "" });
     await act(async () => { await vi.advanceTimersByTimeAsync(GUEST_POLL_MS); });
     expect(await screen.findByText("Someone in the meeting will let you in soon.")).toBeTruthy();
     await act(async () => { await vi.advanceTimersByTimeAsync(GUEST_POLL_MS); });
@@ -60,7 +60,7 @@ describe("joining a meeting without an account", () => {
     expect(await screen.findByText("Recorded for training.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Agree and join" }));
     expect(await screen.findByText("Someone in the meeting will let you in soon.")).toBeTruthy();
-    expect(guestJoin).toHaveBeenLastCalledWith("123456789012", "Vy", "abc123", undefined, true, { email: "", emailCode: "" });
+    expect(guestJoin).toHaveBeenLastCalledWith("123456789012", "Vy", "abc123", undefined, true, { email: "", emailCode: "", captcha: "" });
   });
 
   it("verifies my email with a mailed code when the meeting asks, keeping me there after a wrong code (T-605)", async () => {
@@ -73,7 +73,7 @@ describe("joining a meeting without an account", () => {
     fireEvent.change(await screen.findByLabelText("Email"), { target: { value: " vy@example.test " } });
     fireEvent.click(screen.getByRole("button", { name: "Send code" }));
     expect(await screen.findByText("We sent a 6-digit code to vy@example.test. It works for 10 minutes.")).toBeTruthy();
-    expect(guestJoin).toHaveBeenLastCalledWith("123456789012", "Vy", "abc123", undefined, false, { email: "vy@example.test", emailCode: "" });
+    expect(guestJoin).toHaveBeenLastCalledWith("123456789012", "Vy", "abc123", undefined, false, { email: "vy@example.test", emailCode: "", captcha: "" });
     fireEvent.change(screen.getByLabelText("Code"), { target: { value: "12a3456" } });
     expect((screen.getByLabelText("Code") as HTMLInputElement).value).toBe("123456");
     fireEvent.click(screen.getByRole("button", { name: "Verify and join" }));
@@ -81,7 +81,25 @@ describe("joining a meeting without an account", () => {
     expect(screen.getByRole("button", { name: "Send a new code" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Verify and join" }));
     expect(await screen.findByText("Someone in the meeting will let you in soon.")).toBeTruthy();
-    expect(guestJoin).toHaveBeenLastCalledWith("123456789012", "Vy", "abc123", undefined, false, { email: "vy@example.test", emailCode: "123456" });
+    expect(guestJoin).toHaveBeenLastCalledWith("123456789012", "Vy", "abc123", undefined, false, { email: "vy@example.test", emailCode: "123456", captcha: "" });
+  });
+
+  it("asks for the characters in a CAPTCHA picture when the organiser's policy says so (T-758)", async () => {
+    guestJoin.mockResolvedValueOnce({ pass: "p", state: 7, title: "Open day", ticket: null, captchaImage: "data:image/png;base64,AAA" })
+      .mockResolvedValueOnce({ pass: "p", state: 7, title: "Open day", ticket: null, captchaImage: "data:image/png;base64,BBB" })
+      .mockResolvedValueOnce({ pass: "p", state: 0, title: "Open day", ticket: null });
+    show();
+    fill();
+    expect((await screen.findByRole("img", { name: "Characters to type" })).getAttribute("src")).toBe("data:image/png;base64,AAA");
+    fireEvent.change(screen.getByLabelText("Characters"), { target: { value: " xxxxx " } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByText("That wasn't right. Try this picture.")).toBeTruthy();
+    expect(guestJoin).toHaveBeenLastCalledWith("123456789012", "Vy", "abc123", undefined, false, { email: "", emailCode: "", captcha: "xxxxx" });
+    expect(screen.getByRole("img", { name: "Characters to type" }).getAttribute("src")).toBe("data:image/png;base64,BBB");
+    expect((screen.getByLabelText("Characters") as HTMLInputElement).value).toBe("");
+    fireEvent.change(screen.getByLabelText("Characters"), { target: { value: "HK7RX" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByText(/has not started yet/)).toBeTruthy();
   });
 
   it("says why it could not join and offers signing in instead", async () => {

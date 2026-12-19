@@ -4,3 +4,13 @@
 .bc-guest label { display: grid; gap: 0.3rem; }
 .bc-guest-note { font-size: 0.85rem; opacity: 0.8; margin: 0; }
 .bc-guest-actions { display: flex; gap: 0.6rem; }
+
+/* The CAPTCHA picture (T-758): drawn 220 × 80, shown at that size or the form's width. */
+.bc-guest-captcha {
+  display: block;
+  inline-size: min(100%, 220px);
+  block-size: auto;
+  border: 1px solid var(--bc-border, #ccc);
+  border-radius: 4px;
+  margin-block: 0.5rem;
+}

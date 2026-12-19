@@ -556,6 +556,7 @@
   "error.channel_email_sender_refused": "Người gửi này không được gửi e-mail vào kênh",
   "error.channel_email_owner_inactive": "Người lấy địa chỉ e-mail của kênh không còn hoạt động",
   "error.channel_email_too_large": "E-mail quá lớn",
+  "error.guest_captcha_attempts": "Sai quá nhiều lần. Hãy đợi vài phút rồi thử lại.",
   "error.external_request_pending": "Hãy chấp nhận yêu cầu chat trước.",
   "error.card_action_unsupported": "Chỉ thẻ của bot mới gửi hành động về bot.",
   "error.card_action_invalid": "Hành động thẻ không hợp lệ.",

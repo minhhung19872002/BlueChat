@@ -28,19 +28,25 @@ public enum GuestState
 
     /// <summary>The code is on its way to the address given (T-605): send it back with the address.</summary>
     CodeSent,
+
+    /// <summary>The organiser's meeting policy asks for a CAPTCHA (T-758): type the characters in <c>CaptchaImage</c>, then ask again.</summary>
+    CaptchaRequired,
 }
 
 /// <summary>The guest's pass (kept by the browser for the next call) and, once let in, the call ticket.</summary>
 public sealed record GuestJoinDto(string Pass, GuestState State, string Title, CallTicketDto? Ticket, string? ConsentMessage = null,
     /// <summary>In the lobby (T-732): the lobby chat sent since they arrived — a guest has no live events, so it comes with each answer.</summary>
-    IReadOnlyList<LobbyMessageDto>? LobbyMessages = null);
+    IReadOnlyList<LobbyMessageDto>? LobbyMessages = null,
+    /// <summary>A CAPTCHA to solve (T-758), as a PNG data URL; a wrong answer brings a new one.</summary>
+    string? CaptchaImage = null);
 
 /// <summary>
 /// Someone without an account joins a meeting by its link with a name (T-178, docs/00 D47). The browser calls this again
 /// (with its pass) while it waits; each call answers where they stand and, once let in, gives a fresh ticket.
 /// </summary>
 public sealed record GuestJoinMeeting(string Code, string Name, string Passcode, string? Pass, string? WebinarToken = null, string? ClientAddress = null,
-    bool Consent = false, string? UserAgent = null, bool Automated = false, string? Email = null, string? EmailCode = null) : IRequest<GuestJoinDto>;
+    bool Consent = false, string? UserAgent = null, bool Automated = false, string? Email = null, string? EmailCode = null, string? Captcha = null)
+    : IRequest<GuestJoinDto>;
 
 public sealed class GuestJoinMeetingValidator : AbstractValidator<GuestJoinMeeting>
 {
@@ -53,6 +59,7 @@ public sealed class GuestJoinMeetingValidator : AbstractValidator<GuestJoinMeeti
         RuleFor(r => r.WebinarToken).MaximumLength(100);
         RuleFor(r => r.Email).MaximumLength(320).EmailAddress().When(r => r.Email is not null).WithErrorCode("guest_email_invalid");
         RuleFor(r => r.EmailCode).MaximumLength(12);
+        RuleFor(r => r.Captcha).MaximumLength(16);
     }
 }
 
@@ -123,6 +130,13 @@ public sealed class GuestJoinMeetingHandler(BlueChatDbContext db, ITenantContext
         var name = registration?.Name ?? request.Name.Trim();
         var known = passes.Read(request.Pass);
         var (pass, sealedPass) = passes.Issue(meeting.TenantId, meeting.Id, registration?.Id ?? (known?.MeetingId == meeting.Id ? known.GuestId : null), name);
+        // A CAPTCHA first when the organiser's policy asks for one (T-758); a registrant's own link already came to their address.
+        if (registration is null && meetingPolicy.CaptchaVerificationForMeetingJoin == CaptchaVerification.AnonymousUsersAndUntrustedOrganizations
+            && await GuestCaptchas.CheckAsync(db, meeting, pass.GuestId, request.Captcha, clock, ct) is { } picture)
+        {
+            return new GuestJoinDto(sealedPass, GuestState.CaptchaRequired, meeting.Title, null, CaptchaImage: picture);
+        }
+
         // Verified guests only (T-605): a registrant's own link already came to their address.
         // The organiser's policy may turn anonymous authentication off (T-668), whatever the option says.
         if (registration is null && MeetingOptionsDto.Read(meeting.Options).VerifyGuests
@@ -375,5 +389,66 @@ public static class GuestVerifying
         });
         await db.SaveChangesAsync(ct);
         return GuestState.CodeSent;
+    }
+}
+
+/// <summary>
+/// The CAPTCHA a guest solves before joining (T-758): one picture at a time, 10 minutes and 5 tries each; a wrong answer or an expired picture
+/// brings a new one; once solved, the guest is not asked again in this meeting.
+/// </summary>
+public static class GuestCaptchas
+{
+    public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(10);
+
+    public const int MaxAttempts = 5;
+
+    public static byte[] Hash(Guid guestId, string answer) =>
+        System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(guestId.ToString("N") + ":" + answer));
+
+    /// <summary>Null once solved; otherwise the picture to solve, as a PNG data URL.</summary>
+    public static async Task<string?> CheckAsync(BlueChatDbContext db, Meeting meeting, Guid guestId, string? typed, TimeProvider clock, CancellationToken ct)
+    {
+        var captcha = await db.GuestCaptchas.FirstOrDefaultAsync(c => c.MeetingId == meeting.Id && c.GuestId == guestId, ct);
+        if (captcha?.PassedAt is not null)
+        {
+            return null;
+        }
+
+        var now = clock.GetUtcNow();
+        var answer = BlueChat.Infrastructure.Calls.CaptchaImage.Normalise(typed);
+        if (captcha is not null && answer.Length > 0 && captcha.ExpiresAt > now && captcha.Attempts < MaxAttempts)
+        {
+            if (System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(captcha.AnswerHash, Hash(guestId, answer)))
+            {
+                captcha.PassedAt = now;
+                await db.SaveChangesAsync(ct);
+                return null;
+            }
+        }
+
+        // A new picture: the first, after a wrong answer, or when asked for another.
+        var fresh = BlueChat.Infrastructure.Calls.CaptchaImage.NewAnswer();
+        if (captcha is null)
+        {
+            captcha = new GuestCaptcha { MeetingId = meeting.Id, GuestId = guestId, AnswerHash = Hash(guestId, fresh) };
+            db.GuestCaptchas.Add(captcha);
+        }
+
+        captcha.Attempts = answer.Length > 0 ? captcha.Attempts + 1 : captcha.Attempts;
+        if (captcha.Attempts >= MaxAttempts && captcha.ExpiresAt > now)
+        {
+            await db.SaveChangesAsync(ct);
+            throw AppException.BadRequest("guest_captcha_attempts");
+        }
+
+        if (captcha.ExpiresAt <= now)
+        {
+            captcha.Attempts = 0;
+        }
+
+        captcha.AnswerHash = Hash(guestId, fresh);
+        captcha.ExpiresAt = captcha.ExpiresAt > now ? captcha.ExpiresAt : now + Lifetime;
+        await db.SaveChangesAsync(ct);
+        return "data:image/png;base64," + Convert.ToBase64String(BlueChat.Infrastructure.Calls.CaptchaImage.Png(fresh));
     }
 }

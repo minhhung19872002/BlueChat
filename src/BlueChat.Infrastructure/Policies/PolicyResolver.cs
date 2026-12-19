@@ -420,6 +420,11 @@ public sealed record MeetingPolicySettings
     /// <summary>"UsersCanAdmitFromLobby: This policy controls who can admit from the lobby." (T-757, same page): organisers and presenters
     /// (the meeting option's default), or organisers only, which the organiser's meetings then keep.</summary>
     public LobbyAdmitPolicy UsersCanAdmitFromLobby { get; init; } = LobbyAdmitPolicy.OrganizersAndPresenters;
+
+    /// <summary>"CaptchaVerificationForMeetingJoin: Require a verification check for meeting join." (T-758, same page): NotRequired, or
+    /// AnonymousUsersAndUntrustedOrganizations, "Anonymous users and people from untrusted organizations must complete a CAPTCHA challenge
+    /// to join the meeting."</summary>
+    public CaptchaVerification CaptchaVerificationForMeetingJoin { get; init; } = CaptchaVerification.NotRequired;
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<ExternalBotAccessMode>))]
@@ -433,6 +438,13 @@ public enum ExternalBotAccessMode
 
     /// <summary>Detected bots are turned away; nobody can let them in.</summary>
     BlockDetectedBots,
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<CaptchaVerification>))]
+public enum CaptchaVerification
+{
+    NotRequired,
+    AnonymousUsersAndUntrustedOrganizations,
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<LobbyAdmitPolicy>))]

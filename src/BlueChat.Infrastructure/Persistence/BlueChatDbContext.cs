@@ -219,6 +219,8 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<GuestVerification> GuestVerifications => Set<GuestVerification>();
 
+    public DbSet<GuestCaptcha> GuestCaptchas => Set<GuestCaptcha>();
+
     public DbSet<PollVote> PollVotes => Set<PollVote>();
 
     public DbSet<TeamTagMember> TeamTagMembers => Set<TeamTagMember>();
@@ -721,6 +723,14 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             // The sender looks across tenants for what is due.
             e.HasIndex(x => x.NextAttemptAt).HasFilter("sent_at IS NULL AND deleted_at IS NULL");
             e.HasIndex(x => new { x.TenantId, x.MeetingId });
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<GuestCaptcha>(e =>
+        {
+            e.ToTable("guest_captchas", "meeting");
+            e.Property(x => x.AnswerHash).HasMaxLength(32);
+            e.HasIndex(x => new { x.TenantId, x.MeetingId, x.GuestId }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

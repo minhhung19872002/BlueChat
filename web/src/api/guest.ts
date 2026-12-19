@@ -4,13 +4,15 @@ import { ApiError } from "./client";
 import type { CallTicket, LobbyMessage } from "./calls";
 
 /** Where an anonymous guest stands, as numbered by the server (T-178). */
-export const GuestState = { NotStarted: 0, Lobby: 1, Admitted: 2, Denied: 3, ConsentRequired: 4, VerificationRequired: 5, CodeSent: 6 } as const;
+export const GuestState = { NotStarted: 0, Lobby: 1, Admitted: 2, Denied: 3, ConsentRequired: 4, VerificationRequired: 5, CodeSent: 6, CaptchaRequired: 7 } as const;
 
 export interface GuestJoin { pass: string; state: number; title: string; ticket: CallTicket | null;
   /** The meeting's consent message when it asks for consent first (T-495); null: BlueChat's default text. */
   consentMessage?: string | null;
   /** In the lobby (T-732): the lobby chat sent since I arrived, with each answer (a guest has no live events). */
-  lobbyMessages?: LobbyMessage[] | null }
+  lobbyMessages?: LobbyMessage[] | null;
+  /** The CAPTCHA to solve when the organiser's policy asks for one (T-758), as a PNG data URL. */
+  captchaImage?: string | null }
 
 /** The guest's pass for one meeting, kept for this tab only (a reload keeps their place in the lobby). */
 const passKey = (code: string) => `bc.guest.${code}`;
@@ -21,13 +23,14 @@ const passKey = (code: string) => `bc.guest.${code}`;
  */
 export async function guestJoin(code: string, name: string, passcode: string, webinarToken?: string, consent = false,
   /** The address and one-time code when the meeting asks guests to verify (T-605). */
-  verify: { email?: string; emailCode?: string } = {}): Promise<GuestJoin> {
+  verify: { email?: string; emailCode?: string; captcha?: string } = {}): Promise<GuestJoin> {
   const headers: Record<string, string> = { Accept: "application/json", "Content-Type": "application/json", "Accept-Language": i18n.language || "en" };
   const pass = sessionStorage.getItem(passKey(code));
   if (pass) headers["X-BC-Guest"] = pass;
   const res = await fetch(`${config().apiUrl}/api/v1/guest/meetings/${encodeURIComponent(code)}/join`, {
     method: "POST", headers, body: JSON.stringify({ ...(webinarToken ? { webinarToken } : { name, passcode }), ...(consent ? { consent } : {}),
       ...(verify.email ? { email: verify.email } : {}), ...(verify.emailCode ? { emailCode: verify.emailCode } : {}),
+      ...(verify.captcha ? { captcha: verify.captcha } : {}),
       // A browser under automation says so (T-515): the meeting may keep it waiting apart or turn it away.
       ...(navigator.webdriver ? { automated: true } : {}) }), credentials: "omit",
   });

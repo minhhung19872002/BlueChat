@@ -556,6 +556,7 @@
   "error.channel_email_sender_refused": "This sender may not e-mail the channel",
   "error.channel_email_owner_inactive": "The person who set up the channel address is no longer active",
   "error.channel_email_too_large": "The e-mail is too large",
+  "error.guest_captcha_attempts": "Too many wrong answers. Wait a few minutes and try again.",
   "error.external_request_pending": "Accept the chat request first.",
   "error.card_action_unsupported": "Only a bot's card sends its actions back to it.",
   "error.card_action_invalid": "This card action is not valid.",
