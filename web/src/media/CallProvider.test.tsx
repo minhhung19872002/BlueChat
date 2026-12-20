@@ -139,6 +139,24 @@ describe("call provider", () => {
     expect(mergeCalls).toHaveBeenCalledWith("call-1", "call-2");
   });
 
+  it("puts the call I am in on hold to start a new one (T-787)", async () => {
+    ticket.mockResolvedValue({ callId: "call-1", participant: "p-me", signalUrl: "wss://node/ws", ticket: "t", role: 2, permissions: 16 });
+    joined = () => Promise.resolve();
+    let api: ReturnType<typeof useCalls> | undefined;
+    function Grab() { api = useCalls(); return null; }
+    const view = render(<CallProvider me="me"><Starter /><Grab /></CallProvider>);
+    await waitFor(() => expect(connections).toHaveLength(1));
+    expect(api!.busy).toBe(false);
+    started.mockClear();
+    const callsModule = await import("../api/calls");
+    const startSpy = vi.spyOn(callsModule.callsApi, "start").mockResolvedValueOnce({ ...call, id: "call-3", conversationId: "dan" } as never);
+    await act(async () => { await api!.start("dan", false); });
+    await waitFor(() => expect(connections).toHaveLength(2));
+    expect((connections[0] as { setHold: ReturnType<typeof vi.fn> }).setHold).toHaveBeenCalledWith(true);
+    expect(view.getByRole("complementary", { name: "Calls on hold" })).toBeTruthy();
+    startSpy.mockRestore();
+  });
+
   it("moves me to the call mine was merged into (T-786)", async () => {
     ticket.mockResolvedValue({ callId: "call-1", participant: "p-me", signalUrl: "wss://node/ws", ticket: "t", role: 2, permissions: 16 });
     joined = () => Promise.resolve();

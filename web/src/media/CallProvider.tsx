@@ -42,6 +42,8 @@ interface CallContextValue {
   /** Watches a live town hall as its audience does (T-660), from another device or tab than the one I present from. */
   previewAsAttendee: (meetingId: string) => Promise<void>;
   inCall: boolean;
+  /** In a meeting (T-787): no other call starts from here; a call is put on hold for a new one instead. */
+  busy?: boolean;
 }
 
 const CallContext = createContext<CallContextValue>({ start: async () => undefined, startSharing: async () => undefined, prepare: () => undefined,
@@ -285,12 +287,17 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
   const start = useCallback(async (conversationId: string, video: boolean, prepared?: PreJoinChoice, screen?: MediaStream) => {
     try {
       const call = await callsApi.start(conversationId, video, screen !== undefined);
+      // "If you're already on a call, you can answer or start a new call anytime" (T-787): the call I am in is put on hold; a call I
+      // hold in that chat is taken up again.
+      if (heldRef.current.some((c) => c.call.id === call.id)) { resumeHeld(call.id); return; }
+      if (activeRef.current?.call.id === call.id) return;
+      if (activeRef.current) holdCurrent();
       await join(call, video, prepared, screen);
     } catch (failure) {
       screen?.getTracks().forEach((track) => track.stop());
       setError(failure instanceof Error ? failure.message : t("call.failed"));
     }
-  }, [join, t]);
+  }, [join, t]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const startSharing = useCallback(async (conversationId: string) => {
     let screen: MediaStream;
@@ -461,7 +468,8 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
       setError(t("townHall.previewFailed"));
     }
   }, [join, t]);
-  const value = useMemo(() => ({ start, startSharing, prepare, joinCall, previewAsAttendee, inCall: active !== null }),
+  const value = useMemo(() => ({ start, startSharing, prepare, joinCall, previewAsAttendee, inCall: active !== null,
+    busy: active !== null && active.meetingId !== null }),
     [start, startSharing, prepare, joinCall, previewAsAttendee, active]);
   return (
     <CallContext.Provider value={value}>
