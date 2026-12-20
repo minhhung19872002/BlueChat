@@ -312,6 +312,13 @@ public sealed record UserSettingsDto
 
     public static readonly IReadOnlyList<string> Ringtones = ["classic", "rise", "pulse", "soft"];
 
+    /// <summary>The ring for calls forwarded to me (T-771; Microsoft Support "Manage your call settings in Microsoft Teams": "Choose a ringtone
+    /// to select ringtones for your normal calls and forwarded calls"): one of <see cref="Ringtones"/>.</summary>
+    public string ForwardedRingtone { get; init; } = "classic";
+
+    /// <summary>"Under Viewing incoming calls, select Large window or Small window." (T-771): "small" or "large".</summary>
+    public string IncomingCallWindow { get; init; } = "small";
+
     /// <summary>Sign language mode (T-498; Microsoft Support "Use Sign Language Mode in Microsoft Teams meetings", read 2026-12-14): in
     /// meetings my preferred signers with their camera on (two at most) stay on the stage at high quality. Mine only.</summary>
     public bool SignLanguage { get; init; }
@@ -411,6 +418,8 @@ public sealed class UpdateMySettingsValidator : AbstractValidator<UpdateMySettin
             && list.Distinct().Count() == list.Count && list.All(emoji => !string.IsNullOrWhiteSpace(emoji) && emoji.Length <= 64))
             .WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.Ringtone).Must(value => UserSettingsDto.Ringtones.Contains(value)).WithErrorCode("settings_invalid");
+        RuleFor(x => x.Settings.ForwardedRingtone).Must(value => UserSettingsDto.Ringtones.Contains(value)).WithErrorCode("settings_invalid");
+        RuleFor(x => x.Settings.IncomingCallWindow).Must(value => value is "small" or "large").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.PreferredSigners).Must(ids => ids is not null && ids.Count <= UserSettingsDto.MaxPreferredSigners
             && ids.Distinct().Count() == ids.Count && !ids.Contains(Guid.Empty)).WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.ChatLayout).Must(value => value is "separate" or "combined").WithErrorCode("settings_invalid");

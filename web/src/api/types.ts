@@ -116,6 +116,10 @@ export interface UserSettings {
   notificationPreview?: boolean;
   /** The ring for calls to me (T-357). */
   ringtone?: "classic" | "rise" | "pulse" | "soft";
+  /** The ring for calls forwarded to me (T-771). */
+  forwardedRingtone?: "classic" | "rise" | "pulse" | "soft";
+  /** "Viewing incoming calls": a small or a large window (T-771). */
+  incomingCallWindow?: "small" | "large";
   /** Quick views of the chat list (T-047): display choice per view, order, and whether the section is collapsed. */
   quickViews?: Record<string, "auto" | "always" | "unread" | "hide">;
   quickViewOrder?: string[];

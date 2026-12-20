@@ -2,7 +2,7 @@ import { inDesktopApp } from "../desktop/bridge";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSession } from "../store/session";
-import { startRing } from "./ringtone";
+import { startRing, type RingtoneName } from "./ringtone";
 
 const QUICK_REPLIES = ["call.replyLater", "call.replyBusy", "call.replyText"] as const;
 
@@ -21,7 +21,9 @@ export function IncomingCall({ callerName, video, screenShare = false, scamSuspe
   const { t } = useTranslation();
   const [replying, setReplying] = useState(false);
   const [text, setText] = useState("");
-  const ringtone = useSession((state) => state.settings.ringtone ?? "classic");
+  // Forwarded calls (rung for someone else) have their own ringtone (T-771).
+  const ringtone = useSession((state) => (onBehalfOf ? state.settings.forwardedRingtone : state.settings.ringtone) ?? "classic") as RingtoneName;
+  const large = useSession((state) => state.settings.incomingCallWindow === "large");
   const accept = inDesktopApp() ? "Ctrl+Shift" : "Alt+Shift";
   // "Play sound with incoming calls" (T-571): off, the call shows without ringing.
   const callSounds = useSession((state) => state.settings.callSounds ?? true);
@@ -43,7 +45,7 @@ export function IncomingCall({ callerName, video, screenShare = false, scamSuspe
     return () => window.removeEventListener("keydown", onKey);
   }, [video, onAccept, onDecline]);
   return (
-    <div className="bc-call-incoming" role="alertdialog" aria-labelledby="bc-call-incoming-title">
+    <div className={large ? "bc-call-incoming bc-call-incoming-large" : "bc-call-incoming"} role="alertdialog" aria-labelledby="bc-call-incoming-title">
       <p id="bc-call-incoming-title">{t(screenShare ? "call.incomingScreen" : video ? "call.incomingVideo" : "call.incomingAudio", { name: callerName })}</p>
       {onBehalfOf && <p className="bc-call-for">{t("call.onBehalfOf", { name: onBehalfOf })}</p>}
       {scamSuspected && <p className="bc-call-scam"><strong>{t("call.scamSuspected")}</strong> {t("call.scamHint", { name: callerName })}</p>}

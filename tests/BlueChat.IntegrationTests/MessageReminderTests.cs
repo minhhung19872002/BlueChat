@@ -183,6 +183,15 @@ public sealed class MessageReminderTests(StackFixture stack)
         changed["ringtone"] = JsonSerializer.SerializeToElement("../alarm.mp3");
         (await ben.Client.PutAsJsonAsync("/api/v1/me/settings", changed)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
         changed["ringtone"] = JsonSerializer.SerializeToElement("soft");
+        // Forwarded calls' ringtone and the incoming call window (T-771): "classic" and small by default.
+        (settings.GetProperty("forwardedRingtone").GetString(), settings.GetProperty("incomingCallWindow").GetString()).Should().Be(("classic", "small"));
+        changed["forwardedRingtone"] = JsonSerializer.SerializeToElement("pulse");
+        changed["incomingCallWindow"] = JsonSerializer.SerializeToElement("large");
+        var calls = await StackFixture.DataAsync(await ben.Client.PutAsJsonAsync("/api/v1/me/settings", changed));
+        (calls.GetProperty("forwardedRingtone").GetString(), calls.GetProperty("incomingCallWindow").GetString()).Should().Be(("pulse", "large"));
+        changed["incomingCallWindow"] = JsonSerializer.SerializeToElement("huge");
+        (await ben.Client.PutAsJsonAsync("/api/v1/me/settings", changed)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        changed["incomingCallWindow"] = JsonSerializer.SerializeToElement("large");
         // Notifications during calls (T-501): shown unless turned off.
         settings.GetProperty("notificationsDuringCalls").GetBoolean().Should().BeTrue();
         changed["notificationsDuringCalls"] = JsonSerializer.SerializeToElement(false);

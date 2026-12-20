@@ -96,6 +96,19 @@
   max-inline-size: 22rem;
 }
 
+/* "Large window" for incoming calls (T-771): in the middle of the screen, bigger. */
+.bc-call-incoming-large {
+  inset-inline: 0;
+  inset-block-start: 30%;
+  margin-inline: auto;
+  max-inline-size: 30rem;
+  padding: 2rem;
+  font-size: 1.15rem;
+  text-align: center;
+}
+.bc-call-incoming-large .bc-call-incoming-actions { justify-content: center; }
+.bc-call-incoming-large .bc-call-incoming-actions button { padding: 0.7rem 1.2rem; }
+
 .bc-call-incoming p { margin: 0 0 0.75rem; }
 .bc-call-incoming-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .bc-call-incoming-actions button { border: 0; border-radius: 0.5rem; padding: 0.4rem 0.8rem; cursor: pointer; color: #fff; }

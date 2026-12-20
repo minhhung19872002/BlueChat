@@ -408,6 +408,22 @@ function NotificationsCard({ settings, change }: { settings: UserSettings; chang
         <Button onClick={() => { const stop = startRing(settings.ringtone ?? "classic", true); window.setTimeout(stop, 2500); }}>{t("settings.ringtonePlay")}</Button>
       </div>
     </Form.Item>
+    {/* "ringtones for your normal calls and forwarded calls" (T-771). */}
+    <Form.Item label={t("settings.forwardedRingtone")} htmlFor="bc-forwarded-ringtone">
+      <div className="bc-ringtone">
+        <Select id="bc-forwarded-ringtone" value={settings.forwardedRingtone ?? "classic"} style={{ minWidth: 200 }}
+          onChange={(value) => change("forwardedRingtone", value)}
+          options={(Object.keys(RINGTONES) as RingtoneName[]).map((value) => ({ value, label: t(`settings.ringtone_${value}`) }))} />
+        <Button aria-label={t("settings.forwardedRingtonePlay")}
+          onClick={() => { const stop = startRing(settings.forwardedRingtone ?? "classic", true); window.setTimeout(stop, 2500); }}>{t("settings.ringtonePlay")}</Button>
+      </div>
+    </Form.Item>
+    {/* "Under Viewing incoming calls, select Large window or Small window." (T-771) */}
+    <Form.Item label={t("settings.incomingCallWindow")} htmlFor="bc-incoming-window">
+      <Select id="bc-incoming-window" value={settings.incomingCallWindow ?? "small"} style={{ minWidth: 200 }}
+        onChange={(value: "small" | "large") => change("incomingCallWindow", value)}
+        options={[{ value: "small", label: t("settings.smallWindow") }, { value: "large", label: t("settings.largeWindow") }]} />
+    </Form.Item>
     {/* Banner position and size (T-570). */}
     <Form.Item label={t("settings.bannerPosition")} htmlFor="bc-banner-position">
       <Select id="bc-banner-position" value={settings.bannerPosition ?? "bottomRight"} style={{ minWidth: 200 }} onChange={(value) => change("bannerPosition", value)}

@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { IncomingCall } from "./IncomingCall";
+import { useSession } from "../store/session";
 
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 const startRing = vi.fn((_tone: string) => () => undefined);
@@ -23,6 +24,23 @@ describe("an incoming call", () => {
     cleanup();
     render(<IncomingCall callerName="Alice" video={false} onBehalfOf="Bob" onAccept={noop} onDecline={noop} onReply={noop} />);
     expect(startRing).toHaveBeenCalled();
+  });
+
+  it("rings forwarded calls with their own ringtone, and shows a large window when chosen (T-771)", () => {
+    const before = useSession.getState().settings;
+    try {
+      useSession.setState({ settings: { ...before, ringtone: "rise", forwardedRingtone: "soft", incomingCallWindow: "large" } });
+      startRing.mockClear();
+      render(<IncomingCall callerName="Alice" video={false} onBehalfOf="Bob" onAccept={noop} onDecline={noop} onReply={noop} />);
+      expect(startRing).toHaveBeenCalledWith("soft");
+      expect(screen.getByRole("alertdialog").className).toContain("bc-call-incoming-large");
+      cleanup();
+      startRing.mockClear();
+      render(<IncomingCall callerName="Alice" video={false} onAccept={noop} onDecline={noop} onReply={noop} />);
+      expect(startRing).toHaveBeenCalledWith("rise");
+    } finally {
+      useSession.setState({ settings: before });
+    }
   });
 
   it("rings without a warning from someone not suspected", () => {
