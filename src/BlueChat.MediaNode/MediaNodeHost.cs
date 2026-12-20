@@ -492,7 +492,7 @@ public sealed class MediaNodeHost(MediaNodeSettings settings, BlueChat.Media.Tra
                 }
                 else if (message.Type == "pointer" && session is not null)
                 {
-                    room.Point(session, message.Mark!.Points);
+                    room.Point(session, message.Mark!);
                 }
                 else if (message.Type == "comment" && session is not null)
                 {

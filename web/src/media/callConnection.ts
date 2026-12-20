@@ -159,7 +159,7 @@ export interface CallSnapshot {
   annotation: string | null;
   marks: ScreenMark[];
   /** Laser pointers on the shared screen now (T-789), by person: where, 0–MARK_SCALE. */
-  lasers?: Record<string, { x: number; y: number }>;
+  lasers?: Record<string, { x: number; y: number; color: number }>;
   /** Who a town hall's audience sees (T-334); null: everyone on stage. */
   onScreen: string[] | null;
   /** While I share: my video beside my content for everyone (T-503), on which side and how wide in % (T-717). */
@@ -547,8 +547,8 @@ export class CallConnection {
   }
 
   /** The laser pointer (T-789): where it points on the shared screen, or null to put it away. Not kept by the node. */
-  point(at: [number, number] | null): void {
-    this.send({ type: "pointer", points: at ?? [] });
+  point(at: [number, number] | null, color = 0): void {
+    this.send({ type: "pointer", points: at ?? [], color });
   }
 
   /** As the person sharing (or an organiser): wipe the marks. */
@@ -896,7 +896,7 @@ export class CallConnection {
       case "pointer": {
         const lasers = { ...(this.snapshot.lasers ?? {}) };
         const who = String(message.participant);
-        if (typeof message.x === "number" && typeof message.y === "number") lasers[who] = { x: message.x, y: message.y };
+        if (typeof message.x === "number" && typeof message.y === "number") lasers[who] = { x: message.x, y: message.y, color: Number(message.color ?? 0) };
         else delete lasers[who];
         this.update({ lasers });
         break;
