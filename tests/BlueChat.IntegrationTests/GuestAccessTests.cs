@@ -60,6 +60,35 @@ public sealed class GuestAccessTests(StackFixture stack)
         await DataAsync(await ann.Client.GetAsync("/api/v1/me"));
     }
     [Fact]
+    public async Task Guest_messaging_settings_cover_stickers_deleting_chats_and_bot_messages()
+    {
+        // T-817 (Set-CsTeamsGuestMessagingConfiguration): AllowStickers, AllowUserDeleteChat, UsersCanDeleteBotMessages.
+        var tenant = "gm-" + Guid.NewGuid().ToString("N")[..10];
+        var admin = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Admin") with { Roles = ["Chat.Admin"] }), "en");
+        var ann = await PersonAsync(TestUser.New(tenant, "Ann"));
+        var gail = await PersonAsync(TestUser.New(tenant, "Gail") with { Guest = true });
+        // The messaging policy lets everyone delete bots' messages; the guest settings still decide for guests.
+        var messaging = await DataAsync(await admin.PostAsJsonAsync("/api/v1/admin/policies",
+            new { type = (int)PolicyType.Messaging, name = "Bots", settings = new { usersCanDeleteBotMessages = true } }));
+        await DataAsync(await admin.PutAsync($"/api/v1/admin/policies/{messaging.GetProperty("id").GetGuid()}/default", null));
+        var me = await DataAsync(await gail.Client.GetAsync("/api/v1/me"));
+        (me.GetProperty("deleteChat").GetBoolean(), me.GetProperty("deleteBotMessages").GetBoolean()).Should().Be((true, false), "deleting bots' messages is off for guests by default");
+        (await DataAsync(await gail.Client.GetAsync("/api/v1/stickers"))).GetProperty("enabled").GetBoolean().Should().BeTrue();
+
+        var guests = await DataAsync(await admin.PostAsJsonAsync("/api/v1/admin/policies", new
+        {
+            type = (int)PolicyType.Guest, name = "Guests", settings = new { allowStickers = false, allowUserDeleteChat = false, usersCanDeleteBotMessages = true },
+        }));
+        await DataAsync(await admin.PutAsync($"/api/v1/admin/policies/{guests.GetProperty("id").GetGuid()}/default", null));
+        me = await DataAsync(await gail.Client.GetAsync("/api/v1/me"));
+        (me.GetProperty("deleteChat").GetBoolean(), me.GetProperty("deleteBotMessages").GetBoolean()).Should().Be((false, true));
+        (await DataAsync(await gail.Client.GetAsync("/api/v1/stickers"))).GetProperty("enabled").GetBoolean().Should().BeFalse();
+        // Members keep their stickers and deleting chats.
+        (await DataAsync(await ann.Client.GetAsync("/api/v1/stickers"))).GetProperty("enabled").GetBoolean().Should().BeTrue();
+        (await DataAsync(await ann.Client.GetAsync("/api/v1/me"))).GetProperty("deleteChat").GetBoolean().Should().BeTrue();
+    }
+
+    [Fact]
     public async Task Guests_do_not_create_teams_or_meetings_discover_public_teams_or_add_apps()
     {
         var tenant = "gx-" + Guid.NewGuid().ToString("N")[..10];

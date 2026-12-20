@@ -135,6 +135,8 @@ export const POLICY_FIELDS: Record<number, Field[]> = {
     { key: "allowGuestAccess", kind: "bool" }, { key: "allowPrivateCalling", kind: "bool" }, { key: "allowVideo", kind: "bool" },
     { key: "screenSharing", kind: "choice", options: ["Disabled", "SingleApplication", "EntireScreen"] }, { key: "allowMeetNow", kind: "bool" },
     { key: "allowEditSentMessages", kind: "bool" }, { key: "allowDeleteSentMessages", kind: "bool" }, { key: "allowChat", kind: "bool" },
+    // T-817: guest messaging settings.
+    { key: "allowStickers", kind: "bool" }, { key: "allowUserDeleteChat", kind: "bool" }, { key: "usersCanDeleteBotMessages", kind: "bool" },
   ],
   // External access per person (T-239): the organisation's own setting is BlueID's.
   [PolicyType.ExternalAccess]: [{ key: "allowExternalChat", kind: "bool" }],

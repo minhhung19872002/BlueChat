@@ -816,6 +816,16 @@ public sealed record GuestPolicySettings
 
     /// <summary>"Chat": chats with people (channel conversations are the team's).</summary>
     public bool AllowChat { get; init; } = true;
+
+    // T-817, Microsoft Learn "Set-CsTeamsGuestMessagingConfiguration" (updated 2026-12-10, read 2026-12-21).
+    /// <summary>"AllowStickers": "Determines if stickers are available for use."</summary>
+    public bool AllowStickers { get; init; } = true;
+    /// <summary>"AllowUserDeleteChat" (default TRUE): "allow users to permanently delete their one-on-one chat, group chat, and meeting chat
+    /// as participants (this deletes the chat only for them, not other users in the chat)."</summary>
+    public bool AllowUserDeleteChat { get; init; } = true;
+    /// <summary>"UsersCanDeleteBotMessages" (default False): "Determines whether a user is allowed to delete messages sent by bots."
+    /// Both this and the messaging policy must allow it.</summary>
+    public bool UsersCanDeleteBotMessages { get; init; }
 }
 
 /// <summary>
@@ -1099,6 +1109,9 @@ public sealed class PolicyResolver(BlueChatDbContext db, Microsoft.Extensions.Ca
             {
                 AllowEditSentMessages = settings.AllowEditSentMessages && guest.AllowEditSentMessages,
                 AllowDeleteSentMessages = settings.AllowDeleteSentMessages && guest.AllowDeleteSentMessages,
+                AllowStickers = settings.AllowStickers && guest.AllowStickers,
+                AllowUserDeleteChat = settings.AllowUserDeleteChat && guest.AllowUserDeleteChat,
+                UsersCanDeleteBotMessages = settings.UsersCanDeleteBotMessages && guest.UsersCanDeleteBotMessages,
             }
             : settings;
     }
