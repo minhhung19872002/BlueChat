@@ -8,7 +8,7 @@ import { api } from "../../api/client";
 import { useSession } from "../../store/session";
 import { ChannelType } from "../../api/types";
 import { MEETING_CATEGORIES, meetingsApi, type Meeting } from "../../api/meetings";
-import { zonedInstant } from "./calendarDates";
+import { civilDayOf, zonedInstant } from "./calendarDates";
 import { Scheduler } from "./Scheduler";
 import { bookChosenRoom, formSpan, useRoomChoice } from "./RoomChoice";
 import { CopyMeetingLink, meetingLink } from "./CopyMeetingLink";
@@ -41,24 +41,43 @@ export function withEnd(rule: string | null, end: RepeatEnd, timeZone: string): 
  * A new meeting (T-140): title, day and time in the person's time zone, length, people from the organisation or by
  * e-mail (required or optional), details. Once created, its join code and passcode are shown (the passcode only now).
  */
-export function NewMeetingDialog({ day, timeZone, onClose, onCreated, initialChannel = "", owner }: {
+/** The wall-clock time ("HH:MM") of an instant in a time zone. */
+function wallTime(instant: Date, timeZone: string): string {
+  const parts = new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(instant);
+  return `${parts.find((p) => p.type === "hour")?.value ?? "09"}:${parts.find((p) => p.type === "minute")?.value ?? "00"}`;
+}
+
+/** A meeting's details as plain text, for the form's details box. */
+function plainText(html: string | null): string {
+  if (!html) return "";
+  return (new DOMParser().parseFromString(html, "text/html").body.textContent ?? "").trim();
+}
+
+export function NewMeetingDialog({ day, timeZone, onClose, onCreated, initialChannel = "", owner, from }: {
   day: Date; timeZone: string; onClose: () => void; onCreated: (meeting: Meeting) => void;
+  /**
+   * "Duplicate event" (T-795; Microsoft Support "Schedule a meeting in Microsoft Teams", read 2026-12-20: "To create a separate meeting
+   * with its own link and meeting resources, schedule a new meeting or use Duplicate event."): the form starts with this meeting's title,
+   * time, length, details and invitees; what is sent is a new meeting, with its own join link, passcode and chat.
+   */
+  from?: Meeting;
   /** Scheduled on someone else's calendar I may edit (T-560): theirs, without a channel or room. */
   owner?: { userId: string; name: string };
   /** "teamId/channelId": scheduled from that channel's calendar (T-547). */
   initialChannel?: string;
 }) {
   const { t } = useTranslation();
-  const [title, setTitle] = useState("");
+  const [title, setTitle] = useState(from?.title ?? "");
   // "selecting Category at the top of the scheduling form" (T-727): my own categories, set once the meeting exists.
   const [categories, setCategories] = useState<string[]>([]);
-  const [date, setDate] = useState(day.toISOString().slice(0, 10));
-  const [time, setTime] = useState("09:00");
-  const [minutes, setMinutes] = useState(30);
+  const [date, setDate] = useState((from ? civilDayOf(new Date(from.startAt), timeZone) : day).toISOString().slice(0, 10));
+  const [time, setTime] = useState(from ? wallTime(new Date(from.startAt), timeZone) : "09:00");
+  const [minutes, setMinutes] = useState(from ? Math.max(5, Math.round((new Date(from.endAt).getTime() - new Date(from.startAt).getTime()) / 60_000)) : 30);
   const [repeat, setRepeat] = useState("none");
   const [end, setEnd] = useState<RepeatEnd>({ kind: "count", count: 10 });
-  const [details, setDetails] = useState("");
-  const [invitees, setInvitees] = useState<Invitee[]>([]);
+  const [details, setDetails] = useState(() => plainText(from?.descriptionHtml ?? null));
+  const [invitees, setInvitees] = useState<Invitee[]>(() => (from?.invitees ?? []).filter((i) => i.userId || i.email).map((i) => ({
+    key: i.userId ?? i.email!, label: i.displayName ?? i.email ?? "", userId: i.userId ?? undefined, email: i.userId ? undefined : i.email ?? undefined, required: i.required })));
   // "Add channel" (T-142): one standard or shared channel of a team I am in; private channels cannot hold meetings.
   const [channel, setChannel] = useState(initialChannel);
   const teams = useQuery({ queryKey: ["teams"], queryFn: () => api.teams() });
@@ -214,7 +233,7 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated, initialCha
         <label>{t("meeting.time")}<input type="time" value={time} onChange={(e) => setTime(e.target.value)} /></label>
         <label>{t("meeting.length")}
           <select value={minutes} onChange={(e) => setMinutes(Number(e.target.value))}>
-            {DURATIONS.map((m) => <option key={m} value={m}>{t("meeting.minutes", { count: m })}</option>)}
+            {[...new Set([...DURATIONS, minutes])].sort((a, b) => a - b).map((m) => <option key={m} value={m}>{t("meeting.minutes", { count: m })}</option>)}
           </select>
         </label>
       </div>

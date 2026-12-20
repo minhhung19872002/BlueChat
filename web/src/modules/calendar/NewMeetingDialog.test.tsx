@@ -133,4 +133,22 @@ describe("scheduling with a sensitivity label (T-610)", () => {
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Plan" } });
     expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(false);
   });
+
+  it("duplicates a meeting: its title, time, length, details and invitees, sent as a new meeting (T-795)", async () => {
+    bookableRooms.mockResolvedValue([]);
+    create.mockResolvedValue({ meeting, passcode: "abc123" });
+    const source = { id: "old", title: "Weekly sync", descriptionHtml: "<p>Agenda &amp; notes</p>", startAt: "2027-03-04T14:15:00Z", endAt: "2027-03-04T15:00:00Z",
+      timeZone: "UTC", recurrence: null, type: 0, organizerId: "me", conversationId: "c-old", joinCode: "111111111111",
+      invitees: [{ userId: "ann", email: null, displayName: "Ann", required: true, response: 1 }, { userId: null, email: "guest@example.com", displayName: null, required: false, response: 0 }] };
+    render(<QueryClientProvider client={new QueryClient()}>
+      <NewMeetingDialog day={new Date("2027-03-01T00:00:00Z")} timeZone="UTC" from={source as never} onClose={() => undefined} onCreated={() => undefined} />
+    </QueryClientProvider>);
+    expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Weekly sync");
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(create).toHaveBeenCalled());
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({
+      title: "Weekly sync", descriptionHtml: "<p>Agenda &amp; notes</p>", startAt: "2027-03-04T14:15:00.000Z", endAt: "2027-03-04T15:00:00.000Z",
+      invitees: [{ userId: "ann", required: true }, { email: "guest@example.com", required: false }],
+    }));
+  });
 });

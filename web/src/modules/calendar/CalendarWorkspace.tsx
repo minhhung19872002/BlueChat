@@ -100,6 +100,8 @@ export function CalendarWorkspace() {
   // "Your templates" (T-753).
   const [managingTemplates, setManagingTemplates] = useState(false);
   const [creating, setCreating] = useState(false);
+  // "Duplicate event" (T-795): a new meeting from this one.
+  const [duplicating, setDuplicating] = useState<Meeting | null>(null);
   // The meeting and events policies decide which kinds I may schedule (BUG-134).
   const policy = useSession((s) => s.me);
   const [creatingWebinar, setCreatingWebinar] = useState(false);
@@ -472,6 +474,7 @@ export function CalendarWorkspace() {
                     .then((chat) => navigate(`/chat?c=${chat.conversationId}`)).catch(() => setNotice(t("townHall.eventChatFailed")))}>{t("townHall.eventChat")}</button>}
                   <CopyMeetingLink joinCode={m.joinCode} />
                   {m.organizerId !== me && m.myResponse !== null && <button type="button" title="Ctrl+Alt+F" onClick={() => setForwarding(m)}>{t("meeting.forward")}</button>}
+                  {m.organizerId === me && m.type === 0 && <button type="button" onClick={() => setDuplicating(m)}>{t("meeting.duplicate")}</button>}
                   {/* How this meeting shows in my availability (T-349). */}
                   {!m.cancelled && <label className="bc-calendar-showas">{t("meeting.showAs")}
                     <select value={m.myShowAs ?? 0} onChange={(event) => void meetingsApi.setShowAs(m.id, Number(event.target.value)).then(refresh).catch(() => undefined)}>
@@ -541,6 +544,7 @@ export function CalendarWorkspace() {
         onStart={(made) => { setMeetingNow(false); calls.prepare(made.conversationId, made.title); }} />}
       {managingTemplates && <PersonalTemplatesDialog onClose={() => setManagingTemplates(false)} />}
       {creating && <NewMeetingDialog day={selection} timeZone={timeZone} onClose={() => setCreating(false)} onCreated={refresh} />}
+      {duplicating && <NewMeetingDialog day={selection} timeZone={timeZone} from={duplicating} onClose={() => setDuplicating(null)} onCreated={refresh} />}
     </div>
   );
 }

@@ -2437,6 +2437,7 @@
     "rsvpAnswer": "Answer",
     "rsvpConfirm": "Confirm",
     "rsvpFailed": "Couldn't send your answer.",
+    "duplicate": "Duplicate event",
     "forward": "Forward",
     "forwardTitle": "Forward meeting",
     "forwardScope": "Forward",
