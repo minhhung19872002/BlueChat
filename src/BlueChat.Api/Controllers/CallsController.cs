@@ -296,6 +296,16 @@ public sealed class CallsController(IMediator mediator) : ControllerBase
         return ApiResponse.Ok(true);
     }
 
+    /// <summary>A guest's answer to the survey when the meeting ends (T-804), by their pass in the X-BC-Guest header.</summary>
+    [AllowAnonymous]
+    [HttpPost("guest/calls/{callId:guid}/rating")]
+    public async Task<ApiResponse<bool>> GuestRate(Guid callId, RatingBody body, CancellationToken ct)
+    {
+        await mediator.Send(new BlueChat.Application.Features.Calls.GuestRateCall(Request.Headers[GuestPasses.Header].FirstOrDefault(),
+            new BlueChat.Application.Features.Calls.RateCall(callId, body.Rating, body.Comment)), ct);
+        return ApiResponse.Ok(true);
+    }
+
     /// <summary>The same from a guest without an account (T-242), by their pass in the X-BC-Guest header.</summary>
     [AllowAnonymous]
     [HttpPost("guest/calls/{callId:guid}/quality")]

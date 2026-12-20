@@ -12,7 +12,9 @@ export interface GuestJoin { pass: string; state: number; title: string; ticket:
   /** In the lobby (T-732): the lobby chat sent since I arrived, with each answer (a guest has no live events). */
   lobbyMessages?: LobbyMessage[] | null;
   /** The CAPTCHA to solve when the organiser's policy asks for one (T-758), as a PNG data URL. */
-  captchaImage?: string | null }
+  captchaImage?: string | null;
+  /** When let in (T-804): offer the feedback survey once the meeting ends, unless the organisation turned it off. */
+  survey?: boolean }
 
 /** The guest's pass for one meeting, kept for this tab only (a reload keeps their place in the lobby). */
 const passKey = (code: string) => `bc.guest.${code}`;
@@ -49,3 +51,12 @@ export async function guestReportQuality(code: string, callId: string, summary: 
   });
 }
 
+
+/** The guest's answer to the survey when the meeting ends (T-804), sent with their pass. */
+export async function guestRate(code: string, callId: string, rating: 1 | 5, comment: string | null): Promise<void> {
+  const pass = sessionStorage.getItem(passKey(code));
+  if (!pass) return;
+  await fetch(`${config().apiUrl}/api/v1/guest/calls/${callId}/rating`, {
+    method: "POST", headers: { "Content-Type": "application/json", "X-BC-Guest": pass }, body: JSON.stringify({ rating, comment }), credentials: "omit",
+  });
+}

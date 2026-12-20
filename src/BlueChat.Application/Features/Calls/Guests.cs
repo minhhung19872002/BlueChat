@@ -38,7 +38,9 @@ public sealed record GuestJoinDto(string Pass, GuestState State, string Title, C
     /// <summary>In the lobby (T-732): the lobby chat sent since they arrived — a guest has no live events, so it comes with each answer.</summary>
     IReadOnlyList<LobbyMessageDto>? LobbyMessages = null,
     /// <summary>A CAPTCHA to solve (T-758), as a PNG data URL; a wrong answer brings a new one.</summary>
-    string? CaptchaImage = null);
+    string? CaptchaImage = null,
+    /// <summary>When let in (T-804): whether to offer the feedback survey once the meeting ends (FeedbackSurveyForAnonymousUsers).</summary>
+    bool Survey = false);
 
 /// <summary>
 /// Someone without an account joins a meeting by its link with a name (T-178, docs/00 D47). The browser calls this again
@@ -283,7 +285,8 @@ public sealed class GuestJoinMeetingHandler(BlueChatDbContext db, ITenantContext
         var ticket = await keys.SignAsync(new CallTicketClaims(call.Id, meeting.TenantId, pass.GuestId, name, permissions, node.Id,
             now.ToUnixTimeSeconds(), expires.ToUnixTimeSeconds(), Guid.NewGuid().ToString("N")));
         return new GuestJoinDto(sealedPass, GuestState.Admitted, meeting.Title,
-            new CallTicketDto(call.Id, ticket, node.SignalUrl, pass.GuestId.ToString("N"), expires, participant.Role, permissions, meeting.Id, preventCapture));
+            new CallTicketDto(call.Id, ticket, node.SignalUrl, pass.GuestId.ToString("N"), expires, participant.Role, permissions, meeting.Id, preventCapture),
+            Survey: !await db.Tenants.AsNoTracking().Where(t => t.Id == meeting.TenantId).Select(t => t.GuestSurveysOff).FirstOrDefaultAsync(ct));
     }
 
     /// <summary>Opens the meeting's room for an anonymous person (T-645), on the organiser's behalf; null when no media node is free. Two

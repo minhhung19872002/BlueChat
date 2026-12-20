@@ -458,6 +458,30 @@ public sealed class GuestJoinTests(StackFixture stack)
             (await qualityDb.CallQualityReports.CountAsync(r => r.CallId == callId && r.UserId == guestId)).Should().Be(1);
         }
 
+        // When the meeting ends the guest may rate it (T-804), with the pass; the organisation can turn that off (FeedbackSurveyForAnonymousUsers).
+        admitted.GetProperty("survey").GetBoolean().Should().BeTrue();
+        async Task<HttpResponseMessage> GuestRateAsync(object body, bool withPass = true)
+        {
+            using var message = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/guest/calls/{callId}/rating") { Content = JsonContent.Create(body) };
+            if (withPass) message.Headers.Add(GuestPasses.Header, guest.Pass);
+            return await stack.Client(language: "en").SendAsync(message);
+        }
+
+        (await GuestRateAsync(new { rating = 5 }, withPass: false)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await GuestRateAsync(new { rating = 1, comment = "Could not hear the organiser" })).StatusCode.Should().Be(HttpStatusCode.OK);
+        var admin = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Admin") with { Roles = ["Chat.Admin"] }), "en");
+        (await DataAsync(await admin.GetAsync("/api/v1/admin/meeting-settings"))).GetProperty("feedbackSurveyForAnonymousUsers").GetBoolean().Should().BeTrue();
+        (await org.Client.PutAsJsonAsync("/api/v1/admin/meeting-settings", new { feedbackSurveyForAnonymousUsers = false })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await DataAsync(await admin.PutAsJsonAsync("/api/v1/admin/meeting-settings", new { feedbackSurveyForAnonymousUsers = false })))
+            .GetProperty("feedbackSurveyForAnonymousUsers").GetBoolean().Should().BeFalse();
+        await RefusedAsync(await GuestRateAsync(new { rating = 5 }), HttpStatusCode.Forbidden, "call_survey_off");
+        (await guest.JoinAsync()).GetProperty("survey").GetBoolean().Should().BeFalse();
+        var (ratingScope2, ratingDb) = stack.Db((await DataAsync(await org.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid());
+        await using (ratingScope2)
+        {
+            (await ratingDb.CallRatings.SingleAsync(r => r.CallId == callId && r.UserId == guestId)).Comment.Should().Be("Could not hear the organiser");
+        }
+
         // In the room, the guest is on the attendance report under the name they gave (T-176).
         await using (var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection))
         {

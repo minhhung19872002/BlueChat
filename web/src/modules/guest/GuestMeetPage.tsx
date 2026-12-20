@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useParams } from "react-router-dom";
 import { ApiError } from "../../api/client";
-import { GuestState, guestJoin, type GuestJoin, guestReportQuality } from "../../api/guest";
+import { GuestState, guestJoin, type GuestJoin, guestReportQuality, guestRate } from "../../api/guest";
 import { CallConnection, VIDEO_TILES, type CallSnapshot } from "../../media/callConnection";
+import { CallSurvey } from "../../media/CallSurvey";
 import { CallView } from "../../media/CallView";
 import "../../media/calls.css";
 import "./GuestMeetPage.css";
@@ -19,7 +20,7 @@ type Step =
   | { kind: "code"; error?: string }
   | { kind: "captcha"; image: string; error?: string }
   | { kind: "denied" }
-  | { kind: "left" }
+  | { kind: "left"; survey?: string }
   | { kind: "in"; connection: CallConnection; join: GuestJoin };
 
 /**
@@ -102,9 +103,21 @@ export function GuestMeetPage({ onSignIn, webinarToken }: { onSignIn: () => void
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step]);
 
-  if (step.kind === "in" && snapshot) {
+  // "When a meeting or event ends, anonymous participants see a prompt on the screen that gives them the option to provide feedback"
+  // (T-804), unless the organisation turned it off.
+  const leave = (current: Extract<Step, { kind: "in" }>) => {
+    current.connection.leave();
+    setStep({ kind: "left", survey: current.join.survey ? current.join.ticket!.callId : undefined });
+  };
+  useEffect(() => {
+    if (step.kind === "in" && snapshot?.state === "closed") leave(step);
+    // Only when the node closes the connection.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [snapshot?.state]);
+
+  if (step.kind === "in" && snapshot && snapshot.state !== "closed") {
     return <CallView snapshot={snapshot} connection={step.connection} callId={step.join.ticket!.callId} role={step.join.ticket!.role ?? null}
-      permissions={step.join.ticket!.permissions ?? 0} onHangUp={() => { step.connection.leave(); setStep({ kind: "left" }); }} />;
+      permissions={step.join.ticket!.permissions ?? 0} onHangUp={() => leave(step)} />;
   }
 
   return (
@@ -194,6 +207,8 @@ export function GuestMeetPage({ onSignIn, webinarToken }: { onSignIn: () => void
       {step.kind === "in" && <p role="status">{t("call.connecting")}</p>}
       {step.kind === "denied" && <p role="alert">{t("guest.denied")}</p>}
       {step.kind === "left" && <p role="status">{t("guest.left")}</p>}
+      {step.kind === "left" && step.survey && <CallSurvey callId={step.survey} send={(callId, rating, comment) => guestRate(code, callId, rating, comment)}
+        onDone={() => setStep({ kind: "left" })} />}
     </main>
   );
 }

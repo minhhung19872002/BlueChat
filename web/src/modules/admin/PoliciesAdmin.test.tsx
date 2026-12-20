@@ -5,7 +5,8 @@ import "../../i18n";
 
 const policies = { list: vi.fn(), create: vi.fn(), update: vi.fn(), makeDefault: vi.fn(), remove: vi.fn(), assign: vi.fn(), unassign: vi.fn(), effective: vi.fn(),
   groupAssignments: vi.fn().mockResolvedValue([]), assignGroup: vi.fn(), removeGroup: vi.fn(), directoryGroups: vi.fn(),
-  messagingSettings: vi.fn().mockResolvedValue({ priorityAccountChatControl: false }), setMessagingSettings: vi.fn() };
+  messagingSettings: vi.fn().mockResolvedValue({ priorityAccountChatControl: false }), setMessagingSettings: vi.fn(),
+  meetingSettings: vi.fn().mockResolvedValue({ feedbackSurveyForAnonymousUsers: true }), setMeetingSettings: vi.fn() };
 const people = vi.fn();
 const allTemplates = vi.fn().mockResolvedValue([]);
 const availableBots = vi.fn().mockResolvedValue([]);
@@ -192,5 +193,17 @@ describe("messaging settings (T-743)", () => {
     expect((box as HTMLInputElement).checked).toBe(true);
     fireEvent.click(box);
     await waitFor(() => expect(policies.setMessagingSettings).toHaveBeenCalledWith(false, false));
+  });
+
+  it("turns the guests' feedback survey off for the organisation (T-804)", async () => {
+    policies.list.mockResolvedValue([]);
+    policies.setMeetingSettings.mockResolvedValue({ feedbackSurveyForAnonymousUsers: false });
+    show();
+    fireEvent.click(await screen.findByRole("tab", { name: "Meetings" }));
+    const box = await screen.findByRole("checkbox", { name: "Feedback survey for guests without an account" });
+    expect((box as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(box);
+    await waitFor(() => expect(policies.setMeetingSettings).toHaveBeenCalledWith(false));
+    await waitFor(() => expect((box as HTMLInputElement).checked).toBe(false));
   });
 });

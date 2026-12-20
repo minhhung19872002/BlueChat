@@ -34,5 +34,9 @@ export const policiesApi = {
   /** channelEmail (T-754): people may get e-mail addresses for channels. */
   setChannelEmail: (priorityAccountChatControl: boolean, channelEmail: boolean) =>
     request<MessagingSettings>("PUT", "/api/v1/admin/messaging-settings", { priorityAccountChatControl, channelEmail }),
+  /** The organisation's meeting settings (T-804): feedbackSurveyForAnonymousUsers, guests' survey when a meeting ends. */
+  meetingSettings: () => request<{ feedbackSurveyForAnonymousUsers: boolean }>("GET", "/api/v1/admin/meeting-settings"),
+  setMeetingSettings: (feedbackSurveyForAnonymousUsers: boolean) =>
+    request<{ feedbackSurveyForAnonymousUsers: boolean }>("PUT", "/api/v1/admin/meeting-settings", { feedbackSurveyForAnonymousUsers }),
   effective: (userId: string) => request<EffectivePolicy[]>("GET", `/api/v1/admin/policies/users/${userId}`),
 };

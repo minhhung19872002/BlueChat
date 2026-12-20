@@ -5,9 +5,22 @@ import "../../i18n";
 import { ApiError } from "../../api/errors";
 
 const guestJoin = vi.fn();
+const guestRate = vi.fn(() => Promise.resolve());
 vi.mock("../../api/guest", async (original) => ({
   ...(await original<typeof import("../../api/guest")>()),
   guestJoin: (...args: unknown[]) => guestJoin(...args),
+  guestRate: (...args: unknown[]) => guestRate(...(args as [])),
+}));
+// The node connection, without a node: the test closes it as the node would when the meeting ends.
+const { listeners } = vi.hoisted(() => ({ listeners: [] as ((snapshot: unknown) => void)[] }));
+vi.mock("../../media/callConnection", async (original) => ({
+  ...(await original<typeof import("../../media/callConnection")>()),
+  CallConnection: class {
+    onQuality: unknown = null;
+    subscribe(listener: (snapshot: unknown) => void) { listeners.push(listener); }
+    join() { return Promise.resolve(); }
+    leave() { /* nothing to close */ }
+  },
 }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); vi.useRealTimers(); });
 
@@ -100,6 +113,30 @@ describe("joining a meeting without an account", () => {
     fireEvent.change(screen.getByLabelText("Characters"), { target: { value: "HK7RX" } });
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(await screen.findByText(/has not started yet/)).toBeTruthy();
+  });
+
+  it("offers the feedback survey when the meeting ends, unless the organisation turned it off (T-804)", async () => {
+    const ticket = { callId: "call-9", ticket: "t", signalUrl: "wss://node", participant: "g1", expiresAt: "", role: 2, permissions: 0, meetingId: "m1" };
+    for (const survey of [true, false]) {
+      listeners.length = 0;
+      guestJoin.mockResolvedValueOnce({ pass: "p", state: 2, title: "Open day", ticket, survey });
+      const view = show();
+      fill();
+      await vi.waitFor(() => expect(listeners.length).toBe(1));
+      act(() => listeners[0]!({ state: "closed", closedReason: "ended" }));
+      expect(await screen.findByText("You left the meeting.")).toBeTruthy();
+      if (!survey) {
+        expect(screen.queryByRole("dialog", { name: "How was the call quality?" })).toBeNull();
+        view.unmount();
+        continue;
+      }
+      fireEvent.click(screen.getByRole("button", { name: "Poor" }));
+      fireEvent.change(screen.getByLabelText("Tell us more (optional)"), { target: { value: "Choppy sound" } });
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      expect(guestRate).toHaveBeenCalledWith("123456789012", "call-9", 1, "Choppy sound");
+      expect(screen.queryByRole("dialog", { name: "How was the call quality?" })).toBeNull();
+      view.unmount();
+    }
   });
 
   it("says why it could not join and offers signing in instead", async () => {

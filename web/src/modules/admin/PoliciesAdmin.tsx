@@ -187,6 +187,7 @@ export function PoliciesAdmin({ canEdit }: { canEdit: boolean }) {
         onCancel={() => setAssigning(null)} />}
       <GroupAssignments type={type} policies={policies.data ?? []} canEdit={canEdit} run={run} />
       {type === PolicyType.Messaging && <MessagingSettings canEdit={canEdit} />}
+      {type === PolicyType.Meeting && <MeetingSettings canEdit={canEdit} />}
       <EffectiveLookup canEdit={canEdit} />
     </section>
   );
@@ -398,6 +399,26 @@ function EffectiveLookup({ canEdit }: { canEdit: boolean }) {
  * Organisation-wide messaging settings (T-743; Microsoft Learn "Block incoming chats from people inside your organization", updated 2026-02-04):
  * "The messaging setting and the messaging policy must both be enabled for a user to be able to block new incoming chats."
  */
+/** The organisation's meeting settings (T-804; Set-CsTeamsMeetingConfiguration), for everyone rather than by policy. */
+function MeetingSettings({ canEdit }: { canEdit: boolean }) {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const settings = useQuery({ queryKey: ["admin-meeting-settings"], queryFn: policiesApi.meetingSettings });
+  const [failed, setFailed] = useState(false);
+  if (!settings.data) return null;
+  return <section aria-label={t("admin.policies.meetingSettings")}>
+    <h3>{t("admin.policies.meetingSettings")}</h3>
+    <label><input type="checkbox" checked={settings.data.feedbackSurveyForAnonymousUsers} disabled={!canEdit}
+      onChange={(event) => {
+        setFailed(false);
+        void policiesApi.setMeetingSettings(event.target.checked).then((saved) => queryClient.setQueryData(["admin-meeting-settings"], saved))
+          .catch(() => setFailed(true));
+      }} />{" "}{t("admin.policies.guestSurveys")}</label>
+    <p>{t("admin.policies.guestSurveysHelp")}</p>
+    {failed && <p role="alert">{t("error.generic")}</p>}
+  </section>;
+}
+
 function MessagingSettings({ canEdit }: { canEdit: boolean }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();

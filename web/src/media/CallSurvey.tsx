@@ -16,13 +16,15 @@ export function surveysOn(mode: string | undefined, setting: boolean | undefined
  * "Rate My Call" after a call (T-803): "a simple 'Thumbs Up' or 'Thumbs Down' evaluation of call quality" (sent as 5 or 1), with optional
  * feedback in my own words; dismissing it sends nothing.
  */
-export function CallSurvey({ callId, onDone }: { callId: string; onDone: () => void }) {
+export function CallSurvey({ callId, onDone, send: sendRating = callsApi.rate }: { callId: string; onDone: () => void;
+  /** How the answer is sent: a guest without an account sends it with their pass (T-804). */
+  send?: (callId: string, rating: 1 | 5, comment: string | null) => Promise<unknown> }) {
   const { t } = useTranslation();
   const [rating, setRating] = useState<1 | 5 | null>(null);
   const [comment, setComment] = useState("");
   const send = () => {
     if (rating === null) return;
-    void callsApi.rate(callId, rating, comment.trim() || null).catch(() => undefined);
+    void sendRating(callId, rating, comment.trim() || null).catch(() => undefined);
     onDone();
   };
   return <div className="bc-call-survey" role="dialog" aria-label={t("call.surveyTitle")}>

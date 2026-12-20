@@ -41,14 +41,92 @@ public sealed class RateCallHandler(BlueChatDbContext db, ICurrentUser currentUs
             throw AppException.Forbidden("call_survey_off");
         }
 
+        await CallRatings.StoreAsync(db, tenant.TenantId!.Value, request, currentUser.UserId, ct);
+    }
+}
+
+/// <summary>The same from a guest without an account (T-804), by their pass: "When a meeting or event ends, anonymous participants see a
+/// prompt on the screen that gives them the option to provide feedback" (Microsoft Learn "Manage feedback surveys for anonymous participants
+/// in Teams meetings", updated 2026-07-09), unless the organisation sets FeedbackSurveyForAnonymousUsers to Disabled.</summary>
+public sealed record GuestRateCall(string? Pass, RateCall Rating) : IRequest;
+
+public sealed class GuestRateCallValidator : AbstractValidator<GuestRateCall>
+{
+    public GuestRateCallValidator() => RuleFor(r => r.Rating).SetValidator(new RateCallValidator());
+}
+
+public sealed class GuestRateCallHandler(BlueChatDbContext db, ITenantContext tenant, BlueChat.Infrastructure.Calls.GuestPasses passes) : IRequestHandler<GuestRateCall>
+{
+    public async Task Handle(GuestRateCall request, CancellationToken ct)
+    {
+        var pass = passes.Read(request.Pass) ?? throw AppException.NotFound("call_not_found");
+        tenant.Set(pass.TenantId, null);
+        var inCall = await (from p in db.CallParticipants
+                            join c in db.Calls on p.CallId equals c.Id
+                            join m in db.Meetings on c.ConversationId equals m.ConversationId
+                            where p.CallId == request.Rating.CallId && p.UserId == pass.GuestId && p.GuestName != null && p.JoinedAt != null && m.Id == pass.MeetingId
+                            select p.Id).AnyAsync(ct);
+        if (!inCall)
+        {
+            throw AppException.NotFound("call_not_found");
+        }
+
+        if (await db.Tenants.AsNoTracking().Where(t => t.Id == pass.TenantId).Select(t => t.GuestSurveysOff).FirstOrDefaultAsync(ct))
+        {
+            throw AppException.Forbidden("call_survey_off");
+        }
+
+        await CallRatings.StoreAsync(db, pass.TenantId, request.Rating, pass.GuestId, ct);
+    }
+}
+
+/// <summary>The organisation's meeting settings (T-804; Set-CsTeamsMeetingConfiguration): FeedbackSurveyForAnonymousUsers, "Enabled" by default.</summary>
+public sealed record MeetingSettingsDto(bool FeedbackSurveyForAnonymousUsers);
+
+public sealed record GetMeetingSettings : IRequest<MeetingSettingsDto>;
+
+public sealed record SetMeetingSettings(bool FeedbackSurveyForAnonymousUsers) : IRequest<MeetingSettingsDto>;
+
+public sealed class GetMeetingSettingsHandler(BlueChatDbContext db) : IRequestHandler<GetMeetingSettings, MeetingSettingsDto>
+{
+    public async Task<MeetingSettingsDto> Handle(GetMeetingSettings request, CancellationToken ct) =>
+        new(!await db.Tenants.AsNoTracking().Select(t => t.GuestSurveysOff).FirstAsync(ct));
+}
+
+public sealed class SetMeetingSettingsHandler(BlueChatDbContext db, ICurrentUser currentUser, BlueChat.Infrastructure.Audit.AuditWriter audit)
+    : IRequestHandler<SetMeetingSettings, MeetingSettingsDto>
+{
+    public async Task<MeetingSettingsDto> Handle(SetMeetingSettings request, CancellationToken ct)
+    {
+        var tenant = await db.Tenants.IgnoreQueryFilters().SingleAsync(item => item.Id == currentUser.TenantId, ct);
+        if (tenant.GuestSurveysOff == request.FeedbackSurveyForAnonymousUsers)
+        {
+            var before = new { feedbackSurveyForAnonymousUsers = !tenant.GuestSurveysOff };
+            tenant.GuestSurveysOff = !request.FeedbackSurveyForAnonymousUsers;
+            await db.SaveChangesAsync(ct);
+            await audit.WriteAsync(new BlueChat.Infrastructure.Audit.AuditEntry("meeting.settings", AuditResult.Success,
+                currentUser.TenantId, currentUser.UserId, Entity: "tenant", EntityId: tenant.Id.ToString(),
+                OldValueJson: System.Text.Json.JsonSerializer.Serialize(before),
+                NewValueJson: System.Text.Json.JsonSerializer.Serialize(new { feedbackSurveyForAnonymousUsers = request.FeedbackSurveyForAnonymousUsers })), ct);
+        }
+
+        return new MeetingSettingsDto(!tenant.GuestSurveysOff);
+    }
+}
+
+public static class CallRatings
+{
+    /// <summary>One call in ten asks (Microsoft Learn: Rate My Call "automatically pops up after one in every 10 calls, or 10 percent").</summary>
+    public const int OneIn = 10;
+
+    /// <summary>One answer per person (or guest) and call; a later one replaces it.</summary>
+    public static async Task StoreAsync(BlueChatDbContext db, Guid tenantId, RateCall request, Guid userId, CancellationToken ct)
+    {
         var comment = string.IsNullOrWhiteSpace(request.Comment) ? null : request.Comment.Trim();
-        var existing = await db.CallRatings.FirstOrDefaultAsync(r => r.CallId == request.CallId && r.UserId == currentUser.UserId, ct);
+        var existing = await db.CallRatings.FirstOrDefaultAsync(r => r.CallId == request.CallId && r.UserId == userId, ct);
         if (existing is null)
         {
-            db.CallRatings.Add(new CallRating
-            {
-                TenantId = tenant.TenantId!.Value, CallId = request.CallId, UserId = currentUser.UserId, Rating = request.Rating, Comment = comment,
-            });
+            db.CallRatings.Add(new CallRating { TenantId = tenantId, CallId = request.CallId, UserId = userId, Rating = request.Rating, Comment = comment });
         }
         else
         {
@@ -58,12 +136,6 @@ public sealed class RateCallHandler(BlueChatDbContext db, ICurrentUser currentUs
 
         await db.SaveChangesAsync(ct);
     }
-}
-
-public static class CallRatings
-{
-    /// <summary>One call in ten asks (Microsoft Learn: Rate My Call "automatically pops up after one in every 10 calls, or 10 percent").</summary>
-    public const int OneIn = 10;
 
     /// <summary>Whether this person gets the survey: their calling policy's ReceiveSurveysMode, and with EnabledUserOverride their own choice.</summary>
     public static async Task<bool> SurveysAsync(BlueChatDbContext db, BlueChat.Infrastructure.Policies.IPolicyResolver policies, Guid userId, CancellationToken ct)

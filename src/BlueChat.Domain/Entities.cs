@@ -60,6 +60,9 @@ public sealed class Tenant : Entity
     /// <summary>Name pronunciation on profile cards (T-751) turned off for the organisation; on unless an administrator turns it off.</summary>
     public bool NamePronunciationOff { get; set; }
 
+    /// <summary>FeedbackSurveyForAnonymousUsers Disabled (T-804): guests without an account get no survey when the meeting ends.</summary>
+    public bool GuestSurveysOff { get; set; }
+
     /// <summary>E-mail to channels (T-754) turned off for the organisation; on unless an administrator turns it off.</summary>
     public bool ChannelEmailOff { get; set; }
 
