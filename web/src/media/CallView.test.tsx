@@ -501,6 +501,19 @@ describe("call view", () => {
     await waitFor(() => expect(transfer).toHaveBeenLastCalledWith("call-1", "cara", false, true, undefined));
   });
 
+  it("shows a shield with the security code in an end-to-end encrypted call, without transfer, park, recording or adding people (T-790)", () => {
+    const call = { id: "call-1", conversationId: "chat-1", video: false, state: 1, startedBy: "me", startedAt: "", answeredAt: "", endedAt: null, oneOnOne: true,
+      endToEnd: true, participants: [{ userId: "me", response: 1, joinedAt: "", displayName: "Me" }, { userId: "bob", response: 1, joinedAt: "", displayName: "Bob" }] };
+    const { rerender } = render(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={call} permissions={15} onHangUp={() => undefined} />);
+    const shield = screen.getByRole("button", { name: "End-to-end encrypted" });
+    expect(shield.getAttribute("title")).toContain("Waiting for the other person");
+    for (const name of ["Transfer", "Park call", "Start recording", "Add people"]) expect(screen.queryByRole("button", { name })).toBeNull();
+    rerender(<CallView snapshot={{ ...snapshot, e2eeCode: "1234 5678 9012 3456 7890" }} connection={connection} callId="call-1" call={call} permissions={15} onHangUp={() => undefined} />);
+    fireEvent.click(screen.getByRole("button", { name: "End-to-end encrypted" }));
+    expect(document.querySelector(".bc-call-e2ee strong")?.textContent).toBe("1234 5678 9012 3456 7890");
+    expect(screen.getByRole("button", { name: "End-to-end encrypted" }).getAttribute("title")).toBe("End-to-end encrypted. Security code: 1234 5678 9012 3456 7890");
+  });
+
   it("shows the context of a call transferred to me behind its Context button (T-784)", async () => {
     const call = { id: "call-1", conversationId: "chat-1", video: false, state: 1, startedBy: "alice", startedAt: "", answeredAt: "", endedAt: null, oneOnOne: true,
       contextFor: "me", participants: [{ userId: "me", response: 1, joinedAt: "", displayName: "Me" }, { userId: "alice", response: 1, joinedAt: "", displayName: "Alice" }] };

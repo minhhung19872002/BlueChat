@@ -87,6 +87,10 @@ public sealed record UserSettingsDto
     /// in a call and a second call comes in"; "A tone plays every 5 seconds"; "Play sounds while I'm busy or in a meeting"): on unless turned off.</summary>
     public bool CallWaitingBeep { get; init; } = true;
 
+    /// <summary>"Select Privacy on the left and then select the toggle next to End-to-end encrypted calls" (T-790): off unless turned on, and
+    /// only used when the calling policy lets people turn it on.</summary>
+    public bool EndToEndEncryptedCalls { get; init; }
+
     /// <summary>Quiet time (T-095): no pushes in these hours or on these days, in <see cref="TimeZone"/>.</summary>
     public QuietHoursDto QuietHours { get; init; } = new();
 

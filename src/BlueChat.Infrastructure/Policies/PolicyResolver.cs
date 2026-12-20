@@ -564,6 +564,18 @@ public sealed record CallingPolicySettings
     /// <summary>"AllowVoicemail: Enables inbound calls to be routed to voicemail." (T-760, Set-CsTeamsCallingPolicy, updated 2026-12-09):
     /// AlwaysEnabled — unanswered calls always go to voicemail; AlwaysDisabled — never; UserOverride — as the person's own setting says.</summary>
     public VoicemailMode AllowVoicemail { get; init; } = VoicemailMode.UserOverride;
+
+    /// <summary>"End-to-end call encryption": "Not enabled, but users can enable" (DisabledUserOverride) or "Not enabled" (Disabled); "For
+    /// one-to-one calls, E2EE is disabled by default" (T-790; learn.microsoft.com "Manage end-to-end encryption for Microsoft Teams meetings and
+    /// one-to-one calls", updated 2026-10-06). Teams keeps it in its own enhanced encryption policy; here it is part of the calling policy.</summary>
+    public EndToEndCallMode CallingEndtoEndEncryptionEnabledType { get; init; } = EndToEndCallMode.Disabled;
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<EndToEndCallMode>))]
+public enum EndToEndCallMode
+{
+    Disabled,
+    DisabledUserOverride,
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<VoicemailMode>))]

@@ -92,7 +92,9 @@ export const POLICY_FIELDS: Record<number, Field[]> = {
     { key: "allowCloudRecordingForCalls", kind: "bool" }, { key: "callRecordingExpirationDays", kind: "number", min: -1, max: 99999 },
     { key: "musicOnHoldEnabledType", kind: "choice", options: ["Enabled", "Disabled", "UserOverride"] },
     { key: "realTimeText", kind: "bool" },
-    { key: "allowVoicemail", kind: "choice", options: ["UserOverride", "AlwaysEnabled", "AlwaysDisabled"] }],
+    { key: "allowVoicemail", kind: "choice", options: ["UserOverride", "AlwaysEnabled", "AlwaysDisabled"] },
+    // End-to-end encrypted one-on-one calls (T-790): off, or each person may turn them on in Settings > Privacy.
+    { key: "callingEndtoEndEncryptionEnabledType", kind: "choice", options: ["Disabled", "PeopleMayTurnOn"] }],
   [PolicyType.Events]: [
     { key: "allowWebinars", kind: "bool" }, { key: "allowTownhalls", kind: "bool" },
     { key: "eventAccessType", kind: "choice", options: ["Everyone", "EveryoneInCompanyExcludingGuests"] },
@@ -205,7 +207,7 @@ function PolicyEditor({ type, policy, onSave, onCancel }: { type: number; policy
           const select = <label key={f.key}>{label}
             <select value={value === undefined ? "" : String(value)} onChange={(e) => set(f.key, e.target.value || undefined)}>
               <option value="">{t("admin.policies.platform")}</option>
-              {f.options.map((o) => <option key={o} value={o}>{t(`admin.policies.choice.${o}`)}</option>)}
+              {f.options.map((o) => <option key={o} value={o === "PeopleMayTurnOn" ? "DisabledUserOverride" : o}>{t(`admin.policies.choice.${o}`)}</option>)}
             </select></label>;
           if (!opacity) return select;
           const shown = values[opacity];

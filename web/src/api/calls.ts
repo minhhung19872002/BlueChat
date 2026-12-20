@@ -46,6 +46,8 @@ export interface CallInfo {
   contextFor?: string | null;
   /** "Call merge" (T-786): everyone in this call moves to that one. */
   mergedInto?: string | null;
+  /** End-to-end encrypted (T-790): both people encrypt every frame with a key only they agree. */
+  endToEnd?: boolean;
   /** People holding the call whose calling policy turns music on hold off (T-638). */
   silentHold?: string[] | null;
   /** "Let people edit their display name" is on in this meeting (T-664). */
@@ -59,6 +61,8 @@ export interface CallInfo {
   /** A meeting with language interpretation (T-597, T-599): its interpreters; absent or null when it has none. */
   interpreters?: { userId: string; from: string; to: string }[] | null;
   participants: { userId: string; response: number; joinedAt: string | null; role?: number | null; displayName?: string | null;
+    /** An end-to-end encrypted call (T-790): this person's public key for it. */
+    e2eeKey?: string | null;
     /** Rung for this person's one-on-one call (T-528): forwarded to me, or also ringing me. */
     onBehalfOfName?: string | null;
     /** Whose call (T-767): their call group's notification for me. */
@@ -251,6 +255,8 @@ export const callsApi = {
   /** "Transfer now" (T-779): the person I am talking to rings someone else, for me. */
   transfer: (callId: string, userId: string, ringBack = false, toVoicemail = false, context?: { topic: string; summary: string }) =>
     request<CallInfo>("POST", `/api/v1/calls/${callId}/transfer`, { userId, ringBack, toVoicemail, topic: context?.topic || null, summary: context?.summary || null }),
+  /** My public key for an end-to-end encrypted call (T-790). */
+  setE2eeKey: (callId: string, publicKey: string) => request<CallInfo>("PUT", `/api/v1/calls/${callId}/e2ee`, { publicKey }),
   /** "Remove from view" (T-788): out of my call history on all my devices. */
   removeFromHistory: (callId: string) => request<unknown>("DELETE", `/api/v1/calls/${callId}/history`),
   /** "Call merge" (T-786): brings the people of a call I hold into the call I am in. */

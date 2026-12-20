@@ -41,6 +41,11 @@ public sealed class SetRecordingHandler(BlueChatDbContext db, ICurrentUser curre
             throw AppException.Conflict("call_ended");
         }
 
+        if (request.On)
+        {
+            EndToEndRules.Refuse(call);
+        }
+
         // Who may record: in a meeting as its options say — those who run it and its presenters by default, only those who run it, or
         // nobody (T-371); those who run it may always stop a recording. In a call anyone in it.
         var me = await db.CallParticipants.AsNoTracking().FirstOrDefaultAsync(p => p.CallId == call.Id && p.UserId == currentUser.UserId, ct);

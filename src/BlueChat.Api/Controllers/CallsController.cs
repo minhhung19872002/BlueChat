@@ -142,6 +142,13 @@ public sealed class CallsController(IMediator mediator) : ControllerBase
 
     public sealed record TransferBody(Guid UserId, bool RingBack = false, bool ToVoicemail = false, string? Topic = null, string? Summary = null);
 
+    /// <summary>My public key for an end-to-end encrypted call (T-790).</summary>
+    [HttpPut("calls/{callId:guid}/e2ee")]
+    public async Task<ApiResponse<CallDto>> SetKey(Guid callId, KeyBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SetCallKey(callId, body.PublicKey), ct));
+
+    public sealed record KeyBody(string PublicKey);
+
     /// <summary>"Call merge" (T-786): brings the people of a call I hold into this one.</summary>
     [HttpPost("calls/{callId:guid}/merge")]
     public async Task<ApiResponse<CallDto>> Merge(Guid callId, MergeBody body, CancellationToken ct) =>

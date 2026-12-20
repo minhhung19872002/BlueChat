@@ -39,6 +39,7 @@ export default function SettingsPage({ saveSettings = api.saveSettings }: { save
   const settings = useSession((s) => s.settings);
   const chooseBusy = useSession((s) => s.me?.chooseBusyOption ?? false);
   const chooseVoicemail = useSession((s) => s.me?.chooseVoicemail ?? false);
+  const endToEndCalls = useSession((s) => s.me?.endToEndCalls ?? false);
   const appSetup = useSession((s) => s.me?.appSetup);
   const setSettings = useSession((s) => s.setSettings);
   const zones = useMemo(() => timeZones(), []);
@@ -250,6 +251,10 @@ export default function SettingsPage({ saveSettings = api.saveSettings }: { save
           <Form.Item label={t("settings.keyboardUnmute")} extra={t("settings.keyboardUnmuteHelp")} htmlFor="bc-keyboard-unmute">
             <Switch id="bc-keyboard-unmute" checked={settings.keyboardUnmute === true} onChange={(v) => change("keyboardUnmute", v)} />
           </Form.Item>
+          {/* "Select Privacy on the left and then select the toggle next to End-to-end encrypted calls" (T-790). */}
+          {endToEndCalls && <Form.Item label={t("settings.endToEndCalls")} extra={t("settings.endToEndCallsHelp")} htmlFor="bc-e2ee">
+            <Switch id="bc-e2ee" checked={settings.endToEndEncryptedCalls === true} onChange={(v) => change("endToEndEncryptedCalls", v)} />
+          </Form.Item>}
           <BlockedContacts />
         </Card>
       </Form>

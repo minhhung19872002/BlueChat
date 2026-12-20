@@ -16,10 +16,12 @@ const started = vi.fn();
 const mergeCalls = vi.fn((_id: string, _from: string) => Promise.resolve({}));
 const getCall = vi.fn((id: string) => Promise.resolve({ ...call, id }));
 const holdCall = vi.fn((_id: string, _on: boolean) => Promise.resolve());
+const setE2eeKey = vi.fn((id: string, _key: string) => Promise.resolve({ ...call, id }));
+let startedCall: Record<string, unknown> = call;
 let joined: () => Promise<void> = () => new Promise(() => undefined);
 vi.mock("../api/calls", async (original) => ({
   ...(await original<typeof import("../api/calls")>()),
-  callsApi: { start: (...args: unknown[]) => { started(...args); return Promise.resolve(call); }, ticket: (id: string, consent?: boolean, companion?: boolean) => (companion ? ticket(id, consent, companion) : ticket(id, consent)),
+  callsApi: { start: (...args: unknown[]) => { started(...args); return Promise.resolve(startedCall); }, setE2eeKey: (id: string, key: string) => setE2eeKey(id, key), ticket: (id: string, consent?: boolean, companion?: boolean) => (companion ? ticket(id, consent, companion) : ticket(id, consent)),
     consent: (id: string) => consentOf(id), hold: (id: string, on: boolean) => holdCall(id, on), merge: (id: string, from: string) => mergeCalls(id, from),
     get: (id: string) => getCall(id), reportQuality: () => Promise.resolve(), history: () => Promise.resolve([]),
     lobbyMessages: () => Promise.resolve([{ id: "l1", senderId: "o", senderName: "Olga", text: "Five more minutes.", sentAt: "2026-12-16T05:00:00Z" }]) },
@@ -36,6 +38,7 @@ vi.mock("./callConnection", () => ({
     leave() { return undefined; }
     setMic = vi.fn();
     setHold = vi.fn();
+    useEndToEnd = vi.fn();
   },
 }));
 const shown: { audience?: number | null }[] = [];
@@ -45,7 +48,7 @@ vi.mock("./IncomingCall", () => ({ IncomingCall: (props: { callerName: string; o
 let switchCall: ((conversationId: string, parent: string | null) => void) | undefined;
 vi.mock("./CallView", () => ({ CallView: (props: { call: { audience?: number | null }; onSwitch?: (conversationId: string, parent: string | null) => void }) => {
   shown.push(props.call); switchCall = props.onSwitch; return null; } }));
-afterEach(() => { cleanup(); vi.clearAllMocks(); handlers.clear(); connections.length = 0; shown.length = 0; joined = () => new Promise(() => undefined); });
+afterEach(() => { cleanup(); startedCall = call; vi.clearAllMocks(); handlers.clear(); connections.length = 0; shown.length = 0; joined = () => new Promise(() => undefined); });
 
 const { ApiError } = await import("../api/errors");
 const { CallProvider, useCalls } = await import("./CallProvider");
@@ -297,6 +300,25 @@ describe("call provider", () => {
     // A muted call, as Microsoft's "Share your screen in a chat" describes.
     expect((connections[0] as { setMic: ReturnType<typeof vi.fn> }).setMic).toHaveBeenCalledWith(false);
     expect(stop).not.toHaveBeenCalled();
+  });
+
+  it("encrypts an end-to-end call: my key pair goes to the connection, my public key to the API, theirs into the session (T-790)", async () => {
+    const { E2eeSession } = await import("./e2ee");
+    const bob = await E2eeSession.create("call-1");
+    startedCall = { ...call, endToEnd: true, participants: [{ userId: "me", response: 1, joinedAt: null }, { userId: "bob", response: 1, joinedAt: null }] };
+    ticket.mockResolvedValue({ callId: "call-1", participant: "p-me", signalUrl: "wss://node/ws", ticket: "t", role: 2, permissions: 7, meetingId: null });
+    joined = () => Promise.resolve();
+    render(<CallProvider me="me"><Starter /></CallProvider>);
+    await waitFor(() => expect(setE2eeKey).toHaveBeenCalled(), { timeout: 5000 });
+    const session = (connections[0] as { useEndToEnd: ReturnType<typeof vi.fn> }).useEndToEnd.mock.calls[0]![0] as Awaited<ReturnType<typeof E2eeSession.create>>;
+    expect(setE2eeKey).toHaveBeenCalledWith("call-1", session.publicKey);
+    expect(session.code).toBeNull();
+    // Bob's key arrives with the call's change: both now share a key and the same code.
+    act(() => handlers.forEach((h) => h({ type: "call.changed", payload: { call: { ...startedCall,
+      participants: [{ userId: "me", response: 1, joinedAt: null, e2eeKey: session.publicKey }, { userId: "bob", response: 1, joinedAt: null, e2eeKey: bob.publicKey }] } } })));
+    await waitFor(() => expect(session.code).not.toBeNull());
+    await bob.setPeer(session.publicKey);
+    expect(session.code).toBe(bob.code);
   });
 
   it("starts nothing when the person closes the screen picker (T-477)", async () => {

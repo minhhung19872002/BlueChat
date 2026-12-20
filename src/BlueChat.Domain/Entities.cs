@@ -1679,6 +1679,10 @@ public sealed class Call : Entity
 
     /// <summary>"Call merge" (T-786): the people of this call were brought into that one; their devices move over.</summary>
     public Guid? MergedInto { get; set; }
+
+    /// <summary>End-to-end encrypted (T-790): a one-on-one call where both people turned "End-to-end encrypted calls" on and their calling
+    /// policies let them. The node forwards frames it cannot read; recording, transfer, merge, park and adding people are off.</summary>
+    public bool EndToEnd { get; set; }
 }
 
 public enum CallResponse
@@ -2139,6 +2143,9 @@ public sealed class CallParticipant : Entity
 
     /// <summary>"More actions > Remove from view" (T-788): gone from this person's call history on all their devices.</summary>
     public bool RemovedFromHistory { get; set; }
+
+    /// <summary>An end-to-end encrypted call (T-790): this person's public key for it (ECDH P-256, SPKI, base64), for the other to agree a key.</summary>
+    public string? E2eeKey { get; set; }
 
     /// <summary>Rung for someone else's one-on-one call (T-528): forwarded to, or also rung for, this person.</summary>
     public Guid? OnBehalfOf { get; set; }

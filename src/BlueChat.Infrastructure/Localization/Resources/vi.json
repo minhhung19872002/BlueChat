@@ -567,6 +567,7 @@
   "error.call_transfer_not_allowed": "Không thể chuyển cuộc gọi này cho người đó.",
   "error.call_context_topic_required": "Cần có chủ đề khi có tóm tắt",
   "error.call_merge_not_allowed": "Không gộp được các cuộc gọi này",
+  "error.call_end_to_end": "Không dùng được trong cuộc gọi mã hoá đầu cuối",
   "error.external_request_pending": "Hãy chấp nhận yêu cầu chat trước.",
   "error.card_action_unsupported": "Chỉ thẻ của bot mới gửi hành động về bot.",
   "error.card_action_invalid": "Hành động thẻ không hợp lệ.",

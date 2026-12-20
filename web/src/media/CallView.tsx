@@ -11,7 +11,7 @@ import { useMirror } from "./mirror";
 import { useMeetingEnd } from "./useMeetingEnd";
 import { useResolvedTheme } from "../theme/systemTheme";
 import type { ShownReaction } from "../api/brandedReactions";
-import { ProfileOutlined, SwapOutlined, FieldTimeOutlined, AppstoreAddOutlined, LogoutOutlined, ArrowsAltOutlined, DashboardOutlined, ShrinkOutlined, CommentOutlined, CompressOutlined, DownOutlined, ExpandOutlined, HourglassOutlined, ReloadOutlined, LockOutlined, SettingOutlined, AppstoreOutlined, AudioMutedOutlined, AudioOutlined, DesktopOutlined, LeftOutlined, LikeOutlined, PushpinOutlined, RightOutlined, StarOutlined, MessageOutlined, PauseCircleOutlined, PhoneOutlined, StopOutlined, TeamOutlined, ApartmentOutlined, FileTextOutlined, QuestionCircleOutlined, VideoCameraAddOutlined, UserAddOutlined, VideoCameraOutlined, EyeOutlined, EyeInvisibleOutlined } from "@ant-design/icons";
+import { SafetyCertificateOutlined, ProfileOutlined, SwapOutlined, FieldTimeOutlined, AppstoreAddOutlined, LogoutOutlined, ArrowsAltOutlined, DashboardOutlined, ShrinkOutlined, CommentOutlined, CompressOutlined, DownOutlined, ExpandOutlined, HourglassOutlined, ReloadOutlined, LockOutlined, SettingOutlined, AppstoreOutlined, AudioMutedOutlined, AudioOutlined, DesktopOutlined, LeftOutlined, LikeOutlined, PushpinOutlined, RightOutlined, StarOutlined, MessageOutlined, PauseCircleOutlined, PhoneOutlined, StopOutlined, TeamOutlined, ApartmentOutlined, FileTextOutlined, QuestionCircleOutlined, VideoCameraAddOutlined, UserAddOutlined, VideoCameraOutlined, EyeOutlined, EyeInvisibleOutlined } from "@ant-design/icons";
 import { StageTimer } from "./StageTimer";
 import { CallChat } from "./CallChat";
 import { ChatBubbles } from "./ChatBubbles";
@@ -873,6 +873,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   useDelegateJoinTone(call);
   const [adding, setAdding] = useState(false);
   const [transferring, setTransferring] = useState(false);
+  const [showCode, setShowCode] = useState(false);
   // "a Context button appears in the call controls" (T-784): what the one who transferred the call to me said about it.
   const callContext = useCallContext(call, me);
   const [showContext, setShowContext] = useState(false);
@@ -1267,10 +1268,10 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
           ["context", callContext && <button type="button" aria-pressed={showContext} aria-label={t("call.context")}
             onClick={() => setShowContext((open) => !open)}><ProfileOutlined aria-hidden="true" /></button>],
           // "Transfer now" (T-779): a one-on-one call with the other person in it.
-          ["transfer", !meetingId && call?.oneOnOne && call.state === 1 && !call.parked
+          ["transfer", !meetingId && call?.oneOnOne && call.state === 1 && !call.parked && !call.endToEnd
             && call.participants.filter((p) => p.response === CallResponse.Joined).length === 2 && <button type="button" aria-pressed={transferring}
             aria-label={t("call.transfer")} onClick={() => setTransferring((open) => !open)}><SwapOutlined aria-hidden="true" /></button>],
-          ["park", !meetingId && call && call.state === 1 && !call.parked && <button type="button" aria-label={t("call.park")}
+          ["park", !meetingId && call && call.state === 1 && !call.parked && !call.endToEnd && <button type="button" aria-label={t("call.park")}
           onClick={() => void callsApi.park(callId).then((parked) => setParkCode(parked.code)).catch(() => undefined)}><HourglassOutlined aria-hidden="true" /></button>],
           ["lock", !meetingId && call && hasDelegates && <button type="button" aria-pressed={!!call.delegatesLocked}
           aria-label={t(call.delegatesLocked ? "call.unlockCall" : "call.lockCall")}
@@ -1289,7 +1290,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
           onClick={openOptions}><SettingOutlined aria-hidden="true" /></button>],
           ["choose", choosable && <button type="button" aria-pressed={choosing} aria-label={t("breakout.chooseTitle")}
           onClick={() => setChoosing((open) => !open)}><ApartmentOutlined aria-hidden="true" /></button>],
-          ["record", call && (call.recording ? mayStopRecording : recordAllowed && mayRecord) && <button type="button" aria-pressed={!!call.recording}
+          ["record", call && !call.endToEnd && (call.recording ? mayStopRecording : recordAllowed && mayRecord) && <button type="button" aria-pressed={!!call.recording}
           aria-label={t(call.recording ? "recording.stop" : "recording.start")}
           onClick={() => { setRecordingError(null); void callsApi.setRecording(callId, !call.recording)
             .catch((error: unknown) => setRecordingError(error instanceof ApiError && error.code === "recording_disabled" ? "recording.disabled" : "recording.failed")); }}><VideoCameraAddOutlined aria-hidden="true" /></button>],
@@ -1312,7 +1313,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
           onClick={() => { if (window.confirm(t("call.endConfirm"))) void callsApi.end(callId).catch(() => undefined); }}>
           <StopOutlined aria-hidden="true" /></button>],
           ["report", call && me && call.startedBy !== me && <ReportMessage call onReport={(reason, note) => messageReportsApi.reportCall(callId, reason, note)} />],
-          ["add", <button type="button" aria-pressed={adding} aria-label={t("call.addPeople")} onClick={() => setAdding((open) => !open)}><UserAddOutlined aria-hidden="true" /></button>],
+          ["add", !call?.endToEnd && <button type="button" aria-pressed={adding} aria-label={t("call.addPeople")} onClick={() => setAdding((open) => !open)}><UserAddOutlined aria-hidden="true" /></button>],
           // Leave on all my devices (T-718): this one and any other I joined on.
           ["leaveAll", <button type="button" aria-label={t("call.leaveAllDevices")} title={t("call.leaveAllDevices")}
             onClick={() => { connection.leaveEverywhere(); onHangUp(); }}><LogoutOutlined aria-hidden="true" /></button>],
@@ -1386,6 +1387,12 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
         <button type="button" onClick={() => setHandKept(true)}>{t("call.keepHandRaised")}</button>
       </div>}
       {snapshot.mutedByOthers && <p className="bc-call-notice" role="status">{t("call.mutedByOthers")}</p>}
+      {/* "a shield with a lock in the top left corner"; "Point to the shield … security code" (T-790). */}
+      {call?.endToEnd && <div className="bc-call-e2ee">
+        <button type="button" aria-expanded={showCode} aria-label={t("call.e2eeShield")} title={snapshot.e2eeCode ? t("call.e2eeCode", { code: snapshot.e2eeCode }) : t("call.e2eeWaiting")}
+          onClick={() => setShowCode((open) => !open)}><SafetyCertificateOutlined aria-hidden="true" /></button>
+        {showCode && <p role="status">{snapshot.e2eeCode ? <>{t("call.e2eeCompare")} <strong>{snapshot.e2eeCode}</strong></> : t("call.e2eeWaiting")}</p>}
+      </div>}
       {(call?.recording || snapshot.recording) && <p className="bc-call-recording" role="status"><span aria-hidden="true" />{t("recording.banner")}</p>}
       {snapshot.talkingWhileMuted && !snapshot.mutedByOthers && <p className="bc-call-notice" role="status">{t("call.talkingWhileMuted")}</p>}
       {snapshot.deviceProblem && <p className="bc-call-error-inline" role="alert">{t(snapshot.deviceProblem === "microphone" ? "call.micStopped" : "call.cameraStopped")}</p>}

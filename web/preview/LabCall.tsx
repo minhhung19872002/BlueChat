@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { CallConnection, VIDEO_TILES, type CallSnapshot } from "../src/media/callConnection";
 import { CallView } from "../src/media/CallView";
+import { E2eeSession } from "../src/media/e2ee";
 
 export function LabCall() {
   const query = new URLSearchParams(window.location.search);
@@ -16,7 +17,15 @@ export function LabCall() {
   useEffect(() => {
     (window as unknown as { labConnection: CallConnection }).labConnection = connection; // for tests/phase0/web-meeting-lab.mjs
     const unsubscribe = connection.subscribe(setSnapshot);
-    void connection.join(query.get("signal") ?? "", query.get("ticket") ?? "").catch((e: unknown) => console.error("join failed", e));
+    const join = () => connection.join(query.get("signal") ?? "", query.get("ticket") ?? "").catch((e: unknown) => console.error("join failed", e));
+    // ?e2ee: an end-to-end encrypted call (T-790); tests/phase0/e2ee-lab.mjs passes each page the other's public key.
+    if (query.has("e2ee")) {
+      void E2eeSession.create(query.get("call") ?? "lab").then((session) => {
+        (window as unknown as { labE2ee: E2eeSession }).labE2ee = session;
+        connection.useEndToEnd(session);
+        return join();
+      });
+    } else void join();
     return () => { unsubscribe(); };
     // Joins once, when the page opens.
   }, []);

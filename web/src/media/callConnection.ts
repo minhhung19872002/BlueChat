@@ -5,6 +5,11 @@
 import type { VideoLimits } from "../api/calls";
 import { micConstraints, readDevicePrefs, saveDevicePrefs, withMusicBitrate } from "./devicePrefs";
 import { efficiencyOn } from "./efficiency";
+import { frameTransform, type E2eeSession } from "./e2ee";
+
+/** The browser runs frame transforms in a worker (RTCRtpScriptTransform); otherwise Chromium's encoded streams (T-790). */
+declare const RTCRtpScriptTransform: { new (worker: Worker, options: unknown): unknown } | undefined;
+const scriptTransforms = typeof RTCRtpScriptTransform !== "undefined";
 
 /** Opus for speech: about the browser's own default (T-500). */
 const SPEECH_BITRATE = 32_000;
@@ -176,6 +181,8 @@ export interface CallSnapshot {
   talkingWhileMuted: boolean;
   /** High-fidelity music mode on my microphone (T-499, T-500). */
   musicMode?: boolean;
+  /** An end-to-end encrypted call (T-790): the security code once both keys are known. */
+  e2eeCode?: string | null;
   /** The node says the call is being recorded (T-174): what a guest, who gets no call events, goes by (BUG-118). */
   recording: boolean;
   /** Real-time text is on for everyone (T-639), what others are typing now, and the messages so far (mine too), oldest first. */
@@ -250,8 +257,57 @@ export class CallConnection {
   private leaving = false;
   private reconnecting = false;
 
+  private e2ee: E2eeSession | null = null;
+  private e2eeWorker: Worker | null = null;
+  private readonly secured = new WeakSet<RTCRtpSender | RTCRtpReceiver>();
+
+  /**
+   * Makes this an end-to-end encrypted call (T-790), before joining: every frame I send is encrypted with the call's key and every
+   * frame I receive decrypted; until the other person's key is known nothing goes through.
+   */
+  useEndToEnd(session: E2eeSession): void {
+    this.e2ee = session;
+    if (scriptTransforms) {
+      this.e2eeWorker = new Worker(new URL("./e2eeWorker.ts", import.meta.url), { type: "module" });
+    } else {
+      // Encoded streams have to be asked for when the peer connection is made.
+      this.pc.close();
+      this.pc = this.newPeer();
+    }
+    const share = () => {
+      this.e2eeWorker?.postMessage({ key: session.key });
+      this.update({ e2eeCode: session.code });
+    };
+    session.onChange(share);
+    if (session.key) share();
+  }
+
+  /** Puts every sender and receiver not yet covered through the frame transform. */
+  private secure(): void {
+    const session = this.e2ee;
+    if (!session) return;
+    // No redundant audio (RED): the node rewrites RED's block headers and takes the primary block out for some receivers, which it
+    // cannot do inside an encrypted frame. Plain Opus only.
+    const opus = (RTCRtpReceiver.getCapabilities?.("audio")?.codecs ?? []).filter((codec) => codec.mimeType.toLowerCase() !== "audio/red");
+    for (const transceiver of this.pc.getTransceivers()) {
+      const kind = transceiver.receiver.track.kind === "audio" ? "audio" : "video";
+      if (kind === "audio" && opus.length > 0 && !this.secured.has(transceiver.receiver)) transceiver.setCodecPreferences(opus);
+      for (const [endpoint, side] of [[transceiver.sender, "send"], [transceiver.receiver, "receive"]] as const) {
+        if (this.secured.has(endpoint)) continue;
+        this.secured.add(endpoint);
+        if (this.e2eeWorker) {
+          (endpoint as unknown as { transform: unknown }).transform = new RTCRtpScriptTransform!(this.e2eeWorker, { side, kind });
+        } else {
+          const streams = (endpoint as unknown as { createEncodedStreams: () => { readable: ReadableStream; writable: WritableStream } }).createEncodedStreams();
+          void streams.readable.pipeThrough(frameTransform(side, kind, () => session.key)).pipeTo(streams.writable).catch(() => undefined);
+        }
+      }
+    }
+  }
+
   private newPeer(): RTCPeerConnection {
-    const pc = new RTCPeerConnection({ bundlePolicy: "max-bundle", rtcpMuxPolicy: "require" });
+    const pc = new RTCPeerConnection({ bundlePolicy: "max-bundle", rtcpMuxPolicy: "require",
+      ...(this.e2ee && !scriptTransforms ? { encodedInsertableStreams: true } : {}) } as RTCConfiguration);
     pc.onconnectionstatechange = () => {
       if (pc !== this.pc) return;
       const s = pc.connectionState;
@@ -277,6 +333,7 @@ export class CallConnection {
     this.tiles = count;
     if (!this.pc.localDescription) return; // not connected yet: connect() opens them all
     for (let i = 0; i < more; i++) this.pc.addTransceiver("video", { direction: "recvonly" });
+    this.secure();
     await this.pc.setLocalDescription(await this.pc.createOffer());
     this.send({ type: "offer", sdp: this.pc.localDescription?.sdp, screen: this.screenTransceiver?.mid ?? undefined });
     this.watch();
@@ -331,6 +388,7 @@ export class CallConnection {
     for (let i = 1; i < this.tiles; i++) this.pc.addTransceiver("video", { direction: "recvonly" });
     // The shared screen: its own track (spec §6.5), sent only, empty until sharing starts (T-136).
     this.screenTransceiver = this.pc.addTransceiver("video", { direction: "sendonly" });
+    this.secure();
 
     const ws = new WebSocket(`${signalUrl}?ticket=${encodeURIComponent(ticket)}`);
     this.ws = ws;
@@ -790,6 +848,7 @@ export class CallConnection {
 
   leave(): void {
     this.leaving = true;
+    this.e2eeWorker?.terminate();
     if (this.healthTimer) clearInterval(this.healthTimer);
     const rest = this.qualityWindow.flush(new Date());
     if (rest) this.onQuality?.(rest);

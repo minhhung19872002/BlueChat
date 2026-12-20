@@ -138,6 +138,8 @@ export interface UserSettings {
   notificationsDuringCalls?: boolean;
   /** "Play sounds while I'm busy or in a meeting" (T-774): the call waiting beep. */
   callWaitingBeep?: boolean;
+  /** "End-to-end encrypted calls" (T-790), in Settings > Privacy when my calling policy allows it. */
+  endToEndEncryptedCalls?: boolean;
   /** Sign language mode (T-498): my preferred signers stay on the meeting stage. */
   signLanguage?: boolean;
   preferredSigners?: string[];
@@ -178,6 +180,8 @@ export interface Me {
   voicemailAllowed?: boolean;
   /** My meeting policy lets me turn on language interpretation (T-770). */
   interpretation?: boolean;
+  /** My calling policy lets me turn on end-to-end encrypted calls (T-790). */
+  endToEndCalls?: boolean;
   /** The app setup policy (T-237): the admin's pinned apps in order, and whether the person pins their own. */
   appSetup?: { pinnedApps: string[]; userPinning: boolean; uploadCustomApps?: boolean };
   /** The messaging policy lets the person remove people from group chats (T-006). */

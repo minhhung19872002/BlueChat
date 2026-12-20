@@ -952,6 +952,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("deleted_at");
 
+                    b.Property<bool>("EndToEnd")
+                        .HasColumnType("boolean")
+                        .HasColumnName("end_to_end");
+
                     b.Property<DateTimeOffset?>("EndedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("ended_at");
@@ -1182,6 +1186,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("DeletedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("deleted_at");
+
+                    b.Property<string>("E2eeKey")
+                        .HasColumnType("text")
+                        .HasColumnName("e2ee_key");
 
                     b.Property<string>("GuestName")
                         .HasMaxLength(64)

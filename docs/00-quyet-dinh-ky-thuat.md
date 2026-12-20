@@ -3191,3 +3191,18 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   ứng dụng ở đáy điện thoại → nâng lên trên thanh; (5) dải "Bạn đang chia sẻ màn hình" (z-index 5) che đầu khung bên (chat, ghi chú,
   Tình trạng cuộc gọi…) và khung "Đang chờ vào" → ở màn hẹp khung bên nằm trên dải, khung chờ xuống dưới dải; (6) chữ của dải bị bóp
   thành cột hẹp → chữ một dòng, nút xuống dòng dưới. Cả ba chỉ ở `@media (max-width: 720px)` trong `media/calls.css`.
+
+## D138. Cuộc gọi 1-1 mã hoá đầu cuối (2026-12-20, T-790)
+
+- Bật được khi chính sách gọi `CallingEndtoEndEncryptionEnabledType = DisabledUserOverride` và cả hai người đã bật "End-to-end encrypted calls" ở
+  Cài đặt > Quyền riêng tư; chỉ cuộc gọi trong chat 1-1, gọi thẳng người kia (không chuyển tiếp, không đổ chuông nhóm, không hộp thư thoại).
+- Khoá: mỗi bên một cặp ECDH P-256 cho mỗi cuộc gọi (khoá riêng không xuất được), khoá công khai SPKI base64 qua `PUT calls/{id}/e2ee`
+  (`CallParticipant.E2eeKey`, gửi đi bằng `call.changed`). Khoá chung: HKDF-SHA-256 (salt = id cuộc gọi) → AES-GCM 128.
+- Khung: `[phần rõ][bản mã + tag][IV 12 byte][độ dài phần rõ]`, phần rõ là dữ liệu bổ sung (AAD). Phần rõ: VP8 10 byte ở khung khoá, 3 byte ở
+  khung khác (nút đọc bit khung khoá ở byte đầu, `Vp8Descriptor.cs`), Opus 1 byte (TOC). Nút media không đổi: nó vẫn chuyển tiếp RTP, chọn lớp
+  simulcast và nhận khung khoá như cũ.
+- RED tắt trong cuộc gọi E2EE: nút viết lại tiêu đề khối RED và bóc khối chính cho người nhận không có RED (`CallSession.cs`), việc không làm được
+  trong khung đã mã hoá. Lần chạy đầu không tắt RED thì hình qua nhưng tiếng câm.
+- Mã bảo mật: SHA-256 của hai khoá công khai (xếp thứ tự), 5 nhóm 4 chữ số; hai người đọc cho nhau để biết không ai đứng giữa.
+- Thử thật: CallLab + Vite 5391, `cd tests/phase0 && node e2ee-lab.mjs` (Chromium 159 dùng RTCRtpScriptTransform trong worker): chưa trao khoá
+  thì không giải mã được khung nào; trao xong thì hai bên giải mã hình, nghe tiếng, cùng mã bảo mật.

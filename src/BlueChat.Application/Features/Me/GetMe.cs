@@ -31,7 +31,9 @@ public sealed record MeDto(
     /// <summary>My calling policy does not turn voicemail off (T-763): "Forward to voicemail" may be chosen.</summary>
     bool VoicemailAllowed = true,
     /// <summary>My meeting policy lets me turn on language interpretation (T-770).</summary>
-    bool Interpretation = true);
+    bool Interpretation = true,
+    /// <summary>My calling policy lets me turn on end-to-end encrypted calls (T-790).</summary>
+    bool EndToEndCalls = false);
 
 public sealed record GetMe : IRequest<MeDto>;
 
@@ -142,6 +144,7 @@ public sealed class GetMeHandler(BlueChatDbContext db, ICurrentUser me, IMediato
             await BlueChat.Application.Features.People.NamePronunciationRules.OnAsync(db, ct),
             calling.AllowVoicemail == BlueChat.Infrastructure.Policies.VoicemailMode.UserOverride,
             calling.AllowVoicemail != BlueChat.Infrastructure.Policies.VoicemailMode.AlwaysDisabled,
-            meeting.LiveInterpretationEnabledType != BlueChat.Infrastructure.Policies.LiveInterpretationMode.Disabled);
+            meeting.LiveInterpretationEnabledType != BlueChat.Infrastructure.Policies.LiveInterpretationMode.Disabled,
+            calling.CallingEndtoEndEncryptionEnabledType == BlueChat.Infrastructure.Policies.EndToEndCallMode.DisabledUserOverride);
     }
 }

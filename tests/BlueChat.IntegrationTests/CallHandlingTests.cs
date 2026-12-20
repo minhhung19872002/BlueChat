@@ -548,6 +548,49 @@ public sealed class CallHandlingTests(StackFixture stack)
         (await alice.Client.PostAsJsonAsync($"/api/v1/calls/{first}/merge", new { callId = second })).StatusCode.Should().Be(HttpStatusCode.Forbidden, "once");
     }
 
+    [Fact]
+    public async Task A_one_on_one_call_is_end_to_end_encrypted_only_when_both_turned_it_on_and_then_refuses_transfer_park_and_recording()
+    {
+        // T-790: "Both people on the call must turn on E2EE for the technology to work."
+        var tenant = "e2ee-" + Guid.NewGuid().ToString("N")[..10];
+        var alice = await PersonAsync(tenant, "Alice");
+        var bob = await PersonAsync(tenant, "Bob");
+        var cara = await PersonAsync(tenant, "Cara");
+        var admin = await PersonAsync(tenant, "Admin", ["Chat.Admin"]);
+        await DataAsync(await admin.Client.PostAsJsonAsync("/api/v1/admin/policies", new { type = (int)PolicyType.Calling, name = "Global",
+            settings = new { callingEndtoEndEncryptionEnabledType = "DisabledUserOverride" } }));
+        (await DataAsync(await alice.Client.GetAsync("/api/v1/me"))).GetProperty("endToEndCalls").GetBoolean().Should().BeTrue();
+        var chat = (await DataAsync(await alice.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = bob.Id }))).GetProperty("id").GetGuid();
+        await using var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection);
+        var node = new MediaNodeInfo("node-e2ee", "wss://node-e2ee.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow);
+        await MediaNodes.ReportAsync(valkey.GetDatabase(), node, new Dictionary<Guid, int>());
+
+        (await alice.Client.PutAsJsonAsync("/api/v1/me/settings", await MergedAsync(alice, new() { ["endToEndEncryptedCalls"] = true }))).EnsureSuccessStatusCode();
+        var plain = await CallAsync(alice, chat);
+        plain.GetProperty("endToEnd").GetBoolean().Should().BeFalse("Bob has not turned it on");
+        (await alice.Client.PutAsJsonAsync($"/api/v1/calls/{plain.GetProperty("id").GetGuid()}/e2ee", new { publicKey = "AAAA" })).StatusCode
+            .Should().Be(HttpStatusCode.Forbidden);
+        await DataAsync(await bob.Client.PostAsync($"/api/v1/calls/{plain.GetProperty("id").GetGuid()}/decline", null));
+
+        (await bob.Client.PutAsJsonAsync("/api/v1/me/settings", await MergedAsync(bob, new() { ["endToEndEncryptedCalls"] = true }))).EnsureSuccessStatusCode();
+        var secret = await CallAsync(alice, chat);
+        secret.GetProperty("endToEnd").GetBoolean().Should().BeTrue();
+        var callId = secret.GetProperty("id").GetGuid();
+        await MediaNodes.ReportAsync(valkey.GetDatabase(), node with { ReportedAt = DateTimeOffset.UtcNow }, new Dictionary<Guid, int> { [callId] = 1 });
+        await DataAsync(await bob.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        var keyed = await DataAsync(await alice.Client.PutAsJsonAsync($"/api/v1/calls/{callId}/e2ee", new { publicKey = "BAbc+/0=" }));
+        keyed.GetProperty("participants").EnumerateArray().Single(p => p.GetProperty("userId").GetGuid() == alice.Id).GetProperty("e2eeKey").GetString()
+            .Should().Be("BAbc+/0=");
+        (await alice.Client.PutAsJsonAsync($"/api/v1/calls/{callId}/e2ee", new { publicKey = "not base64!" })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        async Task RefusedAsync(HttpResponseMessage response) =>
+            (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().Should().Be("call_end_to_end");
+        await RefusedAsync(await bob.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/transfer", new { userId = cara.Id }));
+        await RefusedAsync(await bob.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/participants", new { userId = cara.Id }));
+        await RefusedAsync(await bob.Client.PostAsync($"/api/v1/calls/{callId}/park", null));
+        await RefusedAsync(await bob.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/recording", new { on = true }));
+    }
+
     private static Dictionary<Guid, (int, string?)> Responses(JsonElement call) => call.GetProperty("participants").EnumerateArray().ToDictionary(
         p => p.GetProperty("userId").GetGuid(),
         p => (p.GetProperty("response").GetInt32(), p.TryGetProperty("onBehalfOfName", out var name) && name.ValueKind == JsonValueKind.String ? name.GetString() : null));
@@ -580,9 +623,10 @@ public sealed class CallHandlingTests(StackFixture stack)
     private static async Task SettingsAsync(Person person, Dictionary<string, object> change) =>
         await DataAsync(await person.Client.PutAsJsonAsync("/api/v1/me/settings", await MergedAsync(person, change)));
 
-    private async Task<Person> PersonAsync(string tenant, string name)
+    private async Task<Person> PersonAsync(string tenant, string name, string[]? roles = null)
     {
-        var client = stack.Client(stack.BlueId.Token(TestUser.New(tenant, name)));
+        var user = TestUser.New(tenant, name);
+        var client = stack.Client(stack.BlueId.Token(roles is null ? user : user with { Roles = roles }));
         var me = await DataAsync(await client.GetAsync("/api/v1/me"));
         return new Person(client, me.GetProperty("userId").GetGuid());
     }

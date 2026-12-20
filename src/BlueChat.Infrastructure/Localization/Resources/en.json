@@ -567,6 +567,7 @@
   "error.call_transfer_not_allowed": "This call cannot be transferred to that person.",
   "error.call_context_topic_required": "A topic is needed with a summary",
   "error.call_merge_not_allowed": "These calls cannot be merged",
+  "error.call_end_to_end": "Not available in an end-to-end encrypted call",
   "error.external_request_pending": "Accept the chat request first.",
   "error.card_action_unsupported": "Only a bot's card sends its actions back to it.",
   "error.card_action_invalid": "This card action is not valid.",

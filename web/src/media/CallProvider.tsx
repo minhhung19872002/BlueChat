@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../api/client";
 import { CallPermission, callsApi, CallResponse, CallState, callSelf, rememberCallHost, runsMeeting, type CallInfo } from "../api/calls";
 import { useCallContext } from "./callContext";
+import { E2eeSession } from "./e2ee";
 import { ApiError } from "../api/errors";
 import { meetingsApi } from "../api/meetings";
 import { townHallsApi } from "../api/townhalls";
@@ -99,6 +100,12 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
   const heldRef = useRef(held);
   heldRef.current = held;
   const unsubscribeRef = useRef(new Map<string, () => void>());
+  // End-to-end encrypted calls (T-790): the key session of each, and the other person's public key into it when it is known.
+  const e2eeRef = useRef(new Map<string, E2eeSession>());
+  const peerKey = (call: CallInfo, session: E2eeSession) => {
+    const theirs = call.participants.find((p) => p.e2eeKey && p.e2eeKey !== session.publicKey)?.e2eeKey;
+    if (theirs) void session.setPeer(theirs).catch(() => undefined);
+  };
   // "The maximum number of calls you can put on hold is limited to three at a time, with one active." (T-788)
   const MAX_HELD = 3;
   /** Puts the call in front on hold; false when three are held already (the new call does not go ahead). */
@@ -241,6 +248,14 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
     // The call quality report (T-242): each summary goes to the API; a lost one is not retried.
     connection.setVideoLimits(ticket.video ?? null, ticket.mediaBitRateKb ?? null);
     connection.onQuality = (summary) => void callsApi.reportQuality(call.id, summary).catch(() => undefined);
+    // An end-to-end encrypted call (T-790): my key pair for it, my public key to the other person through the API, theirs when it comes.
+    if (call.endToEnd) {
+      const session = await E2eeSession.create(call.id);
+      connection.useEndToEnd(session);
+      e2eeRef.current.set(call.id, session);
+      void callsApi.setE2eeKey(call.id, session.publicKey).then((info) => peerKey(info, session)).catch(() => undefined);
+      peerKey(latestRef.current.get(call.id) ?? call, session);
+    }
     unsubscribeRef.current.set(call.id, connection.subscribe(setSnapshot));
     setActive({ call: latestRef.current.get(call.id) ?? call, connection, role: ticket.role ?? null, permissions, meetingId: ticket.meetingId ?? null, speaker: prepared?.speaker ?? "", noAudio: prepared?.noAudio === true,
       preventScreenCapture: ticket.preventScreenCapture === true, watermark: ticket.watermark ?? null, viewOnly: ticket.viewOnly === true });
@@ -342,6 +357,8 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
     } else if (event.type === "call.changed" && payload.call) {
       const call = payload.call;
       latestRef.current.set(call.id, call);
+      const session = e2eeRef.current.get(call.id);
+      if (session) peerKey(call, session);
       // Answered (or declined) on another of my devices: this one stops ringing.
       const mine = call.participants.find((p) => p.userId === self);
       if (mine && mine.response !== CallResponse.Pending) setRinging((current) => current?.call.id === call.id ? null : current);
