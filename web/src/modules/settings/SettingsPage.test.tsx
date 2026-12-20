@@ -38,6 +38,21 @@ describe("settings persistence", { timeout: 20_000 }, () => {
     expect(screen.queryByText("settings.appBar")).toBeNull();
   });
 
+  it("follows my policy's Include attendees in the report: never, or opted in only when I chose it (T-800)", async () => {
+    const me = { userId: "u", tenantId: "t", tenantName: "T", displayName: "U", email: null, isGuest: false, permissions: [],
+      settings: { ...defaultSettings, identifyInAttendance: true }, attendanceTracking: "Never" as const };
+    useSession.getState().setMe(me);
+    const { unmount } = render(<QueryClientProvider client={new QueryClient()}><App><SettingsPage saveSettings={vi.fn()} /></App></QueryClientProvider>);
+    const never = document.getElementById("bc-attendance-identity")!;
+    expect([never.getAttribute("aria-checked"), (never as HTMLButtonElement).disabled]).toEqual(["false", true]);
+    expect(screen.getByText("settings.identifyInAttendanceNever")).toBeTruthy();
+    unmount();
+    useSession.getState().setMe({ ...me, settings: { ...defaultSettings, identifyInAttendance: undefined }, attendanceTracking: "DisabledUserOverride" });
+    render(<QueryClientProvider client={new QueryClient()}><App><SettingsPage saveSettings={vi.fn()} /></App></QueryClientProvider>);
+    const optIn = document.getElementById("bc-attendance-identity")!;
+    expect([optIn.getAttribute("aria-checked"), (optIn as HTMLButtonElement).disabled]).toEqual(["false", false]);
+  });
+
   it("finds settings by their words and says when none match (T-584)", async () => {
     useSession.getState().setMe({ userId: "u", tenantId: "t", tenantName: "T", displayName: "U", email: null, isGuest: false, permissions: [], settings: defaultSettings });
     render(<QueryClientProvider client={new QueryClient()}><App><SettingsPage saveSettings={vi.fn()} /></App></QueryClientProvider>);

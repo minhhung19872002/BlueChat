@@ -68,6 +68,9 @@ export const POLICY_FIELDS: Record<number, Field[]> = {
     { key: "meetingEndToEndEncryption", kind: "choice", options: ["DisabledUserOverride", "Disabled"] },
     // T-797: CART captions on by default, off by default (the default), or not at all.
     { key: "allowCartCaptionsScheduling", kind: "choice", options: ["DisabledUserOverride", "EnabledUserOverride", "Disabled"] },
+    // T-800 "Include attendees in the report", T-801 "Attendee information".
+    { key: "allowTrackingInReport", kind: "choice", options: ["AttendeesOptOut", "AttendeesOptIn", "Always", "Never"] },
+    { key: "infoShownInReportMode", kind: "choice", options: ["FullInformation", "IdentityOnly"] },
     { key: "externalBotAccessMode", kind: "choice", options: ["AllowBots", "RequireApprovalWhenDetected", "BlockDetectedBots"] },
     { key: "hiddenMeetingTemplates", kind: "set", options: [] }, { key: "requireMeetingLabel", kind: "bool" },
     { key: "allowMeetingReactions", kind: "bool" }, { key: "realTimeText", kind: "bool" }, { key: "allowAnnotations", kind: "bool" }, { key: "allowBreakoutRooms", kind: "bool" },
@@ -131,6 +134,12 @@ const typeName = (type: number) => (type === PolicyType.Messaging ? "messaging" 
  * The organisation's policies (spec §10.2, T-231–T-238): per type, its policies, the default, editing their settings,
  * assigning people; and who has what (effective policies of one person).
  */
+
+/** Choices labelled for their setting that store a shared value (T-790, T-800). */
+const CHOICE_VALUES: Record<string, string> = {
+  PeopleMayTurnOn: "DisabledUserOverride", AttendeesOptOut: "EnabledUserOverride", AttendeesOptIn: "DisabledUserOverride",
+};
+
 export function PoliciesAdmin({ canEdit }: { canEdit: boolean }) {
   const { t } = useTranslation();
   const [type, setType] = useState<number>(PolicyType.Messaging);
@@ -211,7 +220,7 @@ function PolicyEditor({ type, policy, onSave, onCancel }: { type: number; policy
           const select = <label key={f.key}>{label}
             <select value={value === undefined ? "" : String(value)} onChange={(e) => set(f.key, e.target.value || undefined)}>
               <option value="">{t("admin.policies.platform")}</option>
-              {f.options.map((o) => <option key={o} value={o === "PeopleMayTurnOn" ? "DisabledUserOverride" : o}>{t(`admin.policies.choice.${o}`)}</option>)}
+              {f.options.map((o) => <option key={o} value={CHOICE_VALUES[o] ?? o}>{t(`admin.policies.choice.${o}`)}</option>)}
             </select></label>;
           if (!opacity) return select;
           const shown = values[opacity];

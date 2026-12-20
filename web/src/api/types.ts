@@ -186,6 +186,8 @@ export interface Me {
   endToEndMeetings?: boolean;
   /** My meeting policy lets me provide CART captions (T-797). */
   cartCaptions?: boolean;
+  /** My meeting policy's "Include attendees in the report" (T-800). */
+  attendanceTracking?: "EnabledUserOverride" | "DisabledUserOverride" | "Always" | "Never";
   /** The app setup policy (T-237): the admin's pinned apps in order, and whether the person pins their own. */
   appSetup?: { pinnedApps: string[]; userPinning: boolean; uploadCustomApps?: boolean };
   /** The messaging policy lets the person remove people from group chats (T-006). */

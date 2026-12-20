@@ -1354,6 +1354,54 @@ public sealed class MeetingRoomTests(StackFixture stack)
         (await DataAsync(await app.GetAsync($"/api/v1/users/{org.Id}/meetings/{id}/attendance-reports/{callId}"))).GetRawText().Should().NotContain(an.Id.ToString());
         await DataAsync(await an.Client.PutAsJsonAsync("/api/v1/me/settings", new { identifyInAttendance = true }));
 
+        // "Include attendees in the report" (T-800), An's own meeting policy, and "Attendee information" (T-801), the organiser's.
+        var reportTenant = (await DataAsync(await org.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        var policies = new Dictionary<Guid, Policy>();
+        async Task PolicyAsync(Guid userId, string settings)
+        {
+            var (scope, db) = stack.Db(reportTenant);
+            await using (scope)
+            {
+                if (policies.TryGetValue(userId, out var known) && await db.Policies.FindAsync(known.Id) is { } saved)
+                {
+                    saved.Settings = settings;
+                }
+                else
+                {
+                    var policy = new Policy { Type = PolicyType.Meeting, Name = $"Report {userId:N}", Settings = settings };
+                    policies[userId] = policy;
+                    db.Policies.Add(policy);
+                    db.PolicyAssignments.Add(new PolicyAssignment { PolicyId = policy.Id, UserId = userId, Type = PolicyType.Meeting });
+                }
+
+                await db.SaveChangesAsync();
+            }
+        }
+
+        async Task<bool> AnShownAsync() => (await DataAsync(await org.Client.GetAsync($"/api/v1/calls/{callId}/attendance"))).GetProperty("people")
+            .EnumerateArray().Any(p => p.GetProperty("userId").GetGuid() == an.Id);
+        await PolicyAsync(an.Id, """{"allowTrackingInReport":"Never"}""");
+        (await AnShownAsync()).Should().BeFalse("Never: attendees can't opt in");
+        (await DataAsync(await an.Client.GetAsync("/api/v1/me"))).GetProperty("attendanceTracking").GetString().Should().Be("Never");
+        await DataAsync(await an.Client.PutAsJsonAsync("/api/v1/me/settings", new { identifyInAttendance = false }));
+        await PolicyAsync(an.Id, """{"allowTrackingInReport":"Always"}""");
+        (await AnShownAsync()).Should().BeTrue("Always: attendees can't opt out");
+        await PolicyAsync(an.Id, """{"allowTrackingInReport":"DisabledUserOverride"}""");
+        (await AnShownAsync()).Should().BeFalse();
+        await DataAsync(await an.Client.PutAsJsonAsync("/api/v1/me/settings", new { identifyInAttendance = true }));
+        (await AnShownAsync()).Should().BeTrue("opted in");
+
+        await PolicyAsync(org.Id, """{"infoShownInReportMode":"IdentityOnly"}""");
+        var who = await DataAsync(await org.Client.GetAsync($"/api/v1/calls/{callId}/attendance"));
+        who.GetProperty("identityOnly").GetBoolean().Should().BeTrue();
+        who.GetProperty("people").EnumerateArray().Should().OnlyContain(p => p.GetProperty("seconds").GetInt32() == 0 && p.GetProperty("firstJoin").ValueKind == JsonValueKind.Null);
+        var (cleanScope, cleanDb) = stack.Db(reportTenant);
+        await using (cleanScope)
+        {
+            var ids = policies.Values.Select(p => p.Id).ToList();
+            await cleanDb.PolicyAssignments.Where(a => ids.Contains(a.PolicyId)).ExecuteDeleteAsync();
+        }
+
         // The meeting's options turn the report off (T-369): neither the organiser nor the application gets it, nor the recap's link;
         // turned on again, it is all there (who was in is still recorded).
         await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", new { attendanceReport = false }));

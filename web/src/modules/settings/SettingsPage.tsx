@@ -40,6 +40,7 @@ export default function SettingsPage({ saveSettings = api.saveSettings }: { save
   const chooseBusy = useSession((s) => s.me?.chooseBusyOption ?? false);
   const chooseVoicemail = useSession((s) => s.me?.chooseVoicemail ?? false);
   const endToEndCalls = useSession((s) => s.me?.endToEndCalls ?? false);
+  const tracking = useSession((s) => s.me?.attendanceTracking ?? "EnabledUserOverride");
   const appSetup = useSession((s) => s.me?.appSetup);
   const setSettings = useSession((s) => s.setSettings);
   const zones = useMemo(() => timeZones(), []);
@@ -245,8 +246,12 @@ export default function SettingsPage({ saveSettings = api.saveSettings }: { save
           <Form.Item label={t("settings.readReceipts")} extra={t("settings.readReceiptsHelp")} htmlFor="bc-receipts">
             <Switch id="bc-receipts" checked={settings.readReceiptsEnabled} onChange={(v) => change("readReceiptsEnabled", v)} />
           </Form.Item>
-          <Form.Item label={t("settings.identifyInAttendance")} extra={t("settings.identifyInAttendanceHelp")} htmlFor="bc-attendance-identity">
-            <Switch id="bc-attendance-identity" checked={settings.identifyInAttendance !== false} onChange={(v) => change("identifyInAttendance", v)} />
+          {/* "Include attendees in the report" (T-800): opted in or out here, unless my policy says Always or Never. */}
+          <Form.Item label={t("settings.identifyInAttendance")} htmlFor="bc-attendance-identity"
+            extra={tracking === "Always" ? t("settings.identifyInAttendanceAlways") : tracking === "Never" ? t("settings.identifyInAttendanceNever") : t("settings.identifyInAttendanceHelp")}>
+            <Switch id="bc-attendance-identity" disabled={tracking === "Always" || tracking === "Never"}
+              checked={tracking === "Always" || (tracking !== "Never" && (tracking === "DisabledUserOverride" ? settings.identifyInAttendance === true : settings.identifyInAttendance !== false))}
+              onChange={(v) => change("identifyInAttendance", v)} />
           </Form.Item>
           <Form.Item label={t("settings.keyboardUnmute")} extra={t("settings.keyboardUnmuteHelp")} htmlFor="bc-keyboard-unmute">
             <Switch id="bc-keyboard-unmute" checked={settings.keyboardUnmute === true} onChange={(v) => change("keyboardUnmute", v)} />

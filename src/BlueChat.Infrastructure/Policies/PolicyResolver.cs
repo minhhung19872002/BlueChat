@@ -459,6 +459,17 @@ public sealed record MeetingPolicySettings
     /// (on by default in new meetings, may be turned off), DisabledUserOverride (off by default, may be turned on; the default) or
     /// Disabled (no CART captions in the organiser's meetings).</summary>
     public CartCaptionsMode AllowCartCaptionsScheduling { get; init; } = CartCaptionsMode.DisabledUserOverride;
+
+    /// <summary>"Include attendees in the report" (T-800; learn.microsoft.com "Manage the attendance and engagement report for meetings and
+    /// events in Microsoft Teams", updated 2026-10-06; PowerShell AllowTrackingInReport): EnabledUserOverride "Yes, but attendees can opt out"
+    /// (the default), DisabledUserOverride "No, but attendees can opt in", Always ("attendees can't opt out"), Never ("attendees can't opt
+    /// in") — about the attendee who has this policy, through their "Identify me in attendance reports".</summary>
+    public AttendanceTracking AllowTrackingInReport { get; init; } = AttendanceTracking.EnabledUserOverride;
+
+    /// <summary>"Attendee information" (T-801; same page): "Show everything" (FullInformation, the default) or "Only show who attended"
+    /// (IdentityOnly: "Excludes attendees' join times, leave times, and in-meeting duration"), in the reports of this organiser's meetings;
+    /// webinars and town halls follow the events policy's (T-667).</summary>
+    public ReportInfo InfoShownInReportMode { get; init; } = ReportInfo.FullInformation;
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<LiveInterpretationMode>))]
@@ -466,6 +477,15 @@ public enum LiveInterpretationMode
 {
     DisabledUserOverride,
     Disabled,
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<AttendanceTracking>))]
+public enum AttendanceTracking
+{
+    EnabledUserOverride,
+    DisabledUserOverride,
+    Always,
+    Never,
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<CartCaptionsMode>))]

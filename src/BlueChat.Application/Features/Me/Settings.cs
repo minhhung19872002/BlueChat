@@ -45,8 +45,8 @@ public sealed record UserSettingsDto
 
     /// <summary>"Identify me in attendance reports" (T-705; Microsoft Support "Manage meeting attendance reports in Microsoft Teams", read
     /// 2026-12-16: "You can decide whether you want your identity shown in attendance reports."): off, reports show my attendance without
-    /// my name or email.</summary>
-    public bool IdentifyInAttendance { get; init; } = true;
+    /// my name or email. Not chosen (null), the meeting policy's "Include attendees in the report" decides (T-800).</summary>
+    public bool? IdentifyInAttendance { get; init; }
 
     /// <summary>A sound with notifications shown inside the app (T-094).</summary>
     public bool NotificationSound { get; init; } = true;

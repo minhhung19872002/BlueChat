@@ -102,14 +102,34 @@ public sealed class GetAttendanceHandler(BlueChatDbContext db, ICurrentUser curr
             people = people.Select(p => visits.TryGetValue(p.UserId, out var v) ? p with { Rooms = v } : p).ToList();
         }
 
-        // People who don't want to be identified in attendance reports (T-705): their attendance counts, without who they are.
-        var settings = await db.UserSettings.AsNoTracking().Where(s => ids.Contains(s.UserId)).Select(s => new { s.UserId, s.Settings }).ToListAsync(ct);
-        var hidden = settings.Where(s => !System.Text.Json.JsonSerializer.Deserialize<BlueChat.Application.Features.Me.UserSettingsDto>(s.Settings,
-            BlueChat.Application.Features.Me.UserSettingsDto.Json)!.IdentifyInAttendance).Select(s => s.UserId).ToHashSet();
+        // People who don't want to be identified in attendance reports (T-705): their attendance counts, without who they are. Their own
+        // meeting policy's "Include attendees in the report" (T-800) says whether that is theirs to choose, and what holds until they do.
+        var settings = (await db.UserSettings.AsNoTracking().Where(s => ids.Contains(s.UserId)).Select(s => new { s.UserId, s.Settings }).ToListAsync(ct))
+            .ToDictionary(s => s.UserId, s => System.Text.Json.JsonSerializer.Deserialize<BlueChat.Application.Features.Me.UserSettingsDto>(s.Settings,
+                BlueChat.Application.Features.Me.UserSettingsDto.Json)!.IdentifyInAttendance);
+        var hidden = new HashSet<Guid>();
+        foreach (var person in people.Select(p => p.UserId).Distinct())
+        {
+            var chosen = settings.GetValueOrDefault(person);
+            var identified = (await policies.MeetingAsync(person, ct)).AllowTrackingInReport switch
+            {
+                BlueChat.Infrastructure.Policies.AttendanceTracking.Always => true,
+                BlueChat.Infrastructure.Policies.AttendanceTracking.Never => false,
+                BlueChat.Infrastructure.Policies.AttendanceTracking.DisabledUserOverride => chosen == true,
+                _ => chosen != false,
+            };
+            if (!identified)
+            {
+                hidden.Add(person);
+            }
+        }
+
         people = people.Select(p => hidden.Contains(p.UserId) ? p with { UserId = Guid.NewGuid(), DisplayName = "", Email = null, Hidden = true } : p).ToList();
         // Identities only (T-667): a webinar's or town hall's organiser whose events policy says so sees who came, by name.
+        // "Only show who attended" (T-801): other meetings follow the organiser's meeting policy.
         var identityOnly = meeting.Type is MeetingType.Webinar or MeetingType.TownHall
-            && (await policies.EventsAsync(meeting.OrganizerId, ct)).InfoShownInReportMode == BlueChat.Infrastructure.Policies.ReportInfo.IdentityOnly;
+            ? (await policies.EventsAsync(meeting.OrganizerId, ct)).InfoShownInReportMode == BlueChat.Infrastructure.Policies.ReportInfo.IdentityOnly
+            : (await policies.MeetingAsync(meeting.OrganizerId, ct)).InfoShownInReportMode == BlueChat.Infrastructure.Policies.ReportInfo.IdentityOnly;
         if (identityOnly)
         {
             people = people.Select(p => p with { Role = null, FirstJoin = null, LastLeave = null, Seconds = 0, Stretches = [], Rooms = null })
