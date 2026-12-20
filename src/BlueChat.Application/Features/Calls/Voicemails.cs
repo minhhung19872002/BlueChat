@@ -58,6 +58,18 @@ public static class VoicemailRules
         DateTimeOffset now, CancellationToken ct)
     {
         var call = await db.Calls.AsNoTracking().FirstOrDefaultAsync(c => c.Id == callId, ct) ?? throw AppException.NotFound("call_not_found");
+        // Transferred to someone's voicemail (T-781): the one left on the call, for a while, once.
+        if (call.VoicemailFrom == me && call.VoicemailFor is { } transferredTo)
+        {
+            if (call.VoicemailAt + LeaveWithin < now || await db.Voicemails.AnyAsync(v => v.CallId == call.Id, ct)
+                || !await AcceptsForwardAsync(db, policies, transferredTo, ct))
+            {
+                throw AppException.Forbidden("voicemail_unavailable");
+            }
+
+            return (call, transferredTo);
+        }
+
         var direct = await db.Conversations.AsNoTracking().AnyAsync(c => c.Id == call.ConversationId && c.Type == ConversationType.OneOnOne, ct);
         if (call.StartedBy != me || !direct)
         {
@@ -134,7 +146,7 @@ public sealed class GetVoicemailTargetHandler(BlueChatDbContext db, ICurrentUser
 }
 
 public sealed class LeaveVoicemailHandler(BlueChatDbContext db, ICurrentUser currentUser, IPolicyResolver policies, IObjectStore objects,
-    BcSettings settings, IUserEventPublisher events, TimeProvider clock) : IRequestHandler<LeaveVoicemail, Guid>
+    BcSettings settings, IUserEventPublisher events, TimeProvider clock, ISender mediator) : IRequestHandler<LeaveVoicemail, Guid>
 {
     public async Task<Guid> Handle(LeaveVoicemail request, CancellationToken ct)
     {
@@ -143,7 +155,10 @@ public sealed class LeaveVoicemailHandler(BlueChatDbContext db, ICurrentUser cur
         var contentType = NamePronunciationRules.SniffAudio(request.Content) ?? throw AppException.BadRequest("voicemail_audio_invalid");
         var voicemail = new Voicemail
         {
-            CallId = call.Id, ConversationId = call.ConversationId, CallerId = currentUser.UserId, RecipientId = recipient,
+            // A transferred one (T-781) belongs to the chat of the caller and the one it is for, so "call back" reaches the caller.
+            CallId = call.Id, ConversationId = call.VoicemailFor == recipient
+                ? (await mediator.Send(new BlueChat.Application.Features.Chat.GetOrCreateDirectConversation(recipient), ct)).Id : call.ConversationId,
+            CallerId = currentUser.UserId, RecipientId = recipient,
             ObjectKey = $"voicemails/{currentUser.TenantId:N}/{Guid.CreateVersion7():N}", ContentType = contentType, DurationSeconds = request.DurationSeconds,
         };
         await objects.PutAsync(settings.FilesBucket, voicemail.ObjectKey, request.Content, contentType, ct);

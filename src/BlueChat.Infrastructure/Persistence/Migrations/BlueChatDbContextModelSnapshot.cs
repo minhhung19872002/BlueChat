@@ -1021,6 +1021,18 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("video");
 
+                    b.Property<DateTimeOffset?>("VoicemailAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("voicemail_at");
+
+                    b.Property<Guid?>("VoicemailFor")
+                        .HasColumnType("uuid")
+                        .HasColumnName("voicemail_for");
+
+                    b.Property<Guid?>("VoicemailFrom")
+                        .HasColumnType("uuid")
+                        .HasColumnName("voicemail_from");
+
                     b.HasKey("Id")
                         .HasName("pk_calls");
 

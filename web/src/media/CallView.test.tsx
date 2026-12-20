@@ -12,7 +12,7 @@ const setRole = vi.fn((_callId: string, _userId: string, _role: number) => Promi
 const end = vi.fn((_callId: string) => Promise.resolve({}));
 const setRecording = vi.fn((_callId: string, _on: boolean): Promise<unknown> => Promise.resolve({}));
 const park = vi.fn((_callId: string) => Promise.resolve({ code: "123456" }));
-const transfer = vi.fn((_callId: string, _userId: string, _ringBack?: boolean) => Promise.resolve({}));
+const transfer = vi.fn((_callId: string, _userId: string, _ringBack?: boolean, _toVoicemail?: boolean) => Promise.resolve({}));
 const setDelegatesLocked = vi.fn((_callId: string, _locked: boolean) => Promise.resolve({}));
 const notBot = vi.fn((_callId: string, _userId: string) => Promise.resolve({}));
 const makeInterpreter = vi.fn((_callId: string, _userId: string, _from: string, _to: string) => Promise.resolve({}));
@@ -25,7 +25,7 @@ vi.mock("../api/calls", async (original) => ({
     lobby: (c: string, u: string[], a: boolean) => lobby(c, u, a), moderate: (c: string, a: string, u?: string[]) => moderate(c, a, u),
     setRole: (c: string, u: string, r: number) => setRole(c, u, r), end: (c: string) => end(c),
     setRecording: (c: string, on: boolean) => setRecording(c, on), notBot: (c: string, u: string) => notBot(c, u),
-    setDelegatesLocked: (c: string, l: boolean) => setDelegatesLocked(c, l), park: (c: string) => park(c), transfer: (c: string, u: string, r?: boolean) => transfer(c, u, r),
+    setDelegatesLocked: (c: string, l: boolean) => setDelegatesLocked(c, l), park: (c: string) => park(c), transfer: (c: string, u: string, r?: boolean, v?: boolean) => transfer(c, u, r, v),
     makeInterpreter: (c: string, u: string, f: string, t: string) => makeInterpreter(c, u, f, t), makeAttendee: (c: string, u: string) => makeAttendee(c, u),
     setInterpreting: (c: string, l: string) => setInterpreting(c, l), setName: (c: string, n: string) => setName(c, n) },
 }));
@@ -488,7 +488,12 @@ describe("call view", () => {
     expect(screen.getAllByRole("button", { name: "Transfer now" })).toHaveLength(1); // Bob, already in it, is not offered
     fireEvent.click(now);
     await waitFor(() => expect(hangUp).toHaveBeenCalled());
-    expect(transfer).toHaveBeenCalledWith("call-1", "cara", true);
+    expect(transfer).toHaveBeenCalledWith("call-1", "cara", true, undefined);
+    // Or straight to her voicemail (T-781).
+    fireEvent.click(screen.getByRole("button", { name: "Transfer" }));
+    fireEvent.change(screen.getByLabelText("Search people"), { target: { value: "ca" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Transfer to Cara's voicemail" }));
+    await waitFor(() => expect(transfer).toHaveBeenLastCalledWith("call-1", "cara", false, true));
   });
 
   it("lets someone with delegates lock a call against them, and unlock it (T-533)", async () => {

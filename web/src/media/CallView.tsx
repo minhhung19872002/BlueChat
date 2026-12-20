@@ -165,7 +165,12 @@ function InviteSearch({ callId, inCall, autoFocus = false, onTransferred, ringBa
           <li key={p.userId}>
             <span>{p.displayName}</span>
             {onTransferred
-              ? <button type="button" onClick={() => void callsApi.transfer(callId, p.userId, ringBack).then(onTransferred, () => undefined)}>{t("call.transferTo")}</button>
+              ? <>
+                <button type="button" onClick={() => void callsApi.transfer(callId, p.userId, ringBack).then(onTransferred, () => undefined)}>{t("call.transferTo")}</button>
+                {/* "Transfer to their work voicemail" (T-781). */}
+                <button type="button" aria-label={t("call.transferToVoicemail", { name: p.displayName })}
+                  onClick={() => void callsApi.transfer(callId, p.userId, false, true).then(onTransferred, () => undefined)}>{t("call.voicemail")}</button>
+              </>
               : <button type="button" disabled={added.includes(p.userId)} onClick={() => void callsApi.invite(callId, p.userId).then(() => setAdded((a) => [...a, p.userId]))}>
                 {added.includes(p.userId) ? t("call.ringing") : t("call.add")}
               </button>}

@@ -39,7 +39,9 @@ public sealed record CallDto(Guid Id, Guid ConversationId, bool Video, CallState
     /// <summary>The timer on the meeting stage (T-746), for everyone in it.</summary>
     CallTimerDto? Timer = null,
     /// <summary>Recorded under explicit consent (T-768): unmuting, the camera or sharing first asks for consent.</summary>
-    bool ConsentRequired = false);
+    bool ConsentRequired = false,
+    /// <summary>Transferred to someone's voicemail (T-781): this person leaves the call to leave the message.</summary>
+    Guid? VoicemailFrom = null);
 
 /// <summary>A meeting stage timer (T-746): set for <c>Seconds</c>; running until <c>EndsAt</c>, or paused with <c>RemainingSeconds</c> left.</summary>
 public sealed record CallTimerDto(int Seconds, DateTimeOffset? EndsAt, int? RemainingSeconds);
@@ -208,7 +210,7 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
         var recording = await db.Recordings.AsNoTracking().AnyAsync(r => r.CallId == call.Id && r.Status == RecordingStatus.Recording, ct);
         return new CallDto(call.Id, call.ConversationId, call.Video, call.State, call.StartedBy, call.CreatedAt, call.AnsweredAt, call.EndedAt, participants,
             recording, ScreenShare: call.ScreenShare, DelegatesLocked: call.DelegatesLocked, AnnounceDelegates: participants.Any(p => p.OnBehalfOfName != null) && await AnnounceDelegatesAsync(call, ct),
-            Parked: call.ParkCode != null, Interpreters: await InterpretersAsync(call, ct),
+            Parked: call.ParkCode != null, Interpreters: await InterpretersAsync(call, ct), VoicemailFrom: call.VoicemailFor is null ? null : call.VoicemailFrom,
             OneOnOne: await db.Conversations.AsNoTracking().AnyAsync(c => c.Id == call.ConversationId && c.Type == ConversationType.OneOnOne, ct),
             SilentHold: await SilentHoldAsync(call, ct), NamesEditable: await NamesEditableAsync(call, ct), PresentersLimited: await PresentersLimitedAsync(call, ct),
             AtCapacity: participants.Any(p => p.ViewOnly) || (participants.Count(p => p.Response == CallResponse.Joined && !p.ViewOnly)
@@ -1689,10 +1691,12 @@ public sealed class InviteToCallHandler(BlueChatDbContext db, ICurrentUser curre
 /// call, the person I am talking to is put through to someone else. They ring in the same call, rung for me; I hang up.</summary>
 public sealed record TransferCall(Guid CallId, Guid UserId,
     /// <summary>"turn on Ring back if there's no answer" (T-780): unanswered, the call rings me again.</summary>
-    bool RingBack = false) : IRequest<CallDto>;
+    bool RingBack = false,
+    /// <summary>"Transfer to their work voicemail" (T-781): the other person leaves them a message instead.</summary>
+    bool ToVoicemail = false) : IRequest<CallDto>;
 
-public sealed class TransferCallHandler(BlueChatDbContext db, ICurrentUser currentUser, CallAccess access, ISender mediator, TimeProvider clock)
-    : IRequestHandler<TransferCall, CallDto>
+public sealed class TransferCallHandler(BlueChatDbContext db, ICurrentUser currentUser, CallAccess access, ISender mediator, TimeProvider clock,
+    BlueChat.Infrastructure.Policies.IPolicyResolver policies) : IRequestHandler<TransferCall, CallDto>
 {
     public async Task<CallDto> Handle(TransferCall request, CancellationToken ct)
     {
@@ -1704,6 +1708,22 @@ public sealed class TransferCallHandler(BlueChatDbContext db, ICurrentUser curre
                 && u.ApplicationClientId == null, ct))
         {
             throw AppException.Forbidden("call_transfer_not_allowed");
+        }
+
+        if (request.ToVoicemail)
+        {
+            // "Transfer to their work voicemail: to send it straight to their voicemail": nobody rings; the other one records.
+            if (!await VoicemailRules.AcceptsForwardAsync(db, policies, request.UserId, ct))
+            {
+                throw AppException.Forbidden("voicemail_unavailable");
+            }
+
+            call.VoicemailFrom = people.Single(id => id != currentUser.UserId);
+            call.VoicemailFor = request.UserId;
+            call.VoicemailAt = clock.GetUtcNow();
+            await db.SaveChangesAsync(ct);
+            await access.PublishAsync(call, "call.changed", ct);
+            return await access.DtoAsync(call, ct);
         }
 
         await mediator.Send(new InviteToCall(call.Id, request.UserId), ct);

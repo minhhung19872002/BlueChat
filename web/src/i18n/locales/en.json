@@ -2221,6 +2221,8 @@
     "recordConsentNo": "No",
     "transfer": "Transfer",
     "ringBack": "Ring back if there's no answer",
+    "voicemail": "Voicemail",
+    "transferToVoicemail": "Transfer to {name}'s voicemail",
     "transferTo": "Transfer now",
     "waitingEndsCurrent": "Answering ends your current call.",
     "micLocked": "Your microphone is turned off for this meeting",

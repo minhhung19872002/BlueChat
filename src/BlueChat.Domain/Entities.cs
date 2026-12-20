@@ -1659,6 +1659,14 @@ public sealed class Call : Entity
     public Guid? TransferredTo { get; set; }
 
     public DateTimeOffset? TransferredAt { get; set; }
+
+    /// <summary>"Transfer to their work voicemail" (T-781): the one left on the call (<see cref="VoicemailFrom"/>) leaves a message for
+    /// <see cref="VoicemailFor"/>, from <see cref="VoicemailAt"/> on.</summary>
+    public Guid? VoicemailFrom { get; set; }
+
+    public Guid? VoicemailFor { get; set; }
+
+    public DateTimeOffset? VoicemailAt { get; set; }
 }
 
 public enum CallResponse

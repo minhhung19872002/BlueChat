@@ -2221,6 +2221,8 @@
     "recordConsentNo": "Không",
     "transfer": "Chuyển cuộc gọi",
     "ringBack": "Gọi lại cho tôi nếu không ai nghe máy",
+    "voicemail": "Thư thoại",
+    "transferToVoicemail": "Chuyển vào thư thoại của {name}",
     "transferTo": "Chuyển ngay",
     "waitingEndsCurrent": "Trả lời sẽ kết thúc cuộc gọi hiện tại.",
     "micLocked": "Micro của bạn bị tắt trong cuộc họp này",

@@ -37,6 +37,8 @@ export interface CallInfo {
   parked?: boolean;
   /** A one-on-one call: recorded as the calling policy says (T-637). */
   oneOnOne?: boolean;
+  /** Transferred to someone's voicemail (T-781): this person leaves the call to leave the message. */
+  voicemailFrom?: string | null;
   /** People holding the call whose calling policy turns music on hold off (T-638). */
   silentHold?: string[] | null;
   /** "Let people edit their display name" is on in this meeting (T-664). */
@@ -240,7 +242,8 @@ export const callsApi = {
   /** Adds someone to the call (T-134): they ring and may join. */
   invite: (callId: string, userId: string) => request<CallInfo>("POST", `/api/v1/calls/${callId}/participants`, { userId }),
   /** "Transfer now" (T-779): the person I am talking to rings someone else, for me. */
-  transfer: (callId: string, userId: string, ringBack = false) => request<CallInfo>("POST", `/api/v1/calls/${callId}/transfer`, { userId, ringBack }),
+  transfer: (callId: string, userId: string, ringBack = false, toVoicemail = false) =>
+    request<CallInfo>("POST", `/api/v1/calls/${callId}/transfer`, { userId, ringBack, toVoicemail }),
   /** Speed dial (T-138): people to call in one click, in my order. */
   speedDial: () => request<SpeedDialEntry[]>("GET", "/api/v1/me/speed-dial"),
   setSpeedDial: (userIds: string[]) => request<SpeedDialEntry[]>("PUT", "/api/v1/me/speed-dial", { userIds }),

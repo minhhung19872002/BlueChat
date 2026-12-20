@@ -35,6 +35,33 @@ public sealed class VoicemailTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task A_call_transferred_to_someones_voicemail_lets_the_other_person_leave_them_a_message()
+    {
+        // T-781: "Transfer to their work voicemail".
+        var tenant = "vmx-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = await PersonAsync(tenant, "Ann");
+        var bob = await PersonAsync(tenant, "Bob");
+        var cy = await PersonAsync(tenant, "Cy");
+        var admin = await PersonAsync(tenant, "Admin", ["Chat.Admin"]);
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-vmx");
+        await DataAsync(await admin.Client.PostAsJsonAsync("/api/v1/admin/policies", new { type = (int)PolicyType.Calling, name = "Global", settings = new { } }));
+        var chat = (await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = bob.Id }))).GetProperty("id").GetGuid();
+        var call = (await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }))).GetProperty("id").GetGuid();
+        await DataAsync(await bob.Client.PostAsync($"/api/v1/calls/{call}/ticket", null));
+
+        var moved = await DataAsync(await bob.Client.PostAsJsonAsync($"/api/v1/calls/{call}/transfer", new { userId = cy.Id, toVoicemail = true }));
+        moved.GetProperty("voicemailFrom").GetGuid().Should().Be(ann.Id);
+        moved.GetProperty("participants").EnumerateArray().Should().NotContain(p => p.GetProperty("userId").GetGuid() == cy.Id, "Cy is not rung");
+        (await DataAsync(await ann.Client.GetAsync($"/api/v1/calls/{call}/voicemail"))).GetProperty("recipientId").GetGuid().Should().Be(cy.Id);
+        (await bob.Client.GetAsync($"/api/v1/calls/{call}/voicemail")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        await DataAsync(await LeaveAsync(ann, call));
+        var item = (await DataAsync(await cy.Client.GetAsync("/api/v1/me/voicemails")))[0];
+        item.GetProperty("callerId").GetGuid().Should().Be(ann.Id);
+        item.GetProperty("conversationId").GetGuid().Should().NotBe(chat, "calling back reaches Ann in Cy's own chat with her");
+        (await CodeAsync(await LeaveAsync(ann, call))).Should().Be("voicemail_unavailable", "one message per call");
+    }
+
+    [Fact]
     public async Task A_caller_leaves_a_voicemail_after_a_declined_call_and_the_person_called_plays_marks_and_deletes_it()
     {
         var tenant = "vm-" + Guid.NewGuid().ToString("N")[..10];

@@ -295,6 +295,13 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
         setError(t("call.handedOver", { name: mine.handedOverToName }));
         return;
       }
+      // Transferred to someone's voicemail (T-781): my call ends here and I leave them a message.
+      if (call.voicemailFrom === self && activeRef.current?.call.id === call.id) {
+        activeRef.current.connection.leave();
+        setActive(null);
+        void voicemailApi.target(call.id).then((target) => { if (target) setVoicemail({ callId: call.id, target }); }).catch(() => undefined);
+        return;
+      }
       // The room I am in: who is in and who waits in its lobby.
       setActive((current) => current?.call.id === call.id ? { ...current, call } : current);
       const waiting = lobbyRef.current;
