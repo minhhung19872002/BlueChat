@@ -1676,6 +1676,9 @@ public sealed class Call : Entity
     public string? ContextTopic { get; set; }
 
     public string? ContextSummary { get; set; }
+
+    /// <summary>"Call merge" (T-786): the people of this call were brought into that one; their devices move over.</summary>
+    public Guid? MergedInto { get; set; }
 }
 
 public enum CallResponse

@@ -134,6 +134,13 @@ public sealed class CallsController(IMediator mediator) : ControllerBase
 
     public sealed record TransferBody(Guid UserId, bool RingBack = false, bool ToVoicemail = false, string? Topic = null, string? Summary = null);
 
+    /// <summary>"Call merge" (T-786): brings the people of a call I hold into this one.</summary>
+    [HttpPost("calls/{callId:guid}/merge")]
+    public async Task<ApiResponse<CallDto>> Merge(Guid callId, MergeBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new MergeCalls(callId, body.CallId), ct));
+
+    public sealed record MergeBody(Guid CallId);
+
     /// <summary>What the one who transferred the call told me about it (T-784).</summary>
     [HttpGet("calls/{callId:guid}/context")]
     public async Task<ApiResponse<CallContextDto>> Context(Guid callId, CancellationToken ct) =>

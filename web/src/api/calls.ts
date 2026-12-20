@@ -44,6 +44,8 @@ export interface CallInfo {
   voicemailFrom?: string | null;
   /** Call context (T-784): this person may read what the one who transferred the call told them. */
   contextFor?: string | null;
+  /** "Call merge" (T-786): everyone in this call moves to that one. */
+  mergedInto?: string | null;
   /** People holding the call whose calling policy turns music on hold off (T-638). */
   silentHold?: string[] | null;
   /** "Let people edit their display name" is on in this meeting (T-664). */
@@ -249,6 +251,8 @@ export const callsApi = {
   /** "Transfer now" (T-779): the person I am talking to rings someone else, for me. */
   transfer: (callId: string, userId: string, ringBack = false, toVoicemail = false, context?: { topic: string; summary: string }) =>
     request<CallInfo>("POST", `/api/v1/calls/${callId}/transfer`, { userId, ringBack, toVoicemail, topic: context?.topic || null, summary: context?.summary || null }),
+  /** "Call merge" (T-786): brings the people of a call I hold into the call I am in. */
+  merge: (callId: string, fromCallId: string) => request<CallInfo>("POST", `/api/v1/calls/${callId}/merge`, { callId: fromCallId }),
   /** What the one who transferred the call told me (T-784). */
   context: (callId: string) => request<CallContext>("GET", `/api/v1/calls/${callId}/context`),
   /** Speed dial (T-138): people to call in one click, in my order. */

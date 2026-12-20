@@ -516,6 +516,38 @@ public sealed class CallHandlingTests(StackFixture stack)
         responses[bob.Id].Item1.Should().Be((int)CallResponse.Pending, "Bob is rung again");
     }
 
+    [Fact]
+    public async Task A_held_call_is_merged_into_the_call_I_am_in_and_its_people_move_over()
+    {
+        // T-786: "More actions > Call merge".
+        var tenant = "merge-" + Guid.NewGuid().ToString("N")[..10];
+        var alice = await PersonAsync(tenant, "Alice");
+        var bob = await PersonAsync(tenant, "Bob");
+        var cara = await PersonAsync(tenant, "Cara");
+        var withBob = (await DataAsync(await alice.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = bob.Id }))).GetProperty("id").GetGuid();
+        var withCara = (await DataAsync(await cara.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = alice.Id }))).GetProperty("id").GetGuid();
+        await using var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection);
+        var node = new MediaNodeInfo("node-merge", "wss://node-merge.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow);
+        await MediaNodes.ReportAsync(valkey.GetDatabase(), node, new Dictionary<Guid, int>());
+        var first = (await CallAsync(alice, withBob)).GetProperty("id").GetGuid();
+        await DataAsync(await bob.Client.PostAsync($"/api/v1/calls/{first}/ticket", null));
+        var second = (await CallAsync(cara, withCara)).GetProperty("id").GetGuid();
+        await MediaNodes.ReportAsync(valkey.GetDatabase(), node with { ReportedAt = DateTimeOffset.UtcNow }, new Dictionary<Guid, int> { [first] = 2, [second] = 1 });
+
+        // Alice is not in the second call yet: nothing to merge.
+        (await alice.Client.PostAsJsonAsync($"/api/v1/calls/{first}/merge", new { callId = second })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        await DataAsync(await alice.Client.PostAsync($"/api/v1/calls/{second}/ticket", null));
+        // Bob is in only one of them.
+        (await bob.Client.PostAsJsonAsync($"/api/v1/calls/{first}/merge", new { callId = second })).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        var merged = await DataAsync(await alice.Client.PostAsJsonAsync($"/api/v1/calls/{first}/merge", new { callId = second }));
+        Responses(merged)[cara.Id].Should().Be(((int)CallResponse.Pending, null), "Cara is brought in");
+        (await DataAsync(await cara.Client.GetAsync($"/api/v1/calls/{second}"))).GetProperty("mergedInto").GetGuid().Should().Be(first);
+        await DataAsync(await cara.Client.PostAsync($"/api/v1/calls/{first}/ticket", null));
+        Responses(await DataAsync(await bob.Client.GetAsync($"/api/v1/calls/{first}")))[cara.Id].Item1.Should().Be((int)CallResponse.Joined);
+        (await alice.Client.PostAsJsonAsync($"/api/v1/calls/{first}/merge", new { callId = second })).StatusCode.Should().Be(HttpStatusCode.Forbidden, "once");
+    }
+
     private static Dictionary<Guid, (int, string?)> Responses(JsonElement call) => call.GetProperty("participants").EnumerateArray().ToDictionary(
         p => p.GetProperty("userId").GetGuid(),
         p => (p.GetProperty("response").GetInt32(), p.TryGetProperty("onBehalfOfName", out var name) && name.ValueKind == JsonValueKind.String ? name.GetString() : null));

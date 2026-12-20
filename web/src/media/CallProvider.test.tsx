@@ -13,12 +13,15 @@ const call = { id: "call-1", conversationId: "town-hall", video: false, state: 1
 const ticket = vi.fn();
 const consentOf = vi.fn();
 const started = vi.fn();
+const mergeCalls = vi.fn((_id: string, _from: string) => Promise.resolve({}));
+const getCall = vi.fn((id: string) => Promise.resolve({ ...call, id }));
 const holdCall = vi.fn((_id: string, _on: boolean) => Promise.resolve());
 let joined: () => Promise<void> = () => new Promise(() => undefined);
 vi.mock("../api/calls", async (original) => ({
   ...(await original<typeof import("../api/calls")>()),
   callsApi: { start: (...args: unknown[]) => { started(...args); return Promise.resolve(call); }, ticket: (id: string, consent?: boolean, companion?: boolean) => (companion ? ticket(id, consent, companion) : ticket(id, consent)),
-    consent: (id: string) => consentOf(id), hold: (id: string, on: boolean) => holdCall(id, on), reportQuality: () => Promise.resolve(), history: () => Promise.resolve([]),
+    consent: (id: string) => consentOf(id), hold: (id: string, on: boolean) => holdCall(id, on), merge: (id: string, from: string) => mergeCalls(id, from),
+    get: (id: string) => getCall(id), reportQuality: () => Promise.resolve(), history: () => Promise.resolve([]),
     lobbyMessages: () => Promise.resolve([{ id: "l1", senderId: "o", senderName: "Olga", text: "Five more minutes.", sentAt: "2026-12-16T05:00:00Z" }]) },
 }));
 const connections: unknown[] = [];
@@ -130,6 +133,25 @@ describe("call provider", () => {
     expect(next!.setHold).toHaveBeenCalledWith(true);
     expect(holdCall).toHaveBeenCalledWith("call-2", true);
     expect(view.getByRole("complementary", { name: "Calls on hold" }).textContent).toContain("Ann");
+    // "Call merge" (T-786): Ann's call joins the one I am in; it leaves the list.
+    fireEvent.click(view.getByRole("button", { name: "Merge the call with Ann into this call" }));
+    await waitFor(() => expect(view.queryByRole("complementary", { name: "Calls on hold" })).toBeNull());
+    expect(mergeCalls).toHaveBeenCalledWith("call-1", "call-2");
+  });
+
+  it("moves me to the call mine was merged into (T-786)", async () => {
+    ticket.mockResolvedValue({ callId: "call-1", participant: "p-me", signalUrl: "wss://node/ws", ticket: "t", role: 2, permissions: 16 });
+    joined = () => Promise.resolve();
+    render(<CallProvider me="me"><Starter /></CallProvider>);
+    await waitFor(() => expect(connections).toHaveLength(1));
+    const leave = vi.spyOn(connections[0] as { leave: () => void }, "leave");
+    ticket.mockResolvedValue({ callId: "call-9", participant: "p-me2", signalUrl: "wss://node/ws", ticket: "t2", role: 2, permissions: 16 });
+    act(() => handlers.forEach((h) => h({ type: "call.changed", payload: { call: { ...call, participants: [{ userId: "me", response: 1, joinedAt: null, role: 2 }],
+      mergedInto: "call-9" }, callerName: "" } })));
+    expect(leave).toHaveBeenCalled();
+    await waitFor(() => expect(connections).toHaveLength(2));
+    expect(getCall).toHaveBeenCalledWith("call-9");
+    expect(ticket).toHaveBeenLastCalledWith("call-9", false);
   });
 
   it("leaves my held call once a delegate resumed it for me, and says who (T-541)", async () => {

@@ -335,6 +335,19 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
         setError(t("call.handedOver", { name: mine.handedOverToName }));
         return;
       }
+      // Merged into another call (T-786): a call I hold is gone; the call I am in moves me over to that one.
+      if (call.mergedInto) {
+        if (heldRef.current.some((c) => c.call.id === call.id)) { endHeld(call.id); return; }
+        if (activeRef.current?.call.id === call.id) {
+          const target = call.mergedInto;
+          activeRef.current.connection.leave();
+          activeRef.current = null;
+          setActive(null);
+          setSnapshot(null);
+          void callsApi.get(target).then((into) => join(into, false)).catch(() => setError(t("call.failed")));
+          return;
+        }
+      }
       // Transferred to someone's voicemail (T-781): my call ends here and I leave them a message.
       if (call.voicemailFrom === self && activeRef.current?.call.id === call.id) {
         activeRef.current.connection.leave();
@@ -508,6 +521,10 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
           return <li key={h.call.id}>
             <span>{t("call.onHoldWith", { name: names })}</span>
             <button type="button" className="bc-call-accept" onClick={() => resumeHeld(h.call.id)}>{t("call.resume")}</button>
+            {/* "More actions > Call merge" (T-786): its people come into the call I am in. */}
+            {active && !active.meetingId && <button type="button" aria-label={t("call.mergeWith", { name: names })}
+              onClick={() => void callsApi.merge(active.call.id, h.call.id).then(() => endHeld(h.call.id)).catch(() => setError(t("call.mergeFailed")))}>
+              {t("call.merge")}</button>}
             <button type="button" className="bc-call-decline" aria-label={t("call.endHeld", { name: names })} onClick={() => endHeld(h.call.id)}>{t("call.end")}</button>
           </li>;
         })}</ul>

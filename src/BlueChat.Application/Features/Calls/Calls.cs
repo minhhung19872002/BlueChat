@@ -43,7 +43,9 @@ public sealed record CallDto(Guid Id, Guid ConversationId, bool Video, CallState
     /// <summary>Transferred to someone's voicemail (T-781): this person leaves the call to leave the message.</summary>
     Guid? VoicemailFrom = null,
     /// <summary>Call context (T-784): this person may read what the one who transferred the call told them (calls/{id}/context).</summary>
-    Guid? ContextFor = null);
+    Guid? ContextFor = null,
+    /// <summary>"Call merge" (T-786): everyone in this call moves to that one.</summary>
+    Guid? MergedInto = null);
 
 /// <summary>A meeting stage timer (T-746): set for <c>Seconds</c>; running until <c>EndsAt</c>, or paused with <c>RemainingSeconds</c> left.</summary>
 public sealed record CallTimerDto(int Seconds, DateTimeOffset? EndsAt, int? RemainingSeconds);
@@ -213,7 +215,7 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
         return new CallDto(call.Id, call.ConversationId, call.Video, call.State, call.StartedBy, call.CreatedAt, call.AnsweredAt, call.EndedAt, participants,
             recording, ScreenShare: call.ScreenShare, DelegatesLocked: call.DelegatesLocked, AnnounceDelegates: participants.Any(p => p.OnBehalfOfName != null) && await AnnounceDelegatesAsync(call, ct),
             Parked: call.ParkCode != null, Interpreters: await InterpretersAsync(call, ct), VoicemailFrom: call.VoicemailFor is null ? null : call.VoicemailFrom,
-            ContextFor: call.ContextTopic is null || call.State == CallState.Ended ? null : call.ContextFor,
+            ContextFor: call.ContextTopic is null || call.State == CallState.Ended ? null : call.ContextFor, MergedInto: call.MergedInto,
             OneOnOne: await db.Conversations.AsNoTracking().AnyAsync(c => c.Id == call.ConversationId && c.Type == ConversationType.OneOnOne, ct),
             SilentHold: await SilentHoldAsync(call, ct), NamesEditable: await NamesEditableAsync(call, ct), PresentersLimited: await PresentersLimitedAsync(call, ct),
             AtCapacity: participants.Any(p => p.ViewOnly) || (participants.Count(p => p.Response == CallResponse.Joined && !p.ViewOnly)
@@ -1778,6 +1780,48 @@ public sealed class TransferCallHandler(BlueChatDbContext db, ICurrentUser curre
         await db.SaveChangesAsync(ct);
         await access.PublishAsync(call, "call.changed", ct);
         return await access.DtoAsync(call, ct);
+    }
+}
+
+/// <summary>"Call merge" (T-786; Microsoft Support "Merge calls in Microsoft Teams", read 2026-12-20: "When the second call connects, go to
+/// the call controls and select More actions > Call merge."): the people of a call I hold are brought into the call I am in; not for meetings
+/// ("Events, webinars, and town halls aren't supported") nor shared line calls ("Call merge isn't available for shared line calls").</summary>
+public sealed record MergeCalls(Guid CallId, Guid FromCallId) : IRequest<CallDto>;
+
+public sealed class MergeCallsHandler(BlueChatDbContext db, ICurrentUser currentUser, CallAccess access, ISender mediator, MeetingRooms rooms)
+    : IRequestHandler<MergeCalls, CallDto>
+{
+    public async Task<CallDto> Handle(MergeCalls request, CancellationToken ct)
+    {
+        var into = await access.RequireAsync(request.CallId, ct);
+        var from = await access.RequireAsync(request.FromCallId, ct);
+        var mine = await db.CallParticipants.AsNoTracking()
+            .Where(p => (p.CallId == into.Id || p.CallId == from.Id) && p.UserId == currentUser.UserId && p.Response == CallResponse.Joined)
+            .Select(p => new { p.CallId, p.OnBehalfOf }).ToListAsync(ct);
+        if (into.Id == from.Id || into.State != CallState.Active || from.State != CallState.Active || from.MergedInto is not null || mine.Count != 2
+            || mine.Any(p => p.OnBehalfOf is not null) || await rooms.ForChatAsync(into.ConversationId, ct) is not null
+            || await rooms.ForChatAsync(from.ConversationId, ct) is not null)
+        {
+            throw AppException.Forbidden("call_merge_not_allowed");
+        }
+
+        var others = await db.CallParticipants.AsNoTracking()
+            .Where(p => p.CallId == from.Id && p.Response == CallResponse.Joined && p.UserId != currentUser.UserId).Select(p => p.UserId).ToListAsync(ct);
+        var already = await db.CallParticipants.AsNoTracking().CountAsync(p => p.CallId == into.Id && p.Response == CallResponse.Joined, ct);
+        if (others.Count == 0 || already + others.Count > CallRules.MaxChatCallPeople)
+        {
+            throw AppException.Forbidden("call_merge_not_allowed");
+        }
+
+        foreach (var user in others)
+        {
+            await mediator.Send(new InviteToCall(into.Id, user), ct);
+        }
+
+        from.MergedInto = into.Id;
+        await db.SaveChangesAsync(ct);
+        await access.PublishAsync(from, "call.changed", ct);
+        return await access.DtoAsync(into, ct);
     }
 }
 
