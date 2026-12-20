@@ -11,12 +11,13 @@ import { useMirror } from "./mirror";
 import { useMeetingEnd } from "./useMeetingEnd";
 import { useResolvedTheme } from "../theme/systemTheme";
 import type { ShownReaction } from "../api/brandedReactions";
-import { SafetyCertificateOutlined, ProfileOutlined, SwapOutlined, FieldTimeOutlined, AppstoreAddOutlined, LogoutOutlined, ArrowsAltOutlined, DashboardOutlined, ShrinkOutlined, CommentOutlined, CompressOutlined, DownOutlined, ExpandOutlined, HourglassOutlined, ReloadOutlined, LockOutlined, SettingOutlined, AppstoreOutlined, AudioMutedOutlined, AudioOutlined, DesktopOutlined, LeftOutlined, LikeOutlined, PushpinOutlined, RightOutlined, StarOutlined, MessageOutlined, PauseCircleOutlined, PhoneOutlined, StopOutlined, TeamOutlined, ApartmentOutlined, FileTextOutlined, QuestionCircleOutlined, VideoCameraAddOutlined, UserAddOutlined, VideoCameraOutlined, EyeOutlined, EyeInvisibleOutlined } from "@ant-design/icons";
+import { FontSizeOutlined, SafetyCertificateOutlined, ProfileOutlined, SwapOutlined, FieldTimeOutlined, AppstoreAddOutlined, LogoutOutlined, ArrowsAltOutlined, DashboardOutlined, ShrinkOutlined, CommentOutlined, CompressOutlined, DownOutlined, ExpandOutlined, HourglassOutlined, ReloadOutlined, LockOutlined, SettingOutlined, AppstoreOutlined, AudioMutedOutlined, AudioOutlined, DesktopOutlined, LeftOutlined, LikeOutlined, PushpinOutlined, RightOutlined, StarOutlined, MessageOutlined, PauseCircleOutlined, PhoneOutlined, StopOutlined, TeamOutlined, ApartmentOutlined, FileTextOutlined, QuestionCircleOutlined, VideoCameraAddOutlined, UserAddOutlined, VideoCameraOutlined, EyeOutlined, EyeInvisibleOutlined } from "@ant-design/icons";
 import { StageTimer } from "./StageTimer";
 import { CallChat } from "./CallChat";
 import { ChatBubbles } from "./ChatBubbles";
 import { QaPanel } from "./QaPanel";
 import { BreakoutPanel } from "./BreakoutPanel";
+import { CartCaptions } from "./CartCaptions";
 import { BreakoutChooser, useBreakoutState } from "./BreakoutChooser";
 import { MeetingAppsPanel } from "./MeetingAppsPanel";
 import { MeetingNotesPanel } from "./MeetingNotesPanel";
@@ -463,7 +464,7 @@ type GalleryPlace = "bottom" | "top" | "side";
 export const HAND_LOWER_MS = 5000;
 
 export function CallView({ snapshot: given, connection, callId, conversationId, call, role: ticketRole = null, permissions: ticketPermissions = 7, me, meetingId = null,
-  speaker: chosenSpeaker = "", noAudio: joinedWithoutAudio = false, breakoutOf = null, branded = [], watermark = null, viewOnly: fullMeeting = false, onSwitch, onHangUp }: {
+  speaker: chosenSpeaker = "", noAudio: joinedWithoutAudio = false, breakoutOf = null, branded = [], watermark = null, cartCaptions = false, viewOnly: fullMeeting = false, onSwitch, onHangUp }: {
   snapshot: CallSnapshot; connection: CallConnection; callId: string; conversationId?: string; call?: CallInfo; role?: number | null;
   permissions?: number; me?: string; meetingId?: string | null; speaker?: string;
   /** Joined with "Don't use audio" (T-700): the call is silent until I unmute. */
@@ -474,6 +475,8 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   branded?: ShownReaction[];
   /** The meeting's watermarks (T-596). */
   watermark?: CallWatermark | null;
+  /** The meeting has CART captions (T-793): "More actions > Turn on live captions" shows them. */
+  cartCaptions?: boolean;
   /** Came in after the meeting was full (T-719): watching and listening only. */
   viewOnly?: boolean;
   onSwitch?: (conversationId: string, parentMeeting: string | null) => void; onHangUp: () => void;
@@ -874,6 +877,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   const [adding, setAdding] = useState(false);
   const [transferring, setTransferring] = useState(false);
   const [showCode, setShowCode] = useState(false);
+  const [captionsOn, setCaptionsOn] = useState(false);
   // "a Context button appears in the call controls" (T-784): what the one who transferred the call to me said about it.
   const callContext = useCallContext(call, me);
   const [showContext, setShowContext] = useState(false);
@@ -1276,6 +1280,9 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
           ["lock", !meetingId && call && hasDelegates && <button type="button" aria-pressed={!!call.delegatesLocked}
           aria-label={t(call.delegatesLocked ? "call.unlockCall" : "call.lockCall")}
           onClick={() => void callsApi.setDelegatesLocked(callId, !call.delegatesLocked).catch(() => undefined)}><LockOutlined aria-hidden="true" /></button>],
+          // CART captions (T-793): "select More actions > Turn on live captions".
+          ["captions", cartCaptions && <button type="button" aria-pressed={captionsOn} aria-label={t(captionsOn ? "call.captionsOff" : "call.captionsOn")}
+            onClick={() => setCaptionsOn((on) => !on)}><FontSizeOutlined aria-hidden="true" /></button>],
           ["rtt", !call?.endToEnd && (rttOn || canRtt) && <button type="button" aria-pressed={rttOn && rttOpen} aria-label={t(rttOn ? "call.rtt" : "call.rttTurnOn")}
           onClick={() => { if (rttOn) setRttOpen((open) => !open); else if (window.confirm(t("call.rttConfirm"))) connection.turnOnRtt(); }}>
           <span aria-hidden="true" className="bc-call-rtt-label">{t("call.rttShort")}</span></button>],
@@ -1387,6 +1394,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
         <button type="button" onClick={() => setHandKept(true)}>{t("call.keepHandRaised")}</button>
       </div>}
       {snapshot.mutedByOthers && <p className="bc-call-notice" role="status">{t("call.mutedByOthers")}</p>}
+      {cartCaptions && captionsOn && <CartCaptions callId={callId} />}
       {/* "a shield with a lock in the top left corner"; "Point to the shield … security code" (T-790). */}
       {call?.endToEnd && <div className="bc-call-e2ee">
         <button type="button" aria-expanded={showCode} aria-label={t("call.e2eeShield")} title={meetingId ? t("call.e2eeMeeting") : snapshot.e2eeCode ? t("call.e2eeCode", { code: snapshot.e2eeCode }) : t("call.e2eeWaiting")}

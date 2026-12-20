@@ -115,6 +115,8 @@ export interface MeetingOptions {
   preventScreenCapture?: boolean;
   /** "End-to-end encryption" (T-791): at most 200 people; no recording, breakout rooms, real-time text or guests. */
   endToEndEncryption?: boolean;
+  /** "Provide CART captions" (T-793): a link for a captioner, whose captions people in the meeting can turn on. */
+  cartCaptions?: boolean;
   /** Turn off copying and forwarding of the meeting chat (T-595). */
   preventCopying?: boolean;
   /** Watermarks (T-596): the viewer's address over shared content, and over everyone's video. */
@@ -350,6 +352,8 @@ export const meetingsApi = {
   /** A new meeting and its passcode (shown once; only its hash is kept). */
   create: (input: MeetingInput) => request<{ meeting: Meeting; passcode: string }>("POST", "/api/v1/meetings", input),
   options: (id: string) => request<MeetingOptions>("GET", `/api/v1/meetings/${id}/options`),
+  /** "Provide CART captions" > "Copy link" (T-793): the captioner's link, null while the option is off. */
+  cartLink: (id: string) => request<string | null>("GET", `/api/v1/meetings/${id}/cart-link`),
   setOptions: (id: string, options: MeetingOptions) => request<MeetingOptions>("PUT", `/api/v1/meetings/${id}/options`, options),
   cancel: (id: string) => request<Meeting>("POST", `/api/v1/meetings/${id}/cancel`),
   /** One occurrence of a recurring meeting only (T-141). */

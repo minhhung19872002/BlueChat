@@ -571,6 +571,7 @@
   "error.call_end_to_end_full": "Cuộc họp mã hoá đầu cuối này đã đủ 200 người",
   "error.call_key_outdated": "Đã có khoá cuộc họp mới hơn",
   "error.meeting_end_to_end": "Cuộc họp này mã hoá đầu cuối: hãy vào bằng tài khoản",
+  "error.cart_caption_invalid": "Phụ đề phải từ 1 đến 1000 ký tự",
   "error.external_request_pending": "Hãy chấp nhận yêu cầu chat trước.",
   "error.card_action_unsupported": "Chỉ thẻ của bot mới gửi hành động về bot.",
   "error.card_action_invalid": "Hành động thẻ không hợp lệ.",

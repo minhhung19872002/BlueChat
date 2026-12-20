@@ -252,6 +252,11 @@ public sealed class MeetingsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<MeetingOptionsDto>> Options(Guid meetingId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new GetMeetingOptions(meetingId), ct));
 
+    /// <summary>"Provide CART captions" > "Copy link" (T-793): the captioner's link, for the meeting's organisers; null while it is off.</summary>
+    [HttpGet("{meetingId:guid}/cart-link")]
+    public async Task<ApiResponse<string?>> CartLink(Guid meetingId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetCartLink(meetingId), ct));
+
     [HttpPut("{meetingId:guid}/options")]
     public async Task<ApiResponse<MeetingOptionsDto>> SetOptions(Guid meetingId, MeetingOptionsDto body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new UpdateMeetingOptions(meetingId, body), ct));

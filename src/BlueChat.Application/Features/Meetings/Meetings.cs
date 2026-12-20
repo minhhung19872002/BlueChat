@@ -1079,6 +1079,12 @@ public sealed record MeetingOptionsDto
     /// from a platform that cannot ("Web" for Teams; here, anonymous guests) are blocked.</summary>
     public bool EndToEndEncryption { get; init; }
 
+    /// <summary>"Provide CART captions" (T-793; Microsoft Support "Use CART captions in a Microsoft Teams meeting (human generated captions)",
+    /// read 2026-12-20): a CART captioner "listens to the speech and instantaneously translates all speech to text"; the organiser copies the
+    /// link and sends it to the captioner "to enter into their captioning software"; people in the meeting see the captions once they turn
+    /// captions on.</summary>
+    public bool CartCaptions { get; init; }
+
     /// <summary>"A maximum of 200 participants can attend an end-to-end encrypted meeting."</summary>
     public const int EndToEndMaxPeople = 200;
 
@@ -1564,6 +1570,10 @@ public sealed class UpdateMeetingOptionsHandler(BlueChatDbContext db, ICurrentUs
         }
 
         meeting.Options = System.Text.Json.JsonSerializer.Serialize(options, MeetingOptionsDto.Json);
+        // CART captions (T-793): a link for the captioner while the option is on; turned off, the link stops working.
+        meeting.CartToken = options.CartCaptions
+            ? meeting.CartToken ?? Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32))
+            : null;
         // The key hidden attendees' stand-in ids in the meeting chat come from (T-508), made once and never shown.
         if (options.HideAttendeeNames && meeting.NameMaskKey is null)
         {

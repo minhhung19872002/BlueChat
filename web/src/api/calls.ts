@@ -106,6 +106,8 @@ export interface CallInfo {
 export interface VideoLimits { maxHeight: number; highBitrate: boolean }
 
 export interface CallTicket {
+  /** The meeting has CART captions (T-793): they come as call.cart events. */
+  cartCaptions?: boolean;
   callId: string;
   ticket: string;
   signalUrl: string;

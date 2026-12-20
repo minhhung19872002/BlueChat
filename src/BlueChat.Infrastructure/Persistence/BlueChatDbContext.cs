@@ -707,6 +707,9 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.Property(x => x.ThemeColor).HasMaxLength(7);
             // Joining by code finds the meeting before any tenant is known: unique across the installation.
             e.HasIndex(x => x.JoinCode).IsUnique().HasFilter("deleted_at IS NULL");
+            // A captioner's link finds the meeting before any tenant is known (T-793).
+            e.Property(x => x.CartToken).HasMaxLength(64);
+            e.HasIndex(x => x.CartToken).IsUnique().HasFilter("cart_token IS NOT NULL");
             e.HasIndex(x => new { x.TenantId, x.StartAt });
             e.HasIndex(x => new { x.TenantId, x.ConversationId });
             // Every chat request asks whether its chat is a meeting's hiding attendee names (T-508): only those few are indexed.

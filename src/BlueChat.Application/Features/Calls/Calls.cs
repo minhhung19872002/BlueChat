@@ -91,7 +91,9 @@ public sealed record CallParticipantDto(Guid UserId, CallResponse Response, Date
 public sealed record CallTicketDto(Guid CallId, string Ticket, string SignalUrl, string Participant, DateTimeOffset ExpiresAt,
     CallRole? Role = null, CallPermissions Permissions = CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare | CallPermissions.React,
     Guid? MeetingId = null, bool PreventScreenCapture = false, CallWatermarkDto? Watermark = null, CallVideoDto? Video = null,
-    bool Elsewhere = false, bool ViewOnly = false, int? MediaBitRateKb = null);
+    bool Elsewhere = false, bool ViewOnly = false, int? MediaBitRateKb = null,
+    /// <summary>The meeting has CART captions (T-793): captions come as <c>call.cart</c> events.</summary>
+    bool CartCaptions = false);
 
 /// <summary>What a town hall's presenters send (T-670): their camera and screen up to <paramref name="MaxHeight"/> lines, at a higher bitrate
 /// where the organiser's events policy allows it.</summary>
@@ -1142,7 +1144,8 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
         // My meeting policy's media bit rate (T-756): the most each of my streams may use.
         var bitRate = (await policies.MeetingAsync(currentUser.UserId, ct)).MediaBitRateKb;
         return new CallTicketDto(call.Id, ticket, node.SignalUrl, (device ?? currentUser.UserId).ToString("N"), expires, participant.Role, permissions, meetingId,
-            preventCapture, watermark, video, elsewhere, participant.ViewOnly, bitRate);
+            preventCapture, watermark, video, elsewhere, participant.ViewOnly, bitRate,
+            meeting is not null && MeetingOptionsDto.Read(meeting.Options).CartCaptions);
     }
 
     /// <summary>People with the full meeting experience before newcomers join view-only (T-719), and the room kept for presenters.</summary>

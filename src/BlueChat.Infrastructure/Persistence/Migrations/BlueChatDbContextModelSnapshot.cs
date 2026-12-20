@@ -4434,6 +4434,11 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("cancelled_at");
 
+                    b.Property<string>("CartToken")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("cart_token");
+
                     b.Property<Guid?>("ChannelId")
                         .HasColumnType("uuid")
                         .HasColumnName("channel_id");
@@ -4564,6 +4569,11 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_meetings");
+
+                    b.HasIndex("CartToken")
+                        .IsUnique()
+                        .HasDatabaseName("ix_meetings_cart_token")
+                        .HasFilter("cart_token IS NOT NULL");
 
                     b.HasIndex("ConversationId")
                         .HasDatabaseName("ix_meetings_conversation_id_name_mask")

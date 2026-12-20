@@ -1937,6 +1937,9 @@ public sealed class Meeting : Entity
     /// </summary>
     public byte[]? NameMaskKey { get; set; }
 
+    /// <summary>"Provide CART captions" (T-793): the secret in the link the organiser sends the captioner; null while the option is off.</summary>
+    public string? CartToken { get; set; }
+
     /// <summary>The organisation's meeting room booked for it (T-511), or none.</summary>
     public Guid? RoomId { get; set; }
 }

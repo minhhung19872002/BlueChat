@@ -4,9 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Meeting } from "../../api/meetings";
 import { MeetingOptionsDialog } from "./MeetingOptionsDialog";
 
-const { options, setOptions } = vi.hoisted(() => ({ options: vi.fn(), setOptions: vi.fn() }));
+const { options, setOptions, cartLink } = vi.hoisted(() => ({ options: vi.fn(), setOptions: vi.fn(), cartLink: vi.fn() }));
 vi.mock("../../api/meetings", () => ({
-  meetingsApi: { options: () => options(), setOptions: (...args: unknown[]) => setOptions(...args) },
+  meetingsApi: { options: () => options(), setOptions: (...args: unknown[]) => setOptions(...args), cartLink: (id: string) => cartLink(id) },
 }));
 const session = vi.hoisted(() => ({ me: {} as Record<string, unknown> }));
 vi.mock("../../store/session", () => ({ useSession: (pick: (state: typeof session) => unknown) => pick(session) }));
@@ -47,6 +47,19 @@ describe("meeting options: hidden attendee names (T-507)", () => {
 });
 
 describe("meeting options: language interpretation (T-597)", () => {
+  it("copies the CART captioner's link once Provide CART captions is saved on (T-793)", async () => {
+    options.mockResolvedValue({ ...base, cartCaptions: true });
+    cartLink.mockResolvedValue("https://chat.test/api/v1/cart/abc");
+    const writeText = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    open();
+    expect((await screen.findByLabelText("meetingOptions.cartCaptions") as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "meetingOptions.cartCopyLink" }));
+    expect(await screen.findByText("meetingOptions.cartCopied")).toBeTruthy();
+    expect(cartLink).toHaveBeenCalledWith("m1");
+    expect(writeText).toHaveBeenCalledWith("https://chat.test/api/v1/cart/abc");
+  });
+
   it("offers no language interpretation when my meeting policy turns it off (T-770)", async () => {
     options.mockResolvedValue(base);
     session.me = { interpretation: false };

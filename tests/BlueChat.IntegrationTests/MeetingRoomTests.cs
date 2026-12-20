@@ -443,6 +443,57 @@ public sealed class MeetingRoomTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task A_cart_captioner_posts_captions_through_the_organisers_link_and_people_in_the_meeting_get_them()
+    {
+        // T-793 (Microsoft Support "Use CART captions in a Microsoft Teams meeting (human generated captions)", read 2026-12-20).
+        var tenant = "cart-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        await NodeUpAsync("node-cart");
+        var created = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "All hands", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC",
+            invitees = new object[] { new { userId = an.Id, required = true } },
+        }));
+        var meeting = created.GetProperty("meeting");
+        var (id, chat) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("conversationId").GetGuid());
+        (await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{id}/cart-link"))).ValueKind.Should().Be(JsonValueKind.Null);
+        var options = System.Text.Json.Nodes.JsonNode.Parse((await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{id}/options"))).GetRawText())!.AsObject();
+        options["cartCaptions"] = true;
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", options));
+        var link = (await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{id}/cart-link"))).GetString()!;
+        link.Should().MatchRegex("/api/v1/cart/[0-9a-f]{64}$");
+        (await an.Client.GetAsync($"/api/v1/meetings/{id}/cart-link")).StatusCode.Should().Be(HttpStatusCode.Forbidden, "only organisers copy the link");
+        var path = new Uri(link).AbsolutePath;
+
+        var anonymous = stack.Client(language: "en");
+        async Task<HttpResponseMessage> CaptionAsync(string text, int seq, string at = "") =>
+            await anonymous.PostAsync($"{(at == "" ? path : at)}?seq={seq}&lang=en-us", new StringContent(text, System.Text.Encoding.UTF8, "text/plain"));
+        (await CaptionAsync("Too early", 1)).StatusCode.Should().Be(HttpStatusCode.Conflict, "no meeting going on");
+
+        var callId = (await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }))).GetProperty("id").GetGuid();
+        (await DataAsync(await an.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null))).GetProperty("cartCaptions").GetBoolean().Should().BeTrue();
+        await using var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection);
+        var heard = new TaskCompletionSource<UserEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await valkey.GetSubscriber().SubscribeAsync(ValkeyUserEventPublisher.ChannelFor(an.Id), (_, value) =>
+        {
+            var userEvent = System.Text.Json.JsonSerializer.Deserialize<UserEvent>((byte[])value!, ValkeyUserEventPublisher.Json)!;
+            if (userEvent.UserId == an.Id && userEvent.Type == "call.cart") heard.TrySetResult(userEvent);
+        });
+        (await CaptionAsync("Welcome, everyone.", 2)).StatusCode.Should().Be(HttpStatusCode.OK);
+        var caption = (await heard.Task.WaitAsync(TimeSpan.FromSeconds(10))).Payload;
+        (caption.GetProperty("callId").GetGuid(), caption.GetProperty("text").GetString(), caption.GetProperty("sequence").GetInt64(), caption.GetProperty("language").GetString())
+            .Should().Be((callId, "Welcome, everyone.", 2L, "en-us"));
+        (await CaptionAsync("", 3)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await CaptionAsync("Guess", 4, "/api/v1/cart/" + new string('a', 64))).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        // Turned off, the link stops working.
+        options["cartCaptions"] = false;
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", options));
+        (await CaptionAsync("Still here?", 5)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
     public async Task An_interpreter_switches_between_their_two_languages_and_everyone_sees_it()
     {
         // T-598 (Microsoft Support "Use language interpretation in Microsoft Teams meetings", read 2026-12-15).

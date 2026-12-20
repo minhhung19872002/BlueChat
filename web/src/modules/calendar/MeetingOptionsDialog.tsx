@@ -203,6 +203,8 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
         {options.hideAttendeeNames && <p className="bc-meeting-note">{t("meetingOptions.hideAttendeeNamesNote")}</p>}
         {options.preventScreenCapture && <p className="bc-meeting-note">{t("meetingOptions.preventScreenCaptureNote")}</p>}
         {options.endToEndEncryption && <p className="bc-meeting-note">{t("meetingOptions.endToEndEncryptionNote")}</p>}
+        <CartCaptionsOption meetingId={meeting.id} on={options.cartCaptions === true} saved={loaded.data?.cartCaptions === true}
+          onChange={(on) => set({ cartCaptions: on })} />
         {options.preventCopying && <p className="bc-meeting-note">{t("meetingOptions.preventCopyingNote")}</p>}
         {(options.watermarkSharedContent || options.watermarkVideo) && <p className="bc-meeting-note">{t("meetingOptions.watermarkNote")}</p>}
         {/* "Enable Green room" (T-600): a scheduled meeting, with specific presenters or only organisers. */}
@@ -283,5 +285,27 @@ function InterpretationOptions({ options, set, members }: { options: MeetingOpti
         {t("meetingOptions.interpreterAdd")}</button>}
       {members.length === 0 && <p className="bc-meeting-note">{t("meetingOptions.interpreterNone")}</p>}
     </fieldset>}
+  </>;
+}
+
+/**
+ * Accessibility > "Provide CART captions" (T-793; Microsoft Support "Use CART captions in a Microsoft Teams meeting (human generated
+ * captions)", read 2026-12-20): turned on and saved, "select Copy link" and "send it to the CART captioner".
+ */
+function CartCaptionsOption({ meetingId, on, saved, onChange }: { meetingId: string; on: boolean; saved: boolean; onChange: (on: boolean) => void }) {
+  const { t } = useTranslation();
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    const link = await meetingsApi.cartLink(meetingId).catch(() => null);
+    if (!link) return;
+    await navigator.clipboard?.writeText(link).catch(() => undefined);
+    setCopied(true);
+  };
+  return <>
+    <label className="bc-meeting-switch"><input type="checkbox" checked={on} onChange={(e) => { setCopied(false); onChange(e.target.checked); }} />
+      {t("meetingOptions.cartCaptions")}</label>
+    {on && <p className="bc-meeting-note">{t("meetingOptions.cartNote")}</p>}
+    {on && saved && <button type="button" onClick={() => void copy()}>{t("meetingOptions.cartCopyLink")}</button>}
+    {copied && <p className="bc-meeting-note" role="status">{t("meetingOptions.cartCopied")}</p>}
   </>;
 }
