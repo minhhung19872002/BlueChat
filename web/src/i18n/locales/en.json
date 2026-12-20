@@ -3853,6 +3853,8 @@
     "previewFailed": "The attendee preview couldn't open. The town hall has to be live."
   },
   "apps": {
+    "search": "Find an app",
+    "noneFound": "No apps match.",
     "builtIn": "Apps in BlueChat",
     "blocked": "Blocked",
     "blockedBody": "Your organization's policy blocks this app for you.",

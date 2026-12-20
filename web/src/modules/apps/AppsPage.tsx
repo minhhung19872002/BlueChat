@@ -7,6 +7,9 @@ import { useSession } from "../../store/session";
 import { BUILT_IN_APPS, type BuiltInApp } from "./appAccess";
 import { MyAppSubmissions } from "./MyAppSubmissions";
 
+/** Lower case without accents, so "dien" finds "Điện". */
+const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase();
+
 /** One empty list: a selector returning a new [] each time would re-render without end once the session is gone. */
 const NONE: string[] = [];
 
@@ -30,6 +33,14 @@ export default function AppsPage() {
   const isBlocked = (app: BuiltInApp) => blocked.includes(app);
   // The organisation's own tiles from BlueAdmin (P-CHAT-15): links that open in a new tab; nothing shows while loading or on failure.
   const [tiles, setTiles] = useState<OrganisationTile[]>([]);
+  // "Browse your apps in a new list view designed to make finding and launching apps easier" (T-816): a filter by name and description.
+  const [query, setQuery] = useState("");
+  const matches = (...texts: (string | null | undefined)[]) => {
+    const wanted = fold(query.trim());
+    return wanted.length === 0 || texts.some((text) => text && fold(text).includes(wanted));
+  };
+  const apps = BUILT_IN_APPS.filter((app) => matches(t(`apps.app.${app}.name`), t(`apps.app.${app}.body`)));
+  const shownTiles = tiles.filter((tile) => matches(tile.name, tile.description));
   useEffect(() => {
     let live = true;
     organisationTiles().then((items) => { if (live) setTiles(items); }, () => undefined);
@@ -39,8 +50,11 @@ export default function AppsPage() {
     <div className={`bc-module bc-apps-page${open ? " bc-apps-detail-open" : ""}`}>
       <section className="bc-list" aria-label={t("shell.list", { app: t("nav.apps") })}>
         <Typography.Title level={1} className="bc-list-title">{t("nav.apps")}</Typography.Title>
+        <input type="search" className="bc-apps-search" aria-label={t("apps.search")} placeholder={t("apps.search")} value={query}
+          onChange={(event) => setQuery(event.target.value)} />
+        {apps.length === 0 && shownTiles.length === 0 && <p className="bc-teams-status" role="status">{t("apps.noneFound")}</p>}
         <ul className="bc-apps-list" aria-label={t("apps.builtIn")}>
-          {BUILT_IN_APPS.map((app) => <li key={app}>
+          {apps.map((app) => <li key={app}>
             <button type="button" className="bc-apps-item" aria-current={selected === app ? "true" : undefined} onClick={() => choose(app)}>
               <span className="bc-apps-icon" aria-hidden="true">{ICONS[app]}</span>
               <span className="bc-apps-name">{t(`apps.app.${app}.name`)}</span>
@@ -48,10 +62,10 @@ export default function AppsPage() {
             </button>
           </li>)}
         </ul>
-        {tiles.length > 0 && <>
+        {shownTiles.length > 0 && <>
           <h2 className="bc-apps-heading">{t("apps.organisation")}</h2>
           <ul className="bc-apps-list" aria-label={t("apps.organisation")}>
-            {tiles.map((tile) => <li key={tile.id}>
+            {shownTiles.map((tile) => <li key={tile.id}>
               <a className="bc-apps-item" href={tile.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"
                 title={tile.description ?? undefined} aria-label={t("apps.openTile", { name: tile.name })}>
                 <span className="bc-apps-icon" aria-hidden="true">{tile.iconUrl

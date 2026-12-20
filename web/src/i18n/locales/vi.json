@@ -3853,6 +3853,8 @@
     "previewFailed": "Không mở được bản xem trước. Town hall phải đang diễn ra."
   },
   "apps": {
+    "search": "Tìm ứng dụng",
+    "noneFound": "Không có ứng dụng nào khớp.",
     "builtIn": "Ứng dụng trong BlueChat",
     "blocked": "Bị chặn",
     "blockedBody": "Chính sách của tổ chức chặn ứng dụng này với bạn.",

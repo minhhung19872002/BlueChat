@@ -25,6 +25,16 @@ describe("apps page", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
+  it("finds an app by name (T-816)", () => {
+    useSession.getState().setMe(me([]));
+    render(<AppsPage />);
+    fireEvent.change(screen.getByRole("searchbox", { name: "Find an app" }), { target: { value: "POLL" } });
+    expect(screen.getByRole("button", { name: /Polls/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Incoming webhook/ })).toBeNull();
+    fireEvent.change(screen.getByRole("searchbox", { name: "Find an app" }), { target: { value: "zzz" } });
+    expect(screen.getByText("No apps match.")).toBeTruthy();
+  });
+
   it("on a phone shows the chosen app instead of the list, with a way back (BUG-143)", () => {
     useSession.getState().setMe(me([]));
     const { container } = render(<AppsPage />);
