@@ -292,6 +292,9 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
   const [leaving, setLeaving] = useState<{ id: string; title: string; removeHistory: boolean } | null>(null);
   // "Remove chat history" only where my messaging policy lets me delete chats (T-629).
   const deleteChat = useSession((state) => state.me?.deleteChat) !== false;
+  const mutedSectionOn = useSession((state) => state.settings.mutedChatsSection) !== false;
+  const meetingSectionOn = useSession((state) => state.settings.meetingChatsSection) === true;
+  const mutedFirst = useSession((state) => state.settings.systemSectionOrder?.[0] === "muted");
   const [mobileThread, setMobileThread] = useState(Boolean(selectedId));
   const overriding = Boolean(mainOverride);
   useEffect(() => { if (overriding) setMobileThread(true); }, [overriding]);
@@ -327,9 +330,15 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
   const mutedApart = listFilter === "all" && !query;
   // Meeting chats too (T-311; Microsoft Support "What's new in Microsoft Teams", June 2026, read 2026-12-13: "Muted chats and meeting
   // chats are grouped in separate sections"); a muted meeting chat stays under Muted.
-  const others = mutedApart ? unsorted.filter((conversation) => !conversation.muted && !conversation.meeting) : unsorted;
-  const meetingOthers = mutedApart ? unsorted.filter((conversation) => !conversation.muted && conversation.meeting) : [];
-  const mutedOthers = mutedApart ? unsorted.filter((conversation) => conversation.muted) : [];
+  // Each is a system section the person turns on or off and orders in Settings (T-823; Message Center MC1269864, updated 2026-11-05:
+  // Muted chats "Enabled by default", Meeting chats "Disabled by default"; "Chats in Favorites or user-created sections are not moved").
+  const mutedOn = mutedApart && mutedSectionOn;
+  const meetingsOn = mutedApart && meetingSectionOn;
+  const inMuted = (conversation: ConversationSummary) => mutedOn && conversation.muted === true;
+  const inMeetings = (conversation: ConversationSummary) => meetingsOn && conversation.meeting === true && !inMuted(conversation);
+  const others = unsorted.filter((conversation) => !inMuted(conversation) && !inMeetings(conversation));
+  const meetingOthers = unsorted.filter(inMeetings);
+  const mutedOthers = unsorted.filter(inMuted);
   const [sectionMenu, setSectionMenu] = useState<string | null>(null);
   // Folded sections of the list (T-418), kept on this device: their chats are hidden under the heading.
   const [folded, setFoldedState] = useState<Set<string>>(() => {
@@ -738,10 +747,12 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
             })}
             {onSectionAction && <button type="button" className="bc-chat-jump" onClick={() => sectionAct({ type: "create" })}>{t("chat.sections.new")}</button>}
             {(others.length > 0 || draggingChat) && <div className="bc-chat-plain-list" {...dropTarget(null)}><div className="bc-chat-section-label">{t("chat.conversations")}</div>{others.map(item)}</div>}
-            {meetingOthers.length > 0 && <div className="bc-chat-plain-list" role="group" aria-label={t("chat.meetingSection")}>
-              <div className="bc-chat-section-label">{t("chat.meetingSection")}</div>{meetingOthers.map(item)}</div>}
-            {mutedOthers.length > 0 && <div className="bc-chat-plain-list" role="group" aria-label={t("chat.mutedSection")}>
-              <div className="bc-chat-section-label">{t("chat.mutedSection")}</div>{mutedOthers.map(item)}</div>}
+            {(mutedFirst ? ["muted", "meetings"] as const : ["meetings", "muted"] as const).map((kind) => {
+              const list = kind === "muted" ? mutedOthers : meetingOthers;
+              const label = t(kind === "muted" ? "chat.mutedSection" : "chat.meetingSection");
+              return list.length > 0 && <div key={kind} className="bc-chat-plain-list" role="group" aria-label={label}>
+                <div className="bc-chat-section-label">{label}</div>{list.map(item)}</div>;
+            })}
           </>}
           {!loading && (listFilter === "all" || listFilter === "channels") && channelsSection}
         </>}

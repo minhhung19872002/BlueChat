@@ -1,6 +1,7 @@
-import { within, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, within, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatWorkspace } from "./ChatWorkspace";
+import { useSession } from "../../store/session";
 
 vi.mock("../../api/tus", () => ({ fileObjectUrl: vi.fn() }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }) }));
@@ -288,10 +289,19 @@ describe("chat workspace", () => {
     const mutedSection = screen.getByRole("group", { name: "chat.mutedSection" });
     expect(within(mutedSection).getByRole("button", { name: /Muted one/ })).toBeTruthy();
     expect(within(mutedSection).queryByRole("button", { name: "Unread one" })).toBeNull();
-    // T-311: meeting chats too, apart from the other chats.
+    // T-823: the Meeting chats section is off until turned on in Settings; then it holds the meeting chats, in the chosen order.
+    expect(screen.queryByRole("group", { name: "chat.meetingSection" })).toBeNull();
+    act(() => useSession.setState((state) => ({ settings: { ...state.settings, meetingChatsSection: true, systemSectionOrder: ["muted", "meetings"] } })));
     const meetingSection = screen.getByRole("group", { name: "chat.meetingSection" });
     expect(within(meetingSection).getByRole("button", { name: /Meeting one/ })).toBeTruthy();
     expect(within(meetingSection).queryByRole("button", { name: /Unread one/ })).toBeNull();
+    expect(screen.getAllByRole("group").filter((g) => g.getAttribute("aria-label")?.endsWith("Section")).map((g) => g.getAttribute("aria-label")))
+      .toEqual(["chat.mutedSection", "chat.meetingSection"]);
+    // Muted chats section turned off: muted chats stay among the others.
+    act(() => useSession.setState((state) => ({ settings: { ...state.settings, mutedChatsSection: false } })));
+    expect(screen.queryByRole("group", { name: "chat.mutedSection" })).toBeNull();
+    expect(screen.getByRole("button", { name: /Muted one/ })).toBeTruthy();
+    act(() => useSession.setState((state) => ({ settings: { ...state.settings, mutedChatsSection: undefined, meetingChatsSection: undefined, systemSectionOrder: undefined } })));
 
     fireEvent.click(screen.getByRole("button", { name: "chat.filter.unread" }));
     expect(screen.queryByRole("button", { name: "Pinned one" })).toBeNull();

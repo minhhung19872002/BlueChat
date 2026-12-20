@@ -85,6 +85,10 @@ export interface UserSettings {
   meetingStartNotifications?: boolean;
   /** "Meet now start notifications" (T-706). */
   meetNowStartNotifications?: boolean;
+  /** The chat list's system sections (T-823): "Muted chats" (on by default) and "Meeting chats" (off by default), and their order. */
+  mutedChatsSection?: boolean;
+  meetingChatsSection?: boolean;
+  systemSectionOrder?: ("meetings" | "muted")[];
   callTargetUserId?: string | null;
   callGroup?: string[];
   /** Rung for the call groups I am in (off by default). */

@@ -329,6 +329,19 @@ public sealed record UserSettingsDto
     /// 2026-12-16): someone starting "Meet now" in a channel I read.</summary>
     public bool MeetNowStartNotifications { get; init; } = true;
 
+    /// <summary>The "Muted chats" system section of the chat list (T-823; Message Center MC1269864, updated 2026-11-05: "Enabled by default",
+    /// "Users can enable/disable and reorder these sections"). Off, muted chats stay among the others.</summary>
+    public bool MutedChatsSection { get; init; } = true;
+
+    /// <summary>The "Meeting chats" system section (T-823; MC1269864: "Disabled by default", "When enabled by the user, meeting chats that
+    /// are not in Favorites or user-created sections automatically move to this section").</summary>
+    public bool MeetingChatsSection { get; init; }
+
+    /// <summary>The order of the two system sections below the chat list (T-823): "Users can drag and drop these sections to reorder them".</summary>
+    public IReadOnlyList<string> SystemSectionOrder { get; init; } = ["meetings", "muted"];
+
+    public static readonly IReadOnlyList<string> SystemSections = ["meetings", "muted"];
+
     /// <summary>Suggest scheduling a message while the other person is outside their work hours (T-486, T-487); Microsoft Support
     /// "Schedule send suggestions in Teams chat": people can turn the suggestions off.</summary>
     public bool ScheduleSendSuggestions { get; init; } = true;
@@ -444,6 +457,8 @@ public sealed class UpdateMySettingsValidator : AbstractValidator<UpdateMySettin
         RuleFor(x => x.Settings.QuickReactions).Must(list => list is not null && list.Count <= UserSettingsDto.MaxQuickReactions
             && list.Distinct().Count() == list.Count && list.All(emoji => !string.IsNullOrWhiteSpace(emoji) && emoji.Length <= 64))
             .WithErrorCode("settings_invalid");
+        RuleFor(x => x.Settings.SystemSectionOrder).Must(order => order is not null && order.Count == UserSettingsDto.SystemSections.Count
+            && UserSettingsDto.SystemSections.All(order.Contains)).WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.Ringtone).Must(value => UserSettingsDto.Ringtones.Contains(value)).WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.ForwardedRingtone).Must(value => UserSettingsDto.Ringtones.Contains(value)).WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.IncomingCallWindow).Must(value => value is "small" or "large").WithErrorCode("settings_invalid");

@@ -174,6 +174,18 @@ public sealed class MessageReminderTests(StackFixture stack)
         await StackFixture.DataAsync(await ben.Client.PutAsJsonAsync("/api/v1/me/settings", changed));
         (await StackFixture.DataAsync(await ben.Client.GetAsync("/api/v1/me/settings"))).GetProperty("scheduleSendSuggestions").GetBoolean().Should().BeFalse();
 
+        // The chat list's system sections (T-823): Muted on, Meeting chats off, meetings above muted; the order names both, once.
+        (settings.GetProperty("mutedChatsSection").GetBoolean(), settings.GetProperty("meetingChatsSection").GetBoolean()).Should().Be((true, false));
+        settings.GetProperty("systemSectionOrder").EnumerateArray().Select(e => e.GetString()).Should().Equal("meetings", "muted");
+        changed["meetingChatsSection"] = JsonSerializer.SerializeToElement(true);
+        changed["systemSectionOrder"] = JsonSerializer.SerializeToElement(new[] { "muted", "meetings" });
+        var sections = await StackFixture.DataAsync(await ben.Client.PutAsJsonAsync("/api/v1/me/settings", changed));
+        sections.GetProperty("meetingChatsSection").GetBoolean().Should().BeTrue();
+        sections.GetProperty("systemSectionOrder").EnumerateArray().Select(e => e.GetString()).Should().Equal("muted", "meetings");
+        changed["systemSectionOrder"] = JsonSerializer.SerializeToElement(new[] { "muted", "muted" });
+        (await ben.Client.PutAsJsonAsync("/api/v1/me/settings", changed)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        changed["systemSectionOrder"] = JsonSerializer.SerializeToElement(new[] { "muted", "meetings" });
+
         // The ring for calls (T-357): "classic" by default, one of BlueChat's own rings, nothing else.
         settings.GetProperty("ringtone").GetString().Should().Be("classic");
         changed["enterKey"] = JsonSerializer.SerializeToElement("newline");

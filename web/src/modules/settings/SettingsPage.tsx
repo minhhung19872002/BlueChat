@@ -378,6 +378,18 @@ function NotificationsCard({ settings, change }: { settings: UserSettings; chang
     <Form.Item label={t("settings.scheduleSuggestions")} extra={t("settings.scheduleSuggestionsHelp")} htmlFor="bc-schedule-suggestions">
       <Switch id="bc-schedule-suggestions" checked={settings.scheduleSendSuggestions !== false} onChange={(value) => change("scheduleSendSuggestions", value)} />
     </Form.Item>
+    {/* The chat list's system sections (T-823; Message Center MC1269864: "Direct users to Settings > Chats and channels to manage these sections"). */}
+    <Form.Item label={t("settings.mutedChatsSection")} extra={t("settings.mutedChatsSectionHelp")} htmlFor="bc-muted-section">
+      <Switch id="bc-muted-section" checked={settings.mutedChatsSection !== false} onChange={(value) => change("mutedChatsSection", value)} />
+    </Form.Item>
+    <Form.Item label={t("settings.meetingChatsSection")} extra={t("settings.meetingChatsSectionHelp")} htmlFor="bc-meeting-section">
+      <Switch id="bc-meeting-section" checked={settings.meetingChatsSection === true} onChange={(value) => change("meetingChatsSection", value)} />
+    </Form.Item>
+    <Form.Item label={t("settings.systemSectionOrder")} htmlFor="bc-section-order">
+      <Select id="bc-section-order" value={settings.systemSectionOrder?.[0] === "muted" ? "muted" : "meetings"} style={{ minWidth: 260 }}
+        onChange={(first) => change("systemSectionOrder", first === "muted" ? ["muted", "meetings"] : ["meetings", "muted"])}
+        options={(["meetings", "muted"] as const).map((value) => ({ value, label: t(`settings.systemSectionFirst_${value}`) }))} />
+    </Form.Item>
     {/* Chat and channel notifications (T-576). */}
     <Form.Item label={t("settings.chatNotifications")} extra={t("settings.chatNotificationsHelp")}>
       <div className="bc-calendar-notifications">
