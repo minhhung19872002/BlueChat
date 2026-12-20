@@ -404,7 +404,32 @@ public sealed class WebinarTests(StackFixture stack)
         // Taken back: the link no longer shows it.
         await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{meetingId}/webinar/recording", new { recordingId = (Guid?)null }));
         (await anon.GetAsync($"/api/v1/webinars/{code}/recording?t={token}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        // The organiser's events policy lets only webinars for the organisation publish (T-809): this public one may not.
+        var (policyScope, policyDb) = stack.Db(tenantId);
+        using (policyScope)
+        {
+            var policy = new Policy { Type = PolicyType.LiveEvents, Name = "Private webinars publish",
+                Settings = """{"allowedWebinarTypesForRecordingPublish":"EveryoneInCompanyIncludingGuests"}""" };
+            policyDb.Policies.Add(policy);
+            policyDb.PolicyAssignments.Add(new PolicyAssignment { PolicyId = policy.Id, UserId = org.Id, Type = PolicyType.LiveEvents });
+            await policyDb.SaveChangesAsync();
+        }
+
+        var refused = await org.Client.PutAsJsonAsync($"/api/v1/meetings/{meetingId}/webinar/recording", new { recordingId = ready.Id });
+        refused.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await refused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().Should().Be("recording_publish_off");
     }
+
+    [Theory]
+    [InlineData(BlueChat.Infrastructure.Policies.RecordingPublishTypes.Everyone, true, true)]
+    [InlineData(BlueChat.Infrastructure.Policies.RecordingPublishTypes.Everyone, false, true)]
+    [InlineData(BlueChat.Infrastructure.Policies.RecordingPublishTypes.EveryoneInCompanyIncludingGuests, true, false)]
+    [InlineData(BlueChat.Infrastructure.Policies.RecordingPublishTypes.EveryoneInCompanyIncludingGuests, false, true)]
+    [InlineData(BlueChat.Infrastructure.Policies.RecordingPublishTypes.InviteOnly, false, false)]
+    [InlineData(BlueChat.Infrastructure.Policies.RecordingPublishTypes.None, false, false)]
+    public void Which_webinars_may_publish_their_recording(BlueChat.Infrastructure.Policies.RecordingPublishTypes types, bool publicWebinar, bool allowed) =>
+        BlueChat.Application.Features.Meetings.PublishWebinarRecordingHandler.PublishAllowed(types, publicWebinar).Should().Be(allowed);
 
     [Fact]
     public async Task The_organiser_words_registrant_mails_where_the_events_policy_allows()

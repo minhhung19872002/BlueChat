@@ -22,7 +22,8 @@ public sealed record GetWebinarRecording(string Code, string Token) : IRequest<R
 
 public sealed record GetWebinarRecordingFile(string Code, string Token, string File) : IRequest<RecordingFileDto>;
 
-public sealed class PublishWebinarRecordingHandler(BlueChatDbContext db, MeetingAccess access, WebinarRegistrations registrations, TimeProvider clock)
+public sealed class PublishWebinarRecordingHandler(BlueChatDbContext db, MeetingAccess access, WebinarRegistrations registrations, TimeProvider clock,
+    BlueChat.Infrastructure.Policies.IPolicyResolver policies)
     : IRequestHandler<PublishWebinarRecording, WebinarSettingsDto>
 {
     public async Task<WebinarSettingsDto> Handle(PublishWebinarRecording request, CancellationToken ct)
@@ -35,6 +36,12 @@ public sealed class PublishWebinarRecordingHandler(BlueChatDbContext db, Meeting
             if (!await db.Recordings.AnyAsync(r => r.Id == recordingId && r.ConversationId == meeting.ConversationId && r.Status == RecordingStatus.Ready, ct))
             {
                 throw AppException.NotFound("recording_not_found");
+            }
+
+            // The organiser's events policy says which webinars may publish recordings (T-809).
+            if (!PublishAllowed((await policies.EventsAsync(meeting.OrganizerId, ct)).AllowedWebinarTypesForRecordingPublish, webinar.Public))
+            {
+                throw AppException.Forbidden("recording_publish_off");
             }
 
             if (webinar.RecordingId != recordingId)
@@ -60,6 +67,10 @@ public sealed class PublishWebinarRecordingHandler(BlueChatDbContext db, Meeting
         await db.SaveChangesAsync(ct);
         return WebinarRules.Dto(webinar);
     }
+
+    public static bool PublishAllowed(BlueChat.Infrastructure.Policies.RecordingPublishTypes types, bool publicWebinar) =>
+        types == BlueChat.Infrastructure.Policies.RecordingPublishTypes.Everyone
+        || !publicWebinar && types == BlueChat.Infrastructure.Policies.RecordingPublishTypes.EveryoneInCompanyIncludingGuests;
 }
 
 public sealed class WebinarRecordingAccess(BlueChatDbContext db, WebinarLookup lookup)

@@ -575,6 +575,7 @@
   "error.lobby_chat_off": "Chat phòng chờ đã bị tắt cho cuộc họp này.",
   "error.call_rating_invalid": "Đánh giá cuộc gọi không hợp lệ.",
   "error.call_survey_off": "Khảo sát chất lượng cuộc gọi đã bị tắt với bạn.",
+  "error.recording_publish_off": "Chính sách sự kiện của tổ chức không cho công bố bản ghi của webinar này.",
   "error.external_request_pending": "Hãy chấp nhận yêu cầu chat trước.",
   "error.card_action_unsupported": "Chỉ thẻ của bot mới gửi hành động về bot.",
   "error.card_action_invalid": "Hành động thẻ không hợp lệ.",

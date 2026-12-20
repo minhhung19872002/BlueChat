@@ -694,6 +694,13 @@ public sealed record EventsPolicySettings
 
     public bool RecordingForTownhall { get; init; } = true;
 
+    /// <summary>"AllowedWebinarTypesForRecordingPublish" (T-809; Set-CsTeamsEventsPolicy, updated 2026-08-05): "which types of events up to 1,000
+    /// attendees can have their recordings published": None, InviteOnly, EveryoneInCompanyIncludingGuests, Everyone. Read as the widest
+    /// audience whose webinar may publish (the settings reference's "Event types up to 1k that may publish recordings", default "Public"):
+    /// a private webinar (the organisation) needs EveryoneInCompanyIncludingGuests or Everyone, a public one Everyone. BlueChat has no
+    /// invite-only webinars, so InviteOnly publishes none.</summary>
+    public RecordingPublishTypes AllowedWebinarTypesForRecordingPublish { get; init; } = RecordingPublishTypes.Everyone;
+
     /// <summary>"TownhallMaxResolution" (T-670; Set-CsTeamsEventsPolicy, updated 2026-08-05, read 2026-12-15): "This policy sets the maximum
     /// video resolution supported in events optimized for a large audience." "Max720p", "Max1080p", and "MicrosoftManaged" (the default): "up
     /// to 720p except for those customers whose networks have been assessed by Microsoft to support up to 1080p" — BlueChat assesses no
@@ -981,6 +988,15 @@ public enum ScreenSharingMode
     Disabled,
     SingleApplication,
     EntireScreen,
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<RecordingPublishTypes>))]
+public enum RecordingPublishTypes
+{
+    None,
+    InviteOnly,
+    EveryoneInCompanyIncludingGuests,
+    Everyone,
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<EventAccess>))]

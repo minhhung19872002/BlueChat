@@ -115,6 +115,8 @@ export const POLICY_FIELDS: Record<number, Field[]> = {
     { key: "eventAccessType", kind: "choice", options: ["Everyone", "EveryoneInCompanyExcludingGuests"] },
     { key: "townhallEventAttendeeAccess", kind: "choice", options: ["Everyone", "EveryoneInCompanyExcludingGuests"] },
     { key: "recordingForWebinar", kind: "bool" }, { key: "recordingForTownhall", kind: "bool" },
+    // T-809: which webinars may publish their recording to registrants (BlueChat has no invite-only webinars).
+    { key: "allowedWebinarTypesForRecordingPublish", kind: "choice", options: ["Everyone", "EveryoneInCompanyIncludingGuests", "None"] },
     { key: "allowEngagementReport", kind: "choice", options: ["Enabled", "Disabled", "ForceEnabled", "ForceDisabled"] },
     { key: "townhallChatExperience", kind: "choice", options: ["Optimized", "None"] },
     { key: "townhallMaxResolution", kind: "choice", options: ["MicrosoftManaged", "Max720p", "Max1080p"] },

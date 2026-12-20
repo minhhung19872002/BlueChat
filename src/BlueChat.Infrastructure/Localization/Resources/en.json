@@ -575,6 +575,7 @@
   "error.lobby_chat_off": "Lobby chat is turned off for this meeting.",
   "error.call_rating_invalid": "The call rating is not valid.",
   "error.call_survey_off": "Call quality surveys are turned off for you.",
+  "error.recording_publish_off": "This webinar's recording can't be published under your organisation's events policy.",
   "error.external_request_pending": "Accept the chat request first.",
   "error.card_action_unsupported": "Only a bot's card sends its actions back to it.",
   "error.card_action_invalid": "This card action is not valid.",
