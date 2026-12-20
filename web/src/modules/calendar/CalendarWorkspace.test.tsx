@@ -16,9 +16,14 @@ const setCategories = vi.fn((_id: string, _c: string[]) => Promise.resolve({}));
 const cancelMeeting = vi.fn((_id: string) => Promise.resolve({}));
 const removeFromCalendar = vi.fn((_id: string) => Promise.resolve(true));
 const forward = vi.fn((_id: string, _ids: string[], _note: string | null) => Promise.resolve({}));
+const availability = vi.fn((_ids: string[], _from: string, _to: string, _except?: string) => Promise.resolve([] as unknown[]));
+const update = vi.fn((_id: string, _body: unknown) => Promise.resolve({}));
+// jsdom has no DragEvent: a mouse event carries clientY the same way.
+if (!("DragEvent" in window)) Object.defineProperty(window, "DragEvent", { value: class extends MouseEvent {}, configurable: true });
 vi.mock("../../api/meetings", async (original) => ({
   ...(await original<typeof import("../../api/meetings")>()),
-  meetingsApi: { setShowAs: (id: string, v: number) => setShowAs(id, v), setCategories: (id: string, c: string[]) => setCategories(id, c), availability: vi.fn().mockResolvedValue([]), list: (from: Date, to: Date) => list(from, to), respond: (id: string, r: number, note?: string, occurrence?: string) => occurrence ? respond(id, r, note, occurrence) : note === undefined ? respond(id, r) : respond(id, r, note), create: (i: unknown) => create(i), cancel: (id: string) => cancelMeeting(id), removeFromCalendar: (id: string) => removeFromCalendar(id),
+  meetingsApi: { setShowAs: (id: string, v: number) => setShowAs(id, v), setCategories: (id: string, c: string[]) => setCategories(id, c), availability: (ids: string[], from: string, to: string, except?: string) => availability(ids, from, to, except),
+    update: (id: string, body: unknown) => update(id, body), list: (from: Date, to: Date) => list(from, to), respond: (id: string, r: number, note?: string, occurrence?: string) => occurrence ? respond(id, r, note, occurrence) : note === undefined ? respond(id, r) : respond(id, r, note), create: (i: unknown) => create(i), cancel: (id: string) => cancelMeeting(id), removeFromCalendar: (id: string) => removeFromCalendar(id),
     forward: (id: string, ids: string[], note: string | null) => forward(id, ids, note),
     options: () => options(), setOptions: (id: string, o: unknown) => setOptions(id, o),
     cancelOccurrence: (id: string, at: string) => cancelOccurrence(id, at),
@@ -89,6 +94,32 @@ describe("calendar", () => {
       expect(screen.queryByRole("combobox", { name: "Add channel" })).toBeNull();
     } finally {
       session.me = { userId: "me" };
+    }
+  });
+
+  it("drags my meeting to a new time on the grid, says who is busy then, and sends the update (T-796)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-02T03:00:00Z") });
+    try {
+      list.mockResolvedValue([meeting({ organizerId: "me", startAt: "2026-12-02T02:00:00Z", endAt: "2026-12-02T03:00:00Z", // 09:00-10:00 in Hanoi
+        invitees: [{ userId: "ann", email: null, displayName: "Ann", required: true, response: 1 }] })]);
+      availability.mockResolvedValue([{ userId: "ann", busy: [{ startAt: "2026-12-02T04:30:00Z", endAt: "2026-12-02T05:00:00Z", kind: 0 }] }]);
+      renderCalendar();
+      await screen.findByText("Sprint review");
+      fireEvent.click(screen.getByRole("checkbox", { name: "Show on a time grid" }));
+      const event = screen.getByRole("region", { name: "Day on a time grid" }).querySelector<HTMLElement>(".bc-calendar-timeline-event")!;
+
+      fireEvent.dragStart(event, { clientY: 0 });
+      fireEvent.drop(event.parentElement!, { clientY: 11 * 60 * 24 / 30 }); // 11:00 in Hanoi
+      expect(await screen.findByText(/Busy then: Ann/)).toBeTruthy();
+      expect(availability).toHaveBeenCalledWith(["ann"], "2026-12-02T04:00:00.000Z", "2026-12-02T05:00:00.000Z", "m1");
+      expect(update).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: "Send update" }));
+      await waitFor(() => expect(update).toHaveBeenCalledWith("m1", expect.objectContaining({
+        title: "Sprint review", startAt: "2026-12-02T04:00:00.000Z", endAt: "2026-12-02T05:00:00.000Z", invitees: [{ userId: "ann", required: true }] })));
+      await waitFor(() => expect(screen.queryByText(/Busy then: Ann/)).toBeNull());
+    } finally {
+      localStorage.removeItem("bc.calendar.timeline");
+      vi.useRealTimers();
     }
   });
 

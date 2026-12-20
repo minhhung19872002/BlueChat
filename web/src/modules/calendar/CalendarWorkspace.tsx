@@ -102,6 +102,9 @@ export function CalendarWorkspace() {
   const [creating, setCreating] = useState(false);
   // "Duplicate event" (T-795): a new meeting from this one.
   const [duplicating, setDuplicating] = useState<Meeting | null>(null);
+  // "Send update" (T-796): editing one of my one-off meetings, or a meeting dragged to a new time waiting to be sent.
+  const [editing, setEditing] = useState<Meeting | null>(null);
+  const [dragged, setDragged] = useState<{ meeting: Meeting; start: Date; end: Date; busy: string[] | null } | null>(null);
   // The meeting and events policies decide which kinds I may schedule (BUG-134).
   const policy = useSession((s) => s.me);
   const [creatingWebinar, setCreatingWebinar] = useState(false);
@@ -282,6 +285,32 @@ export function CalendarWorkspace() {
     void meetingsApi.moveOccurrence(moving.meeting.id, moving.meeting.occurrenceStart, start, new Date(start.getTime() + length))
       .then(() => { setMoving(null); refresh(); }).catch(() => undefined);
   };
+  // Dropped on a new time (T-796): "You'll be notified of invitees' availability before you update the meeting time."
+  const movable = (m: Meeting) => m.organizerId === me && m.type === 0 && !m.cancelled && (m.recurrence === null || !!m.occurrenceStart);
+  const dropped = (m: Meeting, minute: number) => {
+    const start = zonedInstant(selection, minute, timeZone);
+    if (start.getTime() === new Date(m.startAt).getTime()) return;
+    const end = new Date(start.getTime() + new Date(m.endAt).getTime() - new Date(m.startAt).getTime());
+    const people = m.invitees.filter((i) => i.userId && i.userId !== me);
+    setDragged({ meeting: m, start, end, busy: people.length === 0 ? [] : null });
+    if (people.length === 0) return;
+    void meetingsApi.availability(people.map((p) => p.userId!), start.toISOString(), end.toISOString(), m.id)
+      .then((all) => all.filter((a) => a.busy.some((b) => new Date(b.startAt) < end && new Date(b.endAt) > start))
+        .map((a) => people.find((p) => p.userId === a.userId)?.displayName ?? ""))
+      .catch(() => [] as string[])
+      .then((busy) => setDragged((now) => (now && now.meeting === m && now.start === start ? { ...now, busy } : now)));
+  };
+  const sendMove = () => {
+    if (!dragged) return;
+    const { meeting: m, start, end } = dragged;
+    const sent = m.occurrenceStart ? meetingsApi.moveOccurrence(m.id, m.occurrenceStart, start, end)
+      : meetingsApi.update(m.id, {
+        title: m.title, descriptionHtml: m.descriptionHtml, startAt: start.toISOString(), endAt: end.toISOString(), timeZone: m.timeZone,
+        recurrence: m.recurrence,
+        invitees: m.invitees.filter((i) => i.userId || i.email).map((i) => (i.userId ? { userId: i.userId, required: i.required } : { email: i.email!, required: i.required })),
+      });
+    void sent.then(() => { setDragged(null); refresh(); }).catch((failure) => setNotice(failure instanceof Error ? failure.message : t("meeting.failed")));
+  };
   // "Search your calendar." Alt+Q (T-401; Microsoft Support "Keyboard shortcuts for Microsoft Teams", read 2026-12-14): the meetings
   // loaded for the days shown whose title holds the words typed, in time order, each with its day.
   const searching = query.trim().toLocaleLowerCase(i18n.language);
@@ -396,7 +425,13 @@ export function CalendarWorkspace() {
               {TIME_SCALES.map((s) => <option key={s} value={s}>{t("calendar.minutes", { count: s })}</option>)}
             </select></label>}
           </div>}
-          {!searching && timeline && <DayTimeline meetings={dayMeetings} day={selection} timeZone={timeZone} scale={scale} />}
+          {!searching && timeline && dragged && <div className="bc-calendar-move" role="alertdialog" aria-label={t("meeting.sendUpdate")}>
+            <p>{t("meeting.moveTo", { title: dragged.meeting.title, time: new Intl.DateTimeFormat(i18n.language, { timeZone, hour: "2-digit", minute: "2-digit" }).format(dragged.start) })}
+              {" "}{dragged.busy === null ? t("meeting.moveChecking") : dragged.busy.length > 0 ? t("meeting.moveBusy", { names: dragged.busy.join(", ") }) : t("meeting.moveFree")}</p>
+            <button type="button" onClick={() => setDragged(null)}>{t("meeting.cancelEdit")}</button>
+            <button type="button" className="bc-primary" disabled={dragged.busy === null} onClick={sendMove}>{t("meeting.sendUpdate")}</button>
+          </div>}
+          {!searching && timeline && <DayTimeline meetings={dayMeetings} day={selection} timeZone={timeZone} scale={scale} canMove={movable} onMove={dropped} />}
           {notice && <p className="bc-calendar-unavailable" role="alert">{notice}
             <button type="button" onClick={() => setNotice(null)}>{t("call.dismiss")}</button></p>}
           {meetings.isError && <div className="bc-calendar-unavailable" role="alert"><h4>{t("calendar.loadFailed")}</h4>
@@ -475,6 +510,7 @@ export function CalendarWorkspace() {
                   <CopyMeetingLink joinCode={m.joinCode} />
                   {m.organizerId !== me && m.myResponse !== null && <button type="button" title="Ctrl+Alt+F" onClick={() => setForwarding(m)}>{t("meeting.forward")}</button>}
                   {m.organizerId === me && m.type === 0 && <button type="button" onClick={() => setDuplicating(m)}>{t("meeting.duplicate")}</button>}
+                  {m.organizerId === me && m.type === 0 && !m.cancelled && m.recurrence === null && <button type="button" onClick={() => setEditing(m)}>{t("meeting.edit")}</button>}
                   {/* How this meeting shows in my availability (T-349). */}
                   {!m.cancelled && <label className="bc-calendar-showas">{t("meeting.showAs")}
                     <select value={m.myShowAs ?? 0} onChange={(event) => void meetingsApi.setShowAs(m.id, Number(event.target.value)).then(refresh).catch(() => undefined)}>
@@ -544,6 +580,7 @@ export function CalendarWorkspace() {
         onStart={(made) => { setMeetingNow(false); calls.prepare(made.conversationId, made.title); }} />}
       {managingTemplates && <PersonalTemplatesDialog onClose={() => setManagingTemplates(false)} />}
       {creating && <NewMeetingDialog day={selection} timeZone={timeZone} onClose={() => setCreating(false)} onCreated={refresh} />}
+      {editing && <NewMeetingDialog day={selection} timeZone={timeZone} edit={editing} onClose={() => setEditing(null)} onCreated={refresh} />}
       {duplicating && <NewMeetingDialog day={selection} timeZone={timeZone} from={duplicating} onClose={() => setDuplicating(null)} onCreated={refresh} />}
     </div>
   );

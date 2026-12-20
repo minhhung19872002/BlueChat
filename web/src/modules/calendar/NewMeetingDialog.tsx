@@ -53,7 +53,7 @@ function plainText(html: string | null): string {
   return (new DOMParser().parseFromString(html, "text/html").body.textContent ?? "").trim();
 }
 
-export function NewMeetingDialog({ day, timeZone, onClose, onCreated, initialChannel = "", owner, from }: {
+export function NewMeetingDialog({ day, timeZone, onClose, onCreated, initialChannel = "", owner, from, edit }: {
   day: Date; timeZone: string; onClose: () => void; onCreated: (meeting: Meeting) => void;
   /**
    * "Duplicate event" (T-795; Microsoft Support "Schedule a meeting in Microsoft Teams", read 2026-12-20: "To create a separate meeting
@@ -61,22 +61,28 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated, initialCha
    * time, length, details and invitees; what is sent is a new meeting, with its own join link, passcode and chat.
    */
   from?: Meeting;
+  /**
+   * Editing a one-off meeting I organise (T-796; same page: "You can also change the meeting time by opening the meeting details, choosing a
+   * new time, and selecting Send update."): its title, time, length, details and invitees; the Scheduler leaves this meeting out.
+   */
+  edit?: Meeting;
   /** Scheduled on someone else's calendar I may edit (T-560): theirs, without a channel or room. */
   owner?: { userId: string; name: string };
   /** "teamId/channelId": scheduled from that channel's calendar (T-547). */
   initialChannel?: string;
 }) {
   const { t } = useTranslation();
-  const [title, setTitle] = useState(from?.title ?? "");
+  const source = edit ?? from;
+  const [title, setTitle] = useState(source?.title ?? "");
   // "selecting Category at the top of the scheduling form" (T-727): my own categories, set once the meeting exists.
   const [categories, setCategories] = useState<string[]>([]);
-  const [date, setDate] = useState((from ? civilDayOf(new Date(from.startAt), timeZone) : day).toISOString().slice(0, 10));
-  const [time, setTime] = useState(from ? wallTime(new Date(from.startAt), timeZone) : "09:00");
-  const [minutes, setMinutes] = useState(from ? Math.max(5, Math.round((new Date(from.endAt).getTime() - new Date(from.startAt).getTime()) / 60_000)) : 30);
+  const [date, setDate] = useState((source ? civilDayOf(new Date(source.startAt), timeZone) : day).toISOString().slice(0, 10));
+  const [time, setTime] = useState(source ? wallTime(new Date(source.startAt), timeZone) : "09:00");
+  const [minutes, setMinutes] = useState(source ? Math.max(5, Math.round((new Date(source.endAt).getTime() - new Date(source.startAt).getTime()) / 60_000)) : 30);
   const [repeat, setRepeat] = useState("none");
   const [end, setEnd] = useState<RepeatEnd>({ kind: "count", count: 10 });
-  const [details, setDetails] = useState(() => plainText(from?.descriptionHtml ?? null));
-  const [invitees, setInvitees] = useState<Invitee[]>(() => (from?.invitees ?? []).filter((i) => i.userId || i.email).map((i) => ({
+  const [details, setDetails] = useState(() => plainText(source?.descriptionHtml ?? null));
+  const [invitees, setInvitees] = useState<Invitee[]>(() => (source?.invitees ?? []).filter((i) => i.userId || i.email).map((i) => ({
     key: i.userId ?? i.email!, label: i.displayName ?? i.email ?? "", userId: i.userId ?? undefined, email: i.userId ? undefined : i.email ?? undefined, required: i.required })));
   // "Add channel" (T-142): one standard or shared channel of a team I am in; private channels cannot hold meetings.
   const [channel, setChannel] = useState(initialChannel);
@@ -139,6 +145,18 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated, initialCha
     const [hours, mins] = time.split(":").map(Number);
     const start = zonedInstant(new Date(`${date}T00:00:00Z`), (hours ?? 0) * 60 + (mins ?? 0), timeZone);
     try {
+      if (edit) {
+        // Details left as they were keep their formatting.
+        const descriptionHtml = details.trim() === plainText(edit.descriptionHtml) ? edit.descriptionHtml : details.trim() ? `<p>${escapeHtml(details.trim())}</p>` : null;
+        const updated = await meetingsApi.update(edit.id, {
+          title: title.trim(), descriptionHtml, startAt: start.toISOString(), endAt: new Date(start.getTime() + minutes * 60_000).toISOString(), timeZone,
+          recurrence: edit.recurrence,
+          invitees: invitees.map((i) => (i.userId ? { userId: i.userId, required: i.required } : { email: i.email, required: i.required })),
+        });
+        onCreated(updated);
+        onClose();
+        return;
+      }
       const input = {
         title: title.trim(), descriptionHtml: details.trim() ? `<p>${escapeHtml(details.trim())}</p>` : null,
         startAt: start.toISOString(), endAt: new Date(start.getTime() + minutes * 60_000).toISOString(), timeZone,
@@ -201,9 +219,9 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated, initialCha
   }
 
   return (
-    <div className="bc-meeting-dialog" role="dialog" aria-label={t("meeting.new")}>
-      <h2>{t("meeting.new")}</h2>
-      {(templates.data?.length ?? 0) > 0 && <label>{t("meeting.template")}
+    <div className="bc-meeting-dialog" role="dialog" aria-label={edit ? t("meeting.editTitle") : t("meeting.new")}>
+      <h2>{edit ? t("meeting.editTitle") : t("meeting.new")}</h2>
+      {!edit && (templates.data?.length ?? 0) > 0 && <label>{t("meeting.template")}
         <select value={template} onChange={(e) => setTemplate(e.target.value)}>
           <option value="">{t("meeting.templateNone")}</option>
           {/* The organisation's, then "Your templates" (T-753). */}
@@ -213,7 +231,7 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated, initialCha
           </optgroup>}
         </select>
       </label>}
-      {(labels.data?.length ?? 0) > 0 && <label>{t("meetingOptions.label")}
+      {!edit && (labels.data?.length ?? 0) > 0 && <label>{t("meetingOptions.label")}
         <select value={labelLocked ? effectiveLabel : label} disabled={labelLocked} onChange={(e) => setLabel(e.target.value)}>
           {/* Without a choice the default label (if any) goes on; a required label has no "none". */}
           {!labelRequired && <option value="">{defaultLabel ? t("meeting.labelDefault") : t("meetingOptions.labelNone")}</option>}
@@ -221,8 +239,8 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated, initialCha
           {labels.data?.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select>
       </label>}
-      {labelMissing && <p className="bc-meeting-note">{t("meeting.labelRequired")}</p>}
-      {!owner && <span className="bc-calendar-categories" role="group" aria-label={t("meeting.category")}>
+      {!edit && labelMissing && <p className="bc-meeting-note">{t("meeting.labelRequired")}</p>}
+      {!owner && !edit && <span className="bc-calendar-categories" role="group" aria-label={t("meeting.category")}>
         {t("meeting.category")}
         {MEETING_CATEGORIES.map((c) => <button key={c} type="button" className={`bc-calendar-category bc-cat-${c}`} aria-pressed={categories.includes(c)}
           aria-label={t(`meeting.category_${c}`)} title={t(`meeting.category_${c}`)}
@@ -237,11 +255,11 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated, initialCha
           </select>
         </label>
       </div>
-      <label>{t("meeting.repeat")}
+      {!edit && <label>{t("meeting.repeat")}
         <select value={repeat} onChange={(e) => setRepeat(e.target.value)}>
           {Object.keys(REPEATS).map((key) => <option key={key} value={key}>{t(`meeting.repeat_${key}`)}</option>)}
         </select>
-      </label>
+      </label>}
       {repeat !== "none" && <fieldset className="bc-meeting-repeat-end">
         <legend>{t("meeting.repeatEnds")}</legend>
         <label><input type="radio" name="bc-repeat-end" checked={end.kind === "count"} onChange={() => setEnd({ kind: "count", count: 10 })} />
@@ -274,10 +292,10 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated, initialCha
         ))}
       </ul>}
       <Scheduler date={date} timeZone={timeZone} time={time} minutes={minutes} onPick={setTime}
-        people={schedulerPeople} />
-      {!owner && roomChoice.view}
+        people={schedulerPeople} except={edit?.id} />
+      {!owner && !edit && roomChoice.view}
       {owner && <p>{t("calendar.onCalendarOf", { name: owner.name })}</p>}
-      {channelAllowed && !owner && <label>{t("meeting.channel")}
+      {channelAllowed && !owner && !edit && <label>{t("meeting.channel")}
         <select value={channel} onChange={(e) => setChannel(e.target.value)}>
           {privateAllowed && <option value="">{t("meeting.noChannel")}</option>}
           {channels.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
@@ -287,7 +305,7 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated, initialCha
       {error && <p role="alert">{error}</p>}
       <div className="bc-meeting-actions">
         <button type="button" onClick={onClose}>{t("meeting.cancelEdit")}</button>
-        <button type="button" className="bc-primary" disabled={!title.trim() || roomChoice.busy || labelMissing} title="Ctrl+S" onClick={() => void create()}>{t("meeting.send")}</button>
+        <button type="button" className="bc-primary" disabled={!title.trim() || (!edit && (roomChoice.busy || labelMissing))} title="Ctrl+S" onClick={() => void create()}>{edit ? t("meeting.sendUpdate") : t("meeting.send")}</button>
       </div>
     </div>
   );

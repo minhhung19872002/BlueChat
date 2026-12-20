@@ -213,3 +213,9 @@ li[data-category], .bc-calendar-timeline-event[data-category] { border-inline-st
 .bc-minimonth-grid button.is-today { font-weight: 700; color: var(--bc-primary); }
 .bc-minimonth-grid button.is-selected { background: var(--bc-primary); color: var(--bc-onPrimary, #fff); }
 @media (max-width: 720px) { .bc-calendar-body.has-pane { grid-template-columns: minmax(0, 1fr); } .bc-calendar-body.has-pane > *, .bc-minimonth { grid-column: 1; grid-row: auto; position: static; } }
+
+/* Dragging a meeting to a new time (T-796). */
+.bc-calendar-timeline-event.is-movable { cursor: grab; }
+.bc-calendar-move { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.5rem 0.75rem; margin-block: 0.5rem;
+  border: 1px solid var(--bc-border, #c8c8d0); border-radius: 0.5rem; background: var(--bc-surface-raised, #fff); }
+.bc-calendar-move p { margin: 0; flex: 1 1 14rem; }

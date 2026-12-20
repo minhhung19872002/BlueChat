@@ -7,10 +7,11 @@ const bookableRooms = vi.fn();
 const create = vi.fn();
 const setRoom = vi.fn();
 const setCategories = vi.fn();
+const update = vi.fn();
 vi.mock("../../api/meetings", () => ({
   MEETING_CATEGORIES: ["red", "orange", "yellow", "green", "blue", "purple"],
   meetingsApi: {
-    setCategories: (id: string, c: string[]) => setCategories(id, c),
+    setCategories: (id: string, c: string[]) => setCategories(id, c), update: (id: string, body: unknown) => update(id, body),
     bookableRooms: (from?: string, to?: string) => bookableRooms(from, to), create: (body: unknown) => create(body),
     setRoom: (id: string, room: string | null) => setRoom(id, room), availability: vi.fn().mockResolvedValue([]),
   },
@@ -150,5 +151,28 @@ describe("scheduling with a sensitivity label (T-610)", () => {
       title: "Weekly sync", descriptionHtml: "<p>Agenda &amp; notes</p>", startAt: "2027-03-04T14:15:00.000Z", endAt: "2027-03-04T15:00:00.000Z",
       invitees: [{ userId: "ann", required: true }, { email: "guest@example.com", required: false }],
     }));
+  });
+
+  it("edits my meeting: the new time with the same details, sent as an update, without the scheduling-only choices (T-796)", async () => {
+    bookableRooms.mockResolvedValue([]);
+    templates.mockResolvedValue([{ id: "t1", name: "Town", values: {}, locked: [] }]);
+    const source = { id: "m9", title: "Review", descriptionHtml: "<p><b>Agenda</b></p>", startAt: "2027-03-04T10:00:00Z", endAt: "2027-03-04T11:00:00Z",
+      timeZone: "UTC", recurrence: null, type: 0, organizerId: "me", invitees: [{ userId: "ann", email: null, displayName: "Ann", required: true, response: 1 }] };
+    update.mockResolvedValue({ ...source, startAt: "2027-03-04T13:30:00Z" });
+    const onCreated = vi.fn();
+    const onClose = vi.fn();
+    render(<QueryClientProvider client={new QueryClient()}>
+      <NewMeetingDialog day={new Date("2027-03-01T00:00:00Z")} timeZone="UTC" edit={source as never} onClose={onClose} onCreated={onCreated} />
+    </QueryClientProvider>);
+    expect(screen.getByRole("dialog", { name: "Edit meeting" })).toBeTruthy();
+    expect(screen.queryByLabelText("Repeat")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Start"), { target: { value: "13:30" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send update" }));
+    await waitFor(() => expect(update).toHaveBeenCalled());
+    expect(update).toHaveBeenCalledWith("m9", { title: "Review", descriptionHtml: "<p><b>Agenda</b></p>", startAt: "2027-03-04T13:30:00.000Z",
+      endAt: "2027-03-04T14:30:00.000Z", timeZone: "UTC", recurrence: null, invitees: [{ userId: "ann", required: true }] });
+    expect(create).not.toHaveBeenCalled();
+    expect(onCreated).toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalled();
   });
 });
