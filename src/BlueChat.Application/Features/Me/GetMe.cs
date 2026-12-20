@@ -35,7 +35,9 @@ public sealed record MeDto(
     /// <summary>My calling policy lets me turn on end-to-end encrypted calls (T-790).</summary>
     bool EndToEndCalls = false,
     /// <summary>My meeting policy lets me turn on end-to-end encryption for my meetings (T-791).</summary>
-    bool EndToEndMeetings = false);
+    bool EndToEndMeetings = false,
+    /// <summary>My meeting policy lets me provide CART captions in my meetings (T-797).</summary>
+    bool CartCaptions = true);
 
 public sealed record GetMe : IRequest<MeDto>;
 
@@ -148,6 +150,7 @@ public sealed class GetMeHandler(BlueChatDbContext db, ICurrentUser me, IMediato
             calling.AllowVoicemail != BlueChat.Infrastructure.Policies.VoicemailMode.AlwaysDisabled,
             meeting.LiveInterpretationEnabledType != BlueChat.Infrastructure.Policies.LiveInterpretationMode.Disabled,
             calling.CallingEndtoEndEncryptionEnabledType == BlueChat.Infrastructure.Policies.EndToEndCallMode.DisabledUserOverride,
-            meeting.MeetingEndToEndEncryption == BlueChat.Infrastructure.Policies.EndToEndCallMode.DisabledUserOverride);
+            meeting.MeetingEndToEndEncryption == BlueChat.Infrastructure.Policies.EndToEndCallMode.DisabledUserOverride,
+            meeting.AllowCartCaptionsScheduling != BlueChat.Infrastructure.Policies.CartCaptionsMode.Disabled);
     }
 }

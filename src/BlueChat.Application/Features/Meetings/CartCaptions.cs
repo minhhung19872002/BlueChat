@@ -44,7 +44,8 @@ public sealed class GetCartLinkHandler(MeetingAccess access, ICurrentUser curren
 /// <summary>A caption from the captioner's software: <paramref name="Sequence"/> counts up; <paramref name="Language"/> as it names it.</summary>
 public sealed record PostCartCaption(string Token, string Text, long Sequence, string? Language) : IRequest;
 
-public sealed class PostCartCaptionHandler(BlueChatDbContext db, ITenantContext tenant, IUserEventPublisher events, TimeProvider clock)
+public sealed class PostCartCaptionHandler(BlueChatDbContext db, ITenantContext tenant, IUserEventPublisher events, TimeProvider clock,
+    BlueChat.Infrastructure.Policies.IPolicyResolver policies)
     : IRequestHandler<PostCartCaption>
 {
     public async Task Handle(PostCartCaption request, CancellationToken ct)
@@ -65,6 +66,12 @@ public sealed class PostCartCaptionHandler(BlueChatDbContext db, ITenantContext 
         }
 
         tenant.Set(meeting.TenantId, null);
+        // The organiser's meeting policy turned CART captions off since the link was made (T-797): the link stops working.
+        if ((await policies.MeetingAsync(meeting.OrganizerId, ct)).AllowCartCaptionsScheduling == BlueChat.Infrastructure.Policies.CartCaptionsMode.Disabled)
+        {
+            throw AppException.NotFound("not_found");
+        }
+
         var call = await db.Calls.AsNoTracking().FirstOrDefaultAsync(c => c.ConversationId == meeting.ConversationId && c.State != CallState.Ended, ct)
             ?? throw AppException.Conflict("call_ended");
         var people = await db.CallParticipants.AsNoTracking().Where(p => p.CallId == call.Id && p.Response == CallResponse.Joined)

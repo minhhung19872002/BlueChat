@@ -386,6 +386,18 @@ public sealed class CreateMeetingHandler(BlueChatDbContext db, ICurrentUser curr
                     await MeetingLabelRules.WithDefaultAsync(db, MeetingOptionsDto.FromPolicy(policy), ct), ct, policies, currentUser.UserId),
                     request.LabelId, policy.RequireMeetingLabel, ct),
             };
+            // CART captions on from the start (T-797: the policy's EnabledUserOverride, or a template) get their captioner's link now;
+            // none where the policy says Disabled.
+            var startOptions = MeetingOptionsDto.Read(meeting.Options);
+            if (startOptions.CartCaptions && policy.AllowCartCaptionsScheduling == BlueChat.Infrastructure.Policies.CartCaptionsMode.Disabled)
+            {
+                meeting.Options = System.Text.Json.JsonSerializer.Serialize(startOptions with { CartCaptions = false }, MeetingOptionsDto.Json);
+            }
+            else if (startOptions.CartCaptions)
+            {
+                meeting.CartToken = Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+            }
+
             db.Meetings.Add(meeting);
             var invitees = request.Invitees.Select(invitee => new MeetingInvitee
             {
@@ -1222,6 +1234,7 @@ public sealed record MeetingOptionsDto
             Recorders = RecordersOf(policy),
             LobbyAdmitters = policy.UsersCanAdmitFromLobby == BlueChat.Infrastructure.Policies.LobbyAdmitPolicy.OrganizersOnly
                 ? LobbyAdmitters.Organizers : LobbyAdmitters.OrganizersAndPresenters,
+            CartCaptions = policy.AllowCartCaptionsScheduling == BlueChat.Infrastructure.Policies.CartCaptionsMode.EnabledUserOverride, // T-797
         }, Json);
 
     /// <summary>Who records by default, as the organiser's meeting policy says (T-625).</summary>
@@ -1412,6 +1425,12 @@ public sealed class UpdateMeetingOptionsHandler(BlueChatDbContext db, ICurrentUs
         if (organizerPolicy.MeetingEndToEndEncryption == BlueChat.Infrastructure.Policies.EndToEndCallMode.Disabled)
         {
             request = request with { Options = request.Options with { EndToEndEncryption = false } };
+        }
+
+        // No CART captions where the organiser's policy says Disabled (T-797).
+        if (organizerPolicy.AllowCartCaptionsScheduling == BlueChat.Infrastructure.Policies.CartCaptionsMode.Disabled)
+        {
+            request = request with { Options = request.Options with { CartCaptions = false } };
         }
 
         // No language interpretation where the organiser's policy "prevents the option to be enabled in Meeting Options" (T-770).

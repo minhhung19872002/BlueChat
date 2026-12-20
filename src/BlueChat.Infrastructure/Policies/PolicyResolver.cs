@@ -453,12 +453,26 @@ public sealed record MeetingPolicySettings
     /// enabled by default in the Global (Org-wide default) enhanced encryption policy") or "Not enabled". Teams keeps it in its enhanced
     /// encryption policy; here it is part of the meeting policy.</summary>
     public EndToEndCallMode MeetingEndToEndEncryption { get; init; } = EndToEndCallMode.DisabledUserOverride;
+
+    /// <summary>"AllowCartCaptionsScheduling" (T-797; learn.microsoft.com "Set-CsTeamsMeetingPolicy", updated 2026-12-11): "Determines
+    /// whether a user can add a URL for captions from a Communications Access Real-Time Translation (CART) captioner": EnabledUserOverride
+    /// (on by default in new meetings, may be turned off), DisabledUserOverride (off by default, may be turned on; the default) or
+    /// Disabled (no CART captions in the organiser's meetings).</summary>
+    public CartCaptionsMode AllowCartCaptionsScheduling { get; init; } = CartCaptionsMode.DisabledUserOverride;
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<LiveInterpretationMode>))]
 public enum LiveInterpretationMode
 {
     DisabledUserOverride,
+    Disabled,
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<CartCaptionsMode>))]
+public enum CartCaptionsMode
+{
+    DisabledUserOverride,
+    EnabledUserOverride,
     Disabled,
 }
 

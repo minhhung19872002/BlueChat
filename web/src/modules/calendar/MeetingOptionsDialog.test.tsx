@@ -60,6 +60,18 @@ describe("meeting options: language interpretation (T-597)", () => {
     expect(writeText).toHaveBeenCalledWith("https://chat.test/api/v1/cart/abc");
   });
 
+  it("offers no CART captions when my meeting policy says Disabled (T-797)", async () => {
+    options.mockResolvedValue(base);
+    session.me = { cartCaptions: false };
+    try {
+      open();
+      expect(await screen.findByLabelText("meetingOptions.attendanceReport")).toBeTruthy();
+      expect(screen.queryByLabelText("meetingOptions.cartCaptions")).toBeNull();
+    } finally {
+      session.me = {};
+    }
+  });
+
   it("offers no language interpretation when my meeting policy turns it off (T-770)", async () => {
     options.mockResolvedValue(base);
     session.me = { interpretation: false };

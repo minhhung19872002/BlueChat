@@ -74,6 +74,8 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
   const noInterpretation = useSession((s) => s.me?.interpretation) === false && mine;
   // "End-to-end meeting encryption": "Not enabled" in my meeting policy (T-791).
   const noEndToEnd = useSession((s) => s.me?.endToEndMeetings) !== true && mine;
+  // "AllowCartCaptionsScheduling" Disabled in my meeting policy (T-797).
+  const noCart = useSession((s) => s.me?.cartCaptions) === false && mine;
   const locked = new Set<keyof MeetingOptions>([...lockedBy(label), ...(template?.locked ?? []), ...(reactionsOff ? ["reactions" as const] : []),
     ...(reportFixed ? ["attendanceReport" as const] : []), ...(copyOff ? ["preventCopying" as const] : []), ...(qaOff ? ["qaOff" as const] : []),
     ...(recordersFixed ? ["recorders" as const] : []), ...(noMasking && !loaded.data?.hideAttendeeNames ? ["hideAttendeeNames" as const] : []),
@@ -203,8 +205,8 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
         {options.hideAttendeeNames && <p className="bc-meeting-note">{t("meetingOptions.hideAttendeeNamesNote")}</p>}
         {options.preventScreenCapture && <p className="bc-meeting-note">{t("meetingOptions.preventScreenCaptureNote")}</p>}
         {options.endToEndEncryption && <p className="bc-meeting-note">{t("meetingOptions.endToEndEncryptionNote")}</p>}
-        <CartCaptionsOption meetingId={meeting.id} on={options.cartCaptions === true} saved={loaded.data?.cartCaptions === true}
-          onChange={(on) => set({ cartCaptions: on })} />
+        {!noCart && <CartCaptionsOption meetingId={meeting.id} on={options.cartCaptions === true} saved={loaded.data?.cartCaptions === true}
+          onChange={(on) => set({ cartCaptions: on })} />}
         {options.preventCopying && <p className="bc-meeting-note">{t("meetingOptions.preventCopyingNote")}</p>}
         {(options.watermarkSharedContent || options.watermarkVideo) && <p className="bc-meeting-note">{t("meetingOptions.watermarkNote")}</p>}
         {/* "Enable Green room" (T-600): a scheduled meeting, with specific presenters or only organisers. */}

@@ -494,6 +494,59 @@ public sealed class MeetingRoomTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task The_meeting_policy_turns_cart_captions_on_by_default_or_off_for_the_organisers_meetings()
+    {
+        // T-797 (learn.microsoft.com "Set-CsTeamsMeetingPolicy", updated 2026-12-11): AllowCartCaptionsScheduling.
+        var tenant = "cartpol-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var tenantId = (await DataAsync(await org.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        var policy = new Policy { Type = PolicyType.Meeting, Name = "CART", Settings = "{}" };
+        async Task SetAsync(string mode)
+        {
+            var (scope, db) = stack.Db(tenantId);
+            await using (scope)
+            {
+                if (await db.Policies.FindAsync(policy.Id) is { } saved)
+                {
+                    saved.Settings = $$"""{"allowCartCaptionsScheduling":"{{mode}}"}""";
+                }
+                else
+                {
+                    policy.Settings = $$"""{"allowCartCaptionsScheduling":"{{mode}}"}""";
+                    db.Policies.Add(policy);
+                    db.PolicyAssignments.Add(new PolicyAssignment { PolicyId = policy.Id, UserId = org.Id, Type = PolicyType.Meeting });
+                }
+
+                await db.SaveChangesAsync();
+            }
+        }
+
+        async Task<Guid> ScheduleAsync() => (await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Briefing", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC", invitees = Array.Empty<object>(),
+        }))).GetProperty("meeting").GetProperty("id").GetGuid();
+
+        // EnabledUserOverride: new meetings start with CART captions and a captioner's link.
+        await SetAsync("EnabledUserOverride");
+        var id = await ScheduleAsync();
+        (await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{id}/options"))).GetProperty("cartCaptions").GetBoolean().Should().BeTrue();
+        var path = new Uri((await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{id}/cart-link"))).GetString()!).AbsolutePath;
+        (await DataAsync(await org.Client.GetAsync("/api/v1/me"))).GetProperty("cartCaptions").GetBoolean().Should().BeTrue();
+
+        // Disabled: the option is gone from new and saved meetings, and the link already handed out stops working.
+        await SetAsync("Disabled");
+        (await DataAsync(await org.Client.GetAsync("/api/v1/me"))).GetProperty("cartCaptions").GetBoolean().Should().BeFalse();
+        var caption = await stack.Client(language: "en").PostAsync($"{path}?seq=1", new StringContent("Hello", System.Text.Encoding.UTF8, "text/plain"));
+        caption.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        var later = await ScheduleAsync();
+        (await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{later}/options"))).GetProperty("cartCaptions").GetBoolean().Should().BeFalse();
+        var options = System.Text.Json.Nodes.JsonNode.Parse((await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{later}/options"))).GetRawText())!.AsObject();
+        options["cartCaptions"] = true;
+        (await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{later}/options", options))).GetProperty("cartCaptions").GetBoolean().Should().BeFalse();
+        (await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{later}/cart-link"))).ValueKind.Should().Be(JsonValueKind.Null);
+    }
+
+    [Fact]
     public async Task An_interpreter_switches_between_their_two_languages_and_everyone_sees_it()
     {
         // T-598 (Microsoft Support "Use language interpretation in Microsoft Teams meetings", read 2026-12-15).

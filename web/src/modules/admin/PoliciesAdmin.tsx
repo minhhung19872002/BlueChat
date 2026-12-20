@@ -66,6 +66,8 @@ export const POLICY_FIELDS: Record<number, Field[]> = {
     { key: "liveInterpretationEnabledType", kind: "choice", options: ["DisabledUserOverride", "Disabled"] },
     // "End-to-end meeting encryption" (T-791): organisers may turn it on (the default), or not.
     { key: "meetingEndToEndEncryption", kind: "choice", options: ["DisabledUserOverride", "Disabled"] },
+    // T-797: CART captions on by default, off by default (the default), or not at all.
+    { key: "allowCartCaptionsScheduling", kind: "choice", options: ["DisabledUserOverride", "EnabledUserOverride", "Disabled"] },
     { key: "externalBotAccessMode", kind: "choice", options: ["AllowBots", "RequireApprovalWhenDetected", "BlockDetectedBots"] },
     { key: "hiddenMeetingTemplates", kind: "set", options: [] }, { key: "requireMeetingLabel", kind: "bool" },
     { key: "allowMeetingReactions", kind: "bool" }, { key: "realTimeText", kind: "bool" }, { key: "allowAnnotations", kind: "bool" }, { key: "allowBreakoutRooms", kind: "bool" },

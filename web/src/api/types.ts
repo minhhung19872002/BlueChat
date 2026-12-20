@@ -184,6 +184,8 @@ export interface Me {
   endToEndCalls?: boolean;
   /** My meeting policy lets me turn on end-to-end encryption for my meetings (T-791). */
   endToEndMeetings?: boolean;
+  /** My meeting policy lets me provide CART captions (T-797). */
+  cartCaptions?: boolean;
   /** The app setup policy (T-237): the admin's pinned apps in order, and whether the person pins their own. */
   appSetup?: { pinnedApps: string[]; userPinning: boolean; uploadCustomApps?: boolean };
   /** The messaging policy lets the person remove people from group chats (T-006). */
