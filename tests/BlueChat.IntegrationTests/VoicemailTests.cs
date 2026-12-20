@@ -2,7 +2,9 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using BlueChat.Domain;
+using BlueChat.Infrastructure.Calls;
 using BlueChat.TestSupport;
+using Microsoft.Extensions.DependencyInjection;
 using static BlueChat.IntegrationTests.StackFixture;
 
 namespace BlueChat.IntegrationTests;
@@ -117,5 +119,38 @@ public sealed class VoicemailTests(StackFixture stack)
         await DataAsync(await admin.Client.PutAsJsonAsync($"/api/v1/admin/policies/{always}",
             new { type = (int)PolicyType.Calling, name = "Voicemail", settings = new { allowVoicemail = "AlwaysDisabled" } }));
         (await CodeAsync(await ann.Client.GetAsync($"/api/v1/calls/{await DeclinedCallAsync()}/voicemail"))).Should().Be("voicemail_unavailable");
+    }
+
+    [Fact]
+    public async Task A_one_on_one_call_rings_as_long_as_the_person_called_set_then_goes_to_voicemail()
+    {
+        // T-762: "Ring for this many seconds before redirecting" (Microsoft Learn "Configure call forwarding and delegation settings").
+        var tenant = "ring-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = await PersonAsync(tenant, "Ann");
+        var bob = await PersonAsync(tenant, "Bob");
+        var cy = await PersonAsync(tenant, "Cy");
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-ring");
+        var mine = System.Text.Json.Nodes.JsonNode.Parse((await DataAsync(await bob.Client.GetAsync("/api/v1/me/settings"))).GetRawText())!.AsObject();
+        mine["ringSeconds"]!.GetValue<int>().Should().Be(30);
+        mine["ringSeconds"] = 15;
+        (await bob.Client.PutAsJsonAsync("/api/v1/me/settings", mine)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        mine["ringSeconds"] = 10;
+        await DataAsync(await bob.Client.PutAsJsonAsync("/api/v1/me/settings", mine));
+
+        var toBob = (await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = bob.Id }))).GetProperty("id").GetGuid();
+        var toCy = (await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = cy.Id }))).GetProperty("id").GetGuid();
+        var bobCall = await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/chats/{toBob}/calls", new { video = false }));
+        var cyCall = await DataAsync(await cy.Client.PostAsJsonAsync($"/api/v1/chats/{toCy}/calls", new { video = false }));
+        var at = new[] { bobCall, cyCall }.Max(c => c.GetProperty("startedAt").GetDateTimeOffset()).AddSeconds(15);
+        await using (var scope = stack.Api.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<CallSweep>().RunAsync(at, CancellationToken.None);
+        }
+
+        var state = async (JsonElement call) => (CallState)(await DataAsync(await ann.Client.GetAsync($"/api/v1/calls/{call.GetProperty("id").GetGuid()}")))
+            .GetProperty("state").GetInt32();
+        (await state(bobCall)).Should().Be(CallState.Ended, "Bob's calls ring 10 seconds");
+        (await state(cyCall)).Should().Be(CallState.Ringing, "Cy's ring the usual 30");
+        await DataAsync(await ann.Client.GetAsync($"/api/v1/calls/{bobCall.GetProperty("id").GetGuid()}/voicemail"));
     }
 }

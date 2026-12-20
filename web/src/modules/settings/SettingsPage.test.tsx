@@ -132,6 +132,24 @@ describe("settings persistence", { timeout: 20_000 }, () => {
     expect(screen.getByLabelText("settings.busyOnBusy")).toBeTruthy();
   });
 
+  it("offers the voicemail switch when the calling policy lets the person choose, and how long calls ring (T-760, T-762)", async () => {
+    const client = new QueryClient();
+    const me = { userId: "u", tenantId: "t", tenantName: "T", displayName: "U", email: null, isGuest: false, permissions: [], settings: defaultSettings };
+    useSession.getState().setMe(me);
+    const save = vi.fn((next: typeof defaultSettings) => Promise.resolve(next));
+    const { unmount } = render(<QueryClientProvider client={client}><App><SettingsPage saveSettings={save} /></App></QueryClientProvider>);
+    expect(screen.queryByRole("switch", { name: "settings.voicemail" })).toBeNull();
+    expect(screen.getByLabelText("settings.ringSeconds")).toBeTruthy();
+    unmount();
+    useSession.getState().setMe({ ...me, chooseVoicemail: true });
+    render(<QueryClientProvider client={client}><App><SettingsPage saveSettings={save} /></App></QueryClientProvider>);
+    const voicemail = screen.getByRole("switch", { name: "settings.voicemail" });
+    expect(voicemail.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(voicemail);
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(save.mock.calls[0]![0].voicemail).toBe(false);
+  });
+
   it("turns notifications on this device on and off, and says when the browser cannot", async () => {
     push.pushEnabled.mockResolvedValue(false);
     push.enablePush.mockResolvedValue(true);

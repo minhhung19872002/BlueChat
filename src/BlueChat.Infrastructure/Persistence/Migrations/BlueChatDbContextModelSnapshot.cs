@@ -938,6 +938,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("parked_by");
 
+                    b.Property<int?>("RingSeconds")
+                        .HasColumnType("integer")
+                        .HasColumnName("ring_seconds");
+
                     b.Property<bool>("ScreenShare")
                         .HasColumnType("boolean")
                         .HasColumnName("screen_share");

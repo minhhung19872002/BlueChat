@@ -36,6 +36,8 @@ export interface UserSettings {
   callHandling?: "ring" | "forward" | "alsoRing";
   /** Unanswered calls go to voicemail (T-760), on by default. */
   voicemail?: boolean;
+  /** "Ring for this many seconds before redirecting" (T-762): 10 to 60, 30 by default. */
+  ringSeconds?: number;
   callTarget?: "person" | "callGroup" | "delegates";
   /** My delegates (T-529): a choice for forwarding and also ringing. */
   delegates?: string[];

@@ -108,6 +108,12 @@ public sealed record UserSettingsDto
     /// updated 2026-12-07): on by default; used when my calling policy's AllowVoicemail is UserOverride.</summary>
     public bool Voicemail { get; init; } = true;
 
+    /// <summary>"Ring for this many seconds before redirecting" (T-762, same page): how long one-on-one calls to me ring before they go
+    /// unanswered (to voicemail, or missed); 10 to 60 seconds in steps of 10.</summary>
+    public int RingSeconds { get; init; } = DefaultRingSeconds;
+
+    public const int DefaultRingSeconds = 30;
+
     /// <summary>Who <see cref="CallHandling"/> rings: "person" (<see cref="CallTargetUserId"/>), "callGroup" (<see cref="CallGroup"/>) or
     /// "delegates" (<see cref="Delegates"/>, T-529).</summary>
     public string CallTarget { get; init; } = "person";
@@ -378,6 +384,7 @@ public sealed class UpdateMySettingsValidator : AbstractValidator<UpdateMySettin
             && ids.Distinct().Count() == ids.Count && !ids.Contains(Guid.Empty)).WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.ChatLayout).Must(value => value is "separate" or "combined").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.CallHandling).Must(value => value is "ring" or "forward" or "alsoRing").WithErrorCode("settings_invalid");
+        RuleFor(x => x.Settings.RingSeconds).Must(value => value is >= 10 and <= 60 && value % 10 == 0).WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.CallTarget).Must(value => value is "person" or "callGroup" or "delegates").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.DelegatesWithoutHeldPickUp).Must((request, ids) => ids is not null && ids.Distinct().Count() == ids.Count
             && ids.All(id => request.Settings.Delegates.Contains(id))).WithErrorCode("settings_invalid");

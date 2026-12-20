@@ -484,6 +484,8 @@
     "busyUnanswered": "Treat new calls as missed",
     "busySignal": "Callers hear that I'm busy",
     "voicemail": "Send unanswered calls to voicemail",
+    "ringSeconds": "Ring for this many seconds before the call goes unanswered",
+    "ringSecondsValue": "{seconds} seconds",
     "voicemailHelp": "When you don't answer a one-on-one call, the caller can leave you a message.",
     "busyRing": "Let new calls ring me",
     "busyOnBusy": "When I'm already in a call",

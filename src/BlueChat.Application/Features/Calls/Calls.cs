@@ -467,6 +467,12 @@ public sealed class StartCallHandler(BlueChatDbContext db, ICurrentUser currentU
 
         var now = clock.GetUtcNow();
         var call = new Call { ConversationId = request.ConversationId, Video = request.Video, ScreenShare = request.ScreenShare, StartedBy = currentUser.UserId, NodeId = node.Id };
+        // "Ring for this many seconds" (T-762): the person called's own setting, for a one-on-one call.
+        if (handled.For != Guid.Empty && await OwnRingSecondsAsync(handled.For, ct) is var ring && ring != BlueChat.Application.Features.Me.UserSettingsDto.DefaultRingSeconds)
+        {
+            call.RingSeconds = ring;
+        }
+
         db.Calls.Add(call);
         foreach (var userId in members)
         {
@@ -571,6 +577,13 @@ public sealed class StartCallHandler(BlueChatDbContext db, ICurrentUser currentU
     }
 
     /// <summary>The person's own busy option (Settings, T-233), when their policy lets them choose.</summary>
+    private async Task<int> OwnRingSecondsAsync(Guid userId, CancellationToken ct)
+    {
+        var json = await db.UserSettings.AsNoTracking().Where(s => s.UserId == userId).Select(s => s.Settings).FirstOrDefaultAsync(ct);
+        var own = json is null ? null : System.Text.Json.JsonSerializer.Deserialize<BlueChat.Application.Features.Me.UserSettingsDto>(json, BlueChat.Application.Features.Me.UserSettingsDto.Json);
+        return own?.RingSeconds is >= 10 and <= 60 ? own.RingSeconds : BlueChat.Application.Features.Me.UserSettingsDto.DefaultRingSeconds;
+    }
+
     private async Task<BlueChat.Infrastructure.Policies.BusyOnBusyMode> OwnBusyOptionAsync(Guid userId, CancellationToken ct)
     {
         var json = await db.UserSettings.AsNoTracking().Where(s => s.UserId == userId).Select(s => s.Settings).FirstOrDefaultAsync(ct);

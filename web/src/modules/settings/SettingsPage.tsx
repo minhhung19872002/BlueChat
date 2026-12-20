@@ -213,6 +213,11 @@ export default function SettingsPage({ saveSettings = api.saveSettings }: { save
           {chooseVoicemail && <Form.Item label={t("settings.voicemail")} extra={t("settings.voicemailHelp")} htmlFor="bc-voicemail">
             <Switch id="bc-voicemail" checked={settings.voicemail !== false} onChange={(v) => change("voicemail", v)} />
           </Form.Item>}
+          {/* "Ring for this many seconds before redirecting" (T-762): one-on-one calls to me. */}
+          <Form.Item label={t("settings.ringSeconds")} htmlFor="bc-ring-seconds">
+            <Select id="bc-ring-seconds" value={settings.ringSeconds ?? 30} onChange={(v: number) => change("ringSeconds", v)}
+              options={[10, 20, 30, 40, 50, 60].map((s) => ({ value: s, label: t("settings.ringSecondsValue", { seconds: s }) }))} />
+          </Form.Item>
           <Typography.Text type="secondary" data-testid="time-preview">
             {t("settings.preview", { time: formatDateTime(new Date(), language, settings) })}
           </Typography.Text>

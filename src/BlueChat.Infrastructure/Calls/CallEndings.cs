@@ -176,7 +176,8 @@ public sealed class CallSweep(BlueChatDbContext db, MediaNodes nodes, IServiceSc
         foreach (var call in calls)
         {
             string? how = null;
-            if (call.State == CallState.Ringing && call.CreatedAt < ringingBefore)
+            // A one-on-one call rings as long as the person called set (T-762).
+            if (call.State == CallState.Ringing && (call.RingSeconds is { } ring ? call.CreatedAt < now - TimeSpan.FromSeconds(ring) : call.CreatedAt < ringingBefore))
             {
                 how = CallEndings.Missed;
             }

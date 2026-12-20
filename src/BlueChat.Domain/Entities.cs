@@ -1604,6 +1604,9 @@ public sealed class Call : Entity
 
     public DateTimeOffset? AnsweredAt { get; set; }
 
+    /// <summary>How long a one-on-one call rings before it goes unanswered (T-762): the person called's own setting; null is 30 s.</summary>
+    public int? RingSeconds { get; set; }
+
     public DateTimeOffset? EndedAt { get; set; }
 
     /// <summary>The last time the node reported someone in the call; an answered call with nobody for 30 s ends.</summary>
