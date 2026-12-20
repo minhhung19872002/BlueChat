@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using BlueChat.Infrastructure.Realtime;
 using BlueChat.TestSupport;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using StackExchange.Redis;
 using static BlueChat.IntegrationTests.StackFixture;
@@ -389,6 +390,32 @@ public sealed class ExternalChatsTests(StackFixture stack)
         (await benHost.PostAsync($"/api/v1/calls/{callId}/end", null)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await benHost.GetAsync($"/api/v1/chats/{annChat}/messages")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         await DataAsync(await benHost.PostAsync($"/api/v1/calls/{callId}/decline", null));
+        // The call ends (its media node would close it once Ann hangs up).
+        var (northScope, northDb) = stack.Db(northId);
+        await using (northScope)
+        {
+            await northDb.Calls.Where(c => c.Id == callId).ExecuteUpdateAsync(c => c.SetProperty(x => x.State, BlueChat.Domain.CallState.Ended)
+                .SetProperty(x => x.EndedAt, DateTimeOffset.UtcNow));
+        }
+
+        // Ben's own organisation routes calls from other organisations to him unanswered (T-808, InboundFederatedCallRoutingTreatment):
+        // Ann's next call rings on for her but not for him, and he has missed it.
+        var southId = (await DataAsync(await ben.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        var (southScope, southDb) = stack.Db(southId);
+        await using (southScope)
+        {
+            var policy = new BlueChat.Domain.Policy { Type = BlueChat.Domain.PolicyType.Calling, Name = "No federated calls",
+                Settings = """{"inboundFederatedCallRoutingTreatment":"Unanswered"}""" };
+            southDb.Policies.Add(policy);
+            southDb.PolicyAssignments.Add(new BlueChat.Domain.PolicyAssignment { PolicyId = policy.Id, UserId = benId, Type = BlueChat.Domain.PolicyType.Calling });
+            await southDb.SaveChangesAsync();
+        }
+
+        var quiet = await DataAsync(await ann.PostAsJsonAsync($"/api/v1/chats/{annChat}/calls", new { video = false }));
+        quiet.GetProperty("id").GetGuid().Should().NotBe(callId);
+        ((BlueChat.Domain.CallResponse)quiet.GetProperty("participants").EnumerateArray().Single(p => p.GetProperty("userId").GetGuid() == meThere)
+            .GetProperty("response").GetInt32()).Should().Be(BlueChat.Domain.CallResponse.Missed);
+        quiet.GetProperty("state").GetInt32().Should().NotBe((int)BlueChat.Domain.CallState.Ended, "the call rings on for Ann");
 
         // Ben blocks Ann: her calls are refused, and so are his through her organisation.
         await DataAsync(await ben.PutAsJsonAsync($"/api/v1/chats/{benChat}/external-request", new { blocked = true }));

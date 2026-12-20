@@ -390,7 +390,8 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
 
 public sealed class StartCallHandler(BlueChatDbContext db, ICurrentUser currentUser, CallAccess access, MediaNodes nodes, BlueChat.Infrastructure.Push.PushOutbox push,
     MeetingRooms rooms, BlueChat.Infrastructure.Policies.IPolicyResolver policies, BlueChat.Infrastructure.Compliance.InformationBarriers barriers,
-    BlueChat.Infrastructure.Activity.ActivityFeed activity, TimeProvider clock, BlueChat.Application.Features.Chat.ExternalChatRelay external)
+    BlueChat.Infrastructure.Activity.ActivityFeed activity, TimeProvider clock, BlueChat.Application.Features.Chat.ExternalChatRelay external,
+    Microsoft.Extensions.DependencyInjection.IServiceScopeFactory scopes)
     : IRequestHandler<StartCall, CallDto>
 {
     public async Task<CallDto> Handle(StartCall request, CancellationToken ct)
@@ -481,6 +482,21 @@ public sealed class StartCallHandler(BlueChatDbContext db, ICurrentUser currentU
             {
                 notRung.Add(userId);
                 unanswered.Add(userId);
+            }
+        }
+
+        // A call from here to people of another organisation (T-808): each one's own organisation's calling policy decides,
+        // InboundFederatedCallRoutingTreatment Unanswered keeps them from being rung (the call rings on and ends unanswered).
+        if (await db.Conversations.AnyAsync(c => c.Id == request.ConversationId && c.FederationId != null, ct))
+        {
+            var homes = await SharedChannelGuests.HomesAsync(db, members.Where(u => u != currentUser.UserId && !notRung.Contains(u)).ToList(), ct);
+            foreach (var (standIn, home) in homes)
+            {
+                if (await FederatedTreatmentAsync(home.TenantId, home.UserId, ct) == BlueChat.Infrastructure.Policies.FederatedCallTreatment.Unanswered)
+                {
+                    notRung.Add(standIn);
+                    unanswered.Add(standIn);
+                }
             }
         }
 
@@ -691,6 +707,21 @@ public sealed class StartCallHandler(BlueChatDbContext db, ICurrentUser currentU
         var json = await db.UserSettings.AsNoTracking().Where(s => s.UserId == userId).Select(s => s.Settings).FirstOrDefaultAsync(ct);
         var own = json is null ? null : System.Text.Json.JsonSerializer.Deserialize<BlueChat.Application.Features.Me.UserSettingsDto>(json, BlueChat.Application.Features.Me.UserSettingsDto.Json);
         return own?.AlsoRingDelaySeconds is > 0 and <= 20 ? own.AlsoRingDelaySeconds : 0;
+    }
+
+    /// <summary>The calling policy of someone in their own organisation, read as them in a scope of its own.</summary>
+    private async Task<BlueChat.Infrastructure.Policies.FederatedCallTreatment> FederatedTreatmentAsync(Guid tenantId, Guid userId, CancellationToken ct)
+    {
+        await using var scope = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.CreateAsyncScope(scopes);
+        var provider = scope.ServiceProvider;
+        if (await Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<JobIdentity>(provider).ActAsAsync(tenantId, userId, ct)
+            != ResolveFailure.None)
+        {
+            return BlueChat.Infrastructure.Policies.FederatedCallTreatment.RegularIncoming;
+        }
+
+        return (await Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions
+            .GetRequiredService<BlueChat.Infrastructure.Policies.IPolicyResolver>(provider).CallingAsync(userId, ct)).InboundFederatedCallRoutingTreatment;
     }
 
     private async Task<bool> ForwardsToVoicemailAsync(Guid userId, CancellationToken ct)

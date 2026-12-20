@@ -624,6 +624,19 @@ public sealed record CallingPolicySettings
     /// <summary>"RecordingAndTranscriptionAudioNotification" (T-806; Set-CsTeamsCallingPolicy, updated 2026-12-09): "whether audio notifications
     /// will be played when recording or transcription starts/stops for applied users/groups"; Enabled or Disabled (the default).</summary>
     public AudioNotificationMode RecordingAndTranscriptionAudioNotification { get; init; } = AudioNotificationMode.Disabled;
+
+    /// <summary>"InboundFederatedCallRoutingTreatment" (T-808; Set-CsTeamsCallingPolicy, updated 2026-12-09): "how inbound federated calls
+    /// should be routed": RegularIncoming ("No changes are made to default inbound routing. This is the default setting.") or Unanswered (not
+    /// rung; the call rings on for the caller and ends unanswered). Teams' Voicemail value is not offered: BlueChat keeps no voicemail for a
+    /// call from another organisation.</summary>
+    public FederatedCallTreatment InboundFederatedCallRoutingTreatment { get; init; } = FederatedCallTreatment.RegularIncoming;
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<FederatedCallTreatment>))]
+public enum FederatedCallTreatment
+{
+    RegularIncoming,
+    Unanswered,
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<AudioNotificationMode>))]

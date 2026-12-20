@@ -107,7 +107,9 @@ export const POLICY_FIELDS: Record<number, Field[]> = {
     // T-803 ReceiveSurveysMode: the call quality survey.
     { key: "receiveSurveysMode", kind: "choice", options: ["Enabled", "SurveysOptOut", "Disabled"] },
     // T-806: a sound when recording starts or stops.
-    { key: "recordingAndTranscriptionAudioNotification", kind: "choice", options: ["Disabled", "Enabled"] }],
+    { key: "recordingAndTranscriptionAudioNotification", kind: "choice", options: ["Disabled", "Enabled"] },
+    // T-808: calls from people of other organisations.
+    { key: "inboundFederatedCallRoutingTreatment", kind: "choice", options: ["RegularIncoming", "Unanswered"] }],
   [PolicyType.Events]: [
     { key: "allowWebinars", kind: "bool" }, { key: "allowTownhalls", kind: "bool" },
     { key: "eventAccessType", kind: "choice", options: ["Everyone", "EveryoneInCompanyExcludingGuests"] },
