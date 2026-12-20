@@ -182,7 +182,22 @@ public sealed class VoicemailTests(StackFixture stack)
         }
 
         (await DataAsync(await ann.Client.GetAsync($"/api/v1/calls/{id}"))).GetProperty("state").GetInt32().Should().Be((int)CallState.Ended);
-        await DataAsync(await ann.Client.GetAsync($"/api/v1/calls/{id}/voicemail"));
+        (await DataAsync(await ann.Client.GetAsync($"/api/v1/calls/{id}/voicemail"))).GetProperty("greetingText").ValueKind.Should().Be(JsonValueKind.Null);
+
+        // Typed greetings (T-772): read aloud when nothing is recorded; the out-of-office one while Bob is out of office.
+        mine["voicemailGreetingText"] = "Bob here, leave a message.";
+        mine["outOfOfficeGreetingText"] = "Bob is away until Monday.";
+        await DataAsync(await bob.Client.PutAsJsonAsync("/api/v1/me/settings", mine));
+        (await DataAsync(await ann.Client.GetAsync($"/api/v1/calls/{id}/voicemail"))).GetProperty("greetingText").GetString().Should().Be("Bob here, leave a message.");
+        await DataAsync(await bob.Client.PutAsJsonAsync("/api/v1/presence/out-of-office",
+            new { start = DateTimeOffset.UtcNow.AddHours(-1), end = DateTimeOffset.UtcNow.AddDays(2), message = "Away" }));
+        (await DataAsync(await ann.Client.GetAsync($"/api/v1/calls/{id}/voicemail"))).GetProperty("greetingText").GetString().Should().Be("Bob is away until Monday.");
+        mine["outOfOfficeGreeting"] = "never";
+        mine["voicemailGreetingText"] = new string('x', 501);
+        (await bob.Client.PutAsJsonAsync("/api/v1/me/settings", mine)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        mine["voicemailGreetingText"] = "Bob here, leave a message.";
+        await DataAsync(await bob.Client.PutAsJsonAsync("/api/v1/me/settings", mine));
+        (await DataAsync(await ann.Client.GetAsync($"/api/v1/calls/{id}/voicemail"))).GetProperty("greetingText").GetString().Should().Be("Bob here, leave a message.");
 
         // Voicemail turned off by the policy: the call rings Bob as usual.
         var off = (await DataAsync(await admin.Client.PostAsJsonAsync("/api/v1/admin/policies",

@@ -713,3 +713,4 @@
 
 /* The greeting of the person called (T-761), above the recorder. */
 .bc-voicemail-greeting { display: block; inline-size: min(100%, 20rem); margin-block: 0.5rem; }
+.bc-voicemail-greeting-text { margin: 0.5rem 0; padding-inline-start: 0.75rem; border-inline-start: 3px solid var(--bc-accent, #3b6fd8); font-style: italic; }

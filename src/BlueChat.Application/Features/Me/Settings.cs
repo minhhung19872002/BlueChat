@@ -120,6 +120,19 @@ public sealed record UserSettingsDto
     /// "person" (<see cref="UnansweredTargetUserId"/>), "callGroup" or "delegates".</summary>
     public string UnansweredTarget { get; init; } = "voicemail";
 
+    /// <summary>Typed greetings (T-772; Microsoft Support "Manage your call settings in Microsoft Teams": "Set up text-to-speech customized
+    /// greeting by typing your greeting in the text box. If you've recorded a greeting, it will override this setting."; "Manage your
+    /// out-of-office voicemail by selecting when you want your greeting to play. You can also type your custom out-of-office greeting").
+    /// The caller's device reads them aloud.</summary>
+    public string VoicemailGreetingText { get; init; } = "";
+
+    public string OutOfOfficeGreetingText { get; init; } = "";
+
+    /// <summary>When the out-of-office greeting plays: "outOfOffice" (while my out of office is on) or "never".</summary>
+    public string OutOfOfficeGreeting { get; init; } = "outOfOffice";
+
+    public const int MaxGreetingText = 500;
+
     public Guid? UnansweredTargetUserId { get; init; }
 
     /// <summary>How long the unanswered target rings before the call ends missed.</summary>
@@ -425,6 +438,9 @@ public sealed class UpdateMySettingsValidator : AbstractValidator<UpdateMySettin
         RuleFor(x => x.Settings.ChatLayout).Must(value => value is "separate" or "combined").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.CallHandling).Must(value => value is "ring" or "forward" or "alsoRing").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.RingSeconds).Must(value => value is 5 or 15 || (value is >= 10 and <= 60 && value % 10 == 0)).WithErrorCode("settings_invalid");
+        RuleFor(x => x.Settings.VoicemailGreetingText).NotNull().MaximumLength(UserSettingsDto.MaxGreetingText).WithErrorCode("settings_invalid");
+        RuleFor(x => x.Settings.OutOfOfficeGreetingText).NotNull().MaximumLength(UserSettingsDto.MaxGreetingText).WithErrorCode("settings_invalid");
+        RuleFor(x => x.Settings.OutOfOfficeGreeting).Must(value => value is "outOfOffice" or "never").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.UnansweredTarget).Must(value => value is "voicemail" or "person" or "callGroup" or "delegates").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.CallGroupOrder).Must(value => value is "everyone" or "inOrder").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings).Must(s => s.CallGroupOrder != "inOrder" || s.CallGroup.Count <= UserSettingsDto.MaxInOrderCallGroup)

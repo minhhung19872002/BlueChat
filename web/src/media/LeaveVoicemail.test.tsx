@@ -97,4 +97,23 @@ describe("voicemail (T-760)", () => {
     await waitFor(() => expect(vm.removeGreeting).toHaveBeenCalled());
     expect(await screen.findByRole("button", { name: "Record a greeting" })).toBeTruthy();
   });
+
+  it("shows and reads aloud a typed greeting, and saves typed greetings in settings (T-772)", async () => {
+    const spoken: string[] = [];
+    vi.stubGlobal("SpeechSynthesisUtterance", class { constructor(public text: string) {} });
+    vi.stubGlobal("speechSynthesis", { speak: (u: { text: string }) => spoken.push(u.text), cancel: vi.fn() });
+    render(<LeaveVoicemail callId="c1" target={{ recipientId: "b", recipientName: "Binh", maxSeconds: 180, greetingText: "Binh is away until Monday." }}
+      onClose={() => undefined} />);
+    expect(await screen.findByText("Binh is away until Monday.")).toBeTruthy();
+    expect(spoken).toEqual(["Binh is away until Monday."]);
+    cleanup();
+    const { TypedGreetingsCard } = await import("../modules/settings/TypedGreetingsCard");
+    const apply = vi.fn();
+    render(<TypedGreetingsCard settings={{} as never} apply={apply} />);
+    const box = screen.getByLabelText("Greeting read to callers");
+    fireEvent.change(box, { target: { value: "Leave a message." } });
+    fireEvent.blur(box);
+    expect(apply).toHaveBeenCalledWith({ voicemailGreetingText: "Leave a message." });
+    expect(screen.getByTitle("Play while I am out of office")).toBeTruthy();
+  });
 });

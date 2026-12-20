@@ -26,6 +26,13 @@ export function LeaveVoicemail({ callId, target, onClose }: { callId: string; ta
     return () => { live = false; if (url) URL.revokeObjectURL(url); };
   }, [callId, target.greeting]);
 
+  // A typed greeting (T-772), shown and read aloud by this device's own speech, where it has one.
+  useEffect(() => {
+    if (!target.greetingText || typeof window.speechSynthesis === "undefined") return;
+    window.speechSynthesis.speak(new SpeechSynthesisUtterance(target.greetingText));
+    return () => window.speechSynthesis.cancel();
+  }, [target.greetingText]);
+
   useEffect(() => () => {
     if (timer.current) window.clearInterval(timer.current);
     recorder.current?.stream.getTracks().forEach((track) => track.stop());
@@ -79,6 +86,8 @@ export function LeaveVoicemail({ callId, target, onClose }: { callId: string; ta
 
   return <Modal open title={t("voicemail.leaveTitle", { name: target.recipientName })} onCancel={() => { stop(); onClose(); }} footer={null} destroyOnHidden>
     <p>{t("voicemail.leaveText", { name: target.recipientName, minutes: Math.round(target.maxSeconds / 60) })}</p>
+    {target.greetingText && <blockquote className="bc-voicemail-greeting-text" aria-label={t("voicemail.theirGreeting", { name: target.recipientName })}>
+      {target.greetingText}</blockquote>}
     {greeting && <audio className="bc-voicemail-greeting" src={greeting} controls autoPlay aria-label={t("voicemail.theirGreeting", { name: target.recipientName })} />}
     <Space wrap>
       {elapsed !== null

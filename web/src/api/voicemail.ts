@@ -5,7 +5,9 @@ import { sessionHeaders } from "../auth/auth";
 /** Whether I may leave a voicemail after a call I placed (T-760), to whom, and its longest length. */
 export interface VoicemailTarget { recipientId: string; recipientName: string; maxSeconds: number;
   /** They recorded a greeting (T-761), played before I record. */
-  greeting?: boolean }
+  greeting?: boolean;
+  /** A typed greeting to read aloud (T-772). */
+  greetingText?: string | null }
 
 /** A voicemail left for me: "the caller, duration, date, and time of each voicemail message". */
 export interface Voicemail { id: string; callerId: string; callerName: string; conversationId: string; durationSeconds: number; receivedAt: string; read: boolean }

@@ -80,7 +80,10 @@ public static class VoicemailRules
 
 public sealed record VoicemailTargetDto(Guid RecipientId, string RecipientName, int MaxSeconds,
     /// <summary>They recorded a greeting (T-761): the caller plays it from <c>calls/{id}/voicemail/greeting</c> before recording.</summary>
-    bool Greeting = false);
+    bool Greeting = false,
+    /// <summary>A typed greeting to read aloud (T-772): their out-of-office one while they are out of office, else their typed one when
+    /// they recorded none.</summary>
+    string? GreetingText = null);
 
 public sealed record VoicemailDto(Guid Id, Guid CallerId, string CallerName, Guid ConversationId, int DurationSeconds, DateTimeOffset ReceivedAt, bool Read);
 
@@ -113,7 +116,20 @@ public sealed class GetVoicemailTargetHandler(BlueChatDbContext db, ICurrentUser
     {
         var (_, recipient) = await VoicemailRules.TargetAsync(db, policies, currentUser.UserId, request.CallId, clock.GetUtcNow(), ct);
         var name = await db.Users.AsNoTracking().Where(u => u.Id == recipient).Select(u => u.DisplayName).FirstAsync(ct);
-        return new VoicemailTargetDto(recipient, name, VoicemailRules.MaxSeconds, await db.VoicemailGreetings.AnyAsync(g => g.UserId == recipient, ct));
+        var recorded = await db.VoicemailGreetings.AnyAsync(g => g.UserId == recipient, ct);
+        var json = await db.UserSettings.AsNoTracking().Where(s => s.UserId == recipient).Select(s => s.Settings).FirstOrDefaultAsync(ct);
+        var own = json is null ? null : JsonSerializer.Deserialize<UserSettingsDto>(json, UserSettingsDto.Json);
+        var now = clock.GetUtcNow();
+        var away = await db.PresenceSettings.AsNoTracking().AnyAsync(p => p.UserId == recipient && p.OutOfOfficeStart != null && p.OutOfOfficeStart <= now
+            && (p.OutOfOfficeEnd == null || p.OutOfOfficeEnd > now), ct);
+        if (away && own is { OutOfOfficeGreeting: "outOfOffice" } && !string.IsNullOrWhiteSpace(own.OutOfOfficeGreetingText))
+        {
+            return new VoicemailTargetDto(recipient, name, VoicemailRules.MaxSeconds, false, own.OutOfOfficeGreetingText.Trim());
+        }
+
+        // "If you've recorded a greeting, it will override this setting."
+        return new VoicemailTargetDto(recipient, name, VoicemailRules.MaxSeconds, recorded,
+            !recorded && !string.IsNullOrWhiteSpace(own?.VoicemailGreetingText) ? own!.VoicemailGreetingText.Trim() : null);
     }
 }
 

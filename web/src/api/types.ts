@@ -120,6 +120,10 @@ export interface UserSettings {
   forwardedRingtone?: "classic" | "rise" | "pulse" | "soft";
   /** "Viewing incoming calls": a small or a large window (T-771). */
   incomingCallWindow?: "small" | "large";
+  /** Typed voicemail greetings (T-772): read aloud to callers; the out-of-office one while I am out of office. */
+  voicemailGreetingText?: string;
+  outOfOfficeGreetingText?: string;
+  outOfOfficeGreeting?: "outOfOffice" | "never";
   /** Quick views of the chat list (T-047): display choice per view, order, and whether the section is collapsed. */
   quickViews?: Record<string, "auto" | "always" | "unread" | "hide">;
   quickViewOrder?: string[];
