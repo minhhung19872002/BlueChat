@@ -382,6 +382,8 @@
     "quickReactionRemove": "Bỏ {emoji}",
     "quickReactionAdd": "Thêm",
     "quickReactionsReset": "Về các biểu tượng mặc định",
+    "autoCollapseAppBar": "Tự thu gọn thanh ứng dụng",
+    "autoCollapseAppBarHelp": "Sau khi chọn một ứng dụng, thanh ứng dụng chỉ hiện biểu tượng cho tới khi bạn trỏ chuột vào.",
     "appBarLabels": "Hiện tên trên thanh ứng dụng",
     "appBarLabelsHelp": "Tắt thì chỉ hiện biểu tượng; trỏ vào để xem tên.",
     "availabilityAlerts": "Báo khi sẵn sàng",

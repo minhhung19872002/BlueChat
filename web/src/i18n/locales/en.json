@@ -382,6 +382,8 @@
     "quickReactionRemove": "Remove {emoji}",
     "quickReactionAdd": "Add",
     "quickReactionsReset": "Back to the default ones",
+    "autoCollapseAppBar": "Auto collapse app bar",
+    "autoCollapseAppBarHelp": "After you select an app, the app bar shows only icons until you point at it.",
     "appBarLabels": "Show names in the app bar",
     "appBarLabelsHelp": "Off shows only the icons; point at one to see its name.",
     "availabilityAlerts": "Notify me when available",

@@ -1,6 +1,7 @@
 import { EllipsisOutlined, LogoutOutlined, PushpinFilled, PushpinOutlined, SafetyOutlined, SettingOutlined, UserOutlined } from "@ant-design/icons";
 import { Avatar, Dropdown, Tooltip, type MenuProps } from "antd";
 import { useEffect, useRef, useState, type ReactNode, lazy, Suspense } from "react";
+import { useAutoCollapse } from "./autoCollapse";
 import { useTranslation } from "react-i18next";
 import { NavLink, useNavigate } from "react-router-dom";
 import { CallProvider } from "../media/CallProvider";
@@ -104,6 +105,8 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
   const joinBar = useJoinBarShown();
   useBannerStyle();
   const appBarLabels = settings?.appBarLabels !== false;
+  // Auto collapse (T-775): selecting an app folds the bar to its icons; pointing at the bar opens it again.
+  const rail = useAutoCollapse(settings?.autoCollapseAppBar === true && appBarLabels);
   // The app bar as the app setup policy and my own pins make it (T-237); unpinned apps are under "More apps".
   const bar = appBar(me?.appSetup, settings ?? {});
   const shown = (a: RailApp) => !(combined && a.key === "teams");
@@ -251,7 +254,8 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
         {!preview && messageOpen && <Suspense fallback={null}><StatusMessageDialog open onClose={() => setMessageOpen(false)} /></Suspense>}
         {!preview && presenceSettingsOpen && <Suspense fallback={null}><PresenceSettingsDialog onClose={() => setPresenceSettingsOpen(false)} /></Suspense>}
       </header>
-      <nav className={appBarLabels ? "bc-rail" : "bc-rail bc-rail-icons"} aria-label={t("nav.label")}>
+      <nav className={!appBarLabels || rail.collapsed ? "bc-rail bc-rail-icons" : "bc-rail"} aria-label={t("nav.label")}
+        onClick={rail.onClick} onMouseEnter={rail.onMouseEnter}>
         <div className="bc-rail-logo">
           <Logo compact />
         </div>

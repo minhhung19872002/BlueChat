@@ -112,6 +112,8 @@ export interface UserSettings {
   chatListPreviews?: boolean;
   /** Names under the app bar's icons (T-365); off shows the icons only. */
   appBarLabels?: boolean;
+  /** Collapse the app bar to its icons after I select an app (T-775); pointing at it shows the names again. */
+  autoCollapseAppBar?: boolean;
   /** Message text in notifications (T-358). */
   notificationPreview?: boolean;
   /** The ring for calls to me (T-357). */
