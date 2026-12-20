@@ -573,6 +573,8 @@
   "error.meeting_end_to_end": "Cuộc họp này mã hoá đầu cuối: hãy vào bằng tài khoản",
   "error.cart_caption_invalid": "Phụ đề phải từ 1 đến 1000 ký tự",
   "error.lobby_chat_off": "Chat phòng chờ đã bị tắt cho cuộc họp này.",
+  "error.call_rating_invalid": "Đánh giá cuộc gọi không hợp lệ.",
+  "error.call_survey_off": "Khảo sát chất lượng cuộc gọi đã bị tắt với bạn.",
   "error.external_request_pending": "Hãy chấp nhận yêu cầu chat trước.",
   "error.card_action_unsupported": "Chỉ thẻ của bot mới gửi hành động về bot.",
   "error.card_action_invalid": "Hành động thẻ không hợp lệ.",

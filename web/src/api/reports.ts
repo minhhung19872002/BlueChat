@@ -11,6 +11,8 @@ export interface CallQualitySummary {
   /** Each week (from Monday 00:00 UTC) of the period (spec 10.2). */
   /** Judged audio minutes by kind of network: wired, wifi, mobile, vpn, unknown. */
   byNetwork?: { network: string; reports: number; poor: number; poorShare: number }[];
+  /** "Rate My Call" (T-803): answers of the period, poor ones (1-2), the latest feedback. */
+  ratings?: { rated: number; poor: number; poorShare: number; comments: { callId: string; userId: string; displayName: string; rating: number; comment: string; at: string }[] };
   /** Judged audio minutes by building of the tenant's building data; building null: from no known network. */
   byBuilding?: { building: string | null; reports: number; poor: number; poorShare: number }[];
   byWeek?: { weekStart: string; calls: number; reports: number; poor: number; poorShare: number; videoClassified: number; videoPoor: number }[];

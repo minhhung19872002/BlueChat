@@ -2423,6 +2423,24 @@ public enum StreamQuality
 }
 
 /// <summary>
+/// chat.call_ratings (T-803): "Rate My Call", one person's answer to the call quality survey after a call (Microsoft Learn "Use CQD to
+/// manage call and meeting quality in Microsoft Teams": thumbs down read as 1, thumbs up as 5, with optional verbatim feedback).
+/// </summary>
+public sealed class CallRating : Entity
+{
+    public const int MaxComment = 1000;
+
+    public Guid CallId { get; set; }
+
+    public Guid UserId { get; set; }
+
+    /// <summary>1 (thumbs down) or 5 (thumbs up), as Call Quality Dashboard reads them; 0 when the survey was sent without a rating.</summary>
+    public int Rating { get; set; }
+
+    public string? Comment { get; set; }
+}
+
+/// <summary>
 /// chat.call_quality_reports (T-242, docs/00 D53): one person's connection to a call over about a minute, as their browser
 /// measured it (getStats), classified on arrival.
 /// </summary>

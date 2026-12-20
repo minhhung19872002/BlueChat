@@ -742,3 +742,15 @@
   gap: 0.2rem; pointer-events: none; }
 .bc-call-captions p { margin: 0; padding: 0.2rem 0.6rem; border-radius: 4px; background: rgba(0, 0, 0, 0.75); color: #fff; font-size: 1.05rem;
   line-height: 1.4; max-inline-size: 100%; overflow-wrap: anywhere; }
+
+/* "Rate My Call" after a call (T-803). */
+.bc-call-survey { position: fixed; inset-block-end: 1.5rem; inset-inline-end: 1.5rem; z-index: 1100; width: min(22rem, calc(100vw - 2rem));
+  display: flex; flex-direction: column; gap: 0.6rem; padding: 1rem; border-radius: 0.75rem; background: var(--bc-surface-raised, #fff);
+  box-shadow: 0 0.5rem 2rem rgb(0 0 0 / 0.25); }
+.bc-call-survey h2 { margin: 0; font-size: 1rem; }
+.bc-call-survey-choices { display: flex; gap: 0.5rem; }
+.bc-call-survey-choices button { font-size: 1.4rem; padding: 0.35rem 0.9rem; border-radius: 0.5rem; }
+.bc-call-survey-choices button[aria-pressed="true"] { outline: 2px solid var(--bc-accent, #2b5cd6); }
+.bc-call-survey label { display: flex; flex-direction: column; gap: 0.25rem; }
+.bc-call-survey textarea { min-height: 4rem; resize: vertical; }
+.bc-call-survey-actions { display: flex; justify-content: flex-end; gap: 0.5rem; }

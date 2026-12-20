@@ -48,6 +48,9 @@ public sealed record UserSettingsDto
     /// my name or email. Not chosen (null), the meeting policy's "Include attendees in the report" decides (T-800).</summary>
     public bool? IdentifyInAttendance { get; init; }
 
+    /// <summary>Call quality surveys after calls (T-803), where my calling policy lets me opt out (ReceiveSurveysMode EnabledUserOverride).</summary>
+    public bool CallSurveys { get; init; } = true;
+
     /// <summary>A sound with notifications shown inside the app (T-094).</summary>
     public bool NotificationSound { get; init; } = true;
 

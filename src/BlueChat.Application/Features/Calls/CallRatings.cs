@@ -1,0 +1,92 @@
+using BlueChat.Domain;
+using BlueChat.Infrastructure.Common;
+using BlueChat.Infrastructure.Identity;
+using BlueChat.Infrastructure.Persistence;
+using BlueChat.Infrastructure.Tenancy;
+using FluentValidation;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+
+namespace BlueChat.Application.Features.Calls;
+
+/// <summary>
+/// "Rate My Call" (T-803; Microsoft Learn "Use CQD to manage call and meeting quality in Microsoft Teams"): after some calls, people
+/// are asked how the call went, "Thumbs Up" (5) or "Thumbs Down" (1), with optional verbatim feedback; 0 is a survey sent without a
+/// rating. One answer per person and call; a later one replaces it.
+/// </summary>
+public sealed record RateCall(Guid CallId, int Rating, string? Comment) : IRequest;
+
+public sealed class RateCallValidator : AbstractValidator<RateCall>
+{
+    public RateCallValidator()
+    {
+        RuleFor(r => r.Rating).Must(r => r is 0 or 1 or 5).WithErrorCode("call_rating_invalid");
+        RuleFor(r => r.Comment).MaximumLength(CallRating.MaxComment).WithErrorCode("call_rating_invalid");
+    }
+}
+
+public sealed class RateCallHandler(BlueChatDbContext db, ICurrentUser currentUser, ITenantContext tenant,
+    BlueChat.Infrastructure.Policies.IPolicyResolver policies) : IRequestHandler<RateCall>
+{
+    public async Task Handle(RateCall request, CancellationToken ct)
+    {
+        // Only someone who was in the call rates it.
+        if (!await db.CallParticipants.AnyAsync(p => p.CallId == request.CallId && p.UserId == currentUser.UserId && p.JoinedAt != null, ct))
+        {
+            throw AppException.NotFound("call_not_found");
+        }
+
+        if (!await CallRatings.SurveysAsync(db, policies, currentUser.UserId, ct))
+        {
+            throw AppException.Forbidden("call_survey_off");
+        }
+
+        var comment = string.IsNullOrWhiteSpace(request.Comment) ? null : request.Comment.Trim();
+        var existing = await db.CallRatings.FirstOrDefaultAsync(r => r.CallId == request.CallId && r.UserId == currentUser.UserId, ct);
+        if (existing is null)
+        {
+            db.CallRatings.Add(new CallRating
+            {
+                TenantId = tenant.TenantId!.Value, CallId = request.CallId, UserId = currentUser.UserId, Rating = request.Rating, Comment = comment,
+            });
+        }
+        else
+        {
+            existing.Rating = request.Rating;
+            existing.Comment = comment;
+        }
+
+        await db.SaveChangesAsync(ct);
+    }
+}
+
+public static class CallRatings
+{
+    /// <summary>One call in ten asks (Microsoft Learn: Rate My Call "automatically pops up after one in every 10 calls, or 10 percent").</summary>
+    public const int OneIn = 10;
+
+    /// <summary>Whether this person gets the survey: their calling policy's ReceiveSurveysMode, and with EnabledUserOverride their own choice.</summary>
+    public static async Task<bool> SurveysAsync(BlueChatDbContext db, BlueChat.Infrastructure.Policies.IPolicyResolver policies, Guid userId, CancellationToken ct)
+    {
+        var mode = (await policies.CallingAsync(userId, ct)).ReceiveSurveysMode;
+        if (mode == BlueChat.Infrastructure.Policies.SurveysMode.Disabled)
+        {
+            return false;
+        }
+
+        if (mode == BlueChat.Infrastructure.Policies.SurveysMode.Enabled)
+        {
+            return true;
+        }
+
+        var settings = await db.UserSettings.AsNoTracking().Where(s => s.UserId == userId).Select(s => s.Settings).FirstOrDefaultAsync(ct);
+        return settings is null
+            || System.Text.Json.JsonSerializer.Deserialize<BlueChat.Application.Features.Me.UserSettingsDto>(settings, BlueChat.Application.Features.Me.UserSettingsDto.Json)!.CallSurveys;
+    }
+}
+
+/// <summary>The ratings of a period (T-803): how many, how many poor (1 or 2, as Microsoft's guide reads 1-2 as a bad call), and the latest
+/// verbatim feedback with who gave it.</summary>
+public sealed record CallRatingsDto(int Rated, int Poor, double PoorShare, IReadOnlyList<CallRatingCommentDto> Comments);
+
+public sealed record CallRatingCommentDto(Guid CallId, Guid UserId, string DisplayName, int Rating, string Comment, DateTimeOffset At);

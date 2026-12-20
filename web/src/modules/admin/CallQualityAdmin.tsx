@@ -56,6 +56,12 @@ export function CallQualityAdmin() {
           <thead><tr><th>{t("admin.quality.network")}</th><th>{t("admin.quality.minutes")}</th><th>{t("admin.quality.poorShare")}</th></tr></thead>
           <tbody>{(s.byNetwork ?? []).map((n) => <tr key={n.network}><td>{t(networkLabel(n.network))}</td><td>{n.reports}</td><td>{pct(n.poorShare)}</td></tr>)}</tbody>
         </table>}
+        {s.ratings && s.ratings.rated > 0 && <table className="bc-admin-table">
+          <caption>{t("admin.quality.ratings", { rated: s.ratings.rated, poor: pct(s.ratings.poorShare) })}</caption>
+          <thead><tr><th>{t("admin.quality.ratedBy")}</th><th>{t("admin.quality.rating")}</th><th>{t("admin.quality.feedback")}</th></tr></thead>
+          <tbody>{s.ratings.comments.map((c) => <tr key={`${c.callId}-${c.userId}`}><td>{c.displayName}</td>
+            <td>{c.rating >= 3 ? t("call.surveyGood") : t("call.surveyPoor")}</td><td>{c.comment}</td></tr>)}</tbody>
+        </table>}
         {(s.byBuilding ?? []).some((b) => b.building !== null) && <table className="bc-admin-table">
           <caption>{t("admin.quality.byBuilding")}</caption>
           <thead><tr><th>{t("admin.quality.building")}</th><th>{t("admin.quality.minutes")}</th><th>{t("admin.quality.poorShare")}</th></tr></thead>

@@ -39,7 +39,9 @@ public sealed record MeDto(
     /// <summary>My meeting policy lets me provide CART captions in my meetings (T-797).</summary>
     bool CartCaptions = true,
     /// <summary>My meeting policy's "Include attendees in the report" (T-800): EnabledUserOverride, DisabledUserOverride, Always or Never.</summary>
-    string AttendanceTracking = "EnabledUserOverride");
+    string AttendanceTracking = "EnabledUserOverride",
+    /// <summary>My calling policy's ReceiveSurveysMode (T-803): Enabled, EnabledUserOverride (I may opt out in Settings) or Disabled.</summary>
+    string CallSurveys = "Enabled");
 
 public sealed record GetMe : IRequest<MeDto>;
 
@@ -154,6 +156,7 @@ public sealed class GetMeHandler(BlueChatDbContext db, ICurrentUser me, IMediato
             calling.CallingEndtoEndEncryptionEnabledType == BlueChat.Infrastructure.Policies.EndToEndCallMode.DisabledUserOverride,
             meeting.MeetingEndToEndEncryption == BlueChat.Infrastructure.Policies.EndToEndCallMode.DisabledUserOverride,
             meeting.AllowCartCaptionsScheduling != BlueChat.Infrastructure.Policies.CartCaptionsMode.Disabled,
-            meeting.AllowTrackingInReport.ToString());
+            meeting.AllowTrackingInReport.ToString(),
+            calling.ReceiveSurveysMode.ToString());
     }
 }

@@ -103,7 +103,9 @@ export const POLICY_FIELDS: Record<number, Field[]> = {
     { key: "realTimeText", kind: "bool" },
     { key: "allowVoicemail", kind: "choice", options: ["UserOverride", "AlwaysEnabled", "AlwaysDisabled"] },
     // End-to-end encrypted one-on-one calls (T-790): off, or each person may turn them on in Settings > Privacy.
-    { key: "callingEndtoEndEncryptionEnabledType", kind: "choice", options: ["Disabled", "PeopleMayTurnOn"] }],
+    { key: "callingEndtoEndEncryptionEnabledType", kind: "choice", options: ["Disabled", "PeopleMayTurnOn"] },
+    // T-803 ReceiveSurveysMode: the call quality survey.
+    { key: "receiveSurveysMode", kind: "choice", options: ["Enabled", "SurveysOptOut", "Disabled"] }],
   [PolicyType.Events]: [
     { key: "allowWebinars", kind: "bool" }, { key: "allowTownhalls", kind: "bool" },
     { key: "eventAccessType", kind: "choice", options: ["Everyone", "EveryoneInCompanyExcludingGuests"] },
@@ -139,7 +141,7 @@ const typeName = (type: number) => (type === PolicyType.Messaging ? "messaging" 
 
 /** Choices labelled for their setting that store a shared value (T-790, T-800). */
 const CHOICE_VALUES: Record<string, string> = {
-  PeopleMayTurnOn: "DisabledUserOverride", AttendeesOptOut: "EnabledUserOverride", AttendeesOptIn: "DisabledUserOverride",
+  PeopleMayTurnOn: "DisabledUserOverride", AttendeesOptOut: "EnabledUserOverride", AttendeesOptIn: "DisabledUserOverride", SurveysOptOut: "EnabledUserOverride",
 };
 
 export function PoliciesAdmin({ canEdit }: { canEdit: boolean }) {

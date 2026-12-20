@@ -179,7 +179,7 @@ public sealed record CallQualityWeekDto(DateTimeOffset WeekStart, int Calls, int
 
 public sealed record CallQualitySummaryDto(CallQualityTotalsDto Totals, IReadOnlyList<CallQualityByConnectionDto> ByConnection, IReadOnlyList<CallQualityCallDto> WorstCalls,
     IReadOnlyList<CallQualityWeekDto>? ByWeek = null, IReadOnlyList<CallQualityByBuildingDto>? ByBuilding = null,
-    IReadOnlyList<CallQualityByNetworkDto>? ByNetwork = null);
+    IReadOnlyList<CallQualityByNetworkDto>? ByNetwork = null, CallRatingsDto? Ratings = null);
 
 public sealed record CallQualityReportDto(Guid UserId, string DisplayName, DateTimeOffset From, DateTimeOffset To, StreamQuality Quality, int AudioPackets,
     double? RttMsAvg, double? RttMsMax, double? LossUpAvg, double? LossDownAvg, double? JitterMsAvg, string? Connection,
@@ -237,6 +237,17 @@ public sealed class GetCallQualitySummaryHandler(BlueChatDbContext db) : IReques
             WHERE tenant_id = {db.CurrentTenantId} AND deleted_at IS NULL AND "from" >= {request.From} AND "from" < {request.To}
             GROUP BY 1 ORDER BY 1
             """).ToListAsync(ct);
+        // "Rate My Call" (T-803): the period's answers and the latest verbatim feedback.
+        var rated = db.CallRatings.AsNoTracking().Where(r => r.CreatedAt >= request.From && r.CreatedAt < request.To && r.Rating > 0);
+        var ratedCount = await rated.CountAsync(ct);
+        var poorRated = await rated.CountAsync(r => r.Rating <= 2, ct);
+        var comments = await (from r in rated
+                              join u in db.Users.AsNoTracking() on r.UserId equals u.Id into named
+                              from u in named.DefaultIfEmpty()
+                              where r.Comment != null
+                              orderby r.CreatedAt descending
+                              select new CallRatingCommentDto(r.CallId, r.UserId, u == null ? "" : u.DisplayName, r.Rating, r.Comment!, r.CreatedAt))
+            .Take(50).ToListAsync(ct);
         var ids = worst.Select(w => w.CallId).ToList();
         var started = await db.Calls.AsNoTracking().Where(c => ids.Contains(c.Id)).ToDictionaryAsync(c => c.Id, c => c.CreatedAt, ct);
         var classified = (totals?.Reports ?? 0) - (totals?.Unclassified ?? 0);
@@ -248,7 +259,8 @@ public sealed class GetCallQualitySummaryHandler(BlueChatDbContext db) : IReques
                 w.VideoPoor, w.VideoFreezes, w.VideoFreezeMs)).ToList(),
             weeks.Select(w => new CallQualityWeekDto(w.WeekStart, w.Calls, w.Reports, w.Poor, Share(w.Poor, w.Classified), w.VideoClassified, w.VideoPoor)).ToList(),
             byBuilding.OrderBy(b => b.Key == null).ThenBy(b => b.Key).Select(b => new CallQualityByBuildingDto(b.Key, b.Reports, b.Poor, Share(b.Poor, b.Reports))).ToList(),
-            byNetwork.OrderBy(n => n.Key == "unknown").ThenBy(n => n.Key).Select(n => new CallQualityByNetworkDto(n.Key, n.Reports, n.Poor, Share(n.Poor, n.Reports))).ToList());
+            byNetwork.OrderBy(n => n.Key == "unknown").ThenBy(n => n.Key).Select(n => new CallQualityByNetworkDto(n.Key, n.Reports, n.Poor, Share(n.Poor, n.Reports))).ToList(),
+            new CallRatingsDto(ratedCount, poorRated, Share(poorRated, ratedCount), comments));
     }
 }
 

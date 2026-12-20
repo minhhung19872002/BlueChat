@@ -20,6 +20,7 @@ import { themeStyle } from "../api/meetingThemes";
 import { useMeetingTheme } from "./useMeetingTheme";
 import { PreJoin, type PreJoinChoice } from "./PreJoin";
 import { LobbyArrivals, LobbyChat } from "./LobbyChat";
+import { CALL_SURVEY_ONE_IN, CallSurvey, surveysOn } from "./CallSurvey";
 import "./calls.css";
 import { useActiveCall } from "./activeCall";
 import { useSession } from "../store/session";
@@ -434,11 +435,19 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
     setLobby(null);
   }, [lobby]);
 
+  // "Rate My Call" (T-803): after one call in ten that I leave, or that ends, when my policy and settings allow.
+  const [survey, setSurvey] = useState<string | null>(null);
+  const surveyMode = useSession((state) => state.me?.callSurveys);
+  const surveySetting = useSession((state) => state.settings.callSurveys);
+  const maybeSurvey = useCallback((callId: string) => {
+    if (surveysOn(surveyMode, surveySetting) && Math.floor(Math.random() * CALL_SURVEY_ONE_IN) === 0) setSurvey(callId);
+  }, [surveyMode, surveySetting]);
   const hangUp = useCallback(() => {
     active?.connection.leave();
+    if (active) maybeSurvey(active.call.id);
     setActive(null);
     setSnapshot(null);
-  }, [active]);
+  }, [active, maybeSurvey]);
 
   // The node closed my connection: removed from the meeting (say so), or ended / replaced (the call is over here).
   useEffect(() => {
@@ -452,7 +461,8 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
     // The event restarts (T-658): back to the join screen, to join again once it starts.
     else if (snapshot.closedReason === "restarting") setError(t("call.restarting"));
     else if (snapshot.closedReason === "lost") setError(t("call.lost"));
-  }, [active, snapshot, t]);
+    else maybeSurvey(active.call.id); // the call ended
+  }, [active, snapshot, t, maybeSurvey]);
 
   const prepare = useCallback((conversationId: string, title: string) => setPreJoin({ conversationId, title }), []);
 
@@ -511,6 +521,7 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
   return (
     <CallContext.Provider value={value}>
       {children}
+      {survey && !active && <CallSurvey callId={survey} onDone={() => setSurvey(null)} />}
       {ringing && active?.call.id !== ringing.call.id && <IncomingCall callerName={ringing.callerName} video={ringing.call.video}
         screenShare={ringing.call.screenShare === true} waiting={active !== null} topic={ringingContext?.topic ?? null}
         scamSuspected={ringing.scamSuspected === true} onBehalfOf={ringing.onBehalfOf ?? null}

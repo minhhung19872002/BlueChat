@@ -573,6 +573,8 @@
   "error.meeting_end_to_end": "This meeting is end-to-end encrypted: join it with an account",
   "error.cart_caption_invalid": "A caption must be 1 to 1000 characters",
   "error.lobby_chat_off": "Lobby chat is turned off for this meeting.",
+  "error.call_rating_invalid": "The call rating is not valid.",
+  "error.call_survey_off": "Call quality surveys are turned off for you.",
   "error.external_request_pending": "Accept the chat request first.",
   "error.card_action_unsupported": "Only a bot's card sends its actions back to it.",
   "error.card_action_invalid": "This card action is not valid.",

@@ -199,6 +199,8 @@ export interface Delegator {
 }
 
 export const callsApi = {
+  /** "Rate My Call" (T-803): thumbs up (5) or down (1), with optional feedback. */
+  rate: (callId: string, rating: 1 | 5, comment: string | null) => request<boolean>("POST", `/api/v1/calls/${callId}/rating`, { rating, comment }),
   history: (before?: string, limit = 50) =>
     request<CallHistoryEntry[]>("GET", `/api/v1/calls?limit=${limit}${before ? `&before=${encodeURIComponent(before)}` : ""}`),
   start: (conversationId: string, video: boolean, screenShare = false) =>

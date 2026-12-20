@@ -185,6 +185,7 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
     public DbSet<DlpPolicy> DlpPolicies => Set<DlpPolicy>();
 
     public DbSet<CallQualityReport> CallQualityReports => Set<CallQualityReport>();
+    public DbSet<CallRating> CallRatings => Set<CallRating>();
 
     public DbSet<ProductFeedback> ProductFeedback => Set<ProductFeedback>();
 
@@ -574,6 +575,15 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.Property(x => x.Area).HasMaxLength(30);
             e.Property(x => x.Platform).HasMaxLength(10);
             e.Property(x => x.AppVersion).HasMaxLength(40);
+            e.HasIndex(x => new { x.TenantId, x.CreatedAt });
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<CallRating>(e =>
+        {
+            e.ToTable("call_ratings", "chat");
+            e.Property(x => x.Comment).HasMaxLength(CallRating.MaxComment);
+            e.HasIndex(x => new { x.TenantId, x.CallId, x.UserId }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasIndex(x => new { x.TenantId, x.CreatedAt });
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });

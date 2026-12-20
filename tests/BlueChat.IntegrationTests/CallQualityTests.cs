@@ -29,6 +29,51 @@ public sealed class CallQualityTests(StackFixture stack)
     };
 
     [Fact]
+    public async Task People_who_were_in_a_call_rate_it_and_admins_read_the_ratings_unless_the_policy_turns_surveys_off()
+    {
+        // T-803: "Rate My Call" (Microsoft Learn "Use CQD to manage call and meeting quality in Microsoft Teams"); ReceiveSurveysMode.
+        var tenant = "rmc-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = await PersonAsync(tenant, "Ann");
+        var bob = await PersonAsync(tenant, "Bob");
+        var cat = await PersonAsync(tenant, "Cat");
+        var admin = await PersonAsync(tenant, "Admin", ["Chat.Admin"]);
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-rmc");
+        var chat = (await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = bob.Id }))).GetProperty("id").GetGuid();
+        var callId = (await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }))).GetProperty("id").GetGuid();
+        await DataAsync(await ann.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        await DataAsync(await bob.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+
+        (await cat.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/rating", new { rating = 5 })).StatusCode.Should().Be(HttpStatusCode.NotFound, "Cat was not in it");
+        (await ann.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/rating", new { rating = 3 })).StatusCode.Should().Be(HttpStatusCode.BadRequest, "thumbs up or down");
+        (await ann.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/rating", new { rating = 5 })).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await bob.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/rating", new { rating = 5 })).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await bob.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/rating", new { rating = 1, comment = "  Ann kept cutting out.  " }))
+            .StatusCode.Should().Be(HttpStatusCode.OK, "a second answer replaces the first");
+
+        var now = DateTimeOffset.UtcNow;
+        var period = $"from={Uri.EscapeDataString(now.AddHours(-1).ToString("O"))}&to={Uri.EscapeDataString(now.AddHours(1).ToString("O"))}";
+        var ratings = (await DataAsync(await admin.Client.GetAsync($"/api/v1/admin/reports/call-quality?{period}"))).GetProperty("ratings");
+        (ratings.GetProperty("rated").GetInt32(), ratings.GetProperty("poor").GetInt32(), ratings.GetProperty("poorShare").GetDouble()).Should().Be((2, 1, 0.5));
+        var comment = ratings.GetProperty("comments").EnumerateArray().Single();
+        (comment.GetProperty("displayName").GetString(), comment.GetProperty("rating").GetInt32(), comment.GetProperty("comment").GetString())
+            .Should().Be(("Bob", 1, "Ann kept cutting out."));
+
+        // ReceiveSurveysMode: EnabledUserOverride lets Bob opt out in Settings; Disabled turns the survey off for everyone with the policy.
+        (await DataAsync(await bob.Client.GetAsync("/api/v1/me"))).GetProperty("callSurveys").GetString().Should().Be("Enabled");
+        var policy = (await DataAsync(await admin.Client.PostAsJsonAsync("/api/v1/admin/policies",
+            new { type = (int)PolicyType.Calling, name = "Global", settings = new { receiveSurveysMode = "EnabledUserOverride" } }))).GetProperty("id").GetGuid();
+        (await DataAsync(await bob.Client.GetAsync("/api/v1/me"))).GetProperty("callSurveys").GetString().Should().Be("EnabledUserOverride");
+        await DataAsync(await bob.Client.PutAsJsonAsync("/api/v1/me/settings", new { callSurveys = false }));
+        (await bob.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/rating", new { rating = 5 })).StatusCode.Should().Be(HttpStatusCode.Forbidden, "opted out");
+        (await ann.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/rating", new { rating = 1 })).StatusCode.Should().Be(HttpStatusCode.OK);
+        await DataAsync(await admin.Client.PutAsJsonAsync($"/api/v1/admin/policies/{policy}",
+            new { type = (int)PolicyType.Calling, name = "Global", settings = new { receiveSurveysMode = "Disabled" } }));
+        var off = await ann.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/rating", new { rating = 5 });
+        off.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await off.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().Should().Be("call_survey_off");
+    }
+
+    [Fact]
     public async Task People_in_a_call_report_minutes_that_admins_see_classified_by_Microsofts_thresholds()
     {
         var tenant = "cq-" + Guid.NewGuid().ToString("N")[..10];

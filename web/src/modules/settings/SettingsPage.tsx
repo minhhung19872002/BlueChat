@@ -41,6 +41,7 @@ export default function SettingsPage({ saveSettings = api.saveSettings }: { save
   const chooseVoicemail = useSession((s) => s.me?.chooseVoicemail ?? false);
   const endToEndCalls = useSession((s) => s.me?.endToEndCalls ?? false);
   const tracking = useSession((s) => s.me?.attendanceTracking ?? "EnabledUserOverride");
+  const surveysOptional = useSession((s) => s.me?.callSurveys) === "EnabledUserOverride";
   const appSetup = useSession((s) => s.me?.appSetup);
   const setSettings = useSession((s) => s.setSettings);
   const zones = useMemo(() => timeZones(), []);
@@ -253,6 +254,10 @@ export default function SettingsPage({ saveSettings = api.saveSettings }: { save
               checked={tracking === "Always" || (tracking !== "Never" && (tracking === "DisabledUserOverride" ? settings.identifyInAttendance === true : settings.identifyInAttendance !== false))}
               onChange={(v) => change("identifyInAttendance", v)} />
           </Form.Item>
+          {/* ReceiveSurveysMode EnabledUserOverride: "receive the survey and allow them to opt out" (T-803). */}
+          {surveysOptional && <Form.Item label={t("settings.callSurveys")} extra={t("settings.callSurveysHelp")} htmlFor="bc-call-surveys">
+            <Switch id="bc-call-surveys" checked={settings.callSurveys !== false} onChange={(v) => change("callSurveys", v)} />
+          </Form.Item>}
           <Form.Item label={t("settings.keyboardUnmute")} extra={t("settings.keyboardUnmuteHelp")} htmlFor="bc-keyboard-unmute">
             <Switch id="bc-keyboard-unmute" checked={settings.keyboardUnmute === true} onChange={(v) => change("keyboardUnmute", v)} />
           </Form.Item>

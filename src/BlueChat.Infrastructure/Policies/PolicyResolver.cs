@@ -615,6 +615,19 @@ public sealed record CallingPolicySettings
     /// one-to-one calls, E2EE is disabled by default" (T-790; learn.microsoft.com "Manage end-to-end encryption for Microsoft Teams meetings and
     /// one-to-one calls", updated 2026-10-06). Teams keeps it in its own enhanced encryption policy; here it is part of the calling policy.</summary>
     public EndToEndCallMode CallingEndtoEndEncryptionEnabledType { get; init; } = EndToEndCallMode.Disabled;
+
+    /// <summary>"ReceiveSurveysMode" (T-803; learn.microsoft.com "Set-CsTeamsFeedbackPolicy", updated 2025-08-01): Enabled "to allow users
+    /// who are assigned the policy to receive the survey" (the default), "EnabledUserOverride to have users receive the survey and allow them
+    /// to opt out", or Disabled. Teams keeps it in its feedback policy; here it is part of the calling policy, for the call quality survey.</summary>
+    public SurveysMode ReceiveSurveysMode { get; init; } = SurveysMode.Enabled;
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<SurveysMode>))]
+public enum SurveysMode
+{
+    Enabled,
+    EnabledUserOverride,
+    Disabled,
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<EndToEndCallMode>))]

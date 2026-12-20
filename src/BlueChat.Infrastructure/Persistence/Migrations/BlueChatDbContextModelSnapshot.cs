@@ -1449,6 +1449,70 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                     b.ToTable("call_quality_reports", "chat");
                 });
 
+            modelBuilder.Entity("BlueChat.Domain.CallRating", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("CallId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("call_id");
+
+                    b.Property<string>("Comment")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("comment");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<int>("Rating")
+                        .HasColumnType("integer")
+                        .HasColumnName("rating");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_call_ratings");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_call_ratings_tenant_id");
+
+                    b.HasIndex("TenantId", "CreatedAt")
+                        .HasDatabaseName("ix_call_ratings_tenant_id_created_at");
+
+                    b.HasIndex("TenantId", "CallId", "UserId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_call_ratings_tenant_id_call_id_user_id")
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.ToTable("call_ratings", "chat");
+                });
+
             modelBuilder.Entity("BlueChat.Domain.ChangeNotification", b =>
                 {
                     b.Property<Guid>("Id")

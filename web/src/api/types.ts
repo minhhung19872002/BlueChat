@@ -24,6 +24,8 @@ export interface UserSettings {
   readReceiptsEnabled: boolean;
   /** "Identify me in attendance reports" (T-705). */
   identifyInAttendance?: boolean;
+  /** Call quality surveys after calls (T-803), where my policy lets me opt out. */
+  callSurveys?: boolean;
   /** A sound with notifications shown inside the app (T-094). */
   notificationSound: boolean;
   /** Quiet time (T-095): no pushes in these hours ("HH:mm", may pass midnight) or on these days (0 = Sunday). */
@@ -188,6 +190,8 @@ export interface Me {
   cartCaptions?: boolean;
   /** My meeting policy's "Include attendees in the report" (T-800). */
   attendanceTracking?: "EnabledUserOverride" | "DisabledUserOverride" | "Always" | "Never";
+  /** My calling policy's ReceiveSurveysMode (T-803). */
+  callSurveys?: "Enabled" | "EnabledUserOverride" | "Disabled";
   /** The app setup policy (T-237): the admin's pinned apps in order, and whether the person pins their own. */
   appSetup?: { pinnedApps: string[]; userPinning: boolean; uploadCustomApps?: boolean };
   /** The messaging policy lets the person remove people from group chats (T-006). */
