@@ -25,6 +25,14 @@ public sealed class CallsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<IReadOnlyList<CallHistoryEntry>>> History([FromQuery] DateTimeOffset? before, [FromQuery] int limit = 50,
         CancellationToken ct = default) => ApiResponse.Ok(await mediator.Send(new GetCallHistory(before, limit), ct));
 
+    /// <summary>Removes a call from my call history, on all my devices (T-788).</summary>
+    [HttpDelete("calls/{callId:guid}/history")]
+    public async Task<ApiResponse<object?>> RemoveFromHistory(Guid callId, CancellationToken ct)
+    {
+        await mediator.Send(new RemoveFromCallHistory(callId), ct);
+        return ApiResponse.Ok<object?>(null);
+    }
+
     [HttpGet("calls/{callId:guid}")]
     public async Task<ApiResponse<CallDto>> Get(Guid callId, CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new GetCall(callId), ct));
 

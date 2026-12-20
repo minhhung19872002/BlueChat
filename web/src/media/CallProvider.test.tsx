@@ -157,6 +157,22 @@ describe("call provider", () => {
     startSpy.mockRestore();
   });
 
+  it("holds at most three calls: a fourth call is not taken (T-788)", async () => {
+    ticket.mockResolvedValue({ callId: "call-1", participant: "p-me", signalUrl: "wss://node/ws", ticket: "t", role: 2, permissions: 16 });
+    joined = () => Promise.resolve();
+    const view = render(<CallProvider me="me"><Starter /></CallProvider>);
+    await waitFor(() => expect(connections).toHaveLength(1));
+    for (const n of [2, 3, 4, 5]) {
+      const next = { ...call, id: `call-${n}`, conversationId: `c${n}`, startedBy: `p${n}`, participants: [{ userId: `p${n}`, response: 1, joinedAt: null, role: null,
+        displayName: `P${n}` }, { userId: "me", response: 0, joinedAt: null, role: null }] };
+      act(() => handlers.forEach((h) => h({ type: "call.ringing", payload: { call: next, callerName: `P${n}` } })));
+      fireEvent.click(await view.findByRole("button", { name: `answer P${n}` }));
+      if (n < 5) await waitFor(() => expect(connections).toHaveLength(n));
+    }
+    expect(connections).toHaveLength(4);
+    expect(await view.findByText("You can hold up to three calls at a time. End one to take another call.")).toBeTruthy();
+  });
+
   it("moves me to the call mine was merged into (T-786)", async () => {
     ticket.mockResolvedValue({ callId: "call-1", participant: "p-me", signalUrl: "wss://node/ws", ticket: "t", role: 2, permissions: 16 });
     joined = () => Promise.resolve();

@@ -403,7 +403,7 @@ export default function CallsPage() {
     .catch(() => undefined);
   const { refetch } = history;
   useEffect(() => onEvent((event) => {
-    if (event.type === "call.ended" || event.type === "call.ringing") void refetch();
+    if (event.type === "call.ended" || event.type === "call.ringing" || event.type === "call.history.changed") void refetch();
   }), [refetch]);
 
   const time = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" });
@@ -449,6 +449,11 @@ export default function CallsPage() {
                 <button type="button" aria-label={t("calls.addToSpeedDial", { name: entry.others[0]!.displayName })}
                   onClick={() => addSpeed(entry.others[0]!.userId)}><StarOutlined aria-hidden="true" /></button>}
             </div>}
+            {/* "More actions > Remove from view" (T-788). */}
+            <div className="bc-calls-actions">
+              <button type="button" aria-label={t("calls.removeFromView")} onClick={() => void callsApi.removeFromHistory(entry.callId).then(() => refetch(), () => undefined)}>
+                <DeleteOutlined aria-hidden="true" /></button>
+            </div>
           </li>
         ))}
       </ul>

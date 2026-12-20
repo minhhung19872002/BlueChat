@@ -1549,6 +1549,27 @@ public sealed record CallPersonDto(Guid UserId, string DisplayName);
 
 public sealed record GetCallHistory(DateTimeOffset? Before, int Limit) : IRequest<IReadOnlyList<CallHistoryEntry>>;
 
+/// <summary>"Hover over the call you'd like to remove and select More actions > Remove from view."; "removes it from view on all your
+/// devices." (T-788; Microsoft Support "View your call history in Microsoft Teams", read 2026-12-20). The call itself stays.</summary>
+public sealed record RemoveFromCallHistory(Guid CallId) : IRequest;
+
+public sealed class RemoveFromCallHistoryHandler(BlueChatDbContext db, ICurrentUser currentUser, IUserEventPublisher events, TimeProvider clock)
+    : IRequestHandler<RemoveFromCallHistory>
+{
+    public async Task Handle(RemoveFromCallHistory request, CancellationToken ct)
+    {
+        var changed = await db.CallParticipants.Where(p => p.CallId == request.CallId && p.UserId == currentUser.UserId)
+            .ExecuteUpdateAsync(p => p.SetProperty(x => x.RemovedFromHistory, true), ct);
+        if (changed == 0)
+        {
+            throw AppException.NotFound("call_not_found");
+        }
+
+        await events.PublishAsync(new UserEvent(Guid.CreateVersion7(), currentUser.TenantId, currentUser.UserId, "call.history.changed",
+            System.Text.Json.JsonSerializer.SerializeToElement(new { callId = request.CallId }, ValkeyUserEventPublisher.Json), clock.GetUtcNow()), ct);
+    }
+}
+
 public sealed class GetCallHistoryValidator : AbstractValidator<GetCallHistory>
 {
     public GetCallHistoryValidator() => RuleFor(r => r.Limit).InclusiveBetween(1, 100);
@@ -1559,7 +1580,7 @@ public sealed class GetCallHistoryHandler(BlueChatDbContext db, ICurrentUser cur
     public async Task<IReadOnlyList<CallHistoryEntry>> Handle(GetCallHistory request, CancellationToken ct)
     {
         // Calls I was rung for or took part in, in chats I can still read.
-        var mine = await db.CallParticipants.AsNoTracking().Where(p => p.UserId == currentUser.UserId)
+        var mine = await db.CallParticipants.AsNoTracking().Where(p => p.UserId == currentUser.UserId && !p.RemovedFromHistory)
             .Join(db.Calls.AsNoTracking(), p => p.CallId, c => c.Id, (p, c) => new { Call = c, p.Response, p.OnBehalfOf })
             .Where(x => request.Before == null || x.Call.CreatedAt < request.Before)
             // Calls I was rung for on someone's behalf (T-531) are mine too, though the chat is not.

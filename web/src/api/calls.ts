@@ -251,6 +251,8 @@ export const callsApi = {
   /** "Transfer now" (T-779): the person I am talking to rings someone else, for me. */
   transfer: (callId: string, userId: string, ringBack = false, toVoicemail = false, context?: { topic: string; summary: string }) =>
     request<CallInfo>("POST", `/api/v1/calls/${callId}/transfer`, { userId, ringBack, toVoicemail, topic: context?.topic || null, summary: context?.summary || null }),
+  /** "Remove from view" (T-788): out of my call history on all my devices. */
+  removeFromHistory: (callId: string) => request<unknown>("DELETE", `/api/v1/calls/${callId}/history`),
   /** "Call merge" (T-786): brings the people of a call I hold into the call I am in. */
   merge: (callId: string, fromCallId: string) => request<CallInfo>("POST", `/api/v1/calls/${callId}/merge`, { callId: fromCallId }),
   /** What the one who transferred the call told me (T-784). */

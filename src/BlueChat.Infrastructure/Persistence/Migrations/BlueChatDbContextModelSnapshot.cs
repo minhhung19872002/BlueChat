@@ -1229,6 +1229,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("recording_consent");
 
+                    b.Property<bool>("RemovedFromHistory")
+                        .HasColumnType("boolean")
+                        .HasColumnName("removed_from_history");
+
                     b.Property<string>("Response")
                         .IsRequired()
                         .HasMaxLength(20)

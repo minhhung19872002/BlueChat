@@ -99,23 +99,33 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
   const heldRef = useRef(held);
   heldRef.current = held;
   const unsubscribeRef = useRef(new Map<string, () => void>());
-  const holdCurrent = () => {
+  // "The maximum number of calls you can put on hold is limited to three at a time, with one active." (T-788)
+  const MAX_HELD = 3;
+  /** Puts the call in front on hold; false when three are held already (the new call does not go ahead). */
+  const holdCurrent = (): boolean => {
     const current = activeRef.current;
-    if (!current) return;
+    if (!current) return true;
+    if (heldRef.current.length >= MAX_HELD) {
+      setError(t("call.tooManyHeld"));
+      return false;
+    }
     current.connection.setHold(true);
     void callsApi.hold(current.call.id, true).catch(() => undefined);
     unsubscribeRef.current.get(current.call.id)?.();
     unsubscribeRef.current.delete(current.call.id);
     activeRef.current = null;
+    heldRef.current = [...heldRef.current.filter((c) => c.call.id !== current.call.id), current];
     setHeld((calls) => [...calls.filter((c) => c.call.id !== current.call.id), current]);
     setActive(null);
     setSnapshot(null);
+    return true;
   };
   const resumeHeld = (callId: string) => {
     const chosen = heldRef.current.find((c) => c.call.id === callId);
     if (!chosen) return;
-    holdCurrent();
+    heldRef.current = heldRef.current.filter((c) => c.call.id !== callId);
     setHeld((calls) => calls.filter((c) => c.call.id !== callId));
+    holdCurrent();
     chosen.connection.setHold(false);
     void callsApi.hold(callId, false).catch(() => undefined);
     unsubscribeRef.current.set(callId, chosen.connection.subscribe(setSnapshot));
@@ -291,7 +301,7 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
       // hold in that chat is taken up again.
       if (heldRef.current.some((c) => c.call.id === call.id)) { resumeHeld(call.id); return; }
       if (activeRef.current?.call.id === call.id) return;
-      if (activeRef.current) holdCurrent();
+      if (activeRef.current && !holdCurrent()) return;
       await join(call, video, prepared, screen);
     } catch (failure) {
       screen?.getTracks().forEach((track) => track.stop());
@@ -479,7 +489,7 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
         scamSuspected={ringing.scamSuspected === true} onBehalfOf={ringing.onBehalfOf ?? null}
         quiet={ringing.onBehalfOfId != null && groupNotifications?.[ringing.onBehalfOfId] === "banner"}
         // Answering a waiting call puts the one I am in on hold (T-785).
-        onAccept={(video) => { if (active) holdCurrent(); void join(ringing.call, video); }}
+        onAccept={(video) => { if (active && !holdCurrent()) return; void join(ringing.call, video); }}
         onDecline={() => { void callsApi.decline(ringing.call.id).catch(() => undefined); setRinging(null); }}
         onReply={(text) => {
           // Decline, then say why in the chat the call came from (T-132 "reply with a message").

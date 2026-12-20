@@ -2137,6 +2137,9 @@ public sealed class CallParticipant : Entity
 {
     public Guid CallId { get; set; }
 
+    /// <summary>"More actions > Remove from view" (T-788): gone from this person's call history on all their devices.</summary>
+    public bool RemovedFromHistory { get; set; }
+
     /// <summary>Rung for someone else's one-on-one call (T-528): forwarded to, or also rung for, this person.</summary>
     public Guid? OnBehalfOf { get; set; }
 

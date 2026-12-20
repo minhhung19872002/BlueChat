@@ -302,6 +302,14 @@ public sealed class CallsTests(StackFixture stack)
         var alices = (await DataAsync(await alice.Client.GetAsync("/api/v1/calls"))).EnumerateArray().Single();
         alices.GetProperty("outgoing").GetBoolean().Should().BeTrue();
         alices.GetProperty("durationSeconds").ValueKind.Should().Be(JsonValueKind.Null, "never answered");
+
+        // "Remove from view" (T-788): gone from Bob's history only; not for someone who was not in the call.
+        var removed = bobs[0].GetProperty("callId").GetGuid();
+        var stranger = await PersonAsync(alice.User.Tenant, "Stranger");
+        (await stranger.Client.DeleteAsync($"/api/v1/calls/{removed}/history")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await bob.Client.DeleteAsync($"/api/v1/calls/{removed}/history")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await DataAsync(await bob.Client.GetAsync("/api/v1/calls"))).GetArrayLength().Should().Be(0);
+        (await DataAsync(await alice.Client.GetAsync("/api/v1/calls"))).GetArrayLength().Should().Be(1);
     }
 
     [Fact]

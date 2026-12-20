@@ -21,6 +21,7 @@ const heldForMe = vi.fn(() => Promise.resolve([] as unknown[]));
 const delegateResume = vi.fn((id: string) => Promise.resolve({ id }));
 const delegateJoin = vi.fn((id: string) => Promise.resolve({ id }));
 const history = vi.fn();
+const removeFromHistory = vi.fn((_id: string) => Promise.resolve());
 const speedDial = vi.fn(() => Promise.resolve([] as { userId: string; displayName: string }[]));
 const setSpeedDial = vi.fn((ids: string[]) => Promise.resolve(ids.map((id) => ({ userId: id, displayName: id === "b" ? "Binh" : "An" }))));
 const people = vi.fn((_q: string) => Promise.resolve([{ userId: "a", displayName: "An", email: null }, { userId: "b", displayName: "Binh", email: null }]));
@@ -32,7 +33,7 @@ const setContactGroups = vi.fn((groups: { name: string; userIds: string[] }[]) =
   Promise.resolve(groups.map((g) => ({ name: g.name, people: g.userIds.map((id) => ({ userId: id, displayName: names[id] ?? id })) }))));
 vi.mock("../../api/calls", async (original) => ({
   ...(await original<typeof import("../../api/calls")>()),
-  callsApi: { history: () => history(), speedDial: () => speedDial(), setSpeedDial: (ids: string[]) => setSpeedDial(ids),
+  callsApi: { history: () => history(), removeFromHistory: (id: string) => removeFromHistory(id), speedDial: () => speedDial(), setSpeedDial: (ids: string[]) => setSpeedDial(ids),
     people: (q: string) => people(q), direct: (id: string) => direct(id), contactGroups: () => contactGroups(), delegators: () => delegators(), delegateJoin: (id: string) => delegateJoin(id), delegateResume: (id: string) => delegateResume(id), heldForMe: () => heldForMe(), callOnBehalf: (d: string, u: string, v: boolean) => callOnBehalf(d, u, v), pickUp: (code: string) => pickUp(code),
     setContactGroups: (groups: { name: string; userIds: string[] }[]) => setContactGroups(groups) },
 }));
@@ -81,6 +82,14 @@ describe("calls page", () => {
     fireEvent.click(screen.getByRole("button", { name: "All calls" }));
     fireEvent.click(await screen.findByRole("button", { name: "Add Binh to speed dial" }));
     await waitFor(() => expect(setSpeedDial).toHaveBeenCalledWith(["b"]));
+  });
+
+  it("removes a call from my history (T-788)", async () => {
+    history.mockResolvedValueOnce([entry({ callId: "1" })]).mockResolvedValue([]);
+    render(<QueryClientProvider client={new QueryClient()}><CallsPage /></QueryClientProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: "Remove from view" }));
+    await waitFor(() => expect(removeFromHistory).toHaveBeenCalledWith("1"));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Remove from view" })).toBeNull());
   });
 
   it("lists the history and calls back", async () => {
