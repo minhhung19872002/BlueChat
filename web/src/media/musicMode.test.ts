@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { MUSIC_BITRATE, micConstraints, withMusicBitrate, type DevicePrefs } from "./devicePrefs";
 
-const prefs: DevicePrefs = { microphone: "", camera: "", speaker: "", noiseSuppression: true, musicMode: false, echoCancellation: true, spatialAudio: false };
+const prefs: DevicePrefs = { microphone: "", camera: "", speaker: "", noiseSuppression: true, musicMode: false, echoCancellation: true, spatialAudio: false, secondaryRinger: "" };
 
 describe("high-fidelity music mode (T-499)", () => {
   it("drops the speech filters, keeping echo cancellation unless turned off", () => {

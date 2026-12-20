@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "../../i18n";
 import { TEST_SECONDS, TestCall } from "./TestCall";
 
-const prefs = { microphone: "mic-2", camera: "", speaker: "spk-1", noiseSuppression: true, musicMode: false, echoCancellation: true, spatialAudio: false };
+const prefs = { microphone: "mic-2", camera: "", speaker: "spk-1", noiseSuppression: true, musicMode: false, echoCancellation: true, spatialAudio: false, secondaryRinger: "" };
 let recorder: { state: string; ondataavailable?: (e: { data: Blob }) => void; onstop?: () => void; start: () => void; stop: () => void; mimeType: string };
 const played: { src: string; sink?: string; onended?: () => void }[] = [];
 const stopTrack = vi.fn();

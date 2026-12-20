@@ -26,6 +26,21 @@ describe("ringtones (T-357)", () => {
     expect(Object.keys(RINGTONES)).toEqual(["classic", "rise", "pulse", "soft"]);
   });
 
+  it("rings the secondary ringer too, not for a preview (T-773)", () => {
+    const sinks: string[] = [];
+    class SinkContext extends FakeContext { setSinkId(id: string) { sinks.push(id); return Promise.resolve(); } }
+    vi.stubGlobal("AudioContext", SinkContext);
+    const stop = startRing("classic", false, "headset-2");
+    expect(FakeContext.made).toHaveLength(2);
+    expect(sinks).toEqual(["headset-2"]);
+    expect(FakeContext.made[1]!.oscillators.map((o) => o.frequency.value)).toEqual([660, 880]);
+    stop();
+    expect(FakeContext.made.every((c) => c.closed)).toBe(true);
+    FakeContext.made = [];
+    startRing("classic", true)();
+    expect(FakeContext.made).toHaveLength(1);
+  });
+
   it("plays the chosen ring, repeats it until stopped, and plays a preview once", () => {
     vi.useFakeTimers();
     vi.stubGlobal("AudioContext", FakeContext);

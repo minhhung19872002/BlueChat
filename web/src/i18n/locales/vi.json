@@ -159,6 +159,8 @@
     "noMicrophone": "Không dùng được micrô."
   },
   "devices": {
+    "secondaryRinger": "Thiết bị đổ chuông phụ",
+    "noSecondaryRinger": "Không có",
     "spatialAudio": "Âm thanh không gian",
     "spatialAudioHelp": "Nghe giọng mỗi người từ phía ô của họ, khi có hơn hai người ở dạng lưới. Cần tai nghe hoặc loa stereo; không dùng cùng chế độ nhạc.",
     "musicMode": "Chế độ nhạc chất lượng cao",

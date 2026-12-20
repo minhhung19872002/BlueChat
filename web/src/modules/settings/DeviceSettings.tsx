@@ -1,7 +1,7 @@
 import { Button, Card, Form, Select, Switch } from "antd";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { canChooseSpeaker, micConstraints, readDevicePrefs, saveDevicePrefs, type DevicePrefs } from "../../media/devicePrefs";
+import { canChooseSpeaker, canRingElsewhere, micConstraints, readDevicePrefs, saveDevicePrefs, type DevicePrefs } from "../../media/devicePrefs";
 import { useMirror } from "../../media/mirror";
 import { TestCall } from "./TestCall";
 import "./DeviceSettings.css";
@@ -88,6 +88,12 @@ export function DeviceSettings() {
   return <Card id="devices" title={<h2 className="bc-card-title">{t("devices.title")}</h2>}>
     {canChooseSpeaker && <Form.Item label={t("devices.speaker")}>
       <Select aria-label={t("devices.speaker")} value={prefs.speaker} options={options(devices.speakers, "call.speakerN")} onChange={(speaker) => change({ speaker })} />
+    </Form.Item>}
+    {/* Secondary ringer (T-773): "set one as your secondary ringer so it rings when a call comes in". */}
+    {canRingElsewhere && <Form.Item label={t("devices.secondaryRinger")}>
+      <Select aria-label={t("devices.secondaryRinger")} value={prefs.secondaryRinger}
+        options={[{ value: "", label: t("devices.noSecondaryRinger") }, ...options(devices.speakers, "call.speakerN").slice(1)]}
+        onChange={(secondaryRinger) => change({ secondaryRinger })} />
     </Form.Item>}
     <Form.Item label={t("devices.microphone")}>
       <Select aria-label={t("devices.microphone")} value={prefs.microphone} options={options(devices.microphones, "call.microphoneN")} onChange={(microphone) => change({ microphone })} />

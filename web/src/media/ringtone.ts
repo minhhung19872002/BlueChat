@@ -1,3 +1,5 @@
+import { readDevicePrefs } from "./devicePrefs";
+
 /** BlueChat's own rings (T-357; no sound files from other products), made with WebAudio: notes as [offset s, frequency Hz, length s]. */
 export const RINGTONES = {
   classic: { every: 2000, notes: [[0, 660, 0.22], [0.25, 880, 0.22]] },
@@ -8,19 +10,36 @@ export const RINGTONES = {
 
 export type RingtoneName = keyof typeof RINGTONES;
 
-/** Starts ringing with the chosen ring (repeating unless <c>once</c>); returns a function that stops it. */
-export function startRing(name: RingtoneName = "classic", once = false): () => void {
+/**
+ * Starts ringing with the chosen ring (repeating unless <c>once</c>); returns a function that stops it. A call rings the secondary ringer
+ * too (T-773), where this browser can send generated sound to a chosen device; a preview (<c>once</c>) plays only here.
+ */
+export function startRing(name: RingtoneName = "classic", once = false, secondary: string = once ? "" : readDevicePrefs().secondaryRinger): () => void {
   const AudioContextClass = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!AudioContextClass) return () => undefined;
-  let context: AudioContext;
+  const contexts: AudioContext[] = [];
   try {
-    context = new AudioContextClass();
+    contexts.push(new AudioContextClass());
   } catch {
     return () => undefined;
   }
 
+  if (secondary) {
+    try {
+      const other = new AudioContextClass() as AudioContext & { setSinkId?: (id: string) => Promise<void> };
+      if (other.setSinkId) {
+        void other.setSinkId(secondary).catch(() => undefined);
+        contexts.push(other);
+      } else {
+        void other.close().catch(() => undefined);
+      }
+    } catch {
+      // No second context: the call rings here only.
+    }
+  }
+
   const tone = RINGTONES[name] ?? RINGTONES.classic;
-  const ring = () => {
+  const ring = () => contexts.forEach((context) => {
     const now = context.currentTime;
     for (const [offset, frequency, length] of tone.notes) {
       const oscillator = context.createOscillator();
@@ -33,12 +52,12 @@ export function startRing(name: RingtoneName = "classic", once = false): () => v
       oscillator.start(now + offset);
       oscillator.stop(now + offset + length + 0.03);
     }
-  };
+  });
   ring();
   const timer = once ? undefined : window.setInterval(ring, tone.every);
   return () => {
     if (timer !== undefined) window.clearInterval(timer);
-    void context.close().catch(() => undefined);
+    contexts.forEach((context) => void context.close().catch(() => undefined));
   };
 }
 

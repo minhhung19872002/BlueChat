@@ -8,10 +8,13 @@ export interface DevicePrefs { microphone: string; camera: string; speaker: stri
   /** With music mode: echo cancellation stays on unless turned off (headphones, a controlled room). */
   echoCancellation: boolean;
   /** Spatial audio (T-587): voices from where their tiles are; off until turned on. */
-  spatialAudio: boolean }
+  spatialAudio: boolean;
+  /** "set one as your secondary ringer so it rings when a call comes in" (T-773): an output that rings too; empty for none. */
+  secondaryRinger: string }
 
 const KEY = "bc.devices";
-const DEFAULTS: DevicePrefs = { microphone: "", camera: "", speaker: "", noiseSuppression: true, musicMode: false, echoCancellation: true, spatialAudio: false };
+const DEFAULTS: DevicePrefs = { microphone: "", camera: "", speaker: "", noiseSuppression: true, musicMode: false, echoCancellation: true, spatialAudio: false,
+  secondaryRinger: "" };
 
 export function readDevicePrefs(): DevicePrefs {
   try {
@@ -24,6 +27,7 @@ export function readDevicePrefs(): DevicePrefs {
       musicMode: saved.musicMode === true,
       echoCancellation: saved.echoCancellation !== false,
       spatialAudio: saved.spatialAudio === true,
+      secondaryRinger: typeof saved.secondaryRinger === "string" ? saved.secondaryRinger : "",
     };
   } catch {
     return { ...DEFAULTS };
@@ -35,6 +39,9 @@ export function saveDevicePrefs(change: Partial<DevicePrefs>): DevicePrefs {
   localStorage.setItem(KEY, JSON.stringify(next));
   return next;
 }
+
+/** Browsers that can play generated sound (the ringtones) on a chosen device (AudioContext.setSinkId), for a secondary ringer (T-773). */
+export const canRingElsewhere = typeof AudioContext !== "undefined" && "setSinkId" in AudioContext.prototype;
 
 /** Browsers that can route audio to a chosen device (HTMLMediaElement.setSinkId). */
 export const canChooseSpeaker = typeof HTMLMediaElement !== "undefined" && "setSinkId" in HTMLMediaElement.prototype;
