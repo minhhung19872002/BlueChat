@@ -6,7 +6,9 @@ import "../i18n";
 Object.defineProperty(window, "matchMedia", { writable: true, value: () => ({ matches: false, addListener: () => undefined, removeListener: () => undefined,
   addEventListener: () => undefined, removeEventListener: () => undefined }) });
 const { vm } = vi.hoisted(() => ({ vm: { leave: vi.fn().mockResolvedValue(undefined), mine: vi.fn(), audioUrl: vi.fn().mockResolvedValue("blob:vm"),
-  mark: vi.fn().mockResolvedValue(undefined), remove: vi.fn().mockResolvedValue(undefined), target: vi.fn() } }));
+  mark: vi.fn().mockResolvedValue(undefined), remove: vi.fn().mockResolvedValue(undefined), target: vi.fn(),
+  calleeGreetingUrl: vi.fn().mockResolvedValue("blob:greeting"), greetingUrl: vi.fn(), saveGreeting: vi.fn().mockResolvedValue(undefined),
+  removeGreeting: vi.fn().mockResolvedValue(undefined) } }));
 vi.mock("../api/voicemail", () => ({ voicemailApi: vm }));
 const start = vi.fn(() => Promise.resolve());
 vi.mock("./CallProvider", () => ({ useCalls: () => ({ start, inCall: false }) }));
@@ -30,6 +32,7 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals(); });
 
 const { LeaveVoicemail } = await import("./LeaveVoicemail");
 const { Voicemails } = await import("../modules/calls/CallsPage");
+const { VoicemailGreetingCard } = await import("../modules/settings/VoicemailGreetingCard");
 
 describe("voicemail (T-760)", () => {
   it("records a message for the person who did not answer, plays it back and sends it", async () => {
@@ -74,5 +77,24 @@ describe("voicemail (T-760)", () => {
     await waitFor(() => expect(vm.mark).toHaveBeenCalledWith("v2", false));
     fireEvent.click(within(second).getByRole("button", { name: "Delete voicemail from Binh" }));
     await waitFor(() => expect(vm.remove).toHaveBeenCalledWith("v2"));
+  });
+
+  it("plays the greeting of the person called before recording (T-761)", async () => {
+    render(<LeaveVoicemail callId="c1" target={{ recipientId: "b", recipientName: "Binh", maxSeconds: 180, greeting: true }} onClose={vi.fn()} />);
+    expect((await screen.findByLabelText("Binh's greeting")).getAttribute("src")).toBe("blob:greeting");
+    expect(vm.calleeGreetingUrl).toHaveBeenCalledWith("c1");
+  });
+
+  it("records, saves and deletes my own greeting in Settings (T-761)", async () => {
+    vm.greetingUrl.mockResolvedValueOnce(null).mockResolvedValueOnce("blob:saved");
+    render(<VoicemailGreetingCard />);
+    fireEvent.click(await screen.findByRole("button", { name: "Record a greeting" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Stop recording" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Save greeting" }));
+    await waitFor(() => expect(vm.saveGreeting).toHaveBeenCalledWith(expect.any(Blob)));
+    expect((await screen.findByLabelText("Your greeting")).getAttribute("src")).toBe("blob:saved");
+    fireEvent.click(screen.getByRole("button", { name: "Delete greeting" }));
+    await waitFor(() => expect(vm.removeGreeting).toHaveBeenCalled());
+    expect(await screen.findByRole("button", { name: "Record a greeting" })).toBeTruthy();
   });
 });

@@ -55,7 +55,24 @@ public sealed class VoicemailTests(StackFixture stack)
         (await CodeAsync(await ann.Client.GetAsync($"/api/v1/calls/{ringing}/voicemail"))).Should().Be("voicemail_unavailable");
         await DataAsync(await bob.Client.PostAsync($"/api/v1/calls/{ringing}/decline", null));
 
+        // Bob records a greeting (T-761); Ann hears it before recording; Cy cannot fetch it.
+        (await bob.Client.GetAsync("/api/v1/me/voicemail-greeting")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        using (var greeting = new ByteArrayContent(Recording))
+        {
+            await DataAsync(await bob.Client.PutAsync("/api/v1/me/voicemail-greeting", greeting));
+        }
+
+        (await (await bob.Client.GetAsync("/api/v1/me/voicemail-greeting")).Content.ReadAsByteArrayAsync()).Should().Equal(Recording);
+        var heard = await ann.Client.GetAsync($"/api/v1/calls/{ringing}/voicemail/greeting");
+        (heard.StatusCode, heard.Content.Headers.ContentType!.MediaType).Should().Be((HttpStatusCode.OK, "audio/webm"));
+        (await cy.Client.GetAsync($"/api/v1/calls/{ringing}/voicemail/greeting")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        using (var noise = new ByteArrayContent([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]))
+        {
+            (await CodeAsync(await bob.Client.PutAsync("/api/v1/me/voicemail-greeting", noise))).Should().Be("voicemail_audio_invalid");
+        }
+
         var target = await DataAsync(await ann.Client.GetAsync($"/api/v1/calls/{ringing}/voicemail"));
+        target.GetProperty("greeting").GetBoolean().Should().BeTrue();
         (target.GetProperty("recipientId").GetGuid(), target.GetProperty("recipientName").GetString(), target.GetProperty("maxSeconds").GetInt32())
             .Should().Be((bob.Id, "Bob", 180));
         (await cy.Client.GetAsync($"/api/v1/calls/{ringing}/voicemail")).StatusCode.Should().Be(HttpStatusCode.NotFound);
@@ -80,6 +97,8 @@ public sealed class VoicemailTests(StackFixture stack)
         await DataAsync(await bob.Client.PutAsJsonAsync($"/api/v1/me/voicemails/{id}/read", new { read = true }));
         (await DataAsync(await bob.Client.GetAsync("/api/v1/me/voicemails")))[0].GetProperty("read").GetBoolean().Should().BeTrue();
         await DataAsync(await bob.Client.DeleteAsync($"/api/v1/me/voicemails/{id}"));
+        await DataAsync(await bob.Client.DeleteAsync("/api/v1/me/voicemail-greeting"));
+        (await bob.Client.GetAsync("/api/v1/me/voicemail-greeting")).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await DataAsync(await bob.Client.GetAsync("/api/v1/me/voicemails"))).GetArrayLength().Should().Be(0);
 
         // Bob turns voicemail off in his settings: no message; his calling policy can turn it off, or on whatever he set.

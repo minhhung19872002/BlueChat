@@ -3,7 +3,9 @@ import { ApiError } from "./errors";
 import { sessionHeaders } from "../auth/auth";
 
 /** Whether I may leave a voicemail after a call I placed (T-760), to whom, and its longest length. */
-export interface VoicemailTarget { recipientId: string; recipientName: string; maxSeconds: number }
+export interface VoicemailTarget { recipientId: string; recipientName: string; maxSeconds: number;
+  /** They recorded a greeting (T-761), played before I record. */
+  greeting?: boolean }
 
 /** A voicemail left for me: "the caller, duration, date, and time of each voicemail message". */
 export interface Voicemail { id: string; callerId: string; callerName: string; conversationId: string; durationSeconds: number; receivedAt: string; read: boolean }
@@ -41,4 +43,18 @@ export const voicemailApi = {
   audioUrl: async (id: string): Promise<string> => URL.createObjectURL(await (await call("GET", `/api/v1/me/voicemails/${id}/audio`)).blob()),
   mark: async (id: string, read: boolean) => { await call("PUT", `/api/v1/me/voicemails/${id}/read`, { read }); },
   remove: async (id: string) => { await call("DELETE", `/api/v1/me/voicemails/${id}`); },
+  /** The greeting of the person I called (T-761), as an object URL. */
+  calleeGreetingUrl: async (callId: string): Promise<string> =>
+    URL.createObjectURL(await (await call("GET", `/api/v1/calls/${callId}/voicemail/greeting`)).blob()),
+  /** My greeting (T-761): saved, deleted, or fetched (null when I have none). */
+  saveGreeting: async (audio: Blob) => { await call("PUT", "/api/v1/me/voicemail-greeting", audio); },
+  removeGreeting: async () => { await call("DELETE", "/api/v1/me/voicemail-greeting"); },
+  greetingUrl: async (): Promise<string | null> => {
+    try {
+      return URL.createObjectURL(await (await call("GET", "/api/v1/me/voicemail-greeting")).blob());
+    } catch (failure) {
+      if (failure instanceof ApiError && failure.status === 404) return null;
+      throw failure;
+    }
+  },
 };

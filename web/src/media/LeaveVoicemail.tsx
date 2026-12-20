@@ -16,6 +16,15 @@ export function LeaveVoicemail({ callId, target, onClose }: { callId: string; ta
   const recorder = useRef<MediaRecorder | null>(null);
   const timer = useRef<number | null>(null);
   const started = useRef(0);
+  // Their greeting first (T-761), when they recorded one.
+  const [greeting, setGreeting] = useState<string | null>(null);
+  useEffect(() => {
+    if (!target.greeting) return;
+    let live = true;
+    let url: string | null = null;
+    void voicemailApi.calleeGreetingUrl(callId).then((u) => { url = u; if (live) setGreeting(u); else URL.revokeObjectURL(u); }).catch(() => undefined);
+    return () => { live = false; if (url) URL.revokeObjectURL(url); };
+  }, [callId, target.greeting]);
 
   useEffect(() => () => {
     if (timer.current) window.clearInterval(timer.current);
@@ -70,6 +79,7 @@ export function LeaveVoicemail({ callId, target, onClose }: { callId: string; ta
 
   return <Modal open title={t("voicemail.leaveTitle", { name: target.recipientName })} onCancel={() => { stop(); onClose(); }} footer={null} destroyOnHidden>
     <p>{t("voicemail.leaveText", { name: target.recipientName, minutes: Math.round(target.maxSeconds / 60) })}</p>
+    {greeting && <audio className="bc-voicemail-greeting" src={greeting} controls autoPlay aria-label={t("voicemail.theirGreeting", { name: target.recipientName })} />}
     <Space wrap>
       {elapsed !== null
         ? <Button danger onClick={stop} aria-label={t("voicemail.stop")}>{t("voicemail.stopAt", { time: clock(elapsed), limit: clock(target.maxSeconds) })}</Button>

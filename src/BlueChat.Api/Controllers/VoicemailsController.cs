@@ -26,13 +26,39 @@ public sealed class VoicemailsController(IMediator mediator) : ControllerBase
         return ApiResponse.Ok<object>(new { id = await mediator.Send(new LeaveVoicemail(callId, buffer.ToArray(), seconds), ct) });
     }
 
+    /// <summary>The greeting of the person I called (T-761), while I may leave them a voicemail.</summary>
+    [HttpGet("calls/{callId:guid}/voicemail/greeting")]
+    public async Task<IActionResult> CalleeGreeting(Guid callId, CancellationToken ct) => Audio(await mediator.Send(new GetCalleeVoicemailGreeting(callId), ct));
+
+    /// <summary>My greeting (T-761): the recording is the request body (at most 2 MB, a minute).</summary>
+    [HttpPut("me/voicemail-greeting")]
+    [RequestSizeLimit(VoicemailGreetingRules.MaxBytes + 1024)]
+    public async Task<ApiResponse<object>> SetGreeting(CancellationToken ct)
+    {
+        using var buffer = new MemoryStream();
+        await Request.Body.CopyToAsync(buffer, ct);
+        await mediator.Send(new SetVoicemailGreeting(buffer.ToArray()), ct);
+        return ApiResponse.Ok<object>(new { saved = true });
+    }
+
+    [HttpGet("me/voicemail-greeting")]
+    public async Task<IActionResult> MyGreeting(CancellationToken ct) => Audio(await mediator.Send(new GetMyVoicemailGreeting(), ct));
+
+    [HttpDelete("me/voicemail-greeting")]
+    public async Task<ApiResponse<object>> DeleteGreeting(CancellationToken ct)
+    {
+        await mediator.Send(new DeleteVoicemailGreeting(), ct);
+        return ApiResponse.Ok<object>(new { deleted = true });
+    }
+
     [HttpGet("me/voicemails")]
     public async Task<ApiResponse<IReadOnlyList<VoicemailDto>>> Mine(CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new GetMyVoicemails(), ct));
 
     [HttpGet("me/voicemails/{id:guid}/audio")]
-    public async Task<IActionResult> Audio(Guid id, CancellationToken ct)
+    public async Task<IActionResult> Audio(Guid id, CancellationToken ct) => Audio(await mediator.Send(new GetVoicemailAudio(id), ct));
+
+    private FileStreamResult Audio(BlueChat.Infrastructure.Storage.StoredObject audio)
     {
-        var audio = await mediator.Send(new GetVoicemailAudio(id), ct);
         Response.RegisterForDisposeAsync(audio);
         Response.Headers.XContentTypeOptions = "nosniff";
         Response.Headers.CacheControl = "private, no-cache";

@@ -562,6 +562,7 @@
   "error.voicemail_too_long": "A voicemail can be at most 3 minutes long.",
   "error.voicemail_audio_invalid": "The voicemail isn't a recording BlueChat can play.",
   "error.voicemail_not_found": "That voicemail no longer exists.",
+  "error.voicemail_greeting_not_found": "There's no voicemail greeting.",
   "error.external_request_pending": "Accept the chat request first.",
   "error.card_action_unsupported": "Only a bot's card sends its actions back to it.",
   "error.card_action_invalid": "This card action is not valid.",

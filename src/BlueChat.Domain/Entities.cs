@@ -2161,6 +2161,16 @@ public enum QuestionState
 /// meeting.guest_verifications: a guest's address checked with a one-time code (T-605; Microsoft Support "Meeting options in Microsoft Teams", read 2026-12-15: "Require unverified participants
 /// to verify their info before joining"). Only the code's hash is kept; it lasts ten minutes and five tries.
 /// </summary>
+/// <summary>chat.voicemail_greetings: the greeting a caller hears before leaving me a voicemail (T-761).</summary>
+public sealed class VoicemailGreeting : Entity
+{
+    public Guid UserId { get; set; }
+
+    public required string ObjectKey { get; set; }
+
+    public required string ContentType { get; set; }
+}
+
 /// <summary>chat.voicemails: an audio message left by the caller of a one-on-one call that went unanswered (T-760).</summary>
 public sealed class Voicemail : Entity
 {

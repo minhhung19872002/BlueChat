@@ -223,6 +223,8 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<Voicemail> Voicemails => Set<Voicemail>();
 
+    public DbSet<VoicemailGreeting> VoicemailGreetings => Set<VoicemailGreeting>();
+
     public DbSet<PollVote> PollVotes => Set<PollVote>();
 
     public DbSet<TeamTagMember> TeamTagMembers => Set<TeamTagMember>();
@@ -725,6 +727,15 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             // The sender looks across tenants for what is due.
             e.HasIndex(x => x.NextAttemptAt).HasFilter("sent_at IS NULL AND deleted_at IS NULL");
             e.HasIndex(x => new { x.TenantId, x.MeetingId });
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<VoicemailGreeting>(e =>
+        {
+            e.ToTable("voicemail_greetings", "chat");
+            e.Property(x => x.ObjectKey).HasMaxLength(200);
+            e.Property(x => x.ContentType).HasMaxLength(64);
+            e.HasIndex(x => new { x.TenantId, x.UserId }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

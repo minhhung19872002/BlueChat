@@ -71,7 +71,9 @@ public static class VoicemailRules
     }
 }
 
-public sealed record VoicemailTargetDto(Guid RecipientId, string RecipientName, int MaxSeconds);
+public sealed record VoicemailTargetDto(Guid RecipientId, string RecipientName, int MaxSeconds,
+    /// <summary>They recorded a greeting (T-761): the caller plays it from <c>calls/{id}/voicemail/greeting</c> before recording.</summary>
+    bool Greeting = false);
 
 public sealed record VoicemailDto(Guid Id, Guid CallerId, string CallerName, Guid ConversationId, int DurationSeconds, DateTimeOffset ReceivedAt, bool Read);
 
@@ -104,7 +106,7 @@ public sealed class GetVoicemailTargetHandler(BlueChatDbContext db, ICurrentUser
     {
         var (_, recipient) = await VoicemailRules.TargetAsync(db, policies, currentUser.UserId, request.CallId, clock.GetUtcNow(), ct);
         var name = await db.Users.AsNoTracking().Where(u => u.Id == recipient).Select(u => u.DisplayName).FirstAsync(ct);
-        return new VoicemailTargetDto(recipient, name, VoicemailRules.MaxSeconds);
+        return new VoicemailTargetDto(recipient, name, VoicemailRules.MaxSeconds, await db.VoicemailGreetings.AnyAsync(g => g.UserId == recipient, ct));
     }
 }
 
@@ -178,5 +180,93 @@ public sealed class DeleteVoicemailHandler(BlueChatDbContext db, ICurrentUser cu
             ?? throw AppException.NotFound("voicemail_not_found");
         voicemail.DeletedAt = clock.GetUtcNow();
         await db.SaveChangesAsync(ct);
+    }
+}
+
+/// <summary>"Customize voicemail settings (such as recording a greeting …)" (T-761): mine, at most a minute, replaced by a new one.</summary>
+public static class VoicemailGreetingRules
+{
+    public const int MaxSeconds = 60;
+
+    public const int MaxBytes = 2 * 1024 * 1024;
+}
+
+public sealed record SetVoicemailGreeting(byte[] Content) : IRequest;
+
+public sealed record DeleteVoicemailGreeting : IRequest;
+
+public sealed record GetMyVoicemailGreeting : IRequest<StoredObject>;
+
+/// <summary>The greeting of the person I just called without an answer, while I may leave them a voicemail.</summary>
+public sealed record GetCalleeVoicemailGreeting(Guid CallId) : IRequest<StoredObject>;
+
+public sealed class SetVoicemailGreetingValidator : AbstractValidator<SetVoicemailGreeting>
+{
+    public SetVoicemailGreetingValidator() =>
+        RuleFor(r => r.Content).NotEmpty().Must(c => c.Length <= VoicemailGreetingRules.MaxBytes).WithErrorCode("voicemail_too_large");
+}
+
+public sealed class SetVoicemailGreetingHandler(BlueChatDbContext db, ICurrentUser currentUser, IObjectStore objects, BcSettings settings, TimeProvider clock)
+    : IRequestHandler<SetVoicemailGreeting>
+{
+    public async Task Handle(SetVoicemailGreeting request, CancellationToken ct)
+    {
+        var contentType = NamePronunciationRules.SniffAudio(request.Content) ?? throw AppException.BadRequest("voicemail_audio_invalid");
+        var greeting = new VoicemailGreeting
+        {
+            UserId = currentUser.UserId, ObjectKey = $"voicemail-greetings/{currentUser.TenantId:N}/{Guid.CreateVersion7():N}", ContentType = contentType,
+        };
+        await objects.PutAsync(settings.FilesBucket, greeting.ObjectKey, request.Content, contentType, ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await UserLock.AcquireAsync(db, currentUser.TenantId, currentUser.UserId, "voicemail-greeting", ct);
+        foreach (var old in await db.VoicemailGreetings.Where(g => g.UserId == currentUser.UserId).ToListAsync(ct))
+        {
+            old.DeletedAt = clock.GetUtcNow();
+        }
+
+        await db.SaveChangesAsync(ct);
+        db.VoicemailGreetings.Add(greeting);
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+    }
+}
+
+public sealed class DeleteVoicemailGreetingHandler(BlueChatDbContext db, ICurrentUser currentUser, TimeProvider clock) : IRequestHandler<DeleteVoicemailGreeting>
+{
+    public async Task Handle(DeleteVoicemailGreeting request, CancellationToken ct)
+    {
+        foreach (var old in await db.VoicemailGreetings.Where(g => g.UserId == currentUser.UserId).ToListAsync(ct))
+        {
+            old.DeletedAt = clock.GetUtcNow();
+        }
+
+        await db.SaveChangesAsync(ct);
+    }
+}
+
+public sealed class GetMyVoicemailGreetingHandler(BlueChatDbContext db, ICurrentUser currentUser, IObjectStore objects, BcSettings settings)
+    : IRequestHandler<GetMyVoicemailGreeting, StoredObject>
+{
+    public async Task<StoredObject> Handle(GetMyVoicemailGreeting request, CancellationToken ct) =>
+        await VoicemailGreetingReader.ReadAsync(db, objects, settings, currentUser.UserId, ct);
+}
+
+public sealed class GetCalleeVoicemailGreetingHandler(BlueChatDbContext db, ICurrentUser currentUser, IPolicyResolver policies, IObjectStore objects,
+    BcSettings settings, TimeProvider clock) : IRequestHandler<GetCalleeVoicemailGreeting, StoredObject>
+{
+    public async Task<StoredObject> Handle(GetCalleeVoicemailGreeting request, CancellationToken ct)
+    {
+        var (_, recipient) = await VoicemailRules.TargetAsync(db, policies, currentUser.UserId, request.CallId, clock.GetUtcNow(), ct);
+        return await VoicemailGreetingReader.ReadAsync(db, objects, settings, recipient, ct);
+    }
+}
+
+internal static class VoicemailGreetingReader
+{
+    public static async Task<StoredObject> ReadAsync(BlueChatDbContext db, IObjectStore objects, BcSettings settings, Guid userId, CancellationToken ct)
+    {
+        var key = await db.VoicemailGreetings.AsNoTracking().Where(g => g.UserId == userId).Select(g => g.ObjectKey).FirstOrDefaultAsync(ct)
+            ?? throw AppException.NotFound("voicemail_greeting_not_found");
+        return await objects.GetAsync(settings.FilesBucket, key, ct) ?? throw AppException.NotFound("voicemail_greeting_not_found");
     }
 }

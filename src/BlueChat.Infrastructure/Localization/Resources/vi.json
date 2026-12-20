@@ -562,6 +562,7 @@
   "error.voicemail_too_long": "Thư thoại dài tối đa 3 phút.",
   "error.voicemail_audio_invalid": "Thư thoại không phải bản ghi âm BlueChat phát được.",
   "error.voicemail_not_found": "Thư thoại này không còn nữa.",
+  "error.voicemail_greeting_not_found": "Chưa có lời chào thư thoại.",
   "error.external_request_pending": "Hãy chấp nhận yêu cầu chat trước.",
   "error.card_action_unsupported": "Chỉ thẻ của bot mới gửi hành động về bot.",
   "error.card_action_invalid": "Hành động thẻ không hợp lệ.",
