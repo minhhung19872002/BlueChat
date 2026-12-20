@@ -1,7 +1,7 @@
 import { useSession } from "../../store/session";
 import { PersonCardProvider, PersonName } from "../../presence/PersonCard";
 import { usePersonActions } from "../../presence/usePersonActions";
-import { CloseOutlined, DeleteOutlined, EyeInvisibleOutlined, EyeOutlined, PhoneOutlined, PlayCircleOutlined, VideoCameraOutlined } from "@ant-design/icons";
+import { CloseOutlined, StarOutlined, DeleteOutlined, EyeInvisibleOutlined, EyeOutlined, PhoneOutlined, PlayCircleOutlined, VideoCameraOutlined } from "@ant-design/icons";
 import { voicemailApi } from "../../api/voicemail";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -355,7 +355,7 @@ export function Voicemails({ canCall }: { canCall: boolean }) {
     setPlaying({ id, url: await voicemailApi.audioUrl(id) });
     if (!read) { await voicemailApi.mark(id, true).catch(() => undefined); refresh(); }
   };
-  return <section aria-labelledby="bc-voicemail-title">
+  return <section id="bc-calls-voicemail" aria-labelledby="bc-voicemail-title">
     <h2 id="bc-voicemail-title">{t("voicemail.title")}{unread > 0 && <span className="bc-voicemail-count"> {t("voicemail.unread", { count: unread })}</span>}</h2>
     <ul className="bc-calls-list bc-voicemail-list">
       {items.map((v) => <li key={v.id} className={v.read ? undefined : "bc-voicemail-new"}>
@@ -388,10 +388,19 @@ export default function CallsPage() {
   const canCall = useSession((state) => state.me?.privateCalling) !== false;
   const history = useQuery({ queryKey: historyKey, queryFn: () => callsApi.history() });
   // The shared line's calls on their own (T-544): taken or placed for someone, or answered by a delegate for me.
-  const [shared, setShared] = useState(false);
+  // Filters at the top of the history (T-783; Microsoft Support "Get to know the calling experience in Microsoft Teams", read 2026-12-20: "To
+  // review past calls, missed calls, and your voicemail, select the appropriate filters at the top of the call history list").
+  const [filter, setFilter] = useState<"all" | "missed" | "shared">("all");
+  const shared = filter === "shared";
   const delegated = (entry: { onBehalfOf?: unknown; answeredBy?: unknown }) => Boolean(entry.onBehalfOf || entry.answeredBy);
   const hasShared = (history.data ?? []).some(delegated);
-  const shown = (history.data ?? []).filter((entry) => !shared || delegated(entry));
+  const shown = (history.data ?? []).filter((entry) => filter === "all" || (shared ? delegated(entry) : entry.myResponse === CallResponse.Missed));
+  // "More actions > ... add to speed dial" from the history (T-783).
+  const queryClient = useQueryClient();
+  const speed = useQuery({ queryKey: speedDialKey, queryFn: callsApi.speedDial, enabled: canCall });
+  const speedIds = (speed.data ?? []).map((p) => p.userId);
+  const addSpeed = (userId: string) => void callsApi.setSpeedDial([...speedIds, userId]).then((saved) => queryClient.setQueryData(speedDialKey, saved))
+    .catch(() => undefined);
   const { refetch } = history;
   useEffect(() => onEvent((event) => {
     if (event.type === "call.ended" || event.type === "call.ringing") void refetch();
@@ -412,10 +421,12 @@ export default function CallsPage() {
       <HeldForMe />
       <Voicemails canCall={canCall} />
       <h2>{t("calls.history")}</h2>
-      {(hasShared || shared) && <div className="bc-calls-filter" role="group" aria-label={t("calls.historyFilter")}>
-        <button type="button" aria-pressed={!shared} onClick={() => setShared(false)}>{t("calls.historyAll")}</button>
-        <button type="button" aria-pressed={shared} onClick={() => setShared(true)}>{t("calls.historyShared")}</button>
-      </div>}
+      <div className="bc-calls-filter" role="group" aria-label={t("calls.historyFilter")}>
+        <button type="button" aria-pressed={filter === "all"} onClick={() => setFilter("all")}>{t("calls.historyAll")}</button>
+        <button type="button" aria-pressed={filter === "missed"} onClick={() => setFilter("missed")}>{t("calls.historyMissed")}</button>
+        {(hasShared || shared) && <button type="button" aria-pressed={shared} onClick={() => setFilter("shared")}>{t("calls.historyShared")}</button>}
+        <a href="#bc-calls-voicemail">{t("calls.historyVoicemail")}</a>
+      </div>
       {history.isSuccess && history.data.length === 0 && <EmptyModule module="calls" />}
       <ul className="bc-calls-list">
         {shown.map((entry) => (
@@ -434,6 +445,9 @@ export default function CallsPage() {
                 onClick={() => void calls.start(entry.conversationId, false)}><PhoneOutlined aria-hidden="true" /></button>
               <button type="button" aria-label={t("calls.callBackVideo", { name: entry.others.map((p) => p.displayName).join(", ") })}
                 onClick={() => void calls.start(entry.conversationId, true)}><VideoCameraOutlined aria-hidden="true" /></button>
+              {entry.others.length === 1 && speed.isSuccess && !speedIds.includes(entry.others[0]!.userId) && speedIds.length < 20 &&
+                <button type="button" aria-label={t("calls.addToSpeedDial", { name: entry.others[0]!.displayName })}
+                  onClick={() => addSpeed(entry.others[0]!.userId)}><StarOutlined aria-hidden="true" /></button>}
             </div>}
           </li>
         ))}

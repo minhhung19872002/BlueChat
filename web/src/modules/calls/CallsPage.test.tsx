@@ -70,6 +70,19 @@ describe("calls page", () => {
     expect(groupConversation).toHaveBeenCalledWith("An, Binh", ["a", "b"]);
   });
 
+  it("filters the history to missed calls and adds someone to speed dial from it (T-783)", async () => {
+    history.mockResolvedValue([entry({ callId: "1", myResponse: 3, durationSeconds: null }),
+      entry({ callId: "2", outgoing: true, conversationId: "chat2", others: [{ userId: "b", displayName: "Binh" }] })]);
+    render(<QueryClientProvider client={new QueryClient()}><CallsPage /></QueryClientProvider>);
+    expect(await screen.findByText("Outgoing · 1:05")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Missed" }));
+    expect(screen.queryByText("Outgoing · 1:05")).toBeNull();
+    expect(screen.getByText("Missed call")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "All calls" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add Binh to speed dial" }));
+    await waitFor(() => expect(setSpeedDial).toHaveBeenCalledWith(["b"]));
+  });
+
   it("lists the history and calls back", async () => {
     history.mockResolvedValue([entry({ callId: "1", myResponse: 3, durationSeconds: null }), entry({ callId: "2", outgoing: true, conversationId: "chat2" })]);
     render(<QueryClientProvider client={new QueryClient()}><CallsPage /></QueryClientProvider>);
