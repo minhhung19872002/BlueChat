@@ -110,6 +110,50 @@ function ContactGroupItem({ group, canCall, onCall, nameTaken, onRename, onDelet
   </details>;
 }
 
+/** Everyone on a chat call, me included (CallRules.MaxChatCallPeople). */
+const MAX_CALL_PEOPLE = 20;
+
+/**
+ * Make a call by name (T-782; Microsoft Support "Get to know the calling experience in Microsoft Teams", read 2026-12-20: "go to Calls and
+ * enter their name in the "Type a name" field"; "To make group calls, enter multiple names ... and select Call"): one person is called in
+ * our one-on-one chat; several in a new group chat named after them (at most 20 on the call).
+ */
+function MakeCall() {
+  const { t } = useTranslation();
+  const calls = useCalls();
+  const [query, setQuery] = useState("");
+  const [chosen, setChosen] = useState<{ userId: string; displayName: string }[]>([]);
+  const [failed, setFailed] = useState(false);
+  const found = usePeopleSearch(query).filter((p) => !chosen.some((c) => c.userId === p.userId));
+  const call = (video: boolean) => {
+    setFailed(false);
+    const chat = chosen.length === 1 ? callsApi.direct(chosen[0]!.userId)
+      : api.groupConversation(chosen.map((p) => p.displayName).join(", ").slice(0, 200), chosen.map((p) => p.userId));
+    void chat.then((c) => { setChosen([]); return calls.start(c.id, video); }).catch(() => setFailed(true));
+  };
+  return (
+    <section className="bc-calls-make" aria-labelledby="bc-calls-make-title">
+      <h2 id="bc-calls-make-title">{t("calls.makeCall")}</h2>
+      {chosen.length > 0 && <ul className="bc-calls-chosen" aria-label={t("calls.toCall")}>
+        {chosen.map((p) => <li key={p.userId}>{p.displayName}
+          <button type="button" aria-label={t("calls.unchoose", { name: p.displayName })} onClick={() => setChosen((c) => c.filter((o) => o.userId !== p.userId))}>
+            <CloseOutlined aria-hidden="true" /></button></li>)}
+      </ul>}
+      {chosen.length < MAX_CALL_PEOPLE - 1 && <div className="bc-calls-add">
+        <input aria-label={t("calls.typeName")} placeholder={t("calls.typeName")} value={query} onChange={(event) => setQuery(event.target.value)} />
+        {found.length > 0 && <ul>{found.map((p) => <li key={p.userId}>
+          <button type="button" onClick={() => { setChosen((c) => [...c, { userId: p.userId, displayName: p.displayName }]); setQuery(""); }}>{p.displayName}</button>
+        </li>)}</ul>}
+      </div>}
+      <div className="bc-calls-actions">
+        <button type="button" disabled={chosen.length === 0 || calls.inCall} onClick={() => call(false)}><PhoneOutlined aria-hidden="true" /> {t("calls.audioCall")}</button>
+        <button type="button" disabled={chosen.length === 0 || calls.inCall} onClick={() => call(true)}><VideoCameraOutlined aria-hidden="true" /> {t("calls.videoCall")}</button>
+      </div>
+      {failed && <p role="alert">{t("calls.makeCallFailed")}</p>}
+    </section>
+  );
+}
+
 /** Speed dial (T-138): my people to call in one click; add from the organisation, remove, call by voice or video. */
 function SpeedDial() {
   const { t } = useTranslation();
@@ -360,6 +404,7 @@ export default function CallsPage() {
     <PersonCardProvider actions={personActions}>
     <section className="bc-calls" aria-labelledby="bc-calls-title">
       <h1 id="bc-calls-title">{t("nav.calls")}</h1>
+      {canCall && <MakeCall />}
       {canCall && <SpeedDial />}
       {canCall && <PickUpParked />}
       <ContactGroups />

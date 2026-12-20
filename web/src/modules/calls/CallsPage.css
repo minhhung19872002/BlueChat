@@ -35,3 +35,9 @@
 .bc-voicemail-new { border-inline-start: 3px solid var(--bc-accent, #3b6fd8); padding-inline-start: 0.5rem; }
 .bc-voicemail-count { font-size: 0.85rem; font-weight: 400; opacity: 0.8; }
 .bc-voicemail-list audio { display: block; inline-size: min(100%, 20rem); margin-block-start: 0.3rem; }
+
+/* Make a call by name (T-782). */
+.bc-calls-chosen { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0 0 0.5rem; padding: 0; list-style: none; }
+.bc-calls-chosen li { display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.15rem 0.5rem; border-radius: 999px; background: var(--bc-surfaceRaised); }
+.bc-calls-chosen button { border: 0; background: none; color: inherit; cursor: pointer; }
+.bc-calls-make .bc-calls-actions { margin-block-start: 0.5rem; }

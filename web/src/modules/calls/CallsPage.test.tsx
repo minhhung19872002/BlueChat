@@ -15,7 +15,8 @@ const delegatorCallSettings = vi.fn((_id: string) => Promise.resolve({ callHandl
 const saveDelegatorCallSettings = vi.fn((_id: string, s: object) => Promise.resolve(s));
 vi.mock("../../api/client", () => ({ api: { delegatorCallSettings: (id: string) => delegatorCallSettings(id),
   saveDelegatorCallSettings: (id: string, s: object) => saveDelegatorCallSettings(id, s), person: (id: string) => Promise.resolve({ userId: id, displayName: id, managers: [], directReports: [] }),
-  delegators: () => Promise.resolve([]) } }));
+  delegators: () => Promise.resolve([]), groupConversation: (title: string, ids: string[]) => groupConversation(title, ids) } }));
+const groupConversation = vi.fn((_title: string, _ids: string[]) => Promise.resolve({ id: "group-1" }));
 const heldForMe = vi.fn(() => Promise.resolve([] as unknown[]));
 const delegateResume = vi.fn((id: string) => Promise.resolve({ id }));
 const delegateJoin = vi.fn((id: string) => Promise.resolve({ id }));
@@ -49,6 +50,24 @@ describe("calls page", () => {
     expect(describeCall(entry({ outgoing: true }))).toBe("calls.outgoing");
     expect(describeCall(entry({ outgoing: true, durationSeconds: null }))).toBe("calls.outgoingUnanswered");
     expect(describeCall(entry({}))).toBe("calls.incoming");
+  });
+
+  it("makes a call by name: one person in our chat, several in a new group chat (T-782)", async () => {
+    history.mockResolvedValue([]);
+    render(<QueryClientProvider client={new QueryClient()}><CallsPage /></QueryClientProvider>);
+    const box = screen.getByLabelText("Type a name");
+    expect((screen.getByRole("button", { name: "Audio call" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(box, { target: { value: "bi" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Binh" }));
+    fireEvent.click(screen.getByRole("button", { name: "Video call" }));
+    await waitFor(() => expect(start).toHaveBeenCalledWith("direct-b", true));
+    fireEvent.change(box, { target: { value: "an" } });
+    fireEvent.click(await screen.findByRole("button", { name: "An" }));
+    fireEvent.change(box, { target: { value: "bi" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Binh" }));
+    fireEvent.click(screen.getByRole("button", { name: "Audio call" }));
+    await waitFor(() => expect(start).toHaveBeenLastCalledWith("group-1", false));
+    expect(groupConversation).toHaveBeenCalledWith("An, Binh", ["a", "b"]);
   });
 
   it("lists the history and calls back", async () => {
