@@ -1607,6 +1607,13 @@ public sealed class Call : Entity
     /// <summary>How long a one-on-one call rings before it goes unanswered (T-762): the person called's own setting; null is 30 s.</summary>
     public int? RingSeconds { get; set; }
 
+    /// <summary>Simultaneous ring with a delay (T-764): the people rung as well, from <see cref="AlsoRingAt"/>, for <see cref="AlsoRingFor"/>.</summary>
+    public List<Guid> AlsoRingUserIds { get; set; } = [];
+
+    public DateTimeOffset? AlsoRingAt { get; set; }
+
+    public Guid? AlsoRingFor { get; set; }
+
     public DateTimeOffset? EndedAt { get; set; }
 
     /// <summary>The last time the node reported someone in the call; an answered call with nobody for 30 s ends.</summary>

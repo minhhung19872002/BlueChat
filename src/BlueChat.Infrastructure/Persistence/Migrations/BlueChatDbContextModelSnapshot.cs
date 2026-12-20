@@ -887,6 +887,19 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<DateTimeOffset?>("AlsoRingAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("also_ring_at");
+
+                    b.Property<Guid?>("AlsoRingFor")
+                        .HasColumnType("uuid")
+                        .HasColumnName("also_ring_for");
+
+                    b.PrimitiveCollection<List<Guid>>("AlsoRingUserIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("also_ring_user_ids");
+
                     b.Property<DateTimeOffset?>("AnsweredAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("answered_at");

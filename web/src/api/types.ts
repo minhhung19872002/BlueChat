@@ -38,6 +38,8 @@ export interface UserSettings {
   voicemail?: boolean;
   /** "Ring for this many seconds before redirecting" (T-762): 10 to 60, 30 by default. */
   ringSeconds?: number;
+  /** Simultaneous ring delay (T-764): 0 (no delay), 5, 10, 15 or 20 seconds. */
+  alsoRingDelaySeconds?: number;
   callTarget?: "person" | "callGroup" | "delegates" | "voicemail";
   /** My delegates (T-529): a choice for forwarding and also ringing. */
   delegates?: string[];

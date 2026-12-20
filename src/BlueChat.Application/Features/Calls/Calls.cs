@@ -513,10 +513,21 @@ public sealed class StartCallHandler(BlueChatDbContext db, ICurrentUser currentU
             activity.MissedCall(userId, currentUser.UserId, request.ConversationId);
         }
 
-        foreach (var target in handled.Targets)
+        // Simultaneous ring with a delay (T-764): the others are rung by the sweep once it has passed.
+        var delay = handled.Forward || handled.Targets.Count == 0 ? 0 : await OwnAlsoRingDelayAsync(handled.For, ct);
+        if (delay > 0)
         {
-            push.Enqueue(currentUser.TenantId, target, PushKind.Call, currentUser.UserId, null, null, request.ConversationId);
-            db.CallParticipants.Add(new CallParticipant { CallId = call.Id, UserId = target, OnBehalfOf = handled.For });
+            call.AlsoRingUserIds = handled.Targets;
+            call.AlsoRingFor = handled.For;
+            call.AlsoRingAt = now.AddSeconds(delay);
+        }
+        else
+        {
+            foreach (var target in handled.Targets)
+            {
+                push.Enqueue(currentUser.TenantId, target, PushKind.Call, currentUser.UserId, null, null, request.ConversationId);
+                db.CallParticipants.Add(new CallParticipant { CallId = call.Id, UserId = target, OnBehalfOf = handled.For });
+            }
         }
 
         try
@@ -594,6 +605,13 @@ public sealed class StartCallHandler(BlueChatDbContext db, ICurrentUser currentU
     }
 
     /// <summary>The person's own busy option (Settings, T-233), when their policy lets them choose.</summary>
+    private async Task<int> OwnAlsoRingDelayAsync(Guid userId, CancellationToken ct)
+    {
+        var json = await db.UserSettings.AsNoTracking().Where(s => s.UserId == userId).Select(s => s.Settings).FirstOrDefaultAsync(ct);
+        var own = json is null ? null : System.Text.Json.JsonSerializer.Deserialize<BlueChat.Application.Features.Me.UserSettingsDto>(json, BlueChat.Application.Features.Me.UserSettingsDto.Json);
+        return own?.AlsoRingDelaySeconds is > 0 and <= 20 ? own.AlsoRingDelaySeconds : 0;
+    }
+
     private async Task<bool> ForwardsToVoicemailAsync(Guid userId, CancellationToken ct)
     {
         var json = await db.UserSettings.AsNoTracking().Where(s => s.UserId == userId).Select(s => s.Settings).FirstOrDefaultAsync(ct);
@@ -1899,9 +1917,32 @@ public sealed class PickUpParkedCallHandler(BlueChatDbContext db, ICurrentUser c
     }
 }
 
-public sealed class ParkedCallRinger(CallAccess access) : BlueChat.Infrastructure.Calls.IParkedCallRinger
+public sealed class ParkedCallRinger(CallAccess access, BlueChatDbContext db, BlueChat.Infrastructure.Push.PushOutbox push)
+    : BlueChat.Infrastructure.Calls.IParkedCallRinger
 {
     public Task RingAgainAsync(Call call, CancellationToken ct) => access.PublishAsync(call, "call.ringing", ct);
+
+    /// <summary>Simultaneous ring after its delay (T-764): the others join the still-ringing call and are rung, once.</summary>
+    public async Task RingDelayedAsync(Guid callId, CancellationToken ct)
+    {
+        var call = await db.Calls.SingleAsync(c => c.Id == callId, ct);
+        if (call.State != CallState.Ringing || call.AlsoRingAt is null)
+        {
+            return;
+        }
+
+        var already = await db.CallParticipants.Where(p => p.CallId == call.Id).Select(p => p.UserId).ToListAsync(ct);
+        foreach (var target in call.AlsoRingUserIds.Where(id => !already.Contains(id)))
+        {
+            push.Enqueue(call.TenantId, target, PushKind.Call, call.StartedBy, null, null, call.ConversationId);
+            db.CallParticipants.Add(new CallParticipant { CallId = call.Id, UserId = target, OnBehalfOf = call.AlsoRingFor });
+        }
+
+        call.AlsoRingAt = null;
+        call.AlsoRingUserIds = [];
+        await db.SaveChangesAsync(ct);
+        await access.PublishAsync(call, "call.ringing", ct);
+    }
 }
 
 /// <summary>A delegate calls someone on behalf of a person who made them a delegate (T-539; Microsoft Support "Share a phone line with a

@@ -48,6 +48,11 @@ export function CallHandlingCard({ settings, apply, own = true }: { settings: Us
       <Select id="bc-call-target" value={handling === "alsoRing" && target === "voicemail" ? undefined : target}
         onChange={(value: "person" | "callGroup" | "delegates" | "voicemail") => apply({ callTarget: value })} options={shown} />
     </Form.Item>}
+    {/* "Select the number of seconds you'd like to delay the call … up to 20 seconds"; "defaults to No delay" (T-764). */}
+    {handling === "alsoRing" && <Form.Item label={t("settings.alsoRingDelay")} htmlFor="bc-also-ring-delay">
+      <Select id="bc-also-ring-delay" value={settings.alsoRingDelaySeconds ?? 0} onChange={(value: number) => apply({ alsoRingDelaySeconds: value })}
+        options={[0, 5, 10, 15, 20].map((s) => ({ value: s, label: s === 0 ? t("settings.noDelay") : t("settings.ringSecondsValue", { seconds: s }) }))} />
+    </Form.Item>}
     {handling !== "ring" && target === "person" && allows.person && <People legend={t("settings.contact")} chosen={contact ? [contact] : []} max={1}
       onChange={(ids) => apply({ callTargetUserId: ids[0] ?? null })} />}
     {allows.callGroup && <People legend={t("settings.callGroup", { count: group.length, max: MAX_CALL_GROUP })} chosen={group} max={MAX_CALL_GROUP}

@@ -496,6 +496,8 @@
     "alsoRing": "Đổ chuông thêm",
     "ringWhom": "Tới",
     "aContact": "Một người",
+    "alsoRingDelay": "Chờ bao lâu trước khi đổ chuông người khác",
+    "noDelay": "Không chờ",
     "toVoicemail": "Thư thoại",
     "myCallGroup": "Nhóm gọi của tôi",
     "myDelegates": "Người được ủy quyền",

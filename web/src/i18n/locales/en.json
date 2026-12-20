@@ -496,6 +496,8 @@
     "alsoRing": "Also ring",
     "ringWhom": "To",
     "aContact": "A contact",
+    "alsoRingDelay": "Delay before ringing the others",
+    "noDelay": "No delay",
     "toVoicemail": "Voicemail",
     "myCallGroup": "My call group",
     "myDelegates": "My delegates",

@@ -176,6 +176,16 @@ public sealed class CallSweep(BlueChatDbContext db, MediaNodes nodes, IServiceSc
         foreach (var call in calls)
         {
             string? how = null;
+            // Simultaneous ring after its delay (T-764), acting as the caller.
+            if (call.State == CallState.Ringing && call.AlsoRingAt is { } alsoAt && alsoAt <= now)
+            {
+                await using var ringScope = scopes.CreateAsyncScope();
+                if (await ringScope.ServiceProvider.GetRequiredService<JobIdentity>().ActAsAsync(call.TenantId, call.StartedBy, ct) == ResolveFailure.None)
+                {
+                    await ringScope.ServiceProvider.GetRequiredService<IParkedCallRinger>().RingDelayedAsync(call.Id, ct);
+                }
+            }
+
             // A one-on-one call rings as long as the person called set (T-762).
             if (call.State == CallState.Ringing && (call.RingSeconds is { } ring ? call.CreatedAt < now - TimeSpan.FromSeconds(ring) : call.CreatedAt < ringingBefore))
             {
@@ -320,4 +330,7 @@ public sealed class CallSweepWorker(IServiceScopeFactory scopes, TimeProvider cl
 public interface IParkedCallRinger
 {
     Task RingAgainAsync(Call call, CancellationToken ct);
+
+    /// <summary>Rings the people a delayed simultaneous ring holds back (T-764).</summary>
+    Task RingDelayedAsync(Guid callId, CancellationToken ct);
 }

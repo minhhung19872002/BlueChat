@@ -42,6 +42,14 @@ describe("call handling (T-528)", () => {
     fireEvent.click(adds[adds.length - 1]!);
     expect(apply).toHaveBeenLastCalledWith({ callGroup: ["u1", "u2"] });
   });
+  it("delays ringing the others with simultaneous ring, no delay by default (T-764)", () => {
+    show({ callHandling: "alsoRing", callTarget: "person" });
+    expect(screen.getByTitle("No delay")).toBeTruthy();
+    cleanup();
+    show({ callHandling: "forward", callTarget: "person" });
+    expect(screen.queryByLabelText("Delay before ringing the others")).toBeNull();
+  });
+
   it("forwards every call to voicemail, unless the calling policy turns voicemail off (T-763)", () => {
     const before = useSession.getState().me;
     try {

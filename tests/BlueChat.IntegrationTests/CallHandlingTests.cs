@@ -57,6 +57,30 @@ public sealed class CallHandlingTests(StackFixture stack)
         Responses(await DataAsync(await alice.Client.GetAsync($"/api/v1/calls/{call.GetProperty("id").GetGuid()}")))[cara.Id].Item1.Should().Be((int)CallResponse.Declined);
         await EndAsync(alice, call);
 
+        // With a delay (T-764, "up to 20 seconds"): only Bob rings at first; Cara is rung once it has passed, and only once.
+        await SettingsAsync(bob, new() { ["alsoRingDelaySeconds"] = 10 });
+        call = await CallAsync(alice, chat);
+        Responses(call).Keys.Should().BeEquivalentTo([alice.Id, bob.Id]);
+        var startedAt = call.GetProperty("startedAt").GetDateTimeOffset();
+        foreach (var at in new[] { startedAt.AddSeconds(5), startedAt.AddSeconds(11), startedAt.AddSeconds(12) })
+        {
+            await using var sweep = stack.Api.Services.CreateAsyncScope();
+            await sweep.ServiceProvider.GetRequiredService<CallSweep>().RunAsync(at, CancellationToken.None);
+            var now = Responses(await DataAsync(await alice.Client.GetAsync($"/api/v1/calls/{call.GetProperty("id").GetGuid()}")));
+            if (at == startedAt.AddSeconds(5))
+            {
+                now.ContainsKey(cara.Id).Should().BeFalse();
+            }
+            else
+            {
+                now[cara.Id].Should().Be(((int)CallResponse.Pending, "Bob"));
+                now.Count.Should().Be(3);
+            }
+        }
+
+        await EndAsync(alice, call);
+        await SettingsAsync(bob, new() { ["alsoRingDelaySeconds"] = 0 });
+
         // The call group rings only members who turned call group calls on: Dan, not Cara.
         await SettingsAsync(bob, new() { ["callTarget"] = "callGroup", ["callGroup"] = new[] { cara.Id, dan.Id } });
         await SettingsAsync(dan, new() { ["callGroupCalls"] = true });
