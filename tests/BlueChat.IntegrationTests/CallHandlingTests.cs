@@ -450,6 +450,34 @@ public sealed class CallHandlingTests(StackFixture stack)
         (await PermissionsAsync(cara, call)).Should().NotHaveFlag(BlueChat.Media.CallPermissions.Annotate).And.HaveFlag(BlueChat.Media.CallPermissions.React);
     }
 
+    [Fact]
+    public async Task A_one_on_one_call_is_transferred_to_someone_who_rings_for_the_one_who_transferred_it()
+    {
+        // T-779: "Transfer now".
+        var tenant = "xfer-" + Guid.NewGuid().ToString("N")[..10];
+        var alice = await PersonAsync(tenant, "Alice");
+        var bob = await PersonAsync(tenant, "Bob");
+        var cara = await PersonAsync(tenant, "Cara");
+        var chat = (await DataAsync(await alice.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = bob.Id }))).GetProperty("id").GetGuid();
+        await using var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection);
+        var node = new MediaNodeInfo("node-xfer", "wss://node-xfer.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow);
+        await MediaNodes.ReportAsync(valkey.GetDatabase(), node, new Dictionary<Guid, int>());
+        var callId = (await CallAsync(alice, chat)).GetProperty("id").GetGuid();
+        await MediaNodes.ReportAsync(valkey.GetDatabase(), node with { ReportedAt = DateTimeOffset.UtcNow }, new Dictionary<Guid, int> { [callId] = 1 });
+
+        // Not answered yet: nothing to transfer.
+        (await bob.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/transfer", new { userId = cara.Id })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        await DataAsync(await bob.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        // Not to someone already in it.
+        (await bob.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/transfer", new { userId = alice.Id })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        var moved = await DataAsync(await bob.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/transfer", new { userId = cara.Id }));
+        Responses(moved)[cara.Id].Should().Be(((int)CallResponse.Pending, "Bob"), "Cara rings, for Bob");
+        await DataAsync(await cara.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        Responses(await DataAsync(await alice.Client.GetAsync($"/api/v1/calls/{callId}")))[cara.Id].Should().Be(((int)CallResponse.Joined, "Bob"));
+        // Three in it now: not a one-on-one call to transfer any more.
+        (await alice.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/transfer", new { userId = bob.Id })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
     private static Dictionary<Guid, (int, string?)> Responses(JsonElement call) => call.GetProperty("participants").EnumerateArray().ToDictionary(
         p => p.GetProperty("userId").GetGuid(),
         p => (p.GetProperty("response").GetInt32(), p.TryGetProperty("onBehalfOfName", out var name) && name.ValueKind == JsonValueKind.String ? name.GetString() : null));

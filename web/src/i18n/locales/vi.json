@@ -2219,6 +2219,8 @@
     "recordConsentText": "Bạn có đồng ý xuất hiện trong bản ghi và bản chép lời của cuộc họp không? Nếu không, bạn vẫn xem và nghe được nhưng không nói, bật camera hay chia sẻ được.",
     "recordConsentYes": "Có",
     "recordConsentNo": "Không",
+    "transfer": "Chuyển cuộc gọi",
+    "transferTo": "Chuyển ngay",
     "waitingEndsCurrent": "Trả lời sẽ kết thúc cuộc gọi hiện tại.",
     "micLocked": "Micro của bạn bị tắt trong cuộc họp này",
     "cameraLocked": "Camera của bạn bị tắt trong cuộc họp này",

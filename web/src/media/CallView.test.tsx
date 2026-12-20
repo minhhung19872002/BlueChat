@@ -12,6 +12,7 @@ const setRole = vi.fn((_callId: string, _userId: string, _role: number) => Promi
 const end = vi.fn((_callId: string) => Promise.resolve({}));
 const setRecording = vi.fn((_callId: string, _on: boolean): Promise<unknown> => Promise.resolve({}));
 const park = vi.fn((_callId: string) => Promise.resolve({ code: "123456" }));
+const transfer = vi.fn((_callId: string, _userId: string) => Promise.resolve({}));
 const setDelegatesLocked = vi.fn((_callId: string, _locked: boolean) => Promise.resolve({}));
 const notBot = vi.fn((_callId: string, _userId: string) => Promise.resolve({}));
 const makeInterpreter = vi.fn((_callId: string, _userId: string, _from: string, _to: string) => Promise.resolve({}));
@@ -24,7 +25,7 @@ vi.mock("../api/calls", async (original) => ({
     lobby: (c: string, u: string[], a: boolean) => lobby(c, u, a), moderate: (c: string, a: string, u?: string[]) => moderate(c, a, u),
     setRole: (c: string, u: string, r: number) => setRole(c, u, r), end: (c: string) => end(c),
     setRecording: (c: string, on: boolean) => setRecording(c, on), notBot: (c: string, u: string) => notBot(c, u),
-    setDelegatesLocked: (c: string, l: boolean) => setDelegatesLocked(c, l), park: (c: string) => park(c),
+    setDelegatesLocked: (c: string, l: boolean) => setDelegatesLocked(c, l), park: (c: string) => park(c), transfer: (c: string, u: string) => transfer(c, u),
     makeInterpreter: (c: string, u: string, f: string, t: string) => makeInterpreter(c, u, f, t), makeAttendee: (c: string, u: string) => makeAttendee(c, u),
     setInterpreting: (c: string, l: string) => setInterpreting(c, l), setName: (c: string, n: string) => setName(c, n) },
 }));
@@ -472,6 +473,21 @@ describe("call view", () => {
     unmount();
     render(view(true));
     expect(screen.getByText("This call is parked. Someone will pick it up soon.")).toBeTruthy();
+  });
+
+  it("transfers a one-on-one call to someone found by name, then hangs up (T-779)", async () => {
+    people.mockResolvedValue([{ userId: "cara", displayName: "Cara" }, { userId: "bob", displayName: "Bob" }]);
+    const call = { id: "call-1", conversationId: "chat-1", video: false, state: 1, startedBy: "me", startedAt: "", answeredAt: "", endedAt: null, oneOnOne: true,
+      participants: [{ userId: "me", response: 1, joinedAt: "", displayName: "Me" }, { userId: "bob", response: 1, joinedAt: "", displayName: "Bob" }] };
+    const hangUp = vi.fn();
+    render(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={call} permissions={15} onHangUp={hangUp} />);
+    fireEvent.click(screen.getByRole("button", { name: "Transfer" }));
+    fireEvent.change(screen.getByLabelText("Search people"), { target: { value: "ca" } });
+    const now = await screen.findByRole("button", { name: "Transfer now" });
+    expect(screen.getAllByRole("button", { name: "Transfer now" })).toHaveLength(1); // Bob, already in it, is not offered
+    fireEvent.click(now);
+    await waitFor(() => expect(hangUp).toHaveBeenCalled());
+    expect(transfer).toHaveBeenCalledWith("call-1", "cara");
   });
 
   it("lets someone with delegates lock a call against them, and unlock it (T-533)", async () => {

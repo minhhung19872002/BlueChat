@@ -2219,6 +2219,8 @@
     "recordConsentText": "Do you consent to be included in the meeting recording and transcription? If you say no, you can watch and listen but not speak, show video or share.",
     "recordConsentYes": "Yes",
     "recordConsentNo": "No",
+    "transfer": "Transfer",
+    "transferTo": "Transfer now",
     "waitingEndsCurrent": "Answering ends your current call.",
     "micLocked": "Your microphone is turned off for this meeting",
     "cameraLocked": "Your camera is turned off for this meeting",

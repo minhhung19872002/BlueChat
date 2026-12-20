@@ -1684,6 +1684,33 @@ public sealed class InviteToCallHandler(BlueChatDbContext db, ICurrentUser curre
     }
 }
 
+/// <summary>"Transfer now" (T-779; Microsoft Support "Transfer a call in Microsoft Teams", read 2026-12-20: "When you're in a call, select More
+/// actions > Transfer."; "Choose Transfer now."; "Start typing the name of the person you want to transfer the call to."): in a one-on-one
+/// call, the person I am talking to is put through to someone else. They ring in the same call, rung for me; I hang up.</summary>
+public sealed record TransferCall(Guid CallId, Guid UserId) : IRequest<CallDto>;
+
+public sealed class TransferCallHandler(BlueChatDbContext db, ICurrentUser currentUser, CallAccess access, ISender mediator) : IRequestHandler<TransferCall, CallDto>
+{
+    public async Task<CallDto> Handle(TransferCall request, CancellationToken ct)
+    {
+        var call = await access.RequireAsync(request.CallId, ct);
+        var oneOnOne = await db.Conversations.AsNoTracking().AnyAsync(c => c.Id == call.ConversationId && c.Type == ConversationType.OneOnOne, ct);
+        var people = await db.CallParticipants.AsNoTracking().Where(p => p.CallId == call.Id && p.Response == CallResponse.Joined).Select(p => p.UserId).ToListAsync(ct);
+        if (call.State != CallState.Active || !oneOnOne || !people.Contains(currentUser.UserId) || people.Count != 2 || people.Contains(request.UserId)
+            || !await db.Users.AnyAsync(u => u.Id == request.UserId && !u.IsGuest && u.ExternalTenantId == null && u.BotId == null
+                && u.ApplicationClientId == null, ct))
+        {
+            throw AppException.Forbidden("call_transfer_not_allowed");
+        }
+
+        await mediator.Send(new InviteToCall(call.Id, request.UserId), ct);
+        await db.CallParticipants.Where(p => p.CallId == call.Id && p.UserId == request.UserId)
+            .ExecuteUpdateAsync(p => p.SetProperty(x => x.OnBehalfOf, currentUser.UserId), ct);
+        await access.PublishAsync(call, "call.changed", ct);
+        return await access.DtoAsync(call, ct);
+    }
+}
+
 /// <summary>Limits of calls.</summary>
 public static class CallRules
 {

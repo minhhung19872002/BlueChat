@@ -239,6 +239,8 @@ export const callsApi = {
   decline: (callId: string) => request<CallInfo>("POST", `/api/v1/calls/${callId}/decline`),
   /** Adds someone to the call (T-134): they ring and may join. */
   invite: (callId: string, userId: string) => request<CallInfo>("POST", `/api/v1/calls/${callId}/participants`, { userId }),
+  /** "Transfer now" (T-779): the person I am talking to rings someone else, for me. */
+  transfer: (callId: string, userId: string) => request<CallInfo>("POST", `/api/v1/calls/${callId}/transfer`, { userId }),
   /** Speed dial (T-138): people to call in one click, in my order. */
   speedDial: () => request<SpeedDialEntry[]>("GET", "/api/v1/me/speed-dial"),
   setSpeedDial: (userIds: string[]) => request<SpeedDialEntry[]>("PUT", "/api/v1/me/speed-dial", { userIds }),

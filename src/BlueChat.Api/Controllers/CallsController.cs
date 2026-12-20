@@ -127,6 +127,11 @@ public sealed class CallsController(IMediator mediator) : ControllerBase
 
     public sealed record InterpreterBody(string? From, string? To);
 
+    /// <summary>Transfers a one-on-one call to someone else (T-779).</summary>
+    [HttpPost("calls/{callId:guid}/transfer")]
+    public async Task<ApiResponse<CallDto>> Transfer(Guid callId, InviteBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new TransferCall(callId, body.UserId), ct));
+
     [HttpPost("calls/{callId:guid}/participants")]
     public async Task<ApiResponse<CallDto>> Invite(Guid callId, InviteBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new InviteToCall(callId, body.UserId), ct));
