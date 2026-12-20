@@ -873,7 +873,7 @@ public sealed record AppPermissionPolicySettings
 /// </summary>
 public sealed record AppSetupPolicySettings
 {
-    public IReadOnlyList<string> PinnedApps { get; init; } = RailApps.All;
+    public IReadOnlyList<string> PinnedApps { get; init; } = RailApps.DefaultPinned;
 
     public bool UserPinning { get; init; } = true;
 
@@ -891,7 +891,10 @@ public sealed record AppSetupPolicySettings
 /// <summary>The apps of BlueChat's app bar; one not pinned is under "More apps".</summary>
 public static class RailApps
 {
-    public static readonly IReadOnlyList<string> All = ["activity", "chat", "teams", "calendar", "calls", "files", "apps"];
+    public static readonly IReadOnlyList<string> All = ["activity", "chat", "teams", "calendar", "calls", "files", "apps", "events"];
+
+    /// <summary>Pinned until an admin sets the bar up: all but Events (T-834), which waits under "More apps".</summary>
+    public static readonly IReadOnlyList<string> DefaultPinned = ["activity", "chat", "teams", "calendar", "calls", "files", "apps"];
 
     /// <summary>Known apps, each once.</summary>
     public static bool Valid(IReadOnlyList<string>? apps) =>

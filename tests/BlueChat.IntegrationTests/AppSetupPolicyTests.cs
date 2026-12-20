@@ -36,6 +36,7 @@ public sealed class AppSetupPolicyTests(StackFixture stack)
         var admin = await PersonAsync(tenant, "Admin", ["Chat.Admin"]);
 
         // With no policy every app is pinned in BlueChat's order and people may pin.
+        // Events (T-834) waits under "More apps" until someone pins it.
         (await AppBarAsync(ann)).Should().Be("activity,chat,teams,calendar,calls,files,apps|True");
 
         // Unknown or repeated apps are refused.
@@ -58,10 +59,10 @@ public sealed class AppSetupPolicyTests(StackFixture stack)
         // A person's own pins live in their settings; unknown apps are refused there too.
         var settings = await DataAsync(await bob.Client.GetAsync("/api/v1/me/settings"));
         var mine = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(settings.GetRawText())!;
-        mine["pinnedApps"] = JsonSerializer.SerializeToElement(new[] { "files" });
+        mine["pinnedApps"] = JsonSerializer.SerializeToElement(new[] { "files", "events" });
         mine["unpinnedApps"] = JsonSerializer.SerializeToElement(new[] { "teams" });
         var saved = await DataAsync(await bob.Client.PutAsJsonAsync("/api/v1/me/settings", mine));
-        saved.GetProperty("pinnedApps").EnumerateArray().Select(a => a.GetString()).Should().Equal("files");
+        saved.GetProperty("pinnedApps").EnumerateArray().Select(a => a.GetString()).Should().Equal("files", "events");
         saved.GetProperty("unpinnedApps").EnumerateArray().Select(a => a.GetString()).Should().Equal("teams");
         mine["pinnedApps"] = JsonSerializer.SerializeToElement(new[] { "bot" });
         (await bob.Client.PutAsJsonAsync("/api/v1/me/settings", mine)).StatusCode.Should().Be(HttpStatusCode.BadRequest);

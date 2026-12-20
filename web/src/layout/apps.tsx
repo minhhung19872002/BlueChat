@@ -2,6 +2,7 @@ import {
   AppstoreOutlined,
   BellOutlined,
   CalendarOutlined,
+  CarryOutOutlined,
   FolderOutlined,
   MessageOutlined,
   PhoneOutlined,
@@ -10,7 +11,7 @@ import {
 import type { ReactNode } from "react";
 
 // The app rail (spec §7.1): activity, chat, teams, calendar, calls, files, apps. Order = keyboard shortcut number.
-export type AppKey = "activity" | "chat" | "teams" | "calendar" | "calls" | "files" | "apps";
+export type AppKey = "activity" | "chat" | "teams" | "calendar" | "calls" | "files" | "apps" | "events";
 
 export interface RailApp {
   key: AppKey;
@@ -26,11 +27,16 @@ export const railApps: RailApp[] = [
   { key: "calls", path: "/calls", icon: <PhoneOutlined /> },
   { key: "files", path: "/files", icon: <FolderOutlined /> },
   { key: "apps", path: "/apps", icon: <AppstoreOutlined /> },
+  // Events (T-834): webinars and town halls in one place; under "More apps" until pinned, as an app added to the bar.
+  { key: "events", path: "/events", icon: <CarryOutOutlined /> },
 ];
+
+/** Pinned when no admin set the bar up: every app but Events. */
+export const DEFAULT_PINNED: AppKey[] = ["activity", "chat", "teams", "calendar", "calls", "files", "apps"];
 
 /** The app bar (T-237): the admin's pins in their order, less those I unpinned, then my own pins; the rest are under "More apps". */
 export function appBar(setup: { pinnedApps: string[]; userPinning: boolean } | undefined, mine: { pinnedApps?: string[]; unpinnedApps?: string[] }) {
-  const admin = setup?.pinnedApps ?? railApps.map((a) => a.key as string);
+  const admin = setup?.pinnedApps ?? [...DEFAULT_PINNED];
   const userPinning = setup?.userPinning ?? true;
   let keys = admin;
   if (userPinning) {

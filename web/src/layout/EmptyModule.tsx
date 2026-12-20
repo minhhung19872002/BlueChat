@@ -7,7 +7,7 @@ import { railApps } from "./apps";
  * A module with nothing to show yet: its list pane says so, the content pane says nothing is selected.
  * This is the real empty state of the module, not a placeholder of features (spec §16: no stubs).
  */
-export function EmptyModule({ module }: { module: "activity" | "chat" | "teams" | "calendar" | "calls" | "files" | "apps" | "admin" }) {
+export function EmptyModule({ module }: { module: "activity" | "chat" | "teams" | "calendar" | "calls" | "files" | "apps" | "events" | "admin" }) {
   const { t } = useTranslation();
   const icon = railApps.find((app) => app.key === module)?.icon ?? (module === "admin" ? <SafetyOutlined /> : <AppstoreOutlined />);
   return (

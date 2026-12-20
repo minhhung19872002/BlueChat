@@ -1,0 +1,68 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import "../../i18n";
+
+const list = vi.hoisted(() => vi.fn());
+const cancel = vi.hoisted(() => vi.fn());
+vi.mock("../../api/meetings", () => ({ meetingsApi: { list: (from: Date, to: Date) => list(from, to), cancel: (id: string) => cancel(id) } }));
+vi.mock("../../store/session", () => ({
+  useSession: (select: (s: unknown) => unknown) => select({ me: { userId: "me" }, settings: { timeZone: "UTC" } }),
+}));
+vi.mock("../webinars/NewWebinarDialog", () => ({ NewWebinarDialog: () => <div role="dialog" aria-label="new webinar" /> }));
+vi.mock("../webinars/NewTownHallDialog", () => ({ NewTownHallDialog: () => <div role="dialog" aria-label="new town hall" /> }));
+afterEach(() => { cleanup(); vi.clearAllMocks(); });
+
+const { default: EventsPage } = await import("./EventsPage");
+
+const at = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
+const meeting = (id: string, type: number, days: number, extra: Record<string, unknown> = {}) => ({
+  id, title: id, type, startAt: at(days), endAt: at(days + 0.05), organizerId: "other", joinCode: `code-${id}`, cancelled: false,
+  invitees: [], ...extra,
+});
+
+describe("Events (T-834)", () => {
+  it("manages the events I run, lets attendees discover the ones they are invited to, and keeps plain meetings out", async () => {
+    list.mockResolvedValue([
+      meeting("Launch", 4, 3, { organizerId: "me" }),
+      meeting("All hands", 5, -2, { organizerId: "me" }),
+      meeting("Panel", 4, 5, { eventStaff: true }),
+      meeting("Product tour", 4, 7),
+      meeting("Standup", 0, 1, { organizerId: "me" }),
+    ]);
+    cancel.mockResolvedValue({});
+    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><EventsPage /></MemoryRouter></QueryClientProvider>);
+    const upcoming = await screen.findByRole("region", { name: "Upcoming" });
+    await waitFor(() => expect(within(upcoming).getAllByRole("listitem")).toHaveLength(2));
+    expect(upcoming.textContent).toContain("Launch");
+    expect(upcoming.textContent).toContain("Panel");
+    expect(screen.getByRole("region", { name: "Past" }).textContent).toContain("All hands");
+    expect(document.body.textContent).not.toContain("Standup");
+    // A webinar opens its event page; I organise Launch, so I may cancel it; Panel I only present.
+    const launch = within(upcoming).getAllByRole("listitem")[0]!;
+    expect(within(launch).getByRole("link", { name: "Open" }).getAttribute("href")).toBe("/webinar/code-Launch");
+    expect(within(within(upcoming).getAllByRole("listitem")[1]!).queryByRole("button", { name: "Cancel event" })).toBeNull();
+    fireEvent.click(within(launch).getByRole("button", { name: "Cancel event" }));
+    // The confirmation's own button.
+    await waitFor(() => expect(screen.getAllByRole("button", { name: "Cancel event" }).length).toBeGreaterThan(1));
+    fireEvent.click(screen.getAllByRole("button", { name: "Cancel event" }).at(-1)!);
+    await waitFor(() => expect(cancel).toHaveBeenCalledWith("Launch"));
+    // The window asked for: a month behind and a month ahead.
+    const [from, to] = list.mock.calls[0] as [Date, Date];
+    expect(Math.round((to.getTime() - from.getTime()) / 86_400_000)).toBe(62);
+
+    fireEvent.click(screen.getByRole("tab", { name: "Discover" }));
+    const invited = screen.getByRole("region", { name: "Upcoming" });
+    expect(within(invited).getAllByRole("listitem")).toHaveLength(1);
+    expect(invited.textContent).toContain("Product tour");
+    expect(within(invited).queryByRole("button", { name: "Cancel event" })).toBeNull();
+  });
+
+  it("creates webinars and town halls from the hub", async () => {
+    list.mockResolvedValue([]);
+    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><EventsPage /></MemoryRouter></QueryClientProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: "New webinar" }));
+    expect(screen.getByRole("dialog", { name: "new webinar" })).toBeTruthy();
+  });
+});

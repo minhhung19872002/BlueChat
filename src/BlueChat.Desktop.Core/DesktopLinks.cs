@@ -12,7 +12,7 @@ public static class DesktopLinks
 
     private static readonly HashSet<string> Apps = new(StringComparer.OrdinalIgnoreCase)
     {
-        "activity", "chat", "teams", "calendar", "calls", "files", "apps", "settings", "meet", "webinar", "recordings",
+        "activity", "chat", "teams", "calendar", "calls", "files", "apps", "events", "settings", "meet", "webinar", "recordings",
     };
 
     /// <summary>The server page for a <c>bluechat:</c> link, or null when the text is not one.</summary>

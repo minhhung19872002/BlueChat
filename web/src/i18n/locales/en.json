@@ -14,6 +14,7 @@
     "calls": "Calls",
     "files": "Files",
     "apps": "Apps",
+    "events": "Events",
     "settings": "Settings",
     "admin": "Administration"
   },
@@ -55,6 +56,10 @@
     "guest": "Guest"
   },
   "empty": {
+    "events": {
+      "title": "No events yet",
+      "body": "Webinars and town halls you run or are invited to show up here."
+    },
     "activity": {
       "title": "No activity yet",
       "body": "Mentions, replies and invitations will show up here."
@@ -3730,6 +3735,25 @@
       "reported": "Participants named: {names}",
       "call": "A call (reported by someone in it)"
     }
+  },
+  "events": {
+    "manage": "Manage",
+    "discover": "Discover",
+    "upcoming": "Upcoming",
+    "past": "Past",
+    "none": "Nothing here.",
+    "webinar": "Webinar",
+    "townHall": "Town hall",
+    "cancelled": "cancelled",
+    "open": "Open",
+    "revisit": "Revisit",
+    "copyLink": "Copy link",
+    "cancelEvent": "Cancel event",
+    "keep": "Keep it",
+    "cancelConfirm": "Cancel \"{title}\"? Everyone invited is told.",
+    "loading": "Loading events…",
+    "failed": "Events couldn't be loaded.",
+    "window": "Showing events from {days} days back to {days} days ahead; older and later ones are on your calendar."
   },
   "webinar": {
     "title": "Webinar",

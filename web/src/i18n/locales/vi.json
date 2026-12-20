@@ -14,6 +14,7 @@
     "calls": "Cuộc gọi",
     "files": "Tệp",
     "apps": "Ứng dụng",
+    "events": "Sự kiện",
     "settings": "Cài đặt",
     "admin": "Quản trị"
   },
@@ -55,6 +56,10 @@
     "guest": "Khách"
   },
   "empty": {
+    "events": {
+      "title": "Chưa có sự kiện",
+      "body": "Hội thảo trực tuyến và town hall bạn tổ chức hoặc được mời sẽ hiện ở đây."
+    },
     "activity": {
       "title": "Chưa có hoạt động",
       "body": "Lượt nhắc tên, trả lời và lời mời sẽ hiện ở đây."
@@ -3730,6 +3735,25 @@
       "reported": "Người tham gia bị nêu tên: {names}",
       "call": "Một cuộc gọi (người trong cuộc gọi báo cáo)"
     }
+  },
+  "events": {
+    "manage": "Quản lý",
+    "discover": "Khám phá",
+    "upcoming": "Sắp diễn ra",
+    "past": "Đã qua",
+    "none": "Chưa có gì.",
+    "webinar": "Hội thảo trực tuyến",
+    "townHall": "Town hall",
+    "cancelled": "đã huỷ",
+    "open": "Mở",
+    "revisit": "Xem lại",
+    "copyLink": "Sao chép liên kết",
+    "cancelEvent": "Huỷ sự kiện",
+    "keep": "Giữ lại",
+    "cancelConfirm": "Huỷ \"{title}\"? Mọi người được mời sẽ được báo.",
+    "loading": "Đang tải sự kiện…",
+    "failed": "Không tải được sự kiện.",
+    "window": "Đang hiện sự kiện từ {days} ngày trước tới {days} ngày tới; sự kiện xa hơn xem trên Lịch."
   },
   "webinar": {
     "title": "Webinar",
