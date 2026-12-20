@@ -197,3 +197,19 @@ li[data-category], .bc-calendar-timeline-event[data-category] { border-inline-st
 .bc-calendar-categories { display: inline-flex; gap: 0.25rem; align-items: center; }
 .bc-calendar-category { inline-size: 1.1rem; block-size: 1.1rem; border-radius: 50%; border: 2px solid transparent; background: var(--bc-cat); padding: 0; }
 .bc-calendar-category[aria-pressed="true"] { border-color: currentColor; box-shadow: 0 0 0 1px var(--bc-cat); }
+
+/* Navigation pane with a mini month (T-778). */
+.bc-calendar-body.has-pane { display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: 1rem; align-items: start; }
+.bc-calendar-body.has-pane > :not(.bc-minimonth) { grid-column: 2; }
+.bc-minimonth { grid-column: 1; grid-row: 1 / span 9; position: sticky; top: 0; padding: 0.5rem; border-radius: 0.5rem; background: var(--bc-surfaceRaised); }
+.bc-minimonth-head { display: flex; align-items: center; gap: 0.25rem; margin-block-end: 0.35rem; }
+.bc-minimonth-head strong { flex: 1; font-size: 0.9rem; }
+.bc-minimonth-head button, .bc-minimonth-grid button { border: 0; background: none; color: inherit; cursor: pointer; border-radius: 999px; }
+.bc-minimonth-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; font-size: 0.8rem; }
+.bc-minimonth-grid [role="columnheader"] { color: var(--bc-textMuted); }
+.bc-minimonth-grid button { aspect-ratio: 1; padding: 0; }
+.bc-minimonth-grid button:hover { background: var(--bc-surface); }
+.bc-minimonth-grid button.is-outside { color: var(--bc-textMuted); }
+.bc-minimonth-grid button.is-today { font-weight: 700; color: var(--bc-primary); }
+.bc-minimonth-grid button.is-selected { background: var(--bc-primary); color: var(--bc-onPrimary, #fff); }
+@media (max-width: 720px) { .bc-calendar-body.has-pane { grid-template-columns: minmax(0, 1fr); } .bc-calendar-body.has-pane > *, .bc-minimonth { grid-column: 1; grid-row: auto; position: static; } }

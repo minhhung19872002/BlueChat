@@ -39,6 +39,7 @@ const eventKind = (m: Meeting): EventKind => m.type === WEBINAR ? "webinar" : m.
 const SHOW_AS = ["busy", "free", "tentative", "outOfOffice"];
 import "./CalendarWorkspace.css";
 import { OtherCalendars, ShareCalendarDialog } from "./SharedCalendars";
+import { MiniMonth } from "./MiniMonth";
 import { DayTimeline, TIME_SCALES, type TimeScale } from "./DayTimeline";
 import { PrintCalendarDialog } from "./PrintCalendarDialog";
 import { ExternalMeetingsSection } from "./ExternalMeetings";
@@ -75,6 +76,9 @@ export function CalendarWorkspace() {
     return kept === "day" || kept === "workweek" || kept === "month" || kept === "days" ? kept : "week";
   });
   const setView = (next: CalendarView) => { setViewState(next); localStorage.setItem("bc.calendar.view", next); };
+  // The navigation pane with a mini month (T-778), shown or hidden on this device.
+  const [navPane, setNavPaneState] = useState(() => localStorage.getItem("bc.calendar.navPane") === "1");
+  const setNavPane = (on: boolean) => { setNavPaneState(on); localStorage.setItem("bc.calendar.navPane", on ? "1" : "0"); };
   // A run of two to seven days from a chosen first day (T-398; Microsoft Support "Keyboard shortcuts for Microsoft Teams", read
   // 2026-12-14: "Show 1 day … Show 7 days in the calendar." Alt+1 … Alt+7; "Switch to three-day view." Alt+3).
   const [dayCount, setDayCountState] = useState(() => Math.min(7, Math.max(2, Number(localStorage.getItem("bc.calendar.days")) || 3)));
@@ -327,6 +331,7 @@ export function CalendarWorkspace() {
           <input ref={searchBox} type="search" className="bc-calendar-search" aria-label={t("calendar.search")} placeholder={t("calendar.search")}
             title="Alt+Q" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape" && query) { e.stopPropagation(); setQuery(""); } }} />
           <span className="bc-calendar-nav">
+          <button type="button" aria-pressed={navPane} onClick={() => setNavPane(!navPane)}>{t(navPane ? "calendar.hideNavigationPane" : "calendar.showNavigationPane")}</button>
           <button type="button" onClick={() => setSelection(today)}>{t("calendar.today")}</button>
           <button type="button" aria-label={view === "days" ? t("calendar.previousDays", { count: dayCount }) : t(view === "month" ? "calendar.previousMonth" : view === "day" ? "calendar.previousDay" : "calendar.previousWeek")}
             onClick={() => step(-1)}><LeftOutlined aria-hidden="true" /></button>
@@ -353,7 +358,8 @@ export function CalendarWorkspace() {
         const end = civilDayOf(new Date(new Date(e.endAt).getTime() - 1), timeZone);
         return start.getTime() <= selection.getTime() && selection.getTime() <= end.getTime();
       }} />}
-      <div className="bc-calendar-body">
+      <div className={navPane ? "bc-calendar-body has-pane" : "bc-calendar-body"}>
+        {navPane && <MiniMonth selection={selection} today={today} firstDay={firstDay} onPick={setSelection} />}
         <div className="bc-calendar-range"><div><h2>{view === "month" ? format(selection, { month: "long", year: "numeric" })
           : view === "day" ? fullDate(selection)
           : <>{format(shown[0]!, { day: "numeric", month: "long" })} – {format(shown[shown.length - 1]!, { day: "numeric", month: "long", year: "numeric" })}</>}</h2>
