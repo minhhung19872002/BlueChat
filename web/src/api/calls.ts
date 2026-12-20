@@ -54,6 +54,9 @@ export interface CallInfo {
     onBehalfOfName?: string | null;
     /** Whose call (T-767): their call group's notification for me. */
     onBehalfOf?: string | null;
+    /** Recording consent (T-768): recorded without my agreement yet (no mic, camera or sharing); my answer. */
+    consentNeeded?: boolean;
+    recordingConsent?: boolean | null;
     /** A delegate resumed my held call (T-541): who; my own leg ends. */
     handedOverToName?: string | null;
     /** An interpreter who switched direction (T-598): the language they interpret into now. */
@@ -76,6 +79,8 @@ export interface CallInfo {
     suspectedBot?: boolean }[];
   /** Being recorded now (T-174): everyone shows the banner. */
   recording?: boolean;
+  /** Recorded under explicit consent (T-768): unmuting, the camera or sharing first asks. */
+  consentRequired?: boolean;
 }
 
 /** What joining needs: the ticket for the media node and the node's signalling address. */
@@ -196,6 +201,8 @@ export const callsApi = {
     request<boolean>("POST", `/api/v1/calls/${callId}/quality`, summary),
   /** Start or stop recording the call (T-174). */
   setRecording: (callId: string, on: boolean) => request<CallInfo>("POST", `/api/v1/calls/${callId}/recording`, { on }),
+  /** My answer to recording consent (T-768). */
+  recordingConsent: (callId: string, consent: boolean) => request<CallInfo>("PUT", `/api/v1/calls/${callId}/recording-consent`, { consent }),
   /** Calls someone on behalf of a person who made me their delegate (T-539); a ticket follows. */
   callOnBehalf: (delegatorId: string, userId: string, video: boolean) => request<CallInfo>("POST", "/api/v1/calls/on-behalf", { delegatorId, userId, video }),
   /** "Call park" (T-535): the code that picks the call up. */

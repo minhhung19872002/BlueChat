@@ -176,6 +176,13 @@ public sealed class CallsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<CallDto>> Recording(Guid callId, RecordingBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new SetRecording(callId, body.On), ct));
 
+    public sealed record RecordingConsentBody(bool Consent);
+
+    /// <summary>My answer to recording consent (T-768): Yes gives back the mic, camera and sharing; No stays view-only.</summary>
+    [HttpPut("calls/{callId:guid}/recording-consent")]
+    public async Task<ApiResponse<CallDto>> RecordingConsent(Guid callId, RecordingConsentBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SetRecordingConsent(callId, body.Consent), ct));
+
     /// <summary>A recording and, once ready, its manifest (T-174, T-175): for the call's people.</summary>
     [HttpGet("recordings/{recordingId:guid}")]
     public async Task<ApiResponse<RecordingDto>> GetRecording(Guid recordingId, CancellationToken ct) =>

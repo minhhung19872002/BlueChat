@@ -60,6 +60,8 @@ export const POLICY_FIELDS: Record<number, Field[]> = {
     { key: "mediaBitRateKb", kind: "number", min: 30, max: 100000 },
     { key: "usersCanAdmitFromLobby", kind: "choice", options: ["OrganizersAndPresenters", "OrganizersOnly"] },
     { key: "captchaVerificationForMeetingJoin", kind: "choice", options: ["NotRequired", "AnonymousUsersAndUntrustedOrganizations"] },
+    // T-768: "Explicit consent, requires participant agreement."
+    { key: "explicitRecordingConsent", kind: "choice", options: ["Disabled", "Enabled"] },
     { key: "externalBotAccessMode", kind: "choice", options: ["AllowBots", "RequireApprovalWhenDetected", "BlockDetectedBots"] },
     { key: "hiddenMeetingTemplates", kind: "set", options: [] }, { key: "requireMeetingLabel", kind: "bool" },
     { key: "allowMeetingReactions", kind: "bool" }, { key: "realTimeText", kind: "bool" }, { key: "allowAnnotations", kind: "bool" }, { key: "allowBreakoutRooms", kind: "bool" },

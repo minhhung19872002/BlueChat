@@ -37,7 +37,9 @@ public sealed record CallDto(Guid Id, Guid ConversationId, bool Video, CallState
     /// <summary>The meeting is full (T-722): newcomers join view-only, which its organisers and presenters are told.</summary>
     bool AtCapacity = false,
     /// <summary>The timer on the meeting stage (T-746), for everyone in it.</summary>
-    CallTimerDto? Timer = null);
+    CallTimerDto? Timer = null,
+    /// <summary>Recorded under explicit consent (T-768): unmuting, the camera or sharing first asks for consent.</summary>
+    bool ConsentRequired = false);
 
 /// <summary>A meeting stage timer (T-746): set for <c>Seconds</c>; running until <c>EndsAt</c>, or paused with <c>RemainingSeconds</c> left.</summary>
 public sealed record CallTimerDto(int Seconds, DateTimeOffset? EndsAt, int? RemainingSeconds);
@@ -65,7 +67,10 @@ public sealed record CallParticipantDto(Guid UserId, CallResponse Response, Date
     /// <summary>Came in view-only after the meeting was full (T-719): not listed in the People panel (T-722).</summary>
     bool ViewOnly = false,
     /// <summary>Whose one-on-one call this person is rung for (T-767): their call group's notification for them.</summary>
-    Guid? OnBehalfOf = null);
+    Guid? OnBehalfOf = null,
+    /// <summary>Recording consent (T-768): not agreed yet while the meeting is recorded (no mic, camera or sharing); their answer.</summary>
+    bool ConsentNeeded = false,
+    bool? RecordingConsent = null);
 
 /// <summary>What a browser needs to join: the ticket and the node's signalling WebSocket.</summary>
 public sealed record CallTicketDto(Guid CallId, string Ticket, string SignalUrl, string Participant, DateTimeOffset ExpiresAt,
@@ -192,7 +197,7 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
             .Where(x => x.DisplayName != null).OrderBy(x => x.p.CreatedAt)
             .Select(x => new CallParticipantDto(x.p.UserId, x.p.Response, x.p.JoinedAt, x.p.Role, x.DisplayName, x.p.GuestName != null,
                 x.p.MicDisabled, x.p.CameraDisabled, x.Trust, false, x.p.SuspectedBot, x.OnBehalfOfName, x.HandedOverToName, x.p.InterpretingInto, x.p.BroughtOnScreen,
-                x.p.MeetingName != null, x.p.ViewOnly, x.p.OnBehalfOf)).ToListAsync(ct);
+                x.p.MeetingName != null, x.p.ViewOnly, x.p.OnBehalfOf, x.p.ConsentNeeded, x.p.RecordingConsent)).ToListAsync(ct);
         var outsiders = participants.Where(p => p.Trust == 2).Select(p => p.UserId).ToList();
         if (outsiders.Count > 0)
         {
@@ -209,7 +214,8 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
             AtCapacity: participants.Any(p => p.ViewOnly) || (participants.Count(p => p.Response == CallResponse.Joined && !p.ViewOnly)
                 >= GetCallTicketHandler.MainMeetingCapacity - GetCallTicketHandler.ReservedForPresenters
                 && await db.Meetings.AsNoTracking().AnyAsync(m => m.ConversationId == call.ConversationId && m.Type != MeetingType.TownHall, ct)),
-            Timer: call.TimerSeconds is { } seconds ? new CallTimerDto(seconds, call.TimerEndsAt, call.TimerRemainingSeconds) : null);
+            Timer: call.TimerSeconds is { } seconds ? new CallTimerDto(seconds, call.TimerEndsAt, call.TimerRemainingSeconds) : null,
+            ConsentRequired: call.ConsentRequired);
     }
 
     private async Task<bool> PresentersLimitedAsync(Call call, CancellationToken ct)
@@ -748,6 +754,8 @@ public sealed class MeetingRooms(BlueChatDbContext db, MediaNodes nodes, BlueCha
             | (participant.BroughtOnScreen && (participant.Role ?? CallRole.Attendee) == CallRole.Attendee ? CallPermissions.Microphone | CallPermissions.Camera : CallPermissions.None))
         & ~(participant.MicDisabled ? CallPermissions.Microphone : CallPermissions.None)
         & ~(participant.CameraDisabled ? CallPermissions.Camera : CallPermissions.None)
+        // Recorded without their consent yet (T-768): "muted, with their cameras and content-share off".
+        & ~(participant.ConsentNeeded ? CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare : CallPermissions.None)
         // Voices only (T-592): nothing to see, nothing to show.
         & ~(participant.AudioOnly ? CallPermissions.Camera | CallPermissions.ScreenShare : CallPermissions.None)
         // The person's own policies (T-232) take away whatever else they would have.
@@ -913,6 +921,8 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
                     look.WatermarkForScreenSharingOpacity, look.WatermarkForScreenSharingPattern.ToString());
             }
 
+            // Joining while it is recorded under explicit consent (T-768): asked before speaking, unless they agreed.
+            participant.ConsentNeeded = call.ConsentRequired && participant.RecordingConsent != true;
             permissions = MeetingRooms.PermissionsFor(participant, options, await MeetingRooms.LimitsPresentersAsync(policies, meeting, options, ct));
         }
         else if (!(await policies.CallingAsync(currentUser.UserId, ct)).AllowPrivateCalling)

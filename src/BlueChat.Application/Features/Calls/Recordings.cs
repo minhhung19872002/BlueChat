@@ -71,6 +71,13 @@ public sealed class SetRecordingHandler(BlueChatDbContext db, ICurrentUser curre
             allowed = false;
         }
 
+        // "View-only participants can't start recording or transcription for any meetings that require explicit consent." (T-768)
+        if (request.On && me?.RecordingConsent == false && meeting is not null
+            && (await policies.MeetingAsync(meeting.OrganizerId, ct)).ExplicitRecordingConsent == BlueChat.Infrastructure.Policies.RecordingConsentMode.Enabled)
+        {
+            allowed = false;
+        }
+
         if (!allowed && !(request.Continuing && request.On))
         {
             throw AppException.Forbidden("recording_forbidden");
@@ -137,6 +144,10 @@ public sealed class SetRecordingHandler(BlueChatDbContext db, ICurrentUser curre
                 now.ToUnixTimeSeconds(), now.Add(CallTicket.Lifetime).ToUnixTimeSeconds(), Guid.NewGuid().ToString("N")));
             await recorders.SendAsync(recorder.Id, new RecorderCommand(RecorderProtocol.Version, RecorderAction.Start, recording.Id, currentUser.TenantId, call.Id,
                 node.RecordUrl, ticket));
+            if (meeting is not null && (await policies.MeetingAsync(meeting.OrganizerId, ct)).ExplicitRecordingConsent == BlueChat.Infrastructure.Policies.RecordingConsentMode.Enabled)
+            {
+                await ConsentAsync(call, meeting, true, ct);
+            }
         }
         else if (!request.On && active is { Status: RecordingStatus.Recording })
         {
@@ -144,9 +155,67 @@ public sealed class SetRecordingHandler(BlueChatDbContext db, ICurrentUser curre
             active.EndedAt = clock.GetUtcNow();
             await db.SaveChangesAsync(ct);
             await recorders.SendAsync(active.RecorderId, new RecorderCommand(RecorderProtocol.Version, RecorderAction.Stop, active.Id, active.TenantId, call.Id));
+            if (call.ConsentRequired && meeting is not null)
+            {
+                await ConsentAsync(call, meeting, false, ct);
+            }
         }
 
         // Everyone in the call sees the banner come or go.
+        await access.PublishAsync(call, "call.changed", ct);
+        return await access.DtoAsync(call, ct);
+    }
+
+    /// <summary>Explicit recording consent (T-768; Microsoft Learn "Manage participant agreement for recording and transcription", updated
+    /// 2026-05-11): once recording starts "all other participants are muted, with their cameras and content-share off"; "The user who
+    /// initiates recording or transcription is considered to have given consent and remains unmuted." Stopped, everyone has them back.</summary>
+    private async Task ConsentAsync(Call call, Meeting meeting, bool recorded, CancellationToken ct)
+    {
+        var tracked = await db.Calls.SingleAsync(c => c.Id == call.Id, ct);
+        tracked.ConsentRequired = recorded;
+        call.ConsentRequired = recorded;
+        var participants = await db.CallParticipants.Where(p => p.CallId == call.Id && p.Response == CallResponse.Joined).ToListAsync(ct);
+        foreach (var participant in participants)
+        {
+            if (recorded && participant.UserId == currentUser.UserId)
+            {
+                participant.RecordingConsent = true;
+            }
+
+            participant.ConsentNeeded = recorded && participant.RecordingConsent != true;
+        }
+
+        await db.SaveChangesAsync(ct);
+        var options = MeetingOptionsDto.Read(meeting.Options);
+        foreach (var participant in participants)
+        {
+            await rooms.SendPermissionsAsync(call, participant, options);
+        }
+    }
+}
+
+/// <summary>"they're asked to respond 'Yes' or 'No' to consent to be included in the meeting recording and transcription" (T-768): Yes gives
+/// back the mic, camera and sharing; "If a participant responds 'No' to the question, they have a view-only meeting experience."</summary>
+public sealed record SetRecordingConsent(Guid CallId, bool Consent) : IRequest<CallDto>;
+
+public sealed class SetRecordingConsentHandler(BlueChatDbContext db, ICurrentUser currentUser, CallAccess access, MeetingRooms rooms)
+    : IRequestHandler<SetRecordingConsent, CallDto>
+{
+    public async Task<CallDto> Handle(SetRecordingConsent request, CancellationToken ct)
+    {
+        var call = await access.RequireAsync(request.CallId, ct);
+        var me = await db.CallParticipants.FirstOrDefaultAsync(p => p.CallId == call.Id && p.UserId == currentUser.UserId && p.Response == CallResponse.Joined, ct)
+            ?? throw AppException.NotFound("call_not_found");
+        var meeting = await rooms.ForChatAsync(call.ConversationId, ct);
+        if (!call.ConsentRequired || meeting is null)
+        {
+            throw AppException.Conflict("recording_consent_not_needed");
+        }
+
+        me.RecordingConsent = request.Consent;
+        me.ConsentNeeded = !request.Consent;
+        await db.SaveChangesAsync(ct);
+        await rooms.SendPermissionsAsync(call, me, MeetingOptionsDto.Read(meeting.Options));
         await access.PublishAsync(call, "call.changed", ct);
         return await access.DtoAsync(call, ct);
     }

@@ -1629,6 +1629,9 @@ public sealed class Call : Entity
     /// <summary>Locked by a delegator in it (T-533): delegates may not join it.</summary>
     public bool DelegatesLocked { get; set; }
 
+    /// <summary>Recorded under the organiser's ExplicitRecordingConsent (T-768): whoever has not agreed is muted, camera and sharing off.</summary>
+    public bool ConsentRequired { get; set; }
+
     /// <summary>A timer on the meeting stage (T-746): how long it was set for; null when there is none.</summary>
     public int? TimerSeconds { get; set; }
 
@@ -2160,6 +2163,12 @@ public sealed class CallParticipant : Entity
 
     /// <summary>An attendee brought on screen (T-602) where attendees watch what is managed: they get mic and camera until taken off.</summary>
     public bool BroughtOnScreen { get; set; }
+
+    /// <summary>Explicit recording consent (T-768): recorded while they have not agreed, so no mic, camera or sharing until they say Yes.</summary>
+    public bool ConsentNeeded { get; set; }
+
+    /// <summary>Their answer to "consent to be included in the meeting recording and transcription" (T-768): null not asked.</summary>
+    public bool? RecordingConsent { get; set; }
 
     /// <summary>The name this person gave themselves in this meeting (T-664; Microsoft Tech Community "Edit your display name in Teams meetings", updated 2025-03-19, read 2026-12-15: "Name changes will remain in place for the
     /// duration of the meeting only"); null is their own name. Attendance reports keep the original.</summary>

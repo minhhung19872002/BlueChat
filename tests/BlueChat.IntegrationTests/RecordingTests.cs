@@ -25,9 +25,10 @@ public sealed class RecordingTests(StackFixture stack)
 {
     private sealed record Person(HttpClient Client, Guid Id);
 
-    private async Task<Person> PersonAsync(string tenant, string name)
+    private async Task<Person> PersonAsync(string tenant, string name, string[]? roles = null)
     {
-        var client = stack.Client(stack.BlueId.Token(TestUser.New(tenant, name)), "en");
+        var user = TestUser.New(tenant, name);
+        var client = stack.Client(stack.BlueId.Token(roles is null ? user : user with { Roles = roles }), "en");
         return new Person(client, (await DataAsync(await client.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid());
     }
 
@@ -461,5 +462,51 @@ public sealed class RecordingTests(StackFixture stack)
     {
         var s = base64Url.Replace('-', '+').Replace('_', '/');
         return s + new string('=', (4 - s.Length % 4) % 4);
+    }
+
+    [Fact]
+    public async Task Explicit_recording_consent_mutes_everyone_else_until_they_say_yes()
+    {
+        // T-768: "all other participants are muted, with their cameras and content-share off"; "The user who initiates recording or
+        // transcription is considered to have given consent"; "If a participant responds 'No' ... they have a view-only meeting experience."
+        var tenant = "rc-" + Guid.NewGuid().ToString("N")[..10];
+        var admin = await PersonAsync(tenant, "Admin", ["Chat.Admin"]);
+        var org = await PersonAsync(tenant, "Organiser");
+        var ann = await PersonAsync(tenant, "Ann");
+        await DataAsync(await admin.Client.PostAsJsonAsync("/api/v1/admin/policies",
+            new { type = (int)PolicyType.Meeting, name = "Global", settings = new { explicitRecordingConsent = "Enabled" } }));
+        await using var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection);
+        await MediaNodes.ReportAsync(valkey.GetDatabase(), new MediaNodeInfo("node-rc", "wss://node-rc.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow,
+            "ws://media-rc:8080"), new Dictionary<Guid, int>());
+        await Recorders.ReportAsync(valkey.GetDatabase(), new RecorderInfo("rc-" + Guid.NewGuid().ToString("N")[..6], 0, 10, DateTimeOffset.UtcNow));
+        var chat = (await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Consent", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC",
+            invitees = new object[] { new { userId = ann.Id, required = true } },
+        }))).GetProperty("meeting").GetProperty("conversationId").GetGuid();
+        var callId = (await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = true }))).GetProperty("id").GetGuid();
+        await DataAsync(await org.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        await DataAsync(await ann.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        JsonElement Of(JsonElement call, Guid id) => call.GetProperty("participants").EnumerateArray().Single(p => p.GetProperty("userId").GetGuid() == id);
+
+        var recorded = await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/recording", new { on = true }));
+        recorded.GetProperty("consentRequired").GetBoolean().Should().BeTrue();
+        Of(recorded, org.Id).GetProperty("consentNeeded").GetBoolean().Should().BeFalse("the one who started it agreed");
+        Of(recorded, ann.Id).GetProperty("consentNeeded").GetBoolean().Should().BeTrue();
+        var annTicket = await DataAsync(await ann.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        ((CallPermissions)annTicket.GetProperty("permissions").GetInt32() & (CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare))
+            .Should().Be(CallPermissions.None);
+
+        var no = await DataAsync(await ann.Client.PutAsJsonAsync($"/api/v1/calls/{callId}/recording-consent", new { consent = false }));
+        (Of(no, ann.Id).GetProperty("consentNeeded").GetBoolean(), Of(no, ann.Id).GetProperty("recordingConsent").GetBoolean()).Should().Be((true, false));
+        var yes = await DataAsync(await ann.Client.PutAsJsonAsync($"/api/v1/calls/{callId}/recording-consent", new { consent = true }));
+        Of(yes, ann.Id).GetProperty("consentNeeded").GetBoolean().Should().BeFalse();
+        annTicket = await DataAsync(await ann.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        ((CallPermissions)annTicket.GetProperty("permissions").GetInt32() & CallPermissions.Microphone).Should().Be(CallPermissions.Microphone);
+
+        var stopped = await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/recording", new { on = false }));
+        stopped.GetProperty("consentRequired").GetBoolean().Should().BeFalse();
+        await RefusedAsync(await ann.Client.PutAsJsonAsync($"/api/v1/calls/{callId}/recording-consent", new { consent = true }), HttpStatusCode.Conflict,
+            "recording_consent_not_needed");
     }
 }

@@ -1,4 +1,5 @@
 import { useSession } from "../store/session";
+import { useRecordingConsent } from "./RecordingConsent";
 import { themeStyle } from "../api/meetingThemes";
 import { useMeetingTheme } from "./useMeetingTheme";
 import { useMeetingLabel } from "./useMeetingLabel";
@@ -642,6 +643,8 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   const micLevel = useCallback((listener: (level: number) => void) => connection.onMicLevel?.(listener) ?? (() => undefined), [connection]);
   const canCamera = (permissions & CallPermission.Camera) !== 0;
   const canShare = (permissions & CallPermission.ScreenShare) !== 0;
+  // Recorded under explicit consent (T-768): the mic, camera and share buttons ask first.
+  const consent = useRecordingConsent(call, me, permissions);
   const canReact = (permissions & CallPermission.React) !== 0;
   // "Allow raise hands" off (T-704): an attendee has no hand to raise; one already up can still come down.
   const canRaise = (permissions & CallPermission.NoHand) === 0;
@@ -1187,8 +1190,10 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
         // Music on hold unless the calling policy of everyone holding me turns it off (T-638).
         && snapshot.held.some((id) => !(call?.silentHold ?? []).some((userId) => userId.replace(/-/g, "") === id)) && <HoldTone />}
       <div className="bc-call-controls">
-        <button type="button" aria-pressed={!snapshot.micOn} disabled={!canMic} title={canMic ? undefined : t("call.micLocked")}
-          aria-label={!canMic ? t("call.micLocked") : snapshot.micOn ? t("call.mute") : t("call.unmute")} onClick={() => connection.setMic(!snapshot.micOn)}>
+        {consent.prompt}
+        <button type="button" aria-pressed={!snapshot.micOn} disabled={!canMic && !consent.needed} title={canMic || consent.needed ? undefined : t("call.micLocked")}
+          aria-label={!canMic && !consent.needed ? t("call.micLocked") : snapshot.micOn ? t("call.mute") : t("call.unmute")}
+          onClick={() => consent.ask(() => connection.setMic(!snapshot.micOn))}>
           {snapshot.micOn ? <AudioOutlined aria-hidden="true" /> : <AudioMutedOutlined aria-hidden="true" />}
           {snapshot.micOn && <MicLevel subscribe={micLevel} />}
         </button>
@@ -1201,9 +1206,9 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
             musicMode={snapshot.musicMode === true} musicLocked={snapshot.sharingSound}
             onMusicMode={(on) => void connection.setMusicMode?.(on).catch(() => undefined)} />}
         </span>
-        <button type="button" aria-pressed={!snapshot.cameraOn} disabled={!canCamera} title={canCamera ? undefined : t("call.cameraLocked")}
-          aria-label={!canCamera ? t("call.cameraLocked") : snapshot.cameraOn ? t("call.cameraOff") : t("call.cameraOn")}
-          onClick={() => void connection.setCamera(!snapshot.cameraOn).catch(() => undefined)}>
+        <button type="button" aria-pressed={!snapshot.cameraOn} disabled={!canCamera && !consent.needed} title={canCamera || consent.needed ? undefined : t("call.cameraLocked")}
+          aria-label={!canCamera && !consent.needed ? t("call.cameraLocked") : snapshot.cameraOn ? t("call.cameraOff") : t("call.cameraOn")}
+          onClick={() => consent.ask(() => void connection.setCamera(!snapshot.cameraOn).catch(() => undefined))}>
           <VideoCameraOutlined aria-hidden="true" />
         </button>
         <span className="bc-call-device">
@@ -1217,9 +1222,9 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
           <StarOutlined aria-hidden="true" /> {t("call.exitSpotlight")}</button>}
         {/* My own arrangement of the controls (T-603); someone else's call can be reported as suspicious (T-328). */}
         <ArrangedControls items={[
-          ["share", canShare && "getDisplayMedia" in (navigator.mediaDevices ?? {}) && <button type="button" aria-pressed={snapshot.sharingScreen}
+          ["share", (canShare || consent.needed) && "getDisplayMedia" in (navigator.mediaDevices ?? {}) && <button type="button" aria-pressed={snapshot.sharingScreen}
           aria-label={snapshot.sharingScreen ? t("call.stopSharing") : t("call.shareScreen")}
-          onClick={() => void (snapshot.sharingScreen ? connection.stopSharing() : connection.shareScreen()).catch(() => undefined)}>
+          onClick={() => consent.ask(() => void (snapshot.sharingScreen ? connection.stopSharing() : connection.shareScreen()).catch(() => undefined))}>
           <DesktopOutlined aria-hidden="true" />
         </button>],
           ["view", <button type="button" aria-pressed={viewing} aria-label={t("call.view")} onClick={() => setViewing((open) => !open)}>

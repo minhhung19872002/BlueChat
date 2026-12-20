@@ -912,6 +912,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("answered_at");
 
+                    b.Property<bool>("ConsentRequired")
+                        .HasColumnType("boolean")
+                        .HasColumnName("consent_required");
+
                     b.Property<Guid>("ConversationId")
                         .HasColumnType("uuid")
                         .HasColumnName("conversation_id");
@@ -1115,6 +1119,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("camera_disabled");
 
+                    b.Property<bool>("ConsentNeeded")
+                        .HasColumnType("boolean")
+                        .HasColumnName("consent_needed");
+
                     b.Property<DateTimeOffset?>("ConsentedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("consented_at");
@@ -1172,6 +1180,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                     b.Property<int>("PolicyDenied")
                         .HasColumnType("integer")
                         .HasColumnName("policy_denied");
+
+                    b.Property<bool?>("RecordingConsent")
+                        .HasColumnType("boolean")
+                        .HasColumnName("recording_consent");
 
                     b.Property<string>("Response")
                         .IsRequired()

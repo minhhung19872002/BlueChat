@@ -438,6 +438,18 @@ public sealed record MeetingPolicySettings
     /// AnonymousUsersAndUntrustedOrganizations, "Anonymous users and people from untrusted organizations must complete a CAPTCHA challenge
     /// to join the meeting."</summary>
     public CaptchaVerification CaptchaVerificationForMeetingJoin { get; init; } = CaptchaVerification.NotRequired;
+
+    /// <summary>"ExplicitRecordingConsent: Set participant agreement and notification for Recording, Transcript" (T-768, same page): Disabled
+    /// ("Implicit consent, does not require participant agreement") or Enabled ("Explicit consent, requires participant agreement"), the
+    /// organiser's.</summary>
+    public RecordingConsentMode ExplicitRecordingConsent { get; init; } = RecordingConsentMode.Disabled;
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<RecordingConsentMode>))]
+public enum RecordingConsentMode
+{
+    Disabled,
+    Enabled,
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<ExternalBotAccessMode>))]
