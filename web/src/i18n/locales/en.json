@@ -370,6 +370,18 @@
     "systemSectionOrder": "Order of these sections",
     "systemSectionFirst_meetings": "Meeting chats first, then muted",
     "systemSectionFirst_muted": "Muted chats first, then meetings",
+    "channelNotify": {
+      "title": "Manage channel notifications",
+      "onlyCustomised": "Only channels with customised notifications",
+      "none": "You are not in any channels.",
+      "noneCustomised": "No channel has customised notifications.",
+      "customised": "customised",
+      "levelOf": "Notifications for {name}",
+      "level_all": "All new posts",
+      "level_mentions": "@mentions and replies",
+      "level_mute": "Mute",
+      "failed": "The channel's notifications couldn't be changed."
+    },
     "scheduleSuggestions": "Suggest scheduling messages",
     "scheduleSuggestionsHelp": "In a one-on-one chat, suggest sending later while the other person is outside their work hours.",
     "keyboardUnmute": "Keyboard shortcut to unmute",

@@ -18,6 +18,7 @@ import { EmojiPicker } from "../chat/EmojiPicker";
 import { DeviceSettings } from "./DeviceSettings";
 import { SignLanguageCard } from "./SignLanguageCard";
 import { MessageShortcutsCard } from "./MessageShortcutsCard";
+import { ChannelNotificationsCard } from "./ChannelNotificationsCard";
 import { CallHandlingCard } from "./CallHandlingCard";
 import { BlockedContacts } from "./BlockedContacts";
 import { EfficiencyCard } from "./EfficiencyCard";
@@ -232,6 +233,7 @@ export default function SettingsPage({ saveSettings = api.saveSettings }: { save
         </Card>
 
         <NotificationsCard settings={settings} change={change} />
+        <ChannelNotificationsCard />
         <DeviceSettings />
         <SignLanguageCard settings={settings} apply={changeMany} />
         <CallHandlingCard settings={settings} apply={changeMany} />

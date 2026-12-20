@@ -370,6 +370,18 @@
     "systemSectionOrder": "Thứ tự các mục này",
     "systemSectionFirst_meetings": "Chat cuộc họp trước, rồi đến đã tắt tiếng",
     "systemSectionFirst_muted": "Chat đã tắt tiếng trước, rồi đến cuộc họp",
+    "channelNotify": {
+      "title": "Quản lý thông báo kênh",
+      "onlyCustomised": "Chỉ các kênh đã tùy chỉnh thông báo",
+      "none": "Bạn chưa ở kênh nào.",
+      "noneCustomised": "Chưa kênh nào được tùy chỉnh thông báo.",
+      "customised": "đã tùy chỉnh",
+      "levelOf": "Thông báo cho {name}",
+      "level_all": "Mọi bài đăng mới",
+      "level_mentions": "@nhắc tên và trả lời",
+      "level_mute": "Tắt tiếng",
+      "failed": "Không đổi được thông báo của kênh."
+    },
     "scheduleSuggestions": "Gợi ý hẹn giờ gửi tin",
     "scheduleSuggestionsHelp": "Trong chat 1:1, gợi ý gửi sau khi người kia đang ngoài giờ làm việc.",
     "keyboardUnmute": "Phím tắt để bật mic",
