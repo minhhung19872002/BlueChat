@@ -470,8 +470,17 @@ public sealed class CallHandlingTests(StackFixture stack)
         await DataAsync(await bob.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
         // Not to someone already in it.
         (await bob.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/transfer", new { userId = alice.Id })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
-        var moved = await DataAsync(await bob.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/transfer", new { userId = cara.Id }));
+        // Call context (T-784): a summary needs a topic; only Cara reads them.
+        (await bob.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/transfer", new { userId = cara.Id, summary = "Invoice 42" })).StatusCode
+            .Should().Be(HttpStatusCode.BadRequest);
+        var moved = await DataAsync(await bob.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/transfer",
+            new { userId = cara.Id, topic = "Billing question", summary = "Invoice 42 was charged twice." }));
         Responses(moved)[cara.Id].Should().Be(((int)CallResponse.Pending, "Bob"), "Cara rings, for Bob");
+        moved.GetProperty("contextFor").GetGuid().Should().Be(cara.Id);
+        var context = await DataAsync(await cara.Client.GetAsync($"/api/v1/calls/{callId}/context"));
+        (context.GetProperty("topic").GetString(), context.GetProperty("summary").GetString(), context.GetProperty("fromName").GetString())
+            .Should().Be(("Billing question", "Invoice 42 was charged twice.", "Bob"));
+        (await alice.Client.GetAsync($"/api/v1/calls/{callId}/context")).StatusCode.Should().Be(HttpStatusCode.NotFound);
         await DataAsync(await cara.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
         Responses(await DataAsync(await alice.Client.GetAsync($"/api/v1/calls/{callId}")))[cara.Id].Should().Be(((int)CallResponse.Joined, "Bob"));
         // Three in it now: not a one-on-one call to transfer any more.

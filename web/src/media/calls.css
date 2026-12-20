@@ -714,3 +714,11 @@
 /* The greeting of the person called (T-761), above the recorder. */
 .bc-voicemail-greeting { display: block; inline-size: min(100%, 20rem); margin-block: 0.5rem; }
 .bc-voicemail-greeting-text { margin: 0.5rem 0; padding-inline-start: 0.75rem; border-inline-start: 3px solid var(--bc-accent, #3b6fd8); font-style: italic; }
+
+/* Call context of a transferred call (T-784). */
+.bc-call-context { position: absolute; inset-block-start: 1rem; inset-inline-end: 1rem; z-index: 5; inline-size: min(22rem, calc(100% - 2rem));
+  padding: 0.75rem 1rem; border-radius: 8px; background: var(--bc-surfaceRaised); color: var(--bc-text); box-shadow: 0 4px 16px rgb(0 0 0 / 30%); }
+.bc-call-context h2 { margin: 0 0 0.4rem; font-size: 1rem; }
+.bc-call-context p { margin: 0 0 0.5rem; white-space: pre-wrap; }
+.bc-call-context-from { opacity: 0.75; font-size: 0.85rem; }
+.bc-call-add textarea { inline-size: 100%; resize: vertical; }

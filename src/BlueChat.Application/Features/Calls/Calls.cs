@@ -41,7 +41,9 @@ public sealed record CallDto(Guid Id, Guid ConversationId, bool Video, CallState
     /// <summary>Recorded under explicit consent (T-768): unmuting, the camera or sharing first asks for consent.</summary>
     bool ConsentRequired = false,
     /// <summary>Transferred to someone's voicemail (T-781): this person leaves the call to leave the message.</summary>
-    Guid? VoicemailFrom = null);
+    Guid? VoicemailFrom = null,
+    /// <summary>Call context (T-784): this person may read what the one who transferred the call told them (calls/{id}/context).</summary>
+    Guid? ContextFor = null);
 
 /// <summary>A meeting stage timer (T-746): set for <c>Seconds</c>; running until <c>EndsAt</c>, or paused with <c>RemainingSeconds</c> left.</summary>
 public sealed record CallTimerDto(int Seconds, DateTimeOffset? EndsAt, int? RemainingSeconds);
@@ -211,6 +213,7 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
         return new CallDto(call.Id, call.ConversationId, call.Video, call.State, call.StartedBy, call.CreatedAt, call.AnsweredAt, call.EndedAt, participants,
             recording, ScreenShare: call.ScreenShare, DelegatesLocked: call.DelegatesLocked, AnnounceDelegates: participants.Any(p => p.OnBehalfOfName != null) && await AnnounceDelegatesAsync(call, ct),
             Parked: call.ParkCode != null, Interpreters: await InterpretersAsync(call, ct), VoicemailFrom: call.VoicemailFor is null ? null : call.VoicemailFrom,
+            ContextFor: call.ContextTopic is null || call.State == CallState.Ended ? null : call.ContextFor,
             OneOnOne: await db.Conversations.AsNoTracking().AnyAsync(c => c.Id == call.ConversationId && c.Type == ConversationType.OneOnOne, ct),
             SilentHold: await SilentHoldAsync(call, ct), NamesEditable: await NamesEditableAsync(call, ct), PresentersLimited: await PresentersLimitedAsync(call, ct),
             AtCapacity: participants.Any(p => p.ViewOnly) || (participants.Count(p => p.Response == CallResponse.Joined && !p.ViewOnly)
@@ -1693,7 +1696,42 @@ public sealed record TransferCall(Guid CallId, Guid UserId,
     /// <summary>"turn on Ring back if there's no answer" (T-780): unanswered, the call rings me again.</summary>
     bool RingBack = false,
     /// <summary>"Transfer to their work voicemail" (T-781): the other person leaves them a message instead.</summary>
-    bool ToVoicemail = false) : IRequest<CallDto>;
+    bool ToVoicemail = false,
+    /// <summary>Call context (T-784; Microsoft Support "View call context for transferred calls", read 2026-12-20: "another Teams user who shared
+    /// a summary when transferring"): a short topic and a summary for the one it goes to.</summary>
+    string? Topic = null,
+    string? Summary = null) : IRequest<CallDto>;
+
+public sealed class TransferCallValidator : AbstractValidator<TransferCall>
+{
+    public const int MaxTopic = 100;
+    public const int MaxSummary = 1000;
+
+    public TransferCallValidator()
+    {
+        RuleFor(request => request.Topic).MaximumLength(MaxTopic);
+        RuleFor(request => request.Summary).MaximumLength(MaxSummary);
+        RuleFor(request => request.Topic).NotEmpty().When(request => !string.IsNullOrWhiteSpace(request.Summary)).WithErrorCode("call_context_topic_required");
+    }
+}
+
+/// <summary>"A short call topic appears on the incoming call screen"; "a Context button appears in the call controls" (T-784): for the one the
+/// call was transferred to, while the call lasts.</summary>
+public sealed record GetCallContext(Guid CallId) : IRequest<CallContextDto>;
+
+public sealed record CallContextDto(string Topic, string? Summary, Guid From, string FromName);
+
+public sealed class GetCallContextHandler(BlueChatDbContext db, ICurrentUser currentUser) : IRequestHandler<GetCallContext, CallContextDto>
+{
+    public async Task<CallContextDto> Handle(GetCallContext request, CancellationToken ct)
+    {
+        var call = await db.Calls.AsNoTracking().FirstOrDefaultAsync(c => c.Id == request.CallId && c.ContextFor == currentUser.UserId
+            && c.ContextTopic != null && c.State != CallState.Ended, ct) ?? throw AppException.NotFound("call_not_found");
+        var from = call.ContextFrom!.Value;
+        var name = await db.Users.AsNoTracking().Where(u => u.Id == from).Select(u => u.DisplayName).FirstOrDefaultAsync(ct) ?? "";
+        return new CallContextDto(call.ContextTopic!, call.ContextSummary, from, name);
+    }
+}
 
 public sealed class TransferCallHandler(BlueChatDbContext db, ICurrentUser currentUser, CallAccess access, ISender mediator, TimeProvider clock,
     BlueChat.Infrastructure.Policies.IPolicyResolver policies) : IRequestHandler<TransferCall, CallDto>
@@ -1732,6 +1770,11 @@ public sealed class TransferCallHandler(BlueChatDbContext db, ICurrentUser curre
         call.RingBackTo = request.RingBack ? currentUser.UserId : null;
         call.TransferredTo = request.RingBack ? request.UserId : null;
         call.TransferredAt = request.RingBack ? clock.GetUtcNow() : null;
+        var topic = string.IsNullOrWhiteSpace(request.Topic) ? null : request.Topic.Trim();
+        call.ContextFor = topic is null ? null : request.UserId;
+        call.ContextFrom = topic is null ? null : currentUser.UserId;
+        call.ContextTopic = topic;
+        call.ContextSummary = topic is null || string.IsNullOrWhiteSpace(request.Summary) ? null : request.Summary.Trim();
         await db.SaveChangesAsync(ct);
         await access.PublishAsync(call, "call.changed", ct);
         return await access.DtoAsync(call, ct);

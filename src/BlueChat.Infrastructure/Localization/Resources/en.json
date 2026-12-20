@@ -565,6 +565,7 @@
   "error.voicemail_greeting_not_found": "There's no voicemail greeting.",
   "error.recording_consent_not_needed": "Recording consent is not needed here",
   "error.call_transfer_not_allowed": "This call cannot be transferred to that person.",
+  "error.call_context_topic_required": "A topic is needed with a summary",
   "error.external_request_pending": "Accept the chat request first.",
   "error.card_action_unsupported": "Only a bot's card sends its actions back to it.",
   "error.card_action_invalid": "This card action is not valid.",

@@ -7,7 +7,7 @@ import { startRing, startWaitingBeep, type RingtoneName } from "./ringtone";
 const QUICK_REPLIES = ["call.replyLater", "call.replyBusy", "call.replyText"] as const;
 
 /** An incoming call (T-132): who calls, answer with or without video, decline, or decline with a message. Rings while shown. */
-export function IncomingCall({ callerName, video, screenShare = false, scamSuspected = false, onBehalfOf = null, quiet = false, waiting = false, onAccept, onDecline, onReply }: {
+export function IncomingCall({ callerName, video, screenShare = false, scamSuspected = false, onBehalfOf = null, quiet = false, waiting = false, topic = null, onAccept, onDecline, onReply }: {
   callerName: string; video: boolean; onAccept: (video: boolean) => void; onDecline: () => void; onReply: (text: string) => void;
   /** Shared from the chat (T-481): an invitation to watch their screen, joined without my camera. */
   screenShare?: boolean;
@@ -19,6 +19,8 @@ export function IncomingCall({ callerName, video, screenShare = false, scamSuspe
   quiet?: boolean;
   /** A second call while I am in one (T-774): the call waiting beep instead of the ringtone; answering ends the call I am in. */
   waiting?: boolean;
+  /** "A short call topic appears on the incoming call screen, before you answer" (T-784): a call transferred to me with context. */
+  topic?: string | null;
 }) {
   const { t } = useTranslation();
   const [replying, setReplying] = useState(false);
@@ -53,6 +55,7 @@ export function IncomingCall({ callerName, video, screenShare = false, scamSuspe
       <p id="bc-call-incoming-title">{t(screenShare ? "call.incomingScreen" : video ? "call.incomingVideo" : "call.incomingAudio", { name: callerName })}</p>
       {onBehalfOf && <p className="bc-call-for">{t("call.onBehalfOf", { name: onBehalfOf })}</p>}
       {waiting && <p className="bc-call-for">{t("call.waitingEndsCurrent")}</p>}
+      {topic && <p className="bc-call-topic">{t("call.contextTopicIs", { topic })}</p>}
       {scamSuspected && <p className="bc-call-scam"><strong>{t("call.scamSuspected")}</strong> {t("call.scamHint", { name: callerName })}</p>}
       <div className="bc-call-incoming-actions">
         {video && <button type="button" className="bc-call-accept" title={`${accept}+A`} onClick={() => onAccept(true)}>{t("call.acceptVideo")}</button>}

@@ -3,6 +3,7 @@ import { useBrandedReactions } from "../api/brandedReactions";
 import { useTranslation } from "react-i18next";
 import { api } from "../api/client";
 import { CallPermission, callsApi, CallResponse, CallState, callSelf, rememberCallHost, runsMeeting, type CallInfo } from "../api/calls";
+import { useCallContext } from "./callContext";
 import { ApiError } from "../api/errors";
 import { meetingsApi } from "../api/meetings";
 import { townHallsApi } from "../api/townhalls";
@@ -266,6 +267,8 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
 
   // "Banner" for a call group (T-767): its calls show without ringing.
   const groupNotifications = useSession((state) => state.settings.callGroupNotifications);
+  // The topic of a call transferred to me (T-784).
+  const ringingContext = useCallContext(ringing?.call, me);
   useEffect(() => onEvent((event) => {
     const payload = event.payload as { call?: CallInfo; callerName?: string; callId?: string; hostId?: string; meId?: string; scamSuspected?: boolean };
     // A call of another organisation (T-239): its routes go through that host, where I am `meId`.
@@ -411,7 +414,7 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
     <CallContext.Provider value={value}>
       {children}
       {ringing && active?.call.id !== ringing.call.id && <IncomingCall callerName={ringing.callerName} video={ringing.call.video}
-        screenShare={ringing.call.screenShare === true} waiting={active !== null}
+        screenShare={ringing.call.screenShare === true} waiting={active !== null} topic={ringingContext?.topic ?? null}
         scamSuspected={ringing.scamSuspected === true} onBehalfOf={ringing.onBehalfOf ?? null}
         quiet={ringing.onBehalfOfId != null && groupNotifications?.[ringing.onBehalfOfId] === "banner"}
         // Answering a waiting call ends the one I am in (T-774).

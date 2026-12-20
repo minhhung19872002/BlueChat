@@ -916,6 +916,22 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("consent_required");
 
+                    b.Property<Guid?>("ContextFor")
+                        .HasColumnType("uuid")
+                        .HasColumnName("context_for");
+
+                    b.Property<Guid?>("ContextFrom")
+                        .HasColumnType("uuid")
+                        .HasColumnName("context_from");
+
+                    b.Property<string>("ContextSummary")
+                        .HasColumnType("text")
+                        .HasColumnName("context_summary");
+
+                    b.Property<string>("ContextTopic")
+                        .HasColumnType("text")
+                        .HasColumnName("context_topic");
+
                     b.Property<Guid>("ConversationId")
                         .HasColumnType("uuid")
                         .HasColumnName("conversation_id");

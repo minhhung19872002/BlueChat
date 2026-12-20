@@ -565,6 +565,7 @@
   "error.voicemail_greeting_not_found": "Chưa có lời chào thư thoại.",
   "error.recording_consent_not_needed": "Ở đây không cần đồng ý ghi hình",
   "error.call_transfer_not_allowed": "Không thể chuyển cuộc gọi này cho người đó.",
+  "error.call_context_topic_required": "Cần có chủ đề khi có tóm tắt",
   "error.external_request_pending": "Hãy chấp nhận yêu cầu chat trước.",
   "error.card_action_unsupported": "Chỉ thẻ của bot mới gửi hành động về bot.",
   "error.card_action_invalid": "Hành động thẻ không hợp lệ.",

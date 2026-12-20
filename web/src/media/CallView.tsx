@@ -11,7 +11,7 @@ import { useMirror } from "./mirror";
 import { useMeetingEnd } from "./useMeetingEnd";
 import { useResolvedTheme } from "../theme/systemTheme";
 import type { ShownReaction } from "../api/brandedReactions";
-import { SwapOutlined, FieldTimeOutlined, AppstoreAddOutlined, LogoutOutlined, ArrowsAltOutlined, DashboardOutlined, ShrinkOutlined, CommentOutlined, CompressOutlined, DownOutlined, ExpandOutlined, HourglassOutlined, ReloadOutlined, LockOutlined, SettingOutlined, AppstoreOutlined, AudioMutedOutlined, AudioOutlined, DesktopOutlined, LeftOutlined, LikeOutlined, PushpinOutlined, RightOutlined, StarOutlined, MessageOutlined, PauseCircleOutlined, PhoneOutlined, StopOutlined, TeamOutlined, ApartmentOutlined, FileTextOutlined, QuestionCircleOutlined, VideoCameraAddOutlined, UserAddOutlined, VideoCameraOutlined, EyeOutlined, EyeInvisibleOutlined } from "@ant-design/icons";
+import { ProfileOutlined, SwapOutlined, FieldTimeOutlined, AppstoreAddOutlined, LogoutOutlined, ArrowsAltOutlined, DashboardOutlined, ShrinkOutlined, CommentOutlined, CompressOutlined, DownOutlined, ExpandOutlined, HourglassOutlined, ReloadOutlined, LockOutlined, SettingOutlined, AppstoreOutlined, AudioMutedOutlined, AudioOutlined, DesktopOutlined, LeftOutlined, LikeOutlined, PushpinOutlined, RightOutlined, StarOutlined, MessageOutlined, PauseCircleOutlined, PhoneOutlined, StopOutlined, TeamOutlined, ApartmentOutlined, FileTextOutlined, QuestionCircleOutlined, VideoCameraAddOutlined, UserAddOutlined, VideoCameraOutlined, EyeOutlined, EyeInvisibleOutlined } from "@ant-design/icons";
 import { StageTimer } from "./StageTimer";
 import { CallChat } from "./CallChat";
 import { ChatBubbles } from "./ChatBubbles";
@@ -31,6 +31,7 @@ import { ApiError } from "../api/errors";
 import { meetingsApi, type Meeting, type MeetingOptions } from "../api/meetings";
 import { townHallsApi } from "../api/townhalls";
 import { CallPermission, CallResponse, CallRole, callsApi, runsMeeting, type CallInfo } from "../api/calls";
+import { useCallContext } from "./callContext";
 import { useTranslation } from "react-i18next";
 import { BESIDE_DEFAULT, BESIDE_MAX, BESIDE_MIN, LARGE_GALLERY, LARGE_GALLERY_CAMERAS, PAGE_SIZES, REACTIONS, STAGE_LAYOUTS, namedRoster, slotsFor, type BesideSide, type CallConnection, type CallSnapshot, type PageSize } from "./callConnection";
 import { arrange, type Layout } from "./layout";
@@ -132,10 +133,19 @@ function AddPeople({ callId, inCall, onClose, onTransferred }: { callId: string;
   const { t } = useTranslation();
   // "Ring back if there's no answer" (T-780).
   const [ringBack, setRingBack] = useState(false);
+  // Call context for the one it goes to (T-784): a short topic and a summary.
+  const [topic, setTopic] = useState("");
+  const [summary, setSummary] = useState("");
   return (
     <div className="bc-call-add" role="dialog" aria-label={t(onTransferred ? "call.transfer" : "call.addPeople")}>
-      <InviteSearch callId={callId} inCall={inCall} autoFocus onTransferred={onTransferred} ringBack={ringBack} />
+      <InviteSearch callId={callId} inCall={inCall} autoFocus onTransferred={onTransferred} ringBack={ringBack}
+        context={topic.trim() ? { topic: topic.trim(), summary: summary.trim() } : undefined} />
       {onTransferred && <label><input type="checkbox" checked={ringBack} onChange={(event) => setRingBack(event.target.checked)} />{t("call.ringBack")}</label>}
+      {onTransferred && <>
+        <input aria-label={t("call.contextTopic")} placeholder={t("call.contextTopic")} maxLength={100} value={topic} onChange={(event) => setTopic(event.target.value)} />
+        <textarea aria-label={t("call.contextSummary")} placeholder={t("call.contextSummary")} maxLength={1000} rows={3} disabled={!topic.trim()}
+          value={summary} onChange={(event) => setSummary(event.target.value)} />
+      </>}
       <button type="button" onClick={onClose}>{t("call.dismiss")}</button>
     </div>
   );
@@ -145,8 +155,8 @@ function AddPeople({ callId, inCall, onClose, onTransferred }: { callId: string;
  * Finds someone in the organisation and rings them into this call (T-134; Microsoft Support "Add someone to a call in Microsoft Teams",
  * read 2026-12-16: "select People > Participants in your call controls, then type their name or phone number in the search box.").
  */
-function InviteSearch({ callId, inCall, autoFocus = false, onTransferred, ringBack = false }: { callId: string; inCall: string[]; autoFocus?: boolean;
-  onTransferred?: () => void; ringBack?: boolean }) {
+function InviteSearch({ callId, inCall, autoFocus = false, onTransferred, ringBack = false, context }: { callId: string; inCall: string[]; autoFocus?: boolean;
+  onTransferred?: () => void; ringBack?: boolean; context?: { topic: string; summary: string } }) {
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<{ userId: string; displayName: string }[]>([]);
@@ -166,7 +176,7 @@ function InviteSearch({ callId, inCall, autoFocus = false, onTransferred, ringBa
             <span>{p.displayName}</span>
             {onTransferred
               ? <>
-                <button type="button" onClick={() => void callsApi.transfer(callId, p.userId, ringBack).then(onTransferred, () => undefined)}>{t("call.transferTo")}</button>
+                <button type="button" onClick={() => void callsApi.transfer(callId, p.userId, ringBack, false, context).then(onTransferred, () => undefined)}>{t("call.transferTo")}</button>
                 {/* "Transfer to their work voicemail" (T-781). */}
                 <button type="button" aria-label={t("call.transferToVoicemail", { name: p.displayName })}
                   onClick={() => void callsApi.transfer(callId, p.userId, false, true).then(onTransferred, () => undefined)}>{t("call.voicemail")}</button>
@@ -863,6 +873,9 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   useDelegateJoinTone(call);
   const [adding, setAdding] = useState(false);
   const [transferring, setTransferring] = useState(false);
+  // "a Context button appears in the call controls" (T-784): what the one who transferred the call to me said about it.
+  const callContext = useCallContext(call, me);
+  const [showContext, setShowContext] = useState(false);
   const [chatting, setChatting] = useState(false);
   // New chat messages float over the call while the chat is closed, unless turned off on this device (T-367).
   const [bubbles, setBubbles] = useState(() => localStorage.getItem("bc.call.bubbles") !== "off");
@@ -1249,6 +1262,8 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
           <LikeOutlined aria-hidden="true" /></button>],
           ["hold", <button type="button" aria-pressed={snapshot.onHold} aria-label={snapshot.onHold ? t("call.resume") : t("call.hold")}
           onClick={() => { connection.setHold(!snapshot.onHold); void callsApi.hold(callId, !snapshot.onHold).catch(() => undefined); }}><PauseCircleOutlined aria-hidden="true" /></button>],
+          ["context", callContext && <button type="button" aria-pressed={showContext} aria-label={t("call.context")}
+            onClick={() => setShowContext((open) => !open)}><ProfileOutlined aria-hidden="true" /></button>],
           // "Transfer now" (T-779): a one-on-one call with the other person in it.
           ["transfer", !meetingId && call?.oneOnOne && call.state === 1 && !call.parked
             && call.participants.filter((p) => p.response === CallResponse.Joined).length === 2 && <button type="button" aria-pressed={transferring}
@@ -1404,6 +1419,12 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
           .map((p) => ({ userId: p.userId, displayName: p.displayName! }))} sideChats={sideChats}
         canPoll={role === null || runsMeeting(role) || role === CallRole.Presenter} />}
       {adding && <AddPeople callId={callId} inCall={snapshot.participants.map((p) => p.id)} onClose={() => setAdding(false)} />}
+      {showContext && callContext && <aside className="bc-call-context" aria-label={t("call.context")}>
+        <h2>{callContext.topic}</h2>
+        {callContext.summary && <p>{callContext.summary}</p>}
+        <p className="bc-call-context-from">{t("call.contextFrom", { name: callContext.fromName })}</p>
+        <button type="button" onClick={() => setShowContext(false)}>{t("call.dismiss")}</button>
+      </aside>}
       {transferring && <AddPeople callId={callId} inCall={(call?.participants ?? []).map((p) => p.userId)} onClose={() => setTransferring(false)}
         onTransferred={() => { setTransferring(false); onHangUp(); }} />}
       {snapshot.error && <p className="bc-call-error-inline" role="alert">{snapshot.error}</p>}

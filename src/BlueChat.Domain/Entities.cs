@@ -1667,6 +1667,15 @@ public sealed class Call : Entity
     public Guid? VoicemailFor { get; set; }
 
     public DateTimeOffset? VoicemailAt { get; set; }
+
+    /// <summary>Call context (T-784): what the one who transferred the call (<see cref="ContextFrom"/>) told <see cref="ContextFor"/> about it.</summary>
+    public Guid? ContextFor { get; set; }
+
+    public Guid? ContextFrom { get; set; }
+
+    public string? ContextTopic { get; set; }
+
+    public string? ContextSummary { get; set; }
 }
 
 public enum CallResponse

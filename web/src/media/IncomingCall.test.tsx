@@ -44,6 +44,11 @@ describe("an incoming call", () => {
     }
   });
 
+  it("shows the topic of a call transferred to me before I answer (T-784)", () => {
+    render(<IncomingCall callerName="Ann" video={false} topic="Billing question" onAccept={noop} onDecline={noop} onReply={noop} />);
+    expect(screen.getByText("call.contextTopicIs")).toBeTruthy();
+  });
+
   it("beeps instead of ringing for a second call during a call, unless the beep is off (T-774)", () => {
     const before = useSession.getState().settings;
     try {

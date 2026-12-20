@@ -130,9 +130,14 @@ public sealed class CallsController(IMediator mediator) : ControllerBase
     /// <summary>Transfers a one-on-one call to someone else (T-779).</summary>
     [HttpPost("calls/{callId:guid}/transfer")]
     public async Task<ApiResponse<CallDto>> Transfer(Guid callId, TransferBody body, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new TransferCall(callId, body.UserId, body.RingBack, body.ToVoicemail), ct));
+        ApiResponse.Ok(await mediator.Send(new TransferCall(callId, body.UserId, body.RingBack, body.ToVoicemail, body.Topic, body.Summary), ct));
 
-    public sealed record TransferBody(Guid UserId, bool RingBack = false, bool ToVoicemail = false);
+    public sealed record TransferBody(Guid UserId, bool RingBack = false, bool ToVoicemail = false, string? Topic = null, string? Summary = null);
+
+    /// <summary>What the one who transferred the call told me about it (T-784).</summary>
+    [HttpGet("calls/{callId:guid}/context")]
+    public async Task<ApiResponse<CallContextDto>> Context(Guid callId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetCallContext(callId), ct));
 
     [HttpPost("calls/{callId:guid}/participants")]
     public async Task<ApiResponse<CallDto>> Invite(Guid callId, InviteBody body, CancellationToken ct) =>

@@ -16,6 +16,9 @@ export function runsMeeting(role: number | null | undefined): boolean {
 /** What a ticket lets me send (the media node enforces it). */
 export const CallPermission = { Microphone: 1, Camera: 2, ScreenShare: 4, Moderate: 8, React: 16, Produce: 128, AudioOnly: 512, RealTimeText: 1024, Annotate: 2048, Comment: 4096, NoVideo: 16384, NoAudio: 32768, NoHand: 65536 } as const;
 
+/** Call context of a transferred call (T-784). */
+export interface CallContext { topic: string; summary: string | null; from: string; fromName: string }
+
 export interface CallInfo {
   id: string;
   conversationId: string;
@@ -39,6 +42,8 @@ export interface CallInfo {
   oneOnOne?: boolean;
   /** Transferred to someone's voicemail (T-781): this person leaves the call to leave the message. */
   voicemailFrom?: string | null;
+  /** Call context (T-784): this person may read what the one who transferred the call told them. */
+  contextFor?: string | null;
   /** People holding the call whose calling policy turns music on hold off (T-638). */
   silentHold?: string[] | null;
   /** "Let people edit their display name" is on in this meeting (T-664). */
@@ -242,8 +247,10 @@ export const callsApi = {
   /** Adds someone to the call (T-134): they ring and may join. */
   invite: (callId: string, userId: string) => request<CallInfo>("POST", `/api/v1/calls/${callId}/participants`, { userId }),
   /** "Transfer now" (T-779): the person I am talking to rings someone else, for me. */
-  transfer: (callId: string, userId: string, ringBack = false, toVoicemail = false) =>
-    request<CallInfo>("POST", `/api/v1/calls/${callId}/transfer`, { userId, ringBack, toVoicemail }),
+  transfer: (callId: string, userId: string, ringBack = false, toVoicemail = false, context?: { topic: string; summary: string }) =>
+    request<CallInfo>("POST", `/api/v1/calls/${callId}/transfer`, { userId, ringBack, toVoicemail, topic: context?.topic || null, summary: context?.summary || null }),
+  /** What the one who transferred the call told me (T-784). */
+  context: (callId: string) => request<CallContext>("GET", `/api/v1/calls/${callId}/context`),
   /** Speed dial (T-138): people to call in one click, in my order. */
   speedDial: () => request<SpeedDialEntry[]>("GET", "/api/v1/me/speed-dial"),
   setSpeedDial: (userIds: string[]) => request<SpeedDialEntry[]>("PUT", "/api/v1/me/speed-dial", { userIds }),
