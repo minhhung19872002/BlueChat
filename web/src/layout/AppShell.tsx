@@ -140,10 +140,14 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
       };
       window.setTimeout(find, 50);
     };
+    // A chat opened from outside the routes (T-838: Consult > Open chat from a call).
+    const openChat = (event: Event) => { const id = (event as CustomEvent<string>).detail; if (id) navigate(`/chat?c=${id}`); };
+    window.addEventListener("bc:open-chat", openChat);
     window.addEventListener("bc:open-shortcuts", open);
     window.addEventListener("bc:goto", goTo);
     window.addEventListener("bc:customize-reactions", customize);
     return () => {
+      window.removeEventListener("bc:open-chat", openChat);
       window.removeEventListener("bc:open-shortcuts", open);
       window.removeEventListener("bc:goto", goTo);
       window.removeEventListener("bc:customize-reactions", customize);

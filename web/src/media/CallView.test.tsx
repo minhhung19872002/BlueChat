@@ -6,6 +6,9 @@ import type { CallConnection, CallSnapshot } from "./callConnection";
 
 const people = vi.fn();
 const transferSuggestions = vi.fn(() => Promise.resolve([] as { userId: string; displayName: string }[]));
+const direct = vi.fn((userId: string) => Promise.resolve({ id: `chat-${userId}` }));
+const startCall = vi.hoisted(() => vi.fn());
+vi.mock("./CallProvider", () => ({ useCalls: () => ({ start: (id: string, video: boolean) => startCall(id, video) }) }));
 const invite = vi.fn((_callId: string, _userId: string) => Promise.resolve({}));
 const lobby = vi.fn((_callId: string, _userIds: string[], _admit: boolean) => Promise.resolve({}));
 const moderate = vi.fn((_callId: string, _action: string, _userIds?: string[]) => Promise.resolve({}));
@@ -28,7 +31,7 @@ vi.mock("../api/calls", async (original) => ({
     setRole: (c: string, u: string, r: number) => setRole(c, u, r), end: (c: string) => end(c),
     setRecording: (c: string, on: boolean) => setRecording(c, on), notBot: (c: string, u: string) => notBot(c, u),
     setDelegatesLocked: (c: string, l: boolean) => setDelegatesLocked(c, l), park: (c: string) => park(c), transfer: (c: string, u: string, r?: boolean, v?: boolean, x?: object) => transfer(c, u, r, v, x),
-    transferSuggestions: () => transferSuggestions(),
+    transferSuggestions: () => transferSuggestions(), direct: (u: string) => direct(u),
     context: (c: string) => callContext(c),
     makeInterpreter: (c: string, u: string, f: string, t: string) => makeInterpreter(c, u, f, t), makeAttendee: (c: string, u: string) => makeAttendee(c, u),
     setInterpreting: (c: string, l: string) => setInterpreting(c, l), setName: (c: string, n: string) => setName(c, n) },
@@ -526,6 +529,29 @@ describe("call view", () => {
     expect(list.textContent).not.toContain("Bob"); // already in the call
     fireEvent.click(within(list).getByRole("button", { name: "Transfer now" }));
     await waitFor(() => expect(transfer).toHaveBeenLastCalledWith("call-1", "dan", false, false, undefined));
+  });
+
+  it("consults someone first: a call puts this one on hold, or their chat opens (T-838)", async () => {
+    transferSuggestions.mockResolvedValue([{ userId: "dan", displayName: "Dan" }]);
+    people.mockResolvedValue([{ userId: "cara", displayName: "Cara" }]);
+    const call = { id: "call-1", conversationId: "chat-1", video: false, state: 1, startedBy: "me", startedAt: "", answeredAt: "", endedAt: null, oneOnOne: true,
+      participants: [{ userId: "me", response: 1, joinedAt: "", displayName: "Me" }, { userId: "bob", response: 1, joinedAt: "", displayName: "Bob" }] };
+    render(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={call} permissions={15} onHangUp={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Consult" }));
+    const dialog = screen.getByRole("dialog", { name: "Consult" });
+    expect((within(dialog).getByRole("button", { name: "Start a call" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Choose" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Start a call" }));
+    await waitFor(() => expect(startCall).toHaveBeenCalledWith("chat-dan", false));
+    // Or a chat, found by name.
+    fireEvent.click(screen.getByRole("button", { name: "Consult" }));
+    fireEvent.change(screen.getByLabelText("Search people"), { target: { value: "ca" } });
+    const opened = vi.fn();
+    window.addEventListener("bc:open-chat", (event) => opened((event as CustomEvent<string>).detail), { once: true });
+    fireEvent.click(await screen.findByRole("button", { name: "Choose" }));
+    expect(screen.getByText("Consult Cara")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Open chat" }));
+    await waitFor(() => expect(opened).toHaveBeenCalledWith("chat-cara"));
   });
 
   it("asks for no suggestions when only adding people", () => {

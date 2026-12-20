@@ -11,6 +11,7 @@ import { useMirror } from "./mirror";
 import { useMeetingEnd } from "./useMeetingEnd";
 import { useResolvedTheme } from "../theme/systemTheme";
 import type { ShownReaction } from "../api/brandedReactions";
+import { useCalls } from "./CallProvider";
 import { BarChartOutlined, FontSizeOutlined, SafetyCertificateOutlined, ProfileOutlined, SwapOutlined, FieldTimeOutlined, AppstoreAddOutlined, LogoutOutlined, ArrowsAltOutlined, DashboardOutlined, ShrinkOutlined, CommentOutlined, CompressOutlined, DownOutlined, ExpandOutlined, HourglassOutlined, ReloadOutlined, LockOutlined, SettingOutlined, AppstoreOutlined, AudioMutedOutlined, AudioOutlined, DesktopOutlined, LeftOutlined, LikeOutlined, PushpinOutlined, RightOutlined, StarOutlined, MessageOutlined, PauseCircleOutlined, PhoneOutlined, StopOutlined, TeamOutlined, ApartmentOutlined, FileTextOutlined, QuestionCircleOutlined, VideoCameraAddOutlined, UserAddOutlined, VideoCameraOutlined, EyeOutlined, EyeInvisibleOutlined } from "@ant-design/icons";
 import { StageTimer } from "./StageTimer";
 import { CallChat } from "./CallChat";
@@ -127,6 +128,62 @@ function TrackAudio({ track, speaker = "", muted = false, volume = 1 }: { track:
     if (element?.setSinkId && (speaker || element.sinkId)) void element.setSinkId(speaker).catch(() => undefined);
   }, [speaker]);
   return <audio ref={ref} autoPlay muted={muted} />;
+}
+
+/**
+ * Consult before transferring (T-838; Microsoft Support "Transfer a call in Microsoft Teams", read 2026-12-21: "When you're in a call, select
+ * Consult in your call controls."; "select a suggested contact that you frequently call, or start typing the name of the person you want to
+ * reach"; "When you're ready, select Start a call or Open chat."; Message Center MC1296872: "Transfer and Consult transfer are now separate
+ * top-level actions in the call controls."). Start a call puts this one on hold and rings them; then Transfer from the held call.
+ */
+function Consult({ inCall, onClose, onCall }: { inCall: string[]; onClose: () => void; onCall: (conversationId: string) => void }) {
+  const { t } = useTranslation();
+  const [query, setQuery] = useState("");
+  const [found, setFound] = useState<{ userId: string; displayName: string }[]>([]);
+  const [suggested, setSuggested] = useState<{ userId: string; displayName: string }[]>([]);
+  const [chosen, setChosen] = useState<{ userId: string; displayName: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    void callsApi.transferSuggestions().then((people) => { if (live) setSuggested(people); }).catch(() => undefined);
+    return () => { live = false; };
+  }, []);
+  useEffect(() => {
+    if (query.trim().length < 2) { setFound([]); return; }
+    let live = true;
+    const timer = window.setTimeout(() => void callsApi.people(query.trim()).then((people) => { if (live) setFound(people); }).catch(() => undefined), 250);
+    return () => { live = false; window.clearTimeout(timer); };
+  }, [query]);
+  const shown = (query.trim().length < 2 ? suggested : found).filter((p) => !inCall.includes(p.userId));
+  const go = async (how: "call" | "chat") => {
+    if (!chosen) return;
+    setError(null);
+    try {
+      const chat = await callsApi.direct(chosen.userId);
+      if (how === "call") onCall(chat.id);
+      else window.dispatchEvent(new CustomEvent("bc:open-chat", { detail: chat.id }));
+      onClose();
+    } catch {
+      setError(t("call.consultFailed"));
+    }
+  };
+  return (
+    <div className="bc-call-add" role="dialog" aria-label={t("call.consult")}>
+      <input autoFocus aria-label={t("call.searchPeople")} placeholder={t("call.searchPeople")} value={query} onChange={(event) => setQuery(event.target.value)} />
+      {query.trim().length < 2 && shown.length > 0 && <div className="bc-call-suggested">{t("call.transferSuggested")}</div>}
+      <ul>
+        {shown.map((p) => <li key={p.userId}>
+          <span>{p.displayName}</span>
+          <button type="button" aria-pressed={chosen?.userId === p.userId} onClick={() => setChosen(p)}>{t("call.consultChoose")}</button>
+        </li>)}
+      </ul>
+      {chosen && <p>{t("call.consultWith", { name: chosen.displayName })}</p>}
+      <button type="button" className="bc-primary" disabled={!chosen} onClick={() => void go("call")}>{t("call.consultCall")}</button>
+      <button type="button" disabled={!chosen} onClick={() => void go("chat")}>{t("call.consultChat")}</button>
+      {error && <p role="alert">{error}</p>}
+      <button type="button" onClick={onClose}>{t("call.dismiss")}</button>
+    </div>
+  );
 }
 
 /** Adds people to the call (T-134): search the organisation, pick someone; they ring. */
@@ -926,6 +983,8 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   useDelegateJoinTone(call);
   const [adding, setAdding] = useState(false);
   const [transferring, setTransferring] = useState(false);
+  const [consulting, setConsulting] = useState(false);
+  const calls = useCalls();
   const [showCode, setShowCode] = useState(false);
   const [captionsOn, setCaptionsOn] = useState(false);
   // "a Context button appears in the call controls" (T-784): what the one who transferred the call to me said about it.
@@ -1328,6 +1387,10 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
           ["transfer", !meetingId && call?.oneOnOne && call.state === 1 && !call.parked && !call.endToEnd
             && call.participants.filter((p) => p.response === CallResponse.Joined).length === 2 && <button type="button" aria-pressed={transferring}
             aria-label={t("call.transfer")} onClick={() => setTransferring((open) => !open)}><SwapOutlined aria-hidden="true" /></button>],
+          // "Consult" (T-838): check with someone first, by a call (this one goes on hold) or a chat.
+          ["consult", !meetingId && call?.oneOnOne && call.state === 1 && !call.parked && !call.endToEnd
+            && call.participants.filter((p) => p.response === CallResponse.Joined).length === 2 && <button type="button" aria-pressed={consulting}
+            aria-label={t("call.consult")} onClick={() => setConsulting((open) => !open)}><CommentOutlined aria-hidden="true" /></button>],
           ["park", !meetingId && call && call.state === 1 && !call.parked && !call.endToEnd && <button type="button" aria-label={t("call.park")}
           onClick={() => void callsApi.park(callId).then((parked) => setParkCode(parked.code)).catch(() => undefined)}><HourglassOutlined aria-hidden="true" /></button>],
           ["lock", !meetingId && call && hasDelegates && <button type="button" aria-pressed={!!call.delegatesLocked}
@@ -1503,6 +1566,8 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
       </aside>}
       {transferring && <AddPeople callId={callId} inCall={(call?.participants ?? []).map((p) => p.userId)} onClose={() => setTransferring(false)}
         onTransferred={() => { setTransferring(false); onHangUp(); }} />}
+      {consulting && <Consult inCall={(call?.participants ?? []).map((p) => p.userId)} onClose={() => setConsulting(false)}
+        onCall={(conversationId) => void calls.start(conversationId, false)} />}
       {snapshot.error && <p className="bc-call-error-inline" role="alert">{snapshot.error}</p>}
       {recordingError && <p className="bc-call-error-inline" role="alert">{t(recordingError)}</p>}
     </section>
