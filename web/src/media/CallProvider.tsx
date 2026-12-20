@@ -89,6 +89,43 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
   const [voicemail, setVoicemail] = useState<{ callId: string; target: VoicemailTarget } | null>(null);
   const activeRef = useRef(active);
   activeRef.current = active;
+  // Several calls at once (T-785; Microsoft Support "Make multiple calls at the same time in Microsoft Teams", read 2026-12-20: "We'll place
+  // your current call on hold and take you straight to your new call"; "You'll see your on-hold calls displayed on the left side of your
+  // call window."): the calls I hold keep their connection; only the call in front feeds the call window.
+  type Held = NonNullable<typeof active>;
+  const [held, setHeld] = useState<Held[]>([]);
+  const heldRef = useRef(held);
+  heldRef.current = held;
+  const unsubscribeRef = useRef(new Map<string, () => void>());
+  const holdCurrent = () => {
+    const current = activeRef.current;
+    if (!current) return;
+    current.connection.setHold(true);
+    void callsApi.hold(current.call.id, true).catch(() => undefined);
+    unsubscribeRef.current.get(current.call.id)?.();
+    unsubscribeRef.current.delete(current.call.id);
+    activeRef.current = null;
+    setHeld((calls) => [...calls.filter((c) => c.call.id !== current.call.id), current]);
+    setActive(null);
+    setSnapshot(null);
+  };
+  const resumeHeld = (callId: string) => {
+    const chosen = heldRef.current.find((c) => c.call.id === callId);
+    if (!chosen) return;
+    holdCurrent();
+    setHeld((calls) => calls.filter((c) => c.call.id !== callId));
+    chosen.connection.setHold(false);
+    void callsApi.hold(callId, false).catch(() => undefined);
+    unsubscribeRef.current.set(callId, chosen.connection.subscribe(setSnapshot));
+    activeRef.current = chosen;
+    setActive(chosen);
+  };
+  const endHeld = (callId: string) => {
+    heldRef.current.find((c) => c.call.id === callId)?.connection.leave();
+    unsubscribeRef.current.get(callId)?.();
+    unsubscribeRef.current.delete(callId);
+    setHeld((calls) => calls.filter((c) => c.call.id !== callId));
+  };
   // Other parts of the app learn which chat the call shows (BUG-112).
   const activeConversation = active?.call.conversationId ?? null;
   useEffect(() => {
@@ -192,7 +229,7 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
     // The call quality report (T-242): each summary goes to the API; a lost one is not retried.
     connection.setVideoLimits(ticket.video ?? null, ticket.mediaBitRateKb ?? null);
     connection.onQuality = (summary) => void callsApi.reportQuality(call.id, summary).catch(() => undefined);
-    connection.subscribe(setSnapshot);
+    unsubscribeRef.current.set(call.id, connection.subscribe(setSnapshot));
     setActive({ call: latestRef.current.get(call.id) ?? call, connection, role: ticket.role ?? null, permissions, meetingId: ticket.meetingId ?? null, speaker: prepared?.speaker ?? "", noAudio: prepared?.noAudio === true,
       preventScreenCapture: ticket.preventScreenCapture === true, watermark: ticket.watermark ?? null, viewOnly: ticket.viewOnly === true });
     setRinging(null);
@@ -307,6 +344,7 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
       }
       // The room I am in: who is in and who waits in its lobby.
       setActive((current) => current?.call.id === call.id ? { ...current, call } : current);
+      setHeld((calls) => calls.some((c) => c.call.id === call.id) ? calls.map((c) => c.call.id === call.id ? { ...c, call } : c) : calls);
       const waiting = lobbyRef.current;
       if (waiting?.call.id === call.id && mine?.response === CallResponse.Admitted) void join(waiting.call, waiting.video, waiting.prepared);
       else if (waiting?.call.id === call.id && mine?.response === CallResponse.Denied) {
@@ -316,6 +354,8 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
       }
     } else if (event.type === "call.ended" && payload.callId) {
       latestRef.current.delete(payload.callId);
+      // A call I held ended on the other side (T-785).
+      if (heldRef.current.some((c) => c.call.id === payload.callId)) endHeld(payload.callId);
       setRinging((current) => current?.call.id === payload.callId ? null : current);
       setLobby((current) => current?.call.id === payload.callId ? null : current);
       if (activeRef.current?.call.id === payload.callId) {
@@ -417,8 +457,8 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
         screenShare={ringing.call.screenShare === true} waiting={active !== null} topic={ringingContext?.topic ?? null}
         scamSuspected={ringing.scamSuspected === true} onBehalfOf={ringing.onBehalfOf ?? null}
         quiet={ringing.onBehalfOfId != null && groupNotifications?.[ringing.onBehalfOfId] === "banner"}
-        // Answering a waiting call ends the one I am in (T-774).
-        onAccept={(video) => { if (active) hangUp(); void join(ringing.call, video); }}
+        // Answering a waiting call puts the one I am in on hold (T-785).
+        onAccept={(video) => { if (active) holdCurrent(); void join(ringing.call, video); }}
         onDecline={() => { void callsApi.decline(ringing.call.id).catch(() => undefined); setRinging(null); }}
         onReply={(text) => {
           // Decline, then say why in the chat the call came from (T-132 "reply with a message").
@@ -462,6 +502,16 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
           <button type="button" className="bc-call-hangup" onClick={leaveLobby}>{t("call.lobbyLeave")}</button>
         </div>
       </section>}
+      {held.length > 0 && <aside className="bc-call-held" aria-label={t("call.onHoldCalls")}>
+        <ul>{held.map((h) => {
+          const names = h.call.participants.filter((p) => p.userId !== (callSelf(h.call.id) ?? me)).map((p) => p.displayName ?? "").filter(Boolean).join(", ");
+          return <li key={h.call.id}>
+            <span>{t("call.onHoldWith", { name: names })}</span>
+            <button type="button" className="bc-call-accept" onClick={() => resumeHeld(h.call.id)}>{t("call.resume")}</button>
+            <button type="button" className="bc-call-decline" aria-label={t("call.endHeld", { name: names })} onClick={() => endHeld(h.call.id)}>{t("call.end")}</button>
+          </li>;
+        })}</ul>
+      </aside>}
       {active && snapshot && snapshot.state !== "closed" && <Suspense fallback={null}><CallView snapshot={snapshot} connection={active.connection} callId={active.call.id}
         conversationId={active.call.conversationId} call={active.call} role={active.role} permissions={active.permissions} me={callSelf(active.call.id) ?? me} meetingId={active.meetingId} speaker={active.speaker} noAudio={active.noAudio} breakoutOf={breakoutOf.current}
         branded={branded} watermark={active.watermark} viewOnly={active.viewOnly === true} onSwitch={(conversationId, parent) => void switchTo(conversationId, parent)} onHangUp={hangUp} /></Suspense>}

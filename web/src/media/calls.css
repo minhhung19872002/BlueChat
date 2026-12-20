@@ -722,3 +722,10 @@
 .bc-call-context p { margin: 0 0 0.5rem; white-space: pre-wrap; }
 .bc-call-context-from { opacity: 0.75; font-size: 0.85rem; }
 .bc-call-add textarea { inline-size: 100%; resize: vertical; }
+
+/* Calls on hold (T-785): on the left side of the call window. */
+.bc-call-held { position: fixed; inset-block-start: 4rem; inset-inline-start: 1rem; z-index: 1001; max-inline-size: 18rem; padding: 0.5rem;
+  border-radius: 8px; background: var(--bc-surfaceRaised); color: var(--bc-text); box-shadow: 0 4px 16px rgb(0 0 0 / 30%); }
+.bc-call-held ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.4rem; }
+.bc-call-held li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+.bc-call-held li span { flex: 1 1 100%; }

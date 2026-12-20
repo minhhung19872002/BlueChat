@@ -13,11 +13,12 @@ const call = { id: "call-1", conversationId: "town-hall", video: false, state: 1
 const ticket = vi.fn();
 const consentOf = vi.fn();
 const started = vi.fn();
+const holdCall = vi.fn((_id: string, _on: boolean) => Promise.resolve());
 let joined: () => Promise<void> = () => new Promise(() => undefined);
 vi.mock("../api/calls", async (original) => ({
   ...(await original<typeof import("../api/calls")>()),
   callsApi: { start: (...args: unknown[]) => { started(...args); return Promise.resolve(call); }, ticket: (id: string, consent?: boolean, companion?: boolean) => (companion ? ticket(id, consent, companion) : ticket(id, consent)),
-    consent: (id: string) => consentOf(id), reportQuality: () => Promise.resolve(), history: () => Promise.resolve([]),
+    consent: (id: string) => consentOf(id), hold: (id: string, on: boolean) => holdCall(id, on), reportQuality: () => Promise.resolve(), history: () => Promise.resolve([]),
     lobbyMessages: () => Promise.resolve([{ id: "l1", senderId: "o", senderName: "Olga", text: "Five more minutes.", sentAt: "2026-12-16T05:00:00Z" }]) },
 }));
 const connections: unknown[] = [];
@@ -31,11 +32,13 @@ vi.mock("./callConnection", () => ({
     shareScreen = vi.fn(() => Promise.resolve());
     leave() { return undefined; }
     setMic = vi.fn();
+    setHold = vi.fn();
   },
 }));
 const shown: { audience?: number | null }[] = [];
 const rang: string[] = [];
-vi.mock("./IncomingCall", () => ({ IncomingCall: (props: { callerName: string }) => { rang.push(props.callerName); return <p>ringing {props.callerName}</p>; } }));
+vi.mock("./IncomingCall", () => ({ IncomingCall: (props: { callerName: string; onAccept: (video: boolean) => void }) => { rang.push(props.callerName);
+  return <><p>ringing {props.callerName}</p><button type="button" onClick={() => props.onAccept(false)}>answer {props.callerName}</button></>; } }));
 let switchCall: ((conversationId: string, parent: string | null) => void) | undefined;
 vi.mock("./CallView", () => ({ CallView: (props: { call: { audience?: number | null }; onSwitch?: (conversationId: string, parent: string | null) => void }) => {
   shown.push(props.call); switchCall = props.onSwitch; return null; } }));
@@ -106,6 +109,27 @@ describe("call provider", () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(ticket).toHaveBeenCalledTimes(2);
     expect(connections).toHaveLength(1);
+  });
+
+  it("holds my call to answer another, lists it on the left and swaps back with Resume (T-785)", async () => {
+    ticket.mockResolvedValue({ callId: "call-1", participant: "p-me", signalUrl: "wss://node/ws", ticket: "t", role: 2, permissions: 16 });
+    joined = () => Promise.resolve();
+    const view = render(<CallProvider me="me"><Starter /></CallProvider>);
+    await waitFor(() => expect(connections).toHaveLength(1));
+    const second = { ...call, id: "call-2", conversationId: "ann", startedBy: "ann", participants: [{ userId: "ann", response: 1, joinedAt: null, role: null, displayName: "Ann" },
+      { userId: "me", response: 0, joinedAt: null, role: null }] };
+    act(() => handlers.forEach((h) => h({ type: "call.ringing", payload: { call: second, callerName: "Ann" } })));
+    fireEvent.click(await view.findByRole("button", { name: "answer Ann" }));
+    await waitFor(() => expect(connections).toHaveLength(2));
+    const [first, next] = connections as { setHold: ReturnType<typeof vi.fn> }[];
+    expect(first!.setHold).toHaveBeenCalledWith(true);
+    expect(holdCall).toHaveBeenCalledWith("call-1", true);
+    const list = await view.findByRole("complementary", { name: "Calls on hold" });
+    fireEvent.click(list.querySelector("button.bc-call-accept")!);
+    expect(first!.setHold).toHaveBeenLastCalledWith(false);
+    expect(next!.setHold).toHaveBeenCalledWith(true);
+    expect(holdCall).toHaveBeenCalledWith("call-2", true);
+    expect(view.getByRole("complementary", { name: "Calls on hold" }).textContent).toContain("Ann");
   });
 
   it("leaves my held call once a delegate resumed it for me, and says who (T-541)", async () => {
