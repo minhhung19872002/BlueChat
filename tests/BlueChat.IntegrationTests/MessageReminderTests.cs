@@ -194,6 +194,7 @@ public sealed class MessageReminderTests(StackFixture stack)
         changed["incomingCallWindow"] = JsonSerializer.SerializeToElement("large");
         // Notifications during calls (T-501): shown unless turned off.
         settings.GetProperty("notificationsDuringCalls").GetBoolean().Should().BeTrue();
+        settings.GetProperty("callWaitingBeep").GetBoolean().Should().BeTrue("the call waiting beep is on unless turned off (T-774)");
         changed["notificationsDuringCalls"] = JsonSerializer.SerializeToElement(false);
         await StackFixture.DataAsync(await ben.Client.PutAsJsonAsync("/api/v1/me/settings", changed));
         (await StackFixture.DataAsync(await ben.Client.GetAsync("/api/v1/me/settings"))).GetProperty("notificationsDuringCalls").GetBoolean().Should().BeFalse();

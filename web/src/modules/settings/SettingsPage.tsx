@@ -455,6 +455,10 @@ function NotificationsCard({ settings, change }: { settings: UserSettings; chang
         <li key={p.userId}><button type="button" onClick={() => { setAvailabilityAlert({ userId: p.userId, name: p.displayName }, true); setAlertQuery(""); }}>
           {p.displayName}</button></li>)}</ul>}
     </Form.Item>
+    {/* Call waiting beep (T-774): "Play sounds while I'm busy or in a meeting". */}
+    <Form.Item label={t("settings.callWaitingBeep")} extra={t("settings.callWaitingBeepHelp")} htmlFor="bc-waiting-beep">
+      <Switch id="bc-waiting-beep" checked={settings.callWaitingBeep !== false} onChange={(value) => change("callWaitingBeep", value)} />
+    </Form.Item>
     <Form.Item label={t("settings.notificationsDuringCalls")} extra={t("settings.notificationsDuringCallsHelp")} htmlFor="bc-during-calls">
       <Switch id="bc-during-calls" checked={settings.notificationsDuringCalls !== false} onChange={(value) => change("notificationsDuringCalls", value)} />
     </Form.Item>

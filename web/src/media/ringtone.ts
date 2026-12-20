@@ -61,6 +61,42 @@ export function startRing(name: RingtoneName = "classic", once = false, secondar
   };
 }
 
+/** Every how long the call waiting beep sounds (T-774): "A tone plays every 5 seconds for the duration of an incoming call." */
+export const WAITING_BEEP_EVERY = 5000;
+
+/** The call waiting beep (T-774): two short soft tones, BlueChat's own, every five seconds while a second call rings during a call. */
+export function startWaitingBeep(): () => void {
+  const AudioContextClass = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!AudioContextClass) return () => undefined;
+  let context: AudioContext;
+  try {
+    context = new AudioContextClass();
+  } catch {
+    return () => undefined;
+  }
+
+  const beep = () => {
+    const now = context.currentTime;
+    for (const offset of [0, 0.3]) {
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+      oscillator.frequency.value = 950;
+      gain.gain.setValueAtTime(0.0001, now + offset);
+      gain.gain.exponentialRampToValueAtTime(0.06, now + offset + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.15);
+      oscillator.connect(gain).connect(context.destination);
+      oscillator.start(now + offset);
+      oscillator.stop(now + offset + 0.18);
+    }
+  };
+  beep();
+  const timer = window.setInterval(beep, WAITING_BEEP_EVERY);
+  return () => {
+    window.clearInterval(timer);
+    void context.close().catch(() => undefined);
+  };
+}
+
 /** BlueChat's hold tone (T-137): one soft low tone every four seconds while the other side holds the call. */
 export function startHoldTone(): () => void {
   const AudioContextClass = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;

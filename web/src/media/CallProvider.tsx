@@ -273,7 +273,8 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
     const self = payload.meId ?? me;
     // Not rung for it (forwarded elsewhere, T-528, or busy): no ringing; rung for someone else: says for whom.
     const mineRinging = payload.call?.participants.find((p) => p.userId === self);
-    if (event.type === "call.ringing" && payload.call && payload.call.startedBy !== self && !activeRef.current
+    // A second call while I am in one rings too (T-774, call waiting), with the call waiting beep.
+    if (event.type === "call.ringing" && payload.call && payload.call.startedBy !== self && activeRef.current?.call.id !== payload.call.id
       && (!mineRinging || mineRinging.response === CallResponse.Pending)) {
       setRinging({ call: payload.call, callerName: payload.callerName ?? "", scamSuspected: payload.scamSuspected === true, onBehalfOf: mineRinging?.onBehalfOfName ?? null,
         onBehalfOfId: mineRinging?.onBehalfOf ?? null });
@@ -402,10 +403,12 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
   return (
     <CallContext.Provider value={value}>
       {children}
-      {ringing && !active && <IncomingCall callerName={ringing.callerName} video={ringing.call.video} screenShare={ringing.call.screenShare === true}
+      {ringing && active?.call.id !== ringing.call.id && <IncomingCall callerName={ringing.callerName} video={ringing.call.video}
+        screenShare={ringing.call.screenShare === true} waiting={active !== null}
         scamSuspected={ringing.scamSuspected === true} onBehalfOf={ringing.onBehalfOf ?? null}
         quiet={ringing.onBehalfOfId != null && groupNotifications?.[ringing.onBehalfOfId] === "banner"}
-        onAccept={(video) => void join(ringing.call, video)}
+        // Answering a waiting call ends the one I am in (T-774).
+        onAccept={(video) => { if (active) hangUp(); void join(ringing.call, video); }}
         onDecline={() => { void callsApi.decline(ringing.call.id).catch(() => undefined); setRinging(null); }}
         onReply={(text) => {
           // Decline, then say why in the chat the call came from (T-132 "reply with a message").

@@ -2,12 +2,12 @@ import { inDesktopApp } from "../desktop/bridge";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSession } from "../store/session";
-import { startRing, type RingtoneName } from "./ringtone";
+import { startRing, startWaitingBeep, type RingtoneName } from "./ringtone";
 
 const QUICK_REPLIES = ["call.replyLater", "call.replyBusy", "call.replyText"] as const;
 
 /** An incoming call (T-132): who calls, answer with or without video, decline, or decline with a message. Rings while shown. */
-export function IncomingCall({ callerName, video, screenShare = false, scamSuspected = false, onBehalfOf = null, quiet = false, onAccept, onDecline, onReply }: {
+export function IncomingCall({ callerName, video, screenShare = false, scamSuspected = false, onBehalfOf = null, quiet = false, waiting = false, onAccept, onDecline, onReply }: {
   callerName: string; video: boolean; onAccept: (video: boolean) => void; onDecline: () => void; onReply: (text: string) => void;
   /** Shared from the chat (T-481): an invitation to watch their screen, joined without my camera. */
   screenShare?: boolean;
@@ -17,6 +17,8 @@ export function IncomingCall({ callerName, video, screenShare = false, scamSuspe
   onBehalfOf?: string | null;
   /** A call group I set to "Banner" (T-767): shown without ringing. */
   quiet?: boolean;
+  /** A second call while I am in one (T-774): the call waiting beep instead of the ringtone; answering ends the call I am in. */
+  waiting?: boolean;
 }) {
   const { t } = useTranslation();
   const [replying, setReplying] = useState(false);
@@ -27,7 +29,9 @@ export function IncomingCall({ callerName, video, screenShare = false, scamSuspe
   const accept = inDesktopApp() ? "Ctrl+Shift" : "Alt+Shift";
   // "Play sound with incoming calls" (T-571): off, the call shows without ringing.
   const callSounds = useSession((state) => state.settings.callSounds ?? true);
-  useEffect(() => callSounds && !quiet ? startRing(ringtone) : undefined, [ringtone, callSounds, quiet]);
+  const waitingBeep = useSession((state) => state.settings.callWaitingBeep !== false);
+  useEffect(() => !callSounds || quiet ? undefined : waiting ? (waitingBeep ? startWaitingBeep() : undefined) : startRing(ringtone),
+    [ringtone, callSounds, quiet, waiting, waitingBeep]);
   // Microsoft Support "Keyboard shortcuts for Microsoft Teams" (read 2026-12-14): "Accept video call." Ctrl+Shift+A, "Accept audio
   // call." Ctrl+Shift+S, "Decline call." Ctrl+Shift+D (T-389); the web app accepts with Alt+Shift+A and Alt+Shift+S (T-433), which a
   // browser does not keep for itself. Both work everywhere; the buttons name the one for where BlueChat runs.
@@ -48,6 +52,7 @@ export function IncomingCall({ callerName, video, screenShare = false, scamSuspe
     <div className={large ? "bc-call-incoming bc-call-incoming-large" : "bc-call-incoming"} role="alertdialog" aria-labelledby="bc-call-incoming-title">
       <p id="bc-call-incoming-title">{t(screenShare ? "call.incomingScreen" : video ? "call.incomingVideo" : "call.incomingAudio", { name: callerName })}</p>
       {onBehalfOf && <p className="bc-call-for">{t("call.onBehalfOf", { name: onBehalfOf })}</p>}
+      {waiting && <p className="bc-call-for">{t("call.waitingEndsCurrent")}</p>}
       {scamSuspected && <p className="bc-call-scam"><strong>{t("call.scamSuspected")}</strong> {t("call.scamHint", { name: callerName })}</p>}
       <div className="bc-call-incoming-actions">
         {video && <button type="button" className="bc-call-accept" title={`${accept}+A`} onClick={() => onAccept(true)}>{t("call.acceptVideo")}</button>}

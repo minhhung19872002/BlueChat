@@ -134,6 +134,8 @@ export interface UserSettings {
   scheduleSendSuggestions?: boolean;
   /** "Show notifications during calls and meetings" (T-501); on unless turned off. */
   notificationsDuringCalls?: boolean;
+  /** "Play sounds while I'm busy or in a meeting" (T-774): the call waiting beep. */
+  callWaitingBeep?: boolean;
   /** Sign language mode (T-498): my preferred signers stay on the meeting stage. */
   signLanguage?: boolean;
   preferredSigners?: string[];

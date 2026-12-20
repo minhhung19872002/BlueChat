@@ -80,6 +80,10 @@ public sealed record UserSettingsDto
     /// Teams", read 2026-12-14): off, pop-ups and sounds wait while I am in a call; calls, meeting starts and urgent messages still come.</summary>
     public bool NotificationsDuringCalls { get; init; } = true;
 
+    /// <summary>Call waiting beep (T-774; Microsoft Support "Manage your call settings in Microsoft Teams": "a less intrusive tone when you're
+    /// in a call and a second call comes in"; "A tone plays every 5 seconds"; "Play sounds while I'm busy or in a meeting"): on unless turned off.</summary>
+    public bool CallWaitingBeep { get; init; } = true;
+
     /// <summary>Quiet time (T-095): no pushes in these hours or on these days, in <see cref="TimeZone"/>.</summary>
     public QuietHoursDto QuietHours { get; init; } = new();
 

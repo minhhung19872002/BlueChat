@@ -5,7 +5,8 @@ import { useSession } from "../store/session";
 
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 const startRing = vi.fn((_tone: string) => () => undefined);
-vi.mock("./ringtone", () => ({ startRing: (tone: string) => startRing(tone) }));
+const startWaitingBeep = vi.fn(() => () => undefined);
+vi.mock("./ringtone", () => ({ startRing: (tone: string) => startRing(tone), startWaitingBeep: () => startWaitingBeep() }));
 afterEach(cleanup);
 
 const noop = () => undefined;
@@ -38,6 +39,25 @@ describe("an incoming call", () => {
       startRing.mockClear();
       render(<IncomingCall callerName="Alice" video={false} onAccept={noop} onDecline={noop} onReply={noop} />);
       expect(startRing).toHaveBeenCalledWith("rise");
+    } finally {
+      useSession.setState({ settings: before });
+    }
+  });
+
+  it("beeps instead of ringing for a second call during a call, unless the beep is off (T-774)", () => {
+    const before = useSession.getState().settings;
+    try {
+      startRing.mockClear(); startWaitingBeep.mockClear();
+      render(<IncomingCall callerName="Ann" video={false} waiting onAccept={noop} onDecline={noop} onReply={noop} />);
+      expect(startWaitingBeep).toHaveBeenCalledTimes(1);
+      expect(startRing).not.toHaveBeenCalled();
+      expect(screen.getByText("call.waitingEndsCurrent")).toBeTruthy();
+      cleanup();
+      useSession.setState({ settings: { ...before, callWaitingBeep: false } });
+      startWaitingBeep.mockClear();
+      render(<IncomingCall callerName="Ann" video={false} waiting onAccept={noop} onDecline={noop} onReply={noop} />);
+      expect(startWaitingBeep).not.toHaveBeenCalled();
+      expect(startRing).not.toHaveBeenCalled();
     } finally {
       useSession.setState({ settings: before });
     }
