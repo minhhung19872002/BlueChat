@@ -11,7 +11,7 @@ import { useMirror } from "./mirror";
 import { useMeetingEnd } from "./useMeetingEnd";
 import { useResolvedTheme } from "../theme/systemTheme";
 import type { ShownReaction } from "../api/brandedReactions";
-import { FontSizeOutlined, SafetyCertificateOutlined, ProfileOutlined, SwapOutlined, FieldTimeOutlined, AppstoreAddOutlined, LogoutOutlined, ArrowsAltOutlined, DashboardOutlined, ShrinkOutlined, CommentOutlined, CompressOutlined, DownOutlined, ExpandOutlined, HourglassOutlined, ReloadOutlined, LockOutlined, SettingOutlined, AppstoreOutlined, AudioMutedOutlined, AudioOutlined, DesktopOutlined, LeftOutlined, LikeOutlined, PushpinOutlined, RightOutlined, StarOutlined, MessageOutlined, PauseCircleOutlined, PhoneOutlined, StopOutlined, TeamOutlined, ApartmentOutlined, FileTextOutlined, QuestionCircleOutlined, VideoCameraAddOutlined, UserAddOutlined, VideoCameraOutlined, EyeOutlined, EyeInvisibleOutlined } from "@ant-design/icons";
+import { BarChartOutlined, FontSizeOutlined, SafetyCertificateOutlined, ProfileOutlined, SwapOutlined, FieldTimeOutlined, AppstoreAddOutlined, LogoutOutlined, ArrowsAltOutlined, DashboardOutlined, ShrinkOutlined, CommentOutlined, CompressOutlined, DownOutlined, ExpandOutlined, HourglassOutlined, ReloadOutlined, LockOutlined, SettingOutlined, AppstoreOutlined, AudioMutedOutlined, AudioOutlined, DesktopOutlined, LeftOutlined, LikeOutlined, PushpinOutlined, RightOutlined, StarOutlined, MessageOutlined, PauseCircleOutlined, PhoneOutlined, StopOutlined, TeamOutlined, ApartmentOutlined, FileTextOutlined, QuestionCircleOutlined, VideoCameraAddOutlined, UserAddOutlined, VideoCameraOutlined, EyeOutlined, EyeInvisibleOutlined } from "@ant-design/icons";
 import { StageTimer } from "./StageTimer";
 import { CallChat } from "./CallChat";
 import { ChatBubbles } from "./ChatBubbles";
@@ -31,6 +31,7 @@ import { useEffect, useMemo, useRef, useState, useCallback, type CSSProperties, 
 import { ApiError } from "../api/errors";
 import { meetingsApi, type Meeting, type MeetingOptions } from "../api/meetings";
 import { townHallsApi } from "../api/townhalls";
+import { TownHallPollsPanel, useNewPollOpens, useTownHallPolls } from "./TownHallPolls";
 import { CallPermission, CallResponse, CallRole, callsApi, runsMeeting, type CallInfo } from "../api/calls";
 import { useCallContext } from "./callContext";
 import { useTranslation } from "react-i18next";
@@ -693,6 +694,10 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   // A town hall's attendee chat (T-647): open while the organiser has it on (my right to write) or while there are comments to read.
   const canComment = (permissions & CallPermission.Comment) !== 0;
   const [commentsOpen, setCommentsOpen] = useState(false);
+  // A town hall's polls reach its attendees (T-811), who read none of its chat.
+  const [pollsOpen, setPollsOpen] = useState(false);
+  const townHallPolls = useTownHallPolls(meetingId, townHall && role === CallRole.Attendee);
+  useNewPollOpens(townHallPolls, () => setPollsOpen(true));
   // Annotations (T-640): my meeting policy may take them away — no marking my screen for others, no marks on theirs.
   const canAnnotate = (permissions & CallPermission.Annotate) !== 0;
   const canMark = canReact && canAnnotate;
@@ -1302,6 +1307,8 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
           <span aria-hidden="true" className="bc-call-rtt-label">{t("call.rttShort")}</span></button>],
           ["comments", (canComment || (snapshot.comments?.length ?? 0) > 0) && <button type="button" aria-pressed={commentsOpen}
           aria-label={t("call.comments")} onClick={() => setCommentsOpen((open) => !open)}><CommentOutlined aria-hidden="true" /></button>],
+          ["polls", townHallPolls.length > 0 && <button type="button" aria-pressed={pollsOpen} aria-label={t("townHall.polls")}
+          onClick={() => setPollsOpen((open) => !open)}><BarChartOutlined aria-hidden="true" /></button>],
           ["chat", conversationId && !fullMeeting && <button type="button" aria-pressed={chatting} aria-label={t("call.chat")} onClick={() => setChatting((open) => !open)}>
           <MessageOutlined aria-hidden="true" />
         </button>],
@@ -1442,6 +1449,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
       {asking && meetingId && <QaPanel meetingId={meetingId} organizer={runsMeeting(role)} presenter={role === CallRole.Presenter} onClose={() => setAsking(false)} />}
       {rttOn && rttOpen && <RttPanel feed={snapshot.rttFeed ?? []} drafts={snapshot.rttDrafts ?? {}} participants={snapshot.participants}
         selfId={connection.selfId} canType={canRtt} onType={(text, done) => connection.typeRtt(text, done)} onClose={() => setRttOpen(false)} />}
+      {pollsOpen && townHallPolls.length > 0 && <TownHallPollsPanel polls={townHallPolls} onClose={() => setPollsOpen(false)} />}
       {commentsOpen && <CommentsPanel comments={snapshot.comments ?? []} selfId={connection.selfId} canWrite={canComment}
         onSend={(text) => connection.comment(text)} onClose={() => setCommentsOpen(false)} />}
       {!chatting && bubbles && conversationId && <ChatBubbles conversationId={conversationId} me={me} onOpen={() => setChatting(true)} />}

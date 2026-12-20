@@ -118,14 +118,24 @@ public sealed class ClosePollValidator : AbstractValidator<ClosePoll>
 }
 
 /// <summary>A poll the caller may read (its message, by the one reading rule), and telling its readers of changes.</summary>
-public sealed class PollAccess(BlueChatDbContext db, ICurrentUser currentUser, IUserEventPublisher events, TimeProvider clock)
+public sealed class PollAccess(BlueChatDbContext db, ICurrentUser currentUser, IUserEventPublisher events, TimeProvider clock,
+    BlueChat.Infrastructure.Policies.IPolicyResolver policies)
 {
     public async Task<Poll> RequireAsync(Guid pollId, bool tracked, CancellationToken ct)
     {
         var polls = tracked ? db.Polls : db.Polls.AsNoTracking();
         var readable = MessageReading.Readable(db, currentUser.UserId);
-        return await polls.FirstOrDefaultAsync(poll => poll.Id == pollId && readable.Any(message => message.Id == poll.MessageId), ct)
-            ?? throw AppException.NotFound("poll_not_found");
+        if (await polls.FirstOrDefaultAsync(poll => poll.Id == pollId && readable.Any(message => message.Id == poll.MessageId), ct) is { } poll)
+        {
+            return poll;
+        }
+
+        // A town hall's attendee reads none of its chat, but its polls are theirs too (T-811).
+        var held = await polls.FirstOrDefaultAsync(item => item.Id == pollId
+            && db.Messages.Any(message => message.Id == item.MessageId && message.DeletedAt == null), ct);
+        return held is not null && await TownHallPolls.AudienceMayAsync(db, policies, clock, held.ConversationId, currentUser.UserId, ct)
+            ? held
+            : throw AppException.NotFound("poll_not_found");
     }
 
     public async Task<PollResultsDto> ResultsAsync(Poll poll, CancellationToken ct)

@@ -34,6 +34,11 @@ public sealed class TownHallsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<CallTicketDto>> Preview(Guid meetingId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new PreviewTownHall(meetingId), ct));
 
+    /// <summary>The town hall's polls for one of its attendees (T-811); empty for anyone else.</summary>
+    [HttpGet("meetings/{meetingId:guid}/townhall/polls")]
+    public async Task<ApiResponse<IReadOnlyList<BlueChat.Infrastructure.Chat.PollView>>> Polls(Guid meetingId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new BlueChat.Application.Features.Polls.GetTownHallPolls(meetingId), ct));
+
     [HttpPost("meetings/{meetingId:guid}/townhall/restart")]
     public async Task<ApiResponse<MeetingDto>> Restart(Guid meetingId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new RestartTownHall(meetingId), ct));

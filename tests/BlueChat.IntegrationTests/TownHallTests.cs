@@ -76,6 +76,45 @@ public sealed class TownHallTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Attendees_get_and_answer_the_town_halls_polls_while_the_events_policy_allows_apps_for_everyone()
+    {
+        // T-811: "Get real-time feedback from your audience by creating a poll during a town hall."; BroadcastPremiumApps.
+        var tenant = "tp-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var ann = await PersonAsync(tenant, "Ann");
+        var admin = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Admin") with { Roles = ["Chat.Admin"] }), "en");
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-tp");
+        var meeting = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/townhalls", new
+        {
+            title = "All hands", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC", presenterIds = Array.Empty<Guid>(),
+            @public = false,
+        }));
+        var (id, chat, code) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("conversationId").GetGuid(), meeting.GetProperty("joinCode").GetString()!);
+        await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = true }));
+        await DataAsync(await org.Client.PostAsync($"/api/v1/meetings/{id}/townhall/start", null));
+        await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/meetings/by-code/{code}/join", new { }));
+        var poll = (await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/polls",
+            new { clientMessageId = Guid.CreateVersion7(), question = "Which topic next?", options = new[] { "Roadmap", "Hiring" }, shareResults = true })))
+            .GetProperty("poll").GetProperty("id").GetGuid();
+
+        // Ann reads none of the event's chat, but gets its poll and answers it.
+        (await DataAsync(await ann.Client.GetAsync($"/api/v1/chats/{chat}/messages"))).GetProperty("messages").EnumerateArray().Should().BeEmpty();
+        var listed = (await DataAsync(await ann.Client.GetAsync($"/api/v1/meetings/{id}/townhall/polls"))).EnumerateArray().Single();
+        (listed.GetProperty("id").GetGuid(), listed.GetProperty("question").GetString()).Should().Be((poll, "Which topic next?"));
+        var answered = await DataAsync(await ann.Client.PutAsJsonAsync($"/api/v1/polls/{poll}/vote", new { choices = new[] { 1 } }));
+        answered.GetProperty("myChoices").EnumerateArray().Select(c => c.GetInt32()).Should().Equal(1);
+        (await DataAsync(await org.Client.GetAsync($"/api/v1/polls/{poll}"))).GetProperty("responses").GetInt32().Should().Be(1);
+        // The organiser reads the poll in the chat itself: the list is for attendees.
+        (await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{id}/townhall/polls"))).EnumerateArray().Should().BeEmpty();
+
+        // Apps for everyone off in the organiser's events policy: attendees get no polls.
+        await DataAsync(await admin.PostAsJsonAsync("/api/v1/admin/policies",
+            new { type = (int)PolicyType.LiveEvents, name = "No apps for everyone", settings = new { broadcastPremiumApps = false } }));
+        (await DataAsync(await ann.Client.GetAsync($"/api/v1/meetings/{id}/townhall/polls"))).EnumerateArray().Should().BeEmpty();
+        (await ann.Client.PutAsJsonAsync($"/api/v1/polls/{poll}/vote", new { choices = new[] { 2 } })).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
     public async Task The_organiser_turns_on_the_attendee_chat_where_the_events_policy_allows_and_everyone_in_the_town_hall_may_write()
     {
         // T-647: organisers "can turn on Meeting chat in their Meeting options to allow attendees to send and view chat messages";

@@ -701,6 +701,11 @@ public sealed record EventsPolicySettings
     /// invite-only webinars, so InviteOnly publishes none.</summary>
     public RecordingPublishTypes AllowedWebinarTypesForRecordingPublish { get; init; } = RecordingPublishTypes.Everyone;
 
+    /// <summary>"BroadcastPremiumApps" (T-811; Set-CsTeamsEventsPolicy, updated 2026-08-05): "whether an organizer of an event optimized for a
+    /// large audience may add an app that is accessible by everyone, including attendees"; "only certain apps, such as Polls, are supported for
+    /// everyone". Enabled (the default) or Disabled: the town hall's polls reach its attendees only when on.</summary>
+    public bool BroadcastPremiumApps { get; init; } = true;
+
     /// <summary>"TownhallMaxResolution" (T-670; Set-CsTeamsEventsPolicy, updated 2026-08-05, read 2026-12-15): "This policy sets the maximum
     /// video resolution supported in events optimized for a large audience." "Max720p", "Max1080p", and "MicrosoftManaged" (the default): "up
     /// to 720p except for those customers whose networks have been assessed by Microsoft to support up to 1080p" — BlueChat assesses no

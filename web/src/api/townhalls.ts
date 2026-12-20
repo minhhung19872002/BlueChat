@@ -22,5 +22,7 @@ export const townHallsApi = {
   /** Restarts a live town hall (T-658): attendees go back to wait for the start, organisers and presenters to the green room. */
   restart: (meetingId: string) => request<Meeting>("POST", `/api/v1/meetings/${meetingId}/townhall/restart`),
   /** The event's group chat for organisers and presenters (T-497, webinars too); made on first use. */
+  /** The town hall's polls for one of its attendees (T-811): they read none of its chat. */
+  polls: (meetingId: string) => request<import("./polls").PollInfo[]>("GET", `/api/v1/meetings/${meetingId}/townhall/polls`),
   eventChat: (meetingId: string) => request<{ conversationId: string }>("POST", `/api/v1/meetings/${meetingId}/event-chat`),
 };

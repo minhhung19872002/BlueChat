@@ -754,3 +754,7 @@
 .bc-call-survey label { display: flex; flex-direction: column; gap: 0.25rem; }
 .bc-call-survey textarea { min-height: 4rem; resize: vertical; }
 .bc-call-survey-actions { display: flex; justify-content: flex-end; gap: 0.5rem; }
+
+/* A town hall's polls for its attendees (T-811). */
+.bc-call-polls { overflow-y: auto; }
+.bc-call-polls .bc-poll { margin: 0.5rem; }
