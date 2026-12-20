@@ -3299,6 +3299,7 @@
         "allowVoicemail": "Thư thoại cho cuộc gọi không trả lời",
         "allowCartCaptionsScheduling": "Phụ đề CART",
         "allowTrackingInReport": "Đưa người dự vào báo cáo",
+        "lobbyChat": "Người tổ chức chat được với người trong phòng chờ",
         "meetingEndToEndEncryption": "Cuộc họp mã hoá đầu cuối",
         "liveInterpretationEnabledType": "Phiên dịch ngôn ngữ",
         "explicitRecordingConsent": "Yêu cầu đồng ý rõ ràng trước khi ghi hình",

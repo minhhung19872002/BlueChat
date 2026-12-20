@@ -27,7 +27,7 @@ public sealed class SendLobbyMessageValidator : AbstractValidator<SendLobbyMessa
 }
 
 public sealed class SendLobbyMessageHandler(BlueChatDbContext db, ICurrentUser currentUser, CallAccess access, MeetingRooms rooms,
-    IUserEventPublisher events, TimeProvider clock) : IRequestHandler<SendLobbyMessage, LobbyMessageDto>
+    IUserEventPublisher events, TimeProvider clock, BlueChat.Infrastructure.Policies.IPolicyResolver policies) : IRequestHandler<SendLobbyMessage, LobbyMessageDto>
 {
     public async Task<LobbyMessageDto> Handle(SendLobbyMessage request, CancellationToken ct)
     {
@@ -36,6 +36,12 @@ public sealed class SendLobbyMessageHandler(BlueChatDbContext db, ICurrentUser c
         if (!Organizers.Includes(meeting, currentUser.UserId))
         {
             throw AppException.Forbidden("lobby_chat_forbidden");
+        }
+
+        // The organiser's meeting policy turns lobby chat off, or meeting chat with it (T-802).
+        if (!LobbyChat.Allowed(await policies.MeetingAsync(meeting.OrganizerId, ct)))
+        {
+            throw AppException.Forbidden("lobby_chat_off");
         }
 
         // "If the lobby is empty, lobby chat won't be available."
@@ -94,6 +100,9 @@ public sealed class GetLobbyMessagesHandler(BlueChatDbContext db, ICurrentUser c
 
 public static class LobbyChat
 {
+    /// <summary>Lobby chat in an organiser's meetings (T-802): their policy's "Organizers can chat with lobby participants", with meeting chat on.</summary>
+    public static bool Allowed(BlueChat.Infrastructure.Policies.MeetingPolicySettings organizer) => organizer is { LobbyChat: true, MeetingChatEnabled: true };
+
     /// <summary>The lobby chat of a call sent from <paramref name="start"/> on, oldest first.</summary>
     public static async Task<IReadOnlyList<LobbyMessageDto>> SinceAsync(BlueChatDbContext db, Guid callId, DateTimeOffset start, CancellationToken ct) =>
         await (from message in db.LobbyMessages.AsNoTracking()

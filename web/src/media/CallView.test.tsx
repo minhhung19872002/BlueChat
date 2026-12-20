@@ -828,6 +828,19 @@ describe("call view", () => {
     expect(screen.queryByRole("complementary", { name: "Waiting to join (2)" })).toBeNull();
   });
 
+  it("offers no lobby chat when the organiser's meeting policy turns it off (T-802)", () => {
+    const call = {
+      id: "call-1", conversationId: "chat-1", video: true, state: 1, startedBy: "org", startedAt: "", answeredAt: "", endedAt: null,
+      participants: [
+        { userId: "org", response: 1, joinedAt: "", role: 0, displayName: "Organiser" },
+        { userId: "carol", response: 4, joinedAt: null, role: 2, displayName: "Carol" },
+      ],
+    };
+    render(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={call} role={0} permissions={15} lobbyChat={false} onHangUp={() => undefined} />);
+    expect(screen.getByRole("complementary", { name: "Waiting to join (1)" })).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: "Message the lobby" })).toBeNull();
+  });
+
   it("lets the organiser answer the lobby and keeps an attendee's locked microphone and sharing out of reach", () => {
     const call = {
       id: "call-1", conversationId: "chat-1", video: true, state: 1, startedBy: "org", startedAt: "", answeredAt: "", endedAt: null,

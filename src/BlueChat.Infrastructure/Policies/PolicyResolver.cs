@@ -470,6 +470,12 @@ public sealed record MeetingPolicySettings
     /// (IdentityOnly: "Excludes attendees' join times, leave times, and in-meeting duration"), in the reports of this organiser's meetings;
     /// webinars and town halls follow the events policy's (T-667).</summary>
     public ReportInfo InfoShownInReportMode { get; init; } = ReportInfo.FullInformation;
+
+    /// <summary>"Organizers can chat with lobby participants" (T-802; learn.microsoft.com "Teams settings and policies reference", updated
+    /// 2026-12-03, On by default): "When On, Organizers can chat with attendees waiting in the meeting lobby"; "To enable this policy, Meeting
+    /// chat policy must be set to On". Set-CsTeamsMeetingPolicy's LobbyChat ("Determines whether chat messages are allowed in the lobby").
+    /// The organiser's policy decides for their meetings.</summary>
+    public bool LobbyChat { get; init; } = true;
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<LiveInterpretationMode>))]

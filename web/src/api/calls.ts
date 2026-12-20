@@ -108,6 +108,8 @@ export interface VideoLimits { maxHeight: number; highBitrate: boolean }
 export interface CallTicket {
   /** The meeting has CART captions (T-793): they come as call.cart events. */
   cartCaptions?: boolean;
+  /** The organisers may chat with the lobby (T-802). */
+  lobbyChat?: boolean;
   callId: string;
   ticket: string;
   signalUrl: string;

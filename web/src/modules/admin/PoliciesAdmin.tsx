@@ -69,6 +69,8 @@ export const POLICY_FIELDS: Record<number, Field[]> = {
     // T-797: CART captions on by default, off by default (the default), or not at all.
     { key: "allowCartCaptionsScheduling", kind: "choice", options: ["DisabledUserOverride", "EnabledUserOverride", "Disabled"] },
     // T-800 "Include attendees in the report", T-801 "Attendee information".
+    // T-802 "Organizers can chat with lobby participants".
+    { key: "lobbyChat", kind: "bool" },
     { key: "allowTrackingInReport", kind: "choice", options: ["AttendeesOptOut", "AttendeesOptIn", "Always", "Never"] },
     { key: "infoShownInReportMode", kind: "choice", options: ["FullInformation", "IdentityOnly"] },
     { key: "externalBotAccessMode", kind: "choice", options: ["AllowBots", "RequireApprovalWhenDetected", "BlockDetectedBots"] },

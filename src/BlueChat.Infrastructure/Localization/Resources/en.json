@@ -572,6 +572,7 @@
   "error.call_key_outdated": "A newer meeting key was already handed out",
   "error.meeting_end_to_end": "This meeting is end-to-end encrypted: join it with an account",
   "error.cart_caption_invalid": "A caption must be 1 to 1000 characters",
+  "error.lobby_chat_off": "Lobby chat is turned off for this meeting.",
   "error.external_request_pending": "Accept the chat request first.",
   "error.card_action_unsupported": "Only a bot's card sends its actions back to it.",
   "error.card_action_invalid": "This card action is not valid.",

@@ -3299,6 +3299,7 @@
         "allowVoicemail": "Voicemail for unanswered calls",
         "allowCartCaptionsScheduling": "CART captions",
         "allowTrackingInReport": "Include attendees in the report",
+        "lobbyChat": "Organisers can chat with people in the lobby",
         "meetingEndToEndEncryption": "End-to-end encrypted meetings",
         "liveInterpretationEnabledType": "Language interpretation",
         "explicitRecordingConsent": "Explicit consent to be recorded",

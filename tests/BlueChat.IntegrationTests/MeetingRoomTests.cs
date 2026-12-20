@@ -757,6 +757,21 @@ public sealed class MeetingRoomTests(StackFixture stack)
         await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/lobby", new { userIds = new[] { an.Id }, admit = true }));
         (await DataAsync(await an.Client.GetAsync(messages))).GetArrayLength().Should().Be(0);
         Texts(await DataAsync(await org.Client.GetAsync(messages))).Should().HaveCount(2);
+
+        // "Organizers can chat with lobby participants" off in the organiser's meeting policy (T-802): Dan still waits, nothing more is sent.
+        (await DataAsync(await org.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null))).GetProperty("lobbyChat").GetBoolean().Should().BeTrue();
+        var tenantId = (await DataAsync(await org.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        var (scope, db) = stack.Db(tenantId);
+        await using (scope)
+        {
+            var off = new Policy { Type = PolicyType.Meeting, Name = "No lobby chat", Settings = """{"lobbyChat":false}""" };
+            db.Policies.Add(off);
+            db.PolicyAssignments.Add(new PolicyAssignment { PolicyId = off.Id, UserId = org.Id, Type = PolicyType.Meeting });
+            await db.SaveChangesAsync();
+        }
+
+        await RefusedAsync(await org.Client.PostAsJsonAsync(messages, new { text = "Still there?" }), HttpStatusCode.Forbidden, "lobby_chat_off");
+        (await DataAsync(await org.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null))).GetProperty("lobbyChat").GetBoolean().Should().BeFalse();
     }
 
     [Fact]

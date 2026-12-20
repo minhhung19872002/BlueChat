@@ -271,8 +271,10 @@ function Lobby({ call, onView, onMute, chat = false }: { call: CallInfo; onView?
  * Who is in a meeting's room (T-157) and, for moderators, what they can do to each: mute (organiser and presenters), remove,
  * and — for the organiser — make someone a presenter or an attendee (T-152, T-164, T-165). The organiser is never a target.
  */
-function People({ call, me, role, inRoom, snapshot, connection, admits, managesView = false, meetingId = null, event = false }: {
+function People({ call, me, role, inRoom, snapshot, connection, admits, managesView = false, meetingId = null, event = false, lobbyChat = true }: {
   call: CallInfo; me?: string; role: number | null; inRoom: string[]; snapshot: CallSnapshot; connection: CallConnection;
+  /** The organiser's meeting policy allows lobby chat (T-802). */
+  lobbyChat?: boolean;
   /** A town hall: only its organisers change roles in it (T-724). */
   event?: boolean;
   /** The meeting of this call: its organisers download the attendance list from here (T-703). */
@@ -341,7 +343,7 @@ function People({ call, me, role, inRoom, snapshot, connection, admits, managesV
       {/* Resize and expand (T-755). */}
       <PanelSizer width={panelWidth} onWidth={setPanelWidth} />
       {/* With the panel open, the people waiting are listed in it (they would cover it otherwise). */}
-      {admits && <Lobby call={call} chat={runsMeeting(role)} />}
+      {admits && <Lobby call={call} chat={runsMeeting(role) && lobbyChat} />}
       <h2>{t("call.people")}</h2>
       {/* Invite from the people pane (T-134). */}
       <div className="bc-call-people-invite"><InviteSearch callId={call.id} inCall={inRoom} /></div>
@@ -464,7 +466,7 @@ type GalleryPlace = "bottom" | "top" | "side";
 export const HAND_LOWER_MS = 5000;
 
 export function CallView({ snapshot: given, connection, callId, conversationId, call, role: ticketRole = null, permissions: ticketPermissions = 7, me, meetingId = null,
-  speaker: chosenSpeaker = "", noAudio: joinedWithoutAudio = false, breakoutOf = null, branded = [], watermark = null, cartCaptions = false, viewOnly: fullMeeting = false, onSwitch, onHangUp }: {
+  speaker: chosenSpeaker = "", noAudio: joinedWithoutAudio = false, breakoutOf = null, branded = [], watermark = null, cartCaptions = false, lobbyChat = true, viewOnly: fullMeeting = false, onSwitch, onHangUp }: {
   snapshot: CallSnapshot; connection: CallConnection; callId: string; conversationId?: string; call?: CallInfo; role?: number | null;
   permissions?: number; me?: string; meetingId?: string | null; speaker?: string;
   /** Joined with "Don't use audio" (T-700): the call is silent until I unmute. */
@@ -477,6 +479,8 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   watermark?: CallWatermark | null;
   /** The meeting has CART captions (T-793): "More actions > Turn on live captions" shows them. */
   cartCaptions?: boolean;
+  /** The organiser's meeting policy allows lobby chat (T-802). */
+  lobbyChat?: boolean;
   /** Came in after the meeting was full (T-719): watching and listening only. */
   viewOnly?: boolean;
   onSwitch?: (conversationId: string, parentMeeting: string | null) => void; onHangUp: () => void;
@@ -1337,8 +1341,8 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
       {role !== null && <p className="bc-call-role">{t(role === CallRole.Organizer ? "call.roleOrganizer" : role === CallRole.CoOrganizer ? "call.roleCoOrganizer"
         : role === CallRole.Presenter ? "call.rolePresenter" : "call.roleAttendee")}</p>}
       {admits && call && !listing && !lobbyMuted && <Lobby call={call} onView={() => setListing(true)} onMute={() => setLobbyMuted(true)}
-        chat={runsMeeting(role)} />}
-      {listing && call && <People call={call} me={me} role={role} admits={admits} managesView={manages} meetingId={meetingId} event={townHall} inRoom={[...snapshot.participants.map((p) => p.id), (me ?? "").replace(/-/g, "")]}
+        chat={runsMeeting(role) && lobbyChat} />}
+      {listing && call && <People call={call} me={me} role={role} admits={admits} lobbyChat={lobbyChat} managesView={manages} meetingId={meetingId} event={townHall} inRoom={[...snapshot.participants.map((p) => p.id), (me ?? "").replace(/-/g, "")]}
         snapshot={snapshot} connection={connection} />}
       <div className="bc-call-reactions" aria-live="polite">
         {snapshot.reactions.map((r) => {

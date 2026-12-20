@@ -93,7 +93,9 @@ public sealed record CallTicketDto(Guid CallId, string Ticket, string SignalUrl,
     Guid? MeetingId = null, bool PreventScreenCapture = false, CallWatermarkDto? Watermark = null, CallVideoDto? Video = null,
     bool Elsewhere = false, bool ViewOnly = false, int? MediaBitRateKb = null,
     /// <summary>The meeting has CART captions (T-793): captions come as <c>call.cart</c> events.</summary>
-    bool CartCaptions = false);
+    bool CartCaptions = false,
+    /// <summary>The organisers may chat with the lobby (T-802).</summary>
+    bool LobbyChat = true);
 
 /// <summary>What a town hall's presenters send (T-670): their camera and screen up to <paramref name="MaxHeight"/> lines, at a higher bitrate
 /// where the organiser's events policy allows it.</summary>
@@ -1145,7 +1147,8 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
         var bitRate = (await policies.MeetingAsync(currentUser.UserId, ct)).MediaBitRateKb;
         return new CallTicketDto(call.Id, ticket, node.SignalUrl, (device ?? currentUser.UserId).ToString("N"), expires, participant.Role, permissions, meetingId,
             preventCapture, watermark, video, elsewhere, participant.ViewOnly, bitRate,
-            meeting is not null && MeetingOptionsDto.Read(meeting.Options).CartCaptions);
+            meeting is not null && MeetingOptionsDto.Read(meeting.Options).CartCaptions,
+            meeting is not null && BlueChat.Application.Features.Calls.LobbyChat.Allowed(await policies.MeetingAsync(meeting.OrganizerId, ct)));
     }
 
     /// <summary>People with the full meeting experience before newcomers join view-only (T-719), and the room kept for presenters.</summary>
