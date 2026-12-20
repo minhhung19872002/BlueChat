@@ -66,7 +66,7 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated, initialCha
    * new time, and selecting Send update."): its title, time, length, details and invitees; the Scheduler leaves this meeting out.
    */
   edit?: Meeting;
-  /** Scheduled on someone else's calendar I may edit (T-560): theirs, without a channel or room. */
+  /** Scheduled on someone else's calendar I may edit (T-560): theirs, without a room; in one of my channels the owner is in too (T-833). */
   owner?: { userId: string; name: string };
   /** "teamId/channelId": scheduled from that channel's calendar (T-547). */
   initialChannel?: string;
@@ -111,8 +111,9 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated, initialCha
   const invitedPeople = invitees.filter((i) => i.userId).map((i) => ({ userId: i.userId!, label: i.label }));
   const schedulerPeople = invitedPeople.length === 0 ? [] : [...(myId ? [{ userId: myId, label: t("chat.you") }] : []), ...invitedPeople];
   useEffect(() => {
-    if (!privateAllowed && !channel && channels[0]) setChannel(channels[0].key);
-  }, [privateAllowed, channel, channels]);
+    // For someone else's calendar their policy applies, which the server checks as them.
+    if (!owner && !privateAllowed && !channel && channels[0]) setChannel(channels[0].key);
+  }, [owner, privateAllowed, channel, channels]);
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<{ userId: string; displayName: string }[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -162,7 +163,7 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated, initialCha
         startAt: start.toISOString(), endAt: new Date(start.getTime() + minutes * 60_000).toISOString(), timeZone,
         recurrence: withEnd(REPEATS[repeat]!(new Date(`${date}T00:00:00Z`)), end, timeZone),
         invitees: invitees.map((i) => (i.userId ? { userId: i.userId, required: i.required } : { email: i.email, required: i.required })),
-        ...(channel && !owner ? { teamId: channel.split("/")[0], channelId: channel.split("/")[1] } : {}),
+        ...(channel ? { teamId: channel.split("/")[0], channelId: channel.split("/")[1] } : {}),
         ...(template ? { templateId: template } : {}),
         ...(label && !labelLocked ? { labelId: label } : {}),
       };
@@ -295,9 +296,11 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated, initialCha
         people={schedulerPeople} except={edit?.id} />
       {!owner && !edit && roomChoice.view}
       {owner && <p>{t("calendar.onCalendarOf", { name: owner.name })}</p>}
-      {channelAllowed && !owner && !edit && <label>{t("meeting.channel")}
+      {/* Delegates schedule channel meetings for the calendar's owner too (T-833; Message Center MC1509796, updated 2026-11-12:
+          "Administrative assistants and delegates will also be able to schedule channel meetings on behalf of others"); the owner must be in it. */}
+      {(owner || channelAllowed) && !edit && <label>{t("meeting.channel")}
         <select value={channel} onChange={(e) => setChannel(e.target.value)}>
-          {privateAllowed && <option value="">{t("meeting.noChannel")}</option>}
+          {(owner || privateAllowed) && <option value="">{t("meeting.noChannel")}</option>}
           {channels.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
         </select>
       </label>}

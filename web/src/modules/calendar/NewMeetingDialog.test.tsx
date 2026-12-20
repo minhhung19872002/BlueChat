@@ -20,11 +20,14 @@ const templates = vi.hoisted(() => vi.fn());
 vi.mock("../../api/meetingTemplates", () => ({ meetingTemplatesApi: { list: () => templates() } }));
 const labels = vi.hoisted(() => vi.fn());
 vi.mock("../../api/meetingLabels", () => ({ meetingLabelsApi: { list: () => labels() } }));
-vi.mock("../../api/client", () => ({ api: { people: vi.fn().mockResolvedValue([]), teams: () => Promise.resolve([]) } }));
+const teamList = vi.hoisted(() => ({ value: [] as unknown[] }));
+vi.mock("../../api/client", () => ({ api: { people: vi.fn().mockResolvedValue([]), teams: () => Promise.resolve(teamList.value) } }));
+const createFor = vi.hoisted(() => vi.fn());
+vi.mock("../../api/calendars", () => ({ calendarsApi: { createMeeting: (owner: string, body: unknown) => createFor(owner, body) } }));
 const session = vi.hoisted(() => ({ me: { userId: "me" } as Record<string, unknown>, settings: {} }));
 vi.mock("../../store/session", () => ({ useSession: (select: (s: unknown) => unknown) => select(session) }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
-beforeEach(() => { templates.mockResolvedValue([]); labels.mockResolvedValue([]); session.me = { userId: "me" }; });
+beforeEach(() => { templates.mockResolvedValue([]); labels.mockResolvedValue([]); session.me = { userId: "me" }; teamList.value = []; });
 
 const { NewMeetingDialog } = await import("./NewMeetingDialog");
 
@@ -174,5 +177,21 @@ describe("scheduling with a sensitivity label (T-610)", () => {
     expect(create).not.toHaveBeenCalled();
     expect(onCreated).toHaveBeenCalled();
     expect(onClose).toHaveBeenCalled();
+  });
+});
+
+describe("a channel meeting for someone whose calendar I schedule on (T-833)", () => {
+  it("offers my channels, a meeting outside channels too, and sends the channel with the owner's meeting", async () => {
+    teamList.value = [{ id: "t1", name: "Sales", archived: false, channels: [{ id: "c1", name: "General", type: 0 }, { id: "c2", name: "Board", type: 1 }] }];
+    createFor.mockResolvedValue({ meeting, passcode: "abc123" });
+    render(<QueryClientProvider client={new QueryClient()}><NewMeetingDialog day={new Date(2026, 11, 22)} timeZone="UTC" onClose={vi.fn()}
+      onCreated={vi.fn()} owner={{ userId: "boss", name: "Boss" }} /></QueryClientProvider>);
+    const select = await screen.findByLabelText("Add channel") as HTMLSelectElement;
+    await waitFor(() => expect(select.options.length).toBe(2));
+    expect([...select.options].map((o) => o.textContent)).toEqual([expect.any(String), "Sales › General"]);
+    fireEvent.change(select, { target: { value: "t1/c1" } });
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Plan" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(createFor).toHaveBeenCalledWith("boss", expect.objectContaining({ teamId: "t1", channelId: "c1" })));
   });
 });

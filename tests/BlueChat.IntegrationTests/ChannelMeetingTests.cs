@@ -184,6 +184,37 @@ public sealed class ChannelMeetingTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task A_delegate_schedules_a_channel_meeting_for_the_calendars_owner()
+    {
+        // T-833 (Message Center MC1509796): "delegates will also be able to schedule channel meetings on behalf of others".
+        var tenant = "chdeleg-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = await PersonAsync(tenant, "Ann");
+        var ben = await PersonAsync(tenant, "Ben");
+        var cy = await PersonAsync(tenant, "Cy");
+        var settings = (await DataAsync(await ann.Client.GetAsync("/api/v1/me/settings"))).Deserialize<Dictionary<string, object?>>()!;
+        settings["calendarShares"] = new Dictionary<string, string> { [ben.Id.ToString()] = "delegate" };
+        await DataAsync(await ann.Client.PutAsJsonAsync("/api/v1/me/settings", settings));
+        var team = await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/teams", new { name = "Team", firstChannelName = "General", memberIds = new[] { ben.Id } }));
+        var (teamId, channelId) = (team.GetProperty("id").GetGuid(), team.GetProperty("channels")[0].GetProperty("id").GetGuid());
+        object Body(Guid team, Guid channel) => new
+        {
+            title = "Weekly", startAt = DateTimeOffset.UtcNow.AddDays(2), endAt = DateTimeOffset.UtcNow.AddDays(2).AddHours(1), timeZone = "UTC",
+            invitees = Array.Empty<object>(), teamId = team, channelId = channel,
+        };
+
+        var meeting = (await DataAsync(await ben.Client.PostAsJsonAsync($"/api/v1/calendars/{ann.Id}/meetings", Body(teamId, channelId)))).GetProperty("meeting");
+        meeting.GetProperty("organizerId").GetGuid().Should().Be(ann.Id);
+        meeting.GetProperty("channelId").GetGuid().Should().Be(channelId);
+        (await DataAsync(await ben.Client.GetAsync($"/api/v1/teams/{teamId}/channels/{channelId}/posts"))).EnumerateArray()
+            .Should().Contain(p => p.GetProperty("postId").GetGuid() == meeting.GetProperty("conversationId").GetGuid());
+
+        // A channel the owner is not in is refused, though the delegate is in it.
+        var other = await DataAsync(await ben.Client.PostAsJsonAsync("/api/v1/teams", new { name = "Ben's", firstChannelName = "General", memberIds = new[] { cy.Id } }));
+        (await ben.Client.PostAsJsonAsync($"/api/v1/calendars/{ann.Id}/meetings",
+            Body(other.GetProperty("id").GetGuid(), other.GetProperty("channels")[0].GetProperty("id").GetGuid()))).IsSuccessStatusCode.Should().BeFalse();
+    }
+
+    [Fact]
     public async Task A_policy_that_blocks_channel_recording_downloads_lets_only_the_channels_owners_save_them()
     {
         // T-669 "ChannelRecordingDownload": "Block" — "channel members will have read access without the ability to download."

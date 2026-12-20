@@ -20,11 +20,12 @@ public sealed class CalendarsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<SharedCalendarDto>> Get(Guid ownerId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new GetSharedCalendarInfo(ownerId), ct));
 
-    /// <summary>"Can edit" or "Can delegate" (T-560): a meeting on the owner's calendar, organised by them.</summary>
+    /// <summary>"Can edit" or "Can delegate" (T-560): a meeting on the owner's calendar, organised by them; in a channel the owner is in
+    /// (T-833: "delegates will also be able to schedule channel meetings on behalf of others", Message Center MC1509796).</summary>
     [HttpPost("{ownerId:guid}/meetings")]
     public async Task<ApiResponse<CreatedMeetingDto>> Create(Guid ownerId, MeetingsController.MeetingBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new CreateMeetingFor(ownerId, new CreateMeeting(body.Title ?? "", body.DescriptionHtml, body.StartAt, body.EndAt,
-            body.TimeZone ?? "", body.Recurrence, body.Invitees ?? [])), ct));
+            body.TimeZone ?? "", body.Recurrence, body.Invitees ?? [], body.TeamId, body.ChannelId)), ct));
 
     public sealed record MeetingChangeBody(string? Title, DateTimeOffset StartAt, DateTimeOffset EndAt, string? DescriptionHtml = null,
         IReadOnlyList<Guid>? AddUserIds = null, IReadOnlyList<Guid>? RemoveUserIds = null);
