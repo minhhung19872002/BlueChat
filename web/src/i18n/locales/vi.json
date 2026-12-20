@@ -716,6 +716,8 @@
     "otherOrgs": "Hoạt động ở tổ chức khác",
     "otherOrgsUnread": "{count} chưa đọc",
     "otherOrgsOpen": "Mở kênh chia sẻ của họ",
+    "otherOrgsFilter": "Lọc hoạt động ở tổ chức khác",
+    "otherOrgsFilters": {"all": "Tất cả", "unread": "Chưa đọc", "mentions": "@Nhắc tên", "replies": "Trả lời", "reactions": "Biểu cảm"},
     "otherOrgsNone": "Không có gì mới.",
     "notificationSettings": "Cài đặt thông báo",
     "from": "Từ",

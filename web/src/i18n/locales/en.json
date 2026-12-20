@@ -716,6 +716,8 @@
     "otherOrgs": "Activity in other organisations",
     "otherOrgsUnread": "{count} unread",
     "otherOrgsOpen": "Open their shared channels",
+    "otherOrgsFilter": "Filter activity in other organisations",
+    "otherOrgsFilters": {"all": "All", "unread": "Unread", "mentions": "@Mentions", "replies": "Replies", "reactions": "Reactions"},
     "otherOrgsNone": "Nothing new there.",
     "notificationSettings": "Notification settings",
     "from": "From",

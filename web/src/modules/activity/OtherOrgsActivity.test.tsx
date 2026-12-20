@@ -44,4 +44,23 @@ describe("activity in other organisations (T-675)", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Open their shared channels" })[0]!);
     expect(await screen.findByText("at /teams?external=1")).toBeTruthy();
   });
+
+  it("filters the panel by category: unread, mentions, replies, reactions (T-841)", async () => {
+    externalChannelsApi.list.mockResolvedValue([channel("h1", "Contoso", "c1")]);
+    externalChannelsApi.activity.mockResolvedValue([
+      { ...entry("m", false), preview: "mention one" }, { ...entry("r", true), kind: 5, preview: "reply one" },
+      { ...entry("x", true), kind: 6, preview: "reaction one" },
+    ]);
+    show();
+    fireEvent.click(await screen.findByRole("button", { name: /Activity in other organisations/ }));
+    await screen.findByText(/mention one/);
+    const only = (name: string) => { fireEvent.click(screen.getByRole("button", { name })); return screen.getByRole("region", { name: "Contoso" }).textContent ?? ""; };
+    expect(only("Unread")).toContain("mention one");
+    expect(only("Unread")).not.toContain("reply one");
+    expect(only("Replies")).toContain("reply one");
+    expect(only("Reactions")).toContain("reaction one");
+    expect(only("Reactions")).not.toContain("mention one");
+    expect(only("@Mentions")).toContain("mention one");
+    expect(only("All")).toContain("reaction one");
+  });
 });

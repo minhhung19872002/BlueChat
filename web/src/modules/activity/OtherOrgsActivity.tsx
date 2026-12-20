@@ -3,7 +3,18 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { externalChannelsApi, type ExternalChannel } from "../../api/externalChannels";
-import type { ActivityEntry } from "../../api/types";
+import { ActivityKind, type ActivityEntry } from "../../api/types";
+
+/** Categories to filter the panel by (T-841; Message Center MC1532248, updated 2026-12-14: "users can preview content and filter across
+ *  familiar categories, allowing for faster triage"). */
+export const OTHER_ORG_FILTERS = ["all", "unread", "mentions", "replies", "reactions"] as const;
+type OtherOrgFilter = (typeof OTHER_ORG_FILTERS)[number];
+const MENTIONS: number[] = [ActivityKind.Mention, ActivityKind.TeamMention, ActivityKind.ChannelMention, ActivityKind.TagMention, ActivityKind.EveryoneMention];
+const REPLIES: number[] = [ActivityKind.Reply, ActivityKind.ThreadReply];
+export function inFilter(entry: ActivityEntry, filter: OtherOrgFilter): boolean {
+  return filter === "all" || (filter === "unread" && !entry.read) || (filter === "mentions" && MENTIONS.includes(entry.kind))
+    || (filter === "replies" && REPLIES.includes(entry.kind)) || (filter === "reactions" && entry.kind === ActivityKind.Reaction);
+}
 
 /** One organisation where I have activity: its name, the first of my channels there (to read through it), what happened. */
 interface OrgActivity { hostId: string; hostName: string; entries: ActivityEntry[] }
@@ -18,6 +29,7 @@ export function OtherOrgsActivity() {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
+  const [filter, setFilter] = useState<OtherOrgFilter>("all");
   const channels = useQuery({ queryKey: ["external-channels"], queryFn: externalChannelsApi.list, retry: false });
   const hosts = [...new Map((channels.data ?? []).map((c) => [c.hostId, c])).values()];
   const activity = useQuery({
@@ -36,7 +48,11 @@ export function OtherOrgsActivity() {
       {t("activity.otherOrgs")}{unread > 0 && <span className="bc-activity-other-count"> · {t("activity.otherOrgsUnread", { count: unread })}</span>}
     </button>
     {open && <div className="bc-activity-other-panel">
-      {orgs.map((org) => <section key={org.hostId} aria-label={org.hostName}>
+      <div className="bc-activity-other-filters" role="group" aria-label={t("activity.otherOrgsFilter")}>
+        {OTHER_ORG_FILTERS.map((key) => <button key={key} type="button" className="bc-chat-filter" aria-pressed={filter === key}
+          onClick={() => setFilter(key)}>{t(`activity.otherOrgsFilters.${key}`)}</button>)}
+      </div>
+      {orgs.map((org) => ({ ...org, entries: org.entries.filter((entry) => inFilter(entry, filter)) })).map((org) => <section key={org.hostId} aria-label={org.hostName}>
         <header><h2>{org.hostName}</h2>
           <button type="button" onClick={() => navigate("/teams?external=1")}>{t("activity.otherOrgsOpen")}</button></header>
         {org.entries.length === 0 ? <p>{t("activity.otherOrgsNone")}</p> : <ul>

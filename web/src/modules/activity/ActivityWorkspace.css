@@ -15,3 +15,6 @@
   flex: 1 1 8rem;
   min-inline-size: 0;
 }
+
+/* Category filters of the other-organisations panel (T-841). */
+.bc-activity-other-filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
