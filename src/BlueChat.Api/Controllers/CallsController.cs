@@ -135,6 +135,11 @@ public sealed class CallsController(IMediator mediator) : ControllerBase
 
     public sealed record InterpreterBody(string? From, string? To);
 
+    /// <summary>The people I last transferred calls to (T-836), offered under the transfer search.</summary>
+    [HttpGet("calls/transfer-suggestions")]
+    public async Task<ApiResponse<IReadOnlyList<CallPersonDto>>> TransferSuggestions(CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetTransferSuggestions(), ct));
+
     /// <summary>Transfers a one-on-one call to someone else (T-779).</summary>
     [HttpPost("calls/{callId:guid}/transfer")]
     public async Task<ApiResponse<CallDto>> Transfer(Guid callId, TransferBody body, CancellationToken ct) =>

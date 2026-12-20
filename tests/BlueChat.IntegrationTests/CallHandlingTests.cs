@@ -485,6 +485,11 @@ public sealed class CallHandlingTests(StackFixture stack)
         Responses(await DataAsync(await alice.Client.GetAsync($"/api/v1/calls/{callId}")))[cara.Id].Should().Be(((int)CallResponse.Joined, "Bob"));
         // Three in it now: not a one-on-one call to transfer any more.
         (await alice.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/transfer", new { userId = bob.Id })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        // T-836: Bob's transfer history suggests Cara next time; nobody else has any.
+        (await DataAsync(await bob.Client.GetAsync("/api/v1/calls/transfer-suggestions"))).EnumerateArray()
+            .Select(p => p.GetProperty("displayName").GetString()).Should().Equal("Cara");
+        (await DataAsync(await alice.Client.GetAsync("/api/v1/calls/transfer-suggestions"))).GetArrayLength().Should().Be(0);
     }
 
     [Fact]

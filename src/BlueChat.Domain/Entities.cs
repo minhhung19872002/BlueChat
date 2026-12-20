@@ -2188,6 +2188,11 @@ public sealed class CallParticipant : Entity
     /// <summary>Rung for someone else's one-on-one call (T-528): forwarded to, or also rung for, this person.</summary>
     public Guid? OnBehalfOf { get; set; }
 
+    /// <summary>The call was transferred to this person by that one (T-836), and when: the transferor's suggested transfer targets.</summary>
+    public Guid? TransferredBy { get; set; }
+
+    public DateTimeOffset? TransferredAt { get; set; }
+
     /// <summary>Put the call on hold (T-541), so a delegate can resume it for them.</summary>
     public DateTimeOffset? HeldAt { get; set; }
 

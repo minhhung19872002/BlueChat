@@ -5,6 +5,7 @@ import "../i18n";
 import type { CallConnection, CallSnapshot } from "./callConnection";
 
 const people = vi.fn();
+const transferSuggestions = vi.fn(() => Promise.resolve([] as { userId: string; displayName: string }[]));
 const invite = vi.fn((_callId: string, _userId: string) => Promise.resolve({}));
 const lobby = vi.fn((_callId: string, _userIds: string[], _admit: boolean) => Promise.resolve({}));
 const moderate = vi.fn((_callId: string, _action: string, _userIds?: string[]) => Promise.resolve({}));
@@ -27,6 +28,7 @@ vi.mock("../api/calls", async (original) => ({
     setRole: (c: string, u: string, r: number) => setRole(c, u, r), end: (c: string) => end(c),
     setRecording: (c: string, on: boolean) => setRecording(c, on), notBot: (c: string, u: string) => notBot(c, u),
     setDelegatesLocked: (c: string, l: boolean) => setDelegatesLocked(c, l), park: (c: string) => park(c), transfer: (c: string, u: string, r?: boolean, v?: boolean, x?: object) => transfer(c, u, r, v, x),
+    transferSuggestions: () => transferSuggestions(),
     context: (c: string) => callContext(c),
     makeInterpreter: (c: string, u: string, f: string, t: string) => makeInterpreter(c, u, f, t), makeAttendee: (c: string, u: string) => makeAttendee(c, u),
     setInterpreting: (c: string, l: string) => setInterpreting(c, l), setName: (c: string, n: string) => setName(c, n) },
@@ -510,6 +512,28 @@ describe("call view", () => {
     fireEvent.change(screen.getByLabelText("Search people"), { target: { value: "ca" } });
     fireEvent.click(await screen.findByRole("button", { name: "Transfer to Cara's voicemail" }));
     await waitFor(() => expect(transfer).toHaveBeenLastCalledWith("call-1", "cara", false, true, undefined));
+  });
+
+  it("suggests the people I last transferred to beneath the search, until I type a name (T-836)", async () => {
+    transferSuggestions.mockResolvedValue([{ userId: "dan", displayName: "Dan" }, { userId: "bob", displayName: "Bob" }]);
+    people.mockResolvedValue([{ userId: "cara", displayName: "Cara" }]);
+    const call = { id: "call-1", conversationId: "chat-1", video: false, state: 1, startedBy: "me", startedAt: "", answeredAt: "", endedAt: null, oneOnOne: true,
+      participants: [{ userId: "me", response: 1, joinedAt: "", displayName: "Me" }, { userId: "bob", response: 1, joinedAt: "", displayName: "Bob" }] };
+    render(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={call} permissions={15} onHangUp={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Transfer" }));
+    const list = await screen.findByRole("list", { name: "Suggested" });
+    expect(list.textContent).toContain("Dan");
+    expect(list.textContent).not.toContain("Bob"); // already in the call
+    fireEvent.click(within(list).getByRole("button", { name: "Transfer now" }));
+    await waitFor(() => expect(transfer).toHaveBeenLastCalledWith("call-1", "dan", false, false, undefined));
+  });
+
+  it("asks for no suggestions when only adding people", () => {
+    transferSuggestions.mockClear();
+    const call = { id: "call-1", conversationId: "chat-1", video: false, state: 1, startedBy: "me", startedAt: "", answeredAt: "", endedAt: null, oneOnOne: true,
+      participants: [{ userId: "me", response: 1, joinedAt: "", displayName: "Me" }, { userId: "bob", response: 1, joinedAt: "", displayName: "Bob" }] };
+    render(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={call} permissions={15} onHangUp={vi.fn()} />);
+    expect(transferSuggestions).not.toHaveBeenCalled();
   });
 
   it("shows a shield with the security code in an end-to-end encrypted call, without transfer, park, recording or adding people (T-790)", () => {

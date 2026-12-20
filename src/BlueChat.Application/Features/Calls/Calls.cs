@@ -1880,7 +1880,8 @@ public sealed class TransferCallHandler(BlueChatDbContext db, ICurrentUser curre
 
         await mediator.Send(new InviteToCall(call.Id, request.UserId), ct);
         await db.CallParticipants.Where(p => p.CallId == call.Id && p.UserId == request.UserId)
-            .ExecuteUpdateAsync(p => p.SetProperty(x => x.OnBehalfOf, currentUser.UserId), ct);
+            .ExecuteUpdateAsync(p => p.SetProperty(x => x.OnBehalfOf, currentUser.UserId).SetProperty(x => x.TransferredBy, currentUser.UserId)
+                .SetProperty(x => x.TransferredAt, clock.GetUtcNow()), ct);
         call.RingBackTo = request.RingBack ? currentUser.UserId : null;
         call.TransferredTo = request.RingBack ? request.UserId : null;
         call.TransferredAt = request.RingBack ? clock.GetUtcNow() : null;
@@ -1892,6 +1893,32 @@ public sealed class TransferCallHandler(BlueChatDbContext db, ICurrentUser curre
         await db.SaveChangesAsync(ct);
         await access.PublishAsync(call, "call.changed", ct);
         return await access.DtoAsync(call, ct);
+    }
+}
+
+/// <summary>
+/// Suggested transfer targets (T-836; Message Center MC1296872, published 2026-04-30: "they'll see a list of suggested contacts based on
+/// their transfer history, displayed as quick-select options beneath the search bar."; "Suggestions are scoped to the user's primary line
+/// and do not include transfers made on behalf of delegate or shared lines."): the people I last transferred calls to, newest first.
+/// </summary>
+public sealed record GetTransferSuggestions : IRequest<IReadOnlyList<CallPersonDto>>;
+
+public sealed class GetTransferSuggestionsHandler(BlueChatDbContext db, ICurrentUser currentUser)
+    : IRequestHandler<GetTransferSuggestions, IReadOnlyList<CallPersonDto>>
+{
+    public const int Max = 5;
+
+    public async Task<IReadOnlyList<CallPersonDto>> Handle(GetTransferSuggestions request, CancellationToken ct)
+    {
+        var recent = await db.CallParticipants.AsNoTracking().Where(p => p.TransferredBy == currentUser.UserId && p.TransferredAt != null)
+            .GroupBy(p => p.UserId).Select(g => new { UserId = g.Key, Last = g.Max(p => p.TransferredAt) })
+            .OrderByDescending(x => x.Last).Take(Max * 2).ToListAsync(ct);
+        var ids = recent.Select(x => x.UserId).ToList();
+        // Still someone a call can go to: active, in the organisation.
+        var people = await db.Users.AsNoTracking().Where(u => ids.Contains(u.Id) && u.Status == UserStatus.Active && !u.IsGuest
+                && u.ExternalTenantId == null && u.BotId == null && u.ApplicationClientId == null)
+            .Select(u => new { u.Id, u.DisplayName }).ToDictionaryAsync(u => u.Id, u => u.DisplayName, ct);
+        return recent.Where(x => people.ContainsKey(x.UserId)).Take(Max).Select(x => new CallPersonDto(x.UserId, people[x.UserId])).ToList();
     }
 }
 

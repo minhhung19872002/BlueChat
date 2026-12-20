@@ -164,6 +164,16 @@ function InviteSearch({ callId, inCall, autoFocus = false, onTransferred, ringBa
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<{ userId: string; displayName: string }[]>([]);
   const [added, setAdded] = useState<string[]>([]);
+  // Suggested transfer targets (T-836; MC1296872: "suggested contacts based on their transfer history, displayed as quick-select options
+  // beneath the search bar"): until I type a name.
+  const [suggested, setSuggested] = useState<{ userId: string; displayName: string }[]>([]);
+  useEffect(() => {
+    if (!onTransferred) return;
+    let live = true;
+    void callsApi.transferSuggestions().then((people) => { if (live) setSuggested(people); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [onTransferred]);
+  const shown = onTransferred && query.trim().length < 2 ? suggested : found;
   useEffect(() => {
     if (query.trim().length < 2) { setFound([]); return; }
     let live = true;
@@ -173,8 +183,9 @@ function InviteSearch({ callId, inCall, autoFocus = false, onTransferred, ringBa
   return (
     <>
       <input autoFocus={autoFocus} aria-label={t("call.searchPeople")} placeholder={t("call.searchPeople")} value={query} onChange={(event) => setQuery(event.target.value)} />
-      <ul>
-        {found.filter((p) => !inCall.includes(p.userId) && !inCall.includes(p.userId.replace(/-/g, ""))).map((p) => (
+      {shown === suggested && suggested.length > 0 && <div className="bc-call-suggested">{t("call.transferSuggested")}</div>}
+      <ul aria-label={shown === suggested && suggested.length > 0 ? t("call.transferSuggested") : undefined}>
+        {shown.filter((p) => !inCall.includes(p.userId) && !inCall.includes(p.userId.replace(/-/g, ""))).map((p) => (
           <li key={p.userId}>
             <span>{p.displayName}</span>
             {onTransferred

@@ -263,6 +263,8 @@ export const callsApi = {
   decline: (callId: string) => request<CallInfo>("POST", `/api/v1/calls/${callId}/decline`),
   /** Adds someone to the call (T-134): they ring and may join. */
   invite: (callId: string, userId: string) => request<CallInfo>("POST", `/api/v1/calls/${callId}/participants`, { userId }),
+  /** The people I last transferred calls to (T-836), newest first. */
+  transferSuggestions: () => request<{ userId: string; displayName: string }[]>("GET", "/api/v1/calls/transfer-suggestions"),
   /** "Transfer now" (T-779): the person I am talking to rings someone else, for me. */
   transfer: (callId: string, userId: string, ringBack = false, toVoicemail = false, context?: { topic: string; summary: string }) =>
     request<CallInfo>("POST", `/api/v1/calls/${callId}/transfer`, { userId, ringBack, toVoicemail, topic: context?.topic || null, summary: context?.summary || null }),
