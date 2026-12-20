@@ -542,7 +542,24 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   useEffect(() => { if (!call?.parked) setParkCode(null); }, [call?.parked]);
   /** Zoom on the shared screen I watch (T-158): 1 fits, up to 3×; the tile scrolls to pan. */
   const [zoom, setZoom] = useState(1);
-  const screenScroll = useRef<HTMLDivElement>(null);
+  const screenScroll = useRef<HTMLDivElement | null>(null);
+  // Pinch to zoom on a touchpad (T-826; Message Center MC1532242, updated 2026-11-24: "pinch-to-zoom using your touchpad",
+  // "Existing zoom controls remain available"): browsers send a pinch as a wheel turn with Ctrl held. Not passive, so the page itself
+  // does not zoom instead.
+  const unpinch = useRef<(() => void) | null>(null);
+  const attachScreenScroll = useCallback((node: HTMLDivElement | null) => {
+    unpinch.current?.();
+    unpinch.current = null;
+    screenScroll.current = node;
+    if (!node) return;
+    const pinch = (event: WheelEvent) => {
+      if (!event.ctrlKey) return;
+      event.preventDefault();
+      setZoom((z) => Math.min(3, Math.max(1, Math.round(z * Math.exp(-event.deltaY / 100) * 100) / 100)));
+    };
+    node.addEventListener("wheel", pinch, { passive: false });
+    unpinch.current = () => node.removeEventListener("wheel", pinch);
+  }, []);
   /**
    * How tall the shared screen is, in % of the window, set with the divider under it (T-321; Microsoft Support "What's new in Microsoft
    * Teams", April 2026, read 2026-12-13: drag the divider between shared content and the video gallery). Null keeps the layout's size.
@@ -1034,7 +1051,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
             return <div className="bc-call-beside">{face ? <TrackVideo track={face} label={name} muted />
               : <span className="bc-call-initials" aria-hidden="true">{name.slice(0, 1).toUpperCase()}</span>}</div>;
           })()}
-          <div className="bc-call-screen-scroll" data-zoomed={zoom > 1} ref={screenScroll}>
+          <div className="bc-call-screen-scroll" data-zoomed={zoom > 1} ref={attachScreenScroll}>
             <div className="bc-call-screen-picture" style={{ inlineSize: `${zoom * 100}%`, blockSize: `${zoom * 100}%` }}><TrackVideo track={track} label={t("call.screenOf", { name })} muted />
               {watermark?.sharedContent && <Watermark text={watermark.text} opacity={watermark.sharedContentOpacity}
                 pattern={watermark.sharedContentPattern} />}

@@ -59,7 +59,10 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
   const copyOff = useSession((s) => s.me?.copyRestriction) === false && mine;
   const qaOff = useSession((s) => s.me?.meetingQa) === false && mine;
   // No automatic recording (T-624) and who records fixed (T-625) by my meeting policy.
-  const noAutoRecording = useSession((s) => s.me?.autoRecording) === false && mine;
+  // Not offered when my policy turns automatic recording off, nor when it does not let me record at all (T-826; Message Center
+  // MC1508234, updated 2026-11-10: "Organizers will only see automatic recording and transcription options allowed by their effective
+  // Teams meeting policy"; recording and transcription both blocked: "The automatic setting is not shown"; BlueChat does not transcribe).
+  const noAutoRecording = useSession((s) => s.me?.autoRecording === false || s.me?.cloudRecording === false) && mine;
   const recordersFixed = useSession((s) => s.me?.chooseRecorders) === false && mine;
   // Hidden attendee names not offered by my meeting policy (T-626).
   const noMasking = useSession((s) => s.me?.hideAttendeeNames) === false && mine;

@@ -253,6 +253,15 @@ describe("meeting options: recording as my meeting policy says (T-624, T-625)", 
     expect(screen.queryByLabelText("meetingOptions.recordAutomatically")).toBeNull();
     session.me = {};
   });
+
+  it("hides automatic recording when my policy does not let me record (T-826)", async () => {
+    options.mockResolvedValue(base);
+    session.me = { cloudRecording: false };
+    open();
+    await screen.findByLabelText("meetingOptions.recorders");
+    expect(screen.queryByLabelText("meetingOptions.recordAutomatically")).toBeNull();
+    session.me = {};
+  });
 });
 
 describe("meeting options: hidden names not offered by my meeting policy (T-626)", () => {

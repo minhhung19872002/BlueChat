@@ -239,6 +239,15 @@ describe("call view", () => {
     expect((scrollBy.mock.lastCall![0] as { left: number }).left).toBeGreaterThanOrEqual(0);
     fireEvent.keyDown(window, { code: "Digit0", altKey: true, shiftKey: true });
     expect(percent()).toContain("100%");
+    // Pinch on a touchpad (T-826): a wheel turn with Ctrl zooms the screen, not the page; a plain wheel turn only scrolls.
+    const pinchOut = new WheelEvent("wheel", { deltaY: -69.3, ctrlKey: true, cancelable: true });
+    act(() => { scroll.dispatchEvent(pinchOut); });
+    expect(pinchOut.defaultPrevented).toBe(true);
+    expect(percent()).toContain("200%");
+    act(() => { scroll.dispatchEvent(new WheelEvent("wheel", { deltaY: -500, cancelable: true })); });
+    expect(percent()).toContain("200%");
+    act(() => { scroll.dispatchEvent(new WheelEvent("wheel", { deltaY: 1000, ctrlKey: true, cancelable: true })); });
+    expect(percent()).toContain("100%");
     vi.unstubAllGlobals();
   });
 
