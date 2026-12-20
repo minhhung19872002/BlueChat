@@ -44,6 +44,11 @@ public sealed class MeController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<IReadOnlyList<BlueChat.Application.Features.Chat.BlockedContactDto>>> BlockedContacts(CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new BlueChat.Application.Features.Chat.GetBlockedContacts(), ct));
 
+    /// <summary>The people whose call group the caller is in (T-767).</summary>
+    [HttpGet("call-group-memberships")]
+    public async Task<ApiResponse<IReadOnlyList<CallGroupMembershipDto>>> CallGroupMemberships(CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetMyCallGroupMemberships(), ct));
+
     /// <summary>The people the caller takes calls for as their delegate (T-530).</summary>
     [HttpGet("delegators")]
     public async Task<ApiResponse<IReadOnlyList<DelegatorDto>>> Delegators(CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new GetMyDelegators(), ct));

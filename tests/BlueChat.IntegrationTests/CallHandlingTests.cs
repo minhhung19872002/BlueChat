@@ -106,6 +106,25 @@ public sealed class CallHandlingTests(StackFixture stack)
         await SettingsAsync(bob, new() { ["callHandling"] = "alsoRing", ["callGroupOrder"] = "everyone" });
         await SettingsAsync(cara, new() { ["callGroupCalls"] = false });
 
+        // Each member sets how each call group notifies them (T-767): Dan sees he is in Bob's; muted, he is not rung; a banner rings him
+        // for Bob (the app shows it without ringing).
+        (await DataAsync(await dan.Client.GetAsync("/api/v1/me/call-group-memberships"))).EnumerateArray().Select(m => m.GetProperty("displayName").GetString())
+            .Should().Equal("Bob");
+        await SettingsAsync(dan, new() { ["callGroupNotifications"] = new Dictionary<Guid, string> { [bob.Id] = "mute" } });
+        call = await CallAsync(alice, chat);
+        Responses(call).Keys.Should().BeEquivalentTo([alice.Id, bob.Id]);
+        await EndAsync(alice, call);
+        await SettingsAsync(dan, new() { ["callGroupNotifications"] = new Dictionary<Guid, string> { [bob.Id] = "banner" } });
+        call = await CallAsync(alice, chat);
+        call.GetProperty("participants").EnumerateArray().Single(p => p.GetProperty("userId").GetGuid() == dan.Id).GetProperty("onBehalfOf").GetGuid().Should().Be(bob.Id);
+        await EndAsync(alice, call);
+        await SettingsAsync(dan, new() { ["callGroupNotifications"] = new Dictionary<Guid, string>() });
+        // "You can only use InOrder, if the call group has 5 or less members."
+        (await bob.Client.PutAsJsonAsync("/api/v1/me/settings", await MergedAsync(bob, new()
+        {
+            ["callGroupOrder"] = "inOrder", ["callGroup"] = Enumerable.Range(0, 6).Select(_ => Guid.NewGuid()).ToArray(),
+        }))).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
         // "If unanswered" to a contact after 5 seconds (T-766): Bob rings alone; then he has missed it and Dan rings for him, 30 seconds more.
         await SettingsAsync(bob, new() { ["callHandling"] = "ring", ["ringSeconds"] = 5, ["unansweredTarget"] = "person", ["unansweredTargetUserId"] = dan.Id });
         call = await CallAsync(alice, chat);

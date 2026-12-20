@@ -66,6 +66,8 @@ export const api = {
   saveSettings: (s: UserSettings) => request<UserSettings>("PUT", "/api/v1/me/settings", s),
   /** The people I take calls for as their delegate (T-530). */
   delegators: () => request<{ userId: string; displayName: string }[]>("GET", "/api/v1/me/delegators"),
+  /** Whose call groups I am in (T-767). */
+  callGroupMemberships: () => request<{ userId: string; displayName: string }[]>("GET", "/api/v1/me/call-group-memberships"),
   /** A delegator's call and delegate settings, when they let me manage them (T-540). */
   delegatorCallSettings: (delegatorId: string) => request<UserSettings>("GET", `/api/v1/me/delegators/${delegatorId}/call-settings`),
   saveDelegatorCallSettings: (delegatorId: string, settings: UserSettings) =>

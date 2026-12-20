@@ -7,7 +7,7 @@ import { startRing } from "./ringtone";
 const QUICK_REPLIES = ["call.replyLater", "call.replyBusy", "call.replyText"] as const;
 
 /** An incoming call (T-132): who calls, answer with or without video, decline, or decline with a message. Rings while shown. */
-export function IncomingCall({ callerName, video, screenShare = false, scamSuspected = false, onBehalfOf = null, onAccept, onDecline, onReply }: {
+export function IncomingCall({ callerName, video, screenShare = false, scamSuspected = false, onBehalfOf = null, quiet = false, onAccept, onDecline, onReply }: {
   callerName: string; video: boolean; onAccept: (video: boolean) => void; onDecline: () => void; onReply: (text: string) => void;
   /** Shared from the chat (T-481): an invitation to watch their screen, joined without my camera. */
   screenShare?: boolean;
@@ -15,6 +15,8 @@ export function IncomingCall({ callerName, video, screenShare = false, scamSuspe
   scamSuspected?: boolean;
   /** Rung for someone else's call (T-528): forwarded to me, or my call group. */
   onBehalfOf?: string | null;
+  /** A call group I set to "Banner" (T-767): shown without ringing. */
+  quiet?: boolean;
 }) {
   const { t } = useTranslation();
   const [replying, setReplying] = useState(false);
@@ -23,7 +25,7 @@ export function IncomingCall({ callerName, video, screenShare = false, scamSuspe
   const accept = inDesktopApp() ? "Ctrl+Shift" : "Alt+Shift";
   // "Play sound with incoming calls" (T-571): off, the call shows without ringing.
   const callSounds = useSession((state) => state.settings.callSounds ?? true);
-  useEffect(() => callSounds ? startRing(ringtone) : undefined, [ringtone, callSounds]);
+  useEffect(() => callSounds && !quiet ? startRing(ringtone) : undefined, [ringtone, callSounds, quiet]);
   // Microsoft Support "Keyboard shortcuts for Microsoft Teams" (read 2026-12-14): "Accept video call." Ctrl+Shift+A, "Accept audio
   // call." Ctrl+Shift+S, "Decline call." Ctrl+Shift+D (T-389); the web app accepts with Alt+Shift+A and Alt+Shift+S (T-433), which a
   // browser does not keep for itself. Both work everywhere; the buttons name the one for where BlueChat runs.

@@ -20,12 +20,13 @@ import { PreJoin, type PreJoinChoice } from "./PreJoin";
 import { LobbyArrivals, LobbyChat } from "./LobbyChat";
 import "./calls.css";
 import { useActiveCall } from "./activeCall";
+import { useSession } from "../store/session";
 import { captureProtectionHost } from "../desktop/bridge";
 import { voicemailApi, type VoicemailTarget } from "../api/voicemail";
 import { LeaveVoicemail } from "./LeaveVoicemail";
 import type { CallWatermark } from "./Watermark";
 
-interface Ringing { call: CallInfo; callerName: string; scamSuspected?: boolean; onBehalfOf?: string | null }
+interface Ringing { call: CallInfo; callerName: string; scamSuspected?: boolean; onBehalfOf?: string | null; onBehalfOfId?: string | null }
 
 interface CallContextValue {
   /** Starts a call in a chat, or joins the one going on there (T-130). */
@@ -263,6 +264,8 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
     await start(conversationId, false, undefined, screen);
   }, [start]);
 
+  // "Banner" for a call group (T-767): its calls show without ringing.
+  const groupNotifications = useSession((state) => state.settings.callGroupNotifications);
   useEffect(() => onEvent((event) => {
     const payload = event.payload as { call?: CallInfo; callerName?: string; callId?: string; hostId?: string; meId?: string; scamSuspected?: boolean };
     // A call of another organisation (T-239): its routes go through that host, where I am `meId`.
@@ -272,7 +275,8 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
     const mineRinging = payload.call?.participants.find((p) => p.userId === self);
     if (event.type === "call.ringing" && payload.call && payload.call.startedBy !== self && !activeRef.current
       && (!mineRinging || mineRinging.response === CallResponse.Pending)) {
-      setRinging({ call: payload.call, callerName: payload.callerName ?? "", scamSuspected: payload.scamSuspected === true, onBehalfOf: mineRinging?.onBehalfOfName ?? null });
+      setRinging({ call: payload.call, callerName: payload.callerName ?? "", scamSuspected: payload.scamSuspected === true, onBehalfOf: mineRinging?.onBehalfOfName ?? null,
+        onBehalfOfId: mineRinging?.onBehalfOf ?? null });
     } else if (event.type === "recording.changed" && payload.callId && activeRef.current?.call.id === payload.callId) {
       // The recorder finished or failed (BUG-085): the room's "recording" state is read again.
       void callsApi.get(payload.callId).then((call) => setActive((current) => current?.call.id === call.id ? { ...current, call } : current))
@@ -400,6 +404,7 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
       {children}
       {ringing && !active && <IncomingCall callerName={ringing.callerName} video={ringing.call.video} screenShare={ringing.call.screenShare === true}
         scamSuspected={ringing.scamSuspected === true} onBehalfOf={ringing.onBehalfOf ?? null}
+        quiet={ringing.onBehalfOfId != null && groupNotifications?.[ringing.onBehalfOfId] === "banner"}
         onAccept={(video) => void join(ringing.call, video)}
         onDecline={() => { void callsApi.decline(ringing.call.id).catch(() => undefined); setRinging(null); }}
         onReply={(text) => {

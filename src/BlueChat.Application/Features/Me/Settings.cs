@@ -149,6 +149,14 @@ public sealed record UserSettingsDto
     /// <summary>Rung for the call groups I am in: "call group notifications are off by default".</summary>
     public bool CallGroupCalls { get; init; }
 
+    /// <summary>How each call group I am in notifies me (T-767; Set-CsUserCallingSettings, updated 2026-10-30: "the notification setting
+    /// for a member for a particular call group is defined on the member"; Ring, Mute and Banner), by the group's owner: "ring" (the
+    /// default), "banner" (shown without ringing) or "mute" (not rung).</summary>
+    public IReadOnlyDictionary<Guid, string> CallGroupNotifications { get; init; } = new Dictionary<Guid, string>();
+
+    /// <summary>"You can only use InOrder, if the call group has 5 or less members." (T-767)</summary>
+    public const int MaxInOrderCallGroup = 5;
+
     /// <summary>My delegates (T-529; Microsoft Support "Share a phone line with a delegate in Microsoft Teams", read 2026-12-14): people
     /// who "make and receive calls on someone else's behalf"; the list "will be a selection in your call forwarding and simultaneous
     /// ring options".</summary>
@@ -410,6 +418,10 @@ public sealed class UpdateMySettingsValidator : AbstractValidator<UpdateMySettin
         RuleFor(x => x.Settings.RingSeconds).Must(value => value is 5 or 15 || (value is >= 10 and <= 60 && value % 10 == 0)).WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.UnansweredTarget).Must(value => value is "voicemail" or "person" or "callGroup" or "delegates").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.CallGroupOrder).Must(value => value is "everyone" or "inOrder").WithErrorCode("settings_invalid");
+        RuleFor(x => x.Settings).Must(s => s.CallGroupOrder != "inOrder" || s.CallGroup.Count <= UserSettingsDto.MaxInOrderCallGroup)
+            .WithErrorCode("settings_invalid");
+        RuleFor(x => x.Settings.CallGroupNotifications).Must(map => map.Count <= 200 && map.Values.All(v => v is "ring" or "banner" or "mute"))
+            .WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.AlsoRingDelaySeconds).Must(value => value is >= 0 and <= 20 && value % 5 == 0).WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.CallTarget).Must(value => value is "person" or "callGroup" or "delegates" or "voicemail").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.DelegatesWithoutHeldPickUp).Must((request, ids) => ids is not null && ids.Distinct().Count() == ids.Count
@@ -705,6 +717,24 @@ public sealed record DelegatorDto(Guid UserId, string DisplayName, IReadOnlyList
 public sealed record DelegatorCallPerson(Guid UserId, string DisplayName);
 
 /// <summary>The people I take calls for: those whose delegates include me.</summary>
+/// <summary>Someone whose call group I am in (T-767): "In [number] call groups", each with how it notifies me.</summary>
+public sealed record CallGroupMembershipDto(Guid UserId, string DisplayName);
+
+public sealed record GetMyCallGroupMemberships : IRequest<IReadOnlyList<CallGroupMembershipDto>>;
+
+public sealed class GetMyCallGroupMembershipsHandler(BlueChatDbContext db, ICurrentUser me)
+    : IRequestHandler<GetMyCallGroupMemberships, IReadOnlyList<CallGroupMembershipDto>>
+{
+    public async Task<IReadOnlyList<CallGroupMembershipDto>> Handle(GetMyCallGroupMemberships request, CancellationToken ct)
+    {
+        var mine = me.UserId.ToString();
+        var owners = await db.UserSettings.FromSqlInterpolated($"SELECT * FROM org.user_settings WHERE settings -> 'callGroup' ? {mine}")
+            .AsNoTracking().Select(s => s.UserId).ToListAsync(ct);
+        return await db.Users.AsNoTracking().Where(u => owners.Contains(u.Id) && u.Status == UserStatus.Active).OrderBy(u => u.DisplayName)
+            .Select(u => new CallGroupMembershipDto(u.Id, u.DisplayName)).ToListAsync(ct);
+    }
+}
+
 public sealed record GetMyDelegators : IRequest<IReadOnlyList<DelegatorDto>>;
 
 public sealed class GetMyDelegatorsHandler(BlueChatDbContext db, ICurrentUser me) : IRequestHandler<GetMyDelegators, IReadOnlyList<DelegatorDto>>

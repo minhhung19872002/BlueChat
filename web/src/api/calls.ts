@@ -52,6 +52,8 @@ export interface CallInfo {
   participants: { userId: string; response: number; joinedAt: string | null; role?: number | null; displayName?: string | null;
     /** Rung for this person's one-on-one call (T-528): forwarded to me, or also ringing me. */
     onBehalfOfName?: string | null;
+    /** Whose call (T-767): their call group's notification for me. */
+    onBehalfOf?: string | null;
     /** A delegate resumed my held call (T-541): who; my own leg ends. */
     handedOverToName?: string | null;
     /** An interpreter who switched direction (T-598): the language they interpret into now. */

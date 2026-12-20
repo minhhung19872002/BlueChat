@@ -45,6 +45,8 @@ export interface UserSettings {
   /** "If unanswered" (T-766): voicemail (or a missed call when voicemail is off), a contact, my call group or my delegates. */
   unansweredTarget?: "voicemail" | "person" | "callGroup" | "delegates";
   unansweredTargetUserId?: string | null;
+  /** How each call group I am in notifies me (T-767), by its owner: ring (default), banner (no ringing) or mute. */
+  callGroupNotifications?: Record<string, "ring" | "banner" | "mute">;
   callTarget?: "person" | "callGroup" | "delegates" | "voicemail";
   /** My delegates (T-529): a choice for forwarding and also ringing. */
   delegates?: string[];

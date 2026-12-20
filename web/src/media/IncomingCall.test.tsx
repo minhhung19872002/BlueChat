@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { IncomingCall } from "./IncomingCall";
 
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
-vi.mock("./ringtone", () => ({ startRing: () => () => undefined }));
+const startRing = vi.fn((_tone: string) => () => undefined);
+vi.mock("./ringtone", () => ({ startRing: (tone: string) => startRing(tone) }));
 afterEach(cleanup);
 
 const noop = () => undefined;
@@ -12,6 +13,16 @@ describe("an incoming call", () => {
   it("says for whom it rings when the call was forwarded or rings a call group (T-528)", () => {
     render(<IncomingCall callerName="Alice" video={false} onBehalfOf="Bob" onAccept={noop} onDecline={noop} onReply={noop} />);
     expect(screen.getByText("call.onBehalfOf")).toBeTruthy();
+  });
+
+  it("shows a call group's call without ringing when I set it to Banner (T-767)", () => {
+    startRing.mockClear();
+    render(<IncomingCall callerName="Alice" video={false} onBehalfOf="Bob" quiet onAccept={noop} onDecline={noop} onReply={noop} />);
+    expect(screen.getByText("call.onBehalfOf")).toBeTruthy();
+    expect(startRing).not.toHaveBeenCalled();
+    cleanup();
+    render(<IncomingCall callerName="Alice" video={false} onBehalfOf="Bob" onAccept={noop} onDecline={noop} onReply={noop} />);
+    expect(startRing).toHaveBeenCalled();
   });
 
   it("rings without a warning from someone not suspected", () => {

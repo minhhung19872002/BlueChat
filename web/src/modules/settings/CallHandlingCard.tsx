@@ -10,6 +10,8 @@ import "./SignLanguageCard.css";
 
 /** As many people as a call group holds (UserSettingsDto.MaxCallGroup): "A call group can contain up to 25 people." */
 export const MAX_CALL_GROUP = 25;
+/** UserSettingsDto.MaxInOrderCallGroup. */
+export const MAX_IN_ORDER = 5;
 
 /**
  * Call handling (T-528). Microsoft Support "Call forwarding, call groups, and simultaneous ring in Microsoft Teams" (read 2026-12-14):
@@ -30,6 +32,9 @@ export function CallHandlingCard({ settings, apply, own = true }: { settings: Us
   const managers = settings.delegatesWhoManage ?? [];
   const noPickUp = settings.delegatesWithoutHeldPickUp ?? [];
   const delegators = useQuery({ queryKey: ["me", "delegators"], queryFn: api.delegators, enabled: own });
+  const memberships = useQuery({ queryKey: ["me", "callGroupMemberships"], queryFn: api.callGroupMemberships,
+    enabled: own && settings.callGroupCalls === true });
+  const notifications = settings.callGroupNotifications ?? {};
   // What my calling policy lets me set up (T-636); someone else's settings are checked by the server when calls come.
   const me = useSession((s) => s.me);
   const allows = { person: !own || me?.callForwarding !== false, callGroup: !own || me?.callGroups !== false, delegates: !own || me?.delegation !== false };
@@ -68,7 +73,9 @@ export function CallHandlingCard({ settings, apply, own = true }: { settings: Us
     {/* Ring order (T-765): "Everyone at once" or "In the order below", the members moved into the order wanted. */}
     {allows.callGroup && group.length > 1 && <Form.Item label={t("settings.ringOrder")} htmlFor="bc-ring-order">
       <Select id="bc-ring-order" value={order} onChange={(value: "everyone" | "inOrder") => apply({ callGroupOrder: value })}
-        options={[{ value: "everyone", label: t("settings.everyoneAtOnce") }, { value: "inOrder", label: t("settings.inOrderBelow") }]} />
+        options={[{ value: "everyone", label: t("settings.everyoneAtOnce") },
+          // "You can only use InOrder, if the call group has 5 or less members." (T-767)
+          { value: "inOrder", label: t("settings.inOrderBelow"), disabled: group.length > MAX_IN_ORDER }]} />
     </Form.Item>}
     {allows.callGroup && <People legend={t("settings.callGroup", { count: group.length, max: MAX_CALL_GROUP })} chosen={group} max={MAX_CALL_GROUP}
       onChange={(ids) => apply({ callGroup: ids })}
@@ -106,6 +113,16 @@ export function CallHandlingCard({ settings, apply, own = true }: { settings: Us
     {own && <Form.Item label={t("settings.callGroupCalls")} extra={t("settings.callGroupCallsHelp")} htmlFor="bc-call-group-calls">
       <Switch id="bc-call-group-calls" checked={settings.callGroupCalls === true} onChange={(value) => apply({ callGroupCalls: value })} />
     </Form.Item>}
+    {/* T-767: each call group I am in notifies me with Ring, Banner or Mute, set on me. */}
+    {own && settings.callGroupCalls === true && (memberships.data ?? []).length > 0 && <fieldset className="bc-settings-signers">
+      <legend>{t("settings.inCallGroups", { count: memberships.data!.length })}</legend>
+      {memberships.data!.map((owner) => <Form.Item key={owner.userId} label={owner.displayName} htmlFor={`bc-group-notify-${owner.userId}`}>
+        <Select id={`bc-group-notify-${owner.userId}`} value={notifications[owner.userId] ?? "ring"}
+          onChange={(value: "ring" | "banner" | "mute") => apply({ callGroupNotifications: { ...notifications, [owner.userId]: value } })}
+          options={[{ value: "ring", label: t("settings.groupRing") }, { value: "banner", label: t("settings.groupBanner") },
+            { value: "mute", label: t("settings.groupMute") }]} />
+      </Form.Item>)}
+    </fieldset>}
     <p><small>{t("settings.callHandlingHint")}</small></p>
   </Card>;
 }

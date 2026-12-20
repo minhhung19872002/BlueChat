@@ -6,7 +6,8 @@ import type { UserSettings } from "../../api/types";
 
 const person = vi.fn((id: string) => Promise.resolve({ userId: id, displayName: id === "u1" ? "Cara" : "Dan" }));
 const delegators = vi.fn(() => Promise.resolve([] as { userId: string; displayName: string }[]));
-vi.mock("../../api/client", () => ({ api: { person: (id: string) => person(id), delegators: () => delegators() } }));
+const memberships = vi.fn(() => Promise.resolve([{ userId: "o1", displayName: "Olga" }]));
+vi.mock("../../api/client", () => ({ api: { person: (id: string) => person(id), delegators: () => delegators(), callGroupMemberships: () => memberships() } }));
 const people = vi.fn((_q: string) => Promise.resolve([{ userId: "u1", displayName: "Cara" }, { userId: "u2", displayName: "Dan" }]));
 vi.mock("../../api/calls", () => ({ callsApi: { people: (q: string) => people(q) } }));
 Object.defineProperty(window, "matchMedia", { writable: true, value: () => ({ matches: false, addListener: () => undefined, removeListener: () => undefined,
@@ -65,6 +66,19 @@ describe("call handling (T-528)", () => {
     cleanup();
     show({ callHandling: "forward", callTarget: "person" }, apply);
     expect(screen.queryByLabelText("If unanswered")).toBeNull();
+  });
+
+  it("sets how each call group I am in notifies me, and rings in order only up to 5 members (T-767)", async () => {
+    const apply = show({ callGroupCalls: true, callGroupNotifications: { o1: "banner" } });
+    expect(await screen.findByText("In 1 call group")).toBeTruthy();
+    expect(screen.getByTitle("Banner only")).toBeTruthy();
+    fireEvent.mouseDown(screen.getByLabelText("Olga"));
+    fireEvent.click(await screen.findByText("Mute"));
+    expect(apply).toHaveBeenCalledWith({ callGroupNotifications: { o1: "mute" } });
+    cleanup();
+    show({ callHandling: "forward", callTarget: "callGroup", callGroup: ["u1", "u2", "u3", "u4", "u5", "u6"] });
+    fireEvent.mouseDown(screen.getByLabelText("Ring order"));
+    expect((await screen.findByText("In the order below")).closest(".ant-select-item")?.className).toContain("disabled");
   });
 
   it("forwards every call to voicemail, unless the calling policy turns voicemail off (T-763)", () => {

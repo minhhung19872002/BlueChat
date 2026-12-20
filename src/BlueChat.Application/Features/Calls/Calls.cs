@@ -63,7 +63,9 @@ public sealed record CallParticipantDto(Guid UserId, CallResponse Response, Date
     /// <summary>The name shown is one they gave themselves in this meeting (T-664): "(Edited)" by it.</summary>
     bool NameEdited = false,
     /// <summary>Came in view-only after the meeting was full (T-719): not listed in the People panel (T-722).</summary>
-    bool ViewOnly = false);
+    bool ViewOnly = false,
+    /// <summary>Whose one-on-one call this person is rung for (T-767): their call group's notification for them.</summary>
+    Guid? OnBehalfOf = null);
 
 /// <summary>What a browser needs to join: the ticket and the node's signalling WebSocket.</summary>
 public sealed record CallTicketDto(Guid CallId, string Ticket, string SignalUrl, string Participant, DateTimeOffset ExpiresAt,
@@ -190,7 +192,7 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
             .Where(x => x.DisplayName != null).OrderBy(x => x.p.CreatedAt)
             .Select(x => new CallParticipantDto(x.p.UserId, x.p.Response, x.p.JoinedAt, x.p.Role, x.DisplayName, x.p.GuestName != null,
                 x.p.MicDisabled, x.p.CameraDisabled, x.Trust, false, x.p.SuspectedBot, x.OnBehalfOfName, x.HandedOverToName, x.p.InterpretingInto, x.p.BroughtOnScreen,
-                x.p.MeetingName != null, x.p.ViewOnly)).ToListAsync(ct);
+                x.p.MeetingName != null, x.p.ViewOnly, x.p.OnBehalfOf)).ToListAsync(ct);
         var outsiders = participants.Where(p => p.Trust == 2).Select(p => p.UserId).ToList();
         if (outsiders.Count > 0)
         {
@@ -616,10 +618,11 @@ public sealed class StartCallHandler(BlueChatDbContext db, ICurrentUser currentU
             && !u.IsGuest && u.BotId == null && u.ApplicationClientId == null).Select(u => u.Id).ToListAsync(ct);
         if (targetType == "callGroup")
         {
-            // Call group calls reach only members who turned them on.
+            // Call group calls reach only members who turned them on, and did not mute this group (T-767).
             var settings = await db.UserSettings.AsNoTracking().Where(s => people.Contains(s.UserId)).Select(s => new { s.UserId, s.Settings }).ToListAsync(ct);
             people = settings.Where(s => System.Text.Json.JsonSerializer.Deserialize<BlueChat.Application.Features.Me.UserSettingsDto>(s.Settings,
-                BlueChat.Application.Features.Me.UserSettingsDto.Json)?.CallGroupCalls == true).Select(s => s.UserId).ToList();
+                BlueChat.Application.Features.Me.UserSettingsDto.Json) is { CallGroupCalls: true } member
+                && member.CallGroupNotifications.GetValueOrDefault(called) != "mute").Select(s => s.UserId).ToList();
         }
 
         var blocked = await barriers.BlockedForAsync(currentUser.UserId, ct);
