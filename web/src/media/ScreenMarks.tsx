@@ -13,8 +13,12 @@ const STEP = 25;
  * single shared window). Laid over the picture at its own aspect ratio, so a point means the same place on everyone's screen. With
  * `onMark` it is a drawing surface: a pen to choose, a stroke per press of the pointer; with `onClear` the marks can be wiped.
  */
-export function ScreenMarks({ marks, aspect, onMark, onClear }: {
+export function ScreenMarks({ marks, aspect, onMark, onClear, lasers = {}, onPoint }: {
   marks: ScreenMark[];
+  /** Laser pointers to show (T-789), by person. */
+  lasers?: Record<string, { x: number; y: number }>;
+  /** With it, a laser pointer to choose instead of a pen: where I point goes to everyone, nothing is drawn. */
+  onPoint?: (at: [number, number] | null) => void;
   /** The shared picture's width over its height. */
   aspect: number;
   onMark?: (id: string, color: number, points: number[]) => void;
@@ -22,6 +26,15 @@ export function ScreenMarks({ marks, aspect, onMark, onClear }: {
 }) {
   const { t } = useTranslation();
   const [pen, setPen] = useState(0);
+  // Microsoft Support "Laser point or draw on PowerPoint slides in Microsoft Teams meetings" (T-789): a laser pointer beside the pens.
+  const [laser, setLaser] = useState(false);
+  const lastPoint = useRef(0);
+  const point = (event: PointerEvent<SVGSVGElement>) => {
+    const now = Date.now();
+    if (now - lastPoint.current < 50) return;
+    lastPoint.current = now;
+    onPoint?.(at(event));
+  };
   const [drawing, setDrawing] = useState<number[] | null>(null);
   const surface = useRef<SVGSVGElement>(null);
   const at = (event: PointerEvent<SVGSVGElement>): [number, number] => {
@@ -37,8 +50,9 @@ export function ScreenMarks({ marks, aspect, onMark, onClear }: {
   return <div className="bc-marks" style={{ ["--bc-marks-aspect" as string]: String(aspect) }}>
     <svg ref={surface} className={onMark ? "bc-marks-surface is-drawing" : "bc-marks-surface"} viewBox={`0 0 ${MARK_SCALE} ${MARK_SCALE}`}
       preserveAspectRatio="none" role={onMark ? "img" : undefined} aria-label={onMark ? t("call.marksSurface") : undefined} aria-hidden={onMark ? undefined : true}
-      onPointerDown={onMark ? (event) => { event.currentTarget.setPointerCapture?.(event.pointerId); setDrawing(at(event)); } : undefined}
-      onPointerMove={onMark ? (event) => {
+      onPointerDown={onMark && !laser ? (event) => { event.currentTarget.setPointerCapture?.(event.pointerId); setDrawing(at(event)); } : undefined}
+      onPointerLeave={laser ? () => onPoint?.(null) : undefined}
+      onPointerMove={laser ? point : onMark ? (event) => {
         if (!drawing) return;
         const [x, y] = at(event);
         const lastX = drawing[drawing.length - 2]!, lastY = drawing[drawing.length - 1]!;
@@ -47,10 +61,13 @@ export function ScreenMarks({ marks, aspect, onMark, onClear }: {
       onPointerUp={onMark ? finish : undefined} onPointerCancel={onMark ? () => setDrawing(null) : undefined}>
       {marks.map((mark) => <polyline key={`${mark.participant}-${mark.id}`} className="bc-mark" style={{ stroke: pens[mark.color % MARK_PENS] }} points={line(mark.points)} />)}
       {drawing && <polyline className="bc-mark" style={{ stroke: pens[pen] }} points={line(drawing.length === 2 ? [...drawing, ...drawing] : drawing)} />}
+      {Object.entries(lasers).map(([who, spot]) => <ellipse key={who} className="bc-laser" cx={spot.x} cy={spot.y} rx={70} ry={70 * aspect} />)}
     </svg>
     {(onMark || onClear) && <div className="bc-marks-tools" role="toolbar" aria-label={t("call.marksTools")}>
       {onMark && Array.from({ length: MARK_PENS }, (_, index) => <button key={index} type="button" className="bc-marks-pen" style={{ background: pens[index] }}
-        aria-pressed={pen === index} aria-label={t("call.marksPen", { number: index + 1 })} onClick={() => setPen(index)} />)}
+        aria-pressed={!laser && pen === index} aria-label={t("call.marksPen", { number: index + 1 })} onClick={() => { setPen(index); if (laser) onPoint?.(null); setLaser(false); }} />)}
+      {onMark && onPoint && <button type="button" className="bc-marks-laser" aria-pressed={laser} onClick={() => { if (laser) onPoint(null); setLaser(!laser); }}>
+        {t("call.laserPointer")}</button>}
       {onClear && <button type="button" className="bc-marks-clear" onClick={onClear}><ClearOutlined aria-hidden="true" />{t("call.marksClear")}</button>}
     </div>}
   </div>;

@@ -247,6 +247,15 @@ public sealed class CascadeTests : IAsyncLifetime
         (mark.GetProperty("id").GetString(), mark.GetProperty("color").GetInt32()).Should().Be(("s1", 1));
         mark.GetProperty("points").EnumerateArray().Select(x => x.GetInt32()).Should().Equal(0, 0, 10000, 10000);
 
+        // The laser pointer (T-789): passed on to the edge, never kept; put away with [].
+        await SendAsync(ann, new { v = 1, type = "pointer", points = new[] { 4000, 6000 } });
+        var laser = await NextAsync(viewer, "pointer", _ => true);
+        (laser.GetProperty("x").GetInt32(), laser.GetProperty("y").GetInt32()).Should().Be((4000, 6000));
+        await SendAsync(ann, new { v = 1, type = "pointer", points = Array.Empty<int>() });
+        (await NextAsync(viewer, "pointer", _ => true)).TryGetProperty("x", out _).Should().BeFalse();
+        await SendAsync(ann, new { v = 1, type = "pointer", points = new[] { 1, 2, 3 } });
+        (await NextAsync(ann, "error", _ => true)).GetProperty("code").GetString().Should().Be("bad_message");
+
         // The edge's audience watches only: their strokes and clearing go nowhere (answered on the same socket after them).
         await SendAsync(viewer, new { v = 1, type = "mark", id = "edge", color = 0, points = new[] { 1, 1, 2, 2 } });
         await SendAsync(viewer, new { v = 1, type = "clearmarks" });

@@ -200,6 +200,10 @@ public sealed class RelayTap
     public void Mark(string participantId, Signals.Mark mark) =>
         _sendText(RelayProtocol.Write(new RelayProtocol.Message(RelayProtocol.Version, "mark", participantId, Mark: mark)));
 
+    /// <summary>The laser pointer (T-789), to the edge's people.</summary>
+    public void Laser(string participantId, IReadOnlyList<int> at) =>
+        _sendText(RelayProtocol.Write(new RelayProtocol.Message(RelayProtocol.Version, "pointer", participantId, Mark: new Signals.Mark("laser", 0, at))));
+
     public void Marks(IReadOnlyList<(string Participant, Signals.Mark Mark)> marks) =>
         _sendText(RelayProtocol.Write(new RelayProtocol.Message(RelayProtocol.Version, "marks", Marks: [.. marks.Select(m => new RelayProtocol.MarkEntry(m.Participant, m.Mark))])));
 

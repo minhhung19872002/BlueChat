@@ -2236,6 +2236,7 @@
     "mergeWith": "Merge the call with {name} into this call",
     "mergeFailed": "These calls cannot be merged.",
     "tooManyHeld": "You can hold up to three calls at a time. End one to take another call.",
+    "laserPointer": "Laser pointer",
     "transferTo": "Transfer now",
     "waitingEndsCurrent": "Answering puts your current call on hold.",
     "micLocked": "Your microphone is turned off for this meeting",

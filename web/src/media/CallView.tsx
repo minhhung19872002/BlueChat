@@ -978,6 +978,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
       {snapshot.sharingScreen && snapshot.annotation === connection.selfId && connection.localScreen && <figure className="bc-call-tile bc-call-screen bc-call-own-screen">
         <div className="bc-call-screen-scroll"><div className="bc-call-screen-picture"><TrackVideo track={connection.localScreen} label={t("call.yourScreen")} muted />
           <ScreenMarks marks={snapshot.marks} aspect={aspectOf(connection.localScreen)} onMark={canMark ? (markId, color, points) => connection.mark(markId, color, points) : undefined}
+            lasers={snapshot.lasers} onPoint={canMark ? (at) => connection.point(at) : undefined}
             onClear={() => connection.clearMarks()} /></div></div>
         <figcaption>{t("call.yourScreen")}</figcaption>
       </figure>}
@@ -1010,7 +1011,8 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
             <div className="bc-call-screen-picture" style={{ inlineSize: `${zoom * 100}%`, blockSize: `${zoom * 100}%` }}><TrackVideo track={track} label={t("call.screenOf", { name })} muted />
               {watermark?.sharedContent && <Watermark text={watermark.text} opacity={watermark.sharedContentOpacity}
                 pattern={watermark.sharedContentPattern} />}
-              {snapshot.annotation === id && <ScreenMarks marks={snapshot.marks} aspect={aspectOf(track)}
+              {snapshot.annotation === id && <ScreenMarks marks={snapshot.marks} aspect={aspectOf(track)} lasers={snapshot.lasers}
+                onPoint={canMark ? (at) => connection.point(at) : undefined}
                 onMark={canMark ? (markId, color, points) => connection.mark(markId, color, points) : undefined}
                 onClear={canClearMarks ? () => connection.clearMarks() : undefined} />}</div>
           </div>

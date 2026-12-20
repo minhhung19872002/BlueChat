@@ -287,6 +287,36 @@ public sealed class CallRoom : IDisposable
         }
     }
 
+    private readonly ConcurrentDictionary<string, (long Since, int Count)> _pointerRate = new(StringComparer.Ordinal);
+
+    /// <summary>The laser pointer (T-789; Microsoft Support "Laser point or draw on PowerPoint slides in Microsoft Teams meetings"): whoever may
+    /// mark the shared screen points at it; passed on at most 30 times a second each, never kept.</summary>
+    internal void Point(CallSession session, IReadOnlyList<int> at)
+    {
+        var id = session.Participant.Id;
+        if (Upstream is not null || !session.Participant.Permissions.HasFlag(CallPermissions.React | CallPermissions.Annotate))
+        {
+            return;
+        }
+
+        var now = Clock.GetTimestamp();
+        var rate = _pointerRate.AddOrUpdate(id, _ => (now, 1),
+            (_, seen) => Clock.GetElapsedTime(seen.Since, now) < TimeSpan.FromSeconds(1) ? (seen.Since, seen.Count + 1) : (now, 1));
+        lock (_marksSync)
+        {
+            if (_annotating is null || (rate.Count > 30 && at.Count != 0))
+            {
+                return;
+            }
+        }
+
+        Broadcast(Signals.Laser(id, at));
+        foreach (var relay in _relays.Values)
+        {
+            relay.Laser(id, at);
+        }
+    }
+
     /// <summary>The person sharing, or an organiser, wipes the screen's marks.</summary>
     internal void ClearMarks(CallSession session)
     {
@@ -985,6 +1015,9 @@ public sealed class CallRoom : IDisposable
 
                 Broadcast(Signals.Annotation(message.Participant));
                 Broadcast(Signals.Marks([]));
+                break;
+            case "pointer" when message is { Participant: { } pointing, Mark: { } laser }:
+                Broadcast(Signals.Laser(pointing, laser.Points));
                 break;
             case "mark" when message is { Participant: { } who, Mark: { } mark }:
                 lock (_marksSync)

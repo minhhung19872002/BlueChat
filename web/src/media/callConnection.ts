@@ -158,6 +158,8 @@ export interface CallSnapshot {
   /** Whose shared screen takes marks now (T-366), and the strokes on it. */
   annotation: string | null;
   marks: ScreenMark[];
+  /** Laser pointers on the shared screen now (T-789), by person: where, 0–MARK_SCALE. */
+  lasers?: Record<string, { x: number; y: number }>;
   /** Who a town hall's audience sees (T-334); null: everyone on stage. */
   onScreen: string[] | null;
   /** While I share: my video beside my content for everyone (T-503), on which side and how wide in % (T-717). */
@@ -544,6 +546,11 @@ export class CallConnection {
     }
   }
 
+  /** The laser pointer (T-789): where it points on the shared screen, or null to put it away. Not kept by the node. */
+  point(at: [number, number] | null): void {
+    this.send({ type: "pointer", points: at ?? [] });
+  }
+
   /** As the person sharing (or an organiser): wipe the marks. */
   clearMarks(): void {
     this.send({ type: "clearmarks" });
@@ -886,6 +893,14 @@ export class CallConnection {
         this.update({ marks: [...this.snapshot.marks, { participant: String(message.participant), id: String(message.id), color: Number(message.color),
           points: (message.points as number[]) ?? [] }].slice(-500) });
         break;
+      case "pointer": {
+        const lasers = { ...(this.snapshot.lasers ?? {}) };
+        const who = String(message.participant);
+        if (typeof message.x === "number" && typeof message.y === "number") lasers[who] = { x: message.x, y: message.y };
+        else delete lasers[who];
+        this.update({ lasers });
+        break;
+      }
       case "marks":
         this.update({ marks: ((message.marks as ScreenMark[]) ?? []).map((item) => ({ participant: String(item.participant), id: String(item.id),
           color: Number(item.color), points: item.points ?? [] })) });

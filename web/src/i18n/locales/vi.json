@@ -2236,6 +2236,7 @@
     "mergeWith": "Gộp cuộc gọi với {name} vào cuộc gọi này",
     "mergeFailed": "Không gộp được các cuộc gọi này.",
     "tooManyHeld": "Chỉ giữ được tối đa ba cuộc gọi cùng lúc. Kết thúc một cuộc để nhận cuộc khác.",
+    "laserPointer": "Bút laser",
     "transferTo": "Chuyển ngay",
     "waitingEndsCurrent": "Trả lời sẽ giữ cuộc gọi hiện tại.",
     "micLocked": "Micro của bạn bị tắt trong cuộc họp này",

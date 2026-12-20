@@ -61,7 +61,7 @@ public sealed record RosterEntry([property: JsonPropertyName("id")] string Id, [
 /// the organiser only); <c>{"v":1,"type":"onscreen","participants":["…"]}</c> (who a view-only audience sees, at most
 /// <see cref="MaxOnScreen"/>; null shows everyone on stage; organisers and producers, T-334); <c>{"v":1,"type":"annotate","on":true}</c>
 /// (the person sharing a screen lets others mark it, T-366); <c>{"v":1,"type":"mark","id":"…","color":0,"points":[x,y,…]}</c> (one stroke,
-/// coordinates 0–<see cref="MarkScale"/> across the shared screen); <c>{"v":1,"type":"clearmarks"}</c>; <c>{"v":1,"type":"lowerhands"}</c>
+/// coordinates 0–<see cref="MarkScale"/> across the shared screen); <c>{"v":1,"type":"clearmarks"}</c>; <c>{"v":1,"type":"pointer","points":[x,y]}</c> (the laser pointer, T-789; [] puts it away); <c>{"v":1,"type":"lowerhands"}</c>
 /// (organisers and presenters lower everyone's hand at once, T-377); <c>{"v":1,"type":"rtt"}</c> turns real-time text on for everyone
 /// and <c>{"v":1,"type":"rtttext","text":"…","done":false}</c> is what I am typing, whole, at most <see cref="MaxRttText"/> characters
 /// (T-639; node → client <c>rtt</c> {on} and <c>rtttext</c> {participant,text,done}).
@@ -270,6 +270,18 @@ public static class Signals
                     return new ClientMessage("annotate", null, null, On: annotate.GetBoolean());
                 case "clearmarks":
                     return new ClientMessage("clearmarks", null, null);
+                case "pointer":
+                {
+                    // The laser pointer (T-789): where it is on the shared screen, or [] when it is put away. Never kept.
+                    if (!root.TryGetProperty("points", out var at) || at.ValueKind != JsonValueKind.Array || at.GetArrayLength() is not (0 or 2)
+                        || at.EnumerateArray().Any(p => !p.TryGetInt32(out var value) || value is < 0 or > MarkScale))
+                    {
+                        error = "bad_message";
+                        return null;
+                    }
+
+                    return new ClientMessage("pointer", null, null, Mark: new Mark("laser", 0, at.EnumerateArray().Select(p => p.GetInt32()).ToList()));
+                }
                 case "leaveall":
                     return new ClientMessage("leaveall", null, null);
                 case "rtt":
@@ -380,6 +392,10 @@ public static class Signals
     /// <summary>One new stroke, by whom.</summary>
     public static string MarkAdded(string participant, Mark mark) =>
         Write(new { v = Version, type = "mark", participant, id = mark.Id, color = mark.Color, points = mark.Points });
+
+    /// <summary>The laser pointer of someone (T-789): where on the shared screen, or null once put away.</summary>
+    public static string Laser(string participant, IReadOnlyList<int> at) =>
+        Write(new { v = Version, type = "pointer", participant, x = at.Count == 2 ? at[0] : (int?)null, y = at.Count == 2 ? at[1] : (int?)null });
 
     /// <summary>Every stroke now (someone joining), or none (cleared).</summary>
     public static string Marks(IReadOnlyList<(string Participant, Mark Mark)> marks) =>

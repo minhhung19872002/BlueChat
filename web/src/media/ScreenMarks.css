@@ -26,3 +26,8 @@
 .bc-marks-pen { inline-size: 1.4rem; block-size: 1.4rem; border-radius: 50%; border: 2px solid var(--bc-border); cursor: pointer; padding: 0; }
 .bc-marks-pen[aria-pressed="true"] { outline: 3px solid var(--bc-focus); outline-offset: 1px; }
 .bc-marks-clear { display: inline-flex; gap: 0.3rem; align-items: center; border: 0; background: transparent; color: var(--bc-text); cursor: pointer; font: inherit; }
+
+/* The laser pointer (T-789): a glowing dot, not a stroke. */
+.bc-laser { fill: var(--bc-danger); opacity: 0.85; filter: drop-shadow(0 0 6px var(--bc-danger)); pointer-events: none; }
+.bc-marks-laser { padding: 0.15rem 0.5rem; border-radius: 999px; }
+.bc-marks-laser[aria-pressed="true"] { outline: 2px solid var(--bc-danger); }

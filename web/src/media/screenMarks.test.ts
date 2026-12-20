@@ -10,6 +10,13 @@ function bare() {
 }
 
 describe("marks on a shared screen", () => {
+  it("sends the laser pointer, and [] to put it away (T-789)", () => {
+    const { connection, sent } = bare();
+    connection.point([10, 20]);
+    connection.point(null);
+    expect(sent).toEqual([{ v: 1, type: "pointer", points: [10, 20] }, { v: 1, type: "pointer", points: [] }]);
+  });
+
   it("sends a short stroke whole and a long one in pieces that join up", () => {
     const { connection, sent } = bare();
     connection.mark("a", 2, [1, 2, 3, 4]);
