@@ -1,4 +1,5 @@
 import "../chat/NewMessagesLine.css";
+import { FileBesideContext, FileBesidePane, type BesideFile } from "../chat/FileBeside";
 import { ReactorsCard } from "../chat/ReactorsCard";
 import { CommandList, exactCommand, matchingCommands, statusCommands, windowCommands, type ComposerCommand } from "../chat/composerCommands";
 import { ClipRecorder } from "../chat/ClipRecorder";
@@ -628,8 +629,16 @@ export function ChannelPosts(props: ChannelPostsProps) {
       .filter((file) => file.inline && file.contentType.startsWith("image/"))
       .map((file) => ({ fileId: file.fileId, name: file.name, messageId: message.id, author: props.nameOf(message.senderId),
         screenQr: !message.byApp && props.trustOf?.(message.senderId) !== undefined })));
+  // A PDF, HTML or Markdown file from a post opens beside the channel's conversation (T-824; MC1562279: "from a chat or channel message").
+  const [beside, setBeside] = useState<BesideFile | null>(null);
+  const view = props.layout === "threads" ? <ChannelThreads {...props} /> : <ChannelPostList {...props} />;
   return <LightboxContext.Provider value={setViewing}>
-    {props.layout === "threads" ? <ChannelThreads {...props} /> : <ChannelPostList {...props} />}
+    <FileBesideContext.Provider value={setBeside}>
+      {beside ? <div className="bc-posts-beside">
+        <div className="bc-posts-beside-main">{view}</div>
+        <FileBesidePane key={beside.fileId} file={beside} onClose={() => setBeside(null)} />
+      </div> : view}
+    </FileBesideContext.Provider>
     {viewing && images.some((image) => image.fileId === viewing) && <ImageLightbox images={images} startId={viewing} onClose={() => setViewing(null)}
       onShowMessage={(id) => document.querySelector(`[data-message-id="${CSS.escape(id)}"]`)?.scrollIntoView?.({ block: "center" })} />}
   </LightboxContext.Provider>;

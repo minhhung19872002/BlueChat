@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { FileBesideContext } from "./FileBeside";
 import { useTranslation } from "react-i18next";
 import { AttachmentList } from "./Attachments";
 
@@ -25,11 +26,12 @@ export function FilesPanel({ files, photos, loading, onUpload, actions }: { file
       }} /></label>
     {failed && <p className="bc-composer-error" role="alert">{t("files.uploadFailed")}</p>}
   </div>;
-  return <>{upload}{loading ? <p className="bc-chat-status">{t("app.loading")}</p>
+  // A file list, not a message: no conversation to show beside the file (T-824; MC1562279).
+  return <FileBesideContext.Provider value={null}>{upload}{loading ? <p className="bc-chat-status">{t("app.loading")}</p>
     : files.length === 0 ? <p className="bc-chat-status">{t(photos ? "files.nonePhotos" : "files.none")}</p>
     : <ul className="bc-files-list" aria-label={t(photos ? "chat.tab.photos" : "chat.tab.files")}>{files.map((file) => <li key={file.fileId}>
       <AttachmentList attachments={[file]} />
       <span className="bc-attachment-size">{file.author} · {file.when}</span>
       {actions?.(file)}
-    </li>)}</ul>}</>;
+    </li>)}</ul>}</FileBesideContext.Provider>;
 }

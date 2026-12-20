@@ -13,7 +13,8 @@ vi.mock("../../api/client", () => ({
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string, values?: Record<string, unknown>) => values?.count !== undefined ? `${key}:${String(values.count)}` : key, i18n: { language: "en" } }) }));
 vi.mock("../chat/RichEditor", () => import("../chat/richEditorStub"));
 const fileObjectUrl = vi.fn();
-vi.mock("../../api/tus", () => ({ fileObjectUrl: (id: string) => fileObjectUrl(id) }));
+const fileBlob = vi.fn();
+vi.mock("../../api/tus", () => ({ fileObjectUrl: (id: string) => fileObjectUrl(id), fileBlob: (id: string) => fileBlob(id) }));
 afterEach(cleanup);
 
 const message = (id: string, senderId: string, bodyText: string, extra: Partial<ChatMessage> = {}): ChatMessage => ({
@@ -80,6 +81,20 @@ describe("channel posts", () => {
     fireEvent.contextMenu(await screen.findByAltText("photo.png"));
     fireEvent.click(screen.getByRole("menuitem", { name: "chat.copyLink" }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith("https://chat.test/teams?post=p3"));
+  });
+
+  it("opens a Markdown file from a post beside the channel's posts (T-824)", async () => {
+    fileBlob.mockResolvedValue(new Blob(["# Agenda"]));
+    const withFile: ChannelPostView[] = [{ postId: "p4", subject: "Agenda", replyCount: 0, replies: [],
+      post: message("m4", "ann", "Read this", { attachments: [{ fileId: "md", name: "agenda.md", size: 10, contentType: "text/markdown", inline: false }] }) }];
+    render(<ChannelPosts {...base} posts={withFile} newestFirst onPost={vi.fn()} onReply={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "files.beside.open" }));
+    const pane = await screen.findByRole("complementary", { name: "files.beside.pane" });
+    await waitFor(() => expect(within(pane).getByText("# Agenda")).toBeTruthy());
+    // The posts stay beside it.
+    expect(screen.getByRole("article", { name: "Agenda" })).toBeTruthy();
+    fireEvent.click(within(pane).getByRole("button", { name: "files.beside.close" }));
+    expect(screen.queryByRole("complementary", { name: "files.beside.pane" })).toBeNull();
   });
 
   it("saves a channel message for oneself (T-027)", async () => {

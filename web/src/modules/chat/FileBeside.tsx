@@ -1,3 +1,4 @@
+import "./ChatDetailsPane.css";
 import { CloseOutlined } from "@ant-design/icons";
 import { createContext, useContext, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
