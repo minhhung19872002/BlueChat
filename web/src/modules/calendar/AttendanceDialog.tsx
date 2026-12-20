@@ -23,6 +23,7 @@ export function AttendanceDialog({ meeting, onClose }: { meeting: Meeting; onClo
   const time = new Intl.DateTimeFormat(i18n.language, { timeStyle: "short" });
   // A column for breakout rooms when anyone went into one (T-716).
   const breakouts = !!report.data?.people.some((p) => (p.rooms ?? []).length > 0);
+  const consented = (report.data?.people ?? []).some((p) => p.recordingConsent !== null && p.recordingConsent !== undefined);
 
   const download = async () => {
     if (!callId) return;
@@ -61,7 +62,8 @@ export function AttendanceDialog({ meeting, onClose }: { meeting: Meeting; onClo
       {report.data && !report.data.identityOnly && <table>
         <thead><tr><th scope="col">{t("attendance.name")}</th><th scope="col">{t("attendance.role")}</th><th scope="col">{t("attendance.joined")}</th>
           <th scope="col">{t("attendance.left")}</th><th scope="col">{t("attendance.duration")}</th>
-          {breakouts && <th scope="col">{t("attendance.breakoutRooms")}</th>}</tr></thead>
+          {breakouts && <th scope="col">{t("attendance.breakoutRooms")}</th>}
+          {consented && <th scope="col">{t("attendance.recordingConsent")}</th>}</tr></thead>
         <tbody>
           {report.data.people.map((p) => (
             <tr key={p.userId}>
@@ -73,6 +75,8 @@ export function AttendanceDialog({ meeting, onClose }: { meeting: Meeting; onClo
               {/* T-716: "which breakout room each person has joined, when they entered it, and when they left" */}
               {breakouts && <td>{(p.rooms ?? []).map((v, i) => <div key={i}>{t("attendance.inRoom", { room: v.room,
                 from: time.format(new Date(v.joinedAt)), to: v.leftAt ? time.format(new Date(v.leftAt)) : t("attendance.stillIn") })}</div>)}</td>}
+              {/* T-769: "The consent choice for each participant is included in the attendance report." */}
+              {consented && <td>{p.recordingConsent === true ? t("attendance.consentYes") : p.recordingConsent === false ? t("attendance.consentNo") : ""}</td>}
             </tr>
           ))}
         </tbody>

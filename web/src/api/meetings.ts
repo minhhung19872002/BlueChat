@@ -243,6 +243,8 @@ export interface Attendee {
   stretches: { joinedAt: string; leftAt: string | null }[];
   /** The breakout rooms they entered, when, and until when (T-716). */
   rooms?: { room: string; joinedAt: string; leftAt: string | null }[] | null;
+  /** Their answer to recording consent (T-769); null never asked. */
+  recordingConsent?: boolean | null;
 }
 
 /** After a meeting (T-177). */

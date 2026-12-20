@@ -17,7 +17,9 @@ public sealed record AttendanceStretchDto(DateTimeOffset JoinedAt, DateTimeOffse
 /// An event whose organiser's events policy shows identities only (T-667) leaves the times, the duration and the role out (null, 0, none).</summary>
 /// <remarks>Someone who turned "Identify me in attendance reports" off (T-705) comes with <c>Hidden</c>, no name and no email.</remarks>
 public sealed record AttendeeDto(Guid UserId, string DisplayName, string? Email, CallRole? Role, DateTimeOffset? FirstJoin, DateTimeOffset? LastLeave,
-    int Seconds, IReadOnlyList<AttendanceStretchDto> Stretches, bool Hidden = false, IReadOnlyList<BreakoutVisitDto>? Rooms = null);
+    int Seconds, IReadOnlyList<AttendanceStretchDto> Stretches, bool Hidden = false, IReadOnlyList<BreakoutVisitDto>? Rooms = null,
+    /// <summary>"The consent choice for each participant is included in the attendance report." (T-769): Yes, No, or never asked (null).</summary>
+    bool? RecordingConsent = null);
 
 /// <summary>A time someone was in one of the meeting's breakout rooms (T-716; Microsoft Support "Manage breakout rooms in Microsoft Teams",
 /// read 2026-12-16: "Learn which breakout room each person has joined, when they entered it, and when they left."; "Attendance reports don't
@@ -68,7 +70,7 @@ public sealed class GetAttendanceHandler(BlueChatDbContext db, ICurrentUser curr
         var ids = stretches.Select(s => s.UserId).Distinct().ToList();
         var users = await db.Users.AsNoTracking().Where(u => ids.Contains(u.Id)).ToDictionaryAsync(u => u.Id, ct);
         var participants = await db.CallParticipants.AsNoTracking().Where(p => p.CallId == call.Id && ids.Contains(p.UserId))
-            .ToDictionaryAsync(p => p.UserId, p => new { p.Role, p.GuestName }, ct);
+            .ToDictionaryAsync(p => p.UserId, p => new { p.Role, p.GuestName, p.RecordingConsent }, ct);
         var now = clock.GetUtcNow();
         var people = stretches.GroupBy(s => s.UserId).Select(g =>
         {
@@ -79,7 +81,7 @@ public sealed class GetAttendanceHandler(BlueChatDbContext db, ICurrentUser curr
             // An anonymous guest (T-178) by the name they gave.
             return new AttendeeDto(g.Key, user?.DisplayName ?? participant?.GuestName ?? "", user?.Email, participant?.Role, list[0].JoinedAt,
                 list.All(s => s.LeftAt is not null) ? list.Max(s => s.LeftAt) : null, Math.Max(0, seconds),
-                list.Select(s => new AttendanceStretchDto(s.JoinedAt, s.LeftAt)).ToList());
+                list.Select(s => new AttendanceStretchDto(s.JoinedAt, s.LeftAt)).ToList(), RecordingConsent: participant?.RecordingConsent);
         }).OrderBy(p => p.FirstJoin).ToList();
         // Their breakout rooms (T-716): the rooms' calls while this one ran; deleted rooms are gone from the query.
         var roomRows = await (from room in db.BreakoutRooms.AsNoTracking()
@@ -138,7 +140,9 @@ public sealed class GetAttendanceHandler(BlueChatDbContext db, ICurrentUser curr
 
         // Breakout rooms (T-716): "To reference breakout room data later, download the attendance report in CSV format."
         var rooms = report.People.Any(p => p.Rooms is { Count: > 0 });
-        csv.Append("Name,Email,Role,First join,Last leave,Duration (s)").Append(rooms ? ",Breakout rooms\r\n" : "\r\n");
+        // Recording consent (T-769), when anyone was asked.
+        var consent = report.People.Any(p => p.RecordingConsent is not null);
+        csv.Append("Name,Email,Role,First join,Last leave,Duration (s)").Append(rooms ? ",Breakout rooms" : "").Append(consent ? ",Recording consent\r\n" : "\r\n");
         foreach (var p in report.People)
         {
             csv.Append(CsvCells.Text(NameOf(p))).Append(',').Append(CsvCells.Text(p.Email)).Append(',').Append(p.Role?.ToString() ?? "")
@@ -147,6 +151,11 @@ public sealed class GetAttendanceHandler(BlueChatDbContext db, ICurrentUser curr
             if (rooms)
             {
                 csv.Append(',').Append(CsvCells.Text(string.Join("; ", (p.Rooms ?? []).Select(v => $"{v.Room} {CsvCells.Time(v.JoinedAt)}/{CsvCells.Time(v.LeftAt)}"))));
+            }
+
+            if (consent)
+            {
+                csv.Append(',').Append(p.RecordingConsent switch { true => "Yes", false => "No", null => "" });
             }
 
             csv.Append("\r\n");

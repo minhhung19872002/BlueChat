@@ -45,6 +45,16 @@ describe("attendance report", () => {
     expect(screen.getByRole("row", { name: /Identity hidden/ }).textContent).toContain("10:00");
   });
 
+  it("shows each person's answer to recording consent (T-769)", async () => {
+    rooms.mockResolvedValue([{ callId: "c1", startedAt: "2026-12-01T02:00:00Z", endedAt: "2026-12-01T03:00:00Z", people: 2 }]);
+    attendance.mockResolvedValue({ callId: "c1", meetingId: "m1", title: "Weekly", startedAt: "", endedAt: null, people: [
+      { userId: "u1", displayName: "Lan", email: null, role: 2, firstJoin: "2026-12-01T02:00:00Z", lastLeave: null, seconds: 60, stretches: [], recordingConsent: false },
+      { userId: "u2", displayName: "Minh", email: null, role: 2, firstJoin: "2026-12-01T02:00:00Z", lastLeave: null, seconds: 60, stretches: [] }] });
+    show();
+    expect(await screen.findByRole("columnheader", { name: "Recording consent" })).toBeTruthy();
+    expect(screen.getByRole("row", { name: /Lan/ }).textContent).toContain("No");
+  });
+
   it("shows who came to the chosen time the meeting met and downloads the CSV", async () => {
     rooms.mockResolvedValue([
       { callId: "c2", startedAt: "2026-12-08T02:00:00Z", endedAt: "2026-12-08T03:00:00Z", people: 2 },

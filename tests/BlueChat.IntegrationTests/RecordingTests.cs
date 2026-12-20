@@ -508,5 +508,19 @@ public sealed class RecordingTests(StackFixture stack)
         stopped.GetProperty("consentRequired").GetBoolean().Should().BeFalse();
         await RefusedAsync(await ann.Client.PutAsJsonAsync($"/api/v1/calls/{callId}/recording-consent", new { consent = true }), HttpStatusCode.Conflict,
             "recording_consent_not_needed");
+
+        // T-769: "The consent choice for each participant is included in the attendance report."
+        var tenantId = (await DataAsync(await org.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        var (scope, db) = stack.Db(tenantId);
+        await using (scope)
+        {
+            db.CallAttendance.Add(new CallAttendance { CallId = callId, UserId = ann.Id, JoinedAt = DateTimeOffset.UtcNow.AddMinutes(-5) });
+            await db.SaveChangesAsync();
+        }
+
+        (await DataAsync(await org.Client.GetAsync($"/api/v1/calls/{callId}/attendance"))).GetProperty("people").EnumerateArray()
+            .Single(p => p.GetProperty("userId").GetGuid() == ann.Id).GetProperty("recordingConsent").GetBoolean().Should().BeTrue();
+        var csv = await (await org.Client.GetAsync($"/api/v1/calls/{callId}/attendance.csv")).Content.ReadAsStringAsync();
+        csv.Should().Contain(",Recording consent\r\n").And.Contain(",Yes\r\n");
     }
 }
