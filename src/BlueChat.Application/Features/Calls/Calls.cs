@@ -469,12 +469,12 @@ public sealed class StartCallHandler(BlueChatDbContext db, ICurrentUser currentU
         }
 
         // A one-on-one call also rings, or rings instead, whom the person called set up to take it (T-528).
-        (Guid For, bool Forward, List<Guid> Targets) handled = (Guid.Empty, false, []);
+        (Guid For, bool Forward, List<Guid> Targets, bool InOrder) handled = (Guid.Empty, false, [], false);
         if (members.Count == 2 && members.Single(u => u != currentUser.UserId) is var called && !notRung.Contains(called)
             && await db.Conversations.AnyAsync(c => c.Id == request.ConversationId && c.Type == ConversationType.OneOnOne, ct))
         {
-            var (forward, targets) = await CallHandlingAsync(called, ct);
-            handled = (called, forward && targets.Count > 0, targets);
+            var (forward, targets, inOrder) = await CallHandlingAsync(called, ct);
+            handled = (called, forward && targets.Count > 0, targets, inOrder && targets.Count > 1);
         }
 
         var now = clock.GetUtcNow();
@@ -515,15 +515,19 @@ public sealed class StartCallHandler(BlueChatDbContext db, ICurrentUser currentU
 
         // Simultaneous ring with a delay (T-764): the others are rung by the sweep once it has passed.
         var delay = handled.Forward || handled.Targets.Count == 0 ? 0 : await OwnAlsoRingDelayAsync(handled.For, ct);
-        if (delay > 0)
+        // "In the order below" (T-765): the first member now (or after the delay), the next ones in turn.
+        var ringNow = delay > 0 ? [] : handled.InOrder ? handled.Targets.Take(1).ToList() : handled.Targets;
+        var later = handled.Targets.Skip(ringNow.Count).ToList();
+        if (later.Count > 0)
         {
-            call.AlsoRingUserIds = handled.Targets;
+            call.AlsoRingUserIds = later;
             call.AlsoRingFor = handled.For;
-            call.AlsoRingAt = now.AddSeconds(delay);
+            call.AlsoRingInOrder = handled.InOrder;
+            call.AlsoRingAt = now.AddSeconds(delay > 0 ? delay : BlueChat.Application.Features.Me.UserSettingsDto.InOrderRingSeconds);
         }
-        else
+
         {
-            foreach (var target in handled.Targets)
+            foreach (var target in ringNow)
             {
                 push.Enqueue(currentUser.TenantId, target, PushKind.Call, currentUser.UserId, null, null, request.ConversationId);
                 db.CallParticipants.Add(new CallParticipant { CallId = call.Id, UserId = target, OnBehalfOf = handled.For });
@@ -553,13 +557,13 @@ public sealed class StartCallHandler(BlueChatDbContext db, ICurrentUser currentU
     /// group's members who turned call group calls on. Only active people of the organisation who may take calls, not the caller, not
     /// anyone an information barrier keeps from the caller. Nobody to ring leaves the call ringing the person called.
     /// </summary>
-    private async Task<(bool Forward, List<Guid> Targets)> CallHandlingAsync(Guid called, CancellationToken ct)
+    private async Task<(bool Forward, List<Guid> Targets, bool InOrder)> CallHandlingAsync(Guid called, CancellationToken ct)
     {
         var json = await db.UserSettings.AsNoTracking().Where(s => s.UserId == called).Select(s => s.Settings).FirstOrDefaultAsync(ct);
         var own = json is null ? null : System.Text.Json.JsonSerializer.Deserialize<BlueChat.Application.Features.Me.UserSettingsDto>(json, BlueChat.Application.Features.Me.UserSettingsDto.Json);
         if (own is null || own.CallHandling is not ("forward" or "alsoRing"))
         {
-            return (false, []);
+            return (false, [], false);
         }
 
         // The called person's calling policy decides where their calls may be routed (T-636); otherwise the call rings them only.
@@ -571,7 +575,7 @@ public sealed class StartCallHandler(BlueChatDbContext db, ICurrentUser currentU
                 _ => !calledPolicy.AllowCallForwardingToUser,
             })
         {
-            return (false, []);
+            return (false, [], false);
         }
 
         var wanted = own.CallTarget switch
@@ -601,7 +605,7 @@ public sealed class StartCallHandler(BlueChatDbContext db, ICurrentUser currentU
             }
         }
 
-        return (own.CallHandling == "forward", targets);
+        return (own.CallHandling == "forward", targets, own.CallTarget == "callGroup" && own.CallGroupOrder == "inOrder");
     }
 
     /// <summary>The person's own busy option (Settings, T-233), when their policy lets them choose.</summary>
@@ -1922,7 +1926,8 @@ public sealed class ParkedCallRinger(CallAccess access, BlueChatDbContext db, Bl
 {
     public Task RingAgainAsync(Call call, CancellationToken ct) => access.PublishAsync(call, "call.ringing", ct);
 
-    /// <summary>Simultaneous ring after its delay (T-764): the others join the still-ringing call and are rung, once.</summary>
+    /// <summary>Simultaneous ring after its delay (T-764): the others join the still-ringing call and are rung, once. A call group "In the
+    /// order below" (T-765) rings its next member instead; the one rung before stops ringing.</summary>
     public async Task RingDelayedAsync(Guid callId, CancellationToken ct)
     {
         var call = await db.Calls.SingleAsync(c => c.Id == callId, ct);
@@ -1931,16 +1936,33 @@ public sealed class ParkedCallRinger(CallAccess access, BlueChatDbContext db, Bl
             return;
         }
 
-        var already = await db.CallParticipants.Where(p => p.CallId == call.Id).Select(p => p.UserId).ToListAsync(ct);
-        foreach (var target in call.AlsoRingUserIds.Where(id => !already.Contains(id)))
+        var participants = await db.CallParticipants.Where(p => p.CallId == call.Id).ToListAsync(ct);
+        var already = participants.Select(p => p.UserId).ToHashSet();
+        var queue = call.AlsoRingUserIds.Where(id => !already.Contains(id)).ToList();
+        var now = call.AlsoRingAt.Value;
+        if (call.AlsoRingInOrder)
+        {
+            foreach (var before in participants.Where(p => p.OnBehalfOf == call.AlsoRingFor && p.Response == CallResponse.Pending))
+            {
+                before.Response = CallResponse.Missed;
+            }
+        }
+
+        var ring = call.AlsoRingInOrder ? queue.Take(1).ToList() : queue;
+        foreach (var target in ring)
         {
             push.Enqueue(call.TenantId, target, PushKind.Call, call.StartedBy, null, null, call.ConversationId);
             db.CallParticipants.Add(new CallParticipant { CallId = call.Id, UserId = target, OnBehalfOf = call.AlsoRingFor });
         }
 
-        call.AlsoRingAt = null;
-        call.AlsoRingUserIds = [];
+        call.AlsoRingUserIds = queue.Skip(ring.Count).ToList();
+        call.AlsoRingAt = call.AlsoRingUserIds.Count > 0 ? now.AddSeconds(BlueChat.Application.Features.Me.UserSettingsDto.InOrderRingSeconds) : null;
         await db.SaveChangesAsync(ct);
+        if (call.AlsoRingInOrder)
+        {
+            await access.PublishAsync(call, "call.changed", ct);
+        }
+
         await access.PublishAsync(call, "call.ringing", ct);
     }
 }

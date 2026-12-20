@@ -40,6 +40,8 @@ export interface UserSettings {
   ringSeconds?: number;
   /** Simultaneous ring delay (T-764): 0 (no delay), 5, 10, 15 or 20 seconds. */
   alsoRingDelaySeconds?: number;
+  /** Call group ring order (T-765): "Everyone at once" or "In the order below". */
+  callGroupOrder?: "everyone" | "inOrder";
   callTarget?: "person" | "callGroup" | "delegates" | "voicemail";
   /** My delegates (T-529): a choice for forwarding and also ringing. */
   delegates?: string[];

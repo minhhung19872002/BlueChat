@@ -50,6 +50,14 @@ describe("call handling (T-528)", () => {
     expect(screen.queryByLabelText("Delay before ringing the others")).toBeNull();
   });
 
+  it("rings the call group in the order chosen, moving members up and down (T-765)", async () => {
+    const apply = show({ callHandling: "forward", callTarget: "callGroup", callGroup: ["u1", "u2"], callGroupOrder: "inOrder" });
+    expect(screen.getByTitle("In the order below")).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Move Dan up" }));
+    expect(apply).toHaveBeenCalledWith({ callGroup: ["u2", "u1"] });
+    expect(screen.queryByRole("button", { name: "Move Cara up" })).toBeNull();
+  });
+
   it("forwards every call to voicemail, unless the calling policy turns voicemail off (T-763)", () => {
     const before = useSession.getState().me;
     try {

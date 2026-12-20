@@ -1614,6 +1614,9 @@ public sealed class Call : Entity
 
     public Guid? AlsoRingFor { get; set; }
 
+    /// <summary>A call group rung "In the order below" (T-765): <see cref="AlsoRingUserIds"/> is the queue, one member at a time.</summary>
+    public bool AlsoRingInOrder { get; set; }
+
     public DateTimeOffset? EndedAt { get; set; }
 
     /// <summary>The last time the node reported someone in the call; an answered call with nobody for 30 s ends.</summary>

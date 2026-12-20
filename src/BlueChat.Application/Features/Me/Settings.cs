@@ -119,6 +119,13 @@ public sealed record UserSettingsDto
     /// No delay"): with "alsoRing", how long only I am rung before the others are; 0, 5, 10, 15 or 20.</summary>
     public int AlsoRingDelaySeconds { get; init; }
 
+    /// <summary>Call group ring order (T-765): "everyone" ("Everyone at once") or "inOrder" ("In the order below": <see cref="CallGroup"/>'s order,
+    /// one member at a time for <see cref="InOrderRingSeconds"/> each).</summary>
+    public string CallGroupOrder { get; init; } = "everyone";
+
+    /// <summary>How long each call group member rings in turn (BlueChat's; Microsoft's page gives none).</summary>
+    public const int InOrderRingSeconds = 10;
+
     /// <summary>Who <see cref="CallHandling"/> rings: "person" (<see cref="CallTargetUserId"/>), "callGroup" (<see cref="CallGroup"/>) or
     /// "delegates" (<see cref="Delegates"/>, T-529).</summary>
     public string CallTarget { get; init; } = "person";
@@ -390,6 +397,7 @@ public sealed class UpdateMySettingsValidator : AbstractValidator<UpdateMySettin
         RuleFor(x => x.Settings.ChatLayout).Must(value => value is "separate" or "combined").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.CallHandling).Must(value => value is "ring" or "forward" or "alsoRing").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.RingSeconds).Must(value => value is >= 10 and <= 60 && value % 10 == 0).WithErrorCode("settings_invalid");
+        RuleFor(x => x.Settings.CallGroupOrder).Must(value => value is "everyone" or "inOrder").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.AlsoRingDelaySeconds).Must(value => value is >= 0 and <= 20 && value % 5 == 0).WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.CallTarget).Must(value => value is "person" or "callGroup" or "delegates" or "voicemail").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.DelegatesWithoutHeldPickUp).Must((request, ids) => ids is not null && ids.Distinct().Count() == ids.Count

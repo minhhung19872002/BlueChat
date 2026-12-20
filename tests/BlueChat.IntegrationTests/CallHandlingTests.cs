@@ -89,6 +89,23 @@ public sealed class CallHandlingTests(StackFixture stack)
         Responses(call)[dan.Id].Should().Be(((int)CallResponse.Pending, "Bob"));
         await EndAsync(alice, call);
 
+        // "In the order below" (T-765): forwarded to the group, Cara (first) rings alone; 10 seconds later she stops and Dan rings.
+        await SettingsAsync(cara, new() { ["callGroupCalls"] = true });
+        await SettingsAsync(bob, new() { ["callHandling"] = "forward", ["callGroupOrder"] = "inOrder" });
+        call = await CallAsync(alice, chat);
+        Responses(call).Keys.Should().BeEquivalentTo([alice.Id, bob.Id, cara.Id]);
+        Responses(call)[cara.Id].Should().Be(((int)CallResponse.Pending, "Bob"));
+        await using (var sweep = stack.Api.Services.CreateAsyncScope())
+        {
+            await sweep.ServiceProvider.GetRequiredService<CallSweep>().RunAsync(call.GetProperty("startedAt").GetDateTimeOffset().AddSeconds(11), CancellationToken.None);
+        }
+
+        var turned = Responses(await DataAsync(await alice.Client.GetAsync($"/api/v1/calls/{call.GetProperty("id").GetGuid()}")));
+        (turned[cara.Id].Item1, turned[dan.Id]).Should().Be(((int)CallResponse.Missed, ((int)CallResponse.Pending, "Bob")));
+        await EndAsync(alice, call);
+        await SettingsAsync(bob, new() { ["callHandling"] = "alsoRing", ["callGroupOrder"] = "everyone" });
+        await SettingsAsync(cara, new() { ["callGroupCalls"] = false });
+
         // Forwarding to my delegates (T-529) rings them without their opting in: Cara.
         await SettingsAsync(bob, new() { ["callTarget"] = "delegates", ["delegates"] = new[] { cara.Id } });
         // Cara hears she was made Bob's delegate, once, and sees whom she takes calls for (T-530).

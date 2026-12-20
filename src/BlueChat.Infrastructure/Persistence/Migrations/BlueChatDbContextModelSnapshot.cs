@@ -895,6 +895,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("also_ring_for");
 
+                    b.Property<bool>("AlsoRingInOrder")
+                        .HasColumnType("boolean")
+                        .HasColumnName("also_ring_in_order");
+
                     b.PrimitiveCollection<List<Guid>>("AlsoRingUserIds")
                         .IsRequired()
                         .HasColumnType("uuid[]")

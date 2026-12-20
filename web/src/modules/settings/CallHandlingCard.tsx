@@ -23,6 +23,7 @@ export function CallHandlingCard({ settings, apply, own = true }: { settings: Us
   const handling = settings.callHandling ?? "ring";
   const target = settings.callTarget ?? "person";
   const group = settings.callGroup ?? [];
+  const order = settings.callGroupOrder ?? "everyone";
   const contact = settings.callTargetUserId ?? null;
   const delegates = settings.delegates ?? [];
   const managers = settings.delegatesWhoManage ?? [];
@@ -55,8 +56,25 @@ export function CallHandlingCard({ settings, apply, own = true }: { settings: Us
     </Form.Item>}
     {handling !== "ring" && target === "person" && allows.person && <People legend={t("settings.contact")} chosen={contact ? [contact] : []} max={1}
       onChange={(ids) => apply({ callTargetUserId: ids[0] ?? null })} />}
+    {/* Ring order (T-765): "Everyone at once" or "In the order below", the members moved into the order wanted. */}
+    {allows.callGroup && group.length > 1 && <Form.Item label={t("settings.ringOrder")} htmlFor="bc-ring-order">
+      <Select id="bc-ring-order" value={order} onChange={(value: "everyone" | "inOrder") => apply({ callGroupOrder: value })}
+        options={[{ value: "everyone", label: t("settings.everyoneAtOnce") }, { value: "inOrder", label: t("settings.inOrderBelow") }]} />
+    </Form.Item>}
     {allows.callGroup && <People legend={t("settings.callGroup", { count: group.length, max: MAX_CALL_GROUP })} chosen={group} max={MAX_CALL_GROUP}
-      onChange={(ids) => apply({ callGroup: ids })} />}
+      onChange={(ids) => apply({ callGroup: ids })}
+      extra={order === "inOrder" ? (id, name) => {
+        const at = group.indexOf(id);
+        const move = (by: -1 | 1) => {
+          const next = [...group];
+          [next[at], next[at + by]] = [next[at + by]!, next[at]!];
+          apply({ callGroup: next });
+        };
+        return <>
+          {at > 0 && <button type="button" aria-label={t("admin.policies.moveUp", { name })} onClick={() => move(-1)}>↑</button>}
+          {at < group.length - 1 && <button type="button" aria-label={t("admin.policies.moveDown", { name })} onClick={() => move(1)}>↓</button>}
+        </>;
+      } : undefined} />}
     {/* Delegates (T-529): "people who make and receive calls on someone else's behalf"; here, who forwarding can ring. */}
     {allows.delegates && <People legend={t("settings.delegates", { count: delegates.length, max: MAX_CALL_GROUP })} chosen={delegates} max={MAX_CALL_GROUP}
       onChange={(ids) => apply({ delegates: ids, delegatesWhoManage: managers.filter((id) => ids.includes(id)),
