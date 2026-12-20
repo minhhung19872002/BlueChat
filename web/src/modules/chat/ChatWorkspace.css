@@ -307,3 +307,15 @@ button.bc-chat-status-mark { border: 0; background: transparent; cursor: pointer
 .bc-alt-text textarea { font: inherit; font-weight: 400; resize: vertical; }
 .bc-alt-text-count { justify-self: end; font-size: 0.8rem; opacity: 0.75; }
 .bc-alt-text-actions { display: flex; gap: 0.5rem; justify-content: flex-end; }
+
+/* Discover quick view (T-840). */
+.bc-discover-head { display: flex; align-items: center; justify-content: space-between; padding: 4px 8px; }
+.bc-discover-hidden ul { list-style: none; margin: 0; padding: 0 8px; }
+.bc-discover-hidden li { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
+.bc-discover-post { position: relative; margin: 6px 8px; padding: 8px 10px; border: 1px solid var(--bc-border, #e5e5e5); border-radius: 8px; }
+.bc-discover-post header { display: flex; align-items: baseline; gap: 8px; }
+.bc-discover-post header span { flex: 1; min-width: 0; font-size: 12px; opacity: 0.75; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bc-discover-post h3 { font-size: 14px; margin: 6px 0 2px; }
+.bc-discover-post p { margin: 4px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.bc-discover-post footer { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.bc-discover-post footer span { flex: 1; opacity: 0.75; }

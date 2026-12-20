@@ -45,6 +45,53 @@ public sealed class QuickViewTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Discover_lists_others_posts_in_my_channels_newest_first_less_what_I_chose_not_to_see()
+    {
+        // T-840: the Discover feed.
+        var tenant = "disc-" + Guid.NewGuid().ToString("N")[..10];
+        var (ann, annId) = await PersonAsync(tenant, "Ann");
+        var (ben, benId) = await PersonAsync(tenant, "Ben");
+        var (cy, cyId) = await PersonAsync(tenant, "Cy");
+        var team = await StackFixture.DataAsync(await ann.PostAsJsonAsync("/api/v1/teams", new { name = "Kho", firstChannelName = "Chung", memberIds = new[] { benId, cyId } }));
+        var (teamId, general) = (team.GetProperty("id").GetGuid(), team.GetProperty("channels")[0].GetProperty("id").GetGuid());
+        var news = (await StackFixture.DataAsync(await ann.PostAsJsonAsync($"/api/v1/teams/{teamId}/channels", new { name = "News" }))).GetProperty("id").GetGuid();
+        async Task<Guid> PostAsync(HttpClient who, Guid channel, string text) => (await StackFixture.DataAsync(await who.PostAsJsonAsync(
+            $"/api/v1/teams/{teamId}/channels/{channel}/posts", new { clientMessageId = Guid.CreateVersion7(), text }))).GetProperty("postId").GetGuid();
+        var benPost = await PostAsync(ben, general, "Ben's update");
+        var cyPost = await PostAsync(cy, general, "Cy's question");
+        var newsPost = await PostAsync(cy, news, "Release notes");
+        await PostAsync(ann, general, "Ann's own post");
+        async Task<List<JsonElement>> FeedAsync(string query = "") =>
+            (await StackFixture.DataAsync(await ann.GetAsync($"/api/v1/me/discover{query}"))).EnumerateArray().ToList();
+
+        // Others' posts only, newest activity first; a reply brings a post up and counts.
+        await StackFixture.DataAsync(await cy.PostAsJsonAsync($"/api/v1/teams/{teamId}/channels/{general}/posts/{benPost}/replies",
+            new { clientMessageId = Guid.CreateVersion7(), text = "thanks" }));
+        var feed = await FeedAsync();
+        feed.Select(p => p.GetProperty("postId").GetGuid()).Should().Equal(benPost, newsPost, cyPost);
+        feed[0].GetProperty("authorName").GetString().Should().Be("Ben");
+        feed[0].GetProperty("replies").GetInt32().Should().Be(1);
+        feed[0].GetProperty("channelName").GetString().Should().Be("Chung");
+        feed[0].GetProperty("following").GetBoolean().Should().BeFalse();
+        // Pages go back by the last one's activity time.
+        var older = await FeedAsync($"?limit=1&before={Uri.EscapeDataString(feed[0].GetProperty("lastActivityAt").GetDateTimeOffset().ToString("O"))}");
+        older.Select(p => p.GetProperty("postId").GetGuid()).Should().Equal(newsPost);
+
+        // "Don't show": this post, posts from Ben, posts from News.
+        var settings = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>((await StackFixture.DataAsync(await ann.GetAsync("/api/v1/me/settings"))).GetRawText())!;
+        settings["discoverHiddenPosts"] = JsonSerializer.SerializeToElement(new[] { cyPost });
+        settings["discoverHiddenPeople"] = JsonSerializer.SerializeToElement(new[] { benId });
+        await StackFixture.DataAsync(await ann.PutAsJsonAsync("/api/v1/me/settings", settings));
+        (await FeedAsync()).Select(p => p.GetProperty("postId").GetGuid()).Should().Equal(newsPost);
+        settings["discoverHiddenChannels"] = JsonSerializer.SerializeToElement(new[] { news });
+        await StackFixture.DataAsync(await ann.PutAsJsonAsync("/api/v1/me/settings", settings));
+        (await FeedAsync()).Should().BeEmpty();
+        // "discover" is a quick view like the others.
+        settings["quickViews"] = JsonSerializer.SerializeToElement(new Dictionary<string, string> { ["discover"] = "hide" });
+        (await ann.PutAsJsonAsync("/api/v1/me/settings", settings)).StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
     public async Task Each_quick_view_keeps_its_display_choice_and_order_and_unknown_ones_are_refused()
     {
         var (person, _) = await PersonAsync("qv-" + Guid.NewGuid().ToString("N")[..10], "Ann");

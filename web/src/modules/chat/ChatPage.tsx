@@ -1,6 +1,7 @@
 import { RemindersPanel, useReminders } from "./Reminders";
 import { messageLink } from "./messageLink";
 import { DraftsPanel, FollowedPanel, MentionsPanel, QuickViewsSection, type QuickView } from "./QuickViews";
+import { DiscoverPanel } from "./Discover";
 import { CatchUp, catchUpDeck, followedDeck } from "./CatchUp";
 import { botsApi } from "../../api/bots";
 import { TeamBotsSection } from "../teams/TeamBotsSection";
@@ -864,7 +865,7 @@ export default function ChatPage() {
       panel: catchingUp ? <CatchUp conversations={chats.data ?? []} titleOf={(id) => titles.get(id) ?? t("chat.conversation")} nameOf={person}
           onOpen={(id) => { setCatchingUp(false); setSelectedId(id); }} onClose={() => setCatchingUp(false)}
           onOpenPost={(post) => navigate(`/teams?team=${post.teamId}&channel=${post.channelId}&post=${post.postId}`)} />
-        : quickView === "mentions" ? <MentionsPanel /> : quickView === "tagMentions" ? <MentionsPanel tagsOnly /> : quickView === "followed" ? <FollowedPanel />
+        : quickView === "mentions" ? <MentionsPanel /> : quickView === "tagMentions" ? <MentionsPanel tagsOnly /> : quickView === "followed" ? <FollowedPanel /> : quickView === "discover" ? <DiscoverPanel />
         : quickView === "reminders" ? <RemindersPanel nameOf={person} />
         : quickView === "drafts" ? <DraftsPanel drafts={drafts.data ?? []} titleOf={(id) => titles.get(id) ?? t("chat.conversation")} onOpen={(id) => { setQuickView(null); setSelectedId(id); }} />
         : null,

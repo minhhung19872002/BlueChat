@@ -2,7 +2,7 @@ import { insufficientClaims, sessionHeaders, signIn } from "../auth/auth";
 import { config } from "../config";
 import i18n from "../i18n";
 import type { ChannelDetails, ChannelPins, FeedbackBody } from "./types";
-import type { ChatJoinLink, ChatJoinPreview, TeamAnalytics, TeamAnalyticsRow, ChatMessage, ChatSection, SharedFile, SharedLink, PersonProfile, Conversation, ConversationMember, LinkPreview, Me, Person, MessageChanges, MessagePage, Draft, PinnedMessage, ReadReceipts, SavedMessage, MessageReminder, FollowedPost, ScheduledMessage, UserSettings, Team, TeamChannel, TeamMember, TeamSettings, PublicTeam, DeletedChannel, ChannelPost, TeamJoinRequest, PrivateChannelMember, PrivateChannelSummary, ChannelModeration, TeamTag, ChannelNote, ChannelShare, ChannelInvite, TeamTemplate, TeamCodeJoin, TeamLink, ChannelFolder, ChannelMentions, ActivityEntry, FileHit, FileVersion } from "./types";
+import type { DiscoverPost, ChatJoinLink, ChatJoinPreview, TeamAnalytics, TeamAnalyticsRow, ChatMessage, ChatSection, SharedFile, SharedLink, PersonProfile, Conversation, ConversationMember, LinkPreview, Me, Person, MessageChanges, MessagePage, Draft, PinnedMessage, ReadReceipts, SavedMessage, MessageReminder, FollowedPost, ScheduledMessage, UserSettings, Team, TeamChannel, TeamMember, TeamSettings, PublicTeam, DeletedChannel, ChannelPost, TeamJoinRequest, PrivateChannelMember, PrivateChannelSummary, ChannelModeration, TeamTag, ChannelNote, ChannelShare, ChannelInvite, TeamTemplate, TeamCodeJoin, TeamLink, ChannelFolder, ChannelMentions, ActivityEntry, FileHit, FileVersion } from "./types";
 import { DRAFT_DEVICE } from "./draftRevision";
 
 // All HTTP calls go through this module (spec §13): it adds the session's CSRF header and the UI language, unwraps the
@@ -352,6 +352,9 @@ export const api = {
     request<{ saved: boolean }>(saved ? "PUT" : "DELETE", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}/messages/${messageId}/saved`),
   reminders: () => request<MessageReminder[]>("GET", "/api/v1/me/reminders"),
   followedPosts: () => request<FollowedPost[]>("GET", "/api/v1/me/followed-posts"),
+  /** The Discover feed (T-840): older posts with `before`, the last one's activity time. */
+  discover: (before?: string, limit = 20) => request<DiscoverPost[]>("GET",
+    `/api/v1/me/discover?limit=${limit}${before ? `&before=${encodeURIComponent(before)}` : ""}`),
   setReminder: (messageId: string, dueAt: string) => request<MessageReminder>("PUT", `/api/v1/me/reminders/${messageId}`, { dueAt }),
   completeReminder: (messageId: string, completed: boolean) =>
     request<MessageReminder>(completed ? "PUT" : "DELETE", `/api/v1/me/reminders/${messageId}/completed`),

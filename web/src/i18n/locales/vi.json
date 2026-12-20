@@ -4072,6 +4072,27 @@
       "custom": "Chọn ngày giờ"
     }
   },
+  "discover": {
+    "settings": "Đã ẩn khỏi Khám phá",
+    "nothingHidden": "Chưa ẩn gì.",
+    "unknown": "(không còn tên)",
+    "unhide": "Hiện lại {name}",
+    "kind": {
+      "discoverHiddenPosts": "Bài: {name}",
+      "discoverHiddenPeople": "Bài của {name}",
+      "discoverHiddenChannels": "Bài trong {name}"
+    },
+    "more": "Tuỳ chọn khác cho {name}",
+    "hidePost": "Không hiện bài này",
+    "hidePerson": "Không hiện bài của {name}",
+    "hideChannel": "Không hiện bài trong {name}",
+    "replies": "{count} trả lời",
+    "open": "Mở",
+    "follow": "Theo dõi luồng",
+    "unfollow": "Bỏ theo dõi luồng",
+    "more_posts": "Xem thêm",
+    "caughtUp": "Bạn đã xem hết."
+  },
   "quickViews": {
     "title": "Xem nhanh",
     "customize": "Chọn mục xem nhanh",
@@ -4089,7 +4110,8 @@
       "followed": "Bài đang theo dõi",
       "drafts": "Bản nháp",
       "saved": "Đã lưu",
-      "reminders": "Lời nhắc"
+      "reminders": "Lời nhắc",
+      "discover": "Khám phá"
     },
     "mode": {
       "auto": "Khi có tin",

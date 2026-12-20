@@ -4072,6 +4072,27 @@
       "custom": "Pick a date and time"
     }
   },
+  "discover": {
+    "settings": "Hidden from Discover",
+    "nothingHidden": "Nothing hidden.",
+    "unknown": "(no longer named)",
+    "unhide": "Show {name} again",
+    "kind": {
+      "discoverHiddenPosts": "Post: {name}",
+      "discoverHiddenPeople": "Posts from {name}",
+      "discoverHiddenChannels": "Posts in {name}"
+    },
+    "more": "More options for {name}",
+    "hidePost": "Don't show this post",
+    "hidePerson": "Don't show posts from {name}",
+    "hideChannel": "Don't show posts from {name}",
+    "replies": "{count} replies",
+    "open": "Open",
+    "follow": "Follow thread",
+    "unfollow": "Unfollow thread",
+    "more_posts": "Show more",
+    "caughtUp": "You're all caught up."
+  },
   "quickViews": {
     "title": "Quick views",
     "customize": "Choose quick views",
@@ -4089,7 +4110,8 @@
       "followed": "Followed threads",
       "drafts": "Drafts",
       "saved": "Saved",
-      "reminders": "Reminders"
+      "reminders": "Reminders",
+      "discover": "Discover"
     },
     "mode": {
       "auto": "When it has messages",

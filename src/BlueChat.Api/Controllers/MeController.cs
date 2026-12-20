@@ -62,6 +62,12 @@ public sealed class MeController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<DelegatorCallSettingsDto>> PutDelegatorCallSettings(Guid delegatorId, DelegatorCallSettingsDto settings, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new UpdateDelegatorCallSettings(delegatorId, settings), ct));
 
+    /// <summary>The Discover feed (T-840): posts by others in my channels, newest activity first; older ones with <c>before</c>.</summary>
+    [HttpGet("discover")]
+    public async Task<ApiResponse<IReadOnlyList<BlueChat.Application.Features.Teams.DiscoverPostDto>>> Discover([FromQuery] DateTimeOffset? before = null,
+        [FromQuery] int limit = 20, CancellationToken ct = default) =>
+        ApiResponse.Ok(await mediator.Send(new BlueChat.Application.Features.Teams.GetDiscoverFeed(before, limit), ct));
+
     /// <summary>Channel posts the caller follows (T-047, the "Followed threads" quick view).</summary>
     [HttpGet("followed-posts")]
     public async Task<ApiResponse<IReadOnlyList<BlueChat.Application.Features.Teams.FollowedPostDto>>> FollowedPosts([FromQuery] int limit = 50, CancellationToken ct = default) =>

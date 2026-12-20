@@ -17,7 +17,7 @@ import { useReminders } from "./Reminders";
  * one message associated with that view"; "Saved" shows always or is hidden; the section is collapsible and its header is bold "when any
  * quick view contains unread messages". Drafts (T-029) and Reminders (T-046) are quick views here too.
  */
-export const QUICK_VIEWS = ["mentions", "tagMentions", "followed", "drafts", "saved", "reminders"] as const;
+export const QUICK_VIEWS = ["mentions", "tagMentions", "followed", "drafts", "saved", "reminders", "discover"] as const;
 export type QuickView = (typeof QUICK_VIEWS)[number];
 type Mode = "auto" | "always" | "unread" | "hide";
 
@@ -25,6 +25,8 @@ type Mode = "auto" | "always" | "unread" | "hide";
 const MODES: Record<QuickView, Mode[]> = {
   mentions: ["auto", "always", "unread", "hide"], tagMentions: ["auto", "always", "unread", "hide"], followed: ["auto", "always", "unread", "hide"],
   reminders: ["auto", "always", "unread", "hide"], drafts: ["auto", "always", "hide"], saved: ["always", "hide"],
+  // Discover (T-840): shown until hidden ("Hover over Discover and select More options > Hide").
+  discover: ["always", "hide"],
 };
 
 const MENTION_KINDS: number[] = [ActivityKind.Mention, ActivityKind.TeamMention, ActivityKind.ChannelMention, ActivityKind.TagMention, ActivityKind.EveryoneMention];
@@ -69,6 +71,7 @@ function useCounts(drafts: Draft[]): Record<QuickView, Counts> {
       followed: { has: posts.length > 0, unread: posts.reduce((sum, post) => sum + post.unread, 0) },
       drafts: { has: drafts.some((draft) => draft.text.trim()), unread: 0 },
       saved: { has: true, unread: 0 },
+      discover: { has: true, unread: 0 },
       reminders: { has: list.some((item) => item.status !== ReminderStatus.Completed), unread: list.filter((item) => item.status === ReminderStatus.Due).length },
     };
   }, [drafts, feed.data, followed.data, reminders.data]);

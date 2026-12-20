@@ -89,6 +89,10 @@ export interface UserSettings {
   mutedChatsSection?: boolean;
   meetingChatsSection?: boolean;
   systemSectionOrder?: ("meetings" | "muted")[];
+  /** What the Discover feed leaves out (T-840). */
+  discoverHiddenPosts?: string[];
+  discoverHiddenPeople?: string[];
+  discoverHiddenChannels?: string[];
   callTargetUserId?: string | null;
   callGroup?: string[];
   /** Rung for the call groups I am in (off by default). */
@@ -531,6 +535,12 @@ export interface PinnedMessage {
 }
 
 /** A channel post the person follows (T-047, "Followed threads"). */
+/** A post of the Discover feed (T-840). */
+export interface DiscoverPost {
+  teamId: string; teamName: string; channelId: string; channelName: string; postId: string; subject: string | null; text: string;
+  authorId: string; authorName: string; lastActivityAt: string; replies: number; following: boolean;
+}
+
 export interface FollowedPost {
   teamId: string; teamName: string; channelId: string; channelName: string; postId: string; subject: string | null; text: string;
   authorId: string; lastActivityAt: string; unread: number;

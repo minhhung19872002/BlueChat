@@ -342,6 +342,17 @@ public sealed record UserSettingsDto
 
     public static readonly IReadOnlyList<string> SystemSections = ["meetings", "muted"];
 
+    /// <summary>What the Discover feed leaves out (T-840; Microsoft Support "First things to know about Teams Discover Feed", read 2026-12-21:
+    /// "You can choose not to show the specific post again, or not to show posts from a person or channel"; "Select the X next to the posts
+    /// you'd like to unhide."): posts, people and channels, each by id.</summary>
+    public IReadOnlyList<Guid> DiscoverHiddenPosts { get; init; } = [];
+
+    public IReadOnlyList<Guid> DiscoverHiddenPeople { get; init; } = [];
+
+    public IReadOnlyList<Guid> DiscoverHiddenChannels { get; init; } = [];
+
+    public const int MaxDiscoverHidden = 500;
+
     /// <summary>Suggest scheduling a message while the other person is outside their work hours (T-486, T-487); Microsoft Support
     /// "Schedule send suggestions in Teams chat": people can turn the suggestions off.</summary>
     public bool ScheduleSendSuggestions { get; init; } = true;
@@ -368,7 +379,7 @@ public sealed record UserSettingsDto
 
     public const int MaxPreferredSigners = 20;
 
-    public static readonly IReadOnlyList<string> QuickViewKeys = ["mentions", "tagMentions", "followed", "drafts", "saved", "reminders"];
+    public static readonly IReadOnlyList<string> QuickViewKeys = ["mentions", "tagMentions", "followed", "drafts", "saved", "reminders", "discover"];
 
     public static readonly IReadOnlyList<string> QuickViewModes = ["auto", "always", "unread", "hide"];
 
@@ -457,6 +468,9 @@ public sealed class UpdateMySettingsValidator : AbstractValidator<UpdateMySettin
         RuleFor(x => x.Settings.QuickReactions).Must(list => list is not null && list.Count <= UserSettingsDto.MaxQuickReactions
             && list.Distinct().Count() == list.Count && list.All(emoji => !string.IsNullOrWhiteSpace(emoji) && emoji.Length <= 64))
             .WithErrorCode("settings_invalid");
+        RuleFor(x => x.Settings.DiscoverHiddenPosts).Must(list => list is not null && list.Count <= UserSettingsDto.MaxDiscoverHidden).WithErrorCode("settings_invalid");
+        RuleFor(x => x.Settings.DiscoverHiddenPeople).Must(list => list is not null && list.Count <= UserSettingsDto.MaxDiscoverHidden).WithErrorCode("settings_invalid");
+        RuleFor(x => x.Settings.DiscoverHiddenChannels).Must(list => list is not null && list.Count <= UserSettingsDto.MaxDiscoverHidden).WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.SystemSectionOrder).Must(order => order is not null && order.Count == UserSettingsDto.SystemSections.Count
             && UserSettingsDto.SystemSections.All(order.Contains)).WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.Ringtone).Must(value => UserSettingsDto.Ringtones.Contains(value)).WithErrorCode("settings_invalid");
