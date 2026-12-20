@@ -8,9 +8,11 @@ import { csv, saveCsv } from "../../api/securityDetections";
 /** The reports as CSV (T-526): Microsoft Tech Community "What's new in Microsoft Teams | October - December 2026", read 2026-12-14:
  * "Admins can now view and download signals from messages users report as a security concern". */
 export function reportsCsv(reports: MessageReport[], reason: (value: number) => string, status: (value: number) => string): string {
-  return csv([["time", "reason", "reported by", "sender", "what", "text", "note", "status", "reviewed", "review note"],
+  return csv([["time", "reason", "reported by", "sender", "what", "text", "note", "status", "reviewed", "review note", "participants reported"],
     ...reports.map((report) => [report.createdAt, reason(report.reason), report.reporterName ?? report.reporterId, report.senderName ?? report.senderId,
-      report.callId ? "call" : "message", report.callId ? "" : report.text, report.note, status(report.status), report.reviewedAt, report.reviewNote])]);
+      report.callId ? "call" : "message", report.callId ? "" : report.text, report.note, status(report.status), report.reviewedAt, report.reviewNote,
+      // People named in a meeting report (T-820).
+      (report.reported ?? []).map((person) => person.displayName ?? person.userId).join("; ")])]);
 }
 
 /**

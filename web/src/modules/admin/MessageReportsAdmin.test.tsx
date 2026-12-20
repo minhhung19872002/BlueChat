@@ -31,7 +31,8 @@ describe("reported messages (T-324)", () => {
     expect(screen.queryByRole("button", { name: "admin.reports.dismiss" })).toBeNull();
   });
   it("downloads the reports as CSV (T-526)", async () => {
-    list.mockResolvedValue([report, { ...report, id: "r2", callId: "k1", messageId: null, text: "", status: 1, reviewNote: "fine" }]);
+    list.mockResolvedValue([report, { ...report, id: "r2", callId: "k1", messageId: null, text: "", status: 1, reviewNote: "fine",
+      reported: [{ userId: "u7", displayName: "Cy" }, { userId: "u8", displayName: null }] }]);
     const created = vi.fn(() => "blob:x");
     Object.assign(URL, { createObjectURL: created, revokeObjectURL: vi.fn() });
     render(<QueryClientProvider client={new QueryClient()}><MessageReportsAdmin canEdit={false} /></QueryClientProvider>);
@@ -39,8 +40,8 @@ describe("reported messages (T-324)", () => {
     fireEvent.click(screen.getByRole("button", { name: "admin.reports.download" }));
     expect(created).toHaveBeenCalled();
     const lines = reportsCsv(await list.mock.results[0]!.value, (r) => `r${r}`, (s) => `s${s}`).split("\r\n");
-    expect(lines[0]).toBe("time,reason,reported by,sender,what,text,note,status,reviewed,review note");
-    expect(lines[1]).toBe("2026-12-13T05:00:00Z,r1,Ann,Bob,message,Verify your password,asks for a password,s0,,");
-    expect(lines[2]).toBe("2026-12-13T05:00:00Z,r1,Ann,Bob,call,,asks for a password,s1,,fine");
+    expect(lines[0]).toBe("time,reason,reported by,sender,what,text,note,status,reviewed,review note,participants reported");
+    expect(lines[1]).toBe("2026-12-13T05:00:00Z,r1,Ann,Bob,message,Verify your password,asks for a password,s0,,,");
+    expect(lines[2]).toBe("2026-12-13T05:00:00Z,r1,Ann,Bob,call,,asks for a password,s1,,fine,Cy; u8");
   });
 });
