@@ -13,7 +13,9 @@ namespace BlueChat.Api.Controllers;
 [Route("api/v1/admin/meeting-settings")]
 public sealed class AdminMeetingSettingsController(IMediator mediator) : ControllerBase
 {
-    public sealed record SettingsBody(bool FeedbackSurveyForAnonymousUsers);
+    /// <summary>The whole set: invitation fields left out or null are cleared.</summary>
+    public sealed record SettingsBody(bool FeedbackSurveyForAnonymousUsers, string? LogoUrl = null, string? LegalUrl = null, string? HelpUrl = null,
+        string? FooterText = null);
 
     [HttpGet]
     [RequirePermission(Permissions.PoliciesView)]
@@ -22,5 +24,5 @@ public sealed class AdminMeetingSettingsController(IMediator mediator) : Control
     [HttpPut]
     [RequirePermission(Permissions.PoliciesEdit)]
     public async Task<ApiResponse<MeetingSettingsDto>> Put(SettingsBody body, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new SetMeetingSettings(body.FeedbackSurveyForAnonymousUsers), ct));
+        ApiResponse.Ok(await mediator.Send(new SetMeetingSettings(body.FeedbackSurveyForAnonymousUsers, body.LogoUrl, body.LegalUrl, body.HelpUrl, body.FooterText), ct));
 }

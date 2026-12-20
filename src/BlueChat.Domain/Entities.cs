@@ -63,6 +63,16 @@ public sealed class Tenant : Entity
     /// <summary>FeedbackSurveyForAnonymousUsers Disabled (T-804): guests without an account get no survey when the meeting ends.</summary>
     public bool GuestSurveysOff { get; set; }
 
+    /// <summary>Meeting invitations' "Email invitation" settings (T-819; Teams admin center > Meetings > Meeting settings): the organisation's
+    /// logo, privacy and security page, help page and footer text, "Displayed in meeting invites". All optional.</summary>
+    public string? InviteLogoUrl { get; set; }
+
+    public string? InviteLegalUrl { get; set; }
+
+    public string? InviteHelpUrl { get; set; }
+
+    public string? InviteFooter { get; set; }
+
     /// <summary>E-mail to channels (T-754) turned off for the organisation; on unless an administrator turns it off.</summary>
     public bool ChannelEmailOff { get; set; }
 

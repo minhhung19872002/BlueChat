@@ -183,6 +183,36 @@ public sealed class MeetingLabelsTests(StackFixture stack)
         (await MailTextAsync(inside)).Should().Contain("Meeting ID: ").And.Contain("Mã cuộc họp: ").And.Contain("Tham gia: ");
     }
 
+    [Fact]
+    public async Task Invitations_carry_the_organisations_logo_help_and_privacy_links_and_footer()
+    {
+        // T-819, "Email invitation": Logo URL, Privacy and security URL, Help URL, Footer — "Displayed in meeting invites".
+        var tenant = "iv-" + Guid.NewGuid().ToString("N")[..10];
+        var admin = Client(tenant, "Admin", StackFixture.BootstrapAdmin);
+        var (ann, _) = await PersonAsync(tenant, "Ann");
+        var outside = $"partner-{tenant}@elsewhere.test";
+        await admin.GetAsync("/api/v1/me");
+        await Expect(await admin.PutAsJsonAsync("/api/v1/admin/meeting-settings", new { feedbackSurveyForAnonymousUsers = true, logoUrl = "http://acme.test/logo.png" }),
+            HttpStatusCode.BadRequest, "validation_failed");
+        var saved = await StackFixture.DataAsync(await admin.PutAsJsonAsync("/api/v1/admin/meeting-settings", new
+        {
+            feedbackSurveyForAnonymousUsers = true, logoUrl = " https://acme.test/logo.png ", legalUrl = "https://acme.test/privacy",
+            helpUrl = "https://acme.test/help", footerText = "Acme Ltd — confidential <b>",
+        }));
+        (saved.GetProperty("logoUrl").GetString(), saved.GetProperty("footerText").GetString()).Should().Be(("https://acme.test/logo.png", "Acme Ltd — confidential <b>"));
+        (await StackFixture.DataAsync(await admin.GetAsync("/api/v1/admin/meeting-settings"))).GetProperty("helpUrl").GetString().Should().Be("https://acme.test/help");
+        await StackFixture.DataAsync(await ann.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Kick-off", startAt = DateTimeOffset.UtcNow.AddHours(1), endAt = DateTimeOffset.UtcNow.AddHours(2), timeZone = "UTC",
+            invitees = new object[] { new { email = outside, required = true } },
+        }));
+
+        var mail = await MailTextAsync(outside);
+        mail.Should().Contain("<img src=\"https://acme.test/logo.png\"").And.Contain("<a href=\"https://acme.test/help\">Help</a>")
+            .And.Contain("<a href=\"https://acme.test/privacy\">Privacy and security</a>").And.Contain("Acme Ltd — confidential &lt;b&gt;")
+            .And.Contain("Help: https://acme.test/help");
+    }
+
     /// <summary>The subject, text and HTML of the mail sent to an address, once the meeting mails have gone out.</summary>
     private async Task<string> MailTextAsync(string address)
     {

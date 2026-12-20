@@ -8140,6 +8140,22 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("guest_surveys_off");
 
+                    b.Property<string>("InviteFooter")
+                        .HasColumnType("text")
+                        .HasColumnName("invite_footer");
+
+                    b.Property<string>("InviteHelpUrl")
+                        .HasColumnType("text")
+                        .HasColumnName("invite_help_url");
+
+                    b.Property<string>("InviteLegalUrl")
+                        .HasColumnType("text")
+                        .HasColumnName("invite_legal_url");
+
+                    b.Property<string>("InviteLogoUrl")
+                        .HasColumnType("text")
+                        .HasColumnName("invite_logo_url");
+
                     b.Property<string>("Limits")
                         .IsRequired()
                         .HasColumnType("jsonb")

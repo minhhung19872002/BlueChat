@@ -1,9 +1,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { meetingTemplatesApi } from "../../api/meetingTemplates";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, ApiError } from "../../api/client";
-import { PolicyType, policiesApi, type DirectoryGroup, type EffectivePolicy, type Policy } from "../../api/policies";
+import { PolicyType, policiesApi, type DirectoryGroup, type EffectivePolicy, type MeetingSettings as MeetingSettingsData, type Policy } from "../../api/policies";
 import type { Person } from "../../api/types";
 import { BUILT_IN_APPS } from "../apps/appAccess";
 import { appsApi } from "../../api/apps";
@@ -414,21 +414,51 @@ function EffectiveLookup({ canEdit }: { canEdit: boolean }) {
  * "The messaging setting and the messaging policy must both be enabled for a user to be able to block new incoming chats."
  */
 /** The organisation's meeting settings (T-804; Set-CsTeamsMeetingConfiguration), for everyone rather than by policy. */
+const INVITE_FIELDS = ["logoUrl", "legalUrl", "helpUrl", "footerText"] as const;
+type InviteField = (typeof INVITE_FIELDS)[number];
+
 function MeetingSettings({ canEdit }: { canEdit: boolean }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const settings = useQuery({ queryKey: ["admin-meeting-settings"], queryFn: policiesApi.meetingSettings });
   const [failed, setFailed] = useState(false);
-  if (!settings.data) return null;
+  const [saved, setSaved] = useState(false);
+  // The invitation fields being edited (T-819); null until the settings load.
+  const [invite, setInvite] = useState<Record<InviteField, string> | null>(null);
+  useEffect(() => {
+    if (settings.data && invite === null) {
+      setInvite(Object.fromEntries(INVITE_FIELDS.map((field) => [field, settings.data[field] ?? ""])) as Record<InviteField, string>);
+    }
+  }, [settings.data, invite]);
+  if (!settings.data || !invite) return null;
+  const save = (next: MeetingSettingsData) => {
+    setFailed(false);
+    setSaved(false);
+    return policiesApi.setMeetingSettings(next).then((stored) => { queryClient.setQueryData(["admin-meeting-settings"], stored); return stored; })
+      .catch(() => { setFailed(true); return null; });
+  };
+  const current = settings.data;
+  const fields = Object.fromEntries(INVITE_FIELDS.map((field) => [field, invite[field].trim() || null])) as Record<InviteField, string | null>;
   return <section aria-label={t("admin.policies.meetingSettings")}>
     <h3>{t("admin.policies.meetingSettings")}</h3>
-    <label><input type="checkbox" checked={settings.data.feedbackSurveyForAnonymousUsers} disabled={!canEdit}
-      onChange={(event) => {
-        setFailed(false);
-        void policiesApi.setMeetingSettings(event.target.checked).then((saved) => queryClient.setQueryData(["admin-meeting-settings"], saved))
-          .catch(() => setFailed(true));
-      }} />{" "}{t("admin.policies.guestSurveys")}</label>
+    <label><input type="checkbox" checked={current.feedbackSurveyForAnonymousUsers} disabled={!canEdit}
+      onChange={(event) => void save({ ...current, feedbackSurveyForAnonymousUsers: event.target.checked })} />{" "}{t("admin.policies.guestSurveys")}</label>
     <p>{t("admin.policies.guestSurveysHelp")}</p>
+    <form className="bc-admin-invite" aria-label={t("admin.policies.invite.title")} onSubmit={(event) => {
+      event.preventDefault();
+      void save({ ...current, ...fields }).then((stored) => setSaved(stored !== null));
+    }}>
+      <h4>{t("admin.policies.invite.title")}</h4>
+      <p>{t("admin.policies.invite.help")}</p>
+      {INVITE_FIELDS.map((field) => <label key={field}>{t(`admin.policies.invite.${field}`)}
+        {field === "footerText"
+          ? <textarea value={invite[field]} maxLength={1000} rows={3} disabled={!canEdit} onChange={(event) => setInvite({ ...invite, [field]: event.target.value })} />
+          : <input type="url" value={invite[field]} placeholder="https://" maxLength={2048} disabled={!canEdit}
+            onChange={(event) => setInvite({ ...invite, [field]: event.target.value })} />}
+      </label>)}
+      {canEdit && <button type="submit">{t("admin.policies.invite.save")}</button>}
+      {saved && <p role="status">{t("admin.policies.invite.saved")}</p>}
+    </form>
     {failed && <p role="alert">{t("error.generic")}</p>}
   </section>;
 }

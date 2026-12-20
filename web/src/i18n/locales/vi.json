@@ -3081,6 +3081,16 @@
       "default": "mặc định",
       "assigned": "{count} người được gán",
       "edit": "Sửa",
+      "invite": {
+        "title": "Thư mời họp",
+        "help": "Hiện trong thư mời họp mà người trong tổ chức gửi. Địa chỉ phải bắt đầu bằng https:// và mở được từ bên ngoài.",
+        "logoUrl": "Địa chỉ logo",
+        "legalUrl": "Địa chỉ trang quyền riêng tư và bảo mật",
+        "helpUrl": "Địa chỉ trang trợ giúp",
+        "footerText": "Chân trang",
+        "save": "Lưu cài đặt thư mời",
+        "saved": "Đã lưu."
+      },
       "meetingSettings": "Cài đặt cuộc họp cho cả tổ chức",
       "guestSurveys": "Khảo sát cho khách không có tài khoản",
       "guestSurveysHelp": "Khi cuộc họp kết thúc, khách vào không có tài khoản được hỏi cuộc gọi thế nào. Câu trả lời hiện trong chất lượng cuộc gọi.",

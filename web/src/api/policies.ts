@@ -12,6 +12,15 @@ export interface PolicyGroupAssignment { id: string; type: number; policyId: str
 
 export interface MessagingSettings { priorityAccountChatControl: boolean; namePronunciation: boolean; channelEmail?: boolean }
 
+/** The organisation's meeting settings: guests' survey (T-804) and what meeting invitations carry (T-819, "Email invitation"). */
+export interface MeetingSettings {
+  feedbackSurveyForAnonymousUsers: boolean;
+  logoUrl?: string | null;
+  legalUrl?: string | null;
+  helpUrl?: string | null;
+  footerText?: string | null;
+}
+
 export const policiesApi = {
   list: (type: number) => request<Policy[]>("GET", `/api/v1/admin/policies?type=${type}`),
   create: (type: number, name: string, settings: Record<string, unknown>) => request<Policy>("POST", "/api/v1/admin/policies", { type, name, settings }),
@@ -35,8 +44,8 @@ export const policiesApi = {
   setChannelEmail: (priorityAccountChatControl: boolean, channelEmail: boolean) =>
     request<MessagingSettings>("PUT", "/api/v1/admin/messaging-settings", { priorityAccountChatControl, channelEmail }),
   /** The organisation's meeting settings (T-804): feedbackSurveyForAnonymousUsers, guests' survey when a meeting ends. */
-  meetingSettings: () => request<{ feedbackSurveyForAnonymousUsers: boolean }>("GET", "/api/v1/admin/meeting-settings"),
-  setMeetingSettings: (feedbackSurveyForAnonymousUsers: boolean) =>
-    request<{ feedbackSurveyForAnonymousUsers: boolean }>("PUT", "/api/v1/admin/meeting-settings", { feedbackSurveyForAnonymousUsers }),
+  meetingSettings: () => request<MeetingSettings>("GET", "/api/v1/admin/meeting-settings"),
+  /** The whole set: invitation fields left out are cleared. */
+  setMeetingSettings: (settings: MeetingSettings) => request<MeetingSettings>("PUT", "/api/v1/admin/meeting-settings", settings),
   effective: (userId: string) => request<EffectivePolicy[]>("GET", `/api/v1/admin/policies/users/${userId}`),
 };

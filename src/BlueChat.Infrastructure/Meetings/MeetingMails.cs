@@ -115,7 +115,9 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
         var people = invitees.Select(i => i.UserId).Append(meeting.OrganizerId).OfType<Guid>().ToList();
         var users = await db.Users.IgnoreQueryFilters().Where(u => people.Contains(u.Id)).ToDictionaryAsync(u => u.Id, ct);
         var organizer = users.GetValueOrDefault(meeting.OrganizerId);
-        var language = await db.Tenants.IgnoreQueryFilters().Where(t => t.Id == meeting.TenantId).Select(t => t.DefaultLocale).FirstOrDefaultAsync(ct);
+        var organisation = await db.Tenants.IgnoreQueryFilters().Where(t => t.Id == meeting.TenantId)
+            .Select(t => new { t.DefaultLocale, t.InviteLogoUrl, t.InviteLegalUrl, t.InviteHelpUrl, t.InviteFooter }).FirstOrDefaultAsync(ct);
+        var language = organisation?.DefaultLocale;
         var culture = CultureInfo.GetCultureInfo(language ?? "en");
         string L(string key, params object[] args) => string.Format(culture, JsonStringLocalizerFactory.Get(key, culture), args);
         // The join information in the languages the organiser's meeting policy names (T-628), else the organisation's.
@@ -184,6 +186,12 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
         // An event's theming (T-337: the banner shows "across town hall emails", the theme colour customises "email links").
         var themed = meeting.Type is MeetingType.Webinar or MeetingType.TownHall;
         var html = new StringBuilder();
+        // The organisation's logo (T-819, "Displayed in meeting invites"); an event's own banner takes its place.
+        if (organisation?.InviteLogoUrl is { } logo && !(themed && meeting.BannerFileId is not null))
+        {
+            html.Append("<p><img src=\"").Append(WebUtility.HtmlEncode(logo)).Append("\" alt=\"\" style=\"max-height:60px;max-width:240px\"></p>");
+        }
+
         if (themed && meeting.BannerFileId is not null)
         {
             html.Append("<p><img src=\"").Append(WebUtility.HtmlEncode($"{settings.WebUrl}/api/v1/events/{meeting.JoinCode}/banner"))
@@ -229,6 +237,28 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
                 var label = L($"meetingMail.answer.{answer.ToString().ToLowerInvariant()}");
                 html.Append("<a href=\"").Append(WebUtility.HtmlEncode(url)).Append("\">").Append(WebUtility.HtmlEncode(label)).Append("</a> &nbsp; ");
                 text.AppendLine($"{label}: {url}");
+            }
+
+            html.Append("</p>");
+        }
+
+        // The organisation's help and privacy pages and footer (T-819), under the details.
+        var footerLinks = new[] { ("meetingMail.help", organisation?.InviteHelpUrl), ("meetingMail.legal", organisation?.InviteLegalUrl) }
+            .Where(link => link.Item2 is not null).ToList();
+        if (footerLinks.Count > 0 || organisation?.InviteFooter is not null)
+        {
+            html.Append("<hr><p style=\"font-size:12px;color:#555555\">");
+            text.AppendLine();
+            foreach (var (key, url) in footerLinks)
+            {
+                html.Append("<a href=\"").Append(WebUtility.HtmlEncode(url)).Append("\">").Append(WebUtility.HtmlEncode(L(key))).Append("</a> &nbsp; ");
+                text.AppendLine($"{L(key)}: {url}");
+            }
+
+            if (organisation?.InviteFooter is { } footer)
+            {
+                html.Append(footerLinks.Count > 0 ? "<br>" : "").Append(WebUtility.HtmlEncode(footer).Replace("\n", "<br>", StringComparison.Ordinal));
+                text.AppendLine(footer);
             }
 
             html.Append("</p>");

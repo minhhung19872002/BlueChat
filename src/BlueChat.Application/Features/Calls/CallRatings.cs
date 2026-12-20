@@ -80,17 +80,47 @@ public sealed class GuestRateCallHandler(BlueChatDbContext db, ITenantContext te
     }
 }
 
-/// <summary>The organisation's meeting settings (T-804; Set-CsTeamsMeetingConfiguration): FeedbackSurveyForAnonymousUsers, "Enabled" by default.</summary>
-public sealed record MeetingSettingsDto(bool FeedbackSurveyForAnonymousUsers);
+/// <summary>The organisation's meeting settings (T-804; Set-CsTeamsMeetingConfiguration): FeedbackSurveyForAnonymousUsers, "Enabled" by default;
+/// and the "Email invitation" settings (T-819): LogoURL, LegalURL, HelpURL, CustomFooterText.</summary>
+public sealed record MeetingSettingsDto(bool FeedbackSurveyForAnonymousUsers, string? LogoUrl = null, string? LegalUrl = null, string? HelpUrl = null,
+    string? FooterText = null);
 
 public sealed record GetMeetingSettings : IRequest<MeetingSettingsDto>;
 
-public sealed record SetMeetingSettings(bool FeedbackSurveyForAnonymousUsers) : IRequest<MeetingSettingsDto>;
+/// <summary>Null invitation fields are cleared.</summary>
+public sealed record SetMeetingSettings(bool FeedbackSurveyForAnonymousUsers, string? LogoUrl = null, string? LegalUrl = null, string? HelpUrl = null,
+    string? FooterText = null) : IRequest<MeetingSettingsDto>;
+
+public static class InviteSettings
+{
+    public const int MaxUrl = 2048;
+    public const int MaxFooter = 1000;
+
+    /// <summary>An address shown to everyone the invitation reaches: "Please ensure this URL is publicly accessible", so https only.</summary>
+    public static bool ValidUrl(string? url) => string.IsNullOrWhiteSpace(url)
+        || (url.Trim().Length <= MaxUrl && Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps);
+
+    public static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    public static MeetingSettingsDto Dto(Tenant tenant) =>
+        new(!tenant.GuestSurveysOff, tenant.InviteLogoUrl, tenant.InviteLegalUrl, tenant.InviteHelpUrl, tenant.InviteFooter);
+}
+
+public sealed class SetMeetingSettingsValidator : AbstractValidator<SetMeetingSettings>
+{
+    public SetMeetingSettingsValidator()
+    {
+        RuleFor(r => r.LogoUrl).Must(InviteSettings.ValidUrl).WithErrorCode("invite_url_invalid");
+        RuleFor(r => r.LegalUrl).Must(InviteSettings.ValidUrl).WithErrorCode("invite_url_invalid");
+        RuleFor(r => r.HelpUrl).Must(InviteSettings.ValidUrl).WithErrorCode("invite_url_invalid");
+        RuleFor(r => r.FooterText).Must(text => text is null || text.Trim().Length <= InviteSettings.MaxFooter).WithErrorCode("invite_footer_too_long");
+    }
+}
 
 public sealed class GetMeetingSettingsHandler(BlueChatDbContext db) : IRequestHandler<GetMeetingSettings, MeetingSettingsDto>
 {
     public async Task<MeetingSettingsDto> Handle(GetMeetingSettings request, CancellationToken ct) =>
-        new(!await db.Tenants.AsNoTracking().Select(t => t.GuestSurveysOff).FirstAsync(ct));
+        InviteSettings.Dto(await db.Tenants.AsNoTracking().FirstAsync(ct));
 }
 
 public sealed class SetMeetingSettingsHandler(BlueChatDbContext db, ICurrentUser currentUser, BlueChat.Infrastructure.Audit.AuditWriter audit)
@@ -99,18 +129,23 @@ public sealed class SetMeetingSettingsHandler(BlueChatDbContext db, ICurrentUser
     public async Task<MeetingSettingsDto> Handle(SetMeetingSettings request, CancellationToken ct)
     {
         var tenant = await db.Tenants.IgnoreQueryFilters().SingleAsync(item => item.Id == currentUser.TenantId, ct);
-        if (tenant.GuestSurveysOff == request.FeedbackSurveyForAnonymousUsers)
+        var before = InviteSettings.Dto(tenant);
+        tenant.GuestSurveysOff = !request.FeedbackSurveyForAnonymousUsers;
+        tenant.InviteLogoUrl = InviteSettings.Clean(request.LogoUrl);
+        tenant.InviteLegalUrl = InviteSettings.Clean(request.LegalUrl);
+        tenant.InviteHelpUrl = InviteSettings.Clean(request.HelpUrl);
+        tenant.InviteFooter = InviteSettings.Clean(request.FooterText);
+        var after = InviteSettings.Dto(tenant);
+        if (after != before)
         {
-            var before = new { feedbackSurveyForAnonymousUsers = !tenant.GuestSurveysOff };
-            tenant.GuestSurveysOff = !request.FeedbackSurveyForAnonymousUsers;
             await db.SaveChangesAsync(ct);
             await audit.WriteAsync(new BlueChat.Infrastructure.Audit.AuditEntry("meeting.settings", AuditResult.Success,
                 currentUser.TenantId, currentUser.UserId, Entity: "tenant", EntityId: tenant.Id.ToString(),
                 OldValueJson: System.Text.Json.JsonSerializer.Serialize(before),
-                NewValueJson: System.Text.Json.JsonSerializer.Serialize(new { feedbackSurveyForAnonymousUsers = request.FeedbackSurveyForAnonymousUsers })), ct);
+                NewValueJson: System.Text.Json.JsonSerializer.Serialize(after)), ct);
         }
 
-        return new MeetingSettingsDto(!tenant.GuestSurveysOff);
+        return after;
     }
 }
 

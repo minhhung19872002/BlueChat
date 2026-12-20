@@ -203,7 +203,23 @@ describe("messaging settings (T-743)", () => {
     const box = await screen.findByRole("checkbox", { name: "Feedback survey for guests without an account" });
     expect((box as HTMLInputElement).checked).toBe(true);
     fireEvent.click(box);
-    await waitFor(() => expect(policies.setMeetingSettings).toHaveBeenCalledWith(false));
+    await waitFor(() => expect(policies.setMeetingSettings).toHaveBeenCalledWith({ feedbackSurveyForAnonymousUsers: false }));
     await waitFor(() => expect((box as HTMLInputElement).checked).toBe(false));
+  });
+
+  it("sets what meeting invitations carry: logo, privacy and help links, footer (T-819)", async () => {
+    policies.list.mockResolvedValue([]);
+    policies.meetingSettings.mockResolvedValue({ feedbackSurveyForAnonymousUsers: true, logoUrl: "https://acme.test/logo.png" });
+    policies.setMeetingSettings.mockImplementation(async (settings: object) => settings);
+    show();
+    fireEvent.click(await screen.findByRole("tab", { name: "Meetings" }));
+    const form = await screen.findByRole("form", { name: "Email invitation" });
+    expect((screen.getByLabelText("Logo URL") as HTMLInputElement).value).toBe("https://acme.test/logo.png");
+    fireEvent.change(screen.getByLabelText("Help URL"), { target: { value: " https://acme.test/help " } });
+    fireEvent.change(screen.getByLabelText("Footer"), { target: { value: "Acme Ltd" } });
+    fireEvent.submit(form);
+    await waitFor(() => expect(policies.setMeetingSettings).toHaveBeenLastCalledWith({ feedbackSurveyForAnonymousUsers: true,
+      logoUrl: "https://acme.test/logo.png", legalUrl: null, helpUrl: "https://acme.test/help", footerText: "Acme Ltd" }));
+    expect(await screen.findByText("Saved.")).toBeTruthy();
   });
 });

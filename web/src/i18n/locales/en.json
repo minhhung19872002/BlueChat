@@ -3081,6 +3081,16 @@
       "default": "default",
       "assigned": "{count} people assigned",
       "edit": "Edit",
+      "invite": {
+        "title": "Email invitation",
+        "help": "Shown in the meeting invitations people of the organisation send. Addresses must start with https:// and be reachable from outside.",
+        "logoUrl": "Logo URL",
+        "legalUrl": "Privacy and security URL",
+        "helpUrl": "Help URL",
+        "footerText": "Footer",
+        "save": "Save invitation settings",
+        "saved": "Saved."
+      },
       "meetingSettings": "Meeting settings for the whole organisation",
       "guestSurveys": "Feedback survey for guests without an account",
       "guestSurveysHelp": "When a meeting ends, guests who joined without an account are asked how the call went. The answers show in call quality.",
