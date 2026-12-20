@@ -492,6 +492,16 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   // The meeting policy's cloud recording (BUG-134): without it the start button is not offered; a running recording can still be stopped.
   const recordAllowed = useSession((state) => call?.oneOnOne && !meetingId ? state.me?.callRecording : state.me?.cloudRecording) !== false;
   const sideChats = useSession((state) => state.settings?.meetingSideChats) !== false;
+  // RecordingAndTranscriptionAudioNotification (T-806): "audio notifications will be played when recording or transcription starts/stops"
+  // for people whose calling policy turns it on: rising when it starts, falling when it stops; not for a recording already running as I join.
+  const recordingSound = useSession((state) => state.me?.recordingAudioNotification === true);
+  const recordingNow = !!(call?.recording || given.recording);
+  const recordingBefore = useRef(recordingNow);
+  useEffect(() => {
+    if (recordingBefore.current === recordingNow) return;
+    recordingBefore.current = recordingNow;
+    if (recordingSound) playChime(recordingNow ? "bright" : "low");
+  }, [recordingNow, recordingSound]);
   // "Always use dark theme for calls and meetings" (T-585).
   const darkCalls = useSession((state) => state.settings?.darkCalls === true);
   const pageTheme = useResolvedTheme(useSession((state) => state.settings?.theme ?? "light"));

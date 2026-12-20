@@ -3312,6 +3312,7 @@
         "allowCartCaptionsScheduling": "CART captions",
         "allowTrackingInReport": "Include attendees in the report",
         "lobbyChat": "Organisers can chat with people in the lobby",
+        "recordingAndTranscriptionAudioNotification": "Sound when recording starts or stops",
         "receiveSurveysMode": "Call quality survey",
         "meetingEndToEndEncryption": "End-to-end encrypted meetings",
         "liveInterpretationEnabledType": "Language interpretation",

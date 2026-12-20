@@ -61,6 +61,8 @@ vi.mock("../api/messageReports", async (original) => ({ ...(await original<objec
   messageReportsApi: { reportCall: (c: string, r: string, n: string) => reportCall(c, r, n) } }));
 const holdTone = vi.hoisted(() => vi.fn(() => () => undefined));
 vi.mock("./ringtone", () => ({ startHoldTone: () => holdTone(), startRing: () => () => undefined }));
+const chime = vi.hoisted(() => vi.fn());
+vi.mock("../notify/chime", async (original) => ({ ...(await original<object>()), playChime: (name: string) => chime(name) }));
 
 describe("call view", () => {
   it("shows up to four people in the smaller window with Show more people, the speaker first, and remembers it (T-696)", () => {
@@ -566,6 +568,32 @@ describe("call view", () => {
       expect(screen.queryByRole("button", { name: "Start recording" })).toBeNull();
       rerender(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={{ ...call, recording: { startedBy: "other" } } as never} role={0} permissions={15} onHangUp={() => undefined} />);
       expect(screen.getByRole("button", { name: "Stop recording" })).toBeTruthy();
+    } finally {
+      useSession.setState({ me: before });
+    }
+  });
+
+  it("sounds when recording starts and stops if the calling policy says so, not for one already running (T-806)", async () => {
+    const { useSession } = await import("../store/session");
+    const call = { id: "call-1", conversationId: "chat-1", video: true, state: 1, startedBy: "org", startedAt: "", answeredAt: "", endedAt: null,
+      participants: [{ userId: "org", response: 1, joinedAt: "", role: 0, displayName: "Organiser" }] };
+    const recording = { ...call, recording: { startedBy: "other" } } as never;
+    const before = useSession.getState().me;
+    chime.mockClear();
+    try {
+      useSession.setState({ me: { ...(before ?? {}), recordingAudioNotification: false } as never });
+      const { rerender, unmount } = render(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={call} role={0} permissions={15} onHangUp={() => undefined} />);
+      rerender(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={recording} role={0} permissions={15} onHangUp={() => undefined} />);
+      expect(chime).not.toHaveBeenCalled();
+      unmount();
+      act(() => useSession.setState({ me: { ...(before ?? {}), recordingAudioNotification: true } as never }));
+      const again = render(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={recording} role={0} permissions={15} onHangUp={() => undefined} />);
+      expect(chime).not.toHaveBeenCalled();
+      again.rerender(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={call} role={0} permissions={15} onHangUp={() => undefined} />);
+      expect(chime).toHaveBeenLastCalledWith("low");
+      again.rerender(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={recording} role={0} permissions={15} onHangUp={() => undefined} />);
+      expect(chime).toHaveBeenLastCalledWith("bright");
+      expect(chime).toHaveBeenCalledTimes(2);
     } finally {
       useSession.setState({ me: before });
     }

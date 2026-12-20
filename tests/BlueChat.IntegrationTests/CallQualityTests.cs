@@ -59,7 +59,9 @@ public sealed class CallQualityTests(StackFixture stack)
             .Should().Be(("Bob", 1, "Ann kept cutting out."));
 
         // ReceiveSurveysMode: EnabledUserOverride lets Bob opt out in Settings; Disabled turns the survey off for everyone with the policy.
-        (await DataAsync(await bob.Client.GetAsync("/api/v1/me"))).GetProperty("callSurveys").GetString().Should().Be("Enabled");
+        var before = await DataAsync(await bob.Client.GetAsync("/api/v1/me"));
+        before.GetProperty("callSurveys").GetString().Should().Be("Enabled");
+        before.GetProperty("recordingAudioNotification").GetBoolean().Should().BeFalse("RecordingAndTranscriptionAudioNotification is Disabled by default (T-806)");
         var policy = (await DataAsync(await admin.Client.PostAsJsonAsync("/api/v1/admin/policies",
             new { type = (int)PolicyType.Calling, name = "Global", settings = new { receiveSurveysMode = "EnabledUserOverride" } }))).GetProperty("id").GetGuid();
         (await DataAsync(await bob.Client.GetAsync("/api/v1/me"))).GetProperty("callSurveys").GetString().Should().Be("EnabledUserOverride");
@@ -67,7 +69,8 @@ public sealed class CallQualityTests(StackFixture stack)
         (await bob.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/rating", new { rating = 5 })).StatusCode.Should().Be(HttpStatusCode.Forbidden, "opted out");
         (await ann.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/rating", new { rating = 1 })).StatusCode.Should().Be(HttpStatusCode.OK);
         await DataAsync(await admin.Client.PutAsJsonAsync($"/api/v1/admin/policies/{policy}",
-            new { type = (int)PolicyType.Calling, name = "Global", settings = new { receiveSurveysMode = "Disabled" } }));
+            new { type = (int)PolicyType.Calling, name = "Global", settings = new { receiveSurveysMode = "Disabled", recordingAndTranscriptionAudioNotification = "Enabled" } }));
+        (await DataAsync(await ann.Client.GetAsync("/api/v1/me"))).GetProperty("recordingAudioNotification").GetBoolean().Should().BeTrue();
         var off = await ann.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/rating", new { rating = 5 });
         off.StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await off.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().Should().Be("call_survey_off");

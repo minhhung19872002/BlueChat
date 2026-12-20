@@ -3312,6 +3312,7 @@
         "allowCartCaptionsScheduling": "Phụ đề CART",
         "allowTrackingInReport": "Đưa người dự vào báo cáo",
         "lobbyChat": "Người tổ chức chat được với người trong phòng chờ",
+        "recordingAndTranscriptionAudioNotification": "Âm báo khi bắt đầu hoặc dừng ghi",
         "receiveSurveysMode": "Khảo sát chất lượng cuộc gọi",
         "meetingEndToEndEncryption": "Cuộc họp mã hoá đầu cuối",
         "liveInterpretationEnabledType": "Phiên dịch ngôn ngữ",

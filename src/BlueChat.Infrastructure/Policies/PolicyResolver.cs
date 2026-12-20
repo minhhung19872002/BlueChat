@@ -620,6 +620,17 @@ public sealed record CallingPolicySettings
     /// who are assigned the policy to receive the survey" (the default), "EnabledUserOverride to have users receive the survey and allow them
     /// to opt out", or Disabled. Teams keeps it in its feedback policy; here it is part of the calling policy, for the call quality survey.</summary>
     public SurveysMode ReceiveSurveysMode { get; init; } = SurveysMode.Enabled;
+
+    /// <summary>"RecordingAndTranscriptionAudioNotification" (T-806; Set-CsTeamsCallingPolicy, updated 2026-12-09): "whether audio notifications
+    /// will be played when recording or transcription starts/stops for applied users/groups"; Enabled or Disabled (the default).</summary>
+    public AudioNotificationMode RecordingAndTranscriptionAudioNotification { get; init; } = AudioNotificationMode.Disabled;
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<AudioNotificationMode>))]
+public enum AudioNotificationMode
+{
+    Disabled,
+    Enabled,
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<SurveysMode>))]

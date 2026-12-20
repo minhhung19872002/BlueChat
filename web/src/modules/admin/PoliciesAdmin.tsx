@@ -105,7 +105,9 @@ export const POLICY_FIELDS: Record<number, Field[]> = {
     // End-to-end encrypted one-on-one calls (T-790): off, or each person may turn them on in Settings > Privacy.
     { key: "callingEndtoEndEncryptionEnabledType", kind: "choice", options: ["Disabled", "PeopleMayTurnOn"] },
     // T-803 ReceiveSurveysMode: the call quality survey.
-    { key: "receiveSurveysMode", kind: "choice", options: ["Enabled", "SurveysOptOut", "Disabled"] }],
+    { key: "receiveSurveysMode", kind: "choice", options: ["Enabled", "SurveysOptOut", "Disabled"] },
+    // T-806: a sound when recording starts or stops.
+    { key: "recordingAndTranscriptionAudioNotification", kind: "choice", options: ["Disabled", "Enabled"] }],
   [PolicyType.Events]: [
     { key: "allowWebinars", kind: "bool" }, { key: "allowTownhalls", kind: "bool" },
     { key: "eventAccessType", kind: "choice", options: ["Everyone", "EveryoneInCompanyExcludingGuests"] },

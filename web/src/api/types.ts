@@ -192,6 +192,8 @@ export interface Me {
   attendanceTracking?: "EnabledUserOverride" | "DisabledUserOverride" | "Always" | "Never";
   /** My calling policy's ReceiveSurveysMode (T-803). */
   callSurveys?: "Enabled" | "EnabledUserOverride" | "Disabled";
+  /** A sound when recording starts or stops in my calls (T-806). */
+  recordingAudioNotification?: boolean;
   /** The app setup policy (T-237): the admin's pinned apps in order, and whether the person pins their own. */
   appSetup?: { pinnedApps: string[]; userPinning: boolean; uploadCustomApps?: boolean };
   /** The messaging policy lets the person remove people from group chats (T-006). */
