@@ -628,6 +628,13 @@
     },
     "download": "Download {name}",
     "openFile": "Open {name}",
+    "beside": {
+      "open": "Open {name} beside the chat",
+      "pane": "{name} beside the conversation",
+      "close": "Close the file",
+      "loading": "Loading…",
+      "frame": "{name}"
+    },
     "loadFailed": "This file could not be loaded.",
     "tab": "Files",
     "view": {

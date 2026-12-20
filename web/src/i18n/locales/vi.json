@@ -628,6 +628,13 @@
     },
     "download": "Tải xuống {name}",
     "openFile": "Mở {name}",
+    "beside": {
+      "open": "Mở {name} cạnh cuộc trò chuyện",
+      "pane": "{name} cạnh cuộc trò chuyện",
+      "close": "Đóng tệp",
+      "loading": "Đang tải…",
+      "frame": "{name}"
+    },
     "loadFailed": "Không tải được tệp này.",
     "tab": "Tệp",
     "view": {

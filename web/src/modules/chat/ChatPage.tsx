@@ -42,6 +42,7 @@ import { useNavigate } from "react-router-dom";
 import { messageReportsApi } from "../../api/messageReports";
 import { trustOf } from "./TrustBadge";
 import { PersonCardProvider } from "../../presence/PersonCard";
+import { FileBesideContext, FileBesidePane, type BesideFile } from "./FileBeside";
 import { ChatDetailsPane } from "./ChatDetailsPane";
 import { usePersonActions } from "../../presence/usePersonActions";
 
@@ -162,6 +163,13 @@ export default function ChatPage() {
   const [tab, setTab] = useState<ChatTab>("chat");
   // Chat details pane (T-749).
   const [detailsOpen, setDetailsOpen] = useState(false);
+  // A file opened beside this chat (T-824); it belongs to the chat it was opened in.
+  const [beside, setBeside] = useState<{ chat: string; file: BesideFile } | null>(null);
+  const openBeside = useCallback((file: BesideFile) => {
+    if (!selectedId) return;
+    setDetailsOpen(false);
+    setBeside({ chat: selectedId, file: { fileId: file.fileId, name: file.name, contentType: file.contentType } });
+  }, [selectedId]);
   const me = useSession((state) => state.me);
   // Each chat comes back as it was left (T-313; Microsoft Support "What's new in Microsoft Teams", June 2026, read 2026-12-13: "Chat layout
   // and open panels are kept when moving between conversations"): its open tab and whether its people panel was open, kept on this
@@ -798,6 +806,7 @@ export default function ChatPage() {
       <TeamBotsSection chatId={botsFor} canManage />
       <div className="bc-meeting-actions"><button type="button" className="bc-primary" onClick={() => setBotsFor(null)}>{t("call.dismiss")}</button></div>
     </div>}
+    <FileBesideContext.Provider value={openBeside}>
     <ChatWorkspace conversations={conversations} selectedId={openChannel ? null : selectedId} messages={messageViews}
     onSelect={(id) => { setOpenChannel(null); setSelectedId(id); setOpened((n) => n + 1); }} onWebhooks={webhooksAllowed ? setWebhooksFor : undefined}
     onBots={isGuest ? undefined : setBotsFor}
@@ -912,12 +921,14 @@ export default function ChatPage() {
         onShowMessage={(link) => { const found = sharedLinks.data?.find((item) => item.messageId === link.messageId); setTab("chat"); if (found) jumpTo(found.sequence, found.messageId); }} />
       : <FilesPanel photos={photosOnly} loading={sharedFiles.isLoading}
       files={(sharedFiles.data ?? []).map((file) => ({ ...file, author: person(file.sentBy), when: formatWhen(file.sentAt) }))} />}
-    threadPanel={membersPanel ?? (detailsOpen && selectedId ? <ChatDetailsPane key={selectedId} conversationId={selectedId} members={members.data ?? []}
+    threadPanel={beside && beside.chat === selectedId ? <FileBesidePane key={beside.file.fileId} file={beside.file} onClose={() => setBeside(null)} />
+      : membersPanel ?? (detailsOpen && selectedId ? <ChatDetailsPane key={selectedId} conversationId={selectedId} members={members.data ?? []}
       onClose={() => setDetailsOpen(false)} onSeeAllPeople={() => { setDetailsOpen(false); setShowMembers(true); }}
       onSeeShared={(next) => { setDetailsOpen(false); setTab(next); }} onJump={(sequence, id) => jumpTo(sequence, id)} /> : null)}
     findPeopleToShare={api.people}
     detailsOpen={detailsOpen} onToggleDetails={selectedId ? () => { setShowMembers(false); setDetailsOpen((open) => !open); } : undefined}
     loading={self.isLoading || chats.isLoading || thread.loading} />
+    </FileBesideContext.Provider>
     {selectedId && praiseOpen && <PraiseDialog open people={praisePeople} onClose={() => setPraiseOpen(false)}
       onSend={(praise, clientMessageId) => praiseApi.inChat(selectedId, praise, clientMessageId).then(() => queryClient.invalidateQueries({ queryKey: chatsKey }))} />}
     {selectedId && <PollDialog open={pollOpen} onClose={() => setPollOpen(false)} onCreate={async (poll) => { await pollsApi.createInChat(selectedId, poll); }} />}

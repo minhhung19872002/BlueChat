@@ -2,6 +2,7 @@ import { CopyOutlined, DownloadOutlined, FileOutlined, FontSizeOutlined, LinkOut
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { markFileOpened } from "../../api/fileOpens";
+import { besideKind, useFileBeside } from "./FileBeside";
 import { fileBlob, fileObjectUrl } from "../../api/tus";
 import { AltTextForm } from "./AltTextForm";
 import { LightboxContext } from "./Lightbox";
@@ -189,6 +190,8 @@ function InlineImage({ attachment, onCopyLink, screenQr, editAltText = false }: 
 /** `openable` files (PDF) open in the browser's own viewer in a new tab; the rest download. */
 function FileChip({ attachment, openable = false }: { attachment: AttachmentView; openable?: boolean }) {
   const { t, i18n } = useTranslation();
+  // Beside the conversation (T-824), where the message is shown in one.
+  const beside = useFileBeside();
   const [error, setError] = useState(false);
   const size = new Intl.NumberFormat(i18n.language, { style: "unit", unit: attachment.size >= 1_048_576 ? "megabyte" : "kilobyte", maximumFractionDigits: 1 })
     .format(attachment.size >= 1_048_576 ? attachment.size / 1_048_576 : Math.max(0.1, attachment.size / 1024));
@@ -218,6 +221,8 @@ function FileChip({ attachment, openable = false }: { attachment: AttachmentView
   return <span className="bc-attachment-file">
     <FileOutlined aria-hidden="true" /> <span>{attachment.name}</span> <span className="bc-attachment-size">{size}</span>
     {openable && <button type="button" className="bc-chat-action" onClick={() => void open()}>{t("files.openFile", { name: attachment.name })}</button>}
+    {beside && besideKind(attachment) && <button type="button" className="bc-chat-action" onClick={() => beside(attachment)}>
+      {t("files.beside.open", { name: attachment.name })}</button>}
     <button type="button" className="bc-chat-action" aria-label={t("files.download", { name: attachment.name })} onClick={() => void download()}><DownloadOutlined aria-hidden="true" /></button>
     {error && <span role="alert" className="bc-composer-error">{t("files.loadFailed")}</span>}
   </span>;
