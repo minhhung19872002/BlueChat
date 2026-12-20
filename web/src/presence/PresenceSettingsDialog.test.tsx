@@ -60,7 +60,11 @@ describe("status settings", () => {
     expect(screen.getByText("Days follow the time zone Asia/Ho_Chi_Minh.")).toBeTruthy();
     fireEvent.change(screen.getByRole("combobox", { name: "Friday" }), { target: { value: "2" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(presence.setWorkPlan).toHaveBeenCalledWith([null, 1, null, null, null, 2, null], expect.any(String)));
+    await waitFor(() => expect(presence.setWorkPlan).toHaveBeenCalledWith([null, 1, null, null, null, 2, null], expect.any(String), true));
+    // T-776: keep my work location to myself.
+    fireEvent.change(screen.getByRole("combobox", { name: "Share your location with people in my organization" }), { target: { value: "hide" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(presence.setWorkPlan).toHaveBeenLastCalledWith([null, 1, null, null, null, 2, null], expect.any(String), false));
   });
 
   it("sets my work hours on the days I tick, Monday to Friday at first (T-482)", async () => {

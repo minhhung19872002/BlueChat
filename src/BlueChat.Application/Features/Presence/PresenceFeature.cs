@@ -102,7 +102,9 @@ public sealed record MyPresenceDto(PresenceDto Presence, PresenceAvailability? S
     DateTimeOffset? OutOfOfficeStart, DateTimeOffset? OutOfOfficeEnd, IReadOnlyList<Guid> PriorityAccess,
     IReadOnlyDictionary<Guid, string>? PriorityNames = null, DateTimeOffset? WorkLocationUntil = null,
     IReadOnlyList<WorkLocation?>? WorkPlan = null, string? WorkPlanTimeZone = null, int? WorkStartMinute = null, int? WorkEndMinute = null,
-    int? WorkDays = null, IReadOnlyList<int>? WorkHoursByDay = null);
+    int? WorkDays = null, IReadOnlyList<int>? WorkHoursByDay = null,
+    /// <summary>My work location is kept to myself (T-776); <see cref="Presence"/> still shows it to me.</summary>
+    bool HideWorkLocation = false);
 
 public static class PresenceRules
 {
@@ -168,11 +170,17 @@ public static class PresenceRules
         // The activity shows only while it is what others see: a status set by hand is shown instead (BUG-149).
         var shown = !SetByHand(settings, now) && (activity == PresenceActivities.Presenting ? availability == PresenceAvailability.DoNotDisturb
             : availability == PresenceAvailability.Busy);
-        var locationLive = settings?.WorkLocation is not null && settings.WorkLocationUntil > now;
         return new PresenceDto(userId, availability, messageLive ? settings!.Message : null,
             messageLive && settings!.ShowMessageWhenMessaging, outOfOffice, outOfOffice ? settings!.OutOfOfficeMessage : null,
-            shown ? activity : null, locationLive ? settings!.WorkLocation : outOfOffice ? null : PlannedLocation(settings, now),
+            shown ? activity : null, settings?.HideWorkLocation == true ? null : LocationOf(settings, now),
             OutsideWorkHours(settings, now), OutsideWorkHours(settings, now) ? WorkResumesAt(settings, now) : null);
+    }
+
+    /// <summary>Where the person works now: today's location, else the week's plan (none while out of office).</summary>
+    public static WorkLocation? LocationOf(PresenceSettings? settings, DateTimeOffset now)
+    {
+        var outOfOffice = settings?.OutOfOfficeStart is { } start && start <= now && (settings.OutOfOfficeEnd is null || settings.OutOfOfficeEnd > now);
+        return settings?.WorkLocation is not null && settings.WorkLocationUntil > now ? settings.WorkLocation : outOfOffice ? null : PlannedLocation(settings, now);
     }
 
     /// <summary>When the person's next work hours start after <c>now</c> (T-486), within a week; null without work hours.</summary>
@@ -327,7 +335,9 @@ public sealed record SetWorkLocation(WorkLocation? Location, DateTimeOffset? Unt
 /// <summary>My usual week (T-479): seven work locations or nulls, Sunday first, in <c>TimeZone</c>; null days clear the plan.
 /// Microsoft: in calendar settings, "Work hours and location", a location for each workday (support.microsoft.com, "Set your work
 /// location in Microsoft Teams", read 2026-12-14).</summary>
-public sealed record SetWorkPlan(IReadOnlyList<WorkLocation?>? Days, string? TimeZone) : IRequest<MyPresenceDto>;
+public sealed record SetWorkPlan(IReadOnlyList<WorkLocation?>? Days, string? TimeZone,
+    /// <summary>Share my work location with people in my organisation (T-776); null keeps the choice.</summary>
+    bool? ShareLocation = null) : IRequest<MyPresenceDto>;
 
 /// <summary>My work hours (T-482): the same start and end (minutes after midnight) on the days in <c>Days</c> (a bit per day, Sunday
 /// bit 0), in <c>TimeZone</c>; <c>Days</c> null clears them.</summary>
@@ -497,11 +507,17 @@ internal static class MyPresence
         var priority = settings is null ? [] : JsonSerializer.Deserialize<List<Guid>>(settings.PriorityAccess) ?? [];
         // Their names, for the settings screen (people of this organisation: the tenant filter keeps it to it).
         var names = await db.Users.AsNoTracking().Where(u => priority.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.DisplayName, ct);
-        return new MyPresenceDto(await presence.OfAsync(currentUser.UserId, ct), settings?.Status, settings?.StatusUntil, settings?.MessageUntil,
+        var own = await presence.OfAsync(currentUser.UserId, ct);
+        if (settings?.HideWorkLocation == true)
+        {
+            own = own with { WorkLocation = PresenceRules.LocationOf(settings, presence.Now) };
+        }
+
+        return new MyPresenceDto(own, settings?.Status, settings?.StatusUntil, settings?.MessageUntil,
             settings?.OutOfOfficeStart, settings?.OutOfOfficeEnd, priority, names,
             settings?.WorkLocation is not null && settings.WorkLocationUntil > presence.Now ? settings.WorkLocationUntil : null,
             PresenceRules.ReadPlan(settings), settings?.WorkPlan is null && settings?.WorkDays is null ? null : settings!.WorkPlanTimeZone,
-            settings?.WorkStartMinute, settings?.WorkEndMinute, settings?.WorkDays, PresenceRules.ReadHoursByDay(settings));
+            settings?.WorkStartMinute, settings?.WorkEndMinute, settings?.WorkDays, PresenceRules.ReadHoursByDay(settings), settings?.HideWorkLocation == true);
     }
 }
 
@@ -642,6 +658,11 @@ public sealed class SetWorkPlanHandler(BlueChatDbContext db, ICurrentUser curren
             var plan = request.Days is { } days && days.Any(day => day is not null) ? days : null;
             settings.WorkPlan = plan is null ? null : PresenceRules.WritePlan(plan);
             settings.WorkPlanTimeZone = plan is not null ? request.TimeZone : settings.WorkDays is null ? null : settings.WorkPlanTimeZone;
+            if (request.ShareLocation is { } share)
+            {
+                settings.HideWorkLocation = !share;
+            }
+
             await db.SaveChangesAsync(ct);
         }, ct);
         return await MyPresence.LoadAsync(db, currentUser, presence, ct);

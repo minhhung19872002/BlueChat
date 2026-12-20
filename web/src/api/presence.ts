@@ -40,6 +40,8 @@ export interface MyPresence {
   /** My usual week (T-479): seven locations or nulls, Sunday first, and the time zone it is read in. */
   workPlan?: (number | null)[] | null;
   workPlanTimeZone?: string | null;
+  /** My work location is kept to myself (T-776). */
+  hideWorkLocation?: boolean;
   /** My work hours (T-482): minutes after midnight, and the days as bits (Sunday bit 0). */
   workStartMinute?: number | null;
   workEndMinute?: number | null;
@@ -68,8 +70,8 @@ export const presenceApi = {
   setOutOfOffice: (start: string | null, end: string | null, message: string | null) =>
     call<MyPresence>("PUT", "/api/v1/presence/out-of-office", { start, end, message }),
   setWorkLocation: (location: number | null, until: string | null) => call<MyPresence>("PUT", "/api/v1/presence/work-location", { location, until }),
-  setWorkPlan: (days: (number | null)[] | null, timeZone: string | null) =>
-    call<MyPresence>("PUT", "/api/v1/presence/work-plan", { days, timeZone }),
+  setWorkPlan: (days: (number | null)[] | null, timeZone: string | null, shareLocation?: boolean) =>
+    call<MyPresence>("PUT", "/api/v1/presence/work-plan", shareLocation === undefined ? { days, timeZone } : { days, timeZone, shareLocation }),
   setWorkHours: (startMinute: number | null, endMinute: number | null, days: number | null, timeZone: string | null, byDay?: number[] | null) =>
     call<MyPresence>("PUT", "/api/v1/presence/work-hours", byDay ? { startMinute, endMinute, days, timeZone, byDay } : { startMinute, endMinute, days, timeZone }),
   setPriority: (userIds: string[]) => call<MyPresence>("PUT", "/api/v1/presence/priority", { userIds }),

@@ -6616,6 +6616,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("deleted_at");
 
+                    b.Property<bool>("HideWorkLocation")
+                        .HasColumnType("boolean")
+                        .HasColumnName("hide_work_location");
+
                     b.Property<string>("Message")
                         .HasMaxLength(280)
                         .HasColumnType("character varying(280)")

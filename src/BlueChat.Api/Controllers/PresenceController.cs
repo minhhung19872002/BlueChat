@@ -23,7 +23,7 @@ public sealed class PresenceController(IMediator mediator) : ControllerBase
 
     public sealed record WorkLocationBody(WorkLocation? Location, DateTimeOffset? Until);
 
-    public sealed record WorkPlanBody(IReadOnlyList<WorkLocation?>? Days, string? TimeZone);
+    public sealed record WorkPlanBody(IReadOnlyList<WorkLocation?>? Days, string? TimeZone, bool? ShareLocation = null);
 
     public sealed record WorkHoursBody(int? StartMinute, int? EndMinute, int? Days, string? TimeZone, IReadOnlyList<int>? ByDay = null);
 
@@ -65,7 +65,7 @@ public sealed class PresenceController(IMediator mediator) : ControllerBase
     /// <summary>My usual week of work locations (T-479): seven days, Sunday first, in my time zone; null days to clear.</summary>
     [HttpPut("work-plan")]
     public async Task<ApiResponse<MyPresenceDto>> WorkPlan(WorkPlanBody body, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new SetWorkPlan(body.Days, body.TimeZone), ct));
+        ApiResponse.Ok(await mediator.Send(new SetWorkPlan(body.Days, body.TimeZone, body.ShareLocation), ct));
 
     /// <summary>My work hours (T-482): start and end minute, the days (Sunday bit 0) and my time zone; null days to clear.</summary>
     [HttpPut("work-hours")]

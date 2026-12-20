@@ -131,9 +131,11 @@ function WorkWeekTab({ mine, apply }: Tab) {
   // 4 January 2026 is a Sunday: its week names the days in the app's language.
   const dayName = (index: number) => new Date(2026, 0, 4 + index).toLocaleDateString(i18n.language, { weekday: "long" });
   const order = [1, 2, 3, 4, 5, 6, 0];
+  // "Share your location > People in my organization" (T-776).
+  const [share, setShare] = useState(mine.hideWorkLocation !== true);
   return <><form className="bc-presence-form" onSubmit={(e) => {
     e.preventDefault();
-    void apply(presenceApi.setWorkPlan(days.some((day) => day !== null) ? days : null, localTimeZone()));
+    void apply(presenceApi.setWorkPlan(days.some((day) => day !== null) ? days : null, localTimeZone(), share));
   }}>
     <p>{t("presence.workWeekIntro")}</p>
     {order.map((index) => <label key={index}>{dayName(index)}
@@ -142,6 +144,11 @@ function WorkWeekTab({ mine, apply }: Tab) {
         {WORK_LOCATIONS.map((location) => <option key={location} value={location}>{t(workLocationLabelKey(location))}</option>)}
       </select></label>)}
     {mine.workPlanTimeZone && <p className="bc-presence-hint">{t("presence.workWeekZone", { zone: mine.workPlanTimeZone })}</p>}
+    <label>{t("presence.shareLocation")}
+      <select value={share ? "share" : "hide"} onChange={(e) => setShare(e.target.value === "share")}>
+        <option value="share">{t("presence.shareLocationYes")}</option>
+        <option value="hide">{t("presence.shareLocationNo")}</option>
+      </select></label>
     <button type="submit" className="bc-primary">{t("presence.save")}</button>
   </form>
   <WorkHoursForm mine={mine} apply={apply} dayName={dayName} order={order} />

@@ -134,6 +134,16 @@ public sealed class PresenceTests(StackFixture stack)
         await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync("/api/v1/presence/work-location", new { location = (int?)null }));
         (await SeenAsync()).GetProperty("workLocation").GetInt32().Should().Be(remote);
 
+        // T-776: "Share your location > People in my organization": not shared, Ben no longer sees it; Ann still does.
+        var hidden = await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync("/api/v1/presence/work-plan",
+            new { days = new int?[] { remote, remote, remote, remote, remote, remote, remote }, timeZone = "Asia/Ho_Chi_Minh", shareLocation = false }));
+        hidden.GetProperty("hideWorkLocation").GetBoolean().Should().BeTrue();
+        hidden.GetProperty("presence").GetProperty("workLocation").GetInt32().Should().Be(remote);
+        (await SeenAsync()).GetProperty("workLocation").ValueKind.Should().Be(JsonValueKind.Null);
+        await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync("/api/v1/presence/work-plan",
+            new { days = new int?[] { remote, remote, remote, remote, remote, remote, remote }, timeZone = "Asia/Ho_Chi_Minh", shareLocation = true }));
+        (await SeenAsync()).GetProperty("workLocation").GetInt32().Should().Be(remote);
+
         // Not seven days, a place that is not one, or a time zone that is not known: refused.
         (await ann.Client.PutAsJsonAsync("/api/v1/presence/work-plan", new { days = new int?[] { remote }, timeZone = "UTC" }))
             .StatusCode.Should().Be(HttpStatusCode.BadRequest);
