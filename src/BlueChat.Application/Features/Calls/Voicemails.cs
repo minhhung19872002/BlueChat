@@ -43,8 +43,14 @@ public static class VoicemailRules
         }
 
         var json = await db.UserSettings.AsNoTracking().Where(s => s.UserId == userId).Select(s => s.Settings).FirstOrDefaultAsync(ct);
-        return json is null || JsonSerializer.Deserialize<UserSettingsDto>(json, UserSettingsDto.Json)!.Voicemail;
+        var own = json is null ? null : JsonSerializer.Deserialize<UserSettingsDto>(json, UserSettingsDto.Json)!;
+        // Forwarding everything to voicemail (T-763) takes voicemail whatever the unanswered switch says.
+        return own is null || own.Voicemail || own is { CallHandling: "forward", CallTarget: "voicemail" };
     }
+
+    /// <summary>"Forward to voicemail" counts unless the calling policy turns voicemail off (choosing it is the person's own setting).</summary>
+    public static async Task<bool> AcceptsForwardAsync(BlueChatDbContext db, IPolicyResolver policies, Guid userId, CancellationToken ct) =>
+        (await policies.CallingAsync(userId, ct)).AllowVoicemail != VoicemailMode.AlwaysDisabled;
 
     /// <summary>The call I placed that nobody answered, and who I called, when I may still leave them a voicemail; refused otherwise.</summary>
     public static async Task<(Call Call, Guid RecipientId)> TargetAsync(BlueChatDbContext db, IPolicyResolver policies, Guid me, Guid callId,

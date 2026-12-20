@@ -38,7 +38,7 @@ export interface UserSettings {
   voicemail?: boolean;
   /** "Ring for this many seconds before redirecting" (T-762): 10 to 60, 30 by default. */
   ringSeconds?: number;
-  callTarget?: "person" | "callGroup" | "delegates";
+  callTarget?: "person" | "callGroup" | "delegates" | "voicemail";
   /** My delegates (T-529): a choice for forwarding and also ringing. */
   delegates?: string[];
   /** "Announce when delegates join the call" (T-534). */
@@ -153,6 +153,8 @@ export interface Me {
   chooseBusyOption?: boolean;
   /** I choose whether unanswered calls go to voicemail (T-760, the calling policy's AllowVoicemail is UserOverride). */
   chooseVoicemail?: boolean;
+  /** My calling policy does not turn voicemail off (T-763): "Forward to voicemail" may be chosen. */
+  voicemailAllowed?: boolean;
   /** The app setup policy (T-237): the admin's pinned apps in order, and whether the person pins their own. */
   appSetup?: { pinnedApps: string[]; userPinning: boolean; uploadCustomApps?: boolean };
   /** The messaging policy lets the person remove people from group chats (T-006). */

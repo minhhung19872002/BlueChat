@@ -153,4 +153,44 @@ public sealed class VoicemailTests(StackFixture stack)
         (await state(cyCall)).Should().Be(CallState.Ringing, "Cy's ring the usual 30");
         await DataAsync(await ann.Client.GetAsync($"/api/v1/calls/{bobCall.GetProperty("id").GetGuid()}/voicemail"));
     }
+
+    [Fact]
+    public async Task Forward_to_voicemail_sends_calls_straight_to_voicemail_unless_the_policy_turns_voicemail_off()
+    {
+        // T-763: "Forward to voicemail: All calls are being forwarded to voicemail."
+        var tenant = "fwvm-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = await PersonAsync(tenant, "Ann");
+        var bob = await PersonAsync(tenant, "Bob");
+        var admin = await PersonAsync(tenant, "Admin", ["Chat.Admin"]);
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-fwvm");
+        await DataAsync(await admin.Client.PostAsJsonAsync("/api/v1/admin/policies", new { type = (int)PolicyType.Calling, name = "Global", settings = new { } }));
+        var mine = System.Text.Json.Nodes.JsonNode.Parse((await DataAsync(await bob.Client.GetAsync("/api/v1/me/settings"))).GetRawText())!.AsObject();
+        mine["callHandling"] = "forward";
+        mine["callTarget"] = "voicemail";
+        mine["voicemail"] = false;
+        await DataAsync(await bob.Client.PutAsJsonAsync("/api/v1/me/settings", mine));
+        (await DataAsync(await bob.Client.GetAsync("/api/v1/me"))).GetProperty("voicemailAllowed").GetBoolean().Should().BeTrue();
+
+        var chat = (await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = bob.Id }))).GetProperty("id").GetGuid();
+        var call = await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }));
+        var id = call.GetProperty("id").GetGuid();
+        call.GetProperty("participants").EnumerateArray().Single(p => p.GetProperty("userId").GetGuid() == bob.Id).GetProperty("response").GetInt32()
+            .Should().Be((int)CallResponse.Missed, "Bob is not rung");
+        await using (var scope = stack.Api.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<CallSweep>().RunAsync(call.GetProperty("startedAt").GetDateTimeOffset().AddSeconds(1), CancellationToken.None);
+        }
+
+        (await DataAsync(await ann.Client.GetAsync($"/api/v1/calls/{id}"))).GetProperty("state").GetInt32().Should().Be((int)CallState.Ended);
+        await DataAsync(await ann.Client.GetAsync($"/api/v1/calls/{id}/voicemail"));
+
+        // Voicemail turned off by the policy: the call rings Bob as usual.
+        var off = (await DataAsync(await admin.Client.PostAsJsonAsync("/api/v1/admin/policies",
+            new { type = (int)PolicyType.Calling, name = "No voicemail", settings = new { allowVoicemail = "AlwaysDisabled" } }))).GetProperty("id").GetGuid();
+        await DataAsync(await admin.Client.PostAsJsonAsync($"/api/v1/admin/policies/{off}/assignments", new { userIds = new[] { bob.Id } }));
+        (await DataAsync(await bob.Client.GetAsync("/api/v1/me"))).GetProperty("voicemailAllowed").GetBoolean().Should().BeFalse();
+        var rings = await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }));
+        rings.GetProperty("participants").EnumerateArray().Single(p => p.GetProperty("userId").GetGuid() == bob.Id).GetProperty("response").GetInt32()
+            .Should().Be((int)CallResponse.Pending);
+    }
 }

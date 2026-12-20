@@ -42,6 +42,22 @@ describe("call handling (T-528)", () => {
     fireEvent.click(adds[adds.length - 1]!);
     expect(apply).toHaveBeenLastCalledWith({ callGroup: ["u1", "u2"] });
   });
+  it("forwards every call to voicemail, unless the calling policy turns voicemail off (T-763)", () => {
+    const before = useSession.getState().me;
+    try {
+      useSession.setState({ me: { ...(before ?? {}), voicemailAllowed: true } as NonNullable<typeof before> });
+      show({ callHandling: "forward", callTarget: "voicemail" });
+      expect(screen.getByTitle("Voicemail")).toBeTruthy();
+      cleanup();
+      useSession.setState({ me: { ...(before ?? {}), voicemailAllowed: false, callForwarding: false, callGroups: false, delegation: false } as NonNullable<typeof before> });
+      show({});
+      fireEvent.mouseDown(screen.getByLabelText("When someone calls me one-on-one"));
+      expect(screen.queryByText("Forward my calls")).toBeNull();
+    } finally {
+      useSession.setState({ me: before });
+    }
+  });
+
   it("keeps delegates, who forwarding can ring (T-529)", async () => {
     const apply = show({ callHandling: "alsoRing", callTarget: "delegates", delegates: ["u1"] });
     expect(await screen.findByText("Manage delegates (1 of 25)")).toBeTruthy();

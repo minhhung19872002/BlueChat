@@ -385,7 +385,7 @@ public sealed class UpdateMySettingsValidator : AbstractValidator<UpdateMySettin
         RuleFor(x => x.Settings.ChatLayout).Must(value => value is "separate" or "combined").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.CallHandling).Must(value => value is "ring" or "forward" or "alsoRing").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.RingSeconds).Must(value => value is >= 10 and <= 60 && value % 10 == 0).WithErrorCode("settings_invalid");
-        RuleFor(x => x.Settings.CallTarget).Must(value => value is "person" or "callGroup" or "delegates").WithErrorCode("settings_invalid");
+        RuleFor(x => x.Settings.CallTarget).Must(value => value is "person" or "callGroup" or "delegates" or "voicemail").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.DelegatesWithoutHeldPickUp).Must((request, ids) => ids is not null && ids.Distinct().Count() == ids.Count
             && ids.All(id => request.Settings.Delegates.Contains(id))).WithErrorCode("settings_invalid");
         // Editing or acting for me is given to named people only, never to the whole organisation (T-560).

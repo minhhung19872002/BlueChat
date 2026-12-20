@@ -456,6 +456,18 @@ public sealed class StartCallHandler(BlueChatDbContext db, ICurrentUser currentU
             throw AppException.Conflict("call_nobody_available");
         }
 
+        // "Forward to voicemail: All calls are being forwarded to voicemail." (T-763): the person called is not rung; the call ends at the
+        // next sweep and the caller may leave a voicemail.
+        var toVoicemail = false;
+        if (members.Count == 2 && members.Single(u => u != currentUser.UserId) is var callee && !notRung.Contains(callee)
+            && await db.Conversations.AnyAsync(c => c.Id == request.ConversationId && c.Type == ConversationType.OneOnOne, ct)
+            && await ForwardsToVoicemailAsync(callee, ct))
+        {
+            notRung.Add(callee);
+            unanswered.Add(callee);
+            toVoicemail = true;
+        }
+
         // A one-on-one call also rings, or rings instead, whom the person called set up to take it (T-528).
         (Guid For, bool Forward, List<Guid> Targets) handled = (Guid.Empty, false, []);
         if (members.Count == 2 && members.Single(u => u != currentUser.UserId) is var called && !notRung.Contains(called)
@@ -471,6 +483,11 @@ public sealed class StartCallHandler(BlueChatDbContext db, ICurrentUser currentU
         if (handled.For != Guid.Empty && await OwnRingSecondsAsync(handled.For, ct) is var ring && ring != BlueChat.Application.Features.Me.UserSettingsDto.DefaultRingSeconds)
         {
             call.RingSeconds = ring;
+        }
+
+        if (toVoicemail)
+        {
+            call.RingSeconds = 0;
         }
 
         db.Calls.Add(call);
@@ -577,6 +594,13 @@ public sealed class StartCallHandler(BlueChatDbContext db, ICurrentUser currentU
     }
 
     /// <summary>The person's own busy option (Settings, T-233), when their policy lets them choose.</summary>
+    private async Task<bool> ForwardsToVoicemailAsync(Guid userId, CancellationToken ct)
+    {
+        var json = await db.UserSettings.AsNoTracking().Where(s => s.UserId == userId).Select(s => s.Settings).FirstOrDefaultAsync(ct);
+        var own = json is null ? null : System.Text.Json.JsonSerializer.Deserialize<BlueChat.Application.Features.Me.UserSettingsDto>(json, BlueChat.Application.Features.Me.UserSettingsDto.Json);
+        return own is { CallHandling: "forward", CallTarget: "voicemail" } && await VoicemailRules.AcceptsForwardAsync(db, policies, userId, ct);
+    }
+
     private async Task<int> OwnRingSecondsAsync(Guid userId, CancellationToken ct)
     {
         var json = await db.UserSettings.AsNoTracking().Where(s => s.UserId == userId).Select(s => s.Settings).FirstOrDefaultAsync(ct);

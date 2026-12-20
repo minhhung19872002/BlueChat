@@ -27,7 +27,9 @@ public sealed record MeDto(
     bool EventEmailEditing = true, bool ParticipantNameChange = false, bool GuestVerification = true,
     bool DeleteAnyChatMessage = false, bool PriorityChatControl = false, bool NamePronunciation = true,
     /// <summary>The calling policy's AllowVoicemail is UserOverride (T-760): I choose in Settings whether unanswered calls go to voicemail.</summary>
-    bool ChooseVoicemail = true);
+    bool ChooseVoicemail = true,
+    /// <summary>My calling policy does not turn voicemail off (T-763): "Forward to voicemail" may be chosen.</summary>
+    bool VoicemailAllowed = true);
 
 public sealed record GetMe : IRequest<MeDto>;
 
@@ -136,6 +138,7 @@ public sealed class GetMeHandler(BlueChatDbContext db, ICurrentUser me, IMediato
             messaging.AllowPriorityAccountChatControl && await db.Tenants.AsNoTracking().Select(t => t.PriorityChatControl).FirstOrDefaultAsync(ct),
             // Name pronunciation on profile cards (T-751).
             await BlueChat.Application.Features.People.NamePronunciationRules.OnAsync(db, ct),
-            calling.AllowVoicemail == BlueChat.Infrastructure.Policies.VoicemailMode.UserOverride);
+            calling.AllowVoicemail == BlueChat.Infrastructure.Policies.VoicemailMode.UserOverride,
+            calling.AllowVoicemail != BlueChat.Infrastructure.Policies.VoicemailMode.AlwaysDisabled);
     }
 }

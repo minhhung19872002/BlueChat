@@ -31,17 +31,22 @@ export function CallHandlingCard({ settings, apply, own = true }: { settings: Us
   // What my calling policy lets me set up (T-636); someone else's settings are checked by the server when calls come.
   const me = useSession((s) => s.me);
   const allows = { person: !own || me?.callForwarding !== false, callGroup: !own || me?.callGroups !== false, delegates: !own || me?.delegation !== false };
-  const targets = ([["person", "settings.aContact"], ["callGroup", "settings.myCallGroup"], ["delegates", "settings.myDelegates"]] as const)
-    .filter(([value]) => allows[value]).map(([value, label]) => ({ value, label: t(label) }));
+  const targets: { value: "person" | "callGroup" | "delegates" | "voicemail"; label: string }[] =
+    ([["person", "settings.aContact"], ["callGroup", "settings.myCallGroup"], ["delegates", "settings.myDelegates"]] as const)
+      .filter(([value]) => allows[value]).map(([value, label]) => ({ value, label: t(label) }));
+  // "Forward to voicemail: All calls are being forwarded to voicemail." (T-763): forwarding only, unless my policy turns voicemail off.
+  const toVoicemail = own && me?.voicemailAllowed !== false;
+  const forwardTargets = toVoicemail ? [...targets, { value: "voicemail" as const, label: t("settings.toVoicemail") }] : targets;
+  const shown = handling === "forward" ? forwardTargets : targets;
   return <Card title={<h2 className="bc-card-title">{t("settings.callHandling")}</h2>}>
     <Form.Item label={t("settings.whenCalled")} htmlFor="bc-call-handling">
       <Select id="bc-call-handling" value={handling} onChange={(value: "ring" | "forward" | "alsoRing") => apply({ callHandling: value })}
-        options={[{ value: "ring", label: t("settings.ringMe") }, ...(targets.length > 0 ? [{ value: "forward", label: t("settings.forwardTo") },
-          { value: "alsoRing", label: t("settings.alsoRing") }] : [])]} />
+        options={[{ value: "ring", label: t("settings.ringMe") }, ...(forwardTargets.length > 0 ? [{ value: "forward", label: t("settings.forwardTo") }] : []),
+          ...(targets.length > 0 ? [{ value: "alsoRing", label: t("settings.alsoRing") }] : [])]} />
     </Form.Item>
-    {handling !== "ring" && targets.length > 0 && <Form.Item label={t("settings.ringWhom")} htmlFor="bc-call-target">
-      <Select id="bc-call-target" value={target} onChange={(value: "person" | "callGroup" | "delegates") => apply({ callTarget: value })}
-        options={targets} />
+    {handling !== "ring" && shown.length > 0 && <Form.Item label={t("settings.ringWhom")} htmlFor="bc-call-target">
+      <Select id="bc-call-target" value={handling === "alsoRing" && target === "voicemail" ? undefined : target}
+        onChange={(value: "person" | "callGroup" | "delegates" | "voicemail") => apply({ callTarget: value })} options={shown} />
     </Form.Item>}
     {handling !== "ring" && target === "person" && allows.person && <People legend={t("settings.contact")} chosen={contact ? [contact] : []} max={1}
       onChange={(ids) => apply({ callTargetUserId: ids[0] ?? null })} />}
