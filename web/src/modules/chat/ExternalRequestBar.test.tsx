@@ -58,9 +58,24 @@ describe("a group chat request from outside (T-744)", () => {
     render(<ExternalRequestBar state="pending" name="Launch" risk={false} onAnswer={onAnswer} onDelete={onDelete} />);
     expect(screen.getByText("chat.externalRequest.pendingGroup")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "chat.externalRequest.block" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "chat.externalRequest.delete" }));
-    expect(onDelete).toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "chat.externalRequest.accept" }));
     expect(onAnswer).toHaveBeenCalledWith(false);
+    // Delete asks first (T-844); cancelling goes back.
+    fireEvent.click(screen.getByRole("button", { name: "chat.externalRequest.delete" }));
+    expect(onDelete).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "chat.externalRequest.cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "chat.externalRequest.delete" }));
+    fireEvent.click(screen.getByRole("button", { name: "chat.externalRequest.delete" }));
+    expect(onDelete).toHaveBeenCalled();
+  });
+
+  it("offers Block and report beside Delete (T-844)", () => {
+    const onBlockAndReport = vi.fn(() => Promise.resolve());
+    render(<ExternalRequestBar state="pending" name="Launch" risk={false} onAnswer={vi.fn()} onDelete={vi.fn()} onBlockAndReport={onBlockAndReport} />);
+    expect(screen.queryByRole("button", { name: "chat.externalRequest.blockReport" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "chat.externalRequest.delete" }));
+    expect(screen.getByRole("alertdialog", { name: "chat.externalRequest.deleteTitle" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "chat.externalRequest.blockReport" }));
+    expect(onBlockAndReport).toHaveBeenCalled();
   });
 });

@@ -830,7 +830,7 @@ export default function ChatPage() {
       await navigator.clipboard.writeText(messageLink(selectedId, message.sequence, id));
     }}
     onDeleteRequest={(id) => {
-      if (!window.confirm(t("chat.externalRequest.deleteConfirm"))) return;
+      // Asked in the bar first (T-844), with "Block and report" beside it.
       void api.leave(id, true).then(() => queryClient.invalidateQueries({ queryKey: chatsKey }));
     }}
     onAnswerExternal={(blocked) => { if (selectedId) void api.answerExternal(selectedId, blocked).then(() => queryClient.invalidateQueries({ queryKey: chatsKey })); }}

@@ -18,10 +18,20 @@ export function ExternalRequestBar({ state, name, risk, colleague, onAnswer, onB
   const { t } = useTranslation();
   const [confirming, setConfirming] = useState(false);
   if (state === "pending" && onDelete) {
+    // "Deleting shows a pop-up window with the option to "Block and Report" the person" (T-844; Microsoft Support "Accept, block, or delete
+    // chat or meeting requests from people outside your organization in Microsoft Teams", read 2026-12-21).
+    if (confirming) {
+      return <div className="bc-chat-readonly bc-chat-request" role="alertdialog" aria-label={t("chat.externalRequest.deleteTitle")}>
+        <p>{t("chat.externalRequest.deleteConfirm")}</p>
+        <button type="button" className="bc-primary" onClick={onDelete}>{t("chat.externalRequest.delete")}</button>
+        {onBlockAndReport && <button type="button" onClick={() => void onBlockAndReport()}>{t("chat.externalRequest.blockReport")}</button>}
+        <button type="button" onClick={() => setConfirming(false)}>{t("chat.externalRequest.cancel")}</button>
+      </div>;
+    }
     return <div className="bc-chat-readonly bc-chat-request" role="group" aria-label={t("chat.externalRequest.label")}>
       <p>{t("chat.externalRequest.pendingGroup", { name })}</p>
       <button type="button" className="bc-primary" onClick={() => onAnswer(false)}>{t("chat.externalRequest.accept")}</button>
-      <button type="button" onClick={onDelete}>{t("chat.externalRequest.delete")}</button>
+      <button type="button" onClick={() => setConfirming(true)}>{t("chat.externalRequest.delete")}</button>
     </div>;
   }
   if (state === "blocked") {

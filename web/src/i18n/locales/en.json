@@ -1448,7 +1448,9 @@
       "risk": "Be careful: {name} may be pretending to be your organisation or someone in it. Check their name and e-mail address, and read the messages before you answer.",
       "confirm": "Only accept if you know who {name} is. Never share passwords, codes or payment details in this chat.",
       "acceptAnyway": "Accept anyway",
-      "blockReport": "Block and report"
+      "blockReport": "Block and report",
+      "deleteTitle": "Delete this chat?",
+      "cancel": "Cancel"
     },
     "cardAction": {
       "sending": "Sending…",
