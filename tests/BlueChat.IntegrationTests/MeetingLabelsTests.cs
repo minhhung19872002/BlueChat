@@ -72,6 +72,38 @@ public sealed class MeetingLabelsTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task A_label_enforces_end_to_end_encryption_even_where_the_organisers_policy_does_not_allow_it()
+    {
+        // T-792 (learn.microsoft.com "Manage end-to-end encryption for Microsoft Teams meetings and one-to-one calls", updated 2026-10-06):
+        // "Sensitivity labels can enforce end-to-end encryption even if the policy isn't enabled for the meeting organizer."
+        var tenant = "ml-" + Guid.NewGuid().ToString("N")[..10];
+        var admin = Client(tenant, "Admin", StackFixture.BootstrapAdmin);
+        var (ann, _) = await PersonAsync(tenant, "Ann");
+        var (_, boId) = await PersonAsync(tenant, "Bo");
+        await admin.GetAsync("/api/v1/me");
+        await StackFixture.DataAsync(await admin.PostAsJsonAsync("/api/v1/admin/policies", new { type = (int)PolicyType.Meeting, name = "Global",
+            settings = new { meetingEndToEndEncryption = "Disabled" } }));
+        var label = await StackFixture.DataAsync(await admin.PostAsJsonAsync("/api/v1/admin/meeting-labels",
+            new { name = "Highly confidential", @default = false, settings = new { endToEndEncryption = true } }));
+
+        var (id, chat) = await MeetingAsync(ann, boId, "Merger");
+        var options = JsonNode.Parse((await StackFixture.DataAsync(await ann.GetAsync($"/api/v1/meetings/{id}/options"))).GetRawText())!.AsObject();
+        options["endToEndEncryption"] = true;
+        (await StackFixture.DataAsync(await ann.PutAsJsonAsync($"/api/v1/meetings/{id}/options", options))).GetProperty("endToEndEncryption").GetBoolean()
+            .Should().BeFalse("the organiser's policy says Not enabled");
+        options["labelId"] = label.GetProperty("id").GetGuid();
+        options["endToEndEncryption"] = false;
+        (await StackFixture.DataAsync(await ann.PutAsJsonAsync($"/api/v1/meetings/{id}/options", options))).GetProperty("endToEndEncryption").GetBoolean()
+            .Should().BeTrue("the label enforces it");
+
+        await using var valkey = await StackExchange.Redis.ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection);
+        await BlueChat.Infrastructure.Calls.MediaNodes.ReportAsync(valkey.GetDatabase(),
+            new BlueChat.Infrastructure.Calls.MediaNodeInfo("node-label-e2ee", "wss://node-label-e2ee.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow), new Dictionary<Guid, int>());
+        (await StackFixture.DataAsync(await ann.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }))).GetProperty("endToEnd").GetBoolean()
+            .Should().BeTrue();
+    }
+
+    [Fact]
     public async Task A_meeting_policy_that_requires_a_label_wants_one_on_every_meeting_once_there_are_labels()
     {
         var tenant = "ml-" + Guid.NewGuid().ToString("N")[..10];

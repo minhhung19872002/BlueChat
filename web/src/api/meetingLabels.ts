@@ -9,6 +9,8 @@ export interface MeetingLabelSettings {
   recordAutomatically?: boolean | null;
   preventCopying?: boolean | null;
   watermark?: boolean | null;
+  /** Enforces end-to-end encryption, even where the organiser's policy does not allow it (T-792). */
+  endToEndEncryption?: boolean | null;
 }
 
 export interface MeetingLabel { id: string; name: string; description: string | null; default: boolean; settings: MeetingLabelSettings }

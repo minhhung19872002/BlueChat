@@ -3274,6 +3274,7 @@
         "watermarkForCameraVideoPattern": "Watermark on video: pattern",
         "callingEndtoEndEncryptionEnabledType": "End-to-end encrypted one-on-one calls",
         "allowVoicemail": "Voicemail for unanswered calls",
+        "meetingEndToEndEncryption": "End-to-end encrypted meetings",
         "liveInterpretationEnabledType": "Language interpretation",
         "explicitRecordingConsent": "Explicit consent to be recorded",
         "captchaVerificationForMeetingJoin": "Ask people without an account for a CAPTCHA (their meetings)",

@@ -80,7 +80,8 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
     ...(noShareMark ? ["watermarkSharedContent" as const] : []), ...(noVideoMark ? ["watermarkVideo" as const] : [])]);
   const hidden = new Set<keyof MeetingOptions>([...(template?.hidden ?? []), ...(noAutoRecording ? ["recordAutomatically" as const] : []),
     ...(noRenaming ? ["letPeopleEditName" as const] : []), ...(noGuestCodes ? ["verifyGuests" as const] : []),
-    ...(noEndToEnd ? ["endToEndEncryption" as const] : [])]);
+    // A label that enforces it shows it, locked, whatever my policy (T-792).
+    ...(noEndToEnd && label?.settings.endToEndEncryption !== true ? ["endToEndEncryption" as const] : [])]);
 
   const save = async () => {
     if (!options) return;

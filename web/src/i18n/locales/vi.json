@@ -3274,6 +3274,7 @@
         "watermarkForCameraVideoPattern": "Hình mờ trên video: kiểu",
         "callingEndtoEndEncryptionEnabledType": "Cuộc gọi 1-1 mã hoá đầu cuối",
         "allowVoicemail": "Thư thoại cho cuộc gọi không trả lời",
+        "meetingEndToEndEncryption": "Cuộc họp mã hoá đầu cuối",
         "liveInterpretationEnabledType": "Phiên dịch ngôn ngữ",
         "explicitRecordingConsent": "Yêu cầu đồng ý rõ ràng trước khi ghi hình",
         "captchaVerificationForMeetingJoin": "Yêu cầu người không có tài khoản giải CAPTCHA (cuộc họp của họ)",

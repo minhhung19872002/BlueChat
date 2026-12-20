@@ -17,7 +17,7 @@ const CHOICES: Partial<Record<keyof MeetingOptions, { values: readonly string[];
   recorders: { values: ["OrganizersAndPresenters", "Organizers", "NoOne"], prefix: "recorders_" },
 };
 const SWITCHES: (keyof MeetingOptions)[] = ["attendeeMic", "attendeeCamera", "reactions", "raiseHands", "qaOff", "recordAutomatically", "preventCopying",
-  "watermarkVideo", "watermarkSharedContent", "hideAttendeeNames", "attendanceReport"];
+  "watermarkVideo", "watermarkSharedContent", "hideAttendeeNames", "attendanceReport", "endToEndEncryption"];
 const KEYS: (keyof MeetingOptions)[] = [...(Object.keys(CHOICES) as (keyof MeetingOptions)[]), ...SWITCHES, "labelId"];
 
 type Row = { set: boolean; value: string | boolean; locked: boolean; hidden: boolean };

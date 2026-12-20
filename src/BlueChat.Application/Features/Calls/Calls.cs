@@ -729,8 +729,10 @@ public sealed class StartCallHandler(BlueChatDbContext db, ICurrentUser currentU
             ConversationId = request.ConversationId, Video = request.Video, StartedBy = currentUser.UserId, NodeId = node.Id,
             State = CallState.Active, AnsweredAt = now,
             // An end-to-end encrypted meeting (T-791), also for one set up before the organiser's policy turned it off: not then.
+            // A label that enforces it does so "even if the policy isn't enabled for the meeting organizer" (T-792).
             EndToEnd = MeetingOptionsDto.Read(meeting.Options).EndToEndEncryption && meeting.Type == MeetingType.Scheduled
-                && (await policies.MeetingAsync(meeting.OrganizerId, ct)).MeetingEndToEndEncryption == BlueChat.Infrastructure.Policies.EndToEndCallMode.DisabledUserOverride,
+                && ((await policies.MeetingAsync(meeting.OrganizerId, ct)).MeetingEndToEndEncryption == BlueChat.Infrastructure.Policies.EndToEndCallMode.DisabledUserOverride
+                    || await BlueChat.Application.Features.Meetings.MeetingLabelRules.EnforcesEndToEndAsync(db, MeetingOptionsDto.Read(meeting.Options), ct)),
         };
         db.Calls.Add(call);
         try

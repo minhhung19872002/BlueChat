@@ -13,10 +13,12 @@ namespace BlueChat.Application.Features.Meetings;
 /// What a sensitivity label sets on a meeting (T-607; Microsoft Learn "Use sensitivity labels to protect calendar items, Teams meetings, and
 /// chat", read 2026-12-15: "Who can bypass the lobby", "Who can present", "Who can record and transcribe", "Automatically record", "Video
 /// watermark for screen sharing and camera streams", "Prevent copying and forwarding of meeting chat"). Null leaves the option to the
-/// organiser. Encryption and sensitive-content detection are out of BlueChat's scope (spec §11).
+/// organiser. Sensitive-content detection is out of BlueChat's scope (spec §11). <c>EndToEndEncryption</c> (T-792; learn.microsoft.com "Manage
+/// end-to-end encryption for Microsoft Teams meetings and one-to-one calls", updated 2026-10-06): "Sensitivity labels can enforce end-to-end
+/// encryption even if the policy isn't enabled for the meeting organizer."
 /// </summary>
 public sealed record MeetingLabelSettings(LobbyBypass? LobbyBypass = null, Presenters? Presenters = null, MeetingRecorders? Recorders = null,
-    bool? RecordAutomatically = null, bool? PreventCopying = null, bool? Watermark = null)
+    bool? RecordAutomatically = null, bool? PreventCopying = null, bool? Watermark = null, bool? EndToEndEncryption = null)
 {
     public static MeetingLabelSettings Read(string json) =>
         string.IsNullOrWhiteSpace(json) ? new() : JsonSerializer.Deserialize<MeetingLabelSettings>(json, MeetingOptionsDto.Json) ?? new();
@@ -41,7 +43,13 @@ public static class MeetingLabelRules
         AllowForwarding = label.PreventCopying == true ? false : options.AllowForwarding,
         WatermarkVideo = label.Watermark ?? options.WatermarkVideo,
         WatermarkSharedContent = label.Watermark ?? options.WatermarkSharedContent,
+        EndToEndEncryption = label.EndToEndEncryption ?? options.EndToEndEncryption,
     };
+
+    /// <summary>The meeting's label turns end-to-end encryption on, whatever the organiser's policy (T-792).</summary>
+    public static async Task<bool> EnforcesEndToEndAsync(BlueChatDbContext db, MeetingOptionsDto options, CancellationToken ct) =>
+        options.LabelId is { } labelId && await db.MeetingLabels.AsNoTracking().Where(l => l.Id == labelId).Select(l => l.Settings).FirstOrDefaultAsync(ct) is { } settings
+        && MeetingLabelSettings.Read(settings).EndToEndEncryption == true;
 
     /// <summary>"Apply a default label to meetings and calendar events": a new meeting's options with the default label, when there is one.</summary>
     public static async Task<string> WithDefaultAsync(BlueChatDbContext db, string options, CancellationToken ct)

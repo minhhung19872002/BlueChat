@@ -13,6 +13,7 @@ export function lockedBy(label: MeetingLabel | undefined): Set<keyof MeetingOpti
   if (s.preventCopying != null) locked.add("preventCopying");
   if (s.preventCopying === true) locked.add("allowForwarding");
   if (s.watermark != null) { locked.add("watermarkVideo"); locked.add("watermarkSharedContent"); }
+  if (s.endToEndEncryption != null) locked.add("endToEndEncryption");
   return locked;
 }
 
@@ -29,5 +30,6 @@ export function withLabel(options: MeetingOptions, label: MeetingLabel): Meeting
     allowForwarding: s.preventCopying === true ? false : options.allowForwarding,
     watermarkVideo: s.watermark ?? options.watermarkVideo,
     watermarkSharedContent: s.watermark ?? options.watermarkSharedContent,
+    endToEndEncryption: s.endToEndEncryption ?? options.endToEndEncryption,
   };
 }

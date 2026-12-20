@@ -19,6 +19,7 @@ function Enforced({ settings }: { settings: MeetingLabelSettings }) {
   if (settings.recordAutomatically != null) parts.push(`${t("meetingOptions.recordAutomatically")}: ${t(settings.recordAutomatically ? "admin.meetingLabels.on" : "admin.meetingLabels.off")}`);
   if (settings.preventCopying) parts.push(t("meetingOptions.preventCopying"));
   if (settings.watermark) parts.push(t("admin.meetingLabels.watermark"));
+  if (settings.endToEndEncryption) parts.push(t("meetingOptions.endToEndEncryption"));
   return <small className="bc-admin-hint">{parts.length ? parts.join(" · ") : t("admin.meetingLabels.nothingSet")}</small>;
 }
 
@@ -82,6 +83,9 @@ export function MeetingLabelsAdmin({ canEdit }: { canEdit: boolean }) {
         onChange={(e) => set({ preventCopying: e.target.checked || null })} />{t("meetingOptions.preventCopying")}</label>
       <label className="bc-meeting-switch"><input type="checkbox" checked={settings.watermark === true}
         onChange={(e) => set({ watermark: e.target.checked || null })} />{t("admin.meetingLabels.watermark")}</label>
+      {/* "Sensitivity labels can enforce end-to-end encryption even if the policy isn't enabled for the meeting organizer." (T-792) */}
+      <label className="bc-meeting-switch"><input type="checkbox" checked={settings.endToEndEncryption === true}
+        onChange={(e) => set({ endToEndEncryption: e.target.checked || null })} />{t("meetingOptions.endToEndEncryption")}</label>
       <label className="bc-meeting-switch"><input type="checkbox" checked={isDefault} onChange={(e) => setDefault(e.target.checked)} />{t("admin.meetingLabels.makeDefault")}</label>
       <button type="submit" className="bc-primary" disabled={!name.trim()}>{t("admin.meetingLabels.add")}</button>
     </form>}
