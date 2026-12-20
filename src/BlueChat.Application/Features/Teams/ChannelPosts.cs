@@ -354,9 +354,14 @@ public sealed class ChannelPostAccess(BlueChatDbContext db, ICurrentUser current
                 && message.Kind == MessageKind.Text && message.DeletedAt == null)
             .GroupBy(message => message.ConversationId).Select(group => new { group.Key, Count = group.Count() }).ToDictionaryAsync(item => item.Key, item => item.Count, ct);
         var latest = new List<ChatMessage>();
+        // The channel's list shows people's replies only (T-839; Message Center MC1217638, updated 2026-01-26: "Automatic meeting updates in
+        // channel conversations will be reduced."; "reply counts will reflect actual user responses."; "Meeting details remain accessible by
+        // opening the meeting thread."): the call and meeting updates stay in the opened post.
+        var automatic = replies <= ChannelPostLimits.LatestReplies;
         foreach (var id in ids)
         {
-            latest.AddRange((await db.Messages.AsNoTracking().Where(message => message.ConversationId == id && message.Sequence > 1)
+            latest.AddRange((await db.Messages.AsNoTracking().Where(message => message.ConversationId == id && message.Sequence > 1
+                    && (!automatic || (message.Kind != MessageKind.System && message.Kind != MessageKind.CallEvent && message.Kind != MessageKind.MeetingEvent)))
                 .OrderByDescending(message => message.Sequence).Take(replies).ToListAsync(ct)).OrderBy(message => message.Sequence));
         }
 

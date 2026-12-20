@@ -108,6 +108,13 @@ public sealed class ChannelMeetingTests(StackFixture stack)
             .GetProperty("meetingLive").GetBoolean().Should().BeFalse();
         (await ListedLiveAsync()).Should().BeFalse();
         await RefusedAsync(await ben.Client.PostAsync($"{channel}/posts/{postId}/join-meeting", null), HttpStatusCode.Conflict, "call_ended");
+
+        // T-839: the channel's list leaves the call's own updates out of the post and its reply count; the opened post keeps them.
+        static IEnumerable<int> Kinds(JsonElement post) => post.GetProperty("replies").EnumerateArray().Select(r => r.GetProperty("kind").GetInt32());
+        var listed = (await DataAsync(await ben.Client.GetAsync($"{channel}/posts"))).EnumerateArray().Single(p => p.GetProperty("postId").GetGuid() == postId);
+        Kinds(listed).Should().NotContain(kind => kind != (int)MessageKind.Text);
+        listed.GetProperty("replyCount").GetInt32().Should().Be(0);
+        Kinds(await DataAsync(await ben.Client.GetAsync($"{channel}/posts/{postId}"))).Should().Contain(kind => kind != (int)MessageKind.Text);
     }
     [Fact]
     public async Task A_meeting_scheduled_into_a_channel_posts_there_and_opens_its_room_when_someone_joins_from_the_post()
