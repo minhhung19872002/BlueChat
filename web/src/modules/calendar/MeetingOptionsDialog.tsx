@@ -70,6 +70,8 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
   const noRenaming = useSession((s) => s.me?.participantNameChange) !== true && mine;
   // Guests' one-time codes turned off by my meeting policy (T-668).
   const noGuestCodes = useSession((s) => s.me?.guestVerification) === false && mine;
+  // "Disabled, prevents the option to be enabled in Meeting Options." (T-770)
+  const noInterpretation = useSession((s) => s.me?.interpretation) === false && mine;
   const locked = new Set<keyof MeetingOptions>([...lockedBy(label), ...(template?.locked ?? []), ...(reactionsOff ? ["reactions" as const] : []),
     ...(reportFixed ? ["attendanceReport" as const] : []), ...(copyOff ? ["preventCopying" as const] : []), ...(qaOff ? ["qaOff" as const] : []),
     ...(recordersFixed ? ["recorders" as const] : []), ...(noMasking && !loaded.data?.hideAttendeeNames ? ["hideAttendeeNames" as const] : []),
@@ -210,8 +212,8 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
           {t("meetingOptions.manageAttendeeView")}</label>}
         {options.manageAttendeeView && <p className="bc-meeting-note">{t("meetingOptions.manageAttendeeViewNote")}</p>}
         <ThemeOptions options={options} set={set} />
-        <InterpretationOptions options={options} set={set} members={members.filter((i) => i.userId !== meeting.organizerId
-          && !(options.coOrganizerIds ?? []).includes(i.userId!)).map((i) => ({ userId: i.userId!, name: i.displayName ?? i.userId! }))} />
+        {!noInterpretation && <InterpretationOptions options={options} set={set} members={members.filter((i) => i.userId !== meeting.organizerId
+          && !(options.coOrganizerIds ?? []).includes(i.userId!)).map((i) => ({ userId: i.userId!, name: i.displayName ?? i.userId! }))} />}
         {!hidden.has("attendanceReport") && <label className="bc-meeting-switch"><input type="checkbox" checked={options.attendanceReport ?? true}
           disabled={locked.has("attendanceReport")} onChange={(e) => set({ attendanceReport: e.target.checked })} />{t("meetingOptions.attendanceReport")}</label>}
       </fieldset>}

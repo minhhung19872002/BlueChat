@@ -16,9 +16,10 @@ public sealed class MeetingsTests(StackFixture stack)
 {
     private sealed record Person(HttpClient Client, Guid Id);
 
-    private async Task<Person> PersonAsync(string tenant, string name)
+    private async Task<Person> PersonAsync(string tenant, string name, string[]? roles = null)
     {
-        var client = stack.Client(stack.BlueId.Token(TestUser.New(tenant, name)), "en");
+        var user = TestUser.New(tenant, name);
+        var client = stack.Client(stack.BlueId.Token(roles is null ? user : user with { Roles = roles }), "en");
         return new Person(client, (await StackFixture.DataAsync(await client.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid());
     }
 
@@ -505,6 +506,14 @@ public sealed class MeetingsTests(StackFixture stack)
 
         (await StackFixture.DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", With(false, new { userId = an.Id, from = "en", to = "vi" }))))
             .GetProperty("interpreters").GetArrayLength().Should().Be(0);
+
+        // T-770: "Disabled, prevents the option to be enabled in Meeting Options."
+        var admin = await PersonAsync(tenant, "Admin", ["Chat.Admin"]);
+        await StackFixture.DataAsync(await admin.Client.PostAsJsonAsync("/api/v1/admin/policies",
+            new { type = (int)PolicyType.Meeting, name = "Global", settings = new { liveInterpretationEnabledType = "Disabled" } }));
+        (await StackFixture.DataAsync(await org.Client.GetAsync("/api/v1/me"))).GetProperty("interpretation").GetBoolean().Should().BeFalse();
+        var off = await StackFixture.DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", With(true, new { userId = an.Id, from = "en", to = "vi" })));
+        (off.GetProperty("interpretation").GetBoolean(), off.GetProperty("interpreters").GetArrayLength()).Should().Be((false, 0));
     }
 
     [Fact]

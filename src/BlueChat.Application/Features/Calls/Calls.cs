@@ -234,8 +234,12 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
 
     private async Task<IReadOnlyList<BlueChat.Application.Features.Meetings.MeetingInterpreter>?> InterpretersAsync(Call call, CancellationToken ct)
     {
-        var options = await db.Meetings.AsNoTracking().Where(m => m.ConversationId == call.ConversationId).Select(m => m.Options).FirstOrDefaultAsync(ct);
-        return options is null ? null : BlueChat.Application.Features.Meetings.MeetingOptionsDto.Read(options) is { Interpretation: true } o ? o.Interpreters : null;
+        var meeting = await db.Meetings.AsNoTracking().Where(m => m.ConversationId == call.ConversationId).Select(m => new { m.Options, m.OrganizerId })
+            .FirstOrDefaultAsync(ct);
+        // Also for meetings set up before the organiser's policy turned interpretation off (T-770).
+        return meeting is not null && BlueChat.Application.Features.Meetings.MeetingOptionsDto.Read(meeting.Options) is { Interpretation: true } o
+            && (await policies.MeetingAsync(meeting.OrganizerId, ct)).LiveInterpretationEnabledType != BlueChat.Infrastructure.Policies.LiveInterpretationMode.Disabled
+            ? o.Interpreters : null;
     }
 
     private async Task<bool> AnnounceDelegatesAsync(Call call, CancellationToken ct)

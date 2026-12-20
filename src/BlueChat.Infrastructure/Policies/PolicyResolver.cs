@@ -443,6 +443,17 @@ public sealed record MeetingPolicySettings
     /// ("Implicit consent, does not require participant agreement") or Enabled ("Explicit consent, requires participant agreement"), the
     /// organiser's.</summary>
     public RecordingConsentMode ExplicitRecordingConsent { get; init; } = RecordingConsentMode.Disabled;
+
+    /// <summary>"LiveInterpretationEnabledType" (T-770, same page): DisabledUserOverride ("users to be able to use interpretation in meetings
+    /// but by default it is disabled", the default) or Disabled ("prevents the option to be enabled in Meeting Options"), the organiser's.</summary>
+    public LiveInterpretationMode LiveInterpretationEnabledType { get; init; } = LiveInterpretationMode.DisabledUserOverride;
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<LiveInterpretationMode>))]
+public enum LiveInterpretationMode
+{
+    DisabledUserOverride,
+    Disabled,
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<RecordingConsentMode>))]

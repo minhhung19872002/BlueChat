@@ -164,6 +164,8 @@ export interface Me {
   chooseVoicemail?: boolean;
   /** My calling policy does not turn voicemail off (T-763): "Forward to voicemail" may be chosen. */
   voicemailAllowed?: boolean;
+  /** My meeting policy lets me turn on language interpretation (T-770). */
+  interpretation?: boolean;
   /** The app setup policy (T-237): the admin's pinned apps in order, and whether the person pins their own. */
   appSetup?: { pinnedApps: string[]; userPinning: boolean; uploadCustomApps?: boolean };
   /** The messaging policy lets the person remove people from group chats (T-006). */

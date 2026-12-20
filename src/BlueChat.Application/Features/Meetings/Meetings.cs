@@ -1393,6 +1393,12 @@ public sealed class UpdateMeetingOptionsHandler(BlueChatDbContext db, ICurrentUs
             request = request with { Options = request.Options with { HideAttendeeNames = false } };
         }
 
+        // No language interpretation where the organiser's policy "prevents the option to be enabled in Meeting Options" (T-770).
+        if (organizerPolicy.LiveInterpretationEnabledType == BlueChat.Infrastructure.Policies.LiveInterpretationMode.Disabled)
+        {
+            request = request with { Options = request.Options with { Interpretation = false, Interpreters = [] } };
+        }
+
         // No verifying guests where the organiser's policy turns anonymous authentication off (T-668).
         if (organizerPolicy.AnonymousUserAuthenticationMethod == BlueChat.Infrastructure.Policies.AnonymousAuthentication.None)
         {

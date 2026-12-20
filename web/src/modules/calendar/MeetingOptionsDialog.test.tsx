@@ -47,6 +47,18 @@ describe("meeting options: hidden attendee names (T-507)", () => {
 });
 
 describe("meeting options: language interpretation (T-597)", () => {
+  it("offers no language interpretation when my meeting policy turns it off (T-770)", async () => {
+    options.mockResolvedValue(base);
+    session.me = { interpretation: false };
+    try {
+      open();
+      expect(await screen.findByLabelText("meetingOptions.attendanceReport")).toBeTruthy();
+      expect(screen.queryByLabelText("meetingOptions.interpretation")).toBeNull();
+    } finally {
+      session.me = {};
+    }
+  });
+
   it("picks interpreters among the invitees, not the organiser, each with the language spoken and the one interpreted into", async () => {
     setOptions.mockResolvedValue(undefined);
     options.mockResolvedValue(base);

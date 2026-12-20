@@ -62,6 +62,8 @@ export const POLICY_FIELDS: Record<number, Field[]> = {
     { key: "captchaVerificationForMeetingJoin", kind: "choice", options: ["NotRequired", "AnonymousUsersAndUntrustedOrganizations"] },
     // T-768: "Explicit consent, requires participant agreement."
     { key: "explicitRecordingConsent", kind: "choice", options: ["Disabled", "Enabled"] },
+    // T-770: "Disabled, prevents the option to be enabled in Meeting Options."
+    { key: "liveInterpretationEnabledType", kind: "choice", options: ["DisabledUserOverride", "Disabled"] },
     { key: "externalBotAccessMode", kind: "choice", options: ["AllowBots", "RequireApprovalWhenDetected", "BlockDetectedBots"] },
     { key: "hiddenMeetingTemplates", kind: "set", options: [] }, { key: "requireMeetingLabel", kind: "bool" },
     { key: "allowMeetingReactions", kind: "bool" }, { key: "realTimeText", kind: "bool" }, { key: "allowAnnotations", kind: "bool" }, { key: "allowBreakoutRooms", kind: "bool" },
