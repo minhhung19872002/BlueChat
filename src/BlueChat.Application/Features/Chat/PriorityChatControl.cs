@@ -23,18 +23,22 @@ public static class PriorityChatControl
 
 /// <summary>The organisation's messaging settings (Teams admin center > Messaging > Messaging settings).</summary>
 /// <para><c>NamePronunciation</c> (T-751): people may record how they say their name for their profile card.</para>
-public sealed record MessagingSettingsDto(bool PriorityAccountChatControl, bool NamePronunciation = true, bool ChannelEmail = true);
+/// <para><c>ExternalChatParticipantRestrictions</c> (T-831): see <see cref="Tenant.ExternalChatParticipantRestrictions"/>.</para>
+public sealed record MessagingSettingsDto(bool PriorityAccountChatControl, bool NamePronunciation = true, bool ChannelEmail = true,
+    bool ExternalChatParticipantRestrictions = false);
 
 public sealed record GetMessagingSettings : IRequest<MessagingSettingsDto>;
 
-public sealed record SetMessagingSettings(bool PriorityAccountChatControl, bool? NamePronunciation = null, bool? ChannelEmail = null) : IRequest<MessagingSettingsDto>;
+public sealed record SetMessagingSettings(bool PriorityAccountChatControl, bool? NamePronunciation = null, bool? ChannelEmail = null,
+    bool? ExternalChatParticipantRestrictions = null) : IRequest<MessagingSettingsDto>;
 
 public sealed class GetMessagingSettingsHandler(BlueChatDbContext db) : IRequestHandler<GetMessagingSettings, MessagingSettingsDto>
 {
     public async Task<MessagingSettingsDto> Handle(GetMessagingSettings request, CancellationToken ct)
     {
-        var tenant = await db.Tenants.AsNoTracking().Select(t => new { t.PriorityChatControl, t.NamePronunciationOff, t.ChannelEmailOff }).FirstAsync(ct);
-        return new(tenant.PriorityChatControl, !tenant.NamePronunciationOff, !tenant.ChannelEmailOff);
+        var tenant = await db.Tenants.AsNoTracking()
+            .Select(t => new { t.PriorityChatControl, t.NamePronunciationOff, t.ChannelEmailOff, t.ExternalChatParticipantRestrictions }).FirstAsync(ct);
+        return new(tenant.PriorityChatControl, !tenant.NamePronunciationOff, !tenant.ChannelEmailOff, tenant.ExternalChatParticipantRestrictions);
     }
 }
 
@@ -45,18 +49,23 @@ public sealed class SetMessagingSettingsHandler(BlueChatDbContext db, ICurrentUs
         var tenant = await db.Tenants.IgnoreQueryFilters().SingleAsync(item => item.Id == currentUser.TenantId, ct);
         var pronunciation = request.NamePronunciation ?? !tenant.NamePronunciationOff;
         var channelEmail = request.ChannelEmail ?? !tenant.ChannelEmailOff;
-        if (tenant.PriorityChatControl != request.PriorityAccountChatControl || tenant.NamePronunciationOff == pronunciation || tenant.ChannelEmailOff == channelEmail)
+        var restricted = request.ExternalChatParticipantRestrictions ?? tenant.ExternalChatParticipantRestrictions;
+        if (tenant.PriorityChatControl != request.PriorityAccountChatControl || tenant.NamePronunciationOff == pronunciation || tenant.ChannelEmailOff == channelEmail
+            || tenant.ExternalChatParticipantRestrictions != restricted)
         {
-            var before = new { priorityAccountChatControl = tenant.PriorityChatControl, namePronunciation = !tenant.NamePronunciationOff, channelEmail = !tenant.ChannelEmailOff };
+            var before = new { priorityAccountChatControl = tenant.PriorityChatControl, namePronunciation = !tenant.NamePronunciationOff, channelEmail = !tenant.ChannelEmailOff,
+                externalChatParticipantRestrictions = tenant.ExternalChatParticipantRestrictions };
             tenant.PriorityChatControl = request.PriorityAccountChatControl;
             tenant.NamePronunciationOff = !pronunciation;
             tenant.ChannelEmailOff = !channelEmail;
+            tenant.ExternalChatParticipantRestrictions = restricted;
             await db.SaveChangesAsync(ct);
             await audit.WriteAsync(new AuditEntry("messaging.settings", AuditResult.Success, currentUser.TenantId, currentUser.UserId, Entity: "tenant",
                 EntityId: tenant.Id.ToString(), OldValueJson: JsonSerializer.Serialize(before),
-                NewValueJson: JsonSerializer.Serialize(new { priorityAccountChatControl = request.PriorityAccountChatControl, namePronunciation = pronunciation, channelEmail })), ct);
+                NewValueJson: JsonSerializer.Serialize(new { priorityAccountChatControl = request.PriorityAccountChatControl, namePronunciation = pronunciation, channelEmail,
+                    externalChatParticipantRestrictions = restricted })), ct);
         }
 
-        return new MessagingSettingsDto(tenant.PriorityChatControl, !tenant.NamePronunciationOff, !tenant.ChannelEmailOff);
+        return new MessagingSettingsDto(tenant.PriorityChatControl, !tenant.NamePronunciationOff, !tenant.ChannelEmailOff, tenant.ExternalChatParticipantRestrictions);
     }
 }

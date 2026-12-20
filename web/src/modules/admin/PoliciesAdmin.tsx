@@ -494,6 +494,14 @@ function MessagingSettings({ canEdit }: { canEdit: boolean }) {
           .then((saved) => queryClient.setQueryData(["admin-messaging-settings"], saved)).catch(() => setFailed(true));
       }} />{" "}{t("admin.policies.channelEmail")}</label>
     <p>{t("admin.policies.channelEmailHelp")}</p>
+    {/* External access restrictions for chat participants (T-831; Message Center MC1423114: "disabled by default"). */}
+    <label><input type="checkbox" checked={settings.data.externalChatParticipantRestrictions === true} disabled={!canEdit}
+      onChange={(event) => {
+        setFailed(false);
+        void policiesApi.setExternalChatParticipantRestrictions(settings.data!.priorityAccountChatControl, event.target.checked)
+          .then((saved) => queryClient.setQueryData(["admin-messaging-settings"], saved)).catch(() => setFailed(true));
+      }} />{" "}{t("admin.policies.externalChatRestrictions")}</label>
+    <p>{t("admin.policies.externalChatRestrictionsHelp")}</p>
     {failed && <p role="alert">{t("error.generic")}</p>}
   </section>;
 }

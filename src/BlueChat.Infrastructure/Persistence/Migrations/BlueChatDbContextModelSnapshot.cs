@@ -8141,6 +8141,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("deleted_at");
 
+                    b.Property<bool>("ExternalChatParticipantRestrictions")
+                        .HasColumnType("boolean")
+                        .HasColumnName("external_chat_participant_restrictions");
+
                     b.Property<bool>("GuestSurveysOff")
                         .HasColumnType("boolean")
                         .HasColumnName("guest_surveys_off");

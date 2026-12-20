@@ -10,7 +10,9 @@ export interface EffectivePolicy { type: number; policyId: string | null; policy
 export interface DirectoryGroup { id: string; displayName: string; mail: string | null; members: number }
 export interface PolicyGroupAssignment { id: string; type: number; policyId: string; policyName: string; groupId: string; groupName: string; rank: number; members: number }
 
-export interface MessagingSettings { priorityAccountChatControl: boolean; namePronunciation: boolean; channelEmail?: boolean }
+export interface MessagingSettings { priorityAccountChatControl: boolean; namePronunciation: boolean; channelEmail?: boolean;
+  /** T-831: people whose external access policy blocks other organisations cannot be added to group chats with external people. */
+  externalChatParticipantRestrictions?: boolean }
 
 /** The organisation's meeting settings: guests' survey (T-804) and what meeting invitations carry (T-819, "Email invitation"). */
 export interface MeetingSettings {
@@ -45,6 +47,8 @@ export const policiesApi = {
   /** channelEmail (T-754): people may get e-mail addresses for channels. */
   setChannelEmail: (priorityAccountChatControl: boolean, channelEmail: boolean) =>
     request<MessagingSettings>("PUT", "/api/v1/admin/messaging-settings", { priorityAccountChatControl, channelEmail }),
+  setExternalChatParticipantRestrictions: (priorityAccountChatControl: boolean, on: boolean) =>
+    request<MessagingSettings>("PUT", "/api/v1/admin/messaging-settings", { priorityAccountChatControl, externalChatParticipantRestrictions: on }),
   /** The organisation's meeting settings (T-804): feedbackSurveyForAnonymousUsers, guests' survey when a meeting ends. */
   meetingSettings: () => request<MeetingSettings>("GET", "/api/v1/admin/meeting-settings"),
   /** The whole set: invitation fields left out are cleared. */

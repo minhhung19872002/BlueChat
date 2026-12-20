@@ -461,6 +461,7 @@ public sealed class ExternalChatsTests(StackFixture stack)
         (await CodeAsync(await ann.PostAsJsonAsync($"/api/v1/chats/{group}/external-members", new { address = eveUser.Email })))
             .Should().Be("external_group_one_organisation");
 
+
         // South gets its own copy: Ben, with stand-ins for Ann, Cat and Dan, under the same title.
         Guid benGroup = default;
         for (var i = 0; i < 100 && benGroup == default; i++)
@@ -513,6 +514,25 @@ public sealed class ExternalChatsTests(StackFixture stack)
 
         (await DataAsync(await ann.GetAsync($"/api/v1/chats/{group}/members"))).EnumerateArray().Select(m => m.GetProperty("displayName").GetString())
             .Should().BeEquivalentTo(["Ann", "Dan"]);
+        // T-831: people whose policy does not allow chats with other organisations may still join the chat until North restricts it.
+        var northAdmin = stack.Client(stack.BlueId.Token(TestUser.New(north, "Admin") with { Roles = ["Chat.Admin"] }), "en");
+        await DataAsync(await northAdmin.PostAsJsonAsync("/api/v1/admin/policies", new { type = 7, name = "Global", settings = new { } }));
+        var inside = (await DataAsync(await northAdmin.PostAsJsonAsync("/api/v1/admin/policies",
+            new { type = 7, name = "Inside only", settings = new { allowExternalChat = false } }))).GetProperty("id").GetGuid();
+        var fayId = (await DataAsync(await stack.Client(stack.BlueId.Token(TestUser.New(north, "Fay")), "en").GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        var gusId = (await DataAsync(await stack.Client(stack.BlueId.Token(TestUser.New(north, "Gus")), "en").GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        await DataAsync(await northAdmin.PostAsJsonAsync($"/api/v1/admin/policies/{inside}/assignments", new { userIds = new[] { fayId, gusId } }));
+        (await DataAsync(await northAdmin.GetAsync("/api/v1/admin/messaging-settings"))).GetProperty("externalChatParticipantRestrictions").GetBoolean().Should().BeFalse();
+        group = (await DataAsync(await ann.PostAsJsonAsync("/api/v1/chats/group", new { title = "Follow-up", participantIds = new[] { catId, danId } })))
+            .GetProperty("id").GetGuid();
+        await DataAsync(await ann.PostAsJsonAsync($"/api/v1/chats/{group}/external-members", new { address = benUser.Email }));
+        await DataAsync(await ann.PostAsJsonAsync($"/api/v1/chats/{group}/members", new { userIds = new[] { fayId }, history = 0 }));
+        (await DataAsync(await northAdmin.PutAsJsonAsync("/api/v1/admin/messaging-settings",
+            new { priorityAccountChatControl = false, externalChatParticipantRestrictions = true }))).GetProperty("externalChatParticipantRestrictions").GetBoolean().Should().BeTrue();
+        var restricted = await ann.PostAsJsonAsync($"/api/v1/chats/{group}/members", new { userIds = new[] { gusId }, history = 0 });
+        (restricted.StatusCode, await CodeAsync(restricted)).Should().Be((HttpStatusCode.Forbidden, "external_chat_participant_restricted"));
+        // A chat with no one from outside is not affected.
+        await DataAsync(await ann.PostAsJsonAsync("/api/v1/chats/group", new { title = "Inside", participantIds = new[] { catId, gusId } }));
     }
 
     [Fact]

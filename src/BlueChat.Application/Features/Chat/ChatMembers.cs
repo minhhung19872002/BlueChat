@@ -95,7 +95,8 @@ public sealed class AddConversationMembersHandler(
     BlueChat.Infrastructure.Compliance.InformationBarriers barriers,
     TimeProvider clock,
     ExternalChatRelay relay,
-    SupervisedChats supervision) : IRequestHandler<AddConversationMembers, MessageDto>
+    SupervisedChats supervision,
+    BlueChat.Infrastructure.Policies.IPolicyResolver policies) : IRequestHandler<AddConversationMembers, MessageDto>
 {
     public async Task<MessageDto> Handle(AddConversationMembers request, CancellationToken ct)
     {
@@ -123,6 +124,23 @@ public sealed class AddConversationMembersHandler(
             if (conversation.FederationId is null || standIns.Count > 1 || linked.Any(t => t != standIns[0]))
             {
                 throw AppException.BadRequest("external_group_one_organisation");
+            }
+        }
+
+        // T-831 (Message Center MC1423114, updated 2026-08-04: with EnableExternalAccessRestrictionsForChatParticipants on, "Users whose External
+        // Access Policy has EnableFederationAccess set to False cannot be added to federated group chats with external users").
+        if (conversation.FederationId is not null
+            && await db.Tenants.AsNoTracking().Select(t => t.ExternalChatParticipantRestrictions).FirstOrDefaultAsync(ct)
+            && (standIns.Count > 0 || await db.ConversationMembers.AnyAsync(m => m.ConversationId == conversation.Id && m.LeftAt == null
+                && db.Users.Any(u => u.Id == m.UserId && u.ExternalTenantId != null), ct)))
+        {
+            var ours = await db.Users.Where(u => userIds.Contains(u.Id) && u.ExternalTenantId == null).Select(u => u.Id).ToListAsync(ct);
+            foreach (var userId in ours)
+            {
+                if (!(await policies.ExternalAccessAsync(userId, ct)).AllowExternalChat)
+                {
+                    throw AppException.Forbidden("external_chat_participant_restricted");
+                }
             }
         }
 

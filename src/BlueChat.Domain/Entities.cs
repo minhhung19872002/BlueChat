@@ -79,6 +79,10 @@ public sealed class Tenant : Entity
     /// <summary>E-mail to channels (T-754) turned off for the organisation; on unless an administrator turns it off.</summary>
     public bool ChannelEmailOff { get; set; }
 
+    /// <summary>"EnableExternalAccessRestrictionsForChatParticipants" (T-831, off by default): people whose external access policy
+    /// does not allow chatting with other organisations cannot be in group chats that have people of another organisation.</summary>
+    public bool ExternalChatParticipantRestrictions { get; set; }
+
     /// <summary>Team expiration policy (T-741): how many days a team lives without renewal; null when expiration is off (the default).</summary>
     public int? TeamLifetimeDays { get; set; }
 

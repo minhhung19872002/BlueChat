@@ -5,7 +5,7 @@ import "../../i18n";
 
 const policies = { list: vi.fn(), create: vi.fn(), update: vi.fn(), makeDefault: vi.fn(), remove: vi.fn(), assign: vi.fn(), unassign: vi.fn(), effective: vi.fn(),
   groupAssignments: vi.fn().mockResolvedValue([]), assignGroup: vi.fn(), removeGroup: vi.fn(), directoryGroups: vi.fn(),
-  messagingSettings: vi.fn().mockResolvedValue({ priorityAccountChatControl: false }), setMessagingSettings: vi.fn(),
+  messagingSettings: vi.fn().mockResolvedValue({ priorityAccountChatControl: false }), setMessagingSettings: vi.fn(), setExternalChatParticipantRestrictions: vi.fn(),
   meetingSettings: vi.fn().mockResolvedValue({ feedbackSurveyForAnonymousUsers: true }), setMeetingSettings: vi.fn() };
 const people = vi.fn();
 const allTemplates = vi.fn().mockResolvedValue([]);
@@ -193,6 +193,16 @@ describe("messaging settings (T-743)", () => {
     expect((box as HTMLInputElement).checked).toBe(true);
     fireEvent.click(box);
     await waitFor(() => expect(policies.setMessagingSettings).toHaveBeenCalledWith(false, false));
+  });
+
+  it("restricts who can be in group chats with other organisations, off by default (T-831)", async () => {
+    policies.list.mockResolvedValue([]);
+    policies.setExternalChatParticipantRestrictions.mockResolvedValue({ priorityAccountChatControl: false, namePronunciation: true, externalChatParticipantRestrictions: true });
+    show();
+    const box = await screen.findByRole("checkbox", { name: "Restrict who can be in group chats with other organisations" });
+    expect((box as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(box);
+    await waitFor(() => expect(policies.setExternalChatParticipantRestrictions).toHaveBeenCalledWith(false, true));
   });
 
   it("turns the guests' feedback survey off for the organisation (T-804)", async () => {
