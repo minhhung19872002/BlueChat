@@ -963,6 +963,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("parked_by");
 
+                    b.Property<Guid?>("RingBackTo")
+                        .HasColumnType("uuid")
+                        .HasColumnName("ring_back_to");
+
                     b.Property<int?>("RingSeconds")
                         .HasColumnType("integer")
                         .HasColumnName("ring_seconds");
@@ -996,6 +1000,14 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                     b.Property<int?>("TimerSeconds")
                         .HasColumnType("integer")
                         .HasColumnName("timer_seconds");
+
+                    b.Property<DateTimeOffset?>("TransferredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("transferred_at");
+
+                    b.Property<Guid?>("TransferredTo")
+                        .HasColumnType("uuid")
+                        .HasColumnName("transferred_to");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")

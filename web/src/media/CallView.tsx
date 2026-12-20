@@ -130,9 +130,12 @@ function AddPeople({ callId, inCall, onClose, onTransferred }: { callId: string;
   /** Transfer instead of adding (T-779): picking someone puts the call through to them, then I hang up. */
   onTransferred?: () => void }) {
   const { t } = useTranslation();
+  // "Ring back if there's no answer" (T-780).
+  const [ringBack, setRingBack] = useState(false);
   return (
     <div className="bc-call-add" role="dialog" aria-label={t(onTransferred ? "call.transfer" : "call.addPeople")}>
-      <InviteSearch callId={callId} inCall={inCall} autoFocus onTransferred={onTransferred} />
+      <InviteSearch callId={callId} inCall={inCall} autoFocus onTransferred={onTransferred} ringBack={ringBack} />
+      {onTransferred && <label><input type="checkbox" checked={ringBack} onChange={(event) => setRingBack(event.target.checked)} />{t("call.ringBack")}</label>}
       <button type="button" onClick={onClose}>{t("call.dismiss")}</button>
     </div>
   );
@@ -142,8 +145,8 @@ function AddPeople({ callId, inCall, onClose, onTransferred }: { callId: string;
  * Finds someone in the organisation and rings them into this call (T-134; Microsoft Support "Add someone to a call in Microsoft Teams",
  * read 2026-12-16: "select People > Participants in your call controls, then type their name or phone number in the search box.").
  */
-function InviteSearch({ callId, inCall, autoFocus = false, onTransferred }: { callId: string; inCall: string[]; autoFocus?: boolean;
-  onTransferred?: () => void }) {
+function InviteSearch({ callId, inCall, autoFocus = false, onTransferred, ringBack = false }: { callId: string; inCall: string[]; autoFocus?: boolean;
+  onTransferred?: () => void; ringBack?: boolean }) {
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<{ userId: string; displayName: string }[]>([]);
@@ -162,7 +165,7 @@ function InviteSearch({ callId, inCall, autoFocus = false, onTransferred }: { ca
           <li key={p.userId}>
             <span>{p.displayName}</span>
             {onTransferred
-              ? <button type="button" onClick={() => void callsApi.transfer(callId, p.userId).then(onTransferred, () => undefined)}>{t("call.transferTo")}</button>
+              ? <button type="button" onClick={() => void callsApi.transfer(callId, p.userId, ringBack).then(onTransferred, () => undefined)}>{t("call.transferTo")}</button>
               : <button type="button" disabled={added.includes(p.userId)} onClick={() => void callsApi.invite(callId, p.userId).then(() => setAdded((a) => [...a, p.userId]))}>
                 {added.includes(p.userId) ? t("call.ringing") : t("call.add")}
               </button>}

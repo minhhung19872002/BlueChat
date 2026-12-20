@@ -144,6 +144,39 @@ public sealed class CallSweep(BlueChatDbContext db, MediaNodes nodes, IServiceSc
         await scope.ServiceProvider.GetRequiredService<IParkedCallRinger>().RingAgainAsync(tracked, ct);
     }
 
+    /// <summary>A transfer nobody answered in time rings the one who transferred it again (T-780); answered, it is done.</summary>
+    private async Task RingBackAsync(Call call, CancellationToken ct)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        if (await scope.ServiceProvider.GetRequiredService<JobIdentity>().ActAsAsync(call.TenantId, call.RingBackTo!.Value, ct) != ResolveFailure.None)
+        {
+            return;
+        }
+
+        var scoped = scope.ServiceProvider.GetRequiredService<BlueChatDbContext>();
+        var tracked = await scoped.Calls.SingleAsync(c => c.Id == call.Id, ct);
+        var target = await scoped.CallParticipants.FirstOrDefaultAsync(p => p.CallId == call.Id && p.UserId == tracked.TransferredTo, ct);
+        var back = tracked.RingBackTo!.Value;
+        tracked.RingBackTo = null;
+        tracked.TransferredTo = null;
+        tracked.TransferredAt = null;
+        if (target is { Response: CallResponse.Joined })
+        {
+            await scoped.SaveChangesAsync(ct);
+            return;
+        }
+
+        if (target is { Response: CallResponse.Pending })
+        {
+            target.Response = CallResponse.Missed;
+        }
+
+        await scoped.CallParticipants.Where(p => p.CallId == call.Id && p.UserId == back)
+            .ExecuteUpdateAsync(p => p.SetProperty(x => x.Response, CallResponse.Pending), ct);
+        await scoped.SaveChangesAsync(ct);
+        await scope.ServiceProvider.GetRequiredService<IParkedCallRinger>().RingAgainAsync(tracked, ct);
+    }
+
     private async Task RecordAttendanceAsync(Call call, DateTimeOffset now, CancellationToken ct)
     {
         var present = await nodes.PeopleAsync(call.Id);
@@ -200,6 +233,11 @@ public sealed class CallSweep(BlueChatDbContext db, MediaNodes nodes, IServiceSc
                 if (call.ParkCode is not null && call.ParkedAt < now - ParkedFor)
                 {
                     await RingParkerAgainAsync(call, ct);
+                }
+
+                if (call.RingBackTo is not null && call.TransferredAt < now - RingFor)
+                {
+                    await RingBackAsync(call, ct);
                 }
 
                 if ((call.AnsweredAt ?? call.CreatedAt) < now - MaxLength)

@@ -478,6 +478,35 @@ public sealed class CallHandlingTests(StackFixture stack)
         (await alice.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/transfer", new { userId = bob.Id })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 
+    [Fact]
+    public async Task A_transfer_with_ring_back_rings_the_one_who_transferred_it_when_unanswered()
+    {
+        // T-780: "turn on Ring back if there's no answer".
+        var tenant = "ringback-" + Guid.NewGuid().ToString("N")[..10];
+        var alice = await PersonAsync(tenant, "Alice");
+        var bob = await PersonAsync(tenant, "Bob");
+        var dan = await PersonAsync(tenant, "Dan");
+        var chat = (await DataAsync(await alice.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = bob.Id }))).GetProperty("id").GetGuid();
+        await using var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection);
+        var node = new MediaNodeInfo("node-ringback", "wss://node-ringback.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow);
+        await MediaNodes.ReportAsync(valkey.GetDatabase(), node, new Dictionary<Guid, int>());
+        var callId = (await CallAsync(alice, chat)).GetProperty("id").GetGuid();
+        await DataAsync(await bob.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        await DataAsync(await bob.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/transfer", new { userId = dan.Id, ringBack = true }));
+
+        // Dan does not answer within the ring time: he missed it, and it rings Bob again.
+        var later = DateTimeOffset.UtcNow.AddSeconds(31);
+        await MediaNodes.ReportAsync(valkey.GetDatabase(), node with { ReportedAt = later }, new Dictionary<Guid, int> { [callId] = 1 });
+        await using (var scope = stack.Api.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<CallSweep>().RunAsync(later, CancellationToken.None);
+        }
+
+        var responses = Responses(await DataAsync(await alice.Client.GetAsync($"/api/v1/calls/{callId}")));
+        responses[dan.Id].Item1.Should().Be((int)CallResponse.Missed);
+        responses[bob.Id].Item1.Should().Be((int)CallResponse.Pending, "Bob is rung again");
+    }
+
     private static Dictionary<Guid, (int, string?)> Responses(JsonElement call) => call.GetProperty("participants").EnumerateArray().ToDictionary(
         p => p.GetProperty("userId").GetGuid(),
         p => (p.GetProperty("response").GetInt32(), p.TryGetProperty("onBehalfOfName", out var name) && name.ValueKind == JsonValueKind.String ? name.GetString() : null));

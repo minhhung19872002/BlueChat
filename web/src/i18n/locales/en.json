@@ -2220,6 +2220,7 @@
     "recordConsentYes": "Yes",
     "recordConsentNo": "No",
     "transfer": "Transfer",
+    "ringBack": "Ring back if there's no answer",
     "transferTo": "Transfer now",
     "waitingEndsCurrent": "Answering ends your current call.",
     "micLocked": "Your microphone is turned off for this meeting",

@@ -1651,6 +1651,14 @@ public sealed class Call : Entity
     public Guid? ParkedBy { get; set; }
 
     public DateTimeOffset? ParkedAt { get; set; }
+
+    /// <summary>A transfer with "Ring back if there's no answer" (T-780): who transferred it, to whom and when; the one who transferred it is rung
+    /// again when the other does not answer in time.</summary>
+    public Guid? RingBackTo { get; set; }
+
+    public Guid? TransferredTo { get; set; }
+
+    public DateTimeOffset? TransferredAt { get; set; }
 }
 
 public enum CallResponse

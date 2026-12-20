@@ -1687,9 +1687,12 @@ public sealed class InviteToCallHandler(BlueChatDbContext db, ICurrentUser curre
 /// <summary>"Transfer now" (T-779; Microsoft Support "Transfer a call in Microsoft Teams", read 2026-12-20: "When you're in a call, select More
 /// actions > Transfer."; "Choose Transfer now."; "Start typing the name of the person you want to transfer the call to."): in a one-on-one
 /// call, the person I am talking to is put through to someone else. They ring in the same call, rung for me; I hang up.</summary>
-public sealed record TransferCall(Guid CallId, Guid UserId) : IRequest<CallDto>;
+public sealed record TransferCall(Guid CallId, Guid UserId,
+    /// <summary>"turn on Ring back if there's no answer" (T-780): unanswered, the call rings me again.</summary>
+    bool RingBack = false) : IRequest<CallDto>;
 
-public sealed class TransferCallHandler(BlueChatDbContext db, ICurrentUser currentUser, CallAccess access, ISender mediator) : IRequestHandler<TransferCall, CallDto>
+public sealed class TransferCallHandler(BlueChatDbContext db, ICurrentUser currentUser, CallAccess access, ISender mediator, TimeProvider clock)
+    : IRequestHandler<TransferCall, CallDto>
 {
     public async Task<CallDto> Handle(TransferCall request, CancellationToken ct)
     {
@@ -1706,6 +1709,10 @@ public sealed class TransferCallHandler(BlueChatDbContext db, ICurrentUser curre
         await mediator.Send(new InviteToCall(call.Id, request.UserId), ct);
         await db.CallParticipants.Where(p => p.CallId == call.Id && p.UserId == request.UserId)
             .ExecuteUpdateAsync(p => p.SetProperty(x => x.OnBehalfOf, currentUser.UserId), ct);
+        call.RingBackTo = request.RingBack ? currentUser.UserId : null;
+        call.TransferredTo = request.RingBack ? request.UserId : null;
+        call.TransferredAt = request.RingBack ? clock.GetUtcNow() : null;
+        await db.SaveChangesAsync(ct);
         await access.PublishAsync(call, "call.changed", ct);
         return await access.DtoAsync(call, ct);
     }
