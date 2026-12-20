@@ -3093,6 +3093,8 @@
       },
       "meetingSettings": "Cài đặt cuộc họp cho cả tổ chức",
       "guestSurveys": "Khảo sát cho khách không có tài khoản",
+      "reportMeeting": "\"Báo cáo vấn đề\" trong cuộc họp",
+      "reportMeetingHelp": "Mọi người báo cáo được cuộc họp hoặc người tham gia là rủi ro bảo mật; báo cáo đến cán bộ tuân thủ cùng các báo cáo khác.",
       "guestSurveysHelp": "Khi cuộc họp kết thúc, khách vào không có tài khoản được hỏi cuộc gọi thế nào. Câu trả lời hiện trong chất lượng cuộc gọi.",
       "messagingSettings": "Cài đặt nhắn tin",
       "orgPriorityChatControl": "Kiểm soát chat cho tài khoản ưu tiên",
@@ -3692,6 +3694,7 @@
         "dismissed": "Đã bỏ qua",
         "actioned": "Đã xử lý"
       },
+      "reported": "Người tham gia bị nêu tên: {names}",
       "call": "Một cuộc gọi (người trong cuộc gọi báo cáo)"
     }
   },
@@ -4036,6 +4039,7 @@
     "open": "Báo cáo tin nhắn này",
     "title": "Báo cáo tin nhắn đáng ngờ",
     "reason": "Lý do",
+    "people": "Báo cáo người tham gia (không bắt buộc)",
     "note": "Ghi chú (không bắt buộc)",
     "hint": "Bộ phận tuân thủ của tổ chức sẽ xem báo cáo. Người gửi không được báo.",
     "send": "Gửi báo cáo",

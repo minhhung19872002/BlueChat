@@ -5850,6 +5850,11 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("reason");
 
+                    b.PrimitiveCollection<List<Guid>>("ReportedUserIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("reported_user_ids");
+
                     b.Property<Guid>("ReporterId")
                         .HasColumnType("uuid")
                         .HasColumnName("reporter_id");
@@ -8160,6 +8165,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("jsonb")
                         .HasColumnName("limits");
+
+                    b.Property<bool>("MeetingReportsOff")
+                        .HasColumnType("boolean")
+                        .HasColumnName("meeting_reports_off");
 
                     b.Property<string>("Name")
                         .IsRequired()

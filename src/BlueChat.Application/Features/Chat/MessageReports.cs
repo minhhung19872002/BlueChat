@@ -16,13 +16,17 @@ namespace BlueChat.Application.Features.Chat;
 
 public sealed record MessageReportDto(Guid Id, Guid ConversationId, Guid? MessageId, Guid ReporterId, string? ReporterName, Guid? SenderId,
     string? SenderName, MessageReportReason Reason, string? Note, string Text, MessageReportStatus Status, DateTimeOffset CreatedAt,
-    Guid? ReviewedBy, DateTimeOffset? ReviewedAt, string? ReviewNote, Guid? CallId = null);
+    Guid? ReviewedBy, DateTimeOffset? ReviewedAt, string? ReviewNote, Guid? CallId = null, IReadOnlyList<MessageReportPersonDto>? Reported = null);
+
+/// <summary>A participant a meeting's report names (T-820).</summary>
+public sealed record MessageReportPersonDto(Guid UserId, string? DisplayName);
 
 /// <summary>Reports a message; reporting the same message again updates the reason and note of the open report.</summary>
 public sealed record ReportMessage(Guid MessageId, MessageReportReason Reason, string? Note) : IRequest<MessageReportDto>;
 
 /// <summary>Reports a call one took part in as suspicious (T-328); the one who started it is the reported person.</summary>
-public sealed record ReportCall(Guid CallId, MessageReportReason Reason, string? Note) : IRequest<MessageReportDto>;
+/// <param name="ParticipantIds">A meeting's "Report participants (optional)" (T-820): people who were in it.</param>
+public sealed record ReportCall(Guid CallId, MessageReportReason Reason, string? Note, IReadOnlyList<Guid>? ParticipantIds = null) : IRequest<MessageReportDto>;
 
 public sealed class ReportCallValidator : AbstractValidator<ReportCall>
 {
@@ -30,6 +34,7 @@ public sealed class ReportCallValidator : AbstractValidator<ReportCall>
     {
         RuleFor(request => request.Reason).IsInEnum();
         RuleFor(request => request.Note).MaximumLength(MessageReportRules.MaxNote);
+        RuleFor(request => request.ParticipantIds).Must(ids => ids is null || ids.Count <= MessageReportRules.MaxReported);
     }
 }
 
@@ -73,11 +78,13 @@ internal static class MessageReportViews
 
     public static async Task<IReadOnlyList<MessageReportDto>> DtosAsync(BlueChatDbContext db, IReadOnlyList<MessageReport> reports, CancellationToken ct)
     {
-        var ids = reports.SelectMany(report => new[] { report.ReporterId, report.SenderId ?? Guid.Empty }).Where(id => id != Guid.Empty).Distinct().ToList();
+        var ids = reports.SelectMany(report => new[] { report.ReporterId, report.SenderId ?? Guid.Empty }.Concat(report.ReportedUserIds))
+            .Where(id => id != Guid.Empty).Distinct().ToList();
         var names = await db.Users.AsNoTracking().Where(user => ids.Contains(user.Id)).ToDictionaryAsync(user => user.Id, user => user.DisplayName, ct);
         return reports.Select(report => new MessageReportDto(report.Id, report.ConversationId, report.MessageId, report.ReporterId,
             names.GetValueOrDefault(report.ReporterId), report.SenderId, report.SenderId is { } sender ? names.GetValueOrDefault(sender) : null,
-            report.Reason, report.Note, report.Text, report.Status, report.CreatedAt, report.ReviewedBy, report.ReviewedAt, report.ReviewNote, report.CallId)).ToList();
+            report.Reason, report.Note, report.Text, report.Status, report.CreatedAt, report.ReviewedBy, report.ReviewedAt, report.ReviewNote, report.CallId,
+            report.ReportedUserIds.Select(id => new MessageReportPersonDto(id, names.GetValueOrDefault(id))).ToList())).ToList();
     }
 }
 
@@ -125,12 +132,34 @@ public sealed class ReportCallHandler(BlueChatDbContext db, ICurrentUser current
     public async Task<MessageReportDto> Handle(ReportCall request, CancellationToken ct)
     {
         var call = await db.Calls.AsNoTracking().FirstOrDefaultAsync(item => item.Id == request.CallId, ct);
-        if (call is null || !await db.CallParticipants.AnyAsync(item => item.CallId == call.Id && item.UserId == currentUser.UserId, ct))
+        // A meeting's people (its organiser and invitees, members of its chat) report it during or after it (T-820, "post-meeting view").
+        var meeting = call is not null && await db.Meetings.AsNoTracking().AnyAsync(item => item.ConversationId == call.ConversationId, ct);
+        async Task<List<Guid>> InAsync(IReadOnlyList<Guid> people) => (await db.CallParticipants.AsNoTracking()
+                .Where(item => item.CallId == call!.Id && people.Contains(item.UserId)).Select(item => item.UserId).ToListAsync(ct))
+            .Concat(meeting ? await db.ConversationMembers.AsNoTracking()
+                .Where(item => item.ConversationId == call!.ConversationId && item.LeftAt == null && people.Contains(item.UserId)).Select(item => item.UserId).ToListAsync(ct) : [])
+            .Distinct().ToList();
+        if (call is null || (await InAsync([currentUser.UserId])).Count == 0)
         {
             throw AppException.NotFound("call_not_found");
         }
 
-        if (call.StartedBy == currentUser.UserId)
+        // A meeting's "Report a concern" (T-820; Set-CsTeamsMeetingConfiguration ReportMeeting, "Enabled" by default): the organisation may
+        // take it away; the reporter may name participants, and with them may report a meeting they started themselves.
+        if (meeting && await db.Tenants.AsNoTracking().Select(t => t.MeetingReportsOff).FirstAsync(ct))
+        {
+            throw AppException.Forbidden("meeting_report_off");
+        }
+
+        var named = (request.ParticipantIds ?? []).Distinct().ToList();
+        if (named.Count > 0)
+        {
+            if (!meeting || named.Contains(currentUser.UserId) || (await InAsync(named)).Count != named.Count)
+            {
+                throw AppException.BadRequest("report_participant_invalid");
+            }
+        }
+        else if (call.StartedBy == currentUser.UserId)
         {
             throw AppException.BadRequest("report_own_call");
         }
@@ -144,6 +173,8 @@ public sealed class ReportCallHandler(BlueChatDbContext db, ICurrentUser current
             };
             db.MessageReports.Add(report);
         }
+
+        report.ReportedUserIds = named;
 
         MessageReportViews.Reopen(report, request.Reason, string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim());
         await db.SaveChangesAsync(ct);

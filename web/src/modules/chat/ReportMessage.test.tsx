@@ -17,11 +17,21 @@ describe("report a message (T-324)", () => {
     expect(await screen.findByRole("alert")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "report.send" }));
     await waitFor(() => expect(screen.getByRole("status").textContent).toBe("report.sent"));
-    expect(onReport).toHaveBeenLastCalledWith("phishing", "asks for a password");
+    expect(onReport).toHaveBeenLastCalledWith("phishing", "asks for a password", []);
   });
 });
 
 describe("reporting as the messaging policy allows (T-641)", () => {
+  it("names the meeting's participants chosen in Report participants (T-820)", async () => {
+    const onReport = vi.fn().mockResolvedValue({});
+    render(<ReportMessage call onReport={onReport} people={[{ userId: "b", displayName: "Bob" }, { userId: "c", displayName: "Cat" }]} />);
+    fireEvent.click(screen.getByRole("button", { name: "report.openCall" }));
+    expect(screen.getByRole("group", { name: "report.people" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Cat" }));
+    fireEvent.click(screen.getByRole("button", { name: "report.send" }));
+    await waitFor(() => expect(onReport).toHaveBeenCalledWith("spam", "", ["c"]));
+  });
+
   it("offers only the reasons the policy allows, nothing when it allows none, and every reason for a call", () => {
     const before = useSession.getState().me;
     try {

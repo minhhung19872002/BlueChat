@@ -83,13 +83,13 @@ public sealed class GuestRateCallHandler(BlueChatDbContext db, ITenantContext te
 /// <summary>The organisation's meeting settings (T-804; Set-CsTeamsMeetingConfiguration): FeedbackSurveyForAnonymousUsers, "Enabled" by default;
 /// and the "Email invitation" settings (T-819): LogoURL, LegalURL, HelpURL, CustomFooterText.</summary>
 public sealed record MeetingSettingsDto(bool FeedbackSurveyForAnonymousUsers, string? LogoUrl = null, string? LegalUrl = null, string? HelpUrl = null,
-    string? FooterText = null);
+    string? FooterText = null, bool ReportMeeting = true);
 
 public sealed record GetMeetingSettings : IRequest<MeetingSettingsDto>;
 
 /// <summary>Null invitation fields are cleared.</summary>
 public sealed record SetMeetingSettings(bool FeedbackSurveyForAnonymousUsers, string? LogoUrl = null, string? LegalUrl = null, string? HelpUrl = null,
-    string? FooterText = null) : IRequest<MeetingSettingsDto>;
+    string? FooterText = null, bool ReportMeeting = true) : IRequest<MeetingSettingsDto>;
 
 public static class InviteSettings
 {
@@ -103,7 +103,7 @@ public static class InviteSettings
     public static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     public static MeetingSettingsDto Dto(Tenant tenant) =>
-        new(!tenant.GuestSurveysOff, tenant.InviteLogoUrl, tenant.InviteLegalUrl, tenant.InviteHelpUrl, tenant.InviteFooter);
+        new(!tenant.GuestSurveysOff, tenant.InviteLogoUrl, tenant.InviteLegalUrl, tenant.InviteHelpUrl, tenant.InviteFooter, !tenant.MeetingReportsOff);
 }
 
 public sealed class SetMeetingSettingsValidator : AbstractValidator<SetMeetingSettings>
@@ -135,6 +135,7 @@ public sealed class SetMeetingSettingsHandler(BlueChatDbContext db, ICurrentUser
         tenant.InviteLegalUrl = InviteSettings.Clean(request.LegalUrl);
         tenant.InviteHelpUrl = InviteSettings.Clean(request.HelpUrl);
         tenant.InviteFooter = InviteSettings.Clean(request.FooterText);
+        tenant.MeetingReportsOff = !request.ReportMeeting;
         var after = InviteSettings.Dto(tenant);
         if (after != before)
         {

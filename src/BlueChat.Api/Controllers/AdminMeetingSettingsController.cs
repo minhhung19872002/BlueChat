@@ -15,7 +15,7 @@ public sealed class AdminMeetingSettingsController(IMediator mediator) : Control
 {
     /// <summary>The whole set: invitation fields left out or null are cleared.</summary>
     public sealed record SettingsBody(bool FeedbackSurveyForAnonymousUsers, string? LogoUrl = null, string? LegalUrl = null, string? HelpUrl = null,
-        string? FooterText = null);
+        string? FooterText = null, bool ReportMeeting = true);
 
     [HttpGet]
     [RequirePermission(Permissions.PoliciesView)]
@@ -24,5 +24,5 @@ public sealed class AdminMeetingSettingsController(IMediator mediator) : Control
     [HttpPut]
     [RequirePermission(Permissions.PoliciesEdit)]
     public async Task<ApiResponse<MeetingSettingsDto>> Put(SettingsBody body, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new SetMeetingSettings(body.FeedbackSurveyForAnonymousUsers, body.LogoUrl, body.LegalUrl, body.HelpUrl, body.FooterText), ct));
+        ApiResponse.Ok(await mediator.Send(new SetMeetingSettings(body.FeedbackSurveyForAnonymousUsers, body.LogoUrl, body.LegalUrl, body.HelpUrl, body.FooterText, body.ReportMeeting), ct));
 }

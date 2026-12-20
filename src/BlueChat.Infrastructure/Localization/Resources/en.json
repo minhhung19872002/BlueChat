@@ -581,6 +581,8 @@
   "error.external_channel_join_off": "Their organisation doesn't let them join shared channels of other organisations",
   "error.invite_url_invalid": "Enter a full https:// address",
   "error.invite_footer_too_long": "The footer is too long (at most 1000 characters)",
+  "error.meeting_report_off": "Your organisation doesn't allow reporting meetings",
+  "error.report_participant_invalid": "Only people who were in this meeting can be reported",
   "error.external_request_pending": "Accept the chat request first.",
   "error.card_action_unsupported": "Only a bot's card sends its actions back to it.",
   "error.card_action_invalid": "This card action is not valid.",

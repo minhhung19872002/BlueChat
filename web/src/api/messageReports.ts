@@ -11,13 +11,17 @@ export interface MessageReport {
   callId?: string | null; reporterId: string; reporterName: string | null; senderId: string | null;
   senderName: string | null; reason: number; note: string | null; text: string; status: number; createdAt: string;
   reviewedBy: string | null; reviewedAt: string | null; reviewNote: string | null;
+  /** The participants a meeting's report names (T-820). */
+  reported?: { userId: string; displayName: string | null }[] | null;
 }
 
 export const messageReportsApi = {
   report: (conversationId: string, messageId: string, reason: ReportReason, note: string) =>
     request<MessageReport>("POST", `/api/v1/chats/${conversationId}/messages/${messageId}/report`, { reason: REPORT_REASONS.indexOf(reason), note: note.trim() || null }),
-  reportCall: (callId: string, reason: ReportReason, note: string) =>
-    request<MessageReport>("POST", `/api/v1/calls/${callId}/report`, { reason: REPORT_REASONS.indexOf(reason), note: note.trim() || null }),
+  /** A meeting's report may name participants (T-820). */
+  reportCall: (callId: string, reason: ReportReason, note: string, participantIds: string[] = []) =>
+    request<MessageReport>("POST", `/api/v1/calls/${callId}/report`,
+      { reason: REPORT_REASONS.indexOf(reason), note: note.trim() || null, participantIds: participantIds.length > 0 ? participantIds : null }),
   list: (status: number | null) => request<MessageReport[]>("GET", `/api/v1/admin/message-reports${status === null ? "" : `?status=${status}`}`),
   review: (id: string, status: 1 | 2, note: string) => request<MessageReport>("POST", `/api/v1/admin/message-reports/${id}/review`, { status, note: note.trim() || null }),
 };

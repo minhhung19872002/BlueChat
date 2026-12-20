@@ -39,7 +39,7 @@ public sealed class CallsController(IMediator mediator) : ControllerBase
     /// <summary>Reports a call one was in as suspicious (T-328).</summary>
     [HttpPost("calls/{callId:guid}/report")]
     public async Task<ApiResponse<MessageReportDto>> Report(Guid callId, [FromBody] ChatsController.ReportBody body, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new ReportCall(callId, body.Reason, body.Note), ct));
+        ApiResponse.Ok(await mediator.Send(new ReportCall(callId, body.Reason, body.Note, body.ParticipantIds), ct));
 
     public sealed record TicketBody(bool Consent = false, bool CaptureProtected = false, bool Companion = false);
 

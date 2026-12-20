@@ -73,6 +73,9 @@ public sealed class Tenant : Entity
 
     public string? InviteFooter { get; set; }
 
+    /// <summary>ReportMeeting Disabled (T-820): no "Report a concern" in meetings; enabled unless an administrator turns it off.</summary>
+    public bool MeetingReportsOff { get; set; }
+
     /// <summary>E-mail to channels (T-754) turned off for the organisation; on unless an administrator turns it off.</summary>
     public bool ChannelEmailOff { get; set; }
 
@@ -840,6 +843,9 @@ public static class MessageReportRules
     /// <summary>The reporter's note and the reviewer's note.</summary>
     public const int MaxNote = 500;
 
+    /// <summary>Participants one meeting report may name (T-820).</summary>
+    public const int MaxReported = 20;
+
     /// <summary>How much of the message text is copied into the report.</summary>
     public const int MaxText = 4000;
 }
@@ -936,6 +942,9 @@ public sealed class MessageReport : Entity
     public DateTimeOffset? ReviewedAt { get; set; }
 
     public string? ReviewNote { get; set; }
+
+    /// <summary>The participants a meeting's report names (T-820, "Report participants (optional)").</summary>
+    public List<Guid> ReportedUserIds { get; set; } = [];
 }
 
 /// <summary>chat.message_versions: every earlier body of an edited message, kept for compliance; members only see the

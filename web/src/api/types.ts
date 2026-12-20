@@ -194,6 +194,8 @@ export interface Me {
   callSurveys?: "Enabled" | "EnabledUserOverride" | "Disabled";
   /** A sound when recording starts or stops in my calls (T-806). */
   recordingAudioNotification?: boolean;
+  /** "Report a concern" in meetings (T-820): off when the organisation turns ReportMeeting off. */
+  reportMeeting?: boolean;
   /** The app setup policy (T-237): the admin's pinned apps in order, and whether the person pins their own. */
   appSetup?: { pinnedApps: string[]; userPinning: boolean; uploadCustomApps?: boolean };
   /** The messaging policy lets the person remove people from group chats (T-006). */

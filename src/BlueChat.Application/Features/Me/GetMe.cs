@@ -43,7 +43,9 @@ public sealed record MeDto(
     /// <summary>My calling policy's ReceiveSurveysMode (T-803): Enabled, EnabledUserOverride (I may opt out in Settings) or Disabled.</summary>
     string CallSurveys = "Enabled",
     /// <summary>A sound when recording starts or stops in my calls (T-806, RecordingAndTranscriptionAudioNotification).</summary>
-    bool RecordingAudioNotification = false);
+    bool RecordingAudioNotification = false,
+    /// <summary>"Report a concern" in meetings (T-820, the organisation's ReportMeeting).</summary>
+    bool ReportMeeting = true);
 
 public sealed record GetMe : IRequest<MeDto>;
 
@@ -160,6 +162,7 @@ public sealed class GetMeHandler(BlueChatDbContext db, ICurrentUser me, IMediato
             meeting.AllowCartCaptionsScheduling != BlueChat.Infrastructure.Policies.CartCaptionsMode.Disabled,
             meeting.AllowTrackingInReport.ToString(),
             calling.ReceiveSurveysMode.ToString(),
-            calling.RecordingAndTranscriptionAudioNotification == BlueChat.Infrastructure.Policies.AudioNotificationMode.Enabled);
+            calling.RecordingAndTranscriptionAudioNotification == BlueChat.Infrastructure.Policies.AudioNotificationMode.Enabled,
+            !await db.Tenants.AsNoTracking().Select(t => t.MeetingReportsOff).FirstOrDefaultAsync(ct));
     }
 }

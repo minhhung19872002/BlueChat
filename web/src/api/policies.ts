@@ -19,6 +19,8 @@ export interface MeetingSettings {
   legalUrl?: string | null;
   helpUrl?: string | null;
   footerText?: string | null;
+  /** "Report a concern" in meetings (T-820, ReportMeeting); on unless turned off. */
+  reportMeeting?: boolean;
 }
 
 export const policiesApi = {

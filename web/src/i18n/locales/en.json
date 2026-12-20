@@ -3093,6 +3093,8 @@
       },
       "meetingSettings": "Meeting settings for the whole organisation",
       "guestSurveys": "Feedback survey for guests without an account",
+      "reportMeeting": "\"Report a concern\" in meetings",
+      "reportMeetingHelp": "People can report a meeting or its participants as a security risk; reports go to the compliance officers with the other reports.",
       "guestSurveysHelp": "When a meeting ends, guests who joined without an account are asked how the call went. The answers show in call quality.",
       "messagingSettings": "Messaging settings",
       "orgPriorityChatControl": "Priority account chat control",
@@ -3692,6 +3694,7 @@
         "dismissed": "Dismissed",
         "actioned": "Acted on"
       },
+      "reported": "Participants named: {names}",
       "call": "A call (reported by someone in it)"
     }
   },
@@ -4036,6 +4039,7 @@
     "open": "Report this message",
     "title": "Report a suspicious message",
     "reason": "Reason",
+    "people": "Report participants (optional)",
     "note": "Note (optional)",
     "hint": "Your organisation's compliance team sees the report. The sender is not told.",
     "send": "Send report",

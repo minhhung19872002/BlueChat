@@ -444,6 +444,9 @@ function MeetingSettings({ canEdit }: { canEdit: boolean }) {
     <label><input type="checkbox" checked={current.feedbackSurveyForAnonymousUsers} disabled={!canEdit}
       onChange={(event) => void save({ ...current, feedbackSurveyForAnonymousUsers: event.target.checked })} />{" "}{t("admin.policies.guestSurveys")}</label>
     <p>{t("admin.policies.guestSurveysHelp")}</p>
+    <label><input type="checkbox" checked={current.reportMeeting !== false} disabled={!canEdit}
+      onChange={(event) => void save({ ...current, reportMeeting: event.target.checked })} />{" "}{t("admin.policies.reportMeeting")}</label>
+    <p>{t("admin.policies.reportMeetingHelp")}</p>
     <form className="bc-admin-invite" aria-label={t("admin.policies.invite.title")} onSubmit={(event) => {
       event.preventDefault();
       void save({ ...current, ...fields }).then((stored) => setSaved(stored !== null));

@@ -496,6 +496,8 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   // RecordingAndTranscriptionAudioNotification (T-806): "audio notifications will be played when recording or transcription starts/stops"
   // for people whose calling policy turns it on: rising when it starts, falling when it stops; not for a recording already running as I join.
   const recordingSound = useSession((state) => state.me?.recordingAudioNotification === true);
+  // A meeting's "Report a concern" (T-820): unless the organisation turned it off; it may name the others in the meeting.
+  const reportMeeting = useSession((state) => state.me?.reportMeeting !== false);
   const recordingNow = !!(call?.recording || given.recording);
   const recordingBefore = useRef(recordingNow);
   useEffect(() => {
@@ -1340,7 +1342,10 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
           ["endAll", (runsMeeting(role) || producer) && <button type="button" className="bc-call-hangup" aria-label={t("call.endForEveryone")}
           onClick={() => { if (window.confirm(t("call.endConfirm"))) void callsApi.end(callId).catch(() => undefined); }}>
           <StopOutlined aria-hidden="true" /></button>],
-          ["report", call && me && call.startedBy !== me && <ReportMessage call onReport={(reason, note) => messageReportsApi.reportCall(callId, reason, note)} />],
+          ["report", call && me && (meetingId ? reportMeeting : call.startedBy !== me) && <ReportMessage call
+            people={meetingId ? call.participants.filter((p) => p.userId !== me && p.response === CallResponse.Joined && p.displayName)
+              .map((p) => ({ userId: p.userId, displayName: p.displayName! })) : []}
+            onReport={(reason, note, participantIds) => messageReportsApi.reportCall(callId, reason, note, participantIds)} />],
           ["add", !(call?.endToEnd && !meetingId) && <button type="button" aria-pressed={adding} aria-label={t("call.addPeople")} onClick={() => setAdding((open) => !open)}><UserAddOutlined aria-hidden="true" /></button>],
           // Leave on all my devices (T-718): this one and any other I joined on.
           ["leaveAll", <button type="button" aria-label={t("call.leaveAllDevices")} title={t("call.leaveAllDevices")}

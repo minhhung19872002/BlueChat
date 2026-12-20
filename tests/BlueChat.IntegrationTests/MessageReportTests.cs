@@ -81,6 +81,51 @@ public sealed class MessageReportTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task A_meetings_report_a_concern_names_participants_and_the_organisation_can_turn_it_off()
+    {
+        // T-820: "Report a concern" with "Report participants (optional)"; Set-CsTeamsMeetingConfiguration -ReportMeeting.
+        var tenant = "mrep-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Ann")));
+        var bob = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Bob")));
+        var cat = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Cat")));
+        var admin = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Admin") with { Roles = ["Chat.Admin"] }));
+        async Task<Guid> IdAsync(HttpClient client) => (await StackFixture.DataAsync(await client.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        var annId = await IdAsync(ann);
+        var bobId = await IdAsync(bob);
+        var catId = await IdAsync(cat);
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-mrep");
+        var meeting = (await StackFixture.DataAsync(await ann.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Vendor call", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC",
+            invitees = new[] { new { userId = bobId, required = true } },
+        }))).GetProperty("meeting");
+        var chat = meeting.GetProperty("conversationId").GetGuid();
+        var call = (await StackFixture.DataAsync(await ann.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }))).GetProperty("id").GetGuid();
+        await StackFixture.DataAsync(await bob.PostAsJsonAsync($"/api/v1/meetings/by-code/{meeting.GetProperty("joinCode").GetString()}/join", new { }));
+        var report = $"/api/v1/calls/{call}/report";
+
+        // The organiser reports Bob in her own meeting; someone not in it cannot be named.
+        var wrong = await ann.PostAsJsonAsync(report, new { reason = (int)MessageReportReason.Phishing, participantIds = new[] { catId } });
+        (wrong.StatusCode, (await wrong.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString())
+            .Should().Be((HttpStatusCode.BadRequest, "report_participant_invalid"));
+        var made = await StackFixture.DataAsync(await ann.PostAsJsonAsync(report,
+            new { reason = (int)MessageReportReason.Phishing, note = "asked for passwords", participantIds = new[] { bobId } }));
+        made.GetProperty("reported").EnumerateArray().Select(p => (p.GetProperty("userId").GetGuid(), p.GetProperty("displayName").GetString()))
+            .Should().Equal((bobId, "Bob"));
+        (await StackFixture.DataAsync(await admin.GetAsync("/api/v1/admin/message-reports?status=0"))).EnumerateArray().Single()
+            .GetProperty("reported")[0].GetProperty("userId").GetGuid().Should().Be(bobId);
+
+        // ReportMeeting Disabled: the option goes away for everyone.
+        (await StackFixture.DataAsync(await bob.GetAsync("/api/v1/me"))).GetProperty("reportMeeting").GetBoolean().Should().BeTrue();
+        var settings = await StackFixture.DataAsync(await admin.PutAsJsonAsync("/api/v1/admin/meeting-settings", new { feedbackSurveyForAnonymousUsers = true, reportMeeting = false }));
+        settings.GetProperty("reportMeeting").GetBoolean().Should().BeFalse();
+        (await StackFixture.DataAsync(await bob.GetAsync("/api/v1/me"))).GetProperty("reportMeeting").GetBoolean().Should().BeFalse();
+        var refused = await bob.PostAsJsonAsync(report, new { reason = (int)MessageReportReason.Spam });
+        refused.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await refused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().Should().Be("meeting_report_off");
+    }
+
+    [Fact]
     public async Task Someone_in_a_call_reports_it_and_the_report_joins_the_same_queue()
     {
         var tenant = "callrep-" + Guid.NewGuid().ToString("N")[..10];

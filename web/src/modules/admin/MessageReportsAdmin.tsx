@@ -45,6 +45,7 @@ export function MessageReportsAdmin({ canEdit }: { canEdit: boolean }) {
         <p><strong>{t(`report.reasons.${REPORT_REASONS[report.reason] ?? "other"}`)}</strong> · {when.format(new Date(report.createdAt))} ·{" "}
           {t("admin.reports.by", { reporter: report.reporterName ?? report.reporterId, sender: report.senderName ?? report.senderId ?? "" })}</p>
         {report.callId ? <p><em>{t("admin.reports.call")}</em></p> : <blockquote>{report.text}</blockquote>}
+        {(report.reported?.length ?? 0) > 0 && <p>{t("admin.reports.reported", { names: report.reported!.map((p) => p.displayName ?? p.userId).join(", ") })}</p>}
         {report.note && <p>{t("admin.reports.note", { note: report.note })}</p>}
         {report.status === 0 ? canEdit && <div className="bc-admin-filters">
           <label>{t("admin.reports.reviewNote")}<input value={notes[report.id] ?? ""} maxLength={500}

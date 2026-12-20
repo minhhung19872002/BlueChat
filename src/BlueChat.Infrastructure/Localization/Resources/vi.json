@@ -581,6 +581,8 @@
   "error.external_channel_join_off": "Tổ chức của họ không cho họ tham gia kênh chia sẻ của tổ chức khác",
   "error.invite_url_invalid": "Nhập địa chỉ đầy đủ bắt đầu bằng https://",
   "error.invite_footer_too_long": "Chân trang quá dài (tối đa 1000 ký tự)",
+  "error.meeting_report_off": "Tổ chức của bạn không cho báo cáo cuộc họp",
+  "error.report_participant_invalid": "Chỉ báo cáo được người đã ở trong cuộc họp này",
   "error.external_request_pending": "Hãy chấp nhận yêu cầu chat trước.",
   "error.card_action_unsupported": "Chỉ thẻ của bot mới gửi hành động về bot.",
   "error.card_action_invalid": "Hành động thẻ không hợp lệ.",
