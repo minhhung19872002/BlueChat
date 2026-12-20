@@ -38,6 +38,8 @@ export const POLICY_FIELDS: Record<number, Field[]> = {
   ],
   [PolicyType.Teams]: [{ key: "allowCreateTeams", kind: "bool" }, { key: "websiteTabDomains", kind: "list" },
     { key: "allowPrivateChannelCreation", kind: "bool" }, { key: "allowSharedChannelCreation", kind: "bool" },
+    // T-812: private teams found in search; org-wide teams (admins only, D84).
+    { key: "enablePrivateTeamDiscovery", kind: "bool" }, { key: "allowOrgWideTeamCreation", kind: "bool" },
     // Templates hidden from the policy's people (T-051): every template, built-in and the organisation's, by name.
     { key: "hiddenTeamTemplates", kind: "set", options: [] }],
   [PolicyType.AppPermission]: [{ key: "blockedApps", kind: "set", options: BUILT_IN_APPS }],

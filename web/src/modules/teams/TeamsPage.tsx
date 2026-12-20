@@ -357,6 +357,10 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
       const result = await api.joinTeamWithCode(code);
       if (result.team) await joined(result.team);
       else return result.requestedTeamName ?? "";
+    }} onRequest={async (teamId) => {
+      const result = await api.joinTeamWithLink(teamId);
+      if (result.team) await joined(result.team);
+      else return result.requestedTeamName ?? "";
     }} onJoin={async (teamId) => {
       const team = await api.joinTeam(teamId);
       await refresh();

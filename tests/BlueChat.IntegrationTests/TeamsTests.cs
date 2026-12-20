@@ -71,7 +71,7 @@ public sealed class TeamsTests(StackFixture stack)
         var (ann, others) = await PeopleAsync("Ann", "Ben");
         var ben = others[0];
         var open = (await CreateTeamAsync(ann, "Câu lạc bộ Đọc sách", "Chung", visibility: TeamVisibility.Public)).GetProperty("id").GetGuid();
-        await CreateTeamAsync(ann, "Đọc riêng", "Chung");
+        var closed = (await CreateTeamAsync(ann, "Đọc riêng", "Chung")).GetProperty("id").GetGuid();
 
         var found = await StackFixture.DataAsync(await ben.Client.GetAsync("/api/v1/teams/public?q=doc%20sach"));
         found.EnumerateArray().Select(team => team.GetProperty("id").GetGuid()).Should().Equal(open);
@@ -81,6 +81,22 @@ public sealed class TeamsTests(StackFixture stack)
         joined.GetProperty("myRole").GetInt32().Should().Be((int)TeamMemberRole.Member);
         await ExpectAsync(await ben.Client.PostAsync($"/api/v1/teams/{open}/join", null), HttpStatusCode.Conflict, "already_team_member");
         (await StackFixture.DataAsync(await ben.Client.GetAsync("/api/v1/teams/public"))).EnumerateArray().Should().BeEmpty();
+
+        // "Discover private teams" (T-812, Off by default): "users can search for private teams" and "request to join".
+        var (scope, db) = stack.Db(await TenantIdAsync(ann.Id));
+        await using (scope)
+        {
+            var policy = new Policy { Type = PolicyType.Teams, Name = "Discover", Settings = """{"enablePrivateTeamDiscovery":true}""" };
+            db.Policies.Add(policy);
+            db.PolicyAssignments.Add(new PolicyAssignment { PolicyId = policy.Id, UserId = ben.Id, Type = PolicyType.Teams });
+            await db.SaveChangesAsync();
+        }
+
+        var discovered = (await StackFixture.DataAsync(await ben.Client.GetAsync("/api/v1/teams/public?q=rieng"))).EnumerateArray().Single();
+        (discovered.GetProperty("id").GetGuid(), discovered.GetProperty("private").GetBoolean()).Should().Be((closed, true));
+        await ExpectAsync(await ben.Client.PostAsync($"/api/v1/teams/{closed}/join", null), HttpStatusCode.NotFound, "team_not_found");
+        (await StackFixture.DataAsync(await ben.Client.PostAsync($"/api/v1/teams/{closed}/link/join", null))).GetProperty("requestedTeamId").GetGuid()
+            .Should().Be(closed, "the owners are asked");
 
         // "Anyone in the org": people of another organisation neither find nor join it.
         var (stranger, _) = await PeopleAsync("Stranger");

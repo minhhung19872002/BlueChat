@@ -726,6 +726,8 @@ export interface PublicTeam {
   id: string;
   name: string;
   description: string | null;
+  /** A private team found with "Discover private teams" (T-812): joining asks its owners. */
+  private?: boolean;
   memberCount: number;
 }
 

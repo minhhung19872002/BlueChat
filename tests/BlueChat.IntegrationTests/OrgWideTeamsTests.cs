@@ -16,6 +16,19 @@ namespace BlueChat.IntegrationTests;
 public sealed class OrgWideTeamsTests(StackFixture stack)
 {
     [Fact]
+    public async Task The_teams_policy_keeps_even_an_admin_from_making_an_org_wide_team()
+    {
+        // T-812: "AllowOrgWideTeamCreation: Determines whether a user is allowed to create an org-wide team."
+        var tid = "owp-" + Guid.NewGuid().ToString("N")[..10];
+        var admin = await SignInAsync(TestUser.New(tid, "Admin Ann") with { Roles = ["Chat.Admin"] });
+        await StackFixture.DataAsync(await admin.Client.PostAsJsonAsync("/api/v1/admin/policies",
+            new { type = (int)BlueChat.Domain.PolicyType.Teams, name = "No org-wide teams", settings = new { allowOrgWideTeamCreation = false } }));
+        await ExpectAsync(await admin.Client.PostAsJsonAsync("/api/v1/teams", new CreateBody("Cả công ty", "Chung", (int)TeamVisibility.OrgWide, [])),
+            HttpStatusCode.Forbidden, "policy_denied");
+        await StackFixture.DataAsync(await admin.Client.PostAsJsonAsync("/api/v1/teams", new CreateBody("Nhóm", "Chung", (int)TeamVisibility.Public, [])));
+    }
+
+    [Fact]
     public async Task An_org_wide_team_holds_every_member_account_and_follows_the_organisation()
     {
         var tid = "ow-" + Guid.NewGuid().ToString("N")[..10];

@@ -165,9 +165,11 @@ export function TeamLinkPanel({ link, failed, onJoin, onClose }: { link: TeamLin
   </Panel>;
 }
 
-export function JoinTeamPanel({ search, onJoin, onJoinWithCode, onClose }: {
+export function JoinTeamPanel({ search, onJoin, onRequest, onJoinWithCode, onClose }: {
   search: (query: string) => Promise<PublicTeam[]>;
   onJoin: (teamId: string) => Promise<void>;
+  /** A private team found with "Discover private teams" (T-812): "they can request to join"; the team's name once asked. */
+  onRequest?: (teamId: string) => Promise<string | void>;
   /** Joins the team that has the code an owner shared; for a private team, gives the name of the team whose owners now approve (T-056). */
   onJoinWithCode?: (code: string) => Promise<string | void>;
   onClose: () => void;
@@ -197,8 +199,11 @@ export function JoinTeamPanel({ search, onJoin, onJoinWithCode, onClose }: {
     <input aria-label={t("teams.findPublic")} placeholder={t("teams.findPublic")} value={query} onChange={(event) => setQuery(event.target.value)} />
     {found === null ? <p className="bc-teams-status">{t("app.loading")}</p> : found.length === 0 ? <p className="bc-teams-status">{t("teams.noPublic")}</p>
       : <ul className="bc-team-public">{found.map((team) => <li key={team.id}>
-        <div><strong>{team.name}</strong>{team.description && <span>{team.description}</span>}<small>{t("teams.memberCount", { count: team.memberCount })}</small></div>
-        <button type="button" className="bc-people-primary" disabled={busy} aria-label={t("teams.joinTeam", { name: team.name })} onClick={() => void run(() => onJoin(team.id))}>{t("teams.joinAction")}</button>
+        <div><strong>{team.name}</strong>{team.description && <span>{team.description}</span>}<small>{t("teams.memberCount", { count: team.memberCount })}{team.private ? ` · ${t("teams.privateTeam")}` : ""}</small></div>
+        {team.private
+          ? onRequest && <button type="button" className="bc-people-primary" disabled={busy} aria-label={t("teams.requestTeam", { name: team.name })}
+            onClick={() => void run(async () => { const pending = await onRequest(team.id); if (typeof pending === "string") setRequested(pending); })}>{t("teams.requestAction")}</button>
+          : <button type="button" className="bc-people-primary" disabled={busy} aria-label={t("teams.joinTeam", { name: team.name })} onClick={() => void run(() => onJoin(team.id))}>{t("teams.joinAction")}</button>}
       </li>)}</ul>}
     {error && <p className="bc-composer-error" role="alert">{error}</p>}
   </Panel>;

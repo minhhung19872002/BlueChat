@@ -78,6 +78,19 @@ describe("team panels", () => {
     expect(await screen.findByRole("alert")).toBeTruthy();
   });
 
+  it("asks to join a private team found with Discover private teams (T-812)", async () => {
+    const onJoin = vi.fn();
+    const onRequest = vi.fn().mockResolvedValue("Board");
+    render(<JoinTeamPanel search={vi.fn().mockResolvedValue([{ id: "p2", name: "Board", description: null, memberCount: 4, private: true }])}
+      onJoin={onJoin} onRequest={onRequest} onClose={vi.fn()} />);
+    expect(await screen.findByText(/teams.privateTeam/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "teams.joinTeam" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "teams.requestTeam" }));
+    await waitFor(() => expect(onRequest).toHaveBeenCalledWith("p2"));
+    expect(await screen.findByText("teams.codeRequested")).toBeTruthy();
+    expect(onJoin).not.toHaveBeenCalled();
+  });
+
   it("joins with a team code and lets owners make, reset and remove the code", async () => {
     const onJoinWithCode = vi.fn().mockResolvedValue(undefined);
     render(<JoinTeamPanel search={vi.fn().mockResolvedValue([])} onJoin={vi.fn()} onJoinWithCode={onJoinWithCode} onClose={vi.fn()} />);

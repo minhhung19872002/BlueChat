@@ -203,6 +203,14 @@ public sealed record TeamsPolicySettings
 
     /// <summary>"Team owners can create shared channels for people within and outside the organization."</summary>
     public bool AllowSharedChannelCreation { get; init; } = true;
+
+    /// <summary>"Discover private teams" (T-812; Microsoft Learn "Teams settings and policies reference", updated 2026-12-03), default Off:
+    /// "When On, users can search for private teams." "When they find a private team, they can request to join." (EnablePrivateTeamDiscovery.)</summary>
+    public bool EnablePrivateTeamDiscovery { get; init; }
+
+    /// <summary>"AllowOrgWideTeamCreation" (T-812, same page): "Determines whether a user is allowed to create an org-wide team." Org-wide teams
+    /// are made by admins only (D84); this keeps them from it too. BlueChat's platform value allows it.</summary>
+    public bool AllowOrgWideTeamCreation { get; init; } = true;
 }
 
 /// <summary>

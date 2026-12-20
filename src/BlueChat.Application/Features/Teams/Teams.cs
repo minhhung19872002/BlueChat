@@ -142,7 +142,8 @@ public sealed record TeamDto(Guid Id, string Name, string? Description, TeamVisi
 
 public sealed record TeamMemberDto(Guid UserId, string DisplayName, string? Email, TeamMemberRole Role);
 
-public sealed record PublicTeamDto(Guid Id, string Name, string? Description, int MemberCount);
+/// <summary><c>Private</c> (T-812): a private team found with "Discover private teams": joining it asks its owners.</summary>
+public sealed record PublicTeamDto(Guid Id, string Name, string? Description, int MemberCount, bool Private = false);
 
 public sealed record GetMyTeams : IRequest<IReadOnlyList<TeamDto>>;
 
@@ -581,6 +582,11 @@ public sealed class CreateTeamHandler(BlueChatDbContext db, ICurrentUser current
             if (!currentUser.Has(Permissions.TeamsEdit))
             {
                 throw AppException.Forbidden("org_wide_admin_only");
+            }
+
+            if (!(await policies.TeamsAsync(currentUser.UserId, ct)).AllowOrgWideTeamCreation)
+            {
+                throw AppException.Forbidden("policy_denied");
             }
 
             if (await OrgWideTeams.People(db).CountAsync(ct) > OrgWideTeams.MaxPeople)
@@ -1150,7 +1156,8 @@ public sealed class AnswerTeamJoinRequestHandler(BlueChatDbContext db, TeamAcces
     }
 }
 
-public sealed class SearchPublicTeamsHandler(BlueChatDbContext db, ICurrentUser currentUser) : IRequestHandler<SearchPublicTeams, IReadOnlyList<PublicTeamDto>>
+public sealed class SearchPublicTeamsHandler(BlueChatDbContext db, ICurrentUser currentUser, IPolicyResolver policies)
+    : IRequestHandler<SearchPublicTeams, IReadOnlyList<PublicTeamDto>>
 {
     public async Task<IReadOnlyList<PublicTeamDto>> Handle(SearchPublicTeams request, CancellationToken ct)
     {
@@ -1160,7 +1167,10 @@ public sealed class SearchPublicTeamsHandler(BlueChatDbContext db, ICurrentUser 
             return [];
         }
 
-        var teams = db.Teams.AsNoTracking().Where(team => team.Visibility == TeamVisibility.Public && team.ArchivedAt == null
+        // With "Discover private teams" (T-812) private ones are found too, to request to join.
+        var discover = (await policies.TeamsAsync(currentUser.UserId, ct)).EnablePrivateTeamDiscovery;
+        var teams = db.Teams.AsNoTracking().Where(team => (team.Visibility == TeamVisibility.Public || discover && team.Visibility == TeamVisibility.Private)
+            && team.ArchivedAt == null
             && !db.TeamMembers.Any(member => member.TeamId == team.Id && member.UserId == currentUser.UserId));
         var query = request.Query?.Trim() ?? "";
         if (query.Length > 0)
@@ -1170,7 +1180,8 @@ public sealed class SearchPublicTeamsHandler(BlueChatDbContext db, ICurrentUser 
         }
 
         return await teams.OrderBy(team => team.Name).ThenBy(team => team.Id).Take(50)
-            .Select(team => new PublicTeamDto(team.Id, team.Name, team.Description, db.TeamMembers.Count(member => member.TeamId == team.Id)))
+            .Select(team => new PublicTeamDto(team.Id, team.Name, team.Description, db.TeamMembers.Count(member => member.TeamId == team.Id),
+                team.Visibility == TeamVisibility.Private))
             .ToListAsync(ct);
     }
 }
