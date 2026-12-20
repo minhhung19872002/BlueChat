@@ -195,16 +195,14 @@ public static class PresenceRules
         for (var offset = 0; offset <= 7; offset++)
         {
             var day = today.AddDays(offset);
-            if (WorkSpan(settings!, day.DayOfWeek) is not { } span)
+            foreach (var span in WorkSpans(settings!, day.DayOfWeek))
             {
-                continue;
-            }
-
-            var local = day.AddMinutes(span.Start);
-            var at = new DateTimeOffset(local, zone.GetUtcOffset(local)).ToUniversalTime();
-            if (at > now)
-            {
-                return at;
+                var local = day.AddMinutes(span.Start);
+                var at = new DateTimeOffset(local, zone.GetUtcOffset(local)).ToUniversalTime();
+                if (at > now)
+                {
+                    return at;
+                }
             }
         }
 
@@ -221,7 +219,7 @@ public static class PresenceRules
 
         var local = TimeZoneInfo.ConvertTime(now, zone);
         var minute = local.Hour * 60 + local.Minute;
-        return WorkSpan(settings!, local.DayOfWeek) is not { } span || minute < span.Start || minute >= span.End;
+        return !WorkSpans(settings!, local.DayOfWeek).Any(span => minute >= span.Start && minute < span.End);
     }
 
     /// <summary>The time zone of the person's work hours, or null when they set none.</summary>
@@ -241,8 +239,21 @@ public static class PresenceRules
         return byDay is null ? (start, end) : (byDay[(int)day * 2], byDay[(int)day * 2 + 1]);
     }
 
+    /// <summary>All the work hours on one day (T-777, "Add work hours ... to add another range of work hours for that day"): the first span,
+    /// then the second when the day has one (minutes 14–27 of <see cref="PresenceSettings.WorkHoursByDay"/>, 0–0 for none).</summary>
+    public static IReadOnlyList<(int Start, int End)> WorkSpans(PresenceSettings settings, DayOfWeek day)
+    {
+        if (WorkSpan(settings, day) is not { } first)
+        {
+            return [];
+        }
+
+        var byDay = ReadHoursByDay(settings);
+        return byDay is { Count: 28 } && byDay[14 + (int)day * 2 + 1] > 0 ? [first, (byDay[14 + (int)day * 2], byDay[14 + (int)day * 2 + 1])] : [first];
+    }
+
     public static IReadOnlyList<int>? ReadHoursByDay(PresenceSettings? settings) =>
-        settings?.WorkHoursByDay is { } json && JsonSerializer.Deserialize<List<int>>(json, Json) is { Count: 14 } list ? list : null;
+        settings?.WorkHoursByDay is { } json && JsonSerializer.Deserialize<List<int>>(json, Json) is { Count: 14 or 28 } list ? list : null;
 
     /// <summary>Where my usual week puts me today (T-479), in the time zone the plan was made in.</summary>
     public static WorkLocation? PlannedLocation(PresenceSettings? settings, DateTimeOffset now)
@@ -610,9 +621,12 @@ public sealed class SetWorkHoursValidator : AbstractValidator<SetWorkHours>
                 && request.StartMinute < request.EndMinute && request.Days is > 0 and < 128)
             .When(request => request.Days is not null).WithErrorCode("work_hours_invalid");
         // Different hours each day (T-490): start and end for each of the 7 days, Sunday first; each working day a real span.
-        RuleFor(request => request.ByDay).Must((request, byDay) => byDay!.Count == 14 && Enumerable.Range(0, 7)
+        // A second range on a day (T-777): 14 more numbers, 0–0 for none, else after the first range ends.
+        RuleFor(request => request.ByDay).Must((request, byDay) => byDay!.Count is 14 or 28 && Enumerable.Range(0, 7)
                 .All(day => (request.Days!.Value & (1 << day)) == 0 || byDay[day * 2] is >= 0 and < 1440 && byDay[day * 2 + 1] is > 0 and <= 1440
-                    && byDay[day * 2] < byDay[day * 2 + 1]))
+                    && byDay[day * 2] < byDay[day * 2 + 1]
+                    && (byDay.Count == 14 || byDay[14 + day * 2] == 0 && byDay[15 + day * 2] == 0
+                        || byDay[14 + day * 2] >= byDay[day * 2 + 1] && byDay[14 + day * 2] < byDay[15 + day * 2] && byDay[15 + day * 2] <= 1440)))
             .When(request => request.Days is not null && request.ByDay is not null).WithErrorCode("work_hours_invalid");
         RuleFor(request => request.TimeZone).Must(zone => zone is { Length: <= 64 } && TimeZoneInfo.TryFindSystemTimeZoneById(zone, out _))
             .When(request => request.Days is not null).WithErrorCode("unknown_time_zone");

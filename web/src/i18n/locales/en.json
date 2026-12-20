@@ -1766,6 +1766,11 @@
   },
   "presence": {
     "workHoursPerDay": "Different hours each day",
+    "workHoursAdd": "Add work hours",
+    "workHoursAddMore": "Add work hours on {day}",
+    "workHoursMoreStart": "{day} second start",
+    "workHoursMoreEnd": "{day} second end",
+    "workHoursRemoveMore": "Remove",
     "workHoursDayStart": "{day} start",
     "workHoursDayEnd": "{day} end",
     "workHours": "Work hours",

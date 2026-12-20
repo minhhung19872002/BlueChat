@@ -161,17 +161,19 @@ export function workHoursLabel(hours: { startMinute: number; endMinute: number; 
     if (runs.length > 1 && runs[0]![0] === 1 && runs[runs.length - 1]!.at(-1) === 0) runs.unshift([...runs.pop()!, ...runs.shift()!]);
     return runs.flatMap((run) => run.length >= 3 ? [`${day(run[0]!)}–${day(run[run.length - 1]!)}`] : run.map(day)).join(", ");
   };
-  const byDay = hours.byDay?.length === 14 ? hours.byDay : null;
+  const byDay = hours.byDay?.length === 14 || hours.byDay?.length === 28 ? hours.byDay : null;
   // Days grouped by their hours, in the order the week shows them.
   const groups = new Map<string, number>();
   for (const index of [1, 2, 3, 4, 5, 6, 0]) {
     if ((hours.days & (1 << index)) === 0) continue;
-    const span = byDay ? `${byDay[index * 2]}-${byDay[index * 2 + 1]}` : `${hours.startMinute}-${hours.endMinute}`;
+    // A second range that day (T-777) goes after the first.
+    const more = byDay?.length === 28 && byDay[15 + index * 2]! > 0 ? `-${byDay[14 + index * 2]}-${byDay[15 + index * 2]}` : "";
+    const span = byDay ? `${byDay[index * 2]}-${byDay[index * 2 + 1]}${more}` : `${hours.startMinute}-${hours.endMinute}`;
     groups.set(span, (groups.get(span) ?? 0) | (1 << index));
   }
   const parts = [...groups].map(([span, bits]) => {
-    const [from, to] = span.split("-").map(Number);
-    return `${daysText(bits)} ${clock(from!)}–${clock(to!)}`;
+    const [from, to, from2, to2] = span.split("-").map(Number);
+    return `${daysText(bits)} ${clock(from!)}–${clock(to!)}${to2 ? `, ${clock(from2!)}–${clock(to2)}` : ""}`;
   });
   return `${parts.join(", ")} (${hours.timeZone})`;
 }

@@ -97,5 +97,14 @@ describe("status settings", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save work hours" }));
     await waitFor(() => expect(presence.setWorkHours).toHaveBeenCalledWith(600, 1020, 0b0111110, expect.any(String),
       [540, 1020, 600, 1020, 540, 1020, 540, 1020, 540, 1020, 540, 720, 540, 1020]));
+    // T-777: a second range on Friday afternoon.
+    fireEvent.click(screen.getByRole("button", { name: "Add work hours on Friday" }));
+    fireEvent.change(screen.getByLabelText("Friday second start"), { target: { value: "11:00" } });
+    expect(screen.getByRole("alert")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Friday second start"), { target: { value: "13:00" } });
+    fireEvent.change(screen.getByLabelText("Friday second end"), { target: { value: "15:00" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save work hours" }));
+    await waitFor(() => expect(presence.setWorkHours).toHaveBeenLastCalledWith(600, 1020, 0b0111110, expect.any(String),
+      [540, 1020, 600, 1020, 540, 1020, 540, 1020, 540, 1020, 540, 720, 540, 1020, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 780, 900, 0, 0]));
   });
 });

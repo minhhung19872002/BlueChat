@@ -206,6 +206,29 @@ public sealed class PresenceTests(StackFixture stack)
         (await ann.Client.PutAsJsonAsync("/api/v1/presence/work-hours", new { startMinute = 0, endMinute = 1440, days = 127, timeZone = "UTC", byDay = new[] { 1, 2 } }))
             .StatusCode.Should().Be(HttpStatusCode.BadRequest);
 
+        // T-777: a second range on a day ("Add work hours"): today 00:00–00:01, then 00:02–24:00.
+        var nowMinute = DateTime.UtcNow.Hour * 60 + DateTime.UtcNow.Minute;
+        var two = Enumerable.Repeat(new[] { 0, 1440 }, 7).SelectMany(span => span).Concat(new int[14]).ToArray();
+        (two[today * 2], two[today * 2 + 1], two[14 + today * 2], two[15 + today * 2]) = (0, 1, 2, 1440);
+        mine = await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync("/api/v1/presence/work-hours",
+            new { startMinute = 0, endMinute = 1440, days = 127, timeZone = "UTC", byDay = two }));
+        mine.GetProperty("workHoursByDay").GetArrayLength().Should().Be(28);
+        if (nowMinute >= 2)
+        {
+            (await OutsideAsync()).Should().BeFalse("the second range counts");
+        }
+
+        (two[14 + today * 2], two[15 + today * 2]) = (0, 0);
+        await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync("/api/v1/presence/work-hours", new { startMinute = 0, endMinute = 1440, days = 127, timeZone = "UTC", byDay = two }));
+        if (nowMinute >= 1)
+        {
+            (await OutsideAsync()).Should().BeTrue("without it, today ends at 00:01");
+        }
+
+        (two[14 + today * 2], two[15 + today * 2]) = (0, 600);
+        (await ann.Client.PutAsJsonAsync("/api/v1/presence/work-hours", new { startMinute = 0, endMinute = 1440, days = 127, timeZone = "UTC", byDay = two }))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest, "the second range starts before the first ends");
+
         var cleared = await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync("/api/v1/presence/work-hours", new { days = (int?)null }));
         cleared.GetProperty("workDays").ValueKind.Should().Be(JsonValueKind.Null);
         (await OutsideAsync()).Should().BeFalse();

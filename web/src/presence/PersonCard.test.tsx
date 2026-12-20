@@ -100,6 +100,10 @@ describe("profile card (T-344)", () => {
     const byDay = [0, 0, 540, 1020, 540, 1020, 540, 1020, 540, 1020, 540, 720, 0, 0];
     expect(workHoursLabel({ startMinute: 540, endMinute: 1020, days: 0b0111110, timeZone: "UTC", byDay }, "en-GB"))
       .toBe("Mon–Thu 9:00–17:00, Fri 9:00–12:00 (UTC)");
+    // A second range (T-777): Friday afternoon too.
+    const two = [...byDay, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 780, 900, 0, 0];
+    expect(workHoursLabel({ startMinute: 540, endMinute: 1020, days: 0b0111110, timeZone: "UTC", byDay: two }, "en-GB"))
+      .toBe("Mon–Thu 9:00–17:00, Fri 9:00–12:00, 13:00–15:00 (UTC)");
   });
 });
 

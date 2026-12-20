@@ -1766,6 +1766,11 @@
   },
   "presence": {
     "workHoursPerDay": "Mỗi ngày một giờ khác",
+    "workHoursAdd": "Thêm giờ làm việc",
+    "workHoursAddMore": "Thêm giờ làm việc vào {day}",
+    "workHoursMoreStart": "{day}: bắt đầu khoảng thứ hai",
+    "workHoursMoreEnd": "{day}: kết thúc khoảng thứ hai",
+    "workHoursRemoveMore": "Bỏ",
     "workHoursDayStart": "Giờ bắt đầu {day}",
     "workHoursDayEnd": "Giờ kết thúc {day}",
     "workHours": "Giờ làm việc",

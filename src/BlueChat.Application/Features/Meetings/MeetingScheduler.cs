@@ -138,7 +138,7 @@ public sealed class GetAvailabilityHandler(BlueChatDbContext db, ICurrentUser cu
         var day = TimeZoneInfo.ConvertTime(from, zone).Date.AddDays(-1);
         while (cursor < to && day <= TimeZoneInfo.ConvertTime(to, zone).Date)
         {
-            if (BlueChat.Application.Features.Presence.PresenceRules.WorkSpan(settings, day.DayOfWeek) is var (start, end))
+            foreach (var (start, end) in BlueChat.Application.Features.Presence.PresenceRules.WorkSpans(settings, day.DayOfWeek))
             {
                 var workStart = new DateTimeOffset(day.AddMinutes(start), zone.GetUtcOffset(day.AddMinutes(start))).ToUniversalTime();
                 var workEnd = new DateTimeOffset(day.AddMinutes(end), zone.GetUtcOffset(day.AddMinutes(end))).ToUniversalTime();

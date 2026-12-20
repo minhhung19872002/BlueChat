@@ -165,23 +165,31 @@ function WorkHoursForm({ mine, apply, dayName, order }: Tab & { dayName: (index:
   const [start, setStart] = useState(toClock(mine.workStartMinute ?? 9 * 60));
   const [end, setEnd] = useState(mine.workEndMinute === 1440 ? "24:00" : toClock(mine.workEndMinute ?? 17 * 60));
   const [days, setDays] = useState(mine.workDays ?? 0b0111110);
-  const [perDay, setPerDay] = useState(mine.workHoursByDay?.length === 14);
+  const saved = mine.workHoursByDay?.length === 14 || mine.workHoursByDay?.length === 28 ? mine.workHoursByDay : null;
+  const [perDay, setPerDay] = useState(saved !== null);
+  const clockEnd = (minute: number) => minute === 1440 ? "24:00" : toClock(minute);
   // Each day's own start and end as clock text; a new day starts from the common hours.
-  const [spans, setSpans] = useState<[string, string][]>(() => Array.from({ length: 7 }, (_, day) => {
-    const own = mine.workHoursByDay?.length === 14 ? mine.workHoursByDay : null;
-    return own ? [toClock(own[day * 2]!), own[day * 2 + 1] === 1440 ? "24:00" : toClock(own[day * 2 + 1]!)] : [start, end];
-  }));
+  const [spans, setSpans] = useState<[string, string][]>(() => Array.from({ length: 7 }, (_, day) =>
+    saved ? [toClock(saved[day * 2]!), clockEnd(saved[day * 2 + 1]!)] : [start, end]));
+  // A second range on a day (T-777, "Add work hours"), or null.
+  const [extra, setExtra] = useState<([string, string] | null)[]>(() => Array.from({ length: 7 }, (_, day) =>
+    saved?.length === 28 && saved[15 + day * 2]! > 0 ? [toClock(saved[14 + day * 2]!), clockEnd(saved[15 + day * 2]!)] : null));
   const minuteEnd = (value: string) => value === "00:00" || value === "24:00" ? 1440 : fromClock(value);
   const endMinute = minuteEnd(end);
   const working = order.filter((index) => (days & (1 << index)) !== 0);
-  const invalid = on && (days === 0 || (perDay ? working.some((index) => fromClock(spans[index]![0]) >= minuteEnd(spans[index]![1]))
+  const badExtra = (index: number) => { const more = extra[index]; return more !== null && more !== undefined
+    && (fromClock(more[0]) < minuteEnd(spans[index]![1]) || fromClock(more[0]) >= minuteEnd(more[1])); };
+  const invalid = on && (days === 0 || (perDay ? working.some((index) => fromClock(spans[index]![0]) >= minuteEnd(spans[index]![1]) || badExtra(index))
     : fromClock(start) >= endMinute));
   const setSpan = (index: number, part: 0 | 1, value: string) =>
     setSpans((current) => current.map((span, i) => i === index ? (part === 0 ? [value, span[1]] : [span[0], value]) : span));
+  const setMore = (index: number, value: [string, string] | null) => setExtra((current) => current.map((more, i) => i === index ? value : more));
   return <form className="bc-presence-form" aria-label={t("presence.workHours")} onSubmit={(e) => {
     e.preventDefault();
     if (!on) { void apply(presenceApi.setWorkHours(null, null, null, null)); return; }
-    const byDay = perDay ? spans.flatMap(([from, to]) => [fromClock(from), minuteEnd(to)]) : null;
+    const seconds = extra.map((more, index) => more && (days & (1 << index)) !== 0 ? [fromClock(more[0]), minuteEnd(more[1])] : [0, 0]);
+    const first14 = perDay ? spans.flatMap(([from, to]) => [fromClock(from), minuteEnd(to)]) : null;
+    const byDay = first14 && seconds.some(([, to]) => to! > 0) ? [...first14, ...seconds.flat()] : first14;
     // With different hours each day the common hours are those of the first working day, for older readers.
     const first = perDay ? working[0] ?? 1 : null;
     void apply(presenceApi.setWorkHours(first === null ? fromClock(start) : byDay![first * 2]!, first === null ? endMinute : byDay![first * 2 + 1]!,
@@ -203,6 +211,15 @@ function WorkHoursForm({ mine, apply, dayName, order }: Tab & { dayName: (index:
               onChange={(e) => setSpan(index, 0, e.target.value)} />
             <input type="time" aria-label={t("presence.workHoursDayEnd", { day: dayName(index) })} value={spans[index]![1] === "24:00" ? "00:00" : spans[index]![1]}
               onChange={(e) => setSpan(index, 1, e.target.value)} />
+            {extra[index] ? <>
+              <input type="time" aria-label={t("presence.workHoursMoreStart", { day: dayName(index) })} value={extra[index]![0]}
+                onChange={(e) => setMore(index, [e.target.value, extra[index]![1]])} />
+              <input type="time" aria-label={t("presence.workHoursMoreEnd", { day: dayName(index) })} value={extra[index]![1] === "24:00" ? "00:00" : extra[index]![1]}
+                onChange={(e) => setMore(index, [extra[index]![0], e.target.value])} />
+              <button type="button" onClick={() => setMore(index, null)}>{t("presence.workHoursRemoveMore", { day: dayName(index) })}</button>
+            </> : <button type="button" aria-label={t("presence.workHoursAddMore", { day: dayName(index) })}
+              onClick={() => { const after = minuteEnd(spans[index]![1]); setMore(index, [toClock(Math.min(after + 60, 1380)), clockEnd(Math.min(after + 180, 1440))]); }}>
+              {t("presence.workHoursAdd")}</button>}
           </>}
         </div>)}
       </fieldset>
