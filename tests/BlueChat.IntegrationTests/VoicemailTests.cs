@@ -132,7 +132,7 @@ public sealed class VoicemailTests(StackFixture stack)
         await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-ring");
         var mine = System.Text.Json.Nodes.JsonNode.Parse((await DataAsync(await bob.Client.GetAsync("/api/v1/me/settings"))).GetRawText())!.AsObject();
         mine["ringSeconds"]!.GetValue<int>().Should().Be(30);
-        mine["ringSeconds"] = 15;
+        mine["ringSeconds"] = 25;
         (await bob.Client.PutAsJsonAsync("/api/v1/me/settings", mine)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
         mine["ringSeconds"] = 10;
         await DataAsync(await bob.Client.PutAsJsonAsync("/api/v1/me/settings", mine));

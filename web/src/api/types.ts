@@ -42,6 +42,9 @@ export interface UserSettings {
   alsoRingDelaySeconds?: number;
   /** Call group ring order (T-765): "Everyone at once" or "In the order below". */
   callGroupOrder?: "everyone" | "inOrder";
+  /** "If unanswered" (T-766): voicemail (or a missed call when voicemail is off), a contact, my call group or my delegates. */
+  unansweredTarget?: "voicemail" | "person" | "callGroup" | "delegates";
+  unansweredTargetUserId?: string | null;
   callTarget?: "person" | "callGroup" | "delegates" | "voicemail";
   /** My delegates (T-529): a choice for forwarding and also ringing. */
   delegates?: string[];

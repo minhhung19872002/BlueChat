@@ -24,6 +24,7 @@ export function CallHandlingCard({ settings, apply, own = true }: { settings: Us
   const target = settings.callTarget ?? "person";
   const group = settings.callGroup ?? [];
   const order = settings.callGroupOrder ?? "everyone";
+  const unanswered = settings.unansweredTarget ?? "voicemail";
   const contact = settings.callTargetUserId ?? null;
   const delegates = settings.delegates ?? [];
   const managers = settings.delegatesWhoManage ?? [];
@@ -54,6 +55,14 @@ export function CallHandlingCard({ settings, apply, own = true }: { settings: Us
       <Select id="bc-also-ring-delay" value={settings.alsoRingDelaySeconds ?? 0} onChange={(value: number) => apply({ alsoRingDelaySeconds: value })}
         options={[0, 5, 10, 15, 20].map((s) => ({ value: s, label: s === 0 ? t("settings.noDelay") : t("settings.ringSecondsValue", { seconds: s }) }))} />
     </Form.Item>}
+    {/* "If unanswered" (T-766): Set-CsUserCallingSettings' UnansweredTargetType "Voicemail, SingleTarget, MyDelegates, and Group". */}
+    {handling !== "forward" && targets.length > 0 && <Form.Item label={t("settings.ifUnanswered")} htmlFor="bc-unanswered">
+      <Select id="bc-unanswered" value={unanswered} onChange={(value: "voicemail" | "person" | "callGroup" | "delegates") => apply({ unansweredTarget: value })}
+        options={[{ value: "voicemail", label: t("settings.unansweredUsual") }, ...targets.filter((o) => o.value !== "voicemail")]} />
+    </Form.Item>}
+    {handling !== "forward" && unanswered === "person" && allows.person && <People legend={t("settings.unansweredContact")}
+      chosen={settings.unansweredTargetUserId ? [settings.unansweredTargetUserId] : []} max={1}
+      onChange={(ids) => apply({ unansweredTargetUserId: ids[0] ?? null })} />}
     {handling !== "ring" && target === "person" && allows.person && <People legend={t("settings.contact")} chosen={contact ? [contact] : []} max={1}
       onChange={(ids) => apply({ callTargetUserId: ids[0] ?? null })} />}
     {/* Ring order (T-765): "Everyone at once" or "In the order below", the members moved into the order wanted. */}

@@ -58,6 +58,15 @@ describe("call handling (T-528)", () => {
     expect(screen.queryByRole("button", { name: "Move Cara up" })).toBeNull();
   });
 
+  it("sends unanswered calls to a contact instead of voicemail (T-766)", async () => {
+    const apply = show({ unansweredTarget: "person", unansweredTargetUserId: "u1" });
+    expect(screen.getByTitle("A contact")).toBeTruthy();
+    expect(await screen.findByText("Cara")).toBeTruthy();
+    cleanup();
+    show({ callHandling: "forward", callTarget: "person" }, apply);
+    expect(screen.queryByLabelText("If unanswered")).toBeNull();
+  });
+
   it("forwards every call to voicemail, unless the calling policy turns voicemail off (T-763)", () => {
     const before = useSession.getState().me;
     try {

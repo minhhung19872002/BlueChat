@@ -184,6 +184,9 @@ public sealed class CallSweep(BlueChatDbContext db, MediaNodes nodes, IServiceSc
                 {
                     await ringScope.ServiceProvider.GetRequiredService<IParkedCallRinger>().RingDelayedAsync(call.Id, ct);
                 }
+
+                // Its ring time may have changed with it (T-766): judged at the next sweep.
+                continue;
             }
 
             // A one-on-one call rings as long as the person called set (T-762).

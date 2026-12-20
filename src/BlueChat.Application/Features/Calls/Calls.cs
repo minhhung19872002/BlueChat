@@ -525,6 +525,16 @@ public sealed class StartCallHandler(BlueChatDbContext db, ICurrentUser currentU
             call.AlsoRingInOrder = handled.InOrder;
             call.AlsoRingAt = now.AddSeconds(delay > 0 ? delay : BlueChat.Application.Features.Me.UserSettingsDto.InOrderRingSeconds);
         }
+        else if (handled.For != Guid.Empty && !toVoicemail && !handled.Forward && await UnansweredToAsync(handled.For, ct) is { Count: > 0 } unansweredTo)
+        {
+            // "If unanswered" to someone else (T-766): once the person called has rung for their time, the sweep rings them instead.
+            var ringFor = await OwnRingSecondsAsync(handled.For, ct);
+            call.AlsoRingUserIds = unansweredTo.Where(id => !handled.Targets.Contains(id)).ToList();
+            call.AlsoRingFor = handled.For;
+            call.AlsoRingUnanswered = true;
+            call.AlsoRingAt = now.AddSeconds(ringFor);
+            call.RingSeconds = ringFor + BlueChat.Application.Features.Me.UserSettingsDto.UnansweredTargetRingSeconds;
+        }
 
         {
             foreach (var target in ringNow)
@@ -566,28 +576,45 @@ public sealed class StartCallHandler(BlueChatDbContext db, ICurrentUser currentU
             return (false, [], false);
         }
 
+        var targets = await RoutedToAsync(called, own, own.CallTarget, own.CallTargetUserId, ct);
+        return (own.CallHandling == "forward", targets, own.CallTarget == "callGroup" && own.CallGroupOrder == "inOrder");
+    }
+
+    /// <summary>Whom "If unanswered" (T-766) sends a one-on-one call to <paramref name="called"/> once it has rung them: their contact,
+    /// call group or delegates, as for forwarding; none for voicemail (or nothing).</summary>
+    private async Task<List<Guid>> UnansweredToAsync(Guid called, CancellationToken ct)
+    {
+        var json = await db.UserSettings.AsNoTracking().Where(s => s.UserId == called).Select(s => s.Settings).FirstOrDefaultAsync(ct);
+        var own = json is null ? null : System.Text.Json.JsonSerializer.Deserialize<BlueChat.Application.Features.Me.UserSettingsDto>(json, BlueChat.Application.Features.Me.UserSettingsDto.Json);
+        return own is null || own.UnansweredTarget is not ("person" or "callGroup" or "delegates") || own.CallHandling == "forward"
+            ? [] : await RoutedToAsync(called, own, own.UnansweredTarget, own.UnansweredTargetUserId, ct);
+    }
+
+    private async Task<List<Guid>> RoutedToAsync(Guid called, BlueChat.Application.Features.Me.UserSettingsDto own, string? targetType, Guid? targetUserId,
+        CancellationToken ct)
+    {
         // The called person's calling policy decides where their calls may be routed (T-636); otherwise the call rings them only.
         var calledPolicy = await policies.CallingAsync(called, ct);
-        if (own.CallTarget switch
+        if (targetType switch
             {
                 "callGroup" => !calledPolicy.AllowCallGroups,
                 "delegates" => !calledPolicy.AllowDelegation,
                 _ => !calledPolicy.AllowCallForwardingToUser,
             })
         {
-            return (false, [], false);
+            return [];
         }
 
-        var wanted = own.CallTarget switch
+        var wanted = targetType switch
         {
             "callGroup" => own.CallGroup.ToList(),
             "delegates" => own.Delegates.ToList(), // delegates take my calls without opting in (T-529)
-            _ => own.CallTargetUserId is { } person ? [person] : [],
+            _ => targetUserId is { } person ? [person] : [],
         };
         wanted.RemoveAll(id => id == called || id == currentUser.UserId);
         var people = await db.Users.AsNoTracking().Where(u => wanted.Contains(u.Id) && u.Status == UserStatus.Active && u.ExternalTenantId == null
             && !u.IsGuest && u.BotId == null && u.ApplicationClientId == null).Select(u => u.Id).ToListAsync(ct);
-        if (own.CallTarget == "callGroup")
+        if (targetType == "callGroup")
         {
             // Call group calls reach only members who turned them on.
             var settings = await db.UserSettings.AsNoTracking().Where(s => people.Contains(s.UserId)).Select(s => new { s.UserId, s.Settings }).ToListAsync(ct);
@@ -605,7 +632,7 @@ public sealed class StartCallHandler(BlueChatDbContext db, ICurrentUser currentU
             }
         }
 
-        return (own.CallHandling == "forward", targets, own.CallTarget == "callGroup" && own.CallGroupOrder == "inOrder");
+        return targets;
     }
 
     /// <summary>The person's own busy option (Settings, T-233), when their policy lets them choose.</summary>
@@ -627,7 +654,7 @@ public sealed class StartCallHandler(BlueChatDbContext db, ICurrentUser currentU
     {
         var json = await db.UserSettings.AsNoTracking().Where(s => s.UserId == userId).Select(s => s.Settings).FirstOrDefaultAsync(ct);
         var own = json is null ? null : System.Text.Json.JsonSerializer.Deserialize<BlueChat.Application.Features.Me.UserSettingsDto>(json, BlueChat.Application.Features.Me.UserSettingsDto.Json);
-        return own?.RingSeconds is >= 10 and <= 60 ? own.RingSeconds : BlueChat.Application.Features.Me.UserSettingsDto.DefaultRingSeconds;
+        return own?.RingSeconds is >= 5 and <= 60 ? own.RingSeconds : BlueChat.Application.Features.Me.UserSettingsDto.DefaultRingSeconds;
     }
 
     private async Task<BlueChat.Infrastructure.Policies.BusyOnBusyMode> OwnBusyOptionAsync(Guid userId, CancellationToken ct)
@@ -1940,6 +1967,17 @@ public sealed class ParkedCallRinger(CallAccess access, BlueChatDbContext db, Bl
         var already = participants.Select(p => p.UserId).ToHashSet();
         var queue = call.AlsoRingUserIds.Where(id => !already.Contains(id)).ToList();
         var now = call.AlsoRingAt.Value;
+        if (call.AlsoRingUnanswered)
+        {
+            // "If unanswered" (T-766): the person called stops ringing; it is a missed call for them.
+            foreach (var called in participants.Where(p => p.UserId == call.AlsoRingFor && p.Response == CallResponse.Pending))
+            {
+                called.Response = CallResponse.Missed;
+            }
+
+            call.AlsoRingUnanswered = false;
+        }
+
         if (call.AlsoRingInOrder)
         {
             foreach (var before in participants.Where(p => p.OnBehalfOf == call.AlsoRingFor && p.Response == CallResponse.Pending))
@@ -1958,10 +1996,7 @@ public sealed class ParkedCallRinger(CallAccess access, BlueChatDbContext db, Bl
         call.AlsoRingUserIds = queue.Skip(ring.Count).ToList();
         call.AlsoRingAt = call.AlsoRingUserIds.Count > 0 ? now.AddSeconds(BlueChat.Application.Features.Me.UserSettingsDto.InOrderRingSeconds) : null;
         await db.SaveChangesAsync(ct);
-        if (call.AlsoRingInOrder)
-        {
-            await access.PublishAsync(call, "call.changed", ct);
-        }
+        await access.PublishAsync(call, "call.changed", ct);
 
         await access.PublishAsync(call, "call.ringing", ct);
     }

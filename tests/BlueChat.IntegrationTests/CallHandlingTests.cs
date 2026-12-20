@@ -106,6 +106,29 @@ public sealed class CallHandlingTests(StackFixture stack)
         await SettingsAsync(bob, new() { ["callHandling"] = "alsoRing", ["callGroupOrder"] = "everyone" });
         await SettingsAsync(cara, new() { ["callGroupCalls"] = false });
 
+        // "If unanswered" to a contact after 5 seconds (T-766): Bob rings alone; then he has missed it and Dan rings for him, 30 seconds more.
+        await SettingsAsync(bob, new() { ["callHandling"] = "ring", ["ringSeconds"] = 5, ["unansweredTarget"] = "person", ["unansweredTargetUserId"] = dan.Id });
+        call = await CallAsync(alice, chat);
+        Responses(call).Keys.Should().BeEquivalentTo([alice.Id, bob.Id]);
+        var unansweredAt = call.GetProperty("startedAt").GetDateTimeOffset();
+        foreach (var at in new[] { 6, 20 })
+        {
+            await using var sweep = stack.Api.Services.CreateAsyncScope();
+            await sweep.ServiceProvider.GetRequiredService<CallSweep>().RunAsync(unansweredAt.AddSeconds(at), CancellationToken.None);
+        }
+
+        var redirected = await DataAsync(await alice.Client.GetAsync($"/api/v1/calls/{call.GetProperty("id").GetGuid()}"));
+        redirected.GetProperty("state").GetInt32().Should().Be((int)CallState.Ringing);
+        (Responses(redirected)[bob.Id].Item1, Responses(redirected)[dan.Id]).Should().Be(((int)CallResponse.Missed, ((int)CallResponse.Pending, "Bob")));
+        await using (var sweep = stack.Api.Services.CreateAsyncScope())
+        {
+            await sweep.ServiceProvider.GetRequiredService<CallSweep>().RunAsync(unansweredAt.AddSeconds(36), CancellationToken.None);
+        }
+
+        (await DataAsync(await alice.Client.GetAsync($"/api/v1/calls/{call.GetProperty("id").GetGuid()}"))).GetProperty("state").GetInt32().Should().Be((int)CallState.Ended);
+        (await alice.Client.GetAsync($"/api/v1/calls/{call.GetProperty("id").GetGuid()}/voicemail")).StatusCode.Should().NotBe(HttpStatusCode.OK, "it went to Dan, not voicemail");
+        await SettingsAsync(bob, new() { ["callHandling"] = "alsoRing", ["ringSeconds"] = 30, ["unansweredTarget"] = "voicemail" });
+
         // Forwarding to my delegates (T-529) rings them without their opting in: Cara.
         await SettingsAsync(bob, new() { ["callTarget"] = "delegates", ["delegates"] = new[] { cara.Id } });
         // Cara hears she was made Bob's delegate, once, and sees whom she takes calls for (T-530).

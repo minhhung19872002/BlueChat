@@ -45,7 +45,8 @@ public static class VoicemailRules
         var json = await db.UserSettings.AsNoTracking().Where(s => s.UserId == userId).Select(s => s.Settings).FirstOrDefaultAsync(ct);
         var own = json is null ? null : JsonSerializer.Deserialize<UserSettingsDto>(json, UserSettingsDto.Json)!;
         // Forwarding everything to voicemail (T-763) takes voicemail whatever the unanswered switch says.
-        return own is null || own.Voicemail || own is { CallHandling: "forward", CallTarget: "voicemail" };
+        // "If unanswered" to someone else (T-766) sends the call there, not to voicemail.
+        return own is null || (own.Voicemail && own.UnansweredTarget == "voicemail") || own is { CallHandling: "forward", CallTarget: "voicemail" };
     }
 
     /// <summary>"Forward to voicemail" counts unless the calling policy turns voicemail off (choosing it is the person's own setting).</summary>

@@ -109,10 +109,21 @@ public sealed record UserSettingsDto
     public bool Voicemail { get; init; } = true;
 
     /// <summary>"Ring for this many seconds before redirecting" (T-762, same page): how long one-on-one calls to me ring before they go
-    /// unanswered (to voicemail, or missed); 10 to 60 seconds in steps of 10.</summary>
+    /// unanswered (to voicemail, or missed); Set-CsUserCallingSettings' UnansweredDelay values (updated 2026-10-30): "00:00:05, 00:00:10,
+    /// 00:00:15, 00:00:20, 00:00:30, 00:00:40, 00:00:50 and 00:01:00".</summary>
     public int RingSeconds { get; init; } = DefaultRingSeconds;
 
     public const int DefaultRingSeconds = 30;
+
+    /// <summary>"If unanswered" (T-766; Set-CsUserCallingSettings, updated 2026-10-30, UnansweredTargetType "Voicemail, SingleTarget,
+    /// MyDelegates, and Group"): "voicemail" (voicemail, or a missed call when <see cref="Voicemail"/> is off: "If unanswered Do nothing"),
+    /// "person" (<see cref="UnansweredTargetUserId"/>), "callGroup" or "delegates".</summary>
+    public string UnansweredTarget { get; init; } = "voicemail";
+
+    public Guid? UnansweredTargetUserId { get; init; }
+
+    /// <summary>How long the unanswered target rings before the call ends missed.</summary>
+    public const int UnansweredTargetRingSeconds = 30;
 
     /// <summary>Simultaneous ring delay (T-764; Microsoft Support "Call forwarding, call groups, and simultaneous ring in Microsoft Teams":
     /// "Select the number of seconds you'd like to delay the call from the dropdown menu, up to 20 seconds"; "This setting defaults to
@@ -396,7 +407,8 @@ public sealed class UpdateMySettingsValidator : AbstractValidator<UpdateMySettin
             && ids.Distinct().Count() == ids.Count && !ids.Contains(Guid.Empty)).WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.ChatLayout).Must(value => value is "separate" or "combined").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.CallHandling).Must(value => value is "ring" or "forward" or "alsoRing").WithErrorCode("settings_invalid");
-        RuleFor(x => x.Settings.RingSeconds).Must(value => value is >= 10 and <= 60 && value % 10 == 0).WithErrorCode("settings_invalid");
+        RuleFor(x => x.Settings.RingSeconds).Must(value => value is 5 or 15 || (value is >= 10 and <= 60 && value % 10 == 0)).WithErrorCode("settings_invalid");
+        RuleFor(x => x.Settings.UnansweredTarget).Must(value => value is "voicemail" or "person" or "callGroup" or "delegates").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.CallGroupOrder).Must(value => value is "everyone" or "inOrder").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.AlsoRingDelaySeconds).Must(value => value is >= 0 and <= 20 && value % 5 == 0).WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.CallTarget).Must(value => value is "person" or "callGroup" or "delegates" or "voicemail").WithErrorCode("settings_invalid");
