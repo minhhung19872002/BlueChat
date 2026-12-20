@@ -527,8 +527,13 @@ public sealed class ExternalChatsTests(StackFixture stack)
             .GetProperty("id").GetGuid();
         await DataAsync(await ann.PostAsJsonAsync($"/api/v1/chats/{group}/external-members", new { address = benUser.Email }));
         await DataAsync(await ann.PostAsJsonAsync($"/api/v1/chats/{group}/members", new { userIds = new[] { fayId }, history = 0 }));
+        // The chat is active (a message within two hours): turning the restriction on takes Fay out, not Ann who started it (T-831).
+        await DataAsync(await ann.PostAsJsonAsync($"/api/v1/chats/{group}/messages", new { clientMessageId = Guid.NewGuid(), text = "plan" }));
+        await DataAsync(await northAdmin.PostAsJsonAsync($"/api/v1/admin/policies/{inside}/assignments", new { userIds = new[] { (await DataAsync(await ann.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid() } }));
         (await DataAsync(await northAdmin.PutAsJsonAsync("/api/v1/admin/messaging-settings",
             new { priorityAccountChatControl = false, externalChatParticipantRestrictions = true }))).GetProperty("externalChatParticipantRestrictions").GetBoolean().Should().BeTrue();
+        (await DataAsync(await ann.GetAsync($"/api/v1/chats/{group}/members"))).EnumerateArray().Select(m => m.GetProperty("displayName").GetString())
+            .Should().BeEquivalentTo(["Ann", "Ben", "Cat", "Dan"]);
         var restricted = await ann.PostAsJsonAsync($"/api/v1/chats/{group}/members", new { userIds = new[] { gusId }, history = 0 });
         (restricted.StatusCode, await CodeAsync(restricted)).Should().Be((HttpStatusCode.Forbidden, "external_chat_participant_restricted"));
         // A chat with no one from outside is not affected.

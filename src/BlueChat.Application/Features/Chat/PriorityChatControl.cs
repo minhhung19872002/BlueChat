@@ -42,7 +42,8 @@ public sealed class GetMessagingSettingsHandler(BlueChatDbContext db) : IRequest
     }
 }
 
-public sealed class SetMessagingSettingsHandler(BlueChatDbContext db, ICurrentUser currentUser, AuditWriter audit) : IRequestHandler<SetMessagingSettings, MessagingSettingsDto>
+public sealed class SetMessagingSettingsHandler(BlueChatDbContext db, ICurrentUser currentUser, AuditWriter audit, ExternalChatRestrictions restrictions)
+    : IRequestHandler<SetMessagingSettings, MessagingSettingsDto>
 {
     public async Task<MessagingSettingsDto> Handle(SetMessagingSettings request, CancellationToken ct)
     {
@@ -50,6 +51,7 @@ public sealed class SetMessagingSettingsHandler(BlueChatDbContext db, ICurrentUs
         var pronunciation = request.NamePronunciation ?? !tenant.NamePronunciationOff;
         var channelEmail = request.ChannelEmail ?? !tenant.ChannelEmailOff;
         var restricted = request.ExternalChatParticipantRestrictions ?? tenant.ExternalChatParticipantRestrictions;
+        var turnedOn = restricted && !tenant.ExternalChatParticipantRestrictions;
         if (tenant.PriorityChatControl != request.PriorityAccountChatControl || tenant.NamePronunciationOff == pronunciation || tenant.ChannelEmailOff == channelEmail
             || tenant.ExternalChatParticipantRestrictions != restricted)
         {
@@ -64,6 +66,11 @@ public sealed class SetMessagingSettingsHandler(BlueChatDbContext db, ICurrentUs
                 EntityId: tenant.Id.ToString(), OldValueJson: JsonSerializer.Serialize(before),
                 NewValueJson: JsonSerializer.Serialize(new { priorityAccountChatControl = request.PriorityAccountChatControl, namePronunciation = pronunciation, channelEmail,
                     externalChatParticipantRestrictions = restricted })), ct);
+        }
+
+        if (turnedOn)
+        {
+            await restrictions.ApplyAsync(ct);
         }
 
         return new MessagingSettingsDto(tenant.PriorityChatControl, !tenant.NamePronunciationOff, !tenant.ChannelEmailOff, tenant.ExternalChatParticipantRestrictions);
