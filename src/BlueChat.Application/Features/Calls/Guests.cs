@@ -101,6 +101,13 @@ public sealed class GuestJoinMeetingHandler(BlueChatDbContext db, ITenantContext
             throw AppException.Conflict("meeting_cancelled");
         }
 
+        // "Participants who try to join an end-to-end encrypted meeting from one of these platforms are blocked." (T-791): a guest's page has
+        // no key of its own to take part with.
+        if (MeetingOptionsDto.Read(meeting.Options).EndToEndEncryption)
+        {
+            throw AppException.Forbidden("meeting_end_to_end");
+        }
+
         // "Anonymous users can join a meeting unverified": the organiser's meeting policy decides; for webinars and town halls
         // their events policy must let everyone in too (docs/00 D63).
         var events = meeting.Type is MeetingType.Webinar or MeetingType.TownHall ? await policies.EventsAsync(meeting.OrganizerId, ct) : null;

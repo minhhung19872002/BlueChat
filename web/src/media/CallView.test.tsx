@@ -514,6 +514,17 @@ describe("call view", () => {
     expect(screen.getByRole("button", { name: "End-to-end encrypted" }).getAttribute("title")).toBe("End-to-end encrypted. Security code: 1234 5678 9012 3456 7890");
   });
 
+  it("in an end-to-end encrypted meeting says so behind the shield, keeps Add people and hides real-time text (T-791)", () => {
+    const call = { id: "call-1", conversationId: "chat-1", video: false, state: 1, startedBy: "me", startedAt: "", answeredAt: "", endedAt: null,
+      endToEnd: true, participants: [{ userId: "me", response: 1, joinedAt: "", displayName: "Me" }] };
+    render(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={call} me="me" role={0} permissions={15 | 1024} meetingId="m1" onHangUp={() => undefined} />);
+    const shield = screen.getByRole("button", { name: "End-to-end encrypted" });
+    expect(shield.getAttribute("title")).toBe("End-to-end encrypted meeting: only the people in it can see and hear it.");
+    expect(screen.getByRole("button", { name: "Add people" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Turn on real-time text" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Start recording" })).toBeNull();
+  });
+
   it("shows the context of a call transferred to me behind its Context button (T-784)", async () => {
     const call = { id: "call-1", conversationId: "chat-1", video: false, state: 1, startedBy: "alice", startedAt: "", answeredAt: "", endedAt: null, oneOnOne: true,
       contextFor: "me", participants: [{ userId: "me", response: 1, joinedAt: "", displayName: "Me" }, { userId: "alice", response: 1, joinedAt: "", displayName: "Alice" }] };

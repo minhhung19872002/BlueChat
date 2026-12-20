@@ -1683,6 +1683,12 @@ public sealed class Call : Entity
     /// <summary>End-to-end encrypted (T-790): a one-on-one call where both people turned "End-to-end encrypted calls" on and their calling
     /// policies let them. The node forwards frames it cannot read; recording, transfer, merge, park and adding people are off.</summary>
     public bool EndToEnd { get; set; }
+
+    /// <summary>An end-to-end encrypted meeting (T-791): the group key's generation, raised each time its holder hands out a new one.</summary>
+    public int E2eeEpoch { get; set; }
+
+    /// <summary>Who made the current group key: the earliest of those in the meeting, who wraps it for each of the others.</summary>
+    public Guid? E2eeLeader { get; set; }
 }
 
 public enum CallResponse
@@ -2146,6 +2152,9 @@ public sealed class CallParticipant : Entity
 
     /// <summary>An end-to-end encrypted call (T-790): this person's public key for it (ECDH P-256, SPKI, base64), for the other to agree a key.</summary>
     public string? E2eeKey { get; set; }
+
+    /// <summary>An end-to-end encrypted meeting (T-791): the current group key, wrapped for this person by <see cref="Call.E2eeLeader"/>.</summary>
+    public string? E2eeWrapped { get; set; }
 
     /// <summary>Rung for someone else's one-on-one call (T-528): forwarded to, or also rung for, this person.</summary>
     public Guid? OnBehalfOf { get; set; }

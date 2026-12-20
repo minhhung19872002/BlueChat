@@ -113,6 +113,8 @@ export interface MeetingOptions {
   hideAttendeeNames: boolean;
   /** Prevent screen captures (T-592). */
   preventScreenCapture?: boolean;
+  /** "End-to-end encryption" (T-791): at most 200 people; no recording, breakout rooms, real-time text or guests. */
+  endToEndEncryption?: boolean;
   /** Turn off copying and forwarding of the meeting chat (T-595). */
   preventCopying?: boolean;
   /** Watermarks (T-596): the viewer's address over shared content, and over everyone's video. */

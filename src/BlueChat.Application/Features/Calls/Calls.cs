@@ -47,7 +47,10 @@ public sealed record CallDto(Guid Id, Guid ConversationId, bool Video, CallState
     /// <summary>"Call merge" (T-786): everyone in this call moves to that one.</summary>
     Guid? MergedInto = null,
     /// <summary>End-to-end encrypted (T-790): the two people agree a key through their <c>E2eeKey</c>s and encrypt every frame.</summary>
-    bool EndToEnd = false);
+    bool EndToEnd = false,
+    /// <summary>An end-to-end encrypted meeting (T-791): the group key's generation and who made it.</summary>
+    int E2eeEpoch = 0,
+    Guid? E2eeLeader = null);
 
 /// <summary>A meeting stage timer (T-746): set for <c>Seconds</c>; running until <c>EndsAt</c>, or paused with <c>RemainingSeconds</c> left.</summary>
 public sealed record CallTimerDto(int Seconds, DateTimeOffset? EndsAt, int? RemainingSeconds);
@@ -80,7 +83,9 @@ public sealed record CallParticipantDto(Guid UserId, CallResponse Response, Date
     bool ConsentNeeded = false,
     bool? RecordingConsent = null,
     /// <summary>An end-to-end encrypted call (T-790): this person's public key for it.</summary>
-    string? E2eeKey = null);
+    string? E2eeKey = null,
+    /// <summary>An end-to-end encrypted meeting (T-791): the group key wrapped for this person.</summary>
+    string? E2eeWrapped = null);
 
 /// <summary>What a browser needs to join: the ticket and the node's signalling WebSocket.</summary>
 public sealed record CallTicketDto(Guid CallId, string Ticket, string SignalUrl, string Participant, DateTimeOffset ExpiresAt,
@@ -207,7 +212,7 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
             .Where(x => x.DisplayName != null).OrderBy(x => x.p.CreatedAt)
             .Select(x => new CallParticipantDto(x.p.UserId, x.p.Response, x.p.JoinedAt, x.p.Role, x.DisplayName, x.p.GuestName != null,
                 x.p.MicDisabled, x.p.CameraDisabled, x.Trust, false, x.p.SuspectedBot, x.OnBehalfOfName, x.HandedOverToName, x.p.InterpretingInto, x.p.BroughtOnScreen,
-                x.p.MeetingName != null, x.p.ViewOnly, x.p.OnBehalfOf, x.p.ConsentNeeded, x.p.RecordingConsent, x.p.E2eeKey)).ToListAsync(ct);
+                x.p.MeetingName != null, x.p.ViewOnly, x.p.OnBehalfOf, x.p.ConsentNeeded, x.p.RecordingConsent, x.p.E2eeKey, x.p.E2eeWrapped)).ToListAsync(ct);
         var outsiders = participants.Where(p => p.Trust == 2).Select(p => p.UserId).ToList();
         if (outsiders.Count > 0)
         {
@@ -220,7 +225,7 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
             recording, ScreenShare: call.ScreenShare, DelegatesLocked: call.DelegatesLocked, AnnounceDelegates: participants.Any(p => p.OnBehalfOfName != null) && await AnnounceDelegatesAsync(call, ct),
             Parked: call.ParkCode != null, Interpreters: await InterpretersAsync(call, ct), VoicemailFrom: call.VoicemailFor is null ? null : call.VoicemailFrom,
             ContextFor: call.ContextTopic is null || call.State == CallState.Ended ? null : call.ContextFor, MergedInto: call.MergedInto,
-            EndToEnd: call.EndToEnd,
+            EndToEnd: call.EndToEnd, E2eeEpoch: call.E2eeEpoch, E2eeLeader: call.E2eeLeader,
             OneOnOne: await db.Conversations.AsNoTracking().AnyAsync(c => c.Id == call.ConversationId && c.Type == ConversationType.OneOnOne, ct),
             SilentHold: await SilentHoldAsync(call, ct), NamesEditable: await NamesEditableAsync(call, ct), PresentersLimited: await PresentersLimitedAsync(call, ct),
             AtCapacity: participants.Any(p => p.ViewOnly) || (participants.Count(p => p.Response == CallResponse.Joined && !p.ViewOnly)
@@ -723,6 +728,9 @@ public sealed class StartCallHandler(BlueChatDbContext db, ICurrentUser currentU
         {
             ConversationId = request.ConversationId, Video = request.Video, StartedBy = currentUser.UserId, NodeId = node.Id,
             State = CallState.Active, AnsweredAt = now,
+            // An end-to-end encrypted meeting (T-791), also for one set up before the organiser's policy turned it off: not then.
+            EndToEnd = MeetingOptionsDto.Read(meeting.Options).EndToEndEncryption && meeting.Type == MeetingType.Scheduled
+                && (await policies.MeetingAsync(meeting.OrganizerId, ct)).MeetingEndToEndEncryption == BlueChat.Infrastructure.Policies.EndToEndCallMode.DisabledUserOverride,
         };
         db.Calls.Add(call);
         try
@@ -1047,6 +1055,17 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
             }
         }
 
+        // An end-to-end encrypted meeting (T-791): "A maximum of 200 participants"; no real-time text.
+        if (call.EndToEnd)
+        {
+            permissions &= ~CallPermissions.RealTimeText;
+            if (participant.Response != CallResponse.Joined && await db.CallParticipants.CountAsync(p => p.CallId == call.Id && p.Response == CallResponse.Joined, ct)
+                >= MeetingOptionsDto.EndToEndMaxPeople)
+            {
+                throw AppException.Conflict("call_end_to_end_full");
+            }
+        }
+
         // "View-only attendees can't: Share their audio or video. ... Raise their hand in the meeting. Send or see reactions."
         if (participant.ViewOnly)
         {
@@ -1148,7 +1167,7 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
     /// </summary>
     private async Task RecordAutomaticallyAsync(Call call, Meeting? meeting, CallParticipant participant, CancellationToken ct)
     {
-        if (meeting is null || !MeetingOptionsDto.Read(meeting.Options).RecordAutomatically
+        if (meeting is null || !MeetingOptionsDto.Read(meeting.Options).RecordAutomatically || call.EndToEnd
             // "AutoRecording" off in the organiser's meeting policy (T-624), also for meetings set up before.
             || !(await policies.MeetingAsync(meeting.OrganizerId, ct)).AutoRecording
             || participant.Role is not (CallRole.Organizer or CallRole.CoOrganizer or CallRole.Presenter)
@@ -1652,7 +1671,11 @@ public sealed class InviteToCallHandler(BlueChatDbContext db, ICurrentUser curre
     public async Task<CallDto> Handle(InviteToCall request, CancellationToken ct)
     {
         var call = await access.RequireAsync(request.CallId, ct);
-        EndToEndRules.Refuse(call);
+        // Adding a participant is not available in an end-to-end encrypted call (T-790); in such a meeting it is (T-791).
+        if (await rooms.ForChatAsync(call.ConversationId, ct) is null)
+        {
+            EndToEndRules.Refuse(call);
+        }
         if (call.State == CallState.Ended)
         {
             throw AppException.Conflict("call_ended");
@@ -1910,6 +1933,55 @@ public sealed class SetCallKeyHandler(BlueChatDbContext db, ICurrentUser current
         }
 
         mine.E2eeKey = request.PublicKey;
+        await db.SaveChangesAsync(ct);
+        await access.PublishAsync(call, "call.changed", ct);
+        return await access.DtoAsync(call, ct);
+    }
+}
+
+/// <summary>
+/// A new group key for an end-to-end encrypted meeting (T-791), from the earliest of those in it: wrapped for each of the others with the key
+/// it agrees with them (ECDH). Only a newer generation than the current one is taken; the others' wrapped keys are cleared.
+/// </summary>
+public sealed record SetGroupKey(Guid CallId, int Epoch, IReadOnlyList<WrappedKey> Keys) : IRequest<CallDto>;
+
+public sealed record WrappedKey(Guid UserId, string Wrapped);
+
+public sealed class SetGroupKeyValidator : AbstractValidator<SetGroupKey>
+{
+    public SetGroupKeyValidator()
+    {
+        RuleFor(r => r.Epoch).GreaterThan(0);
+        RuleFor(r => r.Keys).NotNull().Must(k => k.Count <= BlueChat.Application.Features.Meetings.MeetingOptionsDto.EndToEndMaxPeople);
+        RuleForEach(r => r.Keys).ChildRules(k => k.RuleFor(w => w.Wrapped).NotEmpty().MaximumLength(128).Matches("^[A-Za-z0-9+/]+={0,2}$"));
+    }
+}
+
+public sealed class SetGroupKeyHandler(BlueChatDbContext db, ICurrentUser currentUser, CallAccess access) : IRequestHandler<SetGroupKey, CallDto>
+{
+    public async Task<CallDto> Handle(SetGroupKey request, CancellationToken ct)
+    {
+        var call = await access.RequireAsync(request.CallId, ct);
+        var people = await db.CallParticipants.Where(p => p.CallId == call.Id).ToListAsync(ct);
+        var mine = people.FirstOrDefault(p => p.UserId == currentUser.UserId);
+        if (!call.EndToEnd || call.State == CallState.Ended || mine is not { Response: CallResponse.Joined, E2eeKey: not null })
+        {
+            throw AppException.Forbidden("call_end_to_end");
+        }
+
+        if (request.Epoch <= call.E2eeEpoch)
+        {
+            throw AppException.Conflict("call_key_outdated");
+        }
+
+        var wrapped = request.Keys.GroupBy(k => k.UserId).ToDictionary(g => g.Key, g => g.Last().Wrapped);
+        foreach (var person in people)
+        {
+            person.E2eeWrapped = wrapped.GetValueOrDefault(person.UserId);
+        }
+
+        call.E2eeEpoch = request.Epoch;
+        call.E2eeLeader = currentUser.UserId;
         await db.SaveChangesAsync(ct);
         await access.PublishAsync(call, "call.changed", ct);
         return await access.DtoAsync(call, ct);

@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../api/client";
 import { CallPermission, callsApi, CallResponse, CallState, callSelf, rememberCallHost, runsMeeting, type CallInfo } from "../api/calls";
 import { useCallContext } from "./callContext";
-import { E2eeSession } from "./e2ee";
+import { E2eeSession, GroupKeys } from "./e2ee";
 import { ApiError } from "../api/errors";
 import { meetingsApi } from "../api/meetings";
 import { townHallsApi } from "../api/townhalls";
@@ -102,7 +102,14 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
   const unsubscribeRef = useRef(new Map<string, () => void>());
   // End-to-end encrypted calls (T-790): the key session of each, and the other person's public key into it when it is known.
   const e2eeRef = useRef(new Map<string, E2eeSession>());
+  // An encrypted meeting (T-791): its group key, followed as its people change.
+  const groupRef = useRef(new Map<string, GroupKeys>());
   const peerKey = (call: CallInfo, session: E2eeSession) => {
+    const group = groupRef.current.get(call.id);
+    if (group) {
+      void group.follow(call).catch(() => undefined);
+      return;
+    }
     const theirs = call.participants.find((p) => p.e2eeKey && p.e2eeKey !== session.publicKey)?.e2eeKey;
     if (theirs) void session.setPeer(theirs).catch(() => undefined);
   };
@@ -253,6 +260,9 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
       const session = await E2eeSession.create(call.id);
       connection.useEndToEnd(session);
       e2eeRef.current.set(call.id, session);
+      if (ticket.meetingId && me) {
+        groupRef.current.set(call.id, new GroupKeys(session, me, (epoch, keys) => callsApi.setGroupKey(call.id, epoch, keys)));
+      }
       void callsApi.setE2eeKey(call.id, session.publicKey).then((info) => peerKey(info, session)).catch(() => undefined);
       peerKey(latestRef.current.get(call.id) ?? call, session);
     }

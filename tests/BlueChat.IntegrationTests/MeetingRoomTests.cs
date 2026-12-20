@@ -391,6 +391,58 @@ public sealed class MeetingRoomTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task An_end_to_end_encrypted_meeting_hands_out_a_group_key_and_turns_off_recording_breakouts_rtt_and_guests()
+    {
+        // T-791 (learn.microsoft.com "Manage end-to-end encryption for Microsoft Teams meetings and one-to-one calls", updated 2026-10-06).
+        var tenant = "e2em-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        (await DataAsync(await org.Client.GetAsync("/api/v1/me"))).GetProperty("endToEndMeetings").GetBoolean().Should().BeTrue();
+        await NodeUpAsync("node-e2em");
+        var created = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Board", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC",
+            invitees = new object[] { new { userId = an.Id, required = true } },
+        }));
+        var meeting = created.GetProperty("meeting");
+        var (id, chat) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("conversationId").GetGuid());
+        var options = await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{id}/options"));
+        options.GetProperty("endToEndEncryption").GetBoolean().Should().BeFalse();
+        var changed = System.Text.Json.Nodes.JsonNode.Parse(options.GetRawText())!.AsObject();
+        changed["endToEndEncryption"] = true;
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", changed));
+
+        var call = await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = true }));
+        call.GetProperty("endToEnd").GetBoolean().Should().BeTrue();
+        var callId = call.GetProperty("id").GetGuid();
+        const int rtt = 1024;
+        var ticket = await DataAsync(await org.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        (ticket.GetProperty("permissions").GetInt32() & rtt).Should().Be(0);
+        await DataAsync(await an.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/calls/{callId}/e2ee", new { publicKey = "QUJDRA==" }));
+        await DataAsync(await an.Client.PutAsJsonAsync($"/api/v1/calls/{callId}/e2ee", new { publicKey = "RUZHSA==" }));
+
+        // The organiser, first in, hands out generation 1 wrapped for An; an older or equal generation is refused.
+        var keyed = await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/calls/{callId}/e2ee/group",
+            new { epoch = 1, keys = new[] { new { userId = an.Id, wrapped = "d3JhcHBlZA==" } } }));
+        keyed.GetProperty("e2eeEpoch").GetInt32().Should().Be(1);
+        keyed.GetProperty("e2eeLeader").GetGuid().Should().Be(org.Id);
+        keyed.GetProperty("participants").EnumerateArray().Single(p => p.GetProperty("userId").GetGuid() == an.Id).GetProperty("e2eeWrapped").GetString()
+            .Should().Be("d3JhcHBlZA==");
+        (await an.Client.PutAsJsonAsync($"/api/v1/calls/{callId}/e2ee/group", new { epoch = 1, keys = Array.Empty<object>() })).StatusCode
+            .Should().Be(HttpStatusCode.Conflict);
+
+        async Task RefusedAsync(HttpResponseMessage response, string code) =>
+            (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().Should().Be(code);
+        await RefusedAsync(await org.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/recording", new { on = true }), "call_end_to_end");
+        await RefusedAsync(await org.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/breakouts", new { count = 2, automatic = false }), "call_end_to_end");
+        await RefusedAsync(await org.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/ticket", new { companion = true }), "call_end_to_end");
+        var code = meeting.GetProperty("joinCode").GetString()!;
+        await RefusedAsync(await stack.Client(language: "en").PostAsJsonAsync($"/api/v1/guest/meetings/{code}/join",
+            new { name = "Guest", passcode = created.GetProperty("passcode").GetString() }), "meeting_end_to_end");
+    }
+
+    [Fact]
     public async Task An_interpreter_switches_between_their_two_languages_and_everyone_sees_it()
     {
         // T-598 (Microsoft Support "Use language interpretation in Microsoft Teams meetings", read 2026-12-15).

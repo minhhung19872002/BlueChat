@@ -1073,6 +1073,15 @@ public sealed record MeetingOptionsDto
     /// meetings"): the BlueChat Windows app keeps the meeting window out of screenshots; other apps join with voices only.</summary>
     public bool PreventScreenCapture { get; init; }
 
+    /// <summary>"End-to-end encryption" (T-791; learn.microsoft.com "Manage end-to-end encryption for Microsoft Teams meetings and one-to-one
+    /// calls", updated 2026-10-06): off by default; on, the meeting's media is encrypted by those in it with a key the node never has. "A maximum
+    /// of 200 participants"; recording, real-time text, breakout rooms and companion mode / large gallery are not available; people joining
+    /// from a platform that cannot ("Web" for Teams; here, anonymous guests) are blocked.</summary>
+    public bool EndToEndEncryption { get; init; }
+
+    /// <summary>"A maximum of 200 participants can attend an end-to-end encrypted meeting."</summary>
+    public const int EndToEndMaxPeople = 200;
+
     public bool AllowForwarding { get; init; } = true;
 
     /// <summary>"Turn off copying and forwarding of meeting chat and transcripts" (T-595; Microsoft Support "Meeting options in Microsoft Teams", read 2026-12-15: right-click to copy,
@@ -1391,6 +1400,12 @@ public sealed class UpdateMeetingOptionsHandler(BlueChatDbContext db, ICurrentUs
         if (!organizerPolicy.AttendeeIdentityMasking && !current.HideAttendeeNames)
         {
             request = request with { Options = request.Options with { HideAttendeeNames = false } };
+        }
+
+        // No end-to-end encryption where the organiser's policy says "Not enabled" (T-791).
+        if (organizerPolicy.MeetingEndToEndEncryption == BlueChat.Infrastructure.Policies.EndToEndCallMode.Disabled)
+        {
+            request = request with { Options = request.Options with { EndToEndEncryption = false } };
         }
 
         // No language interpretation where the organiser's policy "prevents the option to be enabled in Meeting Options" (T-770).

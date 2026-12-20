@@ -3206,3 +3206,10 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 - Mã bảo mật: SHA-256 của hai khoá công khai (xếp thứ tự), 5 nhóm 4 chữ số; hai người đọc cho nhau để biết không ai đứng giữa.
 - Thử thật: CallLab + Vite 5391, `cd tests/phase0 && node e2ee-lab.mjs` (Chromium 159 dùng RTCRtpScriptTransform trong worker): chưa trao khoá
   thì không giải mã được khung nào; trao xong thì hai bên giải mã hình, nghe tiếng, cùng mã bảo mật.
+- Cuộc họp (T-791): tuỳ chọn `EndToEndEncryption`, chính sách họp `MeetingEndToEndEncryption`. Khoá nhóm: người vào sớm nhất (JoinedAt rồi
+  UserId) có khoá công khai làm "người giữ khoá", tạo khoá AES-128 ngẫu nhiên và bọc cho từng người bằng AES-GCM với khoá ECDH chung (HKDF info
+  "bluechat e2ee wrap"), gửi `PUT calls/{id}/e2ee/group {epoch, keys}`; API chỉ nhận thế hệ lớn hơn hiện tại (`call_key_outdated`), xoá khoá bọc
+  của người không có trong lần này. Tập người hay khoá đổi → thế hệ mới. Khung mang số thế hệ ở byte áp chót; nhận giữ 3 thế hệ.
+- Khung (cả cuộc gọi 1-1 từ T-791): `[phần rõ][bản mã + tag][IV 12 byte][thế hệ][độ dài phần rõ]`; cuộc gọi 1-1 luôn là thế hệ 0.
+- Thử thật: `node e2ee-meeting-lab.mjs` (ba Chromium, script đóng vai API): trước khoá không giải mã được; thế hệ 1 từ người đầu, cả ba
+  giải mã hai người kia; người đầu rời → thế hệ 2 cho hai người còn lại, họ vẫn giải mã nhau; người đã rời không có khoá thế hệ 2.

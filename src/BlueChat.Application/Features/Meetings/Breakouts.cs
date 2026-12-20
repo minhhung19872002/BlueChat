@@ -261,6 +261,12 @@ public sealed class CreateBreakoutsHandler(BlueChatDbContext db, Breakouts break
             throw AppException.BadRequest("breakout_in_breakout");
         }
 
+        // "Breakout rooms" are not available in an end-to-end encrypted meeting (T-791).
+        if (MeetingOptionsDto.Read(meeting.Options).EndToEndEncryption)
+        {
+            throw AppException.Forbidden("call_end_to_end");
+        }
+
         // Not where the organiser's meeting policy turns them off (T-615).
         if (!await breakouts.AllowedAsync(meeting, ct))
         {

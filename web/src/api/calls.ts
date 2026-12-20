@@ -48,6 +48,9 @@ export interface CallInfo {
   mergedInto?: string | null;
   /** End-to-end encrypted (T-790): both people encrypt every frame with a key only they agree. */
   endToEnd?: boolean;
+  /** An end-to-end encrypted meeting (T-791): the group key's generation and who made it. */
+  e2eeEpoch?: number;
+  e2eeLeader?: string | null;
   /** People holding the call whose calling policy turns music on hold off (T-638). */
   silentHold?: string[] | null;
   /** "Let people edit their display name" is on in this meeting (T-664). */
@@ -63,6 +66,8 @@ export interface CallInfo {
   participants: { userId: string; response: number; joinedAt: string | null; role?: number | null; displayName?: string | null;
     /** An end-to-end encrypted call (T-790): this person's public key for it. */
     e2eeKey?: string | null;
+    /** An end-to-end encrypted meeting (T-791): the group key wrapped for this person. */
+    e2eeWrapped?: string | null;
     /** Rung for this person's one-on-one call (T-528): forwarded to me, or also ringing me. */
     onBehalfOfName?: string | null;
     /** Whose call (T-767): their call group's notification for me. */
@@ -257,6 +262,9 @@ export const callsApi = {
     request<CallInfo>("POST", `/api/v1/calls/${callId}/transfer`, { userId, ringBack, toVoicemail, topic: context?.topic || null, summary: context?.summary || null }),
   /** My public key for an end-to-end encrypted call (T-790). */
   setE2eeKey: (callId: string, publicKey: string) => request<CallInfo>("PUT", `/api/v1/calls/${callId}/e2ee`, { publicKey }),
+  /** A new group key for an end-to-end encrypted meeting (T-791), wrapped for each of the others. */
+  setGroupKey: (callId: string, epoch: number, keys: { userId: string; wrapped: string }[]) =>
+    request<CallInfo>("PUT", `/api/v1/calls/${callId}/e2ee/group`, { epoch, keys }),
   /** "Remove from view" (T-788): out of my call history on all my devices. */
   removeFromHistory: (callId: string) => request<unknown>("DELETE", `/api/v1/calls/${callId}/history`),
   /** "Call merge" (T-786): brings the people of a call I hold into the call I am in. */

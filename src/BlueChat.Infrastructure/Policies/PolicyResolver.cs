@@ -447,6 +447,12 @@ public sealed record MeetingPolicySettings
     /// <summary>"LiveInterpretationEnabledType" (T-770, same page): DisabledUserOverride ("users to be able to use interpretation in meetings
     /// but by default it is disabled", the default) or Disabled ("prevents the option to be enabled in Meeting Options"), the organiser's.</summary>
     public LiveInterpretationMode LiveInterpretationEnabledType { get; init; } = LiveInterpretationMode.DisabledUserOverride;
+
+    /// <summary>"End-to-end meeting encryption" (T-791; learn.microsoft.com "Manage end-to-end encryption for Microsoft Teams meetings and
+    /// one-to-one calls", updated 2026-10-06): "Not enabled, but users can enable" (DisabledUserOverride, the default: "For meetings, E2EE is
+    /// enabled by default in the Global (Org-wide default) enhanced encryption policy") or "Not enabled". Teams keeps it in its enhanced
+    /// encryption policy; here it is part of the meeting policy.</summary>
+    public EndToEndCallMode MeetingEndToEndEncryption { get; init; } = EndToEndCallMode.DisabledUserOverride;
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<LiveInterpretationMode>))]

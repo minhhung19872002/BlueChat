@@ -952,6 +952,14 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("deleted_at");
 
+                    b.Property<int>("E2eeEpoch")
+                        .HasColumnType("integer")
+                        .HasColumnName("e2ee_epoch");
+
+                    b.Property<Guid?>("E2eeLeader")
+                        .HasColumnType("uuid")
+                        .HasColumnName("e2ee_leader");
+
                     b.Property<bool>("EndToEnd")
                         .HasColumnType("boolean")
                         .HasColumnName("end_to_end");
@@ -1190,6 +1198,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                     b.Property<string>("E2eeKey")
                         .HasColumnType("text")
                         .HasColumnName("e2ee_key");
+
+                    b.Property<string>("E2eeWrapped")
+                        .HasColumnType("text")
+                        .HasColumnName("e2ee_wrapped");
 
                     b.Property<string>("GuestName")
                         .HasMaxLength(64)

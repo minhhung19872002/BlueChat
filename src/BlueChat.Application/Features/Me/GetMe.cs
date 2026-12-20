@@ -33,7 +33,9 @@ public sealed record MeDto(
     /// <summary>My meeting policy lets me turn on language interpretation (T-770).</summary>
     bool Interpretation = true,
     /// <summary>My calling policy lets me turn on end-to-end encrypted calls (T-790).</summary>
-    bool EndToEndCalls = false);
+    bool EndToEndCalls = false,
+    /// <summary>My meeting policy lets me turn on end-to-end encryption for my meetings (T-791).</summary>
+    bool EndToEndMeetings = false);
 
 public sealed record GetMe : IRequest<MeDto>;
 
@@ -145,6 +147,7 @@ public sealed class GetMeHandler(BlueChatDbContext db, ICurrentUser me, IMediato
             calling.AllowVoicemail == BlueChat.Infrastructure.Policies.VoicemailMode.UserOverride,
             calling.AllowVoicemail != BlueChat.Infrastructure.Policies.VoicemailMode.AlwaysDisabled,
             meeting.LiveInterpretationEnabledType != BlueChat.Infrastructure.Policies.LiveInterpretationMode.Disabled,
-            calling.CallingEndtoEndEncryptionEnabledType == BlueChat.Infrastructure.Policies.EndToEndCallMode.DisabledUserOverride);
+            calling.CallingEndtoEndEncryptionEnabledType == BlueChat.Infrastructure.Policies.EndToEndCallMode.DisabledUserOverride,
+            meeting.MeetingEndToEndEncryption == BlueChat.Infrastructure.Policies.EndToEndCallMode.DisabledUserOverride);
     }
 }

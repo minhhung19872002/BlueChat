@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { CallConnection, VIDEO_TILES, type CallSnapshot } from "../src/media/callConnection";
 import { CallView } from "../src/media/CallView";
-import { E2eeSession } from "../src/media/e2ee";
+import { E2eeSession, GroupKeys } from "../src/media/e2ee";
 
 export function LabCall() {
   const query = new URLSearchParams(window.location.search);
@@ -22,6 +22,11 @@ export function LabCall() {
     if (query.has("e2ee")) {
       void E2eeSession.create(query.get("call") ?? "lab").then((session) => {
         (window as unknown as { labE2ee: E2eeSession }).labE2ee = session;
+        // ?group: a meeting's group key (T-791); the test plays the API, taking what this page hands out from labPublished.
+        if (query.has("group")) {
+          const lab = window as unknown as { labGroup: GroupKeys; labPublished: unknown };
+          lab.labGroup = new GroupKeys(session, query.get("participant") ?? "", (epoch, keys) => { lab.labPublished = { epoch, keys }; return Promise.resolve(); });
+        }
         connection.useEndToEnd(session);
         return join();
       });

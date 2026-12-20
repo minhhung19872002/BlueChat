@@ -1205,7 +1205,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
           setPerPage(value);
           setPage(0);
           localStorage.setItem("bc.call.perPage", String(value));
-        }}>{PAGE_SIZES.filter((size) => size !== LARGE_GALLERY || largeGallery || perPage === LARGE_GALLERY).map((size) => <option key={size} value={size}>
+        }}>{PAGE_SIZES.filter((size) => size !== LARGE_GALLERY || (!call?.endToEnd && (largeGallery || perPage === LARGE_GALLERY))).map((size) => <option key={size} value={size}>
           {size === LARGE_GALLERY ? t("call.largeGallery") : t("call.perPageCount", { count: size })}</option>)}</select></label>
         {conversationId && <label><input type="checkbox" checked={!bubbles} onChange={(e) => {
           setBubbles(!e.target.checked);
@@ -1276,7 +1276,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
           ["lock", !meetingId && call && hasDelegates && <button type="button" aria-pressed={!!call.delegatesLocked}
           aria-label={t(call.delegatesLocked ? "call.unlockCall" : "call.lockCall")}
           onClick={() => void callsApi.setDelegatesLocked(callId, !call.delegatesLocked).catch(() => undefined)}><LockOutlined aria-hidden="true" /></button>],
-          ["rtt", (rttOn || canRtt) && <button type="button" aria-pressed={rttOn && rttOpen} aria-label={t(rttOn ? "call.rtt" : "call.rttTurnOn")}
+          ["rtt", !call?.endToEnd && (rttOn || canRtt) && <button type="button" aria-pressed={rttOn && rttOpen} aria-label={t(rttOn ? "call.rtt" : "call.rttTurnOn")}
           onClick={() => { if (rttOn) setRttOpen((open) => !open); else if (window.confirm(t("call.rttConfirm"))) connection.turnOnRtt(); }}>
           <span aria-hidden="true" className="bc-call-rtt-label">{t("call.rttShort")}</span></button>],
           ["comments", (canComment || (snapshot.comments?.length ?? 0) > 0) && <button type="button" aria-pressed={commentsOpen}
@@ -1284,7 +1284,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
           ["chat", conversationId && !fullMeeting && <button type="button" aria-pressed={chatting} aria-label={t("call.chat")} onClick={() => setChatting((open) => !open)}>
           <MessageOutlined aria-hidden="true" />
         </button>],
-          ["breakout", breakoutMeeting && !townHall && managesRooms && onSwitch && call && <button type="button" aria-pressed={breaking} aria-label={t("breakout.title")}
+          ["breakout", breakoutMeeting && !townHall && !call?.endToEnd && managesRooms && onSwitch && call && <button type="button" aria-pressed={breaking} aria-label={t("breakout.title")}
           onClick={() => setBreaking((open) => !open)}><ApartmentOutlined aria-hidden="true" /></button>],
           ["options", meetingId && runsMeeting(role) && <button type="button" aria-pressed={optionsOf !== null} aria-label={t("call.meetingOptions")}
           onClick={openOptions}><SettingOutlined aria-hidden="true" /></button>],
@@ -1313,7 +1313,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
           onClick={() => { if (window.confirm(t("call.endConfirm"))) void callsApi.end(callId).catch(() => undefined); }}>
           <StopOutlined aria-hidden="true" /></button>],
           ["report", call && me && call.startedBy !== me && <ReportMessage call onReport={(reason, note) => messageReportsApi.reportCall(callId, reason, note)} />],
-          ["add", !call?.endToEnd && <button type="button" aria-pressed={adding} aria-label={t("call.addPeople")} onClick={() => setAdding((open) => !open)}><UserAddOutlined aria-hidden="true" /></button>],
+          ["add", !(call?.endToEnd && !meetingId) && <button type="button" aria-pressed={adding} aria-label={t("call.addPeople")} onClick={() => setAdding((open) => !open)}><UserAddOutlined aria-hidden="true" /></button>],
           // Leave on all my devices (T-718): this one and any other I joined on.
           ["leaveAll", <button type="button" aria-label={t("call.leaveAllDevices")} title={t("call.leaveAllDevices")}
             onClick={() => { connection.leaveEverywhere(); onHangUp(); }}><LogoutOutlined aria-hidden="true" /></button>],
@@ -1389,9 +1389,9 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
       {snapshot.mutedByOthers && <p className="bc-call-notice" role="status">{t("call.mutedByOthers")}</p>}
       {/* "a shield with a lock in the top left corner"; "Point to the shield … security code" (T-790). */}
       {call?.endToEnd && <div className="bc-call-e2ee">
-        <button type="button" aria-expanded={showCode} aria-label={t("call.e2eeShield")} title={snapshot.e2eeCode ? t("call.e2eeCode", { code: snapshot.e2eeCode }) : t("call.e2eeWaiting")}
+        <button type="button" aria-expanded={showCode} aria-label={t("call.e2eeShield")} title={meetingId ? t("call.e2eeMeeting") : snapshot.e2eeCode ? t("call.e2eeCode", { code: snapshot.e2eeCode }) : t("call.e2eeWaiting")}
           onClick={() => setShowCode((open) => !open)}><SafetyCertificateOutlined aria-hidden="true" /></button>
-        {showCode && <p role="status">{snapshot.e2eeCode ? <>{t("call.e2eeCompare")} <strong>{snapshot.e2eeCode}</strong></> : t("call.e2eeWaiting")}</p>}
+        {showCode && <p role="status">{meetingId ? t("call.e2eeMeeting") : snapshot.e2eeCode ? <>{t("call.e2eeCompare")} <strong>{snapshot.e2eeCode}</strong></> : t("call.e2eeWaiting")}</p>}
       </div>}
       {(call?.recording || snapshot.recording) && <p className="bc-call-recording" role="status"><span aria-hidden="true" />{t("recording.banner")}</p>}
       {snapshot.talkingWhileMuted && !snapshot.mutedByOthers && <p className="bc-call-notice" role="status">{t("call.talkingWhileMuted")}</p>}

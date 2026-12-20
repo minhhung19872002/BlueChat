@@ -275,7 +275,7 @@ export class CallConnection {
       this.pc = this.newPeer();
     }
     const share = () => {
-      this.e2eeWorker?.postMessage({ key: session.key });
+      this.e2eeWorker?.postMessage({ send: session.sendEpoch, keys: [...session.keys] });
       this.update({ e2eeCode: session.code });
     };
     session.onChange(share);
@@ -299,7 +299,7 @@ export class CallConnection {
           (endpoint as unknown as { transform: unknown }).transform = new RTCRtpScriptTransform!(this.e2eeWorker, { side, kind });
         } else {
           const streams = (endpoint as unknown as { createEncodedStreams: () => { readable: ReadableStream; writable: WritableStream } }).createEncodedStreams();
-          void streams.readable.pipeThrough(frameTransform(side, kind, () => session.key)).pipeTo(streams.writable).catch(() => undefined);
+          void streams.readable.pipeThrough(frameTransform(side, kind, () => ({ send: session.sendEpoch, keys: session.keys }))).pipeTo(streams.writable).catch(() => undefined);
         }
       }
     }

@@ -149,6 +149,13 @@ public sealed class CallsController(IMediator mediator) : ControllerBase
 
     public sealed record KeyBody(string PublicKey);
 
+    /// <summary>A new group key for an end-to-end encrypted meeting (T-791), wrapped for each of the others.</summary>
+    [HttpPut("calls/{callId:guid}/e2ee/group")]
+    public async Task<ApiResponse<CallDto>> SetGroupKey(Guid callId, GroupKeyBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SetGroupKey(callId, body.Epoch, body.Keys ?? []), ct));
+
+    public sealed record GroupKeyBody(int Epoch, IReadOnlyList<WrappedKey>? Keys);
+
     /// <summary>"Call merge" (T-786): brings the people of a call I hold into this one.</summary>
     [HttpPost("calls/{callId:guid}/merge")]
     public async Task<ApiResponse<CallDto>> Merge(Guid callId, MergeBody body, CancellationToken ct) =>

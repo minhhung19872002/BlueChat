@@ -20,7 +20,7 @@ const PRESENTERS = ["Organizers", "Specific", "Organization", "Everyone"] as con
 const PRODUCTION = ["Organizers", "Presenters", "Specific"] as const;
 const ATTENDEE_VIEW = ["On", "Preview", "Off"] as const;
 const CHAT = ["On", "InMeetingOnly", "Off"] as const;
-const SWITCHES = ["attendeeMic", "attendeeCamera", "reactions", "raiseHands", "qaOff", "qaModerated", "qaPresentersManage", "qaAnonymousPosts", "qaRepliesOff", "qaQuestionsOff", "letPeopleEditName", "recordAutomatically", "locked", "hideAttendeeNames", "verifyGuests", "showJoinInfo", "allowForwarding", "allowInviteForwarding", "preventScreenCapture", "preventCopying", "watermarkSharedContent", "watermarkVideo"] as const;
+const SWITCHES = ["attendeeMic", "attendeeCamera", "reactions", "raiseHands", "qaOff", "qaModerated", "qaPresentersManage", "qaAnonymousPosts", "qaRepliesOff", "qaQuestionsOff", "letPeopleEditName", "recordAutomatically", "locked", "hideAttendeeNames", "verifyGuests", "showJoinInfo", "allowForwarding", "allowInviteForwarding", "preventScreenCapture", "endToEndEncryption", "preventCopying", "watermarkSharedContent", "watermarkVideo"] as const;
 
 /**
  * Meeting options (T-148): the organiser chooses who goes straight in, who presents (specific people among the invitees),
@@ -72,12 +72,15 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
   const noGuestCodes = useSession((s) => s.me?.guestVerification) === false && mine;
   // "Disabled, prevents the option to be enabled in Meeting Options." (T-770)
   const noInterpretation = useSession((s) => s.me?.interpretation) === false && mine;
+  // "End-to-end meeting encryption": "Not enabled" in my meeting policy (T-791).
+  const noEndToEnd = useSession((s) => s.me?.endToEndMeetings) !== true && mine;
   const locked = new Set<keyof MeetingOptions>([...lockedBy(label), ...(template?.locked ?? []), ...(reactionsOff ? ["reactions" as const] : []),
     ...(reportFixed ? ["attendanceReport" as const] : []), ...(copyOff ? ["preventCopying" as const] : []), ...(qaOff ? ["qaOff" as const] : []),
     ...(recordersFixed ? ["recorders" as const] : []), ...(noMasking && !loaded.data?.hideAttendeeNames ? ["hideAttendeeNames" as const] : []),
     ...(noShareMark ? ["watermarkSharedContent" as const] : []), ...(noVideoMark ? ["watermarkVideo" as const] : [])]);
   const hidden = new Set<keyof MeetingOptions>([...(template?.hidden ?? []), ...(noAutoRecording ? ["recordAutomatically" as const] : []),
-    ...(noRenaming ? ["letPeopleEditName" as const] : []), ...(noGuestCodes ? ["verifyGuests" as const] : [])]);
+    ...(noRenaming ? ["letPeopleEditName" as const] : []), ...(noGuestCodes ? ["verifyGuests" as const] : []),
+    ...(noEndToEnd ? ["endToEndEncryption" as const] : [])]);
 
   const save = async () => {
     if (!options) return;
@@ -198,6 +201,7 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
         ))}
         {options.hideAttendeeNames && <p className="bc-meeting-note">{t("meetingOptions.hideAttendeeNamesNote")}</p>}
         {options.preventScreenCapture && <p className="bc-meeting-note">{t("meetingOptions.preventScreenCaptureNote")}</p>}
+        {options.endToEndEncryption && <p className="bc-meeting-note">{t("meetingOptions.endToEndEncryptionNote")}</p>}
         {options.preventCopying && <p className="bc-meeting-note">{t("meetingOptions.preventCopyingNote")}</p>}
         {(options.watermarkSharedContent || options.watermarkVideo) && <p className="bc-meeting-note">{t("meetingOptions.watermarkNote")}</p>}
         {/* "Enable Green room" (T-600): a scheduled meeting, with specific presenters or only organisers. */}
