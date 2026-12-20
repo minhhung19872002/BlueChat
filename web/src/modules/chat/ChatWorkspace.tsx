@@ -2,7 +2,7 @@ import "./NewMessagesLine.css";
 import { PaneDivider, usePaneWidth } from "../../layout/PaneDivider";
 import { PresenceDot } from "../../presence/PresenceDot";
 import { PeerStatusNote } from "../../presence/PeerStatusNote";
-import { InfoCircleOutlined, ArrowLeftOutlined, DesktopOutlined, CheckOutlined, CloseOutlined, EditOutlined, FolderOutlined, MessageOutlined, TeamOutlined, MutedOutlined, MoreOutlined, PaperClipOutlined, PushpinOutlined, SearchOutlined, PhoneOutlined, VideoCameraOutlined, ExportOutlined, DownOutlined, RightOutlined } from "@ant-design/icons";
+import { EyeOutlined, InfoCircleOutlined, ArrowLeftOutlined, DesktopOutlined, CheckOutlined, CloseOutlined, EditOutlined, FolderOutlined, MessageOutlined, TeamOutlined, MutedOutlined, MoreOutlined, PaperClipOutlined, PushpinOutlined, SearchOutlined, PhoneOutlined, VideoCameraOutlined, ExportOutlined, DownOutlined, RightOutlined } from "@ant-design/icons";
 import { type DragEvent, Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ChatComposer, type ComposedMessage, type ComposerCommand } from "./ChatComposer";
@@ -58,6 +58,15 @@ type ListFilter = "all" | "unread" | "chats" | "meetings" | "muted" | "channels"
 /** The chat list's width in rem: the default, and how narrow or wide it may be dragged (T-417). */
 const LIST_WIDTH_KEY = "bc.chat.listWidth";
 const FOLDED_KEY = "bc.chat.foldedSections";
+const UNREAD_ONLY_KEY = "bc.chat.unreadOnlySections";
+const readIds = (key: string) => {
+  try {
+    const kept: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");
+    return new Set(Array.isArray(kept) ? kept.filter((id): id is string => typeof id === "string") : []);
+  } catch {
+    return new Set<string>();
+  }
+};
 const FILTERS: ListFilter[] = ["all", "unread", "chats", "meetings", "muted"];
 /** A system view is a centred notice (people added, removed, chat renamed) without an author. */
 export interface ReactionView { emoji: string; count: number; mine: boolean;
@@ -351,6 +360,17 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
   });
   const setFolded = (next: Set<string>) => { setFoldedState(next); localStorage.setItem(FOLDED_KEY, JSON.stringify([...next])); };
   const toggleFolded = (id: string) => { const next = new Set(folded); if (!next.delete(id)) next.add(id); setFolded(next); };
+  // Sections that show only their unread chats (T-832; Message Center MC1274550, updated 2026-07-14: "When a section is set to unread only,
+  // users will see an eye icon next to the section name"; "Selecting the eye icon opens a list of read chats or channels within that
+  // section"; "Users can open read items directly from this list without switching out of unread only view"). Kept on this device.
+  const [unreadOnly, setUnreadOnlyState] = useState<Set<string>>(() => readIds(UNREAD_ONLY_KEY));
+  const toggleUnreadOnly = (id: string) => {
+    const next = new Set(unreadOnly);
+    if (!next.delete(id)) next.add(id);
+    setUnreadOnlyState(next);
+    localStorage.setItem(UNREAD_ONLY_KEY, JSON.stringify([...next]));
+  };
+  const [readListOf, setReadListOf] = useState<string | null>(null);
   // "Collapse all conversational folders." Alt+Q (T-418): every section folded; with all folded already, all open again (BlueChat's own).
   const foldAll = useRef(() => undefined as void);
   foldAll.current = () => {
@@ -718,9 +738,14 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
           {listFilter === "channels" ? null : loading ? <p className="bc-chat-status">{t("app.loading")}</p> : visible.length === 0 && hiddenMatches.length === 0 ? <p className="bc-chat-status">{query || listFilter !== "all" ? t("chat.noResults") : t("empty.chat.title")}</p> : <>
             {pinned.length > 0 && <><div className="bc-chat-section-label">{t("chat.pinned")}</div>{pinned.map(item)}</>}
             {sections.map((section, index) => {
+              const onlyUnread = unreadOnly.has(section.id);
+              const readChats = onlyUnread ? section.conversationIds.flatMap((id) => {
+                const chat = byId.get(id);
+                return chat && !chat.pinned && !chat.unread ? [chat] : [];
+              }) : [];
               const entries = section.conversationIds.flatMap((id) => {
                 const chat = byId.get(id);
-                if (chat) return chat.pinned ? [] : [item(chat)];
+                if (chat) return chat.pinned || (onlyUnread && !chat.unread) ? [] : [item(chat)];
                 const channel = !query && listFilter === "all" ? sectionChannel?.(id) : null;
                 return channel ? [<Fragment key={id}>{channel}</Fragment>] : [];
               });
@@ -733,6 +758,9 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
                   <button type="button" className="bc-chat-fold" aria-expanded={!folded.has(section.id)} aria-label={t(folded.has(section.id) ? "chat.sections.unfold" : "chat.sections.fold", { name: section.name })}
                     title="Alt+Q" onClick={() => toggleFolded(section.id)}>{folded.has(section.id) ? <RightOutlined aria-hidden="true" /> : <DownOutlined aria-hidden="true" />}</button>
                   <span>{section.name}</span>
+                  {onlyUnread && <button type="button" className="bc-chat-more" aria-pressed={readListOf === section.id}
+                    aria-label={t("chat.sections.seeRead", { name: section.name })} title={t("chat.sections.seeRead", { name: section.name })}
+                    onClick={() => setReadListOf((open) => open === section.id ? null : section.id)}><EyeOutlined aria-hidden="true" /></button>}
                   {onSectionAction && <button type="button" className="bc-chat-more" aria-label={t("chat.sections.options", { name: section.name })} aria-haspopup="menu" aria-expanded={sectionMenu === section.id}
                     onClick={() => setSectionMenu((open) => open === section.id ? null : section.id)}><MoreOutlined aria-hidden="true" /></button>}
                 </div>
@@ -740,9 +768,15 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
                   <button type="button" role="menuitem" onClick={() => sectionAct({ type: "rename", id: section.id })}>{t("chat.sections.rename")}</button>
                   {index > 0 && <button type="button" role="menuitem" onClick={() => sectionAct({ type: "move", id: section.id, direction: -1 })}>{t("chat.sections.up")}</button>}
                   {index < sections.length - 1 && <button type="button" role="menuitem" onClick={() => sectionAct({ type: "move", id: section.id, direction: 1 })}>{t("chat.sections.down")}</button>}
+                  <button type="button" role="menuitemcheckbox" aria-checked={onlyUnread}
+                    onClick={() => { setSectionMenu(null); setReadListOf(null); toggleUnreadOnly(section.id); }}>{t("chat.sections.unreadOnly")}</button>
                   <button type="button" role="menuitem" onClick={() => sectionAct({ type: "delete", id: section.id })}>{t("chat.sections.delete")}</button>
                 </div>}
-                {folded.has(section.id) ? null : entries.length === 0 ? <p className="bc-chat-status">{t("chat.sections.empty")}</p> : entries}
+                {readListOf === section.id && onlyUnread && <div className="bc-chat-read-list" role="group" aria-label={t("chat.sections.readList", { name: section.name })}>
+                  {readChats.length === 0 ? <p className="bc-chat-status">{t("chat.sections.noneRead")}</p> : readChats.map(item)}
+                </div>}
+                {folded.has(section.id) ? null : entries.length === 0
+                  ? <p className="bc-chat-status">{t(onlyUnread ? "chat.sections.allRead" : "chat.sections.empty")}</p> : entries}
               </div>;
             })}
             {onSectionAction && <button type="button" className="bc-chat-jump" onClick={() => sectionAct({ type: "create" })}>{t("chat.sections.new")}</button>}

@@ -432,6 +432,30 @@ describe("chat workspace", () => {
     expect(screen.getByText("chat.searchHintFiles")).toBeTruthy();
   });
 
+  it("shows a section's unread chats only, with its read ones behind the eye (T-832)", () => {
+    localStorage.removeItem("bc.chat.unreadOnlySections");
+    const onSelect = vi.fn();
+    render(<ChatWorkspace selectedId={null} messages={[]} onSelect={onSelect} onSectionAction={vi.fn()} onListAction={vi.fn()}
+      sections={[{ id: "s1", name: "Work", conversationIds: ["a", "b"] }]}
+      conversations={[{ id: "a", title: "Alpha", unread: true }, { id: "b", title: "Beta" }]} />);
+    const work = () => screen.getByRole("group", { name: "Work" });
+    expect(screen.queryByRole("button", { name: "chat.sections.seeRead" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "chat.sections.options" }));
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "chat.sections.unreadOnly" }));
+    expect(work().textContent).toContain("Alpha");
+    expect(work().textContent).not.toContain("Beta");
+    expect(localStorage.getItem("bc.chat.unreadOnlySections")).toBe(JSON.stringify(["s1"]));
+    fireEvent.click(screen.getByRole("button", { name: "chat.sections.seeRead" }));
+    const read = screen.getByRole("group", { name: "chat.sections.readList" });
+    fireEvent.click(within(read).getByRole("button", { name: /Beta/ }));
+    expect(onSelect).toHaveBeenCalledWith("b");
+    // Back to every chat.
+    fireEvent.click(screen.getByRole("button", { name: "chat.sections.options" }));
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "chat.sections.unreadOnly" }));
+    expect(work().textContent).toContain("Beta");
+    localStorage.removeItem("bc.chat.unreadOnlySections");
+  });
+
   it("lists chats under their sections and offers section actions", () => {
     const onSectionAction = vi.fn();
     render(<ChatWorkspace selectedId={null} messages={[]} onSectionAction={onSectionAction} onListAction={vi.fn()}
