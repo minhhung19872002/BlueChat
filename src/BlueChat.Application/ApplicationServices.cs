@@ -74,6 +74,7 @@ public static class ApplicationServices
         services.AddSingleton<BlueChat.Application.Features.Apps.BotActivitySignal>();
         services.AddScoped<BlueChat.Application.Features.Teams.PrivateChannelAccess>();
         services.AddScoped<BlueChat.Application.Features.Teams.ExternalTeamShareList>();
+        services.AddScoped<BlueChat.Application.Features.Teams.ExternalChannelPolicies>();
         services.AddScoped<BlueChat.Application.Features.Meetings.ExternalInvitees>();
         services.AddScoped<BlueChat.Application.Features.Teams.ExternalTeamMemberships>();
         services.AddScoped<BlueChat.Application.Features.Teams.TeamTagAccess>();

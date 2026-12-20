@@ -78,7 +78,7 @@ public sealed class ExternalTeamShareList(BlueChatDbContext db, TimeProvider clo
 }
 
 public sealed class InviteExternalTeamHandler(BlueChatDbContext db, ICurrentUser currentUser, PrivateChannelAccess channels, ExternalAccess access,
-    ExternalTeamShareList list, TimeProvider clock) : IRequestHandler<InviteExternalTeam, IReadOnlyList<ExternalTeamShareDto>>
+    ExternalTeamShareList list, TimeProvider clock, ExternalChannelPolicies channelPolicies) : IRequestHandler<InviteExternalTeam, IReadOnlyList<ExternalTeamShareDto>>
 {
     public async Task<IReadOnlyList<ExternalTeamShareDto>> Handle(InviteExternalTeam request, CancellationToken ct)
     {
@@ -109,6 +109,7 @@ public sealed class InviteExternalTeamHandler(BlueChatDbContext db, ICurrentUser
             .FirstOrDefaultAsync(u => u.TenantId == theirs.Id && u.BlueIdUserId == person.Subject && u.DeletedAt == null
                 && u.Status == UserStatus.Active && u.ExternalTenantId == null && !u.IsGuest, ct)
             ?? throw AppException.NotFound("external_user_not_found");
+        await channelPolicies.RequireAsync(currentUser.UserId, theirs.Id, them.Id, ct);
 
         // The owner answers through the host as themselves, so they need their stand-in here.
         await ExternalPeople.StandInAsync(db, person.Subject, theirs.Id, them.DisplayName, them.Email, ct);

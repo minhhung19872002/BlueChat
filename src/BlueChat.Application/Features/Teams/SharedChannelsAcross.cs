@@ -25,8 +25,37 @@ public sealed class AddExternalChannelMemberValidator : AbstractValidator<AddExt
         RuleFor(r => r.Address).NotEmpty().MaximumLength(320).EmailAddress().WithErrorCode("external_address_invalid");
 }
 
+/// <summary>The teams policies on inviting people of another organisation into a shared channel (T-813): the inviting owner's
+/// "Invite external users to shared channels" and the invited person's own organisation's "Join external shared channels". Only new invites:
+/// people and teams already in keep their access.</summary>
+public sealed class ExternalChannelPolicies(BlueChat.Infrastructure.Policies.IPolicyResolver policies, Microsoft.Extensions.DependencyInjection.IServiceScopeFactory scopes)
+{
+    public async Task RequireAsync(Guid ownerId, Guid theirTenantId, Guid theirUserId, CancellationToken ct)
+    {
+        if (!(await policies.TeamsAsync(ownerId, ct)).AllowChannelSharingToExternalUser)
+        {
+            throw AppException.Forbidden("policy_denied");
+        }
+
+        // Their organisation's policy, read in its own scope as them (the host's resolver sees only the host organisation).
+        await using var scope = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.CreateAsyncScope(scopes);
+        var provider = scope.ServiceProvider;
+        if (await Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<JobIdentity>(provider)
+                .ActAsAsync(theirTenantId, theirUserId, ct) != ResolveFailure.None)
+        {
+            throw AppException.NotFound("external_user_not_found");
+        }
+
+        if (!(await Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions
+                .GetRequiredService<BlueChat.Infrastructure.Policies.IPolicyResolver>(provider).TeamsAsync(theirUserId, ct)).AllowUserToParticipateInExternalSharedChannel)
+        {
+            throw AppException.Forbidden("external_channel_join_off");
+        }
+    }
+}
+
 public sealed class AddExternalChannelMemberHandler(BlueChatDbContext db, ICurrentUser currentUser, PrivateChannelAccess channels, TeamAccess teams,
-    ExternalAccess access) : IRequestHandler<AddExternalChannelMember, IReadOnlyList<PrivateChannelMemberDto>>
+    ExternalAccess access, ExternalChannelPolicies channelPolicies) : IRequestHandler<AddExternalChannelMember, IReadOnlyList<PrivateChannelMemberDto>>
 {
     public async Task<IReadOnlyList<PrivateChannelMemberDto>> Handle(AddExternalChannelMember request, CancellationToken ct)
     {
@@ -58,6 +87,7 @@ public sealed class AddExternalChannelMemberHandler(BlueChatDbContext db, ICurre
             .FirstOrDefaultAsync(u => u.TenantId == theirs.Id && u.BlueIdUserId == person.Subject && u.DeletedAt == null
                 && u.Status == UserStatus.Active && u.ExternalTenantId == null && !u.IsGuest, ct)
             ?? throw AppException.NotFound("external_user_not_found");
+        await channelPolicies.RequireAsync(currentUser.UserId, theirs.Id, them.Id, ct);
 
         var standIn = await ExternalPeople.StandInAsync(db, person.Subject, theirs.Id, them.DisplayName, them.Email, ct);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);

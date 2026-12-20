@@ -19,6 +19,76 @@ public sealed class CrossTenantChannelsTests(StackFixture stack)
         (await r.Content.ReadFromJsonAsync<JsonElement>()).TryGetProperty("code", out var c) ? c.GetString() : null;
 
     [Fact]
+    public async Task Teams_policies_on_both_sides_decide_who_may_be_invited_into_a_shared_channel_of_another_organisation()
+    {
+        // T-813: "Invite external users to shared channels" (the host owner's) and "Join external shared channels" (the invited person's).
+        var north = "pn-" + Guid.NewGuid().ToString("N")[..10];
+        var south = "ps-" + Guid.NewGuid().ToString("N")[..10];
+        stack.BlueId.ServeTenant(north, "North");
+        stack.BlueId.ServeTenant(south, "South");
+        var annUser = TestUser.New(north, "Ann") with { Email = $"ann@{north}.test" };
+        var benUser = TestUser.New(south, "Ben") with { Email = $"ben@{south}.test" };
+        var ann = stack.Client(stack.BlueId.Token(annUser), "en");
+        var ben = stack.Client(stack.BlueId.Token(benUser), "en");
+        var annMe = await DataAsync(await ann.GetAsync("/api/v1/me"));
+        var benMe = await DataAsync(await ben.GetAsync("/api/v1/me"));
+        stack.BlueId.PutExternalPerson(benUser.Email!, south, benUser.Subject, "Ben");
+        stack.BlueId.SetExternalAccess(north, south, true);
+        stack.BlueId.SetDirectConnect(north, south, true);
+        stack.Api.Services.GetRequiredService<BlueChat.Infrastructure.Identity.ExternalAccess>().Forget();
+        var team = await DataAsync(await ann.PostAsJsonAsync("/api/v1/teams", new { name = "Partners", firstChannelName = "General" }));
+        var teamId = team.GetProperty("id").GetGuid();
+        var shared = (await DataAsync(await ann.PostAsJsonAsync($"/api/v1/teams/{teamId}/channels", new { name = "Joint", type = (int)ChannelType.Shared })))
+            .GetProperty("id").GetGuid();
+        var add = $"/api/v1/teams/{teamId}/channels/{shared}/external-members";
+        var share = $"/api/v1/teams/{teamId}/channels/{shared}/external-shares";
+        async Task<Policy> PolicyAsync(JsonElement me, string settings)
+        {
+            var (scope, db) = stack.Db(me.GetProperty("tenantId").GetGuid());
+            await using (scope)
+            {
+                var policy = new Policy { Type = PolicyType.Teams, Name = "Shared channels " + Guid.NewGuid().ToString("N")[..6], Settings = settings };
+                db.Policies.Add(policy);
+                db.PolicyAssignments.Add(new PolicyAssignment { PolicyId = policy.Id, UserId = me.GetProperty("userId").GetGuid(), Type = PolicyType.Teams });
+                await db.SaveChangesAsync();
+                return policy;
+            }
+        }
+
+        async Task SetAsync(JsonElement me, Policy policy, string settings)
+        {
+            var (scope, db) = stack.Db(me.GetProperty("tenantId").GetGuid());
+            await using (scope)
+            {
+                (await db.Policies.FindAsync(policy.Id))!.Settings = settings;
+                await db.SaveChangesAsync();
+            }
+        }
+
+        // Ben's organisation keeps him out of other organisations' shared channels: neither he nor a team he owns is invited.
+        var south_ = await PolicyAsync(benMe, """{"allowUserToParticipateInExternalSharedChannel":false}""");
+        var refused = await ann.PostAsJsonAsync(add, new { address = benUser.Email });
+        (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.Forbidden, "external_channel_join_off"));
+        refused = await ann.PostAsJsonAsync(share, new { address = benUser.Email });
+        (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.Forbidden, "external_channel_join_off"));
+        await SetAsync(benMe, south_, "{}");
+
+        // Ann's own policy keeps her from inviting people of other organisations.
+        var north_ = await PolicyAsync(annMe, """{"allowChannelSharingToExternalUser":false}""");
+        refused = await ann.PostAsJsonAsync(add, new { address = benUser.Email });
+        (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.Forbidden, "policy_denied"));
+        refused = await ann.PostAsJsonAsync(share, new { address = benUser.Email });
+        (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.Forbidden, "policy_denied"));
+
+        // Both allow it: Ben comes in, and stays when Ann's policy turns it off again ("they will continue to have access").
+        await SetAsync(annMe, north_, "{}");
+        await DataAsync(await ann.PostAsJsonAsync(add, new { address = benUser.Email }));
+        await SetAsync(annMe, north_, """{"allowChannelSharingToExternalUser":false}""");
+        (await DataAsync(await ann.GetAsync($"/api/v1/teams/{teamId}/channels/{shared}/members"))).EnumerateArray()
+            .Count(m => m.GetProperty("external").GetBoolean()).Should().Be(1);
+    }
+
+    [Fact]
     public async Task A_person_of_another_organisation_works_in_the_hosts_shared_channel_while_direct_connect_allows_it()
     {
         var north = "dn-" + Guid.NewGuid().ToString("N")[..10];

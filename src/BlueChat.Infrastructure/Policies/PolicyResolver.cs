@@ -211,6 +211,16 @@ public sealed record TeamsPolicySettings
     /// <summary>"AllowOrgWideTeamCreation" (T-812, same page): "Determines whether a user is allowed to create an org-wide team." Org-wide teams
     /// are made by admins only (D84); this keeps them from it too. BlueChat's platform value allows it.</summary>
     public bool AllowOrgWideTeamCreation { get; init; } = true;
+
+    /// <summary>"Invite external users to shared channels" (T-813; Microsoft Learn "Teams settings and policies reference", updated 2026-12-03),
+    /// default On: "owners of a shared channel can invite external people in other Microsoft Entra organizations to join the channel".
+    /// "If the channel has been shared with an external member or team, they will continue to have access" (Set-CsTeamsChannelsPolicy).</summary>
+    public bool AllowChannelSharingToExternalUser { get; init; } = true;
+
+    /// <summary>"Join external shared channels" (T-813, same page), default On: "users and teams can be invited to external shared channels".
+    /// "If a team in your organization is part of an external shared channel, new team members will have access to the channel even if this
+    /// parameter is set to FALSE."</summary>
+    public bool AllowUserToParticipateInExternalSharedChannel { get; init; } = true;
 }
 
 /// <summary>

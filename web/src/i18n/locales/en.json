@@ -3323,6 +3323,8 @@
         "broadcastPremiumApps": "Polls for town hall attendees",
         "enablePrivateTeamDiscovery": "Discover private teams",
         "allowOrgWideTeamCreation": "Create org-wide teams",
+        "allowChannelSharingToExternalUser": "Invite people of other organisations to shared channels",
+        "allowUserToParticipateInExternalSharedChannel": "Join shared channels of other organisations",
         "receiveSurveysMode": "Call quality survey",
         "meetingEndToEndEncryption": "End-to-end encrypted meetings",
         "liveInterpretationEnabledType": "Language interpretation",

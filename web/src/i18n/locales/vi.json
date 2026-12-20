@@ -3323,6 +3323,8 @@
         "broadcastPremiumApps": "Thăm dò cho người dự town hall",
         "enablePrivateTeamDiscovery": "Tìm thấy nhóm riêng tư",
         "allowOrgWideTeamCreation": "Tạo nhóm toàn tổ chức",
+        "allowChannelSharingToExternalUser": "Mời người của tổ chức khác vào kênh chia sẻ",
+        "allowUserToParticipateInExternalSharedChannel": "Tham gia kênh chia sẻ của tổ chức khác",
         "receiveSurveysMode": "Khảo sát chất lượng cuộc gọi",
         "meetingEndToEndEncryption": "Cuộc họp mã hoá đầu cuối",
         "liveInterpretationEnabledType": "Phiên dịch ngôn ngữ",
