@@ -758,3 +758,8 @@
 /* A town hall's polls for its attendees (T-811). */
 .bc-call-polls { overflow-y: auto; }
 .bc-call-polls .bc-poll { margin: 0.5rem; }
+
+/* Videos on a town hall's stage (T-821). */
+.bc-stage-videos { display: flex; flex-direction: column; gap: 0.4rem; }
+.bc-stage-videos ul { list-style: none; margin: 0; padding: 0; }
+.bc-stage-video-player { width: 100%; max-height: 180px; background: #000; border-radius: 4px; }

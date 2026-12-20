@@ -140,6 +140,8 @@ export interface CallSnapshot {
   sharingScreen: boolean;
   /** ...with its sound, mixed into my microphone's track. */
   sharingSound: boolean;
+  /** What I share is a video from my files on stage (T-821). */
+  sharingVideo?: boolean;
   /** The browser gave the shared screen's sound, so it can be turned on and off while sharing (T-734). */
   canShareSound?: boolean;
   /** I put the call on hold (T-137). */
@@ -787,6 +789,20 @@ export class CallConnection {
   }
 
   /**
+   * Shares a video playing in the page on stage (T-821; Microsoft Support "Manage what attendees see in Microsoft Teams": "share a video
+   * from OneDrive directly on the event stage … without relying on traditional screen sharing"). The element's picture and sound go out
+   * as the shared content, smooth rather than sharp; its own controls play, pause and seek it for everyone.
+   */
+  async shareVideo(video: HTMLVideoElement): Promise<void> {
+    const capture = (video as HTMLVideoElement & { captureStream?: () => MediaStream; mozCaptureStream?: () => MediaStream });
+    const stream = capture.captureStream?.() ?? capture.mozCaptureStream?.();
+    if (!stream) throw new Error("video_capture_unsupported");
+    await this.shareScreen(stream);
+    if (this.screen) this.screen.contentHint = "motion";
+    this.update({ sharingVideo: true });
+  }
+
+  /**
    * Turns the shared screen's sound off or back on while sharing (T-734; Microsoft Support "Share sound from your computer in
    * Microsoft Teams meetings or live events", read 2026-12-16: during a share, "Include sound" turns it on or off). The sound
    * stays in the mix; switched off it is silence, so nothing is renegotiated. Without sound from the browser there is nothing to turn on.
@@ -814,7 +830,7 @@ export class CallConnection {
       await this.audioSender?.replaceTrack(this.media?.getAudioTracks()[0] ?? null);
     }
     const wasBeside = this.snapshot.besideContent === true;
-    this.update({ sharingScreen: false, sharingSound: false, canShareSound: false, besideContent: false });
+    this.update({ sharingScreen: false, sharingSound: false, canShareSound: false, besideContent: false, sharingVideo: false });
     if (wasBeside) this.sendState();
   }
 

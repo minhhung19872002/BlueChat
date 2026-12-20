@@ -3827,6 +3827,19 @@
     "attended": "Attended",
     "didNotAttend": "Did not attend"
   },
+  "stageVideo": {
+    "title": "Videos on stage",
+    "add": "Add a video from my files",
+    "choose": "Your MP4 videos",
+    "none": "No MP4 videos in your recent files (up to 2 GB).",
+    "added": "Added videos",
+    "loading": "loading…",
+    "loadFailed": "couldn't load",
+    "player": "Preview of {name}",
+    "sound": "Video sound",
+    "live": "Send live",
+    "failed": "The video couldn't be shared."
+  },
   "townHall": {
     "stageLayout": "Attendees see shared content as",
     "stageLayoutBy": "Last changed by {name}",

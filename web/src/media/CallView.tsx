@@ -31,6 +31,7 @@ import { useEffect, useMemo, useRef, useState, useCallback, type CSSProperties, 
 import { ApiError } from "../api/errors";
 import { meetingsApi, type Meeting, type MeetingOptions } from "../api/meetings";
 import { townHallsApi } from "../api/townhalls";
+import { StageVideos } from "./StageVideos";
 import { TownHallPollsPanel, useNewPollOpens, useTownHallPolls } from "./TownHallPolls";
 import { CallPermission, CallResponse, CallRole, callsApi, runsMeeting, type CallInfo } from "../api/calls";
 import { useCallContext } from "./callContext";
@@ -1178,6 +1179,9 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
         <button type="button" aria-pressed={eventLayout === null && layout === "content" && focusContent} disabled={eventLayout !== null}
           onClick={() => { setLayout("content"); setFocusContent(true); setPage(0); }}>{t("call.layout_focus")}</button>
         {eventLayout && <p className="bc-call-view-note">{t("townHall.layoutChosen")}</p>}
+        {/* Videos on the town hall's stage (T-821): organisers and presenters who manage what attendees see. */}
+        {manages && townHall && (permissions & CallPermission.ScreenShare) !== 0 && <StageVideos live={snapshot.sharingVideo === true}
+          onSend={(video) => connection.shareVideo(video)} onStop={() => connection.stopSharing()} onSound={(on) => connection.setShareSound(on)} />}
         {manages && <fieldset className="bc-call-stage-layout"><legend>{t("townHall.stageLayout")}</legend>
           {STAGE_LAYOUTS.map((l) => <label key={l}><input type="radio" name="bc-stage-layout" checked={(snapshot.stageLayout ?? "content") === l}
             onChange={() => connection.setStageLayout(l)} />{t(`townHall.stageLayout_${l}`)}</label>)}

@@ -3827,6 +3827,19 @@
     "attended": "Đã dự",
     "didNotAttend": "Không dự"
   },
+  "stageVideo": {
+    "title": "Video trên sân khấu",
+    "add": "Thêm video từ tệp của tôi",
+    "choose": "Video MP4 của bạn",
+    "none": "Không có video MP4 trong tệp gần đây (tối đa 2 GB).",
+    "added": "Video đã thêm",
+    "loading": "đang tải…",
+    "loadFailed": "không tải được",
+    "player": "Xem trước {name}",
+    "sound": "Âm thanh video",
+    "live": "Phát trực tiếp",
+    "failed": "Không chia sẻ được video."
+  },
   "townHall": {
     "stageLayout": "Người dự xem nội dung chia sẻ theo",
     "stageLayoutBy": "Thay đổi gần nhất bởi {name}",
