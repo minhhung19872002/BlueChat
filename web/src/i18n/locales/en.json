@@ -3839,6 +3839,9 @@
     "window": "Showing events from {days} days back to {days} days ahead; older and later ones are on your calendar."
   },
   "webinar": {
+    "shareEvent": "Share this event",
+    "shareByMail": "Email",
+    "socialSharing": "Allow sharing to social media from event site",
     "sitePresenters": "Presenters on the event site",
     "sitePresentersHint": "The first six presenters not hidden appear on the event site, in this order.",
     "externalShort": "external",

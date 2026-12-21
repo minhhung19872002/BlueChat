@@ -8897,6 +8897,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnName("site_presenters")
                         .HasDefaultValueSql("'{}'::jsonb");
 
+                    b.Property<bool>("SocialSharing")
+                        .HasColumnType("boolean")
+                        .HasColumnName("social_sharing");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")
                         .HasColumnName("tenant_id");

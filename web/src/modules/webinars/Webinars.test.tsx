@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../i18n";
@@ -123,6 +123,31 @@ describe("webinar registration page", () => {
     fireEvent.click(submit);
     expect(await screen.findByText(/You're registered/)).toBeTruthy();
     expect(calls.register).toHaveBeenCalledWith("123456789012", "Vy", "vy@ext.test", { company: "Acme" });
+  });
+
+  it("offers sharing the public event once registered, unless the organiser turned it off (T-867)", async () => {
+    calls.page.mockResolvedValue({ ...launch, socialSharing: true });
+    calls.register.mockResolvedValue(0);
+    open("/webinar/123456789012");
+    expect(await screen.findByRole("heading", { name: "Product launch" })).toBeTruthy();
+    expect(screen.queryByRole("group", { name: "Share this event" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Your name"), { target: { value: "Vy" } });
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "vy@ext.test" } });
+    fireEvent.change(screen.getByLabelText("Company (required)"), { target: { value: "Acme" } });
+    fireEvent.click(screen.getByRole("button", { name: "Register" }));
+    const share = await screen.findByRole("group", { name: "Share this event" });
+    const href = within(share).getByRole("link", { name: "LinkedIn" }).getAttribute("href")!;
+    expect(decodeURIComponent(href)).toContain("/webinar/123456789012");
+    expect(within(share).getByRole("link", { name: "Email" }).getAttribute("href")).toMatch(/^mailto:\?subject=Product%20launch/);
+    cleanup();
+    calls.page.mockResolvedValue({ ...launch, socialSharing: false });
+    open("/webinar/123456789012");
+    fireEvent.change(await screen.findByLabelText("Your name"), { target: { value: "Vy" } });
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "vy@ext.test" } });
+    fireEvent.change(screen.getByLabelText("Company (required)"), { target: { value: "Acme" } });
+    fireEvent.click(screen.getByRole("button", { name: "Register" }));
+    expect(await screen.findByText(/You're registered/)).toBeTruthy();
+    expect(screen.queryByRole("group", { name: "Share this event" })).toBeNull();
   });
 
   it("registers a signed-in person as themselves and says when they wait for approval", async () => {

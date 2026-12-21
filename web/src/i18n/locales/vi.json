@@ -3839,6 +3839,9 @@
     "window": "Đang hiện sự kiện từ {days} ngày trước tới {days} ngày tới; sự kiện xa hơn xem trên Lịch."
   },
   "webinar": {
+    "shareEvent": "Chia sẻ sự kiện này",
+    "shareByMail": "Email",
+    "socialSharing": "Cho phép chia sẻ lên mạng xã hội từ trang sự kiện",
     "sitePresenters": "Người trình bày trên trang sự kiện",
     "sitePresentersHint": "Sáu người trình bày đầu tiên không bị ẩn hiện trên trang sự kiện, theo thứ tự này.",
     "externalShort": "bên ngoài",

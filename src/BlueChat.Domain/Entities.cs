@@ -1825,6 +1825,9 @@ public sealed class Webinar : Entity
     /// <summary>"Enable attendee emails" (T-659): off, registrants get no mail at all, "including cancellation and event recording emails".</summary>
     public bool AttendeeMails { get; set; } = true;
 
+    /// <summary>"Allow sharing to social media from event site" (T-867), on by default.</summary>
+    public bool SocialSharing { get; set; } = true;
+
     /// <summary>jsonb (T-865): the presenters' order on the event site and those hidden from attendees, {"order":[id],"hidden":[id]}.</summary>
     public string SitePresenters { get; set; } = "{}";
 }

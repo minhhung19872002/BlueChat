@@ -376,6 +376,14 @@ public sealed class WebinarTests(StackFixture stack)
         async Task<List<string?>> PageAsync() => (await DataAsync(await stack.Client(language: "en").GetAsync($"/api/v1/webinars/{code}")))
             .GetProperty("presenters").EnumerateArray().Select(p => p.GetString()).ToList();
         (await PageAsync()).Should().Equal("Pat", "Sam", "Tom", "Uma", "Val", "Wes");
+        // Sharing from the site (T-867): on by default for a public webinar; the organiser may turn it off.
+        async Task<bool> SharingAsync() => (await DataAsync(await stack.Client(language: "en").GetAsync($"/api/v1/webinars/{code}"))).GetProperty("socialSharing").GetBoolean();
+        (await SharingAsync()).Should().BeTrue();
+        var settings = (await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{meetingId}/webinar"))).Deserialize<Dictionary<string, JsonElement>>()!;
+        settings["socialSharing"] = JsonSerializer.SerializeToElement(false);
+        settings.Remove("publishedAt");
+        (await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{meetingId}/webinar", settings))).GetProperty("socialSharing").GetBoolean().Should().BeFalse();
+        (await SharingAsync()).Should().BeFalse();
         var list = (await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{meetingId}/webinar/site-presenters"))).EnumerateArray().ToList();
         list.Select(p => p.GetProperty("external").GetBoolean()).Should().Equal(false, true, true, true, true, true, true);
         Guid Id(string name) => list.Single(p => p.GetProperty("name").GetString() == name).GetProperty("id").GetGuid();

@@ -3,10 +3,11 @@ import { useState, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { useParams, useSearchParams } from "react-router-dom";
 import { ApiError } from "../../api/errors";
-import { RegistrationStatus, webinarsApi } from "../../api/webinars";
+import { RegistrationStatus, webinarLink, webinarsApi } from "../../api/webinars";
 import { SafeHtml } from "../chat/SafeHtml";
 import { GuestMeetPage } from "../guest/GuestMeetPage";
 import "../guest/GuestMeetPage.css";
+import { EventShare } from "./EventShare";
 import { RegistrationAnswer } from "./RegistrationQuestions";
 import "./WebinarPage.css";
 
@@ -99,6 +100,8 @@ export function WebinarPage({ signedIn, onSignIn }: { signedIn: boolean; onSignI
       </>)}
 
       {!token && result !== null && <p role="status">{t(RESULT_KEY[result] ?? "webinar.registered")}</p>}
+      {/* "After attendees register for a public webinar, they can share the event on social media directly from the event site." (T-867) */}
+      {!token && result !== null && w.socialSharing && <EventShare title={w.title} link={webinarLink(w.code)} />}
       {!token && result === null && !w.cancelled && !w.draft && (!w.registrationOpen ? <p role="status">{w.registrationOpensAt
         ? t("webinar.opensAt", { time: when.format(new Date(w.registrationOpensAt)) })
         : t("webinar.closed")}</p> : <form onSubmit={(e) => { e.preventDefault(); void register(); }}>

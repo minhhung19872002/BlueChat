@@ -26,14 +26,18 @@ public sealed record WebinarQuestion(string Id, string Label, bool Required, str
 
 public sealed record WebinarSettingsDto(bool Public, int? Capacity, bool RequireApproval, bool Waitlist, IReadOnlyList<WebinarQuestion> Questions, bool RegistrationOpen,
     DateTimeOffset? RegistrationEndsAt = null, DateTimeOffset? RegistrationStartsAt = null, int? ReminderHours = null, Guid? RecordingId = null,
-    bool? AttendeeMails = null, DateTimeOffset? PublishedAt = null);
+    bool? AttendeeMails = null, DateTimeOffset? PublishedAt = null,
+    // "Allow sharing to social media from event site" (T-867); null keeps it.
+    bool? SocialSharing = null);
 
 /// <summary>What anyone with the link sees of a webinar (its registration page).</summary>
 public sealed record WebinarPageDto(string Code, string Title, string? DescriptionHtml, DateTimeOffset StartAt, DateTimeOffset EndAt, string TimeZone,
     string OrganizerName, bool Public, bool RegistrationOpen, int? SeatsLeft, IReadOnlyList<WebinarQuestion> Questions, bool Cancelled,
     EventThemingDto? Theming = null, DateTimeOffset? RegistrationOpensAt = null, bool Recording = false, bool Draft = false,
     // The presenters shown on the event site (T-865): the first six not hidden, in the organiser's order.
-    IReadOnlyList<string>? Presenters = null);
+    IReadOnlyList<string>? Presenters = null,
+    // Share buttons on the event site after registering (T-867): public webinars whose organiser allows it.
+    bool SocialSharing = false);
 
 /// <summary>A registration; <paramref name="AttendedSeconds"/>: time in the webinar's calls all told (T-188), null if they never came.</summary>
 public sealed record WebinarRegistrationDto(Guid Id, string Name, string Email, RegistrationStatus Status, DateTimeOffset RegisteredAt,
@@ -137,7 +141,7 @@ public static class WebinarRules
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     public static WebinarSettingsDto Dto(Webinar w) => new(w.Public, w.Capacity, w.RequireApproval, w.Waitlist, Questions(w.Questions), w.RegistrationOpen,
-        w.RegistrationEndsAt, w.RegistrationStartsAt, w.ReminderHours, w.RecordingId, w.AttendeeMails, w.PublishedAt);
+        w.RegistrationEndsAt, w.RegistrationStartsAt, w.ReminderHours, w.RecordingId, w.AttendeeMails, w.PublishedAt, w.SocialSharing);
 
     /// <summary>Whether people may register now (T-649; Microsoft Support "Manage webinar registration in Microsoft Teams", read 2026-12-15:
     /// "By default, registration is open until the event ends unless the organizer enables and sets a different registration end time").
@@ -202,6 +206,7 @@ public static class WebinarRules
         w.RegistrationEndsAt = s.RegistrationEndsAt?.ToUniversalTime();
         w.RegistrationStartsAt = s.RegistrationStartsAt?.ToUniversalTime();
         w.ReminderHours = s.ReminderHours == WebinarReminders.DefaultReminderHours ? null : s.ReminderHours;
+        w.SocialSharing = s.SocialSharing ?? w.SocialSharing;
     }
 }
 
@@ -406,7 +411,8 @@ public sealed class GetWebinarPageHandler(BlueChatDbContext db, WebinarLookup lo
         return new WebinarPageDto(meeting.JoinCode, meeting.Title, meeting.DescriptionHtml, meeting.StartAt, meeting.EndAt, meeting.TimeZone, organizer,
             webinar.Public, WebinarRules.Open(webinar, meeting, clock.GetUtcNow()), left, WebinarRules.Questions(webinar.Questions), meeting.CancelledAt is not null,
             EventThemingDto.Of(meeting), WebinarRules.OpensLater(webinar, clock.GetUtcNow()), webinar.RecordingId is not null, draft,
-            (await SitePresenterList.OfAsync(db, meeting, webinar, ct)).Where(p => !p.Hidden).Take(SitePresenterList.Shown).Select(p => p.Name).ToList());
+            (await SitePresenterList.OfAsync(db, meeting, webinar, ct)).Where(p => !p.Hidden).Take(SitePresenterList.Shown).Select(p => p.Name).ToList(),
+            webinar.Public && webinar.SocialSharing);
     }
 }
 

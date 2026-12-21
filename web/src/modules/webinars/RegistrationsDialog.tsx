@@ -127,6 +127,13 @@ export function RegistrationsDialog({ meeting, onClose }: { meeting: Meeting; on
             void webinarsApi.saveSettings(meeting.id, { ...settings.data, attendeeMails: e.target.checked })
               .then((saved) => queryClient.setQueryData(["webinar-settings", meeting.id], saved)).catch(fail);
           }} />{t("webinar.attendeeMails")}</label>
+        {/* T-867: on by default; only stops the event site's own share buttons, not copying the link. */}
+        {settings.data.public && <label><input type="checkbox" checked={settings.data.socialSharing !== false} onChange={(e) => {
+          if (!settings.data) return;
+          setError(null);
+          void webinarsApi.saveSettings(meeting.id, { ...settings.data, socialSharing: e.target.checked })
+            .then((saved) => queryClient.setQueryData(["webinar-settings", meeting.id], saved)).catch(fail);
+        }} />{t("webinar.socialSharing")}</label>}
         {(settings.data.public || (list.data?.length ?? 0) > 0) && <p className="bc-webinar-note">
           {t(settings.data.public ? "webinar.attendeeMailsPublic" : "webinar.attendeeMailsFixed")}</p>}
       </fieldset>}

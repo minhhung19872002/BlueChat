@@ -32,6 +32,8 @@ export interface WebinarSettings {
   attendeeMails?: boolean;
   /** When "Publish site" made the event page discoverable (T-860); null: a draft. Set by the server only. */
   publishedAt?: string | null;
+  /** "Allow sharing to social media from event site" (T-867). */
+  socialSharing?: boolean;
 }
 
 /** A presenter as the event site lists them (T-865). */
@@ -73,6 +75,8 @@ export interface WebinarPage {
   recording?: boolean;
   /** Not published yet (T-860): only its organiser sees the page ("View draft"). */
   draft?: boolean;
+  /** Share buttons after registering (T-867): a public webinar whose organiser allows it. */
+  socialSharing?: boolean;
   /** The presenters shown on the event site (T-865), in the organiser's order. */
   presenters?: string[];
 }
