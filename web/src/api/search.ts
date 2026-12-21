@@ -8,7 +8,9 @@ export interface SearchResults {
   people: { userId: string; displayName: string; email: string | null }[];
   teams: { teamId: string; teamName: string; channelId: string | null; channelName: string | null }[];
   files: { fileId: string; name: string; size: number; messageId: string; conversationId: string; sequence: number; teamId: string | null; channelId: string | null;
-    sentAt: string; place: string | null }[];
+    sentAt: string; place: string | null;
+    /** For the grid's picture (T-847): images the server marked safe to show inline. */
+    contentType?: string | null; inline?: boolean }[];
   /** More messages or files after these (the one kind asked for): pass it back as `cursor`. */
   next?: string | null;
 }

@@ -247,13 +247,14 @@ public sealed class GlobalSearchHandler(BlueChatDbContext db, ICurrentUser curre
                           orderby message.CreatedAt descending, message.Id descending, file.Id
                           select new
                           {
-                              file.Id, file.Name, file.Size, MessageId = message.Id, message.ConversationId, message.Sequence, conversation.TeamId, conversation.ChannelId, message.CreatedAt,
+                              file.Id, file.Name, file.Size, file.ContentType, file.Inline, MessageId = message.Id, message.ConversationId, message.Sequence,
+                              conversation.TeamId, conversation.ChannelId, message.CreatedAt,
                               Team = db.Teams.Where(team => team.Id == conversation.TeamId).Select(team => team.Name).FirstOrDefault(),
                               Channel = db.Channels.Where(channel => channel.Id == conversation.ChannelId).Select(channel => channel.Name).FirstOrDefault(),
                               conversation.Title,
                           }).Take(take).ToListAsync(ct);
         return rows.Select(row => new FileHitDto(row.Id, row.Name, row.Size, row.MessageId, row.ConversationId, row.Sequence, row.TeamId, row.ChannelId,
-            row.CreatedAt, row.ChannelId is not null ? $"{row.Team} · {row.Channel}" : row.Title)).ToList();
+            row.CreatedAt, row.ChannelId is not null ? $"{row.Team} · {row.Channel}" : row.Title, row.ContentType, row.Inline)).ToList();
     }
 
     /// <summary>Teams the caller is in, and channels they read, by name.</summary>

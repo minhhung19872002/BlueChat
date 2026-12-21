@@ -10,9 +10,7 @@ const TEXT_PREVIEW = /\.(txt|csv|md|log|json)$/i;
 const TEXT_PREVIEW_MAX = 256 * 1024;
 /** Larger files are downloaded rather than loaded into the page. */
 const MEDIA_PREVIEW_MAX = 100 * 1024 * 1024;
-/** Images the server marked safe to show become the grid's thumbnails (T-320) up to this size; there is no smaller copy yet. */
-const THUMBNAIL_MAX = 5 * 1024 * 1024;
-import { FilesWorkspace, type FileSummary } from "./FilesWorkspace";
+import { FilesWorkspace, THUMBNAIL_MAX, type FileSummary } from "./FilesWorkspace";
 import { FileVersions } from "./FileVersions";
 import { FILE_VIEWS, type FileView } from "./views";
 import { downloadFile } from "../../store/downloads";

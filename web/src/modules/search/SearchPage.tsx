@@ -8,6 +8,19 @@ import { ConversationType, type Team } from "../../api/types";
 import { usePeopleSearch } from "../calls/peopleSearch";
 import { GroupChatResults } from "./GroupChatResults";
 import { parseSearchSyntax } from "./searchSyntax";
+import { fileObjectUrl } from "../../api/tus";
+import { Thumbnail, THUMBNAIL_MAX } from "../files/FilesWorkspace";
+
+/** One loader per file, so a tile keeps its picture across renders (T-847: grid results show images as on the Files screen). */
+const thumbnailLoaders = new Map<string, () => Promise<string>>();
+function thumbnailOf(fileId: string) {
+  let load = thumbnailLoaders.get(fileId);
+  if (!load) {
+    load = () => fileObjectUrl(fileId);
+    thumbnailLoaders.set(fileId, load);
+  }
+  return load;
+}
 
 const KINDS = ["messages", "people", "chats", "teams", "files"] as const;
 type Kind = (typeof KINDS)[number];
@@ -168,7 +181,9 @@ export default function SearchPage() {
           <strong>{h.channelName ?? h.teamName}</strong>{h.channelName && <small> · {h.teamName}</small>}</button></li>)}
         {kind === "files" && results.files.map((h) => <li key={`${h.fileId}-${h.messageId}`}><button type="button"
           onClick={() => navigate(h.channelId && h.teamId ? post(h.teamId, h.channelId, h.conversationId) : chat(h.conversationId, h.sequence, h.messageId))}>
-          {fileLayout === "grid" && <span className="bc-search-file-icon" aria-hidden="true"><FileOutlined /></span>}
+          {fileLayout === "grid" && (h.inline && h.contentType?.startsWith("image/") && h.size <= THUMBNAIL_MAX
+            ? <span className="bc-search-file-icon" aria-hidden="true"><Thumbnail load={thumbnailOf(h.fileId)} /></span>
+            : <span className="bc-search-file-icon" aria-hidden="true"><FileOutlined /></span>)}
           <strong>{h.name}</strong>{h.place && <small> · {h.place}</small>}</button></li>)}
       </ul>}
       {results?.next && placed && <button type="button" className="bc-search-more" disabled={more} onClick={loadMore}>{t("search.more")}</button>}

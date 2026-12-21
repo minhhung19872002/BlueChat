@@ -63,7 +63,11 @@ public sealed class GlobalSearchTests(StackFixture stack)
         // Files by name, with the same reading rights.
         var file = await FileUploadTests.UploadAsync(ann.Client, chat, "bao-cao-quy.pdf", Encoding.ASCII.GetBytes("%PDF-1.4\n%%EOF"));
         await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new { clientMessageId = Guid.CreateVersion7(), text = "", attachmentIds = new[] { file } }));
-        (await SearchAsync(ben, "bao-cao")).GetProperty("files").EnumerateArray().Single().GetProperty("fileId").GetGuid().Should().Be(file);
+        var found = (await SearchAsync(ben, "bao-cao")).GetProperty("files").EnumerateArray().Single();
+        found.GetProperty("fileId").GetGuid().Should().Be(file);
+        // Its type and whether it shows inline, for the grid's picture (T-847).
+        found.GetProperty("contentType").GetString().Should().Be("application/pdf");
+        found.GetProperty("inline").GetBoolean().Should().BeTrue(); // PDFs open in the browser; only images get a picture
         var outsider = await PersonAsync("gs-" + Guid.NewGuid().ToString("N")[..10], "Out");
         (await SearchAsync(outsider, "bao-cao")).GetProperty("files").GetArrayLength().Should().Be(0);
     }

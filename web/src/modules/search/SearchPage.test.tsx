@@ -7,6 +7,8 @@ const { searchApi } = vi.hoisted(() => ({ searchApi: { search: vi.fn(), chatWith
 vi.mock("../../api/search", () => ({ searchApi }));
 const { api } = vi.hoisted(() => ({ api: { teams: vi.fn(), conversations: vi.fn() } }));
 vi.mock("../../api/client", () => ({ api }));
+const { tus } = vi.hoisted(() => ({ tus: { fileObjectUrl: vi.fn() } }));
+vi.mock("../../api/tus", () => tus);
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 beforeEach(() => api.teams.mockResolvedValue([]));
 const { default: SearchPage } = await import("./SearchPage");
@@ -71,6 +73,23 @@ describe("search results page", () => {
     fireEvent.click(screen.getByRole("radio", { name: "List view" }));
     expect(screen.getByRole("tabpanel").classList.contains("is-grid")).toBe(false);
     expect(localStorage.getItem("bc.search.files")).toBeNull();
+  });
+
+  it("shows an image's own picture in the grid and the icon for other files (T-847)", async () => {
+    tus.fileObjectUrl.mockResolvedValue("blob:photo");
+    const base = { messageId: "m1", conversationId: "c1", sequence: 1, teamId: null, channelId: null, sentAt: "2026-12-06T08:00:00Z", place: "Plans" };
+    searchApi.search.mockResolvedValue({ ...empty, files: [
+      { ...base, fileId: "img", name: "site.png", size: 2000, contentType: "image/png", inline: true },
+      { ...base, fileId: "doc", name: "plan.pdf", size: 10, contentType: "application/pdf", inline: false, messageId: "m2" },
+    ] });
+    localStorage.setItem("bc.search.files", "grid");
+    render(<MemoryRouter initialEntries={["/search?q=plan&kind=files"]}><Routes><Route path="/search" element={<SearchPage />} /></Routes></MemoryRouter>);
+    const image = await screen.findByRole("button", { name: /site\.png/ });
+    await waitFor(() => expect(image.querySelector("img")?.getAttribute("src")).toBe("blob:photo"));
+    expect(tus.fileObjectUrl).toHaveBeenCalledWith("img");
+    expect(tus.fileObjectUrl).not.toHaveBeenCalledWith("doc");
+    expect(screen.getByRole("button", { name: /plan\.pdf/ }).querySelector("img")).toBeNull();
+    localStorage.removeItem("bc.search.files");
   });
 
   it("searches channel post subjects and one group chat named by In: (T-709)", async () => {
