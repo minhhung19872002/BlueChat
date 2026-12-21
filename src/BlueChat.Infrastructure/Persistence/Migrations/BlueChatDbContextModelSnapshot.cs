@@ -4131,6 +4131,64 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                     b.ToTable("guest_verifications", "meeting");
                 });
 
+            modelBuilder.Entity("BlueChat.Domain.Holiday", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date")
+                        .HasColumnName("date");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<bool>("Yearly")
+                        .HasColumnType("boolean")
+                        .HasColumnName("yearly");
+
+                    b.HasKey("Id")
+                        .HasName("pk_holidays");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_holidays_tenant_id");
+
+                    b.HasIndex("TenantId", "Date", "Name")
+                        .IsUnique()
+                        .HasDatabaseName("ix_holidays_tenant_id_date_name")
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.ToTable("holidays", "meeting");
+                });
+
             modelBuilder.Entity("BlueChat.Domain.IncomingWebhook", b =>
                 {
                     b.Property<Guid>("Id")

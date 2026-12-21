@@ -224,3 +224,11 @@ li[data-category], .bc-calendar-timeline-event[data-category] { border-inline-st
 .bc-scheduler-suggested { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; margin: 0.35rem 0; }
 .bc-scheduler-suggested button { padding: 0.1rem 0.55rem; border: 1px solid var(--bc-border); border-radius: 999px; background: transparent; color: inherit; cursor: pointer; }
 .bc-scheduler-suggested button[aria-pressed="true"] { background: var(--bc-accent, #2b5797); color: #fff; }
+
+/* The organisation's holidays (T-857): a label on the day, and the calendar's switch in the navigation pane. */
+.bc-calendar-holiday { display: block; margin: 0.1rem 0 0; padding: 0 0.3rem; border-radius: 0.25rem; font-size: 0.72rem; font-weight: 600;
+  color: var(--bc-text); background: color-mix(in srgb, var(--bc-primary) 16%, transparent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+h2 .bc-calendar-holiday { display: inline-block; margin-inline-start: 0.5rem; vertical-align: middle; font-size: 0.8rem; }
+.bc-minimonth-calendars { margin: 0.6rem 0 0; padding: 0.4rem 0 0; border: 0; border-block-start: 1px solid var(--bc-border); font-size: 0.85rem; }
+.bc-minimonth-calendars legend { padding: 0; font-weight: 600; }
+.bc-minimonth-calendars label { display: flex; gap: 0.35rem; align-items: center; margin-block-start: 0.25rem; }

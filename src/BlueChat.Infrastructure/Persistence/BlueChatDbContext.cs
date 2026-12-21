@@ -120,6 +120,8 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<BrandedReaction> BrandedReactions => Set<BrandedReaction>();
 
+    public DbSet<Holiday> Holidays => Set<Holiday>();
+
     public DbSet<MeetingTheme> MeetingThemes => Set<MeetingTheme>();
 
     public DbSet<MeetingLabel> MeetingLabels => Set<MeetingLabel>();
@@ -935,6 +937,14 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.Property(x => x.Name).HasMaxLength(100);
             e.Property(x => x.Building).HasMaxLength(100);
             e.HasIndex(x => new { x.TenantId, x.Name }).IsUnique().HasFilter("deleted_at IS NULL");
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<Holiday>(e =>
+        {
+            e.ToTable("holidays", "meeting");
+            e.Property(x => x.Name).HasMaxLength(100);
+            e.HasIndex(x => new { x.TenantId, x.Date, x.Name }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

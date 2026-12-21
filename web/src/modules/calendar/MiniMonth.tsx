@@ -1,5 +1,5 @@
 import { LeftOutlined, RightOutlined } from "@ant-design/icons";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { addMonths, monthGrid, sameDay } from "./calendarDates";
 
@@ -8,7 +8,9 @@ import { addMonths, monthGrid, sameDay } from "./calendarDates";
  * ... to see the mini-month view, view other people's calendars, create calendar groups, and more."): a small month to jump to a day, with
  * its own previous/next month. Days are civil dates at UTC midnight, as in the rest of the calendar.
  */
-export function MiniMonth({ selection, today, firstDay, onPick }: { selection: Date; today: Date; firstDay: number; onPick: (day: Date) => void }) {
+export function MiniMonth({ selection, today, firstDay, onPick, children }: { selection: Date; today: Date; firstDay: number; onPick: (day: Date) => void;
+  /** More of the pane below the month, such as the calendars shown (T-857). */
+  children?: ReactNode }) {
   const { t, i18n } = useTranslation();
   const [month, setMonth] = useState(selection);
   // Follows the main calendar when it moves to another month.
@@ -30,5 +32,6 @@ export function MiniMonth({ selection, today, firstDay, onPick }: { selection: D
           day.getUTCMonth() !== month.getUTCMonth() ? "is-outside" : ""].filter(Boolean).join(" ")}
         onClick={() => onPick(day)}>{day.getUTCDate()}</button>)}
     </div>
+    {children}
   </nav>;
 }

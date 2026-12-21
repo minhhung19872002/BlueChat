@@ -1239,6 +1239,8 @@
     "dayWithMeetings": "{day}, {count} cuộc họp",
     "navigationPane": "Ngăn điều hướng",
     "showNavigationPane": "Hiện ngăn điều hướng",
+    "myCalendars": "Lịch của tôi",
+    "holidays": "Ngày nghỉ lễ",
     "hideNavigationPane": "Ẩn ngăn điều hướng",
     "previousMonth": "Tháng trước",
     "nextMonth": "Tháng sau",
@@ -3132,6 +3134,7 @@
       "remove_image": "Bỏ ảnh thương hiệu",
       "confirmDelete": "Xoá chủ đề cuộc họp \"{name}\"?"
     },
+    "holidays": {"title": "Ngày nghỉ lễ", "hint": "Ngày nghỉ lễ của tổ chức. Mọi người thấy chúng trong lịch của mình, trừ khi tắt lịch Ngày nghỉ lễ.", "none": "Chưa có ngày nghỉ lễ nào.", "add": "Thêm ngày nghỉ lễ", "name": "Tên", "date": "Ngày", "everyYear": "Hằng năm", "confirmDelete": "Xoá ngày nghỉ lễ {name}?"},
     "brandedReactions": {
       "title": "Biểu cảm thương hiệu trong cuộc họp",
       "hint": "Tối đa 10 ảnh (PNG, GIF, JPEG hoặc WebP, tối đa 256 KB) mà mọi người trong tổ chức dùng để bày tỏ cảm xúc trong cuộc họp, cạnh các biểu cảm của BlueChat.",

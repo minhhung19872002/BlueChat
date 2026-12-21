@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { useCalls } from "../../media/CallProvider";
 import { MEETING_CATEGORIES, MeetingResponse, meetingsApi, type Meeting } from "../../api/meetings";
+import { holidaysApi, holidaysOn } from "../../api/holidays";
 import { localeWeekStart } from "../../format";
 import { useSession } from "../../store/session";
 import { addDays, civilDayOf, civilToday, sameDay, startOfWeek, zonedInstant, addMonths, monthGrid } from "./calendarDates";
@@ -78,6 +79,11 @@ export function CalendarWorkspace() {
   const setView = (next: CalendarView) => { setViewState(next); localStorage.setItem("bc.calendar.view", next); };
   // The navigation pane with a mini month (T-778), shown or hidden on this device.
   const [navPane, setNavPaneState] = useState(() => localStorage.getItem("bc.calendar.navPane") === "1");
+  // The organisation's holidays (T-857), shown unless I turn the calendar off in the navigation pane.
+  const [showHolidays, setShowHolidaysState] = useState(() => localStorage.getItem("bc.calendar.holidays") !== "0");
+  const setShowHolidays = (on: boolean) => { setShowHolidaysState(on); localStorage.setItem("bc.calendar.holidays", on ? "1" : "0"); };
+  const holidays = useQuery({ queryKey: ["holidays"], queryFn: holidaysApi.list, staleTime: 3_600_000, enabled: showHolidays });
+  const holidaysOf = (day: Date) => showHolidays ? holidaysOn(holidays.data, day) : [];
   const setNavPane = (on: boolean) => { setNavPaneState(on); localStorage.setItem("bc.calendar.navPane", on ? "1" : "0"); };
   // A run of two to seven days from a chosen first day (T-398; Microsoft Support "Keyboard shortcuts for Microsoft Teams", read
   // 2026-12-14: "Show 1 day … Show 7 days in the calendar." Alt+1 … Alt+7; "Switch to three-day view." Alt+3).
@@ -392,9 +398,13 @@ export function CalendarWorkspace() {
         return start.getTime() <= selection.getTime() && selection.getTime() <= end.getTime();
       }} />}
       <div className={navPane ? "bc-calendar-body has-pane" : "bc-calendar-body"}>
-        {navPane && <MiniMonth selection={selection} today={today} firstDay={firstDay} onPick={setSelection} />}
+        {navPane && <MiniMonth selection={selection} today={today} firstDay={firstDay} onPick={setSelection}>
+          <fieldset className="bc-minimonth-calendars"><legend>{t("calendar.myCalendars")}</legend>
+            <label><input type="checkbox" checked={showHolidays} onChange={(e) => setShowHolidays(e.target.checked)} />{t("calendar.holidays")}</label>
+          </fieldset>
+        </MiniMonth>}
         <div className="bc-calendar-range"><div><h2>{view === "month" ? format(selection, { month: "long", year: "numeric" })
-          : view === "day" ? fullDate(selection)
+          : view === "day" ? <>{fullDate(selection)}{holidaysOf(selection).map((name) => <span key={name} className="bc-calendar-holiday">{name}</span>)}</>
           : <>{format(shown[0]!, { day: "numeric", month: "long" })} – {format(shown[shown.length - 1]!, { day: "numeric", month: "long", year: "numeric" })}</>}</h2>
           <p>{t("calendar.timeZone", { zone: timeZone })}</p></div></div>
         {view === "month" ? <div className="bc-calendar-month" role="grid" aria-label={format(selection, { month: "long", year: "numeric" })}>
@@ -402,11 +412,13 @@ export function CalendarWorkspace() {
           {grid.map((day) => {
             const items = onDay(day).filter((m) => !m.cancelled);
             const outside = day.getUTCMonth() !== selection.getUTCMonth();
+            const off = holidaysOf(day);
             return <button key={day.toISOString()} type="button" role="gridcell" aria-selected={sameDay(day, selection)}
               className={["bc-calendar-month-day", sameDay(day, selection) ? "is-selected" : "", outside ? "is-outside" : "", sameDay(day, today) ? "is-today" : ""].filter(Boolean).join(" ")}
-              aria-label={items.length > 0 ? t("calendar.dayWithMeetings", { day: fullDate(day), count: items.length }) : fullDate(day)}
+              aria-label={[items.length > 0 ? t("calendar.dayWithMeetings", { day: fullDate(day), count: items.length }) : fullDate(day), ...off].join(", ")}
               onClick={() => setSelection(day)}>
               <strong>{format(day, { day: "numeric" })}</strong>
+              {off.map((name) => <span key={name} className="bc-calendar-holiday">{name}</span>)}
               {items.slice(0, 2).map((m) => <span key={`${m.id}-${m.startAt}`} className="bc-calendar-month-item">{clock.format(new Date(m.startAt))} {m.title}</span>)}
               {items.length > 2 && <span className="bc-calendar-month-more">{t("calendar.more", { count: items.length - 2 })}</span>}
             </button>;
@@ -414,13 +426,14 @@ export function CalendarWorkspace() {
         </div> : view === "day" ? null : <div className="bc-calendar-days" role="group" aria-label={t("calendar.chooseDay")}>
           {shown.map((day) => {
             const count = onDay(day).filter((m) => !m.cancelled).length;
-            return <button key={day.toISOString()} type="button" className={sameDay(day, selection) ? "is-selected" : ""} aria-label={count > 0 ? t("calendar.dayWithMeetings", { day: fullDate(day), count }) : fullDate(day)} aria-pressed={sameDay(day, selection)} onClick={() => setSelection(day)}><span>{format(day, { weekday: "short" })}</span><strong>{format(day, { day: "numeric" })}</strong>{sameDay(day, today) && <span className="bc-calendar-today">{t("calendar.today")}</span>}{count > 0 && <span className="bc-calendar-count" aria-hidden="true">{count}</span>}</button>;
+            return <button key={day.toISOString()} type="button" className={sameDay(day, selection) ? "is-selected" : ""} aria-label={[count > 0 ? t("calendar.dayWithMeetings", { day: fullDate(day), count }) : fullDate(day), ...holidaysOf(day)].join(", ")} aria-pressed={sameDay(day, selection)} onClick={() => setSelection(day)}><span>{format(day, { weekday: "short" })}</span><strong>{format(day, { day: "numeric" })}</strong>{holidaysOf(day).map((name) => <span key={name} className="bc-calendar-holiday">{name}</span>)}{sameDay(day, today) && <span className="bc-calendar-today">{t("calendar.today")}</span>}{count > 0 && <span className="bc-calendar-count" aria-hidden="true">{count}</span>}</button>;
           })}
         </div>}
         <section className="bc-calendar-agenda" tabIndex={-1} aria-label={fullDate(selection)}>
           {/* The day view's heading already names the day. */}
           {searching ? <div className="bc-calendar-agenda-title"><div><span>{t("calendar.searchResults")}</span><h3>{t("calendar.searchFor", { query: query.trim() })}</h3></div></div>
-            : view !== "day" && <div className="bc-calendar-agenda-title"><div><span>{t("calendar.selectedDay")}</span><h3>{fullDate(selection)}</h3></div></div>}
+            : view !== "day" && <div className="bc-calendar-agenda-title"><div><span>{t("calendar.selectedDay")}</span><h3>{fullDate(selection)}</h3>
+              {holidaysOf(selection).map((name) => <p key={name} className="bc-calendar-holiday">{name}</p>)}</div></div>}
           {!searching && <div className="bc-calendar-timeline-controls">
             <label><input type="checkbox" checked={timeline} onChange={(e) => setTimeline(e.target.checked)} />{t("calendar.showTimeline")}</label>
             {timeline && <label>{t("calendar.timeScale")}<select value={scale} onChange={(e) => setScale(Number(e.target.value) as TimeScale)}>

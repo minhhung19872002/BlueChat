@@ -37,6 +37,11 @@ vi.mock("../../api/search", () => ({ searchApi: { chatWith: (user: string) => ch
 vi.mock("../../api/client", () => ({ api: { people: (q: string) => people(q), teams: () => Promise.resolve([
   { id: "t1", name: "Ops", archived: false, channels: [{ id: "c1", name: "General", type: 0 }, { id: "c2", name: "Secret", type: 1 }] },
 ]) } }));
+const holidays = vi.fn(() => Promise.resolve([] as { id: string; name: string; date: string; yearly: boolean }[]));
+vi.mock("../../api/holidays", async (original) => ({
+  ...(await original<typeof import("../../api/holidays")>()),
+  holidaysApi: { list: () => holidays() },
+}));
 const prepare = vi.fn((_chat: string, _title: string) => undefined);
 vi.mock("../../media/CallProvider", () => ({ useCalls: () => ({ prepare, inCall: false }) }));
 const session = vi.hoisted(() => ({ me: { userId: "me" } as Record<string, unknown>, settings: { timeZone: "Asia/Ho_Chi_Minh", weekStart: 1 } }));
@@ -688,3 +693,27 @@ describe("calendar", () => {
     expect(screen.getByText("987 654 321 012")).toBeTruthy();
   });
 });
+
+describe("the organisation's holidays (T-857)", () => {
+  it("labels holidays on their days, every year for a yearly one, and the navigation pane turns the calendar off", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-02T03:00:00Z") });
+    list.mockResolvedValue([]);
+    holidays.mockResolvedValue([{ id: "h1", name: "New Year", date: "2020-01-01", yearly: true },
+      { id: "h2", name: "Company day", date: "2026-12-24", yearly: false }, { id: "h3", name: "Old day", date: "2025-12-25", yearly: false }]);
+    localStorage.setItem("bc.calendar.view", "month");
+    localStorage.setItem("bc.calendar.navPane", "1");
+    localStorage.removeItem("bc.calendar.holidays");
+    renderCalendar();
+    expect(await screen.findByRole("gridcell", { name: /December 24, 2026.*Company day/ })).toBeTruthy();
+    expect(screen.queryByText("Old day")).toBeNull();
+    fireEvent.keyDown(window, { code: "PageDown", altKey: true });
+    expect(await screen.findByRole("gridcell", { name: /January 1, 2027.*New Year/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Holidays" }));
+    expect(screen.queryByText("New Year")).toBeNull();
+    expect(localStorage.getItem("bc.calendar.holidays")).toBe("0");
+    localStorage.removeItem("bc.calendar.navPane");
+    localStorage.removeItem("bc.calendar.holidays");
+    vi.useRealTimers();
+  });
+});
+

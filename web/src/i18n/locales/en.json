@@ -1239,6 +1239,8 @@
     "dayWithMeetings": "{day}, {count} meetings",
     "navigationPane": "Navigation pane",
     "showNavigationPane": "Show navigation pane",
+    "myCalendars": "My calendars",
+    "holidays": "Holidays",
     "hideNavigationPane": "Hide navigation pane",
     "previousMonth": "Previous month",
     "nextMonth": "Next month",
@@ -3132,6 +3134,7 @@
       "remove_image": "Remove brand image",
       "confirmDelete": "Delete the meeting theme \"{name}\"?"
     },
+    "holidays": {"title": "Holidays", "hint": "The organisation's holidays. People see them in their calendar unless they turn the Holidays calendar off.", "none": "No holidays yet.", "add": "Add holiday", "name": "Name", "date": "Date", "everyYear": "Every year", "confirmDelete": "Delete the holiday {name}?"},
     "brandedReactions": {
       "title": "Branded meeting reactions",
       "hint": "Up to 10 images (PNG, GIF, JPEG or WebP, at most 256 KB) that everyone in the organisation can react with in meetings, beside BlueChat's reactions.",
