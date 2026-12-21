@@ -111,18 +111,19 @@ public sealed class GuestJoinMeetingHandler(BlueChatDbContext db, ITenantContext
         }
 
         // "Anonymous users can join a meeting unverified": the organiser's meeting policy decides; for webinars and town halls
-        // their events policy must let everyone in too (docs/00 D63).
+        // their events policy must let everyone in too (docs/00 D63). An external presenter (T-864) was invited by name, whoever may attend.
+        var presenter = registration?.Presenter == true;
         var events = meeting.Type is MeetingType.Webinar or MeetingType.TownHall ? await policies.EventsAsync(meeting.OrganizerId, ct) : null;
         var meetingPolicy = await policies.MeetingAsync(meeting.OrganizerId, ct);
         if (!meetingPolicy.AllowAnonymousUsersToJoinMeeting
             || (meeting.Type == MeetingType.TownHall && events!.TownhallEventAttendeeAccess != EventAccess.Everyone)
-            || (meeting.Type == MeetingType.Webinar && events!.EventAccessType != EventAccess.Everyone))
+            || (meeting.Type == MeetingType.Webinar && !presenter && events!.EventAccessType != EventAccess.Everyone))
         {
             throw AppException.Forbidden("anonymous_join_disabled");
         }
 
         // A webinar made private since its outside registrants got their links: they no longer get in (BUG-078).
-        if (meeting.Type == MeetingType.Webinar
+        if (meeting.Type == MeetingType.Webinar && !presenter
             && await db.Webinars.IgnoreQueryFilters().FirstOrDefaultAsync(w => w.TenantId == meeting.TenantId && w.MeetingId == meeting.Id && w.DeletedAt == null, ct)
                 is { } webinar && !BlueChat.Application.Features.Meetings.WebinarRules.OpenToEveryone(webinar, events!))
         {
@@ -217,11 +218,13 @@ public sealed class GuestJoinMeetingHandler(BlueChatDbContext db, ITenantContext
             var waitsForStart = BlueChat.Application.Features.Meetings.TownHalls.HasGreenRoom(meeting, options) && meeting.EventStartedAt is null;
             participant = new CallParticipant
             {
-                CallId = call.Id, UserId = pass.GuestId, GuestName = name, Role = GuestRole(options), ConsentedAt = consentNeeded ? clock.GetUtcNow() : null,
+                CallId = call.Id, UserId = pass.GuestId, GuestName = name, Role = presenter ? CallRole.Presenter : GuestRole(options), ConsentedAt = consentNeeded ? clock.GetUtcNow() : null,
                 SuspectedBot = suspectedBot,
                 LobbyAt = clock.GetUtcNow(), // the lobby chat from here on (T-711)
                 // A suspected bot waits whatever the lobby settings say.
                 Response = suspectedBot ? CallResponse.Lobby
+                    // An external presenter's own link: "enter the webinar without waiting in the lobby" (T-864), the green room too.
+                    : presenter ? CallResponse.Admitted
                     : options.LobbyBypass == LobbyBypass.Everyone && !guestsCurbed && !waitsForStart ? CallResponse.Admitted
                     // A registrant with their own link is always the same guest, so a curbed guest is not someone new (T-651).
                     : registration is not null && options.RegistrantsBypassLobby && meeting.Type == MeetingType.Webinar && !waitsForStart ? CallResponse.Admitted
@@ -258,7 +261,7 @@ public sealed class GuestJoinMeetingHandler(BlueChatDbContext db, ITenantContext
         // A role the organiser set during the meeting stays (BUG-086), as for people with accounts (BUG-079).
         if (!participant.RoleSetInMeeting || participant.Role is null)
         {
-            participant.Role = GuestRole(options);
+            participant.Role = presenter ? CallRole.Presenter : GuestRole(options);
         }
 
         await db.SaveChangesAsync(ct);

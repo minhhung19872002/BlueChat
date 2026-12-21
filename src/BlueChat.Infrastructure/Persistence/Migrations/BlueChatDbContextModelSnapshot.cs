@@ -8959,6 +8959,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("name");
 
+                    b.Property<bool>("Presenter")
+                        .HasColumnType("boolean")
+                        .HasColumnName("presenter");
+
                     b.Property<DateTimeOffset?>("RemindedDayAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("reminded_day_at");

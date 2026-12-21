@@ -53,6 +53,28 @@ public sealed class WebinarsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<MeetingDto>> Duplicate(Guid meetingId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new DuplicateWebinar(meetingId), ct));
 
+    public sealed record PresenterBody(string Name, string Email);
+
+    /// <summary>External presenters (T-864): each with their own link past the lobby.</summary>
+    [HttpGet("meetings/{meetingId:guid}/webinar/external-presenters")]
+    public async Task<ApiResponse<IReadOnlyList<ExternalPresenterDto>>> ExternalPresenters(Guid meetingId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetExternalPresenters(meetingId), ct));
+
+    [HttpPost("meetings/{meetingId:guid}/webinar/external-presenters")]
+    public async Task<ApiResponse<ExternalPresenterDto>> AddExternalPresenter(Guid meetingId, PresenterBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new AddExternalPresenter(meetingId, body.Name ?? "", body.Email ?? ""), ct));
+
+    [HttpPost("meetings/{meetingId:guid}/webinar/external-presenters/{presenterId:guid}/link")]
+    public async Task<ApiResponse<ExternalPresenterDto>> RenewExternalPresenterLink(Guid meetingId, Guid presenterId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new RenewExternalPresenterLink(meetingId, presenterId), ct));
+
+    [HttpDelete("meetings/{meetingId:guid}/webinar/external-presenters/{presenterId:guid}")]
+    public async Task<ApiResponse<object>> RemoveExternalPresenter(Guid meetingId, Guid presenterId, CancellationToken ct)
+    {
+        await mediator.Send(new RemoveExternalPresenter(meetingId, presenterId), ct);
+        return ApiResponse.Ok<object>(new { removed = true });
+    }
+
     [HttpGet("meetings/{meetingId:guid}/webinar/registrations")]
     public async Task<ApiResponse<IReadOnlyList<WebinarRegistrationDto>>> Registrations(Guid meetingId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new GetWebinarRegistrations(meetingId), ct));

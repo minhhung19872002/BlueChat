@@ -42,6 +42,7 @@ public static class ApplicationServices
         services.AddScoped<BlueChat.Infrastructure.Calls.IRecordingContinuation, BlueChat.Application.Features.Calls.RecordingContinuation>();
         services.AddScoped<BlueChat.Application.Features.Calls.CallPlacement>();
         services.AddScoped<BlueChat.Application.Features.Meetings.WebinarRegistrations>();
+        services.AddScoped<BlueChat.Application.Features.Meetings.ExternalPresenters>();
         services.AddScoped<BlueChat.Application.Features.Meetings.WebinarReminders>();
         services.AddScoped<BlueChat.Application.Features.Meetings.MeetingQuestions>();
         services.AddScoped<BlueChat.Application.Features.Polls.MeetingPollDrafts>();

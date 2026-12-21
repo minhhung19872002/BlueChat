@@ -1863,6 +1863,9 @@ public sealed class WebinarRegistration : Entity
     public DateTimeOffset? RemindedDayAt { get; set; }
 
     public DateTimeOffset? RemindedHourAt { get; set; }
+
+    /// <summary>An external presenter (T-864): their own link lets them in as a presenter, past the lobby; no seat, not on the registration list.</summary>
+    public bool Presenter { get; set; }
 }
 
 /// <summary>meeting.notes: a meeting's notes, written together (T-173); one per meeting.</summary>

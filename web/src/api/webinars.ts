@@ -34,6 +34,9 @@ export interface WebinarSettings {
   publishedAt?: string | null;
 }
 
+/** An external presenter (T-864) with their own join link. */
+export interface ExternalPresenter { id: string; name: string; email: string; link: string | null }
+
 /** A published webinar of my organisation to discover (T-863). */
 export interface DiscoverableEvent { meetingId: string; title: string; startAt: string; endAt: string; joinCode: string; organizerName: string;
   registrationOpen: boolean }
@@ -140,6 +143,15 @@ export const webinarsApi = {
   create: (input: WebinarInput) => request<Meeting>("POST", "/api/v1/webinars", input),
   settings: (meetingId: string) => request<WebinarSettings>("GET", `/api/v1/meetings/${meetingId}/webinar`),
   saveSettings: (meetingId: string, settings: WebinarSettings) => request<WebinarSettings>("PUT", `/api/v1/meetings/${meetingId}/webinar`, settings),
+  /** External presenters (T-864). */
+  externalPresenters: (meetingId: string) => request<ExternalPresenter[]>("GET", `/api/v1/meetings/${meetingId}/webinar/external-presenters`),
+  addExternalPresenter: (meetingId: string, name: string, email: string) =>
+    request<ExternalPresenter>("POST", `/api/v1/meetings/${meetingId}/webinar/external-presenters`, { name, email }),
+  renewExternalPresenterLink: (meetingId: string, id: string) =>
+    request<ExternalPresenter>("POST", `/api/v1/meetings/${meetingId}/webinar/external-presenters/${id}/link`),
+  removeExternalPresenter: async (meetingId: string, id: string) => {
+    await request<unknown>("DELETE", `/api/v1/meetings/${meetingId}/webinar/external-presenters/${id}`);
+  },
   /** The Events app's Discover tab (T-863). */
   discover: () => request<DiscoverableEvent[]>("GET", "/api/v1/events/discover"),
   /** My saved event templates (T-862). */

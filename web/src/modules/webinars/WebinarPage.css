@@ -37,3 +37,9 @@
 
 /* Saved event templates (T-862). */
 .bc-webinar-templates { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: end; }
+
+/* External presenters (T-864). */
+.bc-webinar-presenters ul { list-style: none; margin: 0 0 0.5rem; padding: 0; display: grid; gap: 0.25rem; }
+.bc-webinar-presenters li { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.bc-webinar-presenters li > span { flex: 1; min-inline-size: 10rem; }
+.bc-webinar-presenters form { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: end; }

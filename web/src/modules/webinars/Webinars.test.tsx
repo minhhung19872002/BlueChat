@@ -10,7 +10,7 @@ import type { Me } from "../../api/types";
 import { useSession } from "../../store/session";
 
 const calls = {
-  publish: vi.fn(),
+  publish: vi.fn(), externalPresenters: vi.fn(() => Promise.resolve([])),
   page: vi.fn(), imageUrl: vi.fn((code: string, image: string) => `/api/v1/events/${code}/${image}`), theming: vi.fn(), saveTheming: vi.fn(), register: vi.fn(), cancel: vi.fn(), settings: vi.fn(), registrations: vi.fn(), answer: vi.fn(), publishRecording: vi.fn(), saveSettings: vi.fn(), exportCsv: vi.fn(),
 };
 vi.mock("../../api/webinars", async (original) => ({

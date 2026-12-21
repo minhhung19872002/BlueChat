@@ -333,6 +333,48 @@ public sealed class WebinarTests(StackFixture stack)
         (await JoinAsync(second)).Should().Be(BlueChat.Application.Features.Calls.GuestState.Admitted);
     }
     [Fact]
+    public async Task An_external_presenter_comes_in_with_their_own_link_as_a_presenter_past_the_lobby()
+    {
+        // T-864: "add up to 20 external presenters"; "a unique join link that'll allow them to enter the webinar without waiting in the lobby".
+        var tenant = "wxp-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var colleague = await PersonAsync(tenant, "Colleague");
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-wxp");
+        // Kept to the organisation: outside attendees cannot come, the invited presenter can.
+        var meeting = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/webinars", Webinar("Guest talk", false, 1, false, false, [], [])));
+        var (meetingId, code, chat) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("joinCode").GetString()!, meeting.GetProperty("conversationId").GetGuid());
+        var email = $"speaker-{tenant}@ext.test";
+        (await colleague.Client.PostAsJsonAsync($"/api/v1/meetings/{meetingId}/webinar/external-presenters", new { name = "Sam", email }))
+            .StatusCode.Should().Be(HttpStatusCode.NotFound, "only the organiser adds presenters");
+        var added = await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/meetings/{meetingId}/webinar/external-presenters", new { name = " Sam ", email = email.ToUpperInvariant() }));
+        (added.GetProperty("name").GetString(), added.GetProperty("email").GetString()).Should().Be(("Sam", email));
+        var link = added.GetProperty("link").GetString()!;
+        link.Should().Contain($"/webinar/{code}?t=");
+        (await org.Client.PostAsJsonAsync($"/api/v1/meetings/{meetingId}/webinar/external-presenters", new { name = "Sam", email }))
+            .StatusCode.Should().Be(HttpStatusCode.Conflict);
+        // Not a registrant: no seat taken (the only seat stays free), not on the list.
+        (await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{meetingId}/webinar/registrations"))).GetArrayLength().Should().Be(0);
+        (await DataAsync(await org.Client.GetAsync($"/api/v1/webinars/{code}"))).GetProperty("seatsLeft").GetInt32().Should().Be(1);
+
+        await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = true }));
+        async Task<JsonElement> JoinAsync(string token) =>
+            await DataAsync(await stack.Client(language: "en").PostAsJsonAsync($"/api/v1/guest/meetings/{code}/join", new { webinarToken = token }));
+        var token = link[(link.IndexOf("?t=", StringComparison.Ordinal) + 3)..];
+        var join = await JoinAsync(token);
+        ((BlueChat.Application.Features.Calls.GuestState)join.GetProperty("state").GetInt32()).Should().Be(BlueChat.Application.Features.Calls.GuestState.Admitted);
+        ((CallRole)join.GetProperty("ticket").GetProperty("role").GetInt32()).Should().Be(CallRole.Presenter);
+
+        // "Reload": a new link; the old one no longer works. Removing them ends the new one too.
+        var renewed = await DataAsync(await org.Client.PostAsync($"/api/v1/meetings/{meetingId}/webinar/external-presenters/{added.GetProperty("id").GetGuid()}/link", null));
+        var newLink = renewed.GetProperty("link").GetString()!;
+        newLink.Should().NotBe(link);
+        (await stack.Client(language: "en").PostAsJsonAsync($"/api/v1/guest/meetings/{code}/join", new { webinarToken = token })).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        await DataAsync(await org.Client.DeleteAsync($"/api/v1/meetings/{meetingId}/webinar/external-presenters/{added.GetProperty("id").GetGuid()}"));
+        (await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{meetingId}/webinar/external-presenters"))).GetArrayLength().Should().Be(0);
+        var newToken = newLink[(newLink.IndexOf("?t=", StringComparison.Ordinal) + 3)..];
+        (await stack.Client(language: "en").PostAsJsonAsync($"/api/v1/guest/meetings/{code}/join", new { webinarToken = newToken })).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+    [Fact]
     public async Task Registrants_are_told_by_mail_when_they_wait_for_approval_go_on_the_waitlist_or_are_turned_down()
     {
         // T-652: "Attendee pending approval", "Attendee waitlisting" and "Attendee rejection" mails, sent "Immediately".
