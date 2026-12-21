@@ -82,4 +82,48 @@ public sealed class RecapOccurrencesTests(StackFixture stack)
         stranger.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await stranger.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().Should().Be("recap_share_people_invalid");
     }
+
+    [Fact]
+    public async Task Someone_without_the_recap_asks_for_it_and_the_organiser_answers()
+    {
+        var tenant = "rreq-" + Guid.NewGuid().ToString("N")[..10];
+        async Task<(HttpClient Client, Guid Id)> PersonAsync(string name)
+        {
+            var client = stack.Client(stack.BlueId.Token(TestUser.New(tenant, name)), "en");
+            return (client, (await DataAsync(await client.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid());
+        }
+
+        var org = await PersonAsync("Org");
+        var dan = await PersonAsync("Dan");
+        var eve = await PersonAsync("Eve");
+        var created = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Review", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddMinutes(30), timeZone = "UTC", invitees = Array.Empty<object>(),
+        }));
+        var meetingId = created.GetProperty("meeting").GetProperty("id").GetGuid();
+        var recap = $"/api/v1/meetings/{meetingId}/recap";
+        await DataAsync(await dan.Client.PostAsync($"{recap}/access-requests", null));
+        await DataAsync(await dan.Client.PostAsync($"{recap}/access-requests", null));
+        await DataAsync(await eve.Client.PostAsync($"{recap}/access-requests", null));
+        var conflict = await org.Client.PostAsync($"{recap}/access-requests", null);
+        conflict.StatusCode.Should().Be(HttpStatusCode.Conflict, "the organiser already has it");
+        (await dan.Client.GetAsync($"{recap}/access-requests")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        var asked = (await DataAsync(await org.Client.GetAsync($"{recap}/access-requests"))).EnumerateArray().Select(r => r.GetProperty("displayName").GetString()).ToList();
+        asked.Should().Equal("Dan", "Eve");
+        List<JsonElement> Told(JsonElement feed) => feed.EnumerateArray().Where(e => e.GetProperty("kind").GetInt32() == (int)ActivityKind.RecapAccessRequested).ToList();
+        var told = Told(await DataAsync(await org.Client.GetAsync("/api/v1/activity")));
+        told.Should().HaveCount(2, "one entry for each person asking, not for asking twice");
+        told.Should().OnlyContain(e => e.GetProperty("meetingId").GetGuid() == meetingId);
+
+        var approved = await org.Client.PostAsJsonAsync($"{recap}/access-requests/{dan.Id}", new { approve = true });
+        approved.IsSuccessStatusCode.Should().BeTrue(await approved.Content.ReadAsStringAsync());
+        await DataAsync(await org.Client.PostAsJsonAsync($"{recap}/access-requests/{eve.Id}", new { approve = false }));
+        (await DataAsync(await dan.Client.GetAsync(recap))).GetProperty("title").GetString().Should().Be("Review");
+        (await eve.Client.GetAsync(recap)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await DataAsync(await org.Client.GetAsync($"{recap}/access-requests"))).GetArrayLength().Should().Be(0);
+        Told(await DataAsync(await org.Client.GetAsync("/api/v1/activity"))).Should().BeEmpty("answered requests leave the feed");
+        (await DataAsync(await dan.Client.GetAsync("/api/v1/activity"))).EnumerateArray()
+            .Should().Contain(e => e.GetProperty("kind").GetInt32() == (int)ActivityKind.RecapShared);
+    }
 }

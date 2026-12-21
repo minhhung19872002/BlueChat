@@ -28,8 +28,9 @@ vi.mock("../../api/meetings", async (original) => ({
     options: () => options(), setOptions: (id: string, o: unknown) => setOptions(id, o),
     cancelOccurrence: (id: string, at: string) => cancelOccurrence(id, at),
     moveOccurrence: (id: string, at: string, start: Date, end: Date) => moveOccurrence(id, at, start, end),
-    get: (id: string) => getMeeting(id) },
+    get: (id: string) => getMeeting(id), recap: (id: string) => getRecap(id) },
 }));
+const getRecap = vi.fn((_id: string): Promise<unknown> => Promise.reject(new Error("not found")));
 const getMeeting = vi.fn((_id: string): Promise<unknown> => Promise.reject(new Error("forbidden")));
 vi.mock("./RecapDialog", () => ({ RecapDialog: ({ meeting, onClose }: { meeting: { id: string; title: string }; onClose: () => void }) =>
   <div role="dialog" aria-label={`Recap ${meeting.title}`}><button type="button" onClick={onClose}>Close recap</button></div> }));

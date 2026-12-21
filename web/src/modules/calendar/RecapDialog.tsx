@@ -45,6 +45,15 @@ export function RecapDialog({ meeting, onAttendance, onClose, inPage = false }: 
   const [sharing, setSharing] = useState(false);
   const [shareWith, setShareWith] = useState<Person[]>([]);
   const [shareState, setShareState] = useState<{ ok: boolean; count: number } | null>(null);
+  // Those who asked for the recap (T-882): its organisers answer here; for anyone else the list is refused and nothing shows.
+  const requests = useQuery({ queryKey: ["recap-access-requests", meeting.id], queryFn: () => meetingsApi.recapAccessRequests(meeting.id), retry: false });
+  const answer = async (userId: string, approve: boolean) => {
+    try {
+      await meetingsApi.answerRecapAccess(meeting.id, userId, approve);
+    } finally {
+      await queryClient.invalidateQueries({ queryKey: ["recap-access-requests", meeting.id] });
+    }
+  };
   const share = async () => {
     try {
       const added = await meetingsApi.shareRecap(meeting.id, shareWith.map((p) => p.userId));
@@ -95,6 +104,12 @@ export function RecapDialog({ meeting, onAttendance, onClose, inPage = false }: 
         <PeoplePicker search={searchPeople} chosen={shareWith} onChange={setShareWith} />
         <button type="button" className="bc-primary" disabled={shareWith.length === 0} onClick={() => void share()}>{t("recap.shareSend")}</button>
       </div>}
+      {(requests.data?.length ?? 0) > 0 && <section aria-label={t("recap.accessRequests")}>
+        <h3>{t("recap.accessRequests")}</h3>
+        <ul>{requests.data!.map((r) => <li key={r.userId}>{r.displayName}{" "}
+          <button type="button" onClick={() => void answer(r.userId, true)}>{t("recap.approveAccess", { name: r.displayName })}</button>
+          <button type="button" onClick={() => void answer(r.userId, false)}>{t("recap.declineAccess", { name: r.displayName })}</button></li>)}</ul>
+      </section>}
       {shareState && <p role="status">{shareState.ok ? t("recap.shared", { count: shareState.count }) : t("recap.shareFailed")}</p>}
       {/* "Open meeting recap in new window" (T-879; Microsoft Support "Recap in Microsoft Teams", read 2026-12-21). */}
       {!inPage && <button type="button" onClick={() => { popOutRecap(meeting.id); onClose(); }}>{t("recap.popOut")}</button>}

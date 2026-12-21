@@ -165,3 +165,107 @@ public sealed class ShareMeetingRecapHandler(BlueChatDbContext db, ICurrentUser 
         return added.Count;
     }
 }
+
+/// <summary>
+/// "Anyone who doesn't already have access to the recap can request access." (T-882; Microsoft Support "Recap in Microsoft Teams", read
+/// 2026-12-21): someone of the organisation without the recap asks; the organiser and co-organisers are told and answer from the recap.
+/// </summary>
+public sealed record RequestRecapAccess(Guid MeetingId) : IRequest;
+
+public sealed class RequestRecapAccessHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access,
+    BlueChat.Infrastructure.Activity.ActivityFeed activity) : IRequestHandler<RequestRecapAccess>
+{
+    public const int MaxPending = 200;
+
+    public async Task Handle(RequestRecapAccess request, CancellationToken ct)
+    {
+        var me = currentUser.UserId;
+        if (await db.Users.AsNoTracking().AnyAsync(u => u.Id == me && u.IsGuest, ct))
+        {
+            throw AppException.Forbidden("recap_access_guest");
+        }
+
+        var meeting = await db.Meetings.AsNoTracking().FirstOrDefaultAsync(m => m.Id == request.MeetingId, ct) ?? throw AppException.NotFound("meeting_not_found");
+        var has = true;
+        try
+        {
+            await access.RequireRecapAsync(meeting.Id, ct);
+        }
+        catch (AppException)
+        {
+            has = false;
+        }
+
+        if (has)
+        {
+            throw AppException.Conflict("recap_access_already");
+        }
+
+        if (await db.MeetingRecapAccessRequests.AnyAsync(r => r.MeetingId == meeting.Id && r.UserId == me, ct))
+        {
+            return;
+        }
+
+        if (await db.MeetingRecapAccessRequests.CountAsync(r => r.MeetingId == meeting.Id, ct) >= MaxPending)
+        {
+            throw AppException.Conflict("recap_access_requests_full");
+        }
+
+        db.MeetingRecapAccessRequests.Add(new MeetingRecapAccessRequest { MeetingId = meeting.Id, UserId = me });
+        foreach (var organizer in MeetingOptionsDto.Read(meeting.Options).CoOrganizerIds.Prepend(meeting.OrganizerId).Distinct())
+        {
+            activity.RecapAccessRequested(organizer, meeting.Id, meeting.Title);
+        }
+
+        await db.SaveChangesAsync(ct);
+    }
+}
+
+public sealed record RecapAccessRequestDto(Guid UserId, string DisplayName, DateTimeOffset RequestedAt);
+
+/// <summary>Who asked for the recap (T-882), oldest first: for its organisers.</summary>
+public sealed record GetRecapAccessRequests(Guid MeetingId) : IRequest<IReadOnlyList<RecapAccessRequestDto>>;
+
+public sealed class GetRecapAccessRequestsHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access)
+    : IRequestHandler<GetRecapAccessRequests, IReadOnlyList<RecapAccessRequestDto>>
+{
+    public async Task<IReadOnlyList<RecapAccessRequestDto>> Handle(GetRecapAccessRequests request, CancellationToken ct)
+    {
+        var meeting = await access.RequireAsync(request.MeetingId, ct);
+        if (!Organizers.Includes(meeting, currentUser.UserId))
+        {
+            throw AppException.Forbidden("meeting_organizer_only");
+        }
+
+        return await (from r in db.MeetingRecapAccessRequests.AsNoTracking()
+                      where r.MeetingId == meeting.Id
+                      join u in db.Users.AsNoTracking() on r.UserId equals u.Id
+                      orderby r.CreatedAt
+                      select new RecapAccessRequestDto(r.UserId, u.DisplayName, r.CreatedAt)).ToListAsync(ct);
+    }
+}
+
+/// <summary>An organiser answers a request for the recap (T-882): yes shares it (and tells them, as a share does), no just closes it.</summary>
+public sealed record AnswerRecapAccess(Guid MeetingId, Guid UserId, bool Approve) : IRequest;
+
+public sealed class AnswerRecapAccessHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access, IMediator mediator, TimeProvider clock)
+    : IRequestHandler<AnswerRecapAccess>
+{
+    public async Task Handle(AnswerRecapAccess request, CancellationToken ct)
+    {
+        var meeting = await access.RequireAsync(request.MeetingId, ct);
+        if (!Organizers.Includes(meeting, currentUser.UserId))
+        {
+            throw AppException.Forbidden("meeting_organizer_only");
+        }
+
+        var pending = await db.MeetingRecapAccessRequests.FirstOrDefaultAsync(r => r.MeetingId == meeting.Id && r.UserId == request.UserId, ct)
+            ?? throw AppException.NotFound("recap_access_request_not_found");
+        pending.DeletedAt = clock.GetUtcNow();
+        await db.SaveChangesAsync(ct);
+        if (request.Approve)
+        {
+            await mediator.Send(new ShareMeetingRecap(meeting.Id, [request.UserId]), ct);
+        }
+    }
+}

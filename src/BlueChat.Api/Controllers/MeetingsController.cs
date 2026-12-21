@@ -102,6 +102,27 @@ public sealed class MeetingsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<int>> ShareRecap(Guid meetingId, [FromBody] ShareRecapBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new ShareMeetingRecap(meetingId, body.UserIds ?? []), ct));
 
+    /// <summary>"Request access" to a recap (T-882): its organisers are told.</summary>
+    [HttpPost("{meetingId:guid}/recap/access-requests")]
+    public async Task<ApiResponse<bool>> RequestRecapAccess(Guid meetingId, CancellationToken ct)
+    {
+        await mediator.Send(new RequestRecapAccess(meetingId), ct);
+        return ApiResponse.Ok(true);
+    }
+
+    /// <summary>Who asked for the recap (T-882), for its organisers.</summary>
+    [HttpGet("{meetingId:guid}/recap/access-requests")]
+    public async Task<ApiResponse<IReadOnlyList<RecapAccessRequestDto>>> RecapAccessRequests(Guid meetingId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetRecapAccessRequests(meetingId), ct));
+
+    /// <summary>Answer a request for the recap (T-882): approve shares it.</summary>
+    [HttpPost("{meetingId:guid}/recap/access-requests/{userId:guid}")]
+    public async Task<ApiResponse<bool>> AnswerRecapAccess(Guid meetingId, Guid userId, [FromBody] AnswerRecapAccessBody body, CancellationToken ct)
+    {
+        await mediator.Send(new AnswerRecapAccess(meetingId, userId, body.Approve), ct);
+        return ApiResponse.Ok(true);
+    }
+
     /// <summary>The meeting's notes (T-173): its people read and write them together, kept after the meeting.</summary>
     [HttpGet("{meetingId:guid}/notes")]
     public async Task<ApiResponse<MeetingNoteDto>> Notes(Guid meetingId, CancellationToken ct) =>
@@ -298,3 +319,5 @@ public sealed class MeetingsController(IMediator mediator) : ControllerBase
 public sealed record ForwardMeetingRequest(IReadOnlyList<Guid>? UserIds, string? Note, DateTimeOffset? OccurrenceStart = null);
 
 public sealed record ShareRecapBody(IReadOnlyList<Guid>? UserIds);
+
+public sealed record AnswerRecapAccessBody(bool Approve);

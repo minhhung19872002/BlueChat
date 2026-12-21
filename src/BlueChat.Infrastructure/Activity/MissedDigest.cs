@@ -28,7 +28,9 @@ public static class ActivityVisibility
             && (item.Kind == ActivityKind.AddedAsDelegate
             // A shared recap (T-881): while the share stands.
             || (item.Kind == ActivityKind.RecapShared && db.MeetingRecapShares.Any(share => share.MeetingId == item.MeetingId && share.UserId == userId))
-            || (item.Kind != ActivityKind.RecapShared && (item.MessageId == null || db.Messages.Any(message => message.Id == item.MessageId && message.DeletedAt == null))
+            // A request for my recap (T-882): until it is answered.
+            || (item.Kind == ActivityKind.RecapAccessRequested && db.MeetingRecapAccessRequests.Any(r => r.MeetingId == item.MeetingId && r.UserId == item.ActorId))
+            || (item.Kind != ActivityKind.RecapShared && item.Kind != ActivityKind.RecapAccessRequested && (item.MessageId == null || db.Messages.Any(message => message.Id == item.MessageId && message.DeletedAt == null))
             && (item.ChannelId != null
                 ? channels.Any(channel => channel.Id == item.ChannelId)
                 : item.ConversationId != null

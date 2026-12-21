@@ -6,9 +6,11 @@ import "../../i18n";
 
 const recap = vi.fn();
 const get = vi.fn();
+const requestAccess = vi.fn((_id: string) => Promise.resolve(true));
 vi.mock("../../api/meetings", async (original) => ({
   ...(await original<typeof import("../../api/meetings")>()),
-  meetingsApi: { recap: (id: string) => recap(id), get: (id: string) => get(id), deleteRecap: vi.fn() },
+  meetingsApi: { recap: (id: string) => recap(id), get: (id: string) => get(id), deleteRecap: vi.fn(),
+    recapAccessRequests: () => Promise.reject(new Error("organisers only")), requestRecapAccess: (id: string) => requestAccess(id) },
 }));
 vi.mock("../../api/client", () => ({ api: { chatFiles: () => Promise.resolve([]) } }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
@@ -53,5 +55,9 @@ describe("a meeting's recap in its own window (T-879)", () => {
     recap.mockRejectedValue(new Error("not found"));
     page("m2");
     expect(await screen.findByText(/You don't have access to this recap/)).toBeTruthy();
+    // "can request access" (T-882).
+    fireEvent.click(screen.getByRole("button", { name: "Request access" }));
+    expect(await screen.findByText(/Request sent/)).toBeTruthy();
+    expect(requestAccess).toHaveBeenCalledWith("m2");
   });
 });

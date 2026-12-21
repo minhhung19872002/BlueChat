@@ -1421,6 +1421,9 @@ public enum ActivityKind
 
     /// <summary>Someone shared a meeting's recap with this person (T-881): the title in <c>Detail</c>; the entry opens the recap.</summary>
     RecapShared,
+
+    /// <summary>Someone asked for this organiser's meeting recap (T-882): the title in <c>Detail</c>; the entry opens the recap to answer.</summary>
+    RecapAccessRequested,
 }
 
 /// <summary>activity.items: one entry of a person's activity feed (spec 8.4). What it points at (conversation, message,
@@ -2415,6 +2418,14 @@ public sealed class MeetingRecapShare : Entity
     public Guid UserId { get; set; }
 
     public Guid SharedBy { get; set; }
+}
+
+/// <summary>meeting.recap_access_requests: someone without the recap asked for it (T-882), until an organiser answers.</summary>
+public sealed class MeetingRecapAccessRequest : Entity
+{
+    public Guid MeetingId { get; set; }
+
+    public Guid UserId { get; set; }
 }
 
 public sealed class MeetingQuestionReaction : Entity

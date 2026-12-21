@@ -780,6 +780,7 @@
       "meetingForwarded": "{name} đã chuyển tiếp cuộc họp: {title}",
       "meetingUpdated": "{name} đã cập nhật {title}",
       "meetingCancelled": "{name} đã huỷ {title}",
+      "recapAccessRequested": "{name} xin xem tổng kết cuộc họp: {title}",
       "recapShared": "{name} đã chia sẻ tổng kết cuộc họp: {title}",
       "teamExpiring": "Nhóm {place} sẽ hết hạn sau {title} ngày. Gia hạn trong trang quản lý nhóm để giữ nhóm.",
       "meetingStarted": "{name} đã bắt đầu cuộc họp trong {place}: {title}",
@@ -2978,6 +2979,12 @@
     "titleOf": "Ghi chú: {title}"
   },
   "recap": {
+    "requestAccess": "Xin quyền xem",
+    "requestSent": "Đã gửi yêu cầu. Bạn sẽ được báo khi người tổ chức chia sẻ tổng kết.",
+    "requestFailed": "Không gửi được yêu cầu.",
+    "accessRequests": "Đang xin quyền xem",
+    "approveAccess": "Chia sẻ cho {name}",
+    "declineAccess": "Từ chối {name}",
     "share": "Chia sẻ",
     "shareSend": "Chia sẻ",
     "shared": "Đã chia sẻ. Thêm {count} người mở được tổng kết.",

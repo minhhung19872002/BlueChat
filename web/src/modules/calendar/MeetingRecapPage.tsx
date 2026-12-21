@@ -5,6 +5,7 @@ import { useParams } from "react-router-dom";
 import { meetingsApi, recapMeeting } from "../../api/meetings";
 import { AttendanceDialog } from "./AttendanceDialog";
 import { RecapDialog } from "./RecapDialog";
+import { RequestRecapAccess } from "./RequestRecapAccess";
 import "./CalendarWorkspace.css";
 
 /**
@@ -18,7 +19,7 @@ export default function MeetingRecapPage() {
   const meeting = useQuery({ queryKey: ["meeting-or-recap", id], queryFn: () => meetingsApi.get(id).catch(() => meetingsApi.recap(id).then(recapMeeting)),
     enabled: id !== "", retry: false });
   const [attendance, setAttendance] = useState(false);
-  if (meeting.isError) return <p role="alert" className="bc-recap-page">{t("recap.noAccess")}</p>;
+  if (meeting.isError) return <p role="alert" className="bc-recap-page">{t("recap.noAccess")} <RequestRecapAccess meetingId={id} /></p>;
   if (!meeting.data) return null;
   return <>
     <RecapDialog meeting={meeting.data} inPage onAttendance={() => setAttendance(true)} onClose={() => window.close()} />

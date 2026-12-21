@@ -311,6 +311,12 @@ export const meetingsApi = {
     `/api/v1/meetings/recaps?q=${encodeURIComponent(q)}&attended=${attended}&recorded=${recorded}&missed=${missed}&followed=${followed}`),
   /** "Share" the recap with people (T-881): how many were new. */
   shareRecap: (id: string, userIds: string[]) => request<number>("POST", `/api/v1/meetings/${id}/recap/shares`, { userIds }),
+  /** "Request access" to a recap (T-882). */
+  requestRecapAccess: (id: string) => request<boolean>("POST", `/api/v1/meetings/${id}/recap/access-requests`),
+  /** Who asked for the recap (T-882), for its organisers. */
+  recapAccessRequests: (id: string) => request<RecapAccessRequest[]>("GET", `/api/v1/meetings/${id}/recap/access-requests`),
+  answerRecapAccess: (id: string, userId: string, approve: boolean) =>
+    request<boolean>("POST", `/api/v1/meetings/${id}/recap/access-requests/${userId}`, { approve }),
   /** "Delete recap content" (T-340): the recordings and notes, for organisers; how many parts went. */
   deleteRecap: (id: string) => request<number>("DELETE", `/api/v1/meetings/${id}/recap`),
   /** The meeting's notes (T-173), written together; a save names the version it started from. */
@@ -393,3 +399,6 @@ export const meetingsApi = {
 export function recapMeeting(recap: MeetingRecap): Meeting {
   return { id: recap.meetingId, title: recap.title, conversationId: recap.conversationId } as Meeting;
 }
+
+/** Someone who asked for a recap (T-882). */
+export interface RecapAccessRequest { userId: string; displayName: string; requestedAt: string }

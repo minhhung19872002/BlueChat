@@ -17,6 +17,7 @@ import { MeetingNotesDialog } from "./MeetingNotesDialog";
 import { EventQaSheet } from "./EventQaSheet";
 import { RecapDialog } from "./RecapDialog";
 import { RecapsDialog } from "./RecapsDialog";
+import { RequestRecapAccess } from "./RequestRecapAccess";
 import { Scheduler } from "./Scheduler";
 import { CopyMeetingLink } from "./CopyMeetingLink";
 import { NewMeetingDialog } from "./NewMeetingDialog";
@@ -147,13 +148,15 @@ export function CalendarWorkspace() {
   const [recapsOpen, setRecapsOpen] = useState(false);
   // A recap's link (T-878): /calendar?recap=<meeting> opens it; someone the meeting does not let in is told so.
   const [searchParams, setSearchParams] = useSearchParams();
+  // The recap a link could not open (T-882): I may ask for it.
+  const [deniedRecap, setDeniedRecap] = useState<string | null>(null);
   const linkedRecap = searchParams.get("recap");
   useEffect(() => {
     if (!linkedRecap) return;
     let live = true;
     // A recap shared with me (T-881) opens without the meeting: built from the recap itself.
     meetingsApi.get(linkedRecap).catch(() => meetingsApi.recap(linkedRecap).then(recapMeeting))
-      .then((m) => { if (live) setRecapOf(m); }, () => { if (live) setNotice(t("recap.noAccess")); });
+      .then((m) => { if (live) setRecapOf(m); }, () => { if (live) { setNotice(t("recap.noAccess")); setDeniedRecap(linkedRecap); } });
     return () => { live = false; };
   }, [linkedRecap, t]);
   const closeRecap = () => {
@@ -465,7 +468,8 @@ export function CalendarWorkspace() {
           </div>}
           {!searching && timeline && <DayTimeline meetings={dayMeetings} day={selection} timeZone={timeZone} scale={scale} canMove={movable} onMove={dropped} />}
           {notice && <p className="bc-calendar-unavailable" role="alert">{notice}
-            <button type="button" onClick={() => setNotice(null)}>{t("call.dismiss")}</button></p>}
+            {deniedRecap && <RequestRecapAccess meetingId={deniedRecap} />}
+            <button type="button" onClick={() => { setNotice(null); setDeniedRecap(null); }}>{t("call.dismiss")}</button></p>}
           {meetings.isError && <div className="bc-calendar-unavailable" role="alert"><h4>{t("calendar.loadFailed")}</h4>
             <button type="button" onClick={() => void meetings.refetch()}>{t("calendar.retry")}</button></div>}
           {meetings.isSuccess && dayMeetings.length === 0 && (

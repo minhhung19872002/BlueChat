@@ -780,6 +780,7 @@
       "meetingForwarded": "{name} forwarded {title}",
       "meetingUpdated": "{name} updated {title}",
       "meetingCancelled": "{name} cancelled {title}",
+      "recapAccessRequested": "{name} asked for the recap of {title}",
       "recapShared": "{name} shared the recap of {title}",
       "teamExpiring": "{place} expires in {title} days. Renew it in Manage team to keep it.",
       "meetingStarted": "{name} started a meeting in {place}: {title}",
@@ -2978,6 +2979,12 @@
     "titleOf": "Notes: {title}"
   },
   "recap": {
+    "requestAccess": "Request access",
+    "requestSent": "Request sent. You'll be told when the organiser shares the recap.",
+    "requestFailed": "The request couldn't be sent.",
+    "accessRequests": "Asked for access",
+    "approveAccess": "Share with {name}",
+    "declineAccess": "Decline {name}",
     "share": "Share",
     "shareSend": "Share",
     "shared": "Shared. {count} new people can open the recap.",

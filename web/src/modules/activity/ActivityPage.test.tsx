@@ -42,6 +42,8 @@ describe("activity page", () => {
     expect(activityTarget({ ...entry, kind: 17, conversationId: null, messageId: null, sequence: null })).toBe("/settings");
     // A recap shared with me (T-881): that recap.
     expect(activityTarget({ ...entry, kind: 23, conversationId: null, messageId: null, sequence: null, meetingId: "m9" })).toBe("/calendar?recap=m9");
+    // Someone asked for my recap (T-882): the recap, where I answer.
+    expect(activityTarget({ ...entry, kind: 24, conversationId: null, messageId: null, sequence: null, meetingId: "m9" })).toBe("/calendar?recap=m9");
   });
 
   it("shows an app's notification with its name, reason and preview, and opens the chat it is about (T-090)", async () => {
