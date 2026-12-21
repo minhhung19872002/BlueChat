@@ -84,7 +84,7 @@ export function RegistrationsDialog({ meeting, onClose }: { meeting: Meeting; on
       </div>}
       <label>{t("webinar.link")}<input readOnly value={webinarLink(meeting.joinCode)} onFocus={(e) => e.target.select()} /></label>
       {!meeting.cancelled && <ExternalPresenters meetingId={meeting.id} />}
-      {!meeting.cancelled && <SitePresenters meetingId={meeting.id} />}
+      {!meeting.cancelled && <SitePresenters meeting={meeting} />}
       {settings.data && <p className="bc-meeting-hint">
         {settings.data.capacity === null ? t("webinar.seatedCount", { count: seated }) : t("webinar.seatedOf", { count: seated, capacity: settings.data.capacity })}
         {" · "}{t(settings.data.registrationOpen ? "webinar.open" : "webinar.closedShort")}

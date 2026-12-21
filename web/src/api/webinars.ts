@@ -37,7 +37,7 @@ export interface WebinarSettings {
 }
 
 /** A presenter as the event site lists them (T-865). */
-export interface SitePresenter { id: string; name: string; external: boolean; hidden: boolean }
+export interface SitePresenter { id: string; name: string; external: boolean; hidden: boolean; title?: string | null; bio?: string | null; photo?: boolean }
 
 /** An external presenter (T-864) with their own join link. */
 export interface ExternalPresenter { id: string; name: string; email: string; link: string | null }
@@ -78,7 +78,7 @@ export interface WebinarPage {
   /** Share buttons after registering (T-867): a public webinar whose organiser allows it. */
   socialSharing?: boolean;
   /** The presenters shown on the event site (T-865), in the organiser's order. */
-  presenters?: string[];
+  presenters?: { id: string; name: string; title: string | null; bio: string | null; photo: boolean }[];
 }
 
 /** An event's banner, logo and theme colour (T-337); file ids only in the organisers' view. */
@@ -154,6 +154,10 @@ export const webinarsApi = {
   saveSettings: (meetingId: string, settings: WebinarSettings) => request<WebinarSettings>("PUT", `/api/v1/meetings/${meetingId}/webinar`, settings),
   /** Presenters on the event site (T-865). */
   sitePresenters: (meetingId: string) => request<SitePresenter[]>("GET", `/api/v1/meetings/${meetingId}/webinar/site-presenters`),
+  /** A presenter's bio (T-868); a photo is an image uploaded to the event's chat, null to take it off, the same id to keep it. */
+  savePresenterBio: (meetingId: string, presenterId: string, bio: { title: string; bio: string; photoFileId: string | null; keepPhoto: boolean }) =>
+    request<SitePresenter[]>("PUT", `/api/v1/meetings/${meetingId}/webinar/site-presenters/${presenterId}/bio`, bio),
+  presenterPhotoUrl: (code: string, presenterId: string) => `/api/v1/events/${encodeURIComponent(code)}/presenters/${presenterId}/photo`,
   saveSitePresenters: (meetingId: string, order: string[], hidden: string[]) =>
     request<SitePresenter[]>("PUT", `/api/v1/meetings/${meetingId}/webinar/site-presenters`, { order, hidden }),
   /** External presenters (T-864). */

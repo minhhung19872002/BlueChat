@@ -30,12 +30,15 @@ public sealed record WebinarSettingsDto(bool Public, int? Capacity, bool Require
     // "Allow sharing to social media from event site" (T-867); null keeps it.
     bool? SocialSharing = null);
 
+/// <summary>A presenter on the event site (T-865, T-868): their bio as the organiser wrote it.</summary>
+public sealed record WebinarPagePresenter(Guid Id, string Name, string? Title, string? Bio, bool Photo);
+
 /// <summary>What anyone with the link sees of a webinar (its registration page).</summary>
 public sealed record WebinarPageDto(string Code, string Title, string? DescriptionHtml, DateTimeOffset StartAt, DateTimeOffset EndAt, string TimeZone,
     string OrganizerName, bool Public, bool RegistrationOpen, int? SeatsLeft, IReadOnlyList<WebinarQuestion> Questions, bool Cancelled,
     EventThemingDto? Theming = null, DateTimeOffset? RegistrationOpensAt = null, bool Recording = false, bool Draft = false,
     // The presenters shown on the event site (T-865): the first six not hidden, in the organiser's order.
-    IReadOnlyList<string>? Presenters = null,
+    IReadOnlyList<WebinarPagePresenter>? Presenters = null,
     // Share buttons on the event site after registering (T-867): public webinars whose organiser allows it.
     bool SocialSharing = false);
 
@@ -411,7 +414,8 @@ public sealed class GetWebinarPageHandler(BlueChatDbContext db, WebinarLookup lo
         return new WebinarPageDto(meeting.JoinCode, meeting.Title, meeting.DescriptionHtml, meeting.StartAt, meeting.EndAt, meeting.TimeZone, organizer,
             webinar.Public, WebinarRules.Open(webinar, meeting, clock.GetUtcNow()), left, WebinarRules.Questions(webinar.Questions), meeting.CancelledAt is not null,
             EventThemingDto.Of(meeting), WebinarRules.OpensLater(webinar, clock.GetUtcNow()), webinar.RecordingId is not null, draft,
-            (await SitePresenterList.OfAsync(db, meeting, webinar, ct)).Where(p => !p.Hidden).Take(SitePresenterList.Shown).Select(p => p.Name).ToList(),
+            (await SitePresenterList.OfAsync(db, meeting, webinar, ct)).Where(p => !p.Hidden).Take(SitePresenterList.Shown)
+                .Select(p => new WebinarPagePresenter(p.Id, p.Name, p.Title, p.Bio, p.Photo)).ToList(),
             webinar.Public && webinar.SocialSharing);
     }
 }
@@ -950,9 +954,29 @@ public sealed class RemoveExternalPresenterHandler(BlueChatDbContext db, Externa
 /// in the presenter list will appear on the event site"; "To top", "To bottom", "Hide from attendees"): the webinar's presenters of the
 /// organisation and its external presenters (T-864), in the organiser's order (new ones last), each shown or hidden.
 /// </summary>
-public sealed record SitePresenterDto(Guid Id, string Name, bool External, bool Hidden);
+public sealed record SitePresenterDto(Guid Id, string Name, bool External, bool Hidden, string? Title = null, string? Bio = null, bool Photo = false);
 
-public sealed record SitePresentersLayout(IReadOnlyList<Guid>? Order, IReadOnlyList<Guid>? Hidden);
+/// <summary>A presenter's bio (T-868; Microsoft Support "Customize a webinar in Microsoft Teams", read 2026-12-21: "Give attendees more
+/// information about webinar presenters by adding presenter bios and photos"): a title line, a few paragraphs, a photo.</summary>
+public sealed record PresenterBio(string? Title, string? Bio, Guid? PhotoFileId);
+
+public sealed record SitePresentersLayout(IReadOnlyList<Guid>? Order, IReadOnlyList<Guid>? Hidden, IReadOnlyDictionary<Guid, PresenterBio>? Bios = null);
+
+/// <summary><paramref name="KeepPhoto"/>: the photo it has stays (the page never sees its file); otherwise <paramref name="PhotoFileId"/> or none.</summary>
+public sealed record SetPresenterBio(Guid MeetingId, Guid PresenterId, string? Title, string? Bio, Guid? PhotoFileId, bool KeepPhoto = false)
+    : IRequest<IReadOnlyList<SitePresenterDto>>;
+
+/// <summary>A presenter's photo on the event site (T-868), for anyone with the code.</summary>
+public sealed record GetPresenterPhoto(string Code, Guid PresenterId) : IRequest<BlueChat.Infrastructure.Storage.StoredObject>;
+
+public sealed class SetPresenterBioValidator : AbstractValidator<SetPresenterBio>
+{
+    public SetPresenterBioValidator()
+    {
+        RuleFor(r => r.Title).MaximumLength(SitePresenterList.MaxTitle);
+        RuleFor(r => r.Bio).MaximumLength(SitePresenterList.MaxBio);
+    }
+}
 
 public sealed record GetSitePresenters(Guid MeetingId) : IRequest<IReadOnlyList<SitePresenterDto>>;
 
@@ -970,6 +994,11 @@ public sealed class SaveSitePresentersValidator : AbstractValidator<SaveSitePres
 internal static class SitePresenterList
 {
     public const int Shown = 6;
+    public const int MaxTitle = 100;
+    public const int MaxBio = 1000;
+
+    public static SitePresentersLayout Layout(Webinar webinar) =>
+        JsonSerializer.Deserialize<SitePresentersLayout>(webinar.SitePresenters, WebinarRules.Json) ?? new SitePresentersLayout(null, null);
 
     public static async Task<IReadOnlyList<SitePresenterDto>> OfAsync(BlueChatDbContext db, Meeting meeting, Webinar webinar, CancellationToken ct)
     {
@@ -982,11 +1011,14 @@ internal static class SitePresenterList
             .Select(r => new { r.Id, r.Name }).ToListAsync(ct);
         var all = ids.Where(users.ContainsKey).Select(id => (Id: id, Name: users[id], External: false))
             .Concat(external.Select(r => (r.Id, r.Name, External: true))).ToList();
-        var layout = JsonSerializer.Deserialize<SitePresentersLayout>(webinar.SitePresenters, WebinarRules.Json) ?? new SitePresentersLayout(null, null);
+        var layout = Layout(webinar);
+        var bios = layout.Bios ?? new Dictionary<Guid, PresenterBio>();
         var order = (layout.Order ?? []).Select((id, i) => (id, i)).GroupBy(x => x.id).ToDictionary(g => g.Key, g => g.First().i);
         var hidden = (layout.Hidden ?? []).ToHashSet();
         return all.Select((p, i) => (p, i)).OrderBy(x => order.TryGetValue(x.p.Id, out var at) ? at : int.MaxValue).ThenBy(x => x.i)
-            .Select(x => new SitePresenterDto(x.p.Id, x.p.Name, x.p.External, hidden.Contains(x.p.Id))).ToList();
+            .Select(x => bios.GetValueOrDefault(x.p.Id) is { } bio
+                ? new SitePresenterDto(x.p.Id, x.p.Name, x.p.External, hidden.Contains(x.p.Id), bio.Title, bio.Bio, bio.PhotoFileId is not null)
+                : new SitePresenterDto(x.p.Id, x.p.Name, x.p.External, hidden.Contains(x.p.Id))).ToList();
     }
 }
 
@@ -1008,9 +1040,77 @@ public sealed class SaveSitePresentersHandler(BlueChatDbContext db, MeetingAcces
         var webinar = await db.Webinars.FirstOrDefaultAsync(w => w.MeetingId == meeting.Id, ct) ?? throw AppException.NotFound("webinar_not_found");
         // Only the webinar's own presenters are kept; someone taken off since drops out.
         var known = (await SitePresenterList.OfAsync(db, meeting, webinar, ct)).Select(p => p.Id).ToHashSet();
-        webinar.SitePresenters = JsonSerializer.Serialize(new SitePresentersLayout(request.Order.Where(known.Contains).Distinct().ToList(),
-            request.Hidden.Where(known.Contains).Distinct().ToList()), WebinarRules.Json);
+        webinar.SitePresenters = JsonSerializer.Serialize(SitePresenterList.Layout(webinar) with
+        {
+            Order = request.Order.Where(known.Contains).Distinct().ToList(), Hidden = request.Hidden.Where(known.Contains).Distinct().ToList(),
+        }, WebinarRules.Json);
         await db.SaveChangesAsync(ct);
         return await SitePresenterList.OfAsync(db, meeting, webinar, ct);
+    }
+}
+
+public sealed class SetPresenterBioHandler(BlueChatDbContext db, MeetingAccess access, ICurrentUser currentUser) : IRequestHandler<SetPresenterBio, IReadOnlyList<SitePresenterDto>>
+{
+    public async Task<IReadOnlyList<SitePresenterDto>> Handle(SetPresenterBio request, CancellationToken ct)
+    {
+        var meeting = await access.RequireOrganizerAsync(request.MeetingId, ct);
+        var webinar = await db.Webinars.FirstOrDefaultAsync(w => w.MeetingId == meeting.Id, ct) ?? throw AppException.NotFound("webinar_not_found");
+        if (!(await SitePresenterList.OfAsync(db, meeting, webinar, ct)).Any(p => p.Id == request.PresenterId))
+        {
+            throw AppException.NotFound("external_presenter_not_found");
+        }
+
+        var layout = SitePresenterList.Layout(webinar);
+        var bios = new Dictionary<Guid, PresenterBio>(layout.Bios ?? new Dictionary<Guid, PresenterBio>());
+        if (request.KeepPhoto)
+        {
+            request = request with { PhotoFileId = bios.GetValueOrDefault(request.PresenterId)?.PhotoFileId };
+        }
+        // The photo it already has stays allowed; a new one is an image of mine in the event's chat, as the banner (T-337).
+        if (request.PhotoFileId is { } photo && bios.GetValueOrDefault(request.PresenterId)?.PhotoFileId != photo
+            && !await db.Files.AnyAsync(file => file.Id == photo && file.ConversationId == meeting.ConversationId && file.UploadedBy == currentUser.UserId
+                && file.Status == FileStatus.Ready && file.Inline && file.ContentType.StartsWith("image/") && file.Size <= EventThemes.MaxImageBytes, ct))
+        {
+            throw AppException.BadRequest("event_image_invalid");
+        }
+
+        string? Clean(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+        var bio = new PresenterBio(Clean(request.Title), Clean(request.Bio), request.PhotoFileId);
+        if (bio is { Title: null, Bio: null, PhotoFileId: null })
+        {
+            bios.Remove(request.PresenterId);
+        }
+        else
+        {
+            bios[request.PresenterId] = bio;
+        }
+
+        webinar.SitePresenters = JsonSerializer.Serialize(layout with { Bios = bios }, WebinarRules.Json);
+        await db.SaveChangesAsync(ct);
+        return await SitePresenterList.OfAsync(db, meeting, webinar, ct);
+    }
+}
+
+public sealed class GetPresenterPhotoHandler(BlueChatDbContext db, BlueChat.Infrastructure.Storage.IObjectStore objects, BcSettings settings)
+    : IRequestHandler<GetPresenterPhoto, BlueChat.Infrastructure.Storage.StoredObject>
+{
+    public async Task<BlueChat.Infrastructure.Storage.StoredObject> Handle(GetPresenterPhoto request, CancellationToken ct)
+    {
+        var meeting = await db.Meetings.IgnoreQueryFilters().AsNoTracking()
+            .FirstOrDefaultAsync(m => m.JoinCode == request.Code && m.DeletedAt == null && m.Type == MeetingType.Webinar, ct) ?? throw AppException.NotFound("event_image_not_found");
+        var webinar = await db.Webinars.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(w => w.TenantId == meeting.TenantId && w.MeetingId == meeting.Id && w.DeletedAt == null, ct)
+            ?? throw AppException.NotFound("event_image_not_found");
+        // Only a presenter the site shows: a hidden one's photo is not given out either.
+        var shown = (await SitePresenterList.OfAsync(db, meeting, webinar, ct)).Where(p => !p.Hidden).Take(SitePresenterList.Shown).Any(p => p.Id == request.PresenterId);
+        var fileId = shown ? SitePresenterList.Layout(webinar).Bios?.GetValueOrDefault(request.PresenterId)?.PhotoFileId : null;
+        if (fileId is null)
+        {
+            throw AppException.NotFound("event_image_not_found");
+        }
+
+        var file = await db.Files.IgnoreQueryFilters().Where(file => file.Id == fileId && file.TenantId == meeting.TenantId && file.DeletedAt == null)
+            .Select(file => new { file.ObjectKey, file.ContentType }).SingleOrDefaultAsync(ct) ?? throw AppException.NotFound("event_image_not_found");
+        var stored = await objects.GetAsync(settings.FilesBucket, file.ObjectKey, ct) ?? throw AppException.NotFound("event_image_not_found");
+        return stored with { ContentType = file.ContentType };
     }
 }

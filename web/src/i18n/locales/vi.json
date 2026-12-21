@@ -3839,6 +3839,15 @@
     "window": "Đang hiện sự kiện từ {days} ngày trước tới {days} ngày tới; sự kiện xa hơn xem trên Lịch."
   },
   "webinar": {
+    "presentersHeading": "Người trình bày",
+    "editBio": "Sửa tiểu sử",
+    "bioOf": "Tiểu sử của {name}",
+    "bioPrivacy": "Tôn trọng quyền riêng tư của người trình bày: chỉ ghi những gì họ đồng ý cho hiện.",
+    "bioTitle": "Chức danh",
+    "bioText": "Tiểu sử",
+    "bioPhoto": "Ảnh",
+    "bioRemovePhoto": "Bỏ ảnh",
+    "saveBio": "Lưu",
     "shareEvent": "Chia sẻ sự kiện này",
     "shareByMail": "Email",
     "socialSharing": "Cho phép chia sẻ lên mạng xã hội từ trang sự kiện",

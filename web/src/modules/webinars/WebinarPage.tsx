@@ -84,7 +84,13 @@ export function WebinarPage({ signedIn, onSignIn }: { signedIn: boolean; onSignI
       <p className="bc-webinar-when">{when.format(new Date(w.startAt))} – {until.format(new Date(w.endAt))}</p>
       <p>{t("webinar.by", { name: w.organizerName })}</p>
       {/* The first six presenters, in the organiser's order (T-865). */}
-      {(w.presenters?.length ?? 0) > 0 && <p className="bc-webinar-speakers">{t("webinar.presentedBy", { names: w.presenters!.join(", ") })}</p>}
+      {(w.presenters?.length ?? 0) > 0 && <section className="bc-webinar-speakers" aria-label={t("webinar.presentersHeading")}>
+        <h2>{t("webinar.presentersHeading")}</h2>
+        <ul>{w.presenters!.map((p) => <li key={p.id}>
+          {p.photo && <img src={webinarsApi.presenterPhotoUrl(w.code, p.id)} alt={p.name} />}
+          <div><strong>{p.name}</strong>{p.title && <span>{p.title}</span>}{p.bio && <p>{p.bio}</p>}</div>
+        </li>)}</ul>
+      </section>}
       {w.descriptionHtml && <SafeHtml html={w.descriptionHtml} className="bc-webinar-details" />}
       {w.cancelled && <p role="alert">{t("webinar.cancelled")}</p>}
       {w.draft && <p className="bc-webinar-draft" role="status">{t("webinar.draftPage")}</p>}

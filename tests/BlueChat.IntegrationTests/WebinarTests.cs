@@ -374,7 +374,7 @@ public sealed class WebinarTests(StackFixture stack)
         }
 
         async Task<List<string?>> PageAsync() => (await DataAsync(await stack.Client(language: "en").GetAsync($"/api/v1/webinars/{code}")))
-            .GetProperty("presenters").EnumerateArray().Select(p => p.GetString()).ToList();
+            .GetProperty("presenters").EnumerateArray().Select(p => p.GetProperty("name").GetString()).ToList();
         (await PageAsync()).Should().Equal("Pat", "Sam", "Tom", "Uma", "Val", "Wes");
         // Sharing from the site (T-867): on by default for a public webinar; the organiser may turn it off.
         async Task<bool> SharingAsync() => (await DataAsync(await stack.Client(language: "en").GetAsync($"/api/v1/webinars/{code}"))).GetProperty("socialSharing").GetBoolean();
@@ -394,6 +394,23 @@ public sealed class WebinarTests(StackFixture stack)
             new { order = new[] { Id("Xia"), Guid.NewGuid() }, hidden = new[] { Id("Pat") } }));
         saved.EnumerateArray().First().GetProperty("name").GetString().Should().Be("Xia");
         (await PageAsync()).Should().Equal("Xia", "Sam", "Tom", "Uma", "Val", "Wes");
+
+        // Bios (T-868): the organiser writes one; the page carries it; a photo must be an image uploaded to the event, and none is served yet.
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{meetingId}/webinar/site-presenters/{Id("Sam")}/bio",
+            new { title = " Head of research, Contoso ", bio = "Sam leads the lab." }));
+        var sam = (await DataAsync(await stack.Client(language: "en").GetAsync($"/api/v1/webinars/{code}"))).GetProperty("presenters").EnumerateArray()
+            .Single(p => p.GetProperty("name").GetString() == "Sam");
+        (sam.GetProperty("title").GetString(), sam.GetProperty("bio").GetString(), sam.GetProperty("photo").GetBoolean())
+            .Should().Be(("Head of research, Contoso", "Sam leads the lab.", false));
+        (await CodeAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{meetingId}/webinar/site-presenters/{Id("Sam")}/bio",
+            new { photoFileId = Guid.NewGuid() }))).Should().Be("event_image_invalid");
+        (await stack.Client(language: "en").GetAsync($"/api/v1/events/{code}/presenters/{Id("Sam")}/photo")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await pat.Client.PutAsJsonAsync($"/api/v1/meetings/{meetingId}/webinar/site-presenters/{Id("Sam")}/bio", new { bio = "x" }))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        // Reordering keeps the bios.
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{meetingId}/webinar/site-presenters", new { order = new[] { Id("Sam") } }));
+        (await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{meetingId}/webinar/site-presenters"))).EnumerateArray().First()
+            .GetProperty("bio").GetString().Should().Be("Sam leads the lab.");
     }
     [Fact]
     public async Task An_external_presenter_comes_in_with_their_own_link_as_a_presenter_past_the_lobby()

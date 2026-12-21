@@ -3839,6 +3839,15 @@
     "window": "Showing events from {days} days back to {days} days ahead; older and later ones are on your calendar."
   },
   "webinar": {
+    "presentersHeading": "Presenters",
+    "editBio": "Edit bio",
+    "bioOf": "Bio of {name}",
+    "bioPrivacy": "Respect the presenter's privacy: add only what they agreed to show.",
+    "bioTitle": "Title",
+    "bioText": "Bio",
+    "bioPhoto": "Photo",
+    "bioRemovePhoto": "Remove photo",
+    "saveBio": "Save",
     "shareEvent": "Share this event",
     "shareByMail": "Email",
     "socialSharing": "Allow sharing to social media from event site",

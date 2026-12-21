@@ -10,7 +10,7 @@ import type { Me } from "../../api/types";
 import { useSession } from "../../store/session";
 
 const calls = {
-  publish: vi.fn(), externalPresenters: vi.fn(() => Promise.resolve([])), sitePresenters: vi.fn(() => Promise.resolve([])),
+  publish: vi.fn(), presenterPhotoUrl: vi.fn((code: string, id: string) => `/api/v1/events/${code}/presenters/${id}/photo`), externalPresenters: vi.fn(() => Promise.resolve([])), sitePresenters: vi.fn(() => Promise.resolve([])),
   page: vi.fn(), imageUrl: vi.fn((code: string, image: string) => `/api/v1/events/${code}/${image}`), theming: vi.fn(), saveTheming: vi.fn(), register: vi.fn(), cancel: vi.fn(), settings: vi.fn(), registrations: vi.fn(), answer: vi.fn(), publishRecording: vi.fn(), saveSettings: vi.fn(), exportCsv: vi.fn(),
 };
 vi.mock("../../api/webinars", async (original) => ({
@@ -123,6 +123,19 @@ describe("webinar registration page", () => {
     fireEvent.click(submit);
     expect(await screen.findByText(/You're registered/)).toBeTruthy();
     expect(calls.register).toHaveBeenCalledWith("123456789012", "Vy", "vy@ext.test", { company: "Acme" });
+  });
+
+  it("shows the presenters with their bios and photos (T-865, T-868)", async () => {
+    calls.page.mockResolvedValue({ ...launch, presenters: [
+      { id: "p1", name: "Sam", title: "Head of research", bio: "Sam leads the lab.", photo: true },
+      { id: "p2", name: "Pat", title: null, bio: null, photo: false },
+    ] });
+    open("/webinar/123456789012");
+    const section = await screen.findByRole("region", { name: "Presenters" });
+    expect(section.textContent).toContain("Head of research");
+    expect(section.textContent).toContain("Sam leads the lab.");
+    expect(within(section).getByRole("img", { name: "Sam" }).getAttribute("src")).toBe("/api/v1/events/123456789012/presenters/p1/photo");
+    expect(within(section).queryByRole("img", { name: "Pat" })).toBeNull();
   });
 
   it("offers sharing the public event once registered, unless the organiser turned it off (T-867)", async () => {

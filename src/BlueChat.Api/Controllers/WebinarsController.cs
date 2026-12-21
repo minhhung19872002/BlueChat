@@ -57,6 +57,24 @@ public sealed class WebinarsController(IMediator mediator) : ControllerBase
 
     public sealed record SitePresentersBody(IReadOnlyList<Guid>? Order, IReadOnlyList<Guid>? Hidden);
 
+    public sealed record PresenterBioBody(string? Title, string? Bio, Guid? PhotoFileId, bool? KeepPhoto);
+
+    /// <summary>A presenter's bio and photo on the event site (T-868).</summary>
+    [HttpPut("meetings/{meetingId:guid}/webinar/site-presenters/{presenterId:guid}/bio")]
+    public async Task<ApiResponse<IReadOnlyList<SitePresenterDto>>> SetPresenterBio(Guid meetingId, Guid presenterId, PresenterBioBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SetPresenterBio(meetingId, presenterId, body.Title, body.Bio, body.PhotoFileId, body.KeepPhoto == true), ct));
+
+    [AllowAnonymous]
+    [HttpGet("events/{code}/presenters/{presenterId:guid}/photo")]
+    public async Task<IActionResult> PresenterPhoto(string code, Guid presenterId, CancellationToken ct)
+    {
+        var stored = await mediator.Send(new GetPresenterPhoto(code, presenterId), ct);
+        Response.RegisterForDisposeAsync(stored);
+        Response.Headers.XContentTypeOptions = "nosniff";
+        Response.Headers.CacheControl = "public, max-age=300";
+        return File(stored.Content, stored.ContentType.StartsWith("image/", StringComparison.Ordinal) ? stored.ContentType : "application/octet-stream");
+    }
+
     /// <summary>Presenters on the event site (T-865): their order and who is hidden from attendees.</summary>
     [HttpGet("meetings/{meetingId:guid}/webinar/site-presenters")]
     public async Task<ApiResponse<IReadOnlyList<SitePresenterDto>>> SitePresenters(Guid meetingId, CancellationToken ct) =>
