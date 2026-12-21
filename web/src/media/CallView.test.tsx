@@ -321,6 +321,8 @@ describe("call view", () => {
     expect((await screen.findByLabelText("Content focus") as HTMLInputElement).checked).toBe(true);
     fireEvent.click(screen.getByLabelText("Content only"));
     expect(connection.setStageLayout).toHaveBeenCalledWith("contentOnly");
+    fireEvent.click(screen.getByLabelText("Dynamic: presenters arranged as they are added"));
+    expect(connection.setStageLayout).toHaveBeenCalledWith("dynamic");
     producing.rerender(<CallView snapshot={{ ...people, stageLayout: "contentOnly", stageLayoutBy: "Mai" }} connection={connection} callId="call-1" me="pre"
       role={1} permissions={15 | 128} meetingId="m1" onHangUp={() => undefined} />);
     expect(screen.getByText("Last changed by Mai")).toBeTruthy();
@@ -342,6 +344,13 @@ describe("call view", () => {
     // Without shared content their own layout is back.
     rerender(<CallView snapshot={{ ...people, sharing: [], stageLayout: "speakers" }} connection={watching} callId="call-1" permissions={0} onHangUp={() => undefined} />);
     expect((screen.getByRole("button", { name: "Grid" }) as HTMLButtonElement).disabled).toBe(false);
+    // The speaker layouts while nothing is shared (T-854): Classic, one presenter with the whole camera picture; Dynamic, all presenters.
+    rerender(<CallView snapshot={{ ...people, sharing: [], speakerLayout: "classic" }} connection={watching} callId="call-1" permissions={0} onHangUp={() => undefined} />);
+    expect(document.querySelector(".bc-call-grid")?.getAttribute("data-speakers")).toBe("classic");
+    expect(document.querySelector(".bc-call-grid")?.getAttribute("data-layout")).toBe("speaker");
+    rerender(<CallView snapshot={{ ...people, sharing: [], speakerLayout: "dynamic" }} connection={watching} callId="call-1" permissions={0} onHangUp={() => undefined} />);
+    expect(setView.mock.lastCall![0]).toMatchObject({ tiles: ["pre", "lan"] });
+    expect(document.querySelector(".bc-call-grid")?.getAttribute("data-speakers")).toBe("dynamic");
     vi.unstubAllGlobals();
   });
 

@@ -57,6 +57,13 @@ export function namedRoster(participants: CallParticipant[], self: string, hidde
 
 export const STAGE_LAYOUTS = ["speakers", "content", "contentOnly"] as const;
 export type StageLayout = typeof STAGE_LAYOUTS[number];
+/**
+ * A town hall's speaker layouts while nothing is shared (T-854; Microsoft Support "Manage what attendees see in Microsoft Teams": Classic
+ * "Shows the presenter's full camera view."; Dynamic "Arranges presenter videos dynamically as presenters are added."). Panelist needs the
+ * video background removed, which BlueChat does not do (T-302).
+ */
+export const SPEAKER_LAYOUTS = ["classic", "dynamic"] as const;
+export type SpeakerLayout = typeof SPEAKER_LAYOUTS[number];
 export interface CallParticipant { id: string; name: string }
 
 /** One finished real-time text message (T-639): who typed it (a node id) and what. */
@@ -179,6 +186,9 @@ export interface CallSnapshot {
   stageLayout?: StageLayout | null;
   /** Who chose it last (T-506). */
   stageLayoutBy?: string | null;
+  /** The speaker layout producers chose for when nothing is shared (T-854), and by whom. */
+  speakerLayout?: SpeakerLayout | null;
+  speakerLayoutBy?: string | null;
   /** My connection to the node (T-166), from its round trip and loss; null until measured. */
   quality: Quality | null;
   /** My microphone hears me talking while I am muted (T-167). */
@@ -545,7 +555,7 @@ export class CallConnection {
   }
 
   /** A town hall's producer chooses how the audience sees shared content (T-502). */
-  setStageLayout(layout: StageLayout): void {
+  setStageLayout(layout: StageLayout | SpeakerLayout): void {
     this.send({ type: "stagelayout", layout });
   }
 
@@ -974,6 +984,8 @@ export class CallConnection {
       case "stagelayout":
         if (STAGE_LAYOUTS.includes(message.layout as StageLayout)) {
           this.update({ stageLayout: message.layout as StageLayout, stageLayoutBy: typeof message.by === "string" && message.by ? message.by : null });
+        } else if (SPEAKER_LAYOUTS.includes(message.layout as SpeakerLayout)) {
+          this.update({ speakerLayout: message.layout as SpeakerLayout, speakerLayoutBy: typeof message.by === "string" && message.by ? message.by : null });
         }
         break;
       case "spotlight":

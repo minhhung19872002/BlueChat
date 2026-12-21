@@ -417,7 +417,13 @@ public static class Signals
     /// How a town hall's audience sees shared content (T-502; Microsoft Support "Manage what attendees see in Microsoft Teams", read
     /// 2026-12-14, "Focus on content"): the presenters emphasised, the content larger than the presenters, or the content only.
     /// </summary>
-    public static readonly IReadOnlySet<string> StageLayouts = new HashSet<string>(StringComparer.Ordinal) { "speakers", "content", "contentOnly" };
+    public static readonly IReadOnlySet<string> StageLayouts = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "speakers", "content", "contentOnly", "classic", "dynamic",
+    };
+
+    /// <summary>The town hall's speaker layouts (T-854), chosen apart from the shared-content ones: Classic and Dynamic (Panelist needs background removal, T-302).</summary>
+    public static readonly IReadOnlySet<string> SpeakerLayouts = new HashSet<string>(StringComparer.Ordinal) { "classic", "dynamic" };
 
     /// <summary>The layout a producer chose for the audience (T-502), and who chose it last (T-506, "Last updated by").</summary>
     public static string StageLayout(StageChoice choice) => JsonSerializer.Serialize(new { v = Version, type = "stagelayout", layout = choice.Layout, by = choice.By });

@@ -24,6 +24,10 @@ public sealed class CallRoom : IDisposable
 
     /// <summary>How the audience sees shared content (T-502); null until a producer chooses.</summary>
     private StageChoice? _stageLayout;
+    /// <summary>How the audience sees the speakers when nothing is shared (T-854); null until a producer chooses.</summary>
+    private StageChoice? _speakerLayout;
+
+    private ref StageChoice? LayoutSlot(string layout) => ref Signals.SpeakerLayouts.Contains(layout) ? ref _speakerLayout : ref _stageLayout;
     /// <summary>On an edge: the origin's call is being recorded.</summary>
     private bool _remoteRecording;
     private readonly ConcurrentDictionary<string, MediaState> _states = new(StringComparer.Ordinal);
@@ -124,6 +128,11 @@ public sealed class CallRoom : IDisposable
         if (Volatile.Read(ref _stageLayout) is { } stageLayout)
         {
             channel.Send(Signals.StageLayout(stageLayout));
+        }
+
+        if (Volatile.Read(ref _speakerLayout) is { } speakerLayout)
+        {
+            channel.Send(Signals.StageLayout(speakerLayout));
         }
 
         // Screens already being shared show at once, not only when the next one starts or stops.
@@ -523,7 +532,7 @@ public sealed class CallRoom : IDisposable
         }
 
         var choice = new StageChoice(layout, session.DisplayName);
-        if (Interlocked.Exchange(ref _stageLayout, choice) != choice)
+        if (Interlocked.Exchange(ref LayoutSlot(layout), choice) != choice)
         {
             Broadcast(Signals.StageLayout(choice));
             foreach (var relay in _relays.Values)
@@ -841,6 +850,11 @@ public sealed class CallRoom : IDisposable
             relay.StageLayout(stageLayout);
         }
 
+        if (Volatile.Read(ref _speakerLayout) is { } speakerLayout)
+        {
+            relay.StageLayout(speakerLayout);
+        }
+
         if (_tap is not null)
         {
             relay.Recording(true);
@@ -964,7 +978,7 @@ public sealed class CallRoom : IDisposable
                 break;
             case "stagelayout" when message.Layout is { } layout && Signals.StageLayouts.Contains(layout):
                 var chosen = new StageChoice(layout, message.By ?? "");
-                Volatile.Write(ref _stageLayout, chosen);
+                Volatile.Write(ref LayoutSlot(layout), chosen);
                 Broadcast(Signals.StageLayout(chosen));
                 break;
             case "spotlight":

@@ -775,3 +775,6 @@
 .bc-rtt-window { margin: 0; height: 100vh; background: #1f1f1f; color: #f5f5f5; }
 .bc-rtt-window > div, .bc-rtt-window .bc-call-rtt { height: 100%; }
 .bc-call-rtt-elsewhere { opacity: 0.8; }
+
+/* Classic speaker layout for a town hall's audience (T-854): the presenter's whole camera picture, not cropped. */
+.bc-call-grid[data-speakers="classic"] .bc-call-tile video { object-fit: contain; background: #000; }

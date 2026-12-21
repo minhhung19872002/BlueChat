@@ -37,7 +37,7 @@ import { TownHallPollsPanel, useNewPollOpens, useTownHallPolls } from "./TownHal
 import { CallPermission, CallResponse, CallRole, callsApi, runsMeeting, type CallInfo } from "../api/calls";
 import { useCallContext } from "./callContext";
 import { useTranslation } from "react-i18next";
-import { BESIDE_DEFAULT, BESIDE_MAX, BESIDE_MIN, LARGE_GALLERY, LARGE_GALLERY_CAMERAS, PAGE_SIZES, REACTIONS, STAGE_LAYOUTS, namedRoster, slotsFor, type BesideSide, type CallConnection, type CallSnapshot, type PageSize } from "./callConnection";
+import { BESIDE_DEFAULT, BESIDE_MAX, BESIDE_MIN, LARGE_GALLERY, LARGE_GALLERY_CAMERAS, PAGE_SIZES, REACTIONS, SPEAKER_LAYOUTS, STAGE_LAYOUTS, namedRoster, slotsFor, type BesideSide, type CallConnection, type CallSnapshot, type PageSize } from "./callConnection";
 import { arrange, type Layout } from "./layout";
 import { onHost, offWhenLocked } from "../desktop/bridge";
 import { messageReportsApi } from "../api/messageReports";
@@ -692,7 +692,11 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   // Microsoft Teams", read 2026-12-14): the presenters emphasised (the speaker layout, the content smaller), the content larger, or the content only.
   const viewOnly = ((snapshot.permissions ?? ticketPermissions) & (CallPermission.Microphone | CallPermission.Camera | CallPermission.ScreenShare)) === 0;
   const eventLayout = viewOnly && snapshot.sharing.length > 0 ? snapshot.stageLayout ?? null : null;
-  const shownLayout: Layout = eventLayout === "speakers" ? "speaker" : eventLayout ? "content" : layout;
+  // With nothing shared, the speaker layout producers chose (T-854): Classic, one presenter at a time with the whole camera picture;
+  // Dynamic, every presenter side by side, the grid growing as they are added.
+  const speakerLayout = viewOnly && snapshot.sharing.length === 0 ? snapshot.speakerLayout ?? null : null;
+  const shownLayout: Layout = eventLayout === "speakers" ? "speaker" : eventLayout ? "content"
+    : speakerLayout === "classic" ? "speaker" : speakerLayout === "dynamic" ? "grid" : layout;
   const arrangement = arrange({ participants: snapshot.participants.map((p) => p.id), sharing: snapshot.sharing, speaker: snapshot.speaker,
     spotlight: snapshot.spotlight, pinned, hideCameraOff, videoFirst, cameraOff, layout: shownLayout, page, slots: slotsFor(pageSize), perPage: pageSize, signers,
     contentOnly: eventLayout === "contentOnly" || (eventLayout === null && focusContent && layout === "content"), beside: !!snapshot.sharing[0] && snapshot.states[snapshot.sharing[0]]?.beside === true });
@@ -1191,6 +1195,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
           window.addEventListener("pointerup", up);
         }} />}
       <div ref={gallery} className="bc-call-grid" data-count={Math.max(1, arrangement.tiles.length)} data-layout={arrangement.big ? "speaker" : layout}
+        data-speakers={speakerLayout ?? undefined}
         data-top={galleryTop && arrangement.big ? true : undefined}
         style={{ "--bc-call-strip": `${stripSize}rem`,
           // Above the speaker: the strip's rows first, the speaker in the rest.
@@ -1277,6 +1282,12 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
             onChange={() => connection.setStageLayout(l)} />{t(`townHall.stageLayout_${l}`)}</label>)}
           {/* "Last updated by" (T-506): producers see who changed the audience's layout last. */}
           {snapshot.stageLayoutBy && <small>{t("townHall.stageLayoutBy", { name: snapshot.stageLayoutBy })}</small>}
+        </fieldset>}
+        {/* "Focus on speakers in a town hall" (T-854): how the audience sees presenters while nothing is shared. */}
+        {manages && townHall && <fieldset className="bc-call-stage-layout"><legend>{t("townHall.speakerLayout")}</legend>
+          {SPEAKER_LAYOUTS.map((l) => <label key={l}><input type="radio" name="bc-speaker-layout" checked={snapshot.speakerLayout === l}
+            onChange={() => connection.setStageLayout(l)} />{t(`townHall.speakerLayout_${l}`)}</label>)}
+          {snapshot.speakerLayoutBy && <small>{t("townHall.stageLayoutBy", { name: snapshot.speakerLayoutBy })}</small>}
         </fieldset>}
         {/* The size of the strip of small tiles beside the speaker (T-353), kept on this device. */}
         <label>{t("call.galleryStrip")}<input type="range" min={STRIP_MIN} max={STRIP_MAX} step={0.5} value={stripSize}

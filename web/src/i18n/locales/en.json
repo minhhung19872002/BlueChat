@@ -3968,6 +3968,9 @@
   },
   "townHall": {
     "stageLayout": "Attendees see shared content as",
+    "speakerLayout": "Attendees see speakers as",
+    "speakerLayout_classic": "Classic: one presenter, full camera view",
+    "speakerLayout_dynamic": "Dynamic: presenters arranged as they are added",
     "stageLayoutBy": "Last changed by {name}",
     "stageLayout_speakers": "Speaker focus",
     "stageLayout_content": "Content focus",

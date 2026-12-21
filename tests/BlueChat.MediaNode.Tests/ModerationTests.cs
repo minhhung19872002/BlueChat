@@ -628,6 +628,14 @@ public sealed class ModerationTests : IAsyncLifetime
         chosen.GetProperty("by").GetString().Should().Be("Producer", "who changed it last shows (T-506)");
         var later = await JoinAsync(call, "Later", CallPermissions.React);
         (await NextAsync(later.Socket, "stagelayout")).GetProperty("layout").GetString().Should().Be("contentOnly", "someone arriving gets the layout");
+        // The speaker layout (T-854) is a choice of its own: it does not replace the content layout, and both reach late arrivals.
+        await SendAsync(producer.Socket, new { v = 1, type = "stagelayout", layout = "dynamic" });
+        (await NextAsync(viewer.Socket, "stagelayout")).GetProperty("layout").GetString().Should().Be("dynamic");
+        var last = await JoinAsync(call, "Last", CallPermissions.React);
+        (await NextAsync(last.Socket, "stagelayout")).GetProperty("layout").GetString().Should().Be("contentOnly");
+        (await NextAsync(last.Socket, "stagelayout")).GetProperty("layout").GetString().Should().Be("dynamic");
+        await SendAsync(producer.Socket, new { v = 1, type = "stagelayout", layout = "panelist" });
+        (await NextAsync(producer.Socket, "error")).GetProperty("code").GetString().Should().Be("bad_message", "Panelist needs background removal");
         await SendAsync(producer.Socket, new { v = 1, type = "stagelayout", layout = "sideways" });
         (await NextAsync(producer.Socket, "error")).GetProperty("code").GetString().Should().Be("bad_message");
     }

@@ -3968,6 +3968,9 @@
   },
   "townHall": {
     "stageLayout": "Người dự xem nội dung chia sẻ theo",
+    "speakerLayout": "Người dự thấy người trình bày theo",
+    "speakerLayout_classic": "Cổ điển: một người trình bày, trọn khung hình camera",
+    "speakerLayout_dynamic": "Linh hoạt: xếp người trình bày khi có thêm người",
     "stageLayoutBy": "Thay đổi gần nhất bởi {name}",
     "stageLayout_speakers": "Tập trung vào người nói",
     "stageLayout_content": "Tập trung vào nội dung",
