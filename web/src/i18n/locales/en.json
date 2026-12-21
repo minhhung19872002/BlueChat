@@ -3839,6 +3839,17 @@
     "window": "Showing events from {days} days back to {days} days ahead; older and later ones are on your calendar."
   },
   "webinar": {
+    "sitePresenters": "Presenters on the event site",
+    "sitePresentersHint": "The first six presenters not hidden appear on the event site, in this order.",
+    "externalShort": "external",
+    "hiddenFromAttendees": "hidden",
+    "onSite": "on the site",
+    "notOnSite": "not on the site (only six are shown)",
+    "toTop": "To top",
+    "toBottom": "To bottom",
+    "hideFromAttendees": "Hide from attendees",
+    "showToAttendees": "Show to attendees",
+    "presentedBy": "Presenters: {names}",
     "externalPresenters": "External presenters",
     "externalPresentersHint": "Up to 20 people from outside your organisation. Each gets their own link that lets them in as a presenter without waiting in the lobby; don't forward it.",
     "copyLink": "Copy link",

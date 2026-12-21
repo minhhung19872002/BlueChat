@@ -3839,6 +3839,17 @@
     "window": "Đang hiện sự kiện từ {days} ngày trước tới {days} ngày tới; sự kiện xa hơn xem trên Lịch."
   },
   "webinar": {
+    "sitePresenters": "Người trình bày trên trang sự kiện",
+    "sitePresentersHint": "Sáu người trình bày đầu tiên không bị ẩn hiện trên trang sự kiện, theo thứ tự này.",
+    "externalShort": "bên ngoài",
+    "hiddenFromAttendees": "đang ẩn",
+    "onSite": "có trên trang",
+    "notOnSite": "không có trên trang (chỉ hiện sáu người)",
+    "toTop": "Lên đầu",
+    "toBottom": "Xuống cuối",
+    "hideFromAttendees": "Ẩn với người dự",
+    "showToAttendees": "Hiện với người dự",
+    "presentedBy": "Người trình bày: {names}",
     "externalPresenters": "Người trình bày bên ngoài",
     "externalPresentersHint": "Tối đa 20 người ngoài tổ chức. Mỗi người nhận một liên kết riêng để vào với vai trò người trình bày mà không phải chờ ở phòng chờ; đừng chuyển tiếp liên kết này.",
     "copyLink": "Sao chép liên kết",

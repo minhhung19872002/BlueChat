@@ -82,6 +82,8 @@ export function WebinarPage({ signedIn, onSignIn }: { signedIn: boolean; onSignI
       <h1>{w.title}</h1>
       <p className="bc-webinar-when">{when.format(new Date(w.startAt))} – {until.format(new Date(w.endAt))}</p>
       <p>{t("webinar.by", { name: w.organizerName })}</p>
+      {/* The first six presenters, in the organiser's order (T-865). */}
+      {(w.presenters?.length ?? 0) > 0 && <p className="bc-webinar-speakers">{t("webinar.presentedBy", { names: w.presenters!.join(", ") })}</p>}
       {w.descriptionHtml && <SafeHtml html={w.descriptionHtml} className="bc-webinar-details" />}
       {w.cancelled && <p role="alert">{t("webinar.cancelled")}</p>}
       {w.draft && <p className="bc-webinar-draft" role="status">{t("webinar.draftPage")}</p>}

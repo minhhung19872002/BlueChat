@@ -55,6 +55,17 @@ public sealed class WebinarsController(IMediator mediator) : ControllerBase
 
     public sealed record PresenterBody(string Name, string Email);
 
+    public sealed record SitePresentersBody(IReadOnlyList<Guid>? Order, IReadOnlyList<Guid>? Hidden);
+
+    /// <summary>Presenters on the event site (T-865): their order and who is hidden from attendees.</summary>
+    [HttpGet("meetings/{meetingId:guid}/webinar/site-presenters")]
+    public async Task<ApiResponse<IReadOnlyList<SitePresenterDto>>> SitePresenters(Guid meetingId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetSitePresenters(meetingId), ct));
+
+    [HttpPut("meetings/{meetingId:guid}/webinar/site-presenters")]
+    public async Task<ApiResponse<IReadOnlyList<SitePresenterDto>>> SaveSitePresenters(Guid meetingId, SitePresentersBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SaveSitePresenters(meetingId, body.Order ?? [], body.Hidden ?? []), ct));
+
     /// <summary>External presenters (T-864): each with their own link past the lobby.</summary>
     [HttpGet("meetings/{meetingId:guid}/webinar/external-presenters")]
     public async Task<ApiResponse<IReadOnlyList<ExternalPresenterDto>>> ExternalPresenters(Guid meetingId, CancellationToken ct) =>

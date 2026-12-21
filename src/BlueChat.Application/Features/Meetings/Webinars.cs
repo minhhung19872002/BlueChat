@@ -31,7 +31,9 @@ public sealed record WebinarSettingsDto(bool Public, int? Capacity, bool Require
 /// <summary>What anyone with the link sees of a webinar (its registration page).</summary>
 public sealed record WebinarPageDto(string Code, string Title, string? DescriptionHtml, DateTimeOffset StartAt, DateTimeOffset EndAt, string TimeZone,
     string OrganizerName, bool Public, bool RegistrationOpen, int? SeatsLeft, IReadOnlyList<WebinarQuestion> Questions, bool Cancelled,
-    EventThemingDto? Theming = null, DateTimeOffset? RegistrationOpensAt = null, bool Recording = false, bool Draft = false);
+    EventThemingDto? Theming = null, DateTimeOffset? RegistrationOpensAt = null, bool Recording = false, bool Draft = false,
+    // The presenters shown on the event site (T-865): the first six not hidden, in the organiser's order.
+    IReadOnlyList<string>? Presenters = null);
 
 /// <summary>A registration; <paramref name="AttendedSeconds"/>: time in the webinar's calls all told (T-188), null if they never came.</summary>
 public sealed record WebinarRegistrationDto(Guid Id, string Name, string Email, RegistrationStatus Status, DateTimeOffset RegisteredAt,
@@ -382,7 +384,8 @@ public sealed class GetWebinarPageHandler(BlueChatDbContext db, WebinarLookup lo
         var left = webinar.Capacity is { } cap ? Math.Max(0, cap - await lookup.TakenAsync(meeting.Id, ct)) : (int?)null;
         return new WebinarPageDto(meeting.JoinCode, meeting.Title, meeting.DescriptionHtml, meeting.StartAt, meeting.EndAt, meeting.TimeZone, organizer,
             webinar.Public, WebinarRules.Open(webinar, meeting, clock.GetUtcNow()), left, WebinarRules.Questions(webinar.Questions), meeting.CancelledAt is not null,
-            EventThemingDto.Of(meeting), WebinarRules.OpensLater(webinar, clock.GetUtcNow()), webinar.RecordingId is not null, draft);
+            EventThemingDto.Of(meeting), WebinarRules.OpensLater(webinar, clock.GetUtcNow()), webinar.RecordingId is not null, draft,
+            (await SitePresenterList.OfAsync(db, meeting, webinar, ct)).Where(p => !p.Hidden).Take(SitePresenterList.Shown).Select(p => p.Name).ToList());
     }
 }
 
@@ -912,5 +915,75 @@ public sealed class RemoveExternalPresenterHandler(BlueChatDbContext db, Externa
         }
 
         await db.SaveChangesAsync(ct);
+    }
+}
+
+/// <summary>
+/// Presenters on the event site (T-865; Microsoft Support "Schedule a webinar in Microsoft Teams", read 2026-12-21: "the first six presenters
+/// in the presenter list will appear on the event site"; "To top", "To bottom", "Hide from attendees"): the webinar's presenters of the
+/// organisation and its external presenters (T-864), in the organiser's order (new ones last), each shown or hidden.
+/// </summary>
+public sealed record SitePresenterDto(Guid Id, string Name, bool External, bool Hidden);
+
+public sealed record SitePresentersLayout(IReadOnlyList<Guid>? Order, IReadOnlyList<Guid>? Hidden);
+
+public sealed record GetSitePresenters(Guid MeetingId) : IRequest<IReadOnlyList<SitePresenterDto>>;
+
+public sealed record SaveSitePresenters(Guid MeetingId, IReadOnlyList<Guid> Order, IReadOnlyList<Guid> Hidden) : IRequest<IReadOnlyList<SitePresenterDto>>;
+
+public sealed class SaveSitePresentersValidator : AbstractValidator<SaveSitePresenters>
+{
+    public SaveSitePresentersValidator()
+    {
+        RuleFor(r => r.Order).NotNull().Must(o => o.Count <= 200);
+        RuleFor(r => r.Hidden).NotNull().Must(o => o.Count <= 200);
+    }
+}
+
+internal static class SitePresenterList
+{
+    public const int Shown = 6;
+
+    public static async Task<IReadOnlyList<SitePresenterDto>> OfAsync(BlueChatDbContext db, Meeting meeting, Webinar webinar, CancellationToken ct)
+    {
+        var ids = MeetingOptionsDto.Read(meeting.Options).PresenterIds;
+        // Read across the query filter: the page is also served to people of other organisations.
+        var users = await db.Users.IgnoreQueryFilters().AsNoTracking().Where(u => u.TenantId == meeting.TenantId && ids.Contains(u.Id))
+            .ToDictionaryAsync(u => u.Id, u => u.DisplayName, ct);
+        var external = await db.WebinarRegistrations.IgnoreQueryFilters().AsNoTracking()
+            .Where(r => r.TenantId == meeting.TenantId && r.MeetingId == meeting.Id && r.Presenter && r.DeletedAt == null).OrderBy(r => r.CreatedAt)
+            .Select(r => new { r.Id, r.Name }).ToListAsync(ct);
+        var all = ids.Where(users.ContainsKey).Select(id => (Id: id, Name: users[id], External: false))
+            .Concat(external.Select(r => (r.Id, r.Name, External: true))).ToList();
+        var layout = JsonSerializer.Deserialize<SitePresentersLayout>(webinar.SitePresenters, WebinarRules.Json) ?? new SitePresentersLayout(null, null);
+        var order = (layout.Order ?? []).Select((id, i) => (id, i)).GroupBy(x => x.id).ToDictionary(g => g.Key, g => g.First().i);
+        var hidden = (layout.Hidden ?? []).ToHashSet();
+        return all.Select((p, i) => (p, i)).OrderBy(x => order.TryGetValue(x.p.Id, out var at) ? at : int.MaxValue).ThenBy(x => x.i)
+            .Select(x => new SitePresenterDto(x.p.Id, x.p.Name, x.p.External, hidden.Contains(x.p.Id))).ToList();
+    }
+}
+
+public sealed class GetSitePresentersHandler(BlueChatDbContext db, MeetingAccess access) : IRequestHandler<GetSitePresenters, IReadOnlyList<SitePresenterDto>>
+{
+    public async Task<IReadOnlyList<SitePresenterDto>> Handle(GetSitePresenters request, CancellationToken ct)
+    {
+        var meeting = await access.RequireOrganizerAsync(request.MeetingId, ct);
+        var webinar = await db.Webinars.AsNoTracking().FirstOrDefaultAsync(w => w.MeetingId == meeting.Id, ct) ?? throw AppException.NotFound("webinar_not_found");
+        return await SitePresenterList.OfAsync(db, meeting, webinar, ct);
+    }
+}
+
+public sealed class SaveSitePresentersHandler(BlueChatDbContext db, MeetingAccess access) : IRequestHandler<SaveSitePresenters, IReadOnlyList<SitePresenterDto>>
+{
+    public async Task<IReadOnlyList<SitePresenterDto>> Handle(SaveSitePresenters request, CancellationToken ct)
+    {
+        var meeting = await access.RequireOrganizerAsync(request.MeetingId, ct);
+        var webinar = await db.Webinars.FirstOrDefaultAsync(w => w.MeetingId == meeting.Id, ct) ?? throw AppException.NotFound("webinar_not_found");
+        // Only the webinar's own presenters are kept; someone taken off since drops out.
+        var known = (await SitePresenterList.OfAsync(db, meeting, webinar, ct)).Select(p => p.Id).ToHashSet();
+        webinar.SitePresenters = JsonSerializer.Serialize(new SitePresentersLayout(request.Order.Where(known.Contains).Distinct().ToList(),
+            request.Hidden.Where(known.Contains).Distinct().ToList()), WebinarRules.Json);
+        await db.SaveChangesAsync(ct);
+        return await SitePresenterList.OfAsync(db, meeting, webinar, ct);
     }
 }

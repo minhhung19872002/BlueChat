@@ -333,6 +333,34 @@ public sealed class WebinarTests(StackFixture stack)
         (await JoinAsync(second)).Should().Be(BlueChat.Application.Features.Calls.GuestState.Admitted);
     }
     [Fact]
+    public async Task The_event_site_shows_the_presenters_in_the_organisers_order_without_the_hidden_ones()
+    {
+        // T-865: "the first six presenters in the presenter list will appear on the event site"; "To top", "Hide from attendees".
+        var tenant = "wsp-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var pat = await PersonAsync(tenant, "Pat");
+        var meeting = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/webinars", Webinar("Panel", true, null, false, false, [], [pat.Id])));
+        var (meetingId, code) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("joinCode").GetString()!);
+        foreach (var name in new[] { "Sam", "Tom", "Uma", "Val", "Wes", "Xia" })
+        {
+            await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/meetings/{meetingId}/webinar/external-presenters", new { name, email = $"{name.ToLowerInvariant()}-{tenant}@ext.test" }));
+        }
+
+        async Task<List<string?>> PageAsync() => (await DataAsync(await stack.Client(language: "en").GetAsync($"/api/v1/webinars/{code}")))
+            .GetProperty("presenters").EnumerateArray().Select(p => p.GetString()).ToList();
+        (await PageAsync()).Should().Equal("Pat", "Sam", "Tom", "Uma", "Val", "Wes");
+        var list = (await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{meetingId}/webinar/site-presenters"))).EnumerateArray().ToList();
+        list.Select(p => p.GetProperty("external").GetBoolean()).Should().Equal(false, true, true, true, true, true, true);
+        Guid Id(string name) => list.Single(p => p.GetProperty("name").GetString() == name).GetProperty("id").GetGuid();
+
+        (await pat.Client.PutAsJsonAsync($"/api/v1/meetings/{meetingId}/webinar/site-presenters", new { order = new[] { Id("Xia") } }))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden, "presenters do not arrange the site");
+        var saved = await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{meetingId}/webinar/site-presenters",
+            new { order = new[] { Id("Xia"), Guid.NewGuid() }, hidden = new[] { Id("Pat") } }));
+        saved.EnumerateArray().First().GetProperty("name").GetString().Should().Be("Xia");
+        (await PageAsync()).Should().Equal("Xia", "Sam", "Tom", "Uma", "Val", "Wes");
+    }
+    [Fact]
     public async Task An_external_presenter_comes_in_with_their_own_link_as_a_presenter_past_the_lobby()
     {
         // T-864: "add up to 20 external presenters"; "a unique join link that'll allow them to enter the webinar without waiting in the lobby".

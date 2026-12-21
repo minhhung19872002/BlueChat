@@ -34,6 +34,9 @@ export interface WebinarSettings {
   publishedAt?: string | null;
 }
 
+/** A presenter as the event site lists them (T-865). */
+export interface SitePresenter { id: string; name: string; external: boolean; hidden: boolean }
+
 /** An external presenter (T-864) with their own join link. */
 export interface ExternalPresenter { id: string; name: string; email: string; link: string | null }
 
@@ -70,6 +73,8 @@ export interface WebinarPage {
   recording?: boolean;
   /** Not published yet (T-860): only its organiser sees the page ("View draft"). */
   draft?: boolean;
+  /** The presenters shown on the event site (T-865), in the organiser's order. */
+  presenters?: string[];
 }
 
 /** An event's banner, logo and theme colour (T-337); file ids only in the organisers' view. */
@@ -143,6 +148,10 @@ export const webinarsApi = {
   create: (input: WebinarInput) => request<Meeting>("POST", "/api/v1/webinars", input),
   settings: (meetingId: string) => request<WebinarSettings>("GET", `/api/v1/meetings/${meetingId}/webinar`),
   saveSettings: (meetingId: string, settings: WebinarSettings) => request<WebinarSettings>("PUT", `/api/v1/meetings/${meetingId}/webinar`, settings),
+  /** Presenters on the event site (T-865). */
+  sitePresenters: (meetingId: string) => request<SitePresenter[]>("GET", `/api/v1/meetings/${meetingId}/webinar/site-presenters`),
+  saveSitePresenters: (meetingId: string, order: string[], hidden: string[]) =>
+    request<SitePresenter[]>("PUT", `/api/v1/meetings/${meetingId}/webinar/site-presenters`, { order, hidden }),
   /** External presenters (T-864). */
   externalPresenters: (meetingId: string) => request<ExternalPresenter[]>("GET", `/api/v1/meetings/${meetingId}/webinar/external-presenters`),
   addExternalPresenter: (meetingId: string, name: string, email: string) =>
