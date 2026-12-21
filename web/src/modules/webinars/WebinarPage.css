@@ -62,3 +62,9 @@
 .bc-webinar-insights { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; margin: 0.5rem 0; }
 .bc-webinar-insights dt { font-size: 0.8rem; opacity: 0.8; }
 .bc-webinar-insights dd { margin: 0; font-size: 1.25rem; font-weight: 600; }
+.bc-webinar-daily { margin: 0.5rem 0; }
+.bc-webinar-daily figcaption { font-size: 0.8rem; opacity: 0.8; margin-bottom: 0.25rem; }
+.bc-webinar-daily ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.2rem; max-height: 12rem; overflow-y: auto; }
+.bc-webinar-daily li { display: grid; grid-template-columns: 4.5rem 1fr 2.5rem; align-items: center; gap: 0.5rem; font-size: 0.8rem; }
+.bc-webinar-daily-bar { height: 0.6rem; min-width: 2px; border-radius: 2px; background: currentColor; opacity: 0.55; justify-self: start; }
+.bc-webinar-daily-count { text-align: end; }

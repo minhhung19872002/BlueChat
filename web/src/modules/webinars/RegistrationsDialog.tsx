@@ -84,6 +84,21 @@ export function RegistrationsDialog({ meeting, onClose }: { meeting: Meeting; on
     void webinarsApi.saveSettings(meeting.id, { ...settings.data, registrationOpen: !settings.data.registrationOpen })
       .then((saved) => queryClient.setQueryData(["webinar-settings", meeting.id], saved)).catch(fail);
   };
+  // T-876: "Select Insights. You can download the data from there." Built here from what the dialog already shows.
+  const downloadInsights = () => {
+    if (!insights.data) return;
+    const data = insights.data;
+    const lines = [`${t("webinar.insightMetric")},${t("webinar.insightValue")}`,
+      ...INSIGHT_KEYS.map((k) => `${csvCell(t(`webinar.insight.${k}`))},${data[k]}`),
+      "", `${t("webinar.insightDate")},${t("webinar.insightSignUps")}`,
+      ...(data.daily ?? []).map((d) => `${d.date},${d.registrations}`)];
+    const url = URL.createObjectURL(new Blob(["\uFEFF" + lines.join("\r\n") + "\r\n"], { type: "text/csv" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "insights.csv";
+    link.click();
+    URL.revokeObjectURL(url);
+  };
   const download = async () => {
     setError(null);
     try {
@@ -167,9 +182,10 @@ export function RegistrationsDialog({ meeting, onClose }: { meeting: Meeting; on
           {t(settings.data.public ? "webinar.attendeeMailsPublic" : "webinar.attendeeMailsFixed")}</p>}
       </fieldset>}
       {insights.data && <dl className="bc-webinar-insights" aria-label={t("webinar.insights")}>
-        {(["pageViews", "registered", "pending", "waitlisted", "rejected", "cancelled", "attended"] as const).map((k) =>
-          <div key={k}><dt>{t(`webinar.insight.${k}`)}</dt><dd>{insights.data[k]}</dd></div>)}
+        {INSIGHT_KEYS.map((k) => <div key={k}><dt>{t(`webinar.insight.${k}`)}</dt><dd>{insights.data[k]}</dd></div>)}
       </dl>}
+      {insights.data && (insights.data.daily?.length ?? 0) > 0 && <DailySignUps daily={insights.data.daily!} locale={i18n.language} />}
+      {insights.data && <button type="button" onClick={downloadInsights}>{t("webinar.downloadInsights")}</button>}
       {list.data?.length === 0 && <p>{t("webinar.noRegistrations")}</p>}
       {list.data && list.data.length > 0 && <div className="bc-webinar-bulk">
         <label>{t("webinar.status")}<select value={String(statusFilter)} onChange={(e) => {
@@ -255,3 +271,27 @@ function RegistrationTime({ label, timeLabel, saveLabel, saved, first, last, onS
 
 /** When the first reminder may go: from an hour ("a minimum of one hour before the event starts") to a week before. */
 const REMINDER_HOURS = [1, 2, 4, 12, 24, 48, 72, 168];
+
+const INSIGHT_KEYS = ["pageViews", "registered", "pending", "waitlisted", "rejected", "cancelled", "attended"] as const;
+
+function csvCell(value: string): string {
+  return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+}
+
+/** Sign-ups per day (T-876): one bar per day, the count beside it, the most recent 30 days that had any. */
+function DailySignUps({ daily, locale }: { daily: { date: string; registrations: number }[]; locale: string }) {
+  const { t } = useTranslation();
+  const shown = daily.slice(-30);
+  const top = Math.max(...shown.map((d) => d.registrations), 1);
+  const format = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", timeZone: "UTC" });
+  return <figure className="bc-webinar-daily">
+    <figcaption>{t("webinar.dailySignUps")}</figcaption>
+    <ol>
+      {shown.map((d) => <li key={d.date} aria-label={t("webinar.dailySignUpsOn", { date: format.format(new Date(`${d.date}T00:00:00Z`)), count: d.registrations })}>
+        <span className="bc-webinar-daily-date">{format.format(new Date(`${d.date}T00:00:00Z`))}</span>
+        <span className="bc-webinar-daily-bar" style={{ width: `${(d.registrations / top) * 100}%` }} />
+        <span className="bc-webinar-daily-count">{d.registrations}</span>
+      </li>)}
+    </ol>
+  </figure>;
+}

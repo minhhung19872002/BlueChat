@@ -43,7 +43,11 @@ export interface SitePresenter { id: string; name: string; external: boolean; hi
 export interface ExternalPresenter { id: string; name: string; email: string; link: string | null }
 
 /** Registration insights (T-870). */
-export interface WebinarInsights { pageViews: number; registered: number; pending: number; waitlisted: number; rejected: number; cancelled: number; attended: number }
+export interface WebinarInsights {
+  pageViews: number; registered: number; pending: number; waitlisted: number; rejected: number; cancelled: number; attended: number;
+  /** Sign-ups per day in the event's time zone (T-876); `date` is yyyy-mm-dd. */
+  daily?: { date: string; registrations: number }[];
+}
 
 /** A published webinar of my organisation to discover (T-863). */
 export interface DiscoverableEvent { meetingId: string; title: string; startAt: string; endAt: string; joinCode: string; organizerName: string;

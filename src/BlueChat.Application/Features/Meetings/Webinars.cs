@@ -1125,9 +1125,13 @@ public sealed class GetPresenterPhotoHandler(BlueChatDbContext db, BlueChat.Infr
 /// <summary>
 /// Registration insights (T-870; Microsoft Support "Manage event registration in the Microsoft Teams Events app", read 2026-12-21: "Look at
 /// how many people registered for your event, viewed the registration page, canceled their registrations, and more"): counts by status,
-/// the event site's views and how many registrants came.
+/// the event site's views and how many registrants came. <paramref name="Daily"/> (T-876): sign-ups per day in the event's time zone,
+/// every status counted on the day the person signed up.
 /// </summary>
-public sealed record WebinarInsightsDto(int PageViews, int Registered, int Pending, int Waitlisted, int Rejected, int Cancelled, int Attended);
+public sealed record WebinarInsightsDto(int PageViews, int Registered, int Pending, int Waitlisted, int Rejected, int Cancelled, int Attended,
+    IReadOnlyList<DailyRegistrationsDto> Daily);
+
+public sealed record DailyRegistrationsDto(DateOnly Date, int Registrations);
 
 public sealed record GetWebinarInsights(Guid MeetingId) : IRequest<WebinarInsightsDto>;
 
@@ -1138,8 +1142,12 @@ public sealed class GetWebinarInsightsHandler(BlueChatDbContext db, IMediator me
         // The organiser's own list (it checks they organise it), external presenters left out.
         var rows = await mediator.Send(new GetWebinarRegistrations(request.MeetingId), ct);
         var views = await db.Webinars.AsNoTracking().Where(w => w.MeetingId == request.MeetingId).Select(w => w.PageViews).FirstOrDefaultAsync(ct);
+        var zoneId = await db.Meetings.AsNoTracking().Where(m => m.Id == request.MeetingId).Select(m => m.TimeZone).FirstOrDefaultAsync(ct);
+        var zone = zoneId is not null && TimeZoneInfo.TryFindSystemTimeZoneById(zoneId, out var found) ? found : TimeZoneInfo.Utc;
+        var daily = rows.GroupBy(r => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(r.RegisteredAt, zone).DateTime))
+            .OrderBy(g => g.Key).Select(g => new DailyRegistrationsDto(g.Key, g.Count())).ToList();
         int Count(RegistrationStatus status) => rows.Count(r => r.Status == status);
         return new WebinarInsightsDto(views, Count(RegistrationStatus.Registered), Count(RegistrationStatus.Pending), Count(RegistrationStatus.Waitlisted),
-            Count(RegistrationStatus.Rejected), Count(RegistrationStatus.Cancelled), rows.Count(r => r.AttendedSeconds is not null));
+            Count(RegistrationStatus.Rejected), Count(RegistrationStatus.Cancelled), rows.Count(r => r.AttendedSeconds is not null), daily);
     }
 }

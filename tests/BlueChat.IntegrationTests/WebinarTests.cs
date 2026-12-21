@@ -392,6 +392,11 @@ public sealed class WebinarTests(StackFixture stack)
         var insights = await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{meetingId}/webinar/insights"));
         (insights.GetProperty("pageViews").GetInt32(), insights.GetProperty("registered").GetInt32(), insights.GetProperty("attended").GetInt32())
             .Should().Be((2, 1, 0), "the organiser's own visit and a refresh are not views; external presenters are not registrants");
+        // Sign-ups per day (T-876): one day so far, with Ann's sign-up on it.
+        var daily = insights.GetProperty("daily").EnumerateArray().ToList();
+        daily.Should().ContainSingle();
+        daily[0].GetProperty("registrations").GetInt32().Should().Be(1);
+        DateOnly.Parse(daily[0].GetProperty("date").GetString()!).Should().BeOnOrAfter(DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-1)));
         (await pat.Client.GetAsync($"/api/v1/meetings/{meetingId}/webinar/insights")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
 
         // Sharing from the site (T-867): on by default for a public webinar; the organiser may turn it off.

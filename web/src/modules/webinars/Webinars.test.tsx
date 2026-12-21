@@ -71,6 +71,28 @@ describe("a webinar's recording for registrants (T-654)", () => {
     expect(insights.textContent).toContain("Cancelled2");
   });
 
+  it("charts sign-ups by day and downloads the insights as CSV (T-876)", async () => {
+    calls.settings.mockResolvedValue({ public: true, capacity: null, requireApproval: false, waitlist: false, questions: [], registrationOpen: true });
+    calls.registrations.mockResolvedValue([]);
+    calls.insights.mockResolvedValueOnce({ pageViews: 7, registered: 3, pending: 1, waitlisted: 0, rejected: 0, cancelled: 2, attended: 1,
+      daily: [{ date: "2026-12-01", registrations: 2 }, { date: "2026-12-03", registrations: 4 }] } as never);
+    const blobs: Blob[] = [];
+    const create = vi.fn((b: Blob) => { blobs.push(b); return "blob:x"; });
+    Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn() });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    render(<QueryClientProvider client={client()}>
+      <RegistrationsDialog meeting={{ id: "m1", title: "Launch", joinCode: "123456789012" } as Meeting} onClose={() => undefined} />
+    </QueryClientProvider>);
+    expect(await screen.findByText("Sign-ups by day")).toBeTruthy();
+    expect(screen.getByLabelText("Dec 3: 4")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Download insights" }));
+    expect(click).toHaveBeenCalled();
+    const text = await blobs[0]!.text();
+    expect(text).toContain("Page views,7");
+    expect(text).toContain("2026-12-03,4");
+    click.mockRestore();
+  });
+
   it("narrows the list by status and approves the chosen people together (T-869)", async () => {
     calls.settings.mockResolvedValue({ public: true, capacity: 10, requireApproval: true, waitlist: true, questions: [], registrationOpen: true });
     const reg = (id: string, status: number) => ({ id, name: id, email: `${id}@ext.test`, status, registeredAt: "2026-12-01T00:00:00Z", answers: {} });
