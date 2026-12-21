@@ -187,6 +187,7 @@
   "error.recording_shares_full": "The recording is already shared with 500 people.",
   "error.recording_delete_forbidden": "Only the meeting's organisers, or whoever recorded a call outside a meeting, can delete or restore this recording.",
   "error.recording_not_in_bin": "This recording isn't in the recycle bin.",
+  "error.recording_guest_not_shared": "Guests and people from other organisations can watch a recording only when it's shared with them.",
   "error.holidays_full": "The organisation already has 200 holidays. Delete one first.",
   "error.holiday_exists": "This holiday is already on that day.",
   "error.holiday_not_found": "This holiday no longer exists.",

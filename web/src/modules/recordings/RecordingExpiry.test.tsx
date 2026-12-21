@@ -84,4 +84,12 @@ describe("a recording's expiration (T-871)", () => {
     expect(await screen.findByRole("button", { name: "Delete" })).toBeTruthy();
     expect(request).toHaveBeenCalledWith("POST", "/api/v1/recordings/r1/restore");
   });
+  it("tells a guest it has to be shared with them (T-888)", async () => {
+    const { ApiError } = await import("../../api/client");
+    const refused = Object.assign(new ApiError(403, "recording_guest_not_shared", "Forbidden"), { code: "recording_guest_not_shared",
+      title: "Guests and people from other organisations can watch a recording only when it's shared with them." });
+    request.mockRejectedValue(refused);
+    show();
+    expect(await screen.findByRole("heading", { name: /only when it's shared with them/ }, { timeout: 5000 })).toBeTruthy();
+  });
 });

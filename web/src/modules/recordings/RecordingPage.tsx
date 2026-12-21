@@ -128,8 +128,8 @@ export default function RecordingPage({ source }: { source?: RecordingSource } =
     }
   }, [time, playing, speed, streams]);
 
-  // Kept to some people by the meeting's options (T-372): the API says so.
-  if (recording.isError) return <section className="bc-recording"><h1>{recording.error instanceof ApiError && recording.error.code === "recording_access_forbidden"
+  // Kept to some people by the meeting's options (T-372), or a guest it was not shared with (T-888): the API says so.
+  if (recording.isError) return <section className="bc-recording"><h1>{recording.error instanceof ApiError && (recording.error.code === "recording_access_forbidden" || recording.error.code === "recording_guest_not_shared")
     ? recording.error.title : t("recording.notFound")}</h1></section>;
   const r = recording.data;
   if (!r) return <section className="bc-recording"><p>{t("app.loading")}</p></section>;

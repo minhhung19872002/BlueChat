@@ -101,6 +101,40 @@ public sealed class RecordingExpiryTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task A_guest_in_the_chat_watches_a_recording_only_once_it_is_shared_with_them()
+    {
+        var tenant = "rgs-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = await PersonAsync(tenant, "Ann");
+        var gailClient = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Gail") with { Guest = true }), "en");
+        var gail = (gailClient, (await DataAsync(await gailClient.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid());
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-rgs");
+        var chatId = (await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = gail.Item2 }))).GetProperty("id").GetGuid();
+        var call = await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/chats/{chatId}/calls", new { video = false }));
+        var tenantId = (await DataAsync(await ann.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        var recording = new Recording
+        {
+            CallId = call.GetProperty("id").GetGuid(), ConversationId = chatId, StartedBy = ann.Id, RecorderId = "rec-0",
+            Status = RecordingStatus.Ready, EndedAt = DateTimeOffset.UtcNow, DurationMs = 1000,
+            Manifest = """{"version":1,"durationMs":1000,"streams":[]}""",
+        };
+        var (scope, db) = stack.Db(tenantId);
+        await using (scope)
+        {
+            db.Recordings.Add(recording);
+            await db.SaveChangesAsync();
+        }
+
+        var path = $"/api/v1/recordings/{recording.Id}";
+        // In the call's chat, yet a guest: not until it is shared (T-888). A member of the chat watches it as before.
+        var refused = await gailClient.GetAsync(path);
+        refused.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await CodeAsync(refused)).Should().Be("recording_guest_not_shared");
+        (await DataAsync(await ann.Client.GetAsync(path))).GetProperty("id").GetGuid().Should().Be(recording.Id);
+        (await DataAsync(await ann.Client.PostAsJsonAsync($"{path}/shares", new { userIds = new[] { gail.Item2 } }))).GetInt32().Should().Be(1);
+        (await DataAsync(await gailClient.GetAsync(path))).GetProperty("id").GetGuid().Should().Be(recording.Id);
+    }
+
+    [Fact]
     public async Task A_deleted_recording_waits_in_the_recycle_bin_to_be_restored_then_goes()
     {
         var tenant = "rbin-" + Guid.NewGuid().ToString("N")[..10];

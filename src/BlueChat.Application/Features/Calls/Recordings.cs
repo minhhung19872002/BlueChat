@@ -339,8 +339,17 @@ public sealed class GetRecordingHandler(BlueChatDbContext db, CallAccess access,
             throw AppException.Forbidden("recording_access_forbidden");
         }
 
-        using var manifest = JsonDocument.Parse(recording.Manifest);
         var manages = RecordingExpiryRules.Manages(recording, meeting, currentUser.UserId);
+        // Guests and people of another organisation watch only what is shared with them (T-888; Microsoft Support "Play, share, and
+        // download meeting recordings in Microsoft Teams", read 2026-12-21: "Guests and external attendees can only view a recording if
+        // they're sent a direct link to the recording."; "Start, stop, and find meeting recordings": "only if it's explicitly shared with them").
+        if (!shared && !manages
+            && await db.Users.AsNoTracking().AnyAsync(u => u.Id == currentUser.UserId && (u.IsGuest || u.ExternalTenantId != null), ct))
+        {
+            throw AppException.Forbidden("recording_guest_not_shared");
+        }
+
+        using var manifest = JsonDocument.Parse(recording.Manifest);
         // In the recycle bin (T-884): those who manage it see it there, to restore it; for everyone else it is deleted.
         var status = recording.Status == RecordingStatus.Trashed && !manages ? RecordingStatus.Deleted : recording.Status;
         return new RecordingDto(recording.Id, recording.CallId, recording.ConversationId, recording.StartedBy, status, recording.CreatedAt,
