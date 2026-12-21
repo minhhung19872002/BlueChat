@@ -6,6 +6,7 @@ import { webinarLink, webinarsApi, type WebinarQuestion } from "../../api/webina
 import { useSession } from "../../store/session";
 import { zonedInstant } from "../calendar/calendarDates";
 import { bookChosenRoom, formSpan, useRoomChoice } from "../calendar/RoomChoice";
+import { useSendShortcuts } from "../calendar/useSendShortcuts";
 import { finished, RegistrationQuestionsEditor } from "./RegistrationQuestions";
 import "./WebinarPage.css";
 import "../calendar/CalendarWorkspace.css";
@@ -73,6 +74,10 @@ export function NewWebinarDialog({ day, timeZone, onClose, onCreated }: {
       setError(failure instanceof Error && failure.message ? failure.message : t("meeting.failed"));
     }
   };
+
+  // Ctrl+S / Ctrl+Enter schedule it, Esc discards (T-846, as for meetings: T-394, T-397).
+  useSendShortcuts({ active: !created, ready: title.trim().length > 0 && !roomChoice.busy && !(seats !== null && !(seats >= 1 && seats <= 1000)), typed: title.trim().length > 0 || details.trim().length > 0,
+    send: create, onClose, discardPrompt: t("meeting.discardDraft") });
 
   if (created) {
     return (

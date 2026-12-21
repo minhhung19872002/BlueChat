@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useSendShortcuts } from "./useSendShortcuts";
 import { meetingLabelsApi } from "../../api/meetingLabels";
 import { meetingTemplatesApi } from "../../api/meetingTemplates";
 import { calendarsApi } from "../../api/calendars";
@@ -183,23 +184,7 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated, initialCha
   // "Keyboard shortcuts for Microsoft Teams", read 2026-12-14). Discarding something typed asks first.
   const ready = !created && title.trim().length > 0;
   const typed = title.trim().length > 0 || details.trim().length > 0 || invitees.length > 0;
-  const createRef = useRef(create);
-  createRef.current = create;
-  useEffect(() => {
-    if (created) return;
-    const onKey = (event: KeyboardEvent) => {
-      const command = (event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey;
-      if (command && (event.code === "KeyS" || event.key === "Enter")) {
-        event.preventDefault(); // never the browser's "save page"
-        if (ready) void createRef.current();
-      } else if (event.key === "Escape" && !event.ctrlKey && !event.altKey && !event.metaKey) {
-        event.preventDefault();
-        if (!typed || window.confirm(t("meeting.discardDraft"))) onClose();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [created, ready, typed, onClose, t]);
+  useSendShortcuts({ active: !created, ready, typed, send: create, onClose, discardPrompt: t("meeting.discardDraft") });
 
   if (created) {
     return (

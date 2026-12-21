@@ -32,3 +32,25 @@ describe("a room for a town hall (T-523)", () => {
     expect(created).toHaveBeenCalledWith(expect.objectContaining({ roomName: "Main hall" }));
   });
 });
+
+describe("keyboard shortcuts in the town hall form (T-846)", () => {
+  it("schedules with Ctrl+S once there is a title, and Esc asks before discarding what was typed", async () => {
+    meetings.bookableRooms.mockResolvedValue([]);
+    townHalls.create.mockResolvedValue({ id: "th2", title: "Q&A", joinCode: "9" });
+    const onClose = vi.fn();
+    render(<QueryClientProvider client={new QueryClient()}>
+      <NewTownHallDialog day={new Date("2027-03-01T00:00:00Z")} timeZone="UTC" onClose={onClose} onCreated={vi.fn()} />
+    </QueryClientProvider>);
+    await waitFor(() => expect(meetings.bookableRooms).toHaveBeenCalled());
+    fireEvent.keyDown(window, { key: "s", code: "KeyS", ctrlKey: true });
+    expect(townHalls.create).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText(/^Title/), { target: { value: "Q&A" } });
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(confirm).toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    confirm.mockRestore();
+    fireEvent.keyDown(window, { key: "s", code: "KeyS", ctrlKey: true });
+    await waitFor(() => expect(townHalls.create).toHaveBeenCalled());
+  });
+});
