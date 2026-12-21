@@ -210,6 +210,13 @@ public sealed class VoicemailTests(StackFixture stack)
 
         (await DataAsync(await ann.Client.GetAsync($"/api/v1/calls/{id}"))).GetProperty("state").GetInt32().Should().Be((int)CallState.Ended);
         (await DataAsync(await ann.Client.GetAsync($"/api/v1/calls/{id}/voicemail"))).GetProperty("greetingText").ValueKind.Should().Be(JsonValueKind.Null);
+        // The default greeting's language (T-848): the organisation's until Bob picks one; an unknown one is refused.
+        (await DataAsync(await ann.Client.GetAsync($"/api/v1/calls/{id}/voicemail"))).GetProperty("greetingLanguage").GetString().Should().NotBeNullOrEmpty();
+        mine["greetingLanguage"] = "xx";
+        (await bob.Client.PutAsJsonAsync("/api/v1/me/settings", mine)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        mine["greetingLanguage"] = "vi";
+        await DataAsync(await bob.Client.PutAsJsonAsync("/api/v1/me/settings", mine));
+        (await DataAsync(await ann.Client.GetAsync($"/api/v1/calls/{id}/voicemail"))).GetProperty("greetingLanguage").GetString().Should().Be("vi");
 
         // Typed greetings (T-772): read aloud when nothing is recorded; the out-of-office one while Bob is out of office.
         mine["voicemailGreetingText"] = "Bob here, leave a message.";

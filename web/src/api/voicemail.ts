@@ -7,7 +7,9 @@ export interface VoicemailTarget { recipientId: string; recipientName: string; m
   /** They recorded a greeting (T-761), played before I record. */
   greeting?: boolean;
   /** A typed greeting to read aloud (T-772). */
-  greetingText?: string | null }
+  greetingText?: string | null;
+  /** The language of their default greeting (T-848), also the voice their typed one is read in. */
+  greetingLanguage?: string | null }
 
 /** A voicemail left for me: "the caller, duration, date, and time of each voicemail message". */
 export interface Voicemail { id: string; callerId: string; callerName: string; conversationId: string; durationSeconds: number; receivedAt: string; read: boolean }

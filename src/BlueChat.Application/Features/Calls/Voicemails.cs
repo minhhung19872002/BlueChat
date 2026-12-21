@@ -95,7 +95,10 @@ public sealed record VoicemailTargetDto(Guid RecipientId, string RecipientName, 
     bool Greeting = false,
     /// <summary>A typed greeting to read aloud (T-772): their out-of-office one while they are out of office, else their typed one when
     /// they recorded none.</summary>
-    string? GreetingText = null);
+    string? GreetingText = null,
+    /// <summary>The language of their default greeting (T-848), for when there is neither a recorded nor a typed one: theirs, else their
+    /// own language, else the organisation's.</summary>
+    string? GreetingLanguage = null);
 
 public sealed record VoicemailDto(Guid Id, Guid CallerId, string CallerName, Guid ConversationId, int DurationSeconds, DateTimeOffset ReceivedAt, bool Read);
 
@@ -134,14 +137,17 @@ public sealed class GetVoicemailTargetHandler(BlueChatDbContext db, ICurrentUser
         var now = clock.GetUtcNow();
         var away = await db.PresenceSettings.AsNoTracking().AnyAsync(p => p.UserId == recipient && p.OutOfOfficeStart != null && p.OutOfOfficeStart <= now
             && (p.OutOfOfficeEnd == null || p.OutOfOfficeEnd > now), ct);
+        // Also the voice the typed greetings are read in.
+        var language = own?.GreetingLanguage ?? own?.Language
+            ?? await db.Tenants.AsNoTracking().Select(t => t.DefaultLocale).FirstOrDefaultAsync(ct);
         if (away && own is { OutOfOfficeGreeting: "outOfOffice" } && !string.IsNullOrWhiteSpace(own.OutOfOfficeGreetingText))
         {
-            return new VoicemailTargetDto(recipient, name, VoicemailRules.MaxSeconds, false, own.OutOfOfficeGreetingText.Trim());
+            return new VoicemailTargetDto(recipient, name, VoicemailRules.MaxSeconds, false, own.OutOfOfficeGreetingText.Trim(), language);
         }
 
         // "If you've recorded a greeting, it will override this setting."
         return new VoicemailTargetDto(recipient, name, VoicemailRules.MaxSeconds, recorded,
-            !recorded && !string.IsNullOrWhiteSpace(own?.VoicemailGreetingText) ? own!.VoicemailGreetingText.Trim() : null);
+            !recorded && !string.IsNullOrWhiteSpace(own?.VoicemailGreetingText) ? own!.VoicemailGreetingText.Trim() : null, language);
     }
 }
 

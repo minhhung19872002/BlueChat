@@ -116,4 +116,27 @@ describe("voicemail (T-760)", () => {
     expect(apply).toHaveBeenCalledWith({ voicemailGreetingText: "Leave a message." });
     expect(screen.getByTitle("Play while I am out of office")).toBeTruthy();
   });
+
+  it("reads the default greeting in the language they chose when they have none of their own (T-848)", async () => {
+    const spoken: { text: string; lang?: string }[] = [];
+    vi.stubGlobal("SpeechSynthesisUtterance", class { lang?: string; constructor(public text: string) {} });
+    vi.stubGlobal("speechSynthesis", { speak: (u: { text: string; lang?: string }) => spoken.push(u), cancel: vi.fn() });
+    render(<LeaveVoicemail callId="c1" target={{ recipientId: "b", recipientName: "Binh", maxSeconds: 180, greetingLanguage: "vi" }}
+      onClose={() => undefined} />);
+    const text = "Binh hiện không nghe máy được. Vui lòng để lại lời nhắn.";
+    expect(await screen.findByText(text)).toBeTruthy();
+    expect(spoken).toEqual([expect.objectContaining({ text, lang: "vi" })]);
+    cleanup();
+    // A recorded greeting plays instead.
+    spoken.length = 0;
+    render(<LeaveVoicemail callId="c1" target={{ recipientId: "b", recipientName: "Binh", maxSeconds: 180, greeting: true, greetingLanguage: "vi" }}
+      onClose={() => undefined} />);
+    expect(screen.queryByText(text)).toBeNull();
+    expect(spoken).toEqual([]);
+    cleanup();
+    const { TypedGreetingsCard } = await import("../modules/settings/TypedGreetingsCard");
+    const apply = vi.fn();
+    render(<TypedGreetingsCard settings={{} as never} apply={apply} />);
+    expect(screen.getByLabelText("Default greeting language")).toBeTruthy();
+  });
 });

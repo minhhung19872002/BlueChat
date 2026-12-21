@@ -147,6 +147,10 @@ public sealed record UserSettingsDto
 
     public const int MaxGreetingText = 500;
 
+    /// <summary>"Choose a language for your default greeting" (T-848): the language callers hear the default greeting in when I recorded
+    /// and typed none; null follows my own language (<see cref="Language"/>).</summary>
+    public string? GreetingLanguage { get; init; }
+
     public Guid? UnansweredTargetUserId { get; init; }
 
     /// <summary>How long the unanswered target rings before the call ends missed.</summary>
@@ -445,6 +449,9 @@ public sealed class UpdateMySettingsValidator : AbstractValidator<UpdateMySettin
         RuleFor(x => x.Settings.Theme).Must(t => t is "light" or "dark" or "contrast" or "system").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.Density).Must(d => d is "comfortable" or "compact").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.FontScale).Must(v => FontScales.Contains(v)).WithErrorCode("settings_invalid");
+        RuleFor(x => x.Settings.GreetingLanguage)
+            .Must(l => l is null || JsonStringLocalizerFactory.Languages.Contains(l, StringComparer.OrdinalIgnoreCase))
+            .WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.Language)
             .Must(l => l is null || JsonStringLocalizerFactory.Languages.Contains(l, StringComparer.OrdinalIgnoreCase))
             .WithErrorCode("unknown_language");

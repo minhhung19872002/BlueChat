@@ -26,12 +26,19 @@ export function LeaveVoicemail({ callId, target, onClose }: { callId: string; ta
     return () => { live = false; if (url) URL.revokeObjectURL(url); };
   }, [callId, target.greeting]);
 
-  // A typed greeting (T-772), shown and read aloud by this device's own speech, where it has one.
+  // A typed greeting (T-772), else, when they recorded none either, the default greeting in the language they chose for it (T-848; Microsoft
+  // Support "Manage your call settings in Microsoft Teams": "Choose a language for your default greeting"). Shown, and read aloud by this
+  // device's own speech where it has one.
+  const language = target.greetingLanguage ?? undefined;
+  const spoken = target.greetingText
+    || (target.greeting ? null : t("voicemail.defaultGreeting", { name: target.recipientName, lng: language }));
   useEffect(() => {
-    if (!target.greetingText || typeof window.speechSynthesis === "undefined") return;
-    window.speechSynthesis.speak(new SpeechSynthesisUtterance(target.greetingText));
+    if (!spoken || typeof window.speechSynthesis === "undefined") return;
+    const utterance = new SpeechSynthesisUtterance(spoken);
+    if (language) utterance.lang = language;
+    window.speechSynthesis.speak(utterance);
     return () => window.speechSynthesis.cancel();
-  }, [target.greetingText]);
+  }, [spoken, language]);
 
   useEffect(() => () => {
     if (timer.current) window.clearInterval(timer.current);
@@ -86,8 +93,8 @@ export function LeaveVoicemail({ callId, target, onClose }: { callId: string; ta
 
   return <Modal open title={t("voicemail.leaveTitle", { name: target.recipientName })} onCancel={() => { stop(); onClose(); }} footer={null} destroyOnHidden>
     <p>{t("voicemail.leaveText", { name: target.recipientName, minutes: Math.round(target.maxSeconds / 60) })}</p>
-    {target.greetingText && <blockquote className="bc-voicemail-greeting-text" aria-label={t("voicemail.theirGreeting", { name: target.recipientName })}>
-      {target.greetingText}</blockquote>}
+    {spoken && <blockquote className="bc-voicemail-greeting-text" lang={language} aria-label={t("voicemail.theirGreeting", { name: target.recipientName })}>
+      {spoken}</blockquote>}
     {greeting && <audio className="bc-voicemail-greeting" src={greeting} controls autoPlay aria-label={t("voicemail.theirGreeting", { name: target.recipientName })} />}
     <Space wrap>
       {elapsed !== null

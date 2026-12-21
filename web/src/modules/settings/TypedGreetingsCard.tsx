@@ -24,6 +24,11 @@ export function TypedGreetingsCard({ settings, apply }: { settings: UserSettings
         onChange={(event) => setTyped(event.target.value)}
         onBlur={() => { if (typed !== (settings.voicemailGreetingText ?? "")) apply({ voicemailGreetingText: typed }); }} />
     </Form.Item>
+    <Form.Item label={t("voicemail.greetingLanguage")} extra={t("voicemail.greetingLanguageHelp")} htmlFor="bc-greeting-language">
+      <Select id="bc-greeting-language" value={settings.greetingLanguage ?? ""} style={{ minWidth: 240 }}
+        onChange={(value: string) => apply({ greetingLanguage: value || null })}
+        options={[{ value: "", label: t("voicemail.greetingLanguageMine") }, { value: "en", label: "English" }, { value: "vi", label: "Tiếng Việt" }]} />
+    </Form.Item>
     <Form.Item label={t("voicemail.awayWhen")} htmlFor="bc-away-when">
       <Select id="bc-away-when" value={settings.outOfOfficeGreeting ?? "outOfOffice"} style={{ minWidth: 240 }}
         onChange={(value: "outOfOffice" | "never") => apply({ outOfOfficeGreeting: value })}
