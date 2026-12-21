@@ -1070,7 +1070,10 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
       {meetingLabel && <span className="bc-call-label" role="note" title={meetingLabel.description ?? undefined}>
         <LockOutlined aria-hidden="true" /> {t("call.sensitivity", { name: meetingLabel.name })}</span>}
       {snapshot.sharingScreen && <div className="bc-call-presenting-bar" role="status">
-        <span>{snapshot.sharingSound ? t("call.youShareWithSound") : t("call.youShare")}</span>
+        <span>{snapshot.sharePaused ? t("call.sharePausedNote") : snapshot.sharingSound ? t("call.youShareWithSound") : t("call.youShare")}</span>
+        {/* Pause and resume (T-851): attendees keep the last frame meanwhile. */}
+        {!snapshot.sharingVideo && <button type="button" aria-pressed={snapshot.sharePaused === true}
+          onClick={() => void connection.pauseSharing(snapshot.sharePaused !== true)}>{t(snapshot.sharePaused ? "call.shareResume" : "call.sharePause")}</button>}
         {snapshot.canShareSound && <button type="button" aria-pressed={snapshot.sharingSound}
           onClick={() => connection.setShareSound(!snapshot.sharingSound)}>{t("call.includeSound")}</button>}
         {(canAnnotate || snapshot.annotation === connection.selfId) && <button type="button" aria-pressed={snapshot.annotation === connection.selfId}

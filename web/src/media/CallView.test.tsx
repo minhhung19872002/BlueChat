@@ -58,7 +58,7 @@ const snapshot: CallSnapshot = {
   cameraOn: false, error: null, sharing: [], sharingScreen: false, sharingSound: false, onHold: false, held: [],
   permissions: null, mutedByOthers: false, closedReason: null, hands: [], reactions: [], states: {}, spotlight: null, annotation: null, marks: [], onScreen: null, quality: null, talkingWhileMuted: false, deviceProblem: null, recording: false,
 };
-const connection = { localStream: null, setHold: vi.fn(), setMic: vi.fn(), setCamera: vi.fn(() => Promise.resolve()), shareScreen: vi.fn(), stopSharing: vi.fn(() => Promise.resolve()), setShareSound: vi.fn(),
+const connection = { localStream: null, setHold: vi.fn(), setMic: vi.fn(), setCamera: vi.fn(() => Promise.resolve()), shareScreen: vi.fn(), stopSharing: vi.fn(() => Promise.resolve()), setShareSound: vi.fn(), pauseSharing: vi.fn(() => Promise.resolve()),
   setHand: vi.fn(), lowerHands: vi.fn(), react: vi.fn(), selfId: "me", setView: vi.fn(), setSpotlight: vi.fn(), setOnScreen: vi.fn(), setStageLayout: vi.fn(), setBesideContent: vi.fn(), setBesideLayout: vi.fn(), leaveEverywhere: vi.fn(), turnOnRtt: vi.fn(), comment: vi.fn(() => true), typeRtt: vi.fn() } as unknown as CallConnection;
 
 const reportCall = vi.fn((_callId: string, _reason: string, _note: string) => Promise.resolve({}));
@@ -1224,6 +1224,16 @@ describe("call view", () => {
     expect(screen.getByTestId("hands-said").textContent).not.toBe(first); // said again
     fireEvent.keyDown(window, { code: "KeyH", ctrlKey: true, shiftKey: true });
     expect(onHangUp).toHaveBeenCalledTimes(1);
+  });
+
+  it("pauses and resumes my share from the sharing bar (T-851)", () => {
+    const { rerender } = render(<CallView snapshot={{ ...snapshot, sharingScreen: true }} connection={connection} callId="call-1" permissions={7} onHangUp={() => undefined} />);
+    fireEvent.click(screen.getByRole("button", { name: "Pause sharing" }));
+    expect(connection.pauseSharing).toHaveBeenCalledWith(true);
+    rerender(<CallView snapshot={{ ...snapshot, sharingScreen: true, sharePaused: true }} connection={connection} callId="call-1" permissions={7} onHangUp={() => undefined} />);
+    expect(screen.getByText("Sharing is paused: others see the last frame.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Resume sharing" }));
+    expect(connection.pauseSharing).toHaveBeenLastCalledWith(false);
   });
 
   it("moves to the sharing bar with Ctrl+Shift+Space while I share (T-392)", () => {

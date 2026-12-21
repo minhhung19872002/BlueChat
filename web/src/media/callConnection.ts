@@ -142,6 +142,8 @@ export interface CallSnapshot {
   sharingSound: boolean;
   /** What I share is a video from my files on stage (T-821). */
   sharingVideo?: boolean;
+  /** My share is paused (T-851): others keep seeing its last frame while I change my content. */
+  sharePaused?: boolean;
   /** The browser gave the shared screen's sound, so it can be turned on and off while sharing (T-734). */
   canShareSound?: boolean;
   /** I put the call on hold (T-137). */
@@ -813,6 +815,52 @@ export class CallConnection {
     this.update({ sharingSound: on });
   }
 
+  /**
+   * Pause the share (T-851; Microsoft 365 Roadmap 582049: "Presenters can now pause their screen share during a Teams meeting, update
+   * their content privately, and resume when they're ready."; "Attendees see the last frame"). The last frame is drawn once and sent as a
+   * still picture in place of the screen, so nothing is renegotiated; resuming puts the screen back.
+   */
+  async pauseSharing(on: boolean): Promise<void> {
+    const sender = this.screenTransceiver?.sender;
+    if (!this.screen || !sender || on === (this.snapshot.sharePaused === true)) return;
+    if (!on) {
+      await sender.replaceTrack(this.screen);
+      this.stopStill();
+      this.update({ sharePaused: false });
+      return;
+    }
+    const settings = this.screen.getSettings();
+    const canvas = document.createElement("canvas");
+    canvas.width = settings.width ?? 1280;
+    canvas.height = settings.height ?? 720;
+    const context = canvas.getContext("2d");
+    const capture = (canvas as HTMLCanvasElement & { captureStream?: (rate?: number) => MediaStream }).captureStream;
+    if (!context || !capture) return;
+    const video = document.createElement("video");
+    video.muted = true;
+    video.srcObject = new MediaStream([this.screen]);
+    await video.play().catch(() => undefined);
+    context.drawImage(video, 0, 0, canvas.width, canvas.height);
+    video.srcObject = null;
+    const still = capture.call(canvas, 1).getVideoTracks()[0];
+    if (!still) return;
+    still.contentHint = "detail";
+    // A still canvas only sends a frame when it is drawn: redraw it now and then so late joiners and lost packets catch up.
+    const redraw = window.setInterval(() => context.drawImage(canvas, 0, 0), 1000);
+    this.still = { track: still, redraw };
+    await sender.replaceTrack(still);
+    this.update({ sharePaused: true });
+  }
+
+  private still: { track: MediaStreamTrack; redraw: number } | null = null;
+
+  private stopStill(): void {
+    if (!this.still) return;
+    window.clearInterval(this.still.redraw);
+    this.still.track.stop();
+    this.still = null;
+  }
+
   /** Hold (T-137): the node stops my media both ways until I resume. */
   setHold(on: boolean): void {
     this.send({ type: "hold", on });
@@ -820,6 +868,7 @@ export class CallConnection {
   }
 
   async stopSharing(): Promise<void> {
+    this.stopStill();
     this.screen?.stop();
     this.screen = null;
     await this.screenTransceiver?.sender.replaceTrack(null);
@@ -830,7 +879,7 @@ export class CallConnection {
       await this.audioSender?.replaceTrack(this.media?.getAudioTracks()[0] ?? null);
     }
     const wasBeside = this.snapshot.besideContent === true;
-    this.update({ sharingScreen: false, sharingSound: false, canShareSound: false, besideContent: false, sharingVideo: false });
+    this.update({ sharingScreen: false, sharingSound: false, canShareSound: false, besideContent: false, sharingVideo: false, sharePaused: false });
     if (wasBeside) this.sendState();
   }
 
