@@ -9,7 +9,7 @@ const recap = vi.fn();
 const deleteRecap = vi.fn();
 vi.mock("../../api/meetings", async (original) => ({
   ...(await original<typeof import("../../api/meetings")>()),
-  meetingsApi: { recap: (id: string) => recap(id), deleteRecap: (id: string) => deleteRecap(id) },
+  meetingsApi: { recap: (id: string, rooms?: number) => rooms === undefined ? recap(id) : recap(id, rooms), deleteRecap: (id: string) => deleteRecap(id) },
 }));
 const chatFiles = vi.fn((_id: string, _images: boolean) => Promise.resolve([] as unknown[]));
 vi.mock("../../api/client", () => ({ api: { chatFiles: (id: string, images: boolean) => chatFiles(id, images) } }));
@@ -58,6 +58,19 @@ describe("meeting recap", () => {
     expect(screen.getByText(/5 people/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Watch the recording" })).toBeTruthy();
     expect(screen.getByText(/4 messages/)).toBeTruthy();
+  });
+
+  it("loads more of the times it met when not all are listed (T-880)", async () => {
+    const base = { meetingId: "m1", title: "Weekly", conversationId: "chat-m1", chatMessages: 0, questions: 0, answeredQuestions: 0,
+      canSeeAttendance: false, polls: [], notes: null };
+    const room = (n: number) => ({ callId: `c${n}`, startedAt: `2026-12-${String(n).padStart(2, "0")}T02:00:00Z`, endedAt: null, people: n });
+    recap.mockResolvedValueOnce({ ...base, rooms: [room(3), room(2)], moreRooms: true })
+      .mockResolvedValueOnce({ ...base, rooms: [room(3), room(2), room(1)], moreRooms: false });
+    show();
+    fireEvent.click(await screen.findByRole("button", { name: "Load more meetings" }));
+    expect(await screen.findByRole("option", { name: "All (3)" })).toBeTruthy();
+    expect(recap).toHaveBeenLastCalledWith("m1", 100);
+    expect(screen.queryByRole("button", { name: "Load more meetings" })).toBeNull();
   });
 
   it("copies a link that opens the recap (T-878)", async () => {

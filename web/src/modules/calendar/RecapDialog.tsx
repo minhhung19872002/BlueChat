@@ -21,7 +21,10 @@ export function RecapDialog({ meeting, onAttendance, onClose, inPage = false }: 
 }) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
-  const recap = useQuery({ queryKey: ["meeting-recap", meeting.id], queryFn: () => meetingsApi.recap(meeting.id) });
+  // "Select Load more meetings" when the occurrence isn't listed (T-880): 50 more each time.
+  const [roomCount, setRoomCount] = useState(50);
+  const recap = useQuery({ queryKey: ["meeting-recap", meeting.id, roomCount], queryFn: () => meetingsApi.recap(meeting.id, roomCount === 50 ? undefined : roomCount),
+    placeholderData: (previous) => previous });
   const when = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" });
   const r = recap.data;
   // "the event recording, transcript, shared files, notes" (T-728; Microsoft Support "Recap in Microsoft Teams", read 2026-12-16): the files
@@ -81,6 +84,7 @@ export function RecapDialog({ meeting, onAttendance, onClose, inPage = false }: 
               <option value="all">{t("recap.allOccurrences", { count: r.rooms.length })}</option>
               {r.rooms.map((room) => <option key={room.callId} value={room.callId}>{when.format(new Date(room.startedAt))}</option>)}
             </select></label>}
+          {r.moreRooms && <button type="button" onClick={() => setRoomCount((n) => n + 50)}>{t("recap.loadMore")}</button>}
           {rooms.length === 0 ? <p>{t("recap.notMet")}</p> : <ul>
             {rooms.map((room) => <li key={room.callId}>{when.format(new Date(room.startedAt))} · {t("attendance.people", { count: room.people })}</li>)}
           </ul>}

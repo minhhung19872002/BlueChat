@@ -271,6 +271,8 @@ export interface MeetingRecap {
   canSeeAttendance: boolean;
   /** Recordings of the meeting (T-174); status as numbered by the server (2 ready, 4 expired). */
   recordings?: { id: string; callId: string; status: number; startedAt: string; durationMs: number; expiresAt: string | null }[];
+  /** More times it met than listed (T-880). */
+  moreRooms?: boolean;
 }
 
 export interface AttendanceReport { callId: string; meetingId: string; title: string; startedAt: string; endedAt: string | null; people: Attendee[];
@@ -288,7 +290,8 @@ export const meetingsApi = {
     request<MeetingQuestion>("PUT", `/api/v1/meetings/questions/${questionId}/reaction`, { emoji, on }),
   moderateQuestion: (questionId: string, action: "Publish" | "Dismiss" | "Answered" | "Reopen") =>
     request<MeetingQuestion>("POST", `/api/v1/meetings/questions/${questionId}/moderate`, { action }),
-  recap: (id: string) => request<MeetingRecap>("GET", `/api/v1/meetings/${id}/recap`),
+  /** `rooms`: how many of the latest times it met to list (T-880, "Load more meetings"). */
+  recap: (id: string, rooms?: number) => request<MeetingRecap>("GET", `/api/v1/meetings/${id}/recap${rooms ? `?rooms=${rooms}` : ""}`),
   /** My own "Show as" for a meeting (T-349). */
   setShowAs: (id: string, showAs: number) => request<Meeting>("PUT", `/api/v1/meetings/${id}/show-as`, { showAs }),
   setCategories: (id: string, categories: string[]) => request<Meeting>("PUT", `/api/v1/meetings/${id}/categories`, { categories }),

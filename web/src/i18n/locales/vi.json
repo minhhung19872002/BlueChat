@@ -2977,6 +2977,7 @@
     "titleOf": "Ghi chú: {title}"
   },
   "recap": {
+    "loadMore": "Tải thêm lần họp",
     "popOut": "Mở trong cửa sổ mới",
     "copyLink": "Sao chép liên kết",
     "linkCopied": "Đã sao chép liên kết. Người được vào cuộc họp mở được tổng kết.",

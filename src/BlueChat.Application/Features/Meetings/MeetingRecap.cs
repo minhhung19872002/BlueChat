@@ -23,9 +23,14 @@ public sealed record RecapRecordingDto(Guid Id, Guid CallId, RecordingStatus Sta
 /// </summary>
 public sealed record MeetingRecapDto(Guid MeetingId, string Title, Guid ConversationId, IReadOnlyList<RecapRoomDto> Rooms, int ChatMessages,
     MeetingNoteDto? Notes, int Questions, int AnsweredQuestions, IReadOnlyList<RecapPollDto> Polls, bool CanSeeAttendance,
-    IReadOnlyList<RecapRecordingDto>? Recordings = null);
+    IReadOnlyList<RecapRecordingDto>? Recordings = null, bool MoreRooms = false);
 
-public sealed record GetMeetingRecap(Guid MeetingId) : IRequest<MeetingRecapDto>;
+/// <summary><paramref name="Rooms"/>: how many of the latest times it met to list (T-880, "Load more meetings"), 1–500.</summary>
+public sealed record GetMeetingRecap(Guid MeetingId, int Rooms = GetMeetingRecap.DefaultRooms) : IRequest<MeetingRecapDto>
+{
+    public const int DefaultRooms = 50;
+    public const int MaxRooms = 500;
+}
 
 public sealed class GetMeetingRecapHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access,
     BlueChat.Infrastructure.Policies.IPolicyResolver policies) : IRequestHandler<GetMeetingRecap, MeetingRecapDto>
@@ -34,9 +39,16 @@ public sealed class GetMeetingRecapHandler(BlueChatDbContext db, ICurrentUser cu
     {
         var meeting = await access.RequireAsync(request.MeetingId, ct);
         var runs = Organizers.Includes(meeting, currentUser.UserId);
-        var rooms = await db.Calls.AsNoTracking().Where(c => c.ConversationId == meeting.ConversationId).OrderByDescending(c => c.CreatedAt).Take(50)
+        var take = Math.Clamp(request.Rooms, 1, GetMeetingRecap.MaxRooms);
+        var rooms = await db.Calls.AsNoTracking().Where(c => c.ConversationId == meeting.ConversationId).OrderByDescending(c => c.CreatedAt).Take(take + 1)
             .Select(c => new RecapRoomDto(c.Id, c.CreatedAt, c.EndedAt, db.CallAttendance.Where(a => a.CallId == c.Id).Select(a => a.UserId).Distinct().Count()))
             .ToListAsync(ct);
+        var moreRooms = rooms.Count > take;
+        if (moreRooms)
+        {
+            rooms.RemoveAt(rooms.Count - 1);
+        }
+
         // People's messages only (not the call events the chat also holds).
         var messages = await db.Messages.AsNoTracking().CountAsync(m => m.ConversationId == meeting.ConversationId && m.Kind == MessageKind.Text
             && m.DeletedAt == null, ct);
@@ -51,7 +63,7 @@ public sealed class GetMeetingRecapHandler(BlueChatDbContext db, ICurrentUser cu
                 .Select(r => new RecapRecordingDto(r.Id, r.CallId, r.Status, r.CreatedAt, r.DurationMs, r.ExpiresAt)).ToListAsync(ct);
         return new MeetingRecapDto(meeting.Id, meeting.Title, meeting.ConversationId, rooms, messages,
             note is null ? null : new MeetingNoteDto(note.Html, note.Text, note.Version, note.UpdatedBy, note.UpdatedAt),
-            questions?.Total ?? 0, questions?.Answered ?? 0, polls, runs && await MeetingOptionsDto.AttendanceReportAsync(policies, meeting, ct), recordings);
+            questions?.Total ?? 0, questions?.Answered ?? 0, polls, runs && await MeetingOptionsDto.AttendanceReportAsync(policies, meeting, ct), recordings, moreRooms);
     }
 }
 
