@@ -30,6 +30,8 @@ export interface WebinarSettings {
   recordingId?: string | null;
   /** "Enable attendee emails" (T-659): off, registrants get no mail; fixed once someone registered, always on for a public webinar. */
   attendeeMails?: boolean;
+  /** When "Publish site" made the event page discoverable (T-860); null: a draft. Set by the server only. */
+  publishedAt?: string | null;
 }
 
 /** An organiser's wording of one registrant mail kind (T-655): a subject in place of the usual one, a message above the details. */
@@ -55,6 +57,8 @@ export interface WebinarPage {
   registrationOpensAt?: string | null;
   /** A recording is published to registrants (T-654): their own link opens it. */
   recording?: boolean;
+  /** Not published yet (T-860): only its organiser sees the page ("View draft"). */
+  draft?: boolean;
 }
 
 /** An event's banner, logo and theme colour (T-337); file ids only in the organisers' view. */
@@ -85,6 +89,8 @@ export interface WebinarInput {
   timeZone: string;
   presenterIds: string[];
   settings: WebinarSettings;
+  /** False saves a draft, published later with "Publish site" (T-860); absent: published at once. */
+  publish?: boolean;
 }
 
 /**
@@ -126,6 +132,8 @@ export const webinarsApi = {
   create: (input: WebinarInput) => request<Meeting>("POST", "/api/v1/webinars", input),
   settings: (meetingId: string) => request<WebinarSettings>("GET", `/api/v1/meetings/${meetingId}/webinar`),
   saveSettings: (meetingId: string, settings: WebinarSettings) => request<WebinarSettings>("PUT", `/api/v1/meetings/${meetingId}/webinar`, settings),
+  /** "Publish site" (T-860). */
+  publish: (meetingId: string) => request<WebinarSettings>("POST", `/api/v1/meetings/${meetingId}/webinar/publish`),
   registrations: (meetingId: string) => request<WebinarRegistration[]>("GET", `/api/v1/meetings/${meetingId}/webinar/registrations`),
   answer: (meetingId: string, registrationId: string, status: number) =>
     request<WebinarRegistration>("PUT", `/api/v1/meetings/${meetingId}/webinar/registrations/${registrationId}`, { status }),

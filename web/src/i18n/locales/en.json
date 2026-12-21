@@ -3830,6 +3830,12 @@
     "window": "Showing events from {days} days back to {days} days ahead; older and later ones are on your calendar."
   },
   "webinar": {
+    "saveDraft": "Save draft",
+    "publishSite": "Publish site",
+    "draftNotice": "Draft: only you can see the event page. Nobody can register until you publish it.",
+    "viewDraft": "View draft",
+    "publishConfirm": "Publish the event page of {title}? Anyone it is open to can then find it and register.",
+    "draftPage": "Draft: this is how potential attendees will see the page once it is published. Registration opens then.",
     "title": "Webinar",
     "new": "New webinar",
     "created": "Webinar scheduled",

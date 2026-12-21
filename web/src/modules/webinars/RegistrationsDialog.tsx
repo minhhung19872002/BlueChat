@@ -70,6 +70,16 @@ export function RegistrationsDialog({ meeting, onClose }: { meeting: Meeting; on
   return (
     <div className="bc-meeting-dialog bc-attendance bc-webinar-registrations" role="dialog" aria-label={t("webinar.registrationsOf", { title: meeting.title })}>
       <h2>{t("webinar.registrationsOf", { title: meeting.title })}</h2>
+      {/* A draft (T-860): "View draft" opens the page as attendees will see it; "Publish site" makes it discoverable, after asking. */}
+      {settings.data && !settings.data.publishedAt && <div className="bc-webinar-draft" role="status">
+        <p>{t("webinar.draftNotice")}</p>
+        <a href={webinarLink(meeting.joinCode)} target="_blank" rel="noreferrer">{t("webinar.viewDraft")}</a>
+        <button type="button" className="bc-primary" onClick={() => {
+          if (!window.confirm(t("webinar.publishConfirm", { title: meeting.title }))) return;
+          setError(null);
+          void webinarsApi.publish(meeting.id).then((saved) => queryClient.setQueryData(["webinar-settings", meeting.id], saved)).catch(fail);
+        }}>{t("webinar.publishSite")}</button>
+      </div>}
       <label>{t("webinar.link")}<input readOnly value={webinarLink(meeting.joinCode)} onFocus={(e) => e.target.select()} /></label>
       {settings.data && <p className="bc-meeting-hint">
         {settings.data.capacity === null ? t("webinar.seatedCount", { count: seated }) : t("webinar.seatedOf", { count: seated, capacity: settings.data.capacity })}

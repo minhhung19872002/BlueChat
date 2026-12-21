@@ -26,12 +26,12 @@ public sealed record WebinarQuestion(string Id, string Label, bool Required, str
 
 public sealed record WebinarSettingsDto(bool Public, int? Capacity, bool RequireApproval, bool Waitlist, IReadOnlyList<WebinarQuestion> Questions, bool RegistrationOpen,
     DateTimeOffset? RegistrationEndsAt = null, DateTimeOffset? RegistrationStartsAt = null, int? ReminderHours = null, Guid? RecordingId = null,
-    bool? AttendeeMails = null);
+    bool? AttendeeMails = null, DateTimeOffset? PublishedAt = null);
 
 /// <summary>What anyone with the link sees of a webinar (its registration page).</summary>
 public sealed record WebinarPageDto(string Code, string Title, string? DescriptionHtml, DateTimeOffset StartAt, DateTimeOffset EndAt, string TimeZone,
     string OrganizerName, bool Public, bool RegistrationOpen, int? SeatsLeft, IReadOnlyList<WebinarQuestion> Questions, bool Cancelled,
-    EventThemingDto? Theming = null, DateTimeOffset? RegistrationOpensAt = null, bool Recording = false);
+    EventThemingDto? Theming = null, DateTimeOffset? RegistrationOpensAt = null, bool Recording = false, bool Draft = false);
 
 /// <summary>A registration; <paramref name="AttendedSeconds"/>: time in the webinar's calls all told (T-188), null if they never came.</summary>
 public sealed record WebinarRegistrationDto(Guid Id, string Name, string Email, RegistrationStatus Status, DateTimeOffset RegisteredAt,
@@ -39,7 +39,14 @@ public sealed record WebinarRegistrationDto(Guid Id, string Name, string Email, 
 
 /// <summary>A webinar (T-185, docs/00 D60): a meeting people register for; presenters present, attendees watch (no mic or camera by default).</summary>
 public sealed record CreateWebinar(string Title, string? DescriptionHtml, DateTimeOffset StartAt, DateTimeOffset EndAt, string TimeZone,
-    IReadOnlyList<Guid> PresenterIds, WebinarSettingsDto Settings) : IRequest<MeetingDto>;
+    IReadOnlyList<Guid> PresenterIds, WebinarSettingsDto Settings, bool Publish = true) : IRequest<MeetingDto>;
+
+/// <summary>
+/// "Publish site" (T-860; Microsoft Support "Publicize a webinar in Microsoft Teams", read 2026-12-21: "Select View draft to see how the event
+/// page will look to potential attendees, then select Publish site and confirm"; publishing makes it "discoverable by potential attendees").
+/// Until then the event page and registration are the organiser's draft; it cannot be taken back (Microsoft describes no unpublishing).
+/// </summary>
+public sealed record PublishWebinar(Guid MeetingId) : IRequest<WebinarSettingsDto>;
 
 public sealed record UpdateWebinarSettings(Guid MeetingId, WebinarSettingsDto Settings) : IRequest<WebinarSettingsDto>;
 
@@ -121,7 +128,7 @@ public static class WebinarRules
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     public static WebinarSettingsDto Dto(Webinar w) => new(w.Public, w.Capacity, w.RequireApproval, w.Waitlist, Questions(w.Questions), w.RegistrationOpen,
-        w.RegistrationEndsAt, w.RegistrationStartsAt, w.ReminderHours, w.RecordingId, w.AttendeeMails);
+        w.RegistrationEndsAt, w.RegistrationStartsAt, w.ReminderHours, w.RecordingId, w.AttendeeMails, w.PublishedAt);
 
     /// <summary>Whether people may register now (T-649; Microsoft Support "Manage webinar registration in Microsoft Teams", read 2026-12-15:
     /// "By default, registration is open until the event ends unless the organizer enables and sets a different registration end time").
@@ -217,7 +224,8 @@ public sealed class UpdateWebinarSettingsValidator : AbstractValidator<UpdateWeb
     public UpdateWebinarSettingsValidator() => RuleFor(r => r.Settings).NotNull().SetValidator(new WebinarSettingsValidator());
 }
 
-public sealed class CreateWebinarHandler(BlueChatDbContext db, IMediator mediator, MeetingAccess access, IPolicyResolver policies, ICurrentUser user)
+public sealed class CreateWebinarHandler(BlueChatDbContext db, IMediator mediator, MeetingAccess access, IPolicyResolver policies, ICurrentUser user,
+    TimeProvider clock)
     : IRequestHandler<CreateWebinar, MeetingDto>
 {
     public async Task<MeetingDto> Handle(CreateWebinar request, CancellationToken ct)
@@ -237,11 +245,29 @@ public sealed class CreateWebinarHandler(BlueChatDbContext db, IMediator mediato
             // Attendance and engagement reports as the events policy sets them (T-646).
             AttendanceReport = (await MeetingOptionsDto.ReportRuleAsync(policies, meeting, ct)).Default,
         }, MeetingOptionsDto.Json);
-        var webinar = new Webinar { MeetingId = meeting.Id };
+        // Published at once unless saved as a draft to publish later (T-860).
+        var webinar = new Webinar { MeetingId = meeting.Id, PublishedAt = request.Publish ? clock.GetUtcNow() : null };
         WebinarRules.Apply(webinar, request.Settings);
         db.Webinars.Add(webinar);
         await db.SaveChangesAsync(ct);
         return await access.DtoAsync(meeting, ct);
+    }
+}
+
+public sealed class PublishWebinarHandler(BlueChatDbContext db, MeetingAccess access, TimeProvider clock) : IRequestHandler<PublishWebinar, WebinarSettingsDto>
+{
+    public async Task<WebinarSettingsDto> Handle(PublishWebinar request, CancellationToken ct)
+    {
+        var meeting = await access.RequireOrganizerAsync(request.MeetingId, ct);
+        var webinar = await db.Webinars.FirstOrDefaultAsync(w => w.MeetingId == request.MeetingId, ct) ?? throw AppException.NotFound("webinar_not_found");
+        if (meeting.CancelledAt is not null)
+        {
+            throw AppException.BadRequest("meeting_cancelled");
+        }
+
+        webinar.PublishedAt ??= clock.GetUtcNow();
+        await db.SaveChangesAsync(ct);
+        return WebinarRules.Dto(webinar);
     }
 }
 
@@ -319,6 +345,13 @@ public sealed class GetWebinarPageHandler(BlueChatDbContext db, WebinarLookup lo
     public async Task<WebinarPageDto> Handle(GetWebinarPage request, CancellationToken ct)
     {
         var (meeting, webinar) = await lookup.FindAsync(request.Code, ct);
+        // A draft (T-860) is its organiser's "View draft" only; for everyone else it is not there yet.
+        var draft = webinar.PublishedAt is null;
+        if (draft && !(user.IsResolved && user.TenantId == meeting.TenantId && user.UserId == meeting.OrganizerId))
+        {
+            throw AppException.NotFound("webinar_not_found");
+        }
+
         // A private webinar shows itself to people of its organisation only (so does a public one the organiser's policy closed).
         if (!WebinarRules.OpenToEveryone(webinar, await policies.EventsAsync(meeting.OrganizerId, ct)) && !(user.IsResolved && user.TenantId == meeting.TenantId))
         {
@@ -329,7 +362,7 @@ public sealed class GetWebinarPageHandler(BlueChatDbContext db, WebinarLookup lo
         var left = webinar.Capacity is { } cap ? Math.Max(0, cap - await lookup.TakenAsync(meeting.Id, ct)) : (int?)null;
         return new WebinarPageDto(meeting.JoinCode, meeting.Title, meeting.DescriptionHtml, meeting.StartAt, meeting.EndAt, meeting.TimeZone, organizer,
             webinar.Public, WebinarRules.Open(webinar, meeting, clock.GetUtcNow()), left, WebinarRules.Questions(webinar.Questions), meeting.CancelledAt is not null,
-            EventThemingDto.Of(meeting), WebinarRules.OpensLater(webinar, clock.GetUtcNow()), webinar.RecordingId is not null);
+            EventThemingDto.Of(meeting), WebinarRules.OpensLater(webinar, clock.GetUtcNow()), webinar.RecordingId is not null, draft);
     }
 }
 
@@ -462,6 +495,12 @@ public sealed class RegisterForWebinarHandler(BlueChatDbContext db, WebinarLooku
     public async Task<RegistrationStatus> Handle(RegisterForWebinar request, CancellationToken ct)
     {
         var (meeting, webinar) = await lookup.FindAsync(request.Code, ct);
+        // Nobody registers for a draft (T-860), its organiser neither: "View draft" only shows the page.
+        if (webinar.PublishedAt is null)
+        {
+            throw AppException.BadRequest("webinar_not_published");
+        }
+
         string name, email;
         Guid? userId = null;
         if (user.IsResolved && user.TenantId == meeting.TenantId)

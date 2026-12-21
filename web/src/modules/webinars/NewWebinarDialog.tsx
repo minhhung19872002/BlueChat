@@ -53,7 +53,8 @@ export function NewWebinarDialog({ day, timeZone, onClose, onCreated }: {
   }, [query]);
 
   const seats = capacity.trim() ? Number(capacity) : null;
-  const create = async () => {
+  // "Save" keeps a draft, "Publish site" makes the event page discoverable at once (T-860).
+  const create = async (publish: boolean) => {
     setError(null);
     const [hours, mins] = time.split(":").map(Number);
     const start = zonedInstant(new Date(`${date}T00:00:00Z`), (hours ?? 0) * 60 + (mins ?? 0), timeZone);
@@ -66,6 +67,7 @@ export function NewWebinarDialog({ day, timeZone, onClose, onCreated }: {
           public: isPublic, capacity: seats, waitlist: waitlist && seats !== null, requireApproval: approval, registrationOpen: true,
           questions: questions.map(finished).filter((q): q is WebinarQuestion => q !== null),
         },
+        publish,
       });
       const meeting = await bookChosenRoom(scheduled, roomChoice.room, setError, t("meeting.failed"));
       setCreated(meeting);
@@ -77,7 +79,7 @@ export function NewWebinarDialog({ day, timeZone, onClose, onCreated }: {
 
   // Ctrl+S / Ctrl+Enter schedule it, Esc discards (T-846, as for meetings: T-394, T-397).
   useSendShortcuts({ active: !created, ready: title.trim().length > 0 && !roomChoice.busy && !(seats !== null && !(seats >= 1 && seats <= 1000)), typed: title.trim().length > 0 || details.trim().length > 0,
-    send: create, onClose, discardPrompt: t("meeting.discardDraft") });
+    send: () => create(false), onClose, discardPrompt: t("meeting.discardDraft") });
 
   if (created) {
     return (
@@ -130,8 +132,10 @@ export function NewWebinarDialog({ day, timeZone, onClose, onCreated }: {
       {error && <p role="alert">{error}</p>}
       <div className="bc-meeting-actions">
         <button type="button" onClick={onClose}>{t("meeting.cancelEdit")}</button>
-        <button type="button" className="bc-primary" disabled={!title.trim() || roomChoice.busy || (seats !== null && !(seats >= 1 && seats <= 1000))} onClick={() => void create()}>
-          {t("webinar.schedule")}</button>
+        <button type="button" disabled={!title.trim() || roomChoice.busy || (seats !== null && !(seats >= 1 && seats <= 1000))} onClick={() => void create(false)}>
+          {t("webinar.saveDraft")}</button>
+        <button type="button" className="bc-primary" disabled={!title.trim() || roomChoice.busy || (seats !== null && !(seats >= 1 && seats <= 1000))} onClick={() => void create(true)}>
+          {t("webinar.publishSite")}</button>
       </div>
     </div>
   );

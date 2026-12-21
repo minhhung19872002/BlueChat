@@ -84,6 +84,7 @@ export function WebinarPage({ signedIn, onSignIn }: { signedIn: boolean; onSignI
       <p>{t("webinar.by", { name: w.organizerName })}</p>
       {w.descriptionHtml && <SafeHtml html={w.descriptionHtml} className="bc-webinar-details" />}
       {w.cancelled && <p role="alert">{t("webinar.cancelled")}</p>}
+      {w.draft && <p className="bc-webinar-draft" role="status">{t("webinar.draftPage")}</p>}
 
       {token && !w.cancelled && (cancelled ? <p role="status">{t("webinar.cancelledMine")}</p> : <>
         <p>{t("webinar.yourLink")}</p>
@@ -96,7 +97,7 @@ export function WebinarPage({ signedIn, onSignIn }: { signedIn: boolean; onSignI
       </>)}
 
       {!token && result !== null && <p role="status">{t(RESULT_KEY[result] ?? "webinar.registered")}</p>}
-      {!token && result === null && !w.cancelled && (!w.registrationOpen ? <p role="status">{w.registrationOpensAt
+      {!token && result === null && !w.cancelled && !w.draft && (!w.registrationOpen ? <p role="status">{w.registrationOpensAt
         ? t("webinar.opensAt", { time: when.format(new Date(w.registrationOpensAt)) })
         : t("webinar.closed")}</p> : <form onSubmit={(e) => { e.preventDefault(); void register(); }}>
         {w.seatsLeft !== null && <p className="bc-guest-note">{w.seatsLeft > 0 ? t("webinar.seatsLeft", { count: w.seatsLeft }) : t("webinar.full")}</p>}

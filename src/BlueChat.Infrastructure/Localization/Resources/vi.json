@@ -513,6 +513,7 @@
   "error.segment_not_found": "Phân đoạn không tồn tại.",
   "error.barrier_not_found": "Rào không tồn tại.",
   "error.dlp_policy_invalid": "Chọn điều cần tìm (loại dữ liệu hoặc từ khoá) và nơi áp dụng.",
+  "error.webinar_not_published": "Hội thảo trực tuyến này chưa được xuất bản.",
   "error.webinar_not_found": "Webinar không tồn tại.",
   "error.webinar_settings_invalid": "Kiểm tra sức chứa (1 đến 1000) và câu hỏi (tối đa 10, mỗi câu có nhãn).",
   "error.webinar_email_invalid": "Nhập tên và địa chỉ email hợp lệ.",

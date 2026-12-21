@@ -14,7 +14,7 @@ namespace BlueChat.Api.Controllers;
 public sealed class WebinarsController(IMediator mediator) : ControllerBase
 {
     public sealed record CreateBody(string Title, string? DescriptionHtml, DateTimeOffset StartAt, DateTimeOffset EndAt, string TimeZone,
-        IReadOnlyList<Guid>? PresenterIds, WebinarSettingsDto Settings);
+        IReadOnlyList<Guid>? PresenterIds, WebinarSettingsDto Settings, bool? Publish = null);
 
     public sealed record RegisterBody(string? Name, string? Email, Dictionary<string, string>? Answers);
 
@@ -27,7 +27,7 @@ public sealed class WebinarsController(IMediator mediator) : ControllerBase
     [HttpPost("webinars")]
     public async Task<ApiResponse<MeetingDto>> Create(CreateBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new CreateWebinar(body.Title ?? "", body.DescriptionHtml, body.StartAt, body.EndAt, body.TimeZone ?? "",
-            body.PresenterIds ?? [], body.Settings), ct));
+            body.PresenterIds ?? [], body.Settings, body.Publish ?? true), ct));
 
     [HttpGet("meetings/{meetingId:guid}/webinar")]
     public async Task<ApiResponse<WebinarSettingsDto>> Settings(Guid meetingId, CancellationToken ct) =>
@@ -36,6 +36,11 @@ public sealed class WebinarsController(IMediator mediator) : ControllerBase
     [HttpPut("meetings/{meetingId:guid}/webinar")]
     public async Task<ApiResponse<WebinarSettingsDto>> UpdateSettings(Guid meetingId, WebinarSettingsDto body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new UpdateWebinarSettings(meetingId, body), ct));
+
+    /// <summary>"Publish site" (T-860): the draft's event page and registration open to potential attendees.</summary>
+    [HttpPost("meetings/{meetingId:guid}/webinar/publish")]
+    public async Task<ApiResponse<WebinarSettingsDto>> Publish(Guid meetingId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new PublishWebinar(meetingId), ct));
 
     [HttpGet("meetings/{meetingId:guid}/webinar/registrations")]
     public async Task<ApiResponse<IReadOnlyList<WebinarRegistrationDto>>> Registrations(Guid meetingId, CancellationToken ct) =>

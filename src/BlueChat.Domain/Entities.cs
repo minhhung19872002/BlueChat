@@ -1792,6 +1792,9 @@ public sealed class Webinar : Entity
 
     public bool RegistrationOpen { get; set; } = true;
 
+    /// <summary>When "Publish site" made the event page discoverable (T-860); null: a draft only its organiser sees.</summary>
+    public DateTimeOffset? PublishedAt { get; set; }
+
     /// <summary>When registration closes (T-649); null: "registration is open until the event ends".</summary>
     public DateTimeOffset? RegistrationEndsAt { get; set; }
 

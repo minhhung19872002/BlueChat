@@ -10,6 +10,7 @@ import type { Me } from "../../api/types";
 import { useSession } from "../../store/session";
 
 const calls = {
+  publish: vi.fn(),
   page: vi.fn(), imageUrl: vi.fn((code: string, image: string) => `/api/v1/events/${code}/${image}`), theming: vi.fn(), saveTheming: vi.fn(), register: vi.fn(), cancel: vi.fn(), settings: vi.fn(), registrations: vi.fn(), answer: vi.fn(), publishRecording: vi.fn(), saveSettings: vi.fn(), exportCsv: vi.fn(),
 };
 vi.mock("../../api/webinars", async (original) => ({
@@ -271,3 +272,32 @@ describe("a new town hall", () => {
     }
   });
 });
+
+describe("a webinar saved as a draft (T-860)", () => {
+  it("shows the organiser the draft page without the registration form", async () => {
+    calls.page.mockResolvedValue({ ...launch, draft: true });
+    open("/webinar/123456789012", true);
+    expect((await screen.findByText(/^Draft: this is how potential attendees will see the page/))).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Register" })).toBeNull();
+  });
+
+  it("offers View draft and Publish site to the organiser until it is published, after asking", async () => {
+    calls.settings.mockResolvedValue({ public: true, capacity: null, requireApproval: false, waitlist: false, questions: [], registrationOpen: true, publishedAt: null });
+    calls.registrations.mockResolvedValue([]);
+    calls.publish.mockResolvedValue({ public: true, capacity: null, requireApproval: false, waitlist: false, questions: [], registrationOpen: true,
+      publishedAt: "2026-12-21T02:00:00Z" });
+    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+    render(<QueryClientProvider client={client()}>
+      <RegistrationsDialog meeting={{ id: "m1", title: "Launch", joinCode: "123456789012" } as Meeting} onClose={() => undefined} />
+    </QueryClientProvider>);
+    expect((await screen.findByRole("link", { name: "View draft" })).getAttribute("href")).toMatch(/\/webinar\/123456789012$/);
+    fireEvent.click(screen.getByRole("button", { name: "Publish site" }));
+    expect(calls.publish).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Publish site" }));
+    await waitFor(() => expect(calls.publish).toHaveBeenCalledWith("m1"));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Publish site" })).toBeNull());
+    expect(confirm).toHaveBeenCalledTimes(2);
+    confirm.mockRestore();
+  });
+});
+

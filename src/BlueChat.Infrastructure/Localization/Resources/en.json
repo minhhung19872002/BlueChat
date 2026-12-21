@@ -513,6 +513,7 @@
   "error.segment_not_found": "This segment does not exist.",
   "error.barrier_not_found": "This barrier does not exist.",
   "error.dlp_policy_invalid": "Choose what to look for (data types or words) and where.",
+  "error.webinar_not_published": "This webinar is not published yet.",
   "error.webinar_not_found": "This webinar does not exist.",
   "error.webinar_settings_invalid": "Check the capacity (1 to 1000) and the questions (up to 10, each with a label).",
   "error.webinar_email_invalid": "Enter your name and a valid email address.",

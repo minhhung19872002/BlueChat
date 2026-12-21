@@ -85,6 +85,39 @@ public sealed class WebinarTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task A_webinar_saved_as_a_draft_is_its_organisers_until_they_publish_the_site()
+    {
+        var tenant = "web-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var colleague = await PersonAsync(tenant, "Colleague");
+        var body = Webinar("Draft launch", true, null, false, false, [], []);
+        var meeting = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/webinars", new Dictionary<string, object?>
+        {
+            ["title"] = "Draft launch", ["startAt"] = DateTimeOffset.UtcNow.AddDays(3), ["endAt"] = DateTimeOffset.UtcNow.AddDays(3).AddHours(1), ["timeZone"] = "UTC",
+            ["presenterIds"] = Array.Empty<Guid>(), ["settings"] = body.GetType().GetProperty("settings")!.GetValue(body), ["publish"] = false,
+        }));
+        var (meetingId, code) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("joinCode").GetString()!);
+        var anon = stack.Client(language: "en");
+
+        // "View draft": the organiser sees the page marked as a draft; nobody else finds it, and nobody registers yet.
+        (await DataAsync(await org.Client.GetAsync($"/api/v1/webinars/{code}"))).GetProperty("draft").GetBoolean().Should().BeTrue();
+        (await anon.GetAsync($"/api/v1/webinars/{code}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await colleague.Client.GetAsync($"/api/v1/webinars/{code}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await CodeAsync(await anon.PostAsJsonAsync($"/api/v1/webinars/{code}/register", new { name = "Ann", email = $"draft-{code}@ext.test" })))
+            .Should().Be("webinar_not_published");
+        (await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{meetingId}/webinar"))).GetProperty("publishedAt").ValueKind
+            .Should().Be(JsonValueKind.Null);
+
+        // "Publish site": only the organiser; then the page is everyone's and registration opens.
+        (await colleague.Client.PostAsync($"/api/v1/meetings/{meetingId}/webinar/publish", null)).StatusCode.Should().Be(HttpStatusCode.NotFound, "not theirs to see");
+        var published = await DataAsync(await org.Client.PostAsync($"/api/v1/meetings/{meetingId}/webinar/publish", null));
+        published.GetProperty("publishedAt").ValueKind.Should().Be(JsonValueKind.String);
+        (await DataAsync(await anon.GetAsync($"/api/v1/webinars/{code}"))).GetProperty("draft").GetBoolean().Should().BeFalse();
+        ((RegistrationStatus)(await DataAsync(await anon.PostAsJsonAsync($"/api/v1/webinars/{code}/register", new { name = "Ann", email = $"draft-{code}@ext.test" })))
+            .GetInt32()).Should().Be(RegistrationStatus.Registered);
+    }
+
+    [Fact]
     public async Task A_public_webinar_takes_registrations_up_to_its_capacity_waitlists_the_rest_and_moves_them_up_when_someone_cancels()
     {
         var tenant = "web-" + Guid.NewGuid().ToString("N")[..10];

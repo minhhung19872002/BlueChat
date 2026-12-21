@@ -3830,6 +3830,12 @@
     "window": "Đang hiện sự kiện từ {days} ngày trước tới {days} ngày tới; sự kiện xa hơn xem trên Lịch."
   },
   "webinar": {
+    "saveDraft": "Lưu bản nháp",
+    "publishSite": "Xuất bản trang",
+    "draftNotice": "Bản nháp: chỉ bạn thấy trang sự kiện. Chưa ai đăng ký được cho tới khi bạn xuất bản.",
+    "viewDraft": "Xem bản nháp",
+    "publishConfirm": "Xuất bản trang sự kiện của {title}? Sau đó những người được mở cho có thể tìm thấy và đăng ký.",
+    "draftPage": "Bản nháp: người dự sẽ thấy trang như thế này khi trang được xuất bản. Lúc đó mới mở đăng ký.",
     "title": "Webinar",
     "new": "Webinar mới",
     "created": "Đã lên lịch webinar",

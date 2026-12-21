@@ -29,3 +29,8 @@
 /* The legal terms a registrant reads and accepts (T-661). */
 .bc-webinar-terms { width: 100%; }
 .bc-webinar-terms-text { white-space: pre-line; max-height: 12rem; overflow-y: auto; margin: 0 0 0.5rem; }
+
+/* A webinar not published yet (T-860). */
+.bc-webinar-draft { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin: 0 0 0.75rem; padding: 0.5rem 0.75rem; border-radius: 0.4rem;
+  border: 1px dashed var(--bc-border); background: color-mix(in srgb, var(--bc-primary) 8%, transparent); }
+.bc-webinar-draft p { flex: 1 1 18rem; margin: 0; }
