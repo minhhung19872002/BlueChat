@@ -98,7 +98,12 @@ public sealed record VoicemailTargetDto(Guid RecipientId, string RecipientName, 
     string? GreetingText = null,
     /// <summary>The language of their default greeting (T-848), for when there is neither a recorded nor a typed one: theirs, else their
     /// own language, else the organisation's.</summary>
-    string? GreetingLanguage = null);
+    string? GreetingLanguage = null,
+    /// <summary>Their call answer rule (T-849): "record", "recordOrTransfer", "greetingThenEnd" or "transfer" ("endWithoutGreeting" offers
+    /// no voicemail at all).</summary>
+    string AnswerRule = "record",
+    /// <summary>Who the caller may be (or is) transferred to under a transfer rule.</summary>
+    Guid? TransferToId = null, string? TransferToName = null);
 
 public sealed record VoicemailDto(Guid Id, Guid CallerId, string CallerName, Guid ConversationId, int DurationSeconds, DateTimeOffset ReceivedAt, bool Read);
 
@@ -140,14 +145,31 @@ public sealed class GetVoicemailTargetHandler(BlueChatDbContext db, ICurrentUser
         // Also the voice the typed greetings are read in.
         var language = own?.GreetingLanguage ?? own?.Language
             ?? await db.Tenants.AsNoTracking().Select(t => t.DefaultLocale).FirstOrDefaultAsync(ct);
+        // Call answer rules (T-849): "end the call without playing your greeting" leaves nothing to offer; a transfer needs someone active.
+        var rule = own?.VoicemailAnswerRule ?? "record";
+        if (rule == "endWithoutGreeting")
+        {
+            throw AppException.Forbidden("voicemail_unavailable");
+        }
+
+        var transfer = rule is "transfer" or "recordOrTransfer" && own?.VoicemailTransferUserId is { } to
+            ? await db.Users.AsNoTracking().Where(u => u.Id == to && u.Id != currentUser.UserId && u.DeletedAt == null && u.Status == UserStatus.Active)
+                .Select(u => new { u.Id, u.DisplayName }).FirstOrDefaultAsync(ct)
+            : null;
+        if (transfer is null && rule is "transfer" or "recordOrTransfer")
+        {
+            rule = rule == "transfer" ? "greetingThenEnd" : "record";
+        }
         if (away && own is { OutOfOfficeGreeting: "outOfOffice" } && !string.IsNullOrWhiteSpace(own.OutOfOfficeGreetingText))
         {
-            return new VoicemailTargetDto(recipient, name, VoicemailRules.MaxSeconds, false, own.OutOfOfficeGreetingText.Trim(), language);
+            return new VoicemailTargetDto(recipient, name, VoicemailRules.MaxSeconds, false, own.OutOfOfficeGreetingText.Trim(), language, rule,
+                transfer?.Id, transfer?.DisplayName);
         }
 
         // "If you've recorded a greeting, it will override this setting."
         return new VoicemailTargetDto(recipient, name, VoicemailRules.MaxSeconds, recorded,
-            !recorded && !string.IsNullOrWhiteSpace(own?.VoicemailGreetingText) ? own!.VoicemailGreetingText.Trim() : null, language);
+            !recorded && !string.IsNullOrWhiteSpace(own?.VoicemailGreetingText) ? own!.VoicemailGreetingText.Trim() : null, language, rule,
+            transfer?.Id, transfer?.DisplayName);
     }
 }
 
@@ -158,6 +180,14 @@ public sealed class LeaveVoicemailHandler(BlueChatDbContext db, ICurrentUser cur
     {
         var now = clock.GetUtcNow();
         var (call, recipient) = await VoicemailRules.TargetAsync(db, policies, currentUser.UserId, request.CallId, now, ct);
+        // Only the rules that let the caller record (T-849).
+        var json = await db.UserSettings.AsNoTracking().Where(s => s.UserId == recipient).Select(s => s.Settings).FirstOrDefaultAsync(ct);
+        var rule = json is null ? "record" : JsonSerializer.Deserialize<UserSettingsDto>(json, UserSettingsDto.Json)?.VoicemailAnswerRule ?? "record";
+        if (rule is not ("record" or "recordOrTransfer"))
+        {
+            throw AppException.Forbidden("voicemail_unavailable");
+        }
+
         var contentType = NamePronunciationRules.SniffAudio(request.Content) ?? throw AppException.BadRequest("voicemail_audio_invalid");
         var voicemail = new Voicemail
         {

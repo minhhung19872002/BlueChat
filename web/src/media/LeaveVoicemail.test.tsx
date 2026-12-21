@@ -139,4 +139,34 @@ describe("voicemail (T-760)", () => {
     render(<TypedGreetingsCard settings={{} as never} apply={apply} />);
     expect(screen.getByLabelText("Default greeting language")).toBeTruthy();
   });
+
+  it("follows their call answer rule (T-849)", async () => {
+    const base = { recipientId: "b", recipientName: "Binh", maxSeconds: 180 };
+    // Greeting, then the call ends: nothing to record.
+    render(<LeaveVoicemail callId="c1" target={{ ...base, answerRule: "greetingThenEnd" }} onClose={() => undefined} />);
+    expect(screen.getByText("The call ends here: they don't take messages.")).toBeTruthy();
+    expect(screen.getByText("Binh isn't available. Please leave a message.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Record" })).toBeNull();
+    cleanup();
+    // Record or be transferred.
+    const onTransfer = vi.fn(); const onClose = vi.fn();
+    render(<LeaveVoicemail callId="c1" target={{ ...base, answerRule: "recordOrTransfer", transferToId: "c", transferToName: "Chi" }}
+      onClose={onClose} onTransfer={onTransfer} />);
+    expect(screen.getByRole("button", { name: "Record" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Transfer to Chi" }));
+    expect(onTransfer).toHaveBeenCalledWith("c");
+    expect(onClose).toHaveBeenCalled();
+    cleanup();
+    // Transfer: straight to that person.
+    const onTransfer2 = vi.fn(); const onClose2 = vi.fn();
+    render(<LeaveVoicemail callId="c1" target={{ ...base, answerRule: "transfer", transferToId: "c", transferToName: "Chi" }}
+      onClose={onClose2} onTransfer={onTransfer2} />);
+    expect(onTransfer2).toHaveBeenCalledWith("c");
+    expect(onClose2).toHaveBeenCalled();
+    cleanup();
+    const { AnswerRulesCard } = await import("../modules/settings/AnswerRulesCard");
+    const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
+    render(<QueryClientProvider client={new QueryClient()}><AnswerRulesCard settings={{ voicemailAnswerRule: "transfer" } as never} apply={vi.fn()} /></QueryClientProvider>);
+    expect(screen.getByText("Where should they be transferred?")).toBeTruthy();
+  });
 });

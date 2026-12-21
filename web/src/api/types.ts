@@ -8,6 +8,8 @@ export const fontScales = [0.875, 1, 1.125, 1.25, 1.5] as const;
 export type FontScale = (typeof fontScales)[number];
 export type HourCycle = "h12" | "h23";
 
+export type VoicemailAnswerRule = "record" | "recordOrTransfer" | "endWithoutGreeting" | "greetingThenEnd" | "transfer";
+
 export interface UserSettings {
   theme: ThemeChoice;
   density: Density;
@@ -136,6 +138,9 @@ export interface UserSettings {
   voicemailGreetingText?: string;
   /** "Choose a language for your default greeting" (T-848); null follows my language. */
   greetingLanguage?: string | null;
+  /** "Call answer rules" (T-849). */
+  voicemailAnswerRule?: VoicemailAnswerRule;
+  voicemailTransferUserId?: string | null;
   outOfOfficeGreetingText?: string;
   outOfOfficeGreeting?: "outOfOffice" | "never";
   /** Quick views of the chat list (T-047): display choice per view, order, and whether the section is collapsed. */

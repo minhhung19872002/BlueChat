@@ -597,7 +597,8 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
       </div>}
       {notice && <div className="bc-call-announce" role="status"><strong>{t("breakout.fromOrganizer")}</strong> {notice}
         <button type="button" onClick={() => setNotice(null)}>{t("call.dismiss")}</button></div>}
-      {voicemail && <LeaveVoicemail callId={voicemail.callId} target={voicemail.target} onClose={() => setVoicemail(null)} />}
+      {voicemail && <LeaveVoicemail callId={voicemail.callId} target={voicemail.target} onClose={() => setVoicemail(null)}
+        onTransfer={(userId) => void callsApi.direct(userId).then((chat) => start(chat.id, false)).catch(() => undefined)} />}
       {error && <div className="bc-call-error" role="alert">{error}<button type="button" onClick={() => setError(null)}>{t("call.dismiss")}</button></div>}
     </CallContext.Provider>
   );

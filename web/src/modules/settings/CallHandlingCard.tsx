@@ -128,7 +128,7 @@ export function CallHandlingCard({ settings, apply, own = true }: { settings: Us
 }
 
 /** A short list of people of the organisation, found by name. */
-function People({ legend, chosen, max, onChange, extra, extraPickUp }: { legend: string; chosen: string[]; max: number; onChange: (ids: string[]) => void;
+export function People({ legend, chosen, max, onChange, extra, extraPickUp }: { legend: string; chosen: string[]; max: number; onChange: (ids: string[]) => void;
   extra?: (id: string, name: string) => React.ReactNode; extraPickUp?: (id: string, name: string) => React.ReactNode }) {
   const { t } = useTranslation();
   const [query, setQuery] = useState("");

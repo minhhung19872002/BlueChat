@@ -7,8 +7,18 @@ import { voicemailApi, type VoicemailTarget } from "../api/voicemail";
  * Leaving a voicemail (T-760) after a one-on-one call I placed went unanswered: record (at most the server's limit), listen, record again
  * or send; closing it leaves nothing.
  */
-export function LeaveVoicemail({ callId, target, onClose }: { callId: string; target: VoicemailTarget; onClose: () => void }) {
+export function LeaveVoicemail({ callId, target, onClose, onTransfer }: {
+  callId: string; target: VoicemailTarget; onClose: () => void;
+  /** Call the person their answer rule transfers to (T-849). */
+  onTransfer?: (userId: string) => void;
+}) {
   const { t } = useTranslation();
+  // Call answer rules (T-849): "Transfer the call to someone else" calls that person straight away.
+  const rule = target.answerRule ?? "record";
+  const transferTo = target.transferToId && onTransfer ? { id: target.transferToId, name: target.transferToName ?? "" } : null;
+  useEffect(() => {
+    if (rule === "transfer" && transferTo) { onTransfer?.(transferTo.id); onClose(); }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [take, setTake] = useState<{ blob: Blob; url: string; seconds: number } | null>(null);
   const [elapsed, setElapsed] = useState<number | null>(null);
   const [sending, setSending] = useState(false);
@@ -31,7 +41,7 @@ export function LeaveVoicemail({ callId, target, onClose }: { callId: string; ta
   // device's own speech where it has one.
   const language = target.greetingLanguage ?? undefined;
   const spoken = target.greetingText
-    || (target.greeting ? null : t("voicemail.defaultGreeting", { name: target.recipientName, lng: language }));
+    || (target.greeting || rule === "transfer" ? null : t("voicemail.defaultGreeting", { name: target.recipientName, lng: language }));
   useEffect(() => {
     if (!spoken || typeof window.speechSynthesis === "undefined") return;
     const utterance = new SpeechSynthesisUtterance(spoken);
@@ -92,14 +102,18 @@ export function LeaveVoicemail({ callId, target, onClose }: { callId: string; ta
   const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 
   return <Modal open title={t("voicemail.leaveTitle", { name: target.recipientName })} onCancel={() => { stop(); onClose(); }} footer={null} destroyOnHidden>
-    <p>{t("voicemail.leaveText", { name: target.recipientName, minutes: Math.round(target.maxSeconds / 60) })}</p>
+    {rule === "transfer" && transferTo ? <p role="status">{t("voicemail.transferring", { name: transferTo.name })}</p>
+      : <p>{rule === "greetingThenEnd" ? t("voicemail.endsHere")
+        : t("voicemail.leaveText", { name: target.recipientName, minutes: Math.round(target.maxSeconds / 60) })}</p>}
     {spoken && <blockquote className="bc-voicemail-greeting-text" lang={language} aria-label={t("voicemail.theirGreeting", { name: target.recipientName })}>
       {spoken}</blockquote>}
     {greeting && <audio className="bc-voicemail-greeting" src={greeting} controls autoPlay aria-label={t("voicemail.theirGreeting", { name: target.recipientName })} />}
     <Space wrap>
-      {elapsed !== null
+      {rule === "recordOrTransfer" && transferTo && elapsed === null && !take
+        && <Button onClick={() => { onTransfer?.(transferTo.id); onClose(); }}>{t("voicemail.transferToName", { name: transferTo.name })}</Button>}
+      {(rule === "record" || rule === "recordOrTransfer") && (elapsed !== null
         ? <Button danger onClick={stop} aria-label={t("voicemail.stop")}>{t("voicemail.stopAt", { time: clock(elapsed), limit: clock(target.maxSeconds) })}</Button>
-        : <Button onClick={() => void record()}>{t(take ? "voicemail.recordAgain" : "voicemail.record")}</Button>}
+        : <Button onClick={() => void record()}>{t(take ? "voicemail.recordAgain" : "voicemail.record")}</Button>)}
       {take && elapsed === null && <>
         <audio src={take.url} controls aria-label={t("voicemail.preview")} />
         <Button type="primary" loading={sending} onClick={() => void send()}>{t("voicemail.send")}</Button>

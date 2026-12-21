@@ -151,6 +151,15 @@ public sealed record UserSettingsDto
     /// and typed none; null follows my own language (<see cref="Language"/>).</summary>
     public string? GreetingLanguage { get; init; }
 
+    /// <summary>"Call answer rules" (T-849; Microsoft Support "Manage your call settings in Microsoft Teams": "By default, Teams plays your
+    /// voicemail greeting and lets the caller record a message."): "record", "recordOrTransfer", "endWithoutGreeting", "greetingThenEnd"
+    /// or "transfer" (to <see cref="VoicemailTransferUserId"/>, "Where should they be transferred?").</summary>
+    public string VoicemailAnswerRule { get; init; } = "record";
+
+    public Guid? VoicemailTransferUserId { get; init; }
+
+    public static readonly string[] VoicemailAnswerRules = ["record", "recordOrTransfer", "endWithoutGreeting", "greetingThenEnd", "transfer"];
+
     public Guid? UnansweredTargetUserId { get; init; }
 
     /// <summary>How long the unanswered target rings before the call ends missed.</summary>
@@ -449,6 +458,7 @@ public sealed class UpdateMySettingsValidator : AbstractValidator<UpdateMySettin
         RuleFor(x => x.Settings.Theme).Must(t => t is "light" or "dark" or "contrast" or "system").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.Density).Must(d => d is "comfortable" or "compact").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.FontScale).Must(v => FontScales.Contains(v)).WithErrorCode("settings_invalid");
+        RuleFor(x => x.Settings.VoicemailAnswerRule).Must(value => UserSettingsDto.VoicemailAnswerRules.Contains(value)).WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.GreetingLanguage)
             .Must(l => l is null || JsonStringLocalizerFactory.Languages.Contains(l, StringComparer.OrdinalIgnoreCase))
             .WithErrorCode("settings_invalid");

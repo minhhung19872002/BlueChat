@@ -9,7 +9,9 @@ export interface VoicemailTarget { recipientId: string; recipientName: string; m
   /** A typed greeting to read aloud (T-772). */
   greetingText?: string | null;
   /** The language of their default greeting (T-848), also the voice their typed one is read in. */
-  greetingLanguage?: string | null }
+  greetingLanguage?: string | null;
+  /** Their call answer rule (T-849) and who a transfer goes to. */
+  answerRule?: "record" | "recordOrTransfer" | "greetingThenEnd" | "transfer"; transferToId?: string | null; transferToName?: string | null }
 
 /** A voicemail left for me: "the caller, duration, date, and time of each voicemail message". */
 export interface Voicemail { id: string; callerId: string; callerName: string; conversationId: string; durationSeconds: number; receivedAt: string; read: boolean }

@@ -218,6 +218,31 @@ public sealed class VoicemailTests(StackFixture stack)
         await DataAsync(await bob.Client.PutAsJsonAsync("/api/v1/me/settings", mine));
         (await DataAsync(await ann.Client.GetAsync($"/api/v1/calls/{id}/voicemail"))).GetProperty("greetingLanguage").GetString().Should().Be("vi");
 
+        // Call answer rules (T-849): a transfer names the person; "greeting then end" and "end without greeting" take no message.
+        var target = async () => await DataAsync(await ann.Client.GetAsync($"/api/v1/calls/{id}/voicemail"));
+        (await target()).GetProperty("answerRule").GetString().Should().Be("record");
+        mine["voicemailAnswerRule"] = "recordOrTransfer";
+        mine["voicemailTransferUserId"] = admin.Id.ToString();
+        await DataAsync(await bob.Client.PutAsJsonAsync("/api/v1/me/settings", mine));
+        var offered = await target();
+        offered.GetProperty("answerRule").GetString().Should().Be("recordOrTransfer");
+        offered.GetProperty("transferToId").GetGuid().Should().Be(admin.Id);
+        offered.GetProperty("transferToName").GetString().Should().Be("Admin");
+        mine["voicemailTransferUserId"] = null;
+        await DataAsync(await bob.Client.PutAsJsonAsync("/api/v1/me/settings", mine));
+        (await target()).GetProperty("answerRule").GetString().Should().Be("record", "nobody to transfer to");
+        mine["voicemailAnswerRule"] = "greetingThenEnd";
+        await DataAsync(await bob.Client.PutAsJsonAsync("/api/v1/me/settings", mine));
+        (await target()).GetProperty("answerRule").GetString().Should().Be("greetingThenEnd");
+        (await CodeAsync(await LeaveAsync(ann, id))).Should().Be("voicemail_unavailable");
+        mine["voicemailAnswerRule"] = "endWithoutGreeting";
+        await DataAsync(await bob.Client.PutAsJsonAsync("/api/v1/me/settings", mine));
+        (await ann.Client.GetAsync($"/api/v1/calls/{id}/voicemail")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        mine["voicemailAnswerRule"] = "sometimes";
+        (await bob.Client.PutAsJsonAsync("/api/v1/me/settings", mine)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        mine["voicemailAnswerRule"] = "record";
+        await DataAsync(await bob.Client.PutAsJsonAsync("/api/v1/me/settings", mine));
+
         // Typed greetings (T-772): read aloud when nothing is recorded; the out-of-office one while Bob is out of office.
         mine["voicemailGreetingText"] = "Bob here, leave a message.";
         mine["outOfOfficeGreetingText"] = "Bob is away until Monday.";
