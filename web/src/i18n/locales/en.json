@@ -3021,6 +3021,8 @@
     "recordingPreparing": "being prepared"
   },
   "recording": {
+    "inChat": "Recordings",
+    "fromDate": "Recording from {date}",
     "expiredShort": "Expired",
     "expiredRecoverable": "This recording has expired. Recover it before {date}, or it's deleted for good.",
     "choose": "Choose what to record",

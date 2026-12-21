@@ -130,8 +130,17 @@ public sealed class RecordingExpiryTests(StackFixture stack)
         refused.StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await CodeAsync(refused)).Should().Be("recording_guest_not_shared");
         (await DataAsync(await ann.Client.GetAsync(path))).GetProperty("id").GetGuid().Should().Be(recording.Id);
+        // The chat's Files tab lists the recordings each may watch (T-889).
+        var listPath = $"/api/v1/chats/{chatId}/recordings";
+        var listed = await DataAsync(await ann.Client.GetAsync(listPath));
+        listed.EnumerateArray().Select(r => r.GetProperty("id").GetGuid()).Should().Equal(recording.Id);
+        listed[0].GetProperty("startedByName").GetString().Should().Be("Ann");
+        (await DataAsync(await gailClient.GetAsync(listPath))).GetArrayLength().Should().Be(0);
         (await DataAsync(await ann.Client.PostAsJsonAsync($"{path}/shares", new { userIds = new[] { gail.Item2 } }))).GetInt32().Should().Be(1);
         (await DataAsync(await gailClient.GetAsync(path))).GetProperty("id").GetGuid().Should().Be(recording.Id);
+        (await DataAsync(await gailClient.GetAsync(listPath))).GetArrayLength().Should().Be(1);
+        var stranger = await PersonAsync(tenant, "Sam");
+        (await stranger.Client.GetAsync(listPath)).StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
     [Fact]

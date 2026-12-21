@@ -28,6 +28,7 @@ import { JoinChatDialog, JoinLinkSetting } from "./ChatJoinLink";
 import type { CloudFile } from "./CloudFilePicker";
 import { MembersPanel, NewChatPanel, type TagChoice } from "./ChatPeople";
 import { FilesPanel } from "./FilesPanel";
+import { ChatRecordings } from "./ChatRecordings";
 import { toggleListPreviews, useListPreviews } from "./listPreviews";
 import { LinksPanel } from "./LinksPanel";
 import { isPopOutWindow, popOut } from "../../layout/popOut";
@@ -920,8 +921,8 @@ export default function ChatPage() {
       : tab === "links" ? <LinksPanel loading={sharedLinks.isLoading}
         links={(sharedLinks.data ?? []).map((link) => ({ ...link, author: person(link.sentBy), when: formatWhen(link.sentAt) }))}
         onShowMessage={(link) => { const found = sharedLinks.data?.find((item) => item.messageId === link.messageId); setTab("chat"); if (found) jumpTo(found.sequence, found.messageId); }} />
-      : <FilesPanel photos={photosOnly} loading={sharedFiles.isLoading}
-      files={(sharedFiles.data ?? []).map((file) => ({ ...file, author: person(file.sentBy), when: formatWhen(file.sentAt) }))} />}
+      : <>{!photosOnly && selectedId && <ChatRecordings conversationId={selectedId} />}<FilesPanel photos={photosOnly} loading={sharedFiles.isLoading}
+      files={(sharedFiles.data ?? []).map((file) => ({ ...file, author: person(file.sentBy), when: formatWhen(file.sentAt) }))} /></>}
     threadPanel={beside && beside.chat === selectedId ? <FileBesidePane key={beside.file.fileId} file={beside.file} onClose={() => setBeside(null)} />
       : membersPanel ?? (detailsOpen && selectedId ? <ChatDetailsPane key={selectedId} conversationId={selectedId} members={members.data ?? []}
       onClose={() => setDetailsOpen(false)} onSeeAllPeople={() => { setDetailsOpen(false); setShowMembers(true); }}

@@ -271,7 +271,7 @@ public sealed class GetChatRecordingsHandler(BlueChatDbContext db, IMediator med
             {
                 list.Add(await mediator.Send(new GetRecording(id), ct));
             }
-            catch (AppException error) when (error.Code == "recording_access_forbidden")
+            catch (AppException error) when (error.Code is "recording_access_forbidden" or "recording_guest_not_shared")
             {
                 return [];
             }
@@ -549,5 +549,49 @@ public sealed class RecordingBinHandler(BlueChatDbContext db, IMediator mediator
         recording.TrashedAt = toBin ? clock.GetUtcNow() : null;
         await db.SaveChangesAsync(ct);
         return await mediator.Send(new GetRecording(recordingId), ct);
+    }
+}
+
+/// <summary>One recording of a chat in its Files tab (T-889).</summary>
+public sealed record ChatRecordingDto(Guid Id, DateTimeOffset StartedAt, long DurationMs, bool AudioOnly, DateTimeOffset? ExpiresAt, string? StartedByName);
+
+/// <summary>
+/// A chat's ready recordings, newest first, each only if I may watch it (T-889; Microsoft Support "Play, share, and download meeting
+/// recordings in Microsoft Teams", read 2026-12-21: "you can access the recording through the Files or Shared tabs in the chat, channel, or
+/// meeting details."). At most <see cref="ChatRecordingsHandler.Max"/>.
+/// </summary>
+public sealed record ListChatRecordings(Guid ConversationId) : IRequest<IReadOnlyList<ChatRecordingDto>>;
+
+public sealed class ChatRecordingsHandler(BlueChatDbContext db, IMediator mediator, ICurrentUser currentUser)
+    : IRequestHandler<ListChatRecordings, IReadOnlyList<ChatRecordingDto>>
+{
+    public const int Max = 50;
+
+    public async Task<IReadOnlyList<ChatRecordingDto>> Handle(ListChatRecordings request, CancellationToken ct)
+    {
+        if (!await db.ConversationMembers.AsNoTracking().AnyAsync(m => m.ConversationId == request.ConversationId && m.UserId == currentUser.UserId, ct))
+        {
+            throw AppException.NotFound("conversation_not_found");
+        }
+
+        var rows = await db.Recordings.AsNoTracking().Where(r => r.ConversationId == request.ConversationId && r.Status == RecordingStatus.Ready)
+            .OrderByDescending(r => r.CreatedAt).Take(Max).Select(r => new { r.Id, r.StartedBy }).ToListAsync(ct);
+        var names = await db.Users.AsNoTracking().Where(u => rows.Select(r => r.StartedBy).Contains(u.Id))
+            .ToDictionaryAsync(u => u.Id, u => u.DisplayName, ct);
+        var shown = new List<ChatRecordingDto>();
+        foreach (var row in rows)
+        {
+            try
+            {
+                // The same rules as opening it: the meeting's options (T-372), guests (T-888).
+                var r = await mediator.Send(new GetRecording(row.Id), ct);
+                shown.Add(new ChatRecordingDto(r.Id, r.StartedAt, r.DurationMs, r.AudioOnly, r.ExpiresAt, names.GetValueOrDefault(row.StartedBy)));
+            }
+            catch (AppException error) when (error.Status is 403 or 404)
+            {
+            }
+        }
+
+        return shown;
     }
 }

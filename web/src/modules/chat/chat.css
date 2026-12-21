@@ -1,0 +1,4 @@
+.bc-chat-recordings { padding: 0.5rem 1rem; }
+.bc-chat-recordings h3 { margin: 0 0 0.25rem; font-size: 0.95rem; }
+.bc-chat-recordings ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem; }
+.bc-chat-recordings li { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }

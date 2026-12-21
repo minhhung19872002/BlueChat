@@ -234,6 +234,11 @@ public sealed class ChatsController(IMediator mediator) : ControllerBase
     /// <summary>The file to copy; a missing one is refused after the caller's access to the chat is checked.</summary>
     public sealed record CopyFileBody(Guid? FileId);
 
+    /// <summary>This chat's recordings I may watch, newest first (T-889).</summary>
+    [HttpGet("{conversationId:guid}/recordings")]
+    public async Task<ApiResponse<IReadOnlyList<BlueChat.Application.Features.Calls.ChatRecordingDto>>> Recordings(Guid conversationId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new BlueChat.Application.Features.Calls.ListChatRecordings(conversationId), ct));
+
     [HttpGet("{conversationId:guid}/files")]
     public async Task<ApiResponse<IReadOnlyList<BlueChat.Application.Features.Files.SharedFileDto>>> Files(Guid conversationId,
         [FromQuery] bool imagesOnly = false, [FromQuery] long? beforeSequence = null, [FromQuery] int limit = 50, CancellationToken ct = default) =>
