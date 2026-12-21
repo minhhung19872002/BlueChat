@@ -26,6 +26,12 @@ export function RecapDialog({ meeting, onAttendance, onClose }: { meeting: Meeti
   const queryClient = useQueryClient();
   const [more, setMore] = useState(false);
   const [deleteFailed, setDeleteFailed] = useState(false);
+  // T-877 (Microsoft Support "Recap in Microsoft Teams", read 2026-12-21): "In recurring events, easily view recaps from any occurrence.
+  // Open the recap and select an occurrence from the dropdown menu." One session narrows the sessions and recordings to it; the chat,
+  // files, notes, Q&A and polls belong to the whole meeting and stay.
+  const [session, setSession] = useState<string>("all");
+  const rooms = r ? (session === "all" ? r.rooms : r.rooms.filter((room) => room.callId === session)) : [];
+  const recordings = (r?.recordings ?? []).filter((rec) => session === "all" || rec.callId === session);
   // "More options > Delete recap content" (T-340): everything at once, for good; the chat and shared files stay.
   const deleteContent = async () => {
     setMore(false);
@@ -49,14 +55,20 @@ export function RecapDialog({ meeting, onAttendance, onClose }: { meeting: Meeti
       {r && <>
         <section aria-label={t("recap.sessions")}>
           <h3>{t("recap.sessions")}</h3>
-          {r.rooms.length === 0 ? <p>{t("recap.notMet")}</p> : <ul>
-            {r.rooms.map((room) => <li key={room.callId}>{when.format(new Date(room.startedAt))} · {t("attendance.people", { count: room.people })}</li>)}
+          {r.rooms.length > 1 && <label className="bc-recap-occurrence">{t("recap.occurrence")}
+            <select value={session} onChange={(e) => setSession(e.target.value)}>
+              <option value="all">{t("recap.allOccurrences", { count: r.rooms.length })}</option>
+              {r.rooms.map((room) => <option key={room.callId} value={room.callId}>{when.format(new Date(room.startedAt))}</option>)}
+            </select></label>}
+          {rooms.length === 0 ? <p>{t("recap.notMet")}</p> : <ul>
+            {rooms.map((room) => <li key={room.callId}>{when.format(new Date(room.startedAt))} · {t("attendance.people", { count: room.people })}</li>)}
           </ul>}
           {r.canSeeAttendance && r.rooms.length > 0 && <button type="button" onClick={onAttendance}>{t("attendance.open")}</button>}
         </section>
         {(r.recordings?.length ?? 0) > 0 && <section aria-label={t("recap.recordings")}>
           <h3>{t("recap.recordings")}</h3>
-          <ul>{r.recordings!.map((rec) => <li key={rec.id}>{when.format(new Date(rec.startedAt))} · {callDuration(Math.round(rec.durationMs / 1000))}
+          {recordings.length === 0 && <p>{t("recap.noRecordingsThen")}</p>}
+          <ul>{recordings.map((rec) => <li key={rec.id}>{when.format(new Date(rec.startedAt))} · {callDuration(Math.round(rec.durationMs / 1000))}
             {" "}{rec.status === 2 ? <button type="button" onClick={() => navigate(`/recordings/${rec.id}`)}>{t("recording.watch")}</button>
               : <span>{t(rec.status === 5 ? "recap.recordingDeleted" : rec.status === 4 ? "recap.recordingExpired" : rec.status === 3 ? "recap.recordingFailed" : "recap.recordingPreparing")}</span>}</li>)}</ul>
         </section>}

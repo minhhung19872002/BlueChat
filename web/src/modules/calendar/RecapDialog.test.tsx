@@ -40,6 +40,26 @@ describe("meeting recap", () => {
     expect(onAttendance).toHaveBeenCalled();
   });
 
+  it("narrows the sessions and recordings to one occurrence of a recurring meeting (T-877)", async () => {
+    recap.mockResolvedValue({ meetingId: "m1", title: "Weekly", conversationId: "chat-m1", chatMessages: 4, questions: 0, answeredQuestions: 0,
+      canSeeAttendance: false, polls: [], notes: null,
+      rooms: [{ callId: "c2", startedAt: "2026-12-14T02:00:00Z", endedAt: "2026-12-14T03:00:00Z", people: 3 },
+        { callId: "c1", startedAt: "2026-12-07T02:00:00Z", endedAt: "2026-12-07T03:00:00Z", people: 5 }],
+      recordings: [{ id: "r1", callId: "c1", status: 2, startedAt: "2026-12-07T02:05:00Z", durationMs: 60000, expiresAt: null }] });
+    show();
+    const picker = await screen.findByLabelText("Occurrence") as HTMLSelectElement;
+    expect(screen.getByText(/5 people/)).toBeTruthy();
+    expect(screen.getByText(/3 people/)).toBeTruthy();
+    expect(screen.getByRole("option", { name: "All (2)" })).toBeTruthy();
+    fireEvent.change(picker, { target: { value: "c2" } });
+    expect(screen.queryByText(/5 people/)).toBeNull();
+    expect(screen.getByText("No recording from this occurrence.")).toBeTruthy();
+    fireEvent.change(picker, { target: { value: "c1" } });
+    expect(screen.getByText(/5 people/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Watch the recording" })).toBeTruthy();
+    expect(screen.getByText(/4 messages/)).toBeTruthy();
+  });
+
   it("lists the files shared in the meeting's chat (T-728)", async () => {
     recap.mockResolvedValue({ meetingId: "m1", title: "Weekly", conversationId: "chat-m1", chatMessages: 1, questions: 0, answeredQuestions: 0,
       canSeeAttendance: false, rooms: [], polls: [], notes: null });

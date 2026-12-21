@@ -2977,6 +2977,9 @@
     "titleOf": "Ghi chú: {title}"
   },
   "recap": {
+    "occurrence": "Lần họp",
+    "allOccurrences": "Tất cả ({count})",
+    "noRecordingsThen": "Lần họp này không có bản ghi.",
     "files": "Tệp đã chia sẻ",
     "moreOptions": "Thêm tuỳ chọn",
     "deleteContent": "Xoá nội dung tổng kết",

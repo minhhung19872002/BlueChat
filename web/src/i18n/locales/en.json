@@ -2977,6 +2977,9 @@
     "titleOf": "Notes: {title}"
   },
   "recap": {
+    "occurrence": "Occurrence",
+    "allOccurrences": "All ({count})",
+    "noRecordingsThen": "No recording from this occurrence.",
     "files": "Shared files",
     "moreOptions": "More options",
     "deleteContent": "Delete recap content",
