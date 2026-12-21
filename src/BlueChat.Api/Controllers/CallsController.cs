@@ -244,6 +244,16 @@ public sealed class CallsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<int>> ShareRecording(Guid recordingId, ShareRecordingBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new ShareRecording(recordingId, body.UserIds ?? []), ct));
 
+    /// <summary>Delete a recording (T-884): to the recycle bin, restorable for 30 days.</summary>
+    [HttpDelete("recordings/{recordingId:guid}")]
+    public async Task<ApiResponse<RecordingDto>> DeleteRecording(Guid recordingId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new DeleteRecording(recordingId), ct));
+
+    /// <summary>Restore a deleted recording from the recycle bin (T-884).</summary>
+    [HttpPost("recordings/{recordingId:guid}/restore")]
+    public async Task<ApiResponse<RecordingDto>> RestoreRecording(Guid recordingId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new RestoreRecording(recordingId), ct));
+
     [HttpPut("recordings/{recordingId:guid}/expiry")]
     public async Task<ApiResponse<RecordingDto>> SetRecordingExpiry(Guid recordingId, RecordingExpiryBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new SetRecordingExpiry(recordingId, body.ExpiresAt), ct));

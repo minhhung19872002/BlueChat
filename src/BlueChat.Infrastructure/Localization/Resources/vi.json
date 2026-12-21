@@ -185,6 +185,8 @@
   "error.recording_share_forbidden": "Chỉ người ghi và người tổ chức cuộc họp chia sẻ được bản ghi này.",
   "error.recording_share_people_invalid": "Hãy chọn người trong tổ chức để chia sẻ bản ghi.",
   "error.recording_shares_full": "Bản ghi đã được chia sẻ cho 500 người.",
+  "error.recording_delete_forbidden": "Chỉ người tổ chức cuộc họp, hoặc người ghi cuộc gọi ngoài cuộc họp, xoá hay khôi phục được bản ghi này.",
+  "error.recording_not_in_bin": "Bản ghi này không nằm trong thùng rác.",
   "error.holidays_full": "Tổ chức đã có 200 ngày nghỉ lễ. Hãy xoá bớt một ngày trước.",
   "error.holiday_exists": "Ngày nghỉ lễ này đã có vào ngày đó.",
   "error.holiday_not_found": "Ngày nghỉ lễ này không còn nữa.",

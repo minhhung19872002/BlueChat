@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using BlueChat.Domain;
+using BlueChat.Infrastructure.Calls;
+using Microsoft.Extensions.DependencyInjection;
 using BlueChat.TestSupport;
 using static BlueChat.IntegrationTests.StackFixture;
 
@@ -95,5 +97,59 @@ public sealed class RecordingExpiryTests(StackFixture stack)
         told.Should().ContainSingle();
         told[0].GetProperty("recordingId").GetGuid().Should().Be(recording.Id);
         (await CodeAsync(await ann.Client.PostAsJsonAsync($"{path}/shares", new { userIds = new[] { Guid.NewGuid() } }))).Should().Be("recording_share_people_invalid");
+    }
+
+    [Fact]
+    public async Task A_deleted_recording_waits_in_the_recycle_bin_to_be_restored_then_goes()
+    {
+        var tenant = "rbin-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = await PersonAsync(tenant, "Ann");
+        var ben = await PersonAsync(tenant, "Ben");
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-rbin");
+        var chatId = (await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = ben.Id }))).GetProperty("id").GetGuid();
+        var call = await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/chats/{chatId}/calls", new { video = false }));
+        var tenantId = (await DataAsync(await ann.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        Recording NewRecording() => new()
+        {
+            CallId = call.GetProperty("id").GetGuid(), ConversationId = chatId, StartedBy = ann.Id, RecorderId = "rec-0",
+            Status = RecordingStatus.Ready, EndedAt = DateTimeOffset.UtcNow, DurationMs = 1000,
+            Manifest = """{"version":1,"durationMs":1000,"streams":[{"file":"audio-a.webm","kind":"audio"}]}""",
+        };
+        var kept = NewRecording();
+        var gone = NewRecording();
+        var (scope, db) = stack.Db(tenantId);
+        await using (scope)
+        {
+            db.Recordings.AddRange(kept, gone);
+            await db.SaveChangesAsync();
+        }
+
+        RecordingStatus Status(JsonElement r) => (RecordingStatus)r.GetProperty("status").GetInt32();
+        var path = $"/api/v1/recordings/{kept.Id}";
+        (await CodeAsync(await ben.Client.DeleteAsync(path))).Should().Be("recording_delete_forbidden");
+        var binned = await DataAsync(await ann.Client.DeleteAsync(path));
+        Status(binned).Should().Be(RecordingStatus.Trashed);
+        binned.GetProperty("trashedAt").ValueKind.Should().Be(JsonValueKind.String);
+        Status(await DataAsync(await ben.Client.GetAsync(path))).Should().Be(RecordingStatus.Deleted, "for anyone else it is gone");
+        (await ann.Client.GetAsync($"{path}/files/audio-a.webm")).StatusCode.Should().Be(HttpStatusCode.NotFound, "it plays for no one in the bin");
+        (await CodeAsync(await ann.Client.DeleteAsync(path))).Should().Be("recording_not_ready");
+        Status(await DataAsync(await ann.Client.PostAsync($"{path}/restore", null))).Should().Be(RecordingStatus.Ready);
+        Status(await DataAsync(await ben.Client.GetAsync(path))).Should().Be(RecordingStatus.Ready);
+        (await CodeAsync(await ann.Client.PostAsync($"{path}/restore", null))).Should().Be("recording_not_in_bin");
+
+        // After 30 days in the bin the files go for good.
+        await DataAsync(await ann.Client.DeleteAsync($"/api/v1/recordings/{gone.Id}"));
+        var (expiryScope, _) = stack.Db();
+        await using (expiryScope)
+        {
+            var expiry = expiryScope.ServiceProvider.GetRequiredService<RecordingExpiry>();
+            await expiry.RunAsync(DateTimeOffset.UtcNow.AddDays(RecordingExpiry.TrashDays - 1), CancellationToken.None);
+            Status(await DataAsync(await ann.Client.GetAsync($"/api/v1/recordings/{gone.Id}"))).Should().Be(RecordingStatus.Trashed, "not yet");
+            await expiry.RunAsync(DateTimeOffset.UtcNow.AddDays(RecordingExpiry.TrashDays + 1), CancellationToken.None);
+        }
+
+        Status(await DataAsync(await ann.Client.GetAsync($"/api/v1/recordings/{gone.Id}"))).Should().Be(RecordingStatus.Deleted);
+        (await CodeAsync(await ann.Client.PostAsync($"/api/v1/recordings/{gone.Id}/restore", null))).Should().Be("recording_not_in_bin");
+        Status(await DataAsync(await ann.Client.GetAsync(path))).Should().Be(RecordingStatus.Ready, "the restored one stays");
     }
 }

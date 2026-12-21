@@ -20,6 +20,9 @@ public sealed class RecordingExpiry(BlueChatDbContext db, IObjectStore store, Bc
 {
     public const int BatchSize = 50;
 
+    /// <summary>How long a deleted recording stays in the recycle bin (T-884): BlueChat's choice, Microsoft's page names none.</summary>
+    public const int TrashDays = 30;
+
     public async Task<int> RunAsync(DateTimeOffset now, CancellationToken ct)
     {
         db.ChangeTracker.Clear(); // BUG-059: fresh rows on every pass
@@ -38,9 +41,24 @@ public sealed class RecordingExpiry(BlueChatDbContext db, IObjectStore store, Bc
             recording.Status = RecordingStatus.Expired;
         }
 
+        // Out of the recycle bin for good (T-884) once its days are up.
+        var emptied = now.AddDays(-TrashDays);
+        var trashed = await db.Recordings.FromSql($"""
+                SELECT r.* FROM chat.recordings r
+                WHERE r.deleted_at IS NULL AND r.status = 'Trashed' AND r.trashed_at <= {emptied}
+                ORDER BY r.trashed_at
+                LIMIT {BatchSize}
+                FOR UPDATE OF r SKIP LOCKED
+                """).IgnoreQueryFilters().ToListAsync(ct);
+        foreach (var recording in trashed)
+        {
+            await DeleteFilesAsync(store, settings, recording, ct);
+            recording.Status = RecordingStatus.Deleted;
+        }
+
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
-        return rows.Count;
+        return Math.Max(rows.Count, trashed.Count);
     }
 
     /// <summary>Every file of a recording and its manifest, out of the recordings bucket (expiry, and deleting a recap, T-340).</summary>

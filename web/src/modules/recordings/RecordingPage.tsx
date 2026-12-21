@@ -23,6 +23,8 @@ interface Recording {
   downloadable?: boolean;
   /** Whether I may change when it expires (T-871). */
   managesExpiry?: boolean;
+  /** In the recycle bin since (T-884). */
+  trashedAt?: string | null;
   manifest: { version?: number; durationMs?: number; streams?: RecordedStream[]; events?: RecordedEvent[] };
 }
 type Layout = "grid" | "speaker";
@@ -31,6 +33,9 @@ type Layout = "grid" | "speaker";
 const Ready = 2;
 const Expired = 4;
 const Deleted = 5;
+const Trashed = 6;
+/** Days a deleted recording stays restorable (T-884), as the server keeps it. */
+const TRASH_DAYS = 30;
 const SPEEDS = [0.5, 1, 1.5, 2] as const;
 
 /** Where a recorded stream should be at a time on the recording's timeline, or null while it has not started or has ended. */
@@ -125,6 +130,11 @@ export default function RecordingPage({ source }: { source?: RecordingSource } =
   const r = recording.data;
   if (!r) return <section className="bc-recording"><p>{t("app.loading")}</p></section>;
   if (r.status === Deleted) return <section className="bc-recording"><h1>{t("recording.title")}</h1><p>{t("recording.deleted")}</p></section>;
+  // In the recycle bin (T-884): only those who manage it get it so; they restore it.
+  if (r.status === Trashed) return <section className="bc-recording"><h1>{t("recording.title")}</h1>
+    <p>{t("recording.inBin", { date: new Intl.DateTimeFormat(i18n.language, { dateStyle: "long" })
+      .format(new Date(new Date(r.trashedAt ?? Date.now()).getTime() + TRASH_DAYS * 86_400_000)) })}</p>
+    <RecordingBinButton id={r.id} restore queryKey={["recording", source?.key ?? id]} /></section>;
   if (r.status === Expired) return <section className="bc-recording"><h1>{t("recording.title")}</h1><p>{t("recording.expired")}</p></section>;
   if (r.status !== Ready) return <section className="bc-recording"><h1>{t("recording.title")}</h1><p>{t("recording.notReady")}</p></section>;
 
@@ -147,6 +157,7 @@ export default function RecordingPage({ source }: { source?: RecordingSource } =
           {r.label && <> · <span className="bc-recording-label">{t("call.sensitivity", { name: r.label })}</span></>}</p>
         {r.managesExpiry && <RecordingExpiry id={r.id} expiresAt={r.expiresAt ?? null} queryKey={["recording", source?.key ?? id]} />}
         {r.managesExpiry && <RecordingShare id={r.id} />}
+        {r.managesExpiry && <RecordingBinButton id={r.id} restore={false} queryKey={["recording", source?.key ?? id]} />}
         <CopyRecordingLink id={id} />
       </header>
       <div className={`bc-recording-stage${large ? " has-large" : ""}`}>
@@ -276,4 +287,25 @@ function RecordingShare({ id }: { id: string }) {
     </div>}
     {result && <p role={result.ok ? "status" : "alert"}>{result.ok ? t("recording.shared", { count: result.count }) : result.error}</p>}
   </div>;
+}
+
+/**
+ * Delete a recording, or restore it from the recycle bin (T-884; Microsoft Support "Delete a meeting recording in Microsoft Teams", read
+ * 2026-12-21: "Select Delete and confirm."; "If you delete a meeting recording, you can restore it").
+ */
+function RecordingBinButton({ id, restore, queryKey }: { id: string; restore: boolean; queryKey: unknown[] }) {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const [error, setError] = useState<string | null>(null);
+  const run = () => {
+    if (!restore && !window.confirm(t("recording.deleteConfirm", { days: TRASH_DAYS }))) return;
+    setError(null);
+    void (restore ? request<Recording>("POST", `/api/v1/recordings/${id}/restore`) : request<Recording>("DELETE", `/api/v1/recordings/${id}`))
+      .then((saved) => queryClient.setQueryData(queryKey, saved))
+      .catch((e: unknown) => setError(e instanceof ApiError && e.title ? e.title : t("recording.binFailed")));
+  };
+  return <>
+    <button type="button" onClick={run}>{t(restore ? "recording.restore" : "recording.delete")}</button>
+    {error && <p role="alert">{error}</p>}
+  </>;
 }

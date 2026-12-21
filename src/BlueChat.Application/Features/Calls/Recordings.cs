@@ -17,7 +17,7 @@ namespace BlueChat.Application.Features.Calls;
 public sealed record RecordingDto(Guid Id, Guid CallId, Guid ConversationId, Guid StartedBy, RecordingStatus Status, DateTimeOffset StartedAt,
     DateTimeOffset? EndedAt, long DurationMs, JsonElement Manifest, DateTimeOffset? ExpiresAt = null, string? Label = null, bool Downloadable = true,
     // Whether I may change when it expires (T-871): whoever recorded it, and a meeting's organisers.
-    bool ManagesExpiry = false);
+    bool ManagesExpiry = false, DateTimeOffset? TrashedAt = null);
 
 /// <summary>Starts or stops recording a call (spec §6.7): everyone in it sees the "being recorded" banner meanwhile.</summary>
 /// <summary>Starts or stops a call's recording. <paramref name="Continuing"/>: the server carries on a recording that reached its length limit
@@ -338,9 +338,12 @@ public sealed class GetRecordingHandler(BlueChatDbContext db, CallAccess access,
         }
 
         using var manifest = JsonDocument.Parse(recording.Manifest);
-        return new RecordingDto(recording.Id, recording.CallId, recording.ConversationId, recording.StartedBy, recording.Status, recording.CreatedAt,
+        var manages = RecordingExpiryRules.Manages(recording, meeting, currentUser.UserId);
+        // In the recycle bin (T-884): those who manage it see it there, to restore it; for everyone else it is deleted.
+        var status = recording.Status == RecordingStatus.Trashed && !manages ? RecordingStatus.Deleted : recording.Status;
+        return new RecordingDto(recording.Id, recording.CallId, recording.ConversationId, recording.StartedBy, status, recording.CreatedAt,
             recording.EndedAt, recording.DurationMs, manifest.RootElement.Clone(), recording.ExpiresAt, recording.Label,
-            await DownloadableAsync(meeting, ct), RecordingExpiryRules.Manages(recording, meeting, currentUser.UserId));
+            await DownloadableAsync(meeting, ct), manages, recording.TrashedAt);
     }
 
     /// <summary>A channel meeting's recording whose organiser's policy blocks downloads (T-669): only the channel's owners — the team's owners,
@@ -486,5 +489,44 @@ public sealed class ShareRecordingHandler(BlueChatDbContext db, IMediator mediat
 
         await db.SaveChangesAsync(ct);
         return added.Count;
+    }
+}
+
+/// <summary>
+/// Delete one recording (T-884; Microsoft Support "Delete a meeting recording in Microsoft Teams", read 2026-12-21: "In Teams, the meeting
+/// organizer and co-organizers can delete the meeting recording."; "If you delete a meeting recording, you can restore it in OneDrive."):
+/// whoever manages it (the meeting's organisers; for a call outside a meeting, who recorded it) moves it to the recycle bin. It plays for
+/// no one there and can be restored for <see cref="RecordingExpiry.TrashDays"/> days.
+/// </summary>
+public sealed record DeleteRecording(Guid RecordingId) : IRequest<RecordingDto>;
+
+/// <summary>Out of the recycle bin again (T-884): "select the recording … Select Restore."</summary>
+public sealed record RestoreRecording(Guid RecordingId) : IRequest<RecordingDto>;
+
+public sealed class RecordingBinHandler(BlueChatDbContext db, IMediator mediator, MeetingRooms rooms, ICurrentUser currentUser, TimeProvider clock)
+    : IRequestHandler<DeleteRecording, RecordingDto>, IRequestHandler<RestoreRecording, RecordingDto>
+{
+    public Task<RecordingDto> Handle(DeleteRecording request, CancellationToken ct) => MoveAsync(request.RecordingId, toBin: true, ct);
+
+    public Task<RecordingDto> Handle(RestoreRecording request, CancellationToken ct) => MoveAsync(request.RecordingId, toBin: false, ct);
+
+    private async Task<RecordingDto> MoveAsync(Guid recordingId, bool toBin, CancellationToken ct)
+    {
+        await mediator.Send(new GetRecording(recordingId), ct);
+        var recording = await db.Recordings.FirstAsync(r => r.Id == recordingId, ct);
+        if (!RecordingExpiryRules.Manages(recording, await rooms.ForChatAsync(recording.ConversationId, ct), currentUser.UserId))
+        {
+            throw AppException.Forbidden("recording_delete_forbidden");
+        }
+
+        if (toBin ? recording.Status != RecordingStatus.Ready : recording.Status != RecordingStatus.Trashed)
+        {
+            throw AppException.Conflict(toBin ? "recording_not_ready" : "recording_not_in_bin");
+        }
+
+        recording.Status = toBin ? RecordingStatus.Trashed : RecordingStatus.Ready;
+        recording.TrashedAt = toBin ? clock.GetUtcNow() : null;
+        await db.SaveChangesAsync(ct);
+        return await mediator.Send(new GetRecording(recordingId), ct);
     }
 }

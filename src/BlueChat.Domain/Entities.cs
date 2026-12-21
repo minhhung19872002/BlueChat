@@ -2502,6 +2502,10 @@ public enum RecordingStatus
 
     /// <summary>Deleted with the meeting's recap content (T-340): the files are gone, the row stays so the chat's notice says so.</summary>
     Deleted,
+
+    /// <summary>Deleted by itself (T-884): in the recycle bin since <see cref="Recording.TrashedAt"/>, files kept, restorable for
+    /// <c>RecordingExpiry.TrashDays</c> days; then the files go and it becomes <see cref="Deleted"/>.</summary>
+    Trashed,
 }
 
 /// <summary>chat.recordings: one recording of a call (spec §6.7, T-174); its files are in the recordings bucket.</summary>
@@ -2529,6 +2533,9 @@ public sealed class Recording : Entity
 
     /// <summary>When it expires (meeting policy, set when recording starts and not changed later); null: never.</summary>
     public DateTimeOffset? ExpiresAt { get; set; }
+
+    /// <summary>When it went to the recycle bin (T-884); null: not there.</summary>
+    public DateTimeOffset? TrashedAt { get; set; }
 
     /// <summary>The meeting's sensitivity label when recording started (T-612): "If the meeting label changes later, the inherited
     /// label doesn't automatically change".</summary>

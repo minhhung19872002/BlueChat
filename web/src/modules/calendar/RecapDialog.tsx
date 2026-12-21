@@ -134,7 +134,7 @@ export function RecapDialog({ meeting, onAttendance, onClose, inPage = false }: 
           {recordings.length === 0 && <p>{t("recap.noRecordingsThen")}</p>}
           <ul>{recordings.map((rec) => <li key={rec.id}>{when.format(new Date(rec.startedAt))} · {callDuration(Math.round(rec.durationMs / 1000))}
             {" "}{rec.status === 2 ? <button type="button" onClick={() => navigate(`/recordings/${rec.id}`)}>{t("recording.watch")}</button>
-              : <span>{t(rec.status === 5 ? "recap.recordingDeleted" : rec.status === 4 ? "recap.recordingExpired" : rec.status === 3 ? "recap.recordingFailed" : "recap.recordingPreparing")}</span>}</li>)}</ul>
+              : <span>{t(rec.status === 6 ? "recap.recordingInBin" : rec.status === 5 ? "recap.recordingDeleted" : rec.status === 4 ? "recap.recordingExpired" : rec.status === 3 ? "recap.recordingFailed" : "recap.recordingPreparing")}</span>}</li>)}</ul>
         </section>}
         <section aria-label={t("recap.chat")}>
           <h3>{t("recap.chat")}</h3>

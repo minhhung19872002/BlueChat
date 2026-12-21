@@ -52,4 +52,23 @@ describe("a recording's expiration (T-871)", () => {
     expect(await screen.findByText("Shared. 1 new people can watch the recording.")).toBeTruthy();
     expect(request).toHaveBeenCalledWith("POST", "/api/v1/recordings/r1/shares", { userIds: ["u-cat"] });
   });
+
+  it("deletes it to the recycle bin after confirming, and restores it from there (T-884)", async () => {
+    let status = 2;
+    request.mockImplementation((method: string) => {
+      if (method === "DELETE") status = 6;
+      if (method === "POST") status = 2;
+      return Promise.resolve(recording({ managesExpiry: true, status, trashedAt: status === 6 ? "2026-12-21T00:00:00Z" : null }));
+    });
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    show();
+    fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
+    expect(confirm).toHaveBeenCalled();
+    expect(await screen.findByText(/This recording is in the recycle bin\. Restore it before January 20, 2027/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Restore" }));
+    expect(await screen.findByRole("button", { name: "Delete" })).toBeTruthy();
+    expect(request).toHaveBeenCalledWith("DELETE", "/api/v1/recordings/r1");
+    expect(request).toHaveBeenCalledWith("POST", "/api/v1/recordings/r1/restore");
+    confirm.mockRestore();
+  });
 });

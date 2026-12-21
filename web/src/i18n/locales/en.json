@@ -2980,6 +2980,7 @@
     "titleOf": "Notes: {title}"
   },
   "recap": {
+    "recordingInBin": "In the recycle bin",
     "requestAccess": "Request access",
     "requestSent": "Request sent. You'll be told when the organiser shares the recap.",
     "requestFailed": "The request couldn't be sent.",
@@ -3020,6 +3021,11 @@
     "recordingPreparing": "being prepared"
   },
   "recording": {
+    "delete": "Delete",
+    "restore": "Restore",
+    "deleteConfirm": "Delete this recording? It stays in the recycle bin for {days} days, where you can restore it.",
+    "inBin": "This recording is in the recycle bin. Restore it before {date}, or it's deleted for good.",
+    "binFailed": "That didn't work. Try again.",
     "share": "Share",
     "shareSend": "Share",
     "shared": "Shared. {count} new people can watch the recording.",
