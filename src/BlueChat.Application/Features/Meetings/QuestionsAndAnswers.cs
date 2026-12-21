@@ -12,7 +12,11 @@ namespace BlueChat.Application.Features.Meetings;
 
 /// <summary>A question in a meeting's Q&amp;A (T-172) as one of its people sees it.</summary>
 public sealed record MeetingQuestionDto(Guid Id, Guid AuthorId, string AuthorName, string Text, QuestionState State, bool Answered, int Votes,
-    bool VotedByMe, DateTimeOffset AskedAt, IReadOnlyList<MeetingQuestionReplyDto>? Replies = null, bool Anonymous = false, bool Mine = false);
+    bool VotedByMe, DateTimeOffset AskedAt, IReadOnlyList<MeetingQuestionReplyDto>? Replies = null, bool Anonymous = false, bool Mine = false,
+    IReadOnlyList<QuestionReactionDto>? Reactions = null);
+
+/// <summary>An emoji on a question (T-873): how many people chose it and whether I did; who reacted is not shown.</summary>
+public sealed record QuestionReactionDto(string Emoji, int Count, bool Mine);
 
 /// <summary>A written answer under a question; "as Organizer" shows no person (AuthorId empty), like a hidden name.</summary>
 public sealed record MeetingQuestionReplyDto(Guid Id, Guid AuthorId, string AuthorName, bool AsOrganizer, string Text, DateTimeOffset RepliedAt);
@@ -130,6 +134,10 @@ public sealed class MeetingQuestions(BlueChatDbContext db, ICurrentUser currentU
         var votes = await db.MeetingQuestionVotes.AsNoTracking().Where(v => ids.Contains(v.QuestionId)).Select(v => new { v.QuestionId, v.UserId }).ToListAsync(ct);
         var replies = await db.MeetingQuestionReplies.AsNoTracking().Where(r => ids.Contains(r.QuestionId)).OrderBy(r => r.CreatedAt).ThenBy(r => r.Id)
             .ToListAsync(ct);
+        var reactions = await db.MeetingQuestionReactions.AsNoTracking().Where(r => ids.Contains(r.QuestionId)).OrderBy(r => r.CreatedAt)
+            .Select(r => new { r.QuestionId, r.UserId, r.Emoji }).ToListAsync(ct);
+        IReadOnlyList<QuestionReactionDto> Reactions(Guid id) => reactions.Where(r => r.QuestionId == id).GroupBy(r => r.Emoji)
+            .Select(g => new QuestionReactionDto(g.Key, g.Count(), g.Any(r => r.UserId == currentUser.UserId))).ToList();
         var authors = questions.Select(q => q.AuthorId).Concat(replies.Select(r => r.AuthorId)).Distinct().ToList();
         var names = await db.Users.AsNoTracking().Where(u => authors.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.DisplayName, ct);
         // The meeting option "hide attendee names" also hides who asked, except from the organiser and the author.
@@ -148,7 +156,8 @@ public sealed class MeetingQuestions(BlueChatDbContext db, ICurrentUser currentU
         return questions.Select(q => new MeetingQuestionDto(q.Id, Hidden(q) ? Guid.Empty : q.AuthorId,
             Hidden(q) ? "" : names.GetValueOrDefault(q.AuthorId, ""), q.Text, q.State, q.Answered,
             votes.Count(v => v.QuestionId == q.Id), votes.Any(v => v.QuestionId == q.Id && v.UserId == currentUser.UserId), q.CreatedAt,
-            replies.Where(r => r.QuestionId == q.Id).Take(MaxReplies).Select(Reply).ToList(), q.Anonymous, q.AuthorId == currentUser.UserId)).ToList();
+            replies.Where(r => r.QuestionId == q.Id).Take(MaxReplies).Select(Reply).ToList(), q.Anonymous, q.AuthorId == currentUser.UserId,
+            Reactions(q.Id))).ToList();
     }
 
     public async Task<MeetingQuestionDto> DtoAsync(Meeting meeting, MeetingQuestion question, CancellationToken ct) =>
@@ -366,3 +375,58 @@ public sealed class ReplyMeetingQuestionHandler(BlueChatDbContext db, ICurrentUs
     }
 }
 
+/// <summary>
+/// An emoji on a published question (T-873; Microsoft Support "Manage upcoming events in the Microsoft Teams Events app", read
+/// 2026-12-21: attendees "engage with others using upvotes and reactions"). A single Unicode emoji, at most 20 different ones on a question.
+/// </summary>
+public sealed record ReactMeetingQuestion(Guid QuestionId, string Emoji, bool On) : IRequest<MeetingQuestionDto>;
+
+public sealed class ReactMeetingQuestionValidator : AbstractValidator<ReactMeetingQuestion>
+{
+    public ReactMeetingQuestionValidator() =>
+        RuleFor(request => request.Emoji).NotNull().Must(e => BlueChat.Application.Features.Chat.Emoji.IsSingle(e)).WithErrorCode("emoji_invalid");
+}
+
+public sealed class ReactMeetingQuestionHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingQuestions questions, TimeProvider clock)
+    : IRequestHandler<ReactMeetingQuestion, MeetingQuestionDto>
+{
+    public const int MaxEmojis = 20;
+
+    public async Task<MeetingQuestionDto> Handle(ReactMeetingQuestion request, CancellationToken ct)
+    {
+        var (question, meeting) = await questions.RequireAsync(request.QuestionId, ct);
+        if (question.State != QuestionState.Published)
+        {
+            throw AppException.Conflict("question_not_published");
+        }
+
+        var mine = await db.MeetingQuestionReactions.FirstOrDefaultAsync(r => r.QuestionId == question.Id && r.UserId == currentUser.UserId
+            && r.Emoji == request.Emoji, ct);
+        if (request.On && mine is null)
+        {
+            if (await db.MeetingQuestionReactions.Where(r => r.QuestionId == question.Id).Select(r => r.Emoji).Distinct().CountAsync(ct) >= MaxEmojis
+                && !await db.MeetingQuestionReactions.AnyAsync(r => r.QuestionId == question.Id && r.Emoji == request.Emoji, ct))
+            {
+                throw AppException.Conflict("question_reactions_full");
+            }
+
+            db.MeetingQuestionReactions.Add(new MeetingQuestionReaction { QuestionId = question.Id, UserId = currentUser.UserId, Emoji = request.Emoji });
+        }
+        else if (!request.On && mine is not null)
+        {
+            mine.DeletedAt = clock.GetUtcNow(); // rows are never hard-deleted
+        }
+
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException error) when (IdentityResolver.IsUniqueViolation(error))
+        {
+            db.ChangeTracker.Clear(); // the same emoji twice at once: one
+        }
+
+        await questions.PublishAsync(meeting, ct);
+        return await questions.DtoAsync(meeting, question, ct);
+    }
+}

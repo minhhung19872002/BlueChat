@@ -2399,6 +2399,16 @@ public sealed class MeetingQuestionVote : Entity
     public Guid UserId { get; set; }
 }
 
+/// <summary>meeting.question_reactions: one person's emoji on a Q&amp;A question (T-873); several emojis each, one of each.</summary>
+public sealed class MeetingQuestionReaction : Entity
+{
+    public Guid QuestionId { get; set; }
+
+    public Guid UserId { get; set; }
+
+    public required string Emoji { get; set; }
+}
+
 /// <summary>meeting.poll_drafts: a poll prepared before the meeting, launched into its chat when the time comes (T-171).</summary>
 public sealed class MeetingPollDraft : Entity
 {

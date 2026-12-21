@@ -2863,6 +2863,9 @@
     "downloadFailed": "The report could not be downloaded."
   },
   "qa": {
+    "reactions": "Reactions",
+    "reaction": "{emoji} {count}",
+    "addReaction": "Add a reaction",
     "off": "Q&A is turned off for this meeting.",
     "questionsOff": "Only organizers can post questions here; you can still vote and reply.",
     "export": "Export to CSV",

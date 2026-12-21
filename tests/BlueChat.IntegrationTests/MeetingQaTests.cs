@@ -35,6 +35,36 @@ public sealed class MeetingQaTests(StackFixture stack)
     };
 
     [Fact]
+    public async Task People_react_to_a_question_with_emojis_one_of_each_and_take_them_back()
+    {
+        // T-873: attendees "engage with others using upvotes and reactions".
+        var tenant = "qx-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var created = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Town", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC",
+            invitees = new object[] { new { userId = an.Id, required = true } },
+        }));
+        var meeting = created.GetProperty("meeting").GetProperty("id").GetGuid();
+        var question = (await DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/meetings/{meeting}/questions", new { text = "When?" }))).GetProperty("id").GetGuid();
+        var path = $"/api/v1/meetings/questions/{question}/reaction";
+        await DataAsync(await an.Client.PutAsJsonAsync(path, new { emoji = "👍", on = true }));
+        await DataAsync(await an.Client.PutAsJsonAsync(path, new { emoji = "👍", on = true }));
+        await DataAsync(await org.Client.PutAsJsonAsync(path, new { emoji = "👍", on = true }));
+        var seen = await DataAsync(await org.Client.PutAsJsonAsync(path, new { emoji = "❤️", on = true }));
+        var reactions = seen.GetProperty("reactions").EnumerateArray().ToList();
+        reactions.Select(r => (r.GetProperty("emoji").GetString(), r.GetProperty("count").GetInt32(), r.GetProperty("mine").GetBoolean()))
+            .Should().Equal(("👍", 2, true), ("❤️", 1, true));
+        await RefusedAsync(await an.Client.PutAsJsonAsync(path, new { emoji = "not an emoji", on = true }), HttpStatusCode.BadRequest, "validation_failed");
+
+        await DataAsync(await an.Client.PutAsJsonAsync(path, new { emoji = "👍", on = false }));
+        var mine = (await ListAsync(an, meeting)).Single().GetProperty("reactions").EnumerateArray().ToList();
+        mine.Select(r => (r.GetProperty("emoji").GetString(), r.GetProperty("count").GetInt32(), r.GetProperty("mine").GetBoolean()))
+            .Should().Equal(("👍", 1, false), ("❤️", 1, false));
+    }
+
+    [Fact]
     public async Task With_replies_off_only_those_who_manage_the_qa_reply_and_earlier_replies_stay()
     {
         // T-656: "To prevent attendees from replying to posted questions, turn off the Replies toggle."

@@ -14,6 +14,7 @@ const moderateQuestion = vi.fn();
 const reply = vi.fn();
 const options = vi.fn();
 const questionsCsv = vi.fn();
+const reactToQuestion = vi.fn();
 vi.mock("../api/meetings", async (original) => ({
   ...(await original<typeof import("../api/meetings")>()),
   meetingsApi: {
@@ -22,6 +23,7 @@ vi.mock("../api/meetings", async (original) => ({
     moderateQuestion: (id: string, action: string) => moderateQuestion(id, action),
     reply: (id: string, text: string, asOrganizer: boolean) => reply(id, text, asOrganizer),
     questionsCsv: (id: string) => questionsCsv(id),
+    reactToQuestion: (id: string, emoji: string, on: boolean) => reactToQuestion(id, emoji, on),
   },
 }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); handlers.clear(); });
@@ -160,5 +162,21 @@ describe("meeting Q&A", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(reply).toHaveBeenCalledWith("q1", "At ten", true));
     expect(await screen.findByText("At ten")).toBeTruthy();
+  });
+
+  it("adds an emoji to a question and takes back one already chosen (T-873)", async () => {
+    questions.mockResolvedValue([q("q1", "Slides?", { reactions: [{ emoji: "❤️", count: 2, mine: true }] })]);
+    reactToQuestion.mockImplementation((_id: string, emoji: string, on: boolean) => Promise.resolve(q("q1", "Slides?", {
+      reactions: emoji === "👍" ? [{ emoji: "❤️", count: 2, mine: true }, { emoji: "👍", count: 1, mine: true }] : on ? [] : [{ emoji: "❤️", count: 1, mine: false }],
+    })));
+    render(<QaPanel meetingId="m1" organizer={false} onClose={() => undefined} />);
+    const box = await screen.findByRole("group", { name: "Reactions" });
+    fireEvent.click(within(box).getByRole("button", { name: "Add a reaction" }));
+    fireEvent.click(within(box).getByRole("menuitem", { name: "👍" }));
+    await waitFor(() => expect(reactToQuestion).toHaveBeenCalledWith("q1", "👍", true));
+    expect(await within(box).findByRole("button", { name: "👍 1" })).toBeTruthy();
+    fireEvent.click(within(box).getByRole("button", { name: "❤️ 2" }));
+    await waitFor(() => expect(reactToQuestion).toHaveBeenLastCalledWith("q1", "❤️", false));
+    expect((await within(box).findByRole("button", { name: "❤️ 1" })).getAttribute("aria-pressed")).toBe("false");
   });
 });

@@ -192,6 +192,8 @@ export interface MeetingQuestion {
   anonymous?: boolean;
   /** The user asked it. */
   mine?: boolean;
+  /** Emojis on it (T-873), in the order first used. */
+  reactions?: { emoji: string; count: number; mine: boolean }[];
 }
 
 /** A written answer; "as Organizer" (or a hidden name) carries no person. */
@@ -280,6 +282,8 @@ export const meetingsApi = {
   reply: (questionId: string, text: string, asOrganizer: boolean) =>
     request<MeetingQuestion>("POST", `/api/v1/meetings/questions/${questionId}/replies`, { text, asOrganizer }),
   vote: (questionId: string, on: boolean) => request<MeetingQuestion>("PUT", `/api/v1/meetings/questions/${questionId}/vote`, { on }),
+  reactToQuestion: (questionId: string, emoji: string, on: boolean) =>
+    request<MeetingQuestion>("PUT", `/api/v1/meetings/questions/${questionId}/reaction`, { emoji, on }),
   moderateQuestion: (questionId: string, action: "Publish" | "Dismiss" | "Answered" | "Reopen") =>
     request<MeetingQuestion>("POST", `/api/v1/meetings/questions/${questionId}/moderate`, { action }),
   recap: (id: string) => request<MeetingRecap>("GET", `/api/v1/meetings/${id}/recap`),

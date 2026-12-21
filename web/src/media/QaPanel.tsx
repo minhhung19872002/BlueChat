@@ -1,4 +1,4 @@
-import { CheckOutlined, LikeOutlined } from "@ant-design/icons";
+import { CheckOutlined, LikeOutlined, SmileOutlined } from "@ant-design/icons";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { meetingsApi, QuestionState, type MeetingQuestion } from "../api/meetings";
@@ -9,6 +9,9 @@ import { onEvent } from "../realtime/gateway";
  * questions waiting for review, dismisses them and marks them answered. Anyone answers a published question in writing; those
  * running the meeting may answer "as Organizer". The list is refetched on "meeting.qa".
  */
+/** The emojis offered on a question (T-873); the server takes any single one. */
+const QUESTION_EMOJIS = ["👍", "❤️", "😂", "😮", "👏", "💡"] as const;
+
 export function QaPanel({ meetingId, organizer: runs, presenter = false, onClose }: {
   meetingId: string; organizer: boolean; presenter?: boolean; onClose: () => void;
 }) {
@@ -46,6 +49,8 @@ export function QaPanel({ meetingId, organizer: runs, presenter = false, onClose
   const [text, setText] = useState("");
   const [failed, setFailed] = useState(false);
   const [replying, setReplying] = useState<string | null>(null);
+  // The question whose emoji choice is open (T-873).
+  const [reacting, setReacting] = useState<string | null>(null);
   const [reply, setReply] = useState("");
   const [asOrganizer, setAsOrganizer] = useState(false);
   const sendReply = (questionId: string) => {
@@ -104,6 +109,17 @@ export function QaPanel({ meetingId, organizer: runs, presenter = false, onClose
         {q.state === QuestionState.Published && <button type="button" aria-pressed={q.votedByMe}
           aria-label={t(q.votedByMe ? "qa.unvote" : "qa.vote", { count: q.votes })} onClick={() => act(meetingsApi.vote(q.id, !q.votedByMe))}>
           <LikeOutlined aria-hidden="true" /> {q.votes}</button>}
+        {q.state === QuestionState.Published && <span className="bc-call-qa-reactions" role="group" aria-label={t("qa.reactions")}>
+          {(q.reactions ?? []).map((r) => <button key={r.emoji} type="button" aria-pressed={r.mine}
+            aria-label={t("qa.reaction", { emoji: r.emoji, count: r.count })} onClick={() => act(meetingsApi.reactToQuestion(q.id, r.emoji, !r.mine))}>
+            {r.emoji} {r.count}</button>)}
+          <button type="button" aria-expanded={reacting === q.id} aria-label={t("qa.addReaction")}
+            onClick={() => setReacting(reacting === q.id ? null : q.id)}><SmileOutlined aria-hidden="true" /></button>
+          {reacting === q.id && <span role="menu" aria-label={t("qa.addReaction")}>
+            {QUESTION_EMOJIS.map((e) => <button key={e} type="button" role="menuitem" aria-label={e}
+              onClick={() => { setReacting(null); if (!q.reactions?.some((r) => r.emoji === e && r.mine)) act(meetingsApi.reactToQuestion(q.id, e, true)); }}>{e}</button>)}
+          </span>}
+        </span>}
         {organizer && q.state === QuestionState.Pending && <button type="button" onClick={() => act(meetingsApi.moderateQuestion(q.id, "Publish"))}>{t("qa.publish")}</button>}
         {organizer && q.state === QuestionState.Published && <button type="button"
           onClick={() => act(meetingsApi.moderateQuestion(q.id, q.answered ? "Reopen" : "Answered"))}>{t(q.answered ? "qa.reopen" : "qa.markAnswered")}</button>}

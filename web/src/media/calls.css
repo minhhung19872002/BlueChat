@@ -778,3 +778,6 @@
 
 /* Classic speaker layout for a town hall's audience (T-854): the presenter's whole camera picture, not cropped. */
 .bc-call-grid[data-speakers="classic"] .bc-call-tile video { object-fit: contain; background: #000; }
+/* Emojis on a question (T-873). */
+.bc-call-qa-reactions { display: inline-flex; flex-wrap: wrap; gap: 0.25rem; align-items: center; }
+.bc-call-qa-reactions [aria-pressed="true"] { outline: 1px solid currentColor; }

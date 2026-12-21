@@ -218,6 +218,13 @@ public sealed class MeetingsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<MeetingQuestionDto>> Vote(Guid questionId, VoteBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new VoteMeetingQuestion(questionId, body.On), ct));
 
+    public sealed record ReactBody(string Emoji, bool On);
+
+    /// <summary>Add or take back an emoji on a question (T-873).</summary>
+    [HttpPut("questions/{questionId:guid}/reaction")]
+    public async Task<ApiResponse<MeetingQuestionDto>> React(Guid questionId, ReactBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new ReactMeetingQuestion(questionId, body.Emoji, body.On), ct));
+
     public sealed record ReplyBody(string Text, bool AsOrganizer = false);
 
     /// <summary>A written answer under a published question (T-172).</summary>

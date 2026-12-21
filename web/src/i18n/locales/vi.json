@@ -2863,6 +2863,9 @@
     "downloadFailed": "Không tải được báo cáo."
   },
   "qa": {
+    "reactions": "Biểu tượng cảm xúc",
+    "reaction": "{emoji} {count}",
+    "addReaction": "Thêm biểu tượng cảm xúc",
     "off": "Hỏi & Đáp của cuộc họp này đang tắt.",
     "questionsOff": "Chỉ người tổ chức đặt câu hỏi ở đây; bạn vẫn bình chọn và trả lời được.",
     "export": "Xuất ra CSV",

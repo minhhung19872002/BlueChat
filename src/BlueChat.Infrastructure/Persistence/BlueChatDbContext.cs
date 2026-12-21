@@ -209,6 +209,7 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
     public DbSet<BreakoutAssignment> BreakoutAssignments => Set<BreakoutAssignment>();
 
     public DbSet<MeetingQuestionVote> MeetingQuestionVotes => Set<MeetingQuestionVote>();
+    public DbSet<MeetingQuestionReaction> MeetingQuestionReactions => Set<MeetingQuestionReaction>();
 
     public DbSet<MeetingQuestionReply> MeetingQuestionReplies => Set<MeetingQuestionReply>();
 
@@ -531,6 +532,15 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.ToTable("question_votes", "meeting");
             // One vote per person: a constraint, not a check in code (lesson 1).
             e.HasIndex(x => new { x.TenantId, x.QuestionId, x.UserId }).IsUnique().HasFilter("deleted_at IS NULL");
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<MeetingQuestionReaction>(e =>
+        {
+            e.ToTable("question_reactions", "meeting");
+            e.Property(x => x.Emoji).HasMaxLength(64);
+            // One of each emoji per person: a constraint (lesson 1).
+            e.HasIndex(x => new { x.TenantId, x.QuestionId, x.UserId, x.Emoji }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

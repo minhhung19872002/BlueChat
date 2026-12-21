@@ -5427,6 +5427,64 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                     b.ToTable("questions", "meeting");
                 });
 
+            modelBuilder.Entity("BlueChat.Domain.MeetingQuestionReaction", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("Emoji")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("emoji");
+
+                    b.Property<Guid>("QuestionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("question_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_question_reactions");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_question_reactions_tenant_id");
+
+                    b.HasIndex("TenantId", "QuestionId", "UserId", "Emoji")
+                        .IsUnique()
+                        .HasDatabaseName("ix_question_reactions_tenant_id_question_id_user_id_emoji")
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.ToTable("question_reactions", "meeting");
+                });
+
             modelBuilder.Entity("BlueChat.Domain.MeetingQuestionReply", b =>
                 {
                     b.Property<Guid>("Id")
