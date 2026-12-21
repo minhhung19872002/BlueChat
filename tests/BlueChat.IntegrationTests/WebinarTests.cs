@@ -254,6 +254,17 @@ public sealed class WebinarTests(StackFixture stack)
         Mails().Select(m => m.Method).Should().Equal("REQUEST", "REMINDER", "REMINDER");
         Mails().Skip(1).Select(m => m.JoinUrl).Should().AllBe(link);
 
+        // A new time (T-866): she gets the update with her own link; renaming alone sends nothing more.
+        async Task MoveAsync(string title, DateTimeOffset at) => await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{meetingId}", new
+        {
+            title, startAt = at, endAt = at.AddHours(1), timeZone = "UTC", invitees = Array.Empty<object>(),
+        }));
+        await MoveAsync("Deep dive", startAt.AddHours(2));
+        Mails().Select(m => m.Method).Should().Equal("REQUEST", "REMINDER", "REMINDER", "REQUEST");
+        Mails().Last().JoinUrl.Should().Be(link);
+        await MoveAsync("Deeper dive", startAt.AddHours(2));
+        Mails().Should().HaveCount(4);
+
         // She came for ten minutes: the registrations show it (T-188).
         var registrationId = (await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{meetingId}/webinar/registrations"))).EnumerateArray().Single()
             .GetProperty("id").GetGuid();

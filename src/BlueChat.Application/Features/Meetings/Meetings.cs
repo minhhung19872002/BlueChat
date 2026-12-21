@@ -437,7 +437,7 @@ public sealed class CreateMeetingHandler(BlueChatDbContext db, ICurrentUser curr
 }
 
 public sealed class UpdateMeetingHandler(BlueChatDbContext db, MeetingAccess access, TimeProvider clock, ExternalInvitees external,
-    BlueChat.Infrastructure.Activity.ActivityFeed activity, RoomBookings bookings) : IRequestHandler<UpdateMeeting, MeetingDto>
+    BlueChat.Infrastructure.Activity.ActivityFeed activity, RoomBookings bookings, WebinarRegistrations registrations) : IRequestHandler<UpdateMeeting, MeetingDto>
 {
     public async Task<MeetingDto> Handle(UpdateMeeting request, CancellationToken ct)
     {
@@ -451,6 +451,7 @@ public sealed class UpdateMeetingHandler(BlueChatDbContext db, MeetingAccess acc
         var asAddresses = await db.MeetingInvitees.Where(i => i.MeetingId == meeting.Id && i.Email != null).Select(i => i.Email!).ToListAsync(ct);
         request = request with { Invitees = await external.ResolveAsync(request.Invitees, asAddresses, ct) };
         await access.CheckInviteesAsync(request.Invitees, meeting.OrganizerId, ct);
+        var moved = meeting.StartAt != request.StartAt.ToUniversalTime() || meeting.EndAt != request.EndAt.ToUniversalTime();
         meeting.Title = request.Title.Trim();
         meeting.DescriptionHtml = MeetingRules.CleanDescription(request.DescriptionHtml);
         meeting.StartAt = request.StartAt.ToUniversalTime();
@@ -522,6 +523,38 @@ public sealed class UpdateMeetingHandler(BlueChatDbContext db, MeetingAccess acc
         // The changed meeting to everyone invited now; a cancellation to those no longer invited.
         await MeetingMails.EnqueueAsync(db, meeting, "REQUEST", invited, null, now, ct);
         await MeetingMails.EnqueueAsync(db, meeting, "CANCEL", dropped, null, now, ct);
+        // T-866 (Microsoft Support "Schedule a webinar in Microsoft Teams", read 2026-12-21): "Users who are registered, pending registration,
+        // or waitlisted for the webinar will automatically receive an email detailing changes to the event date or time." People of the
+        // organisation with a seat are invitees and have it above; others get the update with their own link; those without a seat are
+        // told again where they stand, with the new time.
+        if (meeting.Type == MeetingType.Webinar && moved)
+        {
+            foreach (var registration in await db.WebinarRegistrations.Where(r => r.MeetingId == meeting.Id
+                         && r.Status != RegistrationStatus.Cancelled && r.Status != RegistrationStatus.Rejected).ToListAsync(ct))
+            {
+                switch (registration.Status)
+                {
+                    case RegistrationStatus.Registered when registration.UserId is null || registration.Presenter:
+                        if (registrations.LinkOf(meeting, registration) is { } link && !registration.Email.EndsWith(WebinarRules.NoMailDomain, StringComparison.Ordinal))
+                        {
+                            db.MeetingMails.Add(new MeetingMail
+                            {
+                                MeetingId = meeting.Id, Email = registration.Email, Name = registration.Name, Method = "REQUEST", Sequence = meeting.IcsSequence,
+                                NextAttemptAt = now, JoinUrl = link,
+                            });
+                        }
+
+                        break;
+                    case RegistrationStatus.Pending:
+                        registrations.Notify(meeting, registration, MeetingMailMethods.Pending);
+                        break;
+                    case RegistrationStatus.Waitlisted:
+                        registrations.Notify(meeting, registration, MeetingMailMethods.Waitlisted);
+                        break;
+                }
+            }
+        }
+
         await db.SaveChangesAsync(ct);
         await activity.PublishAsync(ct);
         return await access.DtoAsync(meeting, ct);
