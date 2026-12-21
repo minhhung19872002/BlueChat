@@ -54,3 +54,6 @@
 .bc-webinar-speakers strong, .bc-webinar-speakers span { display: block; }
 .bc-webinar-speakers p { margin: 0.25rem 0 0; white-space: pre-line; }
 .bc-webinar-bio { display: grid; gap: 0.5rem; inline-size: 100%; padding-block: 0.5rem; }
+
+/* Choosing registrations to answer together (T-869). */
+.bc-webinar-bulk { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: end; margin-block: 0.5rem; }

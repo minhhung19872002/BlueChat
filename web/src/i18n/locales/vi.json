@@ -3839,6 +3839,11 @@
     "window": "Đang hiện sự kiện từ {days} ngày trước tới {days} ngày tới; sự kiện xa hơn xem trên Lịch."
   },
   "webinar": {
+    "statusAll": "Tất cả",
+    "approveChosen": "Duyệt ({count})",
+    "declineChosen": "Từ chối ({count})",
+    "chooseAll": "Chọn mọi người đang chờ",
+    "choose": "Chọn {name}",
     "presentersHeading": "Người trình bày",
     "editBio": "Sửa tiểu sử",
     "bioOf": "Tiểu sử của {name}",

@@ -31,11 +31,37 @@ export function RegistrationsDialog({ meeting, onClose }: { meeting: Meeting; on
   const recap = useQuery({ queryKey: ["recap", meeting.id], queryFn: () => meetingsApi.recap(meeting.id) });
   const [error, setError] = useState<string | null>(null);
   const [mailing, setMailing] = useState(false);
+  // T-869 (Microsoft Support "Manage event registration in the Microsoft Teams Events app", read 2026-12-21): "Status" narrows the list;
+  // "check names or the Name box, then Decline (#) or Approve (#)". One at a time, so each seat is checked as when answered singly.
+  const [statusFilter, setStatusFilter] = useState<number | "all">("all");
+  const [chosen, setChosen] = useState<Set<string>>(new Set());
+  const [answering, setAnswering] = useState(false);
   const when = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" });
   const questions = settings.data?.questions ?? [];
   const seated = (list.data ?? []).filter((r) => r.status === RegistrationStatus.Registered).length;
   const fail = (e: unknown) => setError(e instanceof Error && e.message ? e.message : t("error.generic"));
 
+  const answerChosen = async (status: number) => {
+    setError(null);
+    setAnswering(true);
+    try {
+      for (const id of chosen) await webinarsApi.answer(meeting.id, id, status);
+      setChosen(new Set());
+    } catch (e) {
+      fail(e);
+    } finally {
+      setAnswering(false);
+      void queryClient.invalidateQueries({ queryKey: ["webinar-registrations", meeting.id] });
+    }
+  };
+  const waiting = (status: number) => status === RegistrationStatus.Pending || status === RegistrationStatus.Waitlisted;
+  const rows = (list.data ?? []).filter((r) => statusFilter === "all" || r.status === statusFilter);
+  const choosable = rows.filter((r) => waiting(r.status));
+  const toggle = (id: string) => setChosen((current) => {
+    const next = new Set(current);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
   const answer = (id: string, status: number) => {
     setError(null);
     void webinarsApi.answer(meeting.id, id, status)
@@ -138,15 +164,36 @@ export function RegistrationsDialog({ meeting, onClose }: { meeting: Meeting; on
           {t(settings.data.public ? "webinar.attendeeMailsPublic" : "webinar.attendeeMailsFixed")}</p>}
       </fieldset>}
       {list.data?.length === 0 && <p>{t("webinar.noRegistrations")}</p>}
+      {list.data && list.data.length > 0 && <div className="bc-webinar-bulk">
+        <label>{t("webinar.status")}<select value={String(statusFilter)} onChange={(e) => {
+          setStatusFilter(e.target.value === "all" ? "all" : Number(e.target.value));
+          setChosen(new Set());
+        }}>
+          <option value="all">{t("webinar.statusAll")}</option>
+          {[RegistrationStatus.Pending, RegistrationStatus.Waitlisted, RegistrationStatus.Registered, RegistrationStatus.Rejected, RegistrationStatus.Cancelled]
+            .map((s) => <option key={s} value={s}>{t(STATUS_KEY[s] ?? "webinar.statusRegistered")}</option>)}
+        </select></label>
+        {chosen.size > 0 && <>
+          <button type="button" disabled={answering} onClick={() => void answerChosen(RegistrationStatus.Registered)}>
+            {t("webinar.approveChosen", { count: chosen.size })}</button>
+          <button type="button" disabled={answering} onClick={() => void answerChosen(RegistrationStatus.Rejected)}>
+            {t("webinar.declineChosen", { count: chosen.size })}</button>
+        </>}
+      </div>}
       {list.data && list.data.length > 0 && <table>
         <thead><tr>
+          <th scope="col">{choosable.length > 0 && <input type="checkbox" aria-label={t("webinar.chooseAll")}
+            checked={choosable.every((r) => chosen.has(r.id))}
+            onChange={(e) => setChosen(e.target.checked ? new Set(choosable.map((r) => r.id)) : new Set())} />}</th>
           <th scope="col">{t("attendance.name")}</th><th scope="col">{t("webinar.email")}</th><th scope="col">{t("webinar.status")}</th>
           <th scope="col">{t("webinar.registeredAt")}</th><th scope="col">{t("webinar.attended")}</th>
           {questions.map((q) => <th key={q.id} scope="col">{questionLabel(t, q)}</th>)}
           <th scope="col"><span className="bc-visually-hidden">{t("webinar.actions")}</span></th>
         </tr></thead>
         <tbody>
-          {list.data.map((r) => <tr key={r.id}>
+          {rows.map((r) => <tr key={r.id}>
+            <td>{waiting(r.status) && <input type="checkbox" aria-label={t("webinar.choose", { name: r.name })} checked={chosen.has(r.id)}
+              onChange={() => toggle(r.id)} />}</td>
             <th scope="row">{r.name}</th>
             <td>{r.email}</td>
             <td>{t(STATUS_KEY[r.status] ?? "webinar.statusRegistered")}</td>

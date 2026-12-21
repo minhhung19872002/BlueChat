@@ -3839,6 +3839,11 @@
     "window": "Showing events from {days} days back to {days} days ahead; older and later ones are on your calendar."
   },
   "webinar": {
+    "statusAll": "All",
+    "approveChosen": "Approve ({count})",
+    "declineChosen": "Decline ({count})",
+    "chooseAll": "Choose everyone waiting",
+    "choose": "Choose {name}",
     "presentersHeading": "Presenters",
     "editBio": "Edit bio",
     "bioOf": "Bio of {name}",

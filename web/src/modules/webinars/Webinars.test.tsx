@@ -60,6 +60,24 @@ describe("a webinar's recording for registrants (T-654)", () => {
     expect(link.getAttribute("href")).toBe("/webinar/123456789012/recording?t=tok-1");
   });
 
+  it("narrows the list by status and approves the chosen people together (T-869)", async () => {
+    calls.settings.mockResolvedValue({ public: true, capacity: 10, requireApproval: true, waitlist: true, questions: [], registrationOpen: true });
+    const reg = (id: string, status: number) => ({ id, name: id, email: `${id}@ext.test`, status, registeredAt: "2026-12-01T00:00:00Z", answers: {} });
+    calls.registrations.mockResolvedValue([reg("Ann", 1), reg("Bo", 1), reg("Cy", 2), reg("Di", 0)]);
+    calls.answer.mockResolvedValue({});
+    render(<QueryClientProvider client={client()}>
+      <RegistrationsDialog meeting={{ id: "m1", title: "Launch", joinCode: "123456789012", startAt: "2026-12-10T02:00:00Z", endAt: "2026-12-10T03:00:00Z" } as Meeting}
+        onClose={() => undefined} />
+    </QueryClientProvider>);
+    fireEvent.change(await screen.findByRole("combobox", { name: "Status" }), { target: { value: "1" } });
+    expect(screen.getAllByRole("row")).toHaveLength(3); // the header, Ann, Bo
+    fireEvent.click(screen.getByRole("checkbox", { name: "Choose everyone waiting" }));
+    fireEvent.click(screen.getByRole("button", { name: "Approve (2)" }));
+    await waitFor(() => expect(calls.answer).toHaveBeenCalledTimes(2));
+    expect(calls.answer.mock.calls.map((c) => [c[1], c[2]])).toEqual([["Ann", 0], ["Bo", 0]]);
+    await waitFor(() => expect(screen.queryByRole("button", { name: /^Approve \(/ })).toBeNull());
+  });
+
   it("lets the organiser publish one of the webinar's ready recordings after confirming", async () => {
     calls.settings.mockResolvedValue({ public: true, capacity: null, requireApproval: false, waitlist: false, questions: [], registrationOpen: true });
     calls.registrations.mockResolvedValue([]);
@@ -221,7 +239,7 @@ describe("webinar registrations, the organiser's", () => {
       <RegistrationsDialog meeting={{ id: "m1", title: "Launch", joinCode: "123456789012" } as Meeting} onClose={() => undefined} />
     </QueryClientProvider>);
     expect(await screen.findByText("Acme")).toBeTruthy();
-    expect(screen.getByText("Awaiting approval")).toBeTruthy();
+    expect(within(screen.getByRole("table")).getByText("Awaiting approval")).toBeTruthy();
     expect(screen.getByText("Did not attend")).toBeTruthy();
     expect(screen.getByText(/1 of 2 seats taken/)).toBeTruthy();
     expect((screen.getByLabelText("Registration page") as HTMLInputElement).value).toMatch(/\/webinar\/123456789012$/);
