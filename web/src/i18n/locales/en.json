@@ -2994,6 +2994,15 @@
     "recordingPreparing": "being prepared"
   },
   "recording": {
+    "noExpiry": "Doesn't expire",
+    "expiry": "Expiration",
+    "extendBy": "Extend by",
+    "extendChoose": "Choose…",
+    "extendDays": "{count} days",
+    "expiryDate": "Select a date",
+    "setExpiry": "Set date",
+    "removeExpiry": "Remove expiration",
+    "expiryFailed": "The expiration could not be changed.",
     "copyLink": "Copy link",
     "linkCopied": "Link copied. Only people allowed to watch this recording can open it.",
     "linkCopyFailed": "Couldn't copy the link",

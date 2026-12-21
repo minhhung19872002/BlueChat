@@ -14,7 +14,9 @@ namespace BlueChat.Application.Features.Calls;
 
 /// <summary>A recording as the call's people see it (T-174): its state and, once ready, its manifest for the player (T-175).</summary>
 public sealed record RecordingDto(Guid Id, Guid CallId, Guid ConversationId, Guid StartedBy, RecordingStatus Status, DateTimeOffset StartedAt,
-    DateTimeOffset? EndedAt, long DurationMs, JsonElement Manifest, DateTimeOffset? ExpiresAt = null, string? Label = null, bool Downloadable = true);
+    DateTimeOffset? EndedAt, long DurationMs, JsonElement Manifest, DateTimeOffset? ExpiresAt = null, string? Label = null, bool Downloadable = true,
+    // Whether I may change when it expires (T-871): whoever recorded it, and a meeting's organisers.
+    bool ManagesExpiry = false);
 
 /// <summary>Starts or stops recording a call (spec §6.7): everyone in it sees the "being recorded" banner meanwhile.</summary>
 /// <summary>Starts or stops a call's recording. <paramref name="Continuing"/>: the server carries on a recording that reached its length limit
@@ -331,7 +333,7 @@ public sealed class GetRecordingHandler(BlueChatDbContext db, CallAccess access,
         using var manifest = JsonDocument.Parse(recording.Manifest);
         return new RecordingDto(recording.Id, recording.CallId, recording.ConversationId, recording.StartedBy, recording.Status, recording.CreatedAt,
             recording.EndedAt, recording.DurationMs, manifest.RootElement.Clone(), recording.ExpiresAt, recording.Label,
-            await DownloadableAsync(meeting, ct));
+            await DownloadableAsync(meeting, ct), RecordingExpiryRules.Manages(recording, meeting, currentUser.UserId));
     }
 
     /// <summary>A channel meeting's recording whose organiser's policy blocks downloads (T-669): only the channel's owners — the team's owners,
@@ -369,5 +371,52 @@ public sealed class RecordingContinuation(BlueChatDbContext db, IMediator mediat
         {
             Microsoft.Extensions.Logging.LoggerExtensions.LogInformation(logger, "The recording of call {Call} did not continue: {Code}", callId, error.Code);
         }
+    }
+}
+
+/// <summary>
+/// Changing when a recording expires (T-871; Microsoft Support "Recap and manage past events in the Microsoft Teams Events app", read
+/// 2026-12-21: "Recordings will expire after a certain length of time specified by admin policies unless you extend them"; a length of time
+/// to extend by, "Select a date", "Remove expiration"). Whoever recorded it and the meeting's organisers; a ready recording only; a new date
+/// at least a day ahead.
+/// </summary>
+public static class RecordingExpiryRules
+{
+    public const int MaxDays = 99_999;
+
+    public static bool Manages(Recording recording, Meeting? meeting, Guid userId) =>
+        recording.StartedBy == userId || (meeting is not null && Organizers.Includes(meeting, userId));
+}
+
+/// <summary><paramref name="ExpiresAt"/> null: "Remove expiration".</summary>
+public sealed record SetRecordingExpiry(Guid RecordingId, DateTimeOffset? ExpiresAt) : IRequest<RecordingDto>;
+
+public sealed class SetRecordingExpiryHandler(BlueChatDbContext db, IMediator mediator, MeetingRooms rooms, ICurrentUser currentUser, TimeProvider clock)
+    : IRequestHandler<SetRecordingExpiry, RecordingDto>
+{
+    public async Task<RecordingDto> Handle(SetRecordingExpiry request, CancellationToken ct)
+    {
+        // Seeing it first: the same checks as watching it.
+        await mediator.Send(new GetRecording(request.RecordingId), ct);
+        var recording = await db.Recordings.FirstAsync(r => r.Id == request.RecordingId, ct);
+        if (!RecordingExpiryRules.Manages(recording, await rooms.ForChatAsync(recording.ConversationId, ct), currentUser.UserId))
+        {
+            throw AppException.Forbidden("recording_expiry_forbidden");
+        }
+
+        if (recording.Status != RecordingStatus.Ready)
+        {
+            throw AppException.Conflict("recording_not_ready");
+        }
+
+        var now = clock.GetUtcNow();
+        if (request.ExpiresAt is { } at && (at < now.AddHours(23) || at > now.AddDays(RecordingExpiryRules.MaxDays)))
+        {
+            throw AppException.BadRequest("recording_expiry_invalid");
+        }
+
+        recording.ExpiresAt = request.ExpiresAt?.ToUniversalTime();
+        await db.SaveChangesAsync(ct);
+        return await mediator.Send(new GetRecording(request.RecordingId), ct);
     }
 }

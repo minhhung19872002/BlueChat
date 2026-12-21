@@ -234,6 +234,13 @@ public sealed class CallsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<RecordingDto>> GetRecording(Guid recordingId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new GetRecording(recordingId), ct));
 
+    public sealed record RecordingExpiryBody(DateTimeOffset? ExpiresAt);
+
+    /// <summary>When a recording expires (T-871): extend it, pick a date, or null to remove the expiration.</summary>
+    [HttpPut("recordings/{recordingId:guid}/expiry")]
+    public async Task<ApiResponse<RecordingDto>> SetRecordingExpiry(Guid recordingId, RecordingExpiryBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SetRecordingExpiry(recordingId, body.ExpiresAt), ct));
+
     /// <summary>One stream file of a ready recording, with byte ranges so the player seeks (T-175); <c>download=true</c> to save it, which a
     /// channel meeting's members may be refused (T-669).</summary>
     [HttpGet("recordings/{recordingId:guid}/files/{file}")]

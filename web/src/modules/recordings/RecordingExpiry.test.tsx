@@ -1,0 +1,41 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import "../../i18n";
+
+const request = vi.fn();
+vi.mock("../../api/client", () => ({ request: (...args: unknown[]) => request(...args), ApiError: class extends Error { title = ""; } }));
+vi.mock("../../config", () => ({ config: () => ({ apiUrl: "" }) }));
+afterEach(() => { cleanup(); vi.clearAllMocks(); });
+
+const { default: RecordingPage } = await import("./RecordingPage");
+
+const show = () => render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={["/recordings/r1"]}>
+  <Routes><Route path="/recordings/:id" element={<RecordingPage />} /></Routes></MemoryRouter></QueryClientProvider>);
+const expiresAt = new Date(Date.now() + 10 * 86_400_000).toISOString();
+const recording = (extra: object) => ({ id: "r1", callId: "c1", conversationId: "m1", status: 2, startedAt: "2026-12-15T08:00:00Z", endedAt: null,
+  durationMs: 60000, expiresAt, manifest: { version: 1, durationMs: 60000, streams: [], events: [] }, ...extra });
+
+describe("a recording's expiration (T-871)", () => {
+  it("lets whoever manages it extend it by 30 days from its expiry, or remove the expiration", async () => {
+    request.mockImplementation((method: string, _url: string, body?: { expiresAt: string | null }) =>
+      Promise.resolve(method === "GET" ? recording({ managesExpiry: true }) : recording({ managesExpiry: true, expiresAt: body!.expiresAt })));
+    show();
+    const box = await screen.findByRole("group", { name: "Expiration" });
+    fireEvent.change(within(box).getByLabelText("Extend by"), { target: { value: "30" } });
+    await waitFor(() => expect(request).toHaveBeenCalledWith("PUT", "/api/v1/recordings/r1/expiry", expect.anything()));
+    const sent = new Date((request.mock.calls.find((c) => c[0] === "PUT")![2] as { expiresAt: string }).expiresAt).getTime();
+    expect(Math.round((sent - new Date(expiresAt).getTime()) / 86_400_000)).toBe(30);
+    fireEvent.click(await within(box).findByRole("button", { name: "Remove expiration" }));
+    await waitFor(() => expect(request).toHaveBeenLastCalledWith("PUT", "/api/v1/recordings/r1/expiry", { expiresAt: null }));
+    expect(await screen.findByText(/Doesn't expire/)).toBeTruthy();
+  });
+
+  it("shows no controls to someone who only watches it", async () => {
+    request.mockResolvedValue(recording({ managesExpiry: false }));
+    show();
+    await screen.findByRole("heading", { level: 1 });
+    expect(screen.queryByRole("group", { name: "Expiration" })).toBeNull();
+  });
+});

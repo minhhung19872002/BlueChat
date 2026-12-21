@@ -1,5 +1,5 @@
 import { DownloadOutlined, PauseOutlined, CaretRightOutlined } from "@ant-design/icons";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useParams } from "react-router-dom";
@@ -19,6 +19,8 @@ interface Recording {
   label?: string | null;
   /** False: a channel meeting's recording the reader may watch but not save (T-669). */
   downloadable?: boolean;
+  /** Whether I may change when it expires (T-871). */
+  managesExpiry?: boolean;
   manifest: { version?: number; durationMs?: number; streams?: RecordedStream[]; events?: RecordedEvent[] };
 }
 type Layout = "grid" | "speaker";
@@ -139,7 +141,9 @@ export default function RecordingPage({ source }: { source?: RecordingSource } =
         <h1>{t("recording.title")}</h1>
         <p>{when} · {callDuration(Math.round(total / 1000))}
           {r.expiresAt && <> · {t("recording.expiresOn", { date: new Intl.DateTimeFormat(i18n.language, { dateStyle: "long" }).format(new Date(r.expiresAt)) })}</>}
+          {!r.expiresAt && r.managesExpiry && <> · {t("recording.noExpiry")}</>}
           {r.label && <> · <span className="bc-recording-label">{t("call.sensitivity", { name: r.label })}</span></>}</p>
+        {r.managesExpiry && <RecordingExpiry id={r.id} expiresAt={r.expiresAt ?? null} queryKey={["recording", source?.key ?? id]} />}
         <CopyRecordingLink id={id} />
       </header>
       <div className={`bc-recording-stage${large ? " has-large" : ""}`}>
@@ -211,4 +215,35 @@ function CopyRecordingLink({ id }: { id: string }) {
     <button type="button" onClick={copy}>{t("recording.copyLink")}</button>
     {state !== "idle" && <span role="status">{t(state === "copied" ? "recording.linkCopied" : "recording.linkCopyFailed")}</span>}
   </p>;
+}
+
+const EXTEND_DAYS = [30, 60, 90, 180] as const;
+
+/**
+ * When the recording expires (T-871): "unless you extend them" — by a length of time from its current expiry, "Select a date", or
+ * "Remove expiration".
+ */
+function RecordingExpiry({ id, expiresAt, queryKey }: { id: string; expiresAt: string | null; queryKey: unknown[] }) {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const [error, setError] = useState<string | null>(null);
+  const [date, setDate] = useState("");
+  const save = (at: Date | null) => {
+    setError(null);
+    void request<Recording>("PUT", `/api/v1/recordings/${id}/expiry`, { expiresAt: at?.toISOString() ?? null })
+      .then((saved) => { queryClient.setQueryData(queryKey, saved); setDate(""); })
+      .catch((e: unknown) => setError(e instanceof ApiError && e.title ? e.title : t("recording.expiryFailed")));
+  };
+  const from = expiresAt ? Math.max(new Date(expiresAt).getTime(), Date.now()) : Date.now();
+  const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+  return <div className="bc-recording-expiry" role="group" aria-label={t("recording.expiry")}>
+    <label>{t("recording.extendBy")}<select value="" onChange={(e) => { if (e.target.value) save(new Date(from + Number(e.target.value) * 86_400_000)); }}>
+      <option value="">{t("recording.extendChoose")}</option>
+      {EXTEND_DAYS.map((d) => <option key={d} value={d}>{t("recording.extendDays", { count: d })}</option>)}
+    </select></label>
+    <label>{t("recording.expiryDate")}<input type="date" min={tomorrow} value={date} onChange={(e) => setDate(e.target.value)} /></label>
+    <button type="button" disabled={!date} onClick={() => save(new Date(`${date}T23:59:00`))}>{t("recording.setExpiry")}</button>
+    {expiresAt && <button type="button" onClick={() => save(null)}>{t("recording.removeExpiry")}</button>}
+    {error && <p role="alert">{error}</p>}
+  </div>;
 }

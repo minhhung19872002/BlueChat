@@ -2994,6 +2994,15 @@
     "recordingPreparing": "đang chuẩn bị"
   },
   "recording": {
+    "noExpiry": "Không hết hạn",
+    "expiry": "Hết hạn",
+    "extendBy": "Gia hạn thêm",
+    "extendChoose": "Chọn…",
+    "extendDays": "{count} ngày",
+    "expiryDate": "Chọn ngày",
+    "setExpiry": "Đặt ngày",
+    "removeExpiry": "Bỏ hết hạn",
+    "expiryFailed": "Không đổi được ngày hết hạn.",
     "copyLink": "Sao chép liên kết",
     "linkCopied": "Đã sao chép liên kết. Chỉ người được xem bản ghi này mới mở được.",
     "linkCopyFailed": "Không sao chép được liên kết",
