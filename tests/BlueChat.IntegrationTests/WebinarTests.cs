@@ -115,6 +115,16 @@ public sealed class WebinarTests(StackFixture stack)
         (await DataAsync(await anon.GetAsync($"/api/v1/webinars/{code}"))).GetProperty("draft").GetBoolean().Should().BeFalse();
         ((RegistrationStatus)(await DataAsync(await anon.PostAsJsonAsync($"/api/v1/webinars/{code}/register", new { name = "Ann", email = $"draft-{code}@ext.test" })))
             .GetInt32()).Should().Be(RegistrationStatus.Registered);
+
+        // The calendar marks a draft (T-860); "Duplicate" (T-861) makes a new draft with the same details and settings, without the registrations.
+        var copy = await DataAsync(await org.Client.PostAsync($"/api/v1/meetings/{meetingId}/webinar/duplicate", null));
+        (copy.GetProperty("title").GetString(), copy.GetProperty("eventDraft").GetBoolean(), copy.GetProperty("type").GetInt32())
+            .Should().Be(("Draft launch", true, meeting.GetProperty("type").GetInt32()));
+        copy.GetProperty("joinCode").GetString().Should().NotBe(code);
+        var copyId = copy.GetProperty("id").GetGuid();
+        (await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{copyId}/webinar"))).GetProperty("public").GetBoolean().Should().BeTrue();
+        (await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{copyId}/webinar/registrations"))).GetArrayLength().Should().Be(0);
+        (await colleague.Client.PostAsync($"/api/v1/meetings/{meetingId}/webinar/duplicate", null)).StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
     [Fact]

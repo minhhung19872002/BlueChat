@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { meetingsApi, type Meeting } from "../../api/meetings";
-import { webinarLink } from "../../api/webinars";
+import { webinarLink, webinarsApi } from "../../api/webinars";
 import { useSession } from "../../store/session";
 import { meetingLink } from "../calendar/CopyMeetingLink";
 import { NewTownHallDialog } from "../webinars/NewTownHallDialog";
@@ -45,11 +45,18 @@ export default function EventsPage() {
   const all = (events.data ?? []).filter(isEvent);
   const mine = all.filter((m) => manages(m, me?.userId));
   const invited = all.filter((m) => !manages(m, me?.userId) && !m.cancelled);
-  const shown = tab === "manage" ? mine : invited;
+  // "Until an event is published, it will remain a draft" (T-860): drafts first, under their own heading.
+  const drafts = tab === "manage" ? mine.filter((m) => m.eventDraft && !m.cancelled).sort((a, b) => a.startAt.localeCompare(b.startAt)) : [];
+  const shown = (tab === "manage" ? mine : invited).filter((m) => !drafts.includes(m));
   const upcoming = shown.filter((m) => new Date(m.endAt) >= now).sort((a, b) => a.startAt.localeCompare(b.startAt));
   const past = shown.filter((m) => new Date(m.endAt) < now).sort((a, b) => b.startAt.localeCompare(a.startAt));
   const when = (m: Meeting) => new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short", timeZone }).format(new Date(m.startAt));
   const cancel = async (m: Meeting) => { await meetingsApi.cancel(m.id); refresh(); };
+  const [failed, setFailed] = useState<string | null>(null);
+  const duplicate = (m: Meeting) => {
+    setFailed(null);
+    void webinarsApi.duplicate(m.id).then(refresh).catch((e: unknown) => setFailed(e instanceof Error && e.message ? e.message : t("events.failed")));
+  };
 
   const row = (m: Meeting, isPast: boolean) => {
     const webinar = m.type === EVENT_TYPES.webinar;
@@ -62,6 +69,9 @@ export default function EventsPage() {
         {!m.cancelled && <Link to={link}>{isPast ? t("events.revisit") : t("events.open")}</Link>}
         {!m.cancelled && <button type="button" onClick={() => void navigator.clipboard?.writeText(webinar ? webinarLink(m.joinCode) : meetingLink(m.joinCode))}>
           {t("events.copyLink")}</button>}
+        {/* "More options > Duplicate" (T-861): the organiser's webinars, past ones too. */}
+        {tab === "manage" && webinar && m.organizerId === me?.userId &&
+          <button type="button" onClick={() => duplicate(m)}>{t("events.duplicate")}</button>}
         {tab === "manage" && !isPast && !m.cancelled && m.organizerId === me?.userId &&
           <Popconfirm title={t("events.cancelConfirm", { title: m.title })} okText={t("events.cancelEvent")} cancelText={t("events.keep")} onConfirm={() => cancel(m)}>
             <button type="button">{t("events.cancelEvent")}</button>
@@ -88,6 +98,8 @@ export default function EventsPage() {
     </div>
     <div role="tabpanel">
       {events.isLoading ? <p>{t("events.loading")}</p> : events.isError ? <p role="alert">{t("events.failed")}</p> : <>
+        {failed && <p role="alert">{failed}</p>}
+        {drafts.length > 0 && list(t("events.drafts"), drafts, false)}
         {list(t("events.upcoming"), upcoming, false)}
         {list(t("events.past"), past, true)}
         <p className="bc-event-none">{t("events.window", { days: WINDOW_DAYS })}</p>

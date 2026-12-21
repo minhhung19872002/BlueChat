@@ -7,6 +7,11 @@ import "../../i18n";
 const list = vi.hoisted(() => vi.fn());
 const cancel = vi.hoisted(() => vi.fn());
 vi.mock("../../api/meetings", () => ({ meetingsApi: { list: (from: Date, to: Date) => list(from, to), cancel: (id: string) => cancel(id) } }));
+const duplicate = vi.hoisted(() => vi.fn());
+vi.mock("../../api/webinars", async (original) => ({
+  ...(await original<typeof import("../../api/webinars")>()),
+  webinarsApi: { duplicate: (id: string) => duplicate(id) },
+}));
 vi.mock("../../store/session", () => ({
   useSession: (select: (s: unknown) => unknown) => select({ me: { userId: "me" }, settings: { timeZone: "UTC" } }),
 }));
@@ -66,3 +71,26 @@ describe("Events (T-834)", () => {
     expect(screen.getByRole("dialog", { name: "new webinar" })).toBeTruthy();
   });
 });
+
+describe("event drafts and duplicating (T-860, T-861)", () => {
+  it("lists my drafts on their own, and duplicates a webinar I organise", async () => {
+    list.mockResolvedValue([
+      meeting("Launch", 4, 3, { organizerId: "me" }),
+      meeting("Draft talk", 4, 9, { organizerId: "me", eventDraft: true }),
+      meeting("Town", 5, 4, { organizerId: "me" }),
+    ]);
+    duplicate.mockResolvedValue({ id: "Copy" });
+    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><EventsPage /></MemoryRouter></QueryClientProvider>);
+    const drafts = await screen.findByRole("region", { name: "Drafts" });
+    expect(within(drafts).getAllByRole("listitem").map((item) => item.querySelector(".bc-event-title")?.textContent)).toEqual(["Draft talk"]);
+    const upcoming = screen.getByRole("region", { name: "Upcoming" });
+    expect(upcoming.textContent).not.toContain("Draft talk");
+    // A town hall has no duplicate here; a webinar does.
+    const [launch, town] = within(upcoming).getAllByRole("listitem");
+    expect(within(town!).queryByRole("button", { name: "Duplicate" })).toBeNull();
+    fireEvent.click(within(launch!).getByRole("button", { name: "Duplicate" }));
+    await waitFor(() => expect(duplicate).toHaveBeenCalledWith("Launch"));
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+  });
+});
+

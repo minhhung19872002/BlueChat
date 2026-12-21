@@ -3811,6 +3811,8 @@
     }
   },
   "events": {
+    "drafts": "Bản nháp",
+    "duplicate": "Nhân bản",
     "manage": "Quản lý",
     "discover": "Khám phá",
     "upcoming": "Sắp diễn ra",

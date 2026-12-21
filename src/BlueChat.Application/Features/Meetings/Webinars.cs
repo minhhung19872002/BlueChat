@@ -48,6 +48,13 @@ public sealed record CreateWebinar(string Title, string? DescriptionHtml, DateTi
 /// </summary>
 public sealed record PublishWebinar(Guid MeetingId) : IRequest<WebinarSettingsDto>;
 
+/// <summary>
+/// "Duplicate" (T-861; Microsoft Support "Create an event in the Microsoft Teams Events app", read 2026-12-21: "When you duplicate an event, the
+/// event details, added people and groups, and settings will be copied over to a new one"): a new draft webinar with the same title, details,
+/// time, presenters and registration settings; registrations and a published recording stay with the original.
+/// </summary>
+public sealed record DuplicateWebinar(Guid MeetingId) : IRequest<MeetingDto>;
+
 public sealed record UpdateWebinarSettings(Guid MeetingId, WebinarSettingsDto Settings) : IRequest<WebinarSettingsDto>;
 
 public sealed record GetWebinarSettings(Guid MeetingId) : IRequest<WebinarSettingsDto>;
@@ -268,6 +275,18 @@ public sealed class PublishWebinarHandler(BlueChatDbContext db, MeetingAccess ac
         webinar.PublishedAt ??= clock.GetUtcNow();
         await db.SaveChangesAsync(ct);
         return WebinarRules.Dto(webinar);
+    }
+}
+
+public sealed class DuplicateWebinarHandler(BlueChatDbContext db, MeetingAccess access, IMediator mediator) : IRequestHandler<DuplicateWebinar, MeetingDto>
+{
+    public async Task<MeetingDto> Handle(DuplicateWebinar request, CancellationToken ct)
+    {
+        var meeting = await access.RequireOrganizerAsync(request.MeetingId, ct);
+        var webinar = await db.Webinars.AsNoTracking().FirstOrDefaultAsync(w => w.MeetingId == request.MeetingId, ct) ?? throw AppException.NotFound("webinar_not_found");
+        var settings = WebinarRules.Dto(webinar) with { RecordingId = null, PublishedAt = null };
+        return await mediator.Send(new CreateWebinar(meeting.Title, meeting.DescriptionHtml, meeting.StartAt, meeting.EndAt, meeting.TimeZone,
+            MeetingOptionsDto.Read(meeting.Options).PresenterIds, settings, Publish: false), ct);
     }
 }
 

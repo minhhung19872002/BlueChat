@@ -59,6 +59,8 @@ export interface Meeting {
   occurrenceCancelled?: boolean;
   /** A webinar or town hall I run or present in: its event group chat is open to me (T-497). */
   eventStaff?: boolean;
+  /** A webinar not published yet (T-860): its organiser's draft. */
+  eventDraft?: boolean;
   /** The organisation's room it booked (T-511). */
   roomId?: string | null;
   roomName?: string | null;

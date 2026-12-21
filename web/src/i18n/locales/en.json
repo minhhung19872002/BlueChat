@@ -3811,6 +3811,8 @@
     }
   },
   "events": {
+    "drafts": "Drafts",
+    "duplicate": "Duplicate",
     "manage": "Manage",
     "discover": "Discover",
     "upcoming": "Upcoming",

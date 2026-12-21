@@ -51,7 +51,9 @@ public sealed record MeetingDto(
     // "Manage what attendees see" in a scheduled meeting (T-601): attendees watch only who and what is brought on screen.
     bool ManagesAttendeeView = false,
     // My own colour categories for this meeting (T-727).
-    IReadOnlyList<string>? MyCategories = null);
+    IReadOnlyList<string>? MyCategories = null,
+    // A webinar not published yet (T-860): its organiser's draft.
+    bool EventDraft = false);
 
 /// <summary>A new meeting and its passcode: shown to the organiser and put in the first invitations (only its hash is kept).</summary>
 public sealed record CreatedMeetingDto(MeetingDto Meeting, string Passcode);
@@ -251,6 +253,9 @@ public sealed class MeetingAccess(BlueChatDbContext db, ICurrentUser currentUser
         var roomIds = meetings.Where(m => m.RoomId is not null).Select(m => m.RoomId!.Value).Distinct().ToList();
         var rooms = roomIds.Count == 0 ? new Dictionary<Guid, string>()
             : await db.BookableRooms.AsNoTracking().Where(r => roomIds.Contains(r.Id)).ToDictionaryAsync(r => r.Id, r => r.Name, ct);
+        var webinarIds = meetings.Where(m => m.Type == MeetingType.Webinar).Select(m => m.Id).ToList();
+        var drafts = webinarIds.Count == 0 ? new HashSet<Guid>()
+            : (await db.Webinars.AsNoTracking().Where(w => webinarIds.Contains(w.MeetingId) && w.PublishedAt == null).Select(w => w.MeetingId).ToListAsync(ct)).ToHashSet();
         return meetings.Select(m =>
         {
             var mine = invitees.Where(i => i.MeetingId == m.Id).ToList();
@@ -268,7 +273,7 @@ public sealed class MeetingAccess(BlueChatDbContext db, ICurrentUser currentUser
                 RoomId: m.RoomId is { } room && rooms.ContainsKey(room) ? room : null, RoomName: m.RoomId is { } named ? rooms.GetValueOrDefault(named) : null,
                 GreenRoom: m.Type == MeetingType.Scheduled && MeetingOptionsDto.Read(m.Options).GreenRoom,
                 ManagesAttendeeView: m.Type == MeetingType.Scheduled && MeetingOptionsDto.Read(m.Options).ManageAttendeeView,
-                MyCategories: categories.GetValueOrDefault(m.Id, []));
+                MyCategories: categories.GetValueOrDefault(m.Id, []), EventDraft: drafts.Contains(m.Id));
         }).ToList();
     }
 

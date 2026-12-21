@@ -132,6 +132,8 @@ export const webinarsApi = {
   create: (input: WebinarInput) => request<Meeting>("POST", "/api/v1/webinars", input),
   settings: (meetingId: string) => request<WebinarSettings>("GET", `/api/v1/meetings/${meetingId}/webinar`),
   saveSettings: (meetingId: string, settings: WebinarSettings) => request<WebinarSettings>("PUT", `/api/v1/meetings/${meetingId}/webinar`, settings),
+  /** "Duplicate" (T-861): a new draft webinar with the same details, presenters and settings. */
+  duplicate: (meetingId: string) => request<Meeting>("POST", `/api/v1/meetings/${meetingId}/webinar/duplicate`),
   /** "Publish site" (T-860). */
   publish: (meetingId: string) => request<WebinarSettings>("POST", `/api/v1/meetings/${meetingId}/webinar/publish`),
   registrations: (meetingId: string) => request<WebinarRegistration[]>("GET", `/api/v1/meetings/${meetingId}/webinar/registrations`),
