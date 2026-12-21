@@ -781,6 +781,7 @@
       "meetingUpdated": "{name} đã cập nhật {title}",
       "meetingCancelled": "{name} đã huỷ {title}",
       "recapAccessRequested": "{name} xin xem tổng kết cuộc họp: {title}",
+      "recordingShared": "{name} đã chia sẻ bản ghi: {title}",
       "recapShared": "{name} đã chia sẻ tổng kết cuộc họp: {title}",
       "teamExpiring": "Nhóm {place} sẽ hết hạn sau {title} ngày. Gia hạn trong trang quản lý nhóm để giữ nhóm.",
       "meetingStarted": "{name} đã bắt đầu cuộc họp trong {place}: {title}",
@@ -3019,6 +3020,10 @@
     "recordingPreparing": "đang chuẩn bị"
   },
   "recording": {
+    "share": "Chia sẻ",
+    "shareSend": "Chia sẻ",
+    "shared": "Đã chia sẻ. Thêm {count} người xem được bản ghi.",
+    "shareFailed": "Không chia sẻ được bản ghi.",
     "noExpiry": "Không hết hạn",
     "expiry": "Hết hạn",
     "extendBy": "Gia hạn thêm",

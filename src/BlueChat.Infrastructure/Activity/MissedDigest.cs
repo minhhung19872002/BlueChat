@@ -30,7 +30,9 @@ public static class ActivityVisibility
             || (item.Kind == ActivityKind.RecapShared && db.MeetingRecapShares.Any(share => share.MeetingId == item.MeetingId && share.UserId == userId))
             // A request for my recap (T-882): until it is answered.
             || (item.Kind == ActivityKind.RecapAccessRequested && db.MeetingRecapAccessRequests.Any(r => r.MeetingId == item.MeetingId && r.UserId == item.ActorId))
-            || (item.Kind != ActivityKind.RecapShared && item.Kind != ActivityKind.RecapAccessRequested && (item.MessageId == null || db.Messages.Any(message => message.Id == item.MessageId && message.DeletedAt == null))
+            // A recording shared with me (T-883): while the share stands.
+            || (item.Kind == ActivityKind.RecordingShared && db.RecordingShares.Any(share => share.RecordingId == item.RecordingId && share.UserId == userId))
+            || (item.Kind != ActivityKind.RecapShared && item.Kind != ActivityKind.RecapAccessRequested && item.Kind != ActivityKind.RecordingShared && (item.MessageId == null || db.Messages.Any(message => message.Id == item.MessageId && message.DeletedAt == null))
             && (item.ChannelId != null
                 ? channels.Any(channel => channel.Id == item.ChannelId)
                 : item.ConversationId != null

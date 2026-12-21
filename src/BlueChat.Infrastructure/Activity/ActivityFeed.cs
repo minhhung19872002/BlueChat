@@ -340,6 +340,16 @@ public sealed class ActivityFeed(BlueChatDbContext db, ICurrentUser currentUser,
         }
     }
 
+    /// <summary>Someone shared a recording with this person (T-883).</summary>
+    public void RecordingShared(Guid userId, Guid recordingId, string? title)
+    {
+        if (userId != currentUser.UserId)
+        {
+            Add(new ActivityItem { UserId = userId, Kind = ActivityKind.RecordingShared, ActorId = currentUser.UserId, RecordingId = recordingId,
+                Detail = title is null ? null : Short(title) });
+        }
+    }
+
     /// <summary>Someone asked an organiser for a meeting's recap (T-882).</summary>
     public void RecapAccessRequested(Guid organizerId, Guid meetingId, string title)
     {

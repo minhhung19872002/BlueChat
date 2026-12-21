@@ -23,7 +23,7 @@ function viewKind(kind: number): ViewKind {
   if (kind === ActivityKind.Reply || kind === ActivityKind.ThreadReply) return "reply";
   if (kind === ActivityKind.Reaction) return "reaction";
   if (kind === ActivityKind.MissedCall || kind === ActivityKind.AddedAsDelegate) return "call";
-  if (MEETING_KINDS.has(kind)) return "meeting";
+  if (MEETING_KINDS.has(kind) || kind === ActivityKind.RecordingShared) return "meeting";
   return "other";
 }
 
@@ -36,6 +36,7 @@ const TEXT_KEYS: Record<number, string> = {
   [ActivityKind.MeetingForwarded]: "meetingForwarded", [ActivityKind.AddedAsDelegate]: "addedAsDelegate",
   [ActivityKind.MeetingUpdated]: "meetingUpdated", [ActivityKind.MeetingCancelled]: "meetingCancelled", [ActivityKind.MeetingStarted]: "meetingStarted",
   [ActivityKind.TeamExpiring]: "teamExpiring", [ActivityKind.RecapShared]: "recapShared", [ActivityKind.RecapAccessRequested]: "recapAccessRequested",
+  [ActivityKind.RecordingShared]: "recordingShared",
 };
 
 /** An answer to my meeting (T-549): "1|Title" — which answer, and the meeting's title. */
@@ -48,6 +49,8 @@ function responseText(entry: ActivityEntry): { key: string; title: string } {
 /** Where an entry leads: a chat at the message, a channel post, or a team. */
 export function activityTarget(entry: ActivityEntry): string | null {
   // A recap shared with me (T-881) opens that recap.
+  // A recording shared with me (T-883): its player.
+  if (entry.kind === ActivityKind.RecordingShared && entry.recordingId) return `/recordings/${entry.recordingId}`;
   if ((entry.kind === ActivityKind.RecapShared || entry.kind === ActivityKind.RecapAccessRequested) && entry.meetingId) return `/calendar?recap=${entry.meetingId}`;
   if (MEETING_KINDS.has(entry.kind)) return "/calendar";
   // Made someone's delegate (T-530): where the people I take calls for are listed.

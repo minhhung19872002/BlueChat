@@ -237,6 +237,13 @@ public sealed class CallsController(IMediator mediator) : ControllerBase
     public sealed record RecordingExpiryBody(DateTimeOffset? ExpiresAt);
 
     /// <summary>When a recording expires (T-871): extend it, pick a date, or null to remove the expiration.</summary>
+    public sealed record ShareRecordingBody(IReadOnlyList<Guid>? UserIds);
+
+    /// <summary>Share a recording with people (T-883): they watch it and are told; how many were new.</summary>
+    [HttpPost("recordings/{recordingId:guid}/shares")]
+    public async Task<ApiResponse<int>> ShareRecording(Guid recordingId, ShareRecordingBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new ShareRecording(recordingId, body.UserIds ?? []), ct));
+
     [HttpPut("recordings/{recordingId:guid}/expiry")]
     public async Task<ApiResponse<RecordingDto>> SetRecordingExpiry(Guid recordingId, RecordingExpiryBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new SetRecordingExpiry(recordingId, body.ExpiresAt), ct));

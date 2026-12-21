@@ -1424,6 +1424,9 @@ public enum ActivityKind
 
     /// <summary>Someone asked for this organiser's meeting recap (T-882): the title in <c>Detail</c>; the entry opens the recap to answer.</summary>
     RecapAccessRequested,
+
+    /// <summary>Someone shared a recording with this person (T-883): the meeting's or chat's title in <c>Detail</c>; the entry opens it.</summary>
+    RecordingShared,
 }
 
 /// <summary>activity.items: one entry of a person's activity feed (spec 8.4). What it points at (conversation, message,
@@ -1456,6 +1459,9 @@ public sealed class ActivityItem : Entity
 
     /// <summary>The meeting a recap share points at (T-881).</summary>
     public Guid? MeetingId { get; set; }
+
+    /// <summary>The recording a recording share points at (T-883).</summary>
+    public Guid? RecordingId { get; set; }
 
     public DateTimeOffset? ReadAt { get; set; }
 }
@@ -2414,6 +2420,16 @@ public sealed class MeetingQuestionVote : Entity
 public sealed class MeetingRecapShare : Entity
 {
     public Guid MeetingId { get; set; }
+
+    public Guid UserId { get; set; }
+
+    public Guid SharedBy { get; set; }
+}
+
+/// <summary>chat.recording_shares: someone a recording was shared with directly (T-883); they watch it without being in the call's chat.</summary>
+public sealed class RecordingShare : Entity
+{
+    public Guid RecordingId { get; set; }
 
     public Guid UserId { get; set; }
 

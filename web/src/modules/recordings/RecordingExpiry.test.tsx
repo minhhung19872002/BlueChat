@@ -38,4 +38,18 @@ describe("a recording's expiration (T-871)", () => {
     await screen.findByRole("heading", { level: 1 });
     expect(screen.queryByRole("group", { name: "Expiration" })).toBeNull();
   });
+
+  it("lets whoever manages it share it with people (T-883)", async () => {
+    request.mockImplementation((method: string, url: string) =>
+      Promise.resolve(url.startsWith("/api/v1/people") ? [{ userId: "u-cat", displayName: "Cat Tran", email: "cat@x.test" }]
+        : method === "GET" ? recording({ managesExpiry: true }) : 1));
+    show();
+    fireEvent.click(await screen.findByRole("button", { name: "Share" }));
+    const box = screen.getByRole("group", { name: "Share" });
+    fireEvent.change(within(box).getByRole("textbox"), { target: { value: "cat" } });
+    fireEvent.click(await within(box).findByText("Cat Tran"));
+    fireEvent.click(within(box).getByRole("button", { name: "Share" }));
+    expect(await screen.findByText("Shared. 1 new people can watch the recording.")).toBeTruthy();
+    expect(request).toHaveBeenCalledWith("POST", "/api/v1/recordings/r1/shares", { userIds: ["u-cat"] });
+  });
 });

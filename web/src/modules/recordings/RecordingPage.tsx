@@ -6,6 +6,8 @@ import { useParams } from "react-router-dom";
 import { ApiError, request } from "../../api/client";
 import { config } from "../../config";
 import { callDuration } from "../../media/duration";
+import type { Person } from "../../api/types";
+import { PeoplePicker } from "../chat/ChatPeople";
 import "./RecordingPage.css";
 
 interface RecordedStream { id: string; kind: "audio" | "camera" | "screen"; participant: string; file: string; offsetMs: number; durationMs: number; frames: number }
@@ -144,6 +146,7 @@ export default function RecordingPage({ source }: { source?: RecordingSource } =
           {!r.expiresAt && r.managesExpiry && <> · {t("recording.noExpiry")}</>}
           {r.label && <> · <span className="bc-recording-label">{t("call.sensitivity", { name: r.label })}</span></>}</p>
         {r.managesExpiry && <RecordingExpiry id={r.id} expiresAt={r.expiresAt ?? null} queryKey={["recording", source?.key ?? id]} />}
+        {r.managesExpiry && <RecordingShare id={r.id} />}
         <CopyRecordingLink id={id} />
       </header>
       <div className={`bc-recording-stage${large ? " has-large" : ""}`}>
@@ -245,5 +248,32 @@ function RecordingExpiry({ id, expiresAt, queryKey }: { id: string; expiresAt: s
     <button type="button" disabled={!date} onClick={() => save(new Date(`${date}T23:59:00`))}>{t("recording.setExpiry")}</button>
     {expiresAt && <button type="button" onClick={() => save(null)}>{t("recording.removeExpiry")}</button>}
     {error && <p role="alert">{error}</p>}
+  </div>;
+}
+
+const searchPeople = (query: string) => request<Person[]>("GET", `/api/v1/people?q=${encodeURIComponent(query)}`);
+
+/**
+ * Share the recording with people (T-883; Microsoft Support "Play, share, and download meeting recordings in Microsoft Teams", read
+ * 2026-12-21: "If you organized the meeting, you can share the recording with people who weren't invited to the meeting"): for whoever
+ * manages it; the people watch it from the activity entry they get, without the chat or the meeting.
+ */
+function RecordingShare({ id }: { id: string }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const [people, setPeople] = useState<Person[]>([]);
+  const [result, setResult] = useState<{ ok: boolean; count: number; error?: string } | null>(null);
+  const send = () => {
+    void request<number>("POST", `/api/v1/recordings/${id}/shares`, { userIds: people.map((p) => p.userId) })
+      .then((count) => { setResult({ ok: true, count }); setPeople([]); setOpen(false); })
+      .catch((e: unknown) => setResult({ ok: false, count: 0, error: e instanceof ApiError && e.title ? e.title : t("recording.shareFailed") }));
+  };
+  return <div className="bc-recording-share">
+    <button type="button" aria-expanded={open} onClick={() => { setOpen((v) => !v); setResult(null); }}>{t("recording.share")}</button>
+    {open && <div role="group" aria-label={t("recording.share")}>
+      <PeoplePicker search={searchPeople} chosen={people} onChange={setPeople} />
+      <button type="button" className="bc-primary" disabled={people.length === 0} onClick={send}>{t("recording.shareSend")}</button>
+    </div>}
+    {result && <p role={result.ok ? "status" : "alert"}>{result.ok ? t("recording.shared", { count: result.count }) : result.error}</p>}
   </div>;
 }

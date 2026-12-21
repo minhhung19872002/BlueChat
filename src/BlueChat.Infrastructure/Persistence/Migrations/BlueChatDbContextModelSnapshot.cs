@@ -137,6 +137,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("read_at");
 
+                    b.Property<Guid?>("RecordingId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("recording_id");
+
                     b.Property<Guid?>("TeamId")
                         .HasColumnType("uuid")
                         .HasColumnName("team_id");
@@ -7557,6 +7561,62 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_recordings_tenant_id_conversation_id_created_at");
 
                     b.ToTable("recordings", "chat");
+                });
+
+            modelBuilder.Entity("BlueChat.Domain.RecordingShare", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<Guid>("RecordingId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("recording_id");
+
+                    b.Property<Guid>("SharedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("shared_by");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_recording_shares");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_recording_shares_tenant_id");
+
+                    b.HasIndex("TenantId", "RecordingId", "UserId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_recording_shares_tenant_id_recording_id_user_id")
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.ToTable("recording_shares", "chat");
                 });
 
             modelBuilder.Entity("BlueChat.Domain.RetentionPolicy", b =>

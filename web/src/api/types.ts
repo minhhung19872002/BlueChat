@@ -909,7 +909,7 @@ export interface ChannelMentions {
 }
 
 /** Activity kinds as the API numbers them. */
-export const ActivityKind = { Mention: 0, TeamMention: 1, ChannelMention: 2, TagMention: 3, EveryoneMention: 4, Reply: 5, Reaction: 6, AddedToTeam: 7, MadeTeamOwner: 8, NewPost: 9, ThreadReply: 10, MissedCall: 11, MeetingInvite: 12, TeamJoinRequest: 13, AppNotification: 14, Reminder: 15, MeetingForwarded: 16, AddedAsDelegate: 17, MeetingResponse: 18, MeetingUpdated: 19, MeetingCancelled: 20, MeetingStarted: 21, TeamExpiring: 22, RecapShared: 23, RecapAccessRequested: 24 } as const;
+export const ActivityKind = { Mention: 0, TeamMention: 1, ChannelMention: 2, TagMention: 3, EveryoneMention: 4, Reply: 5, Reaction: 6, AddedToTeam: 7, MadeTeamOwner: 8, NewPost: 9, ThreadReply: 10, MissedCall: 11, MeetingInvite: 12, TeamJoinRequest: 13, AppNotification: 14, Reminder: 15, MeetingForwarded: 16, AddedAsDelegate: 17, MeetingResponse: 18, MeetingUpdated: 19, MeetingCancelled: 20, MeetingStarted: 21, TeamExpiring: 22, RecapShared: 23, RecapAccessRequested: 24, RecordingShared: 25 } as const;
 
 /** One entry of the activity feed (spec 8.4). */
 export interface ActivityEntry {
@@ -933,6 +933,8 @@ export interface ActivityEntry {
   sequence: number | null;
   /** A shared recap's meeting (T-881). */
   meetingId?: string | null;
+  /** A shared recording (T-883). */
+  recordingId?: string | null;
 }
 
 /** A file of a message the user may read, with where it was sent (spec 8.7). */

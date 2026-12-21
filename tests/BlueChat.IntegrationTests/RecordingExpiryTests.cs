@@ -58,4 +58,42 @@ public sealed class RecordingExpiryTests(StackFixture stack)
         (await DataAsync(await ann.Client.PutAsJsonAsync($"{path}/expiry", new { expiresAt = (DateTimeOffset?)null }))).GetProperty("expiresAt").ValueKind
             .Should().Be(JsonValueKind.Null);
     }
+
+    [Fact]
+    public async Task Whoever_recorded_a_call_shares_the_recording_with_someone_outside_the_chat()
+    {
+        var tenant = "rsh-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = await PersonAsync(tenant, "Ann");
+        var ben = await PersonAsync(tenant, "Ben");
+        var cat = await PersonAsync(tenant, "Cat");
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-rsh");
+        var chatId = (await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = ben.Id }))).GetProperty("id").GetGuid();
+        var call = await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/chats/{chatId}/calls", new { video = false }));
+        var tenantId = (await DataAsync(await ann.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        var recording = new Recording
+        {
+            CallId = call.GetProperty("id").GetGuid(), ConversationId = chatId, StartedBy = ann.Id, RecorderId = "rec-0",
+            Status = RecordingStatus.Ready, EndedAt = DateTimeOffset.UtcNow, DurationMs = 1000,
+            Manifest = """{"version":1,"durationMs":1000,"streams":[]}""",
+        };
+        var (scope, db) = stack.Db(tenantId);
+        await using (scope)
+        {
+            db.Recordings.Add(recording);
+            await db.SaveChangesAsync();
+        }
+
+        var path = $"/api/v1/recordings/{recording.Id}";
+        (await cat.Client.GetAsync(path)).IsSuccessStatusCode.Should().BeFalse();
+        (await CodeAsync(await ben.Client.PostAsJsonAsync($"{path}/shares", new { userIds = new[] { cat.Id } }))).Should().Be("recording_share_forbidden");
+        (await DataAsync(await ann.Client.PostAsJsonAsync($"{path}/shares", new { userIds = new[] { cat.Id } }))).GetInt32().Should().Be(1);
+        (await DataAsync(await ann.Client.PostAsJsonAsync($"{path}/shares", new { userIds = new[] { cat.Id } }))).GetInt32().Should().Be(0);
+        (await DataAsync(await cat.Client.GetAsync(path))).GetProperty("id").GetGuid().Should().Be(recording.Id);
+        (await cat.Client.GetAsync($"/api/v1/chats/{chatId}/messages")).IsSuccessStatusCode.Should().BeFalse("the recording, not the chat");
+        var told = (await DataAsync(await cat.Client.GetAsync("/api/v1/activity"))).EnumerateArray()
+            .Where(e => e.GetProperty("kind").GetInt32() == (int)ActivityKind.RecordingShared).ToList();
+        told.Should().ContainSingle();
+        told[0].GetProperty("recordingId").GetGuid().Should().Be(recording.Id);
+        (await CodeAsync(await ann.Client.PostAsJsonAsync($"{path}/shares", new { userIds = new[] { Guid.NewGuid() } }))).Should().Be("recording_share_people_invalid");
+    }
 }

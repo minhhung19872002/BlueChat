@@ -781,6 +781,7 @@
       "meetingUpdated": "{name} updated {title}",
       "meetingCancelled": "{name} cancelled {title}",
       "recapAccessRequested": "{name} asked for the recap of {title}",
+      "recordingShared": "{name} shared a recording of {title}",
       "recapShared": "{name} shared the recap of {title}",
       "teamExpiring": "{place} expires in {title} days. Renew it in Manage team to keep it.",
       "meetingStarted": "{name} started a meeting in {place}: {title}",
@@ -3019,6 +3020,10 @@
     "recordingPreparing": "being prepared"
   },
   "recording": {
+    "share": "Share",
+    "shareSend": "Share",
+    "shared": "Shared. {count} new people can watch the recording.",
+    "shareFailed": "The recording couldn't be shared.",
     "noExpiry": "Doesn't expire",
     "expiry": "Expiration",
     "extendBy": "Extend by",

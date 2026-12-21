@@ -211,6 +211,7 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
     public DbSet<MeetingQuestionVote> MeetingQuestionVotes => Set<MeetingQuestionVote>();
     public DbSet<MeetingQuestionReaction> MeetingQuestionReactions => Set<MeetingQuestionReaction>();
     public DbSet<MeetingRecapShare> MeetingRecapShares => Set<MeetingRecapShare>();
+    public DbSet<RecordingShare> RecordingShares => Set<RecordingShare>();
     public DbSet<MeetingRecapAccessRequest> MeetingRecapAccessRequests => Set<MeetingRecapAccessRequest>();
 
     public DbSet<MeetingQuestionReply> MeetingQuestionReplies => Set<MeetingQuestionReply>();
@@ -541,6 +542,13 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
         {
             e.ToTable("recap_shares", "meeting");
             e.HasIndex(x => new { x.TenantId, x.MeetingId, x.UserId }).IsUnique().HasFilter("deleted_at IS NULL");
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<RecordingShare>(e =>
+        {
+            e.ToTable("recording_shares", "chat");
+            e.HasIndex(x => new { x.TenantId, x.RecordingId, x.UserId }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

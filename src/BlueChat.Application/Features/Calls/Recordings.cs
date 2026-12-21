@@ -7,6 +7,7 @@ using BlueChat.Infrastructure.Identity;
 using BlueChat.Infrastructure.Persistence;
 using BlueChat.Media;
 using BlueChat.Media.Recording;
+using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -321,11 +322,17 @@ public sealed class GetRecordingHandler(BlueChatDbContext db, CallAccess access,
     {
         var recording = await db.Recordings.AsNoTracking().FirstOrDefaultAsync(r => r.Id == request.RecordingId, ct)
             ?? throw AppException.NotFound("recording_not_found");
+        // Shared with me directly (T-883): watched without being in the call's chat.
+        var shared = await db.RecordingShares.AnyAsync(s => s.RecordingId == recording.Id && s.UserId == currentUser.UserId, ct);
         // The call's chat members watch it (spec §6.7 "quyền xem theo thành viên cuộc họp").
-        await access.RequireAsync(recording.CallId, ct);
+        if (!shared)
+        {
+            await access.RequireAsync(recording.CallId, ct);
+        }
+
         // A meeting's options may keep its recordings to the organisers or to specific people (T-372).
         var meeting = await rooms.ForChatAsync(recording.ConversationId, ct);
-        if (meeting is not null && !Organizers.WatchesRecordings(meeting, currentUser.UserId))
+        if (!shared && meeting is not null && !Organizers.WatchesRecordings(meeting, currentUser.UserId))
         {
             throw AppException.Forbidden("recording_access_forbidden");
         }
@@ -418,5 +425,66 @@ public sealed class SetRecordingExpiryHandler(BlueChatDbContext db, IMediator me
         recording.ExpiresAt = request.ExpiresAt?.ToUniversalTime();
         await db.SaveChangesAsync(ct);
         return await mediator.Send(new GetRecording(request.RecordingId), ct);
+    }
+}
+
+/// <summary>
+/// Share a recording with people (T-883; Microsoft Support "Play, share, and download meeting recordings in Microsoft Teams", read
+/// 2026-12-21: "If you organized the meeting, you can share the recording with people who weren't invited to the meeting"; "Guests and
+/// external attendees can only view a recording if they're sent a direct link to the recording."): whoever manages the recording (who
+/// recorded it, the meeting's organisers) gives people of the organisation, guests included, the recording itself (not the chat or the
+/// meeting). Each new person is told in their activity, which opens it. Returns how many were new.
+/// </summary>
+public sealed record ShareRecording(Guid RecordingId, IReadOnlyList<Guid> UserIds) : IRequest<int>;
+
+public sealed class ShareRecordingValidator : AbstractValidator<ShareRecording>
+{
+    public const int MaxPerShare = 50;
+    public const int MaxShares = 500;
+
+    public ShareRecordingValidator() =>
+        RuleFor(x => x.UserIds).NotEmpty().Must(ids => ids.Count <= MaxPerShare && ids.All(id => id != Guid.Empty));
+}
+
+public sealed class ShareRecordingHandler(BlueChatDbContext db, IMediator mediator, MeetingRooms rooms, ICurrentUser currentUser,
+    BlueChat.Infrastructure.Activity.ActivityFeed activity) : IRequestHandler<ShareRecording, int>
+{
+    public async Task<int> Handle(ShareRecording request, CancellationToken ct)
+    {
+        await mediator.Send(new GetRecording(request.RecordingId), ct);
+        var recording = await db.Recordings.AsNoTracking().FirstAsync(r => r.Id == request.RecordingId, ct);
+        var meeting = await rooms.ForChatAsync(recording.ConversationId, ct);
+        if (!RecordingExpiryRules.Manages(recording, meeting, currentUser.UserId))
+        {
+            throw AppException.Forbidden("recording_share_forbidden");
+        }
+
+        if (recording.Status != RecordingStatus.Ready)
+        {
+            throw AppException.Conflict("recording_not_ready");
+        }
+
+        var ids = request.UserIds.Distinct().ToList();
+        if (await db.Users.AsNoTracking().CountAsync(u => ids.Contains(u.Id), ct) != ids.Count)
+        {
+            throw AppException.BadRequest("recording_share_people_invalid");
+        }
+
+        var already = await db.RecordingShares.Where(s => s.RecordingId == recording.Id && ids.Contains(s.UserId)).Select(s => s.UserId).ToListAsync(ct);
+        var added = ids.Except(already).ToList();
+        if (await db.RecordingShares.CountAsync(s => s.RecordingId == recording.Id, ct) + added.Count > ShareRecordingValidator.MaxShares)
+        {
+            throw AppException.Conflict("recording_shares_full");
+        }
+
+        var title = meeting?.Title ?? await db.Conversations.AsNoTracking().Where(c => c.Id == recording.ConversationId).Select(c => c.Title).FirstOrDefaultAsync(ct);
+        foreach (var userId in added)
+        {
+            db.RecordingShares.Add(new RecordingShare { RecordingId = recording.Id, UserId = userId, SharedBy = currentUser.UserId });
+            activity.RecordingShared(userId, recording.Id, title);
+        }
+
+        await db.SaveChangesAsync(ct);
+        return added.Count;
     }
 }
