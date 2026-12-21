@@ -20,7 +20,7 @@ const PRESENTERS = ["Organizers", "Specific", "Organization", "Everyone"] as con
 const PRODUCTION = ["Organizers", "Presenters", "Specific"] as const;
 const ATTENDEE_VIEW = ["On", "Preview", "Off"] as const;
 const CHAT = ["On", "InMeetingOnly", "Off"] as const;
-const SWITCHES = ["attendeeMic", "attendeeCamera", "reactions", "raiseHands", "qaOff", "qaModerated", "qaPresentersManage", "qaAnonymousPosts", "qaRepliesOff", "qaQuestionsOff", "letPeopleEditName", "recordAutomatically", "locked", "hideAttendeeNames", "verifyGuests", "showJoinInfo", "allowForwarding", "allowInviteForwarding", "preventScreenCapture", "endToEndEncryption", "preventCopying", "watermarkSharedContent", "watermarkVideo"] as const;
+const SWITCHES = ["attendeeMic", "attendeeCamera", "reactions", "raiseHands", "qaOff", "qaModerated", "qaPresentersManage", "qaAnonymousPosts", "qaRepliesOff", "qaQuestionsOff", "qaVotesOff", "letPeopleEditName", "recordAutomatically", "locked", "hideAttendeeNames", "verifyGuests", "showJoinInfo", "allowForwarding", "allowInviteForwarding", "preventScreenCapture", "endToEndEncryption", "preventCopying", "watermarkSharedContent", "watermarkVideo"] as const;
 
 /**
  * Meeting options (T-148): the organiser chooses who goes straight in, who presents (specific people among the invitees),

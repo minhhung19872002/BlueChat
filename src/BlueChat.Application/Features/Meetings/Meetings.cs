@@ -1224,6 +1224,11 @@ public sealed record MeetingOptionsDto
     /// 2026-12-15: "To prevent attendees from posting questions, turn off the Questions toggle"). People still read, vote and reply.</summary>
     public bool QaQuestionsOff { get; init; }
 
+    /// <summary>Only those who manage the Q&amp;A vote and react (T-874; Microsoft Support "Manage upcoming events in the Microsoft Teams
+    /// Events app", read 2026-12-21: Q&amp;A settings "Choose whether they can create posts, comment, upvote and react"). Earlier votes and
+    /// reactions stay and still count.</summary>
+    public bool QaVotesOff { get; init; }
+
     /// <summary>"Let people edit their display name" (T-664; Microsoft Tech Community "Edit your display name in Teams meetings", updated 2025-03-19, read 2026-12-15): off by default, and only where the organiser's meeting policy has
     /// ParticipantNameChange.</summary>
     public bool LetPeopleEditName { get; init; }

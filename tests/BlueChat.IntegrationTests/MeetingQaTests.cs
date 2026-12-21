@@ -27,11 +27,13 @@ public sealed class MeetingQaTests(StackFixture stack)
     }
 
     // Hidden attendee names need chosen presenters (T-507): none are chosen then, so everyone invited attends.
-    private static object Options(bool moderated, bool hideNames = false, bool anonymous = false, bool off = false, bool repliesOff = false, bool questionsOff = false) => new
+    private static object Options(bool moderated, bool hideNames = false, bool anonymous = false, bool off = false, bool repliesOff = false, bool questionsOff = false,
+        bool votesOff = false) => new
     {
         lobbyBypass = "Organization", presenters = hideNames ? "Specific" : "Everyone", presenterIds = Array.Empty<Guid>(), attendeeMic = true, attendeeCamera = true,
         chat = "On", reactions = true, recordAutomatically = false, locked = false, hideAttendeeNames = hideNames, allowForwarding = true,
         qaModerated = moderated, qaAnonymousPosts = anonymous, qaOff = off, qaRepliesOff = repliesOff, qaQuestionsOff = questionsOff,
+        qaVotesOff = votesOff,
     };
 
     [Fact]
@@ -62,6 +64,14 @@ public sealed class MeetingQaTests(StackFixture stack)
         var mine = (await ListAsync(an, meeting)).Single().GetProperty("reactions").EnumerateArray().ToList();
         mine.Select(r => (r.GetProperty("emoji").GetString(), r.GetProperty("count").GetInt32(), r.GetProperty("mine").GetBoolean()))
             .Should().Equal(("👍", 1, false), ("❤️", 1, false));
+
+        // T-874: votes and reactions left to the organisers; what is there stays.
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{meeting}/options", Options(moderated: false, votesOff: true)));
+        await RefusedAsync(await an.Client.PutAsJsonAsync(path, new { emoji = "👏", on = true }), HttpStatusCode.Forbidden, "question_votes_off");
+        await RefusedAsync(await an.Client.PutAsJsonAsync($"/api/v1/meetings/questions/{question}/vote", new { on = true }), HttpStatusCode.Forbidden,
+            "question_votes_off");
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/questions/{question}/vote", new { on = true }));
+        (await ListAsync(an, meeting)).Single().GetProperty("reactions").GetArrayLength().Should().Be(2);
     }
 
     [Fact]

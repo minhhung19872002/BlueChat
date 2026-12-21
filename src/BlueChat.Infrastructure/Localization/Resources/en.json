@@ -175,6 +175,7 @@
   "error.recording_not_ready": "This recording is not ready yet.",
   "error.recording_expiry_invalid": "Pick an expiry date at least a day from now.",
   "error.question_reactions_full": "This question has as many different reactions as it can take.",
+  "error.question_votes_off": "Only organizers can vote and react to questions in this meeting.",
   "error.holidays_full": "The organisation already has 200 holidays. Delete one first.",
   "error.holiday_exists": "This holiday is already on that day.",
   "error.holiday_not_found": "This holiday no longer exists.",

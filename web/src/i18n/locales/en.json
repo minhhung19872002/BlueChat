@@ -2824,6 +2824,7 @@
     "qaOff": "Turn off Q&A",
     "qaRepliesOff": "Only organizers reply to Q&A questions",
     "qaQuestionsOff": "Only organizers post Q&A questions",
+    "qaVotesOff": "Only organizers vote and react to Q&A questions",
     "letPeopleEditName": "Let people edit their display name",
     "qaAnonymousPosts": "Anonymous Q&A questions",
     "coOrganizers": "Co-organisers (they run the meeting with you)",

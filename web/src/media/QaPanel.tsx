@@ -27,17 +27,19 @@ export function QaPanel({ meetingId, organizer: runs, presenter = false, onClose
   const [repliesOff, setRepliesOff] = useState(false);
   // Questions left to those who manage the Q&A (T-657).
   const [questionsOff, setQuestionsOff] = useState(false);
+  // Votes and reactions left to those who manage the Q&A (T-874).
+  const [votesOff, setVotesOff] = useState(false);
   useEffect(() => {
     let live = true;
     void meetingsApi.options(meetingId).then((o) => {
       if (!live) return;
       setPresentersManage(o.qaPresentersManage ?? false);
       setAnonymousAllowed(o.qaAnonymousPosts ?? false);
-      setOff(o.qaOff ?? false); setRepliesOff(o.qaRepliesOff ?? false); setQuestionsOff(o.qaQuestionsOff ?? false);
+      setOff(o.qaOff ?? false); setRepliesOff(o.qaRepliesOff ?? false); setQuestionsOff(o.qaQuestionsOff ?? false); setVotesOff(o.qaVotesOff ?? false);
     }).catch(() => undefined);
     const off = onEvent((event) => {
       if (event.type === "meeting.options" && (event.payload as { meetingId?: unknown } | null)?.meetingId === meetingId) {
-        void meetingsApi.options(meetingId).then((o) => { if (live) { setPresentersManage(o.qaPresentersManage ?? false); setAnonymousAllowed(o.qaAnonymousPosts ?? false); setOff(o.qaOff ?? false); setRepliesOff(o.qaRepliesOff ?? false); setQuestionsOff(o.qaQuestionsOff ?? false); } })
+        void meetingsApi.options(meetingId).then((o) => { if (live) { setPresentersManage(o.qaPresentersManage ?? false); setAnonymousAllowed(o.qaAnonymousPosts ?? false); setOff(o.qaOff ?? false); setRepliesOff(o.qaRepliesOff ?? false); setQuestionsOff(o.qaQuestionsOff ?? false); setVotesOff(o.qaVotesOff ?? false); } })
           .catch(() => undefined);
       }
     });
@@ -106,15 +108,15 @@ export function QaPanel({ meetingId, organizer: runs, presenter = false, onClose
       <p>{q.text}</p>
       <small>{q.anonymous ? (q.mine ? t("qa.anonymousMine") : t("qa.anonymous")) : q.authorName || t("qa.someone")}{q.answered && <> · <CheckOutlined aria-hidden="true" /> {t("qa.answered")}</>}</small>
       <div>
-        {q.state === QuestionState.Published && <button type="button" aria-pressed={q.votedByMe}
+        {q.state === QuestionState.Published && <button type="button" aria-pressed={q.votedByMe} disabled={votesOff && !organizer}
           aria-label={t(q.votedByMe ? "qa.unvote" : "qa.vote", { count: q.votes })} onClick={() => act(meetingsApi.vote(q.id, !q.votedByMe))}>
           <LikeOutlined aria-hidden="true" /> {q.votes}</button>}
         {q.state === QuestionState.Published && <span className="bc-call-qa-reactions" role="group" aria-label={t("qa.reactions")}>
-          {(q.reactions ?? []).map((r) => <button key={r.emoji} type="button" aria-pressed={r.mine}
+          {(q.reactions ?? []).map((r) => <button key={r.emoji} type="button" aria-pressed={r.mine} disabled={votesOff && !organizer}
             aria-label={t("qa.reaction", { emoji: r.emoji, count: r.count })} onClick={() => act(meetingsApi.reactToQuestion(q.id, r.emoji, !r.mine))}>
             {r.emoji} {r.count}</button>)}
-          <button type="button" aria-expanded={reacting === q.id} aria-label={t("qa.addReaction")}
-            onClick={() => setReacting(reacting === q.id ? null : q.id)}><SmileOutlined aria-hidden="true" /></button>
+          {(!votesOff || organizer) && <button type="button" aria-expanded={reacting === q.id} aria-label={t("qa.addReaction")}
+            onClick={() => setReacting(reacting === q.id ? null : q.id)}><SmileOutlined aria-hidden="true" /></button>}
           {reacting === q.id && <span role="menu" aria-label={t("qa.addReaction")}>
             {QUESTION_EMOJIS.map((e) => <button key={e} type="button" role="menuitem" aria-label={e}
               onClick={() => { setReacting(null); if (!q.reactions?.some((r) => r.emoji === e && r.mine)) act(meetingsApi.reactToQuestion(q.id, e, true)); }}>{e}</button>)}

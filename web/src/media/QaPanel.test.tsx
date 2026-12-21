@@ -179,4 +179,18 @@ describe("meeting Q&A", () => {
     await waitFor(() => expect(reactToQuestion).toHaveBeenLastCalledWith("q1", "❤️", false));
     expect((await within(box).findByRole("button", { name: "❤️ 1" })).getAttribute("aria-pressed")).toBe("false");
   });
+
+  it("leaves votes and reactions to those who manage the Q&A when the organiser turns them off (T-874)", async () => {
+    options.mockResolvedValue({ qaVotesOff: true });
+    questions.mockResolvedValue([q("q1", "Slides?", { votes: 3, reactions: [{ emoji: "👏", count: 1, mine: false }] })]);
+    render(<QaPanel meetingId="m1" organizer={false} onClose={() => undefined} />);
+    const box = await screen.findByRole("group", { name: "Reactions" });
+    await waitFor(() => expect((within(box).getByRole("button", { name: "👏 1" }) as HTMLButtonElement).disabled).toBe(true));
+    expect(within(box).queryByRole("button", { name: "Add a reaction" })).toBeNull();
+    expect((screen.getByRole("button", { name: /3/ }) as HTMLButtonElement).disabled).toBe(true);
+    cleanup();
+    render(<QaPanel meetingId="m1" organizer onClose={() => undefined} />);
+    expect(await screen.findByRole("button", { name: "Add a reaction" })).toBeTruthy();
+    options.mockResolvedValue({});
+  });
 });

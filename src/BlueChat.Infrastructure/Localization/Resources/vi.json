@@ -175,6 +175,7 @@
   "error.recording_not_ready": "Bản ghi này chưa sẵn sàng.",
   "error.recording_expiry_invalid": "Hãy chọn ngày hết hạn cách hôm nay ít nhất một ngày.",
   "error.question_reactions_full": "Câu hỏi này đã có đủ số loại biểu tượng cảm xúc tối đa.",
+  "error.question_votes_off": "Trong cuộc họp này chỉ người tổ chức mới bình chọn và bày tỏ cảm xúc với câu hỏi.",
   "error.holidays_full": "Tổ chức đã có 200 ngày nghỉ lễ. Hãy xoá bớt một ngày trước.",
   "error.holiday_exists": "Ngày nghỉ lễ này đã có vào ngày đó.",
   "error.holiday_not_found": "Ngày nghỉ lễ này không còn nữa.",

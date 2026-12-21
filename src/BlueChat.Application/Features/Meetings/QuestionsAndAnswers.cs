@@ -281,6 +281,12 @@ public sealed class VoteMeetingQuestionHandler(BlueChatDbContext db, ICurrentUse
             throw AppException.Conflict("question_not_published");
         }
 
+        // Votes and reactions left to those who manage the Q&A (T-874).
+        if (MeetingOptionsDto.Read(meeting.Options).QaVotesOff && !await questions.ManagesAsync(meeting, currentUser.UserId, ct))
+        {
+            throw AppException.Forbidden("question_votes_off");
+        }
+
         var mine = await db.MeetingQuestionVotes.FirstOrDefaultAsync(v => v.QuestionId == question.Id && v.UserId == currentUser.UserId, ct);
         if (request.On && mine is null)
         {
@@ -398,6 +404,12 @@ public sealed class ReactMeetingQuestionHandler(BlueChatDbContext db, ICurrentUs
         if (question.State != QuestionState.Published)
         {
             throw AppException.Conflict("question_not_published");
+        }
+
+        // Votes and reactions left to those who manage the Q&A (T-874).
+        if (MeetingOptionsDto.Read(meeting.Options).QaVotesOff && !await questions.ManagesAsync(meeting, currentUser.UserId, ct))
+        {
+            throw AppException.Forbidden("question_votes_off");
         }
 
         var mine = await db.MeetingQuestionReactions.FirstOrDefaultAsync(r => r.QuestionId == question.Id && r.UserId == currentUser.UserId
