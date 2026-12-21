@@ -59,7 +59,7 @@ public sealed class RecordingJob(RecorderCommand command, RecorderSettings setti
         Directory.CreateDirectory(folder);
         try
         {
-            var session = new RecordingSession(name => File.Create(Path.Combine(folder, name)), clock.GetUtcNow());
+            var session = new RecordingSession(name => File.Create(Path.Combine(folder, name)), clock.GetUtcNow()) { AudioOnly = command.AudioOnly };
             bool continues;
             using (var socket = await ConnectAsync(stop))
             {

@@ -781,3 +781,4 @@
 /* Emojis on a question (T-873). */
 .bc-call-qa-reactions { display: inline-flex; flex-wrap: wrap; gap: 0.25rem; align-items: center; }
 .bc-call-qa-reactions [aria-pressed="true"] { outline: 1px solid currentColor; }
+.bc-call-record-choice { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.5rem; margin: 0.25rem auto; }

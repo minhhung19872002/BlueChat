@@ -14,7 +14,7 @@ const lobby = vi.fn((_callId: string, _userIds: string[], _admit: boolean) => Pr
 const moderate = vi.fn((_callId: string, _action: string, _userIds?: string[]) => Promise.resolve({}));
 const setRole = vi.fn((_callId: string, _userId: string, _role: number) => Promise.resolve({}));
 const end = vi.fn((_callId: string) => Promise.resolve({}));
-const setRecording = vi.fn((_callId: string, _on: boolean): Promise<unknown> => Promise.resolve({}));
+const setRecording = vi.fn((_callId: string, _on: boolean, _audioOnly?: boolean): Promise<unknown> => Promise.resolve({}));
 const park = vi.fn((_callId: string) => Promise.resolve({ code: "123456" }));
 const transfer = vi.fn((_callId: string, _userId: string, _ringBack?: boolean, _toVoicemail?: boolean, _context?: object) => Promise.resolve({}));
 const callContext = vi.fn((_callId: string) => Promise.resolve({ topic: "Billing question", summary: "Invoice 42 was charged twice.", from: "bob", fromName: "Bob" }));
@@ -29,7 +29,7 @@ vi.mock("../api/calls", async (original) => ({
   callsApi: { hold: () => Promise.resolve({}), lobbyMessages: () => Promise.resolve([]), sendLobbyMessage: () => Promise.resolve({}), people: (q: string) => people(q), invite: (c: string, u: string) => invite(c, u),
     lobby: (c: string, u: string[], a: boolean) => lobby(c, u, a), moderate: (c: string, a: string, u?: string[]) => moderate(c, a, u),
     setRole: (c: string, u: string, r: number) => setRole(c, u, r), end: (c: string) => end(c),
-    setRecording: (c: string, on: boolean) => setRecording(c, on), notBot: (c: string, u: string) => notBot(c, u),
+    setRecording: (c: string, on: boolean, audioOnly?: boolean) => setRecording(c, on, audioOnly), notBot: (c: string, u: string) => notBot(c, u),
     setDelegatesLocked: (c: string, l: boolean) => setDelegatesLocked(c, l), park: (c: string) => park(c), transfer: (c: string, u: string, r?: boolean, v?: boolean, x?: object) => transfer(c, u, r, v, x),
     transferSuggestions: () => transferSuggestions(), direct: (u: string) => direct(u),
     context: (c: string) => callContext(c),
@@ -480,10 +480,24 @@ describe("call view", () => {
     setRecording.mockRejectedValueOnce(new ApiError(403, "recording_disabled", "Forbidden"));
     render(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={call} role={0} permissions={15} onHangUp={() => undefined} />);
     fireEvent.click(screen.getByRole("button", { name: "Start recording" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
     expect(await screen.findByText("Your organization's policy does not allow recording this meeting.")).toBeTruthy();
     setRecording.mockRejectedValueOnce(new ApiError(503, "recorder_unavailable", "Service Unavailable"));
     fireEvent.click(screen.getByRole("button", { name: "Start recording" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
     expect(await screen.findByText("Recording could not start. Try again in a moment.")).toBeTruthy();
+  });
+
+  it("asks what to record before recording, audio only included (T-885)", async () => {
+    const call = { id: "call-1", conversationId: "chat-1", video: true, state: 1, startedBy: "org", startedAt: "", answeredAt: "", endedAt: null,
+      participants: [{ userId: "org", response: 1, joinedAt: "", role: 0, displayName: "Organiser" }] };
+    render(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={call} role={0} permissions={15} onHangUp={() => undefined} />);
+    fireEvent.click(screen.getByRole("button", { name: "Start recording" }));
+    const choice = screen.getByRole("dialog", { name: "Choose what to record" });
+    expect(setRecording).not.toHaveBeenCalled();
+    fireEvent.change(within(choice).getByLabelText("What to record"), { target: { value: "audio" } });
+    fireEvent.click(within(choice).getByRole("button", { name: "Confirm" }));
+    await waitFor(() => expect(setRecording).toHaveBeenCalledWith("call-1", true, true));
   });
 
   it("parks a call and shows its code; the others see it parked (T-535)", async () => {

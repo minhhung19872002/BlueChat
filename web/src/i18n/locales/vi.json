@@ -3021,6 +3021,12 @@
     "recordingPreparing": "đang chuẩn bị"
   },
   "recording": {
+    "choose": "Chọn nội dung ghi",
+    "what": "Ghi những gì",
+    "audioAndVideo": "Âm thanh và video",
+    "audioOnly": "Chỉ âm thanh",
+    "confirm": "Xác nhận",
+    "audioOnlyNote": "Chỉ âm thanh: bản ghi này không có video.",
     "delete": "Xoá",
     "restore": "Khôi phục",
     "deleteConfirm": "Xoá bản ghi này? Bản ghi nằm trong thùng rác {days} ngày, trong thời gian đó bạn khôi phục được.",

@@ -23,6 +23,8 @@ interface Recording {
   downloadable?: boolean;
   /** Whether I may change when it expires (T-871). */
   managesExpiry?: boolean;
+  /** Recorded as audio only (T-885). */
+  audioOnly?: boolean;
   /** In the recycle bin since (T-884). */
   trashedAt?: string | null;
   manifest: { version?: number; durationMs?: number; streams?: RecordedStream[]; events?: RecordedEvent[] };
@@ -154,6 +156,7 @@ export default function RecordingPage({ source }: { source?: RecordingSource } =
         <p>{when} · {callDuration(Math.round(total / 1000))}
           {r.expiresAt && <> · {t("recording.expiresOn", { date: new Intl.DateTimeFormat(i18n.language, { dateStyle: "long" }).format(new Date(r.expiresAt)) })}</>}
           {!r.expiresAt && r.managesExpiry && <> · {t("recording.noExpiry")}</>}
+          {r.audioOnly && <> · {t("recording.audioOnlyNote")}</>}
           {r.label && <> · <span className="bc-recording-label">{t("call.sensitivity", { name: r.label })}</span></>}</p>
         {r.managesExpiry && <RecordingExpiry id={r.id} expiresAt={r.expiresAt ?? null} queryKey={["recording", source?.key ?? id]} />}
         {r.managesExpiry && <RecordingShare id={r.id} />}

@@ -150,6 +150,38 @@ public sealed class RecordingTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Choosing_audio_only_tells_the_recorder_and_the_recording_says_so()
+    {
+        var tenant = "reca-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = await PersonAsync(tenant, "Ann");
+        var ben = await PersonAsync(tenant, "Ben");
+        var recorderId = "rec-" + Guid.NewGuid().ToString("N")[..6];
+        await using var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection);
+        await MediaNodes.ReportAsync(valkey.GetDatabase(), new MediaNodeInfo("node-0reca", "wss://node-0reca.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow,
+            "ws://media-reca:8080"), new Dictionary<Guid, int>());
+        await Recorders.ReportAsync(valkey.GetDatabase(), new RecorderInfo(recorderId, 0, 10, DateTimeOffset.UtcNow));
+        var commands = new ConcurrentQueue<RecorderCommand>();
+        // Whichever recorder is picked (other tests' recorders may be live too): this call's start.
+        await valkey.GetSubscriber().SubscribeAsync(RedisChannel.Pattern(RecorderProtocol.ControlChannelFor("*")),
+            (_, value) => commands.Enqueue(JsonSerializer.Deserialize<RecorderCommand>(value.ToString(), RecorderProtocol.Json)!));
+        var chat = (await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = ben.Id }))).GetProperty("id").GetGuid();
+        var callId = (await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }))).GetProperty("id").GetGuid();
+        await DataAsync(await ann.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/recording", new { on = true, audioOnly = true }));
+        RecorderCommand? start = null;
+        for (var i = 0; i < 200 && start is null; i++)
+        {
+            await Task.Delay(25);
+            start = commands.FirstOrDefault(c => c.CallId == callId && c.Action == RecorderAction.Start);
+        }
+
+        start.Should().NotBeNull("the recorder was told");
+        start!.AudioOnly.Should().BeTrue();
+        (await DataAsync(await ann.Client.GetAsync($"/api/v1/recordings/{start.RecordingId}"))).GetProperty("audioOnly").GetBoolean().Should().BeTrue();
+        await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/recording", new { on = false }));
+    }
+
+    [Fact]
     public async Task Those_allowed_start_and_stop_recording_through_a_recorder_and_the_ready_recording_lands_in_the_chat()
     {
         var tenant = "rec-" + Guid.NewGuid().ToString("N")[..10];

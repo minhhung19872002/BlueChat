@@ -3021,6 +3021,12 @@
     "recordingPreparing": "being prepared"
   },
   "recording": {
+    "choose": "Choose what to record",
+    "what": "What to record",
+    "audioAndVideo": "Audio and video",
+    "audioOnly": "Audio only",
+    "confirm": "Confirm",
+    "audioOnlyNote": "Audio only: this recording has no video.",
     "delete": "Delete",
     "restore": "Restore",
     "deleteConfirm": "Delete this recording? It stays in the recycle bin for {days} days, where you can restore it.",

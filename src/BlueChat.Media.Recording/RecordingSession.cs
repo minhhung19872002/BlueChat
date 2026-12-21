@@ -59,6 +59,9 @@ public sealed class RecordingSession(Func<string, Stream> open, DateTimeOffset s
     /// <summary>A video stream (kind, participant) waits for a key frame: the recorder asks the node for one.</summary>
     public Action<string, string>? KeyFrameNeeded { get; set; }
 
+    /// <summary>Audio only (T-885): camera and screen packets are dropped, no video file is written.</summary>
+    public bool AudioOnly { get; init; }
+
     /// <summary>
     /// A text tap message: <c>hello</c> (the call's payload types for Opus and RED), <c>speaker</c> {participant, at} or
     /// <c>screens</c> {participants, at} (at: µs on the node's clock, like the packets'). Other types are ignored.
@@ -103,7 +106,7 @@ public sealed class RecordingSession(Func<string, Stream> open, DateTimeOffset s
     /// <summary>One binary tap message: [1][kind][participant 16][arrival µs 8][RTP].</summary>
     public void Push(ReadOnlySpan<byte> message)
     {
-        if (message.Length < 26 + RtpHeader.FixedLength || message[0] != 1 || message[1] > 2)
+        if (message.Length < 26 + RtpHeader.FixedLength || message[0] != 1 || message[1] > 2 || (AudioOnly && message[1] != 0))
         {
             return;
         }

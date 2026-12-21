@@ -2537,6 +2537,9 @@ public sealed class Recording : Entity
     /// <summary>When it went to the recycle bin (T-884); null: not there.</summary>
     public DateTimeOffset? TrashedAt { get; set; }
 
+    /// <summary>Audio only (T-885): "Choose what to record" when it started.</summary>
+    public bool AudioOnly { get; set; }
+
     /// <summary>The meeting's sensitivity label when recording started (T-612): "If the meeting label changes later, the inherited
     /// label doesn't automatically change".</summary>
     public string? Label { get; set; }

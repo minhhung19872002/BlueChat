@@ -43,7 +43,9 @@ public enum RecorderAction
 }
 
 /// <summary>API → recorder. Start carries the node's recorder socket and a Record ticket for it (2-minute lifetime).</summary>
-public sealed record RecorderCommand(int V, RecorderAction Action, Guid RecordingId, Guid TenantId, Guid CallId, string? Url = null, string? Ticket = null);
+/// <summary><paramref name="AudioOnly"/>: "Choose what to record" set to audio only (T-885): the recorder keeps the audio and drops video.</summary>
+public sealed record RecorderCommand(int V, RecorderAction Action, Guid RecordingId, Guid TenantId, Guid CallId, string? Url = null, string? Ticket = null,
+    bool AudioOnly = false);
 
 public enum RecordingOutcome
 {

@@ -215,12 +215,12 @@ public sealed class CallsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<CallDto>> Role(Guid callId, Guid userId, RoleBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new SetCallRole(callId, userId, body.Role), ct));
 
-    public sealed record RecordingBody(bool On);
+    public sealed record RecordingBody(bool On, bool AudioOnly = false);
 
     /// <summary>Start or stop recording the call (T-174): in a meeting those who run it and presenters, in a call anyone in it.</summary>
     [HttpPost("calls/{callId:guid}/recording")]
     public async Task<ApiResponse<CallDto>> Recording(Guid callId, RecordingBody body, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new SetRecording(callId, body.On), ct));
+        ApiResponse.Ok(await mediator.Send(new SetRecording(callId, body.On, AudioOnly: body.AudioOnly), ct));
 
     public sealed record RecordingConsentBody(bool Consent);
 

@@ -224,7 +224,8 @@ export const callsApi = {
   reportQuality: (callId: string, summary: import("../media/callHealth").QualitySummary) =>
     request<boolean>("POST", `/api/v1/calls/${callId}/quality`, summary),
   /** Start or stop recording the call (T-174). */
-  setRecording: (callId: string, on: boolean) => request<CallInfo>("POST", `/api/v1/calls/${callId}/recording`, { on }),
+  /** `audioOnly`: "Choose what to record" (T-885). */
+  setRecording: (callId: string, on: boolean, audioOnly = false) => request<CallInfo>("POST", `/api/v1/calls/${callId}/recording`, { on, audioOnly }),
   /** My answer to recording consent (T-768). */
   recordingConsent: (callId: string, consent: boolean) => request<CallInfo>("PUT", `/api/v1/calls/${callId}/recording-consent`, { consent }),
   /** Calls someone on behalf of a person who made me their delegate (T-539); a ticket follows. */

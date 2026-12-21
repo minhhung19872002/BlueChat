@@ -17,12 +17,14 @@ namespace BlueChat.Application.Features.Calls;
 public sealed record RecordingDto(Guid Id, Guid CallId, Guid ConversationId, Guid StartedBy, RecordingStatus Status, DateTimeOffset StartedAt,
     DateTimeOffset? EndedAt, long DurationMs, JsonElement Manifest, DateTimeOffset? ExpiresAt = null, string? Label = null, bool Downloadable = true,
     // Whether I may change when it expires (T-871): whoever recorded it, and a meeting's organisers.
-    bool ManagesExpiry = false, DateTimeOffset? TrashedAt = null);
+    bool ManagesExpiry = false, DateTimeOffset? TrashedAt = null, bool AudioOnly = false);
 
 /// <summary>Starts or stops recording a call (spec §6.7): everyone in it sees the "being recorded" banner meanwhile.</summary>
 /// <summary>Starts or stops a call's recording. <paramref name="Continuing"/>: the server carries on a recording that reached its length limit
 /// (T-662), as its starter even if they left; the policies still apply.</summary>
-public sealed record SetRecording(Guid CallId, bool On, bool Continuing = false) : IRequest<CallDto>;
+/// <remarks><paramref name="AudioOnly"/>: "Choose what to record" (T-885; Microsoft Support "Start, stop, and find meeting recordings in Microsoft
+/// Teams", read 2026-12-21: "Specify your spoken language and what you want to record."; "Audio only").</remarks>
+public sealed record SetRecording(Guid CallId, bool On, bool Continuing = false, bool AudioOnly = false) : IRequest<CallDto>;
 
 public sealed record GetRecording(Guid RecordingId) : IRequest<RecordingDto>;
 
@@ -126,7 +128,7 @@ public sealed class SetRecordingHandler(BlueChatDbContext db, ICurrentUser curre
             var recorder = await recorders.PickAsync() ?? throw new AppException(503, "recorder_unavailable");
             var recording = new Recording
             {
-                CallId = call.Id, ConversationId = call.ConversationId, StartedBy = currentUser.UserId, RecorderId = recorder.Id,
+                CallId = call.Id, ConversationId = call.ConversationId, StartedBy = currentUser.UserId, RecorderId = recorder.Id, AudioOnly = request.AudioOnly,
                 ExpiresAt = expiryDays < 0 ? null : clock.GetUtcNow().AddDays(Math.Clamp(expiryDays, 1, 99_999)),
             };
             // The recording inherits the meeting's sensitivity label as it is now (T-612).
@@ -151,7 +153,7 @@ public sealed class SetRecordingHandler(BlueChatDbContext db, ICurrentUser curre
             var ticket = await keys.SignAsync(new CallTicketClaims(call.Id, currentUser.TenantId, recording.Id, "Recorder", CallPermissions.Record, node.Id,
                 now.ToUnixTimeSeconds(), now.Add(CallTicket.Lifetime).ToUnixTimeSeconds(), Guid.NewGuid().ToString("N")));
             await recorders.SendAsync(recorder.Id, new RecorderCommand(RecorderProtocol.Version, RecorderAction.Start, recording.Id, currentUser.TenantId, call.Id,
-                node.RecordUrl, ticket));
+                node.RecordUrl, ticket, recording.AudioOnly));
             if (meeting is not null && (await policies.MeetingAsync(meeting.OrganizerId, ct)).ExplicitRecordingConsent == BlueChat.Infrastructure.Policies.RecordingConsentMode.Enabled)
             {
                 await ConsentAsync(call, meeting, true, ct);
@@ -343,7 +345,7 @@ public sealed class GetRecordingHandler(BlueChatDbContext db, CallAccess access,
         var status = recording.Status == RecordingStatus.Trashed && !manages ? RecordingStatus.Deleted : recording.Status;
         return new RecordingDto(recording.Id, recording.CallId, recording.ConversationId, recording.StartedBy, status, recording.CreatedAt,
             recording.EndedAt, recording.DurationMs, manifest.RootElement.Clone(), recording.ExpiresAt, recording.Label,
-            await DownloadableAsync(meeting, ct), manages, recording.TrashedAt);
+            await DownloadableAsync(meeting, ct), manages, recording.TrashedAt, recording.AudioOnly);
     }
 
     /// <summary>A channel meeting's recording whose organiser's policy blocks downloads (T-669): only the channel's owners — the team's owners,
@@ -375,7 +377,10 @@ public sealed class RecordingContinuation(BlueChatDbContext db, IMediator mediat
 
         try
         {
-            await mediator.Send(new SetRecording(callId, true, Continuing: true), ct);
+            // The next part is recorded as the last one was (T-885).
+            var audioOnly = await db.Recordings.AsNoTracking().Where(r => r.CallId == callId).OrderByDescending(r => r.CreatedAt)
+                .Select(r => r.AudioOnly).FirstOrDefaultAsync(ct);
+            await mediator.Send(new SetRecording(callId, true, Continuing: true, AudioOnly: audioOnly), ct);
         }
         catch (AppException error)
         {

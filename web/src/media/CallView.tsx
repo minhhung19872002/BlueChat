@@ -612,6 +612,15 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   const [viewing, setViewing] = useState(false);
   // Why recording did not start, when the server said no (BUG-119).
   const [recordingError, setRecordingError] = useState<string | null>(null);
+  // "Specify … what you want to record", then "Confirm" (T-885; Microsoft Support "Start, stop, and find meeting recordings in Microsoft
+  // Teams", read 2026-12-21): audio and video, or audio only.
+  const [choosingRecord, setChoosingRecord] = useState(false);
+  const [recordAudioOnly, setRecordAudioOnly] = useState(false);
+  const setRecordingOn = (on: boolean, audioOnly = false) => {
+    setRecordingError(null);
+    void callsApi.setRecording(callId, on, audioOnly)
+      .catch((error: unknown) => setRecordingError(error instanceof ApiError && error.code === "recording_disabled" ? "recording.disabled" : "recording.failed"));
+  };
   // The code of the call I parked (T-535), to read out or copy to whoever picks it up.
   const [parkCode, setParkCode] = useState<string | null>(null);
   useEffect(() => { if (!call?.parked) setParkCode(null); }, [call?.parked]);
@@ -1438,8 +1447,8 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
           onClick={() => setChoosing((open) => !open)}><ApartmentOutlined aria-hidden="true" /></button>],
           ["record", call && !call.endToEnd && (call.recording ? mayStopRecording : recordAllowed && mayRecord) && <button type="button" aria-pressed={!!call.recording}
           aria-label={t(call.recording ? "recording.stop" : "recording.start")}
-          onClick={() => { setRecordingError(null); void callsApi.setRecording(callId, !call.recording)
-            .catch((error: unknown) => setRecordingError(error instanceof ApiError && error.code === "recording_disabled" ? "recording.disabled" : "recording.failed")); }}><VideoCameraAddOutlined aria-hidden="true" /></button>],
+          aria-expanded={call.recording ? undefined : choosingRecord}
+          onClick={() => { if (call.recording) setRecordingOn(false); else setChoosingRecord((open) => !open); }}><VideoCameraAddOutlined aria-hidden="true" /></button>],
           ["timer", meetingId && mayTime && <button type="button" aria-pressed={timing} aria-label={t("call.timer.title")} onClick={() => setTiming((open) => !open)}>
           <FieldTimeOutlined aria-hidden="true" /></button>],
           ["notes", meetingId && <button type="button" aria-pressed={noting} aria-label={t("meetingNotes.title")} onClick={() => setNoting((open) => !open)}>
@@ -1590,6 +1599,14 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
       {consulting && <Consult inCall={(call?.participants ?? []).map((p) => p.userId)} onClose={() => setConsulting(false)}
         onCall={(conversationId) => void calls.start(conversationId, false)} />}
       {snapshot.error && <p className="bc-call-error-inline" role="alert">{snapshot.error}</p>}
+      {choosingRecord && !call?.recording && <div className="bc-call-record-choice" role="dialog" aria-label={t("recording.choose")}>
+        <label>{t("recording.what")}<select value={recordAudioOnly ? "audio" : "all"} onChange={(e) => setRecordAudioOnly(e.target.value === "audio")}>
+          <option value="all">{t("recording.audioAndVideo")}</option>
+          <option value="audio">{t("recording.audioOnly")}</option>
+        </select></label>
+        <button type="button" onClick={() => setChoosingRecord(false)}>{t("call.dismiss")}</button>
+        <button type="button" className="bc-primary" onClick={() => { setChoosingRecord(false); setRecordingOn(true, recordAudioOnly); }}>{t("recording.confirm")}</button>
+      </div>}
       {recordingError && <p className="bc-call-error-inline" role="alert">{t(recordingError)}</p>}
     </section>
   );

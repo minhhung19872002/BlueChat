@@ -39,6 +39,25 @@ public sealed class RecordingSessionTests
         start ? [0x10, .. key ? KeyHeader[1..] : [0x01, 0, 0], .. data] : [0x00, .. data];
 
     [Fact]
+    public void An_audio_only_recording_keeps_the_voices_and_drops_cameras_and_screens()
+    {
+        var files = new Dictionary<string, MemoryStream>();
+        var asked = new List<string>();
+        var session = new RecordingSession(name => files[name] = new MemoryStream(), DateTimeOffset.Parse("2026-12-06T08:00:00Z")) { AudioOnly = true };
+        session.KeyFrameNeeded = (kind, participant) => asked.Add(kind);
+        session.Text("""{"v":1,"type":"hello","opus":111,"red":63}""");
+        session.Push(Message(0, Lan, 1_000_000, Rtp(111, 1, 960, true, [0xFC, 1, 7])));
+        session.Push(Message(1, Minh, 1_010_000, Rtp(96, 1, 90_000, true, Vp8(true, true, [1]))));
+        session.Push(Message(2, Minh, 1_020_000, Rtp(96, 1, 90_000, true, Vp8(true, true, [1]))));
+        session.Push(Message(0, Lan, 1_020_000, Rtp(111, 2, 1920, true, [0xFC, 1, 7])));
+
+        var manifest = session.Finish();
+        manifest.Streams.Select(st => st.Kind).Should().Equal("audio");
+        files.Keys.Should().NotContain(k => k.StartsWith("camera", StringComparison.Ordinal) || k.StartsWith("screen", StringComparison.Ordinal));
+        asked.Should().BeEmpty("no video is wanted");
+    }
+
+    [Fact]
     public void Who_spoke_and_who_shared_land_on_the_recordings_timeline_in_the_manifest()
     {
         var files = new Dictionary<string, MemoryStream>();
