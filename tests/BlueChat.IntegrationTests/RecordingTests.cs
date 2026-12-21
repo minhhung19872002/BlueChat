@@ -185,7 +185,10 @@ public sealed class RecordingTests(StackFixture stack)
     public async Task Those_allowed_start_and_stop_recording_through_a_recorder_and_the_ready_recording_lands_in_the_chat()
     {
         var tenant = "rec-" + Guid.NewGuid().ToString("N")[..10];
-        var org = await PersonAsync(tenant, "Organiser");
+        // The organiser has an address: the expiry mail goes to them (T-886).
+        var orgUser = TestUser.New(tenant, "Organiser") with { Email = $"org-{tenant}@acme.test" };
+        var orgClient = stack.Client(stack.BlueId.Token(orgUser), "en");
+        var org = new Person(orgClient, (await DataAsync(await orgClient.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid());
         var an = await PersonAsync(tenant, "An");
         var recorderId = "rec-" + Guid.NewGuid().ToString("N")[..6];
         await using var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection);
@@ -348,9 +351,31 @@ public sealed class RecordingTests(StackFixture stack)
         ((RecordingStatus)(await DataAsync(await an.Client.GetAsync($"/api/v1/recordings/{start.RecordingId}"))).GetProperty("status").GetInt32())
             .Should().Be(RecordingStatus.Expired);
         (await an.Client.GetAsync($"/api/v1/recordings/{start.RecordingId}/files/audio-x.webm")).StatusCode.Should().Be(HttpStatusCode.NotFound);
-        (await new BlueChat.Infrastructure.Storage.S3ObjectStore(new HttpClient(), stack.Garage.Options, TimeProvider.System)
-            .GetAsync(GarageFixture.RecordingsBucket, RecorderProtocol.ObjectKey(start.TenantId, start.RecordingId, "audio-x.webm"), CancellationToken.None))
-            .Should().BeNull("the file is deleted from the bucket");
+        var bucket = new BlueChat.Infrastructure.Storage.S3ObjectStore(new HttpClient(), stack.Garage.Options, TimeProvider.System);
+        var key = RecorderProtocol.ObjectKey(start.TenantId, start.RecordingId, "audio-x.webm");
+        // Kept to recover for 90 days (T-886), and the organiser, who owns it, is mailed.
+        (await bucket.GetAsync(GarageFixture.RecordingsBucket, key, CancellationToken.None)).Should().NotBeNull("an expired recording can be recovered");
+        using (var http = new HttpClient { BaseAddress = stack.MailApi })
+        {
+            JsonElement found = default;
+            for (var i = 0; i < 100; i++)
+            {
+                found = await http.GetFromJsonAsync<JsonElement>($"/api/v1/search?query={Uri.EscapeDataString("to:" + orgUser.Email)}");
+                if (found.GetProperty("messages_count").GetInt32() > 0) break;
+                await Task.Delay(100);
+            }
+
+            found.GetProperty("messages").EnumerateArray().Select(m => m.GetProperty("Subject").GetString()).Should().Contain("Your recording of Review has expired");
+        }
+
+        var (staleScope, _) = stack.Db();
+        await using (staleScope)
+        {
+            await staleScope.ServiceProvider.GetRequiredService<RecordingExpiry>()
+                .RunAsync(expiresAt.AddDays(RecordingExpiry.ExpiredRecoveryDays + 1), CancellationToken.None);
+        }
+
+        (await bucket.GetAsync(GarageFixture.RecordingsBucket, key, CancellationToken.None)).Should().BeNull("after 90 days the file is deleted from the bucket");
 
         // Recording again (the organisers may, T-371) and ending the call stops it.
         await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", Options("Organizers")));

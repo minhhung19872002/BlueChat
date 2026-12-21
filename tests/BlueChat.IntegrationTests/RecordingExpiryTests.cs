@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using BlueChat.Domain;
 using BlueChat.Infrastructure.Calls;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using BlueChat.TestSupport;
 using static BlueChat.IntegrationTests.StackFixture;
@@ -151,5 +152,27 @@ public sealed class RecordingExpiryTests(StackFixture stack)
         Status(await DataAsync(await ann.Client.GetAsync($"/api/v1/recordings/{gone.Id}"))).Should().Be(RecordingStatus.Deleted);
         (await CodeAsync(await ann.Client.PostAsync($"/api/v1/recordings/{gone.Id}/restore", null))).Should().Be("recording_not_in_bin");
         Status(await DataAsync(await ann.Client.GetAsync(path))).Should().Be(RecordingStatus.Ready, "the restored one stays");
+
+        // Expired, it can be recovered for 90 days (T-886), its expiration removed.
+        var (setScope, setDb) = stack.Db(tenantId);
+        await using (setScope)
+        {
+            var tracked = await setDb.Recordings.FirstAsync(r => r.Id == kept.Id);
+            tracked.ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(-1);
+            await setDb.SaveChangesAsync();
+        }
+
+        var (runScope, _) = stack.Db();
+        await using (runScope)
+        {
+            await runScope.ServiceProvider.GetRequiredService<RecordingExpiry>().RunAsync(DateTimeOffset.UtcNow, CancellationToken.None);
+        }
+
+        var expired = await DataAsync(await ann.Client.GetAsync(path));
+        Status(expired).Should().Be(RecordingStatus.Expired);
+        expired.GetProperty("trashedAt").ValueKind.Should().Be(JsonValueKind.String, "recoverable");
+        var recovered = await DataAsync(await ann.Client.PostAsync($"{path}/restore", null));
+        Status(recovered).Should().Be(RecordingStatus.Ready);
+        recovered.GetProperty("expiresAt").ValueKind.Should().Be(JsonValueKind.Null);
     }
 }

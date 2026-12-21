@@ -38,6 +38,8 @@ const Deleted = 5;
 const Trashed = 6;
 /** Days a deleted recording stays restorable (T-884), as the server keeps it. */
 const TRASH_DAYS = 30;
+// An expired recording's owner can recover it for this long (T-886).
+const EXPIRED_RECOVERY_DAYS = 90;
 const SPEEDS = [0.5, 1, 1.5, 2] as const;
 
 /** Where a recorded stream should be at a time on the recording's timeline, or null while it has not started or has ended. */
@@ -136,6 +138,12 @@ export default function RecordingPage({ source }: { source?: RecordingSource } =
   if (r.status === Trashed) return <section className="bc-recording"><h1>{t("recording.title")}</h1>
     <p>{t("recording.inBin", { date: new Intl.DateTimeFormat(i18n.language, { dateStyle: "long" })
       .format(new Date(new Date(r.trashedAt ?? Date.now()).getTime() + TRASH_DAYS * 86_400_000)) })}</p>
+    <RecordingBinButton id={r.id} restore queryKey={["recording", source?.key ?? id]} /></section>;
+  // Expired, its files kept 90 days (T-886; Microsoft Support "Start, stop, and find meeting recordings in Microsoft Teams", read 2026-12-21:
+  // "they'll have up to 90 days to recover it from the recycle bin"): those who manage it recover it.
+  if (r.status === Expired && r.trashedAt && r.managesExpiry) return <section className="bc-recording"><h1>{t("recording.title")}</h1>
+    <p>{t("recording.expiredRecoverable", { date: new Intl.DateTimeFormat(i18n.language, { dateStyle: "long" })
+      .format(new Date(new Date(r.trashedAt).getTime() + EXPIRED_RECOVERY_DAYS * 86_400_000)) })}</p>
     <RecordingBinButton id={r.id} restore queryKey={["recording", source?.key ?? id]} /></section>;
   if (r.status === Expired) return <section className="bc-recording"><h1>{t("recording.title")}</h1><p>{t("recording.expired")}</p></section>;
   if (r.status !== Ready) return <section className="bc-recording"><h1>{t("recording.title")}</h1><p>{t("recording.notReady")}</p></section>;

@@ -3021,6 +3021,7 @@
     "recordingPreparing": "đang chuẩn bị"
   },
   "recording": {
+    "expiredRecoverable": "Bản ghi này đã hết hạn. Khôi phục trước {date}, nếu không bản ghi bị xoá hẳn.",
     "choose": "Chọn nội dung ghi",
     "what": "Ghi những gì",
     "audioAndVideo": "Âm thanh và video",

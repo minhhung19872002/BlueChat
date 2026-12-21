@@ -524,9 +524,16 @@ public sealed class RecordingBinHandler(BlueChatDbContext db, IMediator mediator
             throw AppException.Forbidden("recording_delete_forbidden");
         }
 
-        if (toBin ? recording.Status != RecordingStatus.Ready : recording.Status != RecordingStatus.Trashed)
+        // An expired one whose files are kept (T-886) is recovered too, with its expiration removed so it does not expire again at once.
+        var expired = recording is { Status: RecordingStatus.Expired, TrashedAt: not null };
+        if (toBin ? recording.Status != RecordingStatus.Ready : recording.Status != RecordingStatus.Trashed && !expired)
         {
             throw AppException.Conflict(toBin ? "recording_not_ready" : "recording_not_in_bin");
+        }
+
+        if (expired)
+        {
+            recording.ExpiresAt = null;
         }
 
         recording.Status = toBin ? RecordingStatus.Trashed : RecordingStatus.Ready;

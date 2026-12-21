@@ -3021,6 +3021,7 @@
     "recordingPreparing": "being prepared"
   },
   "recording": {
+    "expiredRecoverable": "This recording has expired. Recover it before {date}, or it's deleted for good.",
     "choose": "Choose what to record",
     "what": "What to record",
     "audioAndVideo": "Audio and video",

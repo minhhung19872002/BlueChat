@@ -95,7 +95,8 @@ public sealed class DeleteMeetingRecapHandler(BlueChatDbContext db, ICurrentUser
         }
 
         var deleted = 0;
-        foreach (var recording in recordings.Where(r => r.Status is RecordingStatus.Ready or RecordingStatus.Failed or RecordingStatus.Trashed))
+        foreach (var recording in recordings.Where(r => r.Status is RecordingStatus.Ready or RecordingStatus.Failed or RecordingStatus.Trashed
+            || r is { Status: RecordingStatus.Expired, TrashedAt: not null }))
         {
             await RecordingExpiry.DeleteFilesAsync(store, settings, recording, ct);
             recording.Status = RecordingStatus.Deleted;

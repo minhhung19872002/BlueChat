@@ -71,4 +71,17 @@ describe("a recording's expiration (T-871)", () => {
     expect(request).toHaveBeenCalledWith("POST", "/api/v1/recordings/r1/restore");
     confirm.mockRestore();
   });
+
+  it("recovers an expired recording within 90 days, for those who manage it (T-886)", async () => {
+    let status = 4;
+    request.mockImplementation((method: string) => {
+      if (method === "POST") status = 2;
+      return Promise.resolve(recording({ managesExpiry: true, status, trashedAt: status === 4 ? "2026-12-21T00:00:00Z" : null }));
+    });
+    show();
+    expect(await screen.findByText(/This recording has expired\. Recover it before March 21, 2027/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Restore" }));
+    expect(await screen.findByRole("button", { name: "Delete" })).toBeTruthy();
+    expect(request).toHaveBeenCalledWith("POST", "/api/v1/recordings/r1/restore");
+  });
 });
