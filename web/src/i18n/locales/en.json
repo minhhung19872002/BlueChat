@@ -4289,6 +4289,8 @@
     "away": "Out of office",
     "organizer": "Organiser",
     "title": "Scheduler",
+    "suggested": "Suggested times:",
+    "noSuggestion": "No time when everyone is free on this day.",
     "person": "Person",
     "busy": "Busy",
     "tentative": "Tentative",

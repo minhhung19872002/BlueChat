@@ -56,3 +56,22 @@ describe("scheduler (T-347)", () => {
     expect(availability).not.toHaveBeenCalled();
   });
 });
+
+describe("suggested times (T-856)", () => {
+  it("suggests the first times everyone is free for the whole meeting, and Alt+Shift+S goes to the next one", async () => {
+    availability.mockResolvedValue([
+      { userId: "me", busy: [{ startAt: "2027-03-01T07:00:00Z", endAt: "2027-03-01T08:00:00Z", kind: 0 }] },
+      { userId: "an", busy: [{ startAt: "2027-03-01T08:30:00Z", endAt: "2027-03-01T09:00:00Z", kind: 1 }] },
+    ]);
+    const onPick = vi.fn();
+    render(<Scheduler date="2027-03-01" timeZone="UTC" time="12:00" minutes={60} onPick={onPick}
+      people={[{ userId: "me", label: "You" }, { userId: "an", label: "An" }]} />);
+    // 08:00 would run into An's tentative 08:30; 09:00 onwards is free for an hour.
+    expect((await screen.findByText("Suggested times:")).parentElement?.textContent).toContain("09:0009:3010:00");
+    fireEvent.click(screen.getByRole("button", { name: "09:30" }));
+    expect(onPick).toHaveBeenLastCalledWith("09:30");
+    fireEvent.keyDown(window, { code: "KeyS", altKey: true, shiftKey: true });
+    expect(onPick).toHaveBeenLastCalledWith("09:00");
+  });
+});
+

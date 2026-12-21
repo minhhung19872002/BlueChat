@@ -4289,6 +4289,8 @@
     "away": "Vắng mặt",
     "organizer": "Người tổ chức",
     "title": "Lịch rảnh",
+    "suggested": "Giờ gợi ý:",
+    "noSuggestion": "Không có giờ mọi người cùng rảnh trong ngày này.",
     "person": "Người",
     "busy": "Bận",
     "tentative": "Tạm thời",

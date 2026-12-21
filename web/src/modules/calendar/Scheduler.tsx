@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { meetingsApi, type PersonAvailability } from "../../api/meetings";
 import { zonedInstant } from "./calendarDates";
@@ -6,6 +6,7 @@ import { zonedInstant } from "./calendarDates";
 const FIRST_HOUR = 7;
 const LAST_HOUR = 20;
 const SLOT = 30;
+const SUGGESTIONS = 3;
 const slots = Array.from({ length: ((LAST_HOUR - FIRST_HOUR) * 60) / SLOT }, (_, index) => FIRST_HOUR * 60 + index * SLOT);
 const clock = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 
@@ -50,6 +51,25 @@ export function Scheduler({ date, timeZone, time, minutes, people, onPick, load 
   };
   const allFree = (slot: number) => people.every((person) => stateOf(person.userId, slot) === "free");
   const meetingSlots = slots.filter((slot) => slot >= chosen && slot < chosen + minutes);
+  // Suggested times (T-856): the first starts from now on where everyone is free for the whole meeting, within the day shown.
+  const suggested = busy === null ? [] : slots.filter((start) => start + minutes <= LAST_HOUR * 60
+    && dayStart.getTime() + start * 60_000 > Date.now()
+    && slots.filter((slot) => slot >= start && slot < start + minutes).every(allFree)).slice(0, SUGGESTIONS);
+  const suggestedRef = useRef({ suggested, chosen, onPick });
+  suggestedRef.current = { suggested, chosen, onPick };
+  // "Go to suggested time." Alt+Shift+S (Microsoft Support "Keyboard shortcuts for Microsoft Teams", "Meetings and Calls"): the next one.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.altKey && event.shiftKey && !event.ctrlKey && !event.metaKey && event.code === "KeyS")) return;
+      const { suggested: options, chosen: now, onPick: pick } = suggestedRef.current;
+      const next = options.find((slot) => slot > now) ?? options[0];
+      if (next === undefined) return;
+      event.preventDefault();
+      pick(clock(next));
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   if (people.length === 0) return null;
   return <section className="bc-scheduler" aria-label={t("scheduler.title")}>
     <h3>{t("scheduler.title")}</h3>
@@ -77,6 +97,10 @@ export function Scheduler({ date, timeZone, time, minutes, people, onPick, load 
       <p className="bc-scheduler-legend"><span className="is-busy" /> {t("scheduler.busy")} <span className="is-tentative" /> {t("scheduler.tentative")}
         <span className="is-away" /> {t("scheduler.away")} <span className="is-off" /> {t("scheduler.off")}
         <span className="is-free" /> {t("scheduler.free")}</p>
+      <p className="bc-scheduler-suggested">{t("scheduler.suggested")}{" "}
+        {suggested.length === 0 ? <span>{t("scheduler.noSuggestion")}</span>
+          : suggested.map((slot) => <button key={slot} type="button" aria-pressed={slot === chosen} title="Alt+Shift+S"
+            onClick={() => onPick(clock(slot))}>{clock(slot)}</button>)}</p>
       <p className="bc-meeting-hint" role="status">{t(meetingSlots.every(allFree) ? "scheduler.everyoneFree"
         : meetingSlots.every((slot) => people.every((person) => ["free", "off"].includes(stateOf(person.userId, slot)))) ? "scheduler.someoneOff"
         : "scheduler.someoneBusy")}</p>
