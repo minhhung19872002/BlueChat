@@ -128,6 +128,14 @@ public sealed class WebinarTests(StackFixture stack)
         (await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{copyId}/webinar"))).GetProperty("public").GetBoolean().Should().BeTrue();
         (await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{copyId}/webinar/registrations"))).GetArrayLength().Should().Be(0);
         (await colleague.Client.PostAsync($"/api/v1/meetings/{meetingId}/webinar/duplicate", null)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        // Discover (T-863): the colleague, not invited, finds the published webinar but not the draft copy; another organisation finds neither.
+        var discovered = (await DataAsync(await colleague.Client.GetAsync("/api/v1/events/discover"))).EnumerateArray()
+            .Select(item => item.GetProperty("meetingId").GetGuid()).ToList();
+        discovered.Should().Contain(meetingId).And.NotContain(copyId);
+        var outsider = await PersonAsync("web-" + Guid.NewGuid().ToString("N")[..10], "Outsider");
+        (await DataAsync(await outsider.Client.GetAsync("/api/v1/events/discover"))).EnumerateArray()
+            .Select(item => item.GetProperty("meetingId").GetGuid()).Should().NotContain(meetingId);
     }
 
     [Fact]

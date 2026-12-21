@@ -3811,6 +3811,8 @@
     }
   },
   "events": {
+    "moreEvents": "More events from your organisation",
+    "register": "Register",
     "saveAsTemplate": "Save as template",
     "templateName": "Template name",
     "templateDescription": "Description",

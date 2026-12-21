@@ -3811,6 +3811,8 @@
     }
   },
   "events": {
+    "moreEvents": "Sự kiện khác của tổ chức",
+    "register": "Đăng ký",
     "saveAsTemplate": "Lưu thành mẫu",
     "templateName": "Tên mẫu",
     "templateDescription": "Mô tả",

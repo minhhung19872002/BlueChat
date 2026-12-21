@@ -34,6 +34,10 @@ export interface WebinarSettings {
   publishedAt?: string | null;
 }
 
+/** A published webinar of my organisation to discover (T-863). */
+export interface DiscoverableEvent { meetingId: string; title: string; startAt: string; endAt: string; joinCode: string; organizerName: string;
+  registrationOpen: boolean }
+
 /** One of my saved event templates (T-862): a webinar's details and settings without its date and time. */
 export interface EventTemplate { id: string; name: string; description: string | null; title: string; descriptionHtml: string | null; minutes: number;
   presenters: { userId: string; displayName: string }[]; settings: WebinarSettings }
@@ -136,6 +140,8 @@ export const webinarsApi = {
   create: (input: WebinarInput) => request<Meeting>("POST", "/api/v1/webinars", input),
   settings: (meetingId: string) => request<WebinarSettings>("GET", `/api/v1/meetings/${meetingId}/webinar`),
   saveSettings: (meetingId: string, settings: WebinarSettings) => request<WebinarSettings>("PUT", `/api/v1/meetings/${meetingId}/webinar`, settings),
+  /** The Events app's Discover tab (T-863). */
+  discover: () => request<DiscoverableEvent[]>("GET", "/api/v1/events/discover"),
   /** My saved event templates (T-862). */
   templates: () => request<EventTemplate[]>("GET", "/api/v1/me/event-templates"),
   saveTemplate: (meetingId: string, name: string, description: string) =>

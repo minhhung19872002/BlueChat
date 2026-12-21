@@ -42,6 +42,12 @@ public sealed class WebinarsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<WebinarSettingsDto>> Publish(Guid meetingId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new PublishWebinar(meetingId), ct));
 
+    /// <summary>The Events app's Discover tab (T-863): my organisation's published webinars still to come.</summary>
+    [HttpGet("events/discover")]
+    [SelfGuarded("The organisation's own published webinars; the tenant filter scopes the list.")]
+    public async Task<ApiResponse<IReadOnlyList<DiscoverableEventDto>>> Discover(CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetDiscoverableEvents(), ct));
+
     /// <summary>"Duplicate" (T-861): a new draft webinar like this one.</summary>
     [HttpPost("meetings/{meetingId:guid}/webinar/duplicate")]
     public async Task<ApiResponse<MeetingDto>> Duplicate(Guid meetingId, CancellationToken ct) =>

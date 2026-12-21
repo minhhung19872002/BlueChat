@@ -9,9 +9,10 @@ const cancel = vi.hoisted(() => vi.fn());
 vi.mock("../../api/meetings", () => ({ meetingsApi: { list: (from: Date, to: Date) => list(from, to), cancel: (id: string) => cancel(id) } }));
 const duplicate = vi.hoisted(() => vi.fn());
 const saveTemplate = vi.hoisted(() => vi.fn());
+const discover = vi.hoisted(() => vi.fn(() => Promise.resolve([] as unknown[])));
 vi.mock("../../api/webinars", async (original) => ({
   ...(await original<typeof import("../../api/webinars")>()),
-  webinarsApi: { duplicate: (id: string) => duplicate(id), saveTemplate: (...args: unknown[]) => saveTemplate(...args) },
+  webinarsApi: { duplicate: (id: string) => duplicate(id), saveTemplate: (...args: unknown[]) => saveTemplate(...args), discover: () => discover() },
 }));
 vi.mock("../../store/session", () => ({
   useSession: (select: (s: unknown) => unknown) => select({ me: { userId: "me" }, settings: { timeZone: "UTC" } }),
@@ -108,6 +109,23 @@ describe("save as template (T-862)", () => {
     fireEvent.click(within(form).getByRole("button", { name: "Save template" }));
     await waitFor(() => expect(saveTemplate).toHaveBeenCalledWith("Launch", "Launch kit", "For launches"));
     expect((await screen.findByRole("status")).textContent).toContain("Launch kit");
+  });
+});
+
+describe("discovering the organisation's events (T-863)", () => {
+  it("lists published webinars I am not in yet under the ones I am invited to", async () => {
+    list.mockResolvedValue([meeting("Product tour", 4, 7)]);
+    discover.mockResolvedValue([
+      { meetingId: "Product tour", title: "Product tour", startAt: at(7), endAt: at(7.05), joinCode: "code-Product tour", organizerName: "Lan", registrationOpen: true },
+      { meetingId: "Hiring 101", title: "Hiring 101", startAt: at(9), endAt: at(9.05), joinCode: "111122223333", organizerName: "Minh", registrationOpen: true },
+    ]);
+    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><EventsPage /></MemoryRouter></QueryClientProvider>);
+    fireEvent.click(await screen.findByRole("tab", { name: "Discover" }));
+    const more = await screen.findByRole("region", { name: "More events from your organisation" });
+    await waitFor(() => expect(within(more).getAllByRole("listitem")).toHaveLength(1));
+    expect(more.textContent).toContain("Hiring 101");
+    expect(more.textContent).toContain("Minh");
+    expect(within(more).getByRole("link", { name: "Register" }).getAttribute("href")).toBe("/webinar/111122223333");
   });
 });
 

@@ -725,3 +725,32 @@ public sealed class ExportWebinarRegistrationsHandler(BlueChatDbContext db, IMed
         return csv.ToString();
     }
 }
+
+/// <summary>A published webinar of my organisation to discover (T-863).</summary>
+public sealed record DiscoverableEventDto(Guid MeetingId, string Title, DateTimeOffset StartAt, DateTimeOffset EndAt, string JoinCode, string OrganizerName,
+    bool RegistrationOpen);
+
+/// <summary>
+/// The Events app's Discover tab (T-863; Microsoft Support "Get started with the Microsoft Teams Events app", read 2026-12-21: "In the Discover
+/// tab, attendees can find events they're registered for, explore new events"): the organisation's published, not cancelled webinars that have
+/// not ended, soonest first, whether or not I am invited; anyone in the organisation may register for them (public and private alike).
+/// Drafts (T-860) are left out. At most 100.
+/// </summary>
+public sealed record GetDiscoverableEvents : IRequest<IReadOnlyList<DiscoverableEventDto>>;
+
+public sealed class GetDiscoverableEventsHandler(BlueChatDbContext db, TimeProvider clock) : IRequestHandler<GetDiscoverableEvents, IReadOnlyList<DiscoverableEventDto>>
+{
+    public async Task<IReadOnlyList<DiscoverableEventDto>> Handle(GetDiscoverableEvents request, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var found = await (from m in db.Meetings.AsNoTracking()
+                           join w in db.Webinars.AsNoTracking() on m.Id equals w.MeetingId
+                           where m.Type == MeetingType.Webinar && m.CancelledAt == null && m.EndAt > now && w.PublishedAt != null
+                           orderby m.StartAt
+                           select new { Meeting = m, Webinar = w }).Take(100).ToListAsync(ct);
+        var organizerIds = found.Select(f => f.Meeting.OrganizerId).Distinct().ToList();
+        var names = await db.Users.AsNoTracking().Where(u => organizerIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.DisplayName, ct);
+        return found.Select(f => new DiscoverableEventDto(f.Meeting.Id, f.Meeting.Title, f.Meeting.StartAt, f.Meeting.EndAt, f.Meeting.JoinCode,
+            names.GetValueOrDefault(f.Meeting.OrganizerId, ""), WebinarRules.Open(f.Webinar, f.Meeting, now))).ToList();
+    }
+}

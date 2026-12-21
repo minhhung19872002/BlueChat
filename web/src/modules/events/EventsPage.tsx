@@ -41,6 +41,8 @@ export default function EventsPage() {
     queryFn: () => meetingsApi.list(new Date(now.getTime() - WINDOW_DAYS * DAY), new Date(now.getTime() + WINDOW_DAYS * DAY)),
   });
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["events"] });
+  // "explore new events" (T-863): the organisation's published webinars I am not in yet.
+  const discoverable = useQuery({ queryKey: ["events", "discover"], queryFn: webinarsApi.discover, enabled: tab === "discover", staleTime: 60_000 });
 
   const all = (events.data ?? []).filter(isEvent);
   const mine = all.filter((m) => manages(m, me?.userId));
@@ -123,6 +125,21 @@ export default function EventsPage() {
         {drafts.length > 0 && list(t("events.drafts"), drafts, false)}
         {list(t("events.upcoming"), upcoming, false)}
         {list(t("events.past"), past, true)}
+        {tab === "discover" && (() => {
+          const known = new Set(all.map((m) => m.id));
+          const more = (discoverable.data ?? []).filter((item) => !known.has(item.meetingId));
+          const format = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short", timeZone });
+          return <section aria-label={t("events.moreEvents")}>
+            <h2>{t("events.moreEvents")}</h2>
+            {discoverable.isError ? <p role="alert">{t("events.failed")}</p> : more.length === 0 ? <p className="bc-event-none">{t("events.none")}</p>
+              : <ul>{more.map((item) => <li key={item.meetingId} className="bc-event-row">
+                <span className="bc-event-kind">{t("events.webinar")}</span>
+                <span className="bc-event-title">{item.title}<em> · {item.organizerName}</em></span>
+                <span className="bc-event-when">{format.format(new Date(item.startAt))}</span>
+                <span className="bc-event-actions"><Link to={`/webinar/${item.joinCode}`}>{t(item.registrationOpen ? "events.register" : "events.open")}</Link></span>
+              </li>)}</ul>}
+          </section>;
+        })()}
         <p className="bc-event-none">{t("events.window", { days: WINDOW_DAYS })}</p>
       </>}
     </div>
