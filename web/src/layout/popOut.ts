@@ -24,6 +24,11 @@ export function popOutMeetingNotes(meetingId: string): void {
   window.open(`${window.location.origin}/meeting-notes/${encodeURIComponent(meetingId)}?popout=1`, `bc-notes-${meetingId}`, "popup,width=640,height=760");
 }
 
+/** A meeting's recap in a window of its own (T-879): "Open meeting recap in new window". */
+export function popOutRecap(meetingId: string): void {
+  window.open(`${window.location.origin}/meeting-recap/${encodeURIComponent(meetingId)}?popout=1`, `bc-recap-${meetingId}`, "popup,width=720,height=820");
+}
+
 /** A new chat in a window of its own (T-451): the pop-out window opens on "New chat", and becomes the chat once it is started. */
 export function popOutNewChat(): void {
   window.open(`${window.location.origin}/chat?new=1&popout=1`, "bc-chat-new", "popup,width=520,height=760");

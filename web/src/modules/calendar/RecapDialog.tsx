@@ -7,13 +7,18 @@ import { SafeHtml } from "../chat/SafeHtml";
 import { AttachmentList } from "../chat/Attachments";
 import { api } from "../../api/client";
 import { callDuration } from "../../media/duration";
+import { popOutRecap } from "../../layout/popOut";
 import "./CalendarWorkspace.css";
 
 /**
  * After a meeting (T-177): each time it met and how many came, its chat, notes, Q&A and polls in one place; attendance for
  * those who run it, and its recordings (T-174) to watch.
  */
-export function RecapDialog({ meeting, onAttendance, onClose }: { meeting: Meeting; onAttendance: () => void; onClose: () => void }) {
+export function RecapDialog({ meeting, onAttendance, onClose, inPage = false }: {
+  meeting: Meeting; onAttendance: () => void; onClose: () => void;
+  /** On a page of its own (T-879), not over the calendar. */
+  inPage?: boolean;
+}) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const recap = useQuery({ queryKey: ["meeting-recap", meeting.id], queryFn: () => meetingsApi.recap(meeting.id) });
@@ -56,13 +61,16 @@ export function RecapDialog({ meeting, onAttendance, onClose }: { meeting: Meeti
     }
   };
   return (
-    <div className="bc-meeting-dialog bc-recap" role="dialog" aria-label={t("recap.title", { title: meeting.title })}>
+    <div className={inPage ? "bc-recap bc-recap-page" : "bc-meeting-dialog bc-recap"} role={inPage ? "region" : "dialog"}
+      aria-label={t("recap.title", { title: meeting.title })}>
       <h2>{t("recap.title", { title: meeting.title })}</h2>
       {r?.canSeeAttendance && <div className="bc-recap-more">
         <button type="button" aria-haspopup="menu" aria-expanded={more} onClick={() => setMore((open) => !open)}>{t("recap.moreOptions")}</button>
         {more && <div role="menu"><button type="button" role="menuitem" onClick={() => void deleteContent()}>{t("recap.deleteContent")}</button></div>}
       </div>}
       <button type="button" className="bc-recap-copy" onClick={() => void copyLink()}>{t("recap.copyLink")}</button>
+      {/* "Open meeting recap in new window" (T-879; Microsoft Support "Recap in Microsoft Teams", read 2026-12-21). */}
+      {!inPage && <button type="button" onClick={() => { popOutRecap(meeting.id); onClose(); }}>{t("recap.popOut")}</button>}
       {linkState && <p role="status">{t(linkState === "copied" ? "recap.linkCopied" : "recap.linkFailed")}</p>}
       {deleteFailed && <p role="alert">{t("recap.deleteFailed")}</p>}
       {r && <>

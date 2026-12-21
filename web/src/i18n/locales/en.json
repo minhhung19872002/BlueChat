@@ -2977,6 +2977,7 @@
     "titleOf": "Notes: {title}"
   },
   "recap": {
+    "popOut": "Open in new window",
     "copyLink": "Copy link",
     "linkCopied": "Link copied. People the meeting lets in can open the recap.",
     "linkFailed": "The link couldn't be copied",

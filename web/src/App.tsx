@@ -22,6 +22,7 @@ const ChatPage = lazy(() => import("./modules/chat/ChatPage"));
 const TeamsPage = lazy(() => import("./modules/teams/TeamsPage"));
 const CalendarPage = lazy(() => import("./modules/calendar/CalendarPage"));
 const MeetingNotesPage = lazy(() => import("./modules/calendar/MeetingNotesPage"));
+const MeetingRecapPage = lazy(() => import("./modules/calendar/MeetingRecapPage"));
 const CallsPage = lazy(() => import("./modules/calls/CallsPage"));
 const EventsPage = lazy(() => import("./modules/events/EventsPage"));
 const MeetPage = lazy(() => import("./modules/calendar/MeetPage"));
@@ -167,6 +168,7 @@ function Body({ phase }: { phase: Phase }) {
               <Route path="/webinar/:code/recording" element={<WebinarRecording />} />
               <Route path="/recordings/:id" element={<RecordingPage />} />
               <Route path="/meeting-notes/:id" element={<MeetingNotesPage />} />
+              <Route path="/meeting-recap/:id" element={<MeetingRecapPage />} />
               <Route path="/calls" element={<CallsPage />} />
               <Route path="/events" element={<EventsPage />} />
               <Route path="/files" element={<FilesPage />} />
