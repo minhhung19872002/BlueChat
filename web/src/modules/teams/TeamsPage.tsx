@@ -36,6 +36,7 @@ import { ChannelCard } from "./ChannelCard";
 import { AllChannelsPanel } from "./AllChannelsPanel";
 import { searchApi } from "../../api/search";
 import { FilesPanel } from "../chat/FilesPanel";
+import { ChatRecordings } from "../chat/ChatRecordings";
 import { ChannelFolders, MoveToFolder } from "./ChannelFolders";
 import { FileVersions } from "../files/FileVersions";
 import { uploadFile } from "../../api/tus";
@@ -621,6 +622,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
           await api.deleteChannelFolder(selected.teamId, selected.channelId, id);
           await channelFolders.refetch();
         }} />
+      {!folder && <ChatRecordings channel={{ teamId: selected.teamId, channelId: selected.channelId }} />}
       <FilesPanel photos={false} loading={channelFiles.isLoading}
         onUpload={frozen ? undefined : async (file) => {
           // A file of the same name already in this folder of the tab: offer to make the upload its new version (T-122).

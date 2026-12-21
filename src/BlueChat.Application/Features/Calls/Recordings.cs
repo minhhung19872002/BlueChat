@@ -320,14 +320,24 @@ public sealed class GetRecordingHandler(BlueChatDbContext db, CallAccess access,
     BlueChat.Infrastructure.Policies.IPolicyResolver policies)
     : IRequestHandler<GetRecording, RecordingDto>
 {
+    /// <summary>The recording's chat is a channel post's thread and I read that channel (T-890).</summary>
+    private async Task<bool> ChannelReadsAsync(Guid conversationId, CancellationToken ct)
+    {
+        var channelId = await db.Conversations.AsNoTracking().Where(c => c.Id == conversationId).Select(c => c.ChannelId).FirstOrDefaultAsync(ct);
+        return channelId is { } id && await ChannelReaders.Readable(db, currentUser.UserId).AnyAsync(c => c.Id == id, ct);
+    }
+
     public async Task<RecordingDto> Handle(GetRecording request, CancellationToken ct)
     {
         var recording = await db.Recordings.AsNoTracking().FirstOrDefaultAsync(r => r.Id == request.RecordingId, ct)
             ?? throw AppException.NotFound("recording_not_found");
         // Shared with me directly (T-883): watched without being in the call's chat.
         var shared = await db.RecordingShares.AnyAsync(s => s.RecordingId == recording.Id && s.UserId == currentUser.UserId, ct);
-        // The call's chat members watch it (spec §6.7 "quyền xem theo thành viên cuộc họp").
-        if (!shared)
+        // The call's chat members watch it (spec §6.7 "quyền xem theo thành viên cuộc họp"). A channel meeting's: everyone who reads the
+        // channel (T-890; Microsoft Support "Start, stop, and find meeting recordings in Microsoft Teams", read 2026-12-21: who can view a
+        // channel meeting's recording, "Team"; "Play, share, and download …": "Everyone who is a part of the channel will have permission
+        // to edit and view the recording.").
+        if (!shared && !await ChannelReadsAsync(recording.ConversationId, ct))
         {
             await access.RequireAsync(recording.CallId, ct);
         }
@@ -574,8 +584,15 @@ public sealed class ChatRecordingsHandler(BlueChatDbContext db, IMediator mediat
             throw AppException.NotFound("conversation_not_found");
         }
 
-        var rows = await db.Recordings.AsNoTracking().Where(r => r.ConversationId == request.ConversationId && r.Status == RecordingStatus.Ready)
-            .OrderByDescending(r => r.CreatedAt).Take(Max).Select(r => new { r.Id, r.StartedBy }).ToListAsync(ct);
+        return await WatchableAsync(db, mediator,
+            db.Recordings.AsNoTracking().Where(r => r.ConversationId == request.ConversationId && r.Status == RecordingStatus.Ready), ct);
+    }
+
+    /// <summary>The newest <see cref="Max"/> of these that I may watch.</summary>
+    public static async Task<IReadOnlyList<ChatRecordingDto>> WatchableAsync(BlueChatDbContext db, IMediator mediator, IQueryable<Recording> recordings,
+        CancellationToken ct)
+    {
+        var rows = await recordings.OrderByDescending(r => r.CreatedAt).Take(Max).Select(r => new { r.Id, r.StartedBy }).ToListAsync(ct);
         var names = await db.Users.AsNoTracking().Where(u => rows.Select(r => r.StartedBy).Contains(u.Id))
             .ToDictionaryAsync(u => u.Id, u => u.DisplayName, ct);
         var shown = new List<ChatRecordingDto>();
@@ -593,5 +610,21 @@ public sealed class ChatRecordingsHandler(BlueChatDbContext db, IMediator mediat
         }
 
         return shown;
+    }
+}
+
+/// <summary>A channel's meeting recordings for its Files tab (T-890; "For channel meetings, the recording will be stored on the Files tab for
+/// the channel."): those of every post's thread in it, newest first, each only if I may watch it.</summary>
+public sealed record ListChannelRecordings(Guid TeamId, Guid ChannelId) : IRequest<IReadOnlyList<ChatRecordingDto>>;
+
+public sealed class ChannelRecordingsHandler(BlueChatDbContext db, IMediator mediator, BlueChat.Application.Features.Teams.ChannelPostAccess channels)
+    : IRequestHandler<ListChannelRecordings, IReadOnlyList<ChatRecordingDto>>
+{
+    public async Task<IReadOnlyList<ChatRecordingDto>> Handle(ListChannelRecordings request, CancellationToken ct)
+    {
+        await channels.RequireChannelAsync(request.TeamId, request.ChannelId, write: false, ct);
+        var threads = db.Conversations.Where(c => c.ChannelId == request.ChannelId).Select(c => c.Id);
+        return await ChatRecordingsHandler.WatchableAsync(db, mediator,
+            db.Recordings.AsNoTracking().Where(r => threads.Contains(r.ConversationId) && r.Status == RecordingStatus.Ready), ct);
     }
 }

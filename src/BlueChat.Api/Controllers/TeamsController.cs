@@ -504,6 +504,11 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
         CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new Application.Features.Files.CopyFileToChat(channelId, body.FileId ?? Guid.Empty, teamId), ct));
 
+    /// <summary>The channel's meeting recordings I may watch, newest first (T-890).</summary>
+    [HttpGet("{teamId:guid}/channels/{channelId:guid}/recordings")]
+    public async Task<ApiResponse<IReadOnlyList<BlueChat.Application.Features.Calls.ChatRecordingDto>>> ChannelRecordings(Guid teamId, Guid channelId,
+        CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new BlueChat.Application.Features.Calls.ListChannelRecordings(teamId, channelId), ct));
+
     [HttpPost("{teamId:guid}/channels/{channelId:guid}/files")]
     public async Task<ApiResponse<Application.Features.Files.SharedFileDto>> AddChannelFile(Guid teamId, Guid channelId, ChannelFileRequest request, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new AddChannelLibraryFile(teamId, channelId, request.FileId, request.FolderId), ct));

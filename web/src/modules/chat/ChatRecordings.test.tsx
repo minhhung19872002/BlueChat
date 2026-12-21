@@ -33,4 +33,11 @@ describe("a chat's recordings in its Files tab (T-889)", () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(container.querySelector(".bc-chat-recordings")).toBeNull();
   });
+  it("lists a channel's meeting recordings in its Files tab (T-890)", async () => {
+    request.mockResolvedValue([{ id: "r9", startedAt: "2026-12-20T09:00:00Z", durationMs: 5000, audioOnly: false, expiresAt: null, startedByName: "Cy" }]);
+    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter>
+      <ChatRecordings channel={{ teamId: "t1", channelId: "ch1" }} /></MemoryRouter></QueryClientProvider>);
+    expect((await screen.findByRole("link", { name: /Recording from/ })).getAttribute("href")).toBe("/recordings/r9");
+    expect(request).toHaveBeenCalledWith("GET", "/api/v1/teams/t1/channels/ch1/recordings");
+  });
 });

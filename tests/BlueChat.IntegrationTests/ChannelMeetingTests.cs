@@ -272,4 +272,42 @@ public sealed class ChannelMeetingTests(StackFixture stack)
         (await DataAsync(await ann.Client.GetAsync(info))).GetProperty("downloadable").GetBoolean().Should().BeTrue();
         (await ann.Client.GetAsync(save)).StatusCode.Should().Be(HttpStatusCode.OK);
     }
+
+    [Fact]
+    public async Task Everyone_in_the_channel_watches_its_meetings_recordings_and_finds_them_in_the_Files_tab()
+    {
+        // T-890: who can view a channel meeting's recording, "Team"; it is "on the Files tab for the channel".
+        var tenant = "chrl-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = await PersonAsync(tenant, "Ann");
+        var cy = await PersonAsync(tenant, "Cy");
+        var outsider = await PersonAsync(tenant, "Out");
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-chrl");
+        var team = await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/teams", new { name = "Team", firstChannelName = "General", memberIds = new[] { cy.Id } }));
+        var (teamId, channelId) = (team.GetProperty("id").GetGuid(), team.GetProperty("channels")[0].GetProperty("id").GetGuid());
+        var channel = $"/api/v1/teams/{teamId}/channels/{channelId}";
+        var started = await DataAsync(await ann.Client.PostAsJsonAsync($"{channel}/meet-now", new { title = "Sync", video = false }));
+        var postId = started.GetProperty("postId").GetGuid();
+        var tenantId = (await DataAsync(await ann.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        var recording = new Recording
+        {
+            CallId = started.GetProperty("call").GetProperty("id").GetGuid(), ConversationId = postId, StartedBy = ann.Id, RecorderId = "rec-0",
+            Status = RecordingStatus.Ready, EndedAt = DateTimeOffset.UtcNow, DurationMs = 1000,
+            Manifest = """{"version":1,"durationMs":1000,"streams":[]}""",
+        };
+        var (scope, db) = stack.Db(tenantId);
+        await using (scope)
+        {
+            db.Recordings.Add(recording);
+            await db.SaveChangesAsync();
+        }
+
+        // Cy never joined the meeting: a reader of the channel all the same.
+        (await DataAsync(await cy.Client.GetAsync($"/api/v1/recordings/{recording.Id}"))).GetProperty("id").GetGuid().Should().Be(recording.Id);
+        var listed = await DataAsync(await cy.Client.GetAsync($"{channel}/recordings"));
+        listed.EnumerateArray().Select(r => r.GetProperty("id").GetGuid()).Should().Equal(recording.Id);
+        listed[0].GetProperty("startedByName").GetString().Should().Be("Ann");
+        // Outside the team: neither.
+        (await outsider.Client.GetAsync($"/api/v1/recordings/{recording.Id}")).IsSuccessStatusCode.Should().BeFalse();
+        (await outsider.Client.GetAsync($"{channel}/recordings")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
 }

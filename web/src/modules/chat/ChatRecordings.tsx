@@ -10,11 +10,12 @@ interface ChatRecording { id: string; startedAt: string; durationMs: number; aud
 /**
  * The chat's recordings at the top of its Files tab (T-889; Microsoft Support "Play, share, and download meeting recordings in Microsoft
  * Teams", read 2026-12-21: "you can access the recording through the Files or Shared tabs in the chat"): only those I may watch, newest first.
+ * A channel's Files tab too (T-890), with `channel`.
  */
-export function ChatRecordings({ conversationId }: { conversationId: string }) {
+export function ChatRecordings({ conversationId, channel }: { conversationId?: string; channel?: { teamId: string; channelId: string } }) {
   const { t, i18n } = useTranslation();
-  const list = useQuery({ queryKey: ["chat", conversationId, "recordings"],
-    queryFn: () => request<ChatRecording[]>("GET", `/api/v1/chats/${conversationId}/recordings`), retry: false });
+  const url = channel ? `/api/v1/teams/${channel.teamId}/channels/${channel.channelId}/recordings` : `/api/v1/chats/${conversationId}/recordings`;
+  const list = useQuery({ queryKey: ["recordings-list", url], queryFn: () => request<ChatRecording[]>("GET", url), retry: false });
   const items = list.data ?? [];
   if (items.length === 0) return null;
   const date = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" });
