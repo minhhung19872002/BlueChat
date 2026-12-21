@@ -145,7 +145,7 @@ public sealed class PushSender(BlueChatDbContext db, HttpClient http, BcSettings
         }
 
         // "Mute all notifications (except for calls and meetings)" (T-572): calls, missed calls and the calendar still come.
-        if (MutedAll(personal) && message.Kind != PushKind.Call && !await CallOrMeetingAsync(message))
+        if (MutedAll(personal, now) && message.Kind != PushKind.Call && !await CallOrMeetingAsync(message))
         {
             return true;
         }
@@ -156,7 +156,9 @@ public sealed class PushSender(BlueChatDbContext db, HttpClient http, BcSettings
         return dnd && (message.ActorId is not { } actor || !(JsonSerializer.Deserialize<List<Guid>>(set!.PriorityAccess) ?? []).Contains(actor));
     }
 
-    private static bool MutedAll(string? settingsJson)
+    /// <summary>Muted for good, or paused for a while (T-850: "temporarily pause all notifications ... without changing their existing
+    /// notification settings").</summary>
+    private static bool MutedAll(string? settingsJson, DateTimeOffset now)
     {
         if (settingsJson is null)
         {
@@ -164,7 +166,13 @@ public sealed class PushSender(BlueChatDbContext db, HttpClient http, BcSettings
         }
 
         using var doc = JsonDocument.Parse(settingsJson);
-        return doc.RootElement.TryGetProperty("muteAllNotifications", out var value) && value.ValueKind == JsonValueKind.True;
+        if (doc.RootElement.TryGetProperty("muteAllNotifications", out var value) && value.ValueKind == JsonValueKind.True)
+        {
+            return true;
+        }
+
+        return doc.RootElement.TryGetProperty("notificationsPausedUntil", out var until) && until.ValueKind == JsonValueKind.String
+            && until.TryGetDateTimeOffset(out var end) && end > now;
     }
 
     private async Task<bool> CallOrMeetingAsync(PushMessage message) =>

@@ -328,6 +328,18 @@
     "testNotificationTitle": "BlueChat",
     "testNotificationText": "Thông báo của bạn sẽ trông như thế này.",
     "muteAll": "Tắt mọi thông báo (trừ cuộc gọi và cuộc họp)",
+    "pauseAll": "Tạm dừng mọi thông báo",
+    "pauseAllHelp": "Cuộc gọi và cuộc họp vẫn báo. Cài đặt thông báo của bạn giữ nguyên.",
+    "pauseFor": "Tạm dừng trong…",
+    "pausedUntil": "Đã tạm dừng tới {time}",
+    "resumeNotifications": "Bật lại",
+    "pauseChoices": {
+      "30": "30 phút",
+      "60": "1 giờ",
+      "120": "2 giờ",
+      "240": "4 giờ",
+      "tomorrow": "Đến sáng mai"
+    },
     "urgentSound": "Phát âm thanh với thông báo khẩn cấp",
     "callSounds": "Phát âm thanh với cuộc gọi đến, yêu cầu tham gia và thông báo cuộc họp bắt đầu",
     "bannerPosition": "Vị trí trên màn hình",

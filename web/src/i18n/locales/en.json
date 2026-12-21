@@ -328,6 +328,18 @@
     "testNotificationTitle": "BlueChat",
     "testNotificationText": "This is how your notifications look.",
     "muteAll": "Mute all notifications (except for calls and meetings)",
+    "pauseAll": "Pause all notifications",
+    "pauseAllHelp": "Calls and meetings still come through. Your notification settings stay as they are.",
+    "pauseFor": "Pause for…",
+    "pausedUntil": "Paused until {time}",
+    "resumeNotifications": "Resume",
+    "pauseChoices": {
+      "30": "30 minutes",
+      "60": "1 hour",
+      "120": "2 hours",
+      "240": "4 hours",
+      "tomorrow": "Until tomorrow morning"
+    },
     "urgentSound": "Play sounds with urgent notifications",
     "callSounds": "Play sound with incoming calls, requests to join, and meeting start notifications",
     "bannerPosition": "Position on the screen",

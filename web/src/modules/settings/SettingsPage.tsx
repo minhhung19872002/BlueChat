@@ -26,6 +26,7 @@ import { NamePronunciationCard } from "./NamePronunciationCard";
 import { VoicemailGreetingCard } from "./VoicemailGreetingCard";
 import { TypedGreetingsCard } from "./TypedGreetingsCard";
 import { AnswerRulesCard } from "./AnswerRulesCard";
+import { PauseNotifications } from "./PauseNotifications";
 import { usePeopleSearch } from "../calls/peopleSearch";
 import { filterSettings } from "./settingsSearch";
 import { askStartWithWindowsHost, inDesktopApp, LOCK_OFF_KEY, offWhenLocked, onHost, startWithWindowsHost } from "../../desktop/bridge";
@@ -516,6 +517,7 @@ function NotificationsCard({ settings, change }: { settings: UserSettings; chang
     <Form.Item label={t("settings.muteAll")} htmlFor="bc-mute-all">
       <Switch id="bc-mute-all" checked={settings.muteAllNotifications === true} onChange={(value) => change("muteAllNotifications", value)} />
     </Form.Item>
+    <PauseNotifications until={settings.notificationsPausedUntil ?? null} onChange={(value) => change("notificationsPausedUntil", value)} />
     <Form.Item label={t("settings.urgentSound")} htmlFor="bc-urgent-sound">
       <Switch id="bc-urgent-sound" checked={settings.urgentSound !== false} onChange={(value) => change("urgentSound", value)} />
     </Form.Item>

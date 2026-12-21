@@ -66,6 +66,11 @@ public sealed record UserSettingsDto
     /// Teams", read 2026-12-15).</summary>
     public bool MuteAllNotifications { get; init; }
 
+    /// <summary>All notifications paused until then (T-850; Microsoft 365 Roadmap 569205: "Users can now temporarily pause all
+    /// notifications to minimize interruptions", "without changing their existing notification settings"); calls and meetings still come,
+    /// as with <see cref="MuteAllNotifications"/>. At most a week ahead.</summary>
+    public DateTimeOffset? NotificationsPausedUntil { get; init; }
+
     /// <summary>T-571: "Play sound with incoming calls, requests to join, and meeting start notifications".</summary>
     public bool CallSounds { get; init; } = true;
 
@@ -458,6 +463,8 @@ public sealed class UpdateMySettingsValidator : AbstractValidator<UpdateMySettin
         RuleFor(x => x.Settings.Theme).Must(t => t is "light" or "dark" or "contrast" or "system").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.Density).Must(d => d is "comfortable" or "compact").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.FontScale).Must(v => FontScales.Contains(v)).WithErrorCode("settings_invalid");
+        RuleFor(x => x.Settings.NotificationsPausedUntil).Must(until => until is null || until <= DateTimeOffset.UtcNow.AddDays(8))
+            .WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.VoicemailAnswerRule).Must(value => UserSettingsDto.VoicemailAnswerRules.Contains(value)).WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.GreetingLanguage)
             .Must(l => l is null || JsonStringLocalizerFactory.Languages.Contains(l, StringComparer.OrdinalIgnoreCase))

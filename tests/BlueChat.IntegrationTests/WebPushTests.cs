@@ -219,6 +219,24 @@ public sealed class WebPushTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Pausing_notifications_holds_them_until_the_pause_ends()
+    {
+        // T-850: "temporarily pause all notifications ... without changing their existing notification settings".
+        var (ann, ben, _) = await PeopleAsync();
+        var browser = await SubscribeAsync(ben, $"pause/{Guid.NewGuid():N}");
+        await StackFixture.DataAsync(await ben.Client.PutAsJsonAsync("/api/v1/me/settings", new { notificationsPausedUntil = DateTimeOffset.UtcNow.AddHours(1) }));
+        var chat = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = ben.Id }))).GetProperty("id").GetGuid();
+        await SendAsync(ann, chat, "đang tạm dừng");
+        await DrainAsync(ben.Id);
+        stack.Push.Received.Count(item => item.Path == browser.Path).Should().Be(0);
+        (await ben.Client.PutAsJsonAsync("/api/v1/me/settings", new { notificationsPausedUntil = DateTimeOffset.UtcNow.AddDays(30) }))
+            .StatusCode.Should().Be(System.Net.HttpStatusCode.BadRequest, "a pause, not muting for good");
+        await StackFixture.DataAsync(await ben.Client.PutAsJsonAsync("/api/v1/me/settings", new { notificationsPausedUntil = DateTimeOffset.UtcNow.AddMinutes(-1) }));
+        await SendAsync(ann, chat, "đã hết tạm dừng");
+        await NextPushAsync(browser.Path, 1);
+    }
+
+    [Fact]
     public async Task A_subscription_the_push_service_dropped_is_dropped_too()
     {
         var (ann, ben, _) = await PeopleAsync();

@@ -77,6 +77,8 @@ export interface UserSettings {
   notificationSounds?: Partial<Record<"messages" | "activity" | "urgent" | "meetings", "chime" | "bright" | "low" | "tap">>;
   /** "Mute all notifications (except for calls and meetings)" (T-572). */
   muteAllNotifications?: boolean;
+  /** All notifications paused until then (T-850), ISO time; null or past when not paused. */
+  notificationsPausedUntil?: string | null;
   /** Urgent messages' sound, and the sound of calls, requests to join and meeting starts (T-571). */
   urgentSound?: boolean;
   callSounds?: boolean;
