@@ -648,6 +648,11 @@ describe("call view", () => {
     const recording = { ...call, recording: { startedBy: "other" } } as never;
     const before = useSession.getState().me;
     chime.mockClear();
+    // The tone is followed by a spoken sentence (T-858).
+    const said: string[] = [];
+    const speech = { speak: (u: { text: string }) => said.push(u.text), cancel: () => undefined };
+    vi.stubGlobal("speechSynthesis", speech);
+    vi.stubGlobal("SpeechSynthesisUtterance", class { lang = ""; constructor(public text: string) {} });
     try {
       useSession.setState({ me: { ...(before ?? {}), recordingAudioNotification: false } as never });
       const { rerender, unmount } = render(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={call} role={0} permissions={15} onHangUp={() => undefined} />);
@@ -662,7 +667,9 @@ describe("call view", () => {
       again.rerender(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={recording} role={0} permissions={15} onHangUp={() => undefined} />);
       expect(chime).toHaveBeenLastCalledWith("bright");
       expect(chime).toHaveBeenCalledTimes(2);
+      expect(said).toEqual(["Recording has stopped.", "This call is now being recorded."]);
     } finally {
+      vi.unstubAllGlobals();
       useSession.setState({ me: before });
     }
   });

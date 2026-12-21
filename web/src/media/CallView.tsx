@@ -572,8 +572,15 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   useEffect(() => {
     if (recordingBefore.current === recordingNow) return;
     recordingBefore.current = recordingNow;
-    if (recordingSound) playChime(recordingNow ? "bright" : "low");
-  }, [recordingNow, recordingSound]);
+    if (!recordingSound) return;
+    playChime(recordingNow ? "bright" : "low");
+    // Then said in words (T-858; Message Center RM559609, updated 2026-12-16: "plays an audio announcement when recording or transcription
+    // starts"; "improves accessibility awareness"), in my language.
+    if (typeof window.speechSynthesis === "undefined") return;
+    const utterance = new SpeechSynthesisUtterance(t(recordingNow ? "call.recordingAnnounceStart" : "call.recordingAnnounceStop"));
+    utterance.lang = i18n.language;
+    window.speechSynthesis.speak(utterance);
+  }, [recordingNow, recordingSound, t, i18n.language]);
   // "Always use dark theme for calls and meetings" (T-585).
   const darkCalls = useSession((state) => state.settings?.darkCalls === true);
   const pageTheme = useResolvedTheme(useSession((state) => state.settings?.theme ?? "light"));

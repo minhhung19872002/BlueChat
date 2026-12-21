@@ -2061,6 +2061,8 @@
     "prepare": "Soạn một thăm dò"
   },
   "call": {
+    "recordingAnnounceStart": "Cuộc gọi này đang được ghi lại.",
+    "recordingAnnounceStop": "Đã dừng ghi.",
     "sensitivity": "Độ nhạy: {name}",
     "moreControls": "Nút khác",
     "arrangeControls": "Các nút trên thanh",
