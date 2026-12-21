@@ -40,8 +40,17 @@ describe("a meeting's recap in its own window (T-879)", () => {
     open.mockRestore();
   });
 
+  it("opens a recap shared with me although the meeting is not mine to see (T-881)", async () => {
+    get.mockRejectedValue(new Error("not found"));
+    recap.mockResolvedValue({ meetingId: "m3", title: "Retro", conversationId: "chat-m3", chatMessages: 1, questions: 0, answeredQuestions: 0,
+      canSeeAttendance: false, rooms: [], polls: [], notes: null });
+    page("m3");
+    expect(await screen.findByRole("region", { name: "Recap · Retro" })).toBeTruthy();
+  });
+
   it("says so when the meeting does not let me in", async () => {
     get.mockRejectedValue(new Error("forbidden"));
+    recap.mockRejectedValue(new Error("not found"));
     page("m2");
     expect(await screen.findByText(/You don't have access to this recap/)).toBeTruthy();
   });

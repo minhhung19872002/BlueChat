@@ -1,11 +1,13 @@
+using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using BlueChat.Domain;
 using BlueChat.TestSupport;
 using static BlueChat.IntegrationTests.StackFixture;
 
 namespace BlueChat.IntegrationTests;
 
-/// <summary>A recap lists the latest times the meeting met, and more on asking ("Load more meetings", T-880).</summary>
+/// <summary>A recap lists the latest times the meeting met, and more on asking ("Load more meetings", T-880); sharing it (T-881).</summary>
 [Collection(StackCollection.Name)]
 public sealed class RecapOccurrencesTests(StackFixture stack)
 {
@@ -38,5 +40,46 @@ public sealed class RecapOccurrencesTests(StackFixture stack)
         var all = await DataAsync(await org.GetAsync($"/api/v1/meetings/{meetingId}/recap?rooms=100"));
         all.GetProperty("rooms").GetArrayLength().Should().Be(52);
         all.GetProperty("moreRooms").GetBoolean().Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Sharing_a_recap_lets_the_people_open_it_and_tells_them_but_not_the_meeting()
+    {
+        var tenant = "rshr-" + Guid.NewGuid().ToString("N")[..10];
+        async Task<(HttpClient Client, Guid Id)> PersonAsync(string name)
+        {
+            var client = stack.Client(stack.BlueId.Token(TestUser.New(tenant, name)), "en");
+            return (client, (await DataAsync(await client.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid());
+        }
+
+        var org = await PersonAsync("Org");
+        var an = await PersonAsync("An");
+        var cat = await PersonAsync("Cat");
+        var created = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Planning", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddMinutes(30), timeZone = "UTC",
+            invitees = new object[] { new { userId = an.Id, required = true } },
+        }));
+        var meetingId = created.GetProperty("meeting").GetProperty("id").GetGuid();
+        var recap = $"/api/v1/meetings/{meetingId}/recap";
+        (await cat.Client.GetAsync(recap)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        // An invitee shares it; a second share of the same person adds no one.
+        (await DataAsync(await an.Client.PostAsJsonAsync($"{recap}/shares", new { userIds = new[] { cat.Id } }))).GetInt32().Should().Be(1);
+        (await DataAsync(await an.Client.PostAsJsonAsync($"{recap}/shares", new { userIds = new[] { cat.Id } }))).GetInt32().Should().Be(0);
+        (await DataAsync(await cat.Client.GetAsync(recap))).GetProperty("title").GetString().Should().Be("Planning");
+        (await cat.Client.GetAsync($"/api/v1/meetings/{meetingId}")).StatusCode.Should().Be(HttpStatusCode.NotFound, "the recap, not the meeting");
+        var told = (await DataAsync(await cat.Client.GetAsync("/api/v1/activity"))).EnumerateArray()
+            .Where(e => e.GetProperty("kind").GetInt32() == (int)ActivityKind.RecapShared).ToList();
+        told.Should().ContainSingle();
+        told[0].GetProperty("meetingId").GetGuid().Should().Be(meetingId);
+        told[0].GetProperty("detail").GetString().Should().Be("Planning");
+        told[0].GetProperty("actorName").GetString().Should().Be("An");
+
+        // Only those who may see the meeting share it, and only with people of the organisation.
+        (await cat.Client.PostAsJsonAsync($"{recap}/shares", new { userIds = new[] { org.Id } })).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        var stranger = await org.Client.PostAsJsonAsync($"{recap}/shares", new { userIds = new[] { Guid.NewGuid() } });
+        stranger.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await stranger.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().Should().Be("recap_share_people_invalid");
     }
 }

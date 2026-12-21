@@ -1418,6 +1418,9 @@ public enum ActivityKind
 
     /// <summary>A team this person owns expires soon (T-741): the days left in <c>Detail</c>; the entry opens the team.</summary>
     TeamExpiring,
+
+    /// <summary>Someone shared a meeting's recap with this person (T-881): the title in <c>Detail</c>; the entry opens the recap.</summary>
+    RecapShared,
 }
 
 /// <summary>activity.items: one entry of a person's activity feed (spec 8.4). What it points at (conversation, message,
@@ -1447,6 +1450,9 @@ public sealed class ActivityItem : Entity
     /// <summary>An app notification's chainId: a later one from the same app with the same chain replaces it ("Used to override a previous
     /// notification").</summary>
     public long? ChainId { get; set; }
+
+    /// <summary>The meeting a recap share points at (T-881).</summary>
+    public Guid? MeetingId { get; set; }
 
     public DateTimeOffset? ReadAt { get; set; }
 }
@@ -2401,6 +2407,16 @@ public sealed class MeetingQuestionVote : Entity
 }
 
 /// <summary>meeting.question_reactions: one person's emoji on a Q&amp;A question (T-873); several emojis each, one of each.</summary>
+/// <summary>meeting.recap_shares: someone a meeting's recap was shared with (T-881); they may open the recap, not the meeting.</summary>
+public sealed class MeetingRecapShare : Entity
+{
+    public Guid MeetingId { get; set; }
+
+    public Guid UserId { get; set; }
+
+    public Guid SharedBy { get; set; }
+}
+
 public sealed class MeetingQuestionReaction : Entity
 {
     public Guid QuestionId { get; set; }

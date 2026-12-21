@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useParams } from "react-router-dom";
-import { meetingsApi } from "../../api/meetings";
+import { meetingsApi, recapMeeting } from "../../api/meetings";
 import { AttendanceDialog } from "./AttendanceDialog";
 import { RecapDialog } from "./RecapDialog";
 import "./CalendarWorkspace.css";
@@ -14,7 +14,9 @@ import "./CalendarWorkspace.css";
 export default function MeetingRecapPage() {
   const { t } = useTranslation();
   const { id = "" } = useParams();
-  const meeting = useQuery({ queryKey: ["meeting", id], queryFn: () => meetingsApi.get(id), enabled: id !== "", retry: false });
+  // A recap shared with me (T-881) opens without the meeting.
+  const meeting = useQuery({ queryKey: ["meeting-or-recap", id], queryFn: () => meetingsApi.get(id).catch(() => meetingsApi.recap(id).then(recapMeeting)),
+    enabled: id !== "", retry: false });
   const [attendance, setAttendance] = useState(false);
   if (meeting.isError) return <p role="alert" className="bc-recap-page">{t("recap.noAccess")}</p>;
   if (!meeting.data) return null;

@@ -97,6 +97,11 @@ public sealed class MeetingsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<MeetingRecapDto>> Recap(Guid meetingId, [FromQuery] int rooms = GetMeetingRecap.DefaultRooms, CancellationToken ct = default) =>
         ApiResponse.Ok(await mediator.Send(new GetMeetingRecap(meetingId, rooms), ct));
 
+    /// <summary>"Share" the recap (T-881): the people get the recap and are told; how many were new.</summary>
+    [HttpPost("{meetingId:guid}/recap/shares")]
+    public async Task<ApiResponse<int>> ShareRecap(Guid meetingId, [FromBody] ShareRecapBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new ShareMeetingRecap(meetingId, body.UserIds ?? []), ct));
+
     /// <summary>The meeting's notes (T-173): its people read and write them together, kept after the meeting.</summary>
     [HttpGet("{meetingId:guid}/notes")]
     public async Task<ApiResponse<MeetingNoteDto>> Notes(Guid meetingId, CancellationToken ct) =>
@@ -291,3 +296,5 @@ public sealed class MeetingsController(IMediator mediator) : ControllerBase
 }
 
 public sealed record ForwardMeetingRequest(IReadOnlyList<Guid>? UserIds, string? Note, DateTimeOffset? OccurrenceStart = null);
+
+public sealed record ShareRecapBody(IReadOnlyList<Guid>? UserIds);

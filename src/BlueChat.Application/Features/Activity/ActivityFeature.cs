@@ -25,7 +25,8 @@ public enum ActivityFilter
 /// <summary>One entry as its owner sees it. <c>Preview</c> is the start of the message, <c>Place</c> the chat or "team ·
 /// channel" it is in; <c>PostId</c> opens a channel post in context.</summary>
 public sealed record ActivityItemDto(Guid Id, ActivityKind Kind, Guid? ActorId, string? ActorName, Guid? ConversationId, Guid? MessageId,
-    Guid? TeamId, Guid? ChannelId, Guid? PostId, string? Preview, string? Place, string? Detail, DateTimeOffset CreatedAt, bool Read, long? Sequence = null);
+    Guid? TeamId, Guid? ChannelId, Guid? PostId, string? Preview, string? Place, string? Detail, DateTimeOffset CreatedAt, bool Read, long? Sequence = null,
+    Guid? MeetingId = null);
 
 public sealed record GetActivity(ActivityFilter Filter = ActivityFilter.All, DateTimeOffset? Before = null, int Limit = 50) : IRequest<IReadOnlyList<ActivityItemDto>>;
 
@@ -117,7 +118,7 @@ public sealed class GetActivityHandler(BlueChatDbContext db, ICurrentUser curren
             row.item.TeamId, row.item.ChannelId, row.item.ChannelId is null ? null : row.item.ConversationId,
             row.Text is null ? row.item.Preview : row.Text.Length > PreviewLength ? row.Text[..PreviewLength] + "…" : row.Text,
             row.Channel is not null ? $"{row.Team} · {row.Channel}" : row.Chat ?? row.Team, row.item.Detail, row.item.CreatedAt, row.item.ReadAt is not null,
-            row.Sequence)).ToList();
+            row.Sequence, row.item.MeetingId)).ToList();
     }
 }
 

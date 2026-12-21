@@ -780,6 +780,7 @@
       "meetingForwarded": "{name} forwarded {title}",
       "meetingUpdated": "{name} updated {title}",
       "meetingCancelled": "{name} cancelled {title}",
+      "recapShared": "{name} shared the recap of {title}",
       "teamExpiring": "{place} expires in {title} days. Renew it in Manage team to keep it.",
       "meetingStarted": "{name} started a meeting in {place}: {title}",
       "addedAsDelegate": "{name} made you their delegate: their calls can ring you",
@@ -2977,6 +2978,10 @@
     "titleOf": "Notes: {title}"
   },
   "recap": {
+    "share": "Share",
+    "shareSend": "Share",
+    "shared": "Shared. {count} new people can open the recap.",
+    "shareFailed": "The recap couldn't be shared.",
     "loadMore": "Load more meetings",
     "popOut": "Open in new window",
     "copyLink": "Copy link",

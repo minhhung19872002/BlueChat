@@ -331,6 +331,15 @@ public sealed class ActivityFeed(BlueChatDbContext db, ICurrentUser currentUser,
         }
     }
 
+    /// <summary>Someone shared a meeting's recap with this person (T-881).</summary>
+    public void RecapShared(Guid userId, Guid meetingId, string title)
+    {
+        if (userId != currentUser.UserId)
+        {
+            Add(new ActivityItem { UserId = userId, Kind = ActivityKind.RecapShared, ActorId = currentUser.UserId, MeetingId = meetingId, Detail = Short(title) });
+        }
+    }
+
     /// <summary>An invitee answered the organiser's meeting (T-549; "the organizer will be notified of your response"), with their note.</summary>
     public void MeetingResponded(Guid organizerId, Guid conversationId, string title, int response, string? note)
     {

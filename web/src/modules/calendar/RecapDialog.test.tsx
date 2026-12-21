@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../i18n";
@@ -7,12 +7,14 @@ import type { Meeting } from "../../api/meetings";
 
 const recap = vi.fn();
 const deleteRecap = vi.fn();
+const shareRecap = vi.fn();
 vi.mock("../../api/meetings", async (original) => ({
   ...(await original<typeof import("../../api/meetings")>()),
-  meetingsApi: { recap: (id: string, rooms?: number) => rooms === undefined ? recap(id) : recap(id, rooms), deleteRecap: (id: string) => deleteRecap(id) },
+  meetingsApi: { recap: (id: string, rooms?: number) => rooms === undefined ? recap(id) : recap(id, rooms), deleteRecap: (id: string) => deleteRecap(id), shareRecap: (id: string, ids: string[]) => shareRecap(id, ids) },
 }));
 const chatFiles = vi.fn((_id: string, _images: boolean) => Promise.resolve([] as unknown[]));
-vi.mock("../../api/client", () => ({ api: { chatFiles: (id: string, images: boolean) => chatFiles(id, images) } }));
+const people = vi.fn((_q: string) => Promise.resolve([{ userId: "u-cat", displayName: "Cat Tran", email: "cat@x.test" }]));
+vi.mock("../../api/client", () => ({ api: { chatFiles: (id: string, images: boolean) => chatFiles(id, images), people: (q: string) => people(q) } }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 const { RecapDialog } = await import("./RecapDialog");
@@ -71,6 +73,20 @@ describe("meeting recap", () => {
     expect(await screen.findByRole("option", { name: "All (3)" })).toBeTruthy();
     expect(recap).toHaveBeenLastCalledWith("m1", 100);
     expect(screen.queryByRole("button", { name: "Load more meetings" })).toBeNull();
+  });
+
+  it("shares the recap with the people picked (T-881)", async () => {
+    recap.mockResolvedValue({ meetingId: "m1", title: "Weekly", conversationId: "chat-m1", chatMessages: 0, questions: 0, answeredQuestions: 0,
+      canSeeAttendance: false, rooms: [], polls: [], notes: null });
+    shareRecap.mockResolvedValue(1);
+    show();
+    fireEvent.click(await screen.findByRole("button", { name: "Share" }));
+    const panel = screen.getByRole("group", { name: "Share" });
+    fireEvent.change(within(panel).getByRole("textbox"), { target: { value: "cat" } });
+    fireEvent.click(await within(panel).findByText("Cat Tran"));
+    fireEvent.click(within(panel).getByRole("button", { name: "Share" }));
+    expect(await screen.findByText("Shared. 1 new people can open the recap.")).toBeTruthy();
+    expect(shareRecap).toHaveBeenCalledWith("m1", ["u-cat"]);
   });
 
   it("copies a link that opens the recap (T-878)", async () => {

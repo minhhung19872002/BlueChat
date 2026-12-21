@@ -229,6 +229,18 @@ public sealed class MeetingAccess(BlueChatDbContext db, ICurrentUser currentUser
         return meeting;
     }
 
+    /// <summary>Who may open a meeting's recap: those who may see the meeting, and those it was shared with (T-881).</summary>
+    public async Task<Meeting> RequireRecapAsync(Guid meetingId, CancellationToken ct)
+    {
+        var me = currentUser.UserId;
+        if (await db.MeetingRecapShares.AnyAsync(s => s.MeetingId == meetingId && s.UserId == me, ct))
+        {
+            return await db.Meetings.FirstOrDefaultAsync(m => m.Id == meetingId, ct) ?? throw AppException.NotFound("meeting_not_found");
+        }
+
+        return await RequireAsync(meetingId, ct);
+    }
+
     public async Task<Meeting> RequireOrganizerAsync(Guid meetingId, CancellationToken ct)
     {
         var meeting = await RequireAsync(meetingId, ct);

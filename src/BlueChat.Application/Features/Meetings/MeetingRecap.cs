@@ -5,6 +5,7 @@ using BlueChat.Infrastructure.Configuration;
 using BlueChat.Infrastructure.Storage;
 using BlueChat.Infrastructure.Identity;
 using BlueChat.Infrastructure.Persistence;
+using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -37,7 +38,7 @@ public sealed class GetMeetingRecapHandler(BlueChatDbContext db, ICurrentUser cu
 {
     public async Task<MeetingRecapDto> Handle(GetMeetingRecap request, CancellationToken ct)
     {
-        var meeting = await access.RequireAsync(request.MeetingId, ct);
+        var meeting = await access.RequireRecapAsync(request.MeetingId, ct);
         var runs = Organizers.Includes(meeting, currentUser.UserId);
         var take = Math.Clamp(request.Rooms, 1, GetMeetingRecap.MaxRooms);
         var rooms = await db.Calls.AsNoTracking().Where(c => c.ConversationId == meeting.ConversationId).OrderByDescending(c => c.CreatedAt).Take(take + 1)
@@ -113,5 +114,54 @@ public sealed class DeleteMeetingRecapHandler(BlueChatDbContext db, ICurrentUser
 
         await db.SaveChangesAsync(ct);
         return deleted;
+    }
+}
+
+/// <summary>
+/// "Share" a recap (T-881; Microsoft Support "Recap in Microsoft Teams", read 2026-12-21: "Open the recap and select Share. Add recipients
+/// names, emails, groups, or tags. Then, select Share. The specified people will have recap access when you share."): anyone who may see
+/// the meeting gives people of the organisation the recap (not the meeting, its chat or its recordings, which keep their own rules). Each
+/// new person is told in their activity. Returns how many were new.
+/// </summary>
+public sealed record ShareMeetingRecap(Guid MeetingId, IReadOnlyList<Guid> UserIds) : IRequest<int>;
+
+public sealed class ShareMeetingRecapValidator : AbstractValidator<ShareMeetingRecap>
+{
+    public const int MaxPerShare = 50;
+    public const int MaxShares = 500;
+
+    public ShareMeetingRecapValidator() =>
+        RuleFor(x => x.UserIds).NotEmpty().Must(ids => ids.Count <= MaxPerShare && ids.All(id => id != Guid.Empty));
+}
+
+public sealed class ShareMeetingRecapHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access,
+    BlueChat.Infrastructure.Activity.ActivityFeed activity) : IRequestHandler<ShareMeetingRecap, int>
+{
+    public async Task<int> Handle(ShareMeetingRecap request, CancellationToken ct)
+    {
+        var meeting = await access.RequireAsync(request.MeetingId, ct);
+        var ids = request.UserIds.Distinct().ToList();
+        // People of this organisation only (the query filter keeps to the tenant), and not guests.
+        var people = await db.Users.AsNoTracking().Where(u => ids.Contains(u.Id) && !u.IsGuest).Select(u => u.Id).ToListAsync(ct);
+        if (people.Count != ids.Count)
+        {
+            throw AppException.BadRequest("recap_share_people_invalid");
+        }
+
+        var already = await db.MeetingRecapShares.Where(s => s.MeetingId == meeting.Id && ids.Contains(s.UserId)).Select(s => s.UserId).ToListAsync(ct);
+        var added = ids.Except(already).ToList();
+        if (await db.MeetingRecapShares.CountAsync(s => s.MeetingId == meeting.Id, ct) + added.Count > ShareMeetingRecapValidator.MaxShares)
+        {
+            throw AppException.Conflict("recap_shares_full");
+        }
+
+        foreach (var userId in added)
+        {
+            db.MeetingRecapShares.Add(new MeetingRecapShare { MeetingId = meeting.Id, UserId = userId, SharedBy = currentUser.UserId });
+            activity.RecapShared(userId, meeting.Id, meeting.Title);
+        }
+
+        await db.SaveChangesAsync(ct);
+        return added.Count;
     }
 }

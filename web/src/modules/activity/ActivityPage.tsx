@@ -15,7 +15,7 @@ import { ActivityWorkspace, type ActivityItem, type ActivityKind as ViewKind } f
 const activityKey = ["activity"] as const;
 
 const MEETING_KINDS = new Set<number>([ActivityKind.MeetingInvite, ActivityKind.MeetingForwarded, ActivityKind.MeetingResponse, ActivityKind.MeetingUpdated,
-  ActivityKind.MeetingCancelled]);
+  ActivityKind.MeetingCancelled, ActivityKind.RecapShared]);
 
 function viewKind(kind: number): ViewKind {
   if (kind === ActivityKind.TagMention) return "tagMention";
@@ -35,7 +35,7 @@ const TEXT_KEYS: Record<number, string> = {
   [ActivityKind.MeetingInvite]: "meetingInvite", [ActivityKind.TeamJoinRequest]: "teamJoinRequest", [ActivityKind.AppNotification]: "appNotification", [ActivityKind.Reminder]: "reminder",
   [ActivityKind.MeetingForwarded]: "meetingForwarded", [ActivityKind.AddedAsDelegate]: "addedAsDelegate",
   [ActivityKind.MeetingUpdated]: "meetingUpdated", [ActivityKind.MeetingCancelled]: "meetingCancelled", [ActivityKind.MeetingStarted]: "meetingStarted",
-  [ActivityKind.TeamExpiring]: "teamExpiring",
+  [ActivityKind.TeamExpiring]: "teamExpiring", [ActivityKind.RecapShared]: "recapShared",
 };
 
 /** An answer to my meeting (T-549): "1|Title" — which answer, and the meeting's title. */
@@ -47,6 +47,8 @@ function responseText(entry: ActivityEntry): { key: string; title: string } {
 
 /** Where an entry leads: a chat at the message, a channel post, or a team. */
 export function activityTarget(entry: ActivityEntry): string | null {
+  // A recap shared with me (T-881) opens that recap.
+  if (entry.kind === ActivityKind.RecapShared && entry.meetingId) return `/calendar?recap=${entry.meetingId}`;
   if (MEETING_KINDS.has(entry.kind)) return "/calendar";
   // Made someone's delegate (T-530): where the people I take calls for are listed.
   if (entry.kind === ActivityKind.AddedAsDelegate) return "/settings";

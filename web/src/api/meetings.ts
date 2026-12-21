@@ -309,6 +309,8 @@ export const meetingsApi = {
   recaps: ({ q, attended, recorded, missed = false, followed = false }: { q: string; attended: boolean; recorded: boolean; missed?: boolean;
     followed?: boolean }) => request<MeetingRecapItem[]>("GET",
     `/api/v1/meetings/recaps?q=${encodeURIComponent(q)}&attended=${attended}&recorded=${recorded}&missed=${missed}&followed=${followed}`),
+  /** "Share" the recap with people (T-881): how many were new. */
+  shareRecap: (id: string, userIds: string[]) => request<number>("POST", `/api/v1/meetings/${id}/recap/shares`, { userIds }),
   /** "Delete recap content" (T-340): the recordings and notes, for organisers; how many parts went. */
   deleteRecap: (id: string) => request<number>("DELETE", `/api/v1/meetings/${id}/recap`),
   /** The meeting's notes (T-173), written together; a save names the version it started from. */
@@ -386,3 +388,8 @@ export const meetingsApi = {
   /** Takes a cancelled meeting off my own calendar (T-456). */
   removeFromCalendar: (id: string) => request<boolean>("POST", `/api/v1/meetings/${id}/remove-from-calendar`),
 };
+
+/** The meeting as far as a recap shows it (T-881), for someone the recap was shared with who cannot see the meeting itself. */
+export function recapMeeting(recap: MeetingRecap): Meeting {
+  return { id: recap.meetingId, title: recap.title, conversationId: recap.conversationId } as Meeting;
+}

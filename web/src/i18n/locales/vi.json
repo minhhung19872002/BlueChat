@@ -780,6 +780,7 @@
       "meetingForwarded": "{name} đã chuyển tiếp cuộc họp: {title}",
       "meetingUpdated": "{name} đã cập nhật {title}",
       "meetingCancelled": "{name} đã huỷ {title}",
+      "recapShared": "{name} đã chia sẻ tổng kết cuộc họp: {title}",
       "teamExpiring": "Nhóm {place} sẽ hết hạn sau {title} ngày. Gia hạn trong trang quản lý nhóm để giữ nhóm.",
       "meetingStarted": "{name} đã bắt đầu cuộc họp trong {place}: {title}",
       "addedAsDelegate": "{name} đã chọn bạn làm người được ủy quyền: cuộc gọi tới họ có thể đổ chuông cho bạn",
@@ -2977,6 +2978,10 @@
     "titleOf": "Ghi chú: {title}"
   },
   "recap": {
+    "share": "Chia sẻ",
+    "shareSend": "Chia sẻ",
+    "shared": "Đã chia sẻ. Thêm {count} người mở được tổng kết.",
+    "shareFailed": "Không chia sẻ được tổng kết.",
     "loadMore": "Tải thêm lần họp",
     "popOut": "Mở trong cửa sổ mới",
     "copyLink": "Sao chép liên kết",

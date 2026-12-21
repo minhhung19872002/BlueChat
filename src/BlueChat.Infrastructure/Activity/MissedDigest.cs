@@ -26,7 +26,9 @@ public static class ActivityVisibility
         return db.ActivityItems.Where(item => item.UserId == userId && item.CreatedAt > from
             // Being made someone's delegate (T-530) points at nothing to read.
             && (item.Kind == ActivityKind.AddedAsDelegate
-            || ((item.MessageId == null || db.Messages.Any(message => message.Id == item.MessageId && message.DeletedAt == null))
+            // A shared recap (T-881): while the share stands.
+            || (item.Kind == ActivityKind.RecapShared && db.MeetingRecapShares.Any(share => share.MeetingId == item.MeetingId && share.UserId == userId))
+            || (item.Kind != ActivityKind.RecapShared && (item.MessageId == null || db.Messages.Any(message => message.Id == item.MessageId && message.DeletedAt == null))
             && (item.ChannelId != null
                 ? channels.Any(channel => channel.Id == item.ChannelId)
                 : item.ConversationId != null

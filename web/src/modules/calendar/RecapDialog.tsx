@@ -8,7 +8,11 @@ import { AttachmentList } from "../chat/Attachments";
 import { api } from "../../api/client";
 import { callDuration } from "../../media/duration";
 import { popOutRecap } from "../../layout/popOut";
+import type { Person } from "../../api/types";
+import { PeoplePicker } from "../chat/ChatPeople";
 import "./CalendarWorkspace.css";
+
+const searchPeople = (query: string) => api.people(query);
 
 /**
  * After a meeting (T-177): each time it met and how many came, its chat, notes, Q&A and polls in one place; attendance for
@@ -37,6 +41,20 @@ export function RecapDialog({ meeting, onAttendance, onClose, inPage = false }: 
   // T-878 (Microsoft Support "Recap in Microsoft Teams", read 2026-12-21): "Share the link to a recap with anyone in your org for easier
   // reference to past content." The link opens this recap from the calendar; the meeting's own access rules still decide who sees it.
   const [linkState, setLinkState] = useState<"copied" | "failed" | null>(null);
+  // "select Share. Add recipients names … The specified people will have recap access when you share." (T-881)
+  const [sharing, setSharing] = useState(false);
+  const [shareWith, setShareWith] = useState<Person[]>([]);
+  const [shareState, setShareState] = useState<{ ok: boolean; count: number } | null>(null);
+  const share = async () => {
+    try {
+      const added = await meetingsApi.shareRecap(meeting.id, shareWith.map((p) => p.userId));
+      setShareState({ ok: true, count: added });
+      setShareWith([]);
+      setSharing(false);
+    } catch {
+      setShareState({ ok: false, count: 0 });
+    }
+  };
   const copyLink = async () => {
     try {
       await navigator.clipboard.writeText(`${window.location.origin}/calendar?recap=${encodeURIComponent(meeting.id)}`);
@@ -71,7 +89,13 @@ export function RecapDialog({ meeting, onAttendance, onClose, inPage = false }: 
         <button type="button" aria-haspopup="menu" aria-expanded={more} onClick={() => setMore((open) => !open)}>{t("recap.moreOptions")}</button>
         {more && <div role="menu"><button type="button" role="menuitem" onClick={() => void deleteContent()}>{t("recap.deleteContent")}</button></div>}
       </div>}
+      <button type="button" aria-expanded={sharing} onClick={() => { setSharing((open) => !open); setShareState(null); }}>{t("recap.share")}</button>
       <button type="button" className="bc-recap-copy" onClick={() => void copyLink()}>{t("recap.copyLink")}</button>
+      {sharing && <div className="bc-recap-share" role="group" aria-label={t("recap.share")}>
+        <PeoplePicker search={searchPeople} chosen={shareWith} onChange={setShareWith} />
+        <button type="button" className="bc-primary" disabled={shareWith.length === 0} onClick={() => void share()}>{t("recap.shareSend")}</button>
+      </div>}
+      {shareState && <p role="status">{shareState.ok ? t("recap.shared", { count: shareState.count }) : t("recap.shareFailed")}</p>}
       {/* "Open meeting recap in new window" (T-879; Microsoft Support "Recap in Microsoft Teams", read 2026-12-21). */}
       {!inPage && <button type="button" onClick={() => { popOutRecap(meeting.id); onClose(); }}>{t("recap.popOut")}</button>}
       {linkState && <p role="status">{t(linkState === "copied" ? "recap.linkCopied" : "recap.linkFailed")}</p>}

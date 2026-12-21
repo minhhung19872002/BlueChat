@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useCalls } from "../../media/CallProvider";
-import { MEETING_CATEGORIES, MeetingResponse, meetingsApi, type Meeting } from "../../api/meetings";
+import { MEETING_CATEGORIES, MeetingResponse, meetingsApi, type Meeting, recapMeeting } from "../../api/meetings";
 import { holidaysApi, holidaysOn } from "../../api/holidays";
 import { localeWeekStart } from "../../format";
 import { useSession } from "../../store/session";
@@ -151,7 +151,9 @@ export function CalendarWorkspace() {
   useEffect(() => {
     if (!linkedRecap) return;
     let live = true;
-    meetingsApi.get(linkedRecap).then((m) => { if (live) setRecapOf(m); }, () => { if (live) setNotice(t("recap.noAccess")); });
+    // A recap shared with me (T-881) opens without the meeting: built from the recap itself.
+    meetingsApi.get(linkedRecap).catch(() => meetingsApi.recap(linkedRecap).then(recapMeeting))
+      .then((m) => { if (live) setRecapOf(m); }, () => { if (live) setNotice(t("recap.noAccess")); });
     return () => { live = false; };
   }, [linkedRecap, t]);
   const closeRecap = () => {
