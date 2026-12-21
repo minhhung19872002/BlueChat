@@ -949,7 +949,7 @@ export function toMessageView(message: ChatMessage, currentUserId: string | unde
   if (message.kind === MessageKind.System && message.event) {
     // A ready recording links to its player; its id is the event's title (T-174).
     const link = message.event.type === "recording.ready" && message.event.title
-      ? { href: `/recordings/${message.event.title}`, label: t("recording.watch") } : undefined;
+      ? { href: `/recordings/${message.event.title}`, label: t("recording.watch"), recordingId: message.event.title } : undefined;
     return { id: message.id, author: "", text: systemText(message.event, person, t), files: [], own, system: true, link };
   }
 

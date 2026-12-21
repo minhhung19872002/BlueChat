@@ -1,7 +1,7 @@
 import { BookOutlined, DeleteOutlined, EditOutlined, PaperClipOutlined, PushpinOutlined, RollbackOutlined, SendOutlined, SmileOutlined, UndoOutlined, LinkOutlined } from "@ant-design/icons";
 import { ReadingView } from "./ReadingView";
 import { PersonName } from "../../presence/PersonCard";
-import { useRef, useState, useEffect } from "react";
+import { lazy, Suspense, useRef, useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { PreviewImage } from "./PreviewImage";
@@ -19,6 +19,8 @@ import { AdaptiveCard, type CardAction } from "./AdaptiveCard";
 import { RemindMe } from "./RemindMe";
 import { ReportMessage } from "./ReportMessage";
 import { TrustBadge } from "./TrustBadge";
+// Loaded only for a recording notice (T-887): it brings the API client along.
+const RecordingExpiryNote = lazy(() => import("./RecordingExpiryNote").then((m) => ({ default: m.RecordingExpiryNote })));
 
 /** Offered first when adding a reaction; any other single emoji can be added through the API. */
 export const QUICK_REACTIONS = ["👍", "❤️", "😄", "🎉", "👀", "✅"] as const;
@@ -92,7 +94,8 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
   }, [picking]);
   // My single-character shortcuts (T-536), over BlueChat's defaults.
   const keys = effectiveShortcuts(useSession((state) => state.settings?.messageShortcuts));
-  if (message.system) return <p className="bc-chat-notice">{message.text}{message.link && <> <Link to={message.link.href}>{message.link.label}</Link></>}</p>;
+  if (message.system) return <p className="bc-chat-notice">{message.text}{message.link && <> <Link to={message.link.href}>{message.link.label}</Link></>}
+    {message.link?.recordingId && <Suspense fallback={null}><RecordingExpiryNote recordingId={message.link.recordingId} /></Suspense>}</p>;
 
   if (message.deleted) {
     return (

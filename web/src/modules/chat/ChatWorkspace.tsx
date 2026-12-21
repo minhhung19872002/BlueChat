@@ -100,7 +100,7 @@ export interface ChatMessageView {
   /** Removed by the organisation's retention policy (T-250). */
   purged?: boolean;
   /** A system notice's link (a ready recording, T-174). */
-  link?: { href: string; label: string };
+  link?: { href: string; label: string; recordingId?: string };
 }
 /** A saved message as listed in the saved view. */
 /** `open` and `unsave` replace the defaults for a channel message (T-027), which opens in its channel. */
