@@ -763,3 +763,15 @@
 .bc-stage-videos { display: flex; flex-direction: column; gap: 0.4rem; }
 .bc-stage-videos ul { list-style: none; margin: 0; padding: 0; }
 .bc-stage-video-player { width: 100%; max-height: 180px; background: #000; border-radius: 4px; }
+
+/* RTT text style and its own window (T-845). */
+.bc-call-rtt-style { display: flex; gap: 0.75rem; flex-wrap: wrap; padding: 0.25rem 0; }
+.bc-rtt-size-small .bc-call-rtt-feed, .bc-rtt-size-small .bc-call-rtt-typing { font-size: 0.85rem; }
+.bc-rtt-size-medium .bc-call-rtt-feed, .bc-rtt-size-medium .bc-call-rtt-typing { font-size: 1rem; }
+.bc-rtt-size-large .bc-call-rtt-feed, .bc-rtt-size-large .bc-call-rtt-typing { font-size: 1.35rem; }
+.bc-rtt-color-yellow .bc-call-rtt-feed, .bc-rtt-color-yellow .bc-call-rtt-typing { color: #ffd84d; }
+.bc-rtt-color-cyan .bc-call-rtt-feed, .bc-rtt-color-cyan .bc-call-rtt-typing { color: #5ee6ff; }
+.bc-rtt-color-white .bc-call-rtt-feed, .bc-rtt-color-white .bc-call-rtt-typing { color: #fff; background: #000; }
+.bc-rtt-window { margin: 0; height: 100vh; background: #1f1f1f; color: #f5f5f5; }
+.bc-rtt-window > div, .bc-rtt-window .bc-call-rtt { height: 100%; }
+.bc-call-rtt-elsewhere { opacity: 0.8; }
