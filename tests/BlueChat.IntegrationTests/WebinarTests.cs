@@ -227,6 +227,13 @@ public sealed class WebinarTests(StackFixture stack)
 
         // Approved, Dan is an invitee: the webinar is in his calendar and he can open its chat.
         (await DataAsync(await dan.Client.GetAsync($"/api/v1/meetings/{meetingId}"))).GetProperty("title").GetString().Should().Be("Town talk");
+
+        // Q&A leading up to the event (T-872): Dan asks before it starts, the organiser answers, both see it.
+        var question = await DataAsync(await dan.Client.PostAsJsonAsync($"/api/v1/meetings/{meetingId}/questions", new { text = "Will slides be shared?" }));
+        await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/meetings/questions/{question.GetProperty("id").GetGuid()}/replies",
+            new { text = "Yes, after the event.", asOrganizer = true }));
+        var seen = (await DataAsync(await dan.Client.GetAsync($"/api/v1/meetings/{meetingId}/questions"))).EnumerateArray().Single();
+        seen.GetProperty("replies").EnumerateArray().Single().GetProperty("text").GetString().Should().Be("Yes, after the event.");
     }
     [Fact]
     public async Task A_registrant_joins_with_their_own_link_gets_reminders_and_is_told_when_the_webinar_is_cancelled()

@@ -14,6 +14,7 @@ import { BreakoutPanel } from "../../media/BreakoutPanel";
 import { ForwardMeetingDialog } from "./ForwardMeetingDialog";
 import { AttendanceDialog } from "./AttendanceDialog";
 import { MeetingNotesDialog } from "./MeetingNotesDialog";
+import { EventQaSheet } from "./EventQaSheet";
 import { RecapDialog } from "./RecapDialog";
 import { RecapsDialog } from "./RecapsDialog";
 import { Scheduler } from "./Scheduler";
@@ -140,6 +141,7 @@ export function CalendarWorkspace() {
   const [notice, setNotice] = useState<string | null>(null);
   const [attendanceOf, setAttendanceOf] = useState<Meeting | null>(null);
   const [recapOf, setRecapOf] = useState<Meeting | null>(null);
+  const [qaOf, setQaOf] = useState<Meeting | null>(null);
   const [notesOf, setNotesOf] = useState<Meeting | null>(null);
   // My past meetings and their recaps (T-346).
   const [recapsOpen, setRecapsOpen] = useState(false);
@@ -550,6 +552,8 @@ export function CalendarWorkspace() {
                   </>}
                   {!m.cancelled && <button type="button" onClick={() => setNotesOf(m)}>{t("meetingNotes.open")}</button>}
                   <button type="button" onClick={() => setRecapOf(m)}>{t("recap.open")}</button>
+                  {/* An event's Q&A leading up to it and after (T-872). */}
+                  {!m.cancelled && (m.type === WEBINAR || m.type === TOWN_HALL) && <button type="button" onClick={() => setQaOf(m)}>{t("qa.title")}</button>}
                   {m.organizerId === me && m.type === TOWN_HALL && !m.eventStartedAt && <button type="button"
                     onClick={() => void townHallsApi.start(m.id).then(refresh).catch(() => undefined)}>{t("townHall.start")}</button>}
                   {m.type === TOWN_HALL && m.eventStartedAt && !m.cancelled && <button type="button"
@@ -578,6 +582,7 @@ export function CalendarWorkspace() {
         </section>
       </div>
       {recapsOpen && <RecapsDialog onClose={() => setRecapsOpen(false)} onOpen={(meeting) => { setRecapsOpen(false); setRecapOf(meeting); }} />}
+      {qaOf && <EventQaSheet meetingId={qaOf.id} organizer={qaOf.organizerId === me} onClose={() => setQaOf(null)} />}
       {recapOf && <RecapDialog meeting={recapOf} onClose={() => setRecapOf(null)} onAttendance={() => { setAttendanceOf(recapOf); setRecapOf(null); }} />}
       {notesOf && <MeetingNotesDialog meeting={notesOf} onClose={() => setNotesOf(null)} />}
       {attendanceOf && <AttendanceDialog meeting={attendanceOf} onClose={() => setAttendanceOf(null)} />}

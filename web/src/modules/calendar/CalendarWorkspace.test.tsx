@@ -29,6 +29,8 @@ vi.mock("../../api/meetings", async (original) => ({
     cancelOccurrence: (id: string, at: string) => cancelOccurrence(id, at),
     moveOccurrence: (id: string, at: string, start: Date, end: Date) => moveOccurrence(id, at, start, end) },
 }));
+vi.mock("./EventQaSheet", () => ({ EventQaSheet: ({ meetingId, organizer }: { meetingId: string; organizer: boolean }) =>
+  <aside aria-label="Event Q&A">{meetingId}:{String(organizer)}</aside> }));
 const eventChat = vi.fn((_id: string) => Promise.resolve({ conversationId: "staff-chat" }));
 vi.mock("../../api/townhalls", () => ({ townHallsApi: { start: vi.fn(), eventChat: (id: string) => eventChat(id) } }));
 const people = vi.fn((_q: string) => Promise.resolve([] as unknown[]));
@@ -171,6 +173,21 @@ describe("calendar", () => {
     } finally {
       localStorage.removeItem("bc.calendar.savedViews");
       localStorage.removeItem("bc.calendar.declined");
+    }
+  });
+
+  it("opens an event's Q&A ahead of it, for webinars and town halls only (T-872)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-02T03:00:00Z") });
+    try {
+      list.mockResolvedValue([meeting({ startAt: "2026-12-02T02:00:00Z", endAt: "2026-12-02T02:30:00Z" }),
+        meeting({ id: "w1", title: "Launch webinar", type: 4, startAt: "2026-12-02T05:00:00Z", endAt: "2026-12-02T06:00:00Z" })]);
+      renderCalendar();
+      const webinar = (await screen.findByText("Launch webinar")).closest("li")!;
+      expect(within(screen.getByText("Sprint review").closest("li")!).queryByRole("button", { name: "Q&A" })).toBeNull();
+      fireEvent.click(within(webinar).getByRole("button", { name: "Q&A" }));
+      expect(screen.getByRole("complementary", { name: "Event Q&A" }).textContent).toBe("w1:false");
+    } finally {
+      vi.useRealTimers();
     }
   });
 
