@@ -287,8 +287,29 @@ public sealed class DuplicateWebinarHandler(BlueChatDbContext db, MeetingAccess 
         var meeting = await access.RequireOrganizerAsync(request.MeetingId, ct);
         var webinar = await db.Webinars.AsNoTracking().FirstOrDefaultAsync(w => w.MeetingId == request.MeetingId, ct) ?? throw AppException.NotFound("webinar_not_found");
         var settings = WebinarRules.Dto(webinar) with { RecordingId = null, PublishedAt = null };
-        return await mediator.Send(new CreateWebinar(meeting.Title, meeting.DescriptionHtml, meeting.StartAt, meeting.EndAt, meeting.TimeZone,
-            MeetingOptionsDto.Read(meeting.Options).PresenterIds, settings, Publish: false), ct);
+        var options = MeetingOptionsDto.Read(meeting.Options);
+        var copy = await mediator.Send(new CreateWebinar(meeting.Title, meeting.DescriptionHtml, meeting.StartAt, meeting.EndAt, meeting.TimeZone,
+            options.PresenterIds, settings, Publish: false), ct);
+
+        // "the event details, added people and groups, and settings will be copied over" (Events app; Microsoft Support "Schedule a webinar in
+        // Microsoft Teams", read 2026-12-21: co-organizers, event theme, customized emails, meeting options): the people invited by the
+        // organiser (not those a registration made invitees), then the meeting options, the theme and the worded mails.
+        var registrants = await db.WebinarRegistrations.Where(r => r.MeetingId == meeting.Id && r.UserId != null).Select(r => r.UserId!.Value).ToListAsync(ct);
+        var invitees = await db.MeetingInvitees.AsNoTracking().Where(i => i.MeetingId == meeting.Id && (i.UserId == null || !registrants.Contains(i.UserId.Value)))
+            .Select(i => new MeetingInviteeInput(i.UserId, i.Email, i.Required)).ToListAsync(ct);
+        if (invitees.Count > 0)
+        {
+            await mediator.Send(new UpdateMeeting(copy.Id, meeting.Title, meeting.DescriptionHtml, meeting.StartAt, meeting.EndAt, meeting.TimeZone,
+                meeting.Recurrence, invitees), ct);
+        }
+
+        await mediator.Send(new UpdateMeetingOptions(copy.Id, options with { Locked = false }), ct);
+        var target = await db.Meetings.FirstAsync(m => m.Id == copy.Id, ct);
+        (target.ThemeColor, target.BannerFileId, target.LogoFileId) = (meeting.ThemeColor, meeting.BannerFileId, meeting.LogoFileId);
+        var targetWebinar = await db.Webinars.FirstAsync(w => w.MeetingId == copy.Id, ct);
+        (targetWebinar.MailTemplates, targetWebinar.AttendeeMails) = (webinar.MailTemplates, webinar.AttendeeMails);
+        await db.SaveChangesAsync(ct);
+        return await access.DtoAsync(target, ct);
     }
 }
 

@@ -451,7 +451,9 @@ public sealed class UpdateMeetingHandler(BlueChatDbContext db, MeetingAccess acc
         var asAddresses = await db.MeetingInvitees.Where(i => i.MeetingId == meeting.Id && i.Email != null).Select(i => i.Email!).ToListAsync(ct);
         request = request with { Invitees = await external.ResolveAsync(request.Invitees, asAddresses, ct) };
         await access.CheckInviteesAsync(request.Invitees, meeting.OrganizerId, ct);
-        var moved = meeting.StartAt != request.StartAt.ToUniversalTime() || meeting.EndAt != request.EndAt.ToUniversalTime();
+        // Stored to the microsecond: a time sent back as it came is not a move.
+        var moved = (meeting.StartAt - request.StartAt).Duration() >= TimeSpan.FromMilliseconds(1)
+            || (meeting.EndAt - request.EndAt).Duration() >= TimeSpan.FromMilliseconds(1);
         meeting.Title = request.Title.Trim();
         meeting.DescriptionHtml = MeetingRules.CleanDescription(request.DescriptionHtml);
         meeting.StartAt = request.StartAt.ToUniversalTime();
