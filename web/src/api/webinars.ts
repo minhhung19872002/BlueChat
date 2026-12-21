@@ -54,7 +54,9 @@ export interface EventTemplate { id: string; name: string; description: string |
   presenters: { userId: string; displayName: string }[]; settings: WebinarSettings }
 
 /** An organiser's wording of one registrant mail kind (T-655): a subject in place of the usual one, a message above the details. */
-export interface WebinarMailTemplate { subject?: string | null; body?: string | null }
+export interface WebinarMailTemplate { subject?: string | null; body?: string | null;
+  /** The sender's name shown instead of the service's (T-875). */
+  senderName?: string | null }
 
 /** What the registration page shows (anyone with the link for a public webinar). */
 export interface WebinarPage {

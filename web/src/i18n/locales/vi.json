@@ -3852,6 +3852,9 @@
     "window": "Đang hiện sự kiện từ {days} ngày trước tới {days} ngày tới; sự kiện xa hơn xem trên Lịch."
   },
   "webinar": {
+    "mailSender": "Tên người gửi",
+    "mailSenderDefault": "BlueChat",
+    "mailFrom": "Từ: {name}",
     "insights": "Thống kê",
     "insight": {"pageViews": "Lượt xem trang", "registered": "Đã đăng ký", "pending": "Chờ duyệt", "waitlisted": "Danh sách chờ", "rejected": "Bị từ chối", "cancelled": "Đã huỷ", "attended": "Đã tham dự"},
     "statusAll": "Tất cả",

@@ -38,7 +38,9 @@ public sealed record SmtpOptions
 /// One message: plain text and HTML alternatives, UTF-8; an iCalendar invitation adds a third alternative,
 /// text/calendar with its iTIP method (iMIP, RFC 6047 §2.4), which calendar apps show with Accept/Decline.
 /// </summary>
-public sealed record MailMessage(string To, string Subject, string Text, string Html, string? Calendar = null, string? CalendarMethod = null);
+/// <param name="FromName">The sender's name in place of the configured one (T-875); the address is always the configured one.</param>
+public sealed record MailMessage(string To, string Subject, string Text, string Html, string? Calendar = null, string? CalendarMethod = null,
+    string? FromName = null);
 
 public sealed class SmtpException(string message) : Exception(message);
 
@@ -135,7 +137,8 @@ public sealed class SmtpSender(SmtpOptions options, TimeProvider clock)
         var boundary = "bc-" + Guid.NewGuid().ToString("N");
         var domain = options.From[(options.From.IndexOf('@') + 1)..];
         var text = new StringBuilder();
-        text.Append("From: ").Append(Word(options.FromName)).Append(" <").Append(options.From).Append(">\r\n");
+        var fromName = string.IsNullOrWhiteSpace(message.FromName) ? options.FromName : message.FromName.Trim();
+        text.Append("From: ").Append(NameWord(fromName)).Append(" <").Append(options.From).Append(">\r\n");
         text.Append("To: <").Append(message.To).Append(">\r\n");
         text.Append("Subject: ").Append(Word(message.Subject)).Append("\r\n");
         text.Append("Date: ").Append(clock.GetUtcNow().ToString("ddd, dd MMM yyyy HH:mm:ss +0000", CultureInfo.InvariantCulture)).Append("\r\n");
@@ -166,6 +169,15 @@ public sealed class SmtpSender(SmtpOptions options, TimeProvider clock)
     }
 
     /// <summary>RFC 2047 "B" encoded word when the text is not plain printable ASCII.</summary>
+    /// <summary>A display name: an encoded word whenever it holds an RFC 5322 special, so a name can never add an address.</summary>
+    private static string NameWord(string value)
+    {
+        var clean = value.Replace("\r", " ", StringComparison.Ordinal).Replace("\n", " ", StringComparison.Ordinal);
+        return clean.Any(c => c is < ' ' or > '~' || "\"(),.:;<>@[\\]".Contains(c))
+            ? $"=?utf-8?B?{Convert.ToBase64String(Encoding.UTF8.GetBytes(clean))}?="
+            : clean;
+    }
+
     private static string Word(string value)
     {
         var clean = value.Replace("\r", " ", StringComparison.Ordinal).Replace("\n", " ", StringComparison.Ordinal);

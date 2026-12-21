@@ -23,14 +23,16 @@ describe("wording a webinar's registrant mails (T-655)", () => {
     saveMails.mockImplementation((_: string, all: object) => Promise.resolve(all));
     show();
     const preview = () => screen.getByRole("region", { name: "Preview" }).textContent;
-    await waitFor(() => expect(preview()).toBe("Invitation: Launch"));
+    await waitFor(() => expect(preview()).toBe("From: BlueChatInvitation: Launch"));
     fireEvent.change(screen.getByRole("combobox", { name: "Email type" }), { target: { value: "reminder" } });
     fireEvent.change(screen.getByRole("textbox", { name: "Subject" }), { target: { value: "See you soon" } });
     fireEvent.change(screen.getByRole("textbox", { name: "Message" }), { target: { value: "Bring questions" } });
-    expect(preview()).toBe("See you soonBring questions");
+    // T-875: the sender's name.
+    fireEvent.change(screen.getByRole("textbox", { name: "Sender name" }), { target: { value: "Acme Events" } });
+    expect(preview()).toBe("From: Acme EventsSee you soonBring questions");
     fireEvent.click(screen.getByRole("button", { name: "Save emails" }));
     await waitFor(() => expect(saveMails).toHaveBeenCalledWith("m1", {
-      pending: { subject: "We got it", body: null }, reminder: { subject: "See you soon", body: "Bring questions" },
+      pending: { subject: "We got it", body: null }, reminder: { subject: "See you soon", body: "Bring questions", senderName: "Acme Events" },
     }));
     expect(await screen.findByRole("status")).toBeTruthy();
   });

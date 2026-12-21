@@ -640,7 +640,8 @@ public sealed class WebinarTests(StackFixture stack)
             .StatusCode.Should().Be(HttpStatusCode.BadRequest);
         var saved = await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{meetingId}/webinar/mails", new Dictionary<string, object>
         {
-            ["pending"] = new { subject = " Thanks for signing up ", body = "We read every request.\nExpect news within a day." },
+            // T-875: the sender's name, with RFC 5322 specials that must not turn into another address.
+            ["pending"] = new { subject = " Thanks for signing up ", body = "We read every request.\nExpect news within a day.", senderName = "Acme Events, Hà Nội <x@evil.test>" },
             ["reminder"] = new { subject = "  ", body = "" },
         }));
         saved.EnumerateObject().Select(p => p.Name).Should().Equal("pending");
@@ -655,6 +656,8 @@ public sealed class WebinarTests(StackFixture stack)
             var message = await http.GetFromJsonAsync<JsonElement>($"/api/v1/message/{id}");
             message.GetProperty("Text").GetString().Should().Contain("We read every request.").And.Contain($"/webinar/{code}");
             message.GetProperty("HTML").GetString().Should().Contain("We read every request.<br>Expect news within a day.");
+            message.GetProperty("From").GetProperty("Name").GetString().Should().Be("Acme Events, Hà Nội <x@evil.test>");
+            message.GetProperty("From").GetProperty("Address").GetString().Should().NotBe("x@evil.test");
         }
 
         // The policy takes editing away.

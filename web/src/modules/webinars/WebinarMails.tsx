@@ -39,11 +39,14 @@ export function WebinarMails({ meetingId, title }: { meetingId: string; title: s
     <label>{t("webinar.mailKind")}<select value={kind} onChange={(e) => setKind(e.target.value)}>
       {MAIL_KINDS.map((k) => <option key={k} value={k}>{t(`webinar.mail_${k}`)}</option>)}
     </select></label>
+    <label>{t("webinar.mailSender")}<input value={current.senderName ?? ""} maxLength={100} disabled={!allowed}
+      placeholder={t("webinar.mailSenderDefault")} onChange={(e) => set({ senderName: e.target.value })} /></label>
     <label>{t("webinar.mailSubject")}<input value={current.subject ?? ""} maxLength={MAX_SUBJECT} disabled={!allowed}
       placeholder={t(`webinar.mail_${kind}Subject`, { title })} onChange={(e) => set({ subject: e.target.value })} /></label>
     <label>{t("webinar.mailBody")}<textarea value={current.body ?? ""} maxLength={MAX_BODY} rows={4} disabled={!allowed}
       onChange={(e) => set({ body: e.target.value })} /></label>
     <section className="bc-webinar-mail-preview" aria-label={t("webinar.mailPreview")}>
+      <small>{t("webinar.mailFrom", { name: current.senderName?.trim() || t("webinar.mailSenderDefault") })}</small>
       <strong>{subject}</strong>
       {current.body?.trim() && <p>{current.body.trim()}</p>}
     </section>

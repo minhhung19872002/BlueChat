@@ -23,11 +23,13 @@ public sealed class SetWebinarMailsValidator : AbstractValidator<SetWebinarMails
 {
     public const int MaxSubject = 200;
     public const int MaxBody = 2000;
+    public const int MaxSenderName = 100;
 
     public SetWebinarMailsValidator()
     {
         RuleFor(r => r.Templates).NotNull().Must(t => t.All(e => MeetingMailMethods.TemplateKinds.Contains(e.Key) && e.Value is not null
-            && (e.Value.Subject?.Trim().Length ?? 0) <= MaxSubject && (e.Value.Body?.Trim().Length ?? 0) <= MaxBody)).WithErrorCode("webinar_settings_invalid");
+            && (e.Value.Subject?.Trim().Length ?? 0) <= MaxSubject && (e.Value.Body?.Trim().Length ?? 0) <= MaxBody
+            && (e.Value.SenderName?.Trim().Length ?? 0) <= MaxSenderName && !(e.Value.SenderName ?? "").Any(char.IsControl))).WithErrorCode("webinar_settings_invalid");
     }
 }
 
@@ -56,8 +58,8 @@ public sealed class SetWebinarMailsHandler(BlueChatDbContext db, MeetingAccess a
         var webinar = await db.Webinars.FirstOrDefaultAsync(w => w.MeetingId == meeting.Id, ct) ?? throw AppException.NotFound("webinar_not_found");
         // Blank parts fall back to the usual wording; a kind with nothing left is dropped.
         var kept = request.Templates
-            .Select(e => (e.Key, Template: new WebinarMailTemplate(Blank(e.Value.Subject), Blank(e.Value.Body))))
-            .Where(e => e.Template.Subject is not null || e.Template.Body is not null)
+            .Select(e => (e.Key, Template: new WebinarMailTemplate(Blank(e.Value.Subject), Blank(e.Value.Body), Blank(e.Value.SenderName))))
+            .Where(e => e.Template.Subject is not null || e.Template.Body is not null || e.Template.SenderName is not null)
             .ToDictionary(e => e.Key, e => e.Template);
         webinar.MailTemplates = WebinarMailTemplates.Write(kept);
         await db.SaveChangesAsync(ct);

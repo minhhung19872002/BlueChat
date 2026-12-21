@@ -3852,6 +3852,9 @@
     "window": "Showing events from {days} days back to {days} days ahead; older and later ones are on your calendar."
   },
   "webinar": {
+    "mailSender": "Sender name",
+    "mailSenderDefault": "BlueChat",
+    "mailFrom": "From: {name}",
     "insights": "Insights",
     "insight": {"pageViews": "Page views", "registered": "Registered", "pending": "Awaiting approval", "waitlisted": "Waitlisted", "rejected": "Declined", "cancelled": "Cancelled", "attended": "Attended"},
     "statusAll": "All",

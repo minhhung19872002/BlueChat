@@ -264,7 +264,8 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
             html.Append("</p>");
         }
 
-        await new SmtpSender(settings.Smtp!, clock).SendAsync(new MailMessage(mail.Email, subject, text.ToString(), html.ToString(), calendar, mail.Method), ct);
+        await new SmtpSender(settings.Smtp!, clock).SendAsync(new MailMessage(mail.Email, subject, text.ToString(), html.ToString(), calendar, mail.Method,
+            template?.SenderName), ct);
     }
 
     /// <summary>The organiser's meeting policy's invitation languages (T-628), read within the meeting's organisation.</summary>
@@ -320,7 +321,7 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
         var text = new StringBuilder().AppendLine(subject).AppendLine(when).AppendLine().AppendLine(body).AppendLine(page).ToString();
         var html = "<p><strong>" + WebUtility.HtmlEncode(subject) + "</strong><br>" + WebUtility.HtmlEncode(when) + "</p><p>" + WebUtility.HtmlEncode(body).Replace("\n", "<br>", StringComparison.Ordinal)
             + "</p><p><a href=\"" + WebUtility.HtmlEncode(page) + "\">" + WebUtility.HtmlEncode(page) + "</a></p>";
-        await new SmtpSender(settings.Smtp!, clock).SendAsync(new MailMessage(mail.Email, subject, text, html), ct);
+        await new SmtpSender(settings.Smtp!, clock).SendAsync(new MailMessage(mail.Email, subject, text, html, FromName: template?.SenderName), ct);
     }
 
     /// <summary>The organiser's wording of a webinar registrant mail (T-655), if any.</summary>

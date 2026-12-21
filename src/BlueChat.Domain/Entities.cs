@@ -2151,8 +2151,9 @@ public static class MeetingMailMethods
     };
 }
 
-/// <summary>An organiser's wording of one registrant mail kind (T-655): the subject instead of the usual one, and a message above the details.</summary>
-public sealed record WebinarMailTemplate(string? Subject, string? Body);
+/// <summary>An organiser's wording of one registrant mail kind (T-655): the subject instead of the usual one, and a message above the details;
+/// the sender's name shown instead of the service's (T-875; the address stays the service's own).</summary>
+public sealed record WebinarMailTemplate(string? Subject, string? Body, string? SenderName = null);
 
 public static class WebinarMailTemplates
 {
