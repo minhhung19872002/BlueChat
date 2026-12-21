@@ -27,7 +27,13 @@ export function WebinarPage({ signedIn, onSignIn }: { signedIn: boolean; onSignI
   const { code = "" } = useParams();
   const [search] = useSearchParams();
   const token = search.get("t");
-  const page = useQuery({ queryKey: ["webinar-page", code], queryFn: () => webinarsApi.page(code), retry: false });
+  // The first load in this browser session counts as a view (T-870); refetches and reloads do not.
+  const page = useQuery({ queryKey: ["webinar-page", code], queryFn: () => {
+    const key = `bc.webinar.viewed.${code}`;
+    let view = false;
+    try { view = !sessionStorage.getItem(key); sessionStorage.setItem(key, "1"); } catch { /* storage off: no count */ }
+    return webinarsApi.page(code, view);
+  }, retry: false });
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [answers, setAnswers] = useState<Record<string, string>>({});

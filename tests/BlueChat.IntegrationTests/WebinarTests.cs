@@ -376,6 +376,17 @@ public sealed class WebinarTests(StackFixture stack)
         async Task<List<string?>> PageAsync() => (await DataAsync(await stack.Client(language: "en").GetAsync($"/api/v1/webinars/{code}")))
             .GetProperty("presenters").EnumerateArray().Select(p => p.GetProperty("name").GetString()).ToList();
         (await PageAsync()).Should().Equal("Pat", "Sam", "Tom", "Uma", "Val", "Wes");
+        // Insights (T-870): a view counts when the page is opened by someone not running the webinar; refreshing does not count.
+        await DataAsync(await stack.Client(language: "en").GetAsync($"/api/v1/webinars/{code}?view=true"));
+        await DataAsync(await stack.Client(language: "en").GetAsync($"/api/v1/webinars/{code}?view=true"));
+        await DataAsync(await org.Client.GetAsync($"/api/v1/webinars/{code}?view=true"));
+        await DataAsync(await stack.Client(language: "en").GetAsync($"/api/v1/webinars/{code}"));
+        await DataAsync(await stack.Client(language: "en").PostAsJsonAsync($"/api/v1/webinars/{code}/register", new { name = "Ann", email = $"ann-{tenant}@ext.test" }));
+        var insights = await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{meetingId}/webinar/insights"));
+        (insights.GetProperty("pageViews").GetInt32(), insights.GetProperty("registered").GetInt32(), insights.GetProperty("attended").GetInt32())
+            .Should().Be((2, 1, 0), "the organiser's own visit and a refresh are not views; external presenters are not registrants");
+        (await pat.Client.GetAsync($"/api/v1/meetings/{meetingId}/webinar/insights")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
         // Sharing from the site (T-867): on by default for a public webinar; the organiser may turn it off.
         async Task<bool> SharingAsync() => (await DataAsync(await stack.Client(language: "en").GetAsync($"/api/v1/webinars/{code}"))).GetProperty("socialSharing").GetBoolean();
         (await SharingAsync()).Should().BeTrue();

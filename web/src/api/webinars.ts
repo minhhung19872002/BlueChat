@@ -42,6 +42,9 @@ export interface SitePresenter { id: string; name: string; external: boolean; hi
 /** An external presenter (T-864) with their own join link. */
 export interface ExternalPresenter { id: string; name: string; email: string; link: string | null }
 
+/** Registration insights (T-870). */
+export interface WebinarInsights { pageViews: number; registered: number; pending: number; waitlisted: number; rejected: number; cancelled: number; attended: number }
+
 /** A published webinar of my organisation to discover (T-863). */
 export interface DiscoverableEvent { meetingId: string; title: string; startAt: string; endAt: string; joinCode: string; organizerName: string;
   registrationOpen: boolean }
@@ -129,7 +132,10 @@ async function open<T>(method: string, path: string, body?: unknown): Promise<T>
 const code = (c: string) => encodeURIComponent(c);
 
 export const webinarsApi = {
-  page: (c: string) => open<WebinarPage>("GET", `/api/v1/webinars/${code(c)}`),
+  /** `view`: the page is being opened, not refreshed (counted for the organiser's insights, T-870). */
+  page: (c: string, view = false) => open<WebinarPage>("GET", `/api/v1/webinars/${code(c)}${view ? "?view=true" : ""}`),
+  /** Registration insights (T-870). */
+  insights: (meetingId: string) => request<WebinarInsights>("GET", `/api/v1/meetings/${meetingId}/webinar/insights`),
   /** Where an event's banner or logo is served (T-337), for anyone with the code. */
   imageUrl: (c: string, image: "banner" | "logo") => `${config().apiUrl}/api/v1/events/${code(c)}/${image}`,
   theming: (meetingId: string) => request<EventTheming>("GET", `/api/v1/meetings/${meetingId}/theming`),

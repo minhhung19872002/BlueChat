@@ -10,7 +10,7 @@ import type { Me } from "../../api/types";
 import { useSession } from "../../store/session";
 
 const calls = {
-  publish: vi.fn(), presenterPhotoUrl: vi.fn((code: string, id: string) => `/api/v1/events/${code}/presenters/${id}/photo`), externalPresenters: vi.fn(() => Promise.resolve([])), sitePresenters: vi.fn(() => Promise.resolve([])),
+  publish: vi.fn(), insights: vi.fn(() => Promise.resolve({ pageViews: 7, registered: 3, pending: 1, waitlisted: 0, rejected: 0, cancelled: 2, attended: 1 })), presenterPhotoUrl: vi.fn((code: string, id: string) => `/api/v1/events/${code}/presenters/${id}/photo`), externalPresenters: vi.fn(() => Promise.resolve([])), sitePresenters: vi.fn(() => Promise.resolve([])),
   page: vi.fn(), imageUrl: vi.fn((code: string, image: string) => `/api/v1/events/${code}/${image}`), theming: vi.fn(), saveTheming: vi.fn(), register: vi.fn(), cancel: vi.fn(), settings: vi.fn(), registrations: vi.fn(), answer: vi.fn(), publishRecording: vi.fn(), saveSettings: vi.fn(), exportCsv: vi.fn(),
 };
 vi.mock("../../api/webinars", async (original) => ({
@@ -58,6 +58,17 @@ describe("a webinar's recording for registrants (T-654)", () => {
     open("/webinar/123456789012?t=tok-1");
     const link = await screen.findByRole("link", { name: "Watch the recording" });
     expect(link.getAttribute("href")).toBe("/webinar/123456789012/recording?t=tok-1");
+  });
+
+  it("shows the registration insights (T-870)", async () => {
+    calls.settings.mockResolvedValue({ public: true, capacity: null, requireApproval: false, waitlist: false, questions: [], registrationOpen: true });
+    calls.registrations.mockResolvedValue([]);
+    render(<QueryClientProvider client={client()}>
+      <RegistrationsDialog meeting={{ id: "m1", title: "Launch", joinCode: "123456789012" } as Meeting} onClose={() => undefined} />
+    </QueryClientProvider>);
+    const insights = await screen.findByLabelText("Insights");
+    expect(insights.textContent).toContain("Page views7");
+    expect(insights.textContent).toContain("Cancelled2");
   });
 
   it("narrows the list by status and approves the chosen people together (T-869)", async () => {
@@ -129,8 +140,11 @@ describe("webinar registration page", () => {
   it("registers someone without an account with name, email and the required answer", async () => {
     calls.page.mockResolvedValue(launch);
     calls.register.mockResolvedValue(0);
+    sessionStorage.clear();
     open("/webinar/123456789012");
     expect(await screen.findByRole("heading", { name: "Product launch" })).toBeTruthy();
+    // The first opening in this browser session is a view (T-870).
+    expect(calls.page).toHaveBeenCalledWith("123456789012", true);
     expect(screen.getByText("Seats left: 3")).toBeTruthy();
     expect(screen.getByText("What is new")).toBeTruthy();
     const submit = screen.getByRole("button", { name: "Register" });

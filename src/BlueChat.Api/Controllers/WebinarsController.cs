@@ -131,7 +131,13 @@ public sealed class WebinarsController(IMediator mediator) : ControllerBase
 
     [AllowAnonymous]
     [HttpGet("webinars/{code}")]
-    public async Task<ApiResponse<WebinarPageDto>> Page(string code, CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new GetWebinarPage(code), ct));
+    public async Task<ApiResponse<WebinarPageDto>> Page(string code, [FromQuery] bool view, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetWebinarPage(code, view), ct));
+
+    /// <summary>Registration insights (T-870): counts by status, page views, who came.</summary>
+    [HttpGet("meetings/{meetingId:guid}/webinar/insights")]
+    public async Task<ApiResponse<WebinarInsightsDto>> Insights(Guid meetingId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetWebinarInsights(meetingId), ct));
 
     [AllowAnonymous]
     [HttpPost("webinars/{code}/register")]

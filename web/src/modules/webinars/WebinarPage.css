@@ -57,3 +57,8 @@
 
 /* Choosing registrations to answer together (T-869). */
 .bc-webinar-bulk { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: end; margin-block: 0.5rem; }
+
+/* Registration insights (T-870). */
+.bc-webinar-insights { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; margin: 0.5rem 0; }
+.bc-webinar-insights dt { font-size: 0.8rem; opacity: 0.8; }
+.bc-webinar-insights dd { margin: 0; font-size: 1.25rem; font-weight: 600; }

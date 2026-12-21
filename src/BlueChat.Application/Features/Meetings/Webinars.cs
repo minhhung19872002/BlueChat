@@ -69,7 +69,8 @@ public sealed record UpdateWebinarSettings(Guid MeetingId, WebinarSettingsDto Se
 public sealed record GetWebinarSettings(Guid MeetingId) : IRequest<WebinarSettingsDto>;
 
 /// <summary>The registration page; anyone with the code (public webinars), people of the organisation (private ones).</summary>
-public sealed record GetWebinarPage(string Code) : IRequest<WebinarPageDto>;
+/// <summary><paramref name="View"/>: the page is being opened (counted for the organiser's insights, T-870), not refreshed.</summary>
+public sealed record GetWebinarPage(string Code, bool View = false) : IRequest<WebinarPageDto>;
 
 /// <summary>Registers; in a private webinar the signed-in person registers themselves (name and address from the directory).</summary>
 public sealed record RegisterForWebinar(string Code, string? Name, string? Email, IReadOnlyDictionary<string, string>? Answers, string? ClientAddress = null)
@@ -407,6 +408,12 @@ public sealed class GetWebinarPageHandler(BlueChatDbContext db, WebinarLookup lo
         if (!WebinarRules.OpenToEveryone(webinar, await policies.EventsAsync(meeting.OrganizerId, ct)) && !(user.IsResolved && user.TenantId == meeting.TenantId))
         {
             throw AppException.NotFound("webinar_not_found");
+        }
+
+        // A view of the published site by someone not running it (T-870).
+        if (request.View && !draft && !(user.IsResolved && user.TenantId == meeting.TenantId && OpenEventChatHandler.Staff(meeting).Contains(user.UserId)))
+        {
+            await db.Webinars.IgnoreQueryFilters().Where(w => w.Id == webinar.Id).ExecuteUpdateAsync(u => u.SetProperty(w => w.PageViews, w => w.PageViews + 1), ct);
         }
 
         var organizer = await db.Users.Where(u => u.Id == meeting.OrganizerId).Select(u => u.DisplayName).FirstOrDefaultAsync(ct) ?? "";
@@ -1112,5 +1119,27 @@ public sealed class GetPresenterPhotoHandler(BlueChatDbContext db, BlueChat.Infr
             .Select(file => new { file.ObjectKey, file.ContentType }).SingleOrDefaultAsync(ct) ?? throw AppException.NotFound("event_image_not_found");
         var stored = await objects.GetAsync(settings.FilesBucket, file.ObjectKey, ct) ?? throw AppException.NotFound("event_image_not_found");
         return stored with { ContentType = file.ContentType };
+    }
+}
+
+/// <summary>
+/// Registration insights (T-870; Microsoft Support "Manage event registration in the Microsoft Teams Events app", read 2026-12-21: "Look at
+/// how many people registered for your event, viewed the registration page, canceled their registrations, and more"): counts by status,
+/// the event site's views and how many registrants came.
+/// </summary>
+public sealed record WebinarInsightsDto(int PageViews, int Registered, int Pending, int Waitlisted, int Rejected, int Cancelled, int Attended);
+
+public sealed record GetWebinarInsights(Guid MeetingId) : IRequest<WebinarInsightsDto>;
+
+public sealed class GetWebinarInsightsHandler(BlueChatDbContext db, IMediator mediator) : IRequestHandler<GetWebinarInsights, WebinarInsightsDto>
+{
+    public async Task<WebinarInsightsDto> Handle(GetWebinarInsights request, CancellationToken ct)
+    {
+        // The organiser's own list (it checks they organise it), external presenters left out.
+        var rows = await mediator.Send(new GetWebinarRegistrations(request.MeetingId), ct);
+        var views = await db.Webinars.AsNoTracking().Where(w => w.MeetingId == request.MeetingId).Select(w => w.PageViews).FirstOrDefaultAsync(ct);
+        int Count(RegistrationStatus status) => rows.Count(r => r.Status == status);
+        return new WebinarInsightsDto(views, Count(RegistrationStatus.Registered), Count(RegistrationStatus.Pending), Count(RegistrationStatus.Waitlisted),
+            Count(RegistrationStatus.Rejected), Count(RegistrationStatus.Cancelled), rows.Count(r => r.AttendedSeconds is not null));
     }
 }

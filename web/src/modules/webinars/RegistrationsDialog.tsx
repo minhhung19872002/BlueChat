@@ -29,6 +29,8 @@ export function RegistrationsDialog({ meeting, onClose }: { meeting: Meeting; on
   const settings = useQuery({ queryKey: ["webinar-settings", meeting.id], queryFn: () => webinarsApi.settings(meeting.id) });
   const list = useQuery({ queryKey: ["webinar-registrations", meeting.id], queryFn: () => webinarsApi.registrations(meeting.id) });
   const recap = useQuery({ queryKey: ["recap", meeting.id], queryFn: () => meetingsApi.recap(meeting.id) });
+  // "Look at how many people registered for your event, viewed the registration page, canceled their registrations" (T-870).
+  const insights = useQuery({ queryKey: ["webinar-insights", meeting.id], queryFn: () => webinarsApi.insights(meeting.id) });
   const [error, setError] = useState<string | null>(null);
   const [mailing, setMailing] = useState(false);
   // T-869 (Microsoft Support "Manage event registration in the Microsoft Teams Events app", read 2026-12-21): "Status" narrows the list;
@@ -52,6 +54,7 @@ export function RegistrationsDialog({ meeting, onClose }: { meeting: Meeting; on
     } finally {
       setAnswering(false);
       void queryClient.invalidateQueries({ queryKey: ["webinar-registrations", meeting.id] });
+      void queryClient.invalidateQueries({ queryKey: ["webinar-insights", meeting.id] });
     }
   };
   const waiting = (status: number) => status === RegistrationStatus.Pending || status === RegistrationStatus.Waitlisted;
@@ -163,6 +166,10 @@ export function RegistrationsDialog({ meeting, onClose }: { meeting: Meeting; on
         {(settings.data.public || (list.data?.length ?? 0) > 0) && <p className="bc-webinar-note">
           {t(settings.data.public ? "webinar.attendeeMailsPublic" : "webinar.attendeeMailsFixed")}</p>}
       </fieldset>}
+      {insights.data && <dl className="bc-webinar-insights" aria-label={t("webinar.insights")}>
+        {(["pageViews", "registered", "pending", "waitlisted", "rejected", "cancelled", "attended"] as const).map((k) =>
+          <div key={k}><dt>{t(`webinar.insight.${k}`)}</dt><dd>{insights.data[k]}</dd></div>)}
+      </dl>}
       {list.data?.length === 0 && <p>{t("webinar.noRegistrations")}</p>}
       {list.data && list.data.length > 0 && <div className="bc-webinar-bulk">
         <label>{t("webinar.status")}<select value={String(statusFilter)} onChange={(e) => {
