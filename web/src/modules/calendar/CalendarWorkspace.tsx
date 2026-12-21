@@ -2,7 +2,7 @@ import { CalendarOutlined, LeftOutlined, PlusOutlined, RightOutlined } from "@an
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useCalls } from "../../media/CallProvider";
 import { MEETING_CATEGORIES, MeetingResponse, meetingsApi, type Meeting } from "../../api/meetings";
 import { holidaysApi, holidaysOn } from "../../api/holidays";
@@ -145,6 +145,19 @@ export function CalendarWorkspace() {
   const [notesOf, setNotesOf] = useState<Meeting | null>(null);
   // My past meetings and their recaps (T-346).
   const [recapsOpen, setRecapsOpen] = useState(false);
+  // A recap's link (T-878): /calendar?recap=<meeting> opens it; someone the meeting does not let in is told so.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkedRecap = searchParams.get("recap");
+  useEffect(() => {
+    if (!linkedRecap) return;
+    let live = true;
+    meetingsApi.get(linkedRecap).then((m) => { if (live) setRecapOf(m); }, () => { if (live) setNotice(t("recap.noAccess")); });
+    return () => { live = false; };
+  }, [linkedRecap, t]);
+  const closeRecap = () => {
+    setRecapOf(null);
+    if (linkedRecap) setSearchParams((params) => { params.delete("recap"); return params; }, { replace: true });
+  };
   /** The occurrence being moved (T-141), with the new date and time typed so far. */
   const [query, setQuery] = useState("");
   const searchBox = useRef<HTMLInputElement>(null);
@@ -583,7 +596,7 @@ export function CalendarWorkspace() {
       </div>
       {recapsOpen && <RecapsDialog onClose={() => setRecapsOpen(false)} onOpen={(meeting) => { setRecapsOpen(false); setRecapOf(meeting); }} />}
       {qaOf && <EventQaSheet meetingId={qaOf.id} organizer={qaOf.organizerId === me} onClose={() => setQaOf(null)} />}
-      {recapOf && <RecapDialog meeting={recapOf} onClose={() => setRecapOf(null)} onAttendance={() => { setAttendanceOf(recapOf); setRecapOf(null); }} />}
+      {recapOf && <RecapDialog meeting={recapOf} onClose={closeRecap} onAttendance={() => { setAttendanceOf(recapOf); closeRecap(); }} />}
       {notesOf && <MeetingNotesDialog meeting={notesOf} onClose={() => setNotesOf(null)} />}
       {attendanceOf && <AttendanceDialog meeting={attendanceOf} onClose={() => setAttendanceOf(null)} />}
       {optionsOf && <MeetingOptionsDialog meeting={optionsOf} me={me} onClose={() => setOptionsOf(null)} />}

@@ -60,6 +60,17 @@ describe("meeting recap", () => {
     expect(screen.getByText(/4 messages/)).toBeTruthy();
   });
 
+  it("copies a link that opens the recap (T-878)", async () => {
+    recap.mockResolvedValue({ meetingId: "m1", title: "Weekly", conversationId: "chat-m1", chatMessages: 0, questions: 0, answeredQuestions: 0,
+      canSeeAttendance: false, rooms: [], polls: [], notes: null });
+    const writeText = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    show();
+    fireEvent.click(await screen.findByRole("button", { name: "Copy link" }));
+    expect(await screen.findByText(/Link copied/)).toBeTruthy();
+    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/calendar?recap=m1`);
+  });
+
   it("lists the files shared in the meeting's chat (T-728)", async () => {
     recap.mockResolvedValue({ meetingId: "m1", title: "Weekly", conversationId: "chat-m1", chatMessages: 1, questions: 0, answeredQuestions: 0,
       canSeeAttendance: false, rooms: [], polls: [], notes: null });

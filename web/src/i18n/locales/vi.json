@@ -2977,6 +2977,10 @@
     "titleOf": "Ghi chú: {title}"
   },
   "recap": {
+    "copyLink": "Sao chép liên kết",
+    "linkCopied": "Đã sao chép liên kết. Người được vào cuộc họp mở được tổng kết.",
+    "linkFailed": "Không sao chép được liên kết",
+    "noAccess": "Bạn không có quyền xem tổng kết này. Hãy nhờ người tổ chức mời bạn.",
     "occurrence": "Lần họp",
     "allOccurrences": "Tất cả ({count})",
     "noRecordingsThen": "Lần họp này không có bản ghi.",

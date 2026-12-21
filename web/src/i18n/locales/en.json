@@ -2977,6 +2977,10 @@
     "titleOf": "Notes: {title}"
   },
   "recap": {
+    "copyLink": "Copy link",
+    "linkCopied": "Link copied. People the meeting lets in can open the recap.",
+    "linkFailed": "The link couldn't be copied",
+    "noAccess": "You don't have access to this recap. Ask the organiser to invite you.",
     "occurrence": "Occurrence",
     "allOccurrences": "All ({count})",
     "noRecordingsThen": "No recording from this occurrence.",

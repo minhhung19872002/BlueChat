@@ -26,6 +26,17 @@ export function RecapDialog({ meeting, onAttendance, onClose }: { meeting: Meeti
   const queryClient = useQueryClient();
   const [more, setMore] = useState(false);
   const [deleteFailed, setDeleteFailed] = useState(false);
+  // T-878 (Microsoft Support "Recap in Microsoft Teams", read 2026-12-21): "Share the link to a recap with anyone in your org for easier
+  // reference to past content." The link opens this recap from the calendar; the meeting's own access rules still decide who sees it.
+  const [linkState, setLinkState] = useState<"copied" | "failed" | null>(null);
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}/calendar?recap=${encodeURIComponent(meeting.id)}`);
+      setLinkState("copied");
+    } catch {
+      setLinkState("failed");
+    }
+  };
   // T-877 (Microsoft Support "Recap in Microsoft Teams", read 2026-12-21): "In recurring events, easily view recaps from any occurrence.
   // Open the recap and select an occurrence from the dropdown menu." One session narrows the sessions and recordings to it; the chat,
   // files, notes, Q&A and polls belong to the whole meeting and stay.
@@ -51,6 +62,8 @@ export function RecapDialog({ meeting, onAttendance, onClose }: { meeting: Meeti
         <button type="button" aria-haspopup="menu" aria-expanded={more} onClick={() => setMore((open) => !open)}>{t("recap.moreOptions")}</button>
         {more && <div role="menu"><button type="button" role="menuitem" onClick={() => void deleteContent()}>{t("recap.deleteContent")}</button></div>}
       </div>}
+      <button type="button" className="bc-recap-copy" onClick={() => void copyLink()}>{t("recap.copyLink")}</button>
+      {linkState && <p role="status">{t(linkState === "copied" ? "recap.linkCopied" : "recap.linkFailed")}</p>}
       {deleteFailed && <p role="alert">{t("recap.deleteFailed")}</p>}
       {r && <>
         <section aria-label={t("recap.sessions")}>

@@ -27,8 +27,12 @@ vi.mock("../../api/meetings", async (original) => ({
     forward: (id: string, ids: string[], note: string | null) => forward(id, ids, note),
     options: () => options(), setOptions: (id: string, o: unknown) => setOptions(id, o),
     cancelOccurrence: (id: string, at: string) => cancelOccurrence(id, at),
-    moveOccurrence: (id: string, at: string, start: Date, end: Date) => moveOccurrence(id, at, start, end) },
+    moveOccurrence: (id: string, at: string, start: Date, end: Date) => moveOccurrence(id, at, start, end),
+    get: (id: string) => getMeeting(id) },
 }));
+const getMeeting = vi.fn((_id: string): Promise<unknown> => Promise.reject(new Error("forbidden")));
+vi.mock("./RecapDialog", () => ({ RecapDialog: ({ meeting, onClose }: { meeting: { id: string; title: string }; onClose: () => void }) =>
+  <div role="dialog" aria-label={`Recap ${meeting.title}`}><button type="button" onClick={onClose}>Close recap</button></div> }));
 vi.mock("./EventQaSheet", () => ({ EventQaSheet: ({ meetingId, organizer }: { meetingId: string; organizer: boolean }) =>
   <aside aria-label="Event Q&A">{meetingId}:{String(organizer)}</aside> }));
 const eventChat = vi.fn((_id: string) => Promise.resolve({ conversationId: "staff-chat" }));
@@ -63,6 +67,20 @@ const Where = () => <p>{useLocation().search}</p>;
 const renderCalendar = () => render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><CalendarWorkspace /></MemoryRouter></QueryClientProvider>);
 
 describe("calendar", () => {
+  it("opens a recap from its link, and says so when the meeting does not let me in (T-878)", async () => {
+    getMeeting.mockResolvedValueOnce(meeting({ id: "m9", title: "Retro" }));
+    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={["/calendar?recap=m9"]}><Routes>
+      <Route path="/calendar" element={<><CalendarWorkspace /><Where /></>} /></Routes></MemoryRouter></QueryClientProvider>);
+    expect(await screen.findByRole("dialog", { name: "Recap Retro" })).toBeTruthy();
+    expect(getMeeting).toHaveBeenCalledWith("m9");
+    fireEvent.click(screen.getByRole("button", { name: "Close recap" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Recap Retro" })).toBeNull());
+    expect(screen.queryByText("?recap=m9")).toBeNull();
+    cleanup();
+    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={["/calendar?recap=x1"]}><CalendarWorkspace /></MemoryRouter></QueryClientProvider>);
+    expect(await screen.findByText(/You don't have access to this recap/)).toBeTruthy();
+  });
+
   it("opens a new meeting with Alt+N (T-393)", async () => {
     list.mockResolvedValue([]);
     renderCalendar();
