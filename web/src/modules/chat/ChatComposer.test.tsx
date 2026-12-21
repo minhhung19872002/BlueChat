@@ -277,6 +277,29 @@ describe("chat composer", () => {
     expect(onSend).toHaveBeenCalledTimes(1);
   });
 
+  it("writes in Markdown with its toolbar and preview, sends it formatted and remembers the mode (T-852)", async () => {
+    localStorage.removeItem("bc.composeMode");
+    const onSend = vi.fn().mockResolvedValue(undefined);
+    const { unmount } = render(<ChatComposer onSend={onSend} />);
+    fireEvent.click(screen.getByRole("button", { name: "composer.markdown.toMarkdown" }));
+    expect(localStorage.getItem("bc.composeMode")).toBe("markdown");
+    const box = screen.getByRole("textbox", { name: "composer.label" });
+    fireEvent.change(box, { target: { value: "plan" } });
+    (box as HTMLTextAreaElement).setSelectionRange(0, 4);
+    fireEvent.click(screen.getByRole("button", { name: "composer.markdown.bold" }));
+    expect((box as HTMLTextAreaElement).value).toBe("**plan**");
+    fireEvent.click(screen.getByRole("checkbox", { name: "composer.markdown.preview" }));
+    expect(screen.getByRole("region", { name: "composer.markdown.preview" }).innerHTML).toBe("<p><strong>plan</strong></p>");
+    fireEvent.click(screen.getByRole("checkbox", { name: "composer.markdown.preview" }));
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "composer.label" }), { key: "Enter", ctrlKey: true });
+    await vi.waitFor(() => expect(onSend).toHaveBeenCalledWith(expect.objectContaining({ text: "plan", html: "<p><strong>plan</strong></p>" })));
+    unmount();
+    render(<ChatComposer onSend={onSend} />);
+    expect(screen.getByRole("button", { name: "composer.markdown.toRich" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "composer.markdown.toRich" }));
+    expect(localStorage.getItem("bc.composeMode")).toBeNull();
+  });
+
   it("suggests scheduling while the other person is outside their work hours, for when they are back (T-486)", async () => {
     const back = new Date(Date.now() + 10 * 3_600_000);
     back.setSeconds(0, 0);

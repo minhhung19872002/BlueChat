@@ -1,8 +1,9 @@
 import { useFileDrop } from "./useFileDrop";
 import { usePresence } from "../../presence/presenceStore";
-import { ClockCircleOutlined, CloudOutlined, FontSizeOutlined, PaperClipOutlined, SendOutlined, SmileOutlined, BarChartOutlined, TrophyOutlined, PictureOutlined, VideoCameraOutlined } from "@ant-design/icons";
+import { ClockCircleOutlined, CloudOutlined, CodeOutlined, FontSizeOutlined, PaperClipOutlined, SendOutlined, SmileOutlined, BarChartOutlined, TrophyOutlined, PictureOutlined, VideoCameraOutlined } from "@ant-design/icons";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useShareContact } from "./useShareContact";
+import { MarkdownEditor, readComposeMode, writeComposeMode } from "./MarkdownEditor";
 import { useTranslation } from "react-i18next";
 import { nextDraftRevision } from "../../api/draftRevision";
 import { EmojiPicker } from "./EmojiPicker";
@@ -100,6 +101,9 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
   const suggestion = onSchedule && suggestScheduleFor && resumesAt && !scheduling && !suggestionDismissed && importance === 0 && body.text.trim()
     && resumesAt.getTime() - Date.now() > 30 * 60_000 ? resumesAt : null;
   const [expanded, setExpanded] = useState(false);
+  // "Format in Markdown" / "Format in rich text" (T-852), kept across chats and channels.
+  const [mode, setModeState] = useState(readComposeMode);
+  const setMode = (next: "rich" | "markdown") => { setModeState(next); writeComposeMode(next); editor.current?.clear(); setBody({ html: "", text: "" }); };
   const draftTimer = useRef<number>();
   const [files, setFiles] = useState<File[]>([]);
   // The image whose alt text is being written (T-707).
@@ -288,10 +292,13 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
       }}>
       <CommandList commands={matching} onRun={runCommand} />
       <MentionedStatusNotes html={body.html} nameOf={(userId) => mentionItems?.find((item) => item.id === userId)?.label ?? ""} />
-      <RichEditor ref={editor} label={t("composer.label")} placeholder={t("composer.placeholder")} initialHtml={initialHtml} disabled={sending}
+      {mode === "markdown"
+        ? <MarkdownEditor ref={editor} label={t("composer.label")} placeholder={t("composer.markdown.placeholder")} initialText={textOf(initialHtml)}
+          disabled={sending} onChange={changeBody} />
+        : <RichEditor ref={editor} label={t("composer.label")} placeholder={t("composer.placeholder")} initialHtml={initialHtml} disabled={sending}
         mentionItems={mentionItems} showToolbar={expanded} enterSends={!expanded} onChange={changeBody} onSubmit={() => void send()}
         onFiles={attachmentsEnabled ? addFiles : undefined}
-        {...shareContact.editorProps} />
+        {...shareContact.editorProps} />}
       {shareContact.dialog}
       {attachmentsEnabled && files.length > 0 && <ul className="bc-composer-attachments">{files.map((file, index) => <li key={`${file.name}-${index}`}><PaperClipOutlined aria-hidden="true" /> {file.name}
         {/* Alt text before sending (T-707): "Select More actions on the attachment. Select Add alt text." */}
@@ -317,7 +324,10 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
       {failed && <p className="bc-composer-error" role="alert">{typeof failed === "string" ? `${failed} ${t("composer.draftKept")}` : t("composer.sendFailed")}</p>}
       <div className="bc-composer-footer">
         <div className="bc-composer-actions">
-          <button className="bc-composer-icon" type="button" disabled={sending} aria-label={t("composer.format.toggle")} aria-pressed={expanded} onClick={() => setExpanded((value) => !value)}><FontSizeOutlined aria-hidden="true" /></button>
+          {mode === "rich" && <button className="bc-composer-icon" type="button" disabled={sending} aria-label={t("composer.format.toggle")} aria-pressed={expanded} onClick={() => setExpanded((value) => !value)}><FontSizeOutlined aria-hidden="true" /></button>}
+          <button className="bc-composer-icon bc-composer-mode" type="button" disabled={sending} onClick={() => setMode(mode === "markdown" ? "rich" : "markdown")}
+            aria-label={t(mode === "markdown" ? "composer.markdown.toRich" : "composer.markdown.toMarkdown")}
+            aria-pressed={mode === "markdown"} title={t(mode === "markdown" ? "composer.markdown.toRich" : "composer.markdown.toMarkdown")}><CodeOutlined aria-hidden="true" /></button>
           <button className="bc-composer-icon" type="button" disabled={sending} aria-label={t("composer.chooseEmoji")} aria-expanded={showEmoji} onClick={() => setShowEmoji((value) => !value)}><SmileOutlined aria-hidden="true" /></button>
           {!onSchedule || !scheduling ? <button className="bc-composer-icon" type="button" disabled={sending} aria-label={t("sticker.title")} aria-expanded={showStickers} onClick={() => setShowStickers((value) => !value)}><PictureOutlined aria-hidden="true" /></button> : null}
           {attachmentsEnabled && <><button className="bc-composer-icon" type="button" disabled={sending} aria-label={t("composer.chooseFile")} onClick={() => fileInput.current?.click()}><PaperClipOutlined aria-hidden="true" /></button>
