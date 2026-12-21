@@ -1,3 +1,4 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
@@ -43,6 +44,29 @@ export function NewWebinarDialog({ day, timeZone, onClose, onCreated }: {
   const span = formSpan(date, time, minutes, timeZone);
   const roomChoice = useRoomChoice(span.from, span.to, presenters.length + 1);
   const [created, setCreated] = useState<Meeting | null>(null);
+  // "Your saved templates" (T-862): one fills in all but the date and time.
+  const templates = useQuery({ queryKey: ["event-templates"], queryFn: webinarsApi.templates, staleTime: 60_000 });
+  const queryClient = useQueryClient();
+  const [templateId, setTemplateId] = useState("");
+  const applyTemplate = (id: string) => {
+    setTemplateId(id);
+    const chosen = templates.data?.find((item) => item.id === id);
+    if (!chosen) return;
+    setTitle(chosen.title);
+    setDetails(chosen.descriptionHtml ? new DOMParser().parseFromString(chosen.descriptionHtml, "text/html").body.textContent?.trim() ?? "" : "");
+    setMinutes(chosen.minutes);
+    setPresenters(chosen.presenters);
+    setPublic(publicAllowed && chosen.settings.public);
+    setCapacity(chosen.settings.capacity === null ? "" : String(chosen.settings.capacity));
+    setWaitlist(chosen.settings.waitlist);
+    setApproval(chosen.settings.requireApproval);
+    setQuestions(chosen.settings.questions);
+  };
+  const removeTemplate = () => {
+    if (!templateId) return;
+    void webinarsApi.removeTemplate(templateId).then(() => { setTemplateId(""); void queryClient.invalidateQueries({ queryKey: ["event-templates"] }); })
+      .catch(() => undefined);
+  };
 
   useEffect(() => {
     if (query.trim().length < 2) { setFound([]); return; }
@@ -96,6 +120,13 @@ export function NewWebinarDialog({ day, timeZone, onClose, onCreated }: {
   return (
     <div className="bc-meeting-dialog" role="dialog" aria-label={t("webinar.new")}>
       <h2>{t("webinar.new")}</h2>
+      {(templates.data?.length ?? 0) > 0 && <div className="bc-webinar-templates">
+        <label>{t("webinar.savedTemplates")}<select value={templateId} onChange={(e) => applyTemplate(e.target.value)}>
+          <option value="">{t("webinar.noTemplate")}</option>
+          {templates.data!.map((item) => <option key={item.id} value={item.id} title={item.description ?? undefined}>{item.name}</option>)}
+        </select></label>
+        {templateId && <button type="button" onClick={removeTemplate}>{t("webinar.deleteTemplate")}</button>}
+      </div>}
       <label>{t("meeting.title")}<input value={title} maxLength={256} onChange={(e) => setTitle(e.target.value)} /></label>
       <div className="bc-meeting-when">
         <label>{t("meeting.date")}<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>

@@ -34,3 +34,6 @@
 .bc-webinar-draft { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin: 0 0 0.75rem; padding: 0.5rem 0.75rem; border-radius: 0.4rem;
   border: 1px dashed var(--bc-border); background: color-mix(in srgb, var(--bc-primary) 8%, transparent); }
 .bc-webinar-draft p { flex: 1 1 18rem; margin: 0; }
+
+/* Saved event templates (T-862). */
+.bc-webinar-templates { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: end; }

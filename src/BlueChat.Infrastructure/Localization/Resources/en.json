@@ -166,6 +166,8 @@
   "error.event_image_invalid": "Choose an image (PNG, JPEG, GIF or WebP) of at most 5 MB uploaded to this event.",
   "error.event_image_not_found": "This event has no such image.",
   "error.recap_recording_in_progress": "A recording is still being made: stop it before deleting the recap.",
+  "error.event_templates_full": "You already have 50 event templates. Delete one first.",
+  "error.event_template_not_found": "This event template no longer exists.",
   "error.holidays_full": "The organisation already has 200 holidays. Delete one first.",
   "error.holiday_exists": "This holiday is already on that day.",
   "error.holiday_not_found": "This holiday no longer exists.",

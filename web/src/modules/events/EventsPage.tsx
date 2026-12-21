@@ -53,6 +53,18 @@ export default function EventsPage() {
   const when = (m: Meeting) => new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short", timeZone }).format(new Date(m.startAt));
   const cancel = async (m: Meeting) => { await meetingsApi.cancel(m.id); refresh(); };
   const [failed, setFailed] = useState<string | null>(null);
+  // "More options > Save as template" (T-862): "Add a template name and description so you can identify it later."
+  const [templateOf, setTemplateOf] = useState<Meeting | null>(null);
+  const [templateName, setTemplateName] = useState("");
+  const [templateText, setTemplateText] = useState("");
+  const [savedTemplate, setSavedTemplate] = useState<string | null>(null);
+  const saveTemplate = () => {
+    if (!templateOf || !templateName.trim()) return;
+    setFailed(null);
+    void webinarsApi.saveTemplate(templateOf.id, templateName.trim(), templateText)
+      .then((saved) => { setTemplateOf(null); setSavedTemplate(saved.name); void queryClient.invalidateQueries({ queryKey: ["event-templates"] }); })
+      .catch((e: unknown) => setFailed(e instanceof Error && e.message ? e.message : t("events.failed")));
+  };
   const duplicate = (m: Meeting) => {
     setFailed(null);
     void webinarsApi.duplicate(m.id).then(refresh).catch((e: unknown) => setFailed(e instanceof Error && e.message ? e.message : t("events.failed")));
@@ -70,8 +82,10 @@ export default function EventsPage() {
         {!m.cancelled && <button type="button" onClick={() => void navigator.clipboard?.writeText(webinar ? webinarLink(m.joinCode) : meetingLink(m.joinCode))}>
           {t("events.copyLink")}</button>}
         {/* "More options > Duplicate" (T-861): the organiser's webinars, past ones too. */}
-        {tab === "manage" && webinar && m.organizerId === me?.userId &&
-          <button type="button" onClick={() => duplicate(m)}>{t("events.duplicate")}</button>}
+        {tab === "manage" && webinar && m.organizerId === me?.userId && <>
+          <button type="button" onClick={() => duplicate(m)}>{t("events.duplicate")}</button>
+          <button type="button" onClick={() => { setTemplateOf(m); setTemplateName(m.title); setTemplateText(""); }}>{t("events.saveAsTemplate")}</button>
+        </>}
         {tab === "manage" && !isPast && !m.cancelled && m.organizerId === me?.userId &&
           <Popconfirm title={t("events.cancelConfirm", { title: m.title })} okText={t("events.cancelEvent")} cancelText={t("events.keep")} onConfirm={() => cancel(m)}>
             <button type="button">{t("events.cancelEvent")}</button>
@@ -99,6 +113,13 @@ export default function EventsPage() {
     <div role="tabpanel">
       {events.isLoading ? <p>{t("events.loading")}</p> : events.isError ? <p role="alert">{t("events.failed")}</p> : <>
         {failed && <p role="alert">{failed}</p>}
+        {savedTemplate && <p role="status">{t("events.templateSaved", { name: savedTemplate })}</p>}
+        {templateOf && <form className="bc-event-template" aria-label={t("events.saveAsTemplate")} onSubmit={(event) => { event.preventDefault(); saveTemplate(); }}>
+          <label>{t("events.templateName")}<input value={templateName} maxLength={100} onChange={(e) => setTemplateName(e.target.value)} /></label>
+          <label>{t("events.templateDescription")}<input value={templateText} maxLength={500} onChange={(e) => setTemplateText(e.target.value)} /></label>
+          <button type="button" onClick={() => setTemplateOf(null)}>{t("events.keep")}</button>
+          <button type="submit" className="bc-primary" disabled={!templateName.trim()}>{t("events.saveTemplate")}</button>
+        </form>}
         {drafts.length > 0 && list(t("events.drafts"), drafts, false)}
         {list(t("events.upcoming"), upcoming, false)}
         {list(t("events.past"), past, true)}

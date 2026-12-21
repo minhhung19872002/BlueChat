@@ -3811,6 +3811,11 @@
     }
   },
   "events": {
+    "saveAsTemplate": "Lưu thành mẫu",
+    "templateName": "Tên mẫu",
+    "templateDescription": "Mô tả",
+    "saveTemplate": "Lưu mẫu",
+    "templateSaved": "Đã lưu thành mẫu {name}. Mẫu nằm ở Mẫu đã lưu của bạn khi tạo webinar.",
     "drafts": "Bản nháp",
     "duplicate": "Nhân bản",
     "manage": "Quản lý",
@@ -3832,6 +3837,9 @@
     "window": "Đang hiện sự kiện từ {days} ngày trước tới {days} ngày tới; sự kiện xa hơn xem trên Lịch."
   },
   "webinar": {
+    "savedTemplates": "Mẫu đã lưu của bạn",
+    "noTemplate": "Bắt đầu từ đầu",
+    "deleteTemplate": "Xoá mẫu này",
     "saveDraft": "Lưu bản nháp",
     "publishSite": "Xuất bản trang",
     "draftNotice": "Bản nháp: chỉ bạn thấy trang sự kiện. Chưa ai đăng ký được cho tới khi bạn xuất bản.",

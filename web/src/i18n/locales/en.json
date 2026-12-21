@@ -3811,6 +3811,11 @@
     }
   },
   "events": {
+    "saveAsTemplate": "Save as template",
+    "templateName": "Template name",
+    "templateDescription": "Description",
+    "saveTemplate": "Save template",
+    "templateSaved": "Saved as the template {name}. It is under Your saved templates when you create a webinar.",
     "drafts": "Drafts",
     "duplicate": "Duplicate",
     "manage": "Manage",
@@ -3832,6 +3837,9 @@
     "window": "Showing events from {days} days back to {days} days ahead; older and later ones are on your calendar."
   },
   "webinar": {
+    "savedTemplates": "Your saved templates",
+    "noTemplate": "Start from scratch",
+    "deleteTemplate": "Delete this template",
     "saveDraft": "Save draft",
     "publishSite": "Publish site",
     "draftNotice": "Draft: only you can see the event page. Nobody can register until you publish it.",

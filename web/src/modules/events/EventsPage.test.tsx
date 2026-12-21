@@ -8,9 +8,10 @@ const list = vi.hoisted(() => vi.fn());
 const cancel = vi.hoisted(() => vi.fn());
 vi.mock("../../api/meetings", () => ({ meetingsApi: { list: (from: Date, to: Date) => list(from, to), cancel: (id: string) => cancel(id) } }));
 const duplicate = vi.hoisted(() => vi.fn());
+const saveTemplate = vi.hoisted(() => vi.fn());
 vi.mock("../../api/webinars", async (original) => ({
   ...(await original<typeof import("../../api/webinars")>()),
-  webinarsApi: { duplicate: (id: string) => duplicate(id) },
+  webinarsApi: { duplicate: (id: string) => duplicate(id), saveTemplate: (...args: unknown[]) => saveTemplate(...args) },
 }));
 vi.mock("../../store/session", () => ({
   useSession: (select: (s: unknown) => unknown) => select({ me: { userId: "me" }, settings: { timeZone: "UTC" } }),
@@ -91,6 +92,22 @@ describe("event drafts and duplicating (T-860, T-861)", () => {
     fireEvent.click(within(launch!).getByRole("button", { name: "Duplicate" }));
     await waitFor(() => expect(duplicate).toHaveBeenCalledWith("Launch"));
     await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+  });
+});
+
+describe("save as template (T-862)", () => {
+  it("names and describes the template, then says where to find it", async () => {
+    list.mockResolvedValue([meeting("Launch", 4, 3, { organizerId: "me" })]);
+    saveTemplate.mockResolvedValue({ id: "tp1", name: "Launch kit" });
+    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><EventsPage /></MemoryRouter></QueryClientProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: "Save as template" }));
+    const form = screen.getByRole("form", { name: "Save as template" });
+    expect((within(form).getByLabelText("Template name") as HTMLInputElement).value).toBe("Launch");
+    fireEvent.change(within(form).getByLabelText("Template name"), { target: { value: "Launch kit" } });
+    fireEvent.change(within(form).getByLabelText("Description"), { target: { value: "For launches" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Save template" }));
+    await waitFor(() => expect(saveTemplate).toHaveBeenCalledWith("Launch", "Launch kit", "For launches"));
+    expect((await screen.findByRole("status")).textContent).toContain("Launch kit");
   });
 });
 

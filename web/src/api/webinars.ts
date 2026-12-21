@@ -34,6 +34,10 @@ export interface WebinarSettings {
   publishedAt?: string | null;
 }
 
+/** One of my saved event templates (T-862): a webinar's details and settings without its date and time. */
+export interface EventTemplate { id: string; name: string; description: string | null; title: string; descriptionHtml: string | null; minutes: number;
+  presenters: { userId: string; displayName: string }[]; settings: WebinarSettings }
+
 /** An organiser's wording of one registrant mail kind (T-655): a subject in place of the usual one, a message above the details. */
 export interface WebinarMailTemplate { subject?: string | null; body?: string | null }
 
@@ -132,6 +136,11 @@ export const webinarsApi = {
   create: (input: WebinarInput) => request<Meeting>("POST", "/api/v1/webinars", input),
   settings: (meetingId: string) => request<WebinarSettings>("GET", `/api/v1/meetings/${meetingId}/webinar`),
   saveSettings: (meetingId: string, settings: WebinarSettings) => request<WebinarSettings>("PUT", `/api/v1/meetings/${meetingId}/webinar`, settings),
+  /** My saved event templates (T-862). */
+  templates: () => request<EventTemplate[]>("GET", "/api/v1/me/event-templates"),
+  saveTemplate: (meetingId: string, name: string, description: string) =>
+    request<EventTemplate>("POST", `/api/v1/meetings/${meetingId}/webinar/template`, { name, description: description.trim() || null }),
+  removeTemplate: async (id: string) => { await request<unknown>("DELETE", `/api/v1/me/event-templates/${id}`); },
   /** "Duplicate" (T-861): a new draft webinar with the same details, presenters and settings. */
   duplicate: (meetingId: string) => request<Meeting>("POST", `/api/v1/meetings/${meetingId}/webinar/duplicate`),
   /** "Publish site" (T-860). */

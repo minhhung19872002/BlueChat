@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../i18n";
 
 const meetings = { bookableRooms: vi.fn(() => Promise.resolve([])), setRoom: vi.fn() };
-const webinars = { create: vi.fn() };
+const webinars = { create: vi.fn(), templates: vi.fn(() => Promise.resolve([] as unknown[])), removeTemplate: vi.fn() };
 vi.mock("../../api/meetings", () => ({ meetingsApi: meetings }));
 vi.mock("../../api/webinars", async (original) => ({ ...(await original<typeof import("../../api/webinars")>()), webinarsApi: webinars }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
@@ -34,3 +34,29 @@ describe("saving or publishing a new webinar (T-860)", () => {
     expect(webinars.create).toHaveBeenLastCalledWith(expect.objectContaining({ publish: false }));
   });
 });
+
+describe("your saved templates (T-862)", () => {
+  it("fills in everything but the date and time from a template, and deletes one", async () => {
+    webinars.templates.mockResolvedValue([{ id: "tp1", name: "Demo day", description: "Monthly", title: "Monthly demo", descriptionHtml: "<p>What shipped</p>",
+      minutes: 90, presenters: [{ userId: "sp", displayName: "Speaker" }],
+      settings: { public: false, capacity: 40, requireApproval: true, waitlist: true, registrationOpen: true, questions: [{ id: "team", label: "Team", required: true }] } }]);
+    webinars.create.mockResolvedValue({ id: "w2", title: "Monthly demo", joinCode: "456" });
+    webinars.removeTemplate.mockResolvedValue(undefined);
+    show();
+    fireEvent.change(await screen.findByLabelText("Your saved templates"), { target: { value: "tp1" } });
+    expect((screen.getByLabelText(/^Title/) as HTMLInputElement).value).toBe("Monthly demo");
+    fireEvent.click(screen.getByRole("button", { name: "Publish site" }));
+    await waitFor(() => expect(webinars.create).toHaveBeenLastCalledWith(expect.objectContaining({
+      title: "Monthly demo", descriptionHtml: "<p>What shipped</p>", presenterIds: ["sp"],
+      settings: expect.objectContaining({ public: false, capacity: 40, waitlist: true, requireApproval: true }),
+    })));
+    const [from, to] = [webinars.create.mock.lastCall![0].startAt, webinars.create.mock.lastCall![0].endAt] as [string, string];
+    expect((new Date(to).getTime() - new Date(from).getTime()) / 60_000).toBe(90);
+    cleanup();
+    show();
+    fireEvent.change(await screen.findByLabelText("Your saved templates"), { target: { value: "tp1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Delete this template" }));
+    await waitFor(() => expect(webinars.removeTemplate).toHaveBeenCalledWith("tp1"));
+  });
+});
+

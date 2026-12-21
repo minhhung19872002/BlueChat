@@ -166,6 +166,8 @@
   "error.event_image_invalid": "Chọn ảnh (PNG, JPEG, GIF hoặc WebP) tối đa 5 MB đã tải lên cho sự kiện này.",
   "error.event_image_not_found": "Sự kiện không có ảnh này.",
   "error.recap_recording_in_progress": "Đang ghi hình: dừng ghi trước khi xoá nội dung tổng kết.",
+  "error.event_templates_full": "Bạn đã có 50 mẫu sự kiện. Hãy xoá bớt một mẫu trước.",
+  "error.event_template_not_found": "Mẫu sự kiện này không còn nữa.",
   "error.holidays_full": "Tổ chức đã có 200 ngày nghỉ lễ. Hãy xoá bớt một ngày trước.",
   "error.holiday_exists": "Ngày nghỉ lễ này đã có vào ngày đó.",
   "error.holiday_not_found": "Ngày nghỉ lễ này không còn nữa.",

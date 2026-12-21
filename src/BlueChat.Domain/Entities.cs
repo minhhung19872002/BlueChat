@@ -1244,6 +1244,18 @@ public sealed class Sticker : Entity
 }
 
 /// <summary>meeting.branded_reactions (T-341): the organisation's own reactions in meetings, beside BlueChat's five.</summary>
+/// <summary>meeting.event_templates: one person's saved event template (T-862); `Content` is jsonb of what it keeps of a webinar.</summary>
+public sealed class EventTemplate : Entity
+{
+    public Guid OwnerId { get; set; }
+
+    public required string Name { get; set; }
+
+    public string? Description { get; set; }
+
+    public required string Content { get; set; }
+}
+
 /// <summary>meeting.holidays: a holiday of the organisation (T-857), on a date or on the same day every year.</summary>
 public sealed class Holiday : Entity
 {
