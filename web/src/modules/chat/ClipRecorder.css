@@ -6,3 +6,7 @@
 .bc-clip-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 
 .bc-clip-trim-range { flex-basis: 100%; margin-inline: 0.5rem; }
+
+/* Frames along the clip above the trim bar (T-859). */
+.bc-clip-filmstrip { flex-basis: 100%; display: flex; margin-inline: 0.5rem; border-radius: 0.3rem; overflow: hidden; block-size: 2.6rem; background: #000; }
+.bc-clip-filmstrip img { flex: 1 1 0; min-inline-size: 0; block-size: 100%; object-fit: cover; }

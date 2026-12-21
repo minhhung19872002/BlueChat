@@ -2,6 +2,7 @@ import { Slider } from "antd";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import "./ClipRecorder.css";
+import { filmstrip } from "./clipFilmstrip";
 import { canTrim, MIN_TRIM_SECONDS, trimBounds, trimClip } from "./clipTrim";
 
 /** A clip is at most a minute long (Microsoft Support "Record a video or audio clip in Microsoft Teams", read 2026-12-14). */
@@ -134,6 +135,15 @@ export function ClipRecorder({ onDone, onClose, video: videoAllowed = true, audi
   const stopRef = useRef(stop);
   stopRef.current = stop;
   const length = Math.round(elapsed / 100) / 10; // seconds, to a tenth
+  // Frames along the clip above the trim bar (T-859), made once trimming starts; an audio clip has none.
+  const [frames, setFrames] = useState<string[]>([]);
+  const trimOpen = trim !== null;
+  useEffect(() => {
+    if (!trimOpen || !video || !clip) { setFrames([]); return; }
+    let live = true;
+    void filmstrip(clip.url, length).then((made) => { if (live) setFrames(made); }).catch(() => { if (live) setFrames([]); });
+    return () => { live = false; };
+  }, [trimOpen, video, clip, length]);
   const confirmTrim = async () => {
     const bounds = trim && trimBounds(trim.from, trim.to, length);
     if (!clip || !bounds) return;
@@ -195,6 +205,7 @@ export function ClipRecorder({ onDone, onClose, video: videoAllowed = true, audi
         </>}
         {phase === "done" && trim && <>
           {/* Drag the two ends (T-472); the clip shows the frame at the end being moved. The boxes below stay for exact values. */}
+          {frames.length > 0 && <div className="bc-clip-filmstrip" aria-hidden="true">{frames.map((frame, index) => <img key={index} src={frame} alt="" />)}</div>}
           <Slider className="bc-clip-trim-range" range min={0} max={length} step={0.1} value={[trim.from, trim.to]} disabled={trimming}
             ariaLabelForHandle={[t("clip.trimFrom"), t("clip.trimTo")]} tooltip={{ formatter: (value) => `${(value ?? 0).toFixed(1)} s` }}
             onChange={([from, to]) => {
