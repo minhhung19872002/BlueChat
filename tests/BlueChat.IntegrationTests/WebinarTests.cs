@@ -90,11 +90,12 @@ public sealed class WebinarTests(StackFixture stack)
         var tenant = "web-" + Guid.NewGuid().ToString("N")[..10];
         var org = await PersonAsync(tenant, "Organiser");
         var colleague = await PersonAsync(tenant, "Colleague");
+        var speaker = await PersonAsync(tenant, "Speaker");
         var body = Webinar("Draft launch", true, null, false, false, [], []);
         var meeting = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/webinars", new Dictionary<string, object?>
         {
             ["title"] = "Draft launch", ["startAt"] = DateTimeOffset.UtcNow.AddDays(3), ["endAt"] = DateTimeOffset.UtcNow.AddDays(3).AddHours(1), ["timeZone"] = "UTC",
-            ["presenterIds"] = Array.Empty<Guid>(), ["settings"] = body.GetType().GetProperty("settings")!.GetValue(body), ["publish"] = false,
+            ["presenterIds"] = new[] { speaker.Id }, ["settings"] = body.GetType().GetProperty("settings")!.GetValue(body), ["publish"] = false,
         }));
         var (meetingId, code) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("joinCode").GetString()!);
         var anon = stack.Client(language: "en");
@@ -103,6 +104,8 @@ public sealed class WebinarTests(StackFixture stack)
         (await DataAsync(await org.Client.GetAsync($"/api/v1/webinars/{code}"))).GetProperty("draft").GetBoolean().Should().BeTrue();
         (await anon.GetAsync($"/api/v1/webinars/{code}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await colleague.Client.GetAsync($"/api/v1/webinars/{code}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        // Those running it see the draft too: its presenter.
+        (await DataAsync(await speaker.Client.GetAsync($"/api/v1/webinars/{code}"))).GetProperty("draft").GetBoolean().Should().BeTrue();
         (await CodeAsync(await anon.PostAsJsonAsync($"/api/v1/webinars/{code}/register", new { name = "Ann", email = $"draft-{code}@ext.test" })))
             .Should().Be("webinar_not_published");
         (await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{meetingId}/webinar"))).GetProperty("publishedAt").ValueKind

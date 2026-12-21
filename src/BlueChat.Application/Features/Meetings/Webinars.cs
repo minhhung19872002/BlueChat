@@ -364,9 +364,10 @@ public sealed class GetWebinarPageHandler(BlueChatDbContext db, WebinarLookup lo
     public async Task<WebinarPageDto> Handle(GetWebinarPage request, CancellationToken ct)
     {
         var (meeting, webinar) = await lookup.FindAsync(request.Code, ct);
-        // A draft (T-860) is its organiser's "View draft" only; for everyone else it is not there yet.
+        // A draft (T-860) is "View draft" for those running it (organiser, co-organisers and presenters, as in Microsoft's "organizers and
+        // co-organizers can access" drafts); for everyone else it is not there yet.
         var draft = webinar.PublishedAt is null;
-        if (draft && !(user.IsResolved && user.TenantId == meeting.TenantId && user.UserId == meeting.OrganizerId))
+        if (draft && !(user.IsResolved && user.TenantId == meeting.TenantId && OpenEventChatHandler.Staff(meeting).Contains(user.UserId)))
         {
             throw AppException.NotFound("webinar_not_found");
         }
