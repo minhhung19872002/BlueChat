@@ -484,6 +484,10 @@ describe("calendar", () => {
     expect(screen.getByRole("heading", { level: 2, name: /January 10, 2027/ })).toBeTruthy();
     fireEvent.keyDown(window, { code: "KeyY", altKey: true, shiftKey: true });
     expect(screen.getByRole("heading", { level: 2, name: /December 2, 2026/ })).toBeTruthy();
+    // Home too (T-855).
+    fireEvent.keyDown(window, { code: "ArrowDown", altKey: true });
+    fireEvent.keyDown(window, { key: "Home", code: "Home" });
+    expect(screen.getByRole("heading", { level: 2, name: /December 2, 2026/ })).toBeTruthy();
     fireEvent.keyDown(window, { code: "Digit4", ctrlKey: true, altKey: true });
     expect(pressed()).toBe("Month");
     fireEvent.keyDown(window, { code: "Digit2", altKey: true, shiftKey: true });

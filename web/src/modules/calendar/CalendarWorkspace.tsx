@@ -187,7 +187,9 @@ export function CalendarWorkspace() {
         setSelection((day) => addDays(day, event.code === "ArrowUp" ? -7 : 7));
       else if (event.altKey && !event.ctrlKey && !event.shiftKey && (event.code === "PageUp" || event.code === "PageDown"))
         setSelection((day) => addMonths(day, event.code === "PageUp" ? -1 : 1));
-      else if (event.altKey && event.shiftKey && !event.ctrlKey && event.code === "KeyY") setSelection(now);
+      // "Go to today." Alt+Shift+Y or Home (T-855).
+      else if ((event.altKey && event.shiftKey && !event.ctrlKey && event.code === "KeyY")
+        || (event.key === "Home" && !event.altKey && !event.ctrlKey && !event.shiftKey)) setSelection(now);
       else if (event.altKey && !event.shiftKey && !event.ctrlKey && /^Digit[1-7]$/.test(event.code)) days(Number(event.code.slice(5)));
       else if (event.key === "?" && !event.ctrlKey && !event.altKey) window.dispatchEvent(new Event("bc:open-shortcuts"));
       // "Print calendar." Ctrl+P (T-400): the print styles keep only the days and meetings shown.

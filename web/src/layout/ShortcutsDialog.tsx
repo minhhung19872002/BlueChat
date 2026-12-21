@@ -94,7 +94,7 @@ export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () 
     { key: "calendarWeek", keys: "Alt+↑ ↓", action: t("shortcuts.calendarWeek") },
     { key: "calendarMonth", keys: "Alt+PageUp PageDown", action: t("shortcuts.calendarMonth") },
     { key: "calendarDays", keys: "Alt+1 … 7", action: t("shortcuts.calendarDays") },
-    { key: "calendarToday", keys: "Alt+Shift+Y", action: t("shortcuts.calendarToday") },
+    { key: "calendarToday", keys: "Alt+Shift+Y / Home", action: t("shortcuts.calendarToday") },
     { key: "calendarHelp", keys: "?", action: t("shortcuts.calendarHelp") },
     { key: "calendarSearch", keys: "Alt+Q", action: t("shortcuts.calendarSearch") },
     { key: "calendarPrint", keys: `${modifier}+P`, action: t("shortcuts.calendarPrint") },
