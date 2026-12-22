@@ -51,6 +51,10 @@ public sealed record UserSettingsDto
     /// <summary>Call quality surveys after calls (T-803), where my calling policy lets me opt out (ReceiveSurveysMode EnabledUserOverride).</summary>
     public bool CallSurveys { get; init; } = true;
 
+    /// <summary>"Set my status to Do not disturb when I'm sharing my screen" (T-892; Microsoft Support "Change your status in Microsoft
+    /// Teams", read 2026-12-22: on by default; off "will allow you to keep receiving notifications while screensharing").</summary>
+    public bool DoNotDisturbWhenSharing { get; init; } = true;
+
     /// <summary>A sound with notifications shown inside the app (T-094).</summary>
     public bool NotificationSound { get; init; } = true;
 

@@ -5,6 +5,7 @@ using BlueChat.Infrastructure.Calls;
 using BlueChat.Infrastructure.Common;
 using BlueChat.Infrastructure.Identity;
 using BlueChat.Infrastructure.Persistence;
+using BlueChat.Infrastructure.Presence;
 using BlueChat.Infrastructure.Realtime;
 using BlueChat.Media;
 using FluentValidation;
@@ -487,9 +488,10 @@ public sealed class StartCallHandler(BlueChatDbContext db, ICurrentUser currentU
 
         // A call from here to people of another organisation (T-808): each one's own organisation's calling policy decides,
         // InboundFederatedCallRoutingTreatment Unanswered keeps them from being rung (the call rings on and ends unanswered).
+        IReadOnlyDictionary<Guid, (Guid TenantId, Guid UserId)> homes = new Dictionary<Guid, (Guid TenantId, Guid UserId)>();
         if (await db.Conversations.AnyAsync(c => c.Id == request.ConversationId && c.FederationId != null, ct))
         {
-            var homes = await SharedChannelGuests.HomesAsync(db, members.Where(u => u != currentUser.UserId && !notRung.Contains(u)).ToList(), ct);
+            homes = await SharedChannelGuests.HomesAsync(db, members.Where(u => u != currentUser.UserId && !notRung.Contains(u)).ToList(), ct);
             foreach (var (standIn, home) in homes)
             {
                 if (await FederatedTreatmentAsync(home.TenantId, home.UserId, ct) == BlueChat.Infrastructure.Policies.FederatedCallTreatment.Unanswered)
@@ -505,16 +507,36 @@ public sealed class StartCallHandler(BlueChatDbContext db, ICurrentUser currentU
             throw AppException.Conflict("call_nobody_available");
         }
 
-        // "Forward to voicemail: All calls are being forwarded to voicemail." (T-763): the person called is not rung; the call ends at the
-        // next sweep and the caller may leave a voicemail.
+        // In Do not disturb (T-891), unless the caller is on their priority access list: not rung.
+        var undisturbed = new HashSet<Guid>();
+        foreach (var userId in members.Where(u => u != currentUser.UserId && !notRung.Contains(u)))
+        {
+            var (homeTenant, homeUser) = homes.TryGetValue(userId, out var home) ? home : (currentUser.TenantId, userId);
+            if (await DoNotDisturb.HoldsAsync(db, homeTenant, homeUser, currentUser.UserId, clock.GetUtcNow(), ct))
+            {
+                undisturbed.Add(userId);
+            }
+        }
+
+        // "Forward to voicemail: All calls are being forwarded to voicemail." (T-763), or in Do not disturb "incoming calls go to voicemail"
+        // (T-891; calls forwarded to other people still go to them): the person called is not rung; the call ends at the next sweep and
+        // the caller may leave a voicemail.
         var toVoicemail = false;
         if (members.Count == 2 && members.Single(u => u != currentUser.UserId) is var callee && !notRung.Contains(callee)
             && await db.Conversations.AnyAsync(c => c.Id == request.ConversationId && c.Type == ConversationType.OneOnOne, ct)
-            && await ForwardsToVoicemailAsync(callee, ct))
+            && (await ForwardsToVoicemailAsync(callee, ct)
+                || (undisturbed.Contains(callee) && await CallHandlingAsync(callee, ct) is not { Forward: true, Targets.Count: > 0 })))
         {
             notRung.Add(callee);
             unanswered.Add(callee);
             toVoicemail = true;
+        }
+
+        // In a group call they see it missed; the others are rung.
+        if (members.Count > 2)
+        {
+            notRung.UnionWith(undisturbed);
+            unanswered.UnionWith(undisturbed);
         }
 
         // A one-on-one call also rings, or rings instead, whom the person called set up to take it (T-528).

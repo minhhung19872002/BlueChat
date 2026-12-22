@@ -264,6 +264,20 @@ public sealed class PresenceTests(StackFixture stack)
         await SetAsync(null);
         (await ActivityAsync(ann, ben)).Should().Be((PresenceAvailability.Busy, "InAMeeting"));
 
+        // "Show as" decides (T-893): Free leaves Ben available, Out of office shows him so, without touching Ann.
+        async Task ShowAsAsync(MeetingShowAs showAs) =>
+            await StackFixture.DataAsync(await ben.Client.PutAsJsonAsync($"/api/v1/meetings/{meeting}/show-as", new { showAs = (int)showAs }));
+        async Task<bool> AwayAsync(Person target) => (await StackFixture.DataAsync(await cat.Client.GetAsync($"/api/v1/presence?ids={target.Id}")))
+            .EnumerateArray().Single().GetProperty("outOfOffice").GetBoolean();
+        await ShowAsAsync(MeetingShowAs.Free);
+        (await ActivityAsync(ann, ben)).Should().Be((PresenceAvailability.Available, (string?)null));
+        await ShowAsAsync(MeetingShowAs.OutOfOffice);
+        (await ActivityAsync(ann, ben)).Should().Be((PresenceAvailability.Available, (string?)null));
+        ((await AwayAsync(ben)), (await AwayAsync(ann))).Should().Be((true, false));
+        await ShowAsAsync(MeetingShowAs.Busy);
+        (await ActivityAsync(ann, ben)).Should().Be((PresenceAvailability.Busy, "InAMeeting"));
+        (await AwayAsync(ben)).Should().BeFalse();
+
         // Cancelled, it no longer counts.
         await StackFixture.DataAsync(await ann.Client.PostAsync($"/api/v1/meetings/{meeting}/cancel", null));
         (await ActivityAsync(ann, ben)).Should().Be((PresenceAvailability.Available, null));

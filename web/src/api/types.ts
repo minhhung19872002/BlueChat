@@ -28,6 +28,8 @@ export interface UserSettings {
   identifyInAttendance?: boolean;
   /** Call quality surveys after calls (T-803), where my policy lets me opt out. */
   callSurveys?: boolean;
+  /** Do not disturb while I share my screen (T-892); on unless turned off. */
+  doNotDisturbWhenSharing?: boolean;
   /** A sound with notifications shown inside the app (T-094). */
   notificationSound: boolean;
   /** Quiet time (T-095): no pushes in these hours ("HH:mm", may pass midnight) or on these days (0 = Sunday). */

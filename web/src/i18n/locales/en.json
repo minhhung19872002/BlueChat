@@ -341,6 +341,11 @@
       "tomorrow": "Until tomorrow morning"
     },
     "urgentSound": "Play sounds with urgent notifications",
+    "outsideActivity": "Keep my current status when I'm active outside of BlueChat",
+    "outsideActivityHelp": "Using another app or tab does not turn you to Away. Your browser asks for permission.",
+    "outsideActivityRefused": "The browser did not allow it. Allow it in the site's settings, then try again.",
+    "dndWhenSharing": "Set my status to Do not disturb when I'm sharing my screen",
+    "dndWhenSharingHelp": "Off, notifications and calls keep coming while you share.",
     "callSounds": "Play sound with incoming calls, requests to join, and meeting start notifications",
     "bannerPosition": "Position on the screen",
     "bannerPosition_bottomRight": "Bottom right",

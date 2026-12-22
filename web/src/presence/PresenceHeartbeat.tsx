@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { presenceApi } from "../api/presence";
+import { watchOutside } from "./outsideActivity";
 import { rememberPresence } from "./presenceStore";
 
 /** Beats every 30 seconds (the server forgets a device after 90). */
@@ -34,11 +35,13 @@ export function PresenceHeartbeat() {
     const id = deviceId();
     let lastInput = Date.now();
     let active = true;
+    // The computer is in use, also outside BlueChat (T-894); null when that is not watched.
+    let outside: boolean | null = null;
     const platform = clientPlatform();
     const beat = () => { void presenceApi.heartbeat(id, active, platform).then(rememberPresence).catch(() => undefined); };
     const evaluate = () => {
       const now = active;
-      active = document.visibilityState === "visible" && Date.now() - lastInput < IDLE_MS;
+      active = outside ?? (document.visibilityState === "visible" && Date.now() - lastInput < IDLE_MS);
       if (active !== now) beat();
     };
     const onInput = () => { lastInput = Date.now(); if (!active) evaluate(); };
@@ -46,9 +49,11 @@ export function PresenceHeartbeat() {
     events.forEach((name) => window.addEventListener(name, onInput, { passive: true }));
     document.addEventListener("visibilitychange", evaluate);
     beat();
+    const stopOutside = watchOutside(IDLE_MS, (inUse) => { outside = inUse; evaluate(); });
     const timer = window.setInterval(() => { evaluate(); beat(); }, BEAT_MS);
     return () => {
       window.clearInterval(timer);
+      stopOutside();
       events.forEach((name) => window.removeEventListener(name, onInput));
       document.removeEventListener("visibilitychange", evaluate);
     };

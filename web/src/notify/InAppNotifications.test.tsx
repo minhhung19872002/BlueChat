@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { notification } from "antd";
 import { InAppNotifications } from "./InAppNotifications";
 import { useActiveCall } from "../media/activeCall";
+import type { MyPresence } from "../api/presence";
+import { keepMyPresence } from "../presence/myPresence";
 
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string, values?: Record<string, string>) => values?.name ? `${key}:${values.name}` : key }) }));
 type Handler = (event: { type: string; payload?: unknown }) => void;
@@ -46,6 +48,26 @@ describe("in-app notifications", () => {
     expect(await screen.findByText("activity.text.missedCall:Bo")).toBeTruthy();
     await act(async () => { handler.call({ type: "activity.new", payload: { id: "m1", banner: true } }); await Promise.resolve(); });
     expect(await screen.findByText("activity.text.meetingInvite:Cy")).toBeTruthy();
+  });
+
+  it("wait in Do not disturb, except from priority contacts (T-891)", async () => {
+    sound.on = true;
+    notification.destroy();
+    keepMyPresence({ setStatus: 2, setStatusUntil: null, priorityAccess: ["boss"], presence: {} } as unknown as MyPresence);
+    try {
+      latestActivity.mockResolvedValueOnce({ id: "d1", kind: 0, actorId: "gil", actorName: "Gil", place: "Ops", preview: "hi", detail: null })
+        .mockResolvedValueOnce({ id: "d2", kind: 0, actorId: "boss", actorName: "Boss", place: "Ops", preview: "hi", detail: null });
+      render(<MemoryRouter initialEntries={["/teams"]}><InAppNotifications /></MemoryRouter>);
+      await act(async () => { handler.call({ type: "activity.new", payload: { id: "d1", banner: true } }); await Promise.resolve(); });
+      await act(async () => { handler.call({ type: "chat.urgent.reminder", payload: { conversationId: "c1", messageId: "u5", remaining: 9 } }); await Promise.resolve(); });
+      expect(screen.queryByText("activity.text.mention:Gil")).toBeNull();
+      expect(playChime).not.toHaveBeenCalled();
+      await act(async () => { handler.call({ type: "activity.new", payload: { id: "d2", banner: true } }); await Promise.resolve(); });
+      expect(await screen.findByText("activity.text.mention:Boss")).toBeTruthy();
+      expect(playChime).toHaveBeenCalledTimes(1);
+    } finally {
+      keepMyPresence({ setStatus: null, setStatusUntil: null, priorityAccess: [], presence: {} } as unknown as MyPresence);
+    }
   });
 
   it("wait during a call when notifications during calls are off; missed calls and urgent messages still come (T-501)", async () => {

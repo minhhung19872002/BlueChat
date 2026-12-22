@@ -1313,6 +1313,21 @@ public sealed class MeetingRoomTests(StackFixture stack)
         sharing = [an];
         await InRoomAsync(t0.AddSeconds(10), org, an);
         (await PresenceOfAnAsync()).Should().Be((PresenceAvailability.DoNotDisturb, "Presenting"));
+        // "Set my status to Do not disturb when I'm sharing my screen" turned off (T-892): in the meeting, like the others; calls and
+        // notifications come through.
+        async Task<bool> HeldAsync()
+        {
+            await using var scope = stack.Api.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<BlueChat.Infrastructure.Persistence.BlueChatDbContext>();
+            var tenantId = await db.Users.IgnoreQueryFilters().Where(u => u.Id == an.Id).Select(u => u.TenantId).SingleAsync();
+            return await BlueChat.Infrastructure.Presence.DoNotDisturb.HoldsAsync(db, tenantId, an.Id, org.Id, DateTimeOffset.UtcNow, CancellationToken.None);
+        }
+
+        (await HeldAsync()).Should().BeTrue();
+        await DataAsync(await an.Client.PutAsJsonAsync("/api/v1/me/settings", new { doNotDisturbWhenSharing = false }));
+        (await PresenceOfAnAsync()).Should().Be((PresenceAvailability.Busy, "InAMeeting"));
+        (await HeldAsync()).Should().BeFalse();
+        await DataAsync(await an.Client.PutAsJsonAsync("/api/v1/me/settings", new { doNotDisturbWhenSharing = true }));
         sharing = [];
         await InRoomAsync(t0.AddSeconds(20), org, an);
         (await PresenceOfAnAsync()).Should().Be((PresenceAvailability.Busy, "InAMeeting"));

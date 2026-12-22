@@ -10,6 +10,8 @@ import { playChime } from "./chime";
 import { inDesktopApp, notifyHost } from "../desktop/bridge";
 import { useActiveCall } from "../media/activeCall";
 import { mutedAll, quietInCall } from "./quietInCall";
+import { presenceApi } from "../api/presence";
+import { doNotDisturb } from "../presence/myPresence";
 
 const TEXT_KEYS: Record<number, string> = {
   0: "mention", 1: "teamMention", 2: "channelMention", 3: "tagMention", 4: "everyoneMention", 5: "reply", 6: "reaction", 7: "addedToTeam", 8: "madeTeamOwner", 9: "newPost", 10: "threadReply",
@@ -29,6 +31,15 @@ export function InAppNotifications() {
   // With previews off (T-358) a notification says who and where, not what.
   const showText = useSession((state) => state.settings.notificationPreview ?? true);
   const me = useSession((state) => state.me?.userId ?? null);
+  // My own status, for Do not disturb (T-891): read once, and again when it changed (on another device, or by sharing my screen).
+  useEffect(() => {
+    if (!me) return;
+    const read = () => { void presenceApi.me().catch(() => undefined); };
+    read();
+    return onEvent((event) => {
+      if ((event.type === "presence.changed" || event.type === "presence.stale") && (event.payload as { userId?: string } | null)?.userId === me) read();
+    });
+  }, [me]);
   // A new chat message while the person is elsewhere in BlueChat (not on Chat, where the list shows it).
   useEffect(() => onEvent((event) => {
     // On Chat the list shows it; the desktop app still hears of it, for when its window is hidden (docs/00 D69).
@@ -37,7 +48,7 @@ export function InAppNotifications() {
     const payload = event.payload as { conversationId: string; message: { sequence: number; senderId: string; kind: number; isDeleted: boolean; importance?: number } };
     if (payload.message.senderId === me || payload.message.kind !== 0 || payload.message.isDeleted) return;
     // The chat of the call the person is in shows in the call itself; a pop-up there would only cover the call's controls (BUG-112).
-    if (payload.conversationId === useActiveCall.getState().conversationId || quietInCall() || mutedAll()) return;
+    if (payload.conversationId === useActiveCall.getState().conversationId || quietInCall() || mutedAll() || doNotDisturb(payload.message.senderId)) return;
     void chatMessageNotice(payload.conversationId, payload.message.sequence, payload.message.senderId, me).then((notice) => {
       // Mentions come through the activity feed's own notification.
       if (!notice || notice.mentionsMe) return;
@@ -58,7 +69,7 @@ export function InAppNotifications() {
   useEffect(() => onEvent((event) => {
     if (event.type !== "chat.urgent.reminder") return;
     const payload = event.payload as { conversationId?: string; messageId?: string } | undefined;
-    if (!payload?.conversationId || mutedAll()) return;
+    if (!payload?.conversationId || mutedAll() || doNotDisturb()) return;
     if (sound || urgentSound) playChime(sounds?.urgent);
     if (location.pathname.startsWith("/chat")) return;
     const key = `urgent:${payload.messageId ?? payload.conversationId}`;
@@ -71,7 +82,7 @@ export function InAppNotifications() {
   useEffect(() => onEvent((event) => {
     if (event.type !== "reminder.due") return;
     const payload = event.payload as { messageId: string; conversationId: string; teamId?: string | null; channelId?: string | null; preview?: string; banner?: boolean };
-    if (!payload?.messageId || payload.banner === false || quietInCall() || mutedAll()) return;
+    if (!payload?.messageId || payload.banner === false || quietInCall() || mutedAll() || doNotDisturb()) return;
     if (sound) playChime(sounds?.activity);
     const path = payload.teamId && payload.channelId
       ? `/teams?team=${payload.teamId}&channel=${payload.channelId}&post=${payload.conversationId}`
@@ -98,6 +109,7 @@ export function InAppNotifications() {
       if (quietInCall() && entry.kind !== 11) return;
       // All muted (T-572): only calls and meetings still come.
       if (mutedAll() && ![11, 12, 16, 18, 19, 20].includes(entry.kind)) return;
+      if (doNotDisturb(entry.actorId)) return;
       if (sound) playChime(sounds?.activity);
       const title = t(`activity.text.${TEXT_KEYS[entry.kind] ?? "other"}`, { name: entry.actorName ?? t("posts.someone"), place: entry.place ?? "", emoji: entry.detail ?? "",
         title: entry.detail ?? "" });

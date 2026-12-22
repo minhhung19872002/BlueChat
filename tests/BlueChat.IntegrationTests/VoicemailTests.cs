@@ -62,6 +62,49 @@ public sealed class VoicemailTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Calls_to_someone_in_do_not_disturb_go_to_voicemail_except_from_their_priority_contacts()
+    {
+        // T-891: "Users receive calls in all presence states except for Do not disturb, in which case incoming calls go to voicemail."
+        var tenant = "vm-" + Guid.NewGuid().ToString("N")[..10];
+        var (ann, bob, cy) = (await PersonAsync(tenant, "Ann"), await PersonAsync(tenant, "Bob"), await PersonAsync(tenant, "Cy"));
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-vm-dnd");
+        var chat = (await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = bob.Id }))).GetProperty("id").GetGuid();
+        var group = (await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/group", new { title = "Three", participantIds = new[] { bob.Id, cy.Id } })))
+            .GetProperty("id").GetGuid();
+        async Task<JsonElement> CallAsync(Guid where) => await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/chats/{where}/calls", new { video = false }));
+        static int ResponseOf(JsonElement call, Person person) => call.GetProperty("participants").EnumerateArray()
+            .Single(p => p.GetProperty("userId").GetGuid() == person.Id).GetProperty("response").GetInt32();
+
+        // The sweep ends calls that rang long enough; one that goes to voicemail ends at the next pass.
+        async Task SweepAsync(JsonElement call, int secondsLater)
+        {
+            await using var scope = stack.Api.Services.CreateAsyncScope();
+            await scope.ServiceProvider.GetRequiredService<BlueChat.Infrastructure.Calls.CallSweep>()
+                .RunAsync(call.GetProperty("startedAt").GetDateTimeOffset().AddSeconds(secondsLater), CancellationToken.None);
+            (await DataAsync(await ann.Client.GetAsync($"/api/v1/calls/{call.GetProperty("id").GetGuid()}"))).GetProperty("state").GetInt32()
+                .Should().Be((int)CallState.Ended);
+        }
+
+        await DataAsync(await bob.Client.PutAsJsonAsync("/api/v1/presence/status", new { status = (int)PresenceAvailability.DoNotDisturb }));
+        var held = await CallAsync(chat);
+        ResponseOf(held, bob).Should().Be((int)CallResponse.Missed, "not rung");
+        await SweepAsync(held, 5);
+        await DataAsync(await LeaveAsync(ann, held.GetProperty("id").GetGuid()));
+        (await DataAsync(await bob.Client.GetAsync("/api/v1/me/voicemails"))).GetArrayLength().Should().Be(1);
+
+        // In a group call the others ring.
+        var together = await CallAsync(group);
+        (ResponseOf(together, bob), ResponseOf(together, cy)).Should().Be(((int)CallResponse.Missed, (int)CallResponse.Pending));
+        await SweepAsync(together, 600);
+
+        // "Even if the user is in a Do not disturb state, the user still receives calls from these people."
+        await DataAsync(await bob.Client.PutAsJsonAsync("/api/v1/presence/priority", new { userIds = new[] { ann.Id } }));
+        var rings = await CallAsync(chat);
+        ResponseOf(rings, bob).Should().Be((int)CallResponse.Pending);
+        await SweepAsync(rings, 600);
+    }
+
+    [Fact]
     public async Task A_caller_leaves_a_voicemail_after_a_declined_call_and_the_person_called_plays_marks_and_deletes_it()
     {
         var tenant = "vm-" + Guid.NewGuid().ToString("N")[..10];

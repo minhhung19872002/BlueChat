@@ -15,6 +15,7 @@ const CallView = lazy(() => import("./CallView").then((m) => ({ default: m.CallV
 import { breakoutTarget } from "./breakoutTarget";
 import { RoomCountdown } from "./RoomCountdown";
 import { IncomingCall } from "./IncomingCall";
+import { doNotDisturb } from "../presence/myPresence";
 import { MeetingThemeHeader } from "./MeetingThemeHeader";
 import { themeStyle } from "../api/meetingThemes";
 import { useMeetingTheme } from "./useMeetingTheme";
@@ -297,7 +298,7 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
     if (waitingIn) void join(waitingIn.call, waitingIn.video, waitingIn.prepared);
     void callsApi.history(undefined, 5).then(async (entries) => {
       const waiting = entries.find((e) => e.state === CallState.Ringing && !e.outgoing && e.myResponse === CallResponse.Pending);
-      if (!waiting || activeRef.current) return;
+      if (!waiting || activeRef.current || doNotDisturb(waiting.others[0]?.userId)) return;
       const call = await callsApi.get(waiting.callId);
       if (call.state !== CallState.Ended) {
         setRinging((current) => current ?? { call, callerName: waiting.others.map((o) => o.displayName).join(", ") });
@@ -358,7 +359,9 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
     const mineRinging = payload.call?.participants.find((p) => p.userId === self);
     // A second call while I am in one rings too (T-774, call waiting), with the call waiting beep.
     if (event.type === "call.ringing" && payload.call && payload.call.startedBy !== self && activeRef.current?.call.id !== payload.call.id
-      && (!mineRinging || mineRinging.response === CallResponse.Pending)) {
+      && (!mineRinging || mineRinging.response === CallResponse.Pending)
+      // In Do not disturb only my priority contacts ring (T-891), also when added to a call or rung for someone else.
+      && !doNotDisturb(payload.call.startedBy)) {
       setRinging({ call: payload.call, callerName: payload.callerName ?? "", scamSuspected: payload.scamSuspected === true, onBehalfOf: mineRinging?.onBehalfOfName ?? null,
         onBehalfOfId: mineRinging?.onBehalfOf ?? null });
     } else if (event.type === "recording.changed" && payload.callId && activeRef.current?.call.id === payload.callId) {

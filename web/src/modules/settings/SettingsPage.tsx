@@ -31,6 +31,7 @@ import { usePeopleSearch } from "../calls/peopleSearch";
 import { filterSettings } from "./settingsSearch";
 import { askStartWithWindowsHost, inDesktopApp, LOCK_OFF_KEY, offWhenLocked, onHost, startWithWindowsHost } from "../../desktop/bridge";
 import { JOIN_BAR_KEY, joinBarShown } from "../../notify/MeetingJoinBar";
+import { outsideOn, outsideSupported, setOutside } from "../../presence/outsideActivity";
 
 /**
  * Personal settings, stored on the server (org.user_settings) so they follow the user to every device; each change
@@ -263,6 +264,10 @@ export default function SettingsPage({ saveSettings = api.saveSettings }: { save
           {surveysOptional && <Form.Item label={t("settings.callSurveys")} extra={t("settings.callSurveysHelp")} htmlFor="bc-call-surveys">
             <Switch id="bc-call-surveys" checked={settings.callSurveys !== false} onChange={(v) => change("callSurveys", v)} />
           </Form.Item>}
+          {/* T-892: "Set my status to Do not disturb when I'm sharing my screen", on by default. */}
+          <Form.Item label={t("settings.dndWhenSharing")} extra={t("settings.dndWhenSharingHelp")} htmlFor="bc-dnd-sharing">
+            <Switch id="bc-dnd-sharing" checked={settings.doNotDisturbWhenSharing !== false} onChange={(v) => change("doNotDisturbWhenSharing", v)} />
+          </Form.Item>
           <Form.Item label={t("settings.keyboardUnmute")} extra={t("settings.keyboardUnmuteHelp")} htmlFor="bc-keyboard-unmute">
             <Switch id="bc-keyboard-unmute" checked={settings.keyboardUnmute === true} onChange={(v) => change("keyboardUnmute", v)} />
           </Form.Item>
@@ -491,6 +496,7 @@ function NotificationsCard({ settings, change }: { settings: UserSettings; chang
         <li key={p.userId}><button type="button" onClick={() => { setAvailabilityAlert({ userId: p.userId, name: p.displayName }, true); setAlertQuery(""); }}>
           {p.displayName}</button></li>)}</ul>}
     </Form.Item>
+    <OutsideActivitySetting />
     {/* Call waiting beep (T-774): "Play sounds while I'm busy or in a meeting". */}
     <Form.Item label={t("settings.callWaitingBeep")} extra={t("settings.callWaitingBeepHelp")} htmlFor="bc-waiting-beep">
       <Switch id="bc-waiting-beep" checked={settings.callWaitingBeep !== false} onChange={(value) => change("callWaitingBeep", value)} />
@@ -569,6 +575,19 @@ export function QuickReactionsSetting({ value, onChange }: { value: string[]; on
       if (!shown.includes(emoji)) onChange([...shown, emoji]);
     }} />}
   </div>;
+}
+
+/** T-894: only on the web, as in Teams, and only in browsers that can tell. */
+export function OutsideActivitySetting() {
+  const { t } = useTranslation();
+  const { message } = AntApp.useApp();
+  const [on, setOn] = useState(outsideOn);
+  if (!outsideSupported() || inDesktopApp()) return null;
+  return <Form.Item label={t("settings.outsideActivity")} extra={t("settings.outsideActivityHelp")} htmlFor="bc-outside-activity">
+    <Switch id="bc-outside-activity" checked={on} onChange={(value) => void setOutside(value).then((done) => {
+      if (done) setOn(value); else void message.warning(t("settings.outsideActivityRefused"));
+    })} />
+  </Form.Item>;
 }
 
 /** The Windows app's own choices (T-586), shown only inside it: auto-start with Windows, kept by the app, not by the server. */

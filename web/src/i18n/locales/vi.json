@@ -341,6 +341,11 @@
       "tomorrow": "Đến sáng mai"
     },
     "urgentSound": "Phát âm thanh với thông báo khẩn cấp",
+    "outsideActivity": "Giữ trạng thái hiện tại khi tôi hoạt động ngoài BlueChat",
+    "outsideActivityHelp": "Dùng ứng dụng hay tab khác thì bạn không bị chuyển sang Đi vắng. Trình duyệt sẽ hỏi quyền.",
+    "outsideActivityRefused": "Trình duyệt không cho phép. Hãy cho phép trong cài đặt của trang rồi thử lại.",
+    "dndWhenSharing": "Đặt trạng thái Không làm phiền khi tôi chia sẻ màn hình",
+    "dndWhenSharingHelp": "Tắt đi, thông báo và cuộc gọi vẫn tới trong lúc bạn chia sẻ.",
     "callSounds": "Phát âm thanh với cuộc gọi đến, yêu cầu tham gia và thông báo cuộc họp bắt đầu",
     "bannerPosition": "Vị trí trên màn hình",
     "bannerPosition_bottomRight": "Dưới bên phải",

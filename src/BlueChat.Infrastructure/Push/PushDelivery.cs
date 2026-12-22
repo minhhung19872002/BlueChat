@@ -150,10 +150,7 @@ public sealed class PushSender(BlueChatDbContext db, HttpClient http, BcSettings
             return true;
         }
 
-        var set = await db.PresenceSettings.IgnoreQueryFilters().AsNoTracking()
-            .FirstOrDefaultAsync(item => item.TenantId == to.TenantId && item.UserId == to.UserId && item.DeletedAt == null);
-        var dnd = set?.Status == PresenceAvailability.DoNotDisturb && (set.StatusUntil is null || set.StatusUntil > now);
-        return dnd && (message.ActorId is not { } actor || !(JsonSerializer.Deserialize<List<Guid>>(set!.PriorityAccess) ?? []).Contains(actor));
+        return await DoNotDisturb.HoldsAsync(db, to.TenantId, to.UserId, message.ActorId, now, CancellationToken.None);
     }
 
     /// <summary>Muted for good, or paused for a while (T-850: "temporarily pause all notifications ... without changing their existing

@@ -27,11 +27,14 @@ public sealed record PresenceDto(Guid UserId, PresenceAvailability Availability,
 /// </summary>
 public static class PresenceActivities
 {
+    /// <summary>What someone is doing, and whether an event on their calendar shows them as out of office (T-893).</summary>
+    public readonly record struct Doing(string? Activity, bool OutOfOffice = false);
+
     public const string InACall = "InACall";
     public const string InAMeeting = "InAMeeting";
     public const string Presenting = "Presenting";
 
-    public static async Task<IReadOnlyDictionary<Guid, string>> OfAsync(BlueChatDbContext db, IReadOnlyCollection<Guid> userIds, DateTimeOffset now,
+    public static async Task<IReadOnlyDictionary<Guid, Doing>> OfAsync(BlueChatDbContext db, IReadOnlyList<Guid> userIds, DateTimeOffset now,
         CancellationToken ct)
     {
         var rows = await (
@@ -41,18 +44,30 @@ public static class PresenceActivities
             select new { attendance.UserId, attendance.Presenting, Meeting = db.Meetings.Any(m => m.ConversationId == call.ConversationId) })
             .ToListAsync(ct);
         var activities = rows.GroupBy(r => r.UserId).ToDictionary(g => g.Key, g => g.Any(r => r.Presenting) ? Presenting : g.Any(r => r.Meeting) ? InAMeeting : InACall);
-        foreach (var userId in await InCalendarMeetingAsync(db, userIds.Where(id => !activities.ContainsKey(id)).ToList(), now, ct))
+        // Sharing their screen without Do not disturb (T-892): in the call or meeting they share in, as others see it.
+        var presenters = activities.Where(a => a.Value == Presenting).Select(a => a.Key).ToList();
+        if (presenters.Count > 0)
         {
-            activities[userId] = InAMeeting;
+            var settings = await db.UserSettings.AsNoTracking().Where(s => presenters.Contains(s.UserId)).Select(s => new { s.UserId, s.Settings }).ToListAsync(ct);
+            foreach (var userId in settings.Where(s => DoNotDisturb.StaysAvailableWhenSharing(s.Settings)).Select(s => s.UserId))
+            {
+                activities[userId] = rows.Any(r => r.UserId == userId && r.Meeting) ? InAMeeting : InACall;
+            }
         }
 
-        return activities;
+        var calendar = await OnCalendarAsync(db, userIds, now, ct);
+        return userIds.Distinct().Select(id => (Id: id, Doing: new Doing(
+                activities.GetValueOrDefault(id) ?? (calendar.Any(c => c.UserId == id && c.ShowAs is MeetingShowAs.Busy or MeetingShowAs.Tentative) ? InAMeeting : null),
+                calendar.Any(c => c.UserId == id && c.ShowAs == MeetingShowAs.OutOfOffice))))
+            .Where(d => d.Doing != default).ToDictionary(d => d.Id, d => d.Doing);
     }
 
     /// <summary>People whose calendar has a meeting going on now (T-101): Microsoft Learn presence-admins (updated 2026-07-28, read
     /// 2026-12-06): status is based "on their Outlook calendar (for example, whether they're In a meeting)". A meeting counts for its
-    /// organiser and for invitees who did not decline it, unless it (or that occurrence) was cancelled.</summary>
-    private static async Task<IReadOnlyList<Guid>> InCalendarMeetingAsync(BlueChatDbContext db, IReadOnlyList<Guid> userIds, DateTimeOffset now, CancellationToken ct)
+    /// organiser and for invitees who did not decline it, unless it (or that occurrence) was cancelled, as each of them shows it (T-893,
+    /// "Show as"): Free does not count, and "Out of Office is used when ... your calendar has an event set to show as "Out of Office""
+    /// (the same page, updated 2026-12-09, read 2026-12-22).</summary>
+    private static async Task<IReadOnlyList<(Guid UserId, MeetingShowAs ShowAs)>> OnCalendarAsync(BlueChatDbContext db, IReadOnlyList<Guid> userIds, DateTimeOffset now, CancellationToken ct)
     {
         if (userIds.Count == 0)
         {
@@ -92,8 +107,12 @@ public static class PresenceActivities
         }
 
         var liveIds = live.Select(m => m.Id).ToList();
-        var invitees = await invited.Where(i => liveIds.Contains(i.MeetingId)).Select(i => i.UserId!.Value).ToListAsync(ct);
-        return live.Select(m => m.OrganizerId).Where(userIds.Contains).Concat(invitees).Distinct().ToList();
+        var invitees = await invited.Where(i => liveIds.Contains(i.MeetingId)).Select(i => new { i.MeetingId, UserId = i.UserId!.Value }).ToListAsync(ct);
+        var shown = await db.MeetingShowAs.AsNoTracking().Where(s => liveIds.Contains(s.MeetingId) && userIds.Contains(s.UserId))
+            .ToDictionaryAsync(s => (s.MeetingId, s.UserId), s => s.ShowAs, ct);
+        return live.Select(m => (MeetingId: m.Id, UserId: m.OrganizerId)).Where(p => userIds.Contains(p.UserId))
+            .Concat(invitees.Select(i => (i.MeetingId, i.UserId))).Distinct()
+            .Select(p => (p.UserId, shown.GetValueOrDefault(p, MeetingShowAs.Busy))).ToList();
     }
 }
 
@@ -162,16 +181,19 @@ public static class PresenceRules
     private static bool SetByHand(PresenceSettings? settings, DateTimeOffset now) =>
         settings?.Status is not null && (settings.StatusUntil is null || settings.StatusUntil > now);
 
-    public static PresenceDto ToDto(Guid userId, PresenceSettings? settings, IReadOnlyList<DevicePresence> devices, DateTimeOffset now, string? activity = null)
+    public static PresenceDto ToDto(Guid userId, PresenceSettings? settings, IReadOnlyList<DevicePresence> devices, DateTimeOffset now,
+        PresenceActivities.Doing doing = default)
     {
+        var activity = doing.Activity;
         var messageLive = settings?.Message is not null && (settings.MessageUntil is null || settings.MessageUntil > now);
-        var outOfOffice = settings?.OutOfOfficeStart is { } start && start <= now && (settings.OutOfOfficeEnd is null || settings.OutOfOfficeEnd > now);
+        var awaySet = settings?.OutOfOfficeStart is { } start && start <= now && (settings.OutOfOfficeEnd is null || settings.OutOfOfficeEnd > now);
+        var outOfOffice = awaySet || doing.OutOfOffice;
         var availability = Effective(settings, devices, now, activity);
         // The activity shows only while it is what others see: a status set by hand is shown instead (BUG-149).
         var shown = !SetByHand(settings, now) && (activity == PresenceActivities.Presenting ? availability == PresenceAvailability.DoNotDisturb
             : availability == PresenceAvailability.Busy);
         return new PresenceDto(userId, availability, messageLive ? settings!.Message : null,
-            messageLive && settings!.ShowMessageWhenMessaging, outOfOffice, outOfOffice ? settings!.OutOfOfficeMessage : null,
+            messageLive && settings!.ShowMessageWhenMessaging, outOfOffice, awaySet ? settings!.OutOfOfficeMessage : null,
             shown ? activity : null, settings?.HideWorkLocation == true ? null : LocationOf(settings, now),
             OutsideWorkHours(settings, now), OutsideWorkHours(settings, now) ? WorkResumesAt(settings, now) : null);
     }

@@ -1,5 +1,6 @@
 import { sessionHeaders } from "../auth/auth";
 import { config } from "../config";
+import { keepMyPresence } from "../presence/myPresence";
 
 /** Availability as the API numbers it (spec 8.5). Offline as a chosen status is "Appear offline". */
 export const Availability = { Available: 0, Busy: 1, DoNotDisturb: 2, BeRightBack: 3, Away: 4, Offline: 5 } as const;
@@ -60,19 +61,22 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   return ((await response.json()) as { data: T }).data;
 }
 
+/** Calls that answer with my own presence: the newest is kept for Do not disturb (T-891). */
+const mine = (method: string, path: string, body?: unknown) => call<MyPresence>(method, path, body).then(keepMyPresence);
+
 export const presenceApi = {
   get: (ids: string[]) => call<Presence[]>("GET", `/api/v1/presence?ids=${ids.join(",")}`),
-  me: () => call<MyPresence>("GET", "/api/v1/presence/me"),
+  me: () => mine("GET", "/api/v1/presence/me"),
   heartbeat: (deviceId: string, active: boolean, platform?: string) => call<Presence>("POST", "/api/v1/presence/heartbeat", { deviceId, active, platform }),
-  setStatus: (status: number | null, until: string | null = null) => call<MyPresence>("PUT", "/api/v1/presence/status", { status, until }),
+  setStatus: (status: number | null, until: string | null = null) => mine("PUT", "/api/v1/presence/status", { status, until }),
   setMessage: (message: string | null, until: string | null, showWhenMessaging: boolean) =>
-    call<MyPresence>("PUT", "/api/v1/presence/message", { message, until, showWhenMessaging }),
+    mine("PUT", "/api/v1/presence/message", { message, until, showWhenMessaging }),
   setOutOfOffice: (start: string | null, end: string | null, message: string | null) =>
-    call<MyPresence>("PUT", "/api/v1/presence/out-of-office", { start, end, message }),
-  setWorkLocation: (location: number | null, until: string | null) => call<MyPresence>("PUT", "/api/v1/presence/work-location", { location, until }),
+    mine("PUT", "/api/v1/presence/out-of-office", { start, end, message }),
+  setWorkLocation: (location: number | null, until: string | null) => mine("PUT", "/api/v1/presence/work-location", { location, until }),
   setWorkPlan: (days: (number | null)[] | null, timeZone: string | null, shareLocation?: boolean) =>
-    call<MyPresence>("PUT", "/api/v1/presence/work-plan", shareLocation === undefined ? { days, timeZone } : { days, timeZone, shareLocation }),
+    mine("PUT", "/api/v1/presence/work-plan", shareLocation === undefined ? { days, timeZone } : { days, timeZone, shareLocation }),
   setWorkHours: (startMinute: number | null, endMinute: number | null, days: number | null, timeZone: string | null, byDay?: number[] | null) =>
-    call<MyPresence>("PUT", "/api/v1/presence/work-hours", byDay ? { startMinute, endMinute, days, timeZone, byDay } : { startMinute, endMinute, days, timeZone }),
-  setPriority: (userIds: string[]) => call<MyPresence>("PUT", "/api/v1/presence/priority", { userIds }),
+    mine("PUT", "/api/v1/presence/work-hours", byDay ? { startMinute, endMinute, days, timeZone, byDay } : { startMinute, endMinute, days, timeZone }),
+  setPriority: (userIds: string[]) => mine("PUT", "/api/v1/presence/priority", { userIds }),
 };
