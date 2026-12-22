@@ -210,6 +210,8 @@ export interface MeetingLobby {
   timeZone: string;
   organizerName: string;
   cancelled: boolean;
+  /** Its link no longer works (T-897). */
+  expired?: boolean;
   needsPasscode: boolean;
   conversationId: string | null;
   /** "Show meeting info on join screen" (T-604): how many are in now and whether the organiser is; null when the option is off. */

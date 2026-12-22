@@ -897,7 +897,9 @@ public sealed class ForwardMeetingHandler(BlueChatDbContext db, ICurrentUser cur
 /// <param name="PeopleIn">"Show meeting info on join screen" (T-604): how many are in the meeting now; null when the option is off.</param>
 /// <param name="OrganizerIn">With the same option: whether the organiser is in the meeting yet.</param>
 public sealed record MeetingLobbyDto(Guid Id, string Title, DateTimeOffset StartAt, DateTimeOffset EndAt, string TimeZone, string OrganizerName,
-    bool Cancelled, bool NeedsPasscode, Guid? ConversationId, int? PeopleIn = null, bool? OrganizerIn = null);
+    bool Cancelled, bool NeedsPasscode, Guid? ConversationId, int? PeopleIn = null, bool? OrganizerIn = null,
+    // Its link no longer works (T-897).
+    bool Expired = false);
 
 public sealed record GetMeetingByCode(string Code) : IRequest<MeetingLobbyDto>;
 
@@ -926,7 +928,7 @@ public sealed class MeetingCodes(BlueChatDbContext db, ICurrentUser currentUser)
     }
 }
 
-public sealed class GetMeetingByCodeHandler(BlueChatDbContext db, MeetingCodes codes, ICurrentUser currentUser, MeetingRooms rooms,
+public sealed class GetMeetingByCodeHandler(BlueChatDbContext db, MeetingCodes codes, ICurrentUser currentUser, MeetingRooms rooms, TimeProvider clock,
     BlueChat.Infrastructure.Policies.IPolicyResolver policies) : IRequestHandler<GetMeetingByCode, MeetingLobbyDto>
 {
     public async Task<MeetingLobbyDto> Handle(GetMeetingByCode request, CancellationToken ct)
@@ -954,7 +956,8 @@ public sealed class GetMeetingByCodeHandler(BlueChatDbContext db, MeetingCodes c
         }
 
         return new MeetingLobbyDto(meeting.Id, meeting.Title, meeting.StartAt, meeting.EndAt, meeting.TimeZone, organizer, meeting.CancelledAt is not null,
-            !insider && meeting.Type != MeetingType.TownHall, insider ? meeting.ConversationId : null, peopleIn, organizerIn);
+            !insider && meeting.Type != MeetingType.TownHall, insider ? meeting.ConversationId : null, peopleIn, organizerIn,
+            await MeetingExpiry.IsExpiredAsync(db, meeting, clock.GetUtcNow(), ct));
     }
 }
 
@@ -969,6 +972,7 @@ public sealed class JoinMeetingByCodeHandler(BlueChatDbContext db, ICurrentUser 
             throw AppException.Conflict("meeting_cancelled");
         }
 
+        await MeetingExpiry.RequireAsync(db, meeting, clock.GetUtcNow(), ct);
         if (!await codes.IsInsiderAsync(meeting, ct))
         {
             // A town hall's link is its way in (T-189): an audience event, no passcode.

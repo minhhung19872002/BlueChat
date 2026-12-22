@@ -779,6 +779,7 @@ public sealed class StartCallHandler(BlueChatDbContext db, ICurrentUser currentU
             throw AppException.Conflict("meeting_cancelled");
         }
 
+        await BlueChat.Application.Features.Meetings.MeetingExpiry.RequireAsync(db, meeting, clock.GetUtcNow(), ct);
         var node = await nodes.PickAsync() ?? throw new AppException(503, "media_unavailable");
         var now = clock.GetUtcNow();
         var call = new Call

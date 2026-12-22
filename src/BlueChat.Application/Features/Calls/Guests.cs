@@ -103,6 +103,8 @@ public sealed class GuestJoinMeetingHandler(BlueChatDbContext db, ITenantContext
             throw AppException.Conflict("meeting_cancelled");
         }
 
+        await BlueChat.Application.Features.Meetings.MeetingExpiry.RequireAsync(db, meeting, clock.GetUtcNow(), ct);
+
         // "Participants who try to join an end-to-end encrypted meeting from one of these platforms are blocked." (T-791): a guest's page has
         // no key of its own to take part with.
         if (MeetingOptionsDto.Read(meeting.Options).EndToEndEncryption)

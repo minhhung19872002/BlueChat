@@ -45,7 +45,7 @@ export default function MeetPage() {
         {/* "Show meeting info on join screen" (T-604): who is in before I join. */}
         {typeof m.peopleIn === "number" && <p className="bc-meet-info" role="status">
           {t("meeting.peopleIn", { count: m.peopleIn })} · {t(m.organizerIn ? "meeting.organizerIn" : "meeting.organizerNotIn")}</p>}
-        {m.cancelled ? <p role="alert">{t("meeting.cancelled")}</p> : <>
+        {m.cancelled || m.expired ? <p role="alert">{t(m.cancelled ? "meeting.cancelled" : "meeting.expired")}</p> : <>
           {m.needsPasscode && <label>{t("meeting.passcode")}<input value={passcode} maxLength={32} autoComplete="off" onChange={(e) => setPasscode(e.target.value)} /></label>}
           <div className="bc-meeting-actions">
             <button type="button" className="bc-primary" disabled={calls.inCall || (m.needsPasscode && !passcode.trim())} onClick={() => void join()}>

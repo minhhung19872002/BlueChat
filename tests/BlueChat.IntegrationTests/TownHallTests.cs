@@ -483,6 +483,7 @@ public sealed class TownHallTests(StackFixture stack)
             title = "Big one", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC", presenterIds = Array.Empty<Guid>(), @public = false,
         }));
         var (id, chat, code) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("conversationId").GetGuid(), meeting.GetProperty("joinCode").GetString()!);
+        await UpAsync("node-origin", 0, 300);
         var callId = (await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = true }))).GetProperty("id").GetGuid();
         await DataAsync(await org.Client.PostAsync($"/api/v1/meetings/{id}/townhall/start", null));
         // The node the call is hosted on (other tests' nodes are live too): its reports are what this test says.

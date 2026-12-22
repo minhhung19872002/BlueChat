@@ -2628,6 +2628,7 @@
     "repeat_monthly": "Hằng tháng",
     "join": "Tham gia",
     "joinFailed": "Không tham gia được cuộc họp.",
+    "expired": "Liên kết của cuộc họp này đã hết hạn. Hãy hỏi người tổ chức để có liên kết mới.",
     "unknownCode": "Không có cuộc họp nào mang mã này.",
     "organizedBy": "Người tổ chức: {name}",
     "moveOne": "Đổi giờ lần này",

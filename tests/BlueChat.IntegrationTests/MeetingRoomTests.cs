@@ -1521,6 +1521,62 @@ public sealed class MeetingRoomTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task A_meetings_link_expires_sixty_days_after_its_last_time_or_use()
+    {
+        // T-897, Learn "Limits and specifications for Microsoft Teams", meeting expiration.
+        var tenant = "expiry-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-expiry");
+        var created = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Old", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC", invitees = Array.Empty<object>(),
+        }));
+        var meeting = created.GetProperty("meeting");
+        var (id, chat, code) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("conversationId").GetGuid(), meeting.GetProperty("joinCode").GetString());
+        async Task AgeAsync(int usedDaysAgo, int endedDaysAgo, string? recurrence = null, MeetingType type = MeetingType.Scheduled)
+        {
+            var (used, end) = (DateTimeOffset.UtcNow.AddDays(-usedDaysAgo), DateTimeOffset.UtcNow.AddDays(-endedDaysAgo));
+            await using var scope = stack.Api.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<BlueChat.Infrastructure.Persistence.BlueChatDbContext>();
+            await db.Meetings.IgnoreQueryFilters().Where(m => m.Id == id).ExecuteUpdateAsync(set => set.SetProperty(m => m.CreatedAt, DateTimeOffset.UtcNow.AddDays(-800))
+                .SetProperty(m => m.UpdatedAt, used).SetProperty(m => m.StartAt, end.AddHours(-1)).SetProperty(m => m.EndAt, end)
+                .SetProperty(m => m.Recurrence, recurrence).SetProperty(m => m.Type, type));
+        }
+
+        async Task<bool> ExpiredAsync() => (await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/by-code/{code}"))).GetProperty("expired").GetBoolean();
+
+        (await ExpiredAsync()).Should().BeFalse();
+        await AgeAsync(usedDaysAgo: 100, endedDaysAgo: 59);
+        (await ExpiredAsync()).Should().BeFalse("60 days after its time");
+        await AgeAsync(usedDaysAgo: 59, endedDaysAgo: 100);
+        (await ExpiredAsync()).Should().BeFalse("changed since: 60 more days");
+        await AgeAsync(usedDaysAgo: 360, endedDaysAgo: 700, recurrence: "FREQ=WEEKLY");
+        (await ExpiredAsync()).Should().BeFalse("a series without an end: a year after its last use");
+        await AgeAsync(usedDaysAgo: 367, endedDaysAgo: 700, recurrence: "FREQ=WEEKLY");
+        (await ExpiredAsync()).Should().BeTrue();
+        await AgeAsync(usedDaysAgo: 100, endedDaysAgo: 100, recurrence: "FREQ=WEEKLY;COUNT=10");
+        (await ExpiredAsync()).Should().BeFalse("its last occurrence was 37 days ago");
+        await AgeAsync(usedDaysAgo: 1, endedDaysAgo: 1, type: MeetingType.MeetNow);
+        (await ExpiredAsync()).Should().BeTrue("Meet now counts from when its link was made");
+
+        await AgeAsync(usedDaysAgo: 100, endedDaysAgo: 61);
+        (await ExpiredAsync()).Should().BeTrue();
+        await RefusedAsync(await org.Client.PostAsJsonAsync($"/api/v1/meetings/by-code/{code}/join", new { passcode = (string?)null }),
+            HttpStatusCode.Conflict, "meeting_expired");
+        await RefusedAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }), HttpStatusCode.Conflict, "meeting_expired");
+        await RefusedAsync(await stack.Client(language: "en").PostAsJsonAsync($"/api/v1/guest/meetings/{code}/join",
+            new { name = "Gus", passcode = created.GetProperty("passcode").GetString() }), HttpStatusCode.Conflict, "meeting_expired");
+
+        // A room still open can be joined; once used, the link works on.
+        await AgeAsync(usedDaysAgo: 100, endedDaysAgo: 59);
+        var call = await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }));
+        await AgeAsync(usedDaysAgo: 100, endedDaysAgo: 61);
+        (await ExpiredAsync()).Should().BeFalse();
+        await DataAsync(await org.Client.PostAsync($"/api/v1/calls/{call.GetProperty("id").GetGuid()}/end", null));
+        (await ExpiredAsync()).Should().BeFalse("joined today: 60 more days");
+    }
+
+    [Fact]
     public async Task A_cancelled_meeting_does_not_open_its_room()
     {
         var tenant = "room-" + Guid.NewGuid().ToString("N")[..10];

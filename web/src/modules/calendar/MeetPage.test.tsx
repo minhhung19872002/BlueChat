@@ -49,6 +49,14 @@ describe("joining a meeting by its link", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
+  it("does not offer to join once the link has expired (T-897)", async () => {
+    byCode.mockResolvedValue({ id: "m1", title: "All hands", startAt: "2026-09-10T07:30:00Z", endAt: "2026-09-10T08:00:00Z", timeZone: "UTC",
+      organizerName: "Boss", cancelled: false, expired: true, needsPasscode: true, conversationId: null });
+    show();
+    expect((await screen.findByRole("alert")).textContent).toContain("link has expired");
+    expect(screen.queryByRole("button", { name: "Join" })).toBeNull();
+  });
+
   it("says so when no meeting has the code", async () => {
     byCode.mockRejectedValue(new Error("meeting_not_found"));
     show();

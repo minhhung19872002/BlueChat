@@ -9,6 +9,8 @@ namespace BlueChat.IntegrationTests;
 /// </summary>
 internal sealed class LiveMediaNode : IAsyncDisposable
 {
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> Beating = new();
+
     private readonly ConnectionMultiplexer valkey;
     private readonly MediaNodeInfo info;
     private readonly CancellationTokenSource stop = new();
@@ -29,6 +31,16 @@ internal sealed class LiveMediaNode : IAsyncDisposable
     public static async Task<LiveMediaNode> StartAsync(string valkeyConnection, string id, int capacity = 300)
     {
         var valkey = await ConnectionMultiplexer.ConnectAsync(valkeyConnection);
+        // Nodes an earlier test reported once are still picked for some seconds, then vanish under this test's calls (503).
+        foreach (var left in await valkey.GetDatabase().SetMembersAsync("bc:media:nodes"))
+        {
+            if (!Beating.ContainsKey(left.ToString()))
+            {
+                await valkey.GetDatabase().KeyDeleteAsync(MediaNodes.NodePrefix + left);
+            }
+        }
+
+        Beating[id] = 0;
         var info = new MediaNodeInfo(id, $"wss://{id}.media.test/media/ws", 0, capacity, DateTimeOffset.UtcNow);
         await MediaNodes.ReportAsync(valkey.GetDatabase(), info, new Dictionary<Guid, int>());
         return new LiveMediaNode(valkey, info);
@@ -54,6 +66,8 @@ internal sealed class LiveMediaNode : IAsyncDisposable
         await stop.CancelAsync();
         await beat;
         stop.Dispose();
+        Beating.TryRemove(info.Id, out _);
+        await valkey.GetDatabase().KeyDeleteAsync(MediaNodes.NodePrefix + info.Id);
         await valkey.DisposeAsync();
     }
 }

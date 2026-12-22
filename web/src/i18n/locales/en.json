@@ -2628,6 +2628,7 @@
     "repeat_monthly": "Monthly",
     "join": "Join",
     "joinFailed": "Could not join the meeting.",
+    "expired": "This meeting's link has expired. Ask the organiser for a new one.",
     "unknownCode": "No meeting has this code.",
     "organizedBy": "Organised by {name}",
     "moveOne": "Move this occurrence",

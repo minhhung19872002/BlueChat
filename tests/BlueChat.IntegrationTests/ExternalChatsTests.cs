@@ -591,6 +591,7 @@ public sealed class ExternalChatsTests(StackFixture stack)
         await DataAsync(await benHost.PostAsJsonAsync($"/api/v1/meetings/{meetingId}/response", new { response = 1 }));
         (await DataAsync(await ben.GetAsync("/api/v1/external-meetings"))).EnumerateArray().Single().GetProperty("response").GetInt32()
             .Should().Be(1);
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-xhost");
         var call = await DataAsync(await benHost.PostAsJsonAsync($"/api/v1/chats/{conversationId}/calls", new { video = false }));
         var callId = call.GetProperty("id").GetGuid();
         (await DataAsync(await benHost.PostAsync($"/api/v1/calls/{callId}/ticket", null))).GetProperty("participant").GetString()
