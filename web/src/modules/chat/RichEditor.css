@@ -22,7 +22,7 @@
 .bc-mention-emoji { inline-size: 1.25em; block-size: 1.25em; margin-inline-end: 0.4rem; vertical-align: -0.25em; object-fit: contain; }
 /* Syntax colours, kept within the theme's own text colours for contrast in light, dark and high-contrast themes. */
 .hljs-keyword, .hljs-built_in, .hljs-type { color: var(--bc-primary); font-weight: 600; }
-.hljs-string, .hljs-attr { color: var(--bc-success, var(--bc-text)); }
+.hljs-string, .hljs-attr { color: var(--bc-success); }
 .hljs-comment { color: var(--bc-textMuted); font-style: italic; }
 .hljs-number, .hljs-literal { color: var(--bc-danger); }
 

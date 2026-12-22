@@ -14,11 +14,11 @@
 .bc-webinar-banner { display: block; inline-size: 100%; aspect-ratio: 4 / 1; object-fit: cover; border-radius: 0.5rem; }
 .bc-webinar-logo { display: block; inline-size: 4rem; block-size: 4rem; object-fit: contain; border-radius: 0.5rem; }
 .bc-webinar-themed .bc-primary { background: var(--bc-event); border-color: var(--bc-event); color: var(--bc-onEvent, #fff); }
-.bc-webinar-themed a { color: var(--bc-event); }
+:root:where([data-theme="light"]) .bc-webinar-themed a { color: var(--bc-event); }
 /* Registration questions (T-648). */
 .bc-webinar-choices { grid-column: 1 / -1; margin: 0; padding-inline-start: 1.5rem; display: grid; gap: 0.25rem; }
 .bc-webinar-answer { border: none; padding: 0; margin: 0; display: grid; gap: 0.25rem; }
-.bc-webinar-note { margin: 0; color: var(--bc-text-muted, inherit); }
+.bc-webinar-note { margin: 0; color: var(--bc-textMuted); }
 /* Wording registrant mails (T-655). */
 .bc-webinar-mail-preview { border: 1px solid var(--bc-border, currentColor); border-radius: 4px; padding: 0.5rem 0.75rem; }
 .bc-webinar-mail-preview p { margin: 0.5rem 0 0; white-space: pre-line; }

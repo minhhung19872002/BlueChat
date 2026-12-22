@@ -6,6 +6,7 @@ import vi from "./i18n/locales/vi.json";
 import { supportedLanguages } from "./i18n";
 import { railApps } from "./layout/apps";
 import { FILE_VIEWS } from "./modules/files/views";
+import { palettes } from "./theme/tokens";
 
 const root = join(__dirname);
 const locales: Record<string, unknown> = { en, vi };
@@ -254,6 +255,15 @@ describe("auth", () => {
 });
 
 describe("styles", () => {
+  it("every --bc- variable the styles read is a colour of the palettes or is set somewhere, so no theme falls back to another's colour (BUG-161)", () => {
+    const all = [...sources, ...files(root, /\.css$/)].map((f) => [f, readFileSync(f, "utf8")] as const);
+    const known = new Set([...Object.keys(palettes.light), "onHighlight"]);
+    for (const [, text] of all) for (const m of text.matchAll(/--bc-([\w-]+)["'\]\s]*(?:as string)?\]?\s*:/g)) known.add(m[1]!);
+    const optional = new Set(["call-bg", "onEvent"]); // set by nobody today: their fallback is the design
+    const missing = all.flatMap(([f, text]) => [...text.matchAll(/var\(--bc-([\w-]+)/g)].filter((m) => !known.has(m[1]!) && !optional.has(m[1]!)).map((m) => `${f}: ${m[1]}`));
+    expect(missing).toEqual([]);
+  });
+
   it("each plain class rule lives in one stylesheet, so one screen's styles cannot leak into another's", () => {
     const owners = new Map<string, Set<string>>();
     for (const file of files(root, /\.css$/)) {

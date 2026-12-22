@@ -5,7 +5,7 @@
 .bc-events-create { display: flex; gap: 8px; }
 .bc-events-tabs { display: flex; gap: 4px; margin-top: 12px; border-bottom: 1px solid var(--bc-border, #d9d9d9); }
 .bc-events-tabs button { border: 0; border-radius: 0; background: none; padding: 8px 12px; cursor: pointer; border-bottom: 2px solid transparent; }
-.bc-events-tabs button[aria-selected="true"] { border-bottom-color: var(--bc-accent, #1f6feb); font-weight: 600; }
+.bc-events-tabs button[aria-selected="true"] { border-bottom-color: var(--bc-primary); font-weight: 600; }
 .bc-events ul { list-style: none; margin: 0; padding: 0; }
 .bc-event-row { display: grid; grid-template-columns: 110px 1fr auto auto; gap: 12px; align-items: center; padding: 8px 4px;
   border-bottom: 1px solid var(--bc-border, #eee); }

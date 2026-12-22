@@ -28,7 +28,7 @@
 :where(.bc-admin) :where(button:not([class*="ant-"])) {
   min-block-size: 2.1rem; padding: 0.25rem 0.8rem; border: 1px solid var(--bc-border); border-radius: 0.4rem; background: var(--bc-surface); color: var(--bc-text); font: inherit; cursor: pointer;
 }
-:where(.bc-admin) :where(button:not([class*="ant-"], :disabled)):hover { background: var(--bc-surfaceRaised); }
+:where(.bc-admin) :where(button:not([class*="ant-"], :disabled, [aria-expanded="true"], [aria-pressed="true"])):hover { background: var(--bc-surfaceRaised); }
 :where(.bc-admin) :where(button[type="submit"]:not([class*="ant-"])), :where(.bc-admin) :where(button[type="submit"]:not([class*="ant-"], :disabled)):hover {
   justify-self: start; border-color: var(--bc-primary); background: var(--bc-primary); color: var(--bc-onPrimary);
 }

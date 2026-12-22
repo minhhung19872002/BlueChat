@@ -28,9 +28,9 @@
 .bc-calendar-unavailable { display: flex; flex-direction: column; align-items: center; padding: 3.5rem 1rem; text-align: center; }.bc-calendar-icon { display: grid; place-items: center; inline-size: 4rem; block-size: 4rem; border-radius: 1rem; color: var(--bc-primary); background: var(--bc-surfaceRaised); font-size: 1.6rem; }.bc-calendar-unavailable h4 { margin: 1rem 0 0.25rem; font-size: 1.1rem; }.bc-calendar-unavailable p { max-inline-size: 28rem; color: var(--bc-textMuted); line-height: 1.5; }
 @media (max-width: 720px) { .bc-calendar-header { padding: 1rem; flex-wrap: wrap; }.bc-calendar-body { padding: 1rem; }.bc-calendar-days { gap: 0.2rem; }.bc-calendar-days button { min-block-size: 5.5rem; }.bc-calendar-days strong { font-size: 1.15rem; }.bc-calendar-today { font-size: 0.65rem; }.bc-calendar-agenda-title { padding: 1rem; } }
 
-.bc-calendar-count { font-size: 0.7rem; min-inline-size: 1.2rem; border-radius: 0.6rem; background: var(--bc-accent, #0f5b8c); color: #fff; }
+.bc-calendar-count { font-size: 0.7rem; min-inline-size: 1.2rem; border-radius: 0.6rem; background: var(--bc-primary); color: var(--bc-onPrimary); }
 .bc-calendar-meetings { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
-.bc-calendar-meetings li { display: grid; grid-template-columns: 9rem 1fr auto; gap: 0.75rem; align-items: center; padding: 0.6rem 0.75rem; border-radius: 0.5rem; border-inline-start: 4px solid var(--bc-accent, #0f5b8c); background: var(--bc-surface, #fff); }
+.bc-calendar-meetings li { display: grid; grid-template-columns: 9rem 1fr auto; gap: 0.75rem; align-items: center; padding: 0.6rem 0.75rem; border-radius: 0.5rem; border-inline-start: 4px solid var(--bc-primary); background: var(--bc-surface, #fff); }
 .bc-calendar-meetings li.is-cancelled { opacity: 0.6; border-inline-start-color: var(--bc-border, #c9d2dd); }
 .bc-calendar-meetings li.is-cancelled strong { text-decoration: line-through; }
 .bc-calendar-meeting-time { font-variant-numeric: tabular-nums; opacity: 0.8; }
@@ -74,18 +74,18 @@
 .bc-calendar-search { min-inline-size: 12rem; padding: 0.45rem 0.7rem; border: 1px solid var(--bc-border, #d9dde3); border-radius: 0.5rem; font: inherit;
   background: var(--bc-surface, #fff); color: inherit; }
 .bc-calendar-view { display: inline-flex; border-radius: 0.5rem; overflow: hidden; }
-.bc-calendar-view button[aria-pressed="true"] { background: var(--bc-accent, #2f6fde); color: #fff; }
+.bc-calendar-view button[aria-pressed="true"] { background: var(--bc-primary); color: var(--bc-onPrimary); }
 /* The run of days (T-398): a list beside the view buttons, in the same frame; chosen, it looks pressed. */
 .bc-calendar-view select { border: 1px solid var(--bc-border, #d9dde3); border-inline-start: 0; padding: 0 0.6rem; font: inherit;
   background: var(--bc-surface, #fff); color: inherit; border-start-end-radius: 0.5rem; border-end-end-radius: 0.5rem; cursor: pointer; }
-.bc-calendar-view select:has(option:checked:not([value=""])) { background: var(--bc-accent, #2f6fde); color: #fff; }
+.bc-calendar-view select:has(option:checked:not([value=""])) { background: var(--bc-primary); color: var(--bc-onPrimary); }
 .bc-calendar-month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
 .bc-calendar-month-head { padding: 0.25rem; font-size: 0.8rem; text-align: center; opacity: 0.75; }
 .bc-calendar-month-day { min-block-size: 5.5rem; display: flex; flex-direction: column; align-items: stretch; gap: 0.15rem; padding: 0.3rem;
   text-align: start; border: 1px solid var(--bc-border, #d9dde3); border-radius: 0.35rem; background: var(--bc-surface, #fff); cursor: pointer; }
 .bc-calendar-month-day.is-outside { opacity: 0.55; }
-.bc-calendar-month-day.is-selected { outline: 2px solid var(--bc-accent, #2f6fde); }
-.bc-calendar-month-day.is-today strong { color: var(--bc-accent, #2f6fde); }
+.bc-calendar-month-day.is-selected { outline: 2px solid var(--bc-primary); }
+.bc-calendar-month-day.is-today strong { color: var(--bc-primary); }
 .bc-calendar-month-item { font-size: 0.75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bc-calendar-month-more { font-size: 0.7rem; opacity: 0.75; }
 
@@ -97,7 +97,7 @@
 .bc-recap-notes { max-block-size: 14rem; overflow: auto; }
 .bc-cloud-files ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.25rem; max-block-size: 50vh; overflow: auto; }
 .bc-cloud-files li label { display: flex; align-items: center; gap: 0.5rem; }
-.bc-cloud-files li small { color: var(--bc-muted, #5b6675); margin-inline-start: auto; }
+.bc-cloud-files li small { color: var(--bc-textMuted); margin-inline-start: auto; }
 .bc-meeting-dialog-actions { display: flex; gap: 0.5rem; justify-content: flex-end; }
 
 /* My past meetings and their recaps (T-346). */
@@ -146,11 +146,11 @@
 }
 .bc-calendar-timeline { position: relative; max-height: 24rem; overflow-y: auto; border: 1px solid var(--bc-border, #c9d2dd); border-radius: 0.5rem; margin-block-end: 0.75rem; background: var(--bc-surface, #fff); }
 .bc-calendar-timeline-grid { position: relative; }
-.bc-calendar-timeline-row { position: absolute; inset-inline: 0; border-block-start: 1px dashed var(--bc-border-soft, #e3e8ee); box-sizing: border-box; }
+.bc-calendar-timeline-row { position: absolute; inset-inline: 0; border-block-start: 1px dashed color-mix(in srgb, var(--bc-border) 40%, transparent); box-sizing: border-box; }
 .bc-calendar-timeline-row.is-hour { border-block-start-style: solid; border-block-start-color: var(--bc-border, #c9d2dd); }
-.bc-calendar-timeline-row span { position: absolute; inset-inline-start: 0.4rem; top: 0.1rem; font-size: 0.72rem; color: var(--bc-muted, #5b6776); }
+.bc-calendar-timeline-row span { position: absolute; inset-inline-start: 0.4rem; top: 0.1rem; font-size: 0.72rem; color: var(--bc-textMuted); }
 .bc-calendar-timeline-event { position: absolute; inset-inline: 4.5rem 0.5rem; padding: 0.15rem 0.5rem; border-radius: 0.35rem; overflow: hidden; font-size: 0.8rem;
-  background: color-mix(in srgb, var(--bc-accent, #0f5b8c) 16%, transparent); border-inline-start: 3px solid var(--bc-accent, #0f5b8c); box-sizing: border-box; }
+  background: color-mix(in srgb, var(--bc-primary) 16%, transparent); border-inline-start: 3px solid var(--bc-primary); box-sizing: border-box; }
 .bc-calendar-timeline-event.is-cancelled { opacity: 0.55; text-decoration: line-through; }
 .bc-calendar-others { padding: 0.75rem 2rem; background: var(--bc-surface); border-block-end: 1px solid var(--bc-border); display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; }
 .bc-calendar-others h2 { margin: 0; font-size: 1rem; flex-basis: 100%; }
@@ -220,13 +220,13 @@ li[data-category], .bc-calendar-timeline-event[data-category] { border-inline-st
 /* Dragging a meeting to a new time (T-796). */
 .bc-calendar-timeline-event.is-movable { cursor: grab; }
 .bc-calendar-move { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.5rem 0.75rem; margin-block: 0.5rem;
-  border: 1px solid var(--bc-border, #c8c8d0); border-radius: 0.5rem; background: var(--bc-surface-raised, #fff); }
+  border: 1px solid var(--bc-border, #c8c8d0); border-radius: 0.5rem; background: var(--bc-surfaceRaised); }
 .bc-calendar-move p { margin: 0; flex: 1 1 14rem; }
 
 /* Suggested times (T-856). */
 .bc-scheduler-suggested { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; margin: 0.35rem 0; }
 .bc-scheduler-suggested button { padding: 0.1rem 0.55rem; border: 1px solid var(--bc-border); border-radius: 999px; background: transparent; color: inherit; cursor: pointer; }
-.bc-scheduler-suggested button[aria-pressed="true"] { background: var(--bc-accent, #2b5797); color: #fff; }
+.bc-scheduler-suggested button[aria-pressed="true"] { background: var(--bc-primary); color: var(--bc-onPrimary); }
 
 /* The organisation's holidays (T-857): a label on the day, and the calendar's switch in the navigation pane. */
 .bc-calendar-holiday { display: block; margin: 0.1rem 0 0; padding: 0 0.3rem; border-radius: 0.25rem; font-size: 0.72rem; font-weight: 600;

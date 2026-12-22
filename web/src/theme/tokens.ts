@@ -22,6 +22,8 @@ export interface Palette {
   selected: string;
   onSelected: string;
   danger: string;
+  success: string;
+  warning: string;
   focus: string;
 }
 
@@ -42,6 +44,8 @@ export const palettes: Record<ThemeName, Palette> = {
     selected: "#d6e8f2",
     onSelected: "#0a2f45",
     danger: "#b3261e",
+    success: "#1b6e3c",
+    warning: "#7d5200",
     focus: "#0b5c8a",
   },
   dark: {
@@ -60,6 +64,8 @@ export const palettes: Record<ThemeName, Palette> = {
     selected: "#1c4660",
     onSelected: "#e4f2fa",
     danger: "#f2b8b5",
+    success: "#8fd6a4",
+    warning: "#f0c674",
     focus: "#7cc4ea",
   },
   contrast: {
@@ -78,6 +84,8 @@ export const palettes: Record<ThemeName, Palette> = {
     selected: "#1aebff",
     onSelected: "#000000",
     danger: "#ff8080",
+    success: "#7dff9b",
+    warning: "#ffd24d",
     focus: "#ffff00",
   },
 };
@@ -120,6 +128,12 @@ export const textPairs: [keyof Palette, keyof Palette][] = [
   ["onSelected", "selected"],
   ["primary", "surface"],
   ["danger", "surface"],
+  ["success", "surface"],
+  ["success", "surfaceRaised"],
+  ["warning", "surface"],
+  ["warning", "surfaceRaised"],
+  ["danger", "surfaceRaised"],
+  ["primary", "surfaceRaised"],
 ];
 
 export const uiPairs: [keyof Palette, keyof Palette][] = [

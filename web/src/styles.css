@@ -658,7 +658,7 @@ html[data-density="compact"] .bc-page {
 .bc-join-bar-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-inline-size: 0; }
 @media (max-width: 720px) { .bc-join-bar-title { display: none; } }
 .bc-join-bar button { flex: none; border-radius: 1rem; padding: 0.2rem 0.75rem; border: 1px solid var(--bc-border); background: transparent; color: inherit; cursor: pointer; }
-.bc-join-bar button.bc-primary { background: var(--bc-primary, #1f5fbf); color: #fff; border-color: transparent; }
+.bc-join-bar button.bc-primary { background: var(--bc-primary); color: var(--bc-onPrimary); border-color: transparent; }
 .bc-downloads-button { inline-size: 2.2rem; block-size: 2.2rem; border: 1px solid var(--bc-border); border-radius: 0.5rem; background: var(--bc-surface); color: var(--bc-text); cursor: pointer; }
 .bc-downloads-button[aria-expanded="true"] { background: var(--bc-selected); color: var(--bc-onSelected); }
 .bc-downloads-panel { position: absolute; inset-inline-end: 0; inset-block-start: calc(100% + 0.5rem); z-index: 50; inline-size: min(24rem, 90vw); max-block-size: 60vh; overflow: auto;
@@ -706,7 +706,7 @@ a.bc-apps-item { color: var(--bc-text); text-decoration: none; }
 .bc-history { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.25rem; }
 .bc-history button { inline-size: 100%; text-align: start; padding: 0.5rem 0.75rem; border: 1px solid var(--bc-border, #d9dde3); border-radius: 0.5rem;
   background: var(--bc-surface, #fff); color: inherit; font: inherit; cursor: pointer; }
-.bc-history button:hover, .bc-history button:focus-visible { border-color: var(--bc-accent, #2f6fde); }
+.bc-history button:hover, .bc-history button:focus-visible { border-color: var(--bc-primary); }
 .bc-help-search { width: 100%; padding: 0.4rem 0.6rem; border: 1px solid var(--bc-border, #c9ced6); border-radius: 0.375rem; font: inherit; }
 .bc-help dl { margin: 0.75rem 0 0; max-height: 50vh; overflow-y: auto; }
 .bc-help dt { font-weight: 600; margin-top: 0.6rem; }
@@ -721,7 +721,7 @@ a.bc-apps-item { color: var(--bc-text); text-decoration: none; }
 .bc-quick-reactions li button:focus-visible { outline: 3px solid var(--bc-focus); outline-offset: 1px; }
 
 /* A compose box while files are dragged over it (T-444): ready to take them as attachments. */
-.bc-file-over { outline: 2px dashed var(--bc-accent, #2f6fde); outline-offset: 2px; background-color: color-mix(in srgb, var(--bc-accent, #2f6fde) 6%, transparent); }
+.bc-file-over { outline: 2px dashed var(--bc-primary); outline-offset: 2px; background-color: color-mix(in srgb, var(--bc-primary) 6%, transparent); }
 
 /* Compact banners (T-570): less padding, a one-line preview. */
 body.bc-banners-compact .ant-notification-notice { padding: 0.5rem 0.75rem; }
@@ -748,6 +748,7 @@ html[data-efficiency="on"] *, html[data-efficiency="on"] *::before, html[data-ef
    :where keeps these weaker than any rule with a class or an element name. */
 :where(button) { border: 1px solid var(--bc-border); border-radius: 0.4rem; background: var(--bc-surface); color: var(--bc-text); font: inherit; cursor: pointer; }
 :where(button:not([class])), :where(button.bc-primary, button.bc-recap-copy, button.bc-catchup-open) { padding: 0.35rem 0.8rem; }
+:where(input, textarea)::placeholder { color: color-mix(in srgb, currentColor 75%, transparent); opacity: 1; }
 :where(button:not([class]):hover:not(:disabled)) { border-color: var(--bc-primary); }
 :where(button.bc-primary) { border-color: var(--bc-primary); background: var(--bc-primary); color: var(--bc-onPrimary); }
 :where(button:disabled) { opacity: 0.55; cursor: default; }

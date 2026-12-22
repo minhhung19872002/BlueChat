@@ -2,7 +2,7 @@
 .bc-calls h1 { font-size: 1.4rem; margin: 0 0 1rem; }
 .bc-calls-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.25rem; }
 .bc-calls-list li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.6rem 0.75rem; border-radius: 0.5rem; }
-.bc-calls-list li:hover { background: var(--bc-hover, rgb(0 0 0 / 4%)); }
+.bc-calls-list li:hover { background: color-mix(in srgb, var(--bc-text) 8%, transparent); }
 .bc-calls-who { display: grid; gap: 0.1rem; }
 .bc-calls-who span, .bc-calls-who time { font-size: 0.85rem; opacity: 0.75; }
 .bc-calls-missed .bc-calls-who strong, .bc-calls-missed .bc-calls-who span { color: var(--bc-danger, #c62828); }
@@ -14,7 +14,7 @@
 .bc-calls-add input { inline-size: 100%; padding: 0.45rem 0.6rem; border: 1px solid var(--bc-border, #c9d2dd); border-radius: 0.5rem; background: none; color: inherit; }
 .bc-calls-add ul { list-style: none; margin: 0.25rem 0 0; padding: 0.25rem; border: 1px solid var(--bc-border, #c9d2dd); border-radius: 0.5rem; }
 .bc-calls-add li button { inline-size: 100%; text-align: start; padding: 0.4rem 0.5rem; border: 0; border-radius: 0.4rem; background: none; color: inherit; cursor: pointer; }
-.bc-calls-add li button:hover { background: var(--bc-hover, rgb(0 0 0 / 4%)); }
+.bc-calls-add li button:hover { background: color-mix(in srgb, var(--bc-text) 8%, transparent); }
 /* Contact groups (T-489). */
 .bc-calls-group { margin-block: 0.4rem; }
 .bc-calls-group summary { cursor: pointer; font-weight: 600; padding-block: 0.25rem; }
@@ -32,7 +32,7 @@
 
 /* Voicemail (T-760): new messages stand out until played. */
 .bc-voicemail-new .bc-calls-who strong { font-weight: 700; }
-.bc-voicemail-new { border-inline-start: 3px solid var(--bc-accent, #3b6fd8); padding-inline-start: 0.5rem; }
+.bc-voicemail-new { border-inline-start: 3px solid var(--bc-primary); padding-inline-start: 0.5rem; }
 .bc-voicemail-count { font-size: 0.85rem; font-weight: 400; opacity: 0.8; }
 .bc-voicemail-list audio { display: block; inline-size: min(100%, 20rem); margin-block-start: 0.3rem; }
 

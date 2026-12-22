@@ -53,4 +53,4 @@
 /* Name pronunciation (T-751): a small speaker after the name. */
 .bc-person-pronounce { margin-inline-start: 6px; padding: 2px 4px; background: none; border: 0; cursor: pointer; color: var(--bc-primary); font-size: 0.8em;
   vertical-align: middle; border-radius: 4px; }
-.bc-person-pronounce:hover, .bc-person-pronounce[aria-pressed="true"] { background: var(--bc-hover, rgb(0 0 0 / 6%)); }
+.bc-person-pronounce:hover, .bc-person-pronounce[aria-pressed="true"] { background: color-mix(in srgb, var(--bc-text) 8%, transparent); }
