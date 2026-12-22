@@ -92,6 +92,7 @@ public sealed class DesktopCoreTests
         // A chat message's notification names its chat, to be answered in place (T-902).
         BridgeMessage.Parse("""{"type":"notify","title":"Ann","chat":"0193e6a0-0000-7000-8000-000000000001"}""")!.Chat.Should().Be("0193e6a0-0000-7000-8000-000000000001");
         BridgeMessage.Parse("""{"type":"notify","title":"Ann","chat":"../x"}""")!.Chat.Should().BeNull();
+        BridgeMessage.Parse("""{"type":"banners","corner":"topLeft","on":true}""")!.Should().Be(new BridgeMessage("banners", On: true, Corner: "topLeft")); // T-903
         new BridgeMessage("reply", Body: "ok", Chat: "c1").ToJson().Should().Be("""{"type":"reply","body":"ok","chat":"c1"}""");
     }
 }

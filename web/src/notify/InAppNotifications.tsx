@@ -127,7 +127,9 @@ export function InAppNotifications() {
       const title = t(`activity.text.${TEXT_KEYS[entry.kind] ?? "other"}`, { name: entry.actorName ?? t("posts.someone"), place: entry.place ?? "", emoji: entry.detail ?? "",
         title: entry.detail ?? "" });
       const description = [entry.place, showText ? entry.preview : null].filter(Boolean).join(" — ");
-      notifyHost(title, description, "/activity");
+      // A mention in a chat opens there and is answered in the app's notification (T-903); a channel's opens the feed.
+      const chat = [0, 4].includes(entry.kind) && !entry.teamId && !entry.postId ? entry.conversationId : null;
+      notifyHost(title, description, chat ? `/chat?c=${chat}${entry.messageId ? `&m=${entry.messageId}` : ""}` : "/activity", chat ?? undefined);
       notification.open({
         key: entry.id,
         message: title,

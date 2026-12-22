@@ -3,9 +3,9 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "../i18n";
 
-const { sendMessage, chatMessageNotice, events } = vi.hoisted(() => ({ sendMessage: vi.fn(), chatMessageNotice: vi.fn(), events: new Set<(event: unknown) => void>() }));
+const { sendMessage, chatMessageNotice, latestActivity, events } = vi.hoisted(() => ({ latestActivity: vi.fn(), sendMessage: vi.fn(), chatMessageNotice: vi.fn(), events: new Set<(event: unknown) => void>() }));
 vi.mock("../realtime/gateway", () => ({ onEvent: (next: (event: unknown) => void) => { events.add(next); return () => { events.delete(next); }; } }));
-vi.mock("../api/activityBadge", () => ({ latestActivity: vi.fn(), chatMessageNotice }));
+vi.mock("../api/activityBadge", () => ({ latestActivity, chatMessageNotice }));
 vi.mock("./chime", () => ({ playChime: vi.fn() }));
 vi.mock("../api/client", async (original) => {
   const real = await original<typeof import("../api/client")>();
@@ -41,6 +41,16 @@ describe("answering a chat message in the desktop app's notification (T-902)", (
     expect(sendMessage).toHaveBeenCalledWith("c1", expect.any(String), "Yes");
     await say({ type: "reply", chat: "c1", body: "  " });
     expect(sendMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it("answers a mention in a chat too, not one in a channel (T-903)", async () => {
+    const mention = { id: "a1", kind: 0, actorId: "ann", actorName: "Ann", place: null, preview: "see this", detail: null, conversationId: "c1", messageId: "m1", teamId: null, postId: null };
+    latestActivity.mockResolvedValueOnce(mention).mockResolvedValueOnce({ ...mention, id: "a2", teamId: "t1", postId: "p1" });
+    show();
+    for (const id of ["a1", "a2"]) {
+      await act(async () => { events.forEach((listener) => listener({ type: "activity.new", payload: { id } })); await Promise.resolve(); });
+    }
+    expect(notified().map(({ path, chat }) => [path, chat])).toEqual([["/chat?c=c1&m=m1", "c1"], ["/activity", undefined]]);
   });
 
   it("gives the words back when they could not be sent", async () => {

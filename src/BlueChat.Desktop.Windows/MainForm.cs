@@ -347,6 +347,10 @@ internal sealed class MainForm : Form
                 _settings = _settings with { Language = message.Language };
                 _settings.Save();
                 break;
+            // Settings > "Position on the screen" and banner size (T-903), as the web app's own banners.
+            case { Type: "banners" } message:
+                NotificationWindow.Place(message.Corner, compact: message.On == true);
+                break;
             case { Type: "badge", Count: { } count }:
                 Text = count > 0 ? $"({count}) BlueChat" : "BlueChat";
                 _tray.Text = Text;

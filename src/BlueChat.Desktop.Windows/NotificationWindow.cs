@@ -5,7 +5,7 @@ using Microsoft.Win32;
 namespace BlueChat.Desktop.Windows;
 
 /// <summary>
-/// The app's own notifications (T-902), at the bottom right of the main screen: who wrote and what, a click opens it, and a chat message
+/// The app's own notifications (T-902), at the corner of the main screen the person chose (bottom right at first): who wrote and what, a click opens it, and a chat message
 /// can be answered in place. They never take the focus from what the person is doing, and go after a few seconds unless the pointer is
 /// on them or an answer is being written. At most three show at once.
 /// </summary>
@@ -14,6 +14,9 @@ internal sealed class NotificationWindow : Form
     private const int Most = 3;
     private static readonly TimeSpan Stay = TimeSpan.FromSeconds(8);
     private static readonly List<NotificationWindow> Open = [];
+
+    private static string _corner = "bottomRight";
+    private static bool _compact;
 
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 250 };
     private readonly TextBox? _answer;
@@ -45,12 +48,12 @@ internal sealed class NotificationWindow : Form
         window.Show();
     }
 
-    public static void CloseAll()
+    /// <summary>Where notifications show and how big they are, for the ones open now too (the size from the next one).</summary>
+    public static void Place(string? corner, bool compact)
     {
-        foreach (var window in Open.ToList())
-        {
-            window.Close();
-        }
+        _corner = corner is "topRight" or "bottomLeft" or "topLeft" ? corner : "bottomRight";
+        _compact = compact;
+        Arrange();
     }
 
     private bool Writing => _answer is { TextLength: > 0 } || (_answer?.Focused ?? false);
@@ -71,7 +74,9 @@ internal sealed class NotificationWindow : Form
         ForeColor = text;
         Font = new Font("Segoe UI", 9.5f);
         Text = AccessibleName = message.Title;
-        ClientSize = new Size(Px(360), Px(message.Chat is null ? 92 : 132));
+        // Compact shows one line of the text instead of two.
+        var lines = _compact ? 24 : 50;
+        ClientSize = new Size(Px(360), Px((message.Chat is null ? 42 : 82) + lines));
         Padding = new Padding(Px(14), Px(10), Px(10), Px(10));
 
         var close = new Button { Text = "\u00d7", AccessibleName = Texts.Close, FlatStyle = FlatStyle.Flat, Size = new Size(Px(26), Px(26)), Location = new Point(ClientSize.Width - Px(32), Px(6)), TabStop = false };
@@ -80,7 +85,7 @@ internal sealed class NotificationWindow : Form
         var title = new Label { Text = message.Title, Font = new Font(Font, FontStyle.Bold), AutoEllipsis = true, UseMnemonic = false,
             Bounds = new Rectangle(Px(14), Px(10), ClientSize.Width - Px(52), Px(20)) };
         var body = new Label { Text = message.Body, ForeColor = soft, AutoEllipsis = true, UseMnemonic = false,
-            Bounds = new Rectangle(Px(14), Px(32), ClientSize.Width - Px(28), Px(50)) };
+            Bounds = new Rectangle(Px(14), Px(32), ClientSize.Width - Px(28), Px(lines - 4)) };
         Controls.AddRange([close, title, body]);
         foreach (Control part in new Control[] { this, title, body })
         {
@@ -91,9 +96,9 @@ internal sealed class NotificationWindow : Form
         if (message.Chat is not null)
         {
             var send = new Button { Text = Texts.Send, FlatStyle = FlatStyle.System, Enabled = false, Cursor = Cursors.Default,
-                Bounds = new Rectangle(ClientSize.Width - Px(84), Px(92), Px(70), Px(28)) };
+                Bounds = new Rectangle(ClientSize.Width - Px(84), Px(42 + lines), Px(70), Px(28)) };
             _answer = new TextBox { PlaceholderText = Texts.Reply, AccessibleName = Texts.Reply, MaxLength = BridgeMessage.MaxReply, Cursor = Cursors.IBeam,
-                Bounds = new Rectangle(Px(14), Px(94), ClientSize.Width - Px(106), Px(26)) };
+                Bounds = new Rectangle(Px(14), Px(44 + lines), ClientSize.Width - Px(106), Px(26)) };
             _answer.TextChanged += (_, _) => send.Enabled = _answer.Text.Trim().Length > 0;
             send.Click += (_, _) =>
             {
@@ -143,16 +148,19 @@ internal sealed class NotificationWindow : Form
         base.OnFormClosed(e);
     }
 
-    /// <summary>The newest lowest, the older ones above it.</summary>
+    /// <summary>The newest nearest the corner, the older ones next to it.</summary>
     private static void Arrange()
     {
         var area = Screen.PrimaryScreen?.WorkingArea ?? SystemInformation.WorkingArea;
-        var bottom = area.Bottom;
+        var top = _corner.StartsWith("top", StringComparison.Ordinal);
+        var left = _corner.EndsWith("Left", StringComparison.Ordinal);
+        var edge = top ? area.Top : area.Bottom;
         foreach (var window in Enumerable.Reverse(Open))
         {
             var gap = 12 * window.DeviceDpi / 96;
-            bottom -= window.Height + gap;
-            window.Location = new Point(area.Right - window.Width - gap, bottom);
+            var y = top ? edge + gap : edge - gap - window.Height;
+            window.Location = new Point(left ? area.Left + gap : area.Right - window.Width - gap, y);
+            edge = top ? y + window.Height : y;
         }
     }
 

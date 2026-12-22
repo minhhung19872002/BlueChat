@@ -1,5 +1,6 @@
 import { notification } from "antd";
 import { useEffect } from "react";
+import { bannersHost } from "../desktop/bridge";
 import { useSession } from "../store/session";
 
 /** Where banners show and how big they are (T-570; Microsoft Support "Manage notifications in Microsoft Teams", read 2026-12-15:
@@ -8,7 +9,9 @@ export const BANNER_POSITIONS = ["bottomRight", "topRight", "bottomLeft", "topLe
 export type BannerPosition = (typeof BANNER_POSITIONS)[number];
 
 export function applyBannerStyle(position: BannerPosition | undefined, size: "comfy" | "compact" | undefined) {
-  notification.config({ placement: position && BANNER_POSITIONS.includes(position) ? position : "bottomRight" });
+  const placement = position && BANNER_POSITIONS.includes(position) ? position : "bottomRight";
+  notification.config({ placement });
+  bannersHost(placement, size === "compact");
   document.body.classList.toggle("bc-banners-compact", size === "compact");
 }
 

@@ -65,6 +65,11 @@ export function badgeHost(count: number): void {
   webview()?.postMessage(JSON.stringify({ type: "badge", count }));
 }
 
+/** The corner the app's notifications show in and whether they are compact (T-903). */
+export function bannersHost(corner: string, compact: boolean): void {
+  webview()?.postMessage(JSON.stringify({ type: "banners", corner, on: compact }));
+}
+
 /** What the host says; returns the way to stop listening. */
 export function onHost(handler: (message: HostMessage) => void): () => void {
   const view = webview();
