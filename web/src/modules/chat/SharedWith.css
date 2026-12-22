@@ -1,0 +1,8 @@
+.bc-shared-with { display: grid; gap: 0.5rem; justify-items: start; width: min(100%, 28rem); }
+.bc-shared-with h3, .bc-shared-with p { margin: 0; }
+.bc-shared-with > p:not([role]) { font-size: 0.85rem; color: var(--bc-textMuted); }
+.bc-shared-with h3 { font-size: 1rem; }
+.bc-shared-with.bc-shared-with { border: 0; padding: 0; }
+.bc-shared-with.bc-shared-with ul { display: grid; gap: 0.25rem; width: 100%; max-height: 15rem; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
+.bc-shared-with li { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
+.bc-shared-with li span { min-width: 0; overflow-wrap: anywhere; }

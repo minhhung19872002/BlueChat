@@ -3050,6 +3050,15 @@
     "recordingFailed": "could not be made",
     "recordingPreparing": "being prepared"
   },
+  "sharedWith": {
+    "title": "Shared with",
+    "remove": "Remove",
+    "removeName": "Stop sharing with {name}",
+    "removeAll": "Stop sharing with everyone",
+    "confirmAll": "Stop sharing with everyone on this list?",
+    "note": "People who were in the meeting or its chat keep the access that gives them.",
+    "failed": "Access couldn't be removed. Try again."
+  },
   "recording": {
     "inChat": "Recordings",
     "fromDate": "Recording from {date}",

@@ -3050,6 +3050,15 @@
     "recordingFailed": "không tạo được",
     "recordingPreparing": "đang chuẩn bị"
   },
+  "sharedWith": {
+    "title": "Đang chia sẻ với",
+    "remove": "Gỡ",
+    "removeName": "Ngừng chia sẻ với {name}",
+    "removeAll": "Ngừng chia sẻ với tất cả",
+    "confirmAll": "Ngừng chia sẻ với mọi người trong danh sách này?",
+    "note": "Người ở trong cuộc họp hoặc đoạn chat của cuộc họp vẫn giữ quyền xem sẵn có.",
+    "failed": "Chưa gỡ được quyền xem. Thử lại nhé."
+  },
   "recording": {
     "inChat": "Bản ghi",
     "fromDate": "Bản ghi lúc {date}",

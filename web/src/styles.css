@@ -744,3 +744,10 @@ html[data-efficiency="on"] *, html[data-efficiency="on"] *::before, html[data-ef
 /* A channel conversation in a window of its own (T-752): only the conversation, no teams list. */
 .bc-shell.is-popout .bc-teams { grid-template-columns: minmax(0, 1fr); }
 .bc-shell.is-popout .bc-teams-list, .bc-shell.is-popout .bc-teams-divider, .bc-shell.is-popout .bc-teams-back { display: none; }
+/* Buttons in dialogs, a recap and a recording page that no rule of their own dresses (BUG-155): :where keeps them weaker than any such rule. */
+:where(.bc-meeting-dialog, .bc-recap.bc-recap-page, .bc-recording) :where(button:not([class]), button.bc-primary, button.bc-recap-copy) {
+  padding: 0.35rem 0.8rem; border: 1px solid var(--bc-border); border-radius: 0.4rem; background: var(--bc-surface); color: var(--bc-text); font: inherit; cursor: pointer;
+}
+:where(.bc-meeting-dialog, .bc-recap.bc-recap-page, .bc-recording) :where(button:not([class]), button.bc-recap-copy):where(:hover:not(:disabled)) { border-color: var(--bc-primary); }
+:where(.bc-meeting-dialog, .bc-recap.bc-recap-page, .bc-recording) :where(button.bc-primary) { border-color: var(--bc-primary); background: var(--bc-primary); color: var(--bc-onPrimary); }
+:where(.bc-meeting-dialog, .bc-recap.bc-recap-page, .bc-recording) :where(button:not([class]), button.bc-primary, button.bc-recap-copy):where(:disabled) { opacity: 0.55; cursor: default; }

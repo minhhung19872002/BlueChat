@@ -42,6 +42,7 @@ describe("a recording's expiration (T-871)", () => {
   it("lets whoever manages it share it with people (T-883)", async () => {
     request.mockImplementation((method: string, url: string) =>
       Promise.resolve(url.startsWith("/api/v1/people") ? [{ userId: "u-cat", displayName: "Cat Tran", email: "cat@x.test" }]
+        : url.endsWith("/shares") && method === "GET" ? []
         : method === "GET" ? recording({ managesExpiry: true }) : 1));
     show();
     fireEvent.click(await screen.findByRole("button", { name: "Share" }));
@@ -51,6 +52,25 @@ describe("a recording's expiration (T-871)", () => {
     fireEvent.click(within(box).getByRole("button", { name: "Share" }));
     expect(await screen.findByText("Shared. 1 new people can watch the recording.")).toBeTruthy();
     expect(request).toHaveBeenCalledWith("POST", "/api/v1/recordings/r1/shares", { userIds: ["u-cat"] });
+  });
+
+  it("lists who it is shared with and stops sharing with one of them or all (T-921)", async () => {
+    let shared = [{ userId: "u-ben", displayName: "Ben" }, { userId: "u-cat", displayName: "Cat" }, { userId: "u-dan", displayName: "Dan" }];
+    request.mockImplementation((method: string, url: string) => {
+      if (method === "DELETE") shared = url.endsWith("/shares") ? [] : shared.filter((p) => !url.endsWith(p.userId));
+      return Promise.resolve(url.includes("/shares") ? shared : recording({ managesExpiry: true }));
+    });
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    show();
+    fireEvent.click(await screen.findByRole("button", { name: "Share" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Stop sharing with Cat" }));
+    await waitFor(() => expect(screen.queryByText("Cat")).toBeNull());
+    expect(request).toHaveBeenCalledWith("DELETE", "/api/v1/recordings/r1/shares/u-cat");
+    expect(confirm).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Stop sharing with everyone" }));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Shared with" })).toBeNull());
+    expect(request).toHaveBeenCalledWith("DELETE", "/api/v1/recordings/r1/shares");
+    confirm.mockRestore();
   });
 
   it("deletes it to the recycle bin after confirming, and restores it from there (T-884)", async () => {

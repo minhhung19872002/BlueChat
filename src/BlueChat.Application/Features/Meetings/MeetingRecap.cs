@@ -168,6 +168,52 @@ public sealed class ShareMeetingRecapHandler(BlueChatDbContext db, ICurrentUser 
 }
 
 /// <summary>
+/// Who the recap is shared with, and taking that back (T-921), for the meeting's organisers. As with a file (Microsoft Support "Manage sharing
+/// and permissions in OneDrive and SharePoint", read 2026-12-22), this ends the share only: people invited to the meeting keep the recap.
+/// </summary>
+public sealed record GetRecapShares(Guid MeetingId) : IRequest<IReadOnlyList<RecapShareDto>>;
+
+public sealed record RecapShareDto(Guid UserId, string DisplayName);
+
+/// <param name="UserId">Whose access ends; null for everyone's.</param>
+public sealed record StopSharingRecap(Guid MeetingId, Guid? UserId) : IRequest<IReadOnlyList<RecapShareDto>>;
+
+public sealed class RecapSharesHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access, TimeProvider clock)
+    : IRequestHandler<GetRecapShares, IReadOnlyList<RecapShareDto>>, IRequestHandler<StopSharingRecap, IReadOnlyList<RecapShareDto>>
+{
+    public async Task<IReadOnlyList<RecapShareDto>> Handle(GetRecapShares request, CancellationToken ct)
+    {
+        await RequireOrganizerAsync(request.MeetingId, ct);
+        return await ListAsync(request.MeetingId, ct);
+    }
+
+    public async Task<IReadOnlyList<RecapShareDto>> Handle(StopSharingRecap request, CancellationToken ct)
+    {
+        await RequireOrganizerAsync(request.MeetingId, ct);
+        var now = clock.GetUtcNow();
+        // Taken back already is what was asked for: no error.
+        await db.MeetingRecapShares.Where(s => s.MeetingId == request.MeetingId && (request.UserId == null || s.UserId == request.UserId))
+            .ExecuteUpdateAsync(set => set.SetProperty(s => s.DeletedAt, now), ct);
+        return await ListAsync(request.MeetingId, ct);
+    }
+
+    private async Task RequireOrganizerAsync(Guid meetingId, CancellationToken ct)
+    {
+        if (!Organizers.Includes(await access.RequireAsync(meetingId, ct), currentUser.UserId))
+        {
+            throw AppException.Forbidden("meeting_organizer_only");
+        }
+    }
+
+    private async Task<IReadOnlyList<RecapShareDto>> ListAsync(Guid meetingId, CancellationToken ct) =>
+        await (from share in db.MeetingRecapShares.AsNoTracking()
+               join person in db.Users.AsNoTracking() on share.UserId equals person.Id
+               where share.MeetingId == meetingId
+               orderby person.DisplayName, person.Id
+               select new RecapShareDto(person.Id, person.DisplayName)).ToListAsync(ct);
+}
+
+/// <summary>
 /// "Anyone who doesn't already have access to the recap can request access." (T-882; Microsoft Support "Recap in Microsoft Teams", read
 /// 2026-12-21): someone of the organisation without the recap asks; the organiser and co-organisers are told and answer from the recap.
 /// </summary>

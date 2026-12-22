@@ -10,9 +10,12 @@ const deleteRecap = vi.fn();
 const shareRecap = vi.fn();
 const accessRequests = vi.fn((_id: string): Promise<unknown> => Promise.reject(new Error("organisers only")));
 const answerAccess = vi.fn((_id: string, _u: string, _a: boolean) => Promise.resolve(true));
+const shares = vi.fn((_id: string): Promise<unknown> => Promise.reject(new Error("organisers only")));
+const stopSharing = vi.fn((_id: string, _u: string | null) => Promise.resolve([] as unknown[]));
 vi.mock("../../api/meetings", async (original) => ({
   ...(await original<typeof import("../../api/meetings")>()),
   meetingsApi: { recap: (id: string, rooms?: number) => rooms === undefined ? recap(id) : recap(id, rooms), deleteRecap: (id: string) => deleteRecap(id), shareRecap: (id: string, ids: string[]) => shareRecap(id, ids),
+    recapShares: (id: string) => shares(id), stopSharingRecap: (id: string, u: string | null) => stopSharing(id, u),
     recapAccessRequests: (id: string) => accessRequests(id), answerRecapAccess: (id: string, u: string, a: boolean) => answerAccess(id, u, a) },
 }));
 const chatFiles = vi.fn((_id: string, _images: boolean) => Promise.resolve([] as unknown[]));
@@ -90,6 +93,17 @@ describe("meeting recap", () => {
     fireEvent.click(within(panel).getByRole("button", { name: "Share" }));
     expect(await screen.findByText("Shared. 1 new people can open the recap.")).toBeTruthy();
     expect(shareRecap).toHaveBeenCalledWith("m1", ["u-cat"]);
+  });
+
+  it("shows organisers who the recap is shared with and takes it back (T-921)", async () => {
+    recap.mockResolvedValue({ meetingId: "m1", title: "Weekly", conversationId: "chat-m1", chatMessages: 0, questions: 0, answeredQuestions: 0,
+      canSeeAttendance: true, rooms: [], polls: [], notes: null });
+    shares.mockResolvedValueOnce([{ userId: "u-cat", displayName: "Cat Tran" }]);
+    show();
+    fireEvent.click(await screen.findByRole("button", { name: "Share" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Stop sharing with Cat Tran" }));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Shared with" })).toBeNull());
+    expect(stopSharing).toHaveBeenCalledWith("m1", "u-cat");
   });
 
   it("lets organisers answer those who asked for the recap (T-882)", async () => {

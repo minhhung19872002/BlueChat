@@ -10,6 +10,7 @@ import { callDuration } from "../../media/duration";
 import { popOutRecap } from "../../layout/popOut";
 import type { Person } from "../../api/types";
 import { PeoplePicker } from "../chat/ChatPeople";
+import { SharedWith } from "../chat/SharedWith";
 import "./CalendarWorkspace.css";
 
 const searchPeople = (query: string) => api.people(query);
@@ -103,6 +104,7 @@ export function RecapDialog({ meeting, onAttendance, onClose, inPage = false }: 
       {sharing && <div className="bc-recap-share" role="group" aria-label={t("recap.share")}>
         <PeoplePicker search={searchPeople} chosen={shareWith} onChange={setShareWith} />
         <button type="button" className="bc-primary" disabled={shareWith.length === 0} onClick={() => void share()}>{t("recap.shareSend")}</button>
+        <SharedWith queryKey={["recap-shares", meeting.id]} load={() => meetingsApi.recapShares(meeting.id)} remove={(userId) => meetingsApi.stopSharingRecap(meeting.id, userId)} />
       </div>}
       {(requests.data?.length ?? 0) > 0 && <section aria-label={t("recap.accessRequests")}>
         <h3>{t("recap.accessRequests")}</h3>

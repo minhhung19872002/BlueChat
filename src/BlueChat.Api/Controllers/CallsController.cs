@@ -244,6 +244,21 @@ public sealed class CallsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<int>> ShareRecording(Guid recordingId, ShareRecordingBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new ShareRecording(recordingId, body.UserIds ?? []), ct));
 
+    /// <summary>Who a recording is shared with directly (T-921), for whoever manages it.</summary>
+    [HttpGet("recordings/{recordingId:guid}/shares")]
+    public async Task<ApiResponse<IReadOnlyList<RecordingShareDto>>> RecordingShares(Guid recordingId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetRecordingShares(recordingId), ct));
+
+    /// <summary>Stops sharing a recording with one person (T-921).</summary>
+    [HttpDelete("recordings/{recordingId:guid}/shares/{userId:guid}")]
+    public async Task<ApiResponse<IReadOnlyList<RecordingShareDto>>> StopSharingRecording(Guid recordingId, Guid userId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new StopSharingRecording(recordingId, userId), ct));
+
+    /// <summary>Stops sharing a recording with everyone (T-921).</summary>
+    [HttpDelete("recordings/{recordingId:guid}/shares")]
+    public async Task<ApiResponse<IReadOnlyList<RecordingShareDto>>> StopSharingRecordingWithAll(Guid recordingId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new StopSharingRecording(recordingId, null), ct));
+
     /// <summary>Delete a recording (T-884): to the recycle bin, restorable for 30 days.</summary>
     [HttpDelete("recordings/{recordingId:guid}")]
     public async Task<ApiResponse<RecordingDto>> DeleteRecording(Guid recordingId, CancellationToken ct) =>

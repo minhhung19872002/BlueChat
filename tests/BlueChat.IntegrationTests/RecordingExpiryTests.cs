@@ -98,6 +98,17 @@ public sealed class RecordingExpiryTests(StackFixture stack)
         told.Should().ContainSingle();
         told[0].GetProperty("recordingId").GetGuid().Should().Be(recording.Id);
         (await CodeAsync(await ann.Client.PostAsJsonAsync($"{path}/shares", new { userIds = new[] { Guid.NewGuid() } }))).Should().Be("recording_share_people_invalid");
+
+        // Who it is shared with, and taking it back (T-921): Cat no longer watches it, Ben still does through the chat.
+        (await CodeAsync(await cat.Client.GetAsync($"{path}/shares"))).Should().Be("recording_share_forbidden");
+        (await DataAsync(await ann.Client.GetAsync($"{path}/shares"))).EnumerateArray().Single().GetProperty("userId").GetGuid().Should().Be(cat.Id);
+        (await CodeAsync(await ben.Client.DeleteAsync($"{path}/shares/{cat.Id}"))).Should().Be("recording_share_forbidden");
+        (await DataAsync(await ann.Client.DeleteAsync($"{path}/shares/{cat.Id}"))).GetArrayLength().Should().Be(0);
+        (await cat.Client.GetAsync(path)).IsSuccessStatusCode.Should().BeFalse();
+        (await ben.Client.GetAsync(path)).IsSuccessStatusCode.Should().BeTrue();
+        (await DataAsync(await ann.Client.PostAsJsonAsync($"{path}/shares", new { userIds = new[] { cat.Id, ben.Id } }))).GetInt32().Should().Be(2);
+        (await DataAsync(await ann.Client.DeleteAsync($"{path}/shares"))).GetArrayLength().Should().Be(0);
+        (await cat.Client.GetAsync(path)).IsSuccessStatusCode.Should().BeFalse();
     }
 
     [Fact]

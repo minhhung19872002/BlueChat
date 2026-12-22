@@ -102,6 +102,21 @@ public sealed class MeetingsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<int>> ShareRecap(Guid meetingId, [FromBody] ShareRecapBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new ShareMeetingRecap(meetingId, body.UserIds ?? []), ct));
 
+    /// <summary>Who the recap is shared with (T-921), for its organisers.</summary>
+    [HttpGet("{meetingId:guid}/recap/shares")]
+    public async Task<ApiResponse<IReadOnlyList<RecapShareDto>>> RecapShares(Guid meetingId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetRecapShares(meetingId), ct));
+
+    /// <summary>Stops sharing the recap with one person (T-921).</summary>
+    [HttpDelete("{meetingId:guid}/recap/shares/{userId:guid}")]
+    public async Task<ApiResponse<IReadOnlyList<RecapShareDto>>> StopSharingRecap(Guid meetingId, Guid userId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new StopSharingRecap(meetingId, userId), ct));
+
+    /// <summary>Stops sharing the recap with everyone (T-921).</summary>
+    [HttpDelete("{meetingId:guid}/recap/shares")]
+    public async Task<ApiResponse<IReadOnlyList<RecapShareDto>>> StopSharingRecapWithAll(Guid meetingId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new StopSharingRecap(meetingId, null), ct));
+
     /// <summary>"Request access" to a recap (T-882): its organisers are told.</summary>
     [HttpPost("{meetingId:guid}/recap/access-requests")]
     public async Task<ApiResponse<bool>> RequestRecapAccess(Guid meetingId, CancellationToken ct)

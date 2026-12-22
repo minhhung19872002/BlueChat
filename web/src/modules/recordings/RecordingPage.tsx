@@ -8,6 +8,7 @@ import { config } from "../../config";
 import { callDuration } from "../../media/duration";
 import type { Person } from "../../api/types";
 import { PeoplePicker } from "../chat/ChatPeople";
+import { SharedWith, type SharedPerson } from "../chat/SharedWith";
 import "./RecordingPage.css";
 
 interface RecordedStream { id: string; kind: "audio" | "camera" | "screen"; participant: string; file: string; offsetMs: number; durationMs: number; frames: number }
@@ -295,6 +296,8 @@ function RecordingShare({ id }: { id: string }) {
     {open && <div role="group" aria-label={t("recording.share")}>
       <PeoplePicker search={searchPeople} chosen={people} onChange={setPeople} />
       <button type="button" className="bc-primary" disabled={people.length === 0} onClick={send}>{t("recording.shareSend")}</button>
+      <SharedWith queryKey={["recording-shares", id]} load={() => request<SharedPerson[]>("GET", `/api/v1/recordings/${id}/shares`)}
+        remove={(userId) => request<SharedPerson[]>("DELETE", `/api/v1/recordings/${id}/shares${userId ? `/${userId}` : ""}`)} />
     </div>}
     {result && <p role={result.ok ? "status" : "alert"}>{result.ok ? t("recording.shared", { count: result.count }) : result.error}</p>}
   </div>;

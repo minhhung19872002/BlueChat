@@ -313,6 +313,10 @@ export const meetingsApi = {
     `/api/v1/meetings/recaps?q=${encodeURIComponent(q)}&attended=${attended}&recorded=${recorded}&missed=${missed}&followed=${followed}`),
   /** "Share" the recap with people (T-881): how many were new. */
   shareRecap: (id: string, userIds: string[]) => request<number>("POST", `/api/v1/meetings/${id}/recap/shares`, { userIds }),
+  /** Who the recap is shared with, and taking it back from one person or (null) everyone (T-921), for its organisers. */
+  recapShares: (id: string) => request<{ userId: string; displayName: string }[]>("GET", `/api/v1/meetings/${id}/recap/shares`),
+  stopSharingRecap: (id: string, userId: string | null) =>
+    request<{ userId: string; displayName: string }[]>("DELETE", `/api/v1/meetings/${id}/recap/shares${userId ? `/${userId}` : ""}`),
   /** "Request access" to a recap (T-882). */
   requestRecapAccess: (id: string) => request<boolean>("POST", `/api/v1/meetings/${id}/recap/access-requests`),
   /** Who asked for the recap (T-882), for its organisers. */

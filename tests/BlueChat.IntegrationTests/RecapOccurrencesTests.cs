@@ -81,6 +81,17 @@ public sealed class RecapOccurrencesTests(StackFixture stack)
         var stranger = await org.Client.PostAsJsonAsync($"{recap}/shares", new { userIds = new[] { Guid.NewGuid() } });
         stranger.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await stranger.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().Should().Be("recap_share_people_invalid");
+
+        // The organiser sees who has it and takes it back (T-921); an invitee does neither, and keeps the recap.
+        (await an.Client.GetAsync($"{recap}/shares")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await an.Client.DeleteAsync($"{recap}/shares/{cat.Id}")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await DataAsync(await org.Client.GetAsync($"{recap}/shares"))).EnumerateArray().Single().GetProperty("displayName").GetString().Should().Be("Cat");
+        (await DataAsync(await org.Client.DeleteAsync($"{recap}/shares/{cat.Id}"))).GetArrayLength().Should().Be(0);
+        (await cat.Client.GetAsync(recap)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await DataAsync(await org.Client.PostAsJsonAsync($"{recap}/shares", new { userIds = new[] { cat.Id, an.Id } }))).GetInt32().Should().Be(2);
+        (await DataAsync(await org.Client.DeleteAsync($"{recap}/shares"))).GetArrayLength().Should().Be(0);
+        (await cat.Client.GetAsync(recap)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await an.Client.GetAsync(recap)).IsSuccessStatusCode.Should().BeTrue("they were invited");
     }
 
     [Fact]

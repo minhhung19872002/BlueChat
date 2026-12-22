@@ -517,6 +517,56 @@ public sealed class ShareRecordingHandler(BlueChatDbContext db, IMediator mediat
 }
 
 /// <summary>
+/// Who a recording is shared with, and taking that back (T-921; Microsoft Support "Manage sharing and permissions in OneDrive and SharePoint",
+/// read 2026-12-22: "The sharing dialog shows people and groups with access"; "Select X next to their name"; "Use Remove access to stop
+/// sharing the item with everyone except its owners"; removing "doesn't remove access granted through other sources"): for whoever manages the
+/// recording. Someone in the chat or invited to the meeting still watches it as before.
+/// </summary>
+public sealed record GetRecordingShares(Guid RecordingId) : IRequest<IReadOnlyList<RecordingShareDto>>;
+
+public sealed record RecordingShareDto(Guid UserId, string DisplayName);
+
+/// <param name="UserId">Whose access ends; null for everyone's.</param>
+public sealed record StopSharingRecording(Guid RecordingId, Guid? UserId) : IRequest<IReadOnlyList<RecordingShareDto>>;
+
+public sealed class RecordingSharesHandler(BlueChatDbContext db, IMediator mediator, MeetingRooms rooms, ICurrentUser currentUser, TimeProvider clock)
+    : IRequestHandler<GetRecordingShares, IReadOnlyList<RecordingShareDto>>, IRequestHandler<StopSharingRecording, IReadOnlyList<RecordingShareDto>>
+{
+    public async Task<IReadOnlyList<RecordingShareDto>> Handle(GetRecordingShares request, CancellationToken ct)
+    {
+        await RequireManagerAsync(request.RecordingId, ct);
+        return await ListAsync(request.RecordingId, ct);
+    }
+
+    public async Task<IReadOnlyList<RecordingShareDto>> Handle(StopSharingRecording request, CancellationToken ct)
+    {
+        await RequireManagerAsync(request.RecordingId, ct);
+        var now = clock.GetUtcNow();
+        // Taken back already is what was asked for: no error.
+        await db.RecordingShares.Where(s => s.RecordingId == request.RecordingId && (request.UserId == null || s.UserId == request.UserId))
+            .ExecuteUpdateAsync(set => set.SetProperty(s => s.DeletedAt, now), ct);
+        return await ListAsync(request.RecordingId, ct);
+    }
+
+    private async Task RequireManagerAsync(Guid recordingId, CancellationToken ct)
+    {
+        await mediator.Send(new GetRecording(recordingId), ct);
+        var recording = await db.Recordings.AsNoTracking().FirstAsync(r => r.Id == recordingId, ct);
+        if (!RecordingExpiryRules.Manages(recording, await rooms.ForChatAsync(recording.ConversationId, ct), currentUser.UserId))
+        {
+            throw AppException.Forbidden("recording_share_forbidden");
+        }
+    }
+
+    private async Task<IReadOnlyList<RecordingShareDto>> ListAsync(Guid recordingId, CancellationToken ct) =>
+        await (from share in db.RecordingShares.AsNoTracking()
+               join person in db.Users.AsNoTracking() on share.UserId equals person.Id
+               where share.RecordingId == recordingId
+               orderby person.DisplayName, person.Id
+               select new RecordingShareDto(person.Id, person.DisplayName)).ToListAsync(ct);
+}
+
+/// <summary>
 /// Delete one recording (T-884; Microsoft Support "Delete a meeting recording in Microsoft Teams", read 2026-12-21: "In Teams, the meeting
 /// organizer and co-organizers can delete the meeting recording."; "If you delete a meeting recording, you can restore it in OneDrive."):
 /// whoever manages it (the meeting's organisers; for a call outside a meeting, who recorded it) moves it to the recycle bin. It plays for
