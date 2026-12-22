@@ -5,7 +5,7 @@ import "../../i18n";
 
 const teams = { list: vi.fn(), members: vi.fn(), setArchived: vi.fn(), remove: vi.fn(), restore: vi.fn(), setMember: vi.fn(), removeMember: vi.fn(),
   channels: vi.fn(), updateChannel: vi.fn(), removeChannel: vi.fn(), restoreChannel: vi.fn(), channelMembers: vi.fn(), setChannelMember: vi.fn(),
-  removeChannelMember: vi.fn(), expiration: vi.fn(), setExpiration: vi.fn(), tagging: vi.fn(), setTagging: vi.fn() };
+  removeChannelMember: vi.fn(), expiration: vi.fn(), setExpiration: vi.fn(), tagging: vi.fn(), setTagging: vi.fn(), get: vi.fn(), update: vi.fn(), renew: vi.fn() };
 const people = vi.fn();
 vi.mock("../../api/adminTeams", async (original) => ({ ...(await original<typeof import("../../api/adminTeams")>()), adminTeamsApi: teams }));
 vi.mock("../../api/client", async (original) => ({ ...(await original<typeof import("../../api/client")>()), api: { people: (q: string) => people(q) } }));
@@ -42,6 +42,28 @@ describe("teams admin", () => {
     fireEvent.change(screen.getByLabelText("Who can manage tags"), { target: { value: "3" } });
     await waitFor(() => expect(teams.setTagging).toHaveBeenCalledWith({ managers: 3, ownersCanChange: false }));
     await waitFor(() => expect(screen.queryByRole("checkbox")).toBeNull());
+  });
+
+  it("finds teams about to expire, renews them, and edits a team's details and permissions (T-898)", async () => {
+    teams.list.mockResolvedValue([{ ...team, owners: 1, guests: 2, privateChannels: 1, sharedChannels: 0, expiresAt: "2027-01-05T00:00:00Z" }]);
+    teams.renew.mockResolvedValue({});
+    teams.update.mockResolvedValue({});
+    const settings = { membersCanCreateUpdateChannels: true, membersCanDeleteRestoreChannels: true, membersCanCreatePrivateChannels: true, membersCanManageTags: true };
+    teams.get.mockResolvedValue({ id: "t1", name: "Lonely", description: null, visibility: 1, settings, tagsLocked: true });
+    render(<QueryClientProvider client={new QueryClient()}><TeamsAdmin canEdit /></QueryClientProvider>);
+    fireEvent.change(screen.getByLabelText("Show"), { target: { value: "14" } });
+    await waitFor(() => expect(teams.list).toHaveBeenLastCalledWith("", false, false, 14));
+    expect(await screen.findByText("Guests: 2")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Renew now" }));
+    await waitFor(() => expect(teams.renew).toHaveBeenCalledWith("t1"));
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.change(await screen.findByLabelText("Team name"), { target: { value: " Friends " } });
+    fireEvent.change(screen.getByLabelText("Who can join"), { target: { value: "0" } });
+    fireEvent.click(screen.getByLabelText("Create private channels"));
+    expect((screen.getByLabelText("Manage tags") as HTMLInputElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(teams.update).toHaveBeenCalledWith("t1", { name: "Friends", description: null, visibility: 0,
+      settings: { ...settings, membersCanCreatePrivateChannels: false } }));
   });
 
   it("flags an ownerless team and makes someone its owner", async () => {

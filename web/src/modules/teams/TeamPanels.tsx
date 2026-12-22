@@ -473,7 +473,7 @@ export function TeamManagePanel({ team, members, currentUserId, deleted, search,
   currentUserId: string | null;
   deleted: DeletedChannel[];
   search: (query: string) => Promise<Person[]>;
-  onRename: (name: string, description: string | null) => Promise<void>;
+  onRename: (name: string, description: string | null, visibility: number) => Promise<void>;
   onSettings: (settings: TeamSettings) => Promise<void>;
   onAdd: (userIds: string[]) => Promise<void>;
   /** Adds someone outside the organisation by e-mail as a guest (T-240). */
@@ -518,6 +518,7 @@ export function TeamManagePanel({ team, members, currentUserId, deleted, search,
   const [name, setName] = useState(team.name);
   const [linkCopied, setLinkCopied] = useState(false);
   const [description, setDescription] = useState(team.description ?? "");
+  const [visibility, setVisibility] = useState<number>(team.visibility);
   const [people, setPeople] = useState<Person[]>([]);
   const { error, busy, run } = useAction();
   const canRestore = !team.archived && (owner || (team.myRole === TeamRole.Member && team.settings.membersCanDeleteRestoreChannels));
@@ -530,7 +531,12 @@ export function TeamManagePanel({ team, members, currentUserId, deleted, search,
       <h3>{t("teams.about")}</h3>
       <input aria-label={t("teams.name")} value={name} maxLength={256} onChange={(event) => setName(event.target.value)} />
       <textarea className="bc-team-textarea" aria-label={t("teams.description")} placeholder={t("teams.description")} value={description} maxLength={1024} onChange={(event) => setDescription(event.target.value)} />
-      <button type="button" className="bc-people-primary" disabled={busy || !name.trim()} onClick={() => void run(() => onRename(name.trim(), description.trim() || null))}>{t("teams.save")}</button>
+      {team.visibility !== TeamVisibility.OrgWide && <label>{t("teams.visibility")}{" "}
+        <select value={visibility} onChange={(event) => setVisibility(Number(event.target.value))}>
+          <option value={TeamVisibility.Private}>{t("teams.private")}</option>
+          <option value={TeamVisibility.Public}>{t("teams.public")}</option>
+        </select></label>}
+      <button type="button" className="bc-people-primary" disabled={busy || !name.trim()} onClick={() => void run(() => onRename(name.trim(), description.trim() || null, visibility))}>{t("teams.save")}</button>
       {onImage && <div className="bc-team-danger">
         <label className="bc-chat-action bc-post-attach">{t(team.imageKey ? "teams.changeImage" : "teams.addImage")}
           <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" className="bc-teams-sr" disabled={busy}

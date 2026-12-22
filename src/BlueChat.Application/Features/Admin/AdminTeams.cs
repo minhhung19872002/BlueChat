@@ -13,17 +13,31 @@ namespace BlueChat.Application.Features.Admin;
 
 /// <summary>A team as admins see it (T-230): its size, owners (none: an ownerless team), state.</summary>
 public sealed record AdminTeamDto(Guid Id, string Name, TeamVisibility Visibility, int Members, int Owners, int Channels, bool Archived,
-    DateTimeOffset CreatedAt, DateTimeOffset? DeletedAt);
+    DateTimeOffset CreatedAt, DateTimeOffset? DeletedAt, int Guests = 0, int PrivateChannels = 0, int SharedChannels = 0,
+    // When the team expiration policy deletes it (T-741, T-898); null without the policy.
+    DateTimeOffset? ExpiresAt = null);
 
 /// <summary>Every team of the organisation, by name; <c>Ownerless</c> only those without an owner; <c>Deleted</c> those deleted
-/// in the last <see cref="AdminTeamRules.RestoreWithin"/> (they can be restored).</summary>
-public sealed record GetAdminTeams(string? Query, bool Ownerless, bool Deleted) : IRequest<IReadOnlyList<AdminTeamDto>>;
+/// in the last <see cref="AdminTeamRules.RestoreWithin"/> (they can be restored); <c>ExpiresWithinDays</c> only those expiring so soon.</summary>
+public sealed record GetAdminTeams(string? Query, bool Ownerless, bool Deleted, int? ExpiresWithinDays = null) : IRequest<IReadOnlyList<AdminTeamDto>>;
 
 public sealed record AdminGetTeamMembers(Guid TeamId) : IRequest<IReadOnlyList<TeamMemberDto>>;
 
 public sealed record AdminSetTeamArchived(Guid TeamId, bool Archived) : IRequest;
 
 public sealed record AdminDeleteTeam(Guid TeamId) : IRequest;
+
+/// <summary>A team with its settings, for the admin's edit form (T-898).</summary>
+public sealed record AdminGetTeam(Guid TeamId) : IRequest<TeamDto>;
+
+/// <summary>
+/// An admin edits a team from outside it (T-898; Microsoft Learn "Manage teams in the Microsoft Teams admin center", updated 2026-12-09,
+/// read 2026-12-22: team name, description, privacy, member permissions, guest permissions).
+/// </summary>
+public sealed record AdminUpdateTeam(Guid TeamId, string Name, string? Description, TeamVisibility? Visibility, UpdateTeamSettings? Settings) : IRequest<TeamDto>;
+
+/// <summary>"Renew" an expiring team (T-898).</summary>
+public sealed record AdminRenewTeam(Guid TeamId) : IRequest<TeamDto>;
 
 public sealed record AdminRestoreTeam(Guid TeamId) : IRequest;
 
@@ -53,15 +67,34 @@ public sealed class GetAdminTeamsHandler(BlueChatDbContext db, ICurrentUser curr
             teams = teams.Where(t => t.Name.ToLower().Contains(q));
         }
 
+        var (days, policySince) = await TeamExpiry.PolicyAsync(db, currentUser.TenantId, ct);
+        var expiring = request.ExpiresWithinDays is { } within ? clock.GetUtcNow().AddDays(within) : (DateTimeOffset?)null;
+        if (expiring is { } before)
+        {
+            if (days is null)
+            {
+                return [];
+            }
+
+            var startedBefore = before.AddDays(-days.Value);
+            teams = teams.Where(t => (t.RenewedAt ?? t.CreatedAt) <= startedBefore);
+        }
+
         var rows = await teams.AsNoTracking().Select(t => new
         {
-            t.Id, t.Name, t.Visibility, t.ArchivedAt, t.CreatedAt, t.DeletedAt,
+            t.Id, t.Name, t.Visibility, t.ArchivedAt, t.CreatedAt, t.DeletedAt, t.RenewedAt,
+            Guests = db.TeamMembers.Count(m => m.TeamId == t.Id && m.Role == TeamMemberRole.Guest),
+            Private = db.Channels.Count(c => c.TeamId == t.Id && c.Type == ChannelType.Private),
+            Shared = db.Channels.Count(c => c.TeamId == t.Id && c.Type == ChannelType.Shared),
             Members = db.TeamMembers.Count(m => m.TeamId == t.Id),
             Owners = db.TeamMembers.Count(m => m.TeamId == t.Id && m.Role == TeamMemberRole.Owner),
             Channels = db.Channels.Count(c => c.TeamId == t.Id),
         }).OrderBy(t => t.Name).Take(500).ToListAsync(ct);
         return rows.Where(t => !request.Ownerless || t.Owners == 0)
-            .Select(t => new AdminTeamDto(t.Id, t.Name, t.Visibility, t.Members, t.Owners, t.Channels, t.ArchivedAt is not null, t.CreatedAt, t.DeletedAt)).ToList();
+            .Select(t => new AdminTeamDto(t.Id, t.Name, t.Visibility, t.Members, t.Owners, t.Channels, t.ArchivedAt is not null, t.CreatedAt, t.DeletedAt,
+                t.Guests, t.Private, t.Shared,
+                t.DeletedAt is null ? TeamExpiry.ExpiresAt(new Team { Name = t.Name, CreatedAt = t.CreatedAt, RenewedAt = t.RenewedAt }, days, policySince) : null))
+            .Where(t => expiring is null || t.ExpiresAt <= expiring).ToList();
     }
 }
 
@@ -93,6 +126,36 @@ public sealed class AdminSetTeamArchivedHandler(TeamAccess access, AuditWriter a
     public Task Handle(AdminSetTeamArchived request, CancellationToken ct) =>
         AdminTeamActions.RunAsync(access, audit, user, request.Archived ? "team.archive" : "team.unarchive", request.TeamId, null,
             () => mediator.Send(new SetTeamArchived(request.TeamId, request.Archived), ct), ct);
+}
+
+public sealed class AdminGetTeamHandler(TeamAccess access) : IRequestHandler<AdminGetTeam, TeamDto>
+{
+    public async Task<TeamDto> Handle(AdminGetTeam request, CancellationToken ct)
+    {
+        access.ActAsAdmin();
+        var (team, member) = await access.RequireOwnerAsync(request.TeamId, ct);
+        // Without the join code: seeing a team here is not a way into it.
+        return await access.ToDtoAsync(team, member.Role, ct) with { JoinCode = null };
+    }
+}
+
+public sealed class AdminUpdateTeamHandler(TeamAccess access, AuditWriter audit, ICurrentUser user, IMediator mediator) : IRequestHandler<AdminUpdateTeam, TeamDto>
+{
+    public Task<TeamDto> Handle(AdminUpdateTeam request, CancellationToken ct) =>
+        AdminTeamActions.RunAsync(access, audit, user, "team.update", request.TeamId,
+            new { name = request.Name, visibility = request.Visibility?.ToString(), settings = request.Settings },
+            async () =>
+            {
+                var team = await mediator.Send(new UpdateTeam(request.TeamId, request.Name, request.Description, request.Visibility), ct);
+                return (request.Settings is { } settings ? await mediator.Send(settings with { TeamId = request.TeamId }, ct) : team) with { JoinCode = null };
+            }, ct);
+}
+
+public sealed class AdminRenewTeamHandler(TeamAccess access, AuditWriter audit, ICurrentUser user, IMediator mediator) : IRequestHandler<AdminRenewTeam, TeamDto>
+{
+    public Task<TeamDto> Handle(AdminRenewTeam request, CancellationToken ct) =>
+        AdminTeamActions.RunAsync(access, audit, user, "team.renew", request.TeamId, null,
+            async () => await mediator.Send(new RenewTeam(request.TeamId), ct) with { JoinCode = null }, ct);
 }
 
 public sealed class AdminDeleteTeamHandler(TeamAccess access, AuditWriter audit, ICurrentUser user, IMediator mediator) : IRequestHandler<AdminDeleteTeam>

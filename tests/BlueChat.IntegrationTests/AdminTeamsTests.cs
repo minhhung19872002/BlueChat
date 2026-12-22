@@ -112,6 +112,52 @@ public sealed class AdminTeamsTests(StackFixture stack)
         (await DataAsync(await bob.Client.GetAsync($"/api/v1/teams/{team}/tags"))).GetArrayLength().Should().Be(3);
     }
 
+    [Fact]
+    public async Task Admins_edit_a_teams_details_from_outside_it_and_renew_teams_about_to_expire()
+    {
+        // T-898, Learn "Manage teams in the Microsoft Teams admin center".
+        var tenant = "admedit-" + Guid.NewGuid().ToString("N")[..10];
+        var (ann, bob, admin) = (await PersonAsync(tenant, "Ann"), await PersonAsync(tenant, "Bob"), await PersonAsync(tenant, "Admin", ["Chat.Admin"]));
+        var team = (await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/teams",
+            new { name = "Plans", firstChannelName = "General", visibility = (int)TeamVisibility.Private, memberIds = new[] { bob.Id } }))).GetProperty("id").GetGuid();
+        var url = $"/api/v1/admin/teams/{team}";
+
+        (await bob.Client.GetAsync(url)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await DataAsync(await ann.Client.PostAsync($"/api/v1/teams/{team}/code", null))).GetProperty("joinCode").GetString().Should().NotBeNullOrEmpty();
+        var before = await DataAsync(await admin.Client.GetAsync(url));
+        before.GetProperty("joinCode").ValueKind.Should().Be(JsonValueKind.Null, "the code is its owners' to give out");
+        before.GetProperty("settings").GetProperty("membersCanCreatePrivateChannels").GetBoolean().Should().BeTrue();
+        await DataAsync(await admin.Client.PutAsJsonAsync(url, new
+        {
+            name = "Plans 2027", description = "Next year", visibility = (int)TeamVisibility.Public,
+            settings = new { membersCanCreateUpdateChannels = true, membersCanDeleteRestoreChannels = false, membersCanCreatePrivateChannels = false },
+        }));
+        var seen = await DataAsync(await ann.Client.GetAsync($"/api/v1/teams/{team}"));
+        (seen.GetProperty("name").GetString(), seen.GetProperty("description").GetString(), (TeamVisibility)seen.GetProperty("visibility").GetInt32())
+            .Should().Be(("Plans 2027", "Next year", TeamVisibility.Public));
+        seen.GetProperty("settings").GetProperty("membersCanCreatePrivateChannels").GetBoolean().Should().BeFalse();
+
+        // Its owner changes the privacy too, a member does not, and nobody makes it org-wide this way.
+        Task<HttpResponseMessage> PrivacyAsync(Person person, TeamVisibility visibility) =>
+            person.Client.PutAsJsonAsync($"/api/v1/teams/{team}", new { name = "Plans 2027", description = "Next year", visibility = (int)visibility });
+        (await DataAsync(await PrivacyAsync(ann, TeamVisibility.Private))).GetProperty("visibility").GetInt32().Should().Be((int)TeamVisibility.Private);
+        (await PrivacyAsync(bob, TeamVisibility.Public)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await (await PrivacyAsync(ann, TeamVisibility.OrgWide)).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString()
+            .Should().Be("team_visibility_fixed");
+
+        // Expiring within some days, then renewed.
+        async Task<List<Guid>> ExpiringAsync(int days) => (await DataAsync(await admin.Client.GetAsync($"/api/v1/admin/teams?expiresWithinDays={days}")))
+            .EnumerateArray().Select(t => t.GetProperty("id").GetGuid()).ToList();
+        (await ExpiringAsync(30)).Should().BeEmpty("teams do not expire without the policy");
+        await DataAsync(await admin.Client.PutAsJsonAsync("/api/v1/admin/teams/expiration", new { lifetimeDays = 180 }));
+        var tenantId = (await DataAsync(await ann.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        await AgeAsync(tenantId, team, TimeSpan.FromDays(170), TimeSpan.FromDays(170));
+        (await ExpiringAsync(7)).Should().BeEmpty();
+        (await ExpiringAsync(14)).Should().Equal(team);
+        await DataAsync(await admin.Client.PostAsync(url + "/renew", null));
+        (await ExpiringAsync(30)).Should().BeEmpty();
+    }
+
     private async Task AgeAsync(Guid tenantId, Guid teamId, TimeSpan teamAge, TimeSpan policyAge, bool renewed = false)
     {
         var (scope, db) = stack.Db();

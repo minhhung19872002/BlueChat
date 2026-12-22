@@ -3,19 +3,19 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, ApiError } from "../../api/client";
 import { adminTeamsApi, TagManagers, type AdminChannel, type AdminTeam, type TagManagement } from "../../api/adminTeams";
-import { TeamRole } from "../../api/types";
+import { TeamRole, TeamVisibility, type Team, type TeamSettings } from "../../api/types";
 
 /**
  * Every team of the organisation (spec §10.2, T-230, docs/00 D55): find one, see ownerless or recently deleted ones, manage
  * members and owners, archive, delete, restore — with the same rules an owner has.
  */
 export function TeamsAdmin({ canEdit }: { canEdit: boolean }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const [query, setQuery] = useState("");
-  const [view, setView] = useState<"all" | "ownerless" | "deleted">("all");
-  const teams = useQuery({ queryKey: ["admin-teams", query, view], queryFn: () => adminTeamsApi.list(query, view === "ownerless", view === "deleted") });
-  const [open, setOpen] = useState<{ id: string; panel: "members" | "channels" } | null>(null);
+  const [view, setView] = useState<"all" | "ownerless" | "deleted" | "7" | "14" | "30">("all");
+  const teams = useQuery({ queryKey: ["admin-teams", query, view], queryFn: () => adminTeamsApi.list(query, view === "ownerless", view === "deleted", Number(view) || null) });
+  const [open, setOpen] = useState<{ id: string; panel: "edit" | "members" | "channels" } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const run = (work: Promise<unknown>) => {
     setError(null);
@@ -35,6 +35,7 @@ export function TeamsAdmin({ canEdit }: { canEdit: boolean }) {
           <select value={view} onChange={(e) => { setView(e.target.value as typeof view); setOpen(null); }}>
             <option value="all">{t("admin.teams.all")}</option><option value="ownerless">{t("admin.teams.ownerless")}</option>
             <option value="deleted">{t("admin.teams.deleted")}</option>
+            {(["7", "14", "30"] as const).map((days) => <option key={days} value={days}>{t("admin.teams.expiringIn", { days })}</option>)}
           </select>
         </label>
       </div>
@@ -43,23 +44,70 @@ export function TeamsAdmin({ canEdit }: { canEdit: boolean }) {
         {(teams.data ?? []).map((team) => <li key={team.id}>
           <strong>{team.name}</strong>
           <span>{t("admin.teams.counts", { members: team.members, owners: team.owners, channels: team.channels })}</span>
+          {!!team.guests && <span>{t("admin.teams.guestCount", { count: team.guests })}</span>}
+          {!!(team.privateChannels || team.sharedChannels) && <span>{t("admin.teams.channelKinds", { private: team.privateChannels ?? 0, shared: team.sharedChannels ?? 0 })}</span>}
+          {team.expiresAt && <span>{t("teams.expiresOn", { date: new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium" }).format(new Date(team.expiresAt)) })}</span>}
           {team.owners === 0 && !team.deletedAt && <span className="bc-admin-badge">{t("admin.teams.noOwner")}</span>}
           {team.archived && <span className="bc-admin-badge">{t("admin.teams.archived")}</span>}
           {canEdit && <span className="bc-admin-actions">
             {team.deletedAt ? <button type="button" onClick={() => run(adminTeamsApi.restore(team.id))}>{t("admin.teams.restore")}</button> : <>
-              {(["members", "channels"] as const).map((panel) => <button key={panel} type="button" aria-expanded={open?.id === team.id && open.panel === panel}
+              {(["edit", "members", "channels"] as const).map((panel) => <button key={panel} type="button" aria-expanded={open?.id === team.id && open.panel === panel}
                 onClick={() => setOpen(open?.id === team.id && open.panel === panel ? null : { id: team.id, panel })}>{t(`admin.teams.${panel}`)}</button>)}
+              {team.expiresAt && <button type="button" onClick={() => run(adminTeamsApi.renew(team.id))}>{t("teams.renewNow")}</button>}
               <button type="button" onClick={() => run(adminTeamsApi.setArchived(team.id, !team.archived))}>{t(team.archived ? "admin.teams.unarchive" : "admin.teams.archive")}</button>
               <button type="button" onClick={() => { if (window.confirm(t("admin.teams.confirmDelete", { name: team.name }))) run(adminTeamsApi.remove(team.id)); }}>
                 {t("admin.teams.delete")}</button>
             </>}
           </span>}
-          {open?.id === team.id && (open.panel === "members" ? <TeamMembers team={team} run={run} /> : <TeamChannels team={team} run={run} />)}
+          {open?.id === team.id && (open.panel === "edit" ? <TeamEdit team={team} run={(work) => run(work.then(() => setOpen(null)))} />
+            : open.panel === "members" ? <TeamMembers team={team} run={run} /> : <TeamChannels team={team} run={run} />)}
         </li>)}
       </ul>
       {teams.data?.length === 0 && <p>{t("admin.teams.none")}</p>}
     </section>
   );
+}
+
+const PERMISSIONS = [
+  ["membersCanCreateUpdateChannels", "teams.membersCanCreate"], ["membersCanDeleteRestoreChannels", "teams.membersCanDelete"],
+  ["membersCanCreatePrivateChannels", "teams.membersCanCreatePrivate"], ["membersCanManageTabs", "teams.membersCanManageTabs"],
+  ["membersCanAddRemoveApps", "teams.membersCanAddRemoveApps"], ["membersCanEditMessages", "teams.membersCanEditMessages"],
+  ["membersCanDeleteMessages", "teams.membersCanDeleteMessages"], ["membersCanMentionTeam", "teams.membersCanMentionTeam"],
+  ["membersCanMentionChannel", "teams.membersCanMentionChannel"], ["membersCanManageTags", "teams.membersCanManageTags"],
+  ["guestsCanCreateUpdateChannels", "teams.guestsCanCreate"], ["guestsCanDeleteChannels", "teams.guestsCanDelete"],
+  ["guestsCanManageTags", "teams.guestsCanManageTags"],
+] as const satisfies readonly (readonly [keyof TeamSettings, string])[];
+
+/** A team's name, description, privacy and what its members and guests may do, for an admin outside it (T-898). */
+function TeamEdit({ team, run }: { team: AdminTeam; run: (work: Promise<unknown>) => void }) {
+  const loaded = useQuery({ queryKey: ["admin-team", team.id], queryFn: () => adminTeamsApi.get(team.id), gcTime: 0 });
+  return loaded.data ? <TeamEditForm team={loaded.data} run={run} /> : null;
+}
+
+function TeamEditForm({ team, run }: { team: Team; run: (work: Promise<unknown>) => void }) {
+  const { t } = useTranslation();
+  const [name, setName] = useState(team.name);
+  const [description, setDescription] = useState(team.description ?? "");
+  const [visibility, setVisibility] = useState<number>(team.visibility);
+  const [settings, setSettings] = useState<TeamSettings>(team.settings);
+  const tags = (key: string) => key.endsWith("ManageTags");
+  return <form className="bc-admin-form" aria-label={t("admin.teams.editOf", { name: team.name })} onSubmit={(event) => {
+    event.preventDefault();
+    run(adminTeamsApi.update(team.id, { name: name.trim(), description: description.trim() || null, visibility, settings }));
+  }}>
+    <label>{t("teams.name")}<input value={name} maxLength={256} onChange={(event) => setName(event.target.value)} /></label>
+    <label>{t("teams.description")}<textarea value={description} maxLength={1024} onChange={(event) => setDescription(event.target.value)} /></label>
+    {team.visibility !== TeamVisibility.OrgWide && <label>{t("teams.visibility")}
+      <select value={visibility} onChange={(event) => setVisibility(Number(event.target.value))}>
+        <option value={TeamVisibility.Private}>{t("teams.private")}</option><option value={TeamVisibility.Public}>{t("teams.public")}</option>
+      </select></label>}
+    <fieldset><legend>{t("teams.permissions")}</legend>
+      {PERMISSIONS.filter(([key]) => team.tagsEnabled !== false || !tags(key)).map(([key, label]) => <label key={key}>
+        <input type="checkbox" checked={settings[key] ?? !key.startsWith("guests")} disabled={tags(key) && team.tagsLocked}
+          onChange={(event) => setSettings({ ...settings, [key]: event.target.checked })} /> {t(label)}</label>)}
+    </fieldset>
+    <button type="submit" disabled={!name.trim()}>{t("teams.save")}</button>
+  </form>;
 }
 
 /** A team's channels for admins (T-230): private and shared ones with their own people counts; rename, delete, restore. */

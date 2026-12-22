@@ -191,6 +191,7 @@
   "error.tag_description_invalid": "A tag description has at most 200 characters.",
   "error.tags_disabled": "Your organisation has turned tags off.",
   "error.meeting_expired": "This meeting's link has expired. Ask the organiser for a new one.",
+  "error.team_visibility_fixed": "An org-wide team stays org-wide, and no other team can become one.",
   "error.holidays_full": "The organisation already has 200 holidays. Delete one first.",
   "error.holiday_exists": "This holiday is already on that day.",
   "error.holiday_not_found": "This holiday no longer exists.",

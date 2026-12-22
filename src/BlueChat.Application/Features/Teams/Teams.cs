@@ -161,7 +161,8 @@ public sealed record GetTeam(Guid TeamId) : IRequest<TeamDto>;
 public sealed record CreateTeam(string Name, string? Description, TeamVisibility Visibility, string FirstChannelName,
     IReadOnlyList<Guid>? MemberIds, Guid? TemplateId = null) : IRequest<TeamDto>;
 
-public sealed record UpdateTeam(Guid TeamId, string Name, string? Description) : IRequest<TeamDto>;
+/// <param name="Visibility">Public or private (T-898); null leaves it. An org-wide team stays one, and no team becomes one.</param>
+public sealed record UpdateTeam(Guid TeamId, string Name, string? Description, TeamVisibility? Visibility = null) : IRequest<TeamDto>;
 
 public sealed record UpdateTeamSettings(Guid TeamId, bool MembersCanCreateUpdateChannels, bool MembersCanDeleteRestoreChannels,
     bool? MembersCanCreatePrivateChannels = null, bool? MembersCanManageTags = null, bool? MembersCanMentionTeam = null,
@@ -281,6 +282,7 @@ public sealed class UpdateTeamValidator : AbstractValidator<UpdateTeam>
         RuleFor(request => request.TeamId).NotEmpty();
         TeamValidation.Name(this, request => request.Name);
         TeamValidation.Description(this, request => request.Description);
+        RuleFor(request => request.Visibility).IsInEnum();
     }
 }
 
@@ -677,6 +679,16 @@ public sealed class UpdateTeamHandler(BlueChatDbContext db, TeamAccess access) :
     {
         var (team, member) = await access.RequireOwnerAsync(request.TeamId, ct);
         TeamAccess.RequireActive(team);
+        if (request.Visibility is { } visibility && visibility != team.Visibility)
+        {
+            if (visibility == TeamVisibility.OrgWide || team.Visibility == TeamVisibility.OrgWide)
+            {
+                throw AppException.BadRequest("team_visibility_fixed");
+            }
+
+            team.Visibility = visibility;
+        }
+
         team.Name = request.Name.Trim();
         team.Description = CreateTeamHandler.Clean(request.Description);
         await db.SaveChangesAsync(ct);

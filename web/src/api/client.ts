@@ -132,7 +132,7 @@ export const api = {
   setTeamImage: (teamId: string, fileId: string | null, avatar: number | null = null) => request<Team>("PUT", `/api/v1/teams/${teamId}/image`, { fileId, avatar }),
   copyTeam: (teamId: string, body: { name: string; description: string | null; visibility: number | null; copyChannels: boolean; copySettings: boolean; copyMembers: boolean }) =>
     request<Team>("POST", `/api/v1/teams/${teamId}/copy`, body),
-  updateTeam: (teamId: string, name: string, description: string | null) => request<Team>("PUT", `/api/v1/teams/${teamId}`, { name, description }),
+  updateTeam: (teamId: string, name: string, description: string | null, visibility?: number) => request<Team>("PUT", `/api/v1/teams/${teamId}`, { name, description, visibility }),
   updateTeamSettings: (teamId: string, settings: TeamSettings) => request<Team>("PUT", `/api/v1/teams/${teamId}/settings`, settings),
   publicTeams: (q: string) => request<PublicTeam[]>("GET", `/api/v1/teams/public?q=${encodeURIComponent(q)}`),
   archiveTeam: (teamId: string, archived: boolean) => request<Team>("POST", `/api/v1/teams/${teamId}/${archived ? "archive" : "unarchive"}`),

@@ -21,7 +21,8 @@ public sealed class AdminTeamsController(IMediator mediator) : ControllerBase
     [HttpGet]
     [RequirePermission(Permissions.TeamsView)]
     public async Task<ApiResponse<IReadOnlyList<AdminTeamDto>>> List([FromQuery] string? q, [FromQuery] bool ownerless = false, [FromQuery] bool deleted = false,
-        CancellationToken ct = default) => ApiResponse.Ok(await mediator.Send(new GetAdminTeams(q, ownerless, deleted), ct));
+        [FromQuery] int? expiresWithinDays = null, CancellationToken ct = default) =>
+        ApiResponse.Ok(await mediator.Send(new GetAdminTeams(q, ownerless, deleted, expiresWithinDays is { } days ? Math.Clamp(days, 1, 365) : null), ct));
 
     public sealed record ExpirationBody(int? LifetimeDays);
 
@@ -46,6 +47,22 @@ public sealed class AdminTeamsController(IMediator mediator) : ControllerBase
     [RequirePermission(Permissions.TeamsEdit)]
     public async Task<ApiResponse<TagManagementDto>> SetTagging(TaggingBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new SetTagManagement(body.Managers, body.OwnersCanChange), ct));
+
+    /// <summary>A team with its settings, to edit it (T-898).</summary>
+    [HttpGet("{teamId:guid}")]
+    [RequirePermission(Permissions.TeamsView)]
+    public async Task<ApiResponse<TeamDto>> Get(Guid teamId, CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new AdminGetTeam(teamId), ct));
+
+    public sealed record TeamBody(string Name, string? Description, TeamVisibility? Visibility = null, UpdateTeamSettings? Settings = null);
+
+    [HttpPut("{teamId:guid}")]
+    [RequirePermission(Permissions.TeamsEdit)]
+    public async Task<ApiResponse<TeamDto>> Update(Guid teamId, TeamBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new AdminUpdateTeam(teamId, body.Name, body.Description, body.Visibility, body.Settings), ct));
+
+    [HttpPost("{teamId:guid}/renew")]
+    [RequirePermission(Permissions.TeamsEdit)]
+    public async Task<ApiResponse<TeamDto>> Renew(Guid teamId, CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new AdminRenewTeam(teamId), ct));
 
     [HttpGet("{teamId:guid}/members")]
     [RequirePermission(Permissions.TeamsView)]

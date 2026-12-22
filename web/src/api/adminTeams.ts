@@ -1,10 +1,12 @@
 import { request } from "./client";
-import type { TeamMember, TeamSettings, TeamTemplate } from "./types";
+import type { Team, TeamMember, TeamSettings, TeamTemplate } from "./types";
 
 /** An organisation template as admins send it (T-051): visibility 0 public, 1 private; at most 15 channels. */
 export interface TemplateBody { name: string; description: string | null; visibility: number; settings: TeamSettings | null; channels: { name: string; description: string | null }[] }
 
-export interface AdminTeam { id: string; name: string; visibility: number; members: number; owners: number; channels: number; archived: boolean; createdAt: string; deletedAt: string | null }
+export interface AdminTeam { id: string; name: string; visibility: number; members: number; owners: number; channels: number; archived: boolean; createdAt: string; deletedAt: string | null;
+  /** T-898: guests, private and shared channels, and when the expiration policy deletes the team. */
+  guests?: number; privateChannels?: number; sharedChannels?: number; expiresAt?: string | null }
 
 /** A channel as admins see it (T-230): type 0 standard, 1 private, 2 shared; deletedAt within 30 days can be restored. */
 export interface AdminChannel { id: string; name: string; description: string | null; type: number; isGeneral: boolean; members: number; owners: number; deletedAt: string | null }
@@ -25,8 +27,12 @@ export const adminTeamsApi = {
     request<AdminChannel>("PUT", `/api/v1/admin/teams/${teamId}/channels/${channelId}`, { name, description }),
   removeChannel: (teamId: string, channelId: string) => request<boolean>("DELETE", `/api/v1/admin/teams/${teamId}/channels/${channelId}`),
   restoreChannel: (teamId: string, channelId: string) => request<AdminChannel>("POST", `/api/v1/admin/teams/${teamId}/channels/${channelId}/restore`),
-  list: (q: string, ownerless: boolean, deleted: boolean) =>
-    request<AdminTeam[]>("GET", `/api/v1/admin/teams?q=${encodeURIComponent(q)}&ownerless=${ownerless}&deleted=${deleted}`),
+  list: (q: string, ownerless: boolean, deleted: boolean, expiresWithinDays: number | null = null) =>
+    request<AdminTeam[]>("GET", `/api/v1/admin/teams?q=${encodeURIComponent(q)}&ownerless=${ownerless}&deleted=${deleted}${expiresWithinDays ? `&expiresWithinDays=${expiresWithinDays}` : ""}`),
+  /** A team with its settings, and changing them from outside it (T-898). */
+  get: (teamId: string) => request<Team>("GET", `/api/v1/admin/teams/${teamId}`),
+  update: (teamId: string, body: { name: string; description: string | null; visibility: number; settings: TeamSettings }) => request<Team>("PUT", `/api/v1/admin/teams/${teamId}`, body),
+  renew: (teamId: string) => request<Team>("POST", `/api/v1/admin/teams/${teamId}/renew`),
   members: (teamId: string) => request<TeamMember[]>("GET", `/api/v1/admin/teams/${teamId}/members`),
   setArchived: (teamId: string, archived: boolean) => request<boolean>("PUT", `/api/v1/admin/teams/${teamId}/archived`, { archived }),
   remove: (teamId: string) => request<boolean>("DELETE", `/api/v1/admin/teams/${teamId}`),

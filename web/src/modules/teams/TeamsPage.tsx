@@ -460,7 +460,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     if (team) {
       panelView = <TeamManagePanel key={team.id} team={team} members={members.data ?? []} deleted={deleted.data ?? []} currentUserId={currentUserId} search={api.people}
         onClose={() => setPanel(null)} onAnalytics={() => setPanel({ kind: "analytics", teamId: team.id })}
-        onRename={async (name, description) => { await api.updateTeam(team.id, name, description); await refresh(); }}
+        onRename={async (name, description, visibility) => { await api.updateTeam(team.id, name, description, visibility); await refresh(); }}
         onSettings={async (settings) => { await api.updateTeamSettings(team.id, settings); await refresh(); }}
         onAdd={async (userIds) => { await api.addTeamMembers(team.id, userIds, TeamRole.Member); await reloadManaged(team.id); }}
         onInviteGuest={async (email, displayName) => { await api.inviteTeamGuest(team.id, email, displayName); await reloadManaged(team.id); }}
