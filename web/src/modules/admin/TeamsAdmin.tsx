@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, ApiError } from "../../api/client";
-import { adminTeamsApi, type AdminChannel, type AdminTeam } from "../../api/adminTeams";
+import { adminTeamsApi, TagManagers, type AdminChannel, type AdminTeam, type TagManagement } from "../../api/adminTeams";
 import { TeamRole } from "../../api/types";
 
 /**
@@ -28,6 +28,7 @@ export function TeamsAdmin({ canEdit }: { canEdit: boolean }) {
     <section className="bc-admin-section" aria-label={t("admin.teams.title")}>
       <h2>{t("admin.teams.title")}</h2>
       <TeamExpirationSetting canEdit={canEdit} />
+      <TaggingSetting canEdit={canEdit} />
       <div className="bc-admin-filters">
         <label>{t("admin.teams.search")}<input value={query} onChange={(e) => setQuery(e.target.value)} /></label>
         <label>{t("admin.teams.show")}
@@ -150,6 +151,34 @@ function TeamMembers({ team, run }: { team: AdminTeam; run: (work: Promise<unkno
       <button type="button" onClick={() => { run(adminTeamsApi.setMember(team.id, p.userId, TeamRole.Member)); setQuery(""); }}>{t("admin.teams.addMember")}</button>
     </li>)}</ul>
   </div>;
+}
+
+/**
+ * Who manages tags (T-895; Microsoft Learn "Manage tags in Microsoft Teams", updated 2026-10-07, read 2026-12-22: Teams settings >
+ * Tagging, "Team owners and members" by default), and whether team owners may choose for their team.
+ */
+export function TaggingSetting({ canEdit }: { canEdit: boolean }) {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const tagging = useQuery({ queryKey: ["admin-team-tagging"], queryFn: adminTeamsApi.tagging });
+  const [failed, setFailed] = useState(false);
+  if (!tagging.data) return null;
+  const save = (value: TagManagement) => {
+    setFailed(false);
+    void adminTeamsApi.setTagging(value).then((saved) => queryClient.setQueryData(["admin-team-tagging"], saved), () => setFailed(true));
+  };
+  const { managers, ownersCanChange } = tagging.data;
+  return <fieldset className="bc-admin-filters" disabled={!canEdit}>
+    <legend>{t("admin.teams.tagging")}</legend>
+    <label>{t("admin.teams.tagManagers")}
+      <select value={managers} onChange={(event) => save({ managers: Number(event.target.value), ownersCanChange })}>
+        {(["OwnersMembersAndGuests", "OwnersAndMembers", "Owners", "Disabled"] as const).map((key) =>
+          <option key={key} value={TagManagers[key]}>{t(`admin.teams.tagManagers${key}`)}</option>)}
+      </select></label>
+    {managers !== TagManagers.Disabled && <label><input type="checkbox" checked={ownersCanChange}
+      onChange={(event) => save({ managers, ownersCanChange: event.target.checked })} /> {t("admin.teams.tagOwnersCanChange")}</label>}
+    {failed && <p role="alert">{t("admin.teams.taggingFailed")}</p>}
+  </fieldset>;
 }
 
 /**

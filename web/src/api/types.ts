@@ -658,6 +658,8 @@ export interface TeamSettings {
   /** Guest permissions (T-060): off until an owner turns them on. */
   guestsCanCreateUpdateChannels?: boolean;
   guestsCanDeleteChannels?: boolean;
+  /** Guests manage tags too (T-895). */
+  guestsCanManageTags?: boolean;
   membersCanDeleteRestoreChannels: boolean;
   membersCanCreatePrivateChannels: boolean;
   membersCanManageTags: boolean;
@@ -677,6 +679,7 @@ export interface TeamSettings {
 export interface TeamTag {
   id: string;
   name: string;
+  description?: string | null;
   members: TeamMember[];
 }
 
@@ -698,6 +701,9 @@ export interface Team {
   sharedOnly?: boolean;
   /** When the team expires under the organisation's expiration policy (T-741); null when expiration is off. */
   expiresAt?: string | null;
+  /** Tags are on in the organisation, and whether its choice of who manages them holds in every team (T-895). */
+  tagsEnabled?: boolean;
+  tagsLocked?: boolean;
 }
 
 /** One team in the analytics across teams (T-593). */

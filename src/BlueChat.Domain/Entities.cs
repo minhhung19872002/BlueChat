@@ -88,6 +88,23 @@ public sealed class Tenant : Entity
 
     /// <summary>When the expiration policy was turned on: no team expires sooner than 35 days after it.</summary>
     public DateTimeOffset? TeamLifetimeSince { get; set; }
+
+    /// <summary>Who manages the tags of teams (T-895).</summary>
+    public TagManagers TagManagers { get; set; }
+
+    /// <summary>"Team owners can change who can manage tags" turned off: <see cref="TagManagers"/> holds in every team.</summary>
+    public bool TagManagersFixed { get; set; }
+}
+
+/// <summary>Who manages the tags of teams (T-895); the first is Microsoft's default.</summary>
+public enum TagManagers
+{
+    OwnersAndMembers,
+    OwnersMembersAndGuests,
+    Owners,
+
+    /// <summary>"Not enabled": no tags in the organisation's teams.</summary>
+    Disabled,
 }
 
 public enum UserStatus

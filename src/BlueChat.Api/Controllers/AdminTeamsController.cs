@@ -35,6 +35,18 @@ public sealed class AdminTeamsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<TeamExpirationPolicyDto>> SetExpiration(ExpirationBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new SetTeamExpirationPolicy(body.LifetimeDays), ct));
 
+    /// <summary>Who manages tags in the organisation's teams (T-895).</summary>
+    [HttpGet("tagging")]
+    [RequirePermission(Permissions.TeamsView)]
+    public async Task<ApiResponse<TagManagementDto>> Tagging(CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new GetTagManagement(), ct));
+
+    public sealed record TaggingBody(TagManagers Managers, bool OwnersCanChange);
+
+    [HttpPut("tagging")]
+    [RequirePermission(Permissions.TeamsEdit)]
+    public async Task<ApiResponse<TagManagementDto>> SetTagging(TaggingBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SetTagManagement(body.Managers, body.OwnersCanChange), ct));
+
     [HttpGet("{teamId:guid}/members")]
     [RequirePermission(Permissions.TeamsView)]
     public async Task<ApiResponse<IReadOnlyList<TeamMemberDto>>> Members(Guid teamId, CancellationToken ct) =>

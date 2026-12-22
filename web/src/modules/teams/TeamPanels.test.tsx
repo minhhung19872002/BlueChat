@@ -257,18 +257,19 @@ describe("team panels", () => {
 
   it("lists tags with their people and lets those allowed add, change and delete them", async () => {
     const handlers = { onCreate: vi.fn().mockResolvedValue(undefined), onUpdate: vi.fn().mockResolvedValue(undefined), onDelete: vi.fn().mockResolvedValue(undefined) };
-    const tags = [{ id: "g1", name: "Night", members: [members[1]!] }];
+    const tags = [{ id: "g1", name: "Night", description: "After ten", members: [members[1]!] }];
     const { rerender } = render(<TagsSection tags={tags} members={members} canManage {...handlers} />);
     expect(screen.getByText("@Night")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "teams.newTag" }));
     fireEvent.change(screen.getByRole("textbox", { name: "teams.tagName" }), { target: { value: " Day " } });
+    fireEvent.change(screen.getByRole("textbox", { name: "teams.tagDescription" }), { target: { value: " On call by day " } });
     fireEvent.click(screen.getByRole("checkbox", { name: "Me" }));
     fireEvent.click(screen.getByRole("button", { name: "teams.save" }));
-    await waitFor(() => expect(handlers.onCreate).toHaveBeenCalledWith("Day", ["me"]));
+    await waitFor(() => expect(handlers.onCreate).toHaveBeenCalledWith("Day", ["me"], "On call by day"));
     fireEvent.click(screen.getByRole("button", { name: "teams.editTagNamed" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "Me" }));
     fireEvent.click(screen.getByRole("button", { name: "teams.save" }));
-    await waitFor(() => expect(handlers.onUpdate).toHaveBeenCalledWith("g1", "Night", ["u2", "me"]));
+    await waitFor(() => expect(handlers.onUpdate).toHaveBeenCalledWith("g1", "Night", ["u2", "me"], "After ten"));
     fireEvent.click(screen.getByRole("button", { name: "teams.deleteTag" }));
     await waitFor(() => expect(handlers.onDelete).toHaveBeenCalledWith("g1"));
     rerender(<TagsSection tags={tags} members={members} canManage={false} {...handlers} />);

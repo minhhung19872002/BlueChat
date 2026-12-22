@@ -197,6 +197,9 @@ public sealed class TeamTag : Entity
     public Guid TeamId { get; set; }
 
     public required string Name { get; set; }
+
+    /// <summary>What the tag is for (T-895), optional.</summary>
+    public string? Description { get; set; }
 }
 
 /// <summary>team.tag_members: a team member assigned a tag.</summary>

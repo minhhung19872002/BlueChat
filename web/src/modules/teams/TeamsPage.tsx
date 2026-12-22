@@ -493,10 +493,11 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
           <TeamBotsSection teamId={team.id} canManage={!team.archived && (team.myRole === TeamRole.Owner
             || (team.myRole === TeamRole.Member && (team.settings.membersCanAddRemoveApps ?? true)))} />
         </>}
-        tagsSection={<TagsSection tags={teamTags.data ?? []} members={members.data ?? []}
-          canManage={!team.archived && (team.myRole === TeamRole.Owner || (team.myRole === TeamRole.Member && team.settings.membersCanManageTags))}
-          onCreate={async (name, userIds) => { await api.createTeamTag(team.id, name, userIds); await reloadManaged(team.id); }}
-          onUpdate={async (tagId, name, userIds) => { await api.updateTeamTag(team.id, tagId, name, userIds); await reloadManaged(team.id); }}
+        tagsSection={team.tagsEnabled !== false && <TagsSection tags={teamTags.data ?? []} members={members.data ?? []}
+          canManage={!team.archived && (team.myRole === TeamRole.Owner || (team.myRole === TeamRole.Member && team.settings.membersCanManageTags)
+            || (team.myRole === TeamRole.Guest && team.settings.guestsCanManageTags === true))}
+          onCreate={async (name, userIds, description) => { await api.createTeamTag(team.id, name, userIds, description); await reloadManaged(team.id); }}
+          onUpdate={async (tagId, name, userIds, description) => { await api.updateTeamTag(team.id, tagId, name, userIds, description); await reloadManaged(team.id); }}
           onDelete={async (tagId) => { await api.deleteTeamTag(team.id, tagId); await reloadManaged(team.id); }} />}
         onDeletePrivate={async (channelId) => { await api.deleteChannel(team.id, channelId); await reloadManaged(team.id); }}
         onRequest={async (userIds) => { await api.requestTeamMembers(team.id, userIds); await reloadManaged(team.id); }}

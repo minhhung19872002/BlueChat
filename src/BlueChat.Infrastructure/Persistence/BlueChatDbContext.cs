@@ -1119,6 +1119,7 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             // The unique live name per team, ignoring case, is an expression index in the migration (ux_tags_team_name).
             e.ToTable("tags", "team");
             e.Property(x => x.Name).HasMaxLength(50);
+            e.Property(x => x.Description).HasMaxLength(200);
             e.HasIndex(x => new { x.TenantId, x.TeamId });
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });

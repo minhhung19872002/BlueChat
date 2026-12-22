@@ -179,8 +179,8 @@ export const api = {
   setChannelModeration: (teamId: string, channelId: string, moderation: Omit<ChannelModeration, "youModerate">) =>
     request<ChannelModeration>("PUT", `/api/v1/teams/${teamId}/channels/${channelId}/moderation`, moderation),
   teamTags: (teamId: string) => request<TeamTag[]>("GET", `/api/v1/teams/${teamId}/tags`),
-  createTeamTag: (teamId: string, name: string, userIds: string[]) => request<TeamTag>("POST", `/api/v1/teams/${teamId}/tags`, { name, userIds }),
-  updateTeamTag: (teamId: string, tagId: string, name: string, userIds: string[]) => request<TeamTag>("PUT", `/api/v1/teams/${teamId}/tags/${tagId}`, { name, userIds }),
+  createTeamTag: (teamId: string, name: string, userIds: string[], description: string | null = null) => request<TeamTag>("POST", `/api/v1/teams/${teamId}/tags`, { name, userIds, description }),
+  updateTeamTag: (teamId: string, tagId: string, name: string, userIds: string[], description: string | null = null) => request<TeamTag>("PUT", `/api/v1/teams/${teamId}/tags/${tagId}`, { name, userIds, description }),
   deleteTeamTag: (teamId: string, tagId: string) => request<unknown>("DELETE", `/api/v1/teams/${teamId}/tags/${tagId}`),
   channelNote: (teamId: string, channelId: string) => request<ChannelNote>("GET", `/api/v1/teams/${teamId}/channels/${channelId}/note`),
   saveChannelNote: (teamId: string, channelId: string, html: string, baseVersion: number) =>

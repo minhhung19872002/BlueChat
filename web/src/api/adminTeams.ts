@@ -11,6 +11,10 @@ export interface AdminChannel { id: string; name: string; description: string | 
 
 export interface AdminChannelMember { userId: string; displayName: string; email: string | null; role: number; external?: boolean }
 
+/** Who manages tags (T-895), as the API numbers it. */
+export const TagManagers = { OwnersAndMembers: 0, OwnersMembersAndGuests: 1, Owners: 2, Disabled: 3 } as const;
+export interface TagManagement { managers: number; ownersCanChange: boolean }
+
 export const adminTeamsApi = {
   createTemplate: (body: TemplateBody) => request<TeamTemplate>("POST", "/api/v1/admin/team-templates", body),
   updateTemplate: (id: string, body: TemplateBody) => request<TeamTemplate>("PUT", `/api/v1/admin/team-templates/${id}`, body),
@@ -27,6 +31,9 @@ export const adminTeamsApi = {
   setArchived: (teamId: string, archived: boolean) => request<boolean>("PUT", `/api/v1/admin/teams/${teamId}/archived`, { archived }),
   remove: (teamId: string) => request<boolean>("DELETE", `/api/v1/admin/teams/${teamId}`),
   restore: (teamId: string) => request<boolean>("POST", `/api/v1/admin/teams/${teamId}/restore`),
+  /** Who manages tags in the organisation's teams (T-895). */
+  tagging: () => request<TagManagement>("GET", "/api/v1/admin/teams/tagging"),
+  setTagging: (value: TagManagement) => request<TagManagement>("PUT", "/api/v1/admin/teams/tagging", value),
   /** The team expiration policy (T-741): lifetime in days, null when off. */
   expiration: () => request<{ lifetimeDays: number | null }>("GET", "/api/v1/admin/teams/expiration"),
   setExpiration: (lifetimeDays: number | null) => request<{ lifetimeDays: number | null }>("PUT", "/api/v1/admin/teams/expiration", { lifetimeDays }),

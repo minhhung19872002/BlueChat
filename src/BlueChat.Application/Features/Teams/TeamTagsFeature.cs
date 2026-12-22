@@ -19,20 +19,24 @@ public static class TeamTags
     public const int MaxTagsPerPerson = 25;
     public const int MaxName = 50;
 
+    /// <summary>"Each tag needs a name, optional description" (Microsoft Support "Use tags to @mention groups", read 2026-12-22); the
+    /// length is BlueChat's own.</summary>
+    public const int MaxDescription = 200;
+
     /// <summary>Removes someone who leaves or is removed from the team from its tags; the caller saves.</summary>
     public static Task UntagAsync(BlueChatDbContext db, Guid teamId, Guid userId, DateTimeOffset now, CancellationToken ct) =>
         db.TeamTagMembers.Where(item => item.TeamId == teamId && item.UserId == userId)
             .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.DeletedAt, now), ct);
 }
 
-public sealed record TeamTagDto(Guid Id, string Name, IReadOnlyList<TeamMemberDto> Members);
+public sealed record TeamTagDto(Guid Id, string Name, IReadOnlyList<TeamMemberDto> Members, string? Description = null);
 
 public sealed record GetTeamTags(Guid TeamId) : IRequest<IReadOnlyList<TeamTagDto>>;
 
-public sealed record CreateTeamTag(Guid TeamId, string Name, IReadOnlyList<Guid> UserIds) : IRequest<TeamTagDto>;
+public sealed record CreateTeamTag(Guid TeamId, string Name, IReadOnlyList<Guid> UserIds, string? Description = null) : IRequest<TeamTagDto>;
 
-/// <summary>Renames a tag and sets exactly who has it.</summary>
-public sealed record UpdateTeamTag(Guid TeamId, Guid TagId, string Name, IReadOnlyList<Guid> UserIds) : IRequest<TeamTagDto>;
+/// <summary>Renames a tag, sets its description and exactly who has it.</summary>
+public sealed record UpdateTeamTag(Guid TeamId, Guid TagId, string Name, IReadOnlyList<Guid> UserIds, string? Description = null) : IRequest<TeamTagDto>;
 
 public sealed record DeleteTeamTag(Guid TeamId, Guid TagId) : IRequest;
 
@@ -60,6 +64,7 @@ public sealed class CreateTeamTagValidator : AbstractValidator<CreateTeamTag>
     {
         RuleFor(request => request.TeamId).NotEmpty();
         TagValidation.Rules(this, request => request.Name, request => request.UserIds);
+        RuleFor(request => request.Description).MaximumLength(TeamTags.MaxDescription).WithErrorCode("tag_description_invalid");
     }
 }
 
@@ -70,6 +75,7 @@ public sealed class UpdateTeamTagValidator : AbstractValidator<UpdateTeamTag>
         RuleFor(request => request.TeamId).NotEmpty();
         RuleFor(request => request.TagId).NotEmpty();
         TagValidation.Rules(this, request => request.Name, request => request.UserIds);
+        RuleFor(request => request.Description).MaximumLength(TeamTags.MaxDescription).WithErrorCode("tag_description_invalid");
     }
 }
 
@@ -83,12 +89,19 @@ public sealed class DeleteTeamTagValidator : AbstractValidator<DeleteTeamTag>
 }
 
 /// <summary>Tag rights and the checks shared by the tag handlers.</summary>
-public sealed class TeamTagAccess(BlueChatDbContext db, TeamAccess teams)
+public sealed class TeamTagAccess(BlueChatDbContext db, TeamAccess teams, ICurrentUser currentUser)
 {
     public async Task<Team> RequireManagerAsync(Guid teamId, CancellationToken ct)
     {
         var (team, member) = await teams.RequireMemberAsync(teamId, ct);
-        if (member.Role != TeamMemberRole.Owner && (member.Role == TeamMemberRole.Guest || !TeamSettings.Parse(team.Settings).MembersCanManageTags))
+        var tagging = await TagManagementDto.OfAsync(db, currentUser.TenantId, ct);
+        if (!tagging.Enabled)
+        {
+            throw AppException.Forbidden("tags_disabled");
+        }
+
+        var settings = tagging.Apply(TeamSettings.Parse(team.Settings));
+        if (member.Role != TeamMemberRole.Owner && !(member.Role == TeamMemberRole.Guest ? settings.GuestsCanManageTags : settings.MembersCanManageTags))
         {
             throw AppException.Forbidden("team_permission_denied");
         }
@@ -130,15 +143,21 @@ public sealed class TeamTagAccess(BlueChatDbContext db, TeamAccess teams)
                              where item.TagId == tag.Id
                              orderby user.DisplayName, user.Id
                              select new TeamMemberDto(user.Id, user.DisplayName, user.Email, member.Role)).ToListAsync(ct);
-        return new TeamTagDto(tag.Id, tag.Name, members);
+        return new TeamTagDto(tag.Id, tag.Name, members, tag.Description);
     }
 }
 
-public sealed class GetTeamTagsHandler(BlueChatDbContext db, TeamAccess teams, TeamTagAccess tags) : IRequestHandler<GetTeamTags, IReadOnlyList<TeamTagDto>>
+public sealed class GetTeamTagsHandler(BlueChatDbContext db, TeamAccess teams, TeamTagAccess tags, ICurrentUser currentUser) : IRequestHandler<GetTeamTags, IReadOnlyList<TeamTagDto>>
 {
     public async Task<IReadOnlyList<TeamTagDto>> Handle(GetTeamTags request, CancellationToken ct)
     {
         await teams.RequireMemberAsync(request.TeamId, ct);
+        // Tags turned off for the organisation (T-895): kept, but nobody sees or mentions them.
+        if (!(await TagManagementDto.OfAsync(db, currentUser.TenantId, ct)).Enabled)
+        {
+            return [];
+        }
+
         var list = new List<TeamTagDto>();
         foreach (var tag in await db.TeamTags.AsNoTracking().Where(tag => tag.TeamId == request.TeamId).OrderBy(tag => tag.Name).ThenBy(tag => tag.Id).ToListAsync(ct))
         {
@@ -164,7 +183,7 @@ public sealed class CreateTeamTagHandler(BlueChatDbContext db, TeamAccess teams,
         var name = request.Name.Trim();
         await tags.RequireFreeNameAsync(team.Id, name, null, ct);
         await tags.RequirePeopleAsync(team.Id, null, request.UserIds, ct);
-        var tag = new TeamTag { TeamId = team.Id, Name = name };
+        var tag = new TeamTag { TeamId = team.Id, Name = name, Description = CreateTeamHandler.Clean(request.Description) };
         db.TeamTags.Add(tag);
         foreach (var userId in request.UserIds)
         {
@@ -190,6 +209,7 @@ public sealed class UpdateTeamTagHandler(BlueChatDbContext db, TeamAccess teams,
         await tags.RequireFreeNameAsync(team.Id, name, tag.Id, ct);
         await tags.RequirePeopleAsync(team.Id, tag.Id, request.UserIds, ct);
         tag.Name = name;
+        tag.Description = CreateTeamHandler.Clean(request.Description);
         var current = await db.TeamTagMembers.Where(item => item.TagId == tag.Id).ToListAsync(ct);
         var now = clock.GetUtcNow();
         foreach (var gone in current.Where(item => !request.UserIds.Contains(item.UserId)))

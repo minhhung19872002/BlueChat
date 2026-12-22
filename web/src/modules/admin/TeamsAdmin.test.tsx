@@ -5,13 +5,13 @@ import "../../i18n";
 
 const teams = { list: vi.fn(), members: vi.fn(), setArchived: vi.fn(), remove: vi.fn(), restore: vi.fn(), setMember: vi.fn(), removeMember: vi.fn(),
   channels: vi.fn(), updateChannel: vi.fn(), removeChannel: vi.fn(), restoreChannel: vi.fn(), channelMembers: vi.fn(), setChannelMember: vi.fn(),
-  removeChannelMember: vi.fn(), expiration: vi.fn(), setExpiration: vi.fn() };
+  removeChannelMember: vi.fn(), expiration: vi.fn(), setExpiration: vi.fn(), tagging: vi.fn(), setTagging: vi.fn() };
 const people = vi.fn();
-vi.mock("../../api/adminTeams", () => ({ adminTeamsApi: teams }));
+vi.mock("../../api/adminTeams", async (original) => ({ ...(await original<typeof import("../../api/adminTeams")>()), adminTeamsApi: teams }));
 vi.mock("../../api/client", async (original) => ({ ...(await original<typeof import("../../api/client")>()), api: { people: (q: string) => people(q) } }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
-const { TeamsAdmin, TeamExpirationSetting } = await import("./TeamsAdmin");
+const { TeamsAdmin, TaggingSetting, TeamExpirationSetting } = await import("./TeamsAdmin");
 const team = { id: "t1", name: "Lonely", visibility: 0, members: 1, owners: 0, channels: 1, archived: false, createdAt: "", deletedAt: null };
 
 describe("teams admin", () => {
@@ -31,6 +31,17 @@ describe("teams admin", () => {
     await waitFor(() => expect(teams.setExpiration).toHaveBeenCalledWith(45));
     fireEvent.change(screen.getByLabelText("Team lifetime"), { target: { value: "off" } });
     await waitFor(() => expect(teams.setExpiration).toHaveBeenCalledWith(null));
+  });
+
+  it("chooses who manages tags, and whether owners may change it (T-895)", async () => {
+    teams.tagging.mockResolvedValue({ managers: 0, ownersCanChange: true });
+    teams.setTagging.mockImplementation((value: unknown) => Promise.resolve(value));
+    render(<QueryClientProvider client={new QueryClient()}><TaggingSetting canEdit /></QueryClientProvider>);
+    fireEvent.click(await screen.findByLabelText("Team owners can change who can manage tags"));
+    await waitFor(() => expect(teams.setTagging).toHaveBeenCalledWith({ managers: 0, ownersCanChange: false }));
+    fireEvent.change(screen.getByLabelText("Who can manage tags"), { target: { value: "3" } });
+    await waitFor(() => expect(teams.setTagging).toHaveBeenCalledWith({ managers: 3, ownersCanChange: false }));
+    await waitFor(() => expect(screen.queryByRole("checkbox")).toBeNull());
   });
 
   it("flags an ownerless team and makes someone its owner", async () => {

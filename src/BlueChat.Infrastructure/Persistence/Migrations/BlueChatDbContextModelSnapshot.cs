@@ -8306,6 +8306,11 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("deleted_at");
 
+                    b.Property<string>("Description")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("description");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -8565,6 +8570,14 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
                         .HasColumnName("status");
+
+                    b.Property<int>("TagManagers")
+                        .HasColumnType("integer")
+                        .HasColumnName("tag_managers");
+
+                    b.Property<bool>("TagManagersFixed")
+                        .HasColumnType("boolean")
+                        .HasColumnName("tag_managers_fixed");
 
                     b.Property<int?>("TeamLifetimeDays")
                         .HasColumnType("integer")

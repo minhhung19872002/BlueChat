@@ -96,16 +96,19 @@ public sealed record TeamSettings
 
     /// <summary>Guest permissions (T-060, docs/00 D67): "Allow guests to create and update channels", "Allow guests to delete
     /// channels" (Microsoft Support "Change team settings", read 2026-12-06); off until an owner turns them on. Guests never
-    /// create private channels ("Guests can't create them"), tags or tabs.</summary>
+    /// create private channels ("Guests can't create them") or tabs.</summary>
     public bool GuestsCanCreateUpdateChannels { get; init; }
 
     public bool GuestsCanDeleteChannels { get; init; }
+
+    /// <summary>"Team owners, members, and guests" manage tags (T-895); off unless the organisation or an owner chose it.</summary>
+    public bool GuestsCanManageTags { get; init; }
 
     /// <summary>What a guest may do, as the member rights the channel rules read.</summary>
     public TeamSettings ForGuests() => this with
     {
         MembersCanCreateUpdateChannels = GuestsCanCreateUpdateChannels, MembersCanDeleteRestoreChannels = GuestsCanDeleteChannels,
-        MembersCanCreatePrivateChannels = false, MembersCanManageTags = false, MembersCanManageTabs = false, MembersCanAddRemoveApps = false,
+        MembersCanCreatePrivateChannels = false, MembersCanManageTags = GuestsCanManageTags, MembersCanManageTabs = false, MembersCanAddRemoveApps = false,
     };
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -138,7 +141,9 @@ public sealed record ChannelNotificationsDto(bool NewPosts, bool Banner, bool In
 public sealed record TeamDto(Guid Id, string Name, string? Description, TeamVisibility Visibility, TeamMemberRole MyRole,
     TeamSettings Settings, IReadOnlyList<ChannelDto> Channels, bool Archived, string? JoinCode = null, string? ImageKey = null, bool SharedOnly = false,
     /// <summary>When the team expires under the organisation's expiration policy (T-741); null when expiration is off.</summary>
-    DateTimeOffset? ExpiresAt = null);
+    DateTimeOffset? ExpiresAt = null,
+    /// <summary>Tags are on in the organisation, and whether its choice of who manages them holds in every team (T-895).</summary>
+    bool TagsEnabled = true, bool TagsLocked = false);
 
 public sealed record TeamMemberDto(Guid UserId, string DisplayName, string? Email, TeamMemberRole Role);
 
@@ -162,7 +167,7 @@ public sealed record UpdateTeamSettings(Guid TeamId, bool MembersCanCreateUpdate
     bool? MembersCanCreatePrivateChannels = null, bool? MembersCanManageTags = null, bool? MembersCanMentionTeam = null,
     bool? MembersCanMentionChannel = null, bool? MembersCanManageTabs = null, bool? GuestsCanCreateUpdateChannels = null,
     bool? GuestsCanDeleteChannels = null, bool? MembersCanAddRemoveApps = null, bool? MembersCanEditMessages = null,
-    bool? MembersCanDeleteMessages = null) : IRequest<TeamDto>;
+    bool? MembersCanDeleteMessages = null, bool? GuestsCanManageTags = null) : IRequest<TeamDto>;
 
 public sealed record GetTeamMembers(Guid TeamId) : IRequest<IReadOnlyList<TeamMemberDto>>;
 
@@ -460,8 +465,10 @@ public sealed class TeamAccess(BlueChatDbContext db, ICurrentUser currentUser, I
             .OrderByDescending(channel => channel.IsGeneral).ThenBy(channel => channel.SortOrder).ToListAsync(ct))
             .Select(channel => ChannelPreferences.ToDto(channel, preferences, roles)).ToList();
         var (lifetime, since) = await TeamExpiry.PolicyAsync(db, currentUser.TenantId, ct);
-        return new TeamDto(team.Id, team.Name, team.Description, team.Visibility, myRole, TeamSettings.Parse(team.Settings), channels, team.ArchivedAt is not null,
-            myRole == TeamMemberRole.Owner ? team.JoinCode : null, team.AvatarKey, ExpiresAt: TeamExpiry.ExpiresAt(team, lifetime, since));
+        var tagging = await TagManagementDto.OfAsync(db, currentUser.TenantId, ct);
+        return new TeamDto(team.Id, team.Name, team.Description, team.Visibility, myRole, tagging.Apply(TeamSettings.Parse(team.Settings)), channels, team.ArchivedAt is not null,
+            myRole == TeamMemberRole.Owner ? team.JoinCode : null, team.AvatarKey, ExpiresAt: TeamExpiry.ExpiresAt(team, lifetime, since),
+            TagsEnabled: tagging.Enabled, TagsLocked: tagging.Locked);
     }
 
     public async Task<IReadOnlyList<TeamMemberDto>> MembersAsync(Guid teamId, CancellationToken ct) =>
@@ -538,19 +545,21 @@ public sealed class GetMyTeamsHandler(BlueChatDbContext db, ICurrentUser current
                            where call.State != CallState.Ended && post.ChannelId != null && readableIds.Contains(post.ChannelId.Value)
                            select post.ChannelId!.Value).Distinct().ToListAsync(ct)).ToHashSet();
         var (lifetime, since) = await TeamExpiry.PolicyAsync(db, currentUser.TenantId, ct);
+        var tagging = await TagManagementDto.OfAsync(db, currentUser.TenantId, ct);
         ChannelDto Dto(Channel channel) => ChannelPreferences.ToDto(channel, preferences, roles) with
         {
             LastActivityAt = activity.GetValueOrDefault(channel.Id), MeetingLive = live.Contains(channel.Id),
         };
         return mine.Select(item => new TeamDto(item.team.Id, item.team.Name, item.team.Description, item.team.Visibility, item.Role,
-            TeamSettings.Parse(item.team.Settings),
+            tagging.Apply(TeamSettings.Parse(item.team.Settings)),
             channels[item.team.Id].OrderByDescending(channel => channel.IsGeneral).ThenBy(channel => channel.SortOrder)
                 .Select(Dto)
                 .Concat(received[item.team.Id].OrderBy(channel => channel.Name).ThenBy(channel => channel.Id)
                     .Select(channel => Dto(channel) with { HostTeamId = channel.TeamId }))
                 .ToList(),
             item.team.ArchivedAt is not null, item.Role == TeamMemberRole.Owner ? item.team.JoinCode : null, item.team.AvatarKey,
-            !mineIds.Contains(item.team.Id), mineIds.Contains(item.team.Id) ? TeamExpiry.ExpiresAt(item.team, lifetime, since) : null)).ToList();
+            !mineIds.Contains(item.team.Id), mineIds.Contains(item.team.Id) ? TeamExpiry.ExpiresAt(item.team, lifetime, since) : null,
+            tagging.Enabled, tagging.Locked)).ToList();
     }
 }
 
@@ -623,7 +632,7 @@ public sealed class CreateTeamHandler(BlueChatDbContext db, ICurrentUser current
         }
 
         var team = new Team { Name = request.Name.Trim(), Description = Clean(request.Description), Visibility = request.Visibility,
-            Settings = (template?.Settings ?? new TeamSettings()).Serialize() };
+            Settings = (template?.Settings ?? (await TagManagementDto.OfAsync(db, currentUser.TenantId, ct)).ForNewTeam()).Serialize() };
         await TeamLimits.RequireTeamRoomAsync(db, [currentUser.UserId, .. others], ct);
         db.Teams.Add(team);
         db.TeamMembers.Add(new TeamMember { TeamId = team.Id, UserId = currentUser.UserId, Role = TeamMemberRole.Owner });
@@ -676,22 +685,25 @@ public sealed class UpdateTeamHandler(BlueChatDbContext db, TeamAccess access) :
     }
 }
 
-public sealed class UpdateTeamSettingsHandler(BlueChatDbContext db, TeamAccess access) : IRequestHandler<UpdateTeamSettings, TeamDto>
+public sealed class UpdateTeamSettingsHandler(BlueChatDbContext db, TeamAccess access, ICurrentUser currentUser) : IRequestHandler<UpdateTeamSettings, TeamDto>
 {
     public async Task<TeamDto> Handle(UpdateTeamSettings request, CancellationToken ct)
     {
         var (team, member) = await access.RequireOwnerAsync(request.TeamId, ct);
         TeamAccess.RequireActive(team);
+        // Where the organisation decides who manages tags (T-895), the team keeps its own choice for when it may choose again.
+        var tagsLocked = (await TagManagementDto.OfAsync(db, currentUser.TenantId, ct)).Locked;
         team.Settings = (TeamSettings.Parse(team.Settings) with
         {
             MembersCanCreateUpdateChannels = request.MembersCanCreateUpdateChannels,
             MembersCanDeleteRestoreChannels = request.MembersCanDeleteRestoreChannels,
             MembersCanCreatePrivateChannels = request.MembersCanCreatePrivateChannels ?? TeamSettings.Parse(team.Settings).MembersCanCreatePrivateChannels,
-            MembersCanManageTags = request.MembersCanManageTags ?? TeamSettings.Parse(team.Settings).MembersCanManageTags,
+            MembersCanManageTags = (tagsLocked ? null : request.MembersCanManageTags) ?? TeamSettings.Parse(team.Settings).MembersCanManageTags,
             MembersCanMentionTeam = request.MembersCanMentionTeam ?? TeamSettings.Parse(team.Settings).MembersCanMentionTeam,
             MembersCanMentionChannel = request.MembersCanMentionChannel ?? TeamSettings.Parse(team.Settings).MembersCanMentionChannel,
             MembersCanManageTabs = request.MembersCanManageTabs ?? TeamSettings.Parse(team.Settings).MembersCanManageTabs,
             GuestsCanCreateUpdateChannels = request.GuestsCanCreateUpdateChannels ?? TeamSettings.Parse(team.Settings).GuestsCanCreateUpdateChannels,
+            GuestsCanManageTags = (tagsLocked ? null : request.GuestsCanManageTags) ?? TeamSettings.Parse(team.Settings).GuestsCanManageTags,
             GuestsCanDeleteChannels = request.GuestsCanDeleteChannels ?? TeamSettings.Parse(team.Settings).GuestsCanDeleteChannels,
             MembersCanAddRemoveApps = request.MembersCanAddRemoveApps ?? TeamSettings.Parse(team.Settings).MembersCanAddRemoveApps,
             MembersCanEditMessages = request.MembersCanEditMessages ?? TeamSettings.Parse(team.Settings).MembersCanEditMessages,

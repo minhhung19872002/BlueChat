@@ -73,6 +73,45 @@ public sealed class AdminTeamsTests(StackFixture stack)
         (await bob.Client.PostAsync($"/api/v1/teams/{teamId}/renew", null)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
+    [Fact]
+    public async Task The_organisation_decides_who_manages_tags_and_whether_owners_may_choose()
+    {
+        // T-895, Learn "Manage tags in Microsoft Teams".
+        var tenant = "tagorg-" + Guid.NewGuid().ToString("N")[..10];
+        var (ann, bob, admin) = (await PersonAsync(tenant, "Ann"), await PersonAsync(tenant, "Bob"), await PersonAsync(tenant, "Admin", ["Chat.Admin"]));
+        async Task<Guid> TeamAsync(string name) => (await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/teams",
+            new { name, firstChannelName = "General", memberIds = new[] { bob.Id } }))).GetProperty("id").GetGuid();
+        var team = await TeamAsync("Before");
+        Task<HttpResponseMessage> TagAsync(Person person, Guid where, string name) => person.Client.PostAsJsonAsync($"/api/v1/teams/{where}/tags",
+            new { name, userIds = new[] { bob.Id }, description = " Night shift " });
+        Task<HttpResponseMessage> RuleAsync(Person person, TagManagers managers, bool ownersCanChange) =>
+            person.Client.PutAsJsonAsync("/api/v1/admin/teams/tagging", new { managers = (int)managers, ownersCanChange });
+
+        (await DataAsync(await admin.Client.GetAsync("/api/v1/admin/teams/tagging"))).GetProperty("ownersCanChange").GetBoolean().Should().BeTrue();
+        (await DataAsync(await TagAsync(bob, team, "One"))).GetProperty("description").GetString().Should().Be("Night shift");
+        (await RuleAsync(bob, TagManagers.Disabled, true)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        // Owners only, but owners may choose: the team keeps its own choice, a new team starts from the organisation's.
+        await DataAsync(await RuleAsync(admin, TagManagers.Owners, true));
+        await DataAsync(await TagAsync(bob, team, "Two"));
+        var later = await TeamAsync("After");
+        (await TagAsync(bob, later, "One")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        // Fixed: it holds in every team, whatever the team said.
+        await DataAsync(await RuleAsync(admin, TagManagers.Owners, false));
+        (await TagAsync(bob, team, "Three")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        var seen = await DataAsync(await ann.Client.GetAsync($"/api/v1/teams/{team}"));
+        (seen.GetProperty("tagsLocked").GetBoolean(), seen.GetProperty("settings").GetProperty("membersCanManageTags").GetBoolean()).Should().Be((true, false));
+        await DataAsync(await TagAsync(ann, team, "Three"));
+
+        // Off: no tags for anyone; they come back with the setting.
+        await DataAsync(await RuleAsync(admin, TagManagers.Disabled, true));
+        (await (await TagAsync(ann, team, "Four")).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().Should().Be("tags_disabled");
+        (await DataAsync(await ann.Client.GetAsync($"/api/v1/teams/{team}/tags"))).GetArrayLength().Should().Be(0);
+        await DataAsync(await RuleAsync(admin, TagManagers.OwnersAndMembers, true));
+        (await DataAsync(await bob.Client.GetAsync($"/api/v1/teams/{team}/tags"))).GetArrayLength().Should().Be(3);
+    }
+
     private async Task AgeAsync(Guid tenantId, Guid teamId, TimeSpan teamAge, TimeSpan policyAge, bool renewed = false)
     {
         var (scope, db) = stack.Db();

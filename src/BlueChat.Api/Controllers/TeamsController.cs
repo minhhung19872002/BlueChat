@@ -120,7 +120,7 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
         ApiResponse.Ok(await mediator.Send(new UpdateTeamSettings(teamId, request.MembersCanCreateUpdateChannels, request.MembersCanDeleteRestoreChannels,
             request.MembersCanCreatePrivateChannels, request.MembersCanManageTags, request.MembersCanMentionTeam, request.MembersCanMentionChannel,
             request.MembersCanManageTabs, request.GuestsCanCreateUpdateChannels, request.GuestsCanDeleteChannels, request.MembersCanAddRemoveApps,
-            request.MembersCanEditMessages, request.MembersCanDeleteMessages), ct));
+            request.MembersCanEditMessages, request.MembersCanDeleteMessages, request.GuestsCanManageTags), ct));
 
     [HttpPut("{teamId:guid}/image")]
     public async Task<ApiResponse<TeamDto>> SetImage(Guid teamId, TeamImageRequest request, CancellationToken ct) =>
@@ -268,11 +268,11 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
 
     [HttpPost("{teamId:guid}/tags")]
     public async Task<ApiResponse<TeamTagDto>> CreateTag(Guid teamId, TagRequest request, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new CreateTeamTag(teamId, request.Name, request.UserIds ?? []), ct));
+        ApiResponse.Ok(await mediator.Send(new CreateTeamTag(teamId, request.Name, request.UserIds ?? [], request.Description), ct));
 
     [HttpPut("{teamId:guid}/tags/{tagId:guid}")]
     public async Task<ApiResponse<TeamTagDto>> UpdateTag(Guid teamId, Guid tagId, TagRequest request, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new UpdateTeamTag(teamId, tagId, request.Name, request.UserIds ?? []), ct));
+        ApiResponse.Ok(await mediator.Send(new UpdateTeamTag(teamId, tagId, request.Name, request.UserIds ?? [], request.Description), ct));
 
     [HttpDelete("{teamId:guid}/tags/{tagId:guid}")]
     public async Task<ApiResponse<object>> DeleteTag(Guid teamId, Guid tagId, CancellationToken ct)
@@ -603,9 +603,9 @@ public sealed record UpdateTeamRequest(string Name, string? Description);
 public sealed record TeamSettingsRequest(bool MembersCanCreateUpdateChannels, bool MembersCanDeleteRestoreChannels, bool? MembersCanCreatePrivateChannels = null,
     bool? MembersCanManageTags = null, bool? MembersCanMentionTeam = null, bool? MembersCanMentionChannel = null, bool? MembersCanManageTabs = null,
     bool? GuestsCanCreateUpdateChannels = null, bool? GuestsCanDeleteChannels = null, bool? MembersCanAddRemoveApps = null,
-    bool? MembersCanEditMessages = null, bool? MembersCanDeleteMessages = null);
+    bool? MembersCanEditMessages = null, bool? MembersCanDeleteMessages = null, bool? GuestsCanManageTags = null);
 
-public sealed record TagRequest(string Name, IReadOnlyList<Guid>? UserIds);
+public sealed record TagRequest(string Name, IReadOnlyList<Guid>? UserIds, string? Description = null);
 
 public sealed record AddTeamMembersRequest(IReadOnlyList<Guid>? UserIds, TeamMemberRole? Role);
 
