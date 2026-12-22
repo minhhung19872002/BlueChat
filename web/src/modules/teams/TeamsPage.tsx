@@ -10,6 +10,7 @@ import { appsApi } from "../../api/apps";
 import { WebhooksDialog } from "../chat/WebhooksDialog";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { channelLeftOn, keepChannelTab } from "./channelLeftAs";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import { withDlpReason } from "../../api/dlp";
@@ -127,6 +128,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
   // A link to a channel's tab (T-591): ?team=…&channel=…&tab=files (read once, for that channel only).
   const linkedTab = useRef(linkParams?.get("tab") ? { channel: linkParams.get("channel"), tab: linkParams.get("tab")! } : null);
   const [openPost, setOpenPost] = useState<string | null>(null);
+  const [postsAsked, setPostsAsked] = useState(0);
   // This window shows one channel conversation (T-752): only that post, with all its replies and the reply box.
   const [windowPost] = useState(() => (isPopOutWindow() ? linkParams?.get("post") ?? null : null));
   // A linked reply (T-440): shown and focused once its post is open with all its replies.
@@ -525,6 +527,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
   useEffect(() => {
     if (!openPost || !selected) return;
     setOpenPost(null);
+    setPostsAsked((times) => times + 1);
     const reply = linkedReply.current;
     linkedReply.current = null;
     void loadFull(openPost).then(() => { if (reply) revealPostMessage(reply); });
@@ -573,7 +576,8 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     onMeetNow={!frozen && !calls.inCall && canMeetNow ? (title) => void api.meetNow(selected.teamId, selected.channelId, title)
       .then((m) => calls.prepare(m.postId, m.title)).catch(() => undefined) : undefined}
     websiteTabs={channelTabs.data ?? []}
-    initialTab={linkedTab.current?.channel === selected.channelId ? linkedTab.current.tab : undefined}
+    initialTab={linkedTab.current?.channel === selected.channelId ? linkedTab.current.tab : channelLeftOn(selected.channelId)}
+    onTab={(tab) => { keepChannelTab(selected.channelId, tab); linkedTab.current = null; }} postsAsked={postsAsked}
     onCopyTabLink={(tab) => {
       const link = `${window.location.origin}/teams?team=${encodeURIComponent(selected.teamId)}&channel=${encodeURIComponent(selected.channelId)}&tab=${encodeURIComponent(tab)}`;
       void navigator.clipboard?.writeText(link).then(() => message.success(t("posts.tabLinkCopied")), () => message.error(t("teams.channelLinkFailed")));

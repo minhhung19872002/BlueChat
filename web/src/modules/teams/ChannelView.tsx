@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { EditOutlined, LinkOutlined } from "@ant-design/icons";
 import type { AppTabInfo } from "../../api/apps";
@@ -8,7 +8,7 @@ import "./ChannelPosts.css";
 /** A channel's tabs: its posts, the files sent in them (T-083), notes, and tabs of the organisation's apps (D87). Arrow keys move. */
 type ChannelTab = "posts" | "files" | "links" | "notes" | "calendar" | `app:${string}`;
 
-export function ChannelView({ posts, files, calendar, links, onLinksShown, notes, onFilesShown, onNotesShown, websiteTabs = [], onAddTab, onRemoveTab, onRenameTab, onMeetNow, onWebhooks, initialTab, onCopyTabLink,
+export function ChannelView({ posts, files, calendar, links, onLinksShown, notes, onFilesShown, onNotesShown, websiteTabs = [], onAddTab, onRemoveTab, onRenameTab, onMeetNow, onWebhooks, onTab, postsAsked, initialTab, onCopyTabLink,
   apps = [], canAddWebsite = true, appContext }: {
   posts: ReactNode; files: ReactNode; notes?: ReactNode;
   /** The channel calendar (T-547); none for private channels. */
@@ -35,6 +35,10 @@ export function ChannelView({ posts, files, calendar, links, onLinksShown, notes
   onWebhooks?: () => void;
   /** The tab a link opened (T-591): "files", "notes", "app:<id>"…; posts otherwise. */
   initialTab?: string;
+  /** The tab now open, each time one is chosen (T-910). */
+  onTab?: (tab: string) => void;
+  /** Changes when a post is to be seen (from a link or a notification): the posts tab opens. */
+  postsAsked?: number;
   /** Copies a link to a tab (T-591). */
   onCopyTabLink?: (tab: string) => void;
 }) {
@@ -57,9 +61,11 @@ export function ChannelView({ posts, files, calendar, links, onLinksShown, notes
   const shownApp = tab.startsWith("app:") ? appTabs.find((item) => `app:${item.id}` === tab) : undefined;
   // A tab that is not (or not yet: app tabs load after) in the channel shows the posts, without forgetting the one asked for.
   const current: ChannelTab = tabs.some(([key]) => key === tab) ? tab : "posts";
-  const choose = (next: ChannelTab) => { setTab(next); if (next === "files") onFilesShown?.(); if (next === "links") onLinksShown?.(); if (next === "notes") onNotesShown?.(); };
+  const choose = (next: ChannelTab) => { setTab(next); onTab?.(next); if (next === "files") onFilesShown?.(); if (next === "links") onLinksShown?.(); if (next === "notes") onNotesShown?.(); };
   // A linked tab's content loads as when chosen (T-591).
   useEffect(() => { if (initialTab && initialTab !== "posts") choose(initialTab as ChannelTab); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const asked = useRef(postsAsked);
+  useEffect(() => { if (asked.current !== postsAsked) { asked.current = postsAsked; choose("posts"); } }, [postsAsked]); // eslint-disable-line react-hooks/exhaustive-deps
   return <>
     <div className="bc-channel-tabs" role="tablist" aria-label={t("posts.tabs")}>
       {tabs.map(([key, label]) => <button key={key} type="button" role="tab" id={`bc-channel-tab-${key}`} aria-selected={current === key} aria-controls={`bc-channel-panel-${key}`}

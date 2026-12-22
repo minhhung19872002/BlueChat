@@ -380,6 +380,40 @@ describe("reading the open chat", () => {
     localStorage.removeItem("bc.chatLeftAs");
   });
 
+  it("keeps the list of chats while the open chat's messages load (BUG-153)", async () => {
+    window.history.replaceState(null, "", "/chat?c=ana");
+    api.selfConversation.mockResolvedValue({ id: "self", title: null });
+    const row = { type: 1, unreadCount: 0, lastReadSequence: 0, hasLeft: false, pinnedOrder: null, hidden: false, mutedUntil: null,
+      markedUnread: false, imageVersion: null, lastMessageAt: null };
+    api.conversations.mockResolvedValue([{ ...row, id: "ana", title: "Ana" }, { ...row, id: "bo", title: "Bo" }]);
+    api.messages.mockReturnValue(new Promise(() => undefined));
+    render(<MemoryRouter><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ChatPage /></QueryClientProvider></MemoryRouter>);
+    await screen.findByRole("heading", { name: "Ana" });
+    expect((await screen.findAllByRole("button", { name: /^Bo/ })).length).toBeGreaterThan(0);
+    expect(screen.getByText("app.loading")).toBeTruthy();
+    expect(screen.queryByText("chat.startTitle")).toBeNull();
+  });
+
+  it("brings a chat back with its details pane open (T-910)", async () => {
+    window.history.replaceState(null, "", "/chat?c=bo");
+    localStorage.setItem("bc.chatLeftAs", JSON.stringify([["ana", { tab: "chat", members: false, details: true }], ["old", { tab: "chat", members: false }]]));
+    api.selfConversation.mockResolvedValue({ id: "self", title: null });
+    const row = { type: 1, unreadCount: 0, lastReadSequence: 0, hasLeft: false, pinnedOrder: null, hidden: false, mutedUntil: null,
+      markedUnread: false, imageVersion: null, lastMessageAt: null };
+    api.conversations.mockResolvedValue([{ ...row, id: "ana", title: "Ana" }, { ...row, id: "bo", title: "Bo" }]);
+    api.messages.mockResolvedValue({ messages: [], hasMore: false, lastSequence: 0, changeCursor: 0, newestSequence: 0 });
+    api.markConversationRead.mockResolvedValue({ lastReadSequence: 0 });
+    render(<MemoryRouter><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ChatPage /></QueryClientProvider></MemoryRouter>);
+    await screen.findByRole("heading", { name: "Bo" });
+    expect(screen.queryByRole("complementary", { name: "chat.details.title" })).toBeNull();
+    fireEvent.click((await screen.findAllByRole("button", { name: /^Ana/ }))[0]!);
+    expect(await screen.findByRole("complementary", { name: "chat.details.title" })).toBeTruthy();
+    fireEvent.click(screen.getAllByRole("button", { name: /^Bo/ })[0]!);
+    await screen.findByRole("heading", { name: "Bo" });
+    expect(screen.queryByRole("complementary", { name: "chat.details.title" })).toBeNull();
+    localStorage.removeItem("bc.chatLeftAs");
+  });
+
   it("reads the open chat again when it is chosen after being marked unread (BUG-098)", async () => {
     api.selfConversation.mockResolvedValue({ id: "self", title: null });
     api.conversations.mockResolvedValue([{ id: "self", type: 2, title: null, unreadCount: 0, lastReadSequence: 1, hasLeft: false,

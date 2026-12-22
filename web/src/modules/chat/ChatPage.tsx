@@ -60,8 +60,8 @@ const SAVED_PAGE = 50;
 /** A message waiting for its files to finish uploading (T-314). */
 interface UploadJob { id: string; conversationId: string; names: string[]; sent: number; total: number; failed: boolean; retry?: () => void }
 
-/** How a chat was left (T-313): its tab and whether the people panel was open. */
-interface LeftAs { tab: ChatTab; members: boolean }
+/** How a chat was left (T-313): its tab, and whether the people panel or the details pane (T-910) was open. */
+interface LeftAs { tab: ChatTab; members: boolean; details?: boolean }
 const LEFT_AS_KEY = "bc.chatLeftAs";
 /** The most recent chats kept; older ones come back as new. */
 const LEFT_AS_KEPT = 200;
@@ -178,15 +178,16 @@ export default function ChatPage() {
   // device so a reload brings them back too.
   const leftAs = useRef<Map<string, LeftAs> | null>(null);
   leftAs.current ??= readLeftAs();
-  const current = useRef<{ id: string | null; tab: ChatTab; members: boolean }>({ id: null, tab: "chat", members: false });
-  current.current = { id: current.current.id, tab, members: showMembers };
+  const current = useRef<{ id: string | null; tab: ChatTab; members: boolean; details: boolean }>({ id: null, tab: "chat", members: false, details: false });
+  current.current = { id: current.current.id, tab, members: showMembers, details: detailsOpen };
   useEffect(() => {
     const before = current.current;
-    if (before.id) keepLeftAs(leftAs.current!, before.id, { tab: before.tab, members: before.members });
+    if (before.id) keepLeftAs(leftAs.current!, before.id, { tab: before.tab, members: before.members, details: before.details });
     const back = selectedId ? leftAs.current!.get(selectedId) : undefined;
-    current.current = { id: selectedId, tab: back?.tab ?? "chat", members: back?.members ?? false };
+    current.current = { id: selectedId, tab: back?.tab ?? "chat", members: back?.members ?? false, details: back?.details ?? false };
     setTab(back?.tab ?? "chat");
     setShowMembers(back?.members ?? false);
+    setDetailsOpen(back?.details ?? false);
   }, [selectedId]);
   const photosOnly = tab === "photos";
   // Messages whose files are still going up (T-314): the composer is free meanwhile; each is sent once its files are in.
@@ -929,7 +930,7 @@ export default function ChatPage() {
       onSeeShared={(next) => { setDetailsOpen(false); setTab(next); }} onJump={(sequence, id) => jumpTo(sequence, id)} /> : null)}
     findPeopleToShare={api.people}
     detailsOpen={detailsOpen} onToggleDetails={selectedId ? () => { setShowMembers(false); setDetailsOpen((open) => !open); } : undefined}
-    loading={self.isLoading || chats.isLoading || thread.loading} />
+    loading={self.isLoading || chats.isLoading} loadingMessages={thread.loading} />
     </FileBesideContext.Provider>
     {selectedId && praiseOpen && <PraiseDialog open people={praisePeople} onClose={() => setPraiseOpen(false)}
       onSend={(praise, clientMessageId) => praiseApi.inChat(selectedId, praise, clientMessageId).then(() => queryClient.invalidateQueries({ queryKey: chatsKey }))} />}

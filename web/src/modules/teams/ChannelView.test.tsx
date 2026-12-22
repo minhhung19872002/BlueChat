@@ -106,4 +106,25 @@ describe("channel view", () => {
     fireEvent.click(screen.getByRole("button", { name: "posts.saveTab" }));
     await waitFor(() => expect(onAddTab).toHaveBeenCalledWith("Tasks", "", "a1"));
   });
+
+  it("tells which tab is open, and goes to the posts when one is asked for (T-910)", () => {
+    const onTab = vi.fn();
+    const view = (asked: number) => <ChannelView posts={<p>the posts</p>} files={<p>the files</p>} initialTab="files" onTab={onTab} postsAsked={asked} />;
+    const { rerender } = render(view(3));
+    expect(screen.getByRole("tab", { selected: true }).textContent).toBe("posts.tabFiles");
+    rerender(view(4));
+    expect(screen.getByRole("tab", { selected: true }).textContent).toBe("posts.tabPosts");
+    expect(onTab).toHaveBeenLastCalledWith("posts");
+  });
+
+  it("remembers the tab a channel was left on (T-910)", async () => {
+    const { channelLeftOn, keepChannelTab } = await import("./channelLeftAs");
+    keepChannelTab("c1", "files");
+    keepChannelTab("c2", "notes");
+    keepChannelTab("c2", "posts");
+    expect([channelLeftOn("c1"), channelLeftOn("c2")]).toEqual(["files", undefined]);
+    localStorage.setItem("bc.channelLeftAs", "broken");
+    expect(channelLeftOn("c1")).toBeUndefined();
+    localStorage.removeItem("bc.channelLeftAs");
+  });
 });
