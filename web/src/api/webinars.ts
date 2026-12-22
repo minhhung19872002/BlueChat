@@ -53,9 +53,10 @@ export interface WebinarInsights {
 export interface DiscoverableEvent { meetingId: string; title: string; startAt: string; endAt: string; joinCode: string; organizerName: string;
   registrationOpen: boolean }
 
-/** One of my saved event templates (T-862): a webinar's details and settings without its date and time. */
+/** One of my saved event templates (T-862): an event's details and settings without its date and time. `settings` is a webinar's,
+ * `townHallPublic` a town hall's (T-920: may people without an account watch); the other one is null. */
 export interface EventTemplate { id: string; name: string; description: string | null; title: string; descriptionHtml: string | null; minutes: number;
-  presenters: { userId: string; displayName: string }[]; settings: WebinarSettings }
+  presenters: { userId: string; displayName: string }[]; settings: WebinarSettings | null; townHallPublic?: boolean | null }
 
 /** An organiser's wording of one registrant mail kind (T-655): a subject in place of the usual one, a message above the details. */
 export interface WebinarMailTemplate { subject?: string | null; body?: string | null;
@@ -185,8 +186,8 @@ export const webinarsApi = {
   discover: () => request<DiscoverableEvent[]>("GET", "/api/v1/events/discover"),
   /** My saved event templates (T-862). */
   templates: () => request<EventTemplate[]>("GET", "/api/v1/me/event-templates"),
-  saveTemplate: (meetingId: string, name: string, description: string) =>
-    request<EventTemplate>("POST", `/api/v1/meetings/${meetingId}/webinar/template`, { name, description: description.trim() || null }),
+  saveTemplate: (meetingId: string, name: string, description: string, townHall = false) =>
+    request<EventTemplate>("POST", `/api/v1/meetings/${meetingId}/${townHall ? "townhall" : "webinar"}/template`, { name, description: description.trim() || null }),
   removeTemplate: async (id: string) => { await request<unknown>("DELETE", `/api/v1/me/event-templates/${id}`); },
   /** "Duplicate" (T-861): a new draft webinar with the same details, presenters and settings. */
   duplicate: (meetingId: string) => request<Meeting>("POST", `/api/v1/meetings/${meetingId}/webinar/duplicate`),

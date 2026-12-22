@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace BlueChat.Api.Controllers;
 
-/// <summary>One's own event templates (T-862): saved from a webinar one organises, used when creating a new one.</summary>
+/// <summary>One's own event templates (T-862): saved from a webinar or a town hall (T-920) one organises, used when creating a new one.</summary>
 [ApiController]
 [Authorize]
 [Route("api/v1")]
@@ -20,8 +20,9 @@ public sealed class EventTemplatesController(IMediator mediator) : ControllerBas
         ApiResponse.Ok(await mediator.Send(new GetMyEventTemplates(), ct));
 
     [HttpPost("meetings/{meetingId:guid}/webinar/template")]
+    [HttpPost("meetings/{meetingId:guid}/townhall/template")]
     public async Task<ApiResponse<EventTemplateDto>> Save(Guid meetingId, SaveBody body, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new SaveWebinarAsTemplate(meetingId, body.Name ?? "", body.Description), ct));
+        ApiResponse.Ok(await mediator.Send(new SaveEventAsTemplate(meetingId, body.Name ?? "", body.Description), ct));
 
     [HttpDelete("me/event-templates/{id:guid}")]
     [SelfGuarded("Only the caller's own templates; the handler filters by owner.")]

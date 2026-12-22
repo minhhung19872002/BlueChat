@@ -63,7 +63,7 @@ export default function EventsPage() {
   const saveTemplate = () => {
     if (!templateOf || !templateName.trim()) return;
     setFailed(null);
-    void webinarsApi.saveTemplate(templateOf.id, templateName.trim(), templateText)
+    void webinarsApi.saveTemplate(templateOf.id, templateName.trim(), templateText, templateOf.type !== EVENT_TYPES.webinar)
       .then((saved) => { setTemplateOf(null); setSavedTemplate(saved.name); void queryClient.invalidateQueries({ queryKey: ["event-templates"] }); })
       .catch((e: unknown) => setFailed(e instanceof Error && e.message ? e.message : t("events.failed")));
   };
@@ -84,8 +84,8 @@ export default function EventsPage() {
         {!m.cancelled && <button type="button" onClick={() => void navigator.clipboard?.writeText(webinar ? webinarLink(m.joinCode) : meetingLink(m.joinCode))}>
           {t("events.copyLink")}</button>}
         {/* "More options > Duplicate" (T-861): the organiser's webinars, past ones too. */}
-        {tab === "manage" && webinar && m.organizerId === me?.userId && <>
-          <button type="button" onClick={() => duplicate(m)}>{t("events.duplicate")}</button>
+        {tab === "manage" && m.organizerId === me?.userId && <>
+          {webinar && <button type="button" onClick={() => duplicate(m)}>{t("events.duplicate")}</button>}
           <button type="button" onClick={() => { setTemplateOf(m); setTemplateName(m.title); setTemplateText(""); }}>{t("events.saveAsTemplate")}</button>
         </>}
         {tab === "manage" && !isPast && !m.cancelled && m.organizerId === me?.userId &&

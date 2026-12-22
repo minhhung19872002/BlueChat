@@ -13,12 +13,12 @@ namespace BlueChat.Api.Controllers;
 public sealed class TownHallsController(IMediator mediator) : ControllerBase
 {
     public sealed record CreateBody(string Title, string? DescriptionHtml, DateTimeOffset StartAt, DateTimeOffset EndAt, string TimeZone,
-        IReadOnlyList<Guid>? PresenterIds, bool Public);
+        IReadOnlyList<Guid>? PresenterIds, bool Public, Guid? TemplateId = null);
 
     [HttpPost("townhalls")]
     public async Task<ApiResponse<MeetingDto>> Create(CreateBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new CreateTownHall(body.Title ?? "", body.DescriptionHtml, body.StartAt, body.EndAt, body.TimeZone ?? "",
-            body.PresenterIds ?? [], body.Public), ct));
+            body.PresenterIds ?? [], body.Public, body.TemplateId), ct));
 
     /// <summary>The event's group chat for its organisers and presenters (T-497); made on first use.</summary>
     [HttpPost("meetings/{meetingId:guid}/event-chat")]

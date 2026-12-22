@@ -7,6 +7,8 @@ const meetings = { bookableRooms: vi.fn(), setRoom: vi.fn() };
 const townHalls = { create: vi.fn() };
 vi.mock("../../api/meetings", () => ({ meetingsApi: meetings }));
 vi.mock("../../api/townhalls", () => ({ townHallsApi: townHalls }));
+const templates = vi.hoisted(() => vi.fn(() => Promise.resolve([] as unknown[])));
+vi.mock("../../api/webinars", async (original) => ({ ...(await original<typeof import("../../api/webinars")>()), webinarsApi: { templates: () => templates() } }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 const { NewTownHallDialog } = await import("./NewTownHallDialog");
@@ -30,6 +32,25 @@ describe("a room for a town hall (T-523)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Schedule" }));
     await waitFor(() => expect(meetings.setRoom).toHaveBeenCalledWith("th1", "hall"));
     expect(created).toHaveBeenCalledWith(expect.objectContaining({ roomName: "Main hall" }));
+  });
+});
+
+describe("a town hall from one's own template (T-920)", () => {
+  it("offers town hall templates only, fills in all but the time and sends which one it was", async () => {
+    meetings.bookableRooms.mockResolvedValue([]);
+    const base = { description: null, descriptionHtml: "<p>Numbers &amp; plans</p>", minutes: 120, presenters: [{ userId: "lan", displayName: "Lan" }] };
+    templates.mockResolvedValue([{ ...base, id: "t1", name: "Quarterly", title: "Quarter review", settings: null, townHallPublic: true },
+      { ...base, id: "w1", name: "Demo webinar", title: "Demo", settings: { public: true } }]);
+    townHalls.create.mockResolvedValue({ id: "th3", title: "Quarter review", joinCode: "7" });
+    render(<QueryClientProvider client={new QueryClient()}>
+      <NewTownHallDialog day={new Date("2027-03-01T00:00:00Z")} timeZone="UTC" onClose={vi.fn()} onCreated={vi.fn()} />
+    </QueryClientProvider>);
+    const pick = await screen.findByLabelText("Your saved templates");
+    expect([...pick.querySelectorAll("option")].map((o) => o.textContent)).not.toContain("Demo webinar");
+    fireEvent.change(pick, { target: { value: "t1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Schedule" }));
+    await waitFor(() => expect(townHalls.create).toHaveBeenCalledWith({ title: "Quarter review", descriptionHtml: "<p>Numbers &amp; plans</p>",
+      startAt: "2027-03-01T10:00:00.000Z", endAt: "2027-03-01T12:00:00.000Z", timeZone: "UTC", presenterIds: ["lan"], public: true, templateId: "t1" }));
   });
 });
 

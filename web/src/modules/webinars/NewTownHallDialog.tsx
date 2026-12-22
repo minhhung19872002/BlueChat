@@ -7,6 +7,7 @@ import { useSession } from "../../store/session";
 import { zonedInstant } from "../calendar/calendarDates";
 import { bookChosenRoom, formSpan, useRoomChoice } from "../calendar/RoomChoice";
 import { useSendShortcuts } from "../calendar/useSendShortcuts";
+import { SavedTemplates, templateDetails } from "./SavedTemplates";
 import "./WebinarPage.css";
 import "../calendar/CalendarWorkspace.css";
 
@@ -36,6 +37,7 @@ export function NewTownHallDialog({ day, timeZone, onClose, onCreated }: {
   const span = formSpan(date, time, minutes, timeZone);
   const roomChoice = useRoomChoice(span.from, span.to, presenters.length + 1);
   const [created, setCreated] = useState<Meeting | null>(null);
+  const [templateId, setTemplateId] = useState("");
 
   useEffect(() => {
     if (query.trim().length < 2) { setFound([]); return; }
@@ -53,7 +55,7 @@ export function NewTownHallDialog({ day, timeZone, onClose, onCreated }: {
       const scheduled = await townHallsApi.create({
         title: title.trim(), descriptionHtml: details.trim() ? `<p>${escapeHtml(details.trim())}</p>` : null,
         startAt: start.toISOString(), endAt: new Date(start.getTime() + minutes * 60_000).toISOString(), timeZone,
-        presenterIds: presenters.map((p) => p.userId), public: isPublic,
+        presenterIds: presenters.map((p) => p.userId), public: isPublic, ...(templateId ? { templateId } : {}),
       });
       const meeting = await bookChosenRoom(scheduled, roomChoice.room, setError, t("meeting.failed"));
       setCreated(meeting);
@@ -82,6 +84,15 @@ export function NewTownHallDialog({ day, timeZone, onClose, onCreated }: {
   return (
     <div className="bc-meeting-dialog" role="dialog" aria-label={t("townHall.new")}>
       <h2>{t("townHall.new")}</h2>
+      <SavedTemplates townHall value={templateId} onChoose={(chosen) => {
+        setTemplateId(chosen?.id ?? "");
+        if (!chosen) return;
+        setTitle(chosen.title);
+        setDetails(templateDetails(chosen));
+        setMinutes(chosen.minutes);
+        setPresenters(chosen.presenters);
+        setPublic(publicAllowed && chosen.townHallPublic === true);
+      }} />
       <label>{t("meeting.title")}<input value={title} maxLength={256} onChange={(e) => setTitle(e.target.value)} /></label>
       <div className="bc-meeting-when">
         <label>{t("meeting.date")}<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>

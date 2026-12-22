@@ -97,6 +97,16 @@ describe("event drafts and duplicating (T-860, T-861)", () => {
 });
 
 describe("save as template (T-862)", () => {
+  it("saves a town hall one organises too, which has no Duplicate (T-920)", async () => {
+    list.mockResolvedValue([meeting("All hands", 5, 3, { organizerId: "me" }), meeting("Theirs", 5, 4)]);
+    saveTemplate.mockResolvedValue({ id: "tp2", name: "All hands" });
+    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><EventsPage /></MemoryRouter></QueryClientProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: "Save as template" }));
+    expect(screen.queryByRole("button", { name: "Duplicate" })).toBeNull();
+    fireEvent.click(within(screen.getByRole("form", { name: "Save as template" })).getByRole("button", { name: "Save template" }));
+    await waitFor(() => expect(saveTemplate).toHaveBeenCalledWith("All hands", "All hands", "", true));
+  });
+
   it("names and describes the template, then says where to find it", async () => {
     list.mockResolvedValue([meeting("Launch", 4, 3, { organizerId: "me" })]);
     saveTemplate.mockResolvedValue({ id: "tp1", name: "Launch kit" });
@@ -107,7 +117,7 @@ describe("save as template (T-862)", () => {
     fireEvent.change(within(form).getByLabelText("Template name"), { target: { value: "Launch kit" } });
     fireEvent.change(within(form).getByLabelText("Description"), { target: { value: "For launches" } });
     fireEvent.click(within(form).getByRole("button", { name: "Save template" }));
-    await waitFor(() => expect(saveTemplate).toHaveBeenCalledWith("Launch", "Launch kit", "For launches"));
+    await waitFor(() => expect(saveTemplate).toHaveBeenCalledWith("Launch", "Launch kit", "For launches", false));
     expect((await screen.findByRole("status")).textContent).toContain("Launch kit");
   });
 });

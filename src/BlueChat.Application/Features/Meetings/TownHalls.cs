@@ -21,7 +21,7 @@ namespace BlueChat.Application.Features.Meetings;
 /// account may watch too (if the organiser's meeting policy lets anonymous people join).
 /// </summary>
 public sealed record CreateTownHall(string Title, string? DescriptionHtml, DateTimeOffset StartAt, DateTimeOffset EndAt, string TimeZone,
-    IReadOnlyList<Guid> PresenterIds, bool Public) : IRequest<MeetingDto>;
+    IReadOnlyList<Guid> PresenterIds, bool Public, Guid? TemplateId = null) : IRequest<MeetingDto>;
 
 /// <summary>Starts a town hall: attendees waiting come in, others go straight in from now on.</summary>
 public sealed record StartTownHall(Guid MeetingId) : IRequest<MeetingDto>;
@@ -82,10 +82,19 @@ public sealed class CreateTownHallHandler(BlueChatDbContext db, IMediator mediat
             throw AppException.Forbidden("townhall_public_disabled");
         }
 
+        // One of the organiser's saved templates (T-920): its options and theme go on the new event.
+        TownHallTemplate? template = null;
+        if (request.TemplateId is { } templateId)
+        {
+            template = await db.EventTemplates.AsNoTracking().Where(t => t.Id == templateId && t.OwnerId == user.UserId).Select(t => t.Content).FirstOrDefaultAsync(ct) is { } content
+                ? JsonSerializer.Deserialize<EventTemplateContent>(content, EventTemplateRules.Json)!.TownHall : null;
+            _ = template ?? throw AppException.NotFound("event_template_not_found");
+        }
+
         // Presenters are invited (their calendar, the event's chat); attendees come by the link.
         var presenters = request.PresenterIds.Distinct().ToList();
         var created = await mediator.Send(new CreateMeeting(request.Title, request.DescriptionHtml, request.StartAt, request.EndAt, request.TimeZone, null,
-            presenters.Select(id => new MeetingInviteeInput(id, null)).ToList()), ct);
+            presenters.Union(await EventTemplateDtos.CoOrganizersAsync(db, template, ct)).Select(id => new MeetingInviteeInput(id, null)).ToList()), ct);
         var meeting = await db.Meetings.FirstAsync(m => m.Id == created.Meeting.Id, ct);
         meeting.Type = MeetingType.TownHall;
         meeting.Options = JsonSerializer.Serialize(TownHalls.ViewOnly(new MeetingOptionsDto
@@ -96,6 +105,11 @@ public sealed class CreateTownHallHandler(BlueChatDbContext db, IMediator mediat
             AttendanceReport = (await MeetingOptionsDto.ReportRuleAsync(policies, meeting, ct)).Default,
         }), MeetingOptionsDto.Json);
         await db.SaveChangesAsync(ct);
+        if (template is not null)
+        {
+            await EventTemplateDtos.ApplyAsync(db, mediator, template, meeting, ct);
+        }
+
         return await access.DtoAsync(meeting, ct);
     }
 }

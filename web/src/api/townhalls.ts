@@ -11,6 +11,8 @@ export interface TownHallInput {
   presenterIds: string[];
   /** People without an account may watch too (docs/00 D61). */
   public: boolean;
+  /** One of my saved templates (T-920): its options and theme go on the event too. */
+  templateId?: string;
 }
 
 /** Town halls (T-189, T-190): a view-only audience; attendees come in when an organiser starts it. */

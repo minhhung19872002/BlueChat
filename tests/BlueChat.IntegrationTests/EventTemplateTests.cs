@@ -54,4 +54,35 @@ public sealed class EventTemplateTests(StackFixture stack)
         (await DataAsync(await org.Client.GetAsync("/api/v1/me/event-templates"))).GetArrayLength().Should().Be(0);
         (await org.Client.PostAsJsonAsync($"/api/v1/meetings/{meetingId}/webinar/template", new { name = " " })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
+
+    [Fact]
+    public async Task A_town_hall_made_from_its_template_has_the_same_options_and_its_own_presenters()
+    {
+        // T-920: "Templates carry over all your event settings except for the date and time".
+        var tenant = "evt-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var speaker = await PersonAsync(tenant, "Speaker");
+        var helper = await PersonAsync(tenant, "Helper");
+        var start = DateTimeOffset.UtcNow.AddDays(5);
+        object Body(string title, Guid[] presenters, bool open, Guid? templateId = null) => new { title, descriptionHtml = "<p>Numbers</p>", startAt = start, endAt = start.AddMinutes(120),
+            timeZone = "UTC", presenterIds = presenters, @public = open, templateId };
+        var first = (await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/townhalls", Body("Quarter review", [speaker.Id, helper.Id], true)))).GetProperty("id").GetGuid();
+        var options = System.Text.Json.Nodes.JsonNode.Parse((await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{first}/options"))).GetRawText())!.AsObject();
+        options["coOrganizerIds"] = new System.Text.Json.Nodes.JsonArray(helper.Id);
+        options["reactions"] = false;
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{first}/options", options));
+
+        (await speaker.Client.PostAsJsonAsync($"/api/v1/meetings/{first}/townhall/template", new { name = "Mine" })).IsSuccessStatusCode.Should().BeFalse("they do not organise it");
+        var saved = await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/meetings/{first}/townhall/template", new { name = "Quarterly" }));
+        (saved.GetProperty("minutes").GetInt32(), saved.GetProperty("townHallPublic").GetBoolean(), saved.GetProperty("settings").ValueKind).Should().Be((120, true, JsonValueKind.Null));
+        var id = saved.GetProperty("id").GetGuid();
+
+        (await speaker.Client.PostAsJsonAsync("/api/v1/townhalls", Body("Not theirs", [helper.Id], false, id))).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        var second = (await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/townhalls", Body("Next quarter", [speaker.Id], false, id)))).GetProperty("id").GetGuid();
+        var copied = await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{second}/options"));
+        copied.GetProperty("reactions").GetBoolean().Should().BeFalse();
+        copied.GetProperty("coOrganizerIds").EnumerateArray().Select(x => x.GetGuid()).Should().Equal(helper.Id);
+        copied.GetProperty("presenterIds").EnumerateArray().Select(x => x.GetGuid()).Should().Equal(speaker.Id);
+        (copied.GetProperty("lobbyBypass").GetString(), copied.GetProperty("attendeeMic").GetBoolean()).Should().Be(("Organization", false));
+    }
 }
