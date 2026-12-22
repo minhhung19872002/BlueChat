@@ -9362,6 +9362,11 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("forward_team_id");
 
+                    b.Property<string>("Keywords")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("keywords");
+
                     b.Property<DateTimeOffset?>("LastRunAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("last_run_at");
@@ -9443,7 +9448,7 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("TenantId", "ConversationId", "ChannelId")
                         .HasDatabaseName("ix_workflows_tenant_id_conversation_id_channel_id")
-                        .HasFilter("start = 'Reaction' AND enabled AND deleted_at IS NULL");
+                        .HasFilter("start <> 'Schedule' AND enabled AND deleted_at IS NULL");
 
                     b.ToTable("workflows", "chat");
                 });

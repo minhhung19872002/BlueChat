@@ -582,10 +582,12 @@ public enum WorkflowStart
     Schedule,
     /// <summary>Someone reacts to a message there with the chosen emoji (T-912).</summary>
     Reaction,
+    /// <summary>A new message there has one of the chosen words (T-913).</summary>
+    Keyword,
 }
 
-/// <summary>chat.workflow_runs (T-912): a reaction that started a workflow. Unique per workflow, message and person (nobody when it runs
-/// for the first reaction only), so taking a reaction away and adding it again starts nothing.</summary>
+/// <summary>chat.workflow_runs (T-912): a reaction, or a message with a keyword (T-913), that started a workflow. Unique per workflow, message
+/// and person (nobody when it runs once a message), so taking a reaction away and adding it again starts nothing.</summary>
 public sealed class WorkflowRun : Entity
 {
     public Guid WorkflowId { get; set; }
@@ -631,10 +633,13 @@ public sealed class Workflow : Entity
     /// <summary>The reaction that starts it (an emoji or a custom emoji's key).</summary>
     public string? Emoji { get; set; }
 
+    /// <summary>The words a new message is looked through for, separated by commas.</summary>
+    public string? Keywords { get; set; }
+
     /// <summary>Only the first such reaction to a message; otherwise once for each person.</summary>
     public bool FirstOnly { get; set; }
 
-    /// <summary>Anyone's reaction, not only the owner's.</summary>
+    /// <summary>Anyone's reaction or message, not only the owner's.</summary>
     public bool Anyone { get; set; }
 
     /// <summary>Where the message reacted to is forwarded (a chat, or a channel); null: the text answers it where it is.</summary>

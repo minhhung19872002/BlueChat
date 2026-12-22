@@ -24,15 +24,15 @@ namespace BlueChat.Application.Features.Apps;
 /// </summary>
 public sealed record WorkflowDto(Guid Id, string Name, Guid? ConversationId, Guid? TeamId, Guid? ChannelId, string Text, int Weekdays, int? DayOfMonth,
     int MinuteOfDay, string TimeZone, bool Enabled, DateTimeOffset? NextRunAt, DateTimeOffset? LastRunAt, bool LastRunFailed, WorkflowStart Start,
-    string? Emoji, bool FirstOnly, bool Anyone, Guid? ForwardConversationId, Guid? ForwardTeamId, Guid? ForwardChannelId);
+    string? Emoji, bool FirstOnly, bool Anyone, Guid? ForwardConversationId, Guid? ForwardTeamId, Guid? ForwardChannelId, string? Keywords);
 
 /// <summary>
 /// What the owner fills in, when creating and when editing. With <c>Start</c> = Reaction (T-912) the days and time do not count: the text
-/// answers the message reacted to with <c>Emoji</c>, or goes with it to the chat or channel it is forwarded to (it may then be empty).
+/// answers the message reacted to with <c>Emoji</c> (Keyword, T-913: a new message with one of <c>Keywords</c>, separated by commas), or goes with it to the chat or channel it is forwarded to (it may then be empty).
 /// </summary>
 public sealed record WorkflowDraft(string Name, string Text, int Weekdays, int? DayOfMonth, int MinuteOfDay, string TimeZone,
     WorkflowStart Start = WorkflowStart.Schedule, string? Emoji = null, bool FirstOnly = false, bool Anyone = false,
-    Guid? ForwardConversationId = null, Guid? ForwardTeamId = null, Guid? ForwardChannelId = null)
+    Guid? ForwardConversationId = null, Guid? ForwardTeamId = null, Guid? ForwardChannelId = null, string? Keywords = null)
 {
     public bool Forwards => ForwardConversationId is not null || ForwardChannelId is not null;
 }
@@ -60,7 +60,25 @@ public static class WorkflowRules
     /// <summary>A run later than this (the service was down) is skipped: a morning reminder is no use in the evening.</summary>
     public static readonly TimeSpan Lateness = TimeSpan.FromHours(1);
 
-    /// <summary>The planned time of a workflow that a reaction starts.</summary>
+    /// <summary>The keywords of a comma-separated list, each once.</summary>
+    public static IReadOnlyList<string> Words(string? keywords) =>
+        (keywords ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct(StringComparer.CurrentCultureIgnoreCase).ToList();
+
+    /// <summary>Whether a text has one of the keywords as a word of its own, whatever its case ("in" is not in "printer").</summary>
+    public static bool Mentions(string text, string? keywords) => Words(keywords).Any(word =>
+    {
+        for (var at = text.IndexOf(word, StringComparison.OrdinalIgnoreCase); at >= 0; at = text.IndexOf(word, at + 1, StringComparison.OrdinalIgnoreCase))
+        {
+            if ((at == 0 || !char.IsLetterOrDigit(text[at - 1])) && (at + word.Length == text.Length || !char.IsLetterOrDigit(text[at + word.Length])))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    });
+
+    /// <summary>The planned time of a workflow that a reaction or a message starts.</summary>
     private static readonly DateTimeOffset Never = new(9999, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
     /// <summary>The first run strictly after <paramref name="after"/>. A time the clock skips in spring runs an hour later.</summary>
@@ -95,7 +113,7 @@ public static class WorkflowRules
         throw new InvalidOperationException("A workflow needs a weekday or a day of the month.");
     }
 
-    public static DateTimeOffset Next(Workflow w, DateTimeOffset after) => w.Start == WorkflowStart.Reaction ? Never : Next(w.Weekdays, w.DayOfMonth, w.MinuteOfDay, w.TimeZone, after);
+    public static DateTimeOffset Next(Workflow w, DateTimeOffset after) => w.Start != WorkflowStart.Schedule ? Never : Next(w.Weekdays, w.DayOfMonth, w.MinuteOfDay, w.TimeZone, after);
 
     public static void Apply(Workflow workflow, WorkflowDraft draft)
     {
@@ -105,14 +123,15 @@ public static class WorkflowRules
         workflow.DayOfMonth = draft.DayOfMonth;
         workflow.MinuteOfDay = draft.MinuteOfDay;
         workflow.TimeZone = draft.TimeZone;
-        var reaction = draft.Start == WorkflowStart.Reaction;
+        var answers = draft.Start != WorkflowStart.Schedule;
         workflow.Start = draft.Start;
-        workflow.Emoji = reaction ? draft.Emoji : null;
-        workflow.FirstOnly = reaction && draft.FirstOnly;
-        workflow.Anyone = reaction && draft.Anyone;
-        workflow.ForwardConversationId = reaction ? draft.ForwardConversationId : null;
-        workflow.ForwardTeamId = reaction ? draft.ForwardTeamId : null;
-        workflow.ForwardChannelId = reaction ? draft.ForwardChannelId : null;
+        workflow.Emoji = draft.Start == WorkflowStart.Reaction ? draft.Emoji : null;
+        workflow.Keywords = draft.Start == WorkflowStart.Keyword ? string.Join(", ", Words(draft.Keywords)) : null;
+        workflow.FirstOnly = draft.Start == WorkflowStart.Reaction && draft.FirstOnly;
+        workflow.Anyone = answers && draft.Anyone;
+        workflow.ForwardConversationId = answers ? draft.ForwardConversationId : null;
+        workflow.ForwardTeamId = answers ? draft.ForwardTeamId : null;
+        workflow.ForwardChannelId = answers ? draft.ForwardChannelId : null;
     }
 
     public static async Task<Workflow> MineAsync(BlueChatDbContext db, ICurrentUser user, Guid id, CancellationToken ct) =>
@@ -120,7 +139,7 @@ public static class WorkflowRules
 
     public static WorkflowDto ToDto(Workflow w) => new(w.Id, w.Name, w.ConversationId, w.TeamId, w.ChannelId, w.Text, w.Weekdays, w.DayOfMonth, w.MinuteOfDay,
         w.TimeZone, w.Enabled, w.Enabled && w.Start == WorkflowStart.Schedule ? w.NextRunAt : null, w.LastRunAt, w.FailureCount > 0, w.Start, w.Emoji, w.FirstOnly,
-        w.Anyone, w.ForwardConversationId, w.ForwardTeamId, w.ForwardChannelId);
+        w.Anyone, w.ForwardConversationId, w.ForwardTeamId, w.ForwardChannelId, w.Keywords);
 }
 
 public sealed class WorkflowDraftValidator : AbstractValidator<WorkflowDraft>
@@ -130,11 +149,14 @@ public sealed class WorkflowDraftValidator : AbstractValidator<WorkflowDraft>
         RuleFor(d => d.Start).IsInEnum().WithErrorCode("workflow_reaction_invalid");
         RuleFor(d => d.Name).Must(n => n is not null && n.Trim().Length is > 0 and <= 80 && !n.Contains('\0')).WithErrorCode("workflow_name_invalid");
         RuleFor(d => d).Must(d => d.Text is not null && d.Text.Length <= 4000 && !d.Text.Contains('\0')
-            && (d.Text.Trim().Length > 0 || (d.Start == WorkflowStart.Reaction && d.Forwards))).WithErrorCode("workflow_text_invalid");
-        RuleFor(d => d).Must(d => d.Start == WorkflowStart.Schedule || (d.Emoji is { Length: <= 64 } && Reactions.IsValid(d.Emoji)
-            && !(d.ForwardConversationId is not null && d.ForwardChannelId is not null) && d.ForwardTeamId is null == d.ForwardChannelId is null))
+            && (d.Text.Trim().Length > 0 || (d.Start != WorkflowStart.Schedule && d.Forwards))).WithErrorCode("workflow_text_invalid");
+        RuleFor(d => d).Must(d => d.Start != WorkflowStart.Reaction || (d.Emoji is { Length: <= 64 } && Reactions.IsValid(d.Emoji)))
             .WithErrorCode("workflow_reaction_invalid");
-        RuleFor(d => d).Must(d => d.TimeZone is not null && MeetingRules.IsTimeZone(d.TimeZone) && (d.Start == WorkflowStart.Reaction
+        RuleFor(d => d).Must(d => d.Start != WorkflowStart.Keyword || (d.Keywords is { Length: <= 300 } && !d.Keywords.Contains('\0')
+            && WorkflowRules.Words(d.Keywords).Count is > 0 and <= 20)).WithErrorCode("workflow_keywords_invalid");
+        RuleFor(d => d).Must(d => d.Start == WorkflowStart.Schedule || (!(d.ForwardConversationId is not null && d.ForwardChannelId is not null) && d.ForwardTeamId is null == d.ForwardChannelId is null))
+            .WithErrorCode("workflow_target_invalid");
+        RuleFor(d => d).Must(d => d.TimeZone is not null && MeetingRules.IsTimeZone(d.TimeZone) && (d.Start != WorkflowStart.Schedule
             || ((d.DayOfMonth is null ? d.Weekdays is > 0 and <= WorkflowRules.AllWeekdays : d.DayOfMonth is >= 1 and <= 31) && d.MinuteOfDay is >= 0 and < 1440)))
             .WithErrorCode("workflow_schedule_invalid");
     }
@@ -177,7 +199,7 @@ internal static class WorkflowPlaces
     }
 
     public static Task RequireForwardAsync(BlueChatDbContext db, ICurrentUser currentUser, ChannelPostAccess channels, WorkflowDraft draft, CancellationToken ct) =>
-        draft.Start == WorkflowStart.Reaction && draft.Forwards
+        draft.Start != WorkflowStart.Schedule && draft.Forwards
             ? RequireMayPostAsync(db, currentUser, channels, draft.ForwardConversationId, draft.ForwardTeamId, draft.ForwardChannelId, ct) : Task.CompletedTask;
 }
 
@@ -261,25 +283,50 @@ public sealed class DeleteWorkflowHandler(BlueChatDbContext db, ICurrentUser cur
     }
 }
 
-/// <summary>Notes the workflows a reaction starts (T-912); <see cref="WorkflowRunner"/> runs them within seconds.</summary>
-public sealed class WorkflowReactions(BlueChatDbContext db, ICurrentUser currentUser, TimeProvider clock)
+/// <summary>
+/// Notes the workflows a reaction (T-912) or a new message (T-913) starts; <see cref="WorkflowRunner"/> runs them within seconds. What an app
+/// or a workflow posted starts none, so two workflows can never keep answering each other.
+/// </summary>
+public sealed class WorkflowReactions(BlueChatDbContext db, ICurrentUser currentUser, TimeProvider clock) : IMessageChangeListener
 {
+    public async Task ChangedAsync(StoredMessage message, string changeType, CancellationToken ct)
+    {
+        if (changeType != "created" || message.Kind != MessageKind.Text || message.Via is not null || message.ByApp || message.BodyText.Length == 0)
+        {
+            return;
+        }
+
+        // Of the chat itself, or of the channel whose post this is.
+        var watching = await db.Workflows.AsNoTracking().Where(w => w.Start == WorkflowStart.Keyword && w.Enabled && (w.Anyone || w.OwnerId == message.SenderId)
+                && (w.ConversationId == message.ConversationId
+                    || (w.ChannelId != null && db.Conversations.Any(c => c.Id == message.ConversationId && c.ChannelId == w.ChannelId))))
+            .Select(w => new { w.Id, w.Keywords }).ToListAsync(ct);
+        foreach (var workflow in watching.Where(w => WorkflowRules.Mentions(message.BodyText, w.Keywords)))
+        {
+            await QueueAsync(workflow.Id, message.ConversationId, message.Id, message.SenderId, ct);
+        }
+    }
+
     /// <summary><paramref name="channelId"/> for a message in a channel's post, null in a chat.</summary>
     public async Task ReactedAsync(Guid conversationId, Guid? channelId, Guid messageId, string emoji, CancellationToken ct)
     {
         var started = await db.Workflows.AsNoTracking().Where(w => w.Start == WorkflowStart.Reaction && w.Enabled && w.Emoji == emoji
                 && (channelId == null ? w.ConversationId == conversationId : w.ChannelId == channelId) && (w.Anyone || w.OwnerId == currentUser.UserId))
             .Select(w => new { w.Id, w.FirstOnly }).ToListAsync(ct);
-        var now = clock.GetUtcNow();
         foreach (var workflow in started)
         {
-            await db.Database.ExecuteSqlAsync($"""
-                INSERT INTO chat.workflow_runs (id, tenant_id, workflow_id, conversation_id, message_id, reactor_id, created_at, updated_at)
-                VALUES ({Guid.CreateVersion7()}, {currentUser.TenantId}, {workflow.Id}, {conversationId}, {messageId},
-                    {(workflow.FirstOnly ? Guid.Empty : currentUser.UserId)}, {now}, {now})
-                ON CONFLICT DO NOTHING
-                """, ct);
+            await QueueAsync(workflow.Id, conversationId, messageId, workflow.FirstOnly ? Guid.Empty : currentUser.UserId, ct);
         }
+    }
+
+    private Task QueueAsync(Guid workflowId, Guid conversationId, Guid messageId, Guid person, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        return db.Database.ExecuteSqlAsync($"""
+            INSERT INTO chat.workflow_runs (id, tenant_id, workflow_id, conversation_id, message_id, reactor_id, created_at, updated_at)
+            VALUES ({Guid.CreateVersion7()}, {currentUser.TenantId}, {workflowId}, {conversationId}, {messageId}, {person}, {now}, {now})
+            ON CONFLICT DO NOTHING
+            """, ct);
     }
 }
 
@@ -354,7 +401,7 @@ public sealed class WorkflowRunner(BlueChatDbContext db, IServiceScopeFactory sc
         var workflows = await db.Workflows.IgnoreQueryFilters().Where(w => ids.Contains(w.Id) && w.DeletedAt == null).ToDictionaryAsync(w => w.Id, ct);
         foreach (var run in runs)
         {
-            if (workflows.TryGetValue(run.WorkflowId, out var workflow) && workflow.Enabled && workflow.Start == WorkflowStart.Reaction
+            if (workflows.TryGetValue(run.WorkflowId, out var workflow) && workflow.Enabled && workflow.Start != WorkflowStart.Schedule
                 && now - run.CreatedAt <= WorkflowRules.Lateness)
             {
                 try

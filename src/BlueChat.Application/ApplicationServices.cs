@@ -46,6 +46,7 @@ public static class ApplicationServices
         services.AddScoped<BlueChat.Application.Features.Meetings.WebinarReminders>();
         services.AddScoped<BlueChat.Application.Features.Apps.WorkflowRunner>();
         services.AddScoped<BlueChat.Application.Features.Apps.WorkflowReactions>();
+        services.AddScoped<BlueChat.Infrastructure.Chat.IMessageChangeListener>(sp => sp.GetRequiredService<BlueChat.Application.Features.Apps.WorkflowReactions>());
         services.AddScoped<BlueChat.Application.Features.Meetings.MeetingQuestions>();
         services.AddScoped<BlueChat.Application.Features.Polls.MeetingPollDrafts>();
         services.AddScoped<BlueChat.Application.Features.Meetings.MeetingOccurrences>();

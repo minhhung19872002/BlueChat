@@ -201,6 +201,45 @@ public sealed class WorkflowTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task A_new_message_with_a_keyword_starts_a_workflow_and_workflows_never_answer_each_other()
+    {
+        var tenant = "flow-" + Guid.NewGuid().ToString("N")[..10];
+        var (ann, _) = await PersonAsync(tenant, "Ann");
+        var (ben, benId) = await PersonAsync(tenant, "Ben");
+        var (_, cyId) = await PersonAsync(tenant, "Cy");
+        var chat = (await DataAsync(await ann.PostAsJsonAsync("/api/v1/chats/group", new { title = "Help", participantIds = new[] { benId, cyId } }))).GetProperty("id").GetGuid();
+        async Task SayAsync(HttpClient who, string text) =>
+            await DataAsync(await who.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new { clientMessageId = Guid.NewGuid(), text }));
+        object Keyword(string words, string text) => new { name = "Leave", text, weekdays = 0, minuteOfDay = 0, timeZone = "UTC", start = 2, keywords = words, anyone = true };
+        // The answer itself has the keyword: it must not start the workflow again.
+        var made = await DataAsync(await ann.PostAsJsonAsync("/api/v1/workflows", new { conversationId = chat, draft = Keyword(" nghỉ phép, Leave ,leave", "Leave form: see the wiki") }));
+        made.GetProperty("keywords").GetString().Should().Be("nghỉ phép, Leave");
+        await SayAsync(ben, "I am leaving the office");
+        await SayAsync(ben, "Mai em xin NGHỈ PHÉP một ngày");
+        await RunReactionsAsync();
+        (await SettledAsync(ben, chat, 1)).Should().ContainSingle().Which.GetProperty("replyTo").GetProperty("preview").GetString().Should().Contain("NGHỈ PHÉP");
+        await RunReactionsAsync();
+        (await MessagesAsync(ben, chat)).Should().ContainSingle();
+
+        // In a channel, a post and a reply are both looked at.
+        var team = await DataAsync(await ann.PostAsJsonAsync("/api/v1/teams", new { name = "Ops", firstChannelName = "Alerts", memberIds = Array.Empty<Guid>() }));
+        var (teamId, channelId) = (team.GetProperty("id").GetGuid(), team.GetProperty("channels")[0].GetProperty("id").GetGuid());
+        await DataAsync(await ann.PostAsJsonAsync("/api/v1/workflows", new { teamId, channelId, draft = Keyword("outage", "Call the duty phone") }));
+        var posts = $"/api/v1/teams/{teamId}/channels/{channelId}/posts";
+        var post = (await DataAsync(await ann.PostAsJsonAsync(posts, new { clientMessageId = Guid.NewGuid(), text = "Is this an outage?" }))).GetProperty("post");
+        await RunReactionsAsync();
+        var thread = "";
+        for (var i = 0; i < 40 && !thread.Contains("duty phone", StringComparison.Ordinal); i++)
+        {
+            thread = await (await ann.GetAsync($"{posts}/{post.GetProperty("conversationId").GetGuid()}")).Content.ReadAsStringAsync();
+            await Task.Delay(100);
+        }
+
+        thread.Should().Contain("duty phone");
+        (await (await ann.PostAsJsonAsync("/api/v1/workflows", new { conversationId = chat, draft = Keyword(" , ", "x") })).Content.ReadAsStringAsync()).Should().Contain("keywords");
+    }
+
+    [Fact]
     public void The_next_run_follows_the_owners_clock()
     {
         static DateTimeOffset At(string text) => DateTimeOffset.Parse(text, System.Globalization.CultureInfo.InvariantCulture);

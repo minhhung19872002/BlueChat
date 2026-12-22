@@ -12,7 +12,7 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); });
 const { WorkflowsDialog } = await import("./WorkflowsDialog");
 const item = { id: "w1", name: "Standup", text: "What is on today?", weekdays: 0b0000101, dayOfMonth: null, minuteOfDay: 545, timeZone: "Asia/Ho_Chi_Minh",
   conversationId: "c1", teamId: null, channelId: null, enabled: true, nextRunAt: "2026-12-23T02:05:00Z", lastRunAt: null, lastRunFailed: false,
-  start: 0, emoji: null, firstOnly: false, anyone: false, forwardConversationId: null, forwardTeamId: null, forwardChannelId: null };
+  start: 0, emoji: null, keywords: null, firstOnly: false, anyone: false, forwardConversationId: null, forwardTeamId: null, forwardChannelId: null };
 const show = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
   <WorkflowsDialog target={{ conversationId: "c1" }} places={[{ id: "c1", title: "Here" }, { id: "channel:t1:k1", title: "# Desk · Ops" }]} onClose={() => undefined} /></QueryClientProvider>);
 
@@ -60,6 +60,22 @@ describe("workflows dialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Create workflow" }));
     await waitFor(() => expect(api.create).toHaveBeenCalledWith({ conversationId: "c1" }, expect.objectContaining({ name: "Desk", text: "", start: 1, emoji: "📌",
       anyone: true, firstOnly: true, forwardConversationId: null, forwardTeamId: "t1", forwardChannelId: "k1" })));
+  });
+
+  it("answers a new message that has a keyword (T-913)", async () => {
+    api.mine.mockResolvedValue([{ ...item, name: "Leave", text: "See the wiki", start: 2, keywords: "leave, holiday", anyone: true, nextRunAt: null }]);
+    api.create.mockResolvedValue({});
+    show();
+    expect(await screen.findByText("When a message has: leave, holiday → replies to the message")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Desk" } });
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Call 100" } });
+    fireEvent.change(screen.getByLabelText("Starts when"), { target: { value: "2" } });
+    fireEvent.change(screen.getByLabelText("Keywords"), { target: { value: " , " } });
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Create workflow" }).disabled).toBe(true);
+    expect(screen.queryByLabelText("How often")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Keywords"), { target: { value: "printer, outage" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create workflow" }));
+    await waitFor(() => expect(api.create).toHaveBeenCalledWith({ conversationId: "c1" }, expect.objectContaining({ start: 2, keywords: "printer, outage", text: "Call 100", anyone: false })));
   });
 
   it("edits, turns off and says when runs were refused (T-911)", async () => {
