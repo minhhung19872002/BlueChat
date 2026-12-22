@@ -1,9 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../i18n";
 
-const teams = { list: vi.fn(), members: vi.fn(), setArchived: vi.fn(), remove: vi.fn(), restore: vi.fn(), setMember: vi.fn(), removeMember: vi.fn(),
+const teams = { create: vi.fn(), list: vi.fn(), members: vi.fn(), setArchived: vi.fn(), remove: vi.fn(), restore: vi.fn(), setMember: vi.fn(), removeMember: vi.fn(),
   channels: vi.fn(), updateChannel: vi.fn(), removeChannel: vi.fn(), restoreChannel: vi.fn(), channelMembers: vi.fn(), setChannelMember: vi.fn(),
   removeChannelMember: vi.fn(), expiration: vi.fn(), setExpiration: vi.fn(), tagging: vi.fn(), setTagging: vi.fn(), get: vi.fn(), update: vi.fn(), renew: vi.fn() };
 const people = vi.fn();
@@ -42,6 +42,23 @@ describe("teams admin", () => {
     fireEvent.change(screen.getByLabelText("Who can manage tags"), { target: { value: "3" } });
     await waitFor(() => expect(teams.setTagging).toHaveBeenCalledWith({ managers: 3, ownersCanChange: false }));
     await waitFor(() => expect(screen.queryByRole("checkbox")).toBeNull());
+  });
+
+  it("adds a team for the owners chosen (T-907)", async () => {
+    teams.list.mockResolvedValue([]);
+    teams.create.mockResolvedValue({});
+    people.mockResolvedValue([{ userId: "b", displayName: "Bob" }]);
+    render(<QueryClientProvider client={new QueryClient()}><TeamsAdmin canEdit /></QueryClientProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "Add a team" }));
+    const form = within(screen.getByRole("form", { name: "Add a team" }));
+    fireEvent.change(form.getAllByRole("textbox")[0]!, { target: { value: " Warehouse " } });
+    const create = form.getByRole("button", { name: "Create the team" }) as HTMLButtonElement;
+    expect(create.disabled).toBe(true);
+    fireEvent.change(form.getByLabelText("Owners"), { target: { value: "bo" } });
+    fireEvent.click(await form.findByRole("button", { name: "Bob" }));
+    fireEvent.click(create);
+    await waitFor(() => expect(teams.create).toHaveBeenCalledWith({ name: "Warehouse", description: null, visibility: 1, firstChannelName: "General", ownerIds: ["b"] }));
+    await waitFor(() => expect(screen.queryByRole("form", { name: "Add a team" })).toBeNull());
   });
 
   it("finds teams about to expire, renews them, and edits a team's details and permissions (T-898)", async () => {

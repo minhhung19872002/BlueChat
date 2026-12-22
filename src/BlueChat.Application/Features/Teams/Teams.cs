@@ -498,7 +498,9 @@ public sealed class TeamAccess(BlueChatDbContext db, ICurrentUser currentUser, I
     /// <summary>Active people of the tenant among <paramref name="userIds"/>; any other id makes the request fail.</summary>
     public async Task RequireActiveUsersAsync(IReadOnlyCollection<Guid> userIds, CancellationToken ct)
     {
-        var active = await db.Users.CountAsync(user => userIds.Contains(user.Id) && user.Status == UserStatus.Active && user.ApplicationClientId == null, ct);
+        var active = await db.Users.CountAsync(user => userIds.Contains(user.Id) && user.Status == UserStatus.Active && user.ApplicationClientId == null
+            // Known here only for a chat (docs/00 D88, D91): never in a team.
+            && user.ExternalTenantId == null && user.BotId == null, ct);
         if (active != userIds.Count)
         {
             throw AppException.NotFound("user_not_found");

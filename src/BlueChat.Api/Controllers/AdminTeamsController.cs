@@ -53,6 +53,14 @@ public sealed class AdminTeamsController(IMediator mediator) : ControllerBase
     [RequirePermission(Permissions.TeamsView)]
     public async Task<ApiResponse<TeamDto>> Get(Guid teamId, CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new AdminGetTeam(teamId), ct));
 
+    public sealed record NewTeamBody(string Name, string? Description, TeamVisibility Visibility, string FirstChannelName, IReadOnlyList<Guid>? OwnerIds);
+
+    /// <summary>Adds a team for its owners (T-907); the admin is not in it unless named.</summary>
+    [HttpPost]
+    [RequirePermission(Permissions.TeamsEdit)]
+    public async Task<ApiResponse<TeamDto>> Create(NewTeamBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new AdminCreateTeam(body.Name, body.Description, body.Visibility, body.FirstChannelName, body.OwnerIds ?? []), ct));
+
     public sealed record TeamBody(string Name, string? Description, TeamVisibility? Visibility = null, UpdateTeamSettings? Settings = null);
 
     [HttpPut("{teamId:guid}")]

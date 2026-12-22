@@ -16,6 +16,7 @@ export function TeamsAdmin({ canEdit }: { canEdit: boolean }) {
   const [view, setView] = useState<"all" | "ownerless" | "deleted" | "7" | "14" | "30">("all");
   const teams = useQuery({ queryKey: ["admin-teams", query, view], queryFn: () => adminTeamsApi.list(query, view === "ownerless", view === "deleted", Number(view) || null) });
   const [open, setOpen] = useState<{ id: string; panel: "edit" | "members" | "channels" } | null>(null);
+  const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const run = (work: Promise<unknown>) => {
     setError(null);
@@ -39,6 +40,8 @@ export function TeamsAdmin({ canEdit }: { canEdit: boolean }) {
           </select>
         </label>
       </div>
+      {canEdit && <button type="button" aria-expanded={adding} onClick={() => setAdding(!adding)}>{t("admin.teams.addTeam")}</button>}
+      {adding && <NewTeam run={(work) => run(work.then(() => setAdding(false)))} />}
       {error && <p role="alert">{error}</p>}
       <ul className="bc-admin-list">
         {(teams.data ?? []).map((team) => <li key={team.id}>
@@ -77,6 +80,35 @@ const PERMISSIONS = [
   ["guestsCanCreateUpdateChannels", "teams.guestsCanCreate"], ["guestsCanDeleteChannels", "teams.guestsCanDelete"],
   ["guestsCanManageTags", "teams.guestsCanManageTags"],
 ] as const satisfies readonly (readonly [keyof TeamSettings, string])[];
+
+/** "Add a new team" for its owners (T-907): the admin is not in it unless chosen. */
+function NewTeam({ run }: { run: (work: Promise<unknown>) => void }) {
+  const { t } = useTranslation();
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const [visibility, setVisibility] = useState<number>(TeamVisibility.Private);
+  const [owners, setOwners] = useState<{ userId: string; displayName: string }[]>([]);
+  const [query, setQuery] = useState("");
+  const found = useQuery({ queryKey: ["admin-people", query], queryFn: () => api.people(query), enabled: query.trim().length >= 2 });
+  return <form className="bc-admin-form" aria-label={t("admin.teams.addTeam")} onSubmit={(event) => {
+    event.preventDefault();
+    run(adminTeamsApi.create({ name: name.trim(), description: description.trim() || null, visibility, firstChannelName: t("admin.teams.firstChannel"),
+      ownerIds: owners.map((owner) => owner.userId) }));
+  }}>
+    <label>{t("teams.name")}<input value={name} maxLength={256} onChange={(event) => setName(event.target.value)} /></label>
+    <label>{t("teams.description")}<textarea value={description} maxLength={1024} onChange={(event) => setDescription(event.target.value)} /></label>
+    <label>{t("teams.visibility")}
+      <select value={visibility} onChange={(event) => setVisibility(Number(event.target.value))}>
+        <option value={TeamVisibility.Private}>{t("teams.private")}</option><option value={TeamVisibility.Public}>{t("teams.public")}</option>
+      </select></label>
+    <label>{t("admin.teams.newOwners")}<input value={query} placeholder={t("admin.policies.searchPeople")} onChange={(event) => setQuery(event.target.value)} /></label>
+    {query.trim().length >= 2 && <ul>{(found.data ?? []).filter((p) => !owners.some((o) => o.userId === p.userId)).map((p) => <li key={p.userId}>
+      <button type="button" onClick={() => { setOwners([...owners, { userId: p.userId, displayName: p.displayName }]); setQuery(""); }}>{p.displayName}</button></li>)}</ul>}
+    {owners.length > 0 && <ul>{owners.map((o) => <li key={o.userId}>{o.displayName}{" "}
+      <button type="button" aria-label={t("admin.teams.removeOwner", { name: o.displayName })} onClick={() => setOwners(owners.filter((x) => x.userId !== o.userId))}>{t("admin.teams.remove")}</button></li>)}</ul>}
+    <button type="submit" disabled={!name.trim() || owners.length === 0}>{t("admin.teams.create")}</button>
+  </form>;
+}
 
 /** A team's name, description, privacy and what its members and guests may do, for an admin outside it (T-898). */
 function TeamEdit({ team, run }: { team: AdminTeam; run: (work: Promise<unknown>) => void }) {

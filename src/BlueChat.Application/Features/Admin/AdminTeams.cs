@@ -36,6 +36,25 @@ public sealed record AdminGetTeam(Guid TeamId) : IRequest<TeamDto>;
 /// </summary>
 public sealed record AdminUpdateTeam(Guid TeamId, string Name, string? Description, TeamVisibility? Visibility, UpdateTeamSettings? Settings) : IRequest<TeamDto>;
 
+/// <summary>
+/// "Add a new team" (T-907; the same page: "give the team a name and description, set whether you want to make it a private or public
+/// team"). It is made for its owners: the admin is in it only when named among them.
+/// </summary>
+public sealed record AdminCreateTeam(string Name, string? Description, TeamVisibility Visibility, string FirstChannelName, IReadOnlyList<Guid> OwnerIds) : IRequest<TeamDto>;
+
+public sealed class AdminCreateTeamValidator : AbstractValidator<AdminCreateTeam>
+{
+    public AdminCreateTeamValidator()
+    {
+        TeamValidation.Name(this, request => request.Name);
+        TeamValidation.Description(this, request => request.Description);
+        // An org-wide team has everyone in it (D84): made in Teams, by an admin who is in it.
+        RuleFor(request => request.Visibility).Must(v => v is TeamVisibility.Public or TeamVisibility.Private).WithErrorCode("team_visibility_invalid");
+        RuleFor(request => request.FirstChannelName).Must(ChannelNames.IsValid).WithErrorCode("channel_name_invalid");
+        TeamValidation.UserIds(this, request => request.OwnerIds, required: true);
+    }
+}
+
 /// <summary>"Renew" an expiring team (T-898).</summary>
 public sealed record AdminRenewTeam(Guid TeamId) : IRequest<TeamDto>;
 
@@ -149,6 +168,53 @@ public sealed class AdminUpdateTeamHandler(TeamAccess access, AuditWriter audit,
                 var team = await mediator.Send(new UpdateTeam(request.TeamId, request.Name, request.Description, request.Visibility), ct);
                 return (request.Settings is { } settings ? await mediator.Send(settings with { TeamId = request.TeamId }, ct) : team) with { JoinCode = null };
             }, ct);
+}
+
+public sealed class AdminCreateTeamHandler(BlueChatDbContext db, TeamAccess access, AuditWriter audit, ICurrentUser user) : IRequestHandler<AdminCreateTeam, TeamDto>
+{
+    public async Task<TeamDto> Handle(AdminCreateTeam request, CancellationToken ct)
+    {
+        access.ActAsAdmin();
+        // Owners are the organisation's own people: no guest, nobody of another organisation, no app.
+        var owners = request.OwnerIds.Order().ToList();
+        if (await db.Users.CountAsync(u => owners.Contains(u.Id) && u.Status == UserStatus.Active && !u.IsGuest && u.ExternalTenantId == null && u.BotId == null
+            && u.ApplicationClientId == null, ct) != owners.Count)
+        {
+            throw AppException.NotFound("user_not_found");
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        foreach (var owner in owners)
+        {
+            // The same lock as when they create one themselves, so their ownership limit holds.
+            await UserLock.AcquireAsync(db, user.TenantId, owner, "team-create", ct);
+            if (await db.TeamMembers.CountAsync(m => m.UserId == owner && m.Role == TeamMemberRole.Owner, ct) >= TeamLimits.MaxOwnedTeams)
+            {
+                throw AppException.BadRequest("team_owner_full");
+            }
+        }
+
+        await TeamLimits.RequireTeamRoomAsync(db, owners, ct);
+        var team = new Team { Name = request.Name.Trim(), Description = CreateTeamHandler.Clean(request.Description), Visibility = request.Visibility,
+            Settings = (await TagManagementDto.OfAsync(db, user.TenantId, ct)).ForNewTeam().Serialize() };
+        db.Teams.Add(team);
+        foreach (var owner in owners)
+        {
+            db.TeamMembers.Add(new TeamMember { TeamId = team.Id, UserId = owner, Role = TeamMemberRole.Owner });
+            if (owner != user.UserId)
+            {
+                access.Activity.Team(owner, team.Id, ActivityKind.AddedToTeam);
+            }
+        }
+
+        db.Channels.Add(new Channel { TeamId = team.Id, Name = request.FirstChannelName.Trim(), IsGeneral = true, Description = team.Description });
+        await db.SaveChangesAsync(ct);
+        await audit.WriteAsync(new AuditEntry("team.create", AuditResult.Success, user.TenantId, user.UserId, Entity: "team", EntityId: team.Id.ToString(),
+            NewValueJson: JsonSerializer.Serialize(new { name = team.Name, visibility = team.Visibility.ToString(), owners })), ct);
+        await transaction.CommitAsync(ct);
+        await access.PublishAsync(team.Id, null, ct);
+        return await access.ToDtoAsync(team, TeamMemberRole.Owner, ct) with { JoinCode = null };
+    }
 }
 
 public sealed class AdminRenewTeamHandler(TeamAccess access, AuditWriter audit, ICurrentUser user, IMediator mediator) : IRequestHandler<AdminRenewTeam, TeamDto>

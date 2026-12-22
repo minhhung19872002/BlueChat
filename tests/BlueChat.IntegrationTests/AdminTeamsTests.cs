@@ -23,6 +23,49 @@ public sealed class AdminTeamsTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task An_admin_adds_a_team_for_its_owners_without_joining_it()
+    {
+        // T-907: name, description, private or public; the owners get it in their list, the admin does not.
+        var tenant = "addteam-" + Guid.NewGuid().ToString("N")[..10];
+        var admin = await PersonAsync(tenant, "Admin", ["Chat.Admin"]);
+        var bob = await PersonAsync(tenant, "Bob");
+        var stranger = await PersonAsync("other-" + Guid.NewGuid().ToString("N")[..10], "Stranger");
+        object Body(object owners, int visibility = 1) => new { name = " Warehouse ", description = "Stock", visibility, firstChannelName = "General", ownerIds = owners };
+
+        (await bob.Client.PostAsJsonAsync("/api/v1/admin/teams", Body(new[] { bob.Id }))).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await admin.Client.PostAsJsonAsync("/api/v1/admin/teams", Body(Array.Empty<Guid>()))).StatusCode.Should().Be(HttpStatusCode.BadRequest, "a team has an owner");
+        (await admin.Client.PostAsJsonAsync("/api/v1/admin/teams", Body(new[] { bob.Id }, 2))).StatusCode.Should().Be(HttpStatusCode.BadRequest, "not org-wide");
+        (await admin.Client.PostAsJsonAsync("/api/v1/admin/teams", Body(new[] { stranger.Id }))).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        var made = await DataAsync(await admin.Client.PostAsJsonAsync("/api/v1/admin/teams", Body(new[] { bob.Id })));
+        (made.GetProperty("name").GetString(), made.GetProperty("visibility").GetInt32()).Should().Be(("Warehouse", 1));
+        var id = made.GetProperty("id").GetGuid();
+        var his = (await DataAsync(await bob.Client.GetAsync("/api/v1/teams"))).EnumerateArray().Single();
+        his.GetProperty("id").GetGuid().Should().Be(id);
+        his.GetProperty("channels").EnumerateArray().Single().GetProperty("name").GetString().Should().Be("General");
+        (await DataAsync(await admin.Client.GetAsync("/api/v1/teams"))).GetArrayLength().Should().Be(0);
+        var row = (await DataAsync(await admin.Client.GetAsync("/api/v1/admin/teams"))).EnumerateArray().Single();
+        (row.GetProperty("members").GetInt32(), row.GetProperty("owners").GetInt32()).Should().Be((1, 1));
+        (await DataAsync(await bob.Client.GetAsync("/api/v1/activity"))).EnumerateArray()
+            .Should().ContainSingle(item => item.GetProperty("kind").GetInt32() == (int)ActivityKind.AddedToTeam);
+
+        // Someone of another organisation, known here only for a chat, does not get into a team: not from the admin, not from the owner.
+        var tenantId = (await DataAsync(await admin.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        var contact = new UserCache { BlueIdUserId = Guid.NewGuid().ToString(), DisplayName = "Contact", ExternalTenantId = Guid.NewGuid() };
+        var (scope, db) = stack.Db(tenantId);
+        await using (scope)
+        {
+            db.Users.Add(contact);
+            await db.SaveChangesAsync();
+        }
+
+        (await admin.Client.PostAsJsonAsync("/api/v1/admin/teams", Body(new[] { contact.Id }))).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await bob.Client.PostAsJsonAsync($"/api/v1/teams/{id}/members", new { userIds = new[] { contact.Id }, role = 1 })).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await bob.Client.PostAsJsonAsync("/api/v1/teams", new { name = "T", firstChannelName = "General", memberIds = new[] { contact.Id } })).StatusCode
+            .Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
     public async Task Teams_expire_under_the_policy_unless_renewed_by_an_owner_or_a_channel_visit()
     {
         // T-741: lifetime "180, 365 or ... a custom value" of "at least 30 days"; notices 30, 15 and 1 days ahead; a channel visit renews;

@@ -3675,6 +3675,11 @@
       "never": "Chưa hoạt động"
     },
     "teams": {
+      "addTeam": "Thêm nhóm",
+      "newOwners": "Chủ sở hữu",
+      "removeOwner": "Bỏ {name} khỏi danh sách chủ sở hữu",
+      "create": "Tạo nhóm",
+      "firstChannel": "Chung",
       "title": "Nhóm",
       "search": "Tìm nhóm",
       "show": "Hiện",

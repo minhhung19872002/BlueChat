@@ -29,6 +29,8 @@ export const adminTeamsApi = {
   restoreChannel: (teamId: string, channelId: string) => request<AdminChannel>("POST", `/api/v1/admin/teams/${teamId}/channels/${channelId}/restore`),
   list: (q: string, ownerless: boolean, deleted: boolean, expiresWithinDays: number | null = null) =>
     request<AdminTeam[]>("GET", `/api/v1/admin/teams?q=${encodeURIComponent(q)}&ownerless=${ownerless}&deleted=${deleted}${expiresWithinDays ? `&expiresWithinDays=${expiresWithinDays}` : ""}`),
+  /** Adds a team for its owners (T-907); the admin is not in it unless named. */
+  create: (body: { name: string; description: string | null; visibility: number; firstChannelName: string; ownerIds: string[] }) => request<Team>("POST", "/api/v1/admin/teams", body),
   /** A team with its settings, and changing them from outside it (T-898). */
   get: (teamId: string) => request<Team>("GET", `/api/v1/admin/teams/${teamId}`),
   update: (teamId: string, body: { name: string; description: string | null; visibility: number; settings: TeamSettings }) => request<Team>("PUT", `/api/v1/admin/teams/${teamId}`, body),

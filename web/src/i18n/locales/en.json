@@ -3675,6 +3675,11 @@
       "never": "No activity"
     },
     "teams": {
+      "addTeam": "Add a team",
+      "newOwners": "Owners",
+      "removeOwner": "Remove {name} from the owners",
+      "create": "Create the team",
+      "firstChannel": "General",
       "title": "Teams",
       "search": "Find a team",
       "show": "Show",

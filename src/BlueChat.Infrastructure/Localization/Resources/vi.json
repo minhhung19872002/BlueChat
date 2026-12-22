@@ -194,6 +194,7 @@
   "error.team_visibility_fixed": "Nhóm toàn tổ chức giữ nguyên như vậy, và nhóm khác không đổi thành nhóm toàn tổ chức được.",
   "error.blocked_users_too_many": "Chặn được tối đa 200 người.",
   "error.team_usage_period_invalid": "Báo cáo theo nhóm có các khoảng 7, 30, 90 hoặc 180 ngày gần nhất.",
+  "error.team_owner_full": "Một trong những người này đã sở hữu đủ số nhóm tối đa. Hãy chọn chủ sở hữu khác.",
   "error.holidays_full": "Tổ chức đã có 200 ngày nghỉ lễ. Hãy xoá bớt một ngày trước.",
   "error.holiday_exists": "Ngày nghỉ lễ này đã có vào ngày đó.",
   "error.holiday_not_found": "Ngày nghỉ lễ này không còn nữa.",
