@@ -18,6 +18,19 @@ export function TeamsAdmin({ canEdit }: { canEdit: boolean }) {
   const [open, setOpen] = useState<{ id: string; panel: "edit" | "members" | "channels" } | null>(null);
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Deleted teams chosen to come back together (T-917); one that cannot stays chosen and the others still come back.
+  const [picked, setPicked] = useState<string[]>([]);
+  const [restoring, setRestoring] = useState(false);
+  const deleted = (teams.data ?? []).filter((team) => team.deletedAt);
+  const chosen = deleted.filter((team) => picked.includes(team.id));
+  const restoreChosen = async () => {
+    const failed: AdminTeam[] = [];
+    for (const team of chosen) {
+      try { await adminTeamsApi.restore(team.id); } catch { failed.push(team); }
+    }
+    setPicked(failed.map((team) => team.id));
+    if (failed.length > 0) throw new Error(t("admin.teams.notRestored", { names: failed.map((team) => team.name).join(", ") }));
+  };
   const run = (work: Promise<unknown>) => {
     setError(null);
     void work.then(() => queryClient.invalidateQueries({ queryKey: ["admin-teams"] }))
@@ -43,8 +56,18 @@ export function TeamsAdmin({ canEdit }: { canEdit: boolean }) {
       {canEdit && <button type="button" aria-expanded={adding} onClick={() => setAdding(!adding)}>{t("admin.teams.addTeam")}</button>}
       {adding && <NewTeam run={(work) => run(work.then(() => setAdding(false)))} />}
       {error && <p role="alert">{error}</p>}
+      {canEdit && deleted.length > 1 && <div className="bc-admin-actions" role="group" aria-label={t("admin.teams.restoreSeveral")}>
+        <label><input type="checkbox" checked={chosen.length === deleted.length} onChange={(event) => setPicked(event.target.checked ? deleted.map((team) => team.id) : [])} /> {t("admin.teams.chooseAll")}</label>
+        <button type="button" disabled={chosen.length === 0 || restoring} onClick={() => {
+          setError(null);
+          setRestoring(true);
+          void restoreChosen().catch((e: unknown) => setError(e instanceof Error ? e.message : t("error.generic")))
+            .then(() => queryClient.invalidateQueries({ queryKey: ["admin-teams"] })).finally(() => setRestoring(false));
+        }}>{t("admin.teams.restoreChosen", { count: chosen.length })}</button></div>}
       <ul className="bc-admin-list">
         {(teams.data ?? []).map((team) => <li key={team.id}>
+          {canEdit && team.deletedAt && deleted.length > 1 && <input type="checkbox" aria-label={t("admin.teams.choose", { name: team.name })} checked={picked.includes(team.id)}
+            onChange={() => setPicked(picked.includes(team.id) ? picked.filter((id) => id !== team.id) : [...picked, team.id])} />}
           <strong>{team.name}</strong>
           <span>{t("admin.teams.counts", { members: team.members, owners: team.owners, channels: team.channels })}</span>
           {!!team.guests && <span>{t("admin.teams.guestCount", { count: team.guests })}</span>}

@@ -3765,6 +3765,11 @@
       "never": "Chưa hoạt động"
     },
     "teams": {
+      "restoreSeveral": "Khôi phục nhiều nhóm",
+      "chooseAll": "Chọn tất cả",
+      "choose": "Chọn {name}",
+      "restoreChosen": "Khôi phục nhóm đã chọn ({count})",
+      "notRestored": "Không khôi phục được: {names}",
       "addTeam": "Thêm nhóm",
       "newOwners": "Chủ sở hữu",
       "removeOwner": "Bỏ {name} khỏi danh sách chủ sở hữu",

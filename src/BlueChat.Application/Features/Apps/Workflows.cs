@@ -259,6 +259,7 @@ public sealed class CreateWorkflowHandler(BlueChatDbContext db, ICurrentUser cur
         await GuestRules.RequireMemberAsync(db, currentUser, ct);
         await WorkflowPlaces.RequireMayPostAsync(db, currentUser, channels, request.ConversationId, request.TeamId, request.ChannelId, ct);
         await WorkflowPlaces.RequireForwardAsync(db, currentUser, channels, request.Draft, ct);
+        await Reactions.RequireUsableAsync(db, policies, currentUser, request.Draft.Emoji ?? "", request.Draft.Start == WorkflowStart.Reaction, ct);
 
         if (await db.Workflows.CountAsync(w => w.OwnerId == currentUser.UserId, ct) >= WorkflowRules.MaxPerOwner)
         {
@@ -294,6 +295,7 @@ public sealed class UpdateWorkflowHandler(BlueChatDbContext db, ICurrentUser cur
         await AppAccess.RequireAsync(policies, currentUser, BuiltInApps.Workflows, ct);
         var workflow = await WorkflowRules.MineAsync(db, currentUser, request.Id, ct);
         await WorkflowPlaces.RequireForwardAsync(db, currentUser, channels, request.Draft, ct);
+        await Reactions.RequireUsableAsync(db, policies, currentUser, request.Draft.Emoji ?? "", request.Draft.Start == WorkflowStart.Reaction, ct);
         if (workflow.OwnerId != currentUser.UserId)
         {
             // Nobody writes in another person's name: from here on it posts as the co-owner who changed it, who must be able to post there.

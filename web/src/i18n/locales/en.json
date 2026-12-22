@@ -3765,6 +3765,11 @@
       "never": "No activity"
     },
     "teams": {
+      "restoreSeveral": "Restore several teams",
+      "chooseAll": "Choose all",
+      "choose": "Choose {name}",
+      "restoreChosen": "Restore chosen teams ({count})",
+      "notRestored": "Could not restore: {names}",
       "addTeam": "Add a team",
       "newOwners": "Owners",
       "removeOwner": "Remove {name} from the owners",

@@ -155,6 +155,21 @@ describe("teams admin", () => {
     await waitFor(() => expect(teams.removeChannelMember).toHaveBeenCalledWith("t1", "s", "a"));
   });
 
+  it("restores several deleted teams at once and names the ones that could not come back (T-917)", async () => {
+    const gone = { ...team, owners: 1, deletedAt: "2026-12-05T00:00:00Z" };
+    teams.list.mockResolvedValue([{ ...gone, name: "One" }, { ...gone, id: "t2", name: "Two" }, { ...gone, id: "t3", name: "Three" }]);
+    teams.restore.mockImplementation((id: string) => id === "t2" ? Promise.reject(new Error("no")) : Promise.resolve(true));
+    render(<QueryClientProvider client={new QueryClient()}><TeamsAdmin canEdit /></QueryClientProvider>);
+    const button = await screen.findByRole<HTMLButtonElement>("button", { name: "Restore chosen teams (0)" });
+    expect(button.disabled).toBe(true);
+    fireEvent.click(screen.getByLabelText("Choose all"));
+    fireEvent.click(screen.getByLabelText("Choose Three"));
+    fireEvent.click(screen.getByRole("button", { name: "Restore chosen teams (2)" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Could not restore: Two");
+    expect(teams.restore.mock.calls.map(([id]) => id as string)).toEqual(["t1", "t2"]);
+    expect(screen.getByLabelText<HTMLInputElement>("Choose Two").checked).toBe(true);
+  });
+
   it("restores a deleted team; viewers only look", async () => {
     teams.list.mockResolvedValue([{ ...team, owners: 1, deletedAt: "2026-12-05T00:00:00Z" }]);
     teams.restore.mockResolvedValue(true);

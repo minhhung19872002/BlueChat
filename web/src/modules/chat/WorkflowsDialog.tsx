@@ -7,7 +7,9 @@ import { workflowsApi, type Workflow, type WorkflowDraft } from "../../api/workf
 import { api } from "../../api/client";
 import { useSession } from "../../store/session";
 import { PeoplePicker } from "./ChatPeople";
+import { EmojiGlyph } from "./EmojiGlyph";
 import { EmojiPicker } from "./EmojiPicker";
+import { isCustomEmoji, useCustomEmojis } from "../../api/customEmojis";
 import "../calendar/CalendarWorkspace.css";
 import "./ChatWorkspace.css";
 import "./WorkflowsDialog.css";
@@ -86,7 +88,13 @@ export function WorkflowsDialog({ target, places = [], start = 0, onClose }: { t
     const [, teamId, channelId] = id.startsWith("channel:") ? id.split(":") : [];
     change({ forwardConversationId: id && !channelId ? id : null, forwardTeamId: teamId ?? null, forwardChannelId: channelId ?? null });
   };
-  const schedule = (item: Workflow) => item.start !== 0 ? [item.start === 3 ? t("workflows.whenRun") : item.start === 1 ? t(item.anyone ? "workflows.whenAnyone" : "workflows.whenI", { emoji: item.emoji ?? "" })
+  const library = useCustomEmojis((mine.data ?? []).some((item) => item.emoji !== null && isCustomEmoji(item.emoji)));
+  const emojiName = (value: string) => {
+    if (!isCustomEmoji(value)) return value;
+    const name = library?.emojis.find((item) => item.key === value)?.name;
+    return name ? `:${name}:` : t("emoji.customOne");
+  };
+  const schedule = (item: Workflow) => item.start !== 0 ? [item.start === 3 ? t("workflows.whenRun") : item.start === 1 ? t(item.anyone ? "workflows.whenAnyone" : "workflows.whenI", { emoji: emojiName(item.emoji ?? "") })
     : t(item.anyone ? "workflows.whenAnyoneSays" : "workflows.whenISay", { words: item.keywords ?? "" }),
     forwardTo(item) ? t("workflows.forwards", { place: placeName(forwardTo(item)) }) : t("workflows.replies")].join(" → ") : item.dayOfMonth !== null ? t("workflows.onDay", { day: item.dayOfMonth, time: clock(item.minuteOfDay) })
     : item.weekdays === EVERY_DAY ? t("workflows.everyDay", { time: clock(item.minuteOfDay) })
@@ -116,8 +124,8 @@ export function WorkflowsDialog({ target, places = [], start = 0, onClose }: { t
             onChange={(e) => change({ keywords: e.target.value })} /></label>}
           {reaction && <div className="bc-workflow-emoji" onKeyDown={(e) => { if (e.key === "Enter" && e.target instanceof HTMLInputElement) e.preventDefault(); /* searching, not saving */ }}><span id="bc-workflow-emoji">{t("workflows.emoji")}</span>
             <button type="button" aria-labelledby="bc-workflow-emoji" aria-describedby="bc-workflow-emoji-now" aria-expanded={picking} onClick={() => setPicking((open) => !open)}>
-              <span id="bc-workflow-emoji-now">{draft.emoji ?? t("workflows.chooseEmoji")}</span></button>
-            {picking && <EmojiPicker label={t("workflows.chooseEmoji")} onClose={() => setPicking(false)} onPick={(emoji) => { change({ emoji }); setPicking(false); }} />}</div>}
+              <span id="bc-workflow-emoji-now">{draft.emoji ? <EmojiGlyph value={draft.emoji} /> : t("workflows.chooseEmoji")}</span></button>
+            {picking && <EmojiPicker custom label={t("workflows.chooseEmoji")} onClose={() => setPicking(false)} onPick={(emoji) => { change({ emoji }); setPicking(false); }} />}</div>}
           {draft.start !== 3 && <div className="bc-workflow-when">
             <label>{t("workflows.who")}<select value={draft.anyone ? "anyone" : "me"} onChange={(e) => change({ anyone: e.target.value === "anyone" })}>
               <option value="me">{t("workflows.onlyMe")}</option><option value="anyone">{t("workflows.anyone")}</option></select></label>
