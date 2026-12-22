@@ -41,3 +41,4 @@
 .bc-calls-chosen li { display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.15rem 0.5rem; border-radius: 999px; background: var(--bc-surfaceRaised); }
 .bc-calls-chosen button { border: 0; background: none; color: inherit; cursor: pointer; }
 .bc-calls-make .bc-calls-actions { margin-block-start: 0.5rem; }
+.bc-calls-make .bc-calls-actions button { inline-size: auto; block-size: auto; padding: 0.4rem 0.9rem; border: 1px solid var(--bc-border); border-radius: 0.5rem; }

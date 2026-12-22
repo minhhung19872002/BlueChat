@@ -105,6 +105,15 @@ app.Use((ctx, next) =>
 
     return next(ctx);
 });
+// Outside the exception handler, so the log has the status the caller got: a refusal (404, 409…) is not a server error (BUG-159).
+// Request logs never carry a secret: an incoming webhook's URL ends in its secret (security review, BUG-078).
+app.UseSerilogRequestLogging(o => o.GetMessageTemplateProperties = (ctx, path, elapsed, status) =>
+[
+    new Serilog.Events.LogEventProperty("RequestMethod", new Serilog.Events.ScalarValue(ctx.Request.Method)),
+    new Serilog.Events.LogEventProperty("RequestPath", new Serilog.Events.ScalarValue(BlueChat.Api.Web.LogRedaction.Path(path))),
+    new Serilog.Events.LogEventProperty("StatusCode", new Serilog.Events.ScalarValue(status)),
+    new Serilog.Events.LogEventProperty("Elapsed", new Serilog.Events.ScalarValue(elapsed)),
+]);
 app.UseBlueChatExceptionHandler();
 // Registered before authentication/authorization so their 401/403/404 without a body get a problem+json body.
 app.UseStatusCodePages(async ctx =>
@@ -128,14 +137,6 @@ app.UseStatusCodePages(async ctx =>
         await Problems.WriteAsync(http, (HttpStatusCode)http.Response.StatusCode, code);
     }
 });
-// Request logs never carry a secret: an incoming webhook's URL ends in its secret (security review, BUG-078).
-app.UseSerilogRequestLogging(o => o.GetMessageTemplateProperties = (ctx, path, elapsed, status) =>
-[
-    new Serilog.Events.LogEventProperty("RequestMethod", new Serilog.Events.ScalarValue(ctx.Request.Method)),
-    new Serilog.Events.LogEventProperty("RequestPath", new Serilog.Events.ScalarValue(BlueChat.Api.Web.LogRedaction.Path(path))),
-    new Serilog.Events.LogEventProperty("StatusCode", new Serilog.Events.ScalarValue(status)),
-    new Serilog.Events.LogEventProperty("Elapsed", new Serilog.Events.ScalarValue(elapsed)),
-]);
 // Server-made text (built-in team templates) follows the caller's language; formatting stays invariant (CurrentCulture).
 app.Use((ctx, next) =>
 {

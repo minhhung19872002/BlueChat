@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { ApiError, api, setUnauthenticatedHandler } from "./api/client";
 import type { UserSettings } from "./api/types";
-import { currentUser } from "./api/session";
+import { currentUser, SessionRefused } from "./api/session";
 import { isBlueIdConfigured, loadConfig, type RuntimeConfig } from "./config";
 import { applyLanguage, directionOf } from "./i18n";
 import { AppShell } from "./layout/AppShell";
@@ -88,8 +88,8 @@ export default function App() {
       try {
         if (await currentUser()) await enterApp();
         else setPhase({ kind: "signedOut", sessionEnded: false, failed });
-      } catch {
-        setPhase({ kind: "error", message: t("error.generic") });
+      } catch (e) {
+        setPhase({ kind: "error", message: e instanceof SessionRefused && e.title ? e.title : t("error.generic") });
       }
     })();
     return off;

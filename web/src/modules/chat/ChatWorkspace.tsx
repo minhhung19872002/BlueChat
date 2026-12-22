@@ -310,6 +310,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
   const meetingSectionOn = useSession((state) => state.settings.meetingChatsSection) === true;
   const mutedFirst = useSession((state) => state.settings.systemSectionOrder?.[0] === "muted");
   const [mobileThread, setMobileThread] = useState(Boolean(selectedId));
+  const [headerMore, setHeaderMore] = useState(false);
   const overriding = Boolean(mainOverride);
   useEffect(() => { if (overriding) setMobileThread(true); }, [overriding]);
   const threadBody = useRef<HTMLDivElement>(null);
@@ -804,16 +805,18 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
           <header className="bc-chat-thread-header bc-chat-override-back"><button type="button" className="bc-chat-back" aria-label={t("chat.back")} onClick={() => setMobileThread(false)}><ArrowLeftOutlined aria-hidden="true" /></button></header>
           {mainOverride}
         </> : selected ? <>
-          <header className="bc-chat-thread-header"><button type="button" className="bc-chat-back" aria-label={t("chat.back")} onClick={() => setMobileThread(false)}><ArrowLeftOutlined aria-hidden="true" /></button><ChatAvatar conversationId={selected.id} imageVersion={selected.imageVersion} /><div className="bc-chat-thread-title"><h2>{selected.title}</h2>{selected.subtitle && <p>{selected.subtitle}</p>}</div>
-            {onPopOut && <button type="button" className="bc-chat-more" aria-label={t("chat.popOut")} title="Ctrl+O" onClick={onPopOut}><ExportOutlined aria-hidden="true" /></button>}
+          <header className={`bc-chat-thread-header${headerMore ? " is-more" : ""}`}><button type="button" className="bc-chat-back" aria-label={t("chat.back")} onClick={() => setMobileThread(false)}><ArrowLeftOutlined aria-hidden="true" /></button><ChatAvatar conversationId={selected.id} imageVersion={selected.imageVersion} /><div className="bc-chat-thread-title"><h2>{selected.title}</h2>{selected.subtitle && <p>{selected.subtitle}</p>}</div>
+            {onPopOut && <button type="button" className="bc-chat-more bc-narrow-extra" aria-label={t("chat.popOut")} title="Ctrl+O" onClick={onPopOut}><ExportOutlined aria-hidden="true" /></button>}
             {onCall && <button type="button" className="bc-chat-more" aria-label={t("call.video")} title="Alt+Shift+V" onClick={() => onCall(true)}><VideoCameraOutlined aria-hidden="true" /></button>}
             {onCall && <button type="button" className="bc-chat-more" aria-label={t("call.audio")} title="Alt+Shift+A" onClick={() => onCall(false)}><PhoneOutlined aria-hidden="true" /></button>}
-            {onShareScreen && canPickScreen() && <button type="button" className="bc-chat-more" aria-label={t("chat.shareScreen")} onClick={onShareScreen}><DesktopOutlined aria-hidden="true" /></button>}
-            {onShowFiles && !onTabChange && <button type="button" className="bc-chat-more" aria-label={t("files.tab")} onClick={onShowFiles}><FolderOutlined aria-hidden="true" /></button>}
-            {selected.group && onShowMembers && <button type="button" className="bc-chat-more" aria-label={t("people.members")} title="Alt+P" onClick={onShowMembers}><TeamOutlined aria-hidden="true" /></button>}
-            {onToggleDetails && <button type="button" className="bc-chat-more" aria-pressed={detailsOpen === true} title="Alt+P"
+            {onShareScreen && canPickScreen() && <button type="button" className="bc-chat-more bc-narrow-extra" aria-label={t("chat.shareScreen")} onClick={onShareScreen}><DesktopOutlined aria-hidden="true" /></button>}
+            {onShowFiles && !onTabChange && <button type="button" className="bc-chat-more bc-narrow-extra" aria-label={t("files.tab")} onClick={onShowFiles}><FolderOutlined aria-hidden="true" /></button>}
+            {selected.group && onShowMembers && <button type="button" className="bc-chat-more bc-narrow-extra" aria-label={t("people.members")} title="Alt+P" onClick={onShowMembers}><TeamOutlined aria-hidden="true" /></button>}
+            {onToggleDetails && <button type="button" className="bc-chat-more bc-narrow-extra" aria-pressed={detailsOpen === true} title="Alt+P"
               aria-label={t(detailsOpen ? "chat.details.close" : "chat.details.open")} onClick={onToggleDetails}><InfoCircleOutlined aria-hidden="true" /></button>}
-            {onSearchChange && <button type="button" className="bc-chat-more" aria-label={t("chat.searchInChat")} aria-pressed={Boolean(search)} onClick={() => onSearchChange(search ? null : "")}><SearchOutlined aria-hidden="true" /></button>}</header>
+            {onSearchChange && <button type="button" className="bc-chat-more bc-narrow-extra" aria-label={t("chat.searchInChat")} aria-pressed={Boolean(search)} onClick={() => onSearchChange(search ? null : "")}><SearchOutlined aria-hidden="true" /></button>}
+            {/* A phone shows the calls and puts the rest behind this (T-922). */}
+            <button type="button" className="bc-chat-more bc-narrow-more" aria-label={t("chat.headerMore")} aria-expanded={headerMore} onClick={() => setHeaderMore((open) => !open)}><MoreOutlined aria-hidden="true" /></button></header>
           {onTabChange && <div className="bc-chat-tabs" role="tablist" aria-label={t("chat.tabs")}>
             {CHAT_TABS.map((value) => <button key={value} type="button" role="tab" id={`bc-tab-${value}`} aria-selected={tab === value}
               aria-controls={`bc-tabpanel-${value}`} tabIndex={tab === value ? 0 : -1} onClick={() => onTabChange(value)}

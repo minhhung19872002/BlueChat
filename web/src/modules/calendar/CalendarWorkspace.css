@@ -15,7 +15,8 @@
 .bc-calendar-view { flex: none; }
 .bc-calendar-view button { white-space: nowrap; }
 .bc-calendar-controls button { min-inline-size: 2.75rem; block-size: 2.75rem; padding: 0 0.8rem; border: 1px solid var(--bc-border); border-radius: 0.65rem; background: var(--bc-surface); color: var(--bc-text); font: inherit; cursor: pointer; }
-.bc-calendar-controls button:hover { background: var(--bc-surfaceRaised); }
+.bc-calendar-controls button.bc-primary { border-color: var(--bc-primary); background: var(--bc-primary); color: var(--bc-onPrimary); }
+.bc-calendar-controls button:where(:not(.bc-primary)):hover { background: var(--bc-surfaceRaised); }
 .bc-calendar-body { max-inline-size: 78rem; margin: auto; padding: 2rem; }
 .bc-calendar-range h2 { font-size: 1.25rem; margin: 0; }.bc-calendar-range p { color: var(--bc-textMuted); margin: 0.4rem 0 1.5rem; font-size: 0.875rem; }
 .bc-calendar-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0.5rem; }
@@ -214,7 +215,7 @@ li[data-category], .bc-calendar-timeline-event[data-category] { border-inline-st
 .bc-minimonth-grid button.is-outside { color: var(--bc-textMuted); }
 .bc-minimonth-grid button.is-today { font-weight: 700; color: var(--bc-primary); }
 .bc-minimonth-grid button.is-selected { background: var(--bc-primary); color: var(--bc-onPrimary, #fff); }
-@media (max-width: 720px) { .bc-calendar-body.has-pane { grid-template-columns: minmax(0, 1fr); } .bc-calendar-body.has-pane > *, .bc-minimonth { grid-column: 1; grid-row: auto; position: static; } }
+@media (max-width: 720px) { .bc-calendar-body.has-pane { grid-template-columns: minmax(0, 1fr); } .bc-calendar-body.has-pane > :not(.bc-minimonth), .bc-calendar-body.has-pane > .bc-minimonth { grid-column: 1; grid-row: auto; position: static; } }
 
 /* Dragging a meeting to a new time (T-796). */
 .bc-calendar-timeline-event.is-movable { cursor: grab; }
@@ -237,3 +238,24 @@ h2 .bc-calendar-holiday { display: inline-block; margin-inline-start: 0.5rem; ve
 .bc-recap-occurrence { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem; font-size: 0.875rem; }
 .bc-recap > button, .bc-recap-share > button { justify-self: start; }
 .bc-recap-share { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; margin: 0.5rem 0; }
+/* The calendar on a phone (BUG-156): compact controls that wrap, menus inside the screen. */
+@media (max-width: 720px) {
+  .bc-calendar-header { gap: 0.5rem; padding-block: 0.75rem; }
+  .bc-calendar-controls { gap: 0.35rem; }
+  .bc-calendar-controls button { min-inline-size: 2.4rem; block-size: 2.4rem; padding-inline: 0.65rem; font-size: 0.875rem; }
+  .bc-calendar-nav { flex: 0 1 auto; flex-wrap: wrap; }
+  .bc-calendar-saved-views { position: static; }
+  .bc-calendar-controls { position: relative; }
+  .bc-calendar-controls:not(.is-more) .bc-narrow-extra, .bc-calendar-kicker { display: none; }
+  .bc-calendar-header h1 { margin: 0; font-size: 1.25rem; }
+  .bc-calendar-view select { min-inline-size: 0; flex: 0 1 5.5rem; padding-inline: 0.35rem; font-size: 0.875rem; }
+  .bc-calendar-controls .bc-calendar-view button { padding-inline: 0.4rem; font-size: 0.8125rem; }
+  .bc-calendar-view select { block-size: 2.4rem; }
+  /* My own days come before the calendars of others. */
+  .bc-calendar { display: flex; flex-direction: column; }
+  .bc-calendar > * { min-inline-size: 0; }
+  .bc-calendar > .bc-calendar-body { inline-size: 100%; margin: 0; box-sizing: border-box; }
+  .bc-calendar > .bc-calendar-others { order: 1; }
+  .bc-calendar-saved-views .bc-calendar-filter-menu { inset-block-start: auto; }
+  .bc-calendar-others { padding-inline: 1rem; }
+}

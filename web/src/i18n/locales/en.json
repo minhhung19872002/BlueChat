@@ -1162,6 +1162,7 @@
     "meetingLive": "Meeting going on now"
   },
   "calendar": {
+    "moreControls": "More calendar controls",
     "invitedPeople": "Invited",
     "eventDetails": "Details",
     "addPeople": "Add people",
@@ -1277,6 +1278,7 @@
     "more": "+{count} more"
   },
   "chat": {
+    "headerMore": "More for this chat",
     "copyOff": "Copying and forwarding are turned off for this meeting chat.",
     "leaveChat": "Leave",
     "leaveTitle": "Leave {title}",
@@ -1561,6 +1563,7 @@
     }
   },
   "composer": {
+    "moreTools": "More tools",
     "internetImageBlocked": "Your organization doesn't allow pasting images copied from websites.",
     "suggestSchedule": "{name} is outside their work hours. Schedule it for {time}, when they are back?",
     "suggestScheduleYes": "Schedule",

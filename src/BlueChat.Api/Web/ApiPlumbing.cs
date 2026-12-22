@@ -177,36 +177,43 @@ public static class Problems
 
     /// <summary>Maps exceptions to problem+json; unexpected ones become 500 internal_error without details.</summary>
     public static void UseBlueChatExceptionHandler(this WebApplication app) =>
-        app.UseExceptionHandler(e => e.Run(async ctx =>
+        app.UseExceptionHandler(new ExceptionHandlerOptions
         {
-            var error = ctx.Features.Get<IExceptionHandlerFeature>()?.Error;
-            switch (error)
-            {
-                case AppException a:
-                    await WriteAsync(ctx, (HttpStatusCode)a.Status, a.Code);
-                    break;
-                case ValidationException v when AdminCenter.IsPath(ctx.Request.Path):
-                    ctx.Response.StatusCode = 400;
-                    await ctx.Response.WriteAsJsonAsync(AdminCenterError(ctx, "validation_failed",
-                        v.Errors.Select(f => new AdminCenterFieldError(f.ErrorCode.StartsWith("field_", StringComparison.Ordinal) ? f.ErrorCode : "field_invalid",
-                            ToCamel(f.PropertyName))).ToList()));
-                    break;
-                case ValidationException v:
-                    var culture = RequestCulture(ctx);
-                    var errors = v.Errors.GroupBy(f => ToCamel(f.PropertyName))
-                        .ToDictionary(g => g.Key, g => g.Select(f => JsonStringLocalizerFactory.Get("error." + Code(f.ErrorCode), culture)).Distinct().ToArray());
-                    ctx.Response.StatusCode = 400;
-                    await ctx.Response.WriteAsJsonAsync(Build(ctx, 400, "validation_failed", errors),
-                        (System.Text.Json.JsonSerializerOptions?)null, "application/problem+json");
-                    break;
-                case BadHttpRequestException:
-                    await WriteAsync(ctx, HttpStatusCode.BadRequest, "bad_request");
-                    break;
-                default:
-                    await WriteAsync(ctx, HttpStatusCode.InternalServerError, "internal_error");
-                    break;
-            }
-        }));
+            // What the API refuses on purpose is an answer, not a fault to log with its stack (BUG-159).
+            SuppressDiagnosticsCallback = context => context.Exception is AppException or ValidationException or BadHttpRequestException,
+            ExceptionHandler = WriteErrorAsync,
+        });
+
+    private static async Task WriteErrorAsync(HttpContext ctx)
+    {
+        var error = ctx.Features.Get<IExceptionHandlerFeature>()?.Error;
+        switch (error)
+        {
+            case AppException a:
+                await WriteAsync(ctx, (HttpStatusCode)a.Status, a.Code);
+                break;
+            case ValidationException v when AdminCenter.IsPath(ctx.Request.Path):
+                ctx.Response.StatusCode = 400;
+                await ctx.Response.WriteAsJsonAsync(AdminCenterError(ctx, "validation_failed",
+                    v.Errors.Select(f => new AdminCenterFieldError(f.ErrorCode.StartsWith("field_", StringComparison.Ordinal) ? f.ErrorCode : "field_invalid",
+                        ToCamel(f.PropertyName))).ToList()));
+                break;
+            case ValidationException v:
+                var culture = RequestCulture(ctx);
+                var errors = v.Errors.GroupBy(f => ToCamel(f.PropertyName))
+                    .ToDictionary(g => g.Key, g => g.Select(f => JsonStringLocalizerFactory.Get("error." + Code(f.ErrorCode), culture)).Distinct().ToArray());
+                ctx.Response.StatusCode = 400;
+                await ctx.Response.WriteAsJsonAsync(Build(ctx, 400, "validation_failed", errors),
+                    (System.Text.Json.JsonSerializerOptions?)null, "application/problem+json");
+                break;
+            case BadHttpRequestException:
+                await WriteAsync(ctx, HttpStatusCode.BadRequest, "bad_request");
+                break;
+            default:
+                await WriteAsync(ctx, HttpStatusCode.InternalServerError, "internal_error");
+                break;
+        }
+    }
 
     private static string Code(string errorCode) =>
         errorCode.Contains('_', StringComparison.Ordinal) && errorCode == errorCode.ToLowerInvariant() ? errorCode : "validation_failed";

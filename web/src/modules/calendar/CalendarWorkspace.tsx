@@ -1,4 +1,4 @@
-import { CalendarOutlined, LeftOutlined, PlusOutlined, RightOutlined } from "@ant-design/icons";
+import { MoreOutlined, CalendarOutlined, LeftOutlined, PlusOutlined, RightOutlined } from "@ant-design/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
@@ -264,6 +264,7 @@ export function CalendarWorkspace() {
   });
   const keepViews = (next: SavedView[]) => { setSavedViewsState(next); localStorage.setItem("bc.calendar.savedViews", JSON.stringify(next)); };
   const [viewsOpen, setViewsOpen] = useState(false);
+  const [controlsMore, setControlsMore] = useState(false);
   const [viewName, setViewName] = useState("");
   const saveView = () => {
     const name = viewName.trim();
@@ -352,19 +353,19 @@ export function CalendarWorkspace() {
     <div className="bc-calendar">
       <header className="bc-calendar-header">
         <div><span className="bc-calendar-kicker">{t("calendar.workspace")}</span><h1>{t("nav.calendar")}</h1></div>
-        <div className="bc-calendar-controls">
+        <div className={`bc-calendar-controls${controlsMore ? " is-more" : ""}`}>
           {!isGuest && <>
             {(policy?.scheduleMeetings !== false || policy?.scheduleChannelMeetings !== false) &&
               <button type="button" className="bc-primary" title="Alt+N" onClick={() => setCreating(true)}><PlusOutlined aria-hidden="true" /> {t("meeting.new")}</button>}
             {policy?.scheduleMeetings !== false && policy?.privateMeetNow !== false &&
               <button type="button" onClick={() => setMeetingNow(true)}>{t("meeting.meetNow")}</button>}
-            {policy?.webinars !== false && <button type="button" onClick={() => setCreatingWebinar(true)}>{t("webinar.new")}</button>}
-            {policy?.townHalls !== false && <button type="button" onClick={() => setCreatingTownHall(true)}>{t("townHall.new")}</button>}
-            {policy?.scheduleMeetings !== false && <button type="button" onClick={() => setManagingTemplates(true)}>{t("meetingTemplates.yours")}</button>}
+            {policy?.webinars !== false && <button type="button" className="bc-narrow-extra" onClick={() => setCreatingWebinar(true)}>{t("webinar.new")}</button>}
+            {policy?.townHalls !== false && <button type="button" className="bc-narrow-extra" onClick={() => setCreatingTownHall(true)}>{t("townHall.new")}</button>}
+            {policy?.scheduleMeetings !== false && <button type="button" className="bc-narrow-extra" onClick={() => setManagingTemplates(true)}>{t("meetingTemplates.yours")}</button>}
           </>}
-          <button type="button" onClick={() => setRecapsOpen(true)}>{t("recaps.title")}</button>
-          <button type="button" title="Ctrl+P" onClick={() => setPrinting(true)}>{t("calendar.print")}</button>
-          <span className="bc-calendar-filter">
+          <button type="button" className="bc-narrow-extra" onClick={() => setRecapsOpen(true)}>{t("recaps.title")}</button>
+          <button type="button" className="bc-narrow-extra" title="Ctrl+P" onClick={() => setPrinting(true)}>{t("calendar.print")}</button>
+          <span className="bc-calendar-filter bc-narrow-extra">
             <button type="button" aria-expanded={filterOpen} onClick={() => setFilterOpen((o) => !o)}>
               {hiddenKinds.length ? t("calendar.filterCount", { count: hiddenKinds.length }) : t("calendar.filter")}</button>
             {filterOpen && <span role="group" aria-label={t("calendar.filter")} className="bc-calendar-filter-menu">
@@ -372,8 +373,8 @@ export function CalendarWorkspace() {
                 {t(`calendar.kind.${kind}`)}</label>)}
             </span>}
           </span>
-          {!isGuest && <button type="button" onClick={() => setSharing(true)}>{t("calendar.share")}</button>}
-          <span className="bc-calendar-saved-views">
+          {!isGuest && <button type="button" className="bc-narrow-extra" onClick={() => setSharing(true)}>{t("calendar.share")}</button>}
+          <span className="bc-calendar-saved-views bc-narrow-extra">
             <button type="button" aria-expanded={viewsOpen} onClick={() => setViewsOpen((o) => !o)}>{t("calendar.savedViews")}</button>
             {viewsOpen && <span role="group" aria-label={t("calendar.savedViews")} className="bc-calendar-filter-menu">
               {savedViews.map((v) => <span key={v.name} className="bc-calendar-saved-view">
@@ -385,12 +386,14 @@ export function CalendarWorkspace() {
               <button type="button" disabled={!viewName.trim()} onClick={saveView}>{t("calendar.saveView")}</button>
             </span>}
           </span>
-          <label className="bc-calendar-declined"><input type="checkbox" checked={showDeclined} onChange={(e) => setShowDeclined(e.target.checked)} />
+          <label className="bc-calendar-declined bc-narrow-extra"><input type="checkbox" checked={showDeclined} onChange={(e) => setShowDeclined(e.target.checked)} />
             {t("calendar.showDeclined")}</label>
-          <input ref={searchBox} type="search" className="bc-calendar-search" aria-label={t("calendar.search")} placeholder={t("calendar.search")}
+          {/* A phone shows the calendar first: the rest of the controls are behind this (T-922). */}
+          <button type="button" className="bc-narrow-more" aria-label={t("calendar.moreControls")} aria-expanded={controlsMore} onClick={() => setControlsMore((open) => !open)}><MoreOutlined aria-hidden="true" /></button>
+          <input ref={searchBox} type="search" className="bc-calendar-search bc-narrow-extra" aria-label={t("calendar.search")} placeholder={t("calendar.search")}
             title="Alt+Q" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape" && query) { e.stopPropagation(); setQuery(""); } }} />
           <span className="bc-calendar-nav">
-          <button type="button" aria-pressed={navPane} onClick={() => setNavPane(!navPane)}>{t(navPane ? "calendar.hideNavigationPane" : "calendar.showNavigationPane")}</button>
+          <button type="button" className="bc-narrow-extra" aria-pressed={navPane} onClick={() => setNavPane(!navPane)}>{t(navPane ? "calendar.hideNavigationPane" : "calendar.showNavigationPane")}</button>
           <button type="button" onClick={() => setSelection(today)}>{t("calendar.today")}</button>
           <button type="button" aria-label={view === "days" ? t("calendar.previousDays", { count: dayCount }) : t(view === "month" ? "calendar.previousMonth" : view === "day" ? "calendar.previousDay" : "calendar.previousWeek")}
             onClick={() => step(-1)}><LeftOutlined aria-hidden="true" /></button>

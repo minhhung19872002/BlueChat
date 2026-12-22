@@ -48,6 +48,15 @@ public sealed class DirectorySync(BlueChatDbContext db, IBlueIdTenants tenants, 
             {
                 var token = await store.StringGetAsync(tokenKey);
                 var round = await directory.DeltaAsync("users", token.IsNullOrEmpty ? null : token.ToString(), ct);
+                // An organisation in use always has someone in its directory: "no one at all" is a directory that lost its data or is not
+                // ready, never a reason to shut everyone out (BUG-157). Nothing is kept of the round, so the next one is a full one again.
+                if (round.IsFullSync && round.Items.Count == 0
+                    && await db.Users.IgnoreQueryFilters().AnyAsync(u => u.TenantId == tenant.Id && u.DeletedAt == null && u.Status == UserStatus.Active, ct))
+                {
+                    log.LogError("Directory of tenant {TenantId} came back empty; the people BlueChat knows are kept as they are", tenant.Id);
+                    break;
+                }
+
                 await ApplyAsync(tenant.Id, round, ct);
                 await store.StringSetAsync(tokenKey, round.DeltaToken, TimeSpan.FromDays(25));
 

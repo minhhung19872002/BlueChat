@@ -1162,6 +1162,7 @@
     "meetingLive": "Đang có cuộc họp"
   },
   "calendar": {
+    "moreControls": "Thêm công cụ lịch",
     "invitedPeople": "Người được mời",
     "eventDetails": "Nội dung",
     "addPeople": "Thêm người",
@@ -1277,6 +1278,7 @@
     "more": "+{count} cuộc họp khác"
   },
   "chat": {
+    "headerMore": "Thêm cho cuộc trò chuyện này",
     "copyOff": "Cuộc họp này đã tắt sao chép và chuyển tiếp chat.",
     "leaveChat": "Rời chat",
     "leaveTitle": "Rời {title}",
@@ -1561,6 +1563,7 @@
     }
   },
   "composer": {
+    "moreTools": "Thêm công cụ",
     "internetImageBlocked": "Tổ chức của bạn không cho dán ảnh sao chép từ trang web.",
     "suggestSchedule": "{name} đang ngoài giờ làm việc. Hẹn gửi lúc {time}, khi họ quay lại?",
     "suggestScheduleYes": "Hẹn giờ",

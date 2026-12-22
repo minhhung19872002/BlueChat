@@ -744,10 +744,23 @@ html[data-efficiency="on"] *, html[data-efficiency="on"] *::before, html[data-ef
 /* A channel conversation in a window of its own (T-752): only the conversation, no teams list. */
 .bc-shell.is-popout .bc-teams { grid-template-columns: minmax(0, 1fr); }
 .bc-shell.is-popout .bc-teams-list, .bc-shell.is-popout .bc-teams-divider, .bc-shell.is-popout .bc-teams-back { display: none; }
-/* Buttons in dialogs, a recap and a recording page that no rule of their own dresses (BUG-155): :where keeps them weaker than any such rule. */
-:where(.bc-meeting-dialog, .bc-recap.bc-recap-page, .bc-recording) :where(button:not([class]), button.bc-primary, button.bc-recap-copy) {
-  padding: 0.35rem 0.8rem; border: 1px solid var(--bc-border); border-radius: 0.4rem; background: var(--bc-surface); color: var(--bc-text); font: inherit; cursor: pointer;
+/* Every button, field and list that no rule of its own dresses (BUG-155, BUG-156), instead of the browser's grey boxes.
+   :where keeps these weaker than any rule with a class or an element name. */
+:where(button) { border: 1px solid var(--bc-border); border-radius: 0.4rem; background: var(--bc-surface); color: var(--bc-text); font: inherit; cursor: pointer; }
+:where(button:not([class])), :where(button.bc-primary, button.bc-recap-copy, button.bc-catchup-open) { padding: 0.35rem 0.8rem; }
+:where(button:not([class]):hover:not(:disabled)) { border-color: var(--bc-primary); }
+:where(button.bc-primary) { border-color: var(--bc-primary); background: var(--bc-primary); color: var(--bc-onPrimary); }
+:where(button:disabled) { opacity: 0.55; cursor: default; }
+:where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="submit"], [type="button"]), select, textarea) {
+  padding: 0.35rem 0.5rem; border: 1px solid var(--bc-border); border-radius: 0.4rem; background: var(--bc-surface); color: var(--bc-text); font: inherit; max-inline-size: 100%; box-sizing: border-box;
 }
-:where(.bc-meeting-dialog, .bc-recap.bc-recap-page, .bc-recording) :where(button:not([class]), button.bc-recap-copy):where(:hover:not(:disabled)) { border-color: var(--bc-primary); }
-:where(.bc-meeting-dialog, .bc-recap.bc-recap-page, .bc-recording) :where(button.bc-primary) { border-color: var(--bc-primary); background: var(--bc-primary); color: var(--bc-onPrimary); }
-:where(.bc-meeting-dialog, .bc-recap.bc-recap-page, .bc-recording) :where(button:not([class]), button.bc-primary, button.bc-recap-copy):where(:disabled) { opacity: 0.55; cursor: default; }
+/* "More" on a phone (T-922): each header says which of its controls hide behind it. */
+.bc-narrow-more { display: none; }
+@media (max-width: 720px) { .bc-narrow-more { display: inline-grid; place-items: center; } }
+/* A phone's top bar: the meeting to join has a row of its own (BUG-156). */
+@media (max-width: 720px) {
+  .bc-topbar { flex-wrap: wrap; row-gap: 0.4rem; }
+  .bc-topbar .bc-logo-word { display: none; }
+  .bc-topbar > .bc-join-bar { order: 9; flex: 1 0 100%; max-inline-size: none; margin: 0; }
+  .bc-join-bar .bc-join-bar-title { display: block; flex: 1; }
+}

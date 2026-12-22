@@ -83,6 +83,22 @@ public sealed class DirectorySyncTests(StackFixture stack)
         (await SearchAsync(aliceClient, "Wanderer")).Should().Equal("Frank Wanderer", "Robert Wanderer");
     }
 
+    [Fact]
+    public async Task An_empty_directory_does_not_shut_out_the_people_of_an_organisation()
+    {
+        // BUG-157: BlueID answers a full round with no one at all (its data lost, or not there yet).
+        var tid = "t-" + Guid.NewGuid().ToString("N")[..10];
+        using var alice = stack.Client(stack.BlueId.Token(TestUser.New(tid, "Alice Empty")));
+        (await alice.GetAsync("/api/v1/me")).StatusCode.Should().Be(HttpStatusCode.OK);
+        stack.BlueId.ServeTenant(tid, "Empty Co");
+        await SyncAsync(tid);
+        var (scope, db) = stack.Db(await TenantIdAsync(tid));
+        await using (scope)
+        {
+            (await db.Users.Select(u => u.Status).SingleAsync()).Should().Be(BlueChat.Domain.UserStatus.Active);
+        }
+    }
+
     private static JsonObject Person(string id, string name, string mail, string type = "MEMBER", string status = "ACTIVE", string? department = null,
         string? manager = null) => new()
         {
