@@ -188,6 +188,8 @@
 .bc-call-chat .bc-call-chat-answering { display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; min-inline-size: 0; font-size: 0.85rem; }
 .bc-call-chat-answering button { flex: none; }
 .bc-call-chat-answering span { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* On the call's dark panel, whatever the theme (BUG-165). */
+.bc-call-chat .bc-chat-status { color: inherit; opacity: 0.85; }
 .bc-call-chat-typing { margin: 0; font-size: 0.8rem; opacity: 0.8; }
 .bc-call-chat li small { opacity: 0.7; font-size: 0.75rem; }
 .bc-call-chat-news { position: absolute; inset-block-start: 0.35rem; inset-inline-end: 0.35rem; inline-size: 0.6rem; block-size: 0.6rem; border-radius: 50%; background: #ff5a5f; box-shadow: 0 0 0 2px #0f1726; }
@@ -423,7 +425,7 @@
   gap: 0.75rem;
   padding: 0.35rem 0.5rem 0.35rem 0.9rem;
   border-radius: 1rem;
-  background: #e5484d;
+  background: #c4292f;
   color: #fff;
   z-index: 5;
 }
@@ -433,7 +435,8 @@
 .bc-call-screen-scroll[data-zoomed="true"] { overflow: auto; }
 .bc-call-screen-scroll > div { min-inline-size: 100%; min-block-size: 100%; }
 .bc-call-screen-picture { position: relative; }
-.bc-call-own-screen { block-size: 50vh; }
+.bc-call-own-screen { block-size: 50vh; min-inline-size: 0; max-inline-size: 100%; }
+.bc-call-own-screen > .bc-call-screen-picture { min-inline-size: 0; max-inline-size: 100%; }
 .bc-call-screen-scroll video { inline-size: 100%; block-size: 100%; object-fit: contain; }
 .bc-call-zoom { position: absolute; inset-block-end: 0.5rem; inset-inline-end: 0.5rem; display: flex; align-items: center; gap: 0.25rem;
   padding: 0.2rem 0.4rem; border-radius: 0.6rem; background: rgb(0 0 0 / 0.55); font-size: 0.8rem; }
@@ -508,7 +511,7 @@
 /* The side panels take the rows above the controls as their box: on a phone the controls wrap to two or three rows, and a
    panel (or the self view) a fixed 5rem off the bottom covered them, its own toggle and the hang-up button included (BUG-115). */
 .bc-call > .bc-call-chat, .bc-call > .bc-call-people, .bc-call > .bc-call-add, .bc-call > .bc-call-view-menu,
-.bc-call > .bc-call-self, .bc-call > .bc-call-reaction-bar, .bc-call > .bc-call-notice, .bc-call > .bc-call-bubbles {
+.bc-call > .bc-call-self, .bc-call > .bc-call-reaction-bar, .bc-call > .bc-call-notice, .bc-call > .bc-call-bubbles, .bc-call > .bc-call-timer-panel {
   grid-row: 1 / 4;
   grid-column: 1;
   inset-block-end: 0;

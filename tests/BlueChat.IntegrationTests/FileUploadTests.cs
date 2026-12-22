@@ -37,6 +37,10 @@ public sealed class FileUploadTests(StackFixture stack)
         var message = await StackFixture.DataAsync(await alice.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages",
             new { clientMessageId = Guid.CreateVersion7(), text = "", attachmentIds = new[] { file } }));
         message.GetProperty("attachments")[0].GetProperty("name").GetString().Should().Be("report.bin");
+        // A reply to a message that is only a file quotes the file's name (BUG-164).
+        var answer = await StackFixture.DataAsync(await alice.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages",
+            new { clientMessageId = Guid.CreateVersion7(), text = "see above", replyToMessageId = message.GetProperty("id").GetGuid() }));
+        answer.GetProperty("replyTo").GetProperty("preview").GetString().Should().Be("report.bin");
         (await bob.Client.GetByteArrayAsync($"/api/v1/files/{file}/content")).Should().Equal(bytes);
 
         var (outsider, _, _) = await DirectChatAsync();

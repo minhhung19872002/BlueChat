@@ -29,6 +29,10 @@ describe("chat bubbles in a call (T-367)", () => {
     expect(screen.queryByText("Mine")).toBeNull();
     expect(screen.getAllByRole("listitem")).toHaveLength(1);
 
+    // Only files: their names (BUG-164).
+    act(() => handler!({ ...message("m9", "c1", "ann", "Ann", ""), payload: { conversationId: "c1", message: { id: "m9", senderId: "ann", senderName: "Ann", preview: "", files: "plan.docx +1" } } }));
+    expect(screen.getByText("plan.docx +1")).toBeTruthy();
+
     act(() => { for (const n of [5, 6, 7]) handler!(message(`m${n}`, "c1", "ann", "Ann", `Tin ${n}`)); });
     expect(screen.getAllByRole("listitem").map((item) => item.textContent)).toEqual(["AnnTin 5", "AnnTin 6", "AnnTin 7"]);
     fireEvent.click(screen.getByRole("button", { name: "Open the chat. Ann: Tin 6" }));

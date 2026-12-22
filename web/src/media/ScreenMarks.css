@@ -32,3 +32,6 @@
 .bc-laser-trail { fill: none; stroke-width: 60; stroke-linecap: round; stroke-linejoin: round; opacity: 0.5; pointer-events: none; }
 .bc-marks-laser { padding: 0.15rem 0.5rem; border-radius: 999px; }
 .bc-marks-laser[aria-pressed="true"] { outline: 2px solid var(--bc-danger); }
+/* A phone: the tools take two rows within the shared picture (BUG-165). */
+.bc-marks-tools { flex-wrap: wrap; justify-content: center; inline-size: max-content; max-inline-size: calc(100% - 1rem); box-sizing: border-box; }
+@media (max-width: 720px) { .bc-marks-tools { inset-block-end: 2.75rem; border-radius: 1rem; } }

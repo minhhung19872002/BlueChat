@@ -169,6 +169,7 @@ public sealed class MissedDigest(IServiceScopeFactory scopes, BcSettings setting
             .Append(WebUtility.HtmlEncode(T("digest.intro"))).Append("</p><ul>");
         // In a meeting chat hiding attendee names (T-509), an actor nobody can look up is a hidden attendee's stand-in.
         var senderMasks = scope.ServiceProvider.GetServices<Chat.ISenderMask>().ToList();
+        var files = await Chat.MessageViews.FileNamesAsync(db, shown.Where(item => item.Text is "" && item.MessageId is not null).Select(item => item.MessageId!.Value).ToList(), ct);
         foreach (var item in shown)
         {
             var actor = item.Actor ?? (item.ActorId is null ? "" : T("chat.hiddenAttendee"));
@@ -176,7 +177,7 @@ public sealed class MissedDigest(IServiceScopeFactory scopes, BcSettings setting
             var place = item.Channel is not null ? $"{item.Team} · {item.Channel}" : item.Chat ?? item.Team;
             var shownText = item.Text is null || item.ConversationId is not { } chat ? item.Text
                 : await Chat.MentionMasking.TextForAsync(senderMasks, chat, item.Text, item.Html ?? "", item.Mentions, userId, T("chat.hiddenAttendee"), ct);
-            var preview = shownText is null ? item.Preview : shownText.Length > 160 ? shownText[..160] + "…" : shownText;
+            var preview = shownText is null ? item.Preview : shownText.Length == 0 && item.MessageId is { } only && files.TryGetValue(only, out var names) ? names : shownText.Length > 160 ? shownText[..160] + "…" : shownText;
             var url = settings.WebUrl + (item.Kind is ActivityKind.MeetingInvite or ActivityKind.MeetingForwarded or ActivityKind.MeetingResponse or ActivityKind.MeetingUpdated or ActivityKind.MeetingCancelled ? "/calendar"
                 : item.ChannelId is not null ? $"/teams?team={item.TeamId}&channel={item.ChannelId}&post={item.ConversationId}"
                 : item.ConversationId is not null ? $"/chat?c={item.ConversationId}&m={item.MessageId}" : $"/teams?team={item.TeamId}");

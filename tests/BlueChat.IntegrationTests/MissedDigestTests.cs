@@ -79,9 +79,10 @@ public sealed class MissedDigestTests(StackFixture stack)
         }));
 
         await RunAsync(DateTimeOffset.UtcNow.AddMinutes(20));
-        // Mailpit indexes a delivered mail for search a moment later when the machine is busy.
-        for (var i = 0; i < 50 && (await InboxAsync(benEmail)).Count == 0; i++) await Task.Delay(200);
-        var mail = (await InboxAsync(benEmail)).Should().ContainSingle().Subject;
+        // Mailpit indexes a delivered mail for search a moment later when the machine is busy; the meeting's invitation may be there first.
+        async Task<List<JsonElement>> DigestsAsync() => (await InboxAsync(benEmail)).Where(m => !m.GetProperty("Subject").GetString()!.StartsWith("Invitation", StringComparison.Ordinal)).ToList();
+        for (var i = 0; i < 50 && (await DigestsAsync()).Count == 0; i++) await Task.Delay(200);
+        var mail = (await DigestsAsync()).Should().ContainSingle().Subject;
         var text = (await MessageAsync(mail.GetProperty("ID").GetString()!)).GetProperty("Text").GetString();
         text.Should().Contain("@everyone ask @Attendee").And.Contain("Attendee").And.NotContain("Catalina").And.Contain("Ann");
     }

@@ -284,6 +284,11 @@ public sealed class PushSender(BlueChatDbContext db, HttpClient http, BcSettings
         // A mention of an attendee whose name this person does not get names only an attendee (T-509).
         var shownText = text is null ? null : await Chat.MentionMasking.TextForAsync(senderMasks, text.ConversationId, text.BodyText, text.BodyHtml, text.Mentions, to.UserId,
             JsonStringLocalizerFactory.Get("chat.hiddenAttendee", culture), ct);
+        if (shownText is "" && message.MessageId is { } fileMessage)
+        {
+            shownText = (await Chat.MessageViews.FileNamesAsync(db, [fileMessage], ct)).GetValueOrDefault(fileMessage, "");
+        }
+
         var body = !preview ? "" : shownText is { } bodyText ? bodyText.Length > 120 ? bodyText[..120] + "…" : bodyText : activity?.Preview ?? "";
         if (message.Kind == PushKind.Call && message.ConversationId is { } ringingChat)
         {

@@ -114,9 +114,10 @@ public sealed class GetActivityHandler(BlueChatDbContext db, ICurrentUser curren
                               Team = db.Teams.Where(team => team.Id == item.TeamId).Select(team => team.Name).FirstOrDefault(),
                               Channel = db.Channels.Where(channel => channel.Id == item.ChannelId).Select(channel => channel.Name).FirstOrDefault(),
                           }).Take(request.Limit).ToListAsync(ct);
+        var files = await BlueChat.Infrastructure.Chat.MessageViews.FileNamesAsync(db, rows.Where(row => row.Text is "" && row.item.MessageId is not null).Select(row => row.item.MessageId!.Value).ToList(), ct);
         return rows.Select(row => new ActivityItemDto(row.item.Id, row.item.Kind, row.item.ActorId, row.Actor, row.item.ConversationId, row.item.MessageId,
             row.item.TeamId, row.item.ChannelId, row.item.ChannelId is null ? null : row.item.ConversationId,
-            row.Text is null ? row.item.Preview : row.Text.Length > PreviewLength ? row.Text[..PreviewLength] + "…" : row.Text,
+            row.Text is null ? row.item.Preview : row.Text.Length == 0 && row.item.MessageId is { } only && files.TryGetValue(only, out var names) ? names : row.Text.Length > PreviewLength ? row.Text[..PreviewLength] + "…" : row.Text,
             row.Channel is not null ? $"{row.Team} · {row.Channel}" : row.Chat ?? row.Team, row.item.Detail, row.item.CreatedAt, row.item.ReadAt is not null,
             row.Sequence, row.item.MeetingId, row.item.RecordingId)).ToList();
     }

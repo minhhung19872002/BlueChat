@@ -1047,6 +1047,7 @@ public sealed class MessageStore(
                 message.SentAt, message.IsDeleted,
                 preview = listPreview ? ListPreview(message.BodyText) : null,
                 card = listPreview && message.Card is not null,
+                files = listPreview ? MessageViews.FileNames([.. (message.Attachments ?? []).Select(file => file.Name)]) : null,
                 senderName,
             },
         }, JsonSerializerOptions.Web);
@@ -1064,6 +1065,7 @@ public sealed class MessageStore(
                     message.SentAt, message.IsDeleted,
                     preview = listPreview ? ListPreview(message.BodyText) : null,
                     card = listPreview && message.Card is not null,
+                    files = listPreview ? MessageViews.FileNames([.. (message.Attachments ?? []).Select(file => file.Name)]) : null,
                     senderName = listPreview ? "" : null,
                 },
             }, JsonSerializerOptions.Web)
@@ -1149,19 +1151,39 @@ public static class MessageViews
             poll.ClosedAt is not null, poll.CreatedBy ?? Guid.Empty, poll.ClosesAt));
         var quoted = replyIds.Length == 0 ? new Dictionary<Guid, ChatMessage>()
             : await db.Messages.AsNoTracking().Where(message => replyIds.Contains(message.Id)).ToDictionaryAsync(message => message.Id, ct);
+        var quotedFiles = await FileNamesAsync(db, quoted.Values.Where(message => message.DeletedAt is null && message.BodyText.Length == 0).Select(message => message.Id).ToList(), ct);
         return messages.Select(message => ToStored(message, byMessage[message.Id]
             .GroupBy(reaction => reaction.Emoji)
             .Select(group => new ReactionSummary(group.Key, group.Select(reaction => reaction.UserId).ToList()))
             .ToList(), message.ReplyToMessageId is { } replyTo && quoted.TryGetValue(replyTo, out var original)
                 && original.ConversationId == message.ConversationId
                 && windows is not null && windows.TryGetValue(message.ConversationId, out var window) && window.Contains(original.Sequence)
-                ? Quote(original) : null, attachmentsOf[message.Id].ToList(), pollOf.GetValueOrDefault(message.Id))).ToList();
+                ? Quote(original, quotedFiles.GetValueOrDefault(original.Id)) : null, attachmentsOf[message.Id].ToList(), pollOf.GetValueOrDefault(message.Id))).ToList();
     }
 
-    private static QuotedMessage Quote(ChatMessage original)
+    /// <summary>What stands for a message that is only files, where one line of it is shown (BUG-164): "plan.docx", "plan.docx +2". Null without files.</summary>
+    public static string? FileNames(IReadOnlyList<string> names) => names.Count switch { 0 => null, 1 => names[0], _ => $"{names[0]} +{names.Count - 1}" };
+
+    /// <summary>The same for stored messages; the caller has already checked who may read them.</summary>
+    public static async Task<IReadOnlyDictionary<Guid, string>> FileNamesAsync(BlueChatDbContext db, IReadOnlyCollection<Guid> messageIds, CancellationToken ct)
+    {
+        if (messageIds.Count == 0)
+        {
+            return new Dictionary<Guid, string>();
+        }
+
+        var names = await (from attachment in db.Attachments.IgnoreQueryFilters().AsNoTracking()
+                           join file in db.Files.IgnoreQueryFilters().AsNoTracking() on attachment.FileId equals file.Id
+                           where messageIds.Contains(attachment.MessageId)
+                           orderby attachment.SortOrder
+                           select new { attachment.MessageId, file.Name }).ToListAsync(ct);
+        return names.GroupBy(item => item.MessageId).ToDictionary(group => group.Key, group => FileNames(group.Select(item => item.Name).ToList())!);
+    }
+
+    private static QuotedMessage Quote(ChatMessage original, string? files)
     {
         var deleted = original.DeletedAt is not null;
-        var text = deleted ? string.Empty : original.BodyText;
+        var text = deleted ? string.Empty : original.BodyText.Length == 0 && files is not null ? files : original.BodyText;
         if (text.Length > MessageLimits.QuotePreviewLength)
         {
             // Do not cut a surrogate pair in half.

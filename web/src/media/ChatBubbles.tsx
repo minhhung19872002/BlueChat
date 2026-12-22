@@ -23,11 +23,14 @@ export function ChatBubbles({ conversationId, me, onOpen }: { conversationId: st
   useEffect(() => {
     const off = onEvent((event) => {
       if (event.type !== "chat.message.created") return;
-      const payload = event.payload as { conversationId?: unknown; message?: { id?: unknown; senderId?: unknown; preview?: unknown; senderName?: unknown } } | null;
+      const payload = event.payload as { conversationId?: unknown; message?: { id?: unknown; senderId?: unknown; preview?: unknown; files?: unknown; senderName?: unknown } } | null;
       const message = payload?.message;
-      if (payload?.conversationId !== conversationId || !message || typeof message.preview !== "string" || !message.preview.trim()) return;
+      if (payload?.conversationId !== conversationId || !message || typeof message.preview !== "string") return;
+      // Only files: their names (BUG-164).
+      const text = message.preview.trim() ? message.preview : typeof message.files === "string" ? message.files : "";
+      if (!text) return;
       if (me && message.senderId === me) return;
-      const bubble = { id: String(message.id), sender: typeof message.senderName === "string" ? message.senderName : "", text: message.preview };
+      const bubble = { id: String(message.id), sender: typeof message.senderName === "string" ? message.senderName : "", text };
       setBubbles((current) => [...current.filter((b) => b.id !== bubble.id), bubble].slice(-MAX_BUBBLES));
       const timer = window.setTimeout(() => {
         timers.current.delete(timer);
