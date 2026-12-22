@@ -160,6 +160,17 @@ public sealed class FileUploads(
             }
         }
 
+        if (source.HasPreview && await store.GetAsync(Bucket, source.PreviewKey, ct) is { } small)
+        {
+            await using (small)
+            {
+                using var bytes = new MemoryStream();
+                await small.Content.CopyToAsync(bytes, ct);
+                await store.PutAsync(Bucket, copy.PreviewKey, bytes.ToArray(), small.ContentType, ct);
+                copy.HasPreview = true;
+            }
+        }
+
         copy.ReceivedBytes = source.Size;
         copy.Status = FileStatus.Ready;
         db.Files.Add(copy);

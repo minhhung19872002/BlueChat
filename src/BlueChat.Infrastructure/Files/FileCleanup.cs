@@ -51,6 +51,10 @@ public sealed class FileCleanup(BlueChatDbContext db, IObjectStore store, BcSett
             else
             {
                 await store.DeleteAsync(settings.FilesBucket, file.ObjectKey, ct);
+                if (file.HasPreview)
+                {
+                    await store.DeleteAsync(settings.FilesBucket, file.PreviewKey, ct);
+                }
             }
 
             file.DeletedAt = now;

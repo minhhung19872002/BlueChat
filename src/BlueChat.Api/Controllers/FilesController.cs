@@ -182,6 +182,30 @@ public sealed class FilesController(IMediator mediator, FileUploads uploads) : C
             entityTag: new EntityTagHeaderValue($"\"{content.File.Id:N}-{content.File.Version}\""));
     }
 
+    /// <summary>A small picture of an image or video, to show it in a list (T-924); 404 where there is none and the file itself is too large.</summary>
+    [HttpGet("{fileId:guid}/preview")]
+    public async Task<IActionResult> Preview(Guid fileId, CancellationToken ct)
+    {
+        var preview = await mediator.Send(new BlueChat.Application.Features.Files.GetFilePreview(fileId), ct);
+        Response.RegisterForDisposeAsync(preview.Body);
+        Response.Headers.XContentTypeOptions = "nosniff";
+        Response.Headers.ContentSecurityPolicy = "default-src 'none'; sandbox";
+        Response.Headers.CacheControl = "private, no-cache";
+        return File(preview.Body.Content, preview.ContentType, lastModified: null,
+            entityTag: new EntityTagHeaderValue($"\"{preview.File.Id:N}-{preview.File.Version}{(preview.Small ? "-p" : "")}\""));
+    }
+
+    /// <summary>The picture of a file the caller just uploaded: a WebP or JPEG of at most 256 KB, once.</summary>
+    [HttpPut("{fileId:guid}/preview")]
+    [RequestSizeLimit(BlueChat.Application.Features.Files.FilePreviewRules.MaxBytes + 1024)]
+    public async Task<IActionResult> SetPreview(Guid fileId, CancellationToken ct)
+    {
+        using var body = new MemoryStream();
+        await Request.Body.CopyToAsync(body, ct);
+        await mediator.Send(new BlueChat.Application.Features.Files.SetFilePreview(fileId, body.ToArray()), ct);
+        return NoContent();
+    }
+
     private bool TusRequest() => Request.Headers["Tus-Resumable"] == TusVersion;
 
     /// <summary>tus Upload-Metadata: comma-separated "key base64value" pairs.</summary>

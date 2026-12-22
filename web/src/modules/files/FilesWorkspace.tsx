@@ -10,8 +10,6 @@ export interface FileSummary {
   thumbnail?: () => Promise<string>;
 }
 
-/** Images the server marked safe to show become the grid's thumbnails (T-320, T-847) up to this size; there is no smaller copy yet. */
-export const THUMBNAIL_MAX = 5 * 1024 * 1024;
 
 /** The grid tile's picture: the image once the tile is on screen, else the file icon (also when loading fails). */
 export function Thumbnail({ load }: { load: () => Promise<string> }) {

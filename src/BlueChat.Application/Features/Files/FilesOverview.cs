@@ -254,6 +254,11 @@ public sealed class DeleteFileHandler(BlueChatDbContext db, ICurrentUser current
         file.DeletedAt = clock.GetUtcNow();
         await db.SaveChangesAsync(ct);
         await store.DeleteAsync(settings.FilesBucket, file.ObjectKey, ct);
+        if (file.HasPreview)
+        {
+            await store.DeleteAsync(settings.FilesBucket, file.PreviewKey, ct);
+        }
+
         // The file disappears from the messages that carried it in open chats too.
         await messages.RefreshAsync(await db.Attachments.Where(a => a.FileId == file.Id).Select(a => a.MessageId).ToListAsync(ct), ct);
     }

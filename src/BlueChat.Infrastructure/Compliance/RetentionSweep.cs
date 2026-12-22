@@ -250,6 +250,10 @@ public sealed class RetentionSweep(BlueChatDbContext db, ITenantContext tenant, 
             foreach (var file in batch)
             {
                 await objects.DeleteAsync(settings.FilesBucket, file.ObjectKey, ct);
+                if (file.HasPreview)
+                {
+                    await objects.DeleteAsync(settings.FilesBucket, file.PreviewKey, ct);
+                }
             }
 
             removed += batch.Count;

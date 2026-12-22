@@ -1,8 +1,9 @@
-import { CopyOutlined, DownloadOutlined, FileOutlined, FontSizeOutlined, LinkOutlined, ShareAltOutlined } from "@ant-design/icons";
+import { CopyOutlined, DownloadOutlined, FileOutlined, FontSizeOutlined, LinkOutlined, PlayCircleOutlined, ShareAltOutlined } from "@ant-design/icons";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { markFileOpened } from "../../api/fileOpens";
 import { besideKind, useFileBeside } from "./FileBeside";
+import { messageImageUrl, previewUrl } from "../../api/filePreview";
 import { fileBlob, fileObjectUrl } from "../../api/tus";
 import { AltTextForm } from "./AltTextForm";
 import { LightboxContext } from "./Lightbox";
@@ -70,31 +71,50 @@ function InlinePdf({ attachment }: { attachment: AttachmentView }) {
 function InlineMedia({ attachment }: { attachment: AttachmentView }) {
   const { t } = useTranslation();
   const { url, failed, load } = useOnDemandUrl(attachment.fileId);
+  const isVideo = attachment.contentType.startsWith("video/");
+  // A frame of the video, where its sender's app kept one (T-924).
+  const [poster, setPoster] = useState<string | null>(null);
+  useEffect(() => {
+    if (!isVideo) return;
+    let live = true;
+    let made: string | null = null;
+    previewUrl(attachment.fileId).then((value) => { made = value; if (live) setPoster(value); else URL.revokeObjectURL(value); }).catch(() => undefined);
+    return () => { live = false; if (made) URL.revokeObjectURL(made); };
+  }, [attachment.fileId, isVideo]);
   if (failed) return <FileChip attachment={attachment} />;
+  if (!url && poster) {
+    return <span className="bc-attachment-poster">
+      <button type="button" className="bc-attachment-open" aria-label={t("files.play", { name: attachment.name })} onClick={() => { markFileOpened(attachment.fileId); load(); }}>
+        <img className="bc-attachment-image" src={poster} alt="" /><PlayCircleOutlined aria-hidden="true" /></button>
+      <small>{attachment.name}</small></span>;
+  }
+
   if (!url) {
     return <span className="bc-attachment-file"><FileOutlined aria-hidden="true" /> <span>{attachment.name}</span>
       <button type="button" className="bc-chat-action" onClick={() => { markFileOpened(attachment.fileId); load(); }}>
         {t("files.play", { name: attachment.name })}</button></span>;
   }
 
-  return attachment.contentType.startsWith("video/")
-    ? <video className="bc-attachment-image" src={url} controls aria-label={attachment.name} />
+  return isVideo
+    ? <video className="bc-attachment-image" src={url} controls autoPlay={poster !== null} aria-label={attachment.name} />
     : <audio src={url} controls aria-label={attachment.name} />;
 }
 
-/** An image as PNG on the clipboard (the only image type browsers write); others are redrawn as PNG first. */
-export async function copyImageToClipboard(fileId: string, url: string): Promise<void> {
+/** An image as PNG on the clipboard (the only image type browsers write); others are redrawn as PNG first. The whole image, not its preview. */
+export async function copyImageToClipboard(fileId: string): Promise<void> {
   const blob = await fileBlob(fileId);
   const png = blob.type === "image/png" ? blob : await new Promise<Blob>((resolve, reject) => {
     const image = new Image();
+    const url = URL.createObjectURL(blob);
     image.onload = () => {
+      URL.revokeObjectURL(url);
       const canvas = document.createElement("canvas");
       canvas.width = image.naturalWidth;
       canvas.height = image.naturalHeight;
       canvas.getContext("2d")?.drawImage(image, 0, 0);
       canvas.toBlob((made) => made ? resolve(made) : reject(new Error("no_png")), "image/png");
     };
-    image.onerror = () => reject(new Error("no_image"));
+    image.onerror = () => { URL.revokeObjectURL(url); reject(new Error("no_image")); };
     image.src = url;
   });
   await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
@@ -105,7 +125,7 @@ export async function copyImageToClipboard(fileId: string, url: string): Promise
  * options are available from hover, right-click, overflow menus". Here: copy the image, copy a link to its message, download it, from a
  * bar shown on hover or focus and from the image's own menu on right-click (or Shift+F10).
  */
-function ImageShare({ attachment, url, onCopyLink, menu, onCloseMenu, onDescribe }: { attachment: AttachmentView; url: string;
+function ImageShare({ attachment, onCopyLink, menu, onCloseMenu, onDescribe }: { attachment: AttachmentView;
   onCopyLink?: () => Promise<unknown>; menu: boolean; onCloseMenu: () => void;
   /** "More actions > Edit alt text" after sending (T-707), on my own image. */
   onDescribe?: () => void }) {
@@ -120,7 +140,7 @@ function ImageShare({ attachment, url, onCopyLink, menu, onCloseMenu, onDescribe
   const run = (action: () => Promise<unknown>, done: string) => { onCloseMenu(); void action().then(() => setState(done), () => setState("files.shareFailed")); };
   const items = [
     typeof ClipboardItem !== "undefined" && typeof navigator.clipboard?.write === "function"
-      ? { key: "copy", label: t("files.copyImage"), icon: <CopyOutlined aria-hidden="true" />, act: () => run(() => copyImageToClipboard(attachment.fileId, url), "files.imageCopied") } : null,
+      ? { key: "copy", label: t("files.copyImage"), icon: <CopyOutlined aria-hidden="true" />, act: () => run(() => copyImageToClipboard(attachment.fileId), "files.imageCopied") } : null,
     shareTo ? { key: "share", label: t("files.shareImageTo"), icon: <ShareAltOutlined aria-hidden="true" />,
       act: () => { onCloseMenu(); shareTo({ fileId: attachment.fileId, name: attachment.name }); } } : null,
     onCopyLink ? { key: "link", label: t("chat.copyLink"), icon: <LinkOutlined aria-hidden="true" />, act: () => run(onCopyLink, "chat.linkCopied") } : null,
@@ -163,12 +183,13 @@ function InlineImage({ attachment, onCopyLink, screenQr, editAltText = false }: 
   useEffect(() => {
     let live = true;
     let created: string | null = null;
-    fileObjectUrl(attachment.fileId).then((objectUrl) => {
+    // An image screened for QR codes (T-496) is read whole: its preview comes from the sender and might not show the code.
+    (screenQr ? fileObjectUrl(attachment.fileId) : messageImageUrl(attachment.fileId)).then((objectUrl) => {
       created = objectUrl;
       if (live) setUrl(objectUrl); else URL.revokeObjectURL(objectUrl);
     }).catch(() => { if (live) setFailed(true); });
     return () => { live = false; if (created) URL.revokeObjectURL(created); };
-  }, [attachment.fileId]);
+  }, [attachment.fileId, screenQr]);
   const view = useContext(LightboxContext);
   const qr = useQrScreen(attachment.fileId, url, screenQr);
   if (failed) return <FileChip attachment={attachment} />;
@@ -180,7 +201,7 @@ function InlineImage({ attachment, onCopyLink, screenQr, editAltText = false }: 
     onKeyDown={(event) => { if (event.shiftKey && event.key === "F10") { event.preventDefault(); setMenu(true); } }}
     onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setMenu(false); }}>
     {view ? <button type="button" className="bc-attachment-open" aria-label={t("files.viewImage", { name: attachment.name })} onClick={() => { markFileOpened(attachment.fileId); view(attachment.fileId); }}>{image}</button> : image}
-    <ImageShare attachment={attachment} url={url} onCopyLink={onCopyLink} menu={menu} onCloseMenu={() => setMenu(false)}
+    <ImageShare attachment={attachment} onCopyLink={onCopyLink} menu={menu} onCloseMenu={() => setMenu(false)}
       onDescribe={editAltText ? () => setDescribing(true) : undefined} />
     {describing && <AltTextForm name={attachment.name} initial={attachment.altText ?? ""} onCancel={() => setDescribing(false)}
       onSave={async (text) => (await import("../../api/client")).api.setFileAltText(attachment.fileId, text)} />}

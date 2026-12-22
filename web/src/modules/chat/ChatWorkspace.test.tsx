@@ -21,6 +21,30 @@ describe("chat workspace", () => {
     expect(fireEvent.copy(screen.getByText("the numbers"))).toBe(true);
   });
 
+  it("stays on the newest message while pictures load, until the reader scrolls up (BUG-160)", () => {
+    let grow = () => {};
+    vi.stubGlobal("ResizeObserver", class { constructor(done: () => void) { grow = done; } observe() {} disconnect() {} });
+    const { container } = render(<ChatWorkspace conversations={[{ id: "c", title: "Board" }]} selectedId="c" messages={[{ id: "m", author: "a", text: "hi", files: [], own: false }]} />);
+    const body = container.querySelector(".bc-chat-thread-body") as HTMLElement;
+    let height = 1000;
+    Object.defineProperty(body, "scrollHeight", { get: () => height });
+    Object.defineProperty(body, "clientHeight", { get: () => 400 });
+    grow();
+    expect(body.scrollTop).toBe(1000);
+    // The scroll event of that move arrives after the content grew again.
+    height = 1600;
+    fireEvent.scroll(body);
+    grow();
+    expect(body.scrollTop).toBe(1600);
+    fireEvent.scroll(body);
+    body.scrollTop = 300;
+    fireEvent.scroll(body);
+    height = 2000;
+    grow();
+    expect(body.scrollTop).toBe(300);
+    vi.unstubAllGlobals();
+  });
+
   it("explains when conversations are unavailable instead of showing an empty data set", () => {
     render(<ChatWorkspace conversations={[]} selectedId={null} messages={[]} unavailable />);
     expect(screen.getByRole("heading", { name: "chat.unavailableTitle" })).toBeTruthy();

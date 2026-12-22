@@ -46,6 +46,42 @@ public sealed class FileUploadTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task An_image_or_video_keeps_a_small_picture_for_its_readers()
+    {
+        var (alice, bob, chat) = await DirectChatAsync();
+        byte[] png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, .. RandomNumberGenerator.GetBytes(2000)];
+        byte[] small = [.. "RIFF"u8, 1, 0, 0, 0, .. "WEBP"u8, .. RandomNumberGenerator.GetBytes(100)];
+        var image = await UploadAsync(alice.Client, chat, "site.png", png);
+        static string Path(Guid id) => $"/api/v1/files/{id}/preview";
+        Task<HttpResponseMessage> Put(HttpClient client, Guid id, byte[] bytes) => client.PutAsync(Path(id), new ByteArrayContent(bytes));
+
+        // Without one, a light image is its own preview.
+        (await alice.Client.GetByteArrayAsync(Path(image))).Should().Equal(png);
+        (await Put(bob.Client, image, small)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await Put(alice.Client, image, "<svg onload=alert(1)>"u8.ToArray())).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await Put(alice.Client, image, [.. small, .. new byte[256 * 1024]])).IsSuccessStatusCode.Should().BeFalse();
+        (await Put(alice.Client, image, small)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await Put(alice.Client, image, small)).StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await bob.Client.GetAsync(Path(image))).StatusCode.Should().Be(HttpStatusCode.NotFound, "it is not sent yet");
+        await StackFixture.DataAsync(await alice.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new { clientMessageId = Guid.CreateVersion7(), text = "", attachmentIds = new[] { image } }));
+        var seen = await bob.Client.GetAsync(Path(image));
+        (await seen.Content.ReadAsByteArrayAsync()).Should().Equal(small);
+        (seen.Content.Headers.ContentType!.MediaType, seen.Headers.GetValues("X-Content-Type-Options").Single()).Should().Be(("image/webp", "nosniff"));
+        (await bob.Client.GetByteArrayAsync($"/api/v1/files/{image}/content")).Should().Equal(png, "the file itself is whole");
+
+        // A copy into a chat carries it; a new version does not show the old picture; a text file has none.
+        var copy = (await StackFixture.DataAsync(await bob.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/files/copy", new { fileId = image }))).GetProperty("id").GetGuid();
+        (await bob.Client.GetByteArrayAsync(Path(copy))).Should().Equal(small);
+        byte[] png2 = [.. png, 7];
+        var next = await UploadAsync(alice.Client, chat, "site.png", png2);
+        await StackFixture.DataAsync(await alice.Client.PostAsJsonAsync($"/api/v1/files/{image}/versions", new { fileId = next }));
+        (await bob.Client.GetByteArrayAsync(Path(image))).Should().Equal(png2);
+        var text = await UploadAsync(alice.Client, chat, "a.txt", "hello"u8.ToArray());
+        (await alice.Client.GetAsync(Path(text))).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await Put(alice.Client, text, small)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
     public async Task An_upload_resumes_from_the_offset_the_server_reports_and_rejects_a_wrong_offset()
     {
         var (alice, _, chat) = await DirectChatAsync();

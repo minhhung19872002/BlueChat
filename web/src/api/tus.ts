@@ -2,6 +2,7 @@ import { sessionHeaders } from "../auth/auth";
 import { config } from "../config";
 import { altTextOf } from "./altText";
 import { api, ApiError } from "./client";
+import { makePreview } from "./filePreview";
 
 /** Bytes per PATCH; the server stores 8 MiB parts, so this keeps one request per part. */
 export const CHUNK_BYTES = 8 * 1024 * 1024;
@@ -32,6 +33,8 @@ export async function uploadFile(target: string | { teamId: string; channelId: s
   const id = location.split("/").pop()!;
   const url = `${base}/api/v1/files/${id}`;
 
+  // Drawn while the bytes go up (T-924). Another organisation's channel keeps its files itself, without one.
+  const picture = host["X-BlueChat-Host"] ? null : makePreview(file);
   let offset = Number(created.headers.get("Upload-Offset") ?? 0);
   let failures = 0;
   while (offset < file.size) {
@@ -55,6 +58,10 @@ export async function uploadFile(target: string | { teamId: string; channelId: s
       }
     }
   }
+
+  const small = await picture;
+  // The file is whole without its picture, so a failure here changes nothing.
+  if (small) await send(`${url}/preview`, "PUT", { "Content-Type": small.type }, small, signal).catch(() => undefined);
 
   // Its description (T-707) once the image is there; another organisation's channel keeps the file, so not there.
   const alt = altTextOf(file);

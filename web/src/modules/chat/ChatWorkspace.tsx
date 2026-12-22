@@ -315,6 +315,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
   useEffect(() => { if (overriding) setMobileThread(true); }, [overriding]);
   const threadBody = useRef<HTMLDivElement>(null);
   const nearBottom = useRef(true);
+  const lastTop = useRef(0);
   const previousSelection = useRef(selectedId);
   const selected = conversations.find((conversation) => conversation.id === selectedId);
   const query = filter.trim().toLocaleLowerCase(i18n.language);
@@ -526,6 +527,17 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
     if (body && !focusMessageId && (changedConversation || nearBottom.current)) body.scrollTop = body.scrollHeight;
     if (changedConversation) nearBottom.current = true;
   }, [selectedId, messages, focusMessageId]);
+
+  // Pictures, cards and polls grow after they arrive: someone reading the newest message stays on it (BUG-160).
+  const empty = messages.length === 0;
+  useEffect(() => {
+    const body = threadBody.current;
+    const list = body?.querySelector(".bc-chat-messages");
+    if (!body || !list || focusMessageId || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => { if (nearBottom.current) body.scrollTop = body.scrollHeight; });
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [selectedId, empty, focusMessageId]);
 
   // A jumped-to message is brought into view and briefly highlighted.
   useEffect(() => {
@@ -880,7 +892,13 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
             ? <button type="button" className="bc-chat-pinned-link" aria-label={t("chat.goToPinned")} onClick={() => onJumpTo(pinnedMessage.sequence!, pinnedMessage.id!)}><strong>{pinnedMessage.author}</strong> {pinnedMessage.text}</button>
             : <span><strong>{pinnedMessage.author}</strong> {pinnedMessage.text}</span>}{onUnpin && !readOnly && <button type="button" className="bc-chat-action" onClick={() => void onUnpin()}>{t("chat.unpinMessage")}</button>}</div>}
           <div className={`bc-chat-thread-body${copyOff ? " bc-chat-nocopy" : ""}`} ref={threadBody}
-            onCopy={copyOff ? (event) => event.preventDefault() : undefined} onCut={copyOff ? (event) => event.preventDefault() : undefined} onScroll={(event) => { const body = event.currentTarget; nearBottom.current = body.scrollHeight - body.scrollTop - body.clientHeight < 80; }} aria-live="polite">
+            onCopy={copyOff ? (event) => event.preventDefault() : undefined} onCut={copyOff ? (event) => event.preventDefault() : undefined} onScroll={(event) => {
+              const body = event.currentTarget;
+              // Only going up leaves the newest message: content that grew before this event arrived does not (BUG-160).
+              if (body.scrollHeight - body.scrollTop - body.clientHeight < 80) nearBottom.current = true;
+              else if (body.scrollTop < lastTop.current) nearBottom.current = false;
+              lastTop.current = body.scrollTop;
+            }} aria-live="polite">
             {messages.length === 0 && loadingMessages ? <p className="bc-chat-status">{t("app.loading")}</p>
               : messages.length === 0 ? <div className="bc-chat-intro"><span className="bc-chat-intro-icon"><MessageOutlined aria-hidden="true" /></span><h3>{t("chat.startTitle")}</h3><p>{t("chat.startBody")}</p></div> : <div className="bc-chat-messages">
               {hasOlder && onLoadOlder && <button type="button" className="bc-chat-jump" onClick={onLoadOlder}>{t("chat.loadOlder")}</button>}

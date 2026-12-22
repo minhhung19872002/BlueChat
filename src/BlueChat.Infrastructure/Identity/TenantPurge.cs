@@ -49,7 +49,7 @@ public sealed class TenantPurge(BlueChatDbContext db, IObjectStore store, BcSett
             var batch = await db.Files.IgnoreQueryFilters().AsNoTracking()
                 .Where(f => f.TenantId == tenantId && (after == null || f.Id.CompareTo(after.Value) > 0))
                 .OrderBy(f => f.Id).Take(FileBatch)
-                .Select(f => new { f.Id, f.ObjectKey, f.UploadId, f.Status, f.ReceivedBytes, f.TailLength }).ToListAsync(ct);
+                .Select(f => new { f.Id, f.ObjectKey, f.UploadId, f.Status, f.ReceivedBytes, f.TailLength, f.HasPreview }).ToListAsync(ct);
             foreach (var file in batch)
             {
                 if (file.Status == FileStatus.Uploading && file.UploadId is not null)
@@ -59,6 +59,10 @@ public sealed class TenantPurge(BlueChatDbContext db, IObjectStore store, BcSett
                 }
 
                 await store.DeleteAsync(settings.FilesBucket, file.ObjectKey, ct);
+                if (file.HasPreview)
+                {
+                    await store.DeleteAsync(settings.FilesBucket, $"{file.ObjectKey}.preview", ct);
+                }
             }
 
             if (batch.Count < FileBatch)

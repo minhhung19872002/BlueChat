@@ -72,6 +72,7 @@ internal static class FileVersioning
         (a.ContentType, b.ContentType) = (b.ContentType, a.ContentType);
         (a.Inline, b.Inline) = (b.Inline, a.Inline);
         (a.Sha256, b.Sha256) = (b.Sha256, a.Sha256);
+        (a.HasPreview, b.HasPreview) = (b.HasPreview, a.HasPreview);
         var (aBy, aAt) = (a.VersionBy ?? a.UploadedBy, a.VersionAt ?? a.CreatedAt);
         var (bBy, bAt) = (b.VersionBy ?? b.UploadedBy, b.VersionAt ?? b.CreatedAt);
         (a.VersionBy, a.VersionAt, b.VersionBy, b.VersionAt) = (bBy, bAt, aBy, aAt);

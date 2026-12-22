@@ -5,6 +5,8 @@ import { qrScreening } from "./qrScreen";
 
 const { fileObjectUrl, fileBlob } = vi.hoisted(() => ({ fileObjectUrl: vi.fn(), fileBlob: vi.fn() }));
 vi.mock("../../api/tus", () => ({ fileObjectUrl, fileBlob }));
+const { previewUrl } = vi.hoisted(() => ({ previewUrl: vi.fn((): Promise<string> => Promise.reject(new Error("none"))) }));
+vi.mock("../../api/filePreview", () => ({ previewUrl, messageImageUrl: (id: string) => previewUrl().catch(() => fileObjectUrl(id) as Promise<string>) }));
 const { downloadFile } = vi.hoisted(() => ({ downloadFile: vi.fn() }));
 vi.mock("../../store/downloads", () => ({ downloadFile }));
 const { setFileAltText } = vi.hoisted(() => ({ setFileAltText: vi.fn() }));
@@ -16,6 +18,31 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); });
 URL.revokeObjectURL = vi.fn();
 
 describe("attachments", () => {
+  it("shows the small picture of an image, and the whole image when it is screened for QR codes (T-924)", async () => {
+    previewUrl.mockResolvedValueOnce("blob:small");
+    const image = { fileId: "i1", name: "site.png", size: 9_000_000, contentType: "image/png", inline: true };
+    const view = render(<AttachmentList attachments={[image]} />);
+    expect((await screen.findByAltText("site.png")).getAttribute("src")).toBe("blob:small");
+    expect(fileObjectUrl).not.toHaveBeenCalled();
+    view.unmount();
+
+    previewUrl.mockClear();
+    fileObjectUrl.mockResolvedValue("blob:whole");
+    render(<AttachmentList attachments={[image]} screenQr />);
+    await waitFor(() => expect(fileObjectUrl).toHaveBeenCalledWith("i1"));
+    expect(previewUrl).not.toHaveBeenCalled();
+  });
+
+  it("shows a frame of a video and plays it when asked (T-924)", async () => {
+    previewUrl.mockResolvedValueOnce("blob:frame");
+    fileObjectUrl.mockResolvedValue("blob:video");
+    const { container } = render(<AttachmentList attachments={[{ fileId: "v", name: "clip.mp4", size: 1000, contentType: "video/mp4", inline: true }]} />);
+    await waitFor(() => expect(container.querySelector("img")?.getAttribute("src")).toBe("blob:frame"));
+    expect(fileObjectUrl).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "files.play" }));
+    expect((await screen.findByLabelText("clip.mp4")).tagName).toBe("VIDEO");
+  });
+
   it("shows an image by its alt text, and lets its sender change it after sending (T-707)", async () => {
     fileObjectUrl.mockResolvedValue("blob:chart");
     setFileAltText.mockResolvedValue({});

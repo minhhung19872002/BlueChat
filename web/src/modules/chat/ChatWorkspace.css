@@ -77,7 +77,8 @@
 .bc-link-preview:hover strong { text-decoration: underline; }
 .bc-link-preview:focus-visible { outline: 3px solid var(--bc-focus); outline-offset: 2px; }
 .bc-link-preview-site { color: var(--bc-textMuted); font-size: 0.75rem; }
-.bc-chat-message-slot { display: grid; justify-items: start; }
+/* The slot spans the thread, so a bubble's 80% is of the thread and not of its own text (BUG-160). */
+.bc-chat-message-slot { display: grid; justify-self: stretch; justify-items: start; }
 .bc-chat-message-slot:has(.is-own) { justify-items: end; }
 .bc-chat-message-slot:has(.bc-chat-notice) { justify-items: center; }
 .bc-chat-message-slot.is-focused > * { outline: 3px solid var(--bc-focus); outline-offset: 3px; border-radius: 1rem; }
@@ -128,6 +129,9 @@
 @media (max-width: 720px) { .bc-chat { grid-template-columns: minmax(0, 1fr); }.bc-chat-divider { display: none; }.bc-chat-list { padding: 1rem; border: 0; }.bc-chat-thread { display: none; }.bc-chat-thread-open .bc-chat-list { display: none; }.bc-chat-thread-open .bc-chat-thread { display: flex; }.bc-chat-back { display: inline-grid; }.bc-chat-thread-header { padding: 0.75rem 1rem; }.bc-chat-thread-body { padding: 0.75rem 1rem; }.bc-chat-messages { margin-block-start: 1rem; } }
 .bc-attachments { list-style: none; margin: 0.4rem 0 0; padding: 0; display: grid; gap: 0.3rem; }
 .bc-attachment-image { display: block; max-inline-size: min(100%, 22rem); max-block-size: 18rem; border-radius: 0.5rem; }
+.bc-attachment-poster { display: inline-grid; justify-items: start; gap: 0.25rem; }
+.bc-attachment-poster .bc-attachment-open { position: relative; display: grid; place-items: center; }
+.bc-attachment-poster .anticon { position: absolute; font-size: 3rem; color: #fff; filter: drop-shadow(0 1px 4px rgb(0 0 0 / 70%)); }
 .bc-attachment-file { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.3rem 0.5rem; border: 1px solid var(--bc-border); border-radius: 0.5rem; background: var(--bc-bg); }
 .bc-attachment-size { color: var(--bc-textMuted); font-size: 0.75rem; }
 .bc-files-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
@@ -261,7 +265,7 @@ button.bc-chat-status-mark { border: 0; background: transparent; cursor: pointer
 .bc-image-actions { position: absolute; inset-block-start: 0.35rem; inset-inline-end: 0.35rem; display: flex; gap: 0.15rem; padding: 0.15rem;
   border-radius: 0.4rem; background: var(--bc-surfaceRaised); box-shadow: 0 1px 4px rgb(0 0 0 / 0.25); opacity: 0; }
 .bc-image-share:hover .bc-image-actions, .bc-image-share:focus-within .bc-image-actions { opacity: 1; }
-@media (hover: none) { .bc-image-actions { opacity: 1; } }
+@media (hover: none) { /* with the message's own actions, after a tap on it (T-922) */ .bc-image-actions { pointer-events: none; } .bc-chat-message:focus-within .bc-image-actions { opacity: 1; pointer-events: auto; } }
 .bc-image-menu { position: absolute; inset-block-start: 2.6rem; inset-inline-end: 0.35rem; z-index: 5; display: grid; min-inline-size: 11rem;
   padding: 0.25rem; border: 1px solid var(--bc-border); border-radius: 0.5rem; background: var(--bc-surfaceRaised); box-shadow: 0 4px 12px rgb(0 0 0 / 0.2); }
 .bc-image-menu button { border: 0; background: none; color: inherit; text-align: start; padding: 0.4rem 0.6rem; border-radius: 0.3rem; cursor: pointer; }

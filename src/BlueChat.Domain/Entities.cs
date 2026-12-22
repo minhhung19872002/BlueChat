@@ -879,6 +879,11 @@ public sealed class FileItem : Entity
 
     /// <summary>T-707: an image's alternative text, at most <c>240</c> characters, set by the uploader while composing or after sending.</summary>
     public string? AltText { get; set; }
+
+    /// <summary>T-924: a small picture of the image or video is kept beside the content, made by the app that uploaded it.</summary>
+    public bool HasPreview { get; set; }
+
+    public string PreviewKey => $"{ObjectKey}.preview";
 }
 
 /// <summary>files.file_opens: when a person last opened a file (T-708), for "the list of recently opened files" when attaching.</summary>

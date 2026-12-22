@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { api } from "../../api/client";
+import { previewUrl } from "../../api/filePreview";
 import { fileObjectUrl, fileText } from "../../api/tus";
 
 /** Text files shown in place (T-121): small ones, as plain text. */
@@ -10,7 +11,7 @@ const TEXT_PREVIEW = /\.(txt|csv|md|log|json)$/i;
 const TEXT_PREVIEW_MAX = 256 * 1024;
 /** Larger files are downloaded rather than loaded into the page. */
 const MEDIA_PREVIEW_MAX = 100 * 1024 * 1024;
-import { FilesWorkspace, THUMBNAIL_MAX, type FileSummary } from "./FilesWorkspace";
+import { FilesWorkspace, type FileSummary } from "./FilesWorkspace";
 import { FileVersions } from "./FileVersions";
 import { FILE_VIEWS, type FileView } from "./views";
 import { downloadFile } from "../../store/downloads";
@@ -56,7 +57,7 @@ export default function FilesPage() {
   const hits = useMemo(() => (files.data ?? []).filter((hit) => view !== "sharedWithMe" || !sharer || hit.senderId === sharer), [files.data, view, sharer]);
   const summaries: FileSummary[] = useMemo(() => hits.map((hit) => ({
     id: `${hit.fileId}:${hit.messageId}`, name: hit.name, sizeBytes: hit.size, updatedAt: hit.sentAt, location: hit.place ?? t("files.chat"),
-    thumbnail: hit.inline && hit.contentType?.startsWith("image/") && hit.size <= THUMBNAIL_MAX ? () => fileObjectUrl(hit.fileId) : undefined,
+    thumbnail: hit.inline && /^(image|video)\//.test(hit.contentType ?? "") ? () => previewUrl(hit.fileId) : undefined,
   })), [hits, t]);
   const hitOf = (id: string) => hits.find((hit) => `${hit.fileId}:${hit.messageId}` === id);
   const download = async (id: string) => {
