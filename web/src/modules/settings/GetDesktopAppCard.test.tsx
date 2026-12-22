@@ -20,6 +20,14 @@ describe("getting the Windows app (T-901)", () => {
     expect(screen.getByText(/1\.1\.0/).textContent).toContain("58 MB");
   });
 
+  it("offers the installer when the release has one (T-904)", async () => {
+    agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
+    const setup = `${window.location.origin}/desktop/BlueChat-1.4.0-setup.exe`;
+    answer(JSON.stringify({ version: "1.4.0", url: `${window.location.origin}/desktop/app.zip`, setup, size: 1 }));
+    show();
+    expect((await screen.findByRole("link", { name: /Download/ })).getAttribute("href")).toBe(setup);
+  });
+
   it.each([
     ["nothing is published", () => answer("", false)],
     ["the server answers with a page", () => answer("<!doctype html>")],

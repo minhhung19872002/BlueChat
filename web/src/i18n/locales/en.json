@@ -298,7 +298,7 @@
   "settings": {
     "desktopApp": "Desktop app",
     "getDesktop": "Download the Windows app",
-    "getDesktopHelp": "BlueChat in its own window, with Windows notifications and a system tray icon. Unzip the download and open BlueChat.exe; it keeps itself up to date.",
+    "getDesktopHelp": "BlueChat in its own window, with Windows notifications and a system tray icon. Open the download to install it, no administrator needed; it keeps itself up to date.",
     "getDesktopVersion": "Version {version}, {size} MB",
     "startWithWindows": "Auto-start BlueChat",
     "startWithWindowsHelp": "Open BlueChat in the background when you sign in to Windows.",

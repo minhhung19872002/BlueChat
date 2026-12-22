@@ -298,7 +298,7 @@
   "settings": {
     "desktopApp": "Ứng dụng máy tính",
     "getDesktop": "Tải ứng dụng Windows",
-    "getDesktopHelp": "BlueChat trong cửa sổ riêng, có thông báo của Windows và biểu tượng ở khay hệ thống. Giải nén tệp tải về rồi mở BlueChat.exe; ứng dụng tự cập nhật.",
+    "getDesktopHelp": "BlueChat trong cửa sổ riêng, có thông báo của Windows và biểu tượng ở khay hệ thống. Mở tệp tải về để cài, không cần quyền quản trị; ứng dụng tự cập nhật.",
     "getDesktopVersion": "Phiên bản {version}, {size} MB",
     "startWithWindows": "Tự khởi động BlueChat",
     "startWithWindowsHelp": "Mở BlueChat chạy nền khi bạn đăng nhập Windows.",

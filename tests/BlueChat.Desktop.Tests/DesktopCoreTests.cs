@@ -51,6 +51,10 @@ public sealed class DesktopCoreTests
         using var publicKey = UpdateVerifier.PublicKeyFromPem(key.ExportSubjectPublicKeyInfoPem());
         UpdateVerifier.Check(manifest, publicKey, "windows-x64", new Version(1, 3, 9)).Should().Be(UpdateCheck.Newer);
         UpdateVerifier.Check(manifest, publicKey, "windows-x64", new Version(1, 4, 0)).Should().Be(UpdateCheck.NotNewer);
+        // The installer's address is for the web page: the signature, and the apps already out, do not know it (T-904).
+        UpdateVerifier.Check(UpdateManifest.Parse((manifest with { Setup = "https://chat.example.com/desktop/setup.exe" }).ToJson())!, publicKey, "windows-x64", new Version(1, 3, 9))
+            .Should().Be(UpdateCheck.Newer);
+        manifest.ToJson().Should().NotContain("setup");
         UpdateVerifier.Check(manifest, publicKey, "macos-arm64", new Version(1, 0)).Should().Be(UpdateCheck.WrongProductOrPlatform);
 
         // Any change to what was signed breaks it: a newer version, another download, another hash.

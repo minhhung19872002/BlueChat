@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The Windows app's installer (T-904): one small program holding the app's package. It runs on the .NET Framework every
+       Windows 10 and 11 has, so nothing is needed first. Built by scripts/desktop-release.sh with -p:AppPackage=<zip>. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>BlueChat-setup</AssemblyName>
+    <RootNamespace>BlueChat.Desktop.Setup</RootNamespace>
+    <Version>1.0.0</Version>
+    <ApplicationIcon>..\BlueChat.Desktop.Windows\app.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AppPackage></AppPackage>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System.IO.Compression" />
+    <EmbeddedResource Include="$(AppPackage)" LogicalName="app.zip" Condition="'$(AppPackage)' != ''" />
+  </ItemGroup>
+</Project>

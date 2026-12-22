@@ -3,6 +3,7 @@
     <Project Path="src/BlueChat.Api/BlueChat.Api.csproj" />
     <Project Path="src/BlueChat.Application/BlueChat.Application.csproj" />
     <Project Path="src/BlueChat.Desktop.Core/BlueChat.Desktop.Core.csproj" />
+    <Project Path="src/BlueChat.Desktop.Setup/BlueChat.Desktop.Setup.csproj" />
     <Project Path="src/BlueChat.Desktop.Windows/BlueChat.Desktop.Windows.csproj" />
     <Project Path="src/BlueChat.Domain/BlueChat.Domain.csproj" />
     <Project Path="src/BlueChat.Gateway/BlueChat.Gateway.csproj" />

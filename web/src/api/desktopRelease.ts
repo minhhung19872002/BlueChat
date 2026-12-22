@@ -9,7 +9,9 @@ export async function fetchDesktopRelease(): Promise<DesktopRelease | null> {
   try {
     const response = await fetch("/desktop/windows-x64.json");
     if (!response.ok) return null;
-    const { version, url, size } = await response.json() as Partial<DesktopRelease>;
+    // The installer when the release has one (T-904), else the zipped app.
+    const { version, url: zip, setup, size } = await response.json() as Partial<DesktopRelease> & { setup?: string };
+    const url = setup ?? zip;
     if (typeof version !== "string" || typeof url !== "string" || typeof size !== "number") return null;
     return new URL(url).origin === window.location.origin ? { version, url, size } : null;
   } catch {

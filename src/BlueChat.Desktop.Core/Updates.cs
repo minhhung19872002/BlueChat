@@ -18,7 +18,9 @@ public sealed record UpdateManifest(
     [property: JsonPropertyName("url")] string Url,
     [property: JsonPropertyName("sha256")] string Sha256,
     [property: JsonPropertyName("size")] long Size,
-    [property: JsonPropertyName("signature")] string? Signature = null)
+    [property: JsonPropertyName("signature")] string? Signature = null,
+    // The installer a person downloads from the web app (T-904). Not signed: apps never read it, they update from Url alone.
+    [property: JsonPropertyName("setup"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Setup = null)
 {
     public const string ProductName = "bluechat-desktop";
 

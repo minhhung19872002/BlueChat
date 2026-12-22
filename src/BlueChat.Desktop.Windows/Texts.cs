@@ -28,6 +28,10 @@ internal static class Texts
 
     public static string Ok => "OK";
 
+    public static string UninstallQuestion => Vietnamese
+        ? "Gỡ BlueChat khỏi máy tính này? Bạn sẽ bị đăng xuất ở đây; các cuộc trò chuyện vẫn còn trên máy chủ."
+        : "Remove BlueChat from this computer? You will be signed out here; your chats stay on the server.";
+
     public static string Close => Vietnamese ? "Đóng" : "Close";
 
     public static string Reply => Vietnamese ? "Trả lời" : "Reply";

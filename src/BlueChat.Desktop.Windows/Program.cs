@@ -10,6 +10,14 @@ internal static class Program
     [STAThread]
     private static void Main(string[] arguments)
     {
+        if (arguments.Contains("--uninstall"))
+        {
+            ApplicationConfiguration.Initialize();
+            Texts.Language = DesktopSettings.Load().Language;
+            Installation.Uninstall(quiet: arguments.Contains("--quiet"));
+            return;
+        }
+
         // A newer copy installed by an update starts instead of this one.
         if (Updater.RunNewestCopy(arguments))
         {
@@ -49,6 +57,7 @@ internal static class Program
         }
 
         WindowsIntegration.RegisterScheme();
+        Installation.Register();
         WindowsIntegration.SetStartWithWindows(settings.StartWithWindows);
         Updater.RemoveOldCopies();
 
