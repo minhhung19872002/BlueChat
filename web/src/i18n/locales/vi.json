@@ -3631,6 +3631,28 @@
       "atNode": "Tại máy chủ (mất gói · jitter)",
       "atNodeHint": "Âm thanh của người này khi tới máy chủ media BlueChat trong phút vừa qua"
     },
+    "teamUsage": {
+      "title": "Sử dụng theo nhóm",
+      "find": "Tìm nhóm",
+      "failed": "Không tải được báo cáo. Hãy thử lại sau.",
+      "totals": "{active}/{teams} nhóm có hoạt động.",
+      "team": "Nhóm",
+      "privacy": "Quyền riêng tư",
+      "public": "Công khai",
+      "private": "Riêng tư",
+      "orgWide": "Toàn tổ chức",
+      "activeUsers": "Người hoạt động",
+      "activeGuests": "Khách hoạt động",
+      "activeExternal": "Người ngoài hoạt động",
+      "activeChannels": "Kênh hoạt động",
+      "activeSharedChannels": "Kênh chia sẻ hoạt động",
+      "meetings": "Cuộc họp",
+      "posts": "Bài đăng",
+      "replies": "Trả lời",
+      "mentions": "Tin có nhắc tên",
+      "reactions": "Cảm xúc",
+      "urgentMessages": "Tin khẩn"
+    },
     "usage": {
       "devices": "Số người theo thiết bị",
       "used": "Có dùng",

@@ -25,6 +25,17 @@ public sealed class AdminReportsController(IMediator mediator) : ControllerBase
     public async Task<IActionResult> UsageExport([FromQuery] DateTimeOffset from, [FromQuery] DateTimeOffset to, CancellationToken ct) =>
         File(System.Text.Encoding.UTF8.GetBytes(await mediator.Send(new ExportUsageReport(from, to), ct)), "text/csv; charset=utf-8", "usage.csv");
 
+    /// <summary>How each team was used over the last 7, 30, 90 or 180 days (T-905).</summary>
+    [HttpGet("team-usage")]
+    [RequirePermission(Permissions.ReportsView)]
+    public async Task<ApiResponse<TeamUsageReportDto>> TeamUsage([FromQuery] int days = 30, CancellationToken ct = default) =>
+        ApiResponse.Ok(await mediator.Send(new GetTeamUsageReport(days), ct));
+
+    [HttpGet("team-usage/export")]
+    [RequirePermission(Permissions.ReportsView)]
+    public async Task<IActionResult> TeamUsageExport([FromQuery] int days = 30, CancellationToken ct = default) =>
+        File(System.Text.Encoding.UTF8.GetBytes(await mediator.Send(new ExportTeamUsageReport(days), ct)), "text/csv; charset=utf-8", "team-usage.csv");
+
     [HttpGet("call-quality")]
     [RequirePermission(Permissions.ReportsView)]
     public async Task<ApiResponse<CallQualitySummaryDto>> CallQuality([FromQuery] DateTimeOffset from, [FromQuery] DateTimeOffset to, CancellationToken ct) =>

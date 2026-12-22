@@ -36,6 +36,13 @@ export interface UsageReport { from: string; to: string; activeUsers: number; ch
   /** People active in each kind of client. */
   platformUsers?: Record<string, number> }
 
+/** One team's use over the period (T-905); visibility: 0 public, 1 private, 2 org-wide. */
+export interface TeamUsageRow {
+  teamId: string; name: string; visibility: number; activeUsers: number; activeGuests: number; activeExternal: number; activeChannels: number;
+  activeSharedChannels: number; meetings: number; posts: number; replies: number; mentions: number; reactions: number; urgentMessages: number; lastActivity: string | null;
+}
+export interface TeamUsageReport { days: number; activeTeams: number; teams: TeamUsageRow[] }
+
 export interface NetworkSite { networkIp: string; networkRange: number; networkName: string; buildingName: string; city: string | null; country: string | null;
   insideCorp: boolean; publicIp: string | null }
 /** Problems name a line: columns, address, range, name, flag, overlap (with the other line), too_many. */
@@ -46,6 +53,8 @@ const period = (from: string, to: string) => `from=${encodeURIComponent(from)}&t
 export const reportsApi = {
   usage: (from: string, to: string) => request<UsageReport>("GET", `/api/v1/admin/reports/usage?${period(from, to)}`),
   usageCsvUrl: (from: string, to: string) => `${config().apiUrl}/api/v1/admin/reports/usage/export?${period(from, to)}`,
+  teamUsage: (days: number) => request<TeamUsageReport>("GET", `/api/v1/admin/reports/team-usage?days=${days}`),
+  teamUsageCsvUrl: (days: number) => `${config().apiUrl}/api/v1/admin/reports/team-usage/export?days=${days}`,
   callQuality: (from: string, to: string) =>
     request<CallQualitySummary>("GET", `/api/v1/admin/reports/call-quality?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
   callQualityOfCall: (callId: string) => request<CallQualityReport[]>("GET", `/api/v1/admin/reports/call-quality/calls/${callId}`),

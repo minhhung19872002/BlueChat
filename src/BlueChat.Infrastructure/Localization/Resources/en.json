@@ -193,6 +193,7 @@
   "error.meeting_expired": "This meeting's link has expired. Ask the organiser for a new one.",
   "error.team_visibility_fixed": "An org-wide team stays org-wide, and no other team can become one.",
   "error.blocked_users_too_many": "At most 200 people can be blocked.",
+  "error.team_usage_period_invalid": "Team usage covers the last 7, 30, 90 or 180 days.",
   "error.holidays_full": "The organisation already has 200 holidays. Delete one first.",
   "error.holiday_exists": "This holiday is already on that day.",
   "error.holiday_not_found": "This holiday no longer exists.",

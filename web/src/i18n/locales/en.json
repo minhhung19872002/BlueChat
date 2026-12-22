@@ -3631,6 +3631,28 @@
       "atNode": "At the server (loss · jitter)",
       "atNodeHint": "The person's audio as BlueChat's media server received it over the last minute"
     },
+    "teamUsage": {
+      "title": "Team usage",
+      "find": "Find a team",
+      "failed": "The report could not be loaded. Try again later.",
+      "totals": "{active} of {teams} teams active.",
+      "team": "Team",
+      "privacy": "Privacy",
+      "public": "Public",
+      "private": "Private",
+      "orgWide": "Org-wide",
+      "activeUsers": "Active people",
+      "activeGuests": "Active guests",
+      "activeExternal": "Active external people",
+      "activeChannels": "Active channels",
+      "activeSharedChannels": "Active shared channels",
+      "meetings": "Meetings",
+      "posts": "Posts",
+      "replies": "Replies",
+      "mentions": "Messages with mentions",
+      "reactions": "Reactions",
+      "urgentMessages": "Urgent messages"
+    },
     "usage": {
       "devices": "People by device",
       "used": "Used",

@@ -10,6 +10,7 @@ import { SecurityDetectionsAdmin } from "./SecurityDetectionsAdmin";
 import { CustomRolesAdmin } from "./CustomRolesAdmin";
 import { TeamsAdmin } from "./TeamsAdmin";
 import { TemplatesAdmin } from "./TemplatesAdmin";
+import { TeamUsageAdmin } from "./TeamUsageAdmin";
 import { UsageAdmin } from "./UsageAdmin";
 import { PoliciesAdmin } from "./PoliciesAdmin";
 import { AppsAdmin } from "./AppsAdmin";
@@ -50,6 +51,7 @@ export default function AdminPage() {
     {policies && <MeetingTemplatesAdmin canEdit={permissions.includes("chat.admin.policies.edit")} />}
     {policies && <RoomsAdmin canEdit={permissions.includes("chat.admin.policies.edit")} />}
     {reports && <UsageAdmin />}
+    {reports && <TeamUsageAdmin />}
     {reports && <CallQualityAdmin />}
     {compliance && <ComplianceAdmin canEdit={permissions.includes("chat.admin.compliance.edit")} />}
     {compliance && <BarriersDlpAdmin canEdit={permissions.includes("chat.admin.compliance.edit")} canSeeMatches={audit} />}
