@@ -14,7 +14,7 @@ namespace BlueChat.Api.Controllers;
 public sealed class AdminMessagingController(IMediator mediator) : ControllerBase
 {
     public sealed record SettingsBody(bool PriorityAccountChatControl, bool? NamePronunciation = null, bool? ChannelEmail = null,
-        bool? ExternalChatParticipantRestrictions = null);
+        bool? ExternalChatParticipantRestrictions = null, bool? PresencePrivacyMode = null);
 
     [HttpGet]
     [RequirePermission(Permissions.PoliciesView)]
@@ -24,5 +24,5 @@ public sealed class AdminMessagingController(IMediator mediator) : ControllerBas
     [RequirePermission(Permissions.PoliciesEdit)]
     public async Task<ApiResponse<MessagingSettingsDto>> Put(SettingsBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new SetMessagingSettings(body.PriorityAccountChatControl, body.NamePronunciation, body.ChannelEmail,
-            body.ExternalChatParticipantRestrictions), ct));
+            body.ExternalChatParticipantRestrictions, body.PresencePrivacyMode), ct));
 }

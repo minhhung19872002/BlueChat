@@ -471,8 +471,9 @@ public sealed class GetPresenceHandler(BlueChatDbContext db, ICurrentUser curren
         CancellationToken ct)
     {
         var mine = await db.Tenants.AsNoTracking().Where(t => t.Id == currentUser.TenantId).Select(t => t.BlueIdTenantId).SingleAsync(ct);
+        // Not of an organisation in privacy mode (T-896), whatever its external access says.
         var theirs = await db.Tenants.IgnoreQueryFilters().AsNoTracking()
-            .Where(t => t.Id == partnerTenantId && t.DeletedAt == null && t.Status == TenantStatus.Active).Select(t => t.BlueIdTenantId).SingleOrDefaultAsync(ct);
+            .Where(t => t.Id == partnerTenantId && !t.PresencePrivacyMode && t.DeletedAt == null && t.Status == TenantStatus.Active).Select(t => t.BlueIdTenantId).SingleOrDefaultAsync(ct);
         if (theirs is null || await access.BetweenAsync(mine, theirs, ct) is not { ExternalOutbound: true }
             || !(await policies.ExternalAccessAsync(currentUser.UserId, ct)).AllowExternalChat)
         {

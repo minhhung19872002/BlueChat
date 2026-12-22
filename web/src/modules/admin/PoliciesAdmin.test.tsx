@@ -5,7 +5,7 @@ import "../../i18n";
 
 const policies = { list: vi.fn(), create: vi.fn(), update: vi.fn(), makeDefault: vi.fn(), remove: vi.fn(), assign: vi.fn(), unassign: vi.fn(), effective: vi.fn(),
   groupAssignments: vi.fn().mockResolvedValue([]), assignGroup: vi.fn(), removeGroup: vi.fn(), directoryGroups: vi.fn(),
-  messagingSettings: vi.fn().mockResolvedValue({ priorityAccountChatControl: false }), setMessagingSettings: vi.fn(), setExternalChatParticipantRestrictions: vi.fn(),
+  messagingSettings: vi.fn().mockResolvedValue({ priorityAccountChatControl: false }), setMessagingSettings: vi.fn(), setExternalChatParticipantRestrictions: vi.fn(), setPresencePrivacyMode: vi.fn(),
   meetingSettings: vi.fn().mockResolvedValue({ feedbackSurveyForAnonymousUsers: true }), setMeetingSettings: vi.fn() };
 const people = vi.fn();
 const allTemplates = vi.fn().mockResolvedValue([]);
@@ -203,6 +203,16 @@ describe("messaging settings (T-743)", () => {
     expect((box as HTMLInputElement).checked).toBe(false);
     fireEvent.click(box);
     await waitFor(() => expect(policies.setExternalChatParticipantRestrictions).toHaveBeenCalledWith(false, true));
+  });
+
+  it("hides presence from other organisations when turned on (T-896)", async () => {
+    policies.list.mockResolvedValue([]);
+    policies.setPresencePrivacyMode.mockResolvedValue({ priorityAccountChatControl: false, namePronunciation: true, presencePrivacyMode: true });
+    show();
+    const box = await screen.findByRole("checkbox", { name: "Hide presence from other organisations (privacy mode)" });
+    expect((box as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(box);
+    await waitFor(() => expect(policies.setPresencePrivacyMode).toHaveBeenCalledWith(false, true));
   });
 
   it("turns the guests' feedback survey off for the organisation (T-804)", async () => {

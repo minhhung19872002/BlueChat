@@ -299,6 +299,16 @@ public sealed class ExternalChatsTests(StackFixture stack)
         (await ann.PostAsJsonAsync($"/api/v1/chats/{annChat}/messages", new { clientMessageId = Guid.NewGuid(), text = "policy back" })).IsSuccessStatusCode
             .Should().BeTrue();
 
+        // Ben's organisation in privacy mode (T-896): his presence is not shown outside it, though they may still chat.
+        async Task PrivacyAsync(bool on) => (await DataAsync(await southAdmin.PutAsJsonAsync("/api/v1/admin/messaging-settings",
+            new { priorityAccountChatControl = false, presencePrivacyMode = on }))).GetProperty("presencePrivacyMode").GetBoolean().Should().Be(on);
+        (await DataAsync(await ann.GetAsync($"/api/v1/presence?ids={benThere}"))).GetArrayLength().Should().Be(1);
+        await PrivacyAsync(true);
+        (await DataAsync(await ann.GetAsync($"/api/v1/presence?ids={benThere}"))).GetArrayLength().Should().Be(0);
+        (await ann.PostAsJsonAsync($"/api/v1/chats/{annChat}/messages", new { clientMessageId = Guid.NewGuid(), text = "privacy mode" })).IsSuccessStatusCode
+            .Should().BeTrue();
+        await PrivacyAsync(false);
+
         // Ben blocks Ann: she cannot write to him, start the chat again or see his presence; he cannot write until he unblocks.
         await DataAsync(await ben.PutAsJsonAsync($"/api/v1/chats/{benChatId}/external-request", new { blocked = true }));
         var refusedByBlock = await ann.PostAsJsonAsync($"/api/v1/chats/{annChat}/messages", new { clientMessageId = Guid.NewGuid(), text = "hello?" });

@@ -3273,6 +3273,8 @@
       "orgPriorityChatControl": "Kiểm soát chat cho tài khoản ưu tiên",
       "namePronunciation": "Phát âm tên",
       "channelEmail": "Email vào kênh",
+      "presencePrivacy": "Ẩn trạng thái với tổ chức khác (chế độ riêng tư)",
+      "presencePrivacyHelp": "Người ở tổ chức khác không bao giờ thấy trạng thái của người trong tổ chức bạn, dù truy cập bên ngoài cho phép.",
       "externalChatRestrictions": "Giới hạn người được ở trong nhóm chat với tổ chức khác",
       "externalChatRestrictionsHelp": "Khi bật, người có chính sách truy cập bên ngoài không cho chat với tổ chức khác sẽ không được thêm vào nhóm chat có người của tổ chức khác. Cuộc họp và kênh chia sẻ không bị ảnh hưởng.",
       "channelEmailHelp": "Người trong nhóm lấy được địa chỉ email cho kênh; email gửi tới đó thành bài đăng trong kênh.",

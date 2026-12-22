@@ -3273,6 +3273,8 @@
       "orgPriorityChatControl": "Priority account chat control",
       "namePronunciation": "Name pronunciation",
       "channelEmail": "Email to channels",
+      "presencePrivacy": "Hide presence from other organisations (privacy mode)",
+      "presencePrivacyHelp": "People in other organisations never see whether yours are available, whatever external access allows.",
       "externalChatRestrictions": "Restrict who can be in group chats with other organisations",
       "externalChatRestrictionsHelp": "When on, people whose external access policy doesn't allow chats with other organisations can't be added to group chats that include people from another organisation. Meetings and shared channels aren't affected.",
       "channelEmailHelp": "People in teams can get an email address for a channel; mail sent to it becomes a post in the channel.",

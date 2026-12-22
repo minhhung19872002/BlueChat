@@ -83,6 +83,10 @@ public sealed class Tenant : Entity
     /// does not allow chatting with other organisations cannot be in group chats that have people of another organisation.</summary>
     public bool ExternalChatParticipantRestrictions { get; set; }
 
+    /// <summary>Privacy mode (T-896; Microsoft Learn presence-admins, updated 2026-12-09, read 2026-12-22): "When privacy mode is enabled,
+    /// presence is never shared outside your organization, regardless of your external access settings." Off unless turned on.</summary>
+    public bool PresencePrivacyMode { get; set; }
+
     /// <summary>Team expiration policy (T-741): how many days a team lives without renewal; null when expiration is off (the default).</summary>
     public int? TeamLifetimeDays { get; set; }
 

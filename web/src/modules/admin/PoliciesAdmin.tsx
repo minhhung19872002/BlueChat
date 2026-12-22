@@ -502,6 +502,14 @@ function MessagingSettings({ canEdit }: { canEdit: boolean }) {
           .then((saved) => queryClient.setQueryData(["admin-messaging-settings"], saved)).catch(() => setFailed(true));
       }} />{" "}{t("admin.policies.externalChatRestrictions")}</label>
     <p>{t("admin.policies.externalChatRestrictionsHelp")}</p>
+    {/* Privacy mode (T-896; Set-CsPrivacyConfiguration EnablePrivacyMode). */}
+    <label><input type="checkbox" checked={settings.data.presencePrivacyMode === true} disabled={!canEdit}
+      onChange={(event) => {
+        setFailed(false);
+        void policiesApi.setPresencePrivacyMode(settings.data!.priorityAccountChatControl, event.target.checked)
+          .then((saved) => queryClient.setQueryData(["admin-messaging-settings"], saved)).catch(() => setFailed(true));
+      }} />{" "}{t("admin.policies.presencePrivacy")}</label>
+    <p>{t("admin.policies.presencePrivacyHelp")}</p>
     {failed && <p role="alert">{t("error.generic")}</p>}
   </section>;
 }

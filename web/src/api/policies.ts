@@ -12,7 +12,9 @@ export interface PolicyGroupAssignment { id: string; type: number; policyId: str
 
 export interface MessagingSettings { priorityAccountChatControl: boolean; namePronunciation: boolean; channelEmail?: boolean;
   /** T-831: people whose external access policy blocks other organisations cannot be added to group chats with external people. */
-  externalChatParticipantRestrictions?: boolean }
+  externalChatParticipantRestrictions?: boolean;
+  /** T-896: presence is never shown to other organisations. */
+  presencePrivacyMode?: boolean }
 
 /** The organisation's meeting settings: guests' survey (T-804) and what meeting invitations carry (T-819, "Email invitation"). */
 export interface MeetingSettings {
@@ -49,6 +51,8 @@ export const policiesApi = {
     request<MessagingSettings>("PUT", "/api/v1/admin/messaging-settings", { priorityAccountChatControl, channelEmail }),
   setExternalChatParticipantRestrictions: (priorityAccountChatControl: boolean, on: boolean) =>
     request<MessagingSettings>("PUT", "/api/v1/admin/messaging-settings", { priorityAccountChatControl, externalChatParticipantRestrictions: on }),
+  setPresencePrivacyMode: (priorityAccountChatControl: boolean, on: boolean) =>
+    request<MessagingSettings>("PUT", "/api/v1/admin/messaging-settings", { priorityAccountChatControl, presencePrivacyMode: on }),
   /** The organisation's meeting settings (T-804): feedbackSurveyForAnonymousUsers, guests' survey when a meeting ends. */
   meetingSettings: () => request<MeetingSettings>("GET", "/api/v1/admin/meeting-settings"),
   /** The whole set: invitation fields left out are cleared. */

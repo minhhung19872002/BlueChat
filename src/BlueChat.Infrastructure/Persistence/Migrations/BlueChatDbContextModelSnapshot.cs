@@ -8561,6 +8561,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(50)")
                         .HasColumnName("plan");
 
+                    b.Property<bool>("PresencePrivacyMode")
+                        .HasColumnType("boolean")
+                        .HasColumnName("presence_privacy_mode");
+
                     b.Property<bool>("PriorityChatControl")
                         .HasColumnType("boolean")
                         .HasColumnName("priority_chat_control");
