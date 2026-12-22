@@ -63,6 +63,8 @@
   "error.team_label_privacy_locked": "The team's sensitivity label sets who can join. Change the label first.",
   "error.team_label_no_guests": "The team's sensitivity label doesn't allow guests.",
   "error.team_label_sharing": "The team's sensitivity label doesn't allow sharing the channel with this team.",
+  "error.team_label_required": "Choose a sensitivity label for the team. Your organization requires one.",
+  "error.team_label_shared_channels": "The team has shared channels, so its sensitivity label can't be removed or replaced.",
   "error.meeting_label_required": "Your organization requires a sensitivity label on meetings. Choose one.",
   "error.breakouts_disabled": "The organizer's meeting policy doesn't allow breakout rooms.",
   "error.meeting_notes_disabled": "Your meeting policy doesn't allow you to take shared meeting notes.",

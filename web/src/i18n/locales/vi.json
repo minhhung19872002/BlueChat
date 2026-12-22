@@ -893,7 +893,8 @@
       "sharing2": "Kênh chia sẻ: chỉ nhóm cùng nhãn",
       "sharing3": "Kênh chia sẻ: chỉ nhóm riêng tư",
       "privacyLocked": "Do nhãn độ nhạy quy định.",
-      "copied": "Bản sao giữ nhãn độ nhạy {name}."
+      "copied": "Bản sao giữ nhãn độ nhạy {name}.",
+      "sharedFixed": "Nhóm có kênh chia sẻ nên không đổi nhãn được."
     },
     "privateHint": "Chủ nhóm thêm người.",
     "public": "Công khai",
@@ -3298,6 +3299,10 @@
       "anyTeam": "Nhóm bất kỳ",
       "allowGuests": "Chủ nhóm thêm được khách",
       "discoverable": "Tìm thấy được nhóm riêng tư mang nhãn này",
+      "isDefault": "Mặc định cho nhóm mới",
+      "makeDefault": "Mặc định gắn cho nhóm mới",
+      "change": "Sửa nhãn",
+      "changeHint": "Các nhóm mang nhãn này đổi theo ngay khi lưu. Khách đang ở trong nhóm vẫn ở lại.",
       "confirmDelete": "Xoá nhãn độ nhạy \"{name}\"? Các nhóm mang nhãn giữ quyền riêng tư hiện tại và chủ nhóm đổi lại được."
     },
     "meetingLabels": {
@@ -3650,6 +3655,7 @@
         "broadcastPremiumApps": "Thăm dò cho người dự town hall",
         "enablePrivateTeamDiscovery": "Tìm thấy nhóm riêng tư",
         "allowOrgWideTeamCreation": "Tạo nhóm toàn tổ chức",
+        "requireTeamLabel": "Bắt buộc gắn nhãn độ nhạy cho nhóm mới",
         "allowChannelSharingToExternalUser": "Mời người của tổ chức khác vào kênh chia sẻ",
         "allowUserToParticipateInExternalSharedChannel": "Tham gia kênh chia sẻ của tổ chức khác",
         "receiveSurveysMode": "Khảo sát chất lượng cuộc gọi",

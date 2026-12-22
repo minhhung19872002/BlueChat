@@ -13,7 +13,7 @@ public sealed record MeDto(
     bool PrivateCalling = true, bool MeetNow = true, bool ScheduleMeetings = true, bool ScheduleChannelMeetings = true, bool CloudRecording = true,
     bool Webinars = true, bool TownHalls = true, bool PublicWebinars = true, bool PublicTownHalls = true,
     bool CreateTeams = true, bool PrivateChannels = true, bool SharedChannels = true, bool Feedback = true, bool ReadingView = true,
-    bool ScheduleSendSuggestions = true, bool RequireMeetingLabel = false,
+    bool ScheduleSendSuggestions = true, bool RequireMeetingLabel = false, bool RequireTeamLabel = false,
     bool MeetingReactions = true, bool SharedNotes = true, string EngagementReport = "Enabled",
     bool CopyRestriction = true, bool MeetingQa = true, bool PrivateMeetNow = true,
     bool MeetingChat = true, bool AutoRecording = true, bool ChooseRecorders = true,
@@ -95,6 +95,8 @@ public sealed class GetMeHandler(BlueChatDbContext db, ICurrentUser me, IMediato
             messaging.AllowScheduleSendSuggestions,
             // A sensitivity label on every meeting I schedule (T-610).
             meeting.RequireMeetingLabel,
+            // A sensitivity label on every team I create (T-923).
+            teams.RequireTeamLabel,
             // Reactions in the meetings I organise (T-614).
             meeting.AllowMeetingReactions,
             // Writing meetings' shared notes (T-616).

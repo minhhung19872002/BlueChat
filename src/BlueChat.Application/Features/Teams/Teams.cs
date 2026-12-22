@@ -621,7 +621,8 @@ public sealed class CreateTeamHandler(BlueChatDbContext db, ICurrentUser current
             throw AppException.Forbidden("team_template_hidden");
         }
 
-        var label = request.LabelId is { } labelId ? await TeamLabelRules.RequireAsync(db, labelId, ct) : null;
+        var label = await TeamLabelRules.ForNewTeamAsync(db, request.LabelId, request.Visibility,
+            (await policies.TeamsAsync(currentUser.UserId, ct)).RequireTeamLabel, ct);
         var visibility = TeamLabelRules.Privacy(label, request.Visibility);
         var guests = await TeamAccess.GuestsAmongAsync(db, others, ct);
         TeamLabelRules.RequireGuestsAllowed(label, guests.Count > 0);
@@ -690,7 +691,7 @@ public sealed class CreateTeamHandler(BlueChatDbContext db, ICurrentUser current
 }
 
 public sealed class UpdateTeamHandler(BlueChatDbContext db, TeamAccess access, ICurrentUser currentUser, BlueChat.Infrastructure.Audit.AuditWriter audit,
-    TimeProvider clock) : IRequestHandler<UpdateTeam, TeamDto>
+    TimeProvider clock, IPolicyResolver policies) : IRequestHandler<UpdateTeam, TeamDto>
 {
     public async Task<TeamDto> Handle(UpdateTeam request, CancellationToken ct)
     {
@@ -699,6 +700,11 @@ public sealed class UpdateTeamHandler(BlueChatDbContext db, TeamAccess access, I
         var before = await TeamLabelRules.OfAsync(db, team, ct);
         var label = request.LabelId is not { } labelId ? before : labelId == Guid.Empty ? null : await TeamLabelRules.RequireAsync(db, labelId, ct);
         var labelled = label?.Id != before?.Id;
+        if (labelled && before is not null)
+        {
+            await TeamLabelRules.RequireReplaceableAsync(db, team, label, (await policies.TeamsAsync(currentUser.UserId, ct)).RequireTeamLabel, ct);
+        }
+
         var asked = request.Visibility;
         if (label?.Privacy is { } set)
         {

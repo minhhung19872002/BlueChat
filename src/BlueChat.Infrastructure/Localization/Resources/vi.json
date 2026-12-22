@@ -63,6 +63,8 @@
   "error.team_label_privacy_locked": "Nhãn độ nhạy của nhóm quy định ai được tham gia. Hãy đổi nhãn trước.",
   "error.team_label_no_guests": "Nhãn độ nhạy của nhóm không cho phép khách.",
   "error.team_label_sharing": "Nhãn độ nhạy của nhóm không cho chia sẻ kênh với nhóm này.",
+  "error.team_label_required": "Hãy chọn nhãn độ nhạy cho nhóm. Tổ chức yêu cầu nhóm phải có nhãn.",
+  "error.team_label_shared_channels": "Nhóm có kênh chia sẻ nên không gỡ hay thay nhãn độ nhạy được.",
   "error.meeting_label_required": "Tổ chức yêu cầu cuộc họp phải có nhãn độ nhạy. Hãy chọn một nhãn.",
   "error.breakouts_disabled": "Chính sách cuộc họp của người tổ chức không cho phép phòng nhóm nhỏ.",
   "error.meeting_notes_disabled": "Chính sách cuộc họp không cho phép bạn ghi chú chung trong cuộc họp.",

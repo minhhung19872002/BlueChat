@@ -4,8 +4,8 @@ import { useTranslation } from "react-i18next";
 import { api, ApiError } from "../../api/client";
 import { adminTeamsApi, TagManagers, type AdminChannel, type AdminTeam, type TagManagement } from "../../api/adminTeams";
 import { NO_LABEL, teamLabelsApi } from "../../api/teamLabels";
-import { TeamRole, TeamVisibility, type Team, type TeamSettings } from "../../api/types";
-import { TeamLabelSelect } from "../teams/TeamLabelSelect";
+import { ChannelType, TeamRole, TeamVisibility, type Team, type TeamSettings } from "../../api/types";
+import { TeamLabelSelect, useNewTeamLabel } from "../teams/TeamLabelSelect";
 import { TEAM_PERMISSIONS } from "../teams/teamPermissions";
 
 /**
@@ -106,9 +106,9 @@ function NewTeam({ run }: { run: (work: Promise<unknown>) => void }) {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const labels = useLabels();
-  const [labelId, setLabelId] = useState<string | null>(null);
+  const fresh = useNewTeamLabel(labels);
   const [asked, setVisibility] = useState<number>(TeamVisibility.Private);
-  const privacy = labels.find((label) => label.id === labelId)?.privacy ?? null;
+  const privacy = labels.find((label) => label.id === fresh.labelId)?.privacy ?? null;
   const visibility = privacy ?? asked;
   const [owners, setOwners] = useState<{ userId: string; displayName: string }[]>([]);
   const [query, setQuery] = useState("");
@@ -116,11 +116,11 @@ function NewTeam({ run }: { run: (work: Promise<unknown>) => void }) {
   return <form className="bc-admin-form" aria-label={t("admin.teams.addTeam")} onSubmit={(event) => {
     event.preventDefault();
     run(adminTeamsApi.create({ name: name.trim(), description: description.trim() || null, visibility, firstChannelName: t("admin.teams.firstChannel"),
-      ownerIds: owners.map((owner) => owner.userId), ...(labelId ? { labelId } : {}) }));
+      ownerIds: owners.map((owner) => owner.userId), ...fresh.body }));
   }}>
     <label>{t("teams.name")}<input value={name} maxLength={256} onChange={(event) => setName(event.target.value)} /></label>
     <label>{t("teams.description")}<textarea value={description} maxLength={1024} onChange={(event) => setDescription(event.target.value)} /></label>
-    <TeamLabelSelect labels={labels} value={labelId} onChange={setLabelId} />
+    <TeamLabelSelect labels={labels} value={fresh.labelId} onChange={fresh.setLabelId} />
     <label>{t("teams.visibility")}
       <select value={visibility} disabled={privacy !== null} onChange={(event) => setVisibility(Number(event.target.value))}>
         <option value={TeamVisibility.Private}>{t("teams.private")}</option><option value={TeamVisibility.Public}>{t("teams.public")}</option>
@@ -130,7 +130,7 @@ function NewTeam({ run }: { run: (work: Promise<unknown>) => void }) {
       <button type="button" onClick={() => { setOwners([...owners, { userId: p.userId, displayName: p.displayName }]); setQuery(""); }}>{p.displayName}</button></li>)}</ul>}
     {owners.length > 0 && <ul>{owners.map((o) => <li key={o.userId}>{o.displayName}{" "}
       <button type="button" aria-label={t("admin.teams.removeOwner", { name: o.displayName })} onClick={() => setOwners(owners.filter((x) => x.userId !== o.userId))}>{t("admin.teams.remove")}</button></li>)}</ul>}
-    <button type="submit" disabled={!name.trim() || owners.length === 0}>{t("admin.teams.create")}</button>
+    <button type="submit" disabled={!name.trim() || owners.length === 0 || fresh.missing}>{t("admin.teams.create")}</button>
   </form>;
 }
 
@@ -158,7 +158,8 @@ function TeamEditForm({ team, run }: { team: Team; run: (work: Promise<unknown>)
   }}>
     <label>{t("teams.name")}<input value={name} maxLength={256} onChange={(event) => setName(event.target.value)} /></label>
     <label>{t("teams.description")}<textarea value={description} maxLength={1024} onChange={(event) => setDescription(event.target.value)} /></label>
-    <TeamLabelSelect labels={team.visibility === TeamVisibility.OrgWide ? labels.filter((label) => label.privacy === null) : labels} value={labelId} onChange={setLabelId} />
+    <TeamLabelSelect labels={team.visibility === TeamVisibility.OrgWide ? labels.filter((label) => label.privacy === null) : labels} value={labelId} onChange={setLabelId}
+      fixed={!!team.label && team.channels.some((channel) => channel.type === ChannelType.Shared)} />
     {team.visibility !== TeamVisibility.OrgWide && <label>{t("teams.visibility")}
       <select value={visibility} disabled={privacy !== null} onChange={(event) => setVisibility(Number(event.target.value))}>
         <option value={TeamVisibility.Private}>{t("teams.private")}</option><option value={TeamVisibility.Public}>{t("teams.public")}</option>

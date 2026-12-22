@@ -73,6 +73,9 @@ public sealed class TeamLabel : Entity
     public bool Discoverable { get; set; } = true;
 
     public TeamLabelSharing Sharing { get; set; }
+
+    /// <summary>Goes on new teams until their creator chooses another (T-923); one label of the organisation at most.</summary>
+    public bool IsDefault { get; set; }
 }
 
 /// <summary>Which other teams may be invited to the shared channels of a team with the label (T-918).</summary>

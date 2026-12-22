@@ -893,7 +893,8 @@
       "sharing2": "Shared channels: teams with the same label only",
       "sharing3": "Shared channels: private teams only",
       "privacyLocked": "Set by the sensitivity label.",
-      "copied": "The copy keeps the sensitivity label {name}."
+      "copied": "The copy keeps the sensitivity label {name}.",
+      "sharedFixed": "The team has shared channels, so its label can't be changed."
     },
     "privateHint": "Owners add people.",
     "public": "Public",
@@ -3298,6 +3299,10 @@
       "anyTeam": "Any team",
       "allowGuests": "Owners can add guests",
       "discoverable": "People can discover private teams with this label",
+      "isDefault": "Default for new teams",
+      "makeDefault": "Apply to new teams by default",
+      "change": "Change label",
+      "changeHint": "Teams with this label change as soon as you save. Guests already in them stay.",
       "confirmDelete": "Delete the sensitivity label \"{name}\"? Teams with it keep their privacy, and their owners can change it again."
     },
     "meetingLabels": {
@@ -3650,6 +3655,7 @@
         "broadcastPremiumApps": "Polls for town hall attendees",
         "enablePrivateTeamDiscovery": "Discover private teams",
         "allowOrgWideTeamCreation": "Create org-wide teams",
+        "requireTeamLabel": "Require a sensitivity label on new teams",
         "allowChannelSharingToExternalUser": "Invite people of other organisations to shared channels",
         "allowUserToParticipateInExternalSharedChannel": "Join shared channels of other organisations",
         "receiveSurveysMode": "Call quality survey",

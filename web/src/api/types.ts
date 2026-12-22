@@ -228,6 +228,8 @@ export interface Me {
   meetNow?: boolean;
   /** A sensitivity label on every meeting I schedule, while the organisation has labels (T-610). */
   requireMeetingLabel?: boolean;
+  /** A sensitivity label on every team I create, while the organisation has team labels (T-923). */
+  requireTeamLabel?: boolean;
   /** Reactions in the meetings I organise (meeting policy, T-614). */
   meetingReactions?: boolean;
   /** Writing meetings' shared notes (meeting policy, T-616). */

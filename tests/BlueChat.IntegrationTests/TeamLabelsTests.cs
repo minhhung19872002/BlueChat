@@ -103,11 +103,91 @@ public sealed class TeamLabelsTests(StackFixture stack)
         await Refused(await ann.PostAsync(Share(open), null), HttpStatusCode.BadRequest, "team_label_sharing");
         await DataAsync(await ann.PostAsync(Share(twin), null));
 
-        // Without the label the public team gets in; "private teams only" sends it out again and leaves the private one.
-        await DataAsync(await ann.PutAsJsonAsync($"/api/v1/teams/{host}", new { name = "Host", labelId = Guid.Empty }));
-        (await DataAsync(await ann.PostAsync(Share(open), null))).GetArrayLength().Should().Be(2);
-        await DataAsync(await ann.PutAsJsonAsync($"/api/v1/teams/{host}", new { name = "Host", labelId = priv }));
-        (await DataAsync(await ann.GetAsync($"/api/v1/teams/{host}/channels/{channel}/shares"))).EnumerateArray().Single().GetProperty("teamId").GetGuid().Should().Be(twin);
-        await Refused(await ann.PostAsync(Share(open), null), HttpStatusCode.BadRequest, "team_label_sharing");
+        // While a team has shared channels its label stays (T-923).
+        await Refused(await ann.PutAsJsonAsync($"/api/v1/teams/{host}", new { name = "Host", labelId = Guid.Empty }), HttpStatusCode.BadRequest, "team_label_shared_channels");
+        await Refused(await admin.PutAsJsonAsync($"/api/v1/admin/teams/{host}", new { name = "Host", labelId = priv }), HttpStatusCode.BadRequest, "team_label_shared_channels");
+
+        // A team without a label gets its first: "private teams only" sends the public team out again and leaves the private one.
+        var plain = await TeamAsync(ann, "Plain host");
+        var both = (await DataAsync(await ann.PostAsJsonAsync($"/api/v1/teams/{plain}/channels", new { name = "Both", type = (int)ChannelType.Shared }))).GetProperty("id").GetGuid();
+        string ShareBoth(Guid target) => $"/api/v1/teams/{plain}/channels/{both}/shares/{target}";
+        await DataAsync(await ann.PostAsync(ShareBoth(twin), null));
+        (await DataAsync(await ann.PostAsync(ShareBoth(open), null))).GetArrayLength().Should().Be(2);
+        await DataAsync(await ann.PutAsJsonAsync($"/api/v1/teams/{plain}", new { name = "Plain host", labelId = priv }));
+        (await DataAsync(await ann.GetAsync($"/api/v1/teams/{plain}/channels/{both}/shares"))).EnumerateArray().Single().GetProperty("teamId").GetGuid().Should().Be(twin);
+        await Refused(await ann.PostAsync(ShareBoth(open), null), HttpStatusCode.BadRequest, "team_label_sharing");
+    }
+
+    [Fact]
+    public async Task A_changed_label_changes_the_teams_that_carry_it()
+    {
+        var tenant = "tlabel-" + Guid.NewGuid().ToString("N")[..10];
+        var (admin, _) = await PersonAsync(tenant, "Admin", ["Chat.Admin"]);
+        var (ann, _) = await PersonAsync(tenant, "Ann");
+        var label = await LabelAsync(admin, "Work");
+        await LabelAsync(admin, "Other");
+        var host = await TeamAsync(ann, "Host", TeamVisibility.Public, label);
+        var gone = await TeamAsync(ann, "Gone", TeamVisibility.Public, label);
+        var plain = await TeamAsync(ann, "Plain", TeamVisibility.Public);
+        var channel = (await DataAsync(await ann.PostAsJsonAsync($"/api/v1/teams/{host}/channels", new { name = "Together", type = (int)ChannelType.Shared }))).GetProperty("id").GetGuid();
+        await DataAsync(await ann.PostAsync($"/api/v1/teams/{host}/channels/{channel}/shares/{plain}", null));
+        await DataAsync(await ann.PostAsJsonAsync($"/api/v1/teams/{host}/guests", new { email = "lan@doitac.vn" }));
+        (await ann.DeleteAsync($"/api/v1/teams/{gone}")).EnsureSuccessStatusCode();
+
+        string Path(Guid id) => $"/api/v1/admin/team-labels/{id}";
+        (await ann.PutAsJsonAsync(Path(label), new { name = "Mine" })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        await Refused(await admin.PutAsJsonAsync(Path(Guid.NewGuid()), new { name = "X" }), HttpStatusCode.NotFound, "team_label_not_found");
+        await Refused(await admin.PutAsJsonAsync(Path(label), new { name = "Other" }), HttpStatusCode.Conflict, "team_label_name_taken");
+        var changed = await DataAsync(await admin.PutAsJsonAsync(Path(label), new { name = "Work only", privacy = (int)TeamVisibility.Private, allowGuests = false, sharing = (int)TeamLabelSharing.PrivateTeamOnly }));
+        changed.GetProperty("name").GetString().Should().Be("Work only");
+
+        // The team is private now, its guest stays, no other comes, and the public team is out of the shared channel; other teams are untouched.
+        var teams = (await DataAsync(await ann.GetAsync("/api/v1/teams"))).EnumerateArray().ToDictionary(t => t.GetProperty("id").GetGuid());
+        (teams[host].GetProperty("visibility").GetInt32(), teams[host].GetProperty("label").GetProperty("name").GetString(), teams[plain].GetProperty("visibility").GetInt32())
+            .Should().Be((1, "Work only", 0));
+        (await DataAsync(await ann.GetAsync($"/api/v1/teams/{host}/members"))).GetArrayLength().Should().Be(2);
+        await Refused(await ann.PostAsJsonAsync($"/api/v1/teams/{host}/guests", new { email = "mai@doitac.vn" }), HttpStatusCode.BadRequest, "team_label_no_guests");
+        (await DataAsync(await ann.GetAsync($"/api/v1/teams/{host}/channels/{channel}/shares"))).GetArrayLength().Should().Be(0);
+
+        // A deleted team that comes back has the label's privacy too.
+        (await admin.PostAsync($"/api/v1/admin/teams/{gone}/restore", null)).EnsureSuccessStatusCode();
+        (await DataAsync(await ann.GetAsync("/api/v1/teams"))).EnumerateArray().Single(t => t.GetProperty("id").GetGuid() == gone).GetProperty("visibility").GetInt32().Should().Be(1);
+    }
+
+    [Fact]
+    public async Task New_teams_get_the_default_label_and_must_have_one_where_the_policy_says_so()
+    {
+        var tenant = "tlabel-" + Guid.NewGuid().ToString("N")[..10];
+        var (admin, _) = await PersonAsync(tenant, "Admin", ["Chat.Admin"]);
+        var (ann, annId) = await PersonAsync(tenant, "Ann");
+        var bare = await TeamAsync(ann, "Before");
+        async Task<JsonElement> New(string name, Guid? labelId = null) =>
+            await DataAsync(await ann.PostAsJsonAsync("/api/v1/teams", new { name, visibility = 0, firstChannelName = "General", labelId }));
+        static string? LabelOf(JsonElement team) => team.GetProperty("label") is { ValueKind: JsonValueKind.Object } label ? label.GetProperty("name").GetString() : null;
+
+        // Required, but the organisation has no label yet: nothing to choose, nothing asked.
+        await DataAsync(await admin.PostAsJsonAsync("/api/v1/admin/policies", new { type = (int)PolicyType.Teams, name = "Global", settings = new { requireTeamLabel = true } }));
+        LabelOf(await New("No labels yet")).Should().BeNull();
+        var first = await LabelAsync(admin, "First");
+        (await DataAsync(await ann.GetAsync("/api/v1/me"))).GetProperty("requireTeamLabel").GetBoolean().Should().BeTrue();
+        await Refused(await ann.PostAsJsonAsync("/api/v1/teams", new { name = "X", firstChannelName = "General" }), HttpStatusCode.BadRequest, "team_label_required");
+        await Refused(await ann.PostAsJsonAsync($"/api/v1/teams/{bare}/copy", new { name = "Copy" }), HttpStatusCode.BadRequest, "team_label_required");
+        LabelOf(await DataAsync(await ann.PostAsJsonAsync($"/api/v1/teams/{bare}/copy", new { name = "Copy", labelId = first }))).Should().Be("First");
+        var made = await New("Labelled", first);
+        await Refused(await ann.PutAsJsonAsync($"/api/v1/teams/{made.GetProperty("id").GetGuid()}", new { name = "Labelled", labelId = Guid.Empty }), HttpStatusCode.BadRequest, "team_label_required");
+
+        // The default: one at a time, on every new team, also one an admin makes; "none" is still refused.
+        await DataAsync(await admin.PutAsJsonAsync($"/api/v1/admin/team-labels/{first}", new { name = "First", @default = true }));
+        await DataAsync(await admin.PostAsJsonAsync("/api/v1/admin/team-labels", new { name = "Second", privacy = (int)TeamVisibility.Private, @default = true }));
+        (await DataAsync(await ann.GetAsync("/api/v1/team-labels"))).EnumerateArray().Where(l => l.GetProperty("default").GetBoolean()).Select(l => l.GetProperty("name").GetString())
+            .Should().BeEquivalentTo("Second");
+        var byDefault = await New("By default");
+        (LabelOf(byDefault), byDefault.GetProperty("visibility").GetInt32()).Should().Be(("Second", 1));
+        LabelOf(await New("Chosen", first)).Should().Be("First");
+        await Refused(await ann.PostAsJsonAsync("/api/v1/teams", new { name = "X", firstChannelName = "General", labelId = Guid.Empty }), HttpStatusCode.BadRequest, "team_label_required");
+        LabelOf(await DataAsync(await admin.PostAsJsonAsync("/api/v1/admin/teams", new { name = "Adm", visibility = 0, firstChannelName = "General", ownerIds = new[] { annId } }))).Should().Be("Second");
+
+        // Teams made before keep going without one.
+        LabelOf(await DataAsync(await ann.PutAsJsonAsync($"/api/v1/teams/{bare}", new { name = "Before 2" }))).Should().BeNull();
     }
 }

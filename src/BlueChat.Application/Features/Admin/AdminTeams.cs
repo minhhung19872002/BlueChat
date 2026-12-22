@@ -214,7 +214,8 @@ public sealed class AdminUpdateTeamHandler(BlueChatDbContext db, TeamAccess acce
             }, ct);
 }
 
-public sealed class AdminCreateTeamHandler(BlueChatDbContext db, TeamAccess access, AuditWriter audit, ICurrentUser user) : IRequestHandler<AdminCreateTeam, TeamDto>
+public sealed class AdminCreateTeamHandler(BlueChatDbContext db, TeamAccess access, AuditWriter audit, ICurrentUser user,
+    BlueChat.Infrastructure.Policies.IPolicyResolver policies) : IRequestHandler<AdminCreateTeam, TeamDto>
 {
     public async Task<TeamDto> Handle(AdminCreateTeam request, CancellationToken ct)
     {
@@ -227,7 +228,7 @@ public sealed class AdminCreateTeamHandler(BlueChatDbContext db, TeamAccess acce
             throw AppException.NotFound("user_not_found");
         }
 
-        var label = request.LabelId is { } labelId ? await TeamLabelRules.RequireAsync(db, labelId, ct) : null;
+        var label = await TeamLabelRules.ForNewTeamAsync(db, request.LabelId, request.Visibility, (await policies.TeamsAsync(user.UserId, ct)).RequireTeamLabel, ct);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         foreach (var owner in owners)
         {

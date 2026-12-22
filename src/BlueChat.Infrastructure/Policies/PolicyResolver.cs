@@ -221,6 +221,11 @@ public sealed record TeamsPolicySettings
     /// "If a team in your organization is part of an external shared channel, new team members will have access to the channel even if this
     /// parameter is set to FALSE."</summary>
     public bool AllowUserToParticipateInExternalSharedChannel { get; init; } = true;
+
+    /// <summary>"Require users to apply a label to their groups and sites" (T-923; Microsoft Learn "Create and configure sensitivity labels and
+    /// their policies" and "Learn about sensitivity labels", updated 2026-12-08, read 2026-12-22): "For containers, a label must be assigned at
+    /// the time the group or site is created." Off by default; nothing is asked while the organisation has no team label.</summary>
+    public bool RequireTeamLabel { get; init; }
 }
 
 /// <summary>

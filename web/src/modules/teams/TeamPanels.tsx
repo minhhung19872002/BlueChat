@@ -6,7 +6,7 @@ import { ChannelRole, ChannelType, TeamRole, TeamVisibility, type DeletedChannel
 import { PeoplePicker } from "../chat/ChatPeople";
 import "../chat/ChatWorkspace.css";
 import { NO_LABEL, type TeamLabel } from "../../api/teamLabels";
-import { TeamLabelSelect } from "./TeamLabelSelect";
+import { TeamLabelSelect, useNewTeamLabel } from "./TeamLabelSelect";
 import { BuiltInAvatar, TEAM_AVATARS, avatarOf } from "./TeamAvatar";
 
 /** Runs an action and turns a failure into the message the server gave (or a generic one). */
@@ -43,7 +43,7 @@ export function CreateTeamPanel({ search, onCreate, onClose, ownedTeams = [], on
   onClose: () => void;
   /** Teams the user owns, offered as the source of a copy (T-052). */
   ownedTeams?: { id: string; name: string; label?: TeamLabel | null }[];
-  onCopy?: (sourceId: string, copy: { name: string; description: string | null; visibility: number | null; copyChannels: boolean; copySettings: boolean; copyMembers: boolean }) => Promise<void>;
+  onCopy?: (sourceId: string, copy: { name: string; description: string | null; visibility: number | null; copyChannels: boolean; copySettings: boolean; copyMembers: boolean; labelId?: string }) => Promise<void>;
 }) {
   const { t } = useTranslation();
   const [source, setSource] = useState<string | null>(null);
@@ -58,9 +58,10 @@ export function CreateTeamPanel({ search, onCreate, onClose, ownedTeams = [], on
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [asked, setVisibility] = useState<number>(TeamVisibility.Private);
-  const [labelId, setLabelId] = useState<string | null>(null);
-  // A copy carries its source's label; a label that sets the privacy decides who can join.
-  const label = source !== null ? ownedTeams.find((team) => team.id === source)?.label : labels.find((item) => item.id === labelId);
+  const fresh = useNewTeamLabel(labels);
+  // A copy carries its source's label, when it has one; a label that sets the privacy decides who can join.
+  const copied = source !== null ? ownedTeams.find((team) => team.id === source)?.label : null;
+  const label = copied ?? labels.find((item) => item.id === fresh.labelId);
   const visibility = label?.privacy ?? asked;
   const locked = label?.privacy != null;
   const [firstChannel, setFirstChannel] = useState(() => t("teams.firstChannelDefault"));
@@ -86,7 +87,7 @@ export function CreateTeamPanel({ search, onCreate, onClose, ownedTeams = [], on
     </fieldset>}
     <input aria-label={t("teams.name")} placeholder={t("teams.name")} value={name} maxLength={256} onChange={(event) => setName(event.target.value)} />
     <textarea className="bc-team-textarea" aria-label={t("teams.description")} placeholder={t("teams.description")} value={description} maxLength={1024} onChange={(event) => setDescription(event.target.value)} />
-    {source === null ? <TeamLabelSelect labels={labels} value={labelId} onChange={setLabelId} /> : label && <p className="bc-team-label-choice">{t("teams.labels.copied", { name: label.name })}</p>}
+    {copied ? <p className="bc-team-label-choice">{t("teams.labels.copied", { name: copied.name })}</p> : <TeamLabelSelect labels={labels} value={fresh.labelId} onChange={fresh.setLabelId} />}
     <fieldset className="bc-team-choice" disabled={locked}><legend>{t("teams.visibility")}</legend>
       {locked && <small>{t("teams.labels.privacyLocked")}</small>}
       <label><input type="radio" name="bc-team-visibility" checked={visibility === TeamVisibility.Private} onChange={() => setVisibility(TeamVisibility.Private)} />{t("teams.private")}<small>{t("teams.privateHint")}</small></label>
@@ -103,10 +104,10 @@ export function CreateTeamPanel({ search, onCreate, onClose, ownedTeams = [], on
       <small>{t("teams.copyNote")}</small>
     </fieldset>}
     {error && <p className="bc-composer-error" role="alert">{error}</p>}
-    <button type="button" className="bc-people-primary" disabled={busy || !name.trim() || (source === null && !firstChannel.trim())} onClick={() => void run(() => source !== null && onCopy
-      ? onCopy(source, { name: name.trim(), description: description.trim() || null, visibility, ...parts })
+    <button type="button" className="bc-people-primary" disabled={busy || !name.trim() || (source === null && !firstChannel.trim()) || (!copied && fresh.missing)} onClick={() => void run(() => source !== null && onCopy
+      ? onCopy(source, { name: name.trim(), description: description.trim() || null, visibility, ...parts, ...(copied ? {} : fresh.body) })
       : onCreate({ name: name.trim(), description: description.trim() || null, visibility, firstChannelName: firstChannel.trim(), memberIds: people.map((person) => person.userId),
-        templateId, ...(labelId ? { labelId } : {}) }))}>
+        templateId, ...fresh.body }))}>
       {t("teams.createAction")}</button>
   </Panel>;
 }
@@ -548,7 +549,8 @@ export function TeamManagePanel({ team, members, currentUserId, deleted, search,
       <h3>{t("teams.about")}</h3>
       <input aria-label={t("teams.name")} value={name} maxLength={256} onChange={(event) => setName(event.target.value)} />
       <textarea className="bc-team-textarea" aria-label={t("teams.description")} placeholder={t("teams.description")} value={description} maxLength={1024} onChange={(event) => setDescription(event.target.value)} />
-      <TeamLabelSelect labels={team.visibility === TeamVisibility.OrgWide ? labels.filter((item) => item.privacy === null) : labels} value={labelId} onChange={setLabelId} />
+      <TeamLabelSelect labels={team.visibility === TeamVisibility.OrgWide ? labels.filter((item) => item.privacy === null) : labels} value={labelId} onChange={setLabelId}
+        fixed={!!team.label && team.channels.some((channel) => channel.type === ChannelType.Shared)} />
       {team.visibility !== TeamVisibility.OrgWide && <label>{t("teams.visibility")}{" "}
         <select value={visibility} disabled={label?.privacy != null} onChange={(event) => setVisibility(Number(event.target.value))}>
           <option value={TeamVisibility.Private}>{t("teams.private")}</option>

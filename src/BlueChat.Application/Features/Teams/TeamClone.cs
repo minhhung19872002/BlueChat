@@ -16,7 +16,7 @@ namespace BlueChat.Application.Features.Teams;
 /// settings, standard channels (names and descriptions; private channels are not copied) and members; apps and tabs come
 /// with Phase 10. The caller must own the source team and becomes an owner of the copy.</summary>
 public sealed record CreateTeamFromTeam(Guid SourceTeamId, string Name, string? Description, TeamVisibility? Visibility, bool CopyChannels,
-    bool CopySettings, bool CopyMembers) : IRequest<TeamDto>;
+    bool CopySettings, bool CopyMembers, Guid? LabelId = null) : IRequest<TeamDto>;
 
 public sealed class CreateTeamFromTeamValidator : AbstractValidator<CreateTeamFromTeam>
 {
@@ -35,7 +35,8 @@ public sealed class CreateTeamFromTeamHandler(BlueChatDbContext db, ICurrentUser
 {
     public async Task<TeamDto> Handle(CreateTeamFromTeam request, CancellationToken ct)
     {
-        if (!(await policies.TeamsAsync(currentUser.UserId, ct)).AllowCreateTeams)
+        var policy = await policies.TeamsAsync(currentUser.UserId, ct);
+        if (!policy.AllowCreateTeams)
         {
             throw AppException.Forbidden("policy_denied");
         }
@@ -49,7 +50,9 @@ public sealed class CreateTeamFromTeamHandler(BlueChatDbContext db, ICurrentUser
         }
 
         // The copy carries the source's label (T-918), so copying a team is no way around it.
-        var label = await TeamLabelRules.OfAsync(db, source, ct);
+        // A source without one makes a new team like any other: the label chosen, or the default (T-923).
+        var label = await TeamLabelRules.OfAsync(db, source, ct)
+            ?? await TeamLabelRules.ForNewTeamAsync(db, request.LabelId, request.Visibility ?? source.Visibility, policy.RequireTeamLabel, ct);
         var team = new Team
         {
             Name = request.Name.Trim(), Description = CreateTeamHandler.Clean(request.Description), LabelId = label?.Id,
