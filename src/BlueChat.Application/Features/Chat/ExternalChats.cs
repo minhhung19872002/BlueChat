@@ -54,7 +54,8 @@ public sealed class StartExternalChatHandler(BlueChatDbContext db, ICurrentUser 
             ?? throw AppException.NotFound("external_user_not_found");
         // "Both the organization setting and a user policy must allow it": theirs too, in their organisation; and they have not
         // blocked me.
-        if (!await ExternalPeople.PolicyAllowsAsync(scopes, theirs.Id, them.Id, ct)
+        if (!await ExternalPeople.PolicyAllowsAsync(scopes, theirs.Id, them.Id, me.Email, ct)
+            || !(await policies.ExternalAccessAsync(me.Id, ct)).Allows(them.Email)
             || await ExternalBlocklist.BetweenAsync(db, currentUser.TenantId, me.Email, theirs.Id, them.Email, ct)
             || await ExternalPeople.BlockedByAsync(db, theirs.Id, them.Id, me.BlueIdUserId, currentUser.TenantId, ct))
         {
@@ -156,7 +157,8 @@ public sealed class AddExternalGroupMemberHandler(BlueChatDbContext db, ICurrent
             .FirstOrDefaultAsync(u => u.TenantId == theirs.Id && u.BlueIdUserId == person.Subject && u.DeletedAt == null
                 && u.Status == UserStatus.Active && u.ExternalTenantId == null && !u.IsGuest, ct)
             ?? throw AppException.NotFound("external_user_not_found");
-        if (!await ExternalPeople.PolicyAllowsAsync(scopes, theirs.Id, them.Id, ct)
+        if (!await ExternalPeople.PolicyAllowsAsync(scopes, theirs.Id, them.Id, me.Email, ct)
+            || !(await policies.ExternalAccessAsync(me.Id, ct)).Allows(them.Email)
             || await ExternalBlocklist.BetweenAsync(db, currentUser.TenantId, me.Email, theirs.Id, them.Email, ct))
         {
             throw AppException.Forbidden("external_access_blocked");
@@ -284,12 +286,12 @@ public static class ExternalPeople
              && chat.FederationId != null && (chat.DirectUserOneId == standIn.Id || chat.DirectUserTwoId == standIn.Id)
          select member.Id).AnyAsync(ct);
 
-    /// <summary>Whether a person's own external access policy lets them chat with other organisations, read in their organisation.</summary>
-    public static async Task<bool> PolicyAllowsAsync(IServiceScopeFactory scopes, Guid tenantId, Guid userId, CancellationToken ct)
+    /// <summary>Whether a person's own external access policy lets them chat with someone at this address, read in their organisation.</summary>
+    public static async Task<bool> PolicyAllowsAsync(IServiceScopeFactory scopes, Guid tenantId, Guid userId, string? address, CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
         return await scope.ServiceProvider.GetRequiredService<JobIdentity>().ActAsAsync(tenantId, userId, ct) == ResolveFailure.None
-            && (await scope.ServiceProvider.GetRequiredService<IPolicyResolver>().ExternalAccessAsync(userId, ct)).AllowExternalChat;
+            && (await scope.ServiceProvider.GetRequiredService<IPolicyResolver>().ExternalAccessAsync(userId, ct)).Allows(address);
     }
 
     /// <summary>The stand-in for <paramref name="subject"/> of <paramref name="homeTenantId"/> in the current organisation, made or refreshed.</summary>
@@ -429,7 +431,8 @@ public sealed class ExternalChatRelay(BlueChatDbContext db, ICurrentUser current
         var them = await db.Users.IgnoreQueryFilters().AsNoTracking()
             .Where(u => u.TenantId == link.PartnerTenantId && u.BlueIdUserId == link.PartnerSubject && u.ExternalTenantId == null && u.DeletedAt == null)
             .Select(u => new { u.Id, u.Email }).FirstOrDefaultAsync(ct);
-        return them is not null && them.Id is var id && await ExternalPeople.PolicyAllowsAsync(scopes, link.PartnerTenantId, id, ct)
+        return them is not null && them.Id is var id && await ExternalPeople.PolicyAllowsAsync(scopes, link.PartnerTenantId, id, myAddress, ct)
+            && (await policies.ExternalAccessAsync(currentUser.UserId, ct)).Allows(them.Email)
             && !await ExternalBlocklist.BlocksAsync(db, currentUser.TenantId, them.Email, ct)
             && !await ExternalPeople.BlockedByAsync(db, link.PartnerTenantId, id, link.Subject, currentUser.TenantId, ct);
     }

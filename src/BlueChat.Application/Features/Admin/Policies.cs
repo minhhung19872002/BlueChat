@@ -101,6 +101,8 @@ public static class PolicySettingsSchemas
             AppPermissionPolicySettings a => a.BlockedApps.Count <= 500 && a.BlockedApps.All(AppPermissionPolicySettings.IsKnown),
             AppSetupPolicySettings s => RailApps.Valid(s.PinnedApps) && s.InstalledBots.Count <= AppSetupPolicySettings.MaxInstalledBots
                 && s.InstalledBots.Distinct().Count() == s.InstalledBots.Count,
+            ExternalAccessPolicySettings e => Enum.IsDefined(e.CommunicationWithExternalOrgs)
+                && ExternalAccessPolicySettings.AreDomains(e.AllowedExternalDomains) && ExternalAccessPolicySettings.AreDomains(e.BlockedExternalDomains),
             _ => true,
         };
         return inRange ? settings.GetRawText() : throw AppException.BadRequest("policy_settings_invalid");

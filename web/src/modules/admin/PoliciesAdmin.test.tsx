@@ -53,6 +53,25 @@ describe("policies admin", () => {
     await waitFor(() => expect(policies.create).toHaveBeenCalledWith(7, "Internal only", { allowExternalChat: false }));
   });
 
+  it("lists the domains an external access policy allows, typed one after another (T-900)", async () => {
+    policies.list.mockResolvedValue([]);
+    policies.create.mockResolvedValue({});
+    show();
+    fireEvent.click(await screen.findByRole("tab", { name: "External access" }));
+    fireEvent.click(await screen.findByRole("button", { name: "New policy" }));
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Partners" } });
+    expect(screen.queryByLabelText(/^Allowed domains/)).toBeNull();
+    fireEvent.change(screen.getByLabelText("Domains of other organisations"), { target: { value: "AllowSpecificExternalDomains" } });
+    expect(screen.queryByLabelText(/^Blocked domains/)).toBeNull();
+    const domains = screen.getByLabelText(/^Allowed domains/) as HTMLInputElement;
+    fireEvent.change(domains, { target: { value: "a.test," } });
+    expect(domains.value).toBe("a.test,");
+    fireEvent.change(domains, { target: { value: "a.test, b.test" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(policies.create).toHaveBeenCalledWith(7, "Partners",
+      { communicationWithExternalOrgs: "AllowSpecificExternalDomains", allowedExternalDomains: ["a.test", "b.test"] }));
+  });
+
   it("assigns people and shows someone's effective policies; viewers only look", async () => {
     policies.list.mockResolvedValue([{ id: "p2", type: 0, name: "Locked", isDefault: false, settings: {}, assigned: 0 }]);
     policies.assign.mockResolvedValue({});

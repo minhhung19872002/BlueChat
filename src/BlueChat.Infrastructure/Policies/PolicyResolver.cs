@@ -838,6 +838,41 @@ public sealed record ExternalAccessPolicySettings
 {
     /// <summary>Chat (and see presence) with people of other organisations the organisation allows.</summary>
     public bool AllowExternalChat { get; init; } = true;
+
+    /// <summary>"Allow or block external domains" for the people of the policy (T-900, same page, read 2026-12-22): "Use organization
+    /// settings … This configuration is the default", "Allow only specific external domains", "Block only specific external domains".
+    /// BlueID still decides for the organisations, so a policy narrows what the organisation allows.</summary>
+    public ExternalDomainRule CommunicationWithExternalOrgs { get; init; } = ExternalDomainRule.OrganizationDefault;
+
+    public IReadOnlyList<string> AllowedExternalDomains { get; init; } = [];
+    public IReadOnlyList<string> BlockedExternalDomains { get; init; } = [];
+
+    /// <summary>"the entries are limited to 100 domains per each policy".</summary>
+    public const int MaxDomains = 100;
+
+    /// <summary>Whether the person may chat with someone of another organisation with this e-mail address. A domain does not cover its
+    /// subdomains ("By default, when you block domains, subdomains aren't blocked").</summary>
+    public bool Allows(string? address)
+    {
+        var domain = address?.Trim() is { } a && a.LastIndexOf('@') is >= 0 and var at ? a[(at + 1)..] : null;
+        return AllowExternalChat && CommunicationWithExternalOrgs switch
+        {
+            ExternalDomainRule.AllowSpecificExternalDomains => domain is not null && AllowedExternalDomains.Contains(domain, StringComparer.OrdinalIgnoreCase),
+            ExternalDomainRule.BlockSpecificExternalDomains => domain is null || !BlockedExternalDomains.Contains(domain, StringComparer.OrdinalIgnoreCase),
+            _ => true,
+        };
+    }
+
+    public static bool AreDomains(IReadOnlyList<string> domains) => domains.Count <= MaxDomains
+        && domains.All(d => d is { Length: <= 253 } && d.Contains('.', StringComparison.Ordinal) && Uri.CheckHostName(d) == UriHostNameType.Dns);
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<ExternalDomainRule>))]
+public enum ExternalDomainRule
+{
+    OrganizationDefault,
+    AllowSpecificExternalDomains,
+    BlockSpecificExternalDomains,
 }
 
 /// <summary>

@@ -20,7 +20,7 @@ const WATERMARK_PREVIEWS: Record<string, string> = {
 
 /** One setting of a policy type, as the form shows it; an absent key means "the platform's value". */
 type Field = { key: string; kind: "bool" } | { key: string; kind: "number"; min: number; max: number } | { key: string; kind: "choice"; options: string[] }
-  | { key: string; kind: "list" } | { key: string; kind: "set"; options: readonly string[] } | { key: string; kind: "text"; max: number }
+  | { key: string; kind: "list"; when?: [key: string, value: string] } | { key: string; kind: "set"; options: readonly string[] } | { key: string; kind: "text"; max: number }
   | { key: string; kind: "order"; options: readonly string[]; label: (option: string) => string };
 
 /** The settings of each type BlueChat applies (server: PolicySettingsSchemas, docs/00 D51). */
@@ -140,7 +140,11 @@ export const POLICY_FIELDS: Record<number, Field[]> = {
     { key: "allowStickers", kind: "bool" }, { key: "allowUserDeleteChat", kind: "bool" }, { key: "usersCanDeleteBotMessages", kind: "bool" },
   ],
   // External access per person (T-239): the organisation's own setting is BlueID's.
-  [PolicyType.ExternalAccess]: [{ key: "allowExternalChat", kind: "bool" }],
+  [PolicyType.ExternalAccess]: [{ key: "allowExternalChat", kind: "bool" },
+    // T-900: domains for the policy's people, within what the organisation allows; at most 100 each.
+    { key: "communicationWithExternalOrgs", kind: "choice", options: ["AllowSpecificExternalDomains", "BlockSpecificExternalDomains"] },
+    { key: "allowedExternalDomains", kind: "list", when: ["communicationWithExternalOrgs", "AllowSpecificExternalDomains"] },
+    { key: "blockedExternalDomains", kind: "list", when: ["communicationWithExternalOrgs", "BlockSpecificExternalDomains"] }],
 };
 
 const TYPES = [PolicyType.Messaging, PolicyType.Meeting, PolicyType.Calling, PolicyType.Events, PolicyType.Guest, PolicyType.ExternalAccess, PolicyType.Teams, PolicyType.AppPermission, PolicyType.AppSetup];
@@ -303,9 +307,10 @@ function PolicyEditor({ type, policy, onSave, onCancel }: { type: number; policy
               }} />{text}</label>)}
           </fieldset>;
         }
+        if (f.when && values[f.when[0]] !== f.when[1]) return null;
         return <label key={f.key}>{label}
-          <input placeholder={t("admin.policies.platform")} value={Array.isArray(value) ? value.join(", ") : ""}
-            onChange={(e) => set(f.key, e.target.value.trim() === "" ? undefined : e.target.value.split(",").map((s) => s.trim()).filter(Boolean))} /></label>;
+          <ListInput placeholder={t("admin.policies.platform")} value={Array.isArray(value) ? value as string[] : []}
+            onChange={(items) => set(f.key, items.length ? items : undefined)} /></label>;
       })}
       <div className="bc-admin-actions">
         <button type="submit" className="bc-primary" disabled={!name.trim()}>{t("admin.policies.save")}</button>
@@ -313,6 +318,15 @@ function PolicyEditor({ type, policy, onSave, onCancel }: { type: number; policy
       </div>
     </form>
   );
+}
+
+/** A comma-separated list; the text stays as typed, so a comma can be followed by the next item. */
+function ListInput({ value, placeholder, onChange }: { value: string[]; placeholder: string; onChange: (items: string[]) => void }) {
+  const [text, setText] = useState(value.join(", "));
+  return <input placeholder={placeholder} value={text} onChange={(e) => {
+    setText(e.target.value);
+    onChange(e.target.value.split(",").map((s) => s.trim()).filter(Boolean));
+  }} />;
 }
 
 export function PersonSearch({ onPick, label }: { onPick: (p: Person) => void; label: string }) {

@@ -33,10 +33,13 @@ public sealed class ExternalChatRestrictions(BlueChatDbContext db, ICurrentUser 
                 .Where(m => m.ConversationId == chat && m.LeftAt == null && m.Role != ConversationMemberRole.Owner
                     && db.Users.Any(u => u.Id == m.UserId && u.ExternalTenantId == null))
                 .Select(m => m.UserId).ToListAsync(ct);
+            var outside = await db.Users.AsNoTracking().Where(u => u.ExternalTenantId != null
+                && db.ConversationMembers.Any(m => m.ConversationId == chat && m.UserId == u.Id && m.LeftAt == null)).Select(u => u.Email).ToListAsync(ct);
             var removed = new List<Guid>();
             foreach (var userId in ours)
             {
-                if (!(await policies.ExternalAccessAsync(userId, ct)).AllowExternalChat)
+                var policy = await policies.ExternalAccessAsync(userId, ct);
+                if (!outside.All(policy.Allows))
                 {
                     removed.Add(userId);
                 }

@@ -125,6 +125,17 @@ public sealed class AddConversationMembersHandler(
             {
                 throw AppException.BadRequest("external_group_one_organisation");
             }
+
+            // Someone met before is added by id: the same rules as by address (T-899, T-900).
+            var me = await db.Users.AsNoTracking().Where(u => u.Id == currentUser.UserId).Select(u => new { u.Email }).SingleAsync(ct);
+            var mine = await policies.ExternalAccessAsync(currentUser.UserId, ct);
+            foreach (var address in await db.Users.Where(u => userIds.Contains(u.Id) && u.ExternalTenantId != null).Select(u => u.Email).ToListAsync(ct))
+            {
+                if (!mine.Allows(address) || await ExternalBlocklist.BetweenAsync(db, currentUser.TenantId, me.Email, standIns[0], address, ct))
+                {
+                    throw AppException.Forbidden("external_access_blocked");
+                }
+            }
         }
 
         // T-831 (Message Center MC1423114, updated 2026-08-04: with EnableExternalAccessRestrictionsForChatParticipants on, "Users whose External
@@ -135,9 +146,12 @@ public sealed class AddConversationMembersHandler(
                 && db.Users.Any(u => u.Id == m.UserId && u.ExternalTenantId != null), ct)))
         {
             var ours = await db.Users.Where(u => userIds.Contains(u.Id) && u.ExternalTenantId == null).Select(u => u.Id).ToListAsync(ct);
+            var outside = await db.Users.Where(u => u.ExternalTenantId != null && (userIds.Contains(u.Id)
+                || db.ConversationMembers.Any(m => m.ConversationId == conversation.Id && m.UserId == u.Id && m.LeftAt == null))).Select(u => u.Email).ToListAsync(ct);
             foreach (var userId in ours)
             {
-                if (!(await policies.ExternalAccessAsync(userId, ct)).AllowExternalChat)
+                var policy = await policies.ExternalAccessAsync(userId, ct);
+                if (!outside.All(policy.Allows))
                 {
                     throw AppException.Forbidden("external_chat_participant_restricted");
                 }

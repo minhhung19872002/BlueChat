@@ -505,11 +505,12 @@ public sealed class GetPresenceHandler(BlueChatDbContext db, ICurrentUser curren
                               join chat in db.Conversations.AsNoTracking() on member.ConversationId equals chat.Id
                               where member.UserId == currentUser.UserId && member.ExternalState == ExternalChatState.Blocked && chat.FederationId != null
                               select new { chat.DirectUserOneId, chat.DirectUserTwoId }).ToListAsync(ct);
+        var myPolicy = await policies.ExternalAccessAsync(currentUser.UserId, ct);
         var allowed = new List<Guid>();
         foreach (var person in them)
         {
             var standIn = standIns[person.BlueIdUserId];
-            if ((await theirPolicies.ExternalAccessAsync(person.Id, ct)).AllowExternalChat
+            if ((await theirPolicies.ExternalAccessAsync(person.Id, ct)).Allows(me.Email) && myPolicy.Allows(person.Email)
                 && !iBlocked.Any(c => c.DirectUserOneId == standIn || c.DirectUserTwoId == standIn)
                 && !await BlueChat.Application.Features.Chat.ExternalPeople.BlockedByAsync(db, partnerTenantId, person.Id, me.BlueIdUserId, currentUser.TenantId, ct)
                 && !await BlueChat.Application.Features.Chat.ExternalBlocklist.BetweenAsync(db, currentUser.TenantId, me.Email, partnerTenantId, person.Email, ct))

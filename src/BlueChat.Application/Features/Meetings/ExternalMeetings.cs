@@ -40,7 +40,7 @@ public sealed class ExternalInvitees(BlueChatDbContext db, ICurrentUser currentU
         var resolved = new List<MeetingInviteeInput>();
         foreach (var invitee in invitees)
         {
-            resolved.Add(addresses.Contains(invitee) && await StandInAsync(mine, invitee.Email!.Trim(), ct) is { } standIn
+            resolved.Add(addresses.Contains(invitee) && await StandInAsync(mine, me, invitee.Email!.Trim(), ct) is { } standIn
                 ? new MeetingInviteeInput(standIn, null, invitee.Required)
                 : invitee);
         }
@@ -49,7 +49,7 @@ public sealed class ExternalInvitees(BlueChatDbContext db, ICurrentUser currentU
         return resolved.GroupBy(i => i.UserId?.ToString() ?? i.Email!.Trim().ToLowerInvariant()).Select(g => g.First()).ToList();
     }
 
-    private async Task<Guid?> StandInAsync(string mine, string address, CancellationToken ct)
+    private async Task<Guid?> StandInAsync(string mine, UserCache me, string address, CancellationToken ct)
     {
         ExternalPerson person;
         try
@@ -72,7 +72,8 @@ public sealed class ExternalInvitees(BlueChatDbContext db, ICurrentUser currentU
         var them = theirs is null ? null : await db.Users.IgnoreQueryFilters().AsNoTracking()
             .FirstOrDefaultAsync(u => u.TenantId == theirs.Id && u.BlueIdUserId == person.Subject && u.DeletedAt == null
                 && u.Status == UserStatus.Active && u.ExternalTenantId == null && !u.IsGuest, ct);
-        if (theirs is null || them is null || theirs.Id == currentUser.TenantId || !await ExternalPeople.PolicyAllowsAsync(scopes, theirs.Id, them.Id, ct))
+        if (theirs is null || them is null || theirs.Id == currentUser.TenantId || !(await policies.ExternalAccessAsync(me.Id, ct)).Allows(them.Email)
+            || !await ExternalPeople.PolicyAllowsAsync(scopes, theirs.Id, them.Id, me.Email, ct))
         {
             return null;
         }

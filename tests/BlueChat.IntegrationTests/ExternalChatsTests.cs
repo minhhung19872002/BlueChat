@@ -299,6 +299,35 @@ public sealed class ExternalChatsTests(StackFixture stack)
         (await ann.PostAsJsonAsync($"/api/v1/chats/{annChat}/messages", new { clientMessageId = Guid.NewGuid(), text = "policy back" })).IsSuccessStatusCode
             .Should().BeTrue();
 
+        // Domains for the policy's people (T-900): only specific ones allowed, or specific ones blocked; subdomains are not covered.
+        Task<HttpResponseMessage> PolicyAsync(string name, object settings) =>
+            southAdmin.PostAsJsonAsync("/api/v1/admin/policies", new { type = 7, name, settings });
+        (await CodeAsync(await PolicyAsync("Bad", new { communicationWithExternalOrgs = "AllowSpecificExternalDomains", allowedExternalDomains = new[] { "not a domain" } })))
+            .Should().Be("policy_settings_invalid");
+        (await CodeAsync(await PolicyAsync("Long", new { communicationWithExternalOrgs = "BlockSpecificExternalDomains",
+            blockedExternalDomains = Enumerable.Range(0, 101).Select(i => $"d{i}.test").ToArray() }))).Should().Be("policy_settings_invalid");
+        foreach (var (rule, domains, allowed) in new[]
+        {
+            ("AllowSpecificExternalDomains", new[] { "other.test" }, false), ("AllowSpecificExternalDomains", [$"{north.ToUpperInvariant()}.test"], true),
+            ("BlockSpecificExternalDomains", [$"{north}.test"], false), ("BlockSpecificExternalDomains", [$"sub.{north}.test"], true),
+        })
+        {
+            var id = (await DataAsync(await PolicyAsync(rule + domains[0], rule.StartsWith("Allow", StringComparison.Ordinal)
+                ? (object)new { communicationWithExternalOrgs = rule, allowedExternalDomains = domains }
+                : new { communicationWithExternalOrgs = rule, blockedExternalDomains = domains }))).GetProperty("id").GetGuid();
+            await DataAsync(await southAdmin.PostAsJsonAsync($"/api/v1/admin/policies/{id}/assignments", new { userIds = new[] { benId } }));
+            foreach (var (who, theirChat) in new[] { (ann, annChat), (ben, benChatId) })
+            {
+                var sent = await who.PostAsJsonAsync($"/api/v1/chats/{theirChat}/messages", new { clientMessageId = Guid.NewGuid(), text = "domains" });
+                sent.IsSuccessStatusCode.Should().Be(allowed, rule + " " + domains[0]);
+            }
+
+            (await ann.PostAsJsonAsync("/api/v1/chats/external", new { address = benUser.Email })).IsSuccessStatusCode.Should().Be(allowed);
+            (await DataAsync(await ann.GetAsync($"/api/v1/presence?ids={benThere}"))).GetArrayLength().Should().Be(allowed ? 1 : 0);
+        }
+
+        (await southAdmin.DeleteAsync($"/api/v1/admin/policies/assignments/ExternalAccess/{benId}")).IsSuccessStatusCode.Should().BeTrue();
+
         // Ben's organisation in privacy mode (T-896): his presence is not shown outside it, though they may still chat.
         async Task PrivacyAsync(bool on) => (await DataAsync(await southAdmin.PutAsJsonAsync("/api/v1/admin/messaging-settings",
             new { priorityAccountChatControl = false, presencePrivacyMode = on }))).GetProperty("presencePrivacyMode").GetBoolean().Should().Be(on);
@@ -499,6 +528,9 @@ public sealed class ExternalChatsTests(StackFixture stack)
         (await DataAsync(await ann.GetAsync($"/api/v1/chats/{group}/members"))).EnumerateArray().Select(m => m.GetProperty("displayName").GetString())
             .Should().BeEquivalentTo(["Ann", "Cat", "Admin"]);
         (await WithinAsync(async () => !await BenHasGroupAsync())).Should().BeTrue("his organisation's copy follows");
+        // Nor does a colleague bring him back by id.
+        (await CodeAsync(await cat.PostAsJsonAsync($"/api/v1/chats/{group}/members", new { userIds = new[] { benThere }, history = 0 })))
+            .Should().Be("external_access_blocked");
         // What is said later reaches his organisation's copy, but he no longer reads it.
         var benGroup = (await DataAsync(await ben.GetAsync("/api/v1/chats"))).EnumerateArray()
             .Single(c => c.GetProperty("title").GetString() == "Deal").GetProperty("id").GetGuid();
