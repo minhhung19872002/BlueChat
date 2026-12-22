@@ -5,7 +5,7 @@ import { Availability } from "../api/presence";
 import { inDesktopApp, notifyHost } from "../desktop/bridge";
 import { knownPresence, onPresence, watchPresence } from "../presence/presenceStore";
 import { useSession } from "../store/session";
-import { playChime } from "./chime";
+import { notifySound } from "./notifySound";
 import { mutedAll, quietInCall } from "./quietInCall";
 import { doNotDisturb } from "../presence/myPresence";
 
@@ -95,7 +95,7 @@ export function AvailabilityAlerts() {
         const message = t("notify.nowAvailable", { name: person.name });
         notifyHost(message, "", `/chat`);
         if (inDesktopApp()) continue;
-        if (sound) playChime();
+        if (sound) notifySound();
         notification.open({ key: `available:${person.userId}`, message });
       }
     };

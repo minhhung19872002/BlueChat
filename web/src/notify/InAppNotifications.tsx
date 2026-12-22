@@ -7,11 +7,12 @@ import { chatMessageNotice, latestActivity } from "../api/activityBadge";
 import { activityTarget } from "../api/activityTarget";
 import { onEvent } from "../realtime/gateway";
 import { useSession } from "../store/session";
-import { playChime } from "./chime";
+import { notifySound } from "./notifySound";
 import { api } from "../api/client";
 import { ACTIVITY_BADGE_REFRESH } from "../layout/ActivityBadge";
 import { ApiError } from "../api/errors";
 import { inDesktopApp, notifyHost, onHost } from "../desktop/bridge";
+import { windowsQuiet } from "../desktop/windowsQuiet";
 import { useActiveCall } from "../media/activeCall";
 import { mutedAll, quietInCall } from "./quietInCall";
 import { presenceApi } from "../api/presence";
@@ -52,6 +53,8 @@ export function InAppNotifications() {
       if ((event.type === "presence.changed" || event.type === "presence.stale") && (event.payload as { userId?: string } | null)?.userId === me) read();
     });
   }, [me]);
+  // Asks the desktop app early, so the first sound already knows (T-909).
+  useEffect(() => { windowsQuiet(); }, []);
   // A new chat message while the person is elsewhere in BlueChat (not on Chat, where the list shows it).
   useEffect(() => onEvent((event) => {
     // On Chat the list shows it; the desktop app still hears of it, for when its window is hidden (docs/00 D69).
@@ -69,7 +72,7 @@ export function InAppNotifications() {
       notifyHost(notice.sender || t("notify.newMessage"), text, path, payload.conversationId);
       if (onChat) return;
       const urgent = payload.message.importance === Importance.Urgent;
-      if (sound || (urgentSound && urgent)) playChime(urgent ? sounds?.urgent : sounds?.messages);
+      if (sound || (urgentSound && urgent)) notifySound(urgent ? sounds?.urgent : sounds?.messages);
       const key = `${payload.conversationId}:${payload.message.sequence}`;
       notification.open({
         key, message: notice.sender || t("notify.newMessage"), description: text.length > 140 ? `${text.slice(0, 140)}…` : text,
@@ -101,7 +104,7 @@ export function InAppNotifications() {
     if (event.type !== "chat.urgent.reminder") return;
     const payload = event.payload as { conversationId?: string; messageId?: string } | undefined;
     if (!payload?.conversationId || mutedAll() || doNotDisturb()) return;
-    if (sound || urgentSound) playChime(sounds?.urgent);
+    if (sound || urgentSound) notifySound(sounds?.urgent);
     if (location.pathname.startsWith("/chat")) return;
     const key = `urgent:${payload.messageId ?? payload.conversationId}`;
     notification.open({
@@ -114,7 +117,7 @@ export function InAppNotifications() {
     if (event.type !== "reminder.due") return;
     const payload = event.payload as { messageId: string; conversationId: string; teamId?: string | null; channelId?: string | null; preview?: string; banner?: boolean };
     if (!payload?.messageId || payload.banner === false || quietInCall() || mutedAll() || doNotDisturb()) return;
-    if (sound) playChime(sounds?.activity);
+    if (sound) notifySound(sounds?.activity);
     const path = payload.teamId && payload.channelId
       ? `/teams?team=${payload.teamId}&channel=${payload.channelId}&post=${payload.conversationId}`
       : `/chat?c=${payload.conversationId}&m=${payload.messageId}`;
@@ -141,7 +144,7 @@ export function InAppNotifications() {
       // All muted (T-572): only calls and meetings still come.
       if (mutedAll() && ![11, 12, 16, 18, 19, 20].includes(entry.kind)) return;
       if (doNotDisturb(entry.actorId)) return;
-      if (sound) playChime(sounds?.activity);
+      if (sound) notifySound(sounds?.activity);
       const title = t(`activity.text.${TEXT_KEYS[entry.kind] ?? "other"}`, { name: entry.actorName ?? t("posts.someone"), place: entry.place ?? "", emoji: entry.detail ?? "",
         title: entry.detail ?? "" });
       const description = [entry.place, showText ? entry.preview : null].filter(Boolean).join(" — ");

@@ -6,7 +6,8 @@ import "../i18n";
 const { activityRead, replyToPost, sendMessage, chatMessageNotice, latestActivity, events } = vi.hoisted(() => ({ activityRead: vi.fn(() => Promise.resolve()), replyToPost: vi.fn(), latestActivity: vi.fn(), sendMessage: vi.fn(), chatMessageNotice: vi.fn(), events: new Set<(event: unknown) => void>() }));
 vi.mock("../realtime/gateway", () => ({ onEvent: (next: (event: unknown) => void) => { events.add(next); return () => { events.delete(next); }; } }));
 vi.mock("../api/activityBadge", () => ({ latestActivity, chatMessageNotice }));
-vi.mock("./chime", () => ({ playChime: vi.fn() }));
+const playChime = vi.hoisted(() => vi.fn());
+vi.mock("./chime", () => ({ playChime }));
 vi.mock("../api/client", async (original) => {
   const real = await original<typeof import("../api/client")>();
   return { ...real, api: { ...real.api, sendMessage, replyToPost, activityRead } };
@@ -70,6 +71,18 @@ describe("answering a chat message in the desktop app's notification (T-902)", (
     expect(activityRead).not.toHaveBeenCalled();
     await say({ type: "navigate", path: "/teams?team=t1&channel=ch1&post=p1" });
     expect(activityRead).toHaveBeenCalledWith("a3", true);
+  });
+
+  it("makes no sound while Windows is in Do not disturb, and again after (T-909)", async () => {
+    latestActivity.mockResolvedValue({ id: "a4", kind: 6, actorId: "ann", actorName: "Ann", place: null, preview: null, detail: "👍", conversationId: "c1" });
+    show();
+    const hear = () => act(async () => { events.forEach((listener) => listener({ type: "activity.new", payload: { id: "a4" } })); await Promise.resolve(); });
+    await say({ type: "windowsQuiet", on: true });
+    await hear();
+    expect(playChime).not.toHaveBeenCalled();
+    await say({ type: "windowsQuiet", on: false });
+    await hear();
+    expect(playChime).toHaveBeenCalledTimes(1);
   });
 
   it("gives the words back when they could not be sent", async () => {

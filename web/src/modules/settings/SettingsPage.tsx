@@ -33,6 +33,7 @@ import { GetDesktopAppCard } from "./GetDesktopAppCard";
 import { askStartWithWindowsHost, inDesktopApp, LOCK_OFF_KEY, offWhenLocked, onHost, startWithWindowsHost } from "../../desktop/bridge";
 import { JOIN_BAR_KEY, joinBarShown } from "../../notify/MeetingJoinBar";
 import { outsideOn, outsideSupported, setOutside } from "../../presence/outsideActivity";
+import { useWindowsQuiet } from "../../desktop/windowsQuiet";
 
 /**
  * Personal settings, stored on the server (org.user_settings) so they follow the user to every device; each change
@@ -335,6 +336,7 @@ function AppBarCard({ settings, setup, apply }: { settings: UserSettings; setup:
 
 /** Web Push for this browser (spec 8.4): on asks the browser's permission and subscribes, off unsubscribes. */
 function NotificationsCard({ settings, change }: { settings: UserSettings; change: <K extends keyof UserSettings>(key: K, value: UserSettings[K]) => void }) {
+  const windowsQuiet = useWindowsQuiet();
   const { t, i18n } = useTranslation();
   const { message } = AntApp.useApp();
   const quiet = settings.quietHours ?? { enabled: false, start: "22:00", end: "07:00", days: [] };
@@ -468,6 +470,7 @@ function NotificationsCard({ settings, change }: { settings: UserSettings; chang
         onChange={(value: "small" | "large") => change("incomingCallWindow", value)}
         options={[{ value: "small", label: t("settings.smallWindow") }, { value: "large", label: t("settings.largeWindow") }]} />
     </Form.Item>
+    {windowsQuiet && <p role="note" className="bc-settings-note">{t("settings.windowsQuiet")}</p>}
     {/* Banner position and size (T-570). */}
     <Form.Item label={t("settings.bannerPosition")} htmlFor="bc-banner-position">
       <Select id="bc-banner-position" value={settings.bannerPosition ?? "bottomRight"} style={{ minWidth: 200 }} onChange={(value) => change("bannerPosition", value)}

@@ -3,11 +3,11 @@
  * `window.chrome.webview`; in a browser there is none and every call here does nothing. Messages are the JSON of
  * BlueChat.Desktop.Core.BridgeMessage: to the host `notify` (title, body, path), `badge` (count) and `keepOnTop`; from the host
  * `navigate` (a path on this server), `toggleMute`, `keptOnTop` (whether the window is pinned on top, T-469) and `screenLocked`
- * (Windows was locked, T-681) and `reply` (what the person wrote in a chat message's notification, T-902).
+ * (Windows was locked, T-681), `windowsQuiet` (its "Do not disturb", T-909) and `reply` (what the person wrote in a chat message's notification, T-902).
  */
 export type HostMessage = { type: "navigate"; path: string } | { type: "toggleMute" } | { type: "keptOnTop"; on: boolean }
   | { type: "startsWithWindows"; on: boolean } | { type: "screenLocked" }
-  | { type: "reply"; chat: string; body: string };
+  | { type: "windowsQuiet"; on: boolean } | { type: "reply"; chat: string; body: string };
 
 /** "Turn off my camera and mic when my screen locks" (T-681), a choice of this device's app. */
 export const LOCK_OFF_KEY = "bc.desktop.lockOff";
@@ -70,6 +70,11 @@ export function bannersHost(corner: string, compact: boolean): void {
   webview()?.postMessage(JSON.stringify({ type: "banners", corner, on: compact }));
 }
 
+/** Asks whether Windows' "Do not disturb" is on (T-909): answered with `windowsQuiet`, now and at each change. */
+export function askWindowsQuietHost(): void {
+  webview()?.postMessage(JSON.stringify({ type: "windowsQuietState" }));
+}
+
 /** What the host says; returns the way to stop listening. */
 export function onHost(handler: (message: HostMessage) => void): () => void {
   const view = webview();
@@ -82,6 +87,7 @@ export function onHost(handler: (message: HostMessage) => void): () => void {
     else if (message.type === "screenLocked") handler({ type: "screenLocked" });
     else if (message.type === "keptOnTop") handler({ type: "keptOnTop", on: (data as { on?: unknown }).on === true });
     else if (message.type === "startsWithWindows") handler({ type: "startsWithWindows", on: (data as { on?: unknown }).on === true });
+    else if (message.type === "windowsQuiet") handler({ type: "windowsQuiet", on: (data as { on?: unknown }).on === true });
     else if (message.type === "reply") {
       const { chat, body } = data as { chat?: unknown; body?: unknown };
       if (typeof chat === "string" && typeof body === "string" && body.trim()) handler({ type: "reply", chat, body });

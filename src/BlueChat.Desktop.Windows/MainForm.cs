@@ -23,6 +23,8 @@ internal sealed class MainForm : Form
     private readonly Updater _updater;
     private DesktopSettings _settings;
     private int _unread;
+    private bool _quiet;
+    private readonly System.Windows.Forms.Timer _quietWatch = new() { Interval = 3000 };
     private bool _quitting;
     private string? _pendingPath;
 
@@ -37,6 +39,7 @@ internal sealed class MainForm : Form
         Size = new Size(1280, 840);
         StartPosition = FormStartPosition.CenterScreen;
         Controls.Add(_web);
+        _quietWatch.Tick += (_, _) => PostWindowsQuiet();
 
         _tray.Icon = Icon;
         _tray.Text = "BlueChat";
@@ -312,7 +315,8 @@ internal sealed class MainForm : Form
         {
             case { Type: "notify", Title: { } title } message:
                 // Shown when the window is not in front, as the web app shows its own toast otherwise.
-                if (!ContainsFocus || WindowState == FormWindowState.Minimized || !Visible)
+                // Windows' own "Do not disturb" silences it (T-909).
+                if ((!ContainsFocus || WindowState == FormWindowState.Minimized || !Visible) && !WindowsQuiet.On)
                 {
                     NotificationWindow.Show(message with { Title = title }, () => { ShowWindow(); Navigate(message.Path); },
                         answer => _web.CoreWebView2?.PostWebMessageAsJson(new BridgeMessage("reply", Body: answer, Chat: message.Chat).ToJson()));
@@ -336,6 +340,11 @@ internal sealed class MainForm : Form
                 break;
             case { Type: "startWithWindowsState" }:
                 PostStartsWithWindows();
+                break;
+            // Whether Windows' "Do not disturb" is on (T-909): asked once, then told at each change.
+            case { Type: "windowsQuietState" }:
+                PostWindowsQuiet(always: true);
+                _quietWatch.Start();
                 break;
             // A meeting that prevents screen captures (T-592; Microsoft Support "Prevent screen captures in Microsoft Teams meetings", read
             // 2026-12-15: "Screenshots show a black rectangle around the meeting window, including popouts"): on while the page is in it.
@@ -397,6 +406,17 @@ internal sealed class MainForm : Form
         }
 
         Activate();
+    }
+
+    /// <summary>Tells the page whether Windows is in "Do not disturb", so its sounds keep quiet too (T-909).</summary>
+    private void PostWindowsQuiet(bool always = false)
+    {
+        var on = WindowsQuiet.On;
+        if (always || on != _quiet)
+        {
+            _quiet = on;
+            _web.CoreWebView2?.PostWebMessageAsJson(new BridgeMessage("windowsQuiet", On: on).ToJson());
+        }
     }
 
     /// <summary>
@@ -492,6 +512,7 @@ internal sealed class MainForm : Form
         {
             // A static event: left subscribed, it would keep the form alive.
             SystemEvents.SessionSwitch -= OnSessionSwitch;
+            _quietWatch.Dispose();
             _tray.Dispose();
             _web.Dispose();
         }

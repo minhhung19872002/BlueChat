@@ -435,6 +435,7 @@
     "turnOff": "Turn off",
     "chatListPreviews": "Show message previews and channels' team names in the list",
     "chatListPreviewsHelp": "Off by default with compact spacing or with chats and channels in one list.",
+    "windowsQuiet": "Windows is set to \"Do not disturb\": BlueChat's notifications and their sounds stay quiet until you turn it off in Windows (Settings > System > Notifications). Calls still ring.",
     "notificationPreview": "Show message text in notifications",
     "notificationPreviewHelp": "Off: notifications say who wrote and where, not what. Applies to this app and to notifications on your devices.",
     "ringtone": "Ringtone for calls",

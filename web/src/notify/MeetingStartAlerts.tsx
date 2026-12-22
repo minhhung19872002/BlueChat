@@ -6,7 +6,7 @@ import { MeetingResponse, meetingsApi, type Meeting } from "../api/meetings";
 import { inDesktopApp, notifyHost } from "../desktop/bridge";
 import { useActiveCall } from "../media/activeCall";
 import { useSession } from "../store/session";
-import { playChime } from "./chime";
+import { notifySound } from "./notifySound";
 
 /** How long before a meeting starts it is announced, and how often the calendar is looked at (T-350). */
 export const ALERT_BEFORE_MS = 5 * 60_000;
@@ -69,7 +69,7 @@ export function MeetingStartAlerts() {
         latest.current = { key, join: path, chat, until: Date.now() + 10 * 60_000 };
         notifyHost(meeting.title, description, path);
         if (inDesktopApp()) continue;
-        if (sound) playChime(chime);
+        if (sound) notifySound(chime);
         notification.open({
           key, message: meeting.title, description, duration: 0,
           actions: <>

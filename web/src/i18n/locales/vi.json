@@ -435,6 +435,7 @@
     "turnOff": "Tắt",
     "chatListPreviews": "Hiện xem trước tin và tên nhóm của kênh trong danh sách",
     "chatListPreviewsHelp": "Mặc định tắt khi dùng mật độ gọn hoặc khi chat và kênh chung một danh sách.",
+    "windowsQuiet": "Windows đang bật \"Không làm phiền\" (Do not disturb): thông báo và tiếng báo của BlueChat sẽ im cho tới khi bạn tắt chế độ đó trong Windows (Cài đặt > Hệ thống > Thông báo). Cuộc gọi đến vẫn đổ chuông.",
     "notificationPreview": "Hiện nội dung tin trong thông báo",
     "notificationPreviewHelp": "Tắt: thông báo chỉ nói ai gửi và ở đâu, không hiện nội dung. Áp dụng trong ứng dụng và thông báo trên các thiết bị của bạn.",
     "ringtone": "Nhạc chuông cuộc gọi",

@@ -734,6 +734,7 @@ body.bc-banners-compact .ant-notification-notice-description { overflow: hidden;
 .bc-choice-row .ant-select { inline-size: 14rem !important; min-inline-size: 0 !important; }
 
 /* The settings search box (T-584). */
+.bc-settings-note { margin: 0 0 1rem; padding: 0.6rem 0.8rem; border-inline-start: 3px solid var(--bc-primary); border-radius: 0.3rem; background: var(--bc-surfaceRaised); }
 .bc-settings-search { max-width: 28rem; margin-block-end: 1rem; }
 
 /* Efficiency mode (T-748): no animations or transitions. */
