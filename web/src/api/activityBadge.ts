@@ -1,5 +1,6 @@
 import { sessionHeaders } from "../auth/auth";
 import { config } from "../config";
+import type { ActivityEntry } from "./types";
 
 /** The activity badge count. Kept apart from client.ts so the app shell does not load the whole client. */
 export async function activityBadgeCount(): Promise<number> {
@@ -9,10 +10,10 @@ export async function activityBadgeCount(): Promise<number> {
 }
 
 /** One new activity entry, for a notification inside the app; null when it is not (or no longer) in the feed. */
-export async function latestActivity(id: string): Promise<{ id: string; kind: number; actorId?: string | null; actorName: string | null; place: string | null; preview: string | null; detail: string | null; postId?: string | null; teamId?: string | null; messageId?: string | null; conversationId?: string | null } | null> {
+export async function latestActivity(id: string): Promise<ActivityEntry | null> {
   const response = await fetch(`${config().apiUrl}/api/v1/activity?limit=10`, { headers: sessionHeaders() });
   if (!response.ok) throw new Error(`http_${response.status}`);
-  const entries = ((await response.json()) as { data: { id: string; kind: number; actorId?: string | null; actorName: string | null; place: string | null; preview: string | null; detail: string | null; postId?: string | null; teamId?: string | null; messageId?: string | null; conversationId?: string | null }[] }).data;
+  const entries = ((await response.json()) as { data: ActivityEntry[] }).data;
   return entries.find((entry) => entry.id === id) ?? null;
 }
 

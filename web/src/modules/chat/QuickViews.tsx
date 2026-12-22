@@ -7,7 +7,7 @@ import { api } from "../../api/client";
 import { ActivityKind, ReminderStatus, type ActivityEntry, type Draft, type UserEvent, type UserSettings } from "../../api/types";
 import { onEvent } from "../../realtime/gateway";
 import { useSession } from "../../store/session";
-import { activityTarget } from "../activity/ActivityPage";
+import { activityTarget } from "../../api/activityTarget";
 import { useReminders } from "./Reminders";
 
 /**

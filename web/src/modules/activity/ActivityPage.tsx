@@ -11,11 +11,10 @@ import { onEvent } from "../../realtime/gateway";
 import { useSession } from "../../store/session";
 import { OtherOrgsActivity } from "./OtherOrgsActivity";
 import { ActivityWorkspace, type ActivityItem, type ActivityKind as ViewKind } from "./ActivityWorkspace";
+import { activityTarget, MEETING_KINDS } from "../../api/activityTarget";
 
 const activityKey = ["activity"] as const;
 
-const MEETING_KINDS = new Set<number>([ActivityKind.MeetingInvite, ActivityKind.MeetingForwarded, ActivityKind.MeetingResponse, ActivityKind.MeetingUpdated,
-  ActivityKind.MeetingCancelled, ActivityKind.RecapShared, ActivityKind.RecapAccessRequested]);
 
 function viewKind(kind: number): ViewKind {
   if (kind === ActivityKind.TagMention) return "tagMention";
@@ -46,23 +45,6 @@ function responseText(entry: ActivityEntry): { key: string; title: string } {
   return { key, title: rest.join("|") };
 }
 
-/** Where an entry leads: a chat at the message, a channel post, or a team. */
-export function activityTarget(entry: ActivityEntry): string | null {
-  // A recap shared with me (T-881) opens that recap.
-  // A recording shared with me (T-883): its player.
-  if (entry.kind === ActivityKind.RecordingShared && entry.recordingId) return `/recordings/${entry.recordingId}`;
-  if ((entry.kind === ActivityKind.RecapShared || entry.kind === ActivityKind.RecapAccessRequested) && entry.meetingId) return `/calendar?recap=${entry.meetingId}`;
-  if (MEETING_KINDS.has(entry.kind)) return "/calendar";
-  // Made someone's delegate (T-530): where the people I take calls for are listed.
-  if (entry.kind === ActivityKind.AddedAsDelegate) return "/settings";
-  if (entry.channelId && entry.teamId) {
-    const post = entry.postId ? `&post=${entry.postId}` : "";
-    return `/teams?team=${entry.teamId}&channel=${entry.channelId}${post}`;
-  }
-  if (entry.conversationId) return `/chat?c=${entry.conversationId}${entry.sequence != null ? `&s=${entry.sequence}` : ""}${entry.messageId ? `&m=${entry.messageId}` : ""}`;
-  if (entry.teamId) return `/teams?team=${entry.teamId}`;
-  return null;
-}
 
 /** The activity feed (spec 8.4): opening it clears the badge; entries open where they happened. */
 export default function ActivityPage() {

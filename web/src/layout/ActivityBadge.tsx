@@ -6,6 +6,8 @@ import { badgeHost } from "../desktop/bridge";
 
 /** Opening the feed clears the badge everywhere on the page. */
 export const ACTIVITY_SEEN_EVENT = "bc-activity-seen";
+/** One entry was read outside the feed (opened from its notification): the count is asked again. */
+export const ACTIVITY_BADGE_REFRESH = "bc-activity-badge";
 
 /** New activity since the feed was last opened ("clears when you navigate to the activity app"). */
 export function ActivityBadge() {
@@ -24,8 +26,10 @@ export function ActivityBadge() {
     void load();
     const off = onEvent((event) => { if (event.type === "activity.new") void load(); });
     const seen = () => setCount(0);
+    const again = () => void load();
     window.addEventListener(ACTIVITY_SEEN_EVENT, seen);
-    return () => { live = false; off(); window.removeEventListener(ACTIVITY_SEEN_EVENT, seen); };
+    window.addEventListener(ACTIVITY_BADGE_REFRESH, again);
+    return () => { live = false; off(); window.removeEventListener(ACTIVITY_SEEN_EVENT, seen); window.removeEventListener(ACTIVITY_BADGE_REFRESH, again); };
   }, []);
   // The desktop app shows it in its title and tray too (docs/00 D69).
   useEffect(() => badgeHost(count), [count]);

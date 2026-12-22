@@ -1,13 +1,15 @@
 import { Importance } from "../api/types";
 import { notification } from "antd";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router-dom";
 import { chatMessageNotice, latestActivity } from "../api/activityBadge";
+import { activityTarget } from "../api/activityTarget";
 import { onEvent } from "../realtime/gateway";
 import { useSession } from "../store/session";
 import { playChime } from "./chime";
 import { api } from "../api/client";
+import { ACTIVITY_BADGE_REFRESH } from "../layout/ActivityBadge";
 import { ApiError } from "../api/errors";
 import { inDesktopApp, notifyHost, onHost } from "../desktop/bridge";
 import { useActiveCall } from "../media/activeCall";
@@ -19,6 +21,12 @@ const TEXT_KEYS: Record<number, string> = {
   0: "mention", 1: "teamMention", 2: "channelMention", 3: "tagMention", 4: "everyoneMention", 5: "reply", 6: "reaction", 7: "addedToTeam", 8: "madeTeamOwner", 9: "newPost", 10: "threadReply",
   11: "missedCall", 12: "meetingInvite", 13: "teamJoinRequest", 14: "appNotification", 15: "reminder",
 };
+
+/** Marks an entry of the feed read and has the badge look again. */
+const readEntry = (id: string) => api.activityRead(id, true).then(() => window.dispatchEvent(new Event(ACTIVITY_BADGE_REFRESH))).catch(() => undefined);
+
+/** What a channel notification can be answered for: mentions of me, my team, the channel or my tag, replies, new posts. */
+const ANSWERED_IN_CHANNEL = new Set([0, 1, 2, 3, 5, 9, 10]);
 
 /** T-094: while BlueChat is open, new activity shows as a notification in the app (not on the Activity page itself),
  * with a sound when the person keeps it on. Quiet time (T-095) concerns pushes only: in the app it still shows. */
@@ -33,6 +41,8 @@ export function InAppNotifications() {
   // With previews off (T-358) a notification says who and where, not what.
   const showText = useSession((state) => state.settings.notificationPreview ?? true);
   const me = useSession((state) => state.me?.userId ?? null);
+  // The channel posts named to the desktop app, by their conversation: where an answer written in its notification goes (T-906).
+  const posts = useRef(new Map<string, { team: string; channel: string }>());
   // My own status, for Do not disturb (T-891): read once, and again when it changed (on another device, or by sharing my screen).
   useEffect(() => {
     if (!me) return;
@@ -67,13 +77,21 @@ export function InAppNotifications() {
       });
     });
   }), [location.pathname, me, navigate, showText, sound, sounds, t, urgentSound]);
+  // Opened from its notification, an entry of the feed is read, as when it is opened there (T-906).
+  const opened = useRef(new Map<string, string>());
+  useEffect(() => onHost((message) => {
+    const id = message.type === "navigate" ? opened.current.get(message.path) : undefined;
+    if (id) void readEntry(id);
+  }), []);
   // An answer written in the desktop app's notification (T-902); one that cannot be sent comes back with its words.
   useEffect(() => onHost((message) => {
     if (message.type !== "reply") return;
-    api.sendMessage(message.chat, crypto.randomUUID(), message.body).catch((error: unknown) => {
+    const post = posts.current.get(message.chat);
+    const sent = post ? api.replyToPost(post.team, post.channel, message.chat, crypto.randomUUID(), message.body) : api.sendMessage(message.chat, crypto.randomUUID(), message.body);
+    sent.catch((error: unknown) => {
       const title = t("notify.replyFailed");
       const reason = error instanceof ApiError && error.title ? `${error.title} ` : "";
-      const path = `/chat?c=${message.chat}`;
+      const path = post ? `/teams?team=${post.team}&channel=${post.channel}&post=${message.chat}` : `/chat?c=${message.chat}`;
       notifyHost(title, reason + message.body, path);
       notification.error({ message: title, description: reason + message.body, duration: 0, onClick: () => navigate(path) });
     });
@@ -127,14 +145,19 @@ export function InAppNotifications() {
       const title = t(`activity.text.${TEXT_KEYS[entry.kind] ?? "other"}`, { name: entry.actorName ?? t("posts.someone"), place: entry.place ?? "", emoji: entry.detail ?? "",
         title: entry.detail ?? "" });
       const description = [entry.place, showText ? entry.preview : null].filter(Boolean).join(" — ");
-      // A mention in a chat opens there and is answered in the app's notification (T-903); a channel's opens the feed.
+      // It opens where it happened; a mention in a chat (T-903), or a post, reply or mention in a channel (T-906), can be answered in the
+      // app's notification.
+      const target = activityTarget(entry) ?? "/activity";
+      const inChannel = ANSWERED_IN_CHANNEL.has(entry.kind) && entry.teamId && entry.channelId && entry.postId ? entry.postId : null;
+      opened.current.set(target, entry.id);
+      if (inChannel) posts.current.set(inChannel, { team: entry.teamId!, channel: entry.channelId! });
       const chat = [0, 4].includes(entry.kind) && !entry.teamId && !entry.postId ? entry.conversationId : null;
-      notifyHost(title, description, chat ? `/chat?c=${chat}${entry.messageId ? `&m=${entry.messageId}` : ""}` : "/activity", chat ?? undefined);
+      notifyHost(title, description, target, inChannel ?? chat ?? undefined);
       notification.open({
         key: entry.id,
         message: title,
         description,
-        onClick: () => { notification.destroy(entry.id); navigate("/activity"); },
+        onClick: () => { notification.destroy(entry.id); navigate(target); void readEntry(entry.id); },
       });
     }).catch(() => undefined);
   }), [location.pathname, navigate, showText, sound, sounds, t]);
