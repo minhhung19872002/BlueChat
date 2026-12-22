@@ -87,6 +87,12 @@ public sealed class Tenant : Entity
     /// presence is never shared outside your organization, regardless of your external access settings." Off unless turned on.</summary>
     public bool PresencePrivacyMode { get; set; }
 
+    /// <summary>"Block specific users from communicating with people in my organization" (T-899), off unless turned on.</summary>
+    public bool BlockExternalUsers { get; set; }
+
+    /// <summary>The e-mail addresses blocked while <see cref="BlockExternalUsers"/> is on, in lower case.</summary>
+    public List<string> BlockedExternalUsers { get; set; } = [];
+
     /// <summary>Team expiration policy (T-741): how many days a team lives without renewal; null when expiration is off (the default).</summary>
     public int? TeamLifetimeDays { get; set; }
 

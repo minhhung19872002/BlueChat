@@ -484,7 +484,7 @@ public sealed class GetPresenceHandler(BlueChatDbContext db, ICurrentUser curren
         var them = await db.Users.IgnoreQueryFilters().AsNoTracking()
             .Where(u => u.TenantId == partnerTenantId && subjects.Contains(u.BlueIdUserId) && u.DeletedAt == null && u.Status == UserStatus.Active
                 && u.ExternalTenantId == null && !u.IsGuest)
-            .Select(u => new { u.Id, u.BlueIdUserId }).ToListAsync(ct);
+            .Select(u => new { u.Id, u.BlueIdUserId, u.Email }).ToListAsync(ct);
         if (them.Count == 0)
         {
             return [];
@@ -500,7 +500,7 @@ public sealed class GetPresenceHandler(BlueChatDbContext db, ICurrentUser curren
         // Each person's own external access policy too (their organisation's).
         var theirPolicies = scope.ServiceProvider.GetRequiredService<BlueChat.Infrastructure.Policies.IPolicyResolver>();
         // Blocking (T-239) hides presence both ways: "they also can't view your status".
-        var mySubject = await db.Users.AsNoTracking().Where(u => u.Id == currentUser.UserId).Select(u => u.BlueIdUserId).SingleAsync(ct);
+        var me = await db.Users.AsNoTracking().Where(u => u.Id == currentUser.UserId).Select(u => new { u.BlueIdUserId, u.Email }).SingleAsync(ct);
         var iBlocked = await (from member in db.ConversationMembers.AsNoTracking()
                               join chat in db.Conversations.AsNoTracking() on member.ConversationId equals chat.Id
                               where member.UserId == currentUser.UserId && member.ExternalState == ExternalChatState.Blocked && chat.FederationId != null
@@ -511,7 +511,8 @@ public sealed class GetPresenceHandler(BlueChatDbContext db, ICurrentUser curren
             var standIn = standIns[person.BlueIdUserId];
             if ((await theirPolicies.ExternalAccessAsync(person.Id, ct)).AllowExternalChat
                 && !iBlocked.Any(c => c.DirectUserOneId == standIn || c.DirectUserTwoId == standIn)
-                && !await BlueChat.Application.Features.Chat.ExternalPeople.BlockedByAsync(db, partnerTenantId, person.Id, mySubject, currentUser.TenantId, ct))
+                && !await BlueChat.Application.Features.Chat.ExternalPeople.BlockedByAsync(db, partnerTenantId, person.Id, me.BlueIdUserId, currentUser.TenantId, ct)
+                && !await BlueChat.Application.Features.Chat.ExternalBlocklist.BetweenAsync(db, currentUser.TenantId, me.Email, partnerTenantId, person.Email, ct))
             {
                 allowed.Add(person.Id);
             }

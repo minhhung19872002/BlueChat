@@ -3274,6 +3274,7 @@
       "orgPriorityChatControl": "Kiểm soát chat cho tài khoản ưu tiên",
       "namePronunciation": "Phát âm tên",
       "channelEmail": "Email vào kênh",
+      "blockedExternal": {"title": "Người bị chặn ở tổ chức khác", "enable": "Chặn một số người liên lạc với tổ chức của bạn", "help": "Không ai trong tổ chức của bạn chat được với họ hay thấy trạng thái của họ. Họ bị đưa ra khỏi các nhóm chat đang tham gia.", "address": "Địa chỉ email", "add": "Chặn", "remove": "Bỏ chặn", "removeNamed": "Bỏ chặn {address}"},
       "presencePrivacy": "Ẩn trạng thái với tổ chức khác (chế độ riêng tư)",
       "presencePrivacyHelp": "Người ở tổ chức khác không bao giờ thấy trạng thái của người trong tổ chức bạn, dù truy cập bên ngoài cho phép.",
       "externalChatRestrictions": "Giới hạn người được ở trong nhóm chat với tổ chức khác",

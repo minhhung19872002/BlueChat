@@ -192,6 +192,7 @@
   "error.tags_disabled": "Tổ chức của bạn đã tắt nhãn.",
   "error.meeting_expired": "Liên kết của cuộc họp này đã hết hạn. Hãy hỏi người tổ chức để có liên kết mới.",
   "error.team_visibility_fixed": "Nhóm toàn tổ chức giữ nguyên như vậy, và nhóm khác không đổi thành nhóm toàn tổ chức được.",
+  "error.blocked_users_too_many": "Chặn được tối đa 200 người.",
   "error.holidays_full": "Tổ chức đã có 200 ngày nghỉ lễ. Hãy xoá bớt một ngày trước.",
   "error.holiday_exists": "Ngày nghỉ lễ này đã có vào ngày đó.",
   "error.holiday_not_found": "Ngày nghỉ lễ này không còn nữa.",

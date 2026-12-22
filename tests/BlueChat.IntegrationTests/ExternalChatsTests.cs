@@ -439,6 +439,93 @@ public sealed class ExternalChatsTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task An_organisation_blocks_specific_people_of_other_organisations_and_takes_them_out_of_group_chats()
+    {
+        // T-899, Learn "Manage external meetings and chat", "Block external users".
+        var north = "bn-" + Guid.NewGuid().ToString("N")[..10];
+        var south = "bs-" + Guid.NewGuid().ToString("N")[..10];
+        stack.BlueId.ServeTenant(north, "North");
+        stack.BlueId.ServeTenant(south, "South");
+        var annUser = TestUser.New(north, "Ann") with { Email = $"ann@{north}.test" };
+        var benUser = TestUser.New(south, "Ben") with { Email = $"ben@{south}.test" };
+        var ann = stack.Client(stack.BlueId.Token(annUser), "en");
+        var cat = stack.Client(stack.BlueId.Token(TestUser.New(north, "Cat")), "en");
+        var ben = stack.Client(stack.BlueId.Token(benUser), "en");
+        var admin = stack.Client(stack.BlueId.Token(TestUser.New(north, "Admin") with { Roles = ["Chat.Admin"] }), "en");
+        await DataAsync(await ann.GetAsync("/api/v1/me"));
+        var catId = (await DataAsync(await cat.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        await DataAsync(await ben.GetAsync("/api/v1/me"));
+        var adminId = (await DataAsync(await admin.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        stack.BlueId.PutExternalPerson(benUser.Email!, south, benUser.Subject, "Ben");
+        stack.BlueId.PutExternalPerson(annUser.Email!, north, annUser.Subject, "Ann");
+        stack.BlueId.SetExternalAccess(north, south, true);
+
+        var direct = (await DataAsync(await ann.PostAsJsonAsync("/api/v1/chats/external", new { address = benUser.Email }))).GetProperty("id").GetGuid();
+        var benThere = (await DataAsync(await ann.GetAsync($"/api/v1/chats/{direct}/members"))).EnumerateArray()
+            .Single(m => m.GetProperty("displayName").GetString() == "Ben").GetProperty("userId").GetGuid();
+        var benDirect = (await DataAsync(await ben.GetAsync("/api/v1/chats"))).EnumerateArray()
+            .Single(c => c.GetProperty("externalState").GetInt32() == 1).GetProperty("id").GetGuid();
+        await DataAsync(await ben.PutAsJsonAsync($"/api/v1/chats/{benDirect}/external-request", new { blocked = false }));
+        var group = (await DataAsync(await ann.PostAsJsonAsync("/api/v1/chats/group", new { title = "Deal", participantIds = new[] { catId, adminId } }))).GetProperty("id").GetGuid();
+        await DataAsync(await ann.PostAsJsonAsync($"/api/v1/chats/{group}/external-members", new { address = benUser.Email }));
+        async Task<bool> BenHasGroupAsync() => (await DataAsync(await ben.GetAsync("/api/v1/chats"))).EnumerateArray()
+            .Any(c => c.GetProperty("title").GetString() == "Deal" && !c.GetProperty("hasLeft").GetBoolean());
+        async Task<bool> WithinAsync(Func<Task<bool>> holds)
+        {
+            for (var i = 0; i < 100; i++)
+            {
+                if (await holds()) return true;
+                await Task.Delay(100);
+            }
+
+            return false;
+        }
+
+        (await WithinAsync(BenHasGroupAsync)).Should().BeTrue();
+        Task<HttpResponseMessage> BlockAsync(HttpClient who, bool enabled, params string[] addresses) =>
+            who.PutAsJsonAsync("/api/v1/admin/external-access/blocked-users", new { enabled, addresses });
+        Task<HttpResponseMessage> SayAsync(HttpClient who, Guid chat) =>
+            who.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new { clientMessageId = Guid.NewGuid(), text = "hi" });
+
+        (await BlockAsync(ann, true, benUser.Email!)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await BlockAsync(admin, true, "not an address")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await BlockAsync(admin, true, [.. Enumerable.Range(0, 201).Select(i => $"p{i}@other.test")])).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await DataAsync(await admin.GetAsync("/api/v1/admin/external-access/blocked-users"))).GetProperty("enabled").GetBoolean().Should().BeFalse("off by default");
+        // The list does nothing while the setting is off.
+        await DataAsync(await BlockAsync(admin, false, benUser.Email!));
+        await DataAsync(await SayAsync(ann, direct));
+
+        await DataAsync(await BlockAsync(admin, true, " " + benUser.Email!.ToUpperInvariant()));
+        (await DataAsync(await ann.GetAsync($"/api/v1/chats/{group}/members"))).EnumerateArray().Select(m => m.GetProperty("displayName").GetString())
+            .Should().BeEquivalentTo(["Ann", "Cat", "Admin"]);
+        (await WithinAsync(async () => !await BenHasGroupAsync())).Should().BeTrue("his organisation's copy follows");
+        // What is said later reaches his organisation's copy, but he no longer reads it.
+        var benGroup = (await DataAsync(await ben.GetAsync("/api/v1/chats"))).EnumerateArray()
+            .Single(c => c.GetProperty("title").GetString() == "Deal").GetProperty("id").GetGuid();
+        var later = Guid.NewGuid();
+        await DataAsync(await ann.PostAsJsonAsync($"/api/v1/chats/{group}/messages", new { clientMessageId = later, text = "Without Ben" }));
+        var southId = (await DataAsync(await ben.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        var (southScope, southDb) = stack.Db(southId);
+        await using (southScope)
+        {
+            (await WithinAsync(() => southDb.Messages.AsNoTracking().AnyAsync(m => m.ConversationId == benGroup && m.ClientMessageId == later))).Should().BeTrue();
+        }
+
+        (await MessagesAsync(ben, benGroup)).Should().NotContain(m => m.GetProperty("bodyText").GetString() == "Without Ben");
+        (await CodeAsync(await SayAsync(ann, direct))).Should().Be("external_access_blocked");
+        (await CodeAsync(await SayAsync(ben, benDirect))).Should().Be("external_access_blocked");
+        (await CodeAsync(await ann.PostAsJsonAsync("/api/v1/chats/external", new { address = benUser.Email }))).Should().Be("external_access_blocked");
+        (await CodeAsync(await ben.PostAsJsonAsync("/api/v1/chats/external", new { address = annUser.Email }))).Should().Be("external_access_blocked");
+        (await CodeAsync(await ann.PostAsJsonAsync($"/api/v1/chats/{group}/external-members", new { address = benUser.Email }))).Should().Be("external_access_blocked");
+        (await DataAsync(await ann.GetAsync($"/api/v1/presence?ids={benThere}"))).GetArrayLength().Should().Be(0);
+
+        // Unblocked: they can write to each other again.
+        await DataAsync(await BlockAsync(admin, true));
+        await DataAsync(await SayAsync(ann, direct));
+        await DataAsync(await SayAsync(ben, benDirect));
+    }
+
+    [Fact]
     public async Task A_group_chat_takes_people_of_one_other_organisation_whose_copy_follows_its_people_and_messages()
     {
         var north = "gn-" + Guid.NewGuid().ToString("N")[..10];

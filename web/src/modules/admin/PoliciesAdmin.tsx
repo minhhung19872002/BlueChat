@@ -3,6 +3,7 @@ import { meetingTemplatesApi } from "../../api/meetingTemplates";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, ApiError } from "../../api/client";
+import { BlockedExternalUsers } from "./BlockedExternalUsers";
 import { PolicyType, policiesApi, type DirectoryGroup, type EffectivePolicy, type MeetingSettings as MeetingSettingsData, type Policy } from "../../api/policies";
 import type { Person } from "../../api/types";
 import { BUILT_IN_APPS } from "../apps/appAccess";
@@ -201,6 +202,7 @@ export function PoliciesAdmin({ canEdit }: { canEdit: boolean }) {
         onCancel={() => setAssigning(null)} />}
       <GroupAssignments type={type} policies={policies.data ?? []} canEdit={canEdit} run={run} />
       {type === PolicyType.Messaging && <MessagingSettings canEdit={canEdit} />}
+      {type === PolicyType.ExternalAccess && <BlockedExternalUsers canEdit={canEdit} />}
       {type === PolicyType.Meeting && <MeetingSettings canEdit={canEdit} />}
       <EffectiveLookup canEdit={canEdit} />
     </section>

@@ -8472,6 +8472,15 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<bool>("BlockExternalUsers")
+                        .HasColumnType("boolean")
+                        .HasColumnName("block_external_users");
+
+                    b.PrimitiveCollection<List<string>>("BlockedExternalUsers")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("blocked_external_users");
+
                     b.Property<string>("BlueIdTenantId")
                         .IsRequired()
                         .HasMaxLength(200)

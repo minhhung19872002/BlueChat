@@ -3274,6 +3274,7 @@
       "orgPriorityChatControl": "Priority account chat control",
       "namePronunciation": "Name pronunciation",
       "channelEmail": "Email to channels",
+      "blockedExternal": {"title": "Blocked people from other organisations", "enable": "Block specific people from communicating with your organisation", "help": "Nobody in your organisation can chat with them or see whether they are available. They are taken out of the group chats they are in.", "address": "E-mail address", "add": "Block", "remove": "Unblock", "removeNamed": "Unblock {address}"},
       "presencePrivacy": "Hide presence from other organisations (privacy mode)",
       "presencePrivacyHelp": "People in other organisations never see whether yours are available, whatever external access allows.",
       "externalChatRestrictions": "Restrict who can be in group chats with other organisations",

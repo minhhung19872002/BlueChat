@@ -16,6 +16,8 @@ export interface MessagingSettings { priorityAccountChatControl: boolean; namePr
   /** T-896: presence is never shown to other organisations. */
   presencePrivacyMode?: boolean }
 
+export interface BlockedExternalUsers { enabled: boolean; addresses: string[] }
+
 /** The organisation's meeting settings: guests' survey (T-804) and what meeting invitations carry (T-819, "Email invitation"). */
 export interface MeetingSettings {
   feedbackSurveyForAnonymousUsers: boolean;
@@ -53,6 +55,9 @@ export const policiesApi = {
     request<MessagingSettings>("PUT", "/api/v1/admin/messaging-settings", { priorityAccountChatControl, externalChatParticipantRestrictions: on }),
   setPresencePrivacyMode: (priorityAccountChatControl: boolean, on: boolean) =>
     request<MessagingSettings>("PUT", "/api/v1/admin/messaging-settings", { priorityAccountChatControl, presencePrivacyMode: on }),
+  /** People of other organisations this one blocks (T-899), at most 200. */
+  blockedExternalUsers: () => request<BlockedExternalUsers>("GET", "/api/v1/admin/external-access/blocked-users"),
+  setBlockedExternalUsers: (value: BlockedExternalUsers) => request<BlockedExternalUsers>("PUT", "/api/v1/admin/external-access/blocked-users", value),
   /** The organisation's meeting settings (T-804): feedbackSurveyForAnonymousUsers, guests' survey when a meeting ends. */
   meetingSettings: () => request<MeetingSettings>("GET", "/api/v1/admin/meeting-settings"),
   /** The whole set: invitation fields left out are cleared. */

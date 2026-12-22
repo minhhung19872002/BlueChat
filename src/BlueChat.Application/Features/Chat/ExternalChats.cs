@@ -55,6 +55,7 @@ public sealed class StartExternalChatHandler(BlueChatDbContext db, ICurrentUser 
         // "Both the organization setting and a user policy must allow it": theirs too, in their organisation; and they have not
         // blocked me.
         if (!await ExternalPeople.PolicyAllowsAsync(scopes, theirs.Id, them.Id, ct)
+            || await ExternalBlocklist.BetweenAsync(db, currentUser.TenantId, me.Email, theirs.Id, them.Email, ct)
             || await ExternalPeople.BlockedByAsync(db, theirs.Id, them.Id, me.BlueIdUserId, currentUser.TenantId, ct))
         {
             throw AppException.Forbidden("external_access_blocked");
@@ -155,7 +156,8 @@ public sealed class AddExternalGroupMemberHandler(BlueChatDbContext db, ICurrent
             .FirstOrDefaultAsync(u => u.TenantId == theirs.Id && u.BlueIdUserId == person.Subject && u.DeletedAt == null
                 && u.Status == UserStatus.Active && u.ExternalTenantId == null && !u.IsGuest, ct)
             ?? throw AppException.NotFound("external_user_not_found");
-        if (!await ExternalPeople.PolicyAllowsAsync(scopes, theirs.Id, them.Id, ct))
+        if (!await ExternalPeople.PolicyAllowsAsync(scopes, theirs.Id, them.Id, ct)
+            || await ExternalBlocklist.BetweenAsync(db, currentUser.TenantId, me.Email, theirs.Id, them.Email, ct))
         {
             throw AppException.Forbidden("external_access_blocked");
         }
@@ -411,6 +413,13 @@ public sealed class ExternalChatRelay(BlueChatDbContext db, ICurrentUser current
             return false;
         }
 
+        // Their organisation blocks me (T-899).
+        var myAddress = await db.Users.AsNoTracking().Where(u => u.Id == currentUser.UserId).Select(u => u.Email).SingleAsync(ct);
+        if (await ExternalBlocklist.BlocksAsync(db, link.PartnerTenantId, myAddress, ct))
+        {
+            return false;
+        }
+
         if (link.PartnerSubject is null)
         {
             // A group chat: its other organisation's people were each allowed when added.
@@ -419,8 +428,9 @@ public sealed class ExternalChatRelay(BlueChatDbContext db, ICurrentUser current
 
         var them = await db.Users.IgnoreQueryFilters().AsNoTracking()
             .Where(u => u.TenantId == link.PartnerTenantId && u.BlueIdUserId == link.PartnerSubject && u.ExternalTenantId == null && u.DeletedAt == null)
-            .Select(u => (Guid?)u.Id).FirstOrDefaultAsync(ct);
-        return them is { } id && await ExternalPeople.PolicyAllowsAsync(scopes, link.PartnerTenantId, id, ct)
+            .Select(u => new { u.Id, u.Email }).FirstOrDefaultAsync(ct);
+        return them is not null && them.Id is var id && await ExternalPeople.PolicyAllowsAsync(scopes, link.PartnerTenantId, id, ct)
+            && !await ExternalBlocklist.BlocksAsync(db, currentUser.TenantId, them.Email, ct)
             && !await ExternalPeople.BlockedByAsync(db, link.PartnerTenantId, id, link.Subject, currentUser.TenantId, ct);
     }
 
@@ -612,10 +622,13 @@ public sealed class ExternalChatDispatch(BlueChatDbContext db, JobIdentity ident
         var chat = await db.Conversations.IgnoreQueryFilters().AsNoTracking()
             .Where(c => c.TenantId == item.TargetTenantId && c.FederationId == item.FederationId && c.DeletedAt == null)
             .Select(c => (Guid?)c.Id).FirstOrDefaultAsync(ct) ?? throw AppException.NotFound("conversation_not_found");
-        var standIn = await db.Users.IgnoreQueryFilters().AsNoTracking()
+        var sender = await db.Users.IgnoreQueryFilters().AsNoTracking()
             .Where(u => u.TenantId == item.TargetTenantId && u.BlueIdUserId == item.ActorSubject && u.ExternalTenantId == item.TenantId)
-            .Select(u => (Guid?)u.Id).FirstOrDefaultAsync(ct) ?? throw AppException.NotFound("user_not_found");
-        if (await identity.ActAsAsync(item.TargetTenantId, standIn, ct) != ResolveFailure.None)
+            .Select(u => new { u.Id, u.Email }).FirstOrDefaultAsync(ct) ?? throw AppException.NotFound("user_not_found");
+        var standIn = sender.Id;
+        // Blocked by this organisation since it was queued (T-899), or known to theirs by another address.
+        if (await ExternalBlocklist.BlocksAsync(db, item.TargetTenantId, sender.Email, ct)
+            || await identity.ActAsAsync(item.TargetTenantId, standIn, ct) != ResolveFailure.None)
         {
             throw AppException.Forbidden("external_access_blocked");
         }
@@ -670,6 +683,22 @@ public sealed class ExternalChatDispatch(BlueChatDbContext db, JobIdentity ident
         var remove = p.GetProperty("remove").EnumerateArray().Select(e => e.GetString()!).ToList();
         var title = p.TryGetProperty("title", out var t) ? t.GetString() : null;
 
+        // People this organisation blocks (T-899) do not come in with a group, nor bring anyone into one.
+        var allowed = new List<(string Subject, string Name, string? Email)>();
+        foreach (var person in people)
+        {
+            if (!await ExternalBlocklist.BlocksAsync(db, item.TargetTenantId, person.Email, ct))
+            {
+                allowed.Add(person);
+            }
+        }
+
+        people = allowed;
+        if (await ExternalBlocklist.BlocksAsync(db, item.TargetTenantId, actor.Email, ct))
+        {
+            add = [];
+        }
+
         // This unit of work is the target organisation's; the one who acted there is their stand-in.
         tenantContext.Set(item.TargetTenantId, null);
         var actorThere = await ExternalPeople.StandInAsync(db, actor.Subject, item.TenantId, actor.Name, actor.Email, ct);
@@ -710,6 +739,8 @@ public sealed class ExternalChatDispatch(BlueChatDbContext db, JobIdentity ident
         foreach (var row in rows.Where(r => r.LeftAt == null && ((sourceStandIns.Contains(r.UserId) && !theirs.Contains(r.UserId)) || removed.Contains(r.UserId))))
         {
             row.LeftAt = now;
+            // They keep what was said while they were in the chat, nothing later.
+            row.HistoryToSequence = chat.NextSequence - 1;
         }
 
         foreach (var userId in theirs.Concat(added).Distinct())
