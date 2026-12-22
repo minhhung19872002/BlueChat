@@ -9,6 +9,8 @@ export interface ComposerCommand { name: string; label: string; run: () => void 
 
 /** The window event that opens the keyboard shortcuts (the /shortcuts command). */
 export const OPEN_SHORTCUTS = "bc:open-shortcuts";
+/** Opens the workflows of the channel on screen (T-911). */
+export const OPEN_WORKFLOWS = "bc:open-workflows";
 
 const STATUS_COMMANDS = [
   { name: "available", status: Availability.Available }, { name: "away", status: Availability.Away }, { name: "brb", status: Availability.BeRightBack },

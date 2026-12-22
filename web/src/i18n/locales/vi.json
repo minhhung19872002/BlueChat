@@ -1553,6 +1553,7 @@
     "commands": "Lệnh",
     "command": {
       "record": "Quay clip video",
+      "workflows": "Tạo và quản lý quy trình tự động",
       "apps": "Mở trang ứng dụng",
       "notifications": "Đổi thiết lập thông báo",
       "window": "Mở chat này ở cửa sổ mới",
@@ -3121,6 +3122,39 @@
     "denied": "Bạn không được cho vào cuộc họp.",
     "left": "Bạn đã rời cuộc họp."
   },
+  "workflows": {
+    "title": "Quy trình tự động",
+    "intro": "Tin nhắn tự đăng vào đây vào những ngày bạn chọn, với tên của bạn.",
+    "yours": "Quy trình của bạn ở đây",
+    "name": "Tên",
+    "text": "Nội dung tin",
+    "repeat": "Lặp lại",
+    "weekly": "Theo ngày trong tuần",
+    "monthly": "Mỗi tháng một lần",
+    "dayOfMonth": "Ngày trong tháng",
+    "time": "Giờ",
+    "days": "Các ngày",
+    "shortMonth": "Tháng không có ngày này thì gửi vào ngày cuối tháng.",
+    "zone": "Giờ tính theo múi {zone}.",
+    "create": "Tạo quy trình",
+    "save": "Lưu",
+    "cancelEdit": "Huỷ",
+    "edit": "Sửa",
+    "on": "đang bật",
+    "off": "đang tắt",
+    "turnOn": "Bật",
+    "turnOff": "Tắt",
+    "delete": "Xoá",
+    "confirmDelete": "Xoá quy trình \"{name}\"?",
+    "everyDay": "Hằng ngày lúc {time}",
+    "onDays": "{days} lúc {time}",
+    "onDay": "Ngày {day} hằng tháng lúc {time}",
+    "next": "lần tới {when}",
+    "failed": "Tin gần nhất không đăng được. Ba lần liên tiếp như vậy thì quy trình tự tắt.",
+    "failedOff": "Đã tự tắt vì tin không đăng được. Kiểm tra xem bạn còn quyền đăng ở đây không, rồi bật lại.",
+    "none": "Bạn chưa có quy trình nào ở đây.",
+    "open": "Quy trình…"
+  },
   "webhooks": {
     "title": "Webhook",
     "intro": "Ứng dụng đăng văn bản hoặc thẻ Adaptive Card vào đây qua URL của webhook; tin hiện là của bạn, kèm tên webhook.",
@@ -3390,6 +3424,7 @@
         "RequireApprovalWhenDetected": "Khi nhận ra, phải chờ được cho vào",
         "BlockDetectedBots": "Từ chối bot nhận ra được",
         "incomingWebhook": "Webhook đến",
+        "workflows": "Quy trình tự động",
         "outgoingWebhook": "Webhook đi",
         "website": "Trang web",
         "polls": "Thăm dò",
@@ -4213,6 +4248,11 @@
         "name": "Webhook đến",
         "body": "Cho dịch vụ khác đăng tin và thẻ vào chat hoặc kênh qua một địa chỉ bí mật.",
         "where": "Thêm từ menu của chat hoặc kênh: Webhook."
+      },
+      "workflows": {
+        "name": "Quy trình tự động",
+        "body": "Tự đăng một tin vào chat hoặc kênh vào ngày và giờ bạn chọn.",
+        "where": "Mở từ menu của chat hoặc kênh: Quy trình, hoặc gõ /workflows."
       },
       "outgoingWebhook": {
         "name": "Webhook đi",

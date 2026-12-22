@@ -1,0 +1,16 @@
+.bc-workflow-days { display: flex; flex-wrap: wrap; gap: 0.35rem; border: 0; margin: 0; padding: 0; }
+.bc-workflow-days legend { padding: 0; margin-block-end: 0.25rem; }
+.bc-meeting-dialog .bc-workflow-days label { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.3rem 0.55rem; border: 1px solid var(--bc-border, #c9d2dd); border-radius: 0.4rem; cursor: pointer; }
+.bc-workflow-form { display: grid; gap: 0.6rem; }
+.bc-workflow-when { display: grid; grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr)); gap: 0.6rem; }
+.bc-workflow-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
+.bc-workflow-list li { display: grid; gap: 0.25rem; padding: 0.6rem 0.75rem; border: 1px solid var(--bc-border, #c9d2dd); border-radius: 0.5rem; }
+.bc-workflow-list p { margin: 0; overflow-wrap: anywhere; }
+.bc-workflow-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.bc-workflow-when label { min-inline-size: 0; }
+.bc-workflow-when select, .bc-workflow-when input { inline-size: 100%; min-inline-size: 0; box-sizing: border-box; }
+.bc-workflow-form p { margin: 0; }
+.bc-workflows button { min-block-size: 2.25rem; padding: 0.35rem 0.9rem; border: 1px solid var(--bc-border, #c9d2dd); border-radius: 0.4rem; background: var(--bc-surface, #fff); color: inherit; font: inherit; cursor: pointer; }
+.bc-workflows button:hover:not(:disabled) { border-color: var(--bc-primary); }
+.bc-workflows button.bc-primary { border-color: var(--bc-primary); background: var(--bc-primary); color: var(--bc-onPrimary, #fff); }
+.bc-workflows button:disabled { opacity: 0.55; cursor: default; }

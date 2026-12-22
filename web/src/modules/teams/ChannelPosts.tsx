@@ -1,7 +1,7 @@
 import "../chat/NewMessagesLine.css";
 import { FileBesideContext, FileBesidePane, type BesideFile } from "../chat/FileBeside";
 import { ReactorsCard } from "../chat/ReactorsCard";
-import { CommandList, exactCommand, matchingCommands, statusCommands, windowCommands, type ComposerCommand } from "../chat/composerCommands";
+import { OPEN_WORKFLOWS, CommandList, exactCommand, matchingCommands, statusCommands, windowCommands, type ComposerCommand } from "../chat/composerCommands";
 import { ClipRecorder } from "../chat/ClipRecorder";
 import { useClipKinds } from "../chat/clipKinds";
 import { StickerPicker } from "../chat/StickerPicker";
@@ -13,6 +13,7 @@ import { ReadingView } from "../chat/ReadingView";
 import { CopyMessageLink, reactorNames, useQuickReactions } from "../chat/ChatMessageItem";
 import { effectiveShortcuts, shortcutKey } from "../chat/messageShortcuts";
 import { useSession } from "../../store/session";
+import { useAppAllowed } from "../apps/appAccess";
 import { EmojiPicker } from "../chat/EmojiPicker";
 import { PersonName } from "../../presence/PersonCard";
 import { CloseOutlined, CloudOutlined, FontSizeOutlined, MessageOutlined, PictureOutlined, PaperClipOutlined, SendOutlined, SmileOutlined, VideoCameraOutlined } from "@ant-design/icons";
@@ -449,10 +450,13 @@ function useNewLine(ordered: ChannelPostView[], since: string | null | undefined
  */
 function useChannelCommands(text: string, reset: () => void, editor: React.RefObject<RichEditorHandle | null>, openClip: (() => void) | undefined) {
   const { t } = useTranslation();
+  const guest = useSession((s) => s.me?.isGuest === true);
+  const workflowsAllowed = useAppAllowed("workflows") && !guest;
   const all: ComposerCommand[] = [
     ...statusCommands(t),
     { name: "code", label: t("composer.command.code"), run: () => editor.current?.codeBlock() },
     ...(openClip ? [{ name: "record", label: t("composer.command.record"), run: openClip }] : []),
+    ...(workflowsAllowed ? [{ name: "workflows", label: t("composer.command.workflows"), run: () => window.dispatchEvent(new Event(OPEN_WORKFLOWS)) }] : []),
     ...windowCommands(t),
   ];
   const run = (command: ComposerCommand) => { reset(); command.run(); };

@@ -943,8 +943,9 @@ public static class BuiltInApps
     public const string OutgoingWebhook = "outgoingWebhook";
     public const string Website = "website";
     public const string Polls = "polls";
+    public const string Workflows = "workflows";
 
-    public static readonly IReadOnlyList<string> All = [IncomingWebhook, OutgoingWebhook, Website, Polls];
+    public static readonly IReadOnlyList<string> All = [IncomingWebhook, OutgoingWebhook, Website, Polls, Workflows];
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<AudioMessages>))]

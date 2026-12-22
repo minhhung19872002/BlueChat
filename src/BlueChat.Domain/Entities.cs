@@ -576,6 +576,45 @@ public sealed class IncomingWebhook : Entity
     public DateTimeOffset? LastUsedAt { get; set; }
 }
 
+/// <summary>chat.workflows (T-911): a message posted into one chat or channel on a schedule, as its owner.</summary>
+public sealed class Workflow : Entity
+{
+    public required string Name { get; set; }
+
+    public Guid OwnerId { get; set; }
+
+    /// <summary>A chat, or null for a channel.</summary>
+    public Guid? ConversationId { get; set; }
+
+    public Guid? TeamId { get; set; }
+
+    public Guid? ChannelId { get; set; }
+
+    public required string Text { get; set; }
+
+    /// <summary>Bit 0 = Monday … bit 6 = Sunday; 0 when it runs on a day of the month.</summary>
+    public int Weekdays { get; set; }
+
+    /// <summary>1–31; the last day of a shorter month.</summary>
+    public int? DayOfMonth { get; set; }
+
+    public int MinuteOfDay { get; set; }
+
+    public required string TimeZone { get; set; }
+
+    public bool Enabled { get; set; } = true;
+
+    public DateTimeOffset NextRunAt { get; set; }
+
+    /// <summary>Set while a run waits to be tried again after an outage.</summary>
+    public DateTimeOffset? RetryAt { get; set; }
+
+    public DateTimeOffset? LastRunAt { get; set; }
+
+    /// <summary>Refused runs in a row.</summary>
+    public int FailureCount { get; set; }
+}
+
 /// <summary>chat.tabs: a website tab added to a chat (T-043, docs/00 D31): it opens its page in a new browser tab; or a tab of one of
 /// the organisation's apps (T-086, D87), framed in the chat like a channel's.</summary>
 public sealed class ChatTab : Entity

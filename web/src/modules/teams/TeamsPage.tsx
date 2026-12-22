@@ -8,6 +8,8 @@ import { externalChannelsApi } from "../../api/externalChannels";
 import { useAppAllowed } from "../apps/appAccess";
 import { appsApi } from "../../api/apps";
 import { WebhooksDialog } from "../chat/WebhooksDialog";
+import { WorkflowsDialog } from "../chat/WorkflowsDialog";
+import { OPEN_WORKFLOWS } from "../chat/composerCommands";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { channelLeftOn, keepChannelTab } from "./channelLeftAs";
@@ -115,8 +117,10 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
   const [selected, setSelected] = useState<ChannelSelection | null>(embedded ?? null);
   useEffect(() => { if (embedded) setSelected(embedded); }, [embedded?.teamId, embedded?.channelId]); // eslint-disable-line react-hooks/exhaustive-deps
   const [webhooks, setWebhooks] = useState<{ teamId: string; channelId: string } | null>(null);
+  const [workflows, setWorkflows] = useState<{ teamId: string; channelId: string } | null>(null);
   const pollsAllowed = useAppAllowed("polls");
   const incomingAllowed = useAppAllowed("incomingWebhook");
+  const workflowsAllowed = useAppAllowed("workflows") && me?.isGuest !== true;
   const outgoingAllowed = useAppAllowed("outgoingWebhook");
   const websiteAllowed = useAppAllowed("website");
   // A link (from the activity feed): ?team=<id>&channel=<id>&post=<id>, or a team alone (its first channel).
@@ -523,6 +527,13 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     const full = await api.channelPost(selected.teamId, selected.channelId, postId);
     setFullPosts((current) => ({ ...current, [postId]: full }));
   };
+  // "/workflows" typed in this channel (T-911).
+  useEffect(() => {
+    if (!selected || frozen || !workflowsAllowed) return;
+    const open = () => setWorkflows({ teamId: selected.teamId, channelId: selected.channelId });
+    window.addEventListener(OPEN_WORKFLOWS, open);
+    return () => window.removeEventListener(OPEN_WORKFLOWS, open);
+  }, [frozen, selected, workflowsAllowed]);
   // A linked post opens with all its replies.
   useEffect(() => {
     if (!openPost || !selected) return;
@@ -587,6 +598,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     appContext={{ user: { displayName: me?.displayName ?? "", loginHint: me?.email ?? null }, tenant: { name: me?.tenantName ?? "" },
       team: { id: selectedTeam.id, name: selectedTeam.name },
       channel: { id: selected.channelId, name: selectedChannelInfo?.name ?? "" } }}
+    onWorkflows={!frozen && workflowsAllowed ? () => setWorkflows({ teamId: selected.teamId, channelId: selected.channelId }) : undefined}
     onWebhooks={!frozen && incomingAllowed ? () => setWebhooks({ teamId: selected.teamId, channelId: selected.channelId }) : undefined}
     onAddTab={mayManageTabs && (websiteAllowed || (apps.data ?? []).length > 0) ? async (name, url, appId) => {
       await api.addChannelTab(selected.teamId, selected.channelId, name, url, appId); await queryClient.invalidateQueries({ queryKey: tabsKey }); } : undefined}
@@ -753,7 +765,8 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
   if (embedded) {
     const found = locate(embedded.teamId, embedded.channelId);
     return <div className="bc-chat-channel">
-      {webhooks && <WebhooksDialog target={webhooks} onClose={() => setWebhooks(null)} />}
+      {workflows && <WorkflowsDialog target={workflows} onClose={() => setWorkflows(null)} />}
+    {webhooks && <WebhooksDialog target={webhooks} onClose={() => setWebhooks(null)} />}
       {found && <h2 className="bc-chat-channel-title"># {found.channel.name} <small>{found.team.name}</small></h2>}
       {teams.isLoading ? <p className="bc-chat-status">{t("app.loading")}</p> : found ? channelContent : <p className="bc-chat-status">{t("chat.channelGone")}</p>}
       {pollDialog}
@@ -773,6 +786,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
         () => message.error(t("teams.leaveChannelFailed")));
     } : undefined} /> : null;
   return <PersonCardProvider actions={personActions}>
+    {workflows && <WorkflowsDialog target={workflows} onClose={() => setWorkflows(null)} />}
     {webhooks && <WebhooksDialog target={webhooks} onClose={() => setWebhooks(null)} />}
     <TeamsWorkspace teams={summaries} channelContent={channelContent} channelCard={channelCard} selected={selected} onSelect={(selection) => { setPanel(null); setSelected(selection); }}
     unavailable={teams.isError} panel={showExternal && externalCount > 0

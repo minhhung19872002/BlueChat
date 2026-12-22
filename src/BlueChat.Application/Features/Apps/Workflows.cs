@@ -1,0 +1,338 @@
+using System.Security.Cryptography;
+using BlueChat.Application.Features.Chat;
+using BlueChat.Application.Features.Meetings;
+using BlueChat.Application.Features.People;
+using BlueChat.Application.Features.Teams;
+using BlueChat.Domain;
+using BlueChat.Infrastructure.Common;
+using BlueChat.Infrastructure.Identity;
+using BlueChat.Infrastructure.Persistence;
+using BlueChat.Infrastructure.Policies;
+using FluentValidation;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+
+namespace BlueChat.Application.Features.Apps;
+
+/// <summary>
+/// A workflow as its owner sees it (T-911): <c>Text</c> is posted into the chat or channel on the chosen weekdays (<c>Weekdays</c>, bit 0 =
+/// Monday), or on <c>DayOfMonth</c> (the month's last day when it is shorter), at <c>MinuteOfDay</c> in <c>TimeZone</c>.
+/// </summary>
+public sealed record WorkflowDto(Guid Id, string Name, Guid? ConversationId, Guid? TeamId, Guid? ChannelId, string Text, int Weekdays, int? DayOfMonth,
+    int MinuteOfDay, string TimeZone, bool Enabled, DateTimeOffset? NextRunAt, DateTimeOffset? LastRunAt, bool LastRunFailed);
+
+/// <summary>What the owner fills in, when creating and when editing.</summary>
+public sealed record WorkflowDraft(string Name, string Text, int Weekdays, int? DayOfMonth, int MinuteOfDay, string TimeZone);
+
+public sealed record CreateWorkflow(Guid? ConversationId, Guid? TeamId, Guid? ChannelId, WorkflowDraft Draft) : IRequest<WorkflowDto>;
+
+/// <summary>My workflows, optionally only those of one chat or channel.</summary>
+public sealed record GetMyWorkflows(Guid? ConversationId = null, Guid? ChannelId = null) : IRequest<IReadOnlyList<WorkflowDto>>;
+
+public sealed record UpdateWorkflow(Guid Id, WorkflowDraft Draft) : IRequest<WorkflowDto>;
+
+public sealed record SetWorkflowEnabled(Guid Id, bool Enabled) : IRequest<WorkflowDto>;
+
+public sealed record DeleteWorkflow(Guid Id) : IRequest;
+
+public static class WorkflowRules
+{
+    public const int MaxPerOwner = 50;
+
+    public const int AllWeekdays = 0b111_1111;
+
+    /// <summary>Failed runs in a row after which a workflow turns itself off (its owner left the chat, the team was archived…).</summary>
+    public const int FailuresBeforeOff = 3;
+
+    /// <summary>A run later than this (the service was down) is skipped: a morning reminder is no use in the evening.</summary>
+    public static readonly TimeSpan Lateness = TimeSpan.FromHours(1);
+
+    /// <summary>The first run strictly after <paramref name="after"/>. A time the clock skips in spring runs an hour later.</summary>
+    public static DateTimeOffset Next(int weekdays, int? dayOfMonth, int minuteOfDay, string timeZone, DateTimeOffset after)
+    {
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(timeZone);
+        var day = TimeZoneInfo.ConvertTime(after, zone).Date;
+        // 62 days hold two month ends and every weekday.
+        for (var i = 0; i <= 62; i++, day = day.AddDays(1))
+        {
+            var wanted = dayOfMonth is { } monthly
+                ? day.Day == Math.Min(monthly, DateTime.DaysInMonth(day.Year, day.Month))
+                : (weekdays >> (((int)day.DayOfWeek + 6) % 7) & 1) == 1;
+            if (!wanted)
+            {
+                continue;
+            }
+
+            var wall = DateTime.SpecifyKind(day.AddMinutes(minuteOfDay), DateTimeKind.Unspecified);
+            if (zone.IsInvalidTime(wall))
+            {
+                wall = wall.AddHours(1);
+            }
+
+            var at = new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(wall, zone), TimeSpan.Zero);
+            if (at > after)
+            {
+                return at;
+            }
+        }
+
+        throw new InvalidOperationException("A workflow needs a weekday or a day of the month.");
+    }
+
+    public static DateTimeOffset Next(Workflow w, DateTimeOffset after) => Next(w.Weekdays, w.DayOfMonth, w.MinuteOfDay, w.TimeZone, after);
+
+    public static void Apply(Workflow workflow, WorkflowDraft draft)
+    {
+        workflow.Name = draft.Name.Trim();
+        workflow.Text = draft.Text.Trim();
+        workflow.Weekdays = draft.DayOfMonth is null ? draft.Weekdays : 0;
+        workflow.DayOfMonth = draft.DayOfMonth;
+        workflow.MinuteOfDay = draft.MinuteOfDay;
+        workflow.TimeZone = draft.TimeZone;
+    }
+
+    public static async Task<Workflow> MineAsync(BlueChatDbContext db, ICurrentUser user, Guid id, CancellationToken ct) =>
+        await db.Workflows.FirstOrDefaultAsync(w => w.Id == id && w.OwnerId == user.UserId, ct) ?? throw AppException.NotFound("workflow_not_found");
+
+    public static WorkflowDto ToDto(Workflow w) => new(w.Id, w.Name, w.ConversationId, w.TeamId, w.ChannelId, w.Text, w.Weekdays, w.DayOfMonth, w.MinuteOfDay,
+        w.TimeZone, w.Enabled, w.Enabled ? w.NextRunAt : null, w.LastRunAt, w.FailureCount > 0);
+}
+
+public sealed class WorkflowDraftValidator : AbstractValidator<WorkflowDraft>
+{
+    public WorkflowDraftValidator()
+    {
+        RuleFor(d => d.Name).Must(n => n is not null && n.Trim().Length is > 0 and <= 80 && !n.Contains('\0')).WithErrorCode("workflow_name_invalid");
+        RuleFor(d => d.Text).Must(t => t is not null && t.Trim().Length is > 0 and <= 4000 && !t.Contains('\0')).WithErrorCode("workflow_text_invalid");
+        RuleFor(d => d).Must(d => (d.DayOfMonth is null ? d.Weekdays is > 0 and <= WorkflowRules.AllWeekdays : d.DayOfMonth is >= 1 and <= 31)
+            && d.MinuteOfDay is >= 0 and < 1440 && d.TimeZone is not null && MeetingRules.IsTimeZone(d.TimeZone)).WithErrorCode("workflow_schedule_invalid");
+    }
+}
+
+public sealed class CreateWorkflowValidator : AbstractValidator<CreateWorkflow>
+{
+    public CreateWorkflowValidator()
+    {
+        RuleFor(r => r).Must(r => r.ConversationId is not null ^ (r.TeamId is not null && r.ChannelId is not null)).WithErrorCode("workflow_target_invalid");
+        RuleFor(r => r.Draft).SetValidator(new WorkflowDraftValidator());
+    }
+}
+
+public sealed class UpdateWorkflowValidator : AbstractValidator<UpdateWorkflow>
+{
+    public UpdateWorkflowValidator() => RuleFor(r => r.Draft).SetValidator(new WorkflowDraftValidator());
+}
+
+public sealed class CreateWorkflowHandler(BlueChatDbContext db, ICurrentUser currentUser, ChannelPostAccess channels, IPolicyResolver policies, TimeProvider clock)
+    : IRequestHandler<CreateWorkflow, WorkflowDto>
+{
+    public async Task<WorkflowDto> Handle(CreateWorkflow request, CancellationToken ct)
+    {
+        await AppAccess.RequireAsync(policies, currentUser, BuiltInApps.Workflows, ct);
+        await GuestRules.RequireMemberAsync(db, currentUser, ct);
+        // The owner must be able to post there now; each run checks again as the owner.
+        if (request.ConversationId is { } chat)
+        {
+            var member = await db.ConversationMembers.AnyAsync(m => m.ConversationId == chat && m.UserId == currentUser.UserId && m.LeftAt == null, ct)
+                && await db.Conversations.AnyAsync(c => c.Id == chat && c.Type != ConversationType.ChannelThread, ct);
+            if (!member)
+            {
+                throw AppException.NotFound("conversation_not_found");
+            }
+        }
+        else
+        {
+            var (_, channel) = await channels.RequireChannelAsync(request.TeamId!.Value, request.ChannelId!.Value, write: true, ct);
+            await channels.RequireMayWriteAsync(request.TeamId.Value, channel, reply: false, ct);
+        }
+
+        if (await db.Workflows.CountAsync(w => w.OwnerId == currentUser.UserId, ct) >= WorkflowRules.MaxPerOwner)
+        {
+            throw AppException.Conflict("workflow_limit");
+        }
+
+        var workflow = new Workflow
+        {
+            Name = "", Text = "", TimeZone = "", OwnerId = currentUser.UserId, ConversationId = request.ConversationId, TeamId = request.TeamId, ChannelId = request.ChannelId,
+        };
+        WorkflowRules.Apply(workflow, request.Draft);
+        workflow.NextRunAt = WorkflowRules.Next(workflow, clock.GetUtcNow());
+        db.Workflows.Add(workflow);
+        await db.SaveChangesAsync(ct);
+        return WorkflowRules.ToDto(workflow);
+    }
+}
+
+public sealed class GetMyWorkflowsHandler(BlueChatDbContext db, ICurrentUser currentUser) : IRequestHandler<GetMyWorkflows, IReadOnlyList<WorkflowDto>>
+{
+    public async Task<IReadOnlyList<WorkflowDto>> Handle(GetMyWorkflows request, CancellationToken ct) =>
+        (await db.Workflows.AsNoTracking().Where(w => w.OwnerId == currentUser.UserId
+                && (request.ConversationId == null || w.ConversationId == request.ConversationId)
+                && (request.ChannelId == null || w.ChannelId == request.ChannelId))
+            .OrderBy(w => w.Name).ThenBy(w => w.Id).ToListAsync(ct)).Select(WorkflowRules.ToDto).ToList();
+}
+
+public sealed class UpdateWorkflowHandler(BlueChatDbContext db, ICurrentUser currentUser, IPolicyResolver policies, TimeProvider clock)
+    : IRequestHandler<UpdateWorkflow, WorkflowDto>
+{
+    public async Task<WorkflowDto> Handle(UpdateWorkflow request, CancellationToken ct)
+    {
+        await AppAccess.RequireAsync(policies, currentUser, BuiltInApps.Workflows, ct);
+        var workflow = await WorkflowRules.MineAsync(db, currentUser, request.Id, ct);
+        WorkflowRules.Apply(workflow, request.Draft);
+        workflow.NextRunAt = WorkflowRules.Next(workflow, clock.GetUtcNow());
+        await db.SaveChangesAsync(ct);
+        return WorkflowRules.ToDto(workflow);
+    }
+}
+
+public sealed class SetWorkflowEnabledHandler(BlueChatDbContext db, ICurrentUser currentUser, IPolicyResolver policies, TimeProvider clock)
+    : IRequestHandler<SetWorkflowEnabled, WorkflowDto>
+{
+    public async Task<WorkflowDto> Handle(SetWorkflowEnabled request, CancellationToken ct)
+    {
+        var workflow = await WorkflowRules.MineAsync(db, currentUser, request.Id, ct);
+        if (request.Enabled)
+        {
+            await AppAccess.RequireAsync(policies, currentUser, BuiltInApps.Workflows, ct);
+            // Runs missed while it was off are not made up for.
+            workflow.NextRunAt = WorkflowRules.Next(workflow, clock.GetUtcNow());
+            workflow.FailureCount = 0;
+        }
+
+        workflow.Enabled = request.Enabled;
+        await db.SaveChangesAsync(ct);
+        return WorkflowRules.ToDto(workflow);
+    }
+}
+
+public sealed class DeleteWorkflowHandler(BlueChatDbContext db, ICurrentUser currentUser, TimeProvider clock) : IRequestHandler<DeleteWorkflow>
+{
+    public async Task Handle(DeleteWorkflow request, CancellationToken ct)
+    {
+        (await WorkflowRules.MineAsync(db, currentUser, request.Id, ct)).DeletedAt = clock.GetUtcNow();
+        await db.SaveChangesAsync(ct);
+    }
+}
+
+/// <summary>
+/// Runs the workflows that are due (T-911). Rows are claimed with <c>FOR UPDATE SKIP LOCKED</c> and stay locked while they post, so several
+/// API nodes never run one twice; the message's client id comes from the workflow and the planned time, so a run repeated after a crash
+/// replays instead of posting again. Each run acts as the owner, who must still be allowed to post there.
+/// </summary>
+public sealed class WorkflowRunner(BlueChatDbContext db, IServiceScopeFactory scopes, ILogger<WorkflowRunner> log)
+{
+    public const int BatchSize = 50;
+
+    private static readonly TimeSpan RetryDelay = TimeSpan.FromMinutes(1);
+
+    public async Task<int> RunDueAsync(DateTimeOffset now, CancellationToken ct)
+    {
+        db.ChangeTracker.Clear();
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var due = await db.Workflows.FromSql($"""
+                SELECT * FROM chat.workflows
+                WHERE deleted_at IS NULL AND enabled AND next_run_at <= {now} AND (retry_at IS NULL OR retry_at <= {now})
+                ORDER BY next_run_at
+                LIMIT {BatchSize}
+                FOR UPDATE SKIP LOCKED
+                """).IgnoreQueryFilters().ToListAsync(ct);
+        foreach (var workflow in due)
+        {
+            if (now - workflow.NextRunAt <= WorkflowRules.Lateness)
+            {
+                try
+                {
+                    var failure = await PostAsync(workflow, ct);
+                    workflow.LastRunAt = now;
+                    workflow.FailureCount = failure is null ? 0 : workflow.FailureCount + 1;
+                    workflow.Enabled = workflow.FailureCount < WorkflowRules.FailuresBeforeOff;
+                }
+                catch (Exception error) when (error is not OperationCanceledException || !ct.IsCancellationRequested)
+                {
+                    // Database or network: the same run again shortly, without holding up the others.
+                    log.LogError(error, "Workflow {WorkflowId} could not run", workflow.Id);
+                    workflow.RetryAt = now + RetryDelay;
+                    continue;
+                }
+            }
+
+            workflow.RetryAt = null;
+            workflow.NextRunAt = WorkflowRules.Next(workflow, now);
+        }
+
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return due.Count;
+    }
+
+    /// <summary>Null when posted, otherwise the code of what stopped it.</summary>
+    private async Task<string?> PostAsync(Workflow workflow, CancellationToken ct)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        if (await scope.ServiceProvider.GetRequiredService<JobIdentity>().ActAsAsync(workflow.TenantId, workflow.OwnerId, ct) != ResolveFailure.None)
+        {
+            return "user_locked";
+        }
+
+        try
+        {
+            await AppAccess.RequireAsync(scope.ServiceProvider.GetRequiredService<IPolicyResolver>(), scope.ServiceProvider.GetRequiredService<ICurrentUser>(),
+                BuiltInApps.Workflows, ct);
+            var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
+            var id = RunId(workflow.Id, workflow.NextRunAt);
+            if (workflow.ConversationId is { } chat)
+            {
+                await mediator.Send(new SendMessage(chat, id, workflow.Text, MessageImportance.Normal, Via: workflow.Name), ct);
+            }
+            else
+            {
+                await mediator.Send(new CreateChannelPost(workflow.TeamId!.Value, workflow.ChannelId!.Value, id, null, workflow.Text, null, Via: workflow.Name), ct);
+            }
+
+            return null;
+        }
+        catch (AppException error)
+        {
+            log.LogInformation("Workflow {WorkflowId} was refused: {Code}", workflow.Id, error.Code);
+            return error.Code;
+        }
+    }
+
+    private static Guid RunId(Guid workflow, DateTimeOffset at)
+    {
+        Span<byte> bytes = stackalloc byte[24];
+        workflow.TryWriteBytes(bytes);
+        BitConverter.TryWriteBytes(bytes[16..], at.UtcTicks);
+        return new Guid(SHA256.HashData(bytes).AsSpan(0, 16));
+    }
+}
+
+/// <summary>Runs <see cref="WorkflowRunner"/> every few seconds in the API process.</summary>
+public sealed class WorkflowWorker(IServiceScopeFactory scopes, TimeProvider clock, ILogger<WorkflowWorker> log) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(10), clock);
+        do
+        {
+            try
+            {
+                await using var scope = scopes.CreateAsyncScope();
+                var runner = scope.ServiceProvider.GetRequiredService<WorkflowRunner>();
+                while (await runner.RunDueAsync(clock.GetUtcNow(), stoppingToken) == WorkflowRunner.BatchSize)
+                {
+                    // A full batch means more may be due; keep going before sleeping.
+                }
+            }
+            catch (Exception error) when (error is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
+            {
+                log.LogError(error, "Workflow pass failed");
+            }
+        }
+        while (await timer.WaitForNextTickAsync(stoppingToken));
+    }
+}

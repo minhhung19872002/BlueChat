@@ -174,6 +174,8 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<IncomingWebhook> IncomingWebhooks => Set<IncomingWebhook>();
 
+    public DbSet<Workflow> Workflows => Set<Workflow>();
+
     public DbSet<RetentionPolicy> RetentionPolicies => Set<RetentionPolicy>();
 
     public DbSet<LegalHold> LegalHolds => Set<LegalHold>();
@@ -715,6 +717,17 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.HasIndex(x => new { x.TenantId, x.OwnerId });
             e.HasIndex(x => new { x.TenantId, x.ConversationId });
             e.HasIndex(x => new { x.TenantId, x.ChannelId });
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<Workflow>(e =>
+        {
+            e.ToTable("workflows", "chat");
+            e.Property(x => x.Name).HasMaxLength(80);
+            e.Property(x => x.Text).HasMaxLength(4000);
+            e.Property(x => x.TimeZone).HasMaxLength(64);
+            e.HasIndex(x => new { x.TenantId, x.OwnerId });
+            e.HasIndex(x => x.NextRunAt).HasFilter("enabled AND deleted_at IS NULL");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

@@ -1,4 +1,4 @@
-import { ApiOutlined, AppstoreAddOutlined, ArrowLeftOutlined, BarChartOutlined, GlobalOutlined, LinkOutlined, SendOutlined } from "@ant-design/icons";
+import { ApiOutlined, AppstoreAddOutlined, ArrowLeftOutlined, BarChartOutlined, ScheduleOutlined, GlobalOutlined, LinkOutlined, SendOutlined } from "@ant-design/icons";
 import { Typography } from "antd";
 import { useEffect, useState, type ReactNode } from "react";
 import { organisationTiles, type OrganisationTile } from "../../api/organisationTiles";
@@ -14,7 +14,7 @@ const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").repl
 const NONE: string[] = [];
 
 const ICONS: Record<BuiltInApp, ReactNode> = {
-  incomingWebhook: <ApiOutlined />, outgoingWebhook: <SendOutlined />, website: <GlobalOutlined />, polls: <BarChartOutlined />,
+  incomingWebhook: <ApiOutlined />, outgoingWebhook: <SendOutlined />, website: <GlobalOutlined />, polls: <BarChartOutlined />, workflows: <ScheduleOutlined />,
 };
 
 /**

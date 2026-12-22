@@ -10,6 +10,7 @@ import "../calendar/CalendarWorkspace.css";
 import { type QueryClient, useInfiniteQuery, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MoreOutlined, VideoCameraOutlined } from "@ant-design/icons";
 import { WebhooksDialog } from "./WebhooksDialog";
+import { WorkflowsDialog } from "./WorkflowsDialog";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
@@ -109,6 +110,7 @@ export default function ChatPage() {
   const combined = useSession((state) => state.settings?.chatLayout) === "combined";
   const pollsAllowed = useAppAllowed("polls");
   const webhooksAllowed = useAppAllowed("incomingWebhook");
+  const workflowsAllowed = useAppAllowed("workflows") && !isGuest;
   // The teams' channels are also places to forward to (T-024), so the list is read in either layout.
   const myTeams = useQuery({ queryKey: ["teams"], queryFn: () => api.teams() });
   // Tags of my teams for the new chat's "To" (T-036); each team's tags are read once while the page is open.
@@ -145,6 +147,7 @@ export default function ChatPage() {
   const [openChannel, setOpenChannel] = useState<{ teamId: string; channelId: string } | null>(null);
   const openChannelHere = useCallback((teamId: string, channelId: string) => setOpenChannel({ teamId, channelId }), []);
   const [webhooksFor, setWebhooksFor] = useState<string | null>(null);
+  const [workflowsFor, setWorkflowsFor] = useState<string | null>(null);
   const [botsFor, setBotsFor] = useState<string | null>(null);
   const [pollOpen, setPollOpen] = useState(false);
   const [praiseOpen, setPraiseOpen] = useState(false);
@@ -803,6 +806,7 @@ export default function ChatPage() {
       setOpenChannel(null);
       setSelectedId(id);
     }} />}
+    {workflowsFor && <WorkflowsDialog target={{ conversationId: workflowsFor }} onClose={() => setWorkflowsFor(null)} />}
     {webhooksFor && <WebhooksDialog target={{ conversationId: webhooksFor }} onClose={() => setWebhooksFor(null)} />}
     {botsFor && <div className="bc-meeting-dialog" role="dialog" aria-label={t("bots.chatTitle")}>
       <h2>{t("bots.chatTitle")}</h2>
@@ -811,7 +815,7 @@ export default function ChatPage() {
     </div>}
     <FileBesideContext.Provider value={openBeside}>
     <ChatWorkspace conversations={conversations} selectedId={openChannel ? null : selectedId} messages={messageViews}
-    onSelect={(id) => { setOpenChannel(null); setSelectedId(id); setOpened((n) => n + 1); }} onWebhooks={webhooksAllowed ? setWebhooksFor : undefined}
+    onSelect={(id) => { setOpenChannel(null); setSelectedId(id); setOpened((n) => n + 1); }} onWebhooks={webhooksAllowed ? setWebhooksFor : undefined} onWorkflows={workflowsAllowed ? setWorkflowsFor : undefined}
     onBots={isGuest ? undefined : setBotsFor}
     mainOverride={combined && openChannel ? <Suspense fallback={<p className="bc-chat-status">{t("app.loading")}</p>}>
       <ChannelPane embedded={openChannel} /></Suspense> : undefined}
@@ -904,6 +908,8 @@ export default function ChatPage() {
       { name: "settings", label: t("composer.command.settings"), run: () => navigate("/settings") },
       { name: "notifications", label: t("composer.command.notifications"), run: () => navigate("/settings#notifications") },
       { name: "apps", label: t("composer.command.apps"), run: () => navigate("/apps") },
+      // "/workflows — Set up and manage workflows." (T-911)
+      ...(selectedId && workflowsAllowed ? [{ name: "workflows", label: t("composer.command.workflows"), run: () => setWorkflowsFor(selectedId) }] : []),
       // "/window — Open in a new window": this chat on its own in another window of the app.
       ...(selectedId ? [{ name: "window", label: t("composer.command.window"), run: () => {
         popOut(selectedId);

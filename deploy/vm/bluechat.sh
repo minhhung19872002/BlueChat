@@ -51,6 +51,13 @@ EOF
   echo "wrote $env_file"
 }
 
+# Every deploy brings two images; only the one running and the one to go back to are kept. Only BlueChat's own names are looked at, and
+# docker refuses to remove an image a container still uses.
+prune() {
+  docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '^(ghcr\.io/minhhung19872002/bluechat-|bluechat/)(server|web):' \
+    | grep -vE ":($1|${2:-$1})\$" | while read -r image; do docker rmi "$image" >/dev/null 2>&1 || true; done
+}
+
 healthy() {
   for _ in $(seq 1 60); do
     if compose exec -T api /usr/local/bin/bluechat healthcheck >/dev/null 2>&1; then
@@ -82,6 +89,7 @@ main() {
         fi
         exit 1
       fi
+      prune "$version" "$previous"
       echo "BlueChat $version is up (previous: ${previous:-none})."
       ;;
     init)

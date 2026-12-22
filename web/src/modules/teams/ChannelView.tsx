@@ -8,7 +8,7 @@ import "./ChannelPosts.css";
 /** A channel's tabs: its posts, the files sent in them (T-083), notes, and tabs of the organisation's apps (D87). Arrow keys move. */
 type ChannelTab = "posts" | "files" | "links" | "notes" | "calendar" | `app:${string}`;
 
-export function ChannelView({ posts, files, calendar, links, onLinksShown, notes, onFilesShown, onNotesShown, websiteTabs = [], onAddTab, onRemoveTab, onRenameTab, onMeetNow, onWebhooks, onTab, postsAsked, initialTab, onCopyTabLink,
+export function ChannelView({ posts, files, calendar, links, onLinksShown, notes, onFilesShown, onNotesShown, websiteTabs = [], onAddTab, onRemoveTab, onRenameTab, onMeetNow, onWebhooks, onWorkflows, onTab, postsAsked, initialTab, onCopyTabLink,
   apps = [], canAddWebsite = true, appContext }: {
   posts: ReactNode; files: ReactNode; notes?: ReactNode;
   /** The channel calendar (T-547); none for private channels. */
@@ -33,6 +33,8 @@ export function ChannelView({ posts, files, calendar, links, onLinksShown, notes
   onRenameTab?: (id: string, name: string) => Promise<void>;
   /** My incoming webhooks into this channel (T-210). */
   onWebhooks?: () => void;
+  /** My workflows in this channel (T-911). */
+  onWorkflows?: () => void;
   /** The tab a link opened (T-591): "files", "notes", "app:<id>"…; posts otherwise. */
   initialTab?: string;
   /** The tab now open, each time one is chosen (T-910). */
@@ -95,6 +97,7 @@ export function ChannelView({ posts, files, calendar, links, onLinksShown, notes
         {onRemoveTab && <button type="button" className="bc-chat-action" aria-label={t("posts.removeTab", { name: site.name })} onClick={() => void onRemoveTab(site.id)}>×</button>}
       </span>)}
       {onMeetNow && <button type="button" className="bc-channel-meet" aria-expanded={meeting} onClick={() => setMeeting((open) => !open)}>{t("posts.meetNow")}</button>}
+      {onWorkflows && <button type="button" className="bc-chat-action" onClick={onWorkflows}>{t("workflows.open")}</button>}
       {onWebhooks && <button type="button" className="bc-chat-action" onClick={onWebhooks}>{t("webhooks.open")}</button>}
       {onAddTab && <button type="button" className="bc-chat-action" aria-label={t("posts.addTab")} aria-expanded={adding} onClick={() => setAdding((open) => !open)}>+</button>}
     </div>

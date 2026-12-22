@@ -1553,6 +1553,7 @@
     "commands": "Commands",
     "command": {
       "record": "Record a video clip",
+      "workflows": "Set up and manage workflows",
       "apps": "Go to your apps",
       "notifications": "Change your notification settings",
       "window": "Open this chat in a new window",
@@ -3121,6 +3122,39 @@
     "denied": "You weren't let into the meeting.",
     "left": "You left the meeting."
   },
+  "workflows": {
+    "title": "Workflows",
+    "intro": "A message that posts itself here on the days you choose, as you.",
+    "yours": "Your workflows here",
+    "name": "Name",
+    "text": "Message",
+    "repeat": "Repeat",
+    "weekly": "On days of the week",
+    "monthly": "Once a month",
+    "dayOfMonth": "Day of the month",
+    "time": "Time",
+    "days": "Days",
+    "shortMonth": "In a shorter month it runs on the last day.",
+    "zone": "Times are in {zone}.",
+    "create": "Create workflow",
+    "save": "Save",
+    "cancelEdit": "Cancel",
+    "edit": "Edit",
+    "on": "on",
+    "off": "off",
+    "turnOn": "Turn on",
+    "turnOff": "Turn off",
+    "delete": "Delete",
+    "confirmDelete": "Delete the workflow \"{name}\"?",
+    "everyDay": "Every day at {time}",
+    "onDays": "{days} at {time}",
+    "onDay": "Day {day} of each month at {time}",
+    "next": "next {when}",
+    "failed": "The last message could not be posted. After three in a row the workflow turns itself off.",
+    "failedOff": "Turned off because its messages could not be posted. Check that you can still post here, then turn it on.",
+    "none": "You have no workflows here.",
+    "open": "Workflows…"
+  },
   "webhooks": {
     "title": "Webhooks",
     "intro": "Apps post text or Adaptive Cards here through a webhook's URL; the messages show as yours, via the webhook's name.",
@@ -3390,6 +3424,7 @@
         "RequireApprovalWhenDetected": "When detected, wait to be let in",
         "BlockDetectedBots": "Turn away detected bots",
         "incomingWebhook": "Incoming webhook",
+        "workflows": "Workflows",
         "outgoingWebhook": "Outgoing webhook",
         "website": "Website",
         "polls": "Polls",
@@ -4213,6 +4248,11 @@
         "name": "Incoming webhook",
         "body": "Lets another service post messages and cards into a chat or channel through a secret address.",
         "where": "Add it from a chat's or channel's menu: Webhooks."
+      },
+      "workflows": {
+        "name": "Workflows",
+        "body": "Posts a message into a chat or channel on the days and at the time you choose.",
+        "where": "Open it from a chat's or channel's menu: Workflows, or type /workflows."
       },
       "outgoingWebhook": {
         "name": "Outgoing webhook",
