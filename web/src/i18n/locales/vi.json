@@ -1341,6 +1341,9 @@
     "unavailableTitle": "Trò chuyện đang được chuẩn bị",
     "unavailable": "Các cuộc trò chuyện chưa khả dụng trong phiên bản này.",
     "system": {
+      "teamSettingsChanged": "Quản trị viên {actor} đã đổi cài đặt của nhóm. {changes}",
+      "on": "bật",
+      "off": "tắt",
       "membersAdded": "{actor} đã thêm {people} vào chat.",
       "memberRemoved": "{actor} đã xoá {people} khỏi chat.",
       "memberLeft": "{actor} đã rời chat.",

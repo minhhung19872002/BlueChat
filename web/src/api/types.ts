@@ -366,8 +366,10 @@ export const MessageKind = { Text: 0, System: 1 } as const;
 export interface SystemEvent {
   type: "members.added" | "member.removed" | "member.left" | "conversation.renamed" | "conversation.imageChanged"
     | "call.missed" | "call.declined" | "call.ended" | "recording.ready" | "recording.failed" | "members.autoAdded" | "members.autoRemoved"
-    | "member.joinedByLink";
+    | "member.joinedByLink" | "team.settingsChanged";
   actorId: string;
+  /** An actor the readers may not know, such as an admin outside the team (T-919). */
+  actorName?: string | null;
   userIds: string[];
   title: string | null;
 }

@@ -6,6 +6,7 @@ import { adminTeamsApi, TagManagers, type AdminChannel, type AdminTeam, type Tag
 import { NO_LABEL, teamLabelsApi } from "../../api/teamLabels";
 import { TeamRole, TeamVisibility, type Team, type TeamSettings } from "../../api/types";
 import { TeamLabelSelect } from "../teams/TeamLabelSelect";
+import { TEAM_PERMISSIONS } from "../teams/teamPermissions";
 
 /**
  * Every team of the organisation (spec §10.2, T-230, docs/00 D55): find one, see ownerless or recently deleted ones, manage
@@ -97,16 +98,6 @@ export function TeamsAdmin({ canEdit }: { canEdit: boolean }) {
   );
 }
 
-const PERMISSIONS = [
-  ["membersCanCreateUpdateChannels", "teams.membersCanCreate"], ["membersCanDeleteRestoreChannels", "teams.membersCanDelete"],
-  ["membersCanCreatePrivateChannels", "teams.membersCanCreatePrivate"], ["membersCanManageTabs", "teams.membersCanManageTabs"],
-  ["membersCanAddRemoveApps", "teams.membersCanAddRemoveApps"], ["membersCanEditMessages", "teams.membersCanEditMessages"],
-  ["membersCanDeleteMessages", "teams.membersCanDeleteMessages"], ["membersCanMentionTeam", "teams.membersCanMentionTeam"],
-  ["membersCanMentionChannel", "teams.membersCanMentionChannel"], ["membersCanManageTags", "teams.membersCanManageTags"],
-  ["guestsCanCreateUpdateChannels", "teams.guestsCanCreate"], ["guestsCanDeleteChannels", "teams.guestsCanDelete"],
-  ["guestsCanManageTags", "teams.guestsCanManageTags"],
-] as const satisfies readonly (readonly [keyof TeamSettings, string])[];
-
 const useLabels = () => useQuery({ queryKey: ["team-labels"], queryFn: teamLabelsApi.list }).data ?? [];
 
 /** "Add a new team" for its owners (T-907): the admin is not in it unless chosen. */
@@ -173,7 +164,7 @@ function TeamEditForm({ team, run }: { team: Team; run: (work: Promise<unknown>)
         <option value={TeamVisibility.Private}>{t("teams.private")}</option><option value={TeamVisibility.Public}>{t("teams.public")}</option>
       </select></label>}
     <fieldset><legend>{t("teams.permissions")}</legend>
-      {PERMISSIONS.filter(([key]) => team.tagsEnabled !== false || !tags(key)).map(([key, label]) => <label key={key}>
+      {TEAM_PERMISSIONS.filter(([key]) => team.tagsEnabled !== false || !tags(key)).map(([key, label]) => <label key={key}>
         <input type="checkbox" checked={settings[key] ?? !key.startsWith("guests")} disabled={tags(key) && team.tagsLocked}
           onChange={(event) => setSettings({ ...settings, [key]: event.target.checked })} /> {t(label)}</label>)}
     </fieldset>

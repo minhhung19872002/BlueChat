@@ -1341,6 +1341,9 @@
     "unavailableTitle": "Chat is being prepared",
     "unavailable": "Conversations are not available in this version yet.",
     "system": {
+      "teamSettingsChanged": "{actor}, an admin, changed the team's settings. {changes}",
+      "on": "on",
+      "off": "off",
       "membersAdded": "{actor} added {people} to the chat.",
       "memberRemoved": "{actor} removed {people} from the chat.",
       "memberLeft": "{actor} left the chat.",

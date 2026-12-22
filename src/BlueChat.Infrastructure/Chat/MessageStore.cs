@@ -63,8 +63,9 @@ public interface IMessageChangeListener
     Task ChangedAsync(StoredMessage message, string changeType, CancellationToken ct);
 }
 
-/// <summary>Payload of a system message. <c>Type</c> is one of <see cref="SystemEventTypes"/>.</summary>
-public sealed record SystemEvent(string Type, Guid ActorId, IReadOnlyList<Guid> UserIds, string? Title = null);
+/// <summary>Payload of a system message. <c>Type</c> is one of <see cref="SystemEventTypes"/>. <c>ActorName</c>: an actor the readers
+/// may not know, such as an admin outside the team (T-919).</summary>
+public sealed record SystemEvent(string Type, Guid ActorId, IReadOnlyList<Guid> UserIds, string? Title = null, string? ActorName = null);
 
 public static class SystemEventTypes
 {
@@ -78,6 +79,8 @@ public static class SystemEventTypes
     public const string MembersAutoRemoved = "members.autoRemoved";
     /// <summary>Someone joined a group chat through its join link (T-642).</summary>
     public const string MemberJoinedByLink = "member.joinedByLink";
+    /// <summary>An admin changed a team's settings (T-919); the title lists them as <c>membersCanMentionTeam=on,…</c>.</summary>
+    public const string TeamSettingsChanged = "team.settingsChanged";
 }
 
 public static class MessageLimits

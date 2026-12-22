@@ -3,6 +3,7 @@ using FluentValidation;
 using BlueChat.Application.Features.Teams;
 using BlueChat.Domain;
 using BlueChat.Infrastructure.Audit;
+using BlueChat.Infrastructure.Chat;
 using BlueChat.Infrastructure.Common;
 using BlueChat.Infrastructure.Identity;
 using BlueChat.Infrastructure.Persistence;
@@ -163,9 +164,47 @@ public sealed class AdminGetTeamHandler(TeamAccess access) : IRequestHandler<Adm
     }
 }
 
-public sealed class AdminUpdateTeamHandler(TeamAccess access, AuditWriter audit, ICurrentUser user, IMediator mediator) : IRequestHandler<AdminUpdateTeam, TeamDto>
+public sealed class AdminUpdateTeamHandler(BlueChatDbContext db, TeamAccess access, AuditWriter audit, ICurrentUser user, IMediator mediator, IMessageStore store,
+    ChannelPostAccess posts) : IRequestHandler<AdminUpdateTeam, TeamDto>
 {
-    public Task<TeamDto> Handle(AdminUpdateTeam request, CancellationToken ct) =>
+    public async Task<TeamDto> Handle(AdminUpdateTeam request, CancellationToken ct)
+    {
+        var before = await SettingsAsync(request.TeamId, ct);
+        var team = await UpdateAsync(request, ct);
+        if (request.Settings is not null && before is not null && await SettingsAsync(request.TeamId, ct) is { } after)
+        {
+            await AnnounceAsync(request.TeamId, before, after, ct);
+        }
+
+        return team;
+    }
+
+    private async Task<TeamSettings?> SettingsAsync(Guid teamId, CancellationToken ct) =>
+        await db.Teams.AsNoTracking().Where(t => t.Id == teamId).Select(t => t.Settings).FirstOrDefaultAsync(ct) is { } json ? TeamSettings.Parse(json) : null;
+
+    /// <summary>
+    /// T-919, the same page: "If you're performing actions against Teams-specific settings, your changes are tracked and attributed to you in
+    /// the General channel of the team." Name, description, privacy, label and members are in the audit log only.
+    /// </summary>
+    private async Task AnnounceAsync(Guid teamId, TeamSettings before, TeamSettings after, CancellationToken ct)
+    {
+        var changes = typeof(TeamSettings).GetProperties().Where(p => p.PropertyType == typeof(bool) && p.CanWrite && !Equals(p.GetValue(before), p.GetValue(after)))
+            .Select(p => $"{JsonNamingPolicy.CamelCase.ConvertName(p.Name)}={(p.GetValue(after) is true ? "on" : "off")}").ToList();
+        if (changes.Count == 0
+            || await db.Channels.AsNoTracking().Where(c => c.TeamId == teamId && c.IsGeneral).Select(c => (Guid?)c.Id).FirstOrDefaultAsync(ct) is not { } channelId)
+        {
+            return;
+        }
+
+        var name = await db.Users.AsNoTracking().Where(u => u.Id == user.UserId).Select(u => u.DisplayName).FirstOrDefaultAsync(ct);
+        var post = new Conversation { Type = ConversationType.ChannelThread, TeamId = teamId, ChannelId = channelId };
+        db.Conversations.Add(post);
+        await db.SaveChangesAsync(ct);
+        await store.StoreSystemAsync(post.Id, new SystemEvent(SystemEventTypes.TeamSettingsChanged, user.UserId, [], string.Join(',', changes), name), _ => Task.CompletedTask, ct);
+        await posts.PublishAsync(teamId, channelId, post.Id, ct);
+    }
+
+    private Task<TeamDto> UpdateAsync(AdminUpdateTeam request, CancellationToken ct) =>
         AdminTeamActions.RunAsync(access, audit, user, "team.update", request.TeamId,
             new { name = request.Name, visibility = request.Visibility?.ToString(), settings = request.Settings, labelId = request.LabelId },
             async () =>

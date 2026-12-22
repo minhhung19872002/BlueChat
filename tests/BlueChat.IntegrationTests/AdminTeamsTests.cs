@@ -180,6 +180,17 @@ public sealed class AdminTeamsTests(StackFixture stack)
             .Should().Be(("Plans 2027", "Next year", TeamVisibility.Public));
         seen.GetProperty("settings").GetProperty("membersCanCreatePrivateChannels").GetBoolean().Should().BeFalse();
 
+        // The changed settings are in the General channel under the admin's name (T-919); the name and privacy are not, nor a save that changes none.
+        var general = seen.GetProperty("channels").EnumerateArray().Single().GetProperty("id").GetGuid();
+        async Task<List<JsonElement>> NoticesAsync() => (await DataAsync(await bob.Client.GetAsync($"/api/v1/teams/{team}/channels/{general}/posts"))).EnumerateArray()
+            .Select(post => post.GetProperty("post").GetProperty("event")).ToList();
+        var notice = (await NoticesAsync()).Should().ContainSingle().Subject;
+        (notice.GetProperty("type").GetString(), notice.GetProperty("actorId").GetGuid(), notice.GetProperty("actorName").GetString()).Should().Be(("team.settingsChanged", admin.Id, "Admin"));
+        notice.GetProperty("title").GetString()!.Split(',').Should().BeEquivalentTo("membersCanDeleteRestoreChannels=off", "membersCanCreatePrivateChannels=off");
+        await DataAsync(await admin.Client.PutAsJsonAsync(url, new { name = "Plans 2027", description = "Next year",
+            settings = new { membersCanCreateUpdateChannels = true, membersCanDeleteRestoreChannels = false } }));
+        (await NoticesAsync()).Should().HaveCount(1);
+
         // Its owner changes the privacy too, a member does not, and nobody makes it org-wide this way.
         Task<HttpResponseMessage> PrivacyAsync(Person person, TeamVisibility visibility) =>
             person.Client.PutAsJsonAsync($"/api/v1/teams/{team}", new { name = "Plans 2027", description = "Next year", visibility = (int)visibility });

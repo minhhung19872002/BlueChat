@@ -1,10 +1,18 @@
 import type { TFunction } from "i18next";
 import type { SystemEvent } from "../../api/types";
 import { callDuration } from "../../media/duration";
+import { TEAM_PERMISSIONS } from "../teams/teamPermissions";
+
+/** "membersCanMentionTeam=on,…" in words (T-919); a setting this version does not know is left out. */
+const settingChanges = (title: string, t: TFunction) => title.split(",").flatMap((change) => {
+  const [key, value] = change.split("=");
+  const label = TEAM_PERMISSIONS.find(([name]) => name === key)?.[1];
+  return label ? [`${t(label)}: ${t(value === "on" ? "chat.system.on" : "chat.system.off")}`] : [];
+}).join("; ");
 
 /** A system message in the reader's language (chat lines and the notices of a channel). */
 export function systemText(event: SystemEvent, person: (userId: string) => string, t: TFunction): string {
-  const values = { actor: person(event.actorId), people: event.userIds.map(person).join(", "), title: event.title ?? "" };
+  const values = { actor: event.actorName ?? person(event.actorId), people: event.userIds.map(person).join(", "), title: event.title ?? "" };
   switch (event.type) {
     case "members.added": return t("chat.system.membersAdded", values);
     case "member.removed": return t("chat.system.memberRemoved", values);
@@ -18,6 +26,7 @@ export function systemText(event: SystemEvent, person: (userId: string) => strin
     case "recording.failed": return t("chat.system.recordingFailed", values);
     case "members.autoAdded": return t("chat.system.membersAutoAdded", values);
     case "members.autoRemoved": return t("chat.system.membersAutoRemoved", values);
+    case "team.settingsChanged": return t("chat.system.teamSettingsChanged", { ...values, changes: settingChanges(event.title ?? "", t) });
     case "member.joinedByLink": return t("chat.system.memberJoinedByLink", values);
   }
 }
