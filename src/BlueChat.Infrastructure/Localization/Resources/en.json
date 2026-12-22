@@ -199,6 +199,7 @@
   "error.workflow_text_invalid": "Enter a message of up to 4,000 characters.",
   "error.workflow_schedule_invalid": "Choose at least one weekday or a day of the month, and a time.",
   "error.workflow_reaction_invalid": "Choose an emoji.",
+  "error.workflow_co_owner_invalid": "Co-owners must be members of your organisation who are in this chat or team, up to 10.",
   "error.workflow_keywords_invalid": "Enter 1 to 20 keywords, separated by commas (up to 300 characters).",
   "error.workflow_not_runnable": "This workflow is turned off or does not run from a message.",
   "error.workflow_target_invalid": "Choose one chat or one channel.",

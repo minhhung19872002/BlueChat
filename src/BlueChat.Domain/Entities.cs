@@ -641,6 +641,9 @@ public sealed class Workflow : Entity
     /// <summary>Only the first such reaction to a message; otherwise once for each person.</summary>
     public bool FirstOnly { get; set; }
 
+    /// <summary>Who else may see, change, turn off and delete it (T-916). It posts as its owner: who saved it last.</summary>
+    public List<Guid> CoOwnerIds { get; set; } = [];
+
     /// <summary>Anyone's reaction or message, not only the owner's.</summary>
     public bool Anyone { get; set; }
 

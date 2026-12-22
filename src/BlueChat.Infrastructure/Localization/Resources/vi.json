@@ -199,6 +199,7 @@
   "error.workflow_text_invalid": "Nhập nội dung tin dài tối đa 4.000 ký tự.",
   "error.workflow_schedule_invalid": "Chọn ít nhất một ngày trong tuần hoặc một ngày trong tháng, và giờ gửi.",
   "error.workflow_reaction_invalid": "Chọn một biểu tượng cảm xúc.",
+  "error.workflow_co_owner_invalid": "Người đồng sở hữu phải thuộc tổ chức của bạn và đang ở trong chat hoặc nhóm này, tối đa 10 người.",
   "error.workflow_keywords_invalid": "Nhập từ 1 đến 20 từ khoá, cách nhau bằng dấu phẩy (tối đa 300 ký tự).",
   "error.workflow_not_runnable": "Quy trình này đang tắt hoặc không chạy từ một tin nhắn.",
   "error.workflow_target_invalid": "Chọn một cuộc trò chuyện hoặc một kênh.",

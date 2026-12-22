@@ -3,16 +3,20 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../i18n";
 
-const api = { mine: vi.fn(), create: vi.fn(), update: vi.fn(), setEnabled: vi.fn(), remove: vi.fn() };
+const api = { mine: vi.fn(), create: vi.fn(), update: vi.fn(), setEnabled: vi.fn(), remove: vi.fn(), setCoOwners: vi.fn() };
 vi.mock("../../api/workflows", () => ({ workflowsApi: api }));
-vi.mock("../../api/client", async (original) => ({ ...(await original<object>()), api: { selfConversation: () => Promise.resolve({ id: "self", title: null }) } }));
+vi.mock("../../api/client", async (original) => ({ ...(await original<object>()), api: { people: () => Promise.resolve([]), selfConversation: () => Promise.resolve({ id: "self", title: null }) } }));
+vi.mock("./ChatPeople", () => ({ PeoplePicker: ({ chosen, onChange }: { chosen: object[]; onChange: (people: object[]) => void }) =>
+  <button type="button" onClick={() => onChange([...chosen, { userId: "ben", displayName: "Ben" }])}>add Ben</button> }));
 vi.mock("./EmojiPicker", () => ({ EmojiPicker: ({ onPick }: { onPick: (emoji: string) => void }) => <><input aria-label="find" /><button type="button" onClick={() => onPick("📌")}>pick</button></> }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 const { WorkflowsDialog } = await import("./WorkflowsDialog");
+const { useSession } = await import("../../store/session");
 const item = { id: "w1", name: "Standup", text: "What is on today?", weekdays: 0b0000101, dayOfMonth: null, minuteOfDay: 545, timeZone: "Asia/Ho_Chi_Minh",
   conversationId: "c1", teamId: null, channelId: null, enabled: true, nextRunAt: "2026-12-23T02:05:00Z", lastRunAt: null, lastRunFailed: false,
-  start: 0, emoji: null, keywords: null, firstOnly: false, anyone: false, forwardConversationId: null, forwardTeamId: null, forwardChannelId: null };
+  start: 0, emoji: null, keywords: null, firstOnly: false, anyone: false, forwardConversationId: null, forwardTeamId: null, forwardChannelId: null,
+  ownerId: "me", ownerName: "Me", coOwners: [] as { userId: string; displayName: string }[] };
 const show = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
   <WorkflowsDialog target={{ conversationId: "c1" }} places={[{ id: "c1", title: "Here" }, { id: "channel:t1:k1", title: "# Desk · Ops" }]} onClose={() => undefined} /></QueryClientProvider>);
 
@@ -89,6 +93,31 @@ describe("workflows dialog", () => {
     expect(screen.queryByLabelText("Keywords")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Create workflow" }));
     await waitFor(() => expect(api.create).toHaveBeenCalledWith({ conversationId: "c1" }, expect.objectContaining({ start: 3, text: "See the wiki" })));
+  });
+
+  it("starts from a template (T-915)", async () => {
+    api.mine.mockResolvedValue([]);
+    api.create.mockResolvedValue({});
+    show();
+    await screen.findByRole("option", { name: "Keep for later with 📌" });
+    fireEvent.change(screen.getByLabelText("Template"), { target: { value: "leave" } });
+    expect(screen.getByLabelText<HTMLInputElement>("Keywords").value).toBe("leave, day off");
+    fireEvent.change(screen.getByLabelText("Template"), { target: { value: "todo" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create workflow" }));
+    await waitFor(() => expect(api.create).toHaveBeenCalledWith({ conversationId: "c1" }, expect.objectContaining({ start: 1, emoji: "📌", keywords: null, text: "", forwardConversationId: "self" })));
+  });
+
+  it("shares a workflow with co-owners, and says whose name it posts in (T-916)", async () => {
+    useSession.setState({ me: { userId: "me" } as never });
+    api.mine.mockResolvedValue([{ ...item, ownerId: "ann", ownerName: "Ann", coOwners: [{ userId: "me", displayName: "Me" }] }]);
+    api.setCoOwners.mockResolvedValue({});
+    show();
+    expect(await screen.findByText("Posts in Ann’s name")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    expect(screen.getByRole("note").textContent).toContain("Once you save, it posts in yours");
+    fireEvent.click(screen.getByRole("button", { name: "Co-owners" }));
+    fireEvent.click(screen.getByRole("button", { name: "add Ben" }));
+    await waitFor(() => expect(api.setCoOwners).toHaveBeenCalledWith(item.id, ["me", "ben"]));
   });
 
   it("edits, turns off and says when runs were refused (T-911)", async () => {

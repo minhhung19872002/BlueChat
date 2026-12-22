@@ -16,6 +16,8 @@ public sealed class WorkflowsController(IMediator mediator) : ControllerBase
 
     public sealed record EnabledBody(bool Enabled);
 
+    public sealed record CoOwnersBody(IReadOnlyList<Guid> UserIds);
+
     public sealed record RunBody(Guid RunId, Guid ConversationId, Guid MessageId, Guid? TeamId, Guid? ChannelId, string? Text);
 
     [HttpGet]
@@ -33,6 +35,11 @@ public sealed class WorkflowsController(IMediator mediator) : ControllerBase
     [HttpPut("{id:guid}/enabled")]
     public async Task<ApiResponse<WorkflowDto>> SetEnabled(Guid id, EnabledBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new SetWorkflowEnabled(id, body.Enabled), ct));
+
+    /// <summary>Who owns it with its owner (T-916): the whole list.</summary>
+    [HttpPut("{id:guid}/co-owners")]
+    public async Task<ApiResponse<WorkflowDto>> SetCoOwners(Guid id, CoOwnersBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SetWorkflowCoOwners(id, body.UserIds), ct));
 
     /// <summary>Runs one of my workflows on a message (T-914).</summary>
     [HttpPost("{id:guid}/run")]

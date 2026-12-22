@@ -6,6 +6,7 @@ import type { WebhookTarget } from "../../api/webhooks";
 import { workflowsApi, type Workflow, type WorkflowDraft } from "../../api/workflows";
 import { api } from "../../api/client";
 import { useSession } from "../../store/session";
+import { PeoplePicker } from "./ChatPeople";
 import { EmojiPicker } from "./EmojiPicker";
 import "../calendar/CalendarWorkspace.css";
 import "./ChatWorkspace.css";
@@ -17,6 +18,17 @@ const clock = (minute: number) => `${String(Math.floor(minute / 60)).padStart(2,
 const minuteOf = (time: string) => { const [hour, minute] = time.split(":").map(Number); return (hour ?? 0) * 60 + (minute ?? 0); };
 /** 2024-01-01 was a Monday. */
 const weekdayName = (language: string, day: number) => new Intl.DateTimeFormat(language, { weekday: "short", timeZone: "UTC" }).format(Date.UTC(2024, 0, 1 + day));
+
+/** Ready-made workflows to start from (T-915); their names and texts are in the language files. */
+const TEMPLATES: { key: string; part: Partial<WorkflowDraft>; toMyself?: boolean }[] = [
+  { key: "standup", part: { start: 0, weekdays: WORK_DAYS, dayOfMonth: null, minuteOfDay: 540 } },
+  { key: "weekly", part: { start: 0, weekdays: 1, dayOfMonth: null, minuteOfDay: 540 } },
+  { key: "monthly", part: { start: 0, weekdays: 0, dayOfMonth: 28, minuteOfDay: 960 } },
+  { key: "todo", part: { start: 1, emoji: "📌", anyone: false, firstOnly: false }, toMyself: true },
+  { key: "ticket", part: { start: 1, emoji: "🎫", anyone: true, firstOnly: true } },
+  { key: "leave", part: { start: 2, anyone: true } },
+  { key: "answer", part: { start: 3 } },
+];
 
 /**
  * My workflows of one chat or channel (T-911; Microsoft Support "Use Workflows from a message in Teams", read 2026-12-22: "Send a weekly
@@ -40,6 +52,9 @@ export function WorkflowsDialog({ target, places = [], start = 0, onClose }: { t
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [picking, setPicking] = useState(false);
+  const [template, setTemplate] = useState("");
+  const [sharing, setSharing] = useState<string | null>(null);
+  const myId = useSession((s) => s.me?.userId);
   const change = (part: Partial<WorkflowDraft>) => setDraft((current) => ({ ...current, ...part }));
   const run = async (work: () => Promise<unknown>) => {
     setError(null);
@@ -53,7 +68,15 @@ export function WorkflowsDialog({ target, places = [], start = 0, onClose }: { t
       setBusy(false);
     }
   };
-  const done = () => { setDraft(fresh); setEditing(null); };
+  const useTemplate = (key: string) => {
+    setTemplate(key);
+    const chosen = TEMPLATES.find((item) => item.key === key);
+    setDraft(chosen ? { ...fresh, ...chosen.part, name: t(`workflows.template.${key}.name`), text: t(`workflows.template.${key}.text`, { defaultValue: "" }),
+      keywords: chosen.part.start === 2 ? t(`workflows.template.${key}.keywords`) : null,
+      forwardConversationId: chosen.toMyself ? self.data?.id ?? null : null } : fresh);
+  };
+  const others = editing ? mine.data?.find((item) => item.id === editing && item.ownerId !== myId) : undefined;
+  const done = () => { setTemplate(""); setDraft(fresh); setEditing(null); };
   const when = (zone: string) => new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short", timeZone: zone });
   const forwardTo = (item: WorkflowDraft) => item.forwardChannelId ? `channel:${item.forwardTeamId}:${item.forwardChannelId}` : item.forwardConversationId ?? "";
   const here = "conversationId" in target ? target.conversationId : `channel:${target.teamId}:${target.channelId}`;
@@ -80,6 +103,10 @@ export function WorkflowsDialog({ target, places = [], start = 0, onClose }: { t
         e.preventDefault();
         void run(async () => { await (editing ? workflowsApi.update(editing, draft) : workflowsApi.create(target, draft)); done(); });
       }}>
+        {!editing && <label>{t("workflows.fromTemplate")}<select value={template} onChange={(e) => useTemplate(e.target.value)}>
+          <option value="">{t("workflows.blank")}</option>
+          {TEMPLATES.filter((item) => !item.toMyself || self.data).map((item) => <option key={item.key} value={item.key}>{t(`workflows.template.${item.key}.name`)}</option>)}</select></label>}
+        {others && <p role="note">{t("workflows.takeOver", { name: others.ownerName })}</p>}
         <label>{t("workflows.name")}<input value={draft.name} maxLength={80} autoFocus onChange={(e) => change({ name: e.target.value })} /></label>
         <label>{t("workflows.start")}<select value={draft.start} onChange={(e) => change({ start: Number(e.target.value) as WorkflowDraft["start"] })}>
           <option value={0}>{t("workflows.startSchedule")}</option><option value={1}>{t("workflows.startReaction")}</option><option value={2}>{t("workflows.startKeyword")}</option><option value={3}>{t("workflows.startMessage")}</option></select></label>
@@ -128,6 +155,8 @@ export function WorkflowsDialog({ target, places = [], start = 0, onClose }: { t
           <p><strong>{item.name}</strong> · {t(item.enabled ? "workflows.on" : "workflows.off")}</p>
           {item.text && <p>{item.text}</p>}
           <p>{schedule(item)}{item.nextRunAt && <> · {t("workflows.next", { when: when(item.timeZone).format(new Date(item.nextRunAt)) })}</>}</p>
+          {item.ownerId !== myId && <p>{t("workflows.postsAs", { name: item.ownerName })}</p>}
+          {item.coOwners.length > 0 && <p>{t("workflows.coOwnedBy", { names: item.coOwners.map((person) => person.displayName).join(", ") })}</p>}
           {item.lastRunFailed && <p role="note">{t(item.enabled ? "workflows.failed" : "workflows.failedOff")}</p>}
           <div className="bc-workflow-actions">
             <button type="button" disabled={busy} onClick={() => { setError(null); setEditing(item.id);
@@ -135,9 +164,15 @@ export function WorkflowsDialog({ target, places = [], start = 0, onClose }: { t
                 start: item.start, emoji: item.emoji, keywords: item.keywords, firstOnly: item.firstOnly, anyone: item.anyone, forwardConversationId: item.forwardConversationId,
                 forwardTeamId: item.forwardTeamId, forwardChannelId: item.forwardChannelId }); }}>{t("workflows.edit")}</button>
             <button type="button" disabled={busy} onClick={() => void run(() => workflowsApi.setEnabled(item.id, !item.enabled))}>{t(item.enabled ? "workflows.turnOff" : "workflows.turnOn")}</button>
+            <button type="button" disabled={busy} aria-expanded={sharing === item.id} onClick={() => setSharing(sharing === item.id ? null : item.id)}>{t("workflows.coOwners")}</button>
             <button type="button" disabled={busy} onClick={() => { if (window.confirm(t("workflows.confirmDelete", { name: item.name })))
               void run(async () => { await workflowsApi.remove(item.id); if (editing === item.id) done(); }); }}>{t("workflows.delete")}</button>
           </div>
+          {sharing === item.id && <div role="group" aria-label={t("workflows.coOwners")}>
+            <p>{t("workflows.coOwnersHint")}</p>
+            <PeoplePicker search={api.people} chosen={item.coOwners.map((person) => ({ ...person, email: null, isGuest: false }))} exclude={[item.ownerId]}
+              onChange={(people) => void run(() => workflowsApi.setCoOwners(item.id, people.map((person) => person.userId)))} />
+          </div>}
         </li>)}
       </ul>
       {mine.data?.length === 0 && <p>{t("workflows.none")}</p>}

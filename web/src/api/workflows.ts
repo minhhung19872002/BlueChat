@@ -14,6 +14,8 @@ export interface WorkflowDraft { name: string; text: string; weekdays: number; d
 export interface Workflow extends WorkflowDraft {
   id: string; conversationId: string | null; teamId: string | null; channelId: string | null; enabled: boolean;
   nextRunAt: string | null; lastRunAt: string | null; lastRunFailed: boolean;
+  /** In whose name it posts, and who else may change it (T-916). */
+  ownerId: string; ownerName: string; coOwners: { userId: string; displayName: string }[];
 }
 
 export const workflowsApi = {
@@ -27,5 +29,6 @@ export const workflowsApi = {
   create: (target: WebhookTarget, draft: WorkflowDraft) => request<Workflow>("POST", "/api/v1/workflows", { ...target, draft }),
   update: (id: string, draft: WorkflowDraft) => request<Workflow>("PUT", `/api/v1/workflows/${id}`, draft),
   setEnabled: (id: string, enabled: boolean) => request<Workflow>("PUT", `/api/v1/workflows/${id}/enabled`, { enabled }),
+  setCoOwners: (id: string, userIds: string[]) => request<Workflow>("PUT", `/api/v1/workflows/${id}/co-owners`, { userIds }),
   remove: (id: string) => request<boolean>("DELETE", `/api/v1/workflows/${id}`),
 };

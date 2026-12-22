@@ -24,7 +24,10 @@ namespace BlueChat.Application.Features.Apps;
 /// </summary>
 public sealed record WorkflowDto(Guid Id, string Name, Guid? ConversationId, Guid? TeamId, Guid? ChannelId, string Text, int Weekdays, int? DayOfMonth,
     int MinuteOfDay, string TimeZone, bool Enabled, DateTimeOffset? NextRunAt, DateTimeOffset? LastRunAt, bool LastRunFailed, WorkflowStart Start,
-    string? Emoji, bool FirstOnly, bool Anyone, Guid? ForwardConversationId, Guid? ForwardTeamId, Guid? ForwardChannelId, string? Keywords);
+    string? Emoji, bool FirstOnly, bool Anyone, Guid? ForwardConversationId, Guid? ForwardTeamId, Guid? ForwardChannelId, string? Keywords,
+    Guid OwnerId, string OwnerName, IReadOnlyList<WorkflowPerson> CoOwners);
+
+public sealed record WorkflowPerson(Guid UserId, string DisplayName);
 
 /// <summary>
 /// What the owner fills in, when creating and when editing. With <c>Start</c> = Reaction (T-912) the days and time do not count: the text
@@ -52,11 +55,16 @@ public sealed record RunWorkflow(Guid Id, Guid RunId, Guid ConversationId, Guid 
 
 public sealed record SetWorkflowEnabled(Guid Id, bool Enabled) : IRequest<WorkflowDto>;
 
+/// <summary>The people who own a workflow with its owner (T-916), as a whole list.</summary>
+public sealed record SetWorkflowCoOwners(Guid Id, IReadOnlyList<Guid> UserIds) : IRequest<WorkflowDto>;
+
 public sealed record DeleteWorkflow(Guid Id) : IRequest;
 
 public static class WorkflowRules
 {
     public const int MaxPerOwner = 50;
+
+    public const int MaxCoOwners = 10;
 
     public const int AllWeekdays = 0b111_1111;
 
@@ -141,11 +149,21 @@ public static class WorkflowRules
     }
 
     public static async Task<Workflow> MineAsync(BlueChatDbContext db, ICurrentUser user, Guid id, CancellationToken ct) =>
-        await db.Workflows.FirstOrDefaultAsync(w => w.Id == id && w.OwnerId == user.UserId, ct) ?? throw AppException.NotFound("workflow_not_found");
+        await db.Workflows.FirstOrDefaultAsync(w => w.Id == id && (w.OwnerId == user.UserId || w.CoOwnerIds.Contains(user.UserId)), ct) ?? throw AppException.NotFound("workflow_not_found");
 
-    public static WorkflowDto ToDto(Workflow w) => new(w.Id, w.Name, w.ConversationId, w.TeamId, w.ChannelId, w.Text, w.Weekdays, w.DayOfMonth, w.MinuteOfDay,
+    public static async Task<WorkflowDto> ToDtoAsync(BlueChatDbContext db, Workflow workflow, CancellationToken ct) => (await ToDtosAsync(db, [workflow], ct))[0];
+
+    public static async Task<IReadOnlyList<WorkflowDto>> ToDtosAsync(BlueChatDbContext db, IReadOnlyList<Workflow> workflows, CancellationToken ct)
+    {
+        var ids = workflows.SelectMany(w => w.CoOwnerIds.Append(w.OwnerId)).Distinct().ToList();
+        var names = await db.Users.AsNoTracking().Where(u => ids.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.DisplayName, ct);
+        return workflows.Select(w => ToDto(w, names)).ToList();
+    }
+
+    private static WorkflowDto ToDto(Workflow w, Dictionary<Guid, string> names) => new(w.Id, w.Name, w.ConversationId, w.TeamId, w.ChannelId, w.Text, w.Weekdays, w.DayOfMonth, w.MinuteOfDay,
         w.TimeZone, w.Enabled, w.Enabled && w.Start == WorkflowStart.Schedule ? w.NextRunAt : null, w.LastRunAt, w.FailureCount > 0, w.Start, w.Emoji, w.FirstOnly,
-        w.Anyone, w.ForwardConversationId, w.ForwardTeamId, w.ForwardChannelId, w.Keywords);
+        w.Anyone, w.ForwardConversationId, w.ForwardTeamId, w.ForwardChannelId, w.Keywords, w.OwnerId, names.GetValueOrDefault(w.OwnerId, ""),
+        w.CoOwnerIds.Where(names.ContainsKey).Select(id => new WorkflowPerson(id, names[id])).ToList());
 }
 
 public sealed class WorkflowDraftValidator : AbstractValidator<WorkflowDraft>
@@ -255,17 +273,17 @@ public sealed class CreateWorkflowHandler(BlueChatDbContext db, ICurrentUser cur
         workflow.NextRunAt = WorkflowRules.Next(workflow, clock.GetUtcNow());
         db.Workflows.Add(workflow);
         await db.SaveChangesAsync(ct);
-        return WorkflowRules.ToDto(workflow);
+        return await WorkflowRules.ToDtoAsync(db, workflow, ct);
     }
 }
 
 public sealed class GetMyWorkflowsHandler(BlueChatDbContext db, ICurrentUser currentUser) : IRequestHandler<GetMyWorkflows, IReadOnlyList<WorkflowDto>>
 {
     public async Task<IReadOnlyList<WorkflowDto>> Handle(GetMyWorkflows request, CancellationToken ct) =>
-        (await db.Workflows.AsNoTracking().Where(w => w.OwnerId == currentUser.UserId
+        await WorkflowRules.ToDtosAsync(db, await db.Workflows.AsNoTracking().Where(w => (w.OwnerId == currentUser.UserId || w.CoOwnerIds.Contains(currentUser.UserId))
                 && (w.Start == WorkflowStart.Message || request.ConversationId == null || w.ConversationId == request.ConversationId)
                 && (w.Start == WorkflowStart.Message || request.ChannelId == null || w.ChannelId == request.ChannelId))
-            .OrderBy(w => w.Name).ThenBy(w => w.Id).ToListAsync(ct)).Select(WorkflowRules.ToDto).ToList();
+            .OrderBy(w => w.Name).ThenBy(w => w.Id).ToListAsync(ct), ct);
 }
 
 public sealed class UpdateWorkflowHandler(BlueChatDbContext db, ICurrentUser currentUser, ChannelPostAccess channels, IPolicyResolver policies, TimeProvider clock)
@@ -276,10 +294,43 @@ public sealed class UpdateWorkflowHandler(BlueChatDbContext db, ICurrentUser cur
         await AppAccess.RequireAsync(policies, currentUser, BuiltInApps.Workflows, ct);
         var workflow = await WorkflowRules.MineAsync(db, currentUser, request.Id, ct);
         await WorkflowPlaces.RequireForwardAsync(db, currentUser, channels, request.Draft, ct);
+        if (workflow.OwnerId != currentUser.UserId)
+        {
+            // Nobody writes in another person's name: from here on it posts as the co-owner who changed it, who must be able to post there.
+            await GuestRules.RequireMemberAsync(db, currentUser, ct);
+            await WorkflowPlaces.RequireMayPostAsync(db, currentUser, channels, workflow.ConversationId, workflow.TeamId, workflow.ChannelId, ct);
+            workflow.CoOwnerIds = [.. workflow.CoOwnerIds.Where(id => id != currentUser.UserId), workflow.OwnerId];
+            workflow.OwnerId = currentUser.UserId;
+        }
+
         WorkflowRules.Apply(workflow, request.Draft);
         workflow.NextRunAt = WorkflowRules.Next(workflow, clock.GetUtcNow());
         await db.SaveChangesAsync(ct);
-        return WorkflowRules.ToDto(workflow);
+        return await WorkflowRules.ToDtoAsync(db, workflow, ct);
+    }
+}
+
+public sealed class SetWorkflowCoOwnersHandler(BlueChatDbContext db, ICurrentUser currentUser) : IRequestHandler<SetWorkflowCoOwners, WorkflowDto>
+{
+    public async Task<WorkflowDto> Handle(SetWorkflowCoOwners request, CancellationToken ct)
+    {
+        var workflow = await WorkflowRules.MineAsync(db, currentUser, request.Id, ct);
+        var wanted = request.UserIds.Where(id => id != workflow.OwnerId).Distinct().ToList();
+        var added = wanted.Except(workflow.CoOwnerIds).ToList();
+        // Members of the organisation who are in the chat or team it belongs to (one that runs from a message belongs to none).
+        var anywhere = workflow.Start == WorkflowStart.Message;
+        var allowed = await db.Users.CountAsync(u => added.Contains(u.Id) && !u.IsGuest && u.BotId == null
+            && (anywhere || (workflow.ConversationId != null
+                ? db.ConversationMembers.Any(m => m.ConversationId == workflow.ConversationId && m.UserId == u.Id && m.LeftAt == null)
+                : db.TeamMembers.Any(m => m.TeamId == workflow.TeamId && m.UserId == u.Id))), ct);
+        if (wanted.Count > WorkflowRules.MaxCoOwners || allowed != added.Count)
+        {
+            throw AppException.Conflict("workflow_co_owner_invalid");
+        }
+
+        workflow.CoOwnerIds = wanted;
+        await db.SaveChangesAsync(ct);
+        return await WorkflowRules.ToDtoAsync(db, workflow, ct);
     }
 }
 
@@ -301,7 +352,7 @@ public sealed class RunWorkflowHandler(BlueChatDbContext db, ICurrentUser curren
         workflow.LastRunAt = clock.GetUtcNow();
         workflow.FailureCount = 0;
         await db.SaveChangesAsync(ct);
-        return WorkflowRules.ToDto(workflow);
+        return await WorkflowRules.ToDtoAsync(db, workflow, ct);
     }
 }
 
@@ -321,7 +372,7 @@ public sealed class SetWorkflowEnabledHandler(BlueChatDbContext db, ICurrentUser
 
         workflow.Enabled = request.Enabled;
         await db.SaveChangesAsync(ct);
-        return WorkflowRules.ToDto(workflow);
+        return await WorkflowRules.ToDtoAsync(db, workflow, ct);
     }
 }
 

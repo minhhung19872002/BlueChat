@@ -9313,6 +9313,13 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("channel_id");
 
+                    b.PrimitiveCollection<List<Guid>>("CoOwnerIds")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("co_owner_ids")
+                        .HasDefaultValueSql("'{}'");
+
                     b.Property<Guid?>("ConversationId")
                         .HasColumnType("uuid")
                         .HasColumnName("conversation_id");

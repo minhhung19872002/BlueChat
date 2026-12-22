@@ -731,6 +731,7 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.Property(x => x.Start).HasConversion<string>().HasMaxLength(20).HasDefaultValue(WorkflowStart.Schedule).HasSentinel(WorkflowStart.Schedule);
             e.Property(x => x.Emoji).HasMaxLength(64);
             e.Property(x => x.Keywords).HasMaxLength(300);
+            e.Property(x => x.CoOwnerIds).HasDefaultValueSql("'{}'");
             e.HasIndex(x => new { x.TenantId, x.OwnerId });
             e.HasIndex(x => x.NextRunAt).HasFilter("enabled AND deleted_at IS NULL");
             e.HasIndex(x => new { x.TenantId, x.ConversationId, x.ChannelId }).HasFilter("start <> 'Schedule' AND enabled AND deleted_at IS NULL");

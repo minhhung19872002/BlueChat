@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { ApiError } from "../../api/client";
 import { webhooksApi, type IncomingWebhook, type WebhookTarget } from "../../api/webhooks";
 import "../calendar/CalendarWorkspace.css";
+import "./WorkflowsDialog.css";
 
 /**
  * My incoming webhooks into one chat or channel (T-210, docs/00 D48): create one (its secret URL is shown once, to copy),
@@ -21,30 +22,30 @@ export function WebhooksDialog({ target, onClose }: { target: WebhookTarget; onC
   const run = (work: Promise<unknown>) => void work.then(() => queryClient.invalidateQueries({ queryKey: key }))
     .catch((e: unknown) => setError(e instanceof ApiError && e.title ? e.title : t("error.generic")));
   return (
-    <div className="bc-meeting-dialog" role="dialog" aria-label={t("webhooks.title")}>
+    <div className="bc-meeting-dialog bc-workflows" role="dialog" aria-label={t("webhooks.title")}>
       <h2>{t("webhooks.title")}</h2>
       <p>{t("webhooks.intro")}</p>
-      <form onSubmit={(e) => {
+      <form className="bc-workflow-form" onSubmit={(e) => {
         e.preventDefault();
         setError(null);
         run(webhooksApi.create(name.trim(), target).then((hook) => { setCreated(hook); setName(""); }));
       }}>
         <label>{t("webhooks.name")}<input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} /></label>
-        <button type="submit" className="bc-primary" disabled={!name.trim()}>{t("webhooks.create")}</button>
+        <div className="bc-workflow-actions"><button type="submit" className="bc-primary" disabled={!name.trim()}>{t("webhooks.create")}</button></div>
       </form>
-      {created?.url && <section role="status" aria-label={t("webhooks.urlTitle")}>
+      {created?.url && <section className="bc-workflow-form" role="status" aria-label={t("webhooks.urlTitle")}>
         <p>{t("webhooks.urlOnce")}</p>
         <input readOnly value={created.url} aria-label={t("webhooks.urlTitle")} onFocus={(e) => e.target.select()} />
-        <button type="button" onClick={() => void navigator.clipboard?.writeText(created.url!)}>{t("webhooks.copy")}</button>
+        <div className="bc-workflow-actions"><button type="button" onClick={() => void navigator.clipboard?.writeText(created.url!)}>{t("webhooks.copy")}</button></div>
       </section>}
       {error && <p role="alert">{error}</p>}
-      <ul>
+      <ul className="bc-workflow-list">
         {(hooks.data ?? []).map((hook) => <li key={hook.id}>
-          <strong>{hook.name}</strong> · {hook.enabled ? t("webhooks.on") : t("webhooks.off")}
-          {hook.lastUsedAt && <> · {t("webhooks.lastUsed", { when: when.format(new Date(hook.lastUsedAt)) })}</>}
-          {" "}<button type="button" onClick={() => run(webhooksApi.setEnabled(hook.id, !hook.enabled))}>{t(hook.enabled ? "webhooks.turnOff" : "webhooks.turnOn")}</button>
+          <p><strong>{hook.name}</strong> · {hook.enabled ? t("webhooks.on") : t("webhooks.off")}
+          {hook.lastUsedAt && <> · {t("webhooks.lastUsed", { when: when.format(new Date(hook.lastUsedAt)) })}</>}</p>
+          <div className="bc-workflow-actions"><button type="button" onClick={() => run(webhooksApi.setEnabled(hook.id, !hook.enabled))}>{t(hook.enabled ? "webhooks.turnOff" : "webhooks.turnOn")}</button>
           <button type="button" onClick={() => { if (window.confirm(t("webhooks.confirmDelete", { name: hook.name }))) run(webhooksApi.remove(hook.id)); }}>
-            {t("webhooks.delete")}</button>
+            {t("webhooks.delete")}</button></div>
         </li>)}
       </ul>
       {hooks.data?.length === 0 && <p>{t("webhooks.none")}</p>}

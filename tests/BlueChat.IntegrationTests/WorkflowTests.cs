@@ -287,6 +287,40 @@ public sealed class WorkflowTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task A_co_owner_changes_a_workflow_which_then_posts_in_their_own_name()
+    {
+        var tenant = "flow-" + Guid.NewGuid().ToString("N")[..10];
+        var (ann, annId) = await PersonAsync(tenant, "Ann");
+        var (ben, benId) = await PersonAsync(tenant, "Ben");
+        var (cy, cyId) = await PersonAsync(tenant, "Cy");
+        var (_, danId) = await PersonAsync(tenant, "Dan");
+        var chat = (await DataAsync(await ann.PostAsJsonAsync("/api/v1/chats/group", new { title = "Help", participantIds = new[] { benId, cyId } }))).GetProperty("id").GetGuid();
+        object Draft(string text) => new { name = "Desk", text, weekdays = 0, minuteOfDay = 0, timeZone = "UTC", start = 1, emoji = "🎫", anyone = true };
+        var id = (await DataAsync(await ann.PostAsJsonAsync("/api/v1/workflows", new { conversationId = chat, draft = Draft("Noted") }))).GetProperty("id").GetGuid();
+        var url = $"/api/v1/workflows/{id}";
+        (await ben.PutAsJsonAsync(url, Draft("Mine now"))).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await ann.PutAsJsonAsync($"{url}/co-owners", new { userIds = new[] { danId } })).StatusCode.Should().Be(HttpStatusCode.Conflict, "Dan is not in the chat");
+
+        var shared = await DataAsync(await ann.PutAsJsonAsync($"{url}/co-owners", new { userIds = new[] { benId, annId } }));
+        shared.GetProperty("coOwners").EnumerateArray().Select(p => p.GetProperty("displayName").GetString()).Should().Equal("Ben");
+        var seen = (await DataAsync(await ben.GetAsync($"/api/v1/workflows?conversationId={chat}"))).EnumerateArray().Single();
+        seen.GetProperty("ownerName").GetString().Should().Be("Ann");
+        (await DataAsync(await cy.GetAsync($"/api/v1/workflows?conversationId={chat}"))).GetArrayLength().Should().Be(0);
+
+        var changed = await DataAsync(await ben.PutAsJsonAsync(url, Draft("Ben has it")));
+        (changed.GetProperty("ownerId").GetGuid(), changed.GetProperty("coOwners")[0].GetProperty("userId").GetGuid()).Should().Be((benId, annId));
+        var said = (await DataAsync(await cy.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new { clientMessageId = Guid.NewGuid(), text = "Printer" }))).GetProperty("id").GetGuid();
+        await DataAsync(await cy.PostAsJsonAsync($"/api/v1/chats/{chat}/messages/{said}/reactions", new { emoji = "🎫" }));
+        await RunReactionsAsync();
+        var answer = (await SettledAsync(cy, chat, 1)).Single();
+        (answer.GetProperty("senderId").GetGuid(), answer.GetProperty("bodyText").GetString()).Should().Be((benId, "Ben has it"));
+
+        // A co-owner may leave the list, and then sees it no more.
+        await DataAsync(await ann.PutAsJsonAsync($"{url}/co-owners", new { userIds = Array.Empty<Guid>() }));
+        (await ann.DeleteAsync(url)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
     public void The_next_run_follows_the_owners_clock()
     {
         static DateTimeOffset At(string text) => DateTimeOffset.Parse(text, System.Globalization.CultureInfo.InvariantCulture);
