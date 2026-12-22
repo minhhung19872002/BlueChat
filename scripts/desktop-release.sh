@@ -10,6 +10,8 @@ out="${4:-deploy/desktop}"
 cd "$(dirname "$0")/.."
 work="$(mktemp -d)"
 dotnet publish src/BlueChat.Desktop.Windows -c Release -r win-x64 --self-contained -p:Version="$version" -o "$work/app"
+# The server the app opens without asking (T-901): the origin of the releases' address.
+printf '%s' "$base_url" | sed -E 's#^(https://[^/]+).*#\1/#' > "$work/app/server.txt"
 (cd "$work/app" && powershell -NoProfile -Command "Compress-Archive -Path * -DestinationPath '$(cygpath -w "$work")\app.zip' -Force")
 dotnet run --project tools/DesktopRelease -- --package "$work/app.zip" --version "$version" --base-url "$base_url" --key "$key" --out "$out"
 rm -rf "$work"

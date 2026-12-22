@@ -1,0 +1,166 @@
+using System.Runtime.InteropServices;
+using BlueChat.Desktop.Core;
+using Microsoft.Win32;
+
+namespace BlueChat.Desktop.Windows;
+
+/// <summary>
+/// The app's own notifications (T-902), at the bottom right of the main screen: who wrote and what, a click opens it, and a chat message
+/// can be answered in place. They never take the focus from what the person is doing, and go after a few seconds unless the pointer is
+/// on them or an answer is being written. At most three show at once.
+/// </summary>
+internal sealed class NotificationWindow : Form
+{
+    private const int Most = 3;
+    private static readonly TimeSpan Stay = TimeSpan.FromSeconds(8);
+    private static readonly List<NotificationWindow> Open = [];
+
+    private readonly System.Windows.Forms.Timer _timer = new() { Interval = 250 };
+    private readonly TextBox? _answer;
+    private readonly string? _chat;
+    private DateTime _until = DateTime.UtcNow + Stay;
+
+    /// <summary>Shows a notification, unless Windows says the person is presenting, in a full-screen app or away.</summary>
+    public static void Show(BridgeMessage message, Action open, Action<string> reply)
+    {
+        if (SHQueryUserNotificationState(out var state) == 0 && state is not (AcceptsNotifications or WindowsStoreApp))
+        {
+            return;
+        }
+
+        // A newer message of the same chat takes the place of the older one, unless an answer is being written there.
+        foreach (var old in Open.Where(w => message.Chat is not null && w._chat == message.Chat && !w.Writing).ToList())
+        {
+            old.Close();
+        }
+
+        while (Open.Count >= Most && Open.Find(w => !w.Writing) is { } oldest)
+        {
+            oldest.Close();
+        }
+
+        var window = new NotificationWindow(message, open, reply);
+        Open.Add(window);
+        Arrange();
+        window.Show();
+    }
+
+    public static void CloseAll()
+    {
+        foreach (var window in Open.ToList())
+        {
+            window.Close();
+        }
+    }
+
+    private bool Writing => _answer is { TextLength: > 0 } || (_answer?.Focused ?? false);
+
+    private NotificationWindow(BridgeMessage message, Action open, Action<string> reply)
+    {
+        _chat = message.Chat;
+        var dark = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1) is 0;
+        var (back, text, soft) = SystemInformation.HighContrast ? (SystemColors.Window, SystemColors.WindowText, SystemColors.WindowText)
+            : dark ? (Color.FromArgb(32, 36, 44), Color.White, Color.FromArgb(200, 206, 216)) : (Color.White, Color.FromArgb(24, 28, 36), Color.FromArgb(75, 83, 97));
+        int Px(int value) => value * DeviceDpi / 96;
+
+        AutoScaleMode = AutoScaleMode.None;
+        FormBorderStyle = FormBorderStyle.None;
+        StartPosition = FormStartPosition.Manual;
+        ShowInTaskbar = false;
+        BackColor = back;
+        ForeColor = text;
+        Font = new Font("Segoe UI", 9.5f);
+        Text = AccessibleName = message.Title;
+        ClientSize = new Size(Px(360), Px(message.Chat is null ? 92 : 132));
+        Padding = new Padding(Px(14), Px(10), Px(10), Px(10));
+
+        var close = new Button { Text = "\u00d7", AccessibleName = Texts.Close, FlatStyle = FlatStyle.Flat, Size = new Size(Px(26), Px(26)), Location = new Point(ClientSize.Width - Px(32), Px(6)), TabStop = false };
+        close.FlatAppearance.BorderSize = 0;
+        close.Click += (_, _) => Close();
+        var title = new Label { Text = message.Title, Font = new Font(Font, FontStyle.Bold), AutoEllipsis = true, UseMnemonic = false,
+            Bounds = new Rectangle(Px(14), Px(10), ClientSize.Width - Px(52), Px(20)) };
+        var body = new Label { Text = message.Body, ForeColor = soft, AutoEllipsis = true, UseMnemonic = false,
+            Bounds = new Rectangle(Px(14), Px(32), ClientSize.Width - Px(28), Px(50)) };
+        Controls.AddRange([close, title, body]);
+        foreach (Control part in new Control[] { this, title, body })
+        {
+            part.Cursor = Cursors.Hand;
+            part.Click += (_, _) => { Close(); open(); };
+        }
+
+        if (message.Chat is not null)
+        {
+            var send = new Button { Text = Texts.Send, FlatStyle = FlatStyle.System, Enabled = false, Cursor = Cursors.Default,
+                Bounds = new Rectangle(ClientSize.Width - Px(84), Px(92), Px(70), Px(28)) };
+            _answer = new TextBox { PlaceholderText = Texts.Reply, AccessibleName = Texts.Reply, MaxLength = BridgeMessage.MaxReply, Cursor = Cursors.IBeam,
+                Bounds = new Rectangle(Px(14), Px(94), ClientSize.Width - Px(106), Px(26)) };
+            _answer.TextChanged += (_, _) => send.Enabled = _answer.Text.Trim().Length > 0;
+            send.Click += (_, _) =>
+            {
+                var words = _answer.Text.Trim();
+                Close();
+                reply(words);
+            };
+            AcceptButton = send;
+            Controls.AddRange([_answer, send]);
+        }
+
+        KeyPreview = true;
+        KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) Close(); };
+        _timer.Tick += (_, _) =>
+        {
+            if (Writing || Bounds.Contains(Cursor.Position))
+            {
+                _until = DateTime.UtcNow + Stay;
+            }
+            else if (DateTime.UtcNow >= _until)
+            {
+                Close();
+            }
+        };
+        _timer.Start();
+    }
+
+    /// <summary>The person keeps typing where they were.</summary>
+    protected override bool ShowWithoutActivation => true;
+
+    protected override CreateParams CreateParams
+    {
+        get
+        {
+            var parameters = base.CreateParams;
+            parameters.ExStyle |= 0x8 | 0x80; // WS_EX_TOPMOST | WS_EX_TOOLWINDOW: above other windows, not in Alt+Tab
+            parameters.ClassStyle |= 0x20000; // CS_DROPSHADOW
+            return parameters;
+        }
+    }
+
+    protected override void OnFormClosed(FormClosedEventArgs e)
+    {
+        _timer.Dispose();
+        Open.Remove(this);
+        Arrange();
+        base.OnFormClosed(e);
+    }
+
+    /// <summary>The newest lowest, the older ones above it.</summary>
+    private static void Arrange()
+    {
+        var area = Screen.PrimaryScreen?.WorkingArea ?? SystemInformation.WorkingArea;
+        var bottom = area.Bottom;
+        foreach (var window in Enumerable.Reverse(Open))
+        {
+            var gap = 12 * window.DeviceDpi / 96;
+            bottom -= window.Height + gap;
+            window.Location = new Point(area.Right - window.Width - gap, bottom);
+        }
+    }
+
+    // QUERY_USER_NOTIFICATION_STATE
+    private const int AcceptsNotifications = 5;
+    private const int WindowsStoreApp = 7;
+
+    [DllImport("shell32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern int SHQueryUserNotificationState(out int state);
+}

@@ -3,10 +3,11 @@
  * `window.chrome.webview`; in a browser there is none and every call here does nothing. Messages are the JSON of
  * BlueChat.Desktop.Core.BridgeMessage: to the host `notify` (title, body, path), `badge` (count) and `keepOnTop`; from the host
  * `navigate` (a path on this server), `toggleMute`, `keptOnTop` (whether the window is pinned on top, T-469) and `screenLocked`
- * (Windows was locked, T-681).
+ * (Windows was locked, T-681) and `reply` (what the person wrote in a chat message's notification, T-902).
  */
 export type HostMessage = { type: "navigate"; path: string } | { type: "toggleMute" } | { type: "keptOnTop"; on: boolean }
-  | { type: "startsWithWindows"; on: boolean } | { type: "screenLocked" };
+  | { type: "startsWithWindows"; on: boolean } | { type: "screenLocked" }
+  | { type: "reply"; chat: string; body: string };
 
 /** "Turn off my camera and mic when my screen locks" (T-681), a choice of this device's app. */
 export const LOCK_OFF_KEY = "bc.desktop.lockOff";
@@ -24,9 +25,9 @@ function webview(): WebView | null {
 
 export const inDesktopApp = (): boolean => webview() !== null;
 
-/** A Windows notification (shown by the app only while its window is not in front). */
-export function notifyHost(title: string, body: string, path: string): void {
-  webview()?.postMessage(JSON.stringify({ type: "notify", title, body, path }));
+/** A notification of the app (shown only while its window is not in front); with `chat`, it can be answered in place (T-902). */
+export function notifyHost(title: string, body: string, path: string, chat?: string): void {
+  webview()?.postMessage(JSON.stringify({ type: "notify", title, body, path, ...(chat ? { chat } : {}) }));
 }
 
 /** Ctrl+Shift+T (T-410): the window on top of others, or no longer, as the tray's "Keep window on top" (T-318). */
@@ -76,7 +77,10 @@ export function onHost(handler: (message: HostMessage) => void): () => void {
     else if (message.type === "screenLocked") handler({ type: "screenLocked" });
     else if (message.type === "keptOnTop") handler({ type: "keptOnTop", on: (data as { on?: unknown }).on === true });
     else if (message.type === "startsWithWindows") handler({ type: "startsWithWindows", on: (data as { on?: unknown }).on === true });
-    else if (message.type === "navigate" && typeof message.path === "string" && message.path.startsWith("/") && !message.path.startsWith("//")) {
+    else if (message.type === "reply") {
+      const { chat, body } = data as { chat?: unknown; body?: unknown };
+      if (typeof chat === "string" && typeof body === "string" && body.trim()) handler({ type: "reply", chat, body });
+    } else if (message.type === "navigate" && typeof message.path === "string" && message.path.startsWith("/") && !message.path.startsWith("//")) {
       handler({ type: "navigate", path: message.path });
     }
   };

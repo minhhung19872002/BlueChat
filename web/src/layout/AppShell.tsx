@@ -1,4 +1,4 @@
-import { EllipsisOutlined, LogoutOutlined, PushpinFilled, PushpinOutlined, SafetyOutlined, SettingOutlined, UserOutlined } from "@ant-design/icons";
+import { DownloadOutlined, EllipsisOutlined, LogoutOutlined, PushpinFilled, PushpinOutlined, SafetyOutlined, SettingOutlined, UserOutlined } from "@ant-design/icons";
 import { Avatar, Dropdown, Tooltip, type MenuProps } from "antd";
 import { useEffect, useRef, useState, type ReactNode, lazy, Suspense } from "react";
 import { useAutoCollapse } from "./autoCollapse";
@@ -33,6 +33,7 @@ const HelpDialog = lazy(() => import("./HelpDialog").then((m) => ({ default: m.H
 const FeedbackDialog = lazy(() => import("./FeedbackDialog").then((m) => ({ default: m.FeedbackDialog })));
 import { appBar, barFor, appForShortcut, type RailApp } from "./apps";
 import { inDesktopApp, toggleKeepOnTopHost } from "../desktop/bridge";
+import { useDesktopRelease } from "../api/desktopRelease";
 import { useKeptOnTop } from "../desktop/keptOnTop";
 import { focusToast, moveSection } from "./sections";
 import { HistoryMenu } from "./HistoryMenu";
@@ -185,6 +186,7 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
   }, [navigate]);
 
   const keptOnTop = useKeptOnTop();
+  const desktopRelease = useDesktopRelease();
   const menu: MenuProps["items"] = [
     {
       key: "status", label: t("presence.status"),
@@ -207,6 +209,7 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
     // The desktop app only (T-469): "Pin window on top" / "Unpin window", as Teams' "Settings and more".
     ...(inDesktopApp() ? [{ key: "keepOnTop", icon: keptOnTop ? <PushpinFilled /> : <PushpinOutlined />, label: t(keptOnTop ? "shell.unpinWindow" : "shell.pinWindow"),
       extra: "Ctrl+Shift+T", onClick: () => toggleKeepOnTopHost() }] : []),
+    ...(desktopRelease ? [{ key: "get-desktop", icon: <DownloadOutlined />, label: t("settings.getDesktop"), onClick: () => window.location.assign(desktopRelease.url) }] : []),
     { key: "settings", icon: <SettingOutlined />, label: t("shell.settings"), onClick: () => navigate("/settings") },
     ...(isAdmin ? [{ key: "admin", icon: <SafetyOutlined />, label: t("nav.admin"), onClick: () => navigate("/admin") }] : []),
     { key: "help", label: t("help.title"), extra: inDesktopApp() ? "F1" : "Ctrl+F1", onClick: () => setHelpOpen(true) },

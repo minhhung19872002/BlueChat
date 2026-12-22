@@ -297,6 +297,9 @@
   },
   "settings": {
     "desktopApp": "Ứng dụng máy tính",
+    "getDesktop": "Tải ứng dụng Windows",
+    "getDesktopHelp": "BlueChat trong cửa sổ riêng, có thông báo của Windows và biểu tượng ở khay hệ thống. Giải nén tệp tải về rồi mở BlueChat.exe; ứng dụng tự cập nhật.",
+    "getDesktopVersion": "Phiên bản {version}, {size} MB",
     "startWithWindows": "Tự khởi động BlueChat",
     "startWithWindowsHelp": "Mở BlueChat chạy nền khi bạn đăng nhập Windows.",
     "lockOff": "Tắt camera và micro khi khoá màn hình",
@@ -2014,7 +2017,8 @@
     "meetingStarting": "Bắt đầu lúc {time}",
     "newMessage": "Tin nhắn mới",
     "urgentReminder": "Có tin khẩn đang chờ bạn đọc",
-    "reminderDue": "Lời nhắc"
+    "reminderDue": "Lời nhắc",
+    "replyFailed": "Chưa gửi được câu trả lời của bạn"
   },
   "praise": {
     "preview": "Xem trước",

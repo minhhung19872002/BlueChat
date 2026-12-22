@@ -29,6 +29,7 @@ import { AnswerRulesCard } from "./AnswerRulesCard";
 import { PauseNotifications } from "./PauseNotifications";
 import { usePeopleSearch } from "../calls/peopleSearch";
 import { filterSettings } from "./settingsSearch";
+import { GetDesktopAppCard } from "./GetDesktopAppCard";
 import { askStartWithWindowsHost, inDesktopApp, LOCK_OFF_KEY, offWhenLocked, onHost, startWithWindowsHost } from "../../desktop/bridge";
 import { JOIN_BAR_KEY, joinBarShown } from "../../notify/MeetingJoinBar";
 import { outsideOn, outsideSupported, setOutside } from "../../presence/outsideActivity";
@@ -98,7 +99,7 @@ export default function SettingsPage({ saveSettings = api.saveSettings }: { save
       {search.trim() !== "" && found === 0 && <p role="status">{t("settings.searchNone")}</p>}
       <div ref={form}>
       <Form layout="vertical" className="bc-settings" disabled={save.isPending}>
-        {inDesktopApp() && <DesktopAppCard />}
+        {inDesktopApp() ? <DesktopAppCard /> : <GetDesktopAppCard />}
         <Card title={<h2 className="bc-card-title">{t("settings.appearance")}</h2>}>
           <Form.Item label={t("settings.theme")} htmlFor="bc-theme">
             <Radio.Group

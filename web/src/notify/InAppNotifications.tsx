@@ -7,7 +7,9 @@ import { chatMessageNotice, latestActivity } from "../api/activityBadge";
 import { onEvent } from "../realtime/gateway";
 import { useSession } from "../store/session";
 import { playChime } from "./chime";
-import { inDesktopApp, notifyHost } from "../desktop/bridge";
+import { api } from "../api/client";
+import { ApiError } from "../api/errors";
+import { inDesktopApp, notifyHost, onHost } from "../desktop/bridge";
 import { useActiveCall } from "../media/activeCall";
 import { mutedAll, quietInCall } from "./quietInCall";
 import { presenceApi } from "../api/presence";
@@ -54,7 +56,7 @@ export function InAppNotifications() {
       if (!notice || notice.mentionsMe) return;
       const path = `/chat?c=${payload.conversationId}&s=${payload.message.sequence}`;
       const text = showText ? notice.text : t("notify.newMessage");
-      notifyHost(notice.sender || t("notify.newMessage"), text, path);
+      notifyHost(notice.sender || t("notify.newMessage"), text, path, payload.conversationId);
       if (onChat) return;
       const urgent = payload.message.importance === Importance.Urgent;
       if (sound || (urgentSound && urgent)) playChime(urgent ? sounds?.urgent : sounds?.messages);
@@ -65,6 +67,17 @@ export function InAppNotifications() {
       });
     });
   }), [location.pathname, me, navigate, showText, sound, sounds, t, urgentSound]);
+  // An answer written in the desktop app's notification (T-902); one that cannot be sent comes back with its words.
+  useEffect(() => onHost((message) => {
+    if (message.type !== "reply") return;
+    api.sendMessage(message.chat, crypto.randomUUID(), message.body).catch((error: unknown) => {
+      const title = t("notify.replyFailed");
+      const reason = error instanceof ApiError && error.title ? `${error.title} ` : "";
+      const path = `/chat?c=${message.chat}`;
+      notifyHost(title, reason + message.body, path);
+      notification.error({ message: title, description: reason + message.body, duration: 0, onClick: () => navigate(path) });
+    });
+  }), [navigate, t]);
   // An urgent message still unread rings again with every reminder (T-032); on Chat its warning bar shows it, elsewhere a pop-up.
   useEffect(() => onEvent((event) => {
     if (event.type !== "chat.urgent.reminder") return;

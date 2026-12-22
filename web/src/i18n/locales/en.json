@@ -297,6 +297,9 @@
   },
   "settings": {
     "desktopApp": "Desktop app",
+    "getDesktop": "Download the Windows app",
+    "getDesktopHelp": "BlueChat in its own window, with Windows notifications and a system tray icon. Unzip the download and open BlueChat.exe; it keeps itself up to date.",
+    "getDesktopVersion": "Version {version}, {size} MB",
     "startWithWindows": "Auto-start BlueChat",
     "startWithWindowsHelp": "Open BlueChat in the background when you sign in to Windows.",
     "lockOff": "Turn off my camera and mic when my screen locks",
@@ -2014,7 +2017,8 @@
     "meetingStarting": "Starts at {time}",
     "newMessage": "New message",
     "urgentReminder": "An urgent message is waiting for you",
-    "reminderDue": "Reminder"
+    "reminderDue": "Reminder",
+    "replyFailed": "Your reply was not sent"
   },
   "praise": {
     "preview": "Preview",

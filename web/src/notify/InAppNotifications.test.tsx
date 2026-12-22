@@ -7,7 +7,7 @@ import { useActiveCall } from "../media/activeCall";
 import type { MyPresence } from "../api/presence";
 import { keepMyPresence } from "../presence/myPresence";
 
-vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string, values?: Record<string, string>) => values?.name ? `${key}:${values.name}` : key }) }));
+vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string, values?: Record<string, string>) => values?.name ? `${key}:${values.name}` : key }), initReactI18next: { type: "3rdParty", init: () => undefined } }));
 type Handler = (event: { type: string; payload?: unknown }) => void;
 const handlers = new Set<Handler>();
 const handler = { call: (event: Parameters<Handler>[0]) => handlers.forEach((item) => item(event)) };

@@ -46,6 +46,14 @@ public sealed record DesktopSettings
         File.WriteAllText(FilePath, JsonSerializer.Serialize(this, Json));
     }
 
+    /// <summary>The server a release was made for (T-901): its package carries the address in server.txt, so a person who got the app from
+    /// their organisation's web page is not asked for it. Null in a build without one.</summary>
+    public static string? PackagedServer()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "server.txt");
+        return File.Exists(path) ? File.ReadAllText(path) : null;
+    }
+
     /// <summary>The server as an absolute https URL (http only for localhost, to try the app against a dev server).</summary>
     public static Uri? ParseServer(string? text)
     {

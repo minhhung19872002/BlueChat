@@ -28,6 +28,14 @@ internal static class Texts
 
     public static string Ok => "OK";
 
+    public static string Close => Vietnamese ? "Đóng" : "Close";
+
+    public static string Reply => Vietnamese ? "Trả lời" : "Reply";
+
+    public static string Send => Vietnamese ? "Gửi" : "Send";
+
+    public static string Unread(int count) => Vietnamese ? $"{count} mục chưa đọc" : $"{count} unread";
+
     public static string Cancel => Vietnamese ? "Huỷ" : "Cancel";
 
     public static string UpToDate => Vietnamese ? "Bạn đang dùng bản mới nhất." : "You have the latest version.";

@@ -22,7 +22,7 @@ internal sealed class MainForm : Form
     private readonly Uri _server;
     private readonly Updater _updater;
     private DesktopSettings _settings;
-    private string? _notificationPath;
+    private int _unread;
     private bool _quitting;
     private string? _pendingPath;
 
@@ -42,7 +42,7 @@ internal sealed class MainForm : Form
         _tray.Text = "BlueChat";
         _tray.Visible = true;
         _tray.DoubleClick += (_, _) => ShowWindow();
-        _tray.BalloonTipClicked += (_, _) => { ShowWindow(); Navigate(_notificationPath); };
+        _tray.BalloonTipClicked += (_, _) => ShowWindow();
         var menu = new ContextMenuStrip();
         menu.Items.Add(Texts.Open, null, (_, _) => ShowWindow());
         _startWithWindows.Checked = settings.StartWithWindows;
@@ -314,8 +314,8 @@ internal sealed class MainForm : Form
                 // Shown when the window is not in front, as the web app shows its own toast otherwise.
                 if (!ContainsFocus || WindowState == FormWindowState.Minimized || !Visible)
                 {
-                    _notificationPath = message.Path;
-                    _tray.ShowBalloonTip(8000, title, message.Body ?? "", ToolTipIcon.None);
+                    NotificationWindow.Show(message with { Title = title }, () => { ShowWindow(); Navigate(message.Path); },
+                        answer => _web.CoreWebView2?.PostWebMessageAsJson(new BridgeMessage("reply", Body: answer, Chat: message.Chat).ToJson()));
                 }
 
                 break;
@@ -350,6 +350,8 @@ internal sealed class MainForm : Form
             case { Type: "badge", Count: { } count }:
                 Text = count > 0 ? $"({count}) BlueChat" : "BlueChat";
                 _tray.Text = Text;
+                _unread = count;
+                TaskbarBadge.Set(Handle, count);
                 break;
         }
     }
@@ -410,6 +412,11 @@ internal sealed class MainForm : Form
         if (m.Msg == WindowsIntegration.HotkeyMessage && m.WParam == MuteShortcutId)
         {
             _web.CoreWebView2?.PostWebMessageAsJson(new BridgeMessage("toggleMute").ToJson());
+        }
+
+        if (m.Msg == TaskbarBadge.ButtonCreated)
+        {
+            TaskbarBadge.Set(Handle, _unread);
         }
 
         base.WndProc(ref m);
