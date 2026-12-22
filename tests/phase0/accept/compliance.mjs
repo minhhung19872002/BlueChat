@@ -35,7 +35,7 @@ async function adminFits(e) {
   if (sw > cw + 1) throw new Error(`the admin page scrolls sideways (${sw} > ${cw})`);
 }
 async function compliance(e, name) {
-  await e.goto(`${base}/admin`);
+  await e.goto(`${base}/admin?s=all`);
   const s = section(e, name);
   await s.getByRole('heading', { name, exact: true }).waitFor();
   return s;

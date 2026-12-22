@@ -3151,6 +3151,8 @@
     "confirmDelete": "Gỡ webhook đi {name}?"
   },
   "admin": {
+    "section": "Mục",
+    "groups": {"teams": "Nhóm và mẫu", "org": "Tổ chức", "meetings": "Cuộc họp", "reportsGroup": "Báo cáo", "safety": "Bảo mật và tuân thủ"},
     "rooms": {
       "title": "Phòng họp",
       "hint": "Các phòng mọi người có thể đặt khi lên lịch họp. Mỗi lúc một phòng chỉ thuộc về một cuộc họp.",

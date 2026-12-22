@@ -2,19 +2,60 @@
 /* One column as wide as the screen: a wide table scrolls inside its own section, never the whole page sideways (BUG-132). */
 .bc-admin { padding: 1rem 1.25rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; max-inline-size: 60rem; overflow: auto; }
 .bc-admin-section { min-inline-size: 0; overflow-x: auto; }
+.bc-admin-section > h2 { margin-block: 0 0.75rem; }
+
+/* The list of sections beside the one open (T-908); on a narrow screen a drop-down takes its place. */
+.bc-admin-layout { display: grid; grid-template-columns: 15rem minmax(0, 1fr); block-size: 100%; min-block-size: 0; }
+.bc-admin-nav { overflow-y: auto; padding: 1rem 0.6rem; border-inline-end: 1px solid color-mix(in srgb, var(--bc-border) 45%, transparent); background: var(--bc-surface); }
+.bc-admin-nav h3 { margin: 0.9rem 0.6rem 0.25rem; color: var(--bc-textMuted); font-size: 0.78rem; font-weight: 600; }
+.bc-admin-nav > div:first-child h3 { margin-block-start: 0; }
+.bc-admin-nav a { display: block; padding: 0.4rem 0.6rem; border-radius: 0.4rem; color: var(--bc-text); text-decoration: none; }
+.bc-admin-nav a:hover { background: var(--bc-surfaceRaised); }
+.bc-admin-nav a[aria-current] { background: var(--bc-selected); color: var(--bc-onSelected); font-weight: 600; }
+.bc-admin label.bc-admin-pick { display: none; }
+@media (max-width: 860px) {
+  .bc-admin-layout { grid-template-columns: minmax(0, 1fr); }
+  .bc-admin-nav { display: none; }
+  .bc-admin label.bc-admin-pick { display: grid; gap: 0.2rem; }
+}
+
+/* Plain controls in BlueChat's own look; :where() keeps them weaker than any rule of a single section. */
+:where(.bc-admin) :where(input:not([type="checkbox"], [type="radio"], [type="color"], [type="range"], [type="file"]), select, textarea):where(:not([class*="ant-"])) {
+  min-block-size: 2.1rem; box-sizing: border-box; max-inline-size: 100%; padding: 0.3rem 0.55rem; border: 1px solid var(--bc-border); border-radius: 0.4rem;
+  background: var(--bc-surface); color: var(--bc-text); font: inherit;
+}
+:where(.bc-admin) :where(input[type="checkbox"], input[type="radio"]) { inline-size: 1.05rem; block-size: 1.05rem; margin: 0; flex: none; accent-color: var(--bc-primary); }
+:where(.bc-admin) :where(button:not([class*="ant-"])) {
+  min-block-size: 2.1rem; padding: 0.25rem 0.8rem; border: 1px solid var(--bc-border); border-radius: 0.4rem; background: var(--bc-surface); color: var(--bc-text); font: inherit; cursor: pointer;
+}
+:where(.bc-admin) :where(button:not([class*="ant-"], :disabled)):hover { background: var(--bc-surfaceRaised); }
+:where(.bc-admin) :where(button[type="submit"]:not([class*="ant-"])), :where(.bc-admin) :where(button[type="submit"]:not([class*="ant-"], :disabled)):hover {
+  justify-self: start; border-color: var(--bc-primary); background: var(--bc-primary); color: var(--bc-onPrimary);
+}
+:where(.bc-admin) :where(button[aria-expanded="true"], button[aria-pressed="true"]) { background: var(--bc-selected); color: var(--bc-onSelected); }
+:where(.bc-admin) :where(button, input, select, textarea):disabled { opacity: 0.6; cursor: default; }
+:where(.bc-admin) :where(fieldset) { min-inline-size: 0; margin: 0; padding: 0.6rem 0.8rem 0.8rem; border: 1px solid color-mix(in srgb, var(--bc-border) 60%, transparent); border-radius: 0.5rem; }
+:where(.bc-admin) :where(legend) { padding-inline: 0.3rem; font-weight: 600; }
+:where(.bc-admin) :where(a) { color: var(--bc-primary); }
+:where(.bc-admin) :where([role="alert"]) { color: var(--bc-danger); }
 .bc-admin-tabs { display: flex; gap: 0.4rem; flex-wrap: wrap; }
 .bc-admin-tabs button[aria-selected="true"] { font-weight: 700; border-block-end: 2px solid var(--bc-primary); }
 .bc-admin-list { display: grid; gap: 0.4rem; padding: 0; list-style: none; }
-.bc-admin-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; padding: 0.5rem; border: 1px solid var(--bc-border); border-radius: 0.5rem; }
+.bc-admin-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; padding: 0.5rem; border: 1px solid var(--bc-border); border-radius: 0.5rem; background: var(--bc-surface); }
+.bc-admin-list li > .bc-admin-form { flex: 1 1 100%; min-inline-size: 0; }
 .bc-admin-badge { margin-inline-start: 0.4rem; padding: 0 0.4rem; border-radius: 0.3rem; background: var(--bc-primary); color: var(--bc-onPrimary, #fff); font-size: 0.8rem; }
 .bc-admin-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-inline-start: auto; }
-.bc-admin-form { display: grid; gap: 0.5rem; padding: 0.75rem; border: 1px solid var(--bc-border); border-radius: 0.5rem; }
+.bc-admin-form { display: grid; gap: 0.6rem; padding: 0.75rem; border: 1px solid var(--bc-border); border-radius: 0.5rem; background: var(--bc-surface); }
 .bc-admin-form label { display: grid; gap: 0.2rem; }
+.bc-admin-form label:has(> input:is([type="checkbox"], [type="radio"])), .bc-admin-filters label { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.45rem; }
+.bc-admin-form ul { display: grid; gap: 0.35rem; margin: 0; padding: 0; list-style: none; }
+.bc-admin-section > :is(.bc-admin-filters, .bc-admin-form) { margin-block-end: 0.75rem; }
+.bc-admin-section > button + .bc-admin-form { margin-block-start: 0.5rem; }
 .bc-admin-table { border-collapse: collapse; inline-size: 100%; }
 .bc-admin-table th, .bc-admin-table td { text-align: start; padding: 0.3rem 0.5rem; border-block-end: 1px solid var(--bc-border); }
 .bc-admin-counts { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; list-style: none; padding: 0; margin: 0.5rem 0; }
 .bc-admin-counts strong { font-size: 1.25rem; margin-inline-end: 0.25rem; }
-.bc-admin-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 0.6rem; }
+.bc-admin-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
 
 /* Reported messages (T-324). */
 .bc-admin-reports { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem; }

@@ -38,7 +38,7 @@ async function channel(page, x) {
   return region;
 }
 const appsSection = async (e) => {
-  await e.goto(`${base}/admin`);
+  await e.goto(`${base}/admin?s=all`);
   const s = e.getByRole('region', { name: 'Ứng dụng', exact: true });
   await s.getByRole('heading', { name: 'Ứng dụng', exact: true }).waitFor();
   return s;
@@ -230,7 +230,7 @@ const rows = [
     const tabName = `Chặn NT ${size.name}`;
     const tab = (await api(a, 'POST', `/api/v1/teams/${x.teamId}/channels/${x.channelId}/tabs`, { name: tabName, appId })).body.data;
     const policyName = `NT chặn ${run} ${size.name}`;
-    await e.goto(`${base}/admin`);
+    await e.goto(`${base}/admin?s=all`);
     const policies = e.getByRole('region', { name: 'Chính sách', exact: true });
     await policies.getByRole('tab', { name: 'Ứng dụng', exact: true }).click();
     await policies.getByRole('button', { name: 'Chính sách mới', exact: true }).click();

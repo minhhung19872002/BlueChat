@@ -96,7 +96,7 @@ async function adminFits(e) {
 }
 /** The admin page's teams section, filtered to one team; its row. */
 async function adminTeam(e, name, view = 'Mọi nhóm') {
-  await e.goto(`${base}/admin`);
+  await e.goto(`${base}/admin?s=all`);
   const teams = section(e, 'Nhóm');
   await teams.getByRole('heading', { name: 'Nhóm', exact: true }).waitFor();
   await teams.getByRole('combobox', { name: 'Hiện' }).selectOption({ label: view });
@@ -119,7 +119,7 @@ async function feedbackOffered(page) {
 
 /** The policies section on one type's tab. */
 async function policiesTab(e, tab) {
-  await e.goto(`${base}/admin`);
+  await e.goto(`${base}/admin?s=all`);
   const policies = section(e, 'Chính sách');
   await policies.getByRole('tab', { name: tab, exact: true }).click();
   await until(async () => (await policies.getByRole('tab', { name: tab, exact: true }).getAttribute('aria-selected')) === 'true', `${tab} tab`);
@@ -683,7 +683,7 @@ const rows = [
     await b.goto(`${base}/chat?c=${chat}`);
     await send(b, `báo cáo sử dụng ${run}`);
     await until(async () => (await usageOf(e, mb.userId)) > before, 'the message counted', 30000);
-    await e.goto(`${base}/admin`);
+    await e.goto(`${base}/admin?s=all`);
     const usage = section(e, 'Báo cáo sử dụng');
     await usage.getByRole('combobox', { name: 'Khoảng thời gian' }).selectOption({ label: '7 ngày qua' });
     await usage.getByRole('status').waitFor();
@@ -714,7 +714,7 @@ const rows = [
     for (const p of [b, a]) await leave(p).click();
     await until(async () => (await reports()) > before, 'the call\'s quality reported', 60000);
 
-    await e.goto(`${base}/admin`);
+    await e.goto(`${base}/admin?s=all`);
     const quality = section(e, 'Chất lượng cuộc gọi');
     await quality.getByRole('combobox', { name: 'Khoảng thời gian' }).selectOption({ label: '1 ngày qua' });
     const now = await reports();
@@ -733,7 +733,7 @@ const rows = [
     const name = `QT kiểm toán ${run} ${size.name}`;
     await newPolicy(e, 'Nhắn tin', name, { 'Tin khẩn': 'Tắt' });
     const id = ((await api(e, 'GET', '/api/v1/admin/policies?type=0')).body.data ?? []).find((p) => p.name === name).id;
-    await e.goto(`${base}/admin`);
+    await e.goto(`${base}/admin?s=all`);
     const audit = section(e, 'Nhật ký kiểm toán');
     await audit.getByRole('textbox', { name: 'Hành động' }).fill('policy.create');
     await audit.getByRole('button', { name: 'Xem', exact: true }).click();

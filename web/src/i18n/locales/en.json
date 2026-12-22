@@ -3151,6 +3151,8 @@
     "confirmDelete": "Remove the outgoing webhook {name}?"
   },
   "admin": {
+    "section": "Section",
+    "groups": {"teams": "Teams and templates", "org": "Organisation", "meetings": "Meetings", "reportsGroup": "Reports", "safety": "Security and compliance"},
     "rooms": {
       "title": "Meeting rooms",
       "hint": "Rooms people can book when they schedule a meeting. A room is booked by one meeting at a time.",
