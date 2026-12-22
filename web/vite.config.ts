@@ -47,5 +47,5 @@ export default defineConfig({
   build: { sourcemap: true, target: "es2022" },
   // BUG-151: a page's first render (antd builds its styles) takes 1–3 s alone and passed the 5 s default when the whole suite
   // ran in parallel on a busy machine; 20 s keeps that from failing while a real hang still fails.
-  test: { environment: "jsdom", include: ["src/**/*.test.ts", "src/**/*.test.tsx"], testTimeout: 20_000 },
+  test: { environment: "jsdom", include: ["src/**/*.test.ts", "src/**/*.test.tsx"], testTimeout: 40_000, setupFiles: ["src/test/setup.ts"] },
 });

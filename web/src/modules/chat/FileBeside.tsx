@@ -1,9 +1,11 @@
 import "./ChatDetailsPane.css";
 import { CloseOutlined } from "@ant-design/icons";
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { markFileOpened } from "../../api/fileOpens";
 import { fileBlob } from "../../api/tus";
+import { markdownToHtml } from "./markdownHtml";
+import { SafeHtml } from "./SafeHtml";
 
 export interface BesideFile { fileId: string; name: string; contentType: string }
 
@@ -18,6 +20,17 @@ export function besideKind(file: Pick<BesideFile, "name" | "contentType">): Besi
   return null;
 }
 
+/** A Markdown file as the document it describes (T-928), or its text as written. Its pictures are links: nothing is loaded from elsewhere. */
+export function MarkdownDocument({ text }: { text: string }) {
+  const { t } = useTranslation();
+  const [source, setSource] = useState(false);
+  const html = useMemo(() => markdownToHtml(text.replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---\r?\n/, ""), true), [text]);
+  return <div className="bc-markdown-file">
+    <label><input type="checkbox" checked={source} onChange={(event) => setSource(event.target.checked)} /> {t("files.markdownSource")}</label>
+    {source ? <pre className="bc-file-beside-text">{text}</pre> : <SafeHtml className="bc-message-body bc-markdown-document" html={html} />}
+  </div>;
+}
+
 /** Opens a file from a message beside the conversation; absent where there is no conversation to show (a file list). */
 export const FileBesideContext = createContext<((file: BesideFile) => void) | null>(null);
 export const useFileBeside = () => useContext(FileBesideContext);
@@ -25,7 +38,7 @@ export const useFileBeside = () => useContext(FileBesideContext);
 /**
  * A file shown beside the chat it was shared in (T-824; MC1562279: "When users open a PDF, Markdown, or HTML file from a chat or channel
  * message, the conversation appears alongside the file"; "send messages or replies without leaving the file preview"). The conversation
- * keeps its own place and composer; this pane holds only the file. HTML is shown in a sandbox with no scripts, Markdown as its text.
+ * keeps its own place and composer; this pane holds only the file. HTML is shown in a sandbox with no scripts, Markdown formatted.
  */
 export function FileBesidePane({ file, onClose }: { file: BesideFile; onClose: () => void }) {
   const { t } = useTranslation();
@@ -54,7 +67,7 @@ export function FileBesidePane({ file, onClose }: { file: BesideFile; onClose: (
     </header>
     {failed ? <p role="alert">{t("files.loadFailed")}</p>
       : !view ? <p role="status">{t("files.beside.loading")}</p>
-      : view.text !== undefined ? <pre className="bc-file-beside-text">{view.text}</pre>
+      : view.text !== undefined ? <MarkdownDocument text={view.text} />
       : <iframe className="bc-file-beside-frame" src={view.url} title={t("files.beside.frame", { name: file.name })} referrerPolicy="no-referrer"
           {...(kind === "html" ? { sandbox: "" } : {})} />}
   </aside>;

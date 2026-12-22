@@ -78,3 +78,30 @@
 /* The same look as in a call, without depending on the call screen's styles being loaded. */
 .bc-watermark-preview-picture .bc-call-watermark { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; pointer-events: none; }
 .bc-watermark-preview-picture .bc-call-watermark text { fill: #fff; stroke: #000; stroke-width: 0.5; }
+/* A measure day by day (T-929). */
+.bc-trend { margin: 0.5rem 0 1rem; max-inline-size: 60rem; }
+.bc-trend figcaption { font-weight: 600; margin-block-end: 0.75rem; }
+.bc-trend figcaption small { font-weight: 400; color: var(--bc-textMuted); }
+.bc-trend-body { display: grid; grid-template-columns: auto 1fr; gap: 0.35rem 0.5rem; }
+.bc-trend-scale { display: flex; flex-direction: column; justify-content: space-between; margin-block: -0.6em; text-align: end; }
+.bc-trend-scale, .bc-trend-days { font-size: 0.75rem; color: var(--bc-textMuted); font-variant-numeric: tabular-nums; }
+.bc-trend-plot { position: relative; block-size: 11rem; touch-action: pan-y; }
+.bc-trend-plot:focus-visible { outline: 2px solid var(--bc-focus); outline-offset: 4px; }
+.bc-trend-plot svg { display: block; inline-size: 100%; block-size: 100%; overflow: visible; }
+.bc-trend-grid { stroke: var(--bc-border); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.bc-trend-line { fill: none; stroke: var(--bc-primary); stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.bc-trend-cross { position: absolute; inset-block: 0; inline-size: 1px; background: var(--bc-textMuted); pointer-events: none; }
+.bc-trend-dot { position: absolute; inline-size: 8px; block-size: 8px; translate: -50% -50%; border-radius: 50%; background: var(--bc-primary); box-shadow: 0 0 0 2px var(--bc-surface); pointer-events: none; }
+.bc-trend-tip { position: absolute; inset-block-start: 0; margin-inline: 0.5rem; padding: 0.25rem 0.5rem; border: 1px solid var(--bc-border); border-radius: 0.4rem; background: var(--bc-surface); color: var(--bc-textMuted); font-size: 0.8rem; white-space: nowrap; pointer-events: none; }
+.bc-trend-tip strong { color: var(--bc-text); }
+.bc-trend-tip[data-side="before"] { translate: calc(-100% - 1rem) 0; }
+.bc-trend-days { grid-column: 2; display: flex; justify-content: space-between; }
+.bc-trend details { margin-block-start: 0.5rem; }
+.bc-trend-table { max-block-size: 16rem; overflow: auto; }
+.bc-trend-choice { display: inline-flex; align-items: center; gap: 0.5rem; }
+/* The team list as a table with the columns chosen (T-931). */
+.bc-admin-table-scroll { overflow-x: auto; }
+.bc-admin-table-scroll .bc-admin-actions { flex-wrap: nowrap; white-space: nowrap; }
+.bc-admin-table-scroll .bc-admin-badge { white-space: nowrap; }
+.bc-admin-columns { margin-block: 0.75rem; }
+.bc-admin-columns fieldset { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; margin-block-start: 0.4rem; border: 1px solid var(--bc-border); border-radius: 0.5rem; }

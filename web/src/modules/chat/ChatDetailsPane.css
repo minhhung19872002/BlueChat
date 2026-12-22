@@ -32,10 +32,27 @@
 .bc-chat-details-more [role="menuitem"]:hover { background: color-mix(in srgb, var(--bc-text) 8%, transparent); }
 
 /* A file beside its conversation (T-824). */
-.bc-file-beside { display: flex; flex-direction: column; min-width: 0; width: min(55vw, 760px); border-left: 1px solid var(--bc-border, #d9d9d9); }
+.bc-file-beside { display: flex; flex-direction: column; min-width: 0; width: min(55%, 760px); border-left: 1px solid var(--bc-border, #d9d9d9); background: var(--bc-surface); }
+/* In a chat it takes the right of the thread column, and the conversation keeps the rest (BUG-162). */
+.bc-chat-thread:has(> .bc-file-beside) { position: relative; padding-inline-end: min(55%, 760px); }
+.bc-chat-thread > .bc-file-beside { position: absolute; inset-block: 0; inset-inline-end: 0; z-index: 5; }
+/* The narrower conversation has no room for one row of actions: they take two, growing upwards off the message. */
+.bc-chat-thread:has(> .bc-file-beside) .bc-chat-message .bc-chat-actions { flex-wrap: wrap; max-inline-size: 13rem; border-radius: 1rem; inset-block: auto calc(100% - 1rem); }
 .bc-file-beside-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.5rem 0.75rem; }
 .bc-file-beside-head strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bc-file-beside-frame { flex: 1; width: 100%; border: 0; background: #fff; }
 .bc-file-beside-text { flex: 1; margin: 0; padding: 0.75rem; overflow: auto; white-space: pre-wrap; word-break: break-word; }
 .bc-posts-beside { display: flex; min-height: 0; height: 100%; }
 .bc-posts-beside-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+@media (max-width: 720px) {
+  /* No room for two: the file covers the conversation until it is closed. */
+  .bc-chat-thread:has(> .bc-file-beside) { padding-inline-end: 0; }
+  .bc-posts-beside:has(> .bc-file-beside) > .bc-posts-beside-main { display: none; }
+  .bc-chat-thread > .bc-file-beside, .bc-posts-beside > .bc-file-beside { width: 100%; border: 0; }
+}
+/* A Markdown file as a document (T-928). */
+.bc-markdown-file { flex: 1; display: flex; flex-direction: column; min-block-size: 0; }
+.bc-markdown-file > label { display: flex; align-items: center; gap: 0.4rem; padding: 0.25rem 0.75rem; font-size: 0.85rem; color: var(--bc-textMuted); }
+.bc-markdown-document { flex: 1; padding: 0.25rem 0.75rem 1rem; overflow: auto; }
+.bc-markdown-document :is(h1, h2, h3) { margin-block: 1rem 0.4rem; }
+.bc-markdown-document p { margin-block: 0.5rem; white-space: normal; }

@@ -180,7 +180,24 @@
 .bc-call-chat li { display: grid; gap: 0.1rem; }
 .bc-call-chat li strong { font-size: 0.8rem; opacity: 0.8; }
 .bc-call-chat li span { white-space: pre-wrap; overflow-wrap: anywhere; }
-.bc-call-chat form { display: flex; gap: 0.4rem; }
+.bc-call-chat li .bc-message-body { overflow-wrap: anywhere; }
+.bc-call-chat li .bc-message-body p { margin: 0; }
+.bc-call-chat li .bc-message-body a { color: inherit; }
+.bc-call-chat form { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.bc-call-chat form > p, .bc-call-chat-files { flex: 1 1 100%; margin: 0; }
+.bc-call-chat .bc-call-chat-answering { display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; min-inline-size: 0; font-size: 0.85rem; }
+.bc-call-chat-answering button { flex: none; }
+.bc-call-chat-answering span { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bc-call-chat-typing { margin: 0; font-size: 0.8rem; opacity: 0.8; }
+.bc-call-chat li small { opacity: 0.7; font-size: 0.75rem; }
+.bc-call-chat-news { position: absolute; inset-block-start: 0.35rem; inset-inline-end: 0.35rem; inline-size: 0.6rem; block-size: 0.6rem; border-radius: 50%; background: #ff5a5f; box-shadow: 0 0 0 2px #0f1726; }
+.bc-call-chat-files { padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.bc-call-chat .bc-call-chat-files li { display: flex; align-items: center; gap: 0.3rem; max-inline-size: 100%; }
+.bc-call-chat-reactions { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.bc-call-chat .bc-call-chat-reactions button { padding: 0 0.4rem; border-radius: 999px; background: transparent; color: inherit; border: 1px solid rgb(255 255 255 / 0.3); font-size: 0.8rem; }
+.bc-call-chat .bc-call-chat-reactions button[aria-pressed="true"] { background: rgb(255 255 255 / 0.2); }
+.bc-call-chat .bc-call-chat-reactions .bc-call-chat-like { opacity: 0.5; }
+.bc-call-chat .bc-call-chat-like:hover, .bc-call-chat .bc-call-chat-like:focus-visible { opacity: 1; }
 .bc-call-chat input { flex: 1; min-inline-size: 0; padding: 0.4rem 0.5rem; border-radius: 0.4rem; border: 0; }
 .bc-call-chat button { border: 0; border-radius: 0.4rem; padding: 0.3rem 0.7rem; cursor: pointer; }
 
@@ -238,6 +255,7 @@
 .bc-call-notice { position: absolute; inset-block-end: 5.5rem; inset-inline: 0; margin: 0; text-align: center; }
 
 /* Hands and reactions (T-154, T-155). */
+.bc-call-away { margin-inline: 0.35rem; opacity: 0.85; }
 .bc-call-hand { margin-inline-end: 0.35rem; padding: 0 0.35rem; border-radius: 0.6rem; background: #f2c14e; color: #1b1b1b; font-size: 0.8rem; }
 .bc-call-reactions { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 3; }
 .bc-call-reaction {
@@ -490,7 +508,7 @@
 /* The side panels take the rows above the controls as their box: on a phone the controls wrap to two or three rows, and a
    panel (or the self view) a fixed 5rem off the bottom covered them, its own toggle and the hang-up button included (BUG-115). */
 .bc-call > .bc-call-chat, .bc-call > .bc-call-people, .bc-call > .bc-call-add, .bc-call > .bc-call-view-menu,
-.bc-call > .bc-call-self, .bc-call > .bc-call-reaction-bar, .bc-call > .bc-call-notice {
+.bc-call > .bc-call-self, .bc-call > .bc-call-reaction-bar, .bc-call > .bc-call-notice, .bc-call > .bc-call-bubbles {
   grid-row: 1 / 4;
   grid-column: 1;
   inset-block-end: 0;

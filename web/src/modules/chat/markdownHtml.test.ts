@@ -13,6 +13,14 @@ describe("Markdown to message HTML (T-852)", () => {
     expect(markdownToHtml("one\ntwo\n\n---")).toBe("<p>one<br>two</p><hr>");
   });
 
+  it("keeps lists inside lists, shows tasks as boxes and pictures as links (T-928)", () => {
+    expect(markdownToHtml("- a\n  - b\n    1. c\n- d")).toBe("<ul><li>a<ul><li>b<ol><li>c</li></ol></li></ul></li><li>d</li></ul>");
+    expect(markdownToHtml("- [ ] open\n- [x] done")).toBe("<ul><li>☐ open</li><li>☑ done</li></ul>");
+    expect(markdownToHtml("1. a\n- b")).toBe("<ol><li>a</li></ol><ul><li>b</li></ul>");
+    expect(markdownToHtml("![logo](https://example.com/a.png)")).toBe('<p><a href="https://example.com/a.png">logo</a></p>');
+    expect(markdownToHtml("one\ntwo", true)).toBe("<p>one two</p>");
+  });
+
   it("never lets typed markup through", () => {
     expect(markdownToHtml('<img src=x onerror="a()">')).toBe("<p>&lt;img src=x onerror=&quot;a()&quot;&gt;</p>");
   });

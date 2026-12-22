@@ -4,6 +4,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import "../i18n";
 import type { CallConnection, CallSnapshot } from "./callConnection";
 
+const heard = vi.hoisted(() => new Set<(event: { type: string; payload: unknown }) => void>());
+vi.mock("../realtime/gateway", async (original) => ({ ...(await original<typeof import("../realtime/gateway")>()),
+  onEvent: (handler: (event: { type: string; payload: unknown }) => void) => { heard.add(handler); return () => heard.delete(handler); } }));
 const people = vi.fn();
 const transferSuggestions = vi.fn(() => Promise.resolve([] as { userId: string; displayName: string }[]));
 const direct = vi.fn((userId: string) => Promise.resolve({ id: `chat-${userId}` }));
@@ -720,6 +723,15 @@ describe("call view", () => {
     expect(screen.getByRole("status").textContent).toBe("The call is on hold");
     rerender(<CallView snapshot={{ ...snapshot, onHold: true }} connection={connection} callId="call-1" onHangUp={() => undefined} />);
     expect(screen.getByRole("button", { name: "Resume" })).toBeTruthy();
+  });
+
+  it("in a meeting offers no Hold, and shows who is away on another call instead of music (T-926)", () => {
+    holdTone.mockClear();
+    render(<CallView snapshot={{ ...snapshot, held: ["bob"] }} connection={connection} callId="call-1" meetingId="m1" onHangUp={() => undefined} />);
+    expect(screen.queryByRole("button", { name: "Hold" })).toBeNull();
+    expect(screen.getByText("On hold")).toBeTruthy();
+    expect(screen.queryByText("The call is on hold")).toBeNull();
+    expect(holdTone).not.toHaveBeenCalled();
   });
 
   it("turns real-time text on for everyone after asking, and shows it once the node says it is on (T-639)", () => {
@@ -1769,6 +1781,16 @@ describe("call view", () => {
     expect(marking.clearMarks).toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Stop marks" }));
     expect(marking.annotate).toHaveBeenCalledWith(false);
+  });
+
+  it("marks the chat button when someone writes while the chat is closed (T-930)", () => {
+    render(<CallView snapshot={snapshot} connection={connection} callId="call-1" conversationId="conv-1" me="me" onHangUp={() => undefined} />);
+    const write = (conversationId: string, senderId: string) => act(() => heard.forEach((h) => h({ type: "chat.message.created", payload: { conversationId, message: { id: "x", senderId, preview: "" } } })));
+    write("conv-1", "me");
+    write("other", "an");
+    expect(screen.queryByRole("button", { name: "Chat, new messages" })).toBeNull();
+    write("conv-1", "an");
+    expect(screen.getByRole("button", { name: "Chat, new messages" })).toBeTruthy();
   });
 
   it("turns chat bubbles off on this device from the View menu (T-367)", () => {

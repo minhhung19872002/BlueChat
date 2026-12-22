@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string, vars?: Record<string, string>) => vars?.name ? `${key}:${vars.name}` : key,
@@ -30,11 +30,13 @@ describe("files beside their conversation (T-824)", () => {
     expect(open).toHaveBeenCalledWith(expect.objectContaining({ fileId: "f1", name: "notes.md" }));
   });
 
-  it("shows Markdown as its text and HTML in a sandbox without scripts, and closes", async () => {
+  it("shows Markdown formatted or as written (T-928) and HTML in a sandbox without scripts, and closes", async () => {
     blob.mockResolvedValue(new Blob(["# Plan\n- step"], { type: "application/octet-stream" }));
     const onClose = vi.fn();
     const { rerender } = render(<FileBesidePane file={{ fileId: "f1", name: "plan.md", contentType: "text/markdown" }} onClose={onClose} />);
-    await waitFor(() => expect(screen.getByText(/# Plan/)).toBeTruthy());
+    expect(await screen.findByRole("heading", { name: "Plan" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("checkbox", { name: "files.markdownSource" }));
+    expect(screen.getByText(/# Plan/)).toBeTruthy();
     expect(opened).toHaveBeenCalledWith("f1");
     Object.assign(URL, { createObjectURL: vi.fn(() => "blob:page"), revokeObjectURL: vi.fn() });
     blob.mockResolvedValue(new Blob(["<p>hi</p><script>alert(1)</script>"]));

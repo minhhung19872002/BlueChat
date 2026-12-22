@@ -861,7 +861,7 @@ export default function ChatPage() {
     scheduled={scheduledViews} onSchedule={schedule} onCancelScheduled={cancelScheduled} onUpdateScheduled={updateScheduled}
     onCreatePoll={selectedId && pollsAllowed ? () => setPollOpen(true) : undefined}
     onPraise={selectedId && praisePeople.length > 0 ? () => setPraiseOpen(true) : undefined}
-    onCall={canCall && selectedId && !calls.busy && selectedChat && !selectedChat.hasLeft
+    onCall={canCall && selectedId && selectedChat && !selectedChat.hasLeft
       && (selectedChat.type === ConversationType.OneOnOne || selectedChat.type === ConversationType.Group)
       ? (video) => void calls.start(selectedId, video) : undefined}
     onShareScreen={canCall && selectedId && !calls.inCall && selectedChat && !selectedChat.hasLeft

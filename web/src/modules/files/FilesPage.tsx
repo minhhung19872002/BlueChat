@@ -13,6 +13,7 @@ const TEXT_PREVIEW_MAX = 256 * 1024;
 const MEDIA_PREVIEW_MAX = 100 * 1024 * 1024;
 import { FilesWorkspace, type FileSummary } from "./FilesWorkspace";
 import { FileVersions } from "./FileVersions";
+import { MarkdownDocument, besideKind } from "../chat/FileBeside";
 import { FILE_VIEWS, type FileView } from "./views";
 import { downloadFile } from "../../store/downloads";
 
@@ -120,7 +121,8 @@ export default function FilesPage() {
       <button type="button" onClick={() => open(file.id)}>{t("files.openWhere")}</button>
       <button type="button" onClick={() => void copyLink(file.id)}>{t("files.copyLink")}</button>
       {TEXT_PREVIEW.test(file.name) && file.sizeBytes <= TEXT_PREVIEW_MAX && <button type="button" onClick={() => void showText(file.id)}>{t("files.preview")}</button>}
-      {preview?.id === file.id && <pre className="bc-files-text" aria-label={t("files.previewOf", { name: file.name })}>{preview.text}</pre>}
+      {preview?.id === file.id && besideKind({ name: file.name, contentType: "" }) === "markdown" && <div role="region" aria-label={t("files.previewOf", { name: file.name })}><MarkdownDocument text={preview.text} /></div>}
+      {preview?.id === file.id && besideKind({ name: file.name, contentType: "" }) !== "markdown" && <pre className="bc-files-text" aria-label={t("files.previewOf", { name: file.name })}>{preview.text}</pre>}
       {previewable(file.id) && media?.id !== file.id && <button type="button" onClick={() => void showMedia(file.id)}>{t("files.preview")}</button>}
       {media?.id === file.id && <div className="bc-files-media">
         {media.type.startsWith("image/") ? <img src={media.url} alt={file.name} />

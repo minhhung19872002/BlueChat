@@ -1,4 +1,4 @@
-import { CopyOutlined, DownloadOutlined, FileOutlined, FontSizeOutlined, LinkOutlined, PlayCircleOutlined, ShareAltOutlined } from "@ant-design/icons";
+import { CopyOutlined, DownloadOutlined, FileOutlined, FontSizeOutlined, LinkOutlined, PlayCircleOutlined, ReadOutlined, ShareAltOutlined } from "@ant-design/icons";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { markFileOpened } from "../../api/fileOpens";
@@ -242,8 +242,8 @@ function FileChip({ attachment, openable = false }: { attachment: AttachmentView
   return <span className="bc-attachment-file">
     <FileOutlined aria-hidden="true" /> <span>{attachment.name}</span> <span className="bc-attachment-size">{size}</span>
     {openable && <button type="button" className="bc-chat-action" onClick={() => void open()}>{t("files.openFile", { name: attachment.name })}</button>}
-    {beside && besideKind(attachment) && <button type="button" className="bc-chat-action" onClick={() => beside(attachment)}>
-      {t("files.beside.open", { name: attachment.name })}</button>}
+    {beside && besideKind(attachment) && <button type="button" className="bc-chat-action" title={t("files.beside.open", { name: attachment.name })}
+      aria-label={t("files.beside.open", { name: attachment.name })} onClick={() => beside(attachment)}><ReadOutlined aria-hidden="true" /></button>}
     <button type="button" className="bc-chat-action" aria-label={t("files.download", { name: attachment.name })} onClick={() => void download()}><DownloadOutlined aria-hidden="true" /></button>
     {error && <span role="alert" className="bc-composer-error">{t("files.loadFailed")}</span>}
   </span>;

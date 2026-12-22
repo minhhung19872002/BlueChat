@@ -27,11 +27,12 @@ vi.mock("../api/calls", async (original) => ({
     lobbyMessages: () => Promise.resolve([{ id: "l1", senderId: "o", senderName: "Olga", text: "Five more minutes.", sentAt: "2026-12-16T05:00:00Z" }]) },
 }));
 const connections: unknown[] = [];
+const listeners = new Map<unknown, (snapshot: unknown) => void>();
 vi.mock("./callConnection", () => ({
   VIDEO_TILES: 9,
   CallConnection: class {
     constructor() { connections.push(this); }
-    subscribe(listener: (snapshot: unknown) => void) { listener({ state: "connecting", participants: [], held: [], video: new Map() }); return () => undefined; }
+    subscribe(listener: (snapshot: unknown) => void) { listeners.set(this, listener); listener({ state: "connecting", participants: [], held: [], video: new Map() }); return () => undefined; }
     join() { return joined(); }
     setVideoLimits = vi.fn();
     shareScreen = vi.fn(() => Promise.resolve());
@@ -149,7 +150,7 @@ describe("call provider", () => {
     function Grab() { api = useCalls(); return null; }
     const view = render(<CallProvider me="me"><Starter /><Grab /></CallProvider>);
     await waitFor(() => expect(connections).toHaveLength(1));
-    expect(api!.busy).toBe(false);
+    expect(api!.current).toBe("town-hall");
     started.mockClear();
     const callsModule = await import("../api/calls");
     const startSpy = vi.spyOn(callsModule.callsApi, "start").mockResolvedValueOnce({ ...call, id: "call-3", conversationId: "dan" } as never);
@@ -157,6 +158,58 @@ describe("call provider", () => {
     await waitFor(() => expect(connections).toHaveLength(2));
     expect((connections[0] as { setHold: ReturnType<typeof vi.fn> }).setHold).toHaveBeenCalledWith(true);
     expect(view.getByRole("complementary", { name: "Calls on hold" })).toBeTruthy();
+    startSpy.mockRestore();
+  });
+
+  it("holds the meeting I am in to place a call, names it, offers no merge, and takes it up again (T-926)", async () => {
+    const { meetingsApi } = await import("../api/meetings");
+    const get = vi.spyOn(meetingsApi, "get").mockResolvedValue({ title: "Weekly plan" } as never);
+    const breakouts = vi.spyOn(meetingsApi, "breakouts").mockResolvedValue({ meetingId: "m1", mainConversationId: "town-hall", myRoomId: "r1", autoMove: true,
+      rooms: [{ id: "r1", number: 1, name: "1", conversationId: "room-1", open: true, closesAt: null, people: [] }] });
+    ticket.mockResolvedValueOnce({ callId: "call-1", participant: "p-me", signalUrl: "wss://node/ws", ticket: "t", role: 2, permissions: 16, meetingId: "m1" })
+      .mockResolvedValue({ callId: "call-3", participant: "p-me", signalUrl: "wss://node/ws", ticket: "t", role: 2, permissions: 16 });
+    joined = () => Promise.resolve();
+    let api: ReturnType<typeof useCalls> | undefined;
+    function Grab() { api = useCalls(); return null; }
+    const view = render(<CallProvider me="me"><Starter /><Grab /></CallProvider>);
+    await waitFor(() => expect(connections).toHaveLength(1));
+    const callsModule = await import("../api/calls");
+    const startSpy = vi.spyOn(callsModule.callsApi, "start").mockResolvedValue({ ...call, id: "call-3", conversationId: "dan" } as never);
+    await act(async () => { await api!.start("dan", false); });
+    await waitFor(() => expect(connections).toHaveLength(2));
+    expect(await view.findByText("On hold: Weekly plan")).toBeTruthy();
+    expect(view.queryByRole("button", { name: /^Merge/ })).toBeNull();
+    // Rooms of the meeting I hold open: I stay in the call I am in.
+    await act(async () => { handlers.forEach((h) => h({ type: "meeting.breakout", payload: { meetingId: "m1" } })); });
+    expect(breakouts).not.toHaveBeenCalled();
+    expect(api!.current).toBe("dan");
+    // Back in the meeting: now I am told where I belong.
+    breakouts.mockResolvedValue({ meetingId: "m1", mainConversationId: "town-hall", myRoomId: null, autoMove: true, rooms: [] });
+    fireEvent.click(view.getByRole("button", { name: "Resume" }));
+    await waitFor(() => expect(breakouts).toHaveBeenCalledWith("m1"));
+    expect(api!.current).toBe("town-hall");
+    expect(startSpy).toHaveBeenCalledTimes(1);
+    startSpy.mockRestore(); get.mockRestore(); breakouts.mockRestore();
+  });
+
+  it("takes a call I hold off the list when its connection closes, and rings nobody for a fifth call (T-926)", async () => {
+    ticket.mockResolvedValue({ callId: "call-1", participant: "p-me", signalUrl: "wss://node/ws", ticket: "t", role: 2, permissions: 16 });
+    joined = () => Promise.resolve();
+    let api: ReturnType<typeof useCalls> | undefined;
+    function Grab() { api = useCalls(); return null; }
+    const view = render(<CallProvider me="me"><Starter /><Grab /></CallProvider>);
+    await waitFor(() => expect(connections).toHaveLength(1));
+    const callsModule = await import("../api/calls");
+    const startSpy = vi.spyOn(callsModule.callsApi, "start").mockImplementation((id: string) => Promise.resolve({ ...call, id: `call-${id}`, conversationId: id } as never));
+    for (const [at, id] of ["b", "c", "d"].entries()) {
+      await act(async () => { await api!.start(id, false); });
+      await waitFor(() => expect(connections).toHaveLength(at + 2));
+    }
+    await act(async () => { await api!.start("e", false); });
+    expect(startSpy).toHaveBeenCalledTimes(3);
+    expect(view.getByText(/You can hold up to three calls/)).toBeTruthy();
+    act(() => listeners.get(connections[0])!({ state: "closed", participants: [], held: [], video: new Map() }));
+    expect(view.getAllByRole("button", { name: "Resume" })).toHaveLength(2);
     startSpy.mockRestore();
   });
 

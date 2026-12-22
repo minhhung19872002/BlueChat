@@ -134,8 +134,8 @@
 .bc-attachment-poster { display: inline-grid; justify-items: start; gap: 0.25rem; }
 .bc-attachment-poster .bc-attachment-open { position: relative; max-inline-size: min(100%, 22rem); }
 .bc-attachment-poster .anticon { position: absolute; inset: 0; display: grid; place-content: center; font-size: 3rem; color: #fff; filter: drop-shadow(0 1px 4px rgb(0 0 0 / 70%)); }
-.bc-attachment-file { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.3rem 0.5rem; border: 1px solid var(--bc-border); border-radius: 0.5rem; background: var(--bc-bg); }
-.bc-attachment-size { color: var(--bc-textMuted); font-size: 0.75rem; }
+.bc-attachment-file { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; padding: 0.3rem 0.5rem; border: 1px solid var(--bc-border); border-radius: 0.5rem; background: var(--bc-bg); color: var(--bc-text); }
+.bc-attachment-size { color: var(--bc-textMuted); font-size: 0.75rem; white-space: nowrap; }
 .bc-files-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
 /* Links shared in a chat or channel (T-345). */
 .bc-links-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }

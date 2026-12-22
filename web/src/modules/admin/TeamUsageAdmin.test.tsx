@@ -12,6 +12,19 @@ const none = { activeUsers: 0, activeGuests: 0, activeExternal: 0, activeChannel
   urgentMessages: 0 };
 
 describe("team usage (T-905)", () => {
+  it("draws the chosen measure day by day, walked with the arrow keys, and as a table (T-929)", async () => {
+    const day = (d: string, posts: number) => ({ day: d, activeTeams: 1, activePeople: 2, posts, replies: 0, reactions: 0 });
+    reports.teamUsage.mockResolvedValue({ days: 7, activeTeams: 1, teams: [], trend: [day("2026-12-01", 3), day("2026-12-02", 12), day("2026-12-03", 5)] });
+    render(<QueryClientProvider client={new QueryClient()}><TeamUsageAdmin /></QueryClientProvider>);
+    fireEvent.change(await screen.findByRole("combobox", { name: "Show" }), { target: { value: "posts" } });
+    const plot = screen.getByRole("slider", { name: "Posts" });
+    fireEvent.focus(plot);
+    expect(plot.getAttribute("aria-valuetext")).toBe("Dec 3: 5");
+    fireEvent.keyDown(plot, { key: "ArrowLeft" });
+    expect(plot.getAttribute("aria-valuetext")).toBe("Dec 2: 12");
+    expect(screen.getByRole("cell", { name: "12", hidden: true })).toBeTruthy();
+  });
+
   it("lists every team, finds one by name, and downloads the chosen period", async () => {
     reports.teamUsage.mockResolvedValue({ days: 30, activeTeams: 1, teams: [
       { ...none, teamId: "a", name: "Warehouse", visibility: 1, posts: 42, lastActivity: "2026-12-06T08:00:00Z" },

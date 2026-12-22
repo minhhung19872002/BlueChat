@@ -2,9 +2,12 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { reportsApi } from "../../api/reports";
+import { TrendChart } from "./TrendChart";
 
 const COUNTS = ["activeUsers", "activeGuests", "activeExternal", "activeChannels", "activeSharedChannels", "meetings", "posts", "replies", "mentions", "reactions",
   "urgentMessages"] as const;
+/** What the trend may show (T-929), with the words of the table's columns where they are the same. */
+const TRENDS = ["activeTeams", "activePeople", "posts", "replies", "reactions"] as const;
 const PRIVACY = ["public", "private", "orgWide"] as const;
 
 /** How each team was used over the last 7, 30, 90 or 180 days, and the CSV (T-905). */
@@ -12,6 +15,7 @@ export function TeamUsageAdmin() {
   const { t, i18n } = useTranslation();
   const [days, setDays] = useState(30);
   const [find, setFind] = useState("");
+  const [trend, setTrend] = useState<(typeof TRENDS)[number]>("activeTeams");
   const report = useQuery({ queryKey: ["admin-team-usage", days], queryFn: () => reportsApi.teamUsage(days) });
   const when = new Intl.DateTimeFormat(i18n.language, { dateStyle: "short", timeStyle: "short" });
   const wanted = find.trim().toLocaleLowerCase();
@@ -31,6 +35,14 @@ export function TeamUsageAdmin() {
       {report.isError && <p role="alert">{t("admin.teamUsage.failed")}</p>}
       {r && <>
         <p role="status">{t("admin.teamUsage.totals", { active: r.activeTeams, teams: r.teams.length })}</p>
+        {r.trend && <>
+          <label className="bc-trend-choice">{t("admin.trend.show")}
+            <select value={trend} onChange={(e) => setTrend(e.target.value as typeof trend)}>
+              {TRENDS.map((x) => <option key={x} value={x}>{t(`admin.teamUsage.${x}`)}</option>)}
+            </select>
+          </label>
+          <TrendChart label={t(`admin.teamUsage.${trend}`)} points={r.trend.map((d) => ({ day: d.day, value: d[trend] }))} />
+        </>}
         <div style={{ overflowX: "auto" }}>
           <table className="bc-admin-table">
             <thead><tr><th>{t("admin.teamUsage.team")}</th><th>{t("admin.teamUsage.privacy")}</th><th>{t("admin.usage.last")}</th>

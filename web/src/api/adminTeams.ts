@@ -8,7 +8,7 @@ export interface AdminTeam { id: string; name: string; visibility: number; membe
   /** T-898: guests, private and shared channels, and when the expiration policy deletes the team. */
   guests?: number; privateChannels?: number; sharedChannels?: number; expiresAt?: string | null;
   /** The name of its sensitivity label (T-918). */
-  label?: string | null }
+  label?: string | null; description?: string | null }
 
 /** A channel as admins see it (T-230): type 0 standard, 1 private, 2 shared; deletedAt within 30 days can be restored. */
 export interface AdminChannel { id: string; name: string; description: string | null; type: number; isGeneral: boolean; members: number; owners: number; deletedAt: string | null }

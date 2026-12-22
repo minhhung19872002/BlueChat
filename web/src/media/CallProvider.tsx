@@ -45,8 +45,8 @@ interface CallContextValue {
   /** Watches a live town hall as its audience does (T-660), from another device or tab than the one I present from. */
   previewAsAttendee: (meetingId: string) => Promise<void>;
   inCall: boolean;
-  /** In a meeting (T-787): no other call starts from here; a call is put on hold for a new one instead. */
-  busy?: boolean;
+  /** The chat whose call or meeting I am in now; starting or joining another puts it on hold (T-787, T-926). */
+  current?: string | null;
 }
 
 const CallContext = createContext<CallContextValue>({ start: async () => undefined, startSharing: async () => undefined, prepare: () => undefined,
@@ -56,6 +56,14 @@ export function useCalls(): CallContextValue {
   return useContext(CallContext);
 }
 
+
+/** The name of a meeting I hold (T-926); just "meeting" until it is read, or where I may not read it. */
+function HeldMeeting({ meetingId }: { meetingId: string }) {
+  const { t } = useTranslation();
+  const [title, setTitle] = useState<string | null>(null);
+  useEffect(() => { void meetingsApi.get(meetingId).then((meeting) => setTitle(meeting.title)).catch(() => undefined); }, [meetingId]);
+  return <>{title ? t("call.onHoldWith", { name: title }) : t("call.onHoldMeeting")}</>;
+}
 
 /**
  * Calls app-wide: incoming calls ring on every open device (call.ringing) and stop when answered elsewhere or ended; one
@@ -99,6 +107,8 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
   // call window."): the calls I hold keep their connection; only the call in front feeds the call window.
   type Held = NonNullable<typeof active>;
   const [held, setHeld] = useState<Held[]>([]);
+  // The breakout room among them belongs to a meeting (T-926): its events do not reach into the call I am in meanwhile.
+  const heldRoomOf = useRef(new Map<string, string>());
   const heldRef = useRef(held);
   heldRef.current = held;
   const unsubscribeRef = useRef(new Map<string, () => void>());
@@ -128,7 +138,12 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
     current.connection.setHold(true);
     void callsApi.hold(current.call.id, true).catch(() => undefined);
     unsubscribeRef.current.get(current.call.id)?.();
-    unsubscribeRef.current.delete(current.call.id);
+    // Removed from it, or it is lost, while I hold it (T-926): it leaves the list.
+    unsubscribeRef.current.set(current.call.id, current.connection.subscribe((state) => { if (state.state === "closed") endHeld(current.call.id); }));
+    if (breakoutOf.current) heldRoomOf.current.set(current.call.id, breakoutOf.current);
+    breakoutOf.current = null;
+    setRoomClosesAt(null);
+    setBreakoutOffer(null);
     activeRef.current = null;
     heldRef.current = [...heldRef.current.filter((c) => c.call.id !== current.call.id), current];
     setHeld((calls) => [...calls.filter((c) => c.call.id !== current.call.id), current]);
@@ -142,16 +157,23 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
     heldRef.current = heldRef.current.filter((c) => c.call.id !== callId);
     setHeld((calls) => calls.filter((c) => c.call.id !== callId));
     holdCurrent();
+    breakoutOf.current = heldRoomOf.current.get(callId) ?? null;
+    heldRoomOf.current.delete(callId);
     chosen.connection.setHold(false);
     void callsApi.hold(callId, false).catch(() => undefined);
+    unsubscribeRef.current.get(callId)?.();
     unsubscribeRef.current.set(callId, chosen.connection.subscribe(setSnapshot));
     activeRef.current = chosen;
     setActive(chosen);
+    // Its breakout rooms may have opened or closed while I was away.
+    if (chosen.meetingId) followBreakouts(breakoutOf.current ?? chosen.meetingId);
   };
   const endHeld = (callId: string) => {
-    heldRef.current.find((c) => c.call.id === callId)?.connection.leave();
     unsubscribeRef.current.get(callId)?.();
     unsubscribeRef.current.delete(callId);
+    heldRef.current.find((c) => c.call.id === callId)?.connection.leave();
+    heldRef.current = heldRef.current.filter((c) => c.call.id !== callId);
+    heldRoomOf.current.delete(callId);
     setHeld((calls) => calls.filter((c) => c.call.id !== callId));
   };
   // Other parts of the app learn which chat the call shows (BUG-112).
@@ -322,16 +344,23 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
   }, [answerFromLink, me, join, t]);
 
   const start = useCallback(async (conversationId: string, video: boolean, prepared?: PreJoinChoice, screen?: MediaStream) => {
+    const drop = () => [prepared?.media, screen].forEach((media) => media?.getTracks().forEach((track) => track.stop()));
+    // Said before the call starts, so nobody is rung for a call I cannot take (T-788).
+    if (activeRef.current && activeRef.current.call.conversationId !== conversationId && heldRef.current.length >= MAX_HELD
+      && !heldRef.current.some((c) => c.call.conversationId === conversationId)) {
+      drop();
+      setError(t("call.tooManyHeld"));
+      return;
+    }
     try {
       const call = await callsApi.start(conversationId, video, screen !== undefined);
       // "If you're already on a call, you can answer or start a new call anytime" (T-787): the call I am in is put on hold; a call I
       // hold in that chat is taken up again.
-      if (heldRef.current.some((c) => c.call.id === call.id)) { resumeHeld(call.id); return; }
-      if (activeRef.current?.call.id === call.id) return;
-      if (activeRef.current && !holdCurrent()) return;
+      if (heldRef.current.some((c) => c.call.id === call.id)) { drop(); resumeHeld(call.id); return; }
+      if (activeRef.current?.call.id === call.id || (activeRef.current && !holdCurrent())) { drop(); return; }
       await join(call, video, prepared, screen);
     } catch (failure) {
-      screen?.getTracks().forEach((track) => track.stop());
+      drop();
       setError(failure instanceof Error ? failure.message : t("call.failed"));
     }
   }, [join, t]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -407,7 +436,8 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
       setActive((current) => current?.call.id === call.id ? { ...current, call } : current);
       setHeld((calls) => calls.some((c) => c.call.id === call.id) ? calls.map((c) => c.call.id === call.id ? { ...c, call } : c) : calls);
       const waiting = lobbyRef.current;
-      if (waiting?.call.id === call.id && mine?.response === CallResponse.Admitted) void join(waiting.call, waiting.video, waiting.prepared);
+      // I may have gone back to a held call while waiting (T-926): it is held again for the meeting I asked to join.
+      if (waiting?.call.id === call.id && mine?.response === CallResponse.Admitted && (!activeRef.current || holdCurrent())) void join(waiting.call, waiting.video, waiting.prepared);
       else if (waiting?.call.id === call.id && mine?.response === CallResponse.Denied) {
         waiting.prepared?.media.getTracks().forEach((track) => track.stop());
         setLobby(null);
@@ -490,13 +520,7 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
 
   // Breakout rooms open, close or someone is moved (T-168–T-170): go where the meeting's state says I belong. Those who
   // run the meeting stay where they are unless the room they went into closed.
-  useEffect(() => onEvent((event) => {
-    if (event.type !== "meeting.breakout") return;
-    const payload = event.payload as { meetingId?: string; announcement?: string | null };
-    const meetingId = payload.meetingId;
-    const current = activeRef.current;
-    if (!meetingId || (current?.meetingId !== meetingId && breakoutOf.current !== meetingId)) return;
-    if (payload.announcement) setNotice(payload.announcement);
+  const followBreakouts = (meetingId: string) => {
     void meetingsApi.breakouts(meetingId).then((state) => {
       const here = activeRef.current?.call.conversationId ?? null;
       // Breakout room managers stay where they are, as the organisers do (T-714).
@@ -508,8 +532,20 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
       else if (state.autoMove === false && !runs) setBreakoutOffer({ target, meetingId, main });
       else void switchTo(target, main ? null : meetingId);
     }).catch(() => undefined);
-  }), [switchTo]);
-  const joinCall = useCallback((call: CallInfo) => join(call, false), [join]);
+  };
+  useEffect(() => onEvent((event) => {
+    if (event.type !== "meeting.breakout") return;
+    const payload = event.payload as { meetingId?: string; announcement?: string | null };
+    const meetingId = payload.meetingId;
+    const current = activeRef.current;
+    if (!meetingId || (current?.meetingId !== meetingId && breakoutOf.current !== meetingId)) return;
+    if (payload.announcement) setNotice(payload.announcement);
+    followBreakouts(meetingId);
+  }), [switchTo]); // eslint-disable-line react-hooks/exhaustive-deps
+  const joinCall = useCallback(async (call: CallInfo) => {
+    if (activeRef.current && activeRef.current.call.id !== call.id && !holdCurrent()) return;
+    await join(call, false);
+  }, [join]); // eslint-disable-line react-hooks/exhaustive-deps
   const previewAsAttendee = useCallback(async (meetingId: string) => {
     try {
       const ticket = await townHallsApi.preview(meetingId);
@@ -519,7 +555,7 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
     }
   }, [join, t]);
   const value = useMemo(() => ({ start, startSharing, prepare, joinCall, previewAsAttendee, inCall: active !== null,
-    busy: active !== null && active.meetingId !== null }),
+    current: active?.call.conversationId ?? null }),
     [start, startSharing, prepare, joinCall, previewAsAttendee, active]);
   return (
     <CallContext.Provider value={value}>
@@ -540,11 +576,6 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
             .then(() => api.sendMessage(conversationId, crypto.randomUUID(), text))
             .catch(() => setError(t("call.replyFailed")));
         }} />}
-      {preJoin && !active && <PreJoin title={preJoin.title} conversationId={preJoin.conversationId} onCancel={() => setPreJoin(null)} onJoin={(choice) => {
-        const { conversationId } = preJoin;
-        setPreJoin(null);
-        void start(conversationId, choice.cameraOn, choice);
-      }} />}
       {otherDevice && !active && <div className="bc-call-consent" role="dialog" aria-modal="true" aria-labelledby="bc-call-device-title">
         <h2 id="bc-call-device-title">{t("call.otherDeviceTitle")}</h2>
         <p className="bc-call-consent-text">{t("call.otherDeviceText")}</p>
@@ -578,19 +609,26 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
         <ul>{held.map((h) => {
           const names = h.call.participants.filter((p) => p.userId !== (callSelf(h.call.id) ?? me)).map((p) => p.displayName ?? "").filter(Boolean).join(", ");
           return <li key={h.call.id}>
-            <span>{t("call.onHoldWith", { name: names })}</span>
+            <span>{h.meetingId ? <HeldMeeting meetingId={h.meetingId} /> : t("call.onHoldWith", { name: names })}</span>
             <button type="button" className="bc-call-accept" onClick={() => resumeHeld(h.call.id)}>{t("call.resume")}</button>
             {/* "More actions > Call merge" (T-786): its people come into the call I am in. */}
-            {active && !active.meetingId && <button type="button" aria-label={t("call.mergeWith", { name: names })}
+            {active && !active.meetingId && !h.meetingId && <button type="button" aria-label={t("call.mergeWith", { name: names })}
               onClick={() => void callsApi.merge(active.call.id, h.call.id).then(() => endHeld(h.call.id)).catch(() => setError(t("call.mergeFailed")))}>
               {t("call.merge")}</button>}
-            <button type="button" className="bc-call-decline" aria-label={t("call.endHeld", { name: names })} onClick={() => endHeld(h.call.id)}>{t("call.end")}</button>
+            <button type="button" className="bc-call-decline" aria-label={h.meetingId ? t("call.leaveHeldMeeting") : t("call.endHeld", { name: names })}
+              onClick={() => endHeld(h.call.id)}>{t(h.meetingId ? "call.leaveHeld" : "call.end")}</button>
           </li>;
         })}</ul>
       </aside>}
       {active && snapshot && snapshot.state !== "closed" && <Suspense fallback={null}><CallView snapshot={snapshot} connection={active.connection} callId={active.call.id}
         conversationId={active.call.conversationId} call={active.call} role={active.role} permissions={active.permissions} me={callSelf(active.call.id) ?? me} meetingId={active.meetingId} speaker={active.speaker} noAudio={active.noAudio} breakoutOf={breakoutOf.current}
         branded={branded} watermark={active.watermark} cartCaptions={active.cartCaptions === true} lobbyChat={active.lobbyChat !== false} viewOnly={active.viewOnly === true} onSwitch={(conversationId, parent) => void switchTo(conversationId, parent)} onHangUp={hangUp} /></Suspense>}
+      {/* Over the call I am in (T-926): joining puts that one on hold, cancelling goes back to it. */}
+      {preJoin && <PreJoin title={preJoin.title} conversationId={preJoin.conversationId} onCancel={() => setPreJoin(null)} onJoin={(choice) => {
+        const { conversationId } = preJoin;
+        setPreJoin(null);
+        void start(conversationId, choice.cameraOn, choice);
+      }} />}
       {active && roomClosesAt && <RoomCountdown closesAt={roomClosesAt} />}
       {breakoutOffer && <div className="bc-call-announce bc-call-breakout-offer" role="alertdialog" aria-label={t(breakoutOffer.main ? "breakout.roomClosed" : "breakout.roomOpen")}>
         <strong>{t(breakoutOffer.main ? "breakout.roomClosed" : "breakout.roomOpen")}</strong>

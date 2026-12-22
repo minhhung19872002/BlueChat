@@ -64,8 +64,18 @@ public sealed class TeamUsageReportTests(StackFixture stack)
         (N("posts"), N("replies"), N("mentions"), N("reactions"), N("urgentMessages")).Should().Be((2, 1, 1, 1, 1), "neither the old post nor the app's counts");
         rows[1].GetProperty("lastActivity").ValueKind.Should().Be(System.Text.Json.JsonValueKind.Null);
 
+        // The trend (T-929): every day of the period, today last.
+        var trend = report.GetProperty("trend").EnumerateArray().ToList();
+        trend.Should().HaveCount(7);
+        trend.Sum(d => d.GetProperty("posts").GetInt32()).Should().Be(2);
+        trend.Sum(d => d.GetProperty("replies").GetInt32()).Should().Be(1);
+        trend.Sum(d => d.GetProperty("reactions").GetInt32()).Should().Be(1);
+        trend.Max(d => d.GetProperty("activePeople").GetInt32()).Should().BeInRange(1, 3);
+        trend.Max(d => d.GetProperty("activeTeams").GetInt32()).Should().Be(1);
+
         var longer = await DataAsync(await admin.Client.GetAsync("/api/v1/admin/reports/team-usage?days=180"));
         longer.GetProperty("teams")[0].GetProperty("posts").GetInt32().Should().Be(3);
+        longer.GetProperty("trend").EnumerateArray().Should().HaveCount(180).And.Contain(d => d.GetProperty("posts").GetInt32() == 1 && d.GetProperty("activePeople").GetInt32() == 1);
         (await admin.Client.GetAsync("/api/v1/admin/reports/team-usage?days=14")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
 
         var csv = await (await admin.Client.GetAsync("/api/v1/admin/reports/team-usage/export?days=7")).Content.ReadAsStringAsync();

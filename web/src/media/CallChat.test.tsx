@@ -7,7 +7,12 @@ vi.mock("../realtime/gateway", () => ({
   onEvent: (handler: (event: { type: string; payload: unknown }) => void) => { handlers.add(handler); return () => handlers.delete(handler); },
 }));
 const messages = vi.fn();
-const sendMessage = vi.fn((_chat: string, _id: string, _text: string) => Promise.resolve({}));
+const sendMessage = vi.fn((_chat: string, _id: string, _text: string, _options?: object) => Promise.resolve({}));
+const setReaction = vi.fn();
+const notifyTyping = vi.fn((_chat: string) => Promise.resolve());
+const editMessage = vi.fn();
+const uploadFile = vi.fn((_target: unknown, _file: File) => Promise.resolve("f1"));
+vi.mock("../api/tus", async (original) => ({ ...(await original<typeof import("../api/tus")>()), uploadFile: (target: unknown, file: File) => uploadFile(target, file) }));
 const channelPost = vi.fn();
 const directConversation = vi.fn((_userId: string) => Promise.resolve({ id: "dm1", title: "An" }));
 const groupConversation = vi.fn((_title: string, _ids: string[]) => Promise.resolve({ id: "g1", title: "An, Bo" }));
@@ -16,7 +21,10 @@ vi.mock("../api/client", () => ({
   api: {
     messages: (chat: string, page: object) => messages(chat, page),
     members: () => Promise.resolve([{ userId: "an", displayName: "An" }, { userId: "me", displayName: "Me" }]),
-    sendMessage: (chat: string, id: string, text: string) => sendMessage(chat, id, text),
+    sendMessage: (chat: string, id: string, text: string, options?: object) => sendMessage(chat, id, text, options),
+    notifyTyping: (chat: string) => notifyTyping(chat),
+    editMessage: (...args: unknown[]) => editMessage(...args),
+    setReaction: (...args: unknown[]) => setReaction(...args),
     channelPost: (team: string, channel: string, post: string) => channelPost(team, channel, post),
     teamMembers: () => Promise.resolve([{ userId: "bo", displayName: "Bo" }]),
     replyToPost: (team: string, channel: string, post: string, id: string, text: string) => replyToPost(team, channel, post, id, text),
@@ -42,6 +50,7 @@ vi.mock("../api/meetings", async (original) => ({
 afterEach(() => { cleanup(); vi.clearAllMocks(); handlers.clear(); });
 
 const { CallChat } = await import("./CallChat");
+const { useSession } = await import("../store/session");
 
 const message = (sequence: number, senderId: string, bodyText: string, event: object | null = null) => ({
   id: `m${sequence}`, conversationId: "chat1", sequence, changeSequence: sequence, senderId, clientMessageId: "", kind: 0,
@@ -50,6 +59,77 @@ const message = (sequence: number, senderId: string, bodyText: string, event: ob
 });
 
 describe("chat in a call", () => {
+  it("shows who is typing and tells the others when I do; changes my own message (T-930)", async () => {
+    useSession.setState({ me: { userId: "me" } as never });
+    messages.mockResolvedValue({ messages: [message(1, "an", "Hello"), { ...message(2, "me", "Tehre"), bodyHtml: "<p>Tehre</p>" },
+      { ...message(3, "me", "@An look"), bodyHtml: '<p><span data-type="mention" data-id="an">@An</span> look</p>' }], hasMore: false });
+    editMessage.mockResolvedValue({ ...message(2, "me", "There"), editedAt: "2026-12-23T00:00:00Z" });
+    render(<CallChat conversationId="chat1" onClose={() => undefined} />);
+    await screen.findByText("Tehre");
+    act(() => handlers.forEach((h) => h({ type: "chat.typing", payload: { conversationId: "chat1", userId: "an" } })));
+    expect(screen.getByText("An is typing…")).toBeTruthy();
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "H" } });
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Hi" } });
+    expect(notifyTyping).toHaveBeenCalledTimes(1);
+    // Mine only, and not one whose mention would be lost.
+    expect(screen.getAllByRole("button", { name: "Edit message" })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Edit message" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Edit message" }), { target: { value: "There" } });
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(await screen.findByText("There")).toBeTruthy();
+    expect(editMessage).toHaveBeenCalledWith("chat1", "m2", "There", undefined, 0, undefined);
+    expect(screen.getByText("Edited")).toBeTruthy();
+    useSession.setState({ me: null });
+  });
+
+  it("answers a message with its quote, and reacts with another emoji (T-930)", async () => {
+    messages.mockResolvedValue({ messages: [message(1, "an", "Shall we?"), { ...message(2, "me", "Sure"), replyTo: { id: "m0", sequence: 0, senderId: "an", preview: "Lunch", isDeleted: false } }], hasMore: false });
+    setReaction.mockResolvedValue({ ...message(1, "an", "Shall we?"), reactions: [{ emoji: "❤️", userIds: ["me"] }] });
+    render(<CallChat conversationId="chat1" onClose={() => undefined} />);
+    expect(await screen.findByText("Lunch")).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Reply to An" }));
+    expect(screen.getByText("Replying to An: Shall we?")).toBeTruthy();
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Yes" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(sendMessage).toHaveBeenLastCalledWith("chat1", expect.any(String), "Yes", { replyToMessageId: "m1" }));
+    expect(screen.queryByText("Replying to An: Shall we?")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "React to the message from An" }));
+    fireEvent.click(screen.getByRole("button", { name: "React with ❤️" }));
+    expect(setReaction).toHaveBeenLastCalledWith("chat1", "m1", "❤️", true);
+    expect(await screen.findByRole("button", { name: "❤️ reactions: 1" })).toBeTruthy();
+  });
+
+  it("shows a message that is only a file, sends files from the box, and keeps them when sending fails (T-927)", async () => {
+    const file = { fileId: "f0", name: "plan.docx", size: 2048, contentType: "application/octet-stream", inline: false };
+    messages.mockResolvedValue({ messages: [{ ...message(1, "an", ""), attachments: [file] }], hasMore: false });
+    const { container } = render(<CallChat conversationId="chat1" onClose={() => undefined} />);
+    expect(await screen.findByText("plan.docx")).toBeTruthy();
+    const input = container.querySelector("input[type=file]")!;
+    const chosen = new File(["abc"], "photo.txt", { type: "text/plain" });
+    fireEvent.change(input, { target: { files: [chosen] } });
+    expect(screen.getByRole("button", { name: "Remove photo.txt" })).toBeTruthy();
+    sendMessage.mockRejectedValueOnce(new Error("down"));
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Remove photo.txt" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(sendMessage).toHaveBeenLastCalledWith("chat1", expect.any(String), "", { attachmentIds: ["f1"] }));
+    expect(uploadFile).toHaveBeenLastCalledWith("chat1", chosen);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Remove photo.txt" })).toBeNull());
+  });
+
+  it("likes a message, and follows edits and deletions during the call (T-927)", async () => {
+    messages.mockResolvedValue({ messages: [message(1, "an", "Hello")], hasMore: false });
+    setReaction.mockResolvedValue({ ...message(1, "an", "Hello"), reactions: [{ emoji: "👍", userIds: ["me"] }] });
+    render(<CallChat conversationId="chat1" onClose={() => undefined} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Like the message from An" }));
+    expect(setReaction).toHaveBeenCalledWith("chat1", "m1", "👍", true);
+    expect(await screen.findByRole("button", { name: "👍 reactions: 1" })).toBeTruthy();
+    messages.mockResolvedValue({ messages: [{ ...message(1, "an", ""), isDeleted: true }], hasMore: false });
+    act(() => handlers.forEach((h) => h({ type: "chat.message.updated", payload: { conversationId: "chat1" } })));
+    await waitFor(() => expect(screen.queryByText("Hello")).toBeNull());
+  });
+
   it("shows the call's chat, takes new messages of that chat only, and sends", async () => {
     messages.mockResolvedValueOnce({ messages: [message(1, "an", "Hello"), message(2, "an", "", { type: "call.started" })], hasMore: false });
     render(<CallChat conversationId="chat1" onClose={() => undefined} />);
@@ -66,7 +146,7 @@ describe("chat in a call", () => {
 
     fireEvent.change(screen.getByRole("textbox", { name: "Write a message" }), { target: { value: " Yes " } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
-    await waitFor(() => expect(sendMessage).toHaveBeenCalledWith("chat1", expect.any(String), "Yes"));
+    await waitFor(() => expect(sendMessage).toHaveBeenCalledWith("chat1", expect.any(String), "Yes", {}));
   });
 
   it("shows polls of the meeting's chat and lets those who run the meeting start one", async () => {
@@ -133,7 +213,7 @@ describe("chat in a call", () => {
     await waitFor(() => expect(messages).toHaveBeenCalledWith("dm1", expect.anything()));
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "just us" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
-    await waitFor(() => expect(sendMessage).toHaveBeenCalledWith("dm1", expect.any(String), "just us"));
+    await waitFor(() => expect(sendMessage).toHaveBeenCalledWith("dm1", expect.any(String), "just us", {}));
 
     fireEvent.click(screen.getByRole("button", { name: "Side chat" }));
     fireEvent.click(screen.getByLabelText("An"));

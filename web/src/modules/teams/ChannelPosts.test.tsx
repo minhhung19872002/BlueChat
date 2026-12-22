@@ -90,7 +90,7 @@ describe("channel posts", () => {
     render(<ChannelPosts {...base} posts={withFile} newestFirst onPost={vi.fn()} onReply={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "files.beside.open" }));
     const pane = await screen.findByRole("complementary", { name: "files.beside.pane" });
-    await waitFor(() => expect(within(pane).getByText("# Agenda")).toBeTruthy());
+    expect(await within(pane).findByRole("heading", { name: "Agenda" })).toBeTruthy();
     // The posts stay beside it.
     expect(screen.getByRole("article", { name: "Agenda" })).toBeTruthy();
     fireEvent.click(within(pane).getByRole("button", { name: "files.beside.close" }));

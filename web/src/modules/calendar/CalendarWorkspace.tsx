@@ -504,7 +504,7 @@ export function CalendarWorkspace() {
                 }
                 if (m.cancelled || event.metaKey) return;
                 const joinKey = event.code === "KeyJ" && ((event.altKey && event.shiftKey && !event.ctrlKey) || (event.ctrlKey && !event.altKey && !event.shiftKey));
-                if (joinKey && !calls.inCall) {
+                if (joinKey && calls.current !== m.conversationId) {
                   event.preventDefault();
                   calls.prepare(m.conversationId, m.title);
                 } else if (event.code === "KeyF" && event.ctrlKey && event.altKey && !event.shiftKey && m.organizerId !== me && m.myResponse !== null) {
@@ -542,7 +542,7 @@ export function CalendarWorkspace() {
                         onChange={(e) => setOnlyOccurrence((all) => ({ ...all, [rowKey(m)]: e.target.checked }))} />{t("meeting.onlyThisOccurrence")}</label>}
                     </>
                   )}
-                  <button type="button" className="bc-primary" disabled={calls.inCall} title="Alt+Shift+J" onClick={() => calls.prepare(m.conversationId, m.title)}>{t("meeting.join")}</button>
+                  <button type="button" className="bc-primary" disabled={calls.current === m.conversationId} title="Alt+Shift+J" onClick={() => calls.prepare(m.conversationId, m.title)}>{t("meeting.join")}</button>
                   <button type="button" onClick={() => navigate(`/chat?c=${m.conversationId}`)}>{t("meeting.openChat")}</button>
                   {m.eventStaff && <button type="button" onClick={() => void townHallsApi.eventChat(m.id)
                     .then((chat) => navigate(`/chat?c=${chat.conversationId}`)).catch(() => setNotice(t("townHall.eventChatFailed")))}>{t("townHall.eventChat")}</button>}

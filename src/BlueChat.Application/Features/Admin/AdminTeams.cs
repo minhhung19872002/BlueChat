@@ -18,7 +18,8 @@ public sealed record AdminTeamDto(Guid Id, string Name, TeamVisibility Visibilit
     // When the team expiration policy deletes it (T-741, T-898); null without the policy.
     DateTimeOffset? ExpiresAt = null,
     // The name of its sensitivity label (T-918).
-    string? Label = null);
+    string? Label = null,
+    string? Description = null);
 
 /// <summary>Every team of the organisation, by name; <c>Ownerless</c> only those without an owner; <c>Deleted</c> those deleted
 /// in the last <see cref="AdminTeamRules.RestoreWithin"/> (they can be restored); <c>ExpiresWithinDays</c> only those expiring so soon.</summary>
@@ -106,7 +107,7 @@ public sealed class GetAdminTeamsHandler(BlueChatDbContext db, ICurrentUser curr
 
         var rows = await teams.AsNoTracking().Select(t => new
         {
-            t.Id, t.Name, t.Visibility, t.ArchivedAt, t.CreatedAt, t.DeletedAt, t.RenewedAt,
+            t.Id, t.Name, t.Description, t.Visibility, t.ArchivedAt, t.CreatedAt, t.DeletedAt, t.RenewedAt,
             Guests = db.TeamMembers.Count(m => m.TeamId == t.Id && m.Role == TeamMemberRole.Guest),
             Private = db.Channels.Count(c => c.TeamId == t.Id && c.Type == ChannelType.Private),
             Shared = db.Channels.Count(c => c.TeamId == t.Id && c.Type == ChannelType.Shared),
@@ -118,7 +119,7 @@ public sealed class GetAdminTeamsHandler(BlueChatDbContext db, ICurrentUser curr
         return rows.Where(t => !request.Ownerless || t.Owners == 0)
             .Select(t => new AdminTeamDto(t.Id, t.Name, t.Visibility, t.Members, t.Owners, t.Channels, t.ArchivedAt is not null, t.CreatedAt, t.DeletedAt,
                 t.Guests, t.Private, t.Shared,
-                t.DeletedAt is null ? TeamExpiry.ExpiresAt(new Team { Name = t.Name, CreatedAt = t.CreatedAt, RenewedAt = t.RenewedAt }, days, policySince) : null, t.Label))
+                t.DeletedAt is null ? TeamExpiry.ExpiresAt(new Team { Name = t.Name, CreatedAt = t.CreatedAt, RenewedAt = t.RenewedAt }, days, policySince) : null, t.Label, t.Description))
             .Where(t => expiring is null || t.ExpiresAt <= expiring).ToList();
     }
 }

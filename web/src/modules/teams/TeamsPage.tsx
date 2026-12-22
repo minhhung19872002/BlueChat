@@ -588,7 +588,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     || (selectedTeam.myRole === TeamRole.Member && (selectedTeam.settings.membersCanManageTabs ?? true)));
   const tabsKey = ["teams", selected?.teamId ?? "none", "channel", selected?.channelId ?? "none", "tabs"] as const;
   const channelContent = selected && selectedTeam ? <ChannelView key={selected.channelId} onFilesShown={() => setShowFiles(true)} onLinksShown={() => setShowLinks(true)} onNotesShown={() => setShowNotes(true)}
-    onMeetNow={!frozen && !calls.inCall && canMeetNow ? (title) => void api.meetNow(selected.teamId, selected.channelId, title)
+    onMeetNow={!frozen && canMeetNow ? (title) => void api.meetNow(selected.teamId, selected.channelId, title)
       .then((m) => calls.prepare(m.postId, m.title)).catch(() => undefined) : undefined}
     websiteTabs={channelTabs.data ?? []}
     initialTab={linkedTab.current?.channel === selected.channelId ? linkedTab.current.tab : channelLeftOn(selected.channelId)}
@@ -611,7 +611,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     calendar={locate(selected.teamId, selected.channelId)?.channel.type === ChannelType.Private ? undefined
       : <ChannelCalendar teamId={selected.teamId} channelId={selected.channelId} timeZone={Intl.DateTimeFormat().resolvedOptions().timeZone}
         canSchedule={!frozen}
-        onJoin={calls.inCall ? undefined : (postId) => void api.joinChannelMeeting(selected.teamId, selected.channelId, postId)
+        onJoin={(postId) => void api.joinChannelMeeting(selected.teamId, selected.channelId, postId)
           .then((m) => calls.prepare(m.postId, m.title)).catch(() => undefined)} />}
     notes={<ChannelNotePanel note={channelNote.data} loading={channelNote.isLoading} canEdit={!frozen} nameOf={nameOf} formatTime={formatTime}
       onReload={() => void channelNote.refetch()}
@@ -673,7 +673,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
         files={(channelFiles.data ?? []).map((file) => ({ ...file, author: nameOf(file.sentBy), when: formatTime(file.sentAt) }))} /></>}
     posts={<ChannelPosts newSince={visit?.channelId === selected.channelId ? visit.since : null} layout={locate(selected.teamId, selected.channelId)?.channel.layout === 1 ? "threads" : "posts"} loading={posts.isLoading} nameOf={nameOf} formatTime={formatTime} trustOf={trustOf}
     postLink={(postId, replyId) => `${window.location.origin}/teams?team=${encodeURIComponent(selected.teamId)}&channel=${encodeURIComponent(selected.channelId)}&post=${encodeURIComponent(postId)}${replyId ? `&reply=${encodeURIComponent(replyId)}` : ""}`}
-    onJoinMeeting={calls.inCall ? undefined : (postId) => void api.joinChannelMeeting(selected.teamId, selected.channelId, postId)
+    onJoinMeeting={(postId) => void api.joinChannelMeeting(selected.teamId, selected.channelId, postId)
       .then((m) => calls.prepare(m.postId, m.title)).catch(() => undefined)}
     posts={(posts.data ?? []).filter((post) => windowPost === null || post.postId === windowPost)
       .map((post) => fullPosts[post.postId] && fullPosts[post.postId]!.replyCount >= post.replyCount ? fullPosts[post.postId]! : post)}

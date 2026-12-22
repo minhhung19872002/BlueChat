@@ -16,6 +16,7 @@ import { BarChartOutlined, FontSizeOutlined, SafetyCertificateOutlined, ProfileO
 import { StageTimer } from "./StageTimer";
 import { CallChat } from "./CallChat";
 import { ChatBubbles } from "./ChatBubbles";
+import { onEvent } from "../realtime/gateway";
 import { QaPanel } from "./QaPanel";
 import { BreakoutPanel } from "./BreakoutPanel";
 import { CartCaptions } from "./CartCaptions";
@@ -447,6 +448,7 @@ function People({ call, me, role, inRoom, snapshot, connection, admits, managesV
               {p.suspectedBot && runsMeeting(role) && <button type="button" aria-label={t("call.notBotOf", { name })}
                 onClick={() => act(callsApi.notBot(call.id, p.userId))}>{t("call.notBot")}</button>}
               {p.hand > 0 && <HandBadge order={p.hand} />}
+              {snapshot.held.includes(nodeId(p.userId)) && <small className="bc-call-away">{t("call.awayOnHold")}</small>}
               {snapshot.states[nodeId(p.userId)]?.mic === false && <AudioMutedOutlined aria-label={t("call.micOffOf", { name })} />}
               {snapshot.states[nodeId(p.userId)]?.camera === false && <span className="bc-call-cam-off" aria-label={t("call.cameraOffOf", { name })}>
                 <VideoCameraOutlined aria-hidden="true" /></span>}
@@ -1011,6 +1013,16 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   const callContext = useCallContext(call, me);
   const [showContext, setShowContext] = useState(false);
   const [chatting, setChatting] = useState(false);
+  // "When someone sends a new message, a red dot will appear on" the chat button (T-930), until the chat is opened.
+  const [chatNews, setChatNews] = useState(false);
+  useEffect(() => {
+    setChatNews(false);
+    if (chatting || !conversationId) return;
+    return onEvent((event) => {
+      const payload = event.payload as { conversationId?: unknown; message?: { senderId?: unknown } } | null;
+      if (event.type === "chat.message.created" && payload?.conversationId === conversationId && payload.message?.senderId && payload.message.senderId !== me) setChatNews(true);
+    });
+  }, [chatting, conversationId, me]);
   // New chat messages float over the call while the chat is closed, unless turned off on this device (T-367).
   const [bubbles, setBubbles] = useState(() => localStorage.getItem("bc.call.bubbles") !== "off");
   const [asking, setAsking] = useState(false);
@@ -1123,7 +1135,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
       <p className="bc-call-status" role="status">
         {snapshot.state === "connecting" ? t("call.connecting") : snapshot.state === "reconnecting" ? t("call.reconnecting")
           : snapshot.onHold ? t("call.youHold")
-          : snapshot.participants.length > 0 && snapshot.participants.every((p) => snapshot.held.includes(p.id)) ? t("call.theyHold")
+          : !meetingId && snapshot.participants.length > 0 && snapshot.participants.every((p) => snapshot.held.includes(p.id)) ? t("call.theyHold")
           : typeof call?.audience === "number" ? t("townHall.watching", { count: call.audience })
           : snapshot.participants.length === 0 ? t("call.waiting") : t("call.inCall", { count: snapshot.participants.length + 1 })}
       </p>
@@ -1256,6 +1268,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
                 {snapshot.hands.includes(p.id) && <HandBadge order={snapshot.hands.indexOf(p.id) + 1} />}{p.name}
                 {renamed.has(p.id) && <small className="bc-call-edited">{t("call.nameEdited")}</small>}
                 {signers.includes(p.id) && <span className="bc-call-signer-tag">{t("call.signer")}</span>}
+                {snapshot.held.includes(p.id) && <small className="bc-call-away"><PauseCircleOutlined aria-hidden="true" /> {t("call.awayOnHold")}</small>}
                 {snapshot.states[p.id]?.mic === false && <AudioMutedOutlined aria-label={t("call.micOffOf", { name: p.name })} />}</figcaption>
               <div className="bc-call-tile-actions">
                 <button type="button" aria-pressed={pinned === p.id} aria-label={t(pinned === p.id ? "call.unpin" : "call.pin", { name: p.name })}
@@ -1362,7 +1375,8 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
         <TileReaction reactions={snapshot.reactions} participant={connection.selfId} branded={branded} /></div>}
       {!snapshot.onHold && snapshot.audio.map((track) => <TrackAudio key={track.id} track={track} speaker={speaker} muted={speakerOff || spatial}
         volume={voiceVolume(snapshot.audioOwners?.get(track.id), interpreting, listen, balance, me)} />)}
-      {!snapshot.onHold && snapshot.participants.length > 0 && snapshot.participants.every((p) => snapshot.held.includes(p.id))
+      {/* A call only: in a meeting someone away on another call does not leave the others with music (T-926). */}
+      {!meetingId && !snapshot.onHold && snapshot.participants.length > 0 && snapshot.participants.every((p) => snapshot.held.includes(p.id))
         // Music on hold unless the calling policy of everyone holding me turns it off (T-638).
         && snapshot.held.some((id) => !(call?.silentHold ?? []).some((userId) => userId.replace(/-/g, "") === id)) && <HoldTone />}
       <div className="bc-call-controls">
@@ -1409,7 +1423,9 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
           onClick={() => connection.setHand(!handUp)}><span aria-hidden="true">✋</span></button>],
           ["react", canReact && <button type="button" aria-pressed={reacting} aria-label={t("call.reactions")} onClick={() => setReacting((open) => !open)}>
           <LikeOutlined aria-hidden="true" /></button>],
-          ["hold", <button type="button" aria-pressed={snapshot.onHold} aria-label={snapshot.onHold ? t("call.resume") : t("call.hold")}
+          // Microsoft Support "Put a call on hold in Microsoft Teams" (read 2026-12-22): "You won't see this option if you're in a scheduled
+          // Teams meeting." (T-926); a meeting is held only by another call.
+          ["hold", (!meetingId || snapshot.onHold) && <button type="button" aria-pressed={snapshot.onHold} aria-label={snapshot.onHold ? t("call.resume") : t("call.hold")}
           onClick={() => { connection.setHold(!snapshot.onHold); void callsApi.hold(callId, !snapshot.onHold).catch(() => undefined); }}><PauseCircleOutlined aria-hidden="true" /></button>],
           ["context", callContext && <button type="button" aria-pressed={showContext} aria-label={t("call.context")}
             onClick={() => setShowContext((open) => !open)}><ProfileOutlined aria-hidden="true" /></button>],
@@ -1436,7 +1452,8 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
           aria-label={t("call.comments")} onClick={() => setCommentsOpen((open) => !open)}><CommentOutlined aria-hidden="true" /></button>],
           ["polls", townHallPolls.length > 0 && <button type="button" aria-pressed={pollsOpen} aria-label={t("townHall.polls")}
           onClick={() => setPollsOpen((open) => !open)}><BarChartOutlined aria-hidden="true" /></button>],
-          ["chat", conversationId && !fullMeeting && <button type="button" aria-pressed={chatting} aria-label={t("call.chat")} onClick={() => setChatting((open) => !open)}>
+          ["chat", conversationId && !fullMeeting && <button type="button" aria-pressed={chatting} aria-label={t(chatNews ? "call.chatNews" : "call.chat")} onClick={() => setChatting((open) => !open)}>
+            {chatNews && <span className="bc-call-chat-news" />}
           <MessageOutlined aria-hidden="true" />
         </button>],
           ["breakout", breakoutMeeting && !townHall && !call?.endToEnd && managesRooms && onSwitch && call && <button type="button" aria-pressed={breaking} aria-label={t("breakout.title")}

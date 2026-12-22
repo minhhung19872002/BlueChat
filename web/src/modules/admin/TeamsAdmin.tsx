@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, ApiError } from "../../api/client";
 import { adminTeamsApi, TagManagers, type AdminChannel, type AdminTeam, type TagManagement } from "../../api/adminTeams";
@@ -7,6 +7,18 @@ import { NO_LABEL, teamLabelsApi } from "../../api/teamLabels";
 import { ChannelType, TeamRole, TeamVisibility, type Team, type TeamSettings } from "../../api/types";
 import { TeamLabelSelect, useNewTeamLabel } from "../teams/TeamLabelSelect";
 import { TEAM_PERMISSIONS } from "../teams/teamPermissions";
+
+/** The columns of the team list after its name (T-931), as Microsoft Learn "Manage teams" lists them; all but the last two show at first. */
+const COLUMNS = ["standard", "private", "shared", "members", "owners", "guests", "privacy", "status", "label", "expires", "description", "id"] as const;
+type Column = (typeof COLUMNS)[number];
+const COLUMNS_KEY = "bc.admin.teamColumns";
+function readColumns(): Column[] {
+  try {
+    const kept = JSON.parse(localStorage.getItem(COLUMNS_KEY) ?? "null") as unknown;
+    if (Array.isArray(kept)) return COLUMNS.filter((column) => kept.includes(column));
+  } catch { /* private mode, or something else's value */ }
+  return COLUMNS.slice(0, -2);
+}
 
 /**
  * Every team of the organisation (spec §10.2, T-230, docs/00 D55): find one, see ownerless or recently deleted ones, manage
@@ -20,6 +32,29 @@ export function TeamsAdmin({ canEdit }: { canEdit: boolean }) {
   const teams = useQuery({ queryKey: ["admin-teams", query, view], queryFn: () => adminTeamsApi.list(query, view === "ownerless", view === "deleted", Number(view) || null) });
   const [open, setOpen] = useState<{ id: string; panel: "edit" | "members" | "channels" } | null>(null);
   const [adding, setAdding] = useState(false);
+  // "Edit columns": which columns this browser shows (T-931).
+  const [columns, setColumns] = useState(readColumns);
+  const showColumn = (column: Column, on: boolean) => {
+    const next = COLUMNS.filter((c) => c === column ? on : columns.includes(c));
+    setColumns(next);
+    try { localStorage.setItem(COLUMNS_KEY, JSON.stringify(next)); } catch { /* private mode */ }
+  };
+  const cell = (team: AdminTeam, column: Column) => {
+    switch (column) {
+      case "standard": return team.channels - (team.privateChannels ?? 0) - (team.sharedChannels ?? 0);
+      case "private": return team.privateChannels ?? 0;
+      case "shared": return team.sharedChannels ?? 0;
+      case "members": return team.members;
+      case "owners": return team.owners === 0 && !team.deletedAt ? <span className="bc-admin-badge">{t("admin.teams.noOwner")}</span> : team.owners;
+      case "guests": return team.guests ?? 0;
+      case "privacy": return t(`teams.${team.visibility === TeamVisibility.Public ? "public" : team.visibility === TeamVisibility.Private ? "private" : "orgWide"}`);
+      case "status": return team.deletedAt ? t("admin.teams.isDeleted") : team.archived ? <span className="bc-admin-badge">{t("admin.teams.archived")}</span> : t("admin.teams.active");
+      case "label": return team.label ?? "";
+      case "expires": return team.expiresAt ? new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium" }).format(new Date(team.expiresAt)) : "";
+      case "description": return team.description ?? "";
+      case "id": return <code>{team.id}</code>;
+    }
+  };
   const [error, setError] = useState<string | null>(null);
   // Deleted teams chosen to come back together (T-917); one that cannot stays chosen and the others still come back.
   const [picked, setPicked] = useState<string[]>([]);
@@ -67,19 +102,18 @@ export function TeamsAdmin({ canEdit }: { canEdit: boolean }) {
           void restoreChosen().catch((e: unknown) => setError(e instanceof Error ? e.message : t("error.generic")))
             .then(() => queryClient.invalidateQueries({ queryKey: ["admin-teams"] })).finally(() => setRestoring(false));
         }}>{t("admin.teams.restoreChosen", { count: chosen.length })}</button></div>}
-      <ul className="bc-admin-list">
-        {(teams.data ?? []).map((team) => <li key={team.id}>
+      <details className="bc-admin-columns"><summary>{t("admin.teams.editColumns")}</summary>
+        <fieldset><legend>{t("admin.teams.columnsShown")}</legend>
+          {COLUMNS.map((column) => <label key={column}><input type="checkbox" checked={columns.includes(column)} onChange={(event) => showColumn(column, event.target.checked)} /> {t(`admin.teams.column.${column}`)}</label>)}
+        </fieldset></details>
+      {(teams.data ?? []).length > 0 && <div className="bc-admin-table-scroll"><table className="bc-admin-table">
+        <thead><tr><th>{t("teams.name")}</th>{columns.map((column) => <th key={column}>{t(`admin.teams.column.${column}`)}</th>)}{canEdit && <th>{t("admin.teams.column.actions")}</th>}</tr></thead>
+        <tbody>{(teams.data ?? []).map((team) => <Fragment key={team.id}><tr><td>
           {canEdit && team.deletedAt && deleted.length > 1 && <input type="checkbox" aria-label={t("admin.teams.choose", { name: team.name })} checked={picked.includes(team.id)}
             onChange={() => setPicked(picked.includes(team.id) ? picked.filter((id) => id !== team.id) : [...picked, team.id])} />}
           <strong>{team.name}</strong>
-          <span>{t("admin.teams.counts", { members: team.members, owners: team.owners, channels: team.channels })}</span>
-          {!!team.guests && <span>{t("admin.teams.guestCount", { count: team.guests })}</span>}
-          {!!(team.privateChannels || team.sharedChannels) && <span>{t("admin.teams.channelKinds", { private: team.privateChannels ?? 0, shared: team.sharedChannels ?? 0 })}</span>}
-          {team.expiresAt && <span>{t("teams.expiresOn", { date: new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium" }).format(new Date(team.expiresAt)) })}</span>}
-          {team.label && <span>{t("teams.labels.label")}: {team.label}</span>}
-          {team.owners === 0 && !team.deletedAt && <span className="bc-admin-badge">{t("admin.teams.noOwner")}</span>}
-          {team.archived && <span className="bc-admin-badge">{t("admin.teams.archived")}</span>}
-          {canEdit && <span className="bc-admin-actions">
+          </td>{columns.map((column) => <td key={column}>{cell(team, column)}</td>)}
+          {canEdit && <td><span className="bc-admin-actions">
             {team.deletedAt ? <button type="button" onClick={() => run(adminTeamsApi.restore(team.id))}>{t("admin.teams.restore")}</button> : <>
               {(["edit", "members", "channels"] as const).map((panel) => <button key={panel} type="button" aria-expanded={open?.id === team.id && open.panel === panel}
                 onClick={() => setOpen(open?.id === team.id && open.panel === panel ? null : { id: team.id, panel })}>{t(`admin.teams.${panel}`)}</button>)}
@@ -88,11 +122,11 @@ export function TeamsAdmin({ canEdit }: { canEdit: boolean }) {
               <button type="button" onClick={() => { if (window.confirm(t("admin.teams.confirmDelete", { name: team.name }))) run(adminTeamsApi.remove(team.id)); }}>
                 {t("admin.teams.delete")}</button>
             </>}
-          </span>}
-          {open?.id === team.id && (open.panel === "edit" ? <TeamEdit team={team} run={(work) => run(work.then(() => setOpen(null)))} />
-            : open.panel === "members" ? <TeamMembers team={team} run={run} /> : <TeamChannels team={team} run={run} />)}
-        </li>)}
-      </ul>
+          </span></td>}</tr>
+          {open?.id === team.id && <tr><td colSpan={columns.length + 2}>{open.panel === "edit" ? <TeamEdit team={team} run={(work) => run(work.then(() => setOpen(null)))} />
+            : open.panel === "members" ? <TeamMembers team={team} run={run} /> : <TeamChannels team={team} run={run} />}</td></tr>}
+        </Fragment>)}</tbody>
+      </table></div>}
       {teams.data?.length === 0 && <p>{t("admin.teams.none")}</p>}
     </section>
   );

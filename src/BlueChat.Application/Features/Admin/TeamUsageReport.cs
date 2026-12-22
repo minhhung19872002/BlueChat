@@ -16,8 +16,11 @@ namespace BlueChat.Application.Features.Admin;
 public sealed record TeamUsageRowDto(Guid TeamId, string Name, TeamVisibility Visibility, int ActiveUsers, int ActiveGuests, int ActiveExternal,
     int ActiveChannels, int ActiveSharedChannels, int Meetings, int Posts, int Replies, int Mentions, int Reactions, int UrgentMessages, DateTimeOffset? LastActivity);
 
-/// <summary>Every team, used or not; <c>ActiveTeams</c>: those with any activity in the period.</summary>
-public sealed record TeamUsageReportDto(int Days, int ActiveTeams, IReadOnlyList<TeamUsageRowDto> Teams);
+/// <summary>One UTC day of the period, over all teams (T-929); people are counted once a day however many teams they use.</summary>
+public sealed record TeamUsageDayDto(DateOnly Day, int ActiveTeams, int ActivePeople, int Posts, int Replies, int Reactions);
+
+/// <summary>Every team, used or not; <c>ActiveTeams</c>: those with any activity in the period. <c>Trend</c>: its days, oldest first, today last.</summary>
+public sealed record TeamUsageReportDto(int Days, int ActiveTeams, IReadOnlyList<TeamUsageRowDto> Teams, IReadOnlyList<TeamUsageDayDto> Trend);
 
 public sealed record GetTeamUsageReport(int Days = 30) : IRequest<TeamUsageReportDto>;
 
@@ -83,7 +86,38 @@ public sealed class GetTeamUsageReportHandler(BlueChatDbContext db, TimeProvider
                 messages.Sum(m => m.Mentions), reactions.Sum(r => r.Count), messages.Sum(m => m.Urgent),
                 messages.Select(m => (DateTimeOffset?)m.Last).Concat(reactions.Select(r => (DateTimeOffset?)r.Last)).Max());
         }).OrderByDescending(r => r.LastActivity).ThenBy(r => r.Name, StringComparer.CurrentCulture).ToList();
-        return new TeamUsageReportDto(request.Days, rows.Count(r => r.LastActivity is not null), rows);
+        return new TeamUsageReportDto(request.Days, rows.Count(r => r.LastActivity is not null), rows, await TrendAsync(now, request.Days, ct));
+    }
+
+    private async Task<List<TeamUsageDayDto>> TrendAsync(DateTimeOffset now, int days, CancellationToken ct)
+    {
+        // Whole days only: the period's first, cut short, would look like a rise.
+        var first = DateOnly.FromDateTime(now.UtcDateTime).AddDays(1 - days);
+        var since = new DateTimeOffset(first, TimeOnly.MinValue, TimeSpan.Zero);
+        var threads = from post in db.Conversations.AsNoTracking()
+                      where post.Type == ConversationType.ChannelThread
+                      join channel in db.Channels.AsNoTracking() on post.ChannelId equals channel.Id
+                      join team in db.Teams.AsNoTracking() on channel.TeamId equals team.Id
+                      select new { post.Id, TeamId = team.Id };
+        var people = db.Users.AsNoTracking().Where(u => u.BotId == null && u.ApplicationClientId == null);
+        var sent = from thread in threads
+                   join m in db.Messages.AsNoTracking() on thread.Id equals m.ConversationId
+                   where m.CreatedAt >= since && m.Kind != MessageKind.System && !m.ByApp && m.Via == null
+                   select new { Day = DateOnly.FromDateTime(m.CreatedAt.UtcDateTime), thread.TeamId, User = m.SenderId, First = m.Sequence == 1 };
+        var reacted = from thread in threads
+                      join r in db.Reactions.AsNoTracking() on thread.Id equals r.ConversationId
+                      where r.CreatedAt >= since
+                      select new { Day = DateOnly.FromDateTime(r.CreatedAt.UtcDateTime), thread.TeamId, User = r.UserId };
+        var used = sent.Select(s => new { s.Day, s.TeamId, s.User }).Union(reacted);
+
+        var messages = await sent.GroupBy(s => s.Day).Select(g => new { g.Key, Posts = g.Count(s => s.First), Replies = g.Count(s => !s.First) }).ToDictionaryAsync(g => g.Key, ct);
+        var reactions = await reacted.GroupBy(r => r.Day).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, ct);
+        var teams = await used.Select(u => new { u.Day, u.TeamId }).Distinct().GroupBy(u => u.Day).Select(g => new { g.Key, Count = g.Count() })
+            .ToDictionaryAsync(g => g.Key, g => g.Count, ct);
+        var active = await used.Where(u => people.Any(p => p.Id == u.User)).Select(u => new { u.Day, u.User }).Distinct().GroupBy(u => u.Day)
+            .Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, ct);
+        return Enumerable.Range(0, days).Select(i => first.AddDays(i)).Select(day => new TeamUsageDayDto(day, teams.GetValueOrDefault(day),
+            active.GetValueOrDefault(day), messages.TryGetValue(day, out var m) ? m.Posts : 0, m?.Replies ?? 0, reactions.GetValueOrDefault(day))).ToList();
     }
 }
 

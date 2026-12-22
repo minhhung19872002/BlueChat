@@ -41,7 +41,9 @@ export interface TeamUsageRow {
   teamId: string; name: string; visibility: number; activeUsers: number; activeGuests: number; activeExternal: number; activeChannels: number;
   activeSharedChannels: number; meetings: number; posts: number; replies: number; mentions: number; reactions: number; urgentMessages: number; lastActivity: string | null;
 }
-export interface TeamUsageReport { days: number; activeTeams: number; teams: TeamUsageRow[] }
+/** One UTC day over all teams (T-929). */
+export interface TeamUsageDay { day: string; activeTeams: number; activePeople: number; posts: number; replies: number; reactions: number }
+export interface TeamUsageReport { days: number; activeTeams: number; teams: TeamUsageRow[]; trend?: TeamUsageDay[] }
 
 export interface NetworkSite { networkIp: string; networkRange: number; networkName: string; buildingName: string; city: string | null; country: string | null;
   insideCorp: boolean; publicIp: string | null }

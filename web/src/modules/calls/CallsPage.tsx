@@ -49,7 +49,7 @@ function ContactGroups() {
     <section className="bc-calls-speed" aria-labelledby="bc-calls-groups-title">
       <h2 id="bc-calls-groups-title">{t("calls.contactGroups")}</h2>
       {groups.length === 0 && list.isSuccess && <p className="bc-calls-hint">{t("calls.contactGroupsEmpty")}</p>}
-      {groups.map((group, index) => <ContactGroupItem key={group.name} group={group} canCall={!calls.busy} onCall={call}
+      {groups.map((group, index) => <ContactGroupItem key={group.name} group={group} canCall onCall={call}
         nameTaken={(candidate) => taken(candidate, index)}
         onRename={(renamed) => change(index, (g) => ({ ...g, name: renamed }))}
         onDelete={() => change(index, () => null)}
@@ -146,8 +146,8 @@ function MakeCall() {
         </li>)}</ul>}
       </div>}
       <div className="bc-calls-actions">
-        <button type="button" disabled={chosen.length === 0 || calls.busy} onClick={() => call(false)}><PhoneOutlined aria-hidden="true" /> {t("calls.audioCall")}</button>
-        <button type="button" disabled={chosen.length === 0 || calls.busy} onClick={() => call(true)}><VideoCameraOutlined aria-hidden="true" /> {t("calls.videoCall")}</button>
+        <button type="button" disabled={chosen.length === 0} onClick={() => call(false)}><PhoneOutlined aria-hidden="true" /> {t("calls.audioCall")}</button>
+        <button type="button" disabled={chosen.length === 0} onClick={() => call(true)}><VideoCameraOutlined aria-hidden="true" /> {t("calls.videoCall")}</button>
       </div>
       {failed && <p role="alert">{t("calls.makeCallFailed")}</p>}
     </section>
@@ -178,7 +178,7 @@ function SpeedDial() {
           <li key={p.userId}>
             <div className="bc-calls-who"><PersonName userId={p.userId} name={p.displayName} /></div>
             <div className="bc-calls-actions">
-              {!calls.busy && <>
+              {<>
                 <button type="button" aria-label={t("calls.callBackAudio", { name: p.displayName })} onClick={() => call(p.userId, false)}><PhoneOutlined aria-hidden="true" /></button>
                 <button type="button" aria-label={t("calls.callBackVideo", { name: p.displayName })} onClick={() => call(p.userId, true)}><VideoCameraOutlined aria-hidden="true" /></button>
               </>}
@@ -367,7 +367,7 @@ export function Voicemails({ canCall }: { canCall: boolean }) {
         </div>
         <div className="bc-calls-actions">
           <button type="button" aria-label={t("voicemail.play", { name: v.callerName })} onClick={() => void play(v.id, v.read)}><PlayCircleOutlined aria-hidden="true" /></button>
-          {canCall && !calls.busy && <button type="button" aria-label={t("voicemail.callBack", { name: v.callerName })}
+          {canCall && <button type="button" aria-label={t("voicemail.callBack", { name: v.callerName })}
             onClick={() => void calls.start(v.conversationId, false)}><PhoneOutlined aria-hidden="true" /></button>}
           <button type="button" aria-label={t(v.read ? "voicemail.markUnread" : "voicemail.markRead", { name: v.callerName })}
             onClick={() => void voicemailApi.mark(v.id, !v.read).then(refresh)}>{v.read ? <EyeInvisibleOutlined aria-hidden="true" /> : <EyeOutlined aria-hidden="true" />}</button>
@@ -440,7 +440,7 @@ export default function CallsPage() {
               <time dateTime={entry.startedAt}>{time.format(new Date(entry.startedAt))}</time>
             </div>
             {/* A call taken for someone else (T-531) was in their chat, not mine: nothing to call back from here. */}
-            {!calls.busy && canCall && !entry.onBehalfOf && <div className="bc-calls-actions">
+            {canCall && !entry.onBehalfOf && <div className="bc-calls-actions">
               <button type="button" aria-label={t("calls.callBackAudio", { name: entry.others.map((p) => p.displayName).join(", ") })}
                 onClick={() => void calls.start(entry.conversationId, false)}><PhoneOutlined aria-hidden="true" /></button>
               <button type="button" aria-label={t("calls.callBackVideo", { name: entry.others.map((p) => p.displayName).join(", ") })}

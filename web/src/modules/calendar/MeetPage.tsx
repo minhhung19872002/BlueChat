@@ -48,7 +48,7 @@ export default function MeetPage() {
         {m.cancelled || m.expired ? <p role="alert">{t(m.cancelled ? "meeting.cancelled" : "meeting.expired")}</p> : <>
           {m.needsPasscode && <label>{t("meeting.passcode")}<input value={passcode} maxLength={32} autoComplete="off" onChange={(e) => setPasscode(e.target.value)} /></label>}
           <div className="bc-meeting-actions">
-            <button type="button" className="bc-primary" disabled={calls.inCall || (m.needsPasscode && !passcode.trim())} onClick={() => void join()}>
+            <button type="button" className="bc-primary" disabled={m.needsPasscode && !passcode.trim()} onClick={() => void join()}>
               <VideoCameraOutlined aria-hidden="true" /> {t("meeting.join")}
             </button>
           </div>

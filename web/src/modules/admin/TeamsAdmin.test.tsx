@@ -61,6 +61,22 @@ describe("teams admin", () => {
     await waitFor(() => expect(screen.queryByRole("form", { name: "Add a team" })).toBeNull());
   });
 
+  it("shows the columns chosen, and keeps the choice (T-931)", async () => {
+    localStorage.removeItem("bc.admin.teamColumns");
+    teams.list.mockResolvedValue([{ ...team, channels: 4, privateChannels: 1, sharedChannels: 1, description: "Spare parts" }]);
+    const { unmount } = render(<QueryClientProvider client={new QueryClient()}><TeamsAdmin canEdit={false} /></QueryClientProvider>);
+    expect(await screen.findByRole("columnheader", { name: "Guests" })).toBeTruthy();
+    expect(screen.queryByText("Spare parts")).toBeNull();
+    fireEvent.click(screen.getByLabelText("Description"));
+    fireEvent.click(screen.getByLabelText("Guests"));
+    expect(screen.getByRole("cell", { name: "Spare parts" })).toBeTruthy();
+    expect(screen.queryByRole("columnheader", { name: "Guests" })).toBeNull();
+    unmount();
+    render(<QueryClientProvider client={new QueryClient()}><TeamsAdmin canEdit={false} /></QueryClientProvider>);
+    expect(await screen.findByRole("cell", { name: "Spare parts" })).toBeTruthy();
+    localStorage.removeItem("bc.admin.teamColumns");
+  });
+
   it("finds teams about to expire, renews them, and edits a team's details and permissions (T-898)", async () => {
     teams.list.mockResolvedValue([{ ...team, owners: 1, guests: 2, privateChannels: 1, sharedChannels: 0, expiresAt: "2027-01-05T00:00:00Z" }]);
     teams.renew.mockResolvedValue({});
@@ -70,7 +86,8 @@ describe("teams admin", () => {
     render(<QueryClientProvider client={new QueryClient()}><TeamsAdmin canEdit /></QueryClientProvider>);
     fireEvent.change(screen.getByLabelText("Show"), { target: { value: "14" } });
     await waitFor(() => expect(teams.list).toHaveBeenLastCalledWith("", false, false, 14));
-    expect(await screen.findByText("Guests: 2")).toBeTruthy();
+    expect(await screen.findByRole("cell", { name: "2" })).toBeTruthy();
+    expect(screen.getByRole("cell", { name: "Jan 5, 2027" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Renew now" }));
     await waitFor(() => expect(teams.renew).toHaveBeenCalledWith("t1"));
     fireEvent.click(screen.getByRole("button", { name: "Edit" }));
