@@ -127,12 +127,13 @@ export const api = {
   /** Directory groups with their people, for "Chat with groups" (T-635). */
   chatGroups: (q: string) => request<{ id: string; displayName: string; mail: string | null; people: Person[] }[]>("GET", `/api/v1/people/groups?q=${encodeURIComponent(q)}`),
   teams: () => request<Team[]>("GET", "/api/v1/teams"),
-  createTeam: (body: { name: string; description: string | null; visibility: number; firstChannelName: string; memberIds: string[]; templateId?: string | null }) =>
+  createTeam: (body: { name: string; description: string | null; visibility: number; firstChannelName: string; memberIds: string[]; templateId?: string | null; labelId?: string | null }) =>
     request<Team>("POST", "/api/v1/teams", body),
   setTeamImage: (teamId: string, fileId: string | null, avatar: number | null = null) => request<Team>("PUT", `/api/v1/teams/${teamId}/image`, { fileId, avatar }),
   copyTeam: (teamId: string, body: { name: string; description: string | null; visibility: number | null; copyChannels: boolean; copySettings: boolean; copyMembers: boolean }) =>
     request<Team>("POST", `/api/v1/teams/${teamId}/copy`, body),
-  updateTeam: (teamId: string, name: string, description: string | null, visibility?: number) => request<Team>("PUT", `/api/v1/teams/${teamId}`, { name, description, visibility }),
+  updateTeam: (teamId: string, name: string, description: string | null, visibility?: number, labelId?: string) =>
+    request<Team>("PUT", `/api/v1/teams/${teamId}`, { name, description, visibility, labelId }),
   updateTeamSettings: (teamId: string, settings: TeamSettings) => request<Team>("PUT", `/api/v1/teams/${teamId}/settings`, settings),
   publicTeams: (q: string) => request<PublicTeam[]>("GET", `/api/v1/teams/public?q=${encodeURIComponent(q)}`),
   archiveTeam: (teamId: string, archived: boolean) => request<Team>("POST", `/api/v1/teams/${teamId}/${archived ? "archive" : "unarchive"}`),

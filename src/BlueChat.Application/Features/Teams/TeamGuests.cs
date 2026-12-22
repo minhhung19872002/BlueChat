@@ -40,6 +40,8 @@ public sealed class InviteTeamGuestHandler(BlueChatDbContext db, ICurrentUser cu
             throw AppException.BadRequest("org_wide_no_guests");
         }
 
+        TeamLabelRules.RequireGuestsAllowed(await TeamLabelRules.OfAsync(db, team, ct), anyGuest: true);
+
         // The organisation's "Guest access" (BlueAdmin, D81): off means no guest in BlueChat at all.
         var defaults = await AdminCenter.AdminCenterSettingsBook.DefaultsAsync(db, ct);
         if (defaults.GetValueOrDefault(PolicyType.Guest) is { } guestPolicy

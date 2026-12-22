@@ -883,6 +883,18 @@
     "description": "Description (optional)",
     "visibility": "Who can join",
     "private": "Private",
+    "labels": {
+      "label": "Sensitivity",
+      "none": "No label",
+      "nothingSet": "Sets nothing",
+      "noGuests": "No guests",
+      "hidden": "Not found when discovering private teams",
+      "sharing1": "Shared channels: teams of your organization only",
+      "sharing2": "Shared channels: teams with the same label only",
+      "sharing3": "Shared channels: private teams only",
+      "privacyLocked": "Set by the sensitivity label.",
+      "copied": "The copy keeps the sensitivity label {name}."
+    },
     "privateHint": "Owners add people.",
     "public": "Public",
     "publicHint": "Anyone in your organisation can find and join it.",
@@ -3262,6 +3274,16 @@
       "locked": "Locked",
       "hidden": "Hidden",
       "confirmDelete": "Delete the meeting template \"{name}\"? Its meetings keep their options."
+    },
+    "teamLabels": {
+      "title": "Sensitivity labels for teams",
+      "hint": "Each label sets what the owners of its teams can't change. Everyone in the team sees its label in the channels.",
+      "ownersChoose": "The owners choose",
+      "sharing": "Teams invited to shared channels",
+      "anyTeam": "Any team",
+      "allowGuests": "Owners can add guests",
+      "discoverable": "People can discover private teams with this label",
+      "confirmDelete": "Delete the sensitivity label \"{name}\"? Teams with it keep their privacy, and their owners can change it again."
     },
     "meetingLabels": {
       "title": "Sensitivity labels for meetings",

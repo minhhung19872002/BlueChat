@@ -6,7 +6,9 @@ export interface TemplateBody { name: string; description: string | null; visibi
 
 export interface AdminTeam { id: string; name: string; visibility: number; members: number; owners: number; channels: number; archived: boolean; createdAt: string; deletedAt: string | null;
   /** T-898: guests, private and shared channels, and when the expiration policy deletes the team. */
-  guests?: number; privateChannels?: number; sharedChannels?: number; expiresAt?: string | null }
+  guests?: number; privateChannels?: number; sharedChannels?: number; expiresAt?: string | null;
+  /** The name of its sensitivity label (T-918). */
+  label?: string | null }
 
 /** A channel as admins see it (T-230): type 0 standard, 1 private, 2 shared; deletedAt within 30 days can be restored. */
 export interface AdminChannel { id: string; name: string; description: string | null; type: number; isGeneral: boolean; members: number; owners: number; deletedAt: string | null }
@@ -30,10 +32,10 @@ export const adminTeamsApi = {
   list: (q: string, ownerless: boolean, deleted: boolean, expiresWithinDays: number | null = null) =>
     request<AdminTeam[]>("GET", `/api/v1/admin/teams?q=${encodeURIComponent(q)}&ownerless=${ownerless}&deleted=${deleted}${expiresWithinDays ? `&expiresWithinDays=${expiresWithinDays}` : ""}`),
   /** Adds a team for its owners (T-907); the admin is not in it unless named. */
-  create: (body: { name: string; description: string | null; visibility: number; firstChannelName: string; ownerIds: string[] }) => request<Team>("POST", "/api/v1/admin/teams", body),
+  create: (body: { name: string; description: string | null; visibility: number; firstChannelName: string; ownerIds: string[]; labelId?: string | null }) => request<Team>("POST", "/api/v1/admin/teams", body),
   /** A team with its settings, and changing them from outside it (T-898). */
   get: (teamId: string) => request<Team>("GET", `/api/v1/admin/teams/${teamId}`),
-  update: (teamId: string, body: { name: string; description: string | null; visibility: number; settings: TeamSettings }) => request<Team>("PUT", `/api/v1/admin/teams/${teamId}`, body),
+  update: (teamId: string, body: { name: string; description: string | null; visibility: number; settings: TeamSettings; labelId?: string }) => request<Team>("PUT", `/api/v1/admin/teams/${teamId}`, body),
   renew: (teamId: string) => request<Team>("POST", `/api/v1/admin/teams/${teamId}/renew`),
   members: (teamId: string) => request<TeamMember[]>("GET", `/api/v1/admin/teams/${teamId}/members`),
   setArchived: (teamId: string, archived: boolean) => request<boolean>("PUT", `/api/v1/admin/teams/${teamId}/archived`, { archived }),

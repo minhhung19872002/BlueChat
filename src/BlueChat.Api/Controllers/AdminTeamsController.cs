@@ -53,20 +53,21 @@ public sealed class AdminTeamsController(IMediator mediator) : ControllerBase
     [RequirePermission(Permissions.TeamsView)]
     public async Task<ApiResponse<TeamDto>> Get(Guid teamId, CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new AdminGetTeam(teamId), ct));
 
-    public sealed record NewTeamBody(string Name, string? Description, TeamVisibility Visibility, string FirstChannelName, IReadOnlyList<Guid>? OwnerIds);
+    public sealed record NewTeamBody(string Name, string? Description, TeamVisibility Visibility, string FirstChannelName, IReadOnlyList<Guid>? OwnerIds,
+        Guid? LabelId = null);
 
     /// <summary>Adds a team for its owners (T-907); the admin is not in it unless named.</summary>
     [HttpPost]
     [RequirePermission(Permissions.TeamsEdit)]
     public async Task<ApiResponse<TeamDto>> Create(NewTeamBody body, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new AdminCreateTeam(body.Name, body.Description, body.Visibility, body.FirstChannelName, body.OwnerIds ?? []), ct));
+        ApiResponse.Ok(await mediator.Send(new AdminCreateTeam(body.Name, body.Description, body.Visibility, body.FirstChannelName, body.OwnerIds ?? [], body.LabelId), ct));
 
-    public sealed record TeamBody(string Name, string? Description, TeamVisibility? Visibility = null, UpdateTeamSettings? Settings = null);
+    public sealed record TeamBody(string Name, string? Description, TeamVisibility? Visibility = null, UpdateTeamSettings? Settings = null, Guid? LabelId = null);
 
     [HttpPut("{teamId:guid}")]
     [RequirePermission(Permissions.TeamsEdit)]
     public async Task<ApiResponse<TeamDto>> Update(Guid teamId, TeamBody body, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new AdminUpdateTeam(teamId, body.Name, body.Description, body.Visibility, body.Settings), ct));
+        ApiResponse.Ok(await mediator.Send(new AdminUpdateTeam(teamId, body.Name, body.Description, body.Visibility, body.Settings, body.LabelId), ct));
 
     [HttpPost("{teamId:guid}/renew")]
     [RequirePermission(Permissions.TeamsEdit)]

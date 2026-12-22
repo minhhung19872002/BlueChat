@@ -143,7 +143,9 @@ public sealed record TeamDto(Guid Id, string Name, string? Description, TeamVisi
     /// <summary>When the team expires under the organisation's expiration policy (T-741); null when expiration is off.</summary>
     DateTimeOffset? ExpiresAt = null,
     /// <summary>Tags are on in the organisation, and whether its choice of who manages them holds in every team (T-895).</summary>
-    bool TagsEnabled = true, bool TagsLocked = false);
+    bool TagsEnabled = true, bool TagsLocked = false,
+    /// <summary>The team's sensitivity label (T-918); null without one.</summary>
+    TeamLabelDto? Label = null);
 
 public sealed record TeamMemberDto(Guid UserId, string DisplayName, string? Email, TeamMemberRole Role);
 
@@ -159,10 +161,11 @@ public sealed record GetTeam(Guid TeamId) : IRequest<TeamDto>;
 /// 2026-11-29).</summary>
 /// <summary><c>TemplateId</c> (T-051): the team also gets that template's settings and standard channels.</summary>
 public sealed record CreateTeam(string Name, string? Description, TeamVisibility Visibility, string FirstChannelName,
-    IReadOnlyList<Guid>? MemberIds, Guid? TemplateId = null) : IRequest<TeamDto>;
+    IReadOnlyList<Guid>? MemberIds, Guid? TemplateId = null, Guid? LabelId = null) : IRequest<TeamDto>;
 
 /// <param name="Visibility">Public or private (T-898); null leaves it. An org-wide team stays one, and no team becomes one.</param>
-public sealed record UpdateTeam(Guid TeamId, string Name, string? Description, TeamVisibility? Visibility = null) : IRequest<TeamDto>;
+/// <param name="LabelId">The team's sensitivity label (T-918): null leaves it, an empty id takes it off.</param>
+public sealed record UpdateTeam(Guid TeamId, string Name, string? Description, TeamVisibility? Visibility = null, Guid? LabelId = null) : IRequest<TeamDto>;
 
 public sealed record UpdateTeamSettings(Guid TeamId, bool MembersCanCreateUpdateChannels, bool MembersCanDeleteRestoreChannels,
     bool? MembersCanCreatePrivateChannels = null, bool? MembersCanManageTags = null, bool? MembersCanMentionTeam = null,
@@ -470,7 +473,8 @@ public sealed class TeamAccess(BlueChatDbContext db, ICurrentUser currentUser, I
         var tagging = await TagManagementDto.OfAsync(db, currentUser.TenantId, ct);
         return new TeamDto(team.Id, team.Name, team.Description, team.Visibility, myRole, tagging.Apply(TeamSettings.Parse(team.Settings)), channels, team.ArchivedAt is not null,
             myRole == TeamMemberRole.Owner ? team.JoinCode : null, team.AvatarKey, ExpiresAt: TeamExpiry.ExpiresAt(team, lifetime, since),
-            TagsEnabled: tagging.Enabled, TagsLocked: tagging.Locked);
+            TagsEnabled: tagging.Enabled, TagsLocked: tagging.Locked,
+            Label: await TeamLabelRules.OfAsync(db, team, ct) is { } label ? TeamLabelDto.Of(label) : null);
     }
 
     public async Task<IReadOnlyList<TeamMemberDto>> MembersAsync(Guid teamId, CancellationToken ct) =>
@@ -550,6 +554,7 @@ public sealed class GetMyTeamsHandler(BlueChatDbContext db, ICurrentUser current
                            select post.ChannelId!.Value).Distinct().ToListAsync(ct)).ToHashSet();
         var (lifetime, since) = await TeamExpiry.PolicyAsync(db, currentUser.TenantId, ct);
         var tagging = await TagManagementDto.OfAsync(db, currentUser.TenantId, ct);
+        var labels = (await db.TeamLabels.AsNoTracking().ToListAsync(ct)).ToDictionary(label => label.Id, TeamLabelDto.Of);
         ChannelDto Dto(Channel channel) => ChannelPreferences.ToDto(channel, preferences, roles) with
         {
             LastActivityAt = activity.GetValueOrDefault(channel.Id), MeetingLive = live.Contains(channel.Id),
@@ -563,7 +568,7 @@ public sealed class GetMyTeamsHandler(BlueChatDbContext db, ICurrentUser current
                 .ToList(),
             item.team.ArchivedAt is not null, item.Role == TeamMemberRole.Owner ? item.team.JoinCode : null, item.team.AvatarKey,
             !mineIds.Contains(item.team.Id), mineIds.Contains(item.team.Id) ? TeamExpiry.ExpiresAt(item.team, lifetime, since) : null,
-            tagging.Enabled, tagging.Locked)).ToList();
+            tagging.Enabled, tagging.Locked, item.team.LabelId is { } labelId ? labels.GetValueOrDefault(labelId) : null)).ToList();
     }
 }
 
@@ -616,6 +621,11 @@ public sealed class CreateTeamHandler(BlueChatDbContext db, ICurrentUser current
             throw AppException.Forbidden("team_template_hidden");
         }
 
+        var label = request.LabelId is { } labelId ? await TeamLabelRules.RequireAsync(db, labelId, ct) : null;
+        var visibility = TeamLabelRules.Privacy(label, request.Visibility);
+        var guests = await TeamAccess.GuestsAmongAsync(db, others, ct);
+        TeamLabelRules.RequireGuestsAllowed(label, guests.Count > 0);
+
         // One person's team creations run one at a time, so the ownership limit holds.
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await UserLock.AcquireAsync(db, currentUser.TenantId, currentUser.UserId, "team-create", ct);
@@ -635,12 +645,11 @@ public sealed class CreateTeamHandler(BlueChatDbContext db, ICurrentUser current
             }
         }
 
-        var team = new Team { Name = request.Name.Trim(), Description = Clean(request.Description), Visibility = request.Visibility,
+        var team = new Team { Name = request.Name.Trim(), Description = Clean(request.Description), Visibility = visibility, LabelId = label?.Id,
             Settings = (template?.Settings ?? (await TagManagementDto.OfAsync(db, currentUser.TenantId, ct)).ForNewTeam()).Serialize() };
         await TeamLimits.RequireTeamRoomAsync(db, [currentUser.UserId, .. others], ct);
         db.Teams.Add(team);
         db.TeamMembers.Add(new TeamMember { TeamId = team.Id, UserId = currentUser.UserId, Role = TeamMemberRole.Owner });
-        var guests = await TeamAccess.GuestsAmongAsync(db, others, ct);
         foreach (var userId in others)
         {
             db.TeamMembers.Add(new TeamMember { TeamId = team.Id, UserId = userId, Role = guests.Contains(userId) ? TeamMemberRole.Guest : TeamMemberRole.Member });
@@ -667,6 +676,11 @@ public sealed class CreateTeamHandler(BlueChatDbContext db, ICurrentUser current
         // Teams made and removed are in the organisation's audit log (BlueAdmin's log reads it, docs/00 D81).
         await audit.WriteAsync(new BlueChat.Infrastructure.Audit.AuditEntry("team.create", AuditResult.Success, currentUser.TenantId, currentUser.UserId,
             Entity: "team", EntityId: team.Id.ToString(), NewValueJson: System.Text.Json.JsonSerializer.Serialize(new { name = team.Name })), ct);
+        if (label is not null)
+        {
+            await TeamLabelRules.AuditAsync(audit, currentUser, team.Id, label, ct);
+        }
+
         await transaction.CommitAsync(ct);
         await access.PublishAsync(team.Id, null, ct);
         return await access.ToDtoAsync(team, TeamMemberRole.Owner, ct);
@@ -675,13 +689,30 @@ public sealed class CreateTeamHandler(BlueChatDbContext db, ICurrentUser current
     internal static string? Clean(string? description) => string.IsNullOrWhiteSpace(description) ? null : description.Trim();
 }
 
-public sealed class UpdateTeamHandler(BlueChatDbContext db, TeamAccess access) : IRequestHandler<UpdateTeam, TeamDto>
+public sealed class UpdateTeamHandler(BlueChatDbContext db, TeamAccess access, ICurrentUser currentUser, BlueChat.Infrastructure.Audit.AuditWriter audit,
+    TimeProvider clock) : IRequestHandler<UpdateTeam, TeamDto>
 {
     public async Task<TeamDto> Handle(UpdateTeam request, CancellationToken ct)
     {
         var (team, member) = await access.RequireOwnerAsync(request.TeamId, ct);
         TeamAccess.RequireActive(team);
-        if (request.Visibility is { } visibility && visibility != team.Visibility)
+        var before = await TeamLabelRules.OfAsync(db, team, ct);
+        var label = request.LabelId is not { } labelId ? before : labelId == Guid.Empty ? null : await TeamLabelRules.RequireAsync(db, labelId, ct);
+        var labelled = label?.Id != before?.Id;
+        var asked = request.Visibility;
+        if (label?.Privacy is { } set)
+        {
+            // Applying the label "replaces any previous privacy setting"; while it is on, the privacy stays the label's.
+            TeamLabelRules.Privacy(label, team.Visibility);
+            if (!labelled && asked is { } other && other != set)
+            {
+                throw AppException.BadRequest("team_label_privacy_locked");
+            }
+
+            asked = set;
+        }
+
+        if (asked is { } visibility && visibility != team.Visibility)
         {
             if (visibility == TeamVisibility.OrgWide || team.Visibility == TeamVisibility.OrgWide)
             {
@@ -693,8 +724,22 @@ public sealed class UpdateTeamHandler(BlueChatDbContext db, TeamAccess access) :
 
         team.Name = request.Name.Trim();
         team.Description = CreateTeamHandler.Clean(request.Description);
+        team.LabelId = label?.Id;
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var lost = labelled && label is not null ? await TeamLabelRules.EndSharesAsync(db, team, label, clock.GetUtcNow(), ct) : [];
         await db.SaveChangesAsync(ct);
+        if (labelled)
+        {
+            await TeamLabelRules.AuditAsync(audit, currentUser, team.Id, label, ct);
+        }
+
+        await transaction.CommitAsync(ct);
         await access.PublishAsync(team.Id, null, ct);
+        foreach (var teamId in lost)
+        {
+            await access.PublishAsync(teamId, null, ct);
+        }
+
         return await access.ToDtoAsync(team, member.Role, ct);
     }
 }
@@ -743,7 +788,7 @@ public sealed class AddTeamMembersHandler(BlueChatDbContext db, TeamAccess acces
     public async Task<IReadOnlyList<TeamMemberDto>> Handle(AddTeamMembers request, CancellationToken ct)
     {
         // Microsoft: owners add members; others "submit a request" (T-056, not in this slice).
-        await access.RequireOwnerAsync(request.TeamId, ct);
+        var (team, _) = await access.RequireOwnerAsync(request.TeamId, ct);
         await access.RequireActiveUsersAsync(request.UserIds.ToList(), ct);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await access.LockAsync(request.TeamId, ct);
@@ -766,6 +811,7 @@ public sealed class AddTeamMembersHandler(BlueChatDbContext db, TeamAccess acces
         await TeamLimits.RequireTeamRoomAsync(db, request.UserIds, ct);
         // A guest account is a guest in every team, whatever role was asked (BUG-071).
         var guests = await TeamAccess.GuestsAmongAsync(db, request.UserIds, ct);
+        TeamLabelRules.RequireGuestsAllowed(await TeamLabelRules.OfAsync(db, team, ct), guests.Count > 0);
         foreach (var userId in request.UserIds)
         {
             db.TeamMembers.Add(new TeamMember { TeamId = request.TeamId, UserId = userId, Role = guests.Contains(userId) ? TeamMemberRole.Guest : request.Role });
@@ -1169,8 +1215,9 @@ public sealed class AnswerTeamJoinRequestHandler(BlueChatDbContext db, TeamAcces
                 }
 
                 await TeamLimits.RequireTeamRoomAsync(db, [request.UserId], ct);
-                db.TeamMembers.Add(new TeamMember { TeamId = team.Id, UserId = request.UserId,
-                    Role = (await TeamAccess.GuestsAmongAsync(db, [request.UserId], ct)).Count > 0 ? TeamMemberRole.Guest : TeamMemberRole.Member });
+                var guest = (await TeamAccess.GuestsAmongAsync(db, [request.UserId], ct)).Count > 0;
+                TeamLabelRules.RequireGuestsAllowed(await TeamLabelRules.OfAsync(db, team, ct), guest);
+                db.TeamMembers.Add(new TeamMember { TeamId = team.Id, UserId = request.UserId, Role = guest ? TeamMemberRole.Guest : TeamMemberRole.Member });
                 access.Activity.Team(request.UserId, team.Id, ActivityKind.AddedToTeam);
             }
         }
@@ -1197,6 +1244,8 @@ public sealed class SearchPublicTeamsHandler(BlueChatDbContext db, ICurrentUser 
         var discover = (await policies.TeamsAsync(currentUser.UserId, ct)).EnablePrivateTeamDiscovery;
         var teams = db.Teams.AsNoTracking().Where(team => (team.Visibility == TeamVisibility.Public || discover && team.Visibility == TeamVisibility.Private)
             && team.ArchivedAt == null
+            // A label may keep its private teams out of discovery (T-918).
+            && (team.Visibility == TeamVisibility.Public || !db.TeamLabels.Any(label => label.Id == team.LabelId && !label.Discoverable))
             && !db.TeamMembers.Any(member => member.TeamId == team.Id && member.UserId == currentUser.UserId));
         var query = request.Query?.Trim() ?? "";
         if (query.Length > 0)

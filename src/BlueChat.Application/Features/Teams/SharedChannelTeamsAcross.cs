@@ -89,6 +89,7 @@ public sealed class InviteExternalTeamHandler(BlueChatDbContext db, ICurrentUser
             throw AppException.BadRequest("external_channel_not_shared");
         }
 
+        await TeamLabelRules.RequireMayShareAsync(db, team, target: null, external: true, ct);
         var me = await db.Users.AsNoTracking().SingleAsync(u => u.Id == currentUser.UserId, ct);
         if (me.IsGuest || me.ExternalTenantId is not null)
         {
@@ -158,6 +159,9 @@ public sealed class ApproveExternalTeamHandler(BlueChatDbContext db, PrivateChan
         var share = await db.ChannelExternalShares.FirstOrDefaultAsync(s => s.Id == request.ShareId && s.ChannelId == channel.Id
                 && s.Status == ChannelShareStatus.Accepted && s.ExpiresAt > now, ct)
             ?? throw AppException.NotFound("channel_invite_not_found");
+        // Read across: the partner organisation's team, for a label that asks for private teams (T-918).
+        await TeamLabelRules.RequireMayShareAsync(db, team, await db.Teams.IgnoreQueryFilters().AsNoTracking()
+            .FirstOrDefaultAsync(t => t.TenantId == share.PartnerTenantId && t.Id == share.PartnerTeamId, ct), external: true, ct);
         share.Status = ChannelShareStatus.Active;
         share.ExpiresAt = null;
         await db.SaveChangesAsync(ct);

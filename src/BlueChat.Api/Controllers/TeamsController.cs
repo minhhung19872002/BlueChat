@@ -34,7 +34,7 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
         ? Ok(ApiResponse.Ok(await mediator.Send(new CreateOrganisationTeam(request.OwnerId ?? Guid.Empty, request.Name, request.Description,
             request.Visibility ?? TeamVisibility.Private, request.FirstChannelName, request.MemberIds, request.TemplateId), ct)))
         : Ok(ApiResponse.Ok(await mediator.Send(new CreateTeam(request.Name, request.Description,
-            request.Visibility ?? TeamVisibility.Private, request.FirstChannelName, request.MemberIds, request.TemplateId), ct)));
+            request.Visibility ?? TeamVisibility.Private, request.FirstChannelName, request.MemberIds, request.TemplateId, request.LabelId), ct)));
 
     [HttpPut("order")]
     public async Task<ApiResponse<object>> ReorderTeams(OrderRequest request, CancellationToken ct)
@@ -113,7 +113,7 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
 
     [HttpPut("{teamId:guid}")]
     public async Task<ApiResponse<TeamDto>> Update(Guid teamId, UpdateTeamRequest request, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new UpdateTeam(teamId, request.Name, request.Description, request.Visibility), ct));
+        ApiResponse.Ok(await mediator.Send(new UpdateTeam(teamId, request.Name, request.Description, request.Visibility, request.LabelId), ct));
 
     [HttpPut("{teamId:guid}/settings")]
     public async Task<ApiResponse<TeamDto>> UpdateSettings(Guid teamId, TeamSettingsRequest request, CancellationToken ct) =>
@@ -596,9 +596,9 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
 }
 
 public sealed record CreateTeamRequest(string Name, string? Description, TeamVisibility? Visibility, string FirstChannelName, IReadOnlyList<Guid>? MemberIds,
-    Guid? TemplateId = null, Guid? OwnerId = null);
+    Guid? TemplateId = null, Guid? OwnerId = null, Guid? LabelId = null);
 
-public sealed record UpdateTeamRequest(string Name, string? Description, TeamVisibility? Visibility = null);
+public sealed record UpdateTeamRequest(string Name, string? Description, TeamVisibility? Visibility = null, Guid? LabelId = null);
 
 public sealed record TeamSettingsRequest(bool MembersCanCreateUpdateChannels, bool MembersCanDeleteRestoreChannels, bool? MembersCanCreatePrivateChannels = null,
     bool? MembersCanManageTags = null, bool? MembersCanMentionTeam = null, bool? MembersCanMentionChannel = null, bool? MembersCanManageTabs = null,

@@ -3,7 +3,9 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, ApiError } from "../../api/client";
 import { adminTeamsApi, TagManagers, type AdminChannel, type AdminTeam, type TagManagement } from "../../api/adminTeams";
+import { NO_LABEL, teamLabelsApi } from "../../api/teamLabels";
 import { TeamRole, TeamVisibility, type Team, type TeamSettings } from "../../api/types";
+import { TeamLabelSelect } from "../teams/TeamLabelSelect";
 
 /**
  * Every team of the organisation (spec §10.2, T-230, docs/00 D55): find one, see ownerless or recently deleted ones, manage
@@ -73,6 +75,7 @@ export function TeamsAdmin({ canEdit }: { canEdit: boolean }) {
           {!!team.guests && <span>{t("admin.teams.guestCount", { count: team.guests })}</span>}
           {!!(team.privateChannels || team.sharedChannels) && <span>{t("admin.teams.channelKinds", { private: team.privateChannels ?? 0, shared: team.sharedChannels ?? 0 })}</span>}
           {team.expiresAt && <span>{t("teams.expiresOn", { date: new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium" }).format(new Date(team.expiresAt)) })}</span>}
+          {team.label && <span>{t("teams.labels.label")}: {team.label}</span>}
           {team.owners === 0 && !team.deletedAt && <span className="bc-admin-badge">{t("admin.teams.noOwner")}</span>}
           {team.archived && <span className="bc-admin-badge">{t("admin.teams.archived")}</span>}
           {canEdit && <span className="bc-admin-actions">
@@ -104,24 +107,31 @@ const PERMISSIONS = [
   ["guestsCanManageTags", "teams.guestsCanManageTags"],
 ] as const satisfies readonly (readonly [keyof TeamSettings, string])[];
 
+const useLabels = () => useQuery({ queryKey: ["team-labels"], queryFn: teamLabelsApi.list }).data ?? [];
+
 /** "Add a new team" for its owners (T-907): the admin is not in it unless chosen. */
 function NewTeam({ run }: { run: (work: Promise<unknown>) => void }) {
   const { t } = useTranslation();
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [visibility, setVisibility] = useState<number>(TeamVisibility.Private);
+  const labels = useLabels();
+  const [labelId, setLabelId] = useState<string | null>(null);
+  const [asked, setVisibility] = useState<number>(TeamVisibility.Private);
+  const privacy = labels.find((label) => label.id === labelId)?.privacy ?? null;
+  const visibility = privacy ?? asked;
   const [owners, setOwners] = useState<{ userId: string; displayName: string }[]>([]);
   const [query, setQuery] = useState("");
   const found = useQuery({ queryKey: ["admin-people", query], queryFn: () => api.people(query), enabled: query.trim().length >= 2 });
   return <form className="bc-admin-form" aria-label={t("admin.teams.addTeam")} onSubmit={(event) => {
     event.preventDefault();
     run(adminTeamsApi.create({ name: name.trim(), description: description.trim() || null, visibility, firstChannelName: t("admin.teams.firstChannel"),
-      ownerIds: owners.map((owner) => owner.userId) }));
+      ownerIds: owners.map((owner) => owner.userId), ...(labelId ? { labelId } : {}) }));
   }}>
     <label>{t("teams.name")}<input value={name} maxLength={256} onChange={(event) => setName(event.target.value)} /></label>
     <label>{t("teams.description")}<textarea value={description} maxLength={1024} onChange={(event) => setDescription(event.target.value)} /></label>
+    <TeamLabelSelect labels={labels} value={labelId} onChange={setLabelId} />
     <label>{t("teams.visibility")}
-      <select value={visibility} onChange={(event) => setVisibility(Number(event.target.value))}>
+      <select value={visibility} disabled={privacy !== null} onChange={(event) => setVisibility(Number(event.target.value))}>
         <option value={TeamVisibility.Private}>{t("teams.private")}</option><option value={TeamVisibility.Public}>{t("teams.public")}</option>
       </select></label>
     <label>{t("admin.teams.newOwners")}<input value={query} placeholder={t("admin.policies.searchPeople")} onChange={(event) => setQuery(event.target.value)} /></label>
@@ -143,17 +153,23 @@ function TeamEditForm({ team, run }: { team: Team; run: (work: Promise<unknown>)
   const { t } = useTranslation();
   const [name, setName] = useState(team.name);
   const [description, setDescription] = useState(team.description ?? "");
-  const [visibility, setVisibility] = useState<number>(team.visibility);
+  const labels = useLabels();
+  const [labelId, setLabelId] = useState<string | null>(team.label?.id ?? null);
+  const [asked, setVisibility] = useState<number>(team.visibility);
+  const privacy = labels.find((label) => label.id === labelId)?.privacy ?? null;
+  const visibility = privacy ?? asked;
   const [settings, setSettings] = useState<TeamSettings>(team.settings);
   const tags = (key: string) => key.endsWith("ManageTags");
   return <form className="bc-admin-form" aria-label={t("admin.teams.editOf", { name: team.name })} onSubmit={(event) => {
     event.preventDefault();
-    run(adminTeamsApi.update(team.id, { name: name.trim(), description: description.trim() || null, visibility, settings }));
+    run(adminTeamsApi.update(team.id, { name: name.trim(), description: description.trim() || null, visibility, settings,
+      ...(labelId !== (team.label?.id ?? null) ? { labelId: labelId ?? NO_LABEL } : {}) }));
   }}>
     <label>{t("teams.name")}<input value={name} maxLength={256} onChange={(event) => setName(event.target.value)} /></label>
     <label>{t("teams.description")}<textarea value={description} maxLength={1024} onChange={(event) => setDescription(event.target.value)} /></label>
+    <TeamLabelSelect labels={team.visibility === TeamVisibility.OrgWide ? labels.filter((label) => label.privacy === null) : labels} value={labelId} onChange={setLabelId} />
     {team.visibility !== TeamVisibility.OrgWide && <label>{t("teams.visibility")}
-      <select value={visibility} onChange={(event) => setVisibility(Number(event.target.value))}>
+      <select value={visibility} disabled={privacy !== null} onChange={(event) => setVisibility(Number(event.target.value))}>
         <option value={TeamVisibility.Private}>{t("teams.private")}</option><option value={TeamVisibility.Public}>{t("teams.public")}</option>
       </select></label>}
     <fieldset><legend>{t("teams.permissions")}</legend>

@@ -704,6 +704,8 @@ export interface Team {
   /** Tags are on in the organisation, and whether its choice of who manages them holds in every team (T-895). */
   tagsEnabled?: boolean;
   tagsLocked?: boolean;
+  /** The team's sensitivity label (T-918). */
+  label?: import("./teamLabels").TeamLabel | null;
 }
 
 /** One team in the analytics across teams (T-593). */

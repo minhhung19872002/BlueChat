@@ -52,6 +52,36 @@ public sealed class Team : Entity
 
     /// <summary>jsonb: member and guest permissions, mention and fun settings.</summary>
     public string Settings { get; set; } = "{}";
+
+    /// <summary>The team's sensitivity label (T-918); a deleted label no longer counts.</summary>
+    public Guid? LabelId { get; set; }
+}
+
+/// <summary>team.labels: a sensitivity label for teams (T-918): what its teams' owners cannot change.</summary>
+public sealed class TeamLabel : Entity
+{
+    public required string Name { get; set; }
+
+    public string? Description { get; set; }
+
+    /// <summary>Public or private, locked while the label is on; null lets the owners choose.</summary>
+    public TeamVisibility? Privacy { get; set; }
+
+    public bool AllowGuests { get; set; } = true;
+
+    /// <summary>A private team with the label can be found by people who may discover private teams.</summary>
+    public bool Discoverable { get; set; } = true;
+
+    public TeamLabelSharing Sharing { get; set; }
+}
+
+/// <summary>Which other teams may be invited to the shared channels of a team with the label (T-918).</summary>
+public enum TeamLabelSharing
+{
+    Any,
+    InternalOnly,
+    SameLabelOnly,
+    PrivateTeamOnly,
 }
 
 /// <summary>team.team_members. A member who leaves or is removed is soft deleted; joining again adds a new row.</summary>

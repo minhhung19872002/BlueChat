@@ -22,6 +22,7 @@ import { BrandedReactionsAdmin } from "./BrandedReactionsAdmin";
 import { HolidaysAdmin } from "./HolidaysAdmin";
 import { MeetingThemesAdmin } from "./MeetingThemesAdmin";
 import { MeetingLabelsAdmin } from "./MeetingLabelsAdmin";
+import { TeamLabelsAdmin } from "./TeamLabelsAdmin";
 import { MeetingTemplatesAdmin } from "./MeetingTemplatesAdmin";
 import { RoomsAdmin } from "./RoomsAdmin";
 import "./AdminPage.css";
@@ -50,6 +51,7 @@ export default function AdminPage() {
   const sections: { group: Group; key: string; show: boolean; view: ReactElement }[] = [
     { group: "teams", key: "teams", show: teams, view: <TeamsAdmin canEdit={permissions.includes("chat.admin.teams.edit")} /> },
     { group: "teams", key: "templates", show: templates, view: <TemplatesAdmin /> },
+    { group: "teams", key: "teamLabels", show: policies, view: <TeamLabelsAdmin canEdit={permissions.includes("chat.admin.policies.edit")} /> },
     { group: "org", key: "policies", show: policies, view: <PoliciesAdmin canEdit={permissions.includes("chat.admin.policies.edit")} /> },
     { group: "org", key: "apps", show: policies, view: <AppsAdmin canEdit={permissions.includes("chat.admin.policies.edit")} /> },
     { group: "org", key: "bots", show: policies, view: <BotsAdmin canEdit={permissions.includes("chat.admin.policies.edit")} /> },

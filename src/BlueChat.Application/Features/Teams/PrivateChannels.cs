@@ -366,6 +366,7 @@ public sealed class ShareChannelWithTeamHandler(BlueChatDbContext db, ICurrentUs
         var target = await db.Teams.AsNoTracking().FirstOrDefaultAsync(item => item.Id == request.TargetTeamId, ct)
             ?? throw AppException.NotFound("team_not_found");
         TeamAccess.RequireActive(target);
+        await TeamLabelRules.RequireMayShareAsync(db, team, target, external: false, ct);
         var ownsTarget = await db.TeamMembers.AnyAsync(member => member.TeamId == target.Id && member.UserId == currentUser.UserId
             && member.Role == TeamMemberRole.Owner, ct);
         var now = clock.GetUtcNow();
@@ -531,6 +532,7 @@ public sealed class ApproveChannelShareHandler(BlueChatDbContext db, PrivateChan
         if (request.Approve)
         {
             TeamAccess.RequireActive(team);
+            await TeamLabelRules.RequireMayShareAsync(db, team, await db.Teams.AsNoTracking().SingleAsync(item => item.Id == request.TargetTeamId, ct), external: false, ct);
             share.Status = ChannelShareStatus.Active;
             share.ExpiresAt = null;
         }

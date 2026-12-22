@@ -48,9 +48,12 @@ public sealed class CreateTeamFromTeamHandler(BlueChatDbContext db, ICurrentUser
             throw AppException.BadRequest("teams_owned_full");
         }
 
+        // The copy carries the source's label (T-918), so copying a team is no way around it.
+        var label = await TeamLabelRules.OfAsync(db, source, ct);
         var team = new Team
         {
-            Name = request.Name.Trim(), Description = CreateTeamHandler.Clean(request.Description), Visibility = request.Visibility ?? source.Visibility,
+            Name = request.Name.Trim(), Description = CreateTeamHandler.Clean(request.Description), LabelId = label?.Id,
+            Visibility = TeamLabelRules.Privacy(label, request.Visibility ?? source.Visibility),
             Settings = request.CopySettings ? source.Settings : new TeamSettings().Serialize(),
         };
         await TeamLimits.RequireTeamRoomAsync(db, [currentUser.UserId], ct);
@@ -62,7 +65,7 @@ public sealed class CreateTeamFromTeamHandler(BlueChatDbContext db, ICurrentUser
                 .Join(db.Users.Where(user => user.Status == UserStatus.Active), member => member.UserId, user => user.Id, (member, _) => member).ToListAsync(ct);
             // Someone already in 1,000 teams is left out of the copy (T-332).
             var full = await TeamLimits.AtTeamLimitAsync(db, people.Select(person => person.UserId).ToList(), ct);
-            foreach (var person in people.Where(person => !full.Contains(person.UserId)))
+            foreach (var person in people.Where(person => !full.Contains(person.UserId) && (label is not { AllowGuests: false } || person.Role != TeamMemberRole.Guest)))
             {
                 db.TeamMembers.Add(new TeamMember { TeamId = team.Id, UserId = person.UserId, Role = person.Role });
                 access.Activity.Team(person.UserId, team.Id, ActivityKind.AddedToTeam);

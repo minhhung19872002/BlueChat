@@ -5,6 +5,8 @@ import { ApiError } from "../../api/client";
 import { ChannelRole, ChannelType, TeamRole, TeamVisibility, type DeletedChannel, type Person, type ChannelModeration, type ChannelShare, type TeamTemplate, type ChannelInvite, ChannelShareStatus, type PrivateChannelMember, type PrivateChannelSummary, type PublicTeam, type Team, type TeamJoinRequest, type TeamLink, type TeamMember, type TeamSettings, type TeamTag } from "../../api/types";
 import { PeoplePicker } from "../chat/ChatPeople";
 import "../chat/ChatWorkspace.css";
+import { NO_LABEL, type TeamLabel } from "../../api/teamLabels";
+import { TeamLabelSelect } from "./TeamLabelSelect";
 import { BuiltInAvatar, TEAM_AVATARS, avatarOf } from "./TeamAvatar";
 
 /** Runs an action and turns a failure into the message the server gave (or a generic one). */
@@ -29,16 +31,18 @@ function Panel({ title, onClose, children }: { title: string; onClose: () => voi
 }
 
 /** New team: name, optional description, private (default) or public, the first channel's name and first members. */
-export function CreateTeamPanel({ search, onCreate, onClose, ownedTeams = [], onCopy, templates = [], orgWide = false }: {
+export function CreateTeamPanel({ search, onCreate, onClose, ownedTeams = [], onCopy, templates = [], orgWide = false, labels = [] }: {
   /** The caller may make an org-wide team (admin, T-053). */
   orgWide?: boolean;
   search: (query: string) => Promise<Person[]>;
-  onCreate: (team: { name: string; description: string | null; visibility: number; firstChannelName: string; memberIds: string[]; templateId?: string | null }) => Promise<void>;
+  onCreate: (team: { name: string; description: string | null; visibility: number; firstChannelName: string; memberIds: string[]; templateId?: string | null; labelId?: string | null }) => Promise<void>;
+  /** The organisation's sensitivity labels (T-918). */
+  labels?: TeamLabel[];
   /** Templates to start from (T-051): BlueChat's own and the organisation's. */
   templates?: TeamTemplate[];
   onClose: () => void;
   /** Teams the user owns, offered as the source of a copy (T-052). */
-  ownedTeams?: { id: string; name: string }[];
+  ownedTeams?: { id: string; name: string; label?: TeamLabel | null }[];
   onCopy?: (sourceId: string, copy: { name: string; description: string | null; visibility: number | null; copyChannels: boolean; copySettings: boolean; copyMembers: boolean }) => Promise<void>;
 }) {
   const { t } = useTranslation();
@@ -53,7 +57,12 @@ export function CreateTeamPanel({ search, onCreate, onClose, ownedTeams = [], on
   const [parts, setParts] = useState({ copyChannels: true, copySettings: true, copyMembers: false });
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [visibility, setVisibility] = useState<number>(TeamVisibility.Private);
+  const [asked, setVisibility] = useState<number>(TeamVisibility.Private);
+  const [labelId, setLabelId] = useState<string | null>(null);
+  // A copy carries its source's label; a label that sets the privacy decides who can join.
+  const label = source !== null ? ownedTeams.find((team) => team.id === source)?.label : labels.find((item) => item.id === labelId);
+  const visibility = label?.privacy ?? asked;
+  const locked = label?.privacy != null;
   const [firstChannel, setFirstChannel] = useState(() => t("teams.firstChannelDefault"));
   const [people, setPeople] = useState<Person[]>([]);
   const { error, busy, run } = useAction();
@@ -77,7 +86,9 @@ export function CreateTeamPanel({ search, onCreate, onClose, ownedTeams = [], on
     </fieldset>}
     <input aria-label={t("teams.name")} placeholder={t("teams.name")} value={name} maxLength={256} onChange={(event) => setName(event.target.value)} />
     <textarea className="bc-team-textarea" aria-label={t("teams.description")} placeholder={t("teams.description")} value={description} maxLength={1024} onChange={(event) => setDescription(event.target.value)} />
-    <fieldset className="bc-team-choice"><legend>{t("teams.visibility")}</legend>
+    {source === null ? <TeamLabelSelect labels={labels} value={labelId} onChange={setLabelId} /> : label && <p className="bc-team-label-choice">{t("teams.labels.copied", { name: label.name })}</p>}
+    <fieldset className="bc-team-choice" disabled={locked}><legend>{t("teams.visibility")}</legend>
+      {locked && <small>{t("teams.labels.privacyLocked")}</small>}
       <label><input type="radio" name="bc-team-visibility" checked={visibility === TeamVisibility.Private} onChange={() => setVisibility(TeamVisibility.Private)} />{t("teams.private")}<small>{t("teams.privateHint")}</small></label>
       <label><input type="radio" name="bc-team-visibility" checked={visibility === TeamVisibility.Public} onChange={() => setVisibility(TeamVisibility.Public)} />{t("teams.public")}<small>{t("teams.publicHint")}</small></label>
       {orgWide && !template && <label><input type="radio" name="bc-team-visibility" checked={visibility === TeamVisibility.OrgWide} onChange={() => setVisibility(TeamVisibility.OrgWide)} />{t("teams.orgWide")}<small>{t("teams.orgWideHint")}</small></label>}
@@ -95,7 +106,7 @@ export function CreateTeamPanel({ search, onCreate, onClose, ownedTeams = [], on
     <button type="button" className="bc-people-primary" disabled={busy || !name.trim() || (source === null && !firstChannel.trim())} onClick={() => void run(() => source !== null && onCopy
       ? onCopy(source, { name: name.trim(), description: description.trim() || null, visibility, ...parts })
       : onCreate({ name: name.trim(), description: description.trim() || null, visibility, firstChannelName: firstChannel.trim(), memberIds: people.map((person) => person.userId),
-        templateId }))}>
+        templateId, ...(labelId ? { labelId } : {}) }))}>
       {t("teams.createAction")}</button>
   </Panel>;
 }
@@ -467,13 +478,15 @@ export function ChannelMembersPanel({ channelName, members, teamMembers, current
 }
 
 /** Team management: name and description, member permissions, members and roles, deleted channels, leaving. */
-export function TeamManagePanel({ team, members, currentUserId, deleted, search, onRename, onSettings, onAdd, onInviteGuest, onRole, onRemove, onRestore, onUnarchive, onLeave, onArchive, onRenew, onDelete, onCode, requests = [], onRequest, onAnswer, privateChannels = [], onDeletePrivate, tagsSection, appsSection, onImage, onAvatar, channelInvites = [], onAnswerInvite, onAnalytics, onClose }: {
+export function TeamManagePanel({ team, members, currentUserId, deleted, search, onRename, onSettings, onAdd, onInviteGuest, onRole, onRemove, onRestore, onUnarchive, onLeave, onArchive, onRenew, onDelete, onCode, requests = [], onRequest, onAnswer, privateChannels = [], onDeletePrivate, tagsSection, appsSection, onImage, onAvatar, channelInvites = [], onAnswerInvite, onAnalytics, onClose, labels = [] }: {
   team: Team;
   members: TeamMember[];
   currentUserId: string | null;
   deleted: DeletedChannel[];
   search: (query: string) => Promise<Person[]>;
-  onRename: (name: string, description: string | null, visibility: number) => Promise<void>;
+  onRename: (name: string, description: string | null, visibility: number, labelId?: string) => Promise<void>;
+  /** The organisation's sensitivity labels (T-918). */
+  labels?: TeamLabel[];
   onSettings: (settings: TeamSettings) => Promise<void>;
   onAdd: (userIds: string[]) => Promise<void>;
   /** Adds someone outside the organisation by e-mail as a guest (T-240). */
@@ -518,7 +531,11 @@ export function TeamManagePanel({ team, members, currentUserId, deleted, search,
   const [name, setName] = useState(team.name);
   const [linkCopied, setLinkCopied] = useState(false);
   const [description, setDescription] = useState(team.description ?? "");
-  const [visibility, setVisibility] = useState<number>(team.visibility);
+  const [asked, setVisibility] = useState<number>(team.visibility);
+  const [labelId, setLabelId] = useState<string | null>(team.label?.id ?? null);
+  const label = labels.find((item) => item.id === labelId) ?? (labelId !== null && labelId === team.label?.id ? team.label : null);
+  const visibility = label?.privacy ?? asked;
+  const relabelled = labelId !== (team.label?.id ?? null);
   const [people, setPeople] = useState<Person[]>([]);
   const { error, busy, run } = useAction();
   const canRestore = !team.archived && (owner || (team.myRole === TeamRole.Member && team.settings.membersCanDeleteRestoreChannels));
@@ -531,12 +548,13 @@ export function TeamManagePanel({ team, members, currentUserId, deleted, search,
       <h3>{t("teams.about")}</h3>
       <input aria-label={t("teams.name")} value={name} maxLength={256} onChange={(event) => setName(event.target.value)} />
       <textarea className="bc-team-textarea" aria-label={t("teams.description")} placeholder={t("teams.description")} value={description} maxLength={1024} onChange={(event) => setDescription(event.target.value)} />
+      <TeamLabelSelect labels={team.visibility === TeamVisibility.OrgWide ? labels.filter((item) => item.privacy === null) : labels} value={labelId} onChange={setLabelId} />
       {team.visibility !== TeamVisibility.OrgWide && <label>{t("teams.visibility")}{" "}
-        <select value={visibility} onChange={(event) => setVisibility(Number(event.target.value))}>
+        <select value={visibility} disabled={label?.privacy != null} onChange={(event) => setVisibility(Number(event.target.value))}>
           <option value={TeamVisibility.Private}>{t("teams.private")}</option>
           <option value={TeamVisibility.Public}>{t("teams.public")}</option>
-        </select></label>}
-      <button type="button" className="bc-people-primary" disabled={busy || !name.trim()} onClick={() => void run(() => onRename(name.trim(), description.trim() || null, visibility))}>{t("teams.save")}</button>
+        </select>{label?.privacy != null && <small> {t("teams.labels.privacyLocked")}</small>}</label>}
+      <button type="button" className="bc-people-primary" disabled={busy || !name.trim()} onClick={() => void run(() => onRename(name.trim(), description.trim() || null, visibility, ...(relabelled ? [labelId ?? NO_LABEL] : [])))}>{t("teams.save")}</button>
       {onImage && <div className="bc-team-danger">
         <label className="bc-chat-action bc-post-attach">{t(team.imageKey ? "teams.changeImage" : "teams.addImage")}
           <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" className="bc-teams-sr" disabled={busy}

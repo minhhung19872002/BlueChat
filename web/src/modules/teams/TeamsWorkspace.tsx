@@ -1,5 +1,5 @@
 import { PaneDivider, usePaneWidth } from "../../layout/PaneDivider";
-import { ArrowDownOutlined, BellOutlined, MailOutlined, ClockCircleOutlined, InboxOutlined, InfoCircleOutlined, LinkOutlined, ArrowLeftOutlined, ArrowUpOutlined, AuditOutlined, DeleteOutlined, ShareAltOutlined, DownOutlined, EditOutlined, EyeInvisibleOutlined, EyeOutlined, LockOutlined, PlusOutlined, PushpinOutlined, RightOutlined, SearchOutlined, SettingOutlined, TeamOutlined, UserOutlined, VideoCameraOutlined } from "@ant-design/icons";
+import { SafetyCertificateOutlined, ArrowDownOutlined, BellOutlined, MailOutlined, ClockCircleOutlined, InboxOutlined, InfoCircleOutlined, LinkOutlined, ArrowLeftOutlined, ArrowUpOutlined, AuditOutlined, DeleteOutlined, ShareAltOutlined, DownOutlined, EditOutlined, EyeInvisibleOutlined, EyeOutlined, LockOutlined, PlusOutlined, PushpinOutlined, RightOutlined, SearchOutlined, SettingOutlined, TeamOutlined, UserOutlined, VideoCameraOutlined } from "@ant-design/icons";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { TeamAvatar } from "./TeamAvatar";
@@ -33,7 +33,9 @@ export interface TeamSummary { id: string; name: string; channels: ChannelSummar
   /** May create private channels; and is a team owner (who may delete private channels). */
   canCreatePrivate?: boolean; isOwner?: boolean;
   /** When the team expires (T-741). */
-  expiresAt?: string | null }
+  expiresAt?: string | null;
+  /** The team's sensitivity label (T-918), shown on every channel of it. */
+  label?: { name: string; description: string | null } | null }
 export type TeamAction = "manage" | "addChannel" | "moveUp" | "moveDown" | "allChannels";
 export type ChannelAction = "edit" | "delete" | "pin" | "unpin" | "hide" | "show" | "members" | "moderation" | "notifications" | "find" | "copyLink" | "details" | "archive" | "restore" | "email";
 export interface ChannelSelection { teamId: string; channelId: string }
@@ -291,6 +293,7 @@ export function TeamsWorkspace({ teams, onMarkAllRead, selected, onSelect, unava
             onFocus={() => setCardOpen(true)} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setCardOpen(false); }}
             onKeyDown={(event) => { if (event.key === "Escape") setCardOpen(false); }}>
             <h2 tabIndex={channelCard ? 0 : undefined}>{selectedChannel.name}</h2><p>{selectedTeam.name}</p>{cardOpen && channelCard}</div>
+            {selectedTeam.label && <span className="bc-team-label" title={selectedTeam.label.description ?? undefined}><SafetyCertificateOutlined aria-hidden="true" /><span className="bc-teams-sr">{t("teams.labels.label")}: </span>{selectedTeam.label.name}</span>}
             {/* "Open channel details" (T-737). */}
             {onChannelAction && <button type="button" className="bc-team-tool" aria-label={t("teams.openChannelDetails", { name: selectedChannel.name })}
               onClick={() => onChannelAction({ teamId: homeOf(selectedTeam, selectedChannel), channelId: selectedChannel.id }, "details")}><InfoCircleOutlined aria-hidden="true" /></button>}

@@ -15,7 +15,9 @@ namespace BlueChat.Application.Features.Admin;
 public sealed record AdminTeamDto(Guid Id, string Name, TeamVisibility Visibility, int Members, int Owners, int Channels, bool Archived,
     DateTimeOffset CreatedAt, DateTimeOffset? DeletedAt, int Guests = 0, int PrivateChannels = 0, int SharedChannels = 0,
     // When the team expiration policy deletes it (T-741, T-898); null without the policy.
-    DateTimeOffset? ExpiresAt = null);
+    DateTimeOffset? ExpiresAt = null,
+    // The name of its sensitivity label (T-918).
+    string? Label = null);
 
 /// <summary>Every team of the organisation, by name; <c>Ownerless</c> only those without an owner; <c>Deleted</c> those deleted
 /// in the last <see cref="AdminTeamRules.RestoreWithin"/> (they can be restored); <c>ExpiresWithinDays</c> only those expiring so soon.</summary>
@@ -34,13 +36,15 @@ public sealed record AdminGetTeam(Guid TeamId) : IRequest<TeamDto>;
 /// An admin edits a team from outside it (T-898; Microsoft Learn "Manage teams in the Microsoft Teams admin center", updated 2026-12-09,
 /// read 2026-12-22: team name, description, privacy, member permissions, guest permissions).
 /// </summary>
-public sealed record AdminUpdateTeam(Guid TeamId, string Name, string? Description, TeamVisibility? Visibility, UpdateTeamSettings? Settings) : IRequest<TeamDto>;
+public sealed record AdminUpdateTeam(Guid TeamId, string Name, string? Description, TeamVisibility? Visibility, UpdateTeamSettings? Settings,
+    Guid? LabelId = null) : IRequest<TeamDto>;
 
 /// <summary>
 /// "Add a new team" (T-907; the same page: "give the team a name and description, set whether you want to make it a private or public
 /// team"). It is made for its owners: the admin is in it only when named among them.
 /// </summary>
-public sealed record AdminCreateTeam(string Name, string? Description, TeamVisibility Visibility, string FirstChannelName, IReadOnlyList<Guid> OwnerIds) : IRequest<TeamDto>;
+public sealed record AdminCreateTeam(string Name, string? Description, TeamVisibility Visibility, string FirstChannelName, IReadOnlyList<Guid> OwnerIds,
+    Guid? LabelId = null) : IRequest<TeamDto>;
 
 public sealed class AdminCreateTeamValidator : AbstractValidator<AdminCreateTeam>
 {
@@ -108,11 +112,12 @@ public sealed class GetAdminTeamsHandler(BlueChatDbContext db, ICurrentUser curr
             Members = db.TeamMembers.Count(m => m.TeamId == t.Id),
             Owners = db.TeamMembers.Count(m => m.TeamId == t.Id && m.Role == TeamMemberRole.Owner),
             Channels = db.Channels.Count(c => c.TeamId == t.Id),
+            Label = db.TeamLabels.Where(l => l.Id == t.LabelId).Select(l => l.Name).FirstOrDefault(),
         }).OrderBy(t => t.Name).Take(500).ToListAsync(ct);
         return rows.Where(t => !request.Ownerless || t.Owners == 0)
             .Select(t => new AdminTeamDto(t.Id, t.Name, t.Visibility, t.Members, t.Owners, t.Channels, t.ArchivedAt is not null, t.CreatedAt, t.DeletedAt,
                 t.Guests, t.Private, t.Shared,
-                t.DeletedAt is null ? TeamExpiry.ExpiresAt(new Team { Name = t.Name, CreatedAt = t.CreatedAt, RenewedAt = t.RenewedAt }, days, policySince) : null))
+                t.DeletedAt is null ? TeamExpiry.ExpiresAt(new Team { Name = t.Name, CreatedAt = t.CreatedAt, RenewedAt = t.RenewedAt }, days, policySince) : null, t.Label))
             .Where(t => expiring is null || t.ExpiresAt <= expiring).ToList();
     }
 }
@@ -162,10 +167,10 @@ public sealed class AdminUpdateTeamHandler(TeamAccess access, AuditWriter audit,
 {
     public Task<TeamDto> Handle(AdminUpdateTeam request, CancellationToken ct) =>
         AdminTeamActions.RunAsync(access, audit, user, "team.update", request.TeamId,
-            new { name = request.Name, visibility = request.Visibility?.ToString(), settings = request.Settings },
+            new { name = request.Name, visibility = request.Visibility?.ToString(), settings = request.Settings, labelId = request.LabelId },
             async () =>
             {
-                var team = await mediator.Send(new UpdateTeam(request.TeamId, request.Name, request.Description, request.Visibility), ct);
+                var team = await mediator.Send(new UpdateTeam(request.TeamId, request.Name, request.Description, request.Visibility, request.LabelId), ct);
                 return (request.Settings is { } settings ? await mediator.Send(settings with { TeamId = request.TeamId }, ct) : team) with { JoinCode = null };
             }, ct);
 }
@@ -183,6 +188,7 @@ public sealed class AdminCreateTeamHandler(BlueChatDbContext db, TeamAccess acce
             throw AppException.NotFound("user_not_found");
         }
 
+        var label = request.LabelId is { } labelId ? await TeamLabelRules.RequireAsync(db, labelId, ct) : null;
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         foreach (var owner in owners)
         {
@@ -195,7 +201,8 @@ public sealed class AdminCreateTeamHandler(BlueChatDbContext db, TeamAccess acce
         }
 
         await TeamLimits.RequireTeamRoomAsync(db, owners, ct);
-        var team = new Team { Name = request.Name.Trim(), Description = CreateTeamHandler.Clean(request.Description), Visibility = request.Visibility,
+        var team = new Team { Name = request.Name.Trim(), Description = CreateTeamHandler.Clean(request.Description),
+            Visibility = TeamLabelRules.Privacy(label, request.Visibility), LabelId = label?.Id,
             Settings = (await TagManagementDto.OfAsync(db, user.TenantId, ct)).ForNewTeam().Serialize() };
         db.Teams.Add(team);
         foreach (var owner in owners)
@@ -211,6 +218,11 @@ public sealed class AdminCreateTeamHandler(BlueChatDbContext db, TeamAccess acce
         await db.SaveChangesAsync(ct);
         await audit.WriteAsync(new AuditEntry("team.create", AuditResult.Success, user.TenantId, user.UserId, Entity: "team", EntityId: team.Id.ToString(),
             NewValueJson: JsonSerializer.Serialize(new { name = team.Name, visibility = team.Visibility.ToString(), owners })), ct);
+        if (label is not null)
+        {
+            await TeamLabelRules.AuditAsync(audit, user, team.Id, label, ct);
+        }
+
         await transaction.CommitAsync(ct);
         await access.PublishAsync(team.Id, null, ct);
         return await access.ToDtoAsync(team, TeamMemberRole.Owner, ct) with { JoinCode = null };

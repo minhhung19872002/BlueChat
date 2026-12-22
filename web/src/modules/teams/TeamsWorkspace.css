@@ -128,3 +128,15 @@
 /* Channel e-mail address (T-754). */
 .bc-channel-email-address { display: flex; gap: 0.5rem; }
 .bc-channel-email-address input { flex: 1; min-inline-size: 0; font-family: ui-monospace, monospace; }
+/* A team's sensitivity label (T-918): in the channel's header, and its choice in the team forms. */
+.bc-team-label { display: inline-flex; flex: none; align-items: center; gap: 0.35rem; max-inline-size: 14rem; padding: 0.15rem 0.6rem; border: 1px solid var(--bc-border); border-radius: 1rem; color: var(--bc-textMuted); font-size: 0.8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bc-team-label-choice { display: grid; gap: 0.25rem; margin: 0; }
+.bc-team-label-choice small { color: var(--bc-textMuted); }
+.bc-team-choice > small { grid-column: 1 / -1; }
+.bc-team-panel label > select { padding: 0.35rem 0.5rem; border: 1px solid var(--bc-border); border-radius: 0.5rem; background: var(--bc-surface); color: var(--bc-text); font: inherit; }
+/* On a phone the channel's buttons go under its name instead of off the screen (BUG-154). */
+@media (max-width: 720px) {
+  .bc-teams-detail-header { flex-wrap: wrap; gap: 0.4rem 0.6rem; }
+  .bc-teams-detail-header > div { flex: 1 1 9rem; min-inline-size: 0; }
+  .bc-teams-detail-header .bc-team-tool:first-of-type { margin-inline-start: 0; }
+}

@@ -16,6 +16,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { channelLeftOn, keepChannelTab } from "./channelLeftAs";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
+import { teamLabelsApi } from "../../api/teamLabels";
 import { withDlpReason } from "../../api/dlp";
 import { ChannelRole, ChannelType, TeamRole, type ChannelShare, type ChannelPost, type Team, type UserEvent } from "../../api/types";
 import { onEvent } from "../../realtime/gateway";
@@ -167,6 +168,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
   const manageOwner = manageId !== null && (teams.data ?? []).some((team) => team.id === manageId && team.myRole === TeamRole.Owner);
   const teamTags = useQuery({ queryKey: ["teams", manageId ?? "none", "tags"], queryFn: () => api.teamTags(manageId!), enabled: manageId !== null });
   const privateChannels = useQuery({ queryKey: ["teams", manageId ?? "none", "private"], queryFn: () => api.privateChannels(manageId!), enabled: manageOwner });
+  const labels = useQuery({ queryKey: ["team-labels"], queryFn: teamLabelsApi.list, enabled: panel?.kind === "create" || panel?.kind === "manage" });
   const templates = useQuery({ queryKey: ["teams", "templates", i18n.language], queryFn: api.teamTemplates, enabled: panel?.kind === "create" });
   const channelInvites = useQuery({ queryKey: ["teams", manageId ?? "none", "channel-invites"], queryFn: () => api.channelInvites(manageId!), enabled: manageOwner });
   const peopleTeamId = panel && "teamId" in panel ? panel.teamId : null;
@@ -230,7 +232,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     }
   }, [link, teams.isSuccess]);
   const summaries: TeamSummary[] = useMemo(() => list.map((team) => ({
-    id: team.id, name: team.name, archived: team.archived, imageKey: team.imageKey, sharedOnly: team.sharedOnly, expiresAt: team.expiresAt, ...channelRights(team, privateAllowed),
+    id: team.id, name: team.name, archived: team.archived, imageKey: team.imageKey, sharedOnly: team.sharedOnly, expiresAt: team.expiresAt, label: team.label, ...channelRights(team, privateAllowed),
     channels: team.channels.map((channel) => ({ id: channel.id, name: channel.name, description: channel.description, isGeneral: channel.isGeneral,
       hidden: channel.hidden, pinnedOrder: channel.pinnedOrder, isPrivate: channel.type !== ChannelType.Standard, isShared: channel.type === ChannelType.Shared, meetingLive: channel.meetingLive, archived: channel.archived, channelOwner: channel.myChannelRole === ChannelRole.Owner,
       hostTeamId: channel.hostTeamId })),
@@ -328,8 +330,8 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
 
   let panelView = null;
   if (panel?.kind === "create") {
-    panelView = <CreateTeamPanel search={api.people} onClose={() => setPanel(null)} templates={templates.data ?? []} orgWide={canOrgWide}
-      ownedTeams={list.filter((team) => team.myRole === TeamRole.Owner).map((team) => ({ id: team.id, name: team.name }))}
+    panelView = <CreateTeamPanel search={api.people} onClose={() => setPanel(null)} templates={templates.data ?? []} orgWide={canOrgWide} labels={labels.data ?? []}
+      ownedTeams={list.filter((team) => team.myRole === TeamRole.Owner).map((team) => ({ id: team.id, name: team.name, label: team.label }))}
       onCopy={async (sourceId, body) => {
         const team = await api.copyTeam(sourceId, body);
         await refresh();
@@ -467,7 +469,8 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     if (team) {
       panelView = <TeamManagePanel key={team.id} team={team} members={members.data ?? []} deleted={deleted.data ?? []} currentUserId={currentUserId} search={api.people}
         onClose={() => setPanel(null)} onAnalytics={() => setPanel({ kind: "analytics", teamId: team.id })}
-        onRename={async (name, description, visibility) => { await api.updateTeam(team.id, name, description, visibility); await refresh(); }}
+        labels={labels.data ?? []}
+        onRename={async (name, description, visibility, labelId) => { await api.updateTeam(team.id, name, description, visibility, labelId); await refresh(); }}
         onSettings={async (settings) => { await api.updateTeamSettings(team.id, settings); await refresh(); }}
         onAdd={async (userIds) => { await api.addTeamMembers(team.id, userIds, TeamRole.Member); await reloadManaged(team.id); }}
         onInviteGuest={async (email, displayName) => { await api.inviteTeamGuest(team.id, email, displayName); await reloadManaged(team.id); }}

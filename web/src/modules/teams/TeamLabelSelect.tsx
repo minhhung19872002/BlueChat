@@ -1,0 +1,31 @@
+import { useTranslation } from "react-i18next";
+import type { TeamLabel } from "../../api/teamLabels";
+import { TeamVisibility } from "../../api/types";
+
+/** What a team label enforces, in words (T-918). */
+export function TeamLabelRules({ label }: { label: TeamLabel }) {
+  const { t } = useTranslation();
+  const parts = [
+    label.privacy !== null && `${t("teams.visibility")}: ${t(label.privacy === TeamVisibility.Public ? "teams.public" : "teams.private")}`,
+    !label.allowGuests && t("teams.labels.noGuests"),
+    !label.discoverable && t("teams.labels.hidden"),
+    label.sharing > 0 && t(`teams.labels.sharing${label.sharing}`),
+  ].filter(Boolean);
+  return <small>{parts.length > 0 ? parts.join(" · ") : t("teams.labels.nothingSet")}</small>;
+}
+
+/** Chooses a team's sensitivity label; nothing when the organisation has none. */
+export function TeamLabelSelect({ labels, value, onChange }: { labels: TeamLabel[]; value: string | null; onChange: (id: string | null) => void }) {
+  const { t } = useTranslation();
+  const chosen = labels.find((label) => label.id === value);
+  if (labels.length === 0) return null;
+  return <div className="bc-team-label-choice">
+    <label>{t("teams.labels.label")}{" "}
+      <select value={value ?? ""} onChange={(event) => onChange(event.target.value || null)}>
+        <option value="">{t("teams.labels.none")}</option>
+        {labels.map((label) => <option key={label.id} value={label.id}>{label.name}</option>)}
+      </select></label>
+    {chosen?.description && <small>{chosen.description}</small>}
+    {chosen && <TeamLabelRules label={chosen} />}
+  </div>;
+}

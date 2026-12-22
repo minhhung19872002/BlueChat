@@ -128,6 +128,8 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<MeetingLabel> MeetingLabels => Set<MeetingLabel>();
 
+    public DbSet<TeamLabel> TeamLabels => Set<TeamLabel>();
+
     public DbSet<MeetingTemplate> MeetingTemplates => Set<MeetingTemplate>();
 
     public DbSet<ChannelEmail> ChannelEmails => Set<ChannelEmail>();
@@ -1051,6 +1053,17 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             // Names are unique among the organisation's templates, and among each person's own (T-753).
             e.HasIndex(x => new { x.TenantId, x.Name }).IsUnique().HasFilter("deleted_at IS NULL AND owner_id IS NULL");
             e.HasIndex(x => new { x.TenantId, x.OwnerId, x.Name }).IsUnique().HasFilter("deleted_at IS NULL AND owner_id IS NOT NULL");
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<TeamLabel>(e =>
+        {
+            e.ToTable("labels", "team");
+            e.Property(x => x.Name).HasMaxLength(64);
+            e.Property(x => x.Description).HasMaxLength(256);
+            e.Property(x => x.Privacy).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Sharing).HasConversion<string>().HasMaxLength(20);
+            e.HasIndex(x => new { x.TenantId, x.Name }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 
