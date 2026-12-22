@@ -9305,6 +9305,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<bool>("Anyone")
+                        .HasColumnType("boolean")
+                        .HasColumnName("anyone");
+
                     b.Property<Guid?>("ChannelId")
                         .HasColumnType("uuid")
                         .HasColumnName("channel_id");
@@ -9329,6 +9333,11 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("deleted_at");
 
+                    b.Property<string>("Emoji")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("emoji");
+
                     b.Property<bool>("Enabled")
                         .HasColumnType("boolean")
                         .HasColumnName("enabled");
@@ -9336,6 +9345,22 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                     b.Property<int>("FailureCount")
                         .HasColumnType("integer")
                         .HasColumnName("failure_count");
+
+                    b.Property<bool>("FirstOnly")
+                        .HasColumnType("boolean")
+                        .HasColumnName("first_only");
+
+                    b.Property<Guid?>("ForwardChannelId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("forward_channel_id");
+
+                    b.Property<Guid?>("ForwardConversationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("forward_conversation_id");
+
+                    b.Property<Guid?>("ForwardTeamId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("forward_team_id");
 
                     b.Property<DateTimeOffset?>("LastRunAt")
                         .HasColumnType("timestamp with time zone")
@@ -9362,6 +9387,14 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("RetryAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("retry_at");
+
+                    b.Property<string>("Start")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("Schedule")
+                        .HasColumnName("start");
 
                     b.Property<Guid?>("TeamId")
                         .HasColumnType("uuid")
@@ -9408,7 +9441,79 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                     b.HasIndex("TenantId", "OwnerId")
                         .HasDatabaseName("ix_workflows_tenant_id_owner_id");
 
+                    b.HasIndex("TenantId", "ConversationId", "ChannelId")
+                        .HasDatabaseName("ix_workflows_tenant_id_conversation_id_channel_id")
+                        .HasFilter("start = 'Reaction' AND enabled AND deleted_at IS NULL");
+
                     b.ToTable("workflows", "chat");
+                });
+
+            modelBuilder.Entity("BlueChat.Domain.WorkflowRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ConversationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("conversation_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("message_id");
+
+                    b.Property<DateTimeOffset?>("RanAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ran_at");
+
+                    b.Property<Guid>("ReactorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reactor_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<Guid>("WorkflowId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workflow_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_workflow_runs");
+
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("ix_workflow_runs_created_at")
+                        .HasFilter("ran_at IS NULL AND deleted_at IS NULL");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_workflow_runs_tenant_id");
+
+                    b.HasIndex("TenantId", "WorkflowId", "MessageId", "ReactorId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_workflow_runs_tenant_id_workflow_id_message_id_reactor_id")
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.ToTable("workflow_runs", "chat");
                 });
 #pragma warning restore 612, 618
         }

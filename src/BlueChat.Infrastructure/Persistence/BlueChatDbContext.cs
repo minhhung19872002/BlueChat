@@ -176,6 +176,8 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<Workflow> Workflows => Set<Workflow>();
 
+    public DbSet<WorkflowRun> WorkflowRuns => Set<WorkflowRun>();
+
     public DbSet<RetentionPolicy> RetentionPolicies => Set<RetentionPolicy>();
 
     public DbSet<LegalHold> LegalHolds => Set<LegalHold>();
@@ -726,8 +728,19 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.Property(x => x.Name).HasMaxLength(80);
             e.Property(x => x.Text).HasMaxLength(4000);
             e.Property(x => x.TimeZone).HasMaxLength(64);
+            e.Property(x => x.Start).HasConversion<string>().HasMaxLength(20).HasDefaultValue(WorkflowStart.Schedule).HasSentinel(WorkflowStart.Schedule);
+            e.Property(x => x.Emoji).HasMaxLength(64);
             e.HasIndex(x => new { x.TenantId, x.OwnerId });
             e.HasIndex(x => x.NextRunAt).HasFilter("enabled AND deleted_at IS NULL");
+            e.HasIndex(x => new { x.TenantId, x.ConversationId, x.ChannelId }).HasFilter("start = 'Reaction' AND enabled AND deleted_at IS NULL");
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<WorkflowRun>(e =>
+        {
+            e.ToTable("workflow_runs", "chat");
+            e.HasIndex(x => new { x.TenantId, x.WorkflowId, x.MessageId, x.ReactorId }).IsUnique().HasFilter("deleted_at IS NULL");
+            e.HasIndex(x => x.CreatedAt).HasFilter("ran_at IS NULL AND deleted_at IS NULL");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

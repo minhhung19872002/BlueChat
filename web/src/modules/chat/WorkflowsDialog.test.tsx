@@ -5,13 +5,16 @@ import "../../i18n";
 
 const api = { mine: vi.fn(), create: vi.fn(), update: vi.fn(), setEnabled: vi.fn(), remove: vi.fn() };
 vi.mock("../../api/workflows", () => ({ workflowsApi: api }));
+vi.mock("../../api/client", async (original) => ({ ...(await original<object>()), api: { selfConversation: () => Promise.resolve({ id: "self", title: null }) } }));
+vi.mock("./EmojiPicker", () => ({ EmojiPicker: ({ onPick }: { onPick: (emoji: string) => void }) => <><input aria-label="find" /><button type="button" onClick={() => onPick("📌")}>pick</button></> }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 const { WorkflowsDialog } = await import("./WorkflowsDialog");
 const item = { id: "w1", name: "Standup", text: "What is on today?", weekdays: 0b0000101, dayOfMonth: null, minuteOfDay: 545, timeZone: "Asia/Ho_Chi_Minh",
-  conversationId: "c1", teamId: null, channelId: null, enabled: true, nextRunAt: "2026-12-23T02:05:00Z", lastRunAt: null, lastRunFailed: false };
+  conversationId: "c1", teamId: null, channelId: null, enabled: true, nextRunAt: "2026-12-23T02:05:00Z", lastRunAt: null, lastRunFailed: false,
+  start: 0, emoji: null, firstOnly: false, anyone: false, forwardConversationId: null, forwardTeamId: null, forwardChannelId: null };
 const show = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-  <WorkflowsDialog target={{ conversationId: "c1" }} onClose={() => undefined} /></QueryClientProvider>);
+  <WorkflowsDialog target={{ conversationId: "c1" }} places={[{ id: "c1", title: "Here" }, { id: "channel:t1:k1", title: "# Desk · Ops" }]} onClose={() => undefined} /></QueryClientProvider>);
 
 describe("workflows dialog", () => {
   it("creates a message on chosen weekdays, or on a day of the month (T-911)", async () => {
@@ -35,6 +38,28 @@ describe("workflows dialog", () => {
     fireEvent.change(screen.getByLabelText("Day of the month"), { target: { value: "31" } });
     expect(screen.getByText(/last day/)).toBeTruthy();
     expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+
+  it("forwards a message when a chosen emoji is added, and says so in the list (T-912)", async () => {
+    api.mine.mockResolvedValue([{ ...item, name: "Keep", text: "", start: 1, emoji: "📌", nextRunAt: null, forwardConversationId: "self" }]);
+    api.create.mockResolvedValue({});
+    show();
+    expect(await screen.findByText("When I react with 📌 → forwards it to my own chat")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Desk" } });
+    fireEvent.change(screen.getByLabelText("Starts when"), { target: { value: "1" } });
+    expect(screen.queryByLabelText("Time")).toBeNull();
+    const then = screen.getByLabelText("Then");
+    expect(Array.from(then.querySelectorAll("option")).map((option) => option.textContent)).toEqual(["Reply to the message", "Forward the message to my own chat", "Forward the message to # Desk · Ops"]);
+    fireEvent.change(then, { target: { value: "channel:t1:k1" } });
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Create workflow" }).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Emoji" }));
+    expect(fireEvent.keyDown(screen.getByLabelText("find"), { key: "Enter" })).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "pick" }));
+    fireEvent.change(screen.getByLabelText("Who can start it"), { target: { value: "anyone" } });
+    fireEvent.change(screen.getByLabelText("How often"), { target: { value: "first" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create workflow" }));
+    await waitFor(() => expect(api.create).toHaveBeenCalledWith({ conversationId: "c1" }, expect.objectContaining({ name: "Desk", text: "", start: 1, emoji: "📌",
+      anyone: true, firstOnly: true, forwardConversationId: null, forwardTeamId: "t1", forwardChannelId: "k1" })));
   });
 
   it("edits, turns off and says when runs were refused (T-911)", async () => {

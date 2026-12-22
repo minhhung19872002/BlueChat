@@ -2,7 +2,11 @@ import { request } from "./client";
 import type { WebhookTarget } from "./webhooks";
 
 /** What the owner fills in: `weekdays` has bit 0 = Monday; `dayOfMonth` is used instead when set. */
-export interface WorkflowDraft { name: string; text: string; weekdays: number; dayOfMonth: number | null; minuteOfDay: number; timeZone: string }
+export interface WorkflowDraft { name: string; text: string; weekdays: number; dayOfMonth: number | null; minuteOfDay: number; timeZone: string;
+  /** What starts it: 0 the schedule, 1 a reaction with `emoji` (T-912), by me or by `anyone`, once a person or for the `firstOnly`. */
+  start: 0 | 1; emoji: string | null; firstOnly: boolean; anyone: boolean;
+  /** Where the message reacted to is forwarded; none: the text answers it. */
+  forwardConversationId: string | null; forwardTeamId: string | null; forwardChannelId: string | null }
 
 /** A message posted into a chat or channel on a schedule, as its owner (T-911). */
 export interface Workflow extends WorkflowDraft {

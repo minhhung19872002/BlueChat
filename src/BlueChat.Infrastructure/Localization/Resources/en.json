@@ -198,6 +198,7 @@
   "error.workflow_name_invalid": "Enter a name of up to 80 characters.",
   "error.workflow_text_invalid": "Enter a message of up to 4,000 characters.",
   "error.workflow_schedule_invalid": "Choose at least one weekday or a day of the month, and a time.",
+  "error.workflow_reaction_invalid": "Choose an emoji and at most one place to forward to.",
   "error.workflow_target_invalid": "Choose one chat or one channel.",
   "error.workflow_limit": "You have reached the limit of 50 workflows.",
   "error.workflow_not_found": "This workflow does not exist.",

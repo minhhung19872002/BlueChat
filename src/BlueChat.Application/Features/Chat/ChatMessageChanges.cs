@@ -186,7 +186,7 @@ public sealed class SetMessageDeletedHandler(IMessageStore store, ExternalChatRe
 }
 
 public sealed class SetMessageReactionHandler(IMessageStore store, BlueChatDbContext db, IPolicyResolver policies, ICurrentUser currentUser,
-    ExternalChatRelay external)
+    ExternalChatRelay external, Apps.WorkflowReactions workflows)
     : IRequestHandler<SetMessageReaction, MessageDto>
 {
     public async Task<MessageDto> Handle(SetMessageReaction request, CancellationToken ct)
@@ -196,6 +196,11 @@ public sealed class SetMessageReactionHandler(IMessageStore store, BlueChatDbCon
         var stored = await store.SetReactionAsync(request.ConversationId, request.MessageId, request.Emoji, request.Present, ct);
         await external.QueueAsync(request.ConversationId, ExternalChatRelay.React, stored.ClientMessageId,
             new { emoji = request.Emoji, present = request.Present }, ct);
+        if (request.Present)
+        {
+            await workflows.ReactedAsync(request.ConversationId, null, request.MessageId, request.Emoji, ct);
+        }
+
         return SendMessageHandler.ToDto(stored);
     }
 }

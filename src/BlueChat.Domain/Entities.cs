@@ -576,7 +576,31 @@ public sealed class IncomingWebhook : Entity
     public DateTimeOffset? LastUsedAt { get; set; }
 }
 
-/// <summary>chat.workflows (T-911): a message posted into one chat or channel on a schedule, as its owner.</summary>
+/// <summary>What starts a workflow.</summary>
+public enum WorkflowStart
+{
+    Schedule,
+    /// <summary>Someone reacts to a message there with the chosen emoji (T-912).</summary>
+    Reaction,
+}
+
+/// <summary>chat.workflow_runs (T-912): a reaction that started a workflow. Unique per workflow, message and person (nobody when it runs
+/// for the first reaction only), so taking a reaction away and adding it again starts nothing.</summary>
+public sealed class WorkflowRun : Entity
+{
+    public Guid WorkflowId { get; set; }
+
+    /// <summary>The chat, or the channel post, holding the message.</summary>
+    public Guid ConversationId { get; set; }
+
+    public Guid MessageId { get; set; }
+
+    public Guid ReactorId { get; set; }
+
+    public DateTimeOffset? RanAt { get; set; }
+}
+
+/// <summary>chat.workflows (T-911): a message posted into one chat or channel, as its owner, on a schedule or after a reaction.</summary>
 public sealed class Workflow : Entity
 {
     public required string Name { get; set; }
@@ -601,6 +625,24 @@ public sealed class Workflow : Entity
     public int MinuteOfDay { get; set; }
 
     public required string TimeZone { get; set; }
+
+    public WorkflowStart Start { get; set; }
+
+    /// <summary>The reaction that starts it (an emoji or a custom emoji's key).</summary>
+    public string? Emoji { get; set; }
+
+    /// <summary>Only the first such reaction to a message; otherwise once for each person.</summary>
+    public bool FirstOnly { get; set; }
+
+    /// <summary>Anyone's reaction, not only the owner's.</summary>
+    public bool Anyone { get; set; }
+
+    /// <summary>Where the message reacted to is forwarded (a chat, or a channel); null: the text answers it where it is.</summary>
+    public Guid? ForwardConversationId { get; set; }
+
+    public Guid? ForwardTeamId { get; set; }
+
+    public Guid? ForwardChannelId { get; set; }
 
     public bool Enabled { get; set; } = true;
 

@@ -4,6 +4,7 @@ using BlueChat.Application.Features.Meetings;
 using BlueChat.Application.Features.People;
 using BlueChat.Application.Features.Teams;
 using BlueChat.Domain;
+using BlueChat.Infrastructure.Chat;
 using BlueChat.Infrastructure.Common;
 using BlueChat.Infrastructure.Identity;
 using BlueChat.Infrastructure.Persistence;
@@ -22,10 +23,19 @@ namespace BlueChat.Application.Features.Apps;
 /// Monday), or on <c>DayOfMonth</c> (the month's last day when it is shorter), at <c>MinuteOfDay</c> in <c>TimeZone</c>.
 /// </summary>
 public sealed record WorkflowDto(Guid Id, string Name, Guid? ConversationId, Guid? TeamId, Guid? ChannelId, string Text, int Weekdays, int? DayOfMonth,
-    int MinuteOfDay, string TimeZone, bool Enabled, DateTimeOffset? NextRunAt, DateTimeOffset? LastRunAt, bool LastRunFailed);
+    int MinuteOfDay, string TimeZone, bool Enabled, DateTimeOffset? NextRunAt, DateTimeOffset? LastRunAt, bool LastRunFailed, WorkflowStart Start,
+    string? Emoji, bool FirstOnly, bool Anyone, Guid? ForwardConversationId, Guid? ForwardTeamId, Guid? ForwardChannelId);
 
-/// <summary>What the owner fills in, when creating and when editing.</summary>
-public sealed record WorkflowDraft(string Name, string Text, int Weekdays, int? DayOfMonth, int MinuteOfDay, string TimeZone);
+/// <summary>
+/// What the owner fills in, when creating and when editing. With <c>Start</c> = Reaction (T-912) the days and time do not count: the text
+/// answers the message reacted to with <c>Emoji</c>, or goes with it to the chat or channel it is forwarded to (it may then be empty).
+/// </summary>
+public sealed record WorkflowDraft(string Name, string Text, int Weekdays, int? DayOfMonth, int MinuteOfDay, string TimeZone,
+    WorkflowStart Start = WorkflowStart.Schedule, string? Emoji = null, bool FirstOnly = false, bool Anyone = false,
+    Guid? ForwardConversationId = null, Guid? ForwardTeamId = null, Guid? ForwardChannelId = null)
+{
+    public bool Forwards => ForwardConversationId is not null || ForwardChannelId is not null;
+}
 
 public sealed record CreateWorkflow(Guid? ConversationId, Guid? TeamId, Guid? ChannelId, WorkflowDraft Draft) : IRequest<WorkflowDto>;
 
@@ -49,6 +59,9 @@ public static class WorkflowRules
 
     /// <summary>A run later than this (the service was down) is skipped: a morning reminder is no use in the evening.</summary>
     public static readonly TimeSpan Lateness = TimeSpan.FromHours(1);
+
+    /// <summary>The planned time of a workflow that a reaction starts.</summary>
+    private static readonly DateTimeOffset Never = new(9999, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
     /// <summary>The first run strictly after <paramref name="after"/>. A time the clock skips in spring runs an hour later.</summary>
     public static DateTimeOffset Next(int weekdays, int? dayOfMonth, int minuteOfDay, string timeZone, DateTimeOffset after)
@@ -82,7 +95,7 @@ public static class WorkflowRules
         throw new InvalidOperationException("A workflow needs a weekday or a day of the month.");
     }
 
-    public static DateTimeOffset Next(Workflow w, DateTimeOffset after) => Next(w.Weekdays, w.DayOfMonth, w.MinuteOfDay, w.TimeZone, after);
+    public static DateTimeOffset Next(Workflow w, DateTimeOffset after) => w.Start == WorkflowStart.Reaction ? Never : Next(w.Weekdays, w.DayOfMonth, w.MinuteOfDay, w.TimeZone, after);
 
     public static void Apply(Workflow workflow, WorkflowDraft draft)
     {
@@ -92,23 +105,38 @@ public static class WorkflowRules
         workflow.DayOfMonth = draft.DayOfMonth;
         workflow.MinuteOfDay = draft.MinuteOfDay;
         workflow.TimeZone = draft.TimeZone;
+        var reaction = draft.Start == WorkflowStart.Reaction;
+        workflow.Start = draft.Start;
+        workflow.Emoji = reaction ? draft.Emoji : null;
+        workflow.FirstOnly = reaction && draft.FirstOnly;
+        workflow.Anyone = reaction && draft.Anyone;
+        workflow.ForwardConversationId = reaction ? draft.ForwardConversationId : null;
+        workflow.ForwardTeamId = reaction ? draft.ForwardTeamId : null;
+        workflow.ForwardChannelId = reaction ? draft.ForwardChannelId : null;
     }
 
     public static async Task<Workflow> MineAsync(BlueChatDbContext db, ICurrentUser user, Guid id, CancellationToken ct) =>
         await db.Workflows.FirstOrDefaultAsync(w => w.Id == id && w.OwnerId == user.UserId, ct) ?? throw AppException.NotFound("workflow_not_found");
 
     public static WorkflowDto ToDto(Workflow w) => new(w.Id, w.Name, w.ConversationId, w.TeamId, w.ChannelId, w.Text, w.Weekdays, w.DayOfMonth, w.MinuteOfDay,
-        w.TimeZone, w.Enabled, w.Enabled ? w.NextRunAt : null, w.LastRunAt, w.FailureCount > 0);
+        w.TimeZone, w.Enabled, w.Enabled && w.Start == WorkflowStart.Schedule ? w.NextRunAt : null, w.LastRunAt, w.FailureCount > 0, w.Start, w.Emoji, w.FirstOnly,
+        w.Anyone, w.ForwardConversationId, w.ForwardTeamId, w.ForwardChannelId);
 }
 
 public sealed class WorkflowDraftValidator : AbstractValidator<WorkflowDraft>
 {
     public WorkflowDraftValidator()
     {
+        RuleFor(d => d.Start).IsInEnum().WithErrorCode("workflow_reaction_invalid");
         RuleFor(d => d.Name).Must(n => n is not null && n.Trim().Length is > 0 and <= 80 && !n.Contains('\0')).WithErrorCode("workflow_name_invalid");
-        RuleFor(d => d.Text).Must(t => t is not null && t.Trim().Length is > 0 and <= 4000 && !t.Contains('\0')).WithErrorCode("workflow_text_invalid");
-        RuleFor(d => d).Must(d => (d.DayOfMonth is null ? d.Weekdays is > 0 and <= WorkflowRules.AllWeekdays : d.DayOfMonth is >= 1 and <= 31)
-            && d.MinuteOfDay is >= 0 and < 1440 && d.TimeZone is not null && MeetingRules.IsTimeZone(d.TimeZone)).WithErrorCode("workflow_schedule_invalid");
+        RuleFor(d => d).Must(d => d.Text is not null && d.Text.Length <= 4000 && !d.Text.Contains('\0')
+            && (d.Text.Trim().Length > 0 || (d.Start == WorkflowStart.Reaction && d.Forwards))).WithErrorCode("workflow_text_invalid");
+        RuleFor(d => d).Must(d => d.Start == WorkflowStart.Schedule || (d.Emoji is { Length: <= 64 } && Reactions.IsValid(d.Emoji)
+            && !(d.ForwardConversationId is not null && d.ForwardChannelId is not null) && d.ForwardTeamId is null == d.ForwardChannelId is null))
+            .WithErrorCode("workflow_reaction_invalid");
+        RuleFor(d => d).Must(d => d.TimeZone is not null && MeetingRules.IsTimeZone(d.TimeZone) && (d.Start == WorkflowStart.Reaction
+            || ((d.DayOfMonth is null ? d.Weekdays is > 0 and <= WorkflowRules.AllWeekdays : d.DayOfMonth is >= 1 and <= 31) && d.MinuteOfDay is >= 0 and < 1440)))
+            .WithErrorCode("workflow_schedule_invalid");
     }
 }
 
@@ -126,15 +154,13 @@ public sealed class UpdateWorkflowValidator : AbstractValidator<UpdateWorkflow>
     public UpdateWorkflowValidator() => RuleFor(r => r.Draft).SetValidator(new WorkflowDraftValidator());
 }
 
-public sealed class CreateWorkflowHandler(BlueChatDbContext db, ICurrentUser currentUser, ChannelPostAccess channels, IPolicyResolver policies, TimeProvider clock)
-    : IRequestHandler<CreateWorkflow, WorkflowDto>
+/// <summary>The owner must be able to post in a workflow's places when it is saved; each run checks again as the owner.</summary>
+internal static class WorkflowPlaces
 {
-    public async Task<WorkflowDto> Handle(CreateWorkflow request, CancellationToken ct)
+    public static async Task RequireMayPostAsync(BlueChatDbContext db, ICurrentUser currentUser, ChannelPostAccess channels, Guid? conversationId, Guid? teamId,
+        Guid? channelId, CancellationToken ct)
     {
-        await AppAccess.RequireAsync(policies, currentUser, BuiltInApps.Workflows, ct);
-        await GuestRules.RequireMemberAsync(db, currentUser, ct);
-        // The owner must be able to post there now; each run checks again as the owner.
-        if (request.ConversationId is { } chat)
+        if (conversationId is { } chat)
         {
             var member = await db.ConversationMembers.AnyAsync(m => m.ConversationId == chat && m.UserId == currentUser.UserId && m.LeftAt == null, ct)
                 && await db.Conversations.AnyAsync(c => c.Id == chat && c.Type != ConversationType.ChannelThread, ct);
@@ -142,12 +168,28 @@ public sealed class CreateWorkflowHandler(BlueChatDbContext db, ICurrentUser cur
             {
                 throw AppException.NotFound("conversation_not_found");
             }
+
+            return;
         }
-        else
-        {
-            var (_, channel) = await channels.RequireChannelAsync(request.TeamId!.Value, request.ChannelId!.Value, write: true, ct);
-            await channels.RequireMayWriteAsync(request.TeamId.Value, channel, reply: false, ct);
-        }
+
+        var (_, channel) = await channels.RequireChannelAsync(teamId!.Value, channelId!.Value, write: true, ct);
+        await channels.RequireMayWriteAsync(teamId.Value, channel, reply: false, ct);
+    }
+
+    public static Task RequireForwardAsync(BlueChatDbContext db, ICurrentUser currentUser, ChannelPostAccess channels, WorkflowDraft draft, CancellationToken ct) =>
+        draft.Start == WorkflowStart.Reaction && draft.Forwards
+            ? RequireMayPostAsync(db, currentUser, channels, draft.ForwardConversationId, draft.ForwardTeamId, draft.ForwardChannelId, ct) : Task.CompletedTask;
+}
+
+public sealed class CreateWorkflowHandler(BlueChatDbContext db, ICurrentUser currentUser, ChannelPostAccess channels, IPolicyResolver policies, TimeProvider clock)
+    : IRequestHandler<CreateWorkflow, WorkflowDto>
+{
+    public async Task<WorkflowDto> Handle(CreateWorkflow request, CancellationToken ct)
+    {
+        await AppAccess.RequireAsync(policies, currentUser, BuiltInApps.Workflows, ct);
+        await GuestRules.RequireMemberAsync(db, currentUser, ct);
+        await WorkflowPlaces.RequireMayPostAsync(db, currentUser, channels, request.ConversationId, request.TeamId, request.ChannelId, ct);
+        await WorkflowPlaces.RequireForwardAsync(db, currentUser, channels, request.Draft, ct);
 
         if (await db.Workflows.CountAsync(w => w.OwnerId == currentUser.UserId, ct) >= WorkflowRules.MaxPerOwner)
         {
@@ -175,13 +217,14 @@ public sealed class GetMyWorkflowsHandler(BlueChatDbContext db, ICurrentUser cur
             .OrderBy(w => w.Name).ThenBy(w => w.Id).ToListAsync(ct)).Select(WorkflowRules.ToDto).ToList();
 }
 
-public sealed class UpdateWorkflowHandler(BlueChatDbContext db, ICurrentUser currentUser, IPolicyResolver policies, TimeProvider clock)
+public sealed class UpdateWorkflowHandler(BlueChatDbContext db, ICurrentUser currentUser, ChannelPostAccess channels, IPolicyResolver policies, TimeProvider clock)
     : IRequestHandler<UpdateWorkflow, WorkflowDto>
 {
     public async Task<WorkflowDto> Handle(UpdateWorkflow request, CancellationToken ct)
     {
         await AppAccess.RequireAsync(policies, currentUser, BuiltInApps.Workflows, ct);
         var workflow = await WorkflowRules.MineAsync(db, currentUser, request.Id, ct);
+        await WorkflowPlaces.RequireForwardAsync(db, currentUser, channels, request.Draft, ct);
         WorkflowRules.Apply(workflow, request.Draft);
         workflow.NextRunAt = WorkflowRules.Next(workflow, clock.GetUtcNow());
         await db.SaveChangesAsync(ct);
@@ -218,6 +261,28 @@ public sealed class DeleteWorkflowHandler(BlueChatDbContext db, ICurrentUser cur
     }
 }
 
+/// <summary>Notes the workflows a reaction starts (T-912); <see cref="WorkflowRunner"/> runs them within seconds.</summary>
+public sealed class WorkflowReactions(BlueChatDbContext db, ICurrentUser currentUser, TimeProvider clock)
+{
+    /// <summary><paramref name="channelId"/> for a message in a channel's post, null in a chat.</summary>
+    public async Task ReactedAsync(Guid conversationId, Guid? channelId, Guid messageId, string emoji, CancellationToken ct)
+    {
+        var started = await db.Workflows.AsNoTracking().Where(w => w.Start == WorkflowStart.Reaction && w.Enabled && w.Emoji == emoji
+                && (channelId == null ? w.ConversationId == conversationId : w.ChannelId == channelId) && (w.Anyone || w.OwnerId == currentUser.UserId))
+            .Select(w => new { w.Id, w.FirstOnly }).ToListAsync(ct);
+        var now = clock.GetUtcNow();
+        foreach (var workflow in started)
+        {
+            await db.Database.ExecuteSqlAsync($"""
+                INSERT INTO chat.workflow_runs (id, tenant_id, workflow_id, conversation_id, message_id, reactor_id, created_at, updated_at)
+                VALUES ({Guid.CreateVersion7()}, {currentUser.TenantId}, {workflow.Id}, {conversationId}, {messageId},
+                    {(workflow.FirstOnly ? Guid.Empty : currentUser.UserId)}, {now}, {now})
+                ON CONFLICT DO NOTHING
+                """, ct);
+        }
+    }
+}
+
 /// <summary>
 /// Runs the workflows that are due (T-911). Rows are claimed with <c>FOR UPDATE SKIP LOCKED</c> and stay locked while they post, so several
 /// API nodes never run one twice; the message's client id comes from the workflow and the planned time, so a run repeated after a crash
@@ -246,10 +311,7 @@ public sealed class WorkflowRunner(BlueChatDbContext db, IServiceScopeFactory sc
             {
                 try
                 {
-                    var failure = await PostAsync(workflow, ct);
-                    workflow.LastRunAt = now;
-                    workflow.FailureCount = failure is null ? 0 : workflow.FailureCount + 1;
-                    workflow.Enabled = workflow.FailureCount < WorkflowRules.FailuresBeforeOff;
+                    Ran(workflow, await PostAsync(workflow, null, ct), now);
                 }
                 catch (Exception error) when (error is not OperationCanceledException || !ct.IsCancellationRequested)
                 {
@@ -269,8 +331,54 @@ public sealed class WorkflowRunner(BlueChatDbContext db, IServiceScopeFactory sc
         return due.Count;
     }
 
-    /// <summary>Null when posted, otherwise the code of what stopped it.</summary>
-    private async Task<string?> PostAsync(Workflow workflow, CancellationToken ct)
+    private static void Ran(Workflow workflow, string? failure, DateTimeOffset now)
+    {
+        workflow.LastRunAt = now;
+        workflow.FailureCount = failure is null ? 0 : workflow.FailureCount + 1;
+        workflow.Enabled = workflow.Enabled && workflow.FailureCount < WorkflowRules.FailuresBeforeOff;
+    }
+
+    /// <summary>Runs what reactions started (T-912), oldest first; one of a workflow deleted or turned off meanwhile is dropped.</summary>
+    public async Task<int> RunReactionsAsync(DateTimeOffset now, CancellationToken ct)
+    {
+        db.ChangeTracker.Clear();
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var runs = await db.WorkflowRuns.FromSql($"""
+                SELECT * FROM chat.workflow_runs
+                WHERE deleted_at IS NULL AND ran_at IS NULL
+                ORDER BY created_at
+                LIMIT {BatchSize}
+                FOR UPDATE SKIP LOCKED
+                """).IgnoreQueryFilters().ToListAsync(ct);
+        var ids = runs.Select(r => r.WorkflowId).Distinct().ToList();
+        var workflows = await db.Workflows.IgnoreQueryFilters().Where(w => ids.Contains(w.Id) && w.DeletedAt == null).ToDictionaryAsync(w => w.Id, ct);
+        foreach (var run in runs)
+        {
+            if (workflows.TryGetValue(run.WorkflowId, out var workflow) && workflow.Enabled && workflow.Start == WorkflowStart.Reaction
+                && now - run.CreatedAt <= WorkflowRules.Lateness)
+            {
+                try
+                {
+                    Ran(workflow, await PostAsync(workflow, run, ct), now);
+                }
+                catch (Exception error) when (error is not OperationCanceledException || !ct.IsCancellationRequested)
+                {
+                    // Database or network: tried again at the next pass, for up to an hour.
+                    log.LogError(error, "Workflow {WorkflowId} could not run", run.WorkflowId);
+                    continue;
+                }
+            }
+
+            run.RanAt = now;
+        }
+
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return runs.Count(r => r.RanAt is not null);
+    }
+
+    /// <summary>Null when posted, otherwise the code of what stopped it. <paramref name="run"/>: the reaction that started it.</summary>
+    private async Task<string?> PostAsync(Workflow workflow, WorkflowRun? run, CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
         if (await scope.ServiceProvider.GetRequiredService<JobIdentity>().ActAsAsync(workflow.TenantId, workflow.OwnerId, ct) != ResolveFailure.None)
@@ -283,6 +391,12 @@ public sealed class WorkflowRunner(BlueChatDbContext db, IServiceScopeFactory sc
             await AppAccess.RequireAsync(scope.ServiceProvider.GetRequiredService<IPolicyResolver>(), scope.ServiceProvider.GetRequiredService<ICurrentUser>(),
                 BuiltInApps.Workflows, ct);
             var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
+            if (run is not null)
+            {
+                await AnswerAsync(mediator, workflow, run, ct);
+                return null;
+            }
+
             var id = RunId(workflow.Id, workflow.NextRunAt);
             if (workflow.ConversationId is { } chat)
             {
@@ -302,6 +416,28 @@ public sealed class WorkflowRunner(BlueChatDbContext db, IServiceScopeFactory sc
         }
     }
 
+    /// <summary>Answers the message reacted to where it is, or forwards it with the text.</summary>
+    private static async Task AnswerAsync(IMediator mediator, Workflow workflow, WorkflowRun run, CancellationToken ct)
+    {
+        IReadOnlyList<ForwardSource> source = [new ForwardSource(run.ConversationId, run.MessageId)];
+        if (workflow.ForwardConversationId is { } chat)
+        {
+            await mediator.Send(new SendMessage(chat, run.Id, workflow.Text, MessageImportance.Normal, Forward: source, Via: workflow.Name), ct);
+        }
+        else if (workflow.ForwardChannelId is { } channel)
+        {
+            await mediator.Send(new CreateChannelPost(workflow.ForwardTeamId!.Value, channel, run.Id, null, workflow.Text, null, Via: workflow.Name, Forward: source), ct);
+        }
+        else if (workflow.ChannelId is { } here)
+        {
+            await mediator.Send(new ReplyToChannelPost(workflow.TeamId!.Value, here, run.ConversationId, run.Id, workflow.Text, null, Via: workflow.Name), ct);
+        }
+        else
+        {
+            await mediator.Send(new SendMessage(run.ConversationId, run.Id, workflow.Text, MessageImportance.Normal, run.MessageId, Via: workflow.Name), ct);
+        }
+    }
+
     private static Guid RunId(Guid workflow, DateTimeOffset at)
     {
         Span<byte> bytes = stackalloc byte[24];
@@ -316,14 +452,15 @@ public sealed class WorkflowWorker(IServiceScopeFactory scopes, TimeProvider clo
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(10), clock);
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5), clock);
         do
         {
             try
             {
                 await using var scope = scopes.CreateAsyncScope();
                 var runner = scope.ServiceProvider.GetRequiredService<WorkflowRunner>();
-                while (await runner.RunDueAsync(clock.GetUtcNow(), stoppingToken) == WorkflowRunner.BatchSize)
+                while (await runner.RunReactionsAsync(clock.GetUtcNow(), stoppingToken) == WorkflowRunner.BatchSize
+                    || await runner.RunDueAsync(clock.GetUtcNow(), stoppingToken) == WorkflowRunner.BatchSize)
                 {
                     // A full batch means more may be due; keep going before sleeping.
                 }

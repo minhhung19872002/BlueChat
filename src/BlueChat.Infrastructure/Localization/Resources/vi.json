@@ -198,6 +198,7 @@
   "error.workflow_name_invalid": "Nhập tên dài tối đa 80 ký tự.",
   "error.workflow_text_invalid": "Nhập nội dung tin dài tối đa 4.000 ký tự.",
   "error.workflow_schedule_invalid": "Chọn ít nhất một ngày trong tuần hoặc một ngày trong tháng, và giờ gửi.",
+  "error.workflow_reaction_invalid": "Chọn một biểu tượng cảm xúc và tối đa một nơi để chuyển tiếp tới.",
   "error.workflow_target_invalid": "Chọn một cuộc trò chuyện hoặc một kênh.",
   "error.workflow_limit": "Bạn đã đạt giới hạn 50 quy trình.",
   "error.workflow_not_found": "Quy trình này không tồn tại.",

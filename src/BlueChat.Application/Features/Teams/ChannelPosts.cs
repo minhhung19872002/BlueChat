@@ -568,7 +568,7 @@ public sealed class SetChannelMessageDeletedHandler(IMessageStore store, Channel
 }
 
 public sealed class ReactToChannelMessageHandler(IMessageStore store, ChannelPostAccess access, BlueChatDbContext db, IPolicyResolver policies,
-    ICurrentUser currentUser) : IRequestHandler<ReactToChannelMessage, MessageDto>
+    ICurrentUser currentUser, Apps.WorkflowReactions workflows) : IRequestHandler<ReactToChannelMessage, MessageDto>
 {
     public async Task<MessageDto> Handle(ReactToChannelMessage request, CancellationToken ct)
     {
@@ -578,6 +578,11 @@ public sealed class ReactToChannelMessageHandler(IMessageStore store, ChannelPos
         await access.EnsureMemberAsync(request.PostId, ct);
         var stored = await store.SetReactionAsync(request.PostId, request.MessageId, request.Emoji, request.Present, ct);
         await access.PublishAsync(request.TeamId, request.ChannelId, request.PostId, ct);
+        if (request.Present)
+        {
+            await workflows.ReactedAsync(request.PostId, request.ChannelId, request.MessageId, request.Emoji, ct);
+        }
+
         return SendMessageHandler.ToDto(stored);
     }
 }

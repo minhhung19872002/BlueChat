@@ -806,7 +806,7 @@ export default function ChatPage() {
       setOpenChannel(null);
       setSelectedId(id);
     }} />}
-    {workflowsFor && <WorkflowsDialog target={{ conversationId: workflowsFor }} onClose={() => setWorkflowsFor(null)} />}
+    {workflowsFor && <WorkflowsDialog target={{ conversationId: workflowsFor }} places={[...conversations.filter((chat) => !chat.readOnlyNotice), ...channelTargets]} onClose={() => setWorkflowsFor(null)} />}
     {webhooksFor && <WebhooksDialog target={{ conversationId: webhooksFor }} onClose={() => setWebhooksFor(null)} />}
     {botsFor && <div className="bc-meeting-dialog" role="dialog" aria-label={t("bots.chatTitle")}>
       <h2>{t("bots.chatTitle")}</h2>

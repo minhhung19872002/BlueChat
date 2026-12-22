@@ -765,7 +765,8 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
   if (embedded) {
     const found = locate(embedded.teamId, embedded.channelId);
     return <div className="bc-chat-channel">
-      {workflows && <WorkflowsDialog target={workflows} onClose={() => setWorkflows(null)} />}
+      {workflows && <WorkflowsDialog target={workflows} places={(teams.data ?? []).filter((team) => !team.archived).flatMap((team) => team.channels
+      .map((channel) => ({ id: `channel:${team.id}:${channel.id}`, title: `# ${channel.name} · ${team.name}` })))} onClose={() => setWorkflows(null)} />}
     {webhooks && <WebhooksDialog target={webhooks} onClose={() => setWebhooks(null)} />}
       {found && <h2 className="bc-chat-channel-title"># {found.channel.name} <small>{found.team.name}</small></h2>}
       {teams.isLoading ? <p className="bc-chat-status">{t("app.loading")}</p> : found ? channelContent : <p className="bc-chat-status">{t("chat.channelGone")}</p>}
@@ -786,7 +787,8 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
         () => message.error(t("teams.leaveChannelFailed")));
     } : undefined} /> : null;
   return <PersonCardProvider actions={personActions}>
-    {workflows && <WorkflowsDialog target={workflows} onClose={() => setWorkflows(null)} />}
+    {workflows && <WorkflowsDialog target={workflows} places={(teams.data ?? []).filter((team) => !team.archived).flatMap((team) => team.channels
+      .map((channel) => ({ id: `channel:${team.id}:${channel.id}`, title: `# ${channel.name} · ${team.name}` })))} onClose={() => setWorkflows(null)} />}
     {webhooks && <WebhooksDialog target={webhooks} onClose={() => setWebhooks(null)} />}
     <TeamsWorkspace teams={summaries} channelContent={channelContent} channelCard={channelCard} selected={selected} onSelect={(selection) => { setPanel(null); setSelected(selection); }}
     unavailable={teams.isError} panel={showExternal && externalCount > 0
