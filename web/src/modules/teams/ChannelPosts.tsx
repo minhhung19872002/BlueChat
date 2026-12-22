@@ -10,6 +10,7 @@ import { isCustomEmoji, useCustomEmojis } from "../../api/customEmojis";
 import { useFileDrop } from "../chat/useFileDrop";
 import { RemindMe } from "../chat/RemindMe";
 import { ReadingView } from "../chat/ReadingView";
+import { RunWorkflow } from "../chat/RunWorkflow";
 import { CopyMessageLink, reactorNames, useQuickReactions } from "../chat/ChatMessageItem";
 import { effectiveShortcuts, shortcutKey } from "../chat/messageShortcuts";
 import { useSession } from "../../store/session";
@@ -305,6 +306,7 @@ function MessageBlock({ postId, message, actions, root = false }: { postId: stri
       {postLink && !message.isDeleted && <CopyMessageLink asText onCopy={copyLink} />}
       {root && onOpenInWindow && !message.isDeleted && <button type="button" data-action="window" onClick={() => onOpenInWindow(postId)}>{t("posts.openInWindow")}</button>}
       {onSave && !message.isDeleted && message.kind === 0 && <RemindMe onSet={(at) => api.setReminder(message.id, at.toISOString())} label={t("reminders.remindMe")} />}
+      {onReact && !message.isDeleted && message.kind === 0 && <RunWorkflow asText conversationId={postId} messageId={message.id} />}
       {/* Someone else's post or reply can be reported as suspicious (T-324). */}
       {onSave && !own && currentUserId != null && !message.isDeleted && message.kind === 0 && !message.byApp
         && <ReportMessage onReport={(reason, note) => messageReportsApi.report(message.conversationId, message.id, reason, note)} />}

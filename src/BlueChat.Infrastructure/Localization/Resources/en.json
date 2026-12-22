@@ -200,6 +200,7 @@
   "error.workflow_schedule_invalid": "Choose at least one weekday or a day of the month, and a time.",
   "error.workflow_reaction_invalid": "Choose an emoji.",
   "error.workflow_keywords_invalid": "Enter 1 to 20 keywords, separated by commas (up to 300 characters).",
+  "error.workflow_not_runnable": "This workflow is turned off or does not run from a message.",
   "error.workflow_target_invalid": "Choose one chat or one channel.",
   "error.workflow_limit": "You have reached the limit of 50 workflows.",
   "error.workflow_not_found": "This workflow does not exist.",

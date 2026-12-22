@@ -28,7 +28,7 @@ public sealed record WorkflowDto(Guid Id, string Name, Guid? ConversationId, Gui
 
 /// <summary>
 /// What the owner fills in, when creating and when editing. With <c>Start</c> = Reaction (T-912) the days and time do not count: the text
-/// answers the message reacted to with <c>Emoji</c> (Keyword, T-913: a new message with one of <c>Keywords</c>, separated by commas), or goes with it to the chat or channel it is forwarded to (it may then be empty).
+/// answers the message reacted to with <c>Emoji</c> (Message, T-914: the message I run it on; Keyword, T-913: a new message with one of <c>Keywords</c>, separated by commas), or goes with it to the chat or channel it is forwarded to (it may then be empty).
 /// </summary>
 public sealed record WorkflowDraft(string Name, string Text, int Weekdays, int? DayOfMonth, int MinuteOfDay, string TimeZone,
     WorkflowStart Start = WorkflowStart.Schedule, string? Emoji = null, bool FirstOnly = false, bool Anyone = false,
@@ -43,6 +43,12 @@ public sealed record CreateWorkflow(Guid? ConversationId, Guid? TeamId, Guid? Ch
 public sealed record GetMyWorkflows(Guid? ConversationId = null, Guid? ChannelId = null) : IRequest<IReadOnlyList<WorkflowDto>>;
 
 public sealed record UpdateWorkflow(Guid Id, WorkflowDraft Draft) : IRequest<WorkflowDto>;
+
+/// <summary>
+/// Runs one of my workflows on a message (T-914): in a chat, or in a channel's post when the team and channel are given. <c>Text</c> replaces the
+/// workflow's own for this run; <c>RunId</c> makes a repeated request post once.
+/// </summary>
+public sealed record RunWorkflow(Guid Id, Guid RunId, Guid ConversationId, Guid MessageId, Guid? TeamId, Guid? ChannelId, string? Text) : IRequest<WorkflowDto>;
 
 public sealed record SetWorkflowEnabled(Guid Id, bool Enabled) : IRequest<WorkflowDto>;
 
@@ -128,7 +134,7 @@ public static class WorkflowRules
         workflow.Emoji = draft.Start == WorkflowStart.Reaction ? draft.Emoji : null;
         workflow.Keywords = draft.Start == WorkflowStart.Keyword ? string.Join(", ", Words(draft.Keywords)) : null;
         workflow.FirstOnly = draft.Start == WorkflowStart.Reaction && draft.FirstOnly;
-        workflow.Anyone = answers && draft.Anyone;
+        workflow.Anyone = draft.Start is WorkflowStart.Reaction or WorkflowStart.Keyword && draft.Anyone;
         workflow.ForwardConversationId = answers ? draft.ForwardConversationId : null;
         workflow.ForwardTeamId = answers ? draft.ForwardTeamId : null;
         workflow.ForwardChannelId = answers ? draft.ForwardChannelId : null;
@@ -201,6 +207,29 @@ internal static class WorkflowPlaces
     public static Task RequireForwardAsync(BlueChatDbContext db, ICurrentUser currentUser, ChannelPostAccess channels, WorkflowDraft draft, CancellationToken ct) =>
         draft.Start != WorkflowStart.Schedule && draft.Forwards
             ? RequireMayPostAsync(db, currentUser, channels, draft.ForwardConversationId, draft.ForwardTeamId, draft.ForwardChannelId, ct) : Task.CompletedTask;
+
+    /// <summary>Answers a message where it is (in a channel's post when <paramref name="channelId"/> is given), or forwards it with the text.</summary>
+    public static async Task AnswerAsync(IMediator mediator, Workflow workflow, string text, Guid runId, Guid conversationId, Guid messageId, Guid? teamId,
+        Guid? channelId, CancellationToken ct)
+    {
+        IReadOnlyList<ForwardSource> source = [new ForwardSource(conversationId, messageId)];
+        if (workflow.ForwardConversationId is { } chat)
+        {
+            await mediator.Send(new SendMessage(chat, runId, text, MessageImportance.Normal, Forward: source, Via: workflow.Name), ct);
+        }
+        else if (workflow.ForwardChannelId is { } channel)
+        {
+            await mediator.Send(new CreateChannelPost(workflow.ForwardTeamId!.Value, channel, runId, null, text, null, Via: workflow.Name, Forward: source), ct);
+        }
+        else if (channelId is { } here)
+        {
+            await mediator.Send(new ReplyToChannelPost(teamId!.Value, here, conversationId, runId, text, null, Via: workflow.Name), ct);
+        }
+        else
+        {
+            await mediator.Send(new SendMessage(conversationId, runId, text, MessageImportance.Normal, messageId, Via: workflow.Name), ct);
+        }
+    }
 }
 
 public sealed class CreateWorkflowHandler(BlueChatDbContext db, ICurrentUser currentUser, ChannelPostAccess channels, IPolicyResolver policies, TimeProvider clock)
@@ -234,8 +263,8 @@ public sealed class GetMyWorkflowsHandler(BlueChatDbContext db, ICurrentUser cur
 {
     public async Task<IReadOnlyList<WorkflowDto>> Handle(GetMyWorkflows request, CancellationToken ct) =>
         (await db.Workflows.AsNoTracking().Where(w => w.OwnerId == currentUser.UserId
-                && (request.ConversationId == null || w.ConversationId == request.ConversationId)
-                && (request.ChannelId == null || w.ChannelId == request.ChannelId))
+                && (w.Start == WorkflowStart.Message || request.ConversationId == null || w.ConversationId == request.ConversationId)
+                && (w.Start == WorkflowStart.Message || request.ChannelId == null || w.ChannelId == request.ChannelId))
             .OrderBy(w => w.Name).ThenBy(w => w.Id).ToListAsync(ct)).Select(WorkflowRules.ToDto).ToList();
 }
 
@@ -249,6 +278,28 @@ public sealed class UpdateWorkflowHandler(BlueChatDbContext db, ICurrentUser cur
         await WorkflowPlaces.RequireForwardAsync(db, currentUser, channels, request.Draft, ct);
         WorkflowRules.Apply(workflow, request.Draft);
         workflow.NextRunAt = WorkflowRules.Next(workflow, clock.GetUtcNow());
+        await db.SaveChangesAsync(ct);
+        return WorkflowRules.ToDto(workflow);
+    }
+}
+
+public sealed class RunWorkflowHandler(BlueChatDbContext db, ICurrentUser currentUser, IPolicyResolver policies, IMediator mediator, TimeProvider clock)
+    : IRequestHandler<RunWorkflow, WorkflowDto>
+{
+    public async Task<WorkflowDto> Handle(RunWorkflow request, CancellationToken ct)
+    {
+        await AppAccess.RequireAsync(policies, currentUser, BuiltInApps.Workflows, ct);
+        var workflow = await WorkflowRules.MineAsync(db, currentUser, request.Id, ct);
+        if (workflow.Start != WorkflowStart.Message || !workflow.Enabled || request.TeamId is null != request.ChannelId is null)
+        {
+            throw AppException.Conflict("workflow_not_runnable");
+        }
+
+        // Posting is refused here as it would be for a message I write: no access, a deleted message, an empty text…
+        await WorkflowPlaces.AnswerAsync(mediator, workflow, request.Text ?? workflow.Text, request.RunId, request.ConversationId, request.MessageId,
+            request.TeamId, request.ChannelId, ct);
+        workflow.LastRunAt = clock.GetUtcNow();
+        workflow.FailureCount = 0;
         await db.SaveChangesAsync(ct);
         return WorkflowRules.ToDto(workflow);
     }
@@ -440,7 +491,7 @@ public sealed class WorkflowRunner(BlueChatDbContext db, IServiceScopeFactory sc
             var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
             if (run is not null)
             {
-                await AnswerAsync(mediator, workflow, run, ct);
+                await WorkflowPlaces.AnswerAsync(mediator, workflow, workflow.Text, run.Id, run.ConversationId, run.MessageId, workflow.TeamId, workflow.ChannelId, ct);
                 return null;
             }
 
@@ -460,28 +511,6 @@ public sealed class WorkflowRunner(BlueChatDbContext db, IServiceScopeFactory sc
         {
             log.LogInformation("Workflow {WorkflowId} was refused: {Code}", workflow.Id, error.Code);
             return error.Code;
-        }
-    }
-
-    /// <summary>Answers the message reacted to where it is, or forwards it with the text.</summary>
-    private static async Task AnswerAsync(IMediator mediator, Workflow workflow, WorkflowRun run, CancellationToken ct)
-    {
-        IReadOnlyList<ForwardSource> source = [new ForwardSource(run.ConversationId, run.MessageId)];
-        if (workflow.ForwardConversationId is { } chat)
-        {
-            await mediator.Send(new SendMessage(chat, run.Id, workflow.Text, MessageImportance.Normal, Forward: source, Via: workflow.Name), ct);
-        }
-        else if (workflow.ForwardChannelId is { } channel)
-        {
-            await mediator.Send(new CreateChannelPost(workflow.ForwardTeamId!.Value, channel, run.Id, null, workflow.Text, null, Via: workflow.Name, Forward: source), ct);
-        }
-        else if (workflow.ChannelId is { } here)
-        {
-            await mediator.Send(new ReplyToChannelPost(workflow.TeamId!.Value, here, run.ConversationId, run.Id, workflow.Text, null, Via: workflow.Name), ct);
-        }
-        else
-        {
-            await mediator.Send(new SendMessage(run.ConversationId, run.Id, workflow.Text, MessageImportance.Normal, run.MessageId, Via: workflow.Name), ct);
         }
     }
 

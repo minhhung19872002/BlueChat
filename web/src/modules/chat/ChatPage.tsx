@@ -10,6 +10,7 @@ import "../calendar/CalendarWorkspace.css";
 import { type QueryClient, useInfiniteQuery, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MoreOutlined, VideoCameraOutlined } from "@ant-design/icons";
 import { WebhooksDialog } from "./WebhooksDialog";
+import { RunWorkflow, WorkflowPlaceContext } from "./RunWorkflow";
 import { WorkflowsDialog } from "./WorkflowsDialog";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -148,6 +149,7 @@ export default function ChatPage() {
   const openChannelHere = useCallback((teamId: string, channelId: string) => setOpenChannel({ teamId, channelId }), []);
   const [webhooksFor, setWebhooksFor] = useState<string | null>(null);
   const [workflowsFor, setWorkflowsFor] = useState<string | null>(null);
+  const [workflowFromMessage, setWorkflowFromMessage] = useState(false);
   const [botsFor, setBotsFor] = useState<string | null>(null);
   const [pollOpen, setPollOpen] = useState(false);
   const [praiseOpen, setPraiseOpen] = useState(false);
@@ -797,6 +799,8 @@ export default function ChatPage() {
   const moveChannel = (teamId: string, channelId: string, sectionId: string | null) => {
     void api.moveChannelToSection(teamId, channelId, sectionId).then((list) => queryClient.setQueryData(["chat", "sections"], list)).catch(() => undefined);
   };
+  const workflowPlace = useMemo(() => selectedId && workflowsAllowed
+    ? { onCreate: () => { setWorkflowFromMessage(true); setWorkflowsFor(selectedId); } } : null, [selectedId, workflowsAllowed]);
   // Profile cards from people's names (T-344): chat or call them in their one-to-one chat.
   const personActions = usePersonActions();
   return <PersonCardProvider actions={personActions}>
@@ -806,16 +810,18 @@ export default function ChatPage() {
       setOpenChannel(null);
       setSelectedId(id);
     }} />}
-    {workflowsFor && <WorkflowsDialog target={{ conversationId: workflowsFor }} places={[...conversations.filter((chat) => !chat.readOnlyNotice), ...channelTargets]} onClose={() => setWorkflowsFor(null)} />}
+    {workflowsFor && <WorkflowsDialog start={workflowFromMessage ? 3 : 0} target={{ conversationId: workflowsFor }} places={[...conversations.filter((chat) => !chat.readOnlyNotice), ...channelTargets]} onClose={() => { setWorkflowsFor(null); setWorkflowFromMessage(false); }} />}
     {webhooksFor && <WebhooksDialog target={{ conversationId: webhooksFor }} onClose={() => setWebhooksFor(null)} />}
     {botsFor && <div className="bc-meeting-dialog" role="dialog" aria-label={t("bots.chatTitle")}>
       <h2>{t("bots.chatTitle")}</h2>
       <TeamBotsSection chatId={botsFor} canManage />
       <div className="bc-meeting-actions"><button type="button" className="bc-primary" onClick={() => setBotsFor(null)}>{t("call.dismiss")}</button></div>
     </div>}
+    <WorkflowPlaceContext.Provider value={workflowPlace}>
     <FileBesideContext.Provider value={openBeside}>
     <ChatWorkspace conversations={conversations} selectedId={openChannel ? null : selectedId} messages={messageViews}
     onSelect={(id) => { setOpenChannel(null); setSelectedId(id); setOpened((n) => n + 1); }} onWebhooks={webhooksAllowed ? setWebhooksFor : undefined} onWorkflows={workflowsAllowed ? setWorkflowsFor : undefined}
+    workflowsOn={selectedId && workflowsAllowed ? (messageId) => <RunWorkflow conversationId={selectedId} messageId={messageId} /> : undefined}
     onBots={isGuest ? undefined : setBotsFor}
     mainOverride={combined && openChannel ? <Suspense fallback={<p className="bc-chat-status">{t("app.loading")}</p>}>
       <ChannelPane embedded={openChannel} /></Suspense> : undefined}
@@ -938,6 +944,7 @@ export default function ChatPage() {
     detailsOpen={detailsOpen} onToggleDetails={selectedId ? () => { setShowMembers(false); setDetailsOpen((open) => !open); } : undefined}
     loading={self.isLoading || chats.isLoading} loadingMessages={thread.loading} />
     </FileBesideContext.Provider>
+    </WorkflowPlaceContext.Provider>
     {selectedId && praiseOpen && <PraiseDialog open people={praisePeople} onClose={() => setPraiseOpen(false)}
       onSend={(praise, clientMessageId) => praiseApi.inChat(selectedId, praise, clientMessageId).then(() => queryClient.invalidateQueries({ queryKey: chatsKey }))} />}
     {selectedId && <PollDialog open={pollOpen} onClose={() => setPollOpen(false)} onCreate={async (poll) => { await pollsApi.createInChat(selectedId, poll); }} />}

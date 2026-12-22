@@ -78,6 +78,19 @@ describe("workflows dialog", () => {
     await waitFor(() => expect(api.create).toHaveBeenCalledWith({ conversationId: "c1" }, expect.objectContaining({ start: 2, keywords: "printer, outage", text: "Call 100", anyone: false })));
   });
 
+  it("makes one that is run from a message, with nothing else to choose (T-914)", async () => {
+    api.mine.mockResolvedValue([]);
+    api.create.mockResolvedValue({});
+    show();
+    fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Form" } });
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "See the wiki" } });
+    fireEvent.change(screen.getByLabelText("Starts when"), { target: { value: "3" } });
+    expect(screen.queryByLabelText("Who can start it")).toBeNull();
+    expect(screen.queryByLabelText("Keywords")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Create workflow" }));
+    await waitFor(() => expect(api.create).toHaveBeenCalledWith({ conversationId: "c1" }, expect.objectContaining({ start: 3, text: "See the wiki" })));
+  });
+
   it("edits, turns off and says when runs were refused (T-911)", async () => {
     api.mine.mockResolvedValue([{ ...item, lastRunFailed: true }]);
     api.update.mockResolvedValue({});

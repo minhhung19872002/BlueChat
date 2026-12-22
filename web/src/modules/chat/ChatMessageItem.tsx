@@ -1,7 +1,7 @@
 import { BookOutlined, DeleteOutlined, EditOutlined, PaperClipOutlined, PushpinOutlined, RollbackOutlined, SendOutlined, SmileOutlined, UndoOutlined, LinkOutlined } from "@ant-design/icons";
 import { ReadingView } from "./ReadingView";
 import { PersonName } from "../../presence/PersonCard";
-import { lazy, Suspense, useRef, useState, useEffect } from "react";
+import { lazy, Suspense, useRef, useState, useEffect, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { PreviewImage } from "./PreviewImage";
@@ -48,6 +48,8 @@ export function reactorNames(people: string[] | undefined, more: (count: number)
 }
 
 export interface MessageActions {
+  /** "Run a workflow" on a message (T-914), drawn by the page so that this file stays free of the API client. */
+  workflowsOn?: (messageId: string) => ReactNode;
   onEdit?: (id: string, text: string, html: string, importance?: number) => void | Promise<void>;
   onDelete?: (id: string) => void | Promise<void>;
   onRestore?: (id: string) => void | Promise<void>;
@@ -205,6 +207,7 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
         {!message.system && !message.deleted && message.text.trim() !== "" && <ReadingView author={message.author} text={message.text} />}
         {actions.onCopyLink && !message.system && <CopyMessageLink onCopy={() => actions.onCopyLink!(message.id)} />}
         {actions.onRemind && !message.poll && <RemindMe onSet={(at) => actions.onRemind!(message.id, at)} />}
+        {!message.system && actions.workflowsOn?.(message.id)}
         {actions.onReport && !message.own && !message.system && <ReportMessage onReport={(reason, note) => actions.onReport!(message.id, reason, note)} />}
         {message.own && onEdit && <button type="button" className="bc-chat-action" aria-label={t("chat.edit")} onClick={startEditing}><EditOutlined aria-hidden="true" /></button>}
         {message.own && onDelete && <button type="button" className="bc-chat-action" aria-label={t("chat.delete")} onClick={() => void onDelete(message.id)}><DeleteOutlined aria-hidden="true" /></button>}

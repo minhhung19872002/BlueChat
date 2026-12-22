@@ -16,6 +16,8 @@ public sealed class WorkflowsController(IMediator mediator) : ControllerBase
 
     public sealed record EnabledBody(bool Enabled);
 
+    public sealed record RunBody(Guid RunId, Guid ConversationId, Guid MessageId, Guid? TeamId, Guid? ChannelId, string? Text);
+
     [HttpGet]
     public async Task<ApiResponse<IReadOnlyList<WorkflowDto>>> Mine([FromQuery] Guid? conversationId, [FromQuery] Guid? channelId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new GetMyWorkflows(conversationId, channelId), ct));
@@ -31,6 +33,11 @@ public sealed class WorkflowsController(IMediator mediator) : ControllerBase
     [HttpPut("{id:guid}/enabled")]
     public async Task<ApiResponse<WorkflowDto>> SetEnabled(Guid id, EnabledBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new SetWorkflowEnabled(id, body.Enabled), ct));
+
+    /// <summary>Runs one of my workflows on a message (T-914).</summary>
+    [HttpPost("{id:guid}/run")]
+    public async Task<ApiResponse<WorkflowDto>> Run(Guid id, RunBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new RunWorkflow(id, body.RunId, body.ConversationId, body.MessageId, body.TeamId, body.ChannelId, body.Text), ct));
 
     [HttpDelete("{id:guid}")]
     public async Task<ApiResponse<bool>> Delete(Guid id, CancellationToken ct)

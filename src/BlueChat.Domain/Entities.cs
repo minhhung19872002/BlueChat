@@ -584,6 +584,8 @@ public enum WorkflowStart
     Reaction,
     /// <summary>A new message there has one of the chosen words (T-913).</summary>
     Keyword,
+    /// <summary>Its owner runs it on a message, in any chat or channel (T-914).</summary>
+    Message,
 }
 
 /// <summary>chat.workflow_runs (T-912): a reaction, or a message with a keyword (T-913), that started a workflow. Unique per workflow, message

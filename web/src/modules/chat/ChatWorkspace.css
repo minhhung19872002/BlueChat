@@ -319,3 +319,5 @@ button.bc-chat-status-mark { border: 0; background: transparent; cursor: pointer
 .bc-discover-post p { margin: 4px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .bc-discover-post footer { display: flex; align-items: center; gap: 8px; font-size: 12px; }
 .bc-discover-post footer span { flex: 1; opacity: 0.75; }
+.bc-run-workflow { inline-size: 16rem; max-inline-size: 80vw; }
+.bc-run-workflow textarea { inline-size: 100%; box-sizing: border-box; padding: 0.4rem; border: 1px solid var(--bc-border); border-radius: 0.4rem; background: var(--bc-bg); color: var(--bc-text); font: inherit; resize: vertical; }

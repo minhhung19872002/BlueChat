@@ -240,6 +240,53 @@ public sealed class WorkflowTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task The_owner_runs_a_workflow_on_a_message_in_any_chat_or_channel()
+    {
+        var tenant = "flow-" + Guid.NewGuid().ToString("N")[..10];
+        var (ann, annId) = await PersonAsync(tenant, "Ann");
+        var (ben, benId) = await PersonAsync(tenant, "Ben");
+        var (cy, cyId) = await PersonAsync(tenant, "Cy");
+        var chat = (await DataAsync(await ann.PostAsJsonAsync("/api/v1/chats/group", new { title = "Help", participantIds = new[] { benId, cyId } }))).GetProperty("id").GetGuid();
+        var self = (await DataAsync(await ann.PostAsync("/api/v1/chats/self", null))).GetProperty("id").GetGuid();
+        var said = (await DataAsync(await ben.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new { clientMessageId = Guid.NewGuid(), text = "Where is the form?" }))).GetProperty("id").GetGuid();
+        async Task<Guid> MakeAsync(string text, Guid? forward = null) => (await DataAsync(await ann.PostAsJsonAsync("/api/v1/workflows", new
+        {
+            conversationId = self, draft = new { name = "Form", text, weekdays = 0, minuteOfDay = 0, timeZone = "UTC", start = 3, forwardConversationId = forward },
+        }))).GetProperty("id").GetGuid();
+        var answer = await MakeAsync("See the wiki");
+        // Made in one chat, offered in every other.
+        (await DataAsync(await ann.GetAsync($"/api/v1/workflows?conversationId={chat}"))).GetArrayLength().Should().Be(1);
+
+        var once = new { runId = Guid.NewGuid(), conversationId = chat, messageId = said };
+        await DataAsync(await ann.PostAsJsonAsync($"/api/v1/workflows/{answer}/run", once));
+        await DataAsync(await ann.PostAsJsonAsync($"/api/v1/workflows/{answer}/run", once));
+        var sent = (await MessagesAsync(ben, chat)).Should().ContainSingle().Which;
+        (sent.GetProperty("senderId").GetGuid(), sent.GetProperty("bodyText").GetString(), sent.GetProperty("replyTo").GetProperty("id").GetGuid()).Should().Be((annId, "See the wiki", said));
+
+        var keep = await MakeAsync("", self);
+        await DataAsync(await ann.PostAsJsonAsync($"/api/v1/workflows/{keep}/run", new { runId = Guid.NewGuid(), conversationId = chat, messageId = said, text = "To do" }));
+        (await MessagesAsync(ann, self)).Single().GetProperty("bodyText").GetString().Should().Be("To do");
+
+        var made = await DataAsync(await ann.PostAsJsonAsync("/api/v1/teams", new { name = "Ops", firstChannelName = "Alerts", memberIds = Array.Empty<Guid>() }));
+        var (teamId, channelId) = (made.GetProperty("id").GetGuid(), made.GetProperty("channels")[0].GetProperty("id").GetGuid());
+        var posts = $"/api/v1/teams/{teamId}/channels/{channelId}/posts";
+        var post = (await DataAsync(await ann.PostAsJsonAsync(posts, new { clientMessageId = Guid.NewGuid(), text = "Form?" }))).GetProperty("post");
+        var postId = post.GetProperty("conversationId").GetGuid();
+        await DataAsync(await ann.PostAsJsonAsync($"/api/v1/workflows/{answer}/run",
+            new { runId = Guid.NewGuid(), conversationId = postId, messageId = post.GetProperty("id").GetGuid(), teamId, channelId }));
+        (await (await ann.GetAsync($"{posts}/{postId}")).Content.ReadAsStringAsync()).Should().Contain("See the wiki");
+
+        // Someone else's workflow, a chat I am not in, a workflow turned off: refused.
+        (await cy.PostAsJsonAsync($"/api/v1/workflows/{answer}/run", once)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        var theirs = (await DataAsync(await ben.PostAsync("/api/v1/chats/self", null))).GetProperty("id").GetGuid();
+        var secret = (await DataAsync(await ben.PostAsJsonAsync($"/api/v1/chats/{theirs}/messages", new { clientMessageId = Guid.NewGuid(), text = "Private" }))).GetProperty("id").GetGuid();
+        (await ann.PostAsJsonAsync($"/api/v1/workflows/{keep}/run", new { runId = Guid.NewGuid(), conversationId = theirs, messageId = secret })).IsSuccessStatusCode.Should().BeFalse();
+        (await MessagesAsync(ann, self)).Should().ContainSingle();
+        await DataAsync(await ann.PutAsJsonAsync($"/api/v1/workflows/{answer}/enabled", new { enabled = false }));
+        (await ann.PostAsJsonAsync($"/api/v1/workflows/{answer}/run", once)).StatusCode.Should().Be(HttpStatusCode.Conflict);
+    }
+
+    [Fact]
     public void The_next_run_follows_the_owners_clock()
     {
         static DateTimeOffset At(string text) => DateTimeOffset.Parse(text, System.Globalization.CultureInfo.InvariantCulture);

@@ -22,7 +22,9 @@ const weekdayName = (language: string, day: number) => new Intl.DateTimeFormat(l
  * My workflows of one chat or channel (T-911; Microsoft Support "Use Workflows from a message in Teams", read 2026-12-22: "Send a weekly
  * reminder at 9AM to my team"; Edit, Turn on, Turn off, Delete): a message posted on chosen weekdays or a day of the month, as me.
  */
-export function WorkflowsDialog({ target, places = [], onClose }: { target: WebhookTarget; onClose: () => void;
+export function WorkflowsDialog({ target, places = [], start = 0, onClose }: { target: WebhookTarget; onClose: () => void;
+  /** What a new workflow starts with. */
+  start?: WorkflowDraft["start"];
   /** Where a message can be forwarded: `<chat id>` or `channel:<team id>:<channel id>`. My own chat is always offered. */
   places?: { id: string; title: string }[] }) {
   const { t, i18n } = useTranslation();
@@ -32,7 +34,7 @@ export function WorkflowsDialog({ target, places = [], onClose }: { target: Webh
   const mine = useQuery({ queryKey: key, queryFn: () => workflowsApi.mine(target) });
   const self = useQuery({ queryKey: ["chat", "self"], queryFn: api.selfConversation });
   const fresh: WorkflowDraft = { name: "", text: "", weekdays: WORK_DAYS, dayOfMonth: null, minuteOfDay: 540, timeZone,
-    start: 0, emoji: null, keywords: null, firstOnly: false, anyone: false, forwardConversationId: null, forwardTeamId: null, forwardChannelId: null };
+    start, emoji: null, keywords: null, firstOnly: false, anyone: false, forwardConversationId: null, forwardTeamId: null, forwardChannelId: null };
   const [draft, setDraft] = useState<WorkflowDraft>(fresh);
   const [editing, setEditing] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -44,7 +46,7 @@ export function WorkflowsDialog({ target, places = [], onClose }: { target: Webh
     setBusy(true);
     try {
       await work();
-      await queryClient.invalidateQueries({ queryKey: key });
+      await queryClient.invalidateQueries({ queryKey: ["workflows"] });
     } catch (e) {
       setError(e instanceof ApiError && e.title ? e.title : t("error.generic"));
     } finally {
@@ -61,7 +63,7 @@ export function WorkflowsDialog({ target, places = [], onClose }: { target: Webh
     const [, teamId, channelId] = id.startsWith("channel:") ? id.split(":") : [];
     change({ forwardConversationId: id && !channelId ? id : null, forwardTeamId: teamId ?? null, forwardChannelId: channelId ?? null });
   };
-  const schedule = (item: Workflow) => item.start !== 0 ? [item.start === 1 ? t(item.anyone ? "workflows.whenAnyone" : "workflows.whenI", { emoji: item.emoji ?? "" })
+  const schedule = (item: Workflow) => item.start !== 0 ? [item.start === 3 ? t("workflows.whenRun") : item.start === 1 ? t(item.anyone ? "workflows.whenAnyone" : "workflows.whenI", { emoji: item.emoji ?? "" })
     : t(item.anyone ? "workflows.whenAnyoneSays" : "workflows.whenISay", { words: item.keywords ?? "" }),
     forwardTo(item) ? t("workflows.forwards", { place: placeName(forwardTo(item)) }) : t("workflows.replies")].join(" → ") : item.dayOfMonth !== null ? t("workflows.onDay", { day: item.dayOfMonth, time: clock(item.minuteOfDay) })
     : item.weekdays === EVERY_DAY ? t("workflows.everyDay", { time: clock(item.minuteOfDay) })
@@ -69,7 +71,7 @@ export function WorkflowsDialog({ target, places = [], onClose }: { target: Webh
   const reaction = draft.start === 1;
   const answers = draft.start !== 0;
   const ready = draft.name.trim() !== "" && (draft.text.trim() !== "" || (answers && forwardTo(draft) !== ""))
-    && (reaction ? draft.emoji !== null : answers ? (draft.keywords ?? "").replaceAll(",", "").trim() !== "" : draft.dayOfMonth !== null || draft.weekdays > 0);
+    && (reaction ? draft.emoji !== null : draft.start === 3 ? true : answers ? (draft.keywords ?? "").replaceAll(",", "").trim() !== "" : draft.dayOfMonth !== null || draft.weekdays > 0);
   return (
     <div className="bc-meeting-dialog bc-workflows" role="dialog" aria-label={t("workflows.title")} onKeyDown={(e) => { if (e.key === "Escape") onClose(); }}>
       <h2>{t("workflows.title")}</h2>
@@ -80,20 +82,21 @@ export function WorkflowsDialog({ target, places = [], onClose }: { target: Webh
       }}>
         <label>{t("workflows.name")}<input value={draft.name} maxLength={80} autoFocus onChange={(e) => change({ name: e.target.value })} /></label>
         <label>{t("workflows.start")}<select value={draft.start} onChange={(e) => change({ start: Number(e.target.value) as WorkflowDraft["start"] })}>
-          <option value={0}>{t("workflows.startSchedule")}</option><option value={1}>{t("workflows.startReaction")}</option><option value={2}>{t("workflows.startKeyword")}</option></select></label>
+          <option value={0}>{t("workflows.startSchedule")}</option><option value={1}>{t("workflows.startReaction")}</option><option value={2}>{t("workflows.startKeyword")}</option><option value={3}>{t("workflows.startMessage")}</option></select></label>
         {answers && <>
-          {!reaction && <label>{t("workflows.keywords")}<input value={draft.keywords ?? ""} maxLength={300} placeholder={t("workflows.keywordsHint")}
+          {draft.start === 3 && <p>{t("workflows.messageHint")}</p>}
+          {draft.start === 2 && <label>{t("workflows.keywords")}<input value={draft.keywords ?? ""} maxLength={300} placeholder={t("workflows.keywordsHint")}
             onChange={(e) => change({ keywords: e.target.value })} /></label>}
           {reaction && <div className="bc-workflow-emoji" onKeyDown={(e) => { if (e.key === "Enter" && e.target instanceof HTMLInputElement) e.preventDefault(); /* searching, not saving */ }}><span id="bc-workflow-emoji">{t("workflows.emoji")}</span>
             <button type="button" aria-labelledby="bc-workflow-emoji" aria-describedby="bc-workflow-emoji-now" aria-expanded={picking} onClick={() => setPicking((open) => !open)}>
               <span id="bc-workflow-emoji-now">{draft.emoji ?? t("workflows.chooseEmoji")}</span></button>
             {picking && <EmojiPicker label={t("workflows.chooseEmoji")} onClose={() => setPicking(false)} onPick={(emoji) => { change({ emoji }); setPicking(false); }} />}</div>}
-          <div className="bc-workflow-when">
+          {draft.start !== 3 && <div className="bc-workflow-when">
             <label>{t("workflows.who")}<select value={draft.anyone ? "anyone" : "me"} onChange={(e) => change({ anyone: e.target.value === "anyone" })}>
               <option value="me">{t("workflows.onlyMe")}</option><option value="anyone">{t("workflows.anyone")}</option></select></label>
             {reaction && <label>{t("workflows.often")}<select value={draft.firstOnly ? "first" : "each"} onChange={(e) => change({ firstOnly: e.target.value === "first" })}>
               <option value="each">{t("workflows.eachPerson")}</option><option value="first">{t("workflows.firstOnly")}</option></select></label>}
-          </div>
+          </div>}
           <label>{t("workflows.then")}<select value={forwardTo(draft)} onChange={(e) => chooseForward(e.target.value)}>
             <option value="">{t("workflows.replyHere")}</option>
             {forwardTo(draft) && !destinations.some((place) => place.id === forwardTo(draft)) && <option value={forwardTo(draft)}>{t("workflows.elsewhere")}</option>}

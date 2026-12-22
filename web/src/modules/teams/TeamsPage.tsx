@@ -8,6 +8,7 @@ import { externalChannelsApi } from "../../api/externalChannels";
 import { useAppAllowed } from "../apps/appAccess";
 import { appsApi } from "../../api/apps";
 import { WebhooksDialog } from "../chat/WebhooksDialog";
+import { WorkflowPlaceContext } from "../chat/RunWorkflow";
 import { WorkflowsDialog } from "../chat/WorkflowsDialog";
 import { OPEN_WORKFLOWS } from "../chat/composerCommands";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -117,7 +118,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
   const [selected, setSelected] = useState<ChannelSelection | null>(embedded ?? null);
   useEffect(() => { if (embedded) setSelected(embedded); }, [embedded?.teamId, embedded?.channelId]); // eslint-disable-line react-hooks/exhaustive-deps
   const [webhooks, setWebhooks] = useState<{ teamId: string; channelId: string } | null>(null);
-  const [workflows, setWorkflows] = useState<{ teamId: string; channelId: string } | null>(null);
+  const [workflows, setWorkflows] = useState<{ teamId: string; channelId: string; fromMessage?: boolean } | null>(null);
   const pollsAllowed = useAppAllowed("polls");
   const incomingAllowed = useAppAllowed("incomingWebhook");
   const workflowsAllowed = useAppAllowed("workflows") && me?.isGuest !== true;
@@ -762,14 +763,19 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
       }} />}
   </>;
 
+  const channelWithWorkflows = <WorkflowPlaceContext.Provider value={selected && !frozen && workflowsAllowed ? {
+    channel: { teamId: selected.teamId, channelId: selected.channelId },
+    onCreate: () => setWorkflows({ teamId: selected.teamId, channelId: selected.channelId, fromMessage: true }),
+  } : null}>{channelContent}</WorkflowPlaceContext.Provider>;
+
   if (embedded) {
     const found = locate(embedded.teamId, embedded.channelId);
     return <div className="bc-chat-channel">
-      {workflows && <WorkflowsDialog target={workflows} places={(teams.data ?? []).filter((team) => !team.archived).flatMap((team) => team.channels
+      {workflows && <WorkflowsDialog start={workflows.fromMessage ? 3 : 0} target={{ teamId: workflows.teamId, channelId: workflows.channelId }} places={(teams.data ?? []).filter((team) => !team.archived).flatMap((team) => team.channels
       .map((channel) => ({ id: `channel:${team.id}:${channel.id}`, title: `# ${channel.name} · ${team.name}` })))} onClose={() => setWorkflows(null)} />}
     {webhooks && <WebhooksDialog target={webhooks} onClose={() => setWebhooks(null)} />}
       {found && <h2 className="bc-chat-channel-title"># {found.channel.name} <small>{found.team.name}</small></h2>}
-      {teams.isLoading ? <p className="bc-chat-status">{t("app.loading")}</p> : found ? channelContent : <p className="bc-chat-status">{t("chat.channelGone")}</p>}
+      {teams.isLoading ? <p className="bc-chat-status">{t("app.loading")}</p> : found ? channelWithWorkflows : <p className="bc-chat-status">{t("chat.channelGone")}</p>}
       {pollDialog}
     </div>;
   }
@@ -787,10 +793,10 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
         () => message.error(t("teams.leaveChannelFailed")));
     } : undefined} /> : null;
   return <PersonCardProvider actions={personActions}>
-    {workflows && <WorkflowsDialog target={workflows} places={(teams.data ?? []).filter((team) => !team.archived).flatMap((team) => team.channels
+    {workflows && <WorkflowsDialog start={workflows.fromMessage ? 3 : 0} target={{ teamId: workflows.teamId, channelId: workflows.channelId }} places={(teams.data ?? []).filter((team) => !team.archived).flatMap((team) => team.channels
       .map((channel) => ({ id: `channel:${team.id}:${channel.id}`, title: `# ${channel.name} · ${team.name}` })))} onClose={() => setWorkflows(null)} />}
     {webhooks && <WebhooksDialog target={webhooks} onClose={() => setWebhooks(null)} />}
-    <TeamsWorkspace teams={summaries} channelContent={channelContent} channelCard={channelCard} selected={selected} onSelect={(selection) => { setPanel(null); setSelected(selection); }}
+    <TeamsWorkspace teams={summaries} channelContent={channelWithWorkflows} channelCard={channelCard} selected={selected} onSelect={(selection) => { setPanel(null); setSelected(selection); }}
     unavailable={teams.isError} panel={showExternal && externalCount > 0
       ? <ExternalChannelsPanel channels={externalChannels.data ?? []} formatTime={formatTime} onClose={() => setShowExternal(false)}
         invites={<ExternalTeamInvites invites={externalInvites.data ?? []}
