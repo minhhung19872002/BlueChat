@@ -1,6 +1,6 @@
 import { sessionHeaders } from "../auth/auth";
 import { config } from "../config";
-import type { ActivityEntry } from "./types";
+import { ConversationType, type ActivityEntry } from "./types";
 
 /** The activity badge count. Kept apart from client.ts so the app shell does not load the whole client. */
 export async function activityBadgeCount(): Promise<number> {
@@ -54,20 +54,23 @@ async function getJson<T>(path: string): Promise<T> {
 /** A new chat message and who sent it, for a notification inside the app; null for channel posts (the chat API refuses
  * them) or when it cannot be read. */
 export async function chatMessageNotice(conversationId: string, sequence: number, senderId: string, me: string)
-  : Promise<{ sender: string; text: string; mentionsMe: boolean } | null> {
+  : Promise<{ sender: string; text: string; mentionsMe: boolean; place?: string } | null> {
   try {
     const page = await getJson<{ messages: { sequence: number; bodyText: string; mentions: { kind: string; userId: string | null }[] }[] }>(
       `/api/v1/chats/${conversationId}/messages?afterSequence=${sequence - 1}&limit=1`);
     const message = page.messages.find((item) => item.sequence === sequence);
     if (!message) return null;
     // A muted chat does not pop up, as it does not push.
-    const chats = await getJson<{ id: string; mutedUntil: string | null }[]>("/api/v1/chats?includeHidden=true");
-    const muted = chats.find((chat) => chat.id === conversationId)?.mutedUntil;
+    const chats = await getJson<{ id: string; type?: number; title?: string | null; mutedUntil: string | null }[]>("/api/v1/chats?includeHidden=true");
+    const chat = chats.find((item) => item.id === conversationId);
+    const muted = chat?.mutedUntil;
     if (muted && new Date(muted) > new Date()) return null;
     const members = await getJson<{ userId: string; displayName: string }[]>(`/api/v1/chats/${conversationId}/members`);
     return {
       sender: members.find((member) => member.userId === senderId)?.displayName ?? "",
       text: message.bodyText,
+      // A chat of several people says which one it is (T-940).
+      ...(chat?.title && (chat.type === ConversationType.Group || chat.type === ConversationType.Meeting) ? { place: chat.title } : {}),
       mentionsMe: message.mentions.some((mention) => mention.userId === me || mention.kind === "everyone"),
     };
   } catch {

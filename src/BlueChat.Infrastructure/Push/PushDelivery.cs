@@ -266,6 +266,12 @@ public sealed class PushSender(BlueChatDbContext db, HttpClient http, BcSettings
         };
         // An app's notification (T-090) names the app and its reason; other entries ignore the second value.
         var title = string.Format(culture, JsonStringLocalizerFactory.Get($"push.{kind}", culture), actor, activity?.Detail ?? "");
+        // Which chat of several people it comes from (T-940), as in the app; a group nobody named adds nothing.
+        var chatId = text?.ConversationId ?? (message.Kind == PushKind.Call ? message.ConversationId : null);
+        var place = chatId is null ? null : await db.Conversations.IgnoreQueryFilters()
+            .Where(c => c.Id == chatId && c.ChannelId == null && (c.Type == ConversationType.Group || c.Type == ConversationType.Meeting)).Select(c => c.Title).FirstOrDefaultAsync(ct);
+        var from = string.IsNullOrEmpty(place) ? "" : $" · {place}";
+        title += from;
         // Another organisation's shared channel opens in the person's own app, from the list of such channels.
         // A reminder on a channel message (T-046) opens its post; one on a chat message falls to the chat link below.
         var reminderPost = message.Kind == PushKind.Reminder && text is not null
@@ -302,7 +308,7 @@ public sealed class PushSender(BlueChatDbContext db, HttpClient http, BcSettings
                 // Shared from the chat (T-481): an invitation to watch a screen.
                 if (ringing.ScreenShare)
                 {
-                    title = string.Format(culture, JsonStringLocalizerFactory.Get("push.screenShare", culture), actor);
+                    title = string.Format(culture, JsonStringLocalizerFactory.Get("push.screenShare", culture), actor) + from;
                 }
 
                 return new

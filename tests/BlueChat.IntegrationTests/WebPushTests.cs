@@ -47,7 +47,7 @@ public sealed class WebPushTests(StackFixture stack)
             .GetProperty("id").GetGuid();
         await SendAsync(ann, group, "x", $"""<p><span data-type="mention" data-id="{ben.Id}">@Ben</span> trực nhé</p>""");
         var mention = Decrypt((await NextPushAsync(browser.Path, 2)).Body, browser.Key, browser.Auth);
-        mention.GetProperty("title").GetString().Should().Be("Ann mentioned you");
+        mention.GetProperty("title").GetString().Should().Be("Ann mentioned you · Ca đêm", "it says which chat of several people it is from (T-940)");
         await DrainAsync(ben.Id);
         stack.Push.Received.Count(item => item.Path == browser.Path).Should().Be(2);
 

@@ -154,6 +154,14 @@ describe("in-app notifications", () => {
     expect(chatMessageNotice).toHaveBeenCalledWith("c1", 5, "ann", "me");
   });
 
+  it("say which chat of several people a message is from (T-940)", async () => {
+    sound.on = true;
+    chatMessageNotice.mockResolvedValueOnce({ sender: "Ann", text: "hàng về", mentionsMe: false, place: "Kho" });
+    render(<MemoryRouter initialEntries={["/teams"]}><InAppNotifications /></MemoryRouter>);
+    await act(async () => { handler.call({ type: "chat.message.created", payload: { conversationId: "c1", message: { sequence: 12, senderId: "ann", kind: 0, isDeleted: false } } }); await Promise.resolve(); });
+    expect(await screen.findByText("Ann · Kho")).toBeTruthy();
+  });
+
   it("say who wrote but not what when message previews are off (T-358)", async () => {
     sound.preview = false;
     chatMessageNotice.mockResolvedValueOnce({ sender: "Quang", text: "the salary sheet", mentionsMe: false });

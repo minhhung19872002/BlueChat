@@ -38,15 +38,15 @@ describe("chat messages", () => {
   });
 
   it("renders a system message from its event in the reader's language, naming the reader as you", () => {
-    const view = toMessageView({ ...base, kind: 1, event: { type: "members.added", actorId: "me", userIds: ["u2", "u3"], title: null } }, "me", t);
+    const view = toMessageView({ ...base, kind: 1, event: { type: "members.added", actorId: "me", userIds: ["u2", "u3"], title: null } }, "me", t, null, new Map([["u3", "Cara"]]));
     expect(view.system).toBe(true);
-    expect(view.text).toBe('chat.system.membersAdded {"actor":"chat.you {}","people":"u2, u3","title":""}');
+    expect(view.text).toBe('chat.system.membersAdded {"actor":"chat.you {}","people":"posts.someone {}, Cara","title":""}');
   });
 
   it("keeps an ordinary message as authored text", () => {
     const view = toMessageView({ ...base, senderId: "u2", bodyText: "hello" }, "me", t);
     expect(view.system).toBeUndefined();
-    expect(view).toMatchObject({ author: "u2", text: "hello", own: false });
+    expect(view).toMatchObject({ author: "posts.someone {}", text: "hello", own: false });
   });
 
   it("shows a notice instead of the composer in a chat the user has left", () => {
@@ -123,7 +123,7 @@ describe("chat messages", () => {
       replyTo: { id: "o", sequence: 1, senderId: "me", preview: "lunch?", isDeleted: false },
       forwarded: [{ conversationId: "c0", messageId: "f", senderId: "u3", sentAt: base.sentAt, bodyHtml: "x", bodyText: "x" }] }, "me", t);
     expect(view.quote).toEqual({ author: "chat.you {}", text: "lunch?", deleted: false });
-    expect(view.forwarded).toEqual([{ author: "u3", text: "x" }]);
+    expect(view.forwarded).toEqual([{ author: "posts.someone {}", text: "x" }]);
   });
 
   it("shares one image of a message to another chat with a note (T-542)", async () => {

@@ -114,6 +114,8 @@ interface ChatWorkspaceProps extends MessageActions {
   selectedId: string | null;
   messages: ChatMessageView[];
   onSelect?: (id: string) => void;
+  /** Back to the list on a phone: the chat is no longer open, so what comes in it stays unread (BUG-182). */
+  onBack?: () => void;
   onSend?: (message: ComposedMessage) => void | Promise<void>;
   onTyping?: () => void | Promise<void>;
   onListAction?: (id: string, action: ListAction) => void | Promise<void>;
@@ -297,7 +299,7 @@ export function hasFilters(filters?: SearchFilters): boolean {
 /** The browser can let me pick a screen to share (not on most phones). */
 const canPickScreen = () => typeof navigator !== "undefined" && typeof navigator.mediaDevices?.getDisplayMedia === "function";
 
-export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, workflowsOn, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, onShareImage, onCopyLink, onDeleteBot, onDeleteAny, copyOff = false, forwardChannels, findPeopleToShare, onToggleDetails, detailsOpen, onDeleteRequest, onListAction, onWorkflows, onWebhooks, onBots, onReorderPinned, onMovePinned, hiddenChats = [], onUnhide, onListSearching, pinnedMessage, onUnpin, onAnswerExternal, onBlockAndReport, replyingTo, onCancelReply, saved, reminders, quickViews, hasMoreSaved, onLoadMoreSaved, onToggleSaved, onUnsave, savedWhere = "All", onSavedWhereChange, draft, draftClearedSignal, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onPraise, onCreatePoll, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, channelsSection, mainOverride, sectionChannel, onDropChannel, uploadProgress, uploads = [], onMarkAllRead, onReport, onReadBy, onCardAction, onShowFiles, onPopOut, onShareScreen, onCall, tab = "chat", onTabChange, tabsExtra, tabContent, onShowMembers, composerCommands = [], threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, firstUnreadId, focusMessageId, search, onSearchChange, onSearchFilesChange, searchFilters = {}, onSearchFiltersChange, searchPeople = [], onJumpTo, unavailable = false, loadingMessages, loading = false, attachmentsEnabled = true, loadCloudFiles, typingText, previewHint, focusComposer = false }: ChatWorkspaceProps) {
+export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onBack, onSend, workflowsOn, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, onShareImage, onCopyLink, onDeleteBot, onDeleteAny, copyOff = false, forwardChannels, findPeopleToShare, onToggleDetails, detailsOpen, onDeleteRequest, onListAction, onWorkflows, onWebhooks, onBots, onReorderPinned, onMovePinned, hiddenChats = [], onUnhide, onListSearching, pinnedMessage, onUnpin, onAnswerExternal, onBlockAndReport, replyingTo, onCancelReply, saved, reminders, quickViews, hasMoreSaved, onLoadMoreSaved, onToggleSaved, onUnsave, savedWhere = "All", onSavedWhereChange, draft, draftClearedSignal, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onPraise, onCreatePoll, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, channelsSection, mainOverride, sectionChannel, onDropChannel, uploadProgress, uploads = [], onMarkAllRead, onReport, onReadBy, onCardAction, onShowFiles, onPopOut, onShareScreen, onCall, tab = "chat", onTabChange, tabsExtra, tabContent, onShowMembers, composerCommands = [], threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, firstUnreadId, focusMessageId, search, onSearchChange, onSearchFilesChange, searchFilters = {}, onSearchFiltersChange, searchPeople = [], onJumpTo, unavailable = false, loadingMessages, loading = false, attachmentsEnabled = true, loadCloudFiles, typingText, previewHint, focusComposer = false }: ChatWorkspaceProps) {
   const { t, i18n } = useTranslation();
   const [filter, setFilter] = useState("");
   const searching = filter.trim().length > 0;
@@ -452,7 +454,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
       onDrop={conversation.pinned && dragging ? (event) => { event.preventDefault(); dropOn(conversation.id); }
         : sameSection(conversation.id) ? (event) => { event.preventDefault(); event.stopPropagation(); dropInSection(conversation.id); } : undefined}
       onDragEnd={() => setDragging(null)}>
-      <button type="button" className={`bc-chat-conversation ${selectedId === conversation.id ? "is-selected" : ""} ${conversation.unread ? "is-unread" : ""}`} onClick={() => { onSelect?.(conversation.id); setMobileThread(true); }} aria-current={selectedId === conversation.id ? "true" : undefined}
+      <button type="button" data-chat-row={conversation.id} className={`bc-chat-conversation ${selectedId === conversation.id ? "is-selected" : ""} ${conversation.unread ? "is-unread" : ""}`} onClick={() => { onSelect?.(conversation.id); setMobileThread(true); }} aria-current={selectedId === conversation.id ? "true" : undefined}
         onKeyDown={conversation.pinned && onMovePinned ? (event) => {
           // "Move the selected chat or channel up/down in the list." Ctrl+Alt+Shift+↑/↓ (T-412; Microsoft Support "Keyboard shortcuts for
           // Microsoft Teams", read 2026-12-14): a pinned chat, as "Move up/down" in its menu; the focus stays on it.
@@ -524,6 +526,13 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
   useEffect(() => {
     if (selectedId) setMobileThread(true);
   }, [selectedId]);
+  const backToList = () => {
+    const left = selectedId;
+    setMobileThread(false);
+    onBack?.();
+    // Where the person was in the list, for the keyboard and the eye.
+    window.setTimeout(() => { if (left) root.current?.querySelector<HTMLElement>(`[data-chat-row="${CSS.escape(left)}"]`)?.focus(); }, 0);
+  };
 
   useLayoutEffect(() => {
     const body = threadBody.current;
@@ -824,7 +833,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
           <header className="bc-chat-thread-header bc-chat-override-back"><button type="button" className="bc-chat-back" aria-label={t("chat.back")} onClick={() => setMobileThread(false)}><ArrowLeftOutlined aria-hidden="true" /></button></header>
           {mainOverride}
         </> : selected ? <>
-          <header className={`bc-chat-thread-header${headerMore ? " is-more" : ""}`}><button type="button" className="bc-chat-back" aria-label={t("chat.back")} onClick={() => setMobileThread(false)}><ArrowLeftOutlined aria-hidden="true" /></button><ChatAvatar conversationId={selected.id} imageVersion={selected.imageVersion} /><div className="bc-chat-thread-title"><h2>{selected.title}</h2>{selected.subtitle && <p>{selected.subtitle}</p>}</div>
+          <header className={`bc-chat-thread-header${headerMore ? " is-more" : ""}`}><button type="button" className="bc-chat-back" aria-label={t("chat.back")} onClick={backToList}><ArrowLeftOutlined aria-hidden="true" /></button><ChatAvatar conversationId={selected.id} imageVersion={selected.imageVersion} /><div className="bc-chat-thread-title"><h2>{selected.title}</h2>{selected.subtitle && <p>{selected.subtitle}</p>}</div>
             {onPopOut && <button type="button" className="bc-chat-more bc-narrow-extra" aria-label={t("chat.popOut")} title="Ctrl+O" onClick={onPopOut}><ExportOutlined aria-hidden="true" /></button>}
             {onCall && <button type="button" className="bc-chat-more" aria-label={t("call.video")} title="Alt+Shift+V" onClick={() => onCall(true)}><VideoCameraOutlined aria-hidden="true" /></button>}
             {onCall && <button type="button" className="bc-chat-more" aria-label={t("call.audio")} title="Alt+Shift+A" onClick={() => onCall(false)}><PhoneOutlined aria-hidden="true" /></button>}

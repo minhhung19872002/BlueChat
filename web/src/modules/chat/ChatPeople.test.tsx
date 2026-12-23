@@ -40,6 +40,23 @@ describe("people panels", () => {
     await waitFor(() => expect(onCreate).toHaveBeenLastCalledWith([ann, bob], "Team"));
   });
 
+  it("makes one group however often it is asked while the server answers (BUG-183)", async () => {
+    let answer: () => void = () => undefined;
+    const onCreate = vi.fn().mockImplementation(() => new Promise<void>((resolve) => { answer = resolve; }));
+    render(<NewChatPanel search={search} onCreate={onCreate} onClose={vi.fn()} />);
+    for (const [query, who] of [["an", /Ann/], ["bo", /Bob/]] as const) {
+      fireEvent.change(screen.getByRole("textbox", { name: "people.search" }), { target: { value: query } });
+      fireEvent.click(await screen.findByRole("button", { name: who }));
+    }
+    const name = screen.getByRole("textbox", { name: "people.groupName" }) as HTMLInputElement;
+    fireEvent.keyDown(name, { key: "Enter" });
+    fireEvent.keyDown(name, { key: "Enter" });
+    const button = screen.getByRole("button", { name: "people.createGroup" }) as HTMLButtonElement;
+    expect([onCreate.mock.calls.length, button.disabled, name.readOnly]).toEqual([1, true, true]);
+    answer();
+    await waitFor(() => expect(button.disabled).toBe(false));
+  });
+
   it("chooses people and opens the chat with the keyboard alone (T-935)", async () => {
     const onCreate = vi.fn().mockResolvedValue(undefined);
     const both = vi.fn(async (query: string) => query === "b" ? [bob] : [bob, ann]);

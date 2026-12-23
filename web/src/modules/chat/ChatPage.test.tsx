@@ -16,6 +16,7 @@ const { api } = vi.hoisted(() => ({
     drafts: vi.fn().mockResolvedValue([]),
     sections: vi.fn().mockResolvedValue([]),
     members: vi.fn().mockResolvedValue([]),
+    chatTabs: vi.fn().mockResolvedValue([]),
     linkPreview: vi.fn().mockResolvedValue(null),
     changes: vi.fn().mockResolvedValue({ messages: [], hasMore: false, changeCursor: 0 }),
     search: vi.fn().mockResolvedValue([]),
@@ -119,6 +120,55 @@ describe("chat page", () => {
     // Without a name the preview would be the text alone; it names the stand-in instead.
     expect(await screen.findByText("chat.previewFrom")).toBeTruthy();
     expect(screen.queryByText("A question")).toBeNull();
+  });
+
+  it("on a phone opens on the list and reads a chat only once it is chosen, and not after going back (BUG-182)", async () => {
+    window.history.replaceState(null, "", "/chat");
+    session.settings = {};
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    onTestFinished(() => { vi.unstubAllGlobals(); });
+    api.messages.mockClear();
+    api.selfConversation.mockResolvedValue({ id: "self", title: null });
+    const row = { unreadCount: 1, lastReadSequence: 0, hasLeft: false, pinnedOrder: null, hidden: false, mutedUntil: null, markedUnread: false, imageVersion: null };
+    api.conversations.mockResolvedValue([{ ...row, id: "forum", type: 1, title: "Forum" }, { ...row, id: "self", type: 2, title: null }]);
+    api.messages.mockResolvedValue({ messages: [], hasMore: false, lastSequence: 0, changeCursor: 0, newestSequence: 0 });
+    api.markConversationRead.mockResolvedValue({ lastReadSequence: 0 });
+    render(<MemoryRouter><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ChatPage /></QueryClientProvider></MemoryRouter>);
+    const forum = (await screen.findByText("Forum")).closest("button")!;
+    expect(screen.queryByRole("heading", { name: "Forum" })).toBeNull();
+    expect(api.messages).not.toHaveBeenCalled();
+    fireEvent.click(forum);
+    expect(await screen.findByRole("heading", { name: "Forum" })).toBeTruthy();
+    await waitFor(() => expect(api.messages).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole("button", { name: "chat.back" }));
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "Forum" })).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByText("Forum").closest("button")));
+  });
+
+  it("names someone added by another person, and asks a left chat for no tabs (BUG-184, BUG-186)", async () => {
+    window.history.replaceState(null, "", "/chat?c=ops");
+    session.settings = {};
+    api.selfConversation.mockResolvedValue({ id: "self", title: null });
+    const row = { unreadCount: 0, lastReadSequence: 1, hasLeft: false, pinnedOrder: null, hidden: false, mutedUntil: null, markedUnread: false, imageVersion: null };
+    api.conversations.mockResolvedValue([{ ...row, id: "ops", type: 1, title: "Ops" }, { ...row, id: "old", type: 1, title: "Old", hasLeft: true }]);
+    api.messages.mockResolvedValue({ messages: [{ id: "n1", conversationId: "ops", sequence: 1, changeSequence: 1, senderId: "ann", clientMessageId: "n1", kind: 1, bodyHtml: "", bodyText: "", importance: 0,
+      event: { type: "members.added", actorId: "ann", userIds: ["new"] }, reactions: [], sentAt: "2026-12-23T00:00:00Z", editedAt: null, isDeleted: false, replyTo: null, forwarded: null, mentions: [], attachments: [] }],
+      hasMore: false, lastSequence: 1, changeCursor: 1, newestSequence: 1 });
+    api.markConversationRead.mockResolvedValue({ lastReadSequence: 1 });
+    api.members.mockClear();
+    api.chatTabs.mockClear();
+    onTestFinished(() => { api.members.mockResolvedValue([]); });
+    render(<MemoryRouter initialEntries={["/chat?c=ops"]}><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ChatPage /></QueryClientProvider></MemoryRouter>);
+    await screen.findByRole("heading", { name: "Ops" });
+    await waitFor(() => expect(api.members).toHaveBeenCalled());
+    await waitFor(() => expect(api.chatTabs).toHaveBeenCalledWith("ops"));
+    const before = api.members.mock.calls.length;
+    live.forEach((handler) => handler({ id: "e1", type: "chat.message.created", payload: { conversationId: "ops", message: { sequence: 2, senderId: "ann", kind: 1 } } }));
+    await waitFor(() => expect(api.members.mock.calls.length).toBeGreaterThan(before));
+    fireEvent.click(screen.getByText("Old").closest("button")!);
+    await screen.findByRole("heading", { name: "Old" });
+    await waitFor(() => expect(api.members).toHaveBeenCalledWith("old"));
+    expect(api.chatTabs).not.toHaveBeenCalledWith("old");
   });
 
   it("shows chats read-only and offers no new chat when the messaging policy turns chat off (T-634)", async () => {

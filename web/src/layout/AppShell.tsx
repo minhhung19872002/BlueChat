@@ -38,6 +38,7 @@ import { useKeptOnTop } from "../desktop/keptOnTop";
 import { focusToast, moveSection } from "./sections";
 import { HistoryMenu } from "./HistoryMenu";
 import { downloadDiagnostics } from "../diagnostics";
+import { useNarrow } from "./useNarrow";
 
 /**
  * Collaboration-app navigation (spec §7.1): app rail on the inline-start side, list pane, content. On narrow screens
@@ -69,20 +70,6 @@ export function shellShortcut(e: Pick<KeyboardEvent, "ctrlKey" | "metaKey" | "sh
   if (e.code === "KeyG") return "goto";
   if (e.key === ",") return "settings";
   return null;
-}
-
-/** Whether the window is phone-narrow (the bar is at the bottom, styles.css max-width 720px). */
-function useNarrow(): boolean {
-  const query = "(max-width: 720px)";
-  const [narrow, setNarrow] = useState(() => typeof window.matchMedia === "function" && window.matchMedia(query).matches);
-  useEffect(() => {
-    if (typeof window.matchMedia !== "function") return;
-    const list = window.matchMedia(query);
-    const change = () => setNarrow(list.matches);
-    list.addEventListener?.("change", change);
-    return () => list.removeEventListener?.("change", change);
-  }, []);
-  return narrow;
 }
 
 /** The join bar choice (T-687) as it is now: the settings page announces changes with "bc-join-bar". */

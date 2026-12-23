@@ -127,19 +127,26 @@ export function NewChatPanel({ search, searchTags, onCreate, onClose, onExternal
   const [error, setError] = useState<string | null>(null);
   const name = useRef<HTMLInputElement>(null);
   const group = people.length > 1;
+  // One chat for one decision: Enter or the button again while the server answers would make a second group (BUG-183).
+  const creating = useRef(false);
+  const [busy, setBusy] = useState(false);
   const create = async () => {
+    if (creating.current) return;
+    creating.current = true;
+    setBusy(true);
     setError(null);
     try { await onCreate(people, title.trim()); } catch (failure) { setError(failure instanceof ApiError ? failure.title : t("people.failed")); }
+    finally { creating.current = false; setBusy(false); }
   };
   return (
     <section className="bc-people-panel" aria-label={t("people.newChat")}>
       <header><h2>{t("people.newChat")}</h2><button type="button" className="bc-chat-more" aria-label={t("people.close")} onClick={onClose}><CloseOutlined aria-hidden="true" /></button></header>
       <PeoplePicker search={search} searchTags={searchTags} chosen={people} onChange={setPeople} autoFocus
         onDone={() => { if (group && !title.trim() && name.current) name.current.focus(); else void create(); }} />
-      {group && <input ref={name} aria-label={t("people.groupName")} placeholder={t("people.groupNameOptional")} value={title} maxLength={200} onChange={(event) => setTitle(event.target.value)}
+      {group && <input ref={name} aria-label={t("people.groupName")} placeholder={t("people.groupNameOptional")} value={title} maxLength={200} readOnly={busy} onChange={(event) => setTitle(event.target.value)}
         onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); void create(); } }} />}
       {error && <p className="bc-composer-error" role="alert">{error}</p>}
-      <button type="button" className="bc-people-primary" disabled={people.length === 0} onClick={() => void create()}>
+      <button type="button" className="bc-people-primary" disabled={people.length === 0 || busy} aria-busy={busy} onClick={() => void create()}>
         {t(group ? "people.createGroup" : "people.openChat")}
       </button>
       {onBot && bots.length > 0 && <section className="bc-people-bots" aria-label={t("bots.title")}>

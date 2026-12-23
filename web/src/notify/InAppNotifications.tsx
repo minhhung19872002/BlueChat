@@ -69,13 +69,14 @@ export function InAppNotifications() {
       if (!notice || notice.mentionsMe) return;
       const path = `/chat?c=${payload.conversationId}&s=${payload.message.sequence}`;
       const text = showText ? notice.text : t("notify.newMessage");
-      notifyHost(notice.sender || t("notify.newMessage"), text, path, payload.conversationId);
+      const title = [notice.sender || t("notify.newMessage"), notice.place].filter(Boolean).join(" · ");
+      notifyHost(title, text, path, payload.conversationId);
       if (onChat) return;
       const urgent = payload.message.importance === Importance.Urgent;
       if (sound || (urgentSound && urgent)) notifySound(urgent ? sounds?.urgent : sounds?.messages);
       const key = `${payload.conversationId}:${payload.message.sequence}`;
       notification.open({
-        key, message: notice.sender || t("notify.newMessage"), description: text.length > 140 ? `${text.slice(0, 140)}…` : text,
+        key, message: title, description: text.length > 140 ? `${text.slice(0, 140)}…` : text,
         onClick: () => { notification.destroy(key); navigate(path); },
       });
     });

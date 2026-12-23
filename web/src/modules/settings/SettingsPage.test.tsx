@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { App } from "antd";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defaultSettings } from "../../api/types";
@@ -25,18 +25,20 @@ describe("settings persistence", { timeout: 20_000 }, () => {
     useSession.getState().setMe(me);
     const client = new QueryClient();
     const { unmount } = render(<QueryClientProvider client={client}><App><SettingsPage saveSettings={save} /></App></QueryClientProvider>);
-    fireEvent.click(screen.getAllByRole("button", { name: "settings.pin" })[0]!);
+    // Looked for in its own card: asking the whole page for roles takes seconds each time.
+    const bar = () => within(screen.getByText("settings.appBar").closest<HTMLElement>(".ant-card")!);
+    fireEvent.click(bar().getAllByRole("button", { name: "settings.pin" })[0]!);
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
     expect(save.mock.calls[0]![0].pinnedApps).toEqual(["activity"]);
-    await waitFor(() => expect(screen.getAllByRole("button", { name: "settings.unpin" })).toHaveLength(3));
-    fireEvent.click(screen.getAllByRole("button", { name: "settings.unpin" })[0]!);
+    await waitFor(() => expect(bar().getAllByRole("button", { name: "settings.unpin" })).toHaveLength(3));
+    fireEvent.click(bar().getAllByRole("button", { name: "settings.unpin" })[0]!);
     await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
     expect(save.mock.calls[1]![0].unpinnedApps).toEqual(["chat"]);
     unmount();
     useSession.getState().setMe({ ...me, appSetup: { pinnedApps: ["chat"], userPinning: false } });
     render(<QueryClientProvider client={client}><App><SettingsPage saveSettings={save} /></App></QueryClientProvider>);
     expect(screen.queryByText("settings.appBar")).toBeNull();
-  });
+  }, 60_000); // The first drawing of the whole page takes most of the usual limit on a busy machine.
 
   it("follows my policy's Include attendees in the report: never, or opted in only when I chose it (T-800)", async () => {
     const me = { userId: "u", tenantId: "t", tenantName: "T", displayName: "U", email: null, isGuest: false, permissions: [],

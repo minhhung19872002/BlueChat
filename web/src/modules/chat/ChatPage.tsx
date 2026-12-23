@@ -35,6 +35,8 @@ import { FilesPanel } from "./FilesPanel";
 import { ChatRecordings } from "./ChatRecordings";
 import { toggleListPreviews, useListPreviews } from "./listPreviews";
 import { LinksPanel } from "./LinksPanel";
+import { shortName } from "../../lib/shortName";
+import { useNarrow } from "../../layout/useNarrow";
 import { isPopOutWindow, popOut, usePopOutTitle } from "../../layout/popOut";
 import { PollDialog } from "./PollDialog";
 import { PraiseDialog } from "./PraiseDialog";
@@ -241,7 +243,9 @@ export default function ChatPage() {
     enabled: selectedId !== null && tab === "links",
   });
   const scheduled = useQuery({ queryKey: ["chat", selectedId ?? "none", "scheduled"], queryFn: () => api.scheduled(selectedId!), enabled: selectedId !== null });
-  const receipts = useQuery({ queryKey: ["chat", selectedId ?? "none", "receipts"], queryFn: () => api.receipts(selectedId!), enabled: selectedId !== null });
+  // A chat I left tells me nothing new: who read what, its tabs (BUG-186).
+  const leftSelected = chats.data?.some((conversation) => conversation.id === selectedId && conversation.hasLeft) === true;
+  const receipts = useQuery({ queryKey: ["chat", selectedId ?? "none", "receipts"], queryFn: () => api.receipts(selectedId!), enabled: selectedId !== null && chats.isSuccess && !leftSelected });
   const pinned = useQuery({ queryKey: ["chat", selectedId ?? "none", "pinned"], queryFn: () => api.pinnedMessage(selectedId!), enabled: selectedId !== null });
   // Newest saved first, 50 per page; the next page starts before the oldest one shown.
   const saved = useInfiniteQuery({
@@ -251,6 +255,7 @@ export default function ChatPage() {
     getNextPageParam: (last) => last.length === SAVED_PAGE ? last[last.length - 1]!.savedAt : undefined,
     enabled: showSaved,
   });
+  const narrow = useNarrow();
   const thread = useMessageThread(selectedId, anchor);
   const search = useQuery({
     queryKey: ["chat", selectedId ?? "none", "search", searchTerm, searchFiles, searchFilters],
@@ -270,7 +275,7 @@ export default function ChatPage() {
     // A meeting chat hiding attendee names gives an attendee's name as empty (T-508).
     const name = conversation.lastSenderName === "" ? t("call.hiddenAttendee") : conversation.lastSenderName;
     if (conversation.type === ConversationType.OneOnOne || !name) return text;
-    return t("chat.previewFrom", { name: name.split(" ")[0], text });
+    return t("chat.previewFrom", { name: shortName(name), text });
   }, [currentUserId, t]);
   const conversations = useMemo<ConversationSummary[]>(() => (chats.data ?? []).map((conversation) => ({
     id: conversation.id,
@@ -341,7 +346,7 @@ export default function ChatPage() {
     }
   }, [newChat, selectedId, params]);
   conversationTitleRef.current = (id: string) => titles.get(id) ?? t("chat.conversation");
-  const person = useCallback((userId: string) => userId === currentUserId ? t("chat.you") : names.get(userId) ?? userId, [currentUserId, names, t]);
+  const person = useCallback((userId: string) => userId === currentUserId ? t("chat.you") : names.get(userId) ?? t("posts.someone"), [currentUserId, names, t]);
   const mentionItems = useMemo(() => [
     { id: "everyone", label: t("chat.everyone") },
     ...(members.data ?? []).filter((member) => member.userId !== currentUserId).map((member) => ({ id: member.userId, label: member.displayName })),
@@ -349,7 +354,7 @@ export default function ChatPage() {
   const replyMessage = thread.messages.find((message) => message.id === replyingTo);
   const selectedChat = chats.data?.find((conversation) => conversation.id === selectedId);
   // An app's tab of the open chat (D87); another chat, or the tab gone (removed, or its app turned off), goes back to the messages.
-  const chatTabs = useQuery({ queryKey: ["chats", selectedId ?? "none", "tabs"], queryFn: () => api.chatTabs(selectedId!), enabled: selectedId !== null });
+  const chatTabs = useQuery({ queryKey: ["chats", selectedId ?? "none", "tabs"], queryFn: () => api.chatTabs(selectedId!), enabled: selectedId !== null && selectedChat !== undefined && !selectedChat.hasLeft });
   const shownApp = tab.startsWith("app:") ? (chatTabs.data ?? []).find((item) => `app:${item.id}` === tab && item.app) : undefined;
   useEffect(() => {
     if (tab.startsWith("app:") && chatTabs.isSuccess && !shownApp) setTab("chat");
@@ -446,8 +451,9 @@ export default function ChatPage() {
     // Only once the list has loaded: before that it is empty, and a chat opened from a link would be dropped.
     if (!chats.isSuccess) return;
     if (selectedId && conversations.some((conversation) => conversation.id === selectedId)) return;
-    setSelectedId(conversations[0]?.id ?? null);
-  }, [chats.isSuccess, conversations, selectedId]);
+    // One pane at a time on a phone: the list is shown until a chat is chosen, which would otherwise count as read unseen (BUG-182).
+    setSelectedId(narrow ? null : conversations[0]?.id ?? null);
+  }, [chats.isSuccess, conversations, narrow, selectedId]);
 
   useEffect(() => {
     const unsubscribe = onEvent((event: UserEvent) => {
@@ -473,7 +479,14 @@ export default function ChatPage() {
         if (event.type === "chat.message.updated" && applyChangedNewest(queryClient, event.payload) === "reload") {
           void queryClient.invalidateQueries({ queryKey: chatsKey });
         }
-        if (typingConversation(event.payload) === selectedId) void thread.catchUp().catch(() => undefined);
+        if (typingConversation(event.payload) === selectedId) {
+          void thread.catchUp().catch(() => undefined);
+          // Someone was added, removed or left: who is in the chat, and what a person new to it is called (BUG-184).
+          if (event.type === "chat.message.created" && (event.payload as { message?: { kind?: number } } | null)?.message?.kind === MessageKind.System) {
+            void queryClient.invalidateQueries({ queryKey: ["chat", selectedId, "members"] });
+            void queryClient.invalidateQueries({ queryKey: ["chat", selectedId, "former-members"] });
+          }
+        }
       }
       if (event.type === "chat.typing") {
         const conversationId = typingConversation(event.payload);
@@ -935,6 +948,7 @@ export default function ChatPage() {
     listPanel={newChat ? <NewChatPanel search={api.people} searchTags={searchTags} onCreate={createChat} onClose={() => { setNewChat(false); if (isPopOutWindow() && !selectedId) window.close(); /* a window opened to start a chat (T-454) */ }}
       onExternal={isGuest ? undefined : createExternalChat} bots={bots.data ?? []} onBot={isGuest ? undefined : openBotChat} /> : null}
     focusComposer={selectedId !== null && selectedId === startedId}
+    onBack={narrow ? () => setSelectedId(null) : undefined}
     onShowMembers={() => setShowMembers((open) => !open)}
     onPopOut={selectedId && !isPopOutWindow() ? () => popOut(selectedId) : undefined}
     composerCommands={[
@@ -953,7 +967,7 @@ export default function ChatPage() {
       } }] : []),
     ]}
     tab={tab} onTabChange={setTab}
-    tabsExtra={selectedId && <ChatWebsiteTabs key={selectedId} conversationId={selectedId} canChange={!isGuest} websiteAllowed={!isGuest && websiteAllowed}
+    tabsExtra={selectedId && !selectedChat?.hasLeft && <ChatWebsiteTabs key={selectedId} conversationId={selectedId} canChange={!isGuest} websiteAllowed={!isGuest && websiteAllowed}
       selected={tab} onOpen={(id) => setTab(`app:${id}`)} />}
     tabContent={shownApp?.app && selectedId ? <AppTabFrame key={shownApp.id} name={shownApp.name} app={shownApp.app}
       context={{ user: { displayName: me?.displayName ?? "", loginHint: me?.email ?? null }, tenant: { name: me?.tenantName ?? "" },
@@ -981,13 +995,13 @@ export default function ChatPage() {
 type Translate = TFunction;
 
 /** seenUpTo is null when read receipts do not apply to this chat; own messages then carry no status. */
-/** names maps member ids to display names; anyone not in it (people who left) is shown by id. */
+/** names maps member ids to display names; anyone not in it (their name is still being asked for) is "someone". */
 export function toMessageView(message: ChatMessage, currentUserId: string | undefined, t: Translate, seenUpTo: number | null = null,
   names: ReadonlyMap<string, string> = new Map()): ChatMessageView {
   // An app's own message (an outgoing webhook's answer, a bot's, T-211) is the app's: not the person's own, shown under the app's name.
   const byApp = Boolean(message.byApp && message.via);
   const own = message.senderId === currentUserId && !byApp;
-  const person = (userId: string) => userId === currentUserId ? t("chat.you") : names.get(userId) ?? userId;
+  const person = (userId: string) => userId === currentUserId ? t("chat.you") : names.get(userId) ?? t("posts.someone");
   if (message.kind === MessageKind.System && message.event) {
     // A ready recording links to its player; its id is the event's title (T-174).
     const link = message.event.type === "recording.ready" && message.event.title
