@@ -366,6 +366,26 @@
   grid-template-columns: repeat(2, minmax(0, 36rem));
   justify-content: center;
 }
+/* One, two or four tiles fit the height too: by the width alone the picture ran under the controls, with the name on it (BUG-196). */
+.bc-call:not([data-gallery-top], [data-gallery-side]) .bc-call-grid:is([data-count="1"], [data-count="2"], [data-count="4"]):not([data-layout="speaker"], [data-layout="content"]) {
+  container-type: size;
+  grid-template-columns: repeat(var(--bc-tiles-across, 2), auto);
+  justify-content: center;
+}
+.bc-call-grid[data-count="1"] { --bc-tiles-across: 1; }
+.bc-call:not([data-gallery-top], [data-gallery-side]) .bc-call-grid:not([data-layout="speaker"], [data-layout="content"]) {
+  &[data-count="1"] > .bc-call-tile { inline-size: min(100cqw, 100cqh * 16 / 9); }
+  &[data-count="2"] > .bc-call-tile { inline-size: min(50cqw - 0.25rem, 100cqh * 16 / 9); }
+  &[data-count="4"] > .bc-call-tile { inline-size: min(50cqw - 0.25rem, (50cqh - 0.25rem) * 16 / 9); }
+}
+/* On an upright screen they stand one above the other: side by side they were as small as stamps. */
+@media (max-aspect-ratio: 1 / 1) {
+  .bc-call-grid { --bc-tiles-across: 1; }
+  .bc-call:not([data-gallery-top], [data-gallery-side]) .bc-call-grid:not([data-layout="speaker"], [data-layout="content"]) {
+    &[data-count="2"] > .bc-call-tile { inline-size: min(100cqw, (50cqh - 0.25rem) * 16 / 9); }
+    &[data-count="4"] > .bc-call-tile { inline-size: min(100cqw, (25cqh - 0.375rem) * 16 / 9); }
+  }
+}
 .bc-call-grid[data-layout="content"] { grid-template-columns: repeat(3, minmax(0, 12rem)); justify-content: center; }
 .bc-call-screen-large { max-block-size: 70vh; }
 /* The presenter's video beside their content (T-503): a column at the start, the content filling the rest. */
@@ -652,6 +672,9 @@
 .bc-call-more-item:hover { background: rgb(255 255 255 / 12%); }
 .bc-call-more-item button { inline-size: 2.4rem; block-size: 2.4rem; font-size: 1.05rem; }
 .bc-call-more-name { flex: 1; padding-block: 0.35rem; }
+/* Reporting from the menu: its form opens under its row, in the menu (BUG-194). */
+.bc-call-more-item .bc-report { display: contents; }
+.bc-call-more-item .bc-report-form { position: static; order: 1; inline-size: 100%; cursor: default; }
 .bc-call-more-panel ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.2rem; }
 .bc-call-more-panel li { display: flex; align-items: center; gap: 0.3rem; }
 .bc-call-more-panel li label { flex: 1; display: flex; gap: 0.4rem; align-items: center; }

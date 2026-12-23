@@ -90,6 +90,8 @@ export function ArrangedControls({ items }: { items: [string, ReactNode][] }) {
     const target = event.target as HTMLElement;
     if (target.closest(".bc-call-more-name")) { event.currentTarget.querySelector("button")?.click(); return; }
     if (key !== "report" && target.closest("button")) setMore(false);
+    // The form it opens is under it, often below the menu's edge.
+    if (key === "report") { const row = event.currentTarget; requestAnimationFrame(() => row.scrollIntoView?.({ block: "nearest" })); }
   };
 
   return <>

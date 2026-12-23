@@ -41,6 +41,8 @@
 .bc-meeting-dialog { position: fixed; inset-block-start: 5vh; inset-inline: 0; margin-inline: auto; inline-size: min(34rem, 94vw); max-block-size: 90vh; overflow: auto; z-index: 900; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.6rem; padding: 1.25rem; border-radius: 0.75rem; background: var(--bc-surface, #fff); box-shadow: 0 1rem 3rem rgb(0 0 0 / 25%); }
 .bc-meeting-dialog h2 { margin: 0; font-size: 1.2rem; }
 .bc-meeting-dialog label { display: grid; gap: 0.25rem; }
+/* A tick stands before its words, not above them (BUG-195). */
+.bc-meeting-dialog label:where(:has(> input:is([type="checkbox"], [type="radio"]))) { display: flex; align-items: center; gap: 0.5rem; }
 .bc-meeting-dialog input, .bc-meeting-dialog select, .bc-meeting-dialog textarea { padding: 0.4rem 0.5rem; border: 1px solid var(--bc-border, #c9d2dd); border-radius: 0.4rem; font: inherit; color: inherit; background: none; }
 .bc-meeting-when { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: 0.5rem; }
 .bc-meeting-when :is(input, select) { inline-size: 100%; min-inline-size: 0; box-sizing: border-box; }
@@ -56,7 +58,8 @@
 .bc-meet p { margin: 0; }
 .bc-meet label { display: grid; gap: 0.25rem; }
 .bc-meet input { padding: 0.45rem 0.6rem; border: 1px solid var(--bc-border, #c9d2dd); border-radius: 0.4rem; font: inherit; color: inherit; background: none; }
-.bc-meeting-options { border: 0; padding: 0; margin: 0; display: grid; gap: 0.6rem; }
+.bc-meeting-options { border: 0; padding: 0; margin: 0; min-inline-size: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.6rem; }
+.bc-meeting-options select { inline-size: 100%; min-inline-size: 0; }
 .bc-meeting-options ul { list-style: none; margin: 0; padding: 0 0 0 0.5rem; display: grid; gap: 0.25rem; }
 .bc-meeting-switch { display: flex !important; align-items: center; gap: 0.5rem; }
 .bc-meeting-note { margin: 0; font-size: 0.85rem; opacity: 0.8; }
