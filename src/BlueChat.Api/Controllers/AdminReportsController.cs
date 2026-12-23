@@ -31,6 +31,12 @@ public sealed class AdminReportsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<TeamUsageReportDto>> TeamUsage([FromQuery] int days = 30, CancellationToken ct = default) =>
         ApiResponse.Ok(await mediator.Send(new GetTeamUsageReport(days), ct));
 
+    /// <summary>One team's use day by day over the same periods (T-933).</summary>
+    [HttpGet("team-usage/{teamId:guid}/trend")]
+    [RequirePermission(Permissions.ReportsView)]
+    public async Task<ApiResponse<IReadOnlyList<TeamUsageDayDto>>> TeamUsageTrend(Guid teamId, [FromQuery] int days = 30, CancellationToken ct = default) =>
+        ApiResponse.Ok(await mediator.Send(new GetTeamUsageTrend(teamId, days), ct));
+
     [HttpGet("team-usage/export")]
     [RequirePermission(Permissions.ReportsView)]
     public async Task<IActionResult> TeamUsageExport([FromQuery] int days = 30, CancellationToken ct = default) =>

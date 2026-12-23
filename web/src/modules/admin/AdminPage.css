@@ -1,6 +1,8 @@
 /* Admin (spec §10.2). */
 /* One column as wide as the screen: a wide table scrolls inside its own section, never the whole page sideways (BUG-132). */
 .bc-admin { padding: 1rem 1.25rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; max-inline-size: 60rem; overflow: auto; }
+/* All sections at once: each as tall as it is, the page scrolls (BUG-167). */
+.bc-admin:has(> .bc-admin-section ~ .bc-admin-section) { grid-auto-rows: max-content; }
 .bc-admin-section { min-inline-size: 0; overflow-x: auto; }
 .bc-admin-section > h2 { margin-block: 0 0.75rem; }
 
@@ -98,7 +100,8 @@
 .bc-trend-days { grid-column: 2; display: flex; justify-content: space-between; }
 .bc-trend details { margin-block-start: 0.5rem; }
 .bc-trend-table { max-block-size: 16rem; overflow: auto; }
-.bc-trend-choice { display: inline-flex; align-items: center; gap: 0.5rem; }
+.bc-trend-choice { display: inline-flex; align-items: center; gap: 0.5rem; margin-inline-end: 1rem; max-inline-size: 100%; }
+.bc-trend-choice select { min-inline-size: 0; max-inline-size: 18rem; }
 /* The team list as a table with the columns chosen (T-931). */
 .bc-admin-table-scroll { overflow-x: auto; }
 .bc-admin-table-scroll .bc-admin-actions { flex-wrap: nowrap; white-space: nowrap; }

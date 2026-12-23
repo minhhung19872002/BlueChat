@@ -154,6 +154,15 @@ public sealed class FileUploadTests(StackFixture stack)
 
         // Each refusal is on the security detections report (T-525), with who sent it; people cannot read the report.
         var report = await StackFixture.DataAsync(await admin.GetAsync("/api/v1/admin/security-detections?kind=0"));
+        // A period in another time zone, or as bare days, is read as well (BUG-166).
+        var (yesterday, end) = ($"{DateTime.UtcNow.AddDays(-1):yyyy-MM-dd}", $"{DateTime.UtcNow.AddDays(2):yyyy-MM-dd}");
+        foreach (var period in new[] { $"from={yesterday}T00:00:00%2B07:00&to={end}T00:00:00%2B07:00", $"from={yesterday}&to={end}" })
+        {
+            (await StackFixture.DataAsync(await admin.GetAsync($"/api/v1/admin/security-detections?kind=0&{period}"))).GetProperty("items").GetArrayLength()
+                .Should().Be(report.GetProperty("items").GetArrayLength());
+        }
+
+        (await admin.GetAsync("/api/v1/admin/security-detections?from=soon")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
         report.GetProperty("items").EnumerateArray().Select(item => (item.GetProperty("subject").GetString(), item.GetProperty("userName").GetString()))
             .Should().Equal(("backup.7Z", "Alice"), ("archive.zip", "Alice"));
         report.GetProperty("counts").EnumerateArray().Single(count => count.GetProperty("kind").GetInt32() == 0).GetProperty("count").GetInt32().Should().Be(2);

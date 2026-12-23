@@ -24,15 +24,31 @@ public sealed record TeamUsageReportDto(int Days, int ActiveTeams, IReadOnlyList
 
 public sealed record GetTeamUsageReport(int Days = 30) : IRequest<TeamUsageReportDto>;
 
+/// <summary>One team's own days (T-933), in the shape of the report's trend.</summary>
+public sealed record GetTeamUsageTrend(Guid TeamId, int Days = 30) : IRequest<IReadOnlyList<TeamUsageDayDto>>;
+
 /// <summary>The same as CSV (UTF-8 with BOM).</summary>
 public sealed record ExportTeamUsageReport(int Days = 30) : IRequest<string>;
 
 public sealed class GetTeamUsageReportValidator : AbstractValidator<GetTeamUsageReport>
 {
     /// <summary>"trends over the last 7, 30, 90, or 180 days".</summary>
-    private static readonly int[] Periods = [7, 30, 90, 180];
+    internal static readonly int[] Periods = [7, 30, 90, 180];
 
     public GetTeamUsageReportValidator() => RuleFor(x => x.Days).Must(d => Periods.Contains(d)).WithErrorCode("team_usage_period_invalid");
+}
+
+public sealed class GetTeamUsageTrendValidator : AbstractValidator<GetTeamUsageTrend>
+{
+    public GetTeamUsageTrendValidator() => RuleFor(x => x.Days).Must(d => GetTeamUsageReportValidator.Periods.Contains(d)).WithErrorCode("team_usage_period_invalid");
+}
+
+public sealed class GetTeamUsageTrendHandler(BlueChatDbContext db, TimeProvider clock) : IRequestHandler<GetTeamUsageTrend, IReadOnlyList<TeamUsageDayDto>>
+{
+    public async Task<IReadOnlyList<TeamUsageDayDto>> Handle(GetTeamUsageTrend request, CancellationToken ct) =>
+        await db.Teams.AnyAsync(t => t.Id == request.TeamId, ct)
+            ? await TeamUsageTrend.LoadAsync(db, clock.GetUtcNow(), request.Days, request.TeamId, ct)
+            : throw Infrastructure.Common.AppException.NotFound("team_not_found");
 }
 
 public sealed class GetTeamUsageReportHandler(BlueChatDbContext db, TimeProvider clock) : IRequestHandler<GetTeamUsageReport, TeamUsageReportDto>
@@ -86,10 +102,14 @@ public sealed class GetTeamUsageReportHandler(BlueChatDbContext db, TimeProvider
                 messages.Sum(m => m.Mentions), reactions.Sum(r => r.Count), messages.Sum(m => m.Urgent),
                 messages.Select(m => (DateTimeOffset?)m.Last).Concat(reactions.Select(r => (DateTimeOffset?)r.Last)).Max());
         }).OrderByDescending(r => r.LastActivity).ThenBy(r => r.Name, StringComparer.CurrentCulture).ToList();
-        return new TeamUsageReportDto(request.Days, rows.Count(r => r.LastActivity is not null), rows, await TrendAsync(now, request.Days, ct));
+        return new TeamUsageReportDto(request.Days, rows.Count(r => r.LastActivity is not null), rows, await TeamUsageTrend.LoadAsync(db, now, request.Days, null, ct));
     }
+}
 
-    private async Task<List<TeamUsageDayDto>> TrendAsync(DateTimeOffset now, int days, CancellationToken ct)
+internal static class TeamUsageTrend
+{
+    /// <summary>Every day of the period, today last: over all teams, or one team's own.</summary>
+    public static async Task<List<TeamUsageDayDto>> LoadAsync(BlueChatDbContext db, DateTimeOffset now, int days, Guid? only, CancellationToken ct)
     {
         // Whole days only: the period's first, cut short, would look like a rise.
         var first = DateOnly.FromDateTime(now.UtcDateTime).AddDays(1 - days);
@@ -98,6 +118,7 @@ public sealed class GetTeamUsageReportHandler(BlueChatDbContext db, TimeProvider
                       where post.Type == ConversationType.ChannelThread
                       join channel in db.Channels.AsNoTracking() on post.ChannelId equals channel.Id
                       join team in db.Teams.AsNoTracking() on channel.TeamId equals team.Id
+                      where only == null || team.Id == only
                       select new { post.Id, TeamId = team.Id };
         var people = db.Users.AsNoTracking().Where(u => u.BotId == null && u.ApplicationClientId == null);
         var sent = from thread in threads

@@ -73,6 +73,19 @@ public sealed class TeamUsageReportTests(StackFixture stack)
         trend.Max(d => d.GetProperty("activePeople").GetInt32()).Should().BeInRange(1, 3);
         trend.Max(d => d.GetProperty("activeTeams").GetInt32()).Should().Be(1);
 
+        // One team's own days (T-933): the used team has them, the quiet one has none, another organisation's team is not found.
+        async Task<List<System.Text.Json.JsonElement>> OwnAsync(int row) =>
+            (await DataAsync(await admin.Client.GetAsync($"/api/v1/admin/reports/team-usage/{rows[row].GetProperty("teamId").GetGuid()}/trend?days=7"))).EnumerateArray().ToList();
+        var own = await OwnAsync(0);
+        own.Should().HaveCount(7);
+        own.Sum(d => d.GetProperty("posts").GetInt32()).Should().Be(2);
+        own.Sum(d => d.GetProperty("replies").GetInt32()).Should().Be(1);
+        var quiet = await OwnAsync(1);
+        quiet.Should().HaveCount(7).And.OnlyContain(d => d.GetProperty("posts").GetInt32() == 0 && d.GetProperty("activePeople").GetInt32() == 0);
+        var stranger = await PersonAsync("tuse-" + Guid.NewGuid().ToString("N")[..10], "Other", ["Chat.Admin"]);
+        (await stranger.Client.GetAsync($"/api/v1/admin/reports/team-usage/{teamId}/trend?days=7")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await ann.Client.GetAsync($"/api/v1/admin/reports/team-usage/{teamId}/trend?days=7")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
         var longer = await DataAsync(await admin.Client.GetAsync("/api/v1/admin/reports/team-usage?days=180"));
         longer.GetProperty("teams")[0].GetProperty("posts").GetInt32().Should().Be(3);
         longer.GetProperty("trend").EnumerateArray().Should().HaveCount(180).And.Contain(d => d.GetProperty("posts").GetInt32() == 1 && d.GetProperty("activePeople").GetInt32() == 1);

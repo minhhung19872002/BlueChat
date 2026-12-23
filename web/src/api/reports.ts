@@ -41,7 +41,7 @@ export interface TeamUsageRow {
   teamId: string; name: string; visibility: number; activeUsers: number; activeGuests: number; activeExternal: number; activeChannels: number;
   activeSharedChannels: number; meetings: number; posts: number; replies: number; mentions: number; reactions: number; urgentMessages: number; lastActivity: string | null;
 }
-/** One UTC day over all teams (T-929). */
+/** One UTC day over all teams (T-929), or of one team (T-933). */
 export interface TeamUsageDay { day: string; activeTeams: number; activePeople: number; posts: number; replies: number; reactions: number }
 export interface TeamUsageReport { days: number; activeTeams: number; teams: TeamUsageRow[]; trend?: TeamUsageDay[] }
 
@@ -56,6 +56,7 @@ export const reportsApi = {
   usage: (from: string, to: string) => request<UsageReport>("GET", `/api/v1/admin/reports/usage?${period(from, to)}`),
   usageCsvUrl: (from: string, to: string) => `${config().apiUrl}/api/v1/admin/reports/usage/export?${period(from, to)}`,
   teamUsage: (days: number) => request<TeamUsageReport>("GET", `/api/v1/admin/reports/team-usage?days=${days}`),
+  teamUsageTrend: (teamId: string, days: number) => request<TeamUsageDay[]>("GET", `/api/v1/admin/reports/team-usage/${teamId}/trend?days=${days}`),
   teamUsageCsvUrl: (days: number) => `${config().apiUrl}/api/v1/admin/reports/team-usage/export?days=${days}`,
   callQuality: (from: string, to: string) =>
     request<CallQualitySummary>("GET", `/api/v1/admin/reports/call-quality?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),

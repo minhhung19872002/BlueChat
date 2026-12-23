@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../i18n";
 
-const reports = { teamUsage: vi.fn(), teamUsageCsvUrl: (days: number) => `/team-usage/export?days=${days}` };
+const reports = { teamUsage: vi.fn(), teamUsageTrend: vi.fn(), teamUsageCsvUrl: (days: number) => `/team-usage/export?days=${days}` };
 vi.mock("../../api/reports", () => ({ reportsApi: reports }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
@@ -23,6 +23,18 @@ describe("team usage (T-905)", () => {
     fireEvent.keyDown(plot, { key: "ArrowLeft" });
     expect(plot.getAttribute("aria-valuetext")).toBe("Dec 2: 12");
     expect(screen.getByRole("cell", { name: "12", hidden: true })).toBeTruthy();
+  });
+
+  it("draws one team's own days, without the count of teams (T-933)", async () => {
+    const day = (d: string, activePeople: number) => ({ day: d, activeTeams: 1, activePeople, posts: 0, replies: 0, reactions: 0 });
+    reports.teamUsage.mockResolvedValue({ days: 30, activeTeams: 1, teams: [{ ...none, teamId: "a", name: "Warehouse", visibility: 1, lastActivity: null }],
+      trend: [day("2026-12-01", 9), day("2026-12-02", 9)] });
+    reports.teamUsageTrend.mockResolvedValue([day("2026-12-01", 2), day("2026-12-02", 4)]);
+    render(<QueryClientProvider client={new QueryClient()}><TeamUsageAdmin /></QueryClientProvider>);
+    fireEvent.change(await screen.findByRole("combobox", { name: "Team" }), { target: { value: "a" } });
+    expect((await screen.findByRole("slider", { name: "Active people" })).getAttribute("aria-valuetext")).toBe("Dec 2: 4");
+    expect(reports.teamUsageTrend).toHaveBeenCalledWith("a", 30);
+    expect(screen.queryByRole("option", { name: "Active teams" })).toBeNull();
   });
 
   it("lists every team, finds one by name, and downloads the chosen period", async () => {

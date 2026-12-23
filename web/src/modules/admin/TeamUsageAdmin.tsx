@@ -16,7 +16,12 @@ export function TeamUsageAdmin() {
   const [days, setDays] = useState(30);
   const [find, setFind] = useState("");
   const [trend, setTrend] = useState<(typeof TRENDS)[number]>("activeTeams");
+  const [team, setTeam] = useState("");
   const report = useQuery({ queryKey: ["admin-team-usage", days], queryFn: () => reportsApi.teamUsage(days) });
+  const own = useQuery({ queryKey: ["admin-team-usage-trend", team, days], queryFn: () => reportsApi.teamUsageTrend(team, days), enabled: team !== "" });
+  // One team is either active or not: its people say more (T-933).
+  const measures = team ? TRENDS.filter((x) => x !== "activeTeams") : TRENDS;
+  const shown = team && trend === "activeTeams" ? "activePeople" : trend;
   const when = new Intl.DateTimeFormat(i18n.language, { dateStyle: "short", timeStyle: "short" });
   const wanted = find.trim().toLocaleLowerCase();
   const r = report.data;
@@ -36,12 +41,19 @@ export function TeamUsageAdmin() {
       {r && <>
         <p role="status">{t("admin.teamUsage.totals", { active: r.activeTeams, teams: r.teams.length })}</p>
         {r.trend && <>
-          <label className="bc-trend-choice">{t("admin.trend.show")}
-            <select value={trend} onChange={(e) => setTrend(e.target.value as typeof trend)}>
-              {TRENDS.map((x) => <option key={x} value={x}>{t(`admin.teamUsage.${x}`)}</option>)}
+          <label className="bc-trend-choice">{t("admin.trend.of")}
+            <select value={team} onChange={(e) => setTeam(e.target.value)}>
+              <option value="">{t("admin.trend.allTeams")}</option>
+              {[...r.teams].sort((a, b) => a.name.localeCompare(b.name, i18n.language)).map((x) => <option key={x.teamId} value={x.teamId}>{x.name}</option>)}
             </select>
           </label>
-          <TrendChart label={t(`admin.teamUsage.${trend}`)} points={r.trend.map((d) => ({ day: d.day, value: d[trend] }))} />
+          <label className="bc-trend-choice">{t("admin.trend.show")}
+            <select value={shown} onChange={(e) => setTrend(e.target.value as typeof trend)}>
+              {measures.map((x) => <option key={x} value={x}>{t(`admin.teamUsage.${x}`)}</option>)}
+            </select>
+          </label>
+          {team && own.isError ? <p role="alert">{t("admin.teamUsage.failed")}</p>
+            : (!team || own.data) && <TrendChart label={t(`admin.teamUsage.${shown}`)} points={(team ? own.data! : r.trend).map((d) => ({ day: d.day, value: d[shown] }))} />}
         </>}
         <div style={{ overflowX: "auto" }}>
           <table className="bc-admin-table">
