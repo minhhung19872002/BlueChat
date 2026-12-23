@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 
 namespace BlueChat.Api.Web;
@@ -35,4 +37,15 @@ public sealed class UtcQueryTimeBinder : IModelBinder, IModelBinderProvider
 
         return Task.CompletedTask;
     }
+}
+
+/// <summary>The same for times in a request's body (BUG-168). What the API answers is written as before.</summary>
+public sealed class UtcJsonTimes : JsonConverter<DateTimeOffset>
+{
+    public override DateTimeOffset Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+        reader.TokenType == JsonTokenType.String && reader.TryGetDateTimeOffset(out _)
+            ? DateTimeOffset.Parse(reader.GetString()!, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal)
+            : throw new JsonException("Not a time.");
+
+    public override void Write(Utf8JsonWriter writer, DateTimeOffset value, JsonSerializerOptions options) => writer.WriteStringValue(value);
 }

@@ -1565,6 +1565,7 @@
     }
   },
   "composer": {
+    "sending": "Đang gửi…",
     "moreTools": "Thêm công cụ",
     "internetImageBlocked": "Tổ chức của bạn không cho dán ảnh sao chép từ trang web.",
     "suggestSchedule": "{name} đang ngoài giờ làm việc. Hẹn gửi lúc {time}, khi họ quay lại?",
@@ -2515,6 +2516,7 @@
     "downloadAttendance": "Tải danh sách người dự"
   },
   "calls": {
+    "addToContacts": "Thêm {name} vào nhóm liên hệ",
     "contactGroups": "Nhóm liên hệ",
     "contactGroupsEmpty": "Gom những người bạn hay làm việc cùng để tìm và gọi nhanh.",
     "contactGroupNew": "Tên nhóm liên hệ mới",

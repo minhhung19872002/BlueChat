@@ -27,7 +27,7 @@ import { PraiseDialog } from "../chat/PraiseDialog";
 import { praiseApi } from "../../api/praise";
 import { pollsApi } from "../../api/polls";
 import { useLinkParams } from "../deepLink";
-import { isPopOutWindow, popOutChannelPost } from "../../layout/popOut";
+import { isPopOutWindow, popOutChannelPost, usePopOutTitle } from "../../layout/popOut";
 import { ChannelView } from "./ChannelView";
 import { useCalls } from "../../media/CallProvider";
 import { ChannelCalendar } from "./ChannelCalendar";
@@ -141,7 +141,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
   const linkedReply = useRef<string | null>(null);
   // The open channel stays in the address, so reloading or copying it keeps the channel (the link above is read once).
   useEffect(() => {
-    if (embedded || link || !selected || window.location.pathname !== "/teams") return;
+    if (embedded || link || !selected || isPopOutWindow() || window.location.pathname !== "/teams") return; // a window of its own keeps its post (BUG-169)
     const search = `?team=${encodeURIComponent(selected.teamId)}&channel=${encodeURIComponent(selected.channelId)}`;
     if (window.location.search !== search) window.history.replaceState(window.history.state, "", `/teams${search}${window.location.hash}`);
   }, [embedded, link, selected?.teamId, selected?.channelId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -524,6 +524,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     : people.data?.find((person) => person.userId === userId)?.role === TeamRole.Guest ? "guest" : undefined;
   // The team the selected channel is listed under (its own, or one it is shared with).
   const selectedTeam = selected ? locate(selected.teamId, selected.channelId)?.team : undefined;
+  usePopOutTitle(selectedTeam && selected && `# ${selectedTeam.channels.find((c) => c.id === selected.channelId)?.name ?? ""} · ${selectedTeam.name}`);
   // Read only: the team or this channel is archived (T-066, T-738).
   const frozen = Boolean(selectedTeam?.archived || (selected ? locate(selected.teamId, selected.channelId)?.channel.archived : false));
   const loadFull = async (postId: string) => {

@@ -3,8 +3,10 @@
 .bc-calls-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.25rem; }
 .bc-calls-list li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.6rem 0.75rem; border-radius: 0.5rem; }
 .bc-calls-list li:hover { background: color-mix(in srgb, var(--bc-text) 8%, transparent); }
-.bc-calls-who { display: grid; gap: 0.1rem; }
+.bc-calls-who { display: grid; gap: 0.1rem; flex: 1; min-inline-size: 0; }
 .bc-calls-who span, .bc-calls-who time { font-size: 0.85rem; opacity: 0.75; }
+.bc-calls-who span.bc-calls-names, .bc-calls-who .bc-calls-names span { font-size: inherit; opacity: 1; }
+@media (max-width: 720px) { .bc-calls-list li { flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; } .bc-calls-who { min-inline-size: 9rem; } }
 .bc-calls-missed .bc-calls-who strong, .bc-calls-missed .bc-calls-who span { color: var(--bc-danger, #c62828); }
 .bc-calls-actions { display: flex; gap: 0.5rem; }
 .bc-calls-actions button { inline-size: 2.25rem; block-size: 2.25rem; border-radius: 50%; border: 1px solid currentColor; background: none; cursor: pointer; }

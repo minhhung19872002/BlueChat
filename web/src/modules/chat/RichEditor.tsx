@@ -115,6 +115,8 @@ export interface RichEditorHandle {
   /** An organisation emoji (T-062), by its key and name. */
   insertCustomEmoji: (key: string, name: string) => void;
   clear: () => void;
+  /** Empties the box for a message on its way (BUG-170); what comes back puts it back in front of anything typed since. */
+  take: () => () => void;
   focus: () => void;
   /** Turns the current paragraph into a code block (the /code command). */
   codeBlock: () => void;
@@ -127,6 +129,7 @@ interface RichEditorProps {
   placeholder?: string;
   initialHtml?: string;
   disabled?: boolean;
+  autoFocus?: boolean;
   /** People who can be mentioned with @ (plus "everyone"). */
   mentionItems?: MentionItem[];
   /** "Share someone's contact info" first in the @ list (T-750); called when it is chosen. */
@@ -146,7 +149,7 @@ interface RichEditorProps {
 /** TipTap editor (spec §1). Markdown-style shortcuts come from StarterKit's input rules and teamsMarkdown: *bold*, _italic_, ~struck~, # heading,
  * - list, 1. list, > quote, ``` code block. The server sanitises whatever this produces. */
 export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEditor(
-  { label, placeholder, initialHtml = "", disabled = false, mentionItems = [], showToolbar = false, onChange, onSubmit, onFiles, enterSends = false,
+  { label, placeholder, initialHtml = "", disabled = false, autoFocus = false, mentionItems = [], showToolbar = false, onChange, onSubmit, onFiles, enterSends = false,
     onShareContact, shareContactLabel }, ref) {
   const { t, i18n } = useTranslation();
   const items = useRef(mentionItems);
@@ -219,6 +222,12 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
   });
 
   useEffect(() => { editor?.setEditable(!disabled); }, [disabled, editor]);
+  // TipTap's own autofocus runs before the box is on the page.
+  useEffect(() => {
+    if (!autoFocus || !editor) return;
+    const timer = window.setTimeout(() => { if (!editor.isDestroyed) editor.commands.focus("end"); }, 0);
+    return () => window.clearTimeout(timer);
+  }, [autoFocus, editor]);
 
   useImperativeHandle(ref, () => ({
     insertText: (text) => { editor?.chain().focus().insertContent(text).run(); },
@@ -226,6 +235,15 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
       editor?.chain().focus().insertContent([{ type: "customEmoji", attrs: { id: key, label: `:${name}:` } }, { type: "text", text: " " }]).run();
     },
     clear: () => { editor?.commands.clearContent(true); },
+    take: () => {
+      const kept = editor?.getJSON();
+      editor?.commands.clearContent(true);
+      return () => {
+        if (!editor || editor.isDestroyed || !kept) return;
+        if (editor.isEmpty) editor.commands.setContent(kept, { emitUpdate: true });
+        else editor.commands.insertContentAt(0, kept.content ?? []);
+      };
+    },
     insertContacts: (people) => {
       editor?.chain().focus().insertContent(people.flatMap((person, index) => [
         ...(index > 0 ? [{ type: "text", text: ", " }] : []), { type: "contact", attrs: { id: person.id, label: person.label } }]).concat([{ type: "text", text: " " }])).run();

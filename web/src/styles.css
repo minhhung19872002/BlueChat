@@ -765,3 +765,6 @@ html[data-efficiency="on"] *, html[data-efficiency="on"] *::before, html[data-ef
   .bc-topbar > .bc-join-bar { order: 9; flex: 1 0 100%; max-inline-size: none; margin: 0; }
   .bc-join-bar .bc-join-bar-title { display: block; flex: 1; }
 }
+
+/* Menus and hints float over the page: a line around them shows where they end when both are black (T-934). */
+.ant-dropdown .ant-dropdown-menu, .ant-popover .ant-popover-inner { border: 1px solid var(--bc-border); }

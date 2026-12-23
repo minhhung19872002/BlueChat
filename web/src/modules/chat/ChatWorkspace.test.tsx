@@ -23,9 +23,11 @@ describe("chat workspace", () => {
 
   it("stays on the newest message while pictures load, until the reader scrolls up (BUG-160)", () => {
     let grow = () => {};
-    vi.stubGlobal("ResizeObserver", class { constructor(done: () => void) { grow = done; } observe() {} disconnect() {} });
+    const watched: Element[] = [];
+    vi.stubGlobal("ResizeObserver", class { constructor(done: () => void) { grow = done; } observe(element: Element) { watched.push(element); } disconnect() {} });
     const { container } = render(<ChatWorkspace conversations={[{ id: "c", title: "Board" }]} selectedId="c" messages={[{ id: "m", author: "a", text: "hi", files: [], own: false }]} />);
     const body = container.querySelector(".bc-chat-thread-body") as HTMLElement;
+    expect(watched).toContain(body); // the message box taking room below counts too (BUG-172)
     let height = 1000;
     Object.defineProperty(body, "scrollHeight", { get: () => height });
     Object.defineProperty(body, "clientHeight", { get: () => 400 });

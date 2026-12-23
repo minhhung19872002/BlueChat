@@ -44,7 +44,8 @@ builder.Services.AddHostedService<BlueChat.Application.Features.Meetings.Webinar
 builder.Services.AddHostedService<BlueChat.Application.Features.Meetings.BreakoutTimerWorker>();
 builder.Services.AddBlueIdAuthentication(settings);
 builder.Services.AddBlueIdSignIn(settings);
-builder.Services.AddControllers(o => o.ModelBinderProviders.Insert(0, new UtcQueryTimeBinder()));
+builder.Services.AddControllers(o => o.ModelBinderProviders.Insert(0, new UtcQueryTimeBinder()))
+    .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new UtcJsonTimes()));
 builder.Services.AddProblemDetails();
 builder.Services.Configure<Microsoft.AspNetCore.Mvc.ApiBehaviorOptions>(o =>
     o.InvalidModelStateResponseFactory = ctx => Problems.Result(ctx.HttpContext, HttpStatusCode.BadRequest, "bad_request",

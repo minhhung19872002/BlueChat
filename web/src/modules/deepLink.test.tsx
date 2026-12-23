@@ -13,6 +13,14 @@ describe("link params", () => {
     expect(window.location.pathname).toBe("/chat");
   });
 
+  it("leaves the address of a window of its own, which a reload needs (BUG-169)", () => {
+    window.history.replaceState(null, "", "/chat?c=chat-1&popout=1");
+    const { result } = renderHook(() => useLinkParams(), { wrapper: StrictMode });
+    expect(result.current?.get("c")).toBe("chat-1");
+    expect(window.location.search).toBe("?c=chat-1&popout=1");
+    window.history.replaceState(null, "", "/chat");
+  });
+
   it("is null without a query", () => {
     window.history.replaceState(null, "", "/chat");
     const { result } = renderHook(() => useLinkParams(), { wrapper: StrictMode });

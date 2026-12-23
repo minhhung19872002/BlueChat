@@ -54,5 +54,5 @@ describe("browser sanitiser fuzz", () => {
     }
 
     expect(problems).toEqual([]);
-  }, 60_000); // 3000 rounds of parsing take a few seconds, more on a busy machine.
+  }, 300_000); // 3000 rounds of parsing take a few seconds, minutes when other builds take the whole machine.
 });

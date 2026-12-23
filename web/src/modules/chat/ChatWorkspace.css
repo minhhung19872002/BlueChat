@@ -116,7 +116,8 @@
 .bc-people-chips button { border: 0; background: transparent; color: inherit; cursor: pointer; }
 .bc-people-results button { display: grid; inline-size: 100%; text-align: start; border: 0; border-radius: 0.4rem; background: transparent; color: var(--bc-text); font: inherit; padding: 0.35rem 0.5rem; cursor: pointer; }
 .bc-people-results button span { color: var(--bc-textMuted); font-size: 0.8rem; }
-.bc-people-results button:hover, .bc-people-results button:focus-visible { background: var(--bc-selected); color: var(--bc-onSelected); }
+.bc-people-results button:hover, .bc-people-results button:focus-visible, .bc-people-results [aria-selected="true"] > button { background: var(--bc-selected); color: var(--bc-onSelected); }
+.bc-people-results :is(button:hover, button:focus-visible, [aria-selected="true"] > button) span { color: inherit; }
 .bc-people-members li, .bc-people-row { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
 .bc-people-row input { flex: 1; }
 .bc-people-history { border: 1px solid var(--bc-border); border-radius: 0.5rem; display: grid; gap: 0.25rem; }

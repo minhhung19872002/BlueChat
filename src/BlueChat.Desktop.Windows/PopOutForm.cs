@@ -13,9 +13,15 @@ internal sealed class PopOutForm : Form
 {
     private readonly WebView2 _web = new() { Dock = DockStyle.Fill };
 
+    private readonly string _opened;
+
+    /// <summary>The page the window shows now, as path and query.</summary>
+    public string Address => _web.CoreWebView2 is { } core && Uri.TryCreate(core.Source, UriKind.Absolute, out var now) && now.Scheme != "about" ? now.PathAndQuery : _opened;
+
     public PopOutForm(CoreWebView2Environment environment, Uri target, Uri server, Uri? signIn, Icon? icon, bool topMost,
         Action<Uri> openPopOut, Action<Uri> openInMain, Action<Uri> openOutside)
     {
+        _opened = target.PathAndQuery;
         Text = "BlueChat";
         Icon = icon;
         TopMost = topMost;
@@ -23,6 +29,8 @@ internal sealed class PopOutForm : Form
         Size = new Size(520, 760);
         StartPosition = FormStartPosition.CenterScreen;
         Controls.Add(_web);
+        // The keyboard goes to the page, not only to the window around it (T-935).
+        Activated += (_, _) => _web.Focus();
         Load += async (_, _) =>
         {
             await _web.EnsureCoreWebView2Async(environment);
@@ -66,6 +74,7 @@ internal sealed class PopOutForm : Form
             // The page's title (the chat's name) names the window.
             core.DocumentTitleChanged += (_, _) => Text = string.IsNullOrWhiteSpace(core.DocumentTitle) ? "BlueChat" : core.DocumentTitle;
             core.Navigate(target.ToString());
+            _web.Focus();
         };
     }
 }

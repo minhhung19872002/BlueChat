@@ -1,7 +1,7 @@
 // Test-only stand-in for RichEditor. ProseMirror needs layout APIs that jsdom lacks, so component tests swap the editor
 // for a textarea with the same props and handle; the real editor is exercised in the browser (e2e/rich-editor.spec.ts).
 // Usage in a test file: vi.mock("./RichEditor", () => import("./richEditorStub"));
-import { forwardRef, useImperativeHandle, useState } from "react";
+import { forwardRef, useImperativeHandle, useRef, useState } from "react";
 import type { RichEditorHandle } from "./RichEditor";
 
 interface StubProps {
@@ -10,11 +10,16 @@ interface StubProps {
   onChange: (html: string, text: string) => void;
   onSubmit?: () => void;
   enterSends?: boolean;
+  autoFocus?: boolean;
 }
 
-export const RichEditor = forwardRef<RichEditorHandle, StubProps>(function RichEditorStub({ label, initialHtml = "", onChange, onSubmit, enterSends = false }, ref) {
+export const RichEditor = forwardRef<RichEditorHandle, StubProps>(function RichEditorStub({ label, initialHtml = "", onChange, onSubmit, enterSends = false, autoFocus }, ref) {
   const [value, setValue] = useState(initialHtml);
+  const now = useRef(value);
+  now.current = value;
+  const put = (next: string) => { setValue(next); onChange(next, next); };
   useImperativeHandle(ref, () => ({
+    take: () => { const kept = value; put(""); return () => put(now.current ? `${kept}\n${now.current}` : kept); },
     insertText: (text) => setValue((current) => { onChange(current + text, current + text); return current + text; }),
     // The real node is exercised in the browser; here it becomes the HTML the server receives.
     insertCustomEmoji: (key, name) => setValue((current) => {
@@ -31,6 +36,6 @@ export const RichEditor = forwardRef<RichEditorHandle, StubProps>(function RichE
     focus: () => undefined,
     codeBlock: () => setValue((current) => { const html = `<pre><code>${current}</code></pre>`; onChange(html, current); return html; }),
   }));
-  return <textarea aria-label={label} value={value} onChange={(event) => { setValue(event.target.value); onChange(event.target.value, event.target.value); }}
+  return <textarea autoFocus={autoFocus} aria-label={label} value={value} onChange={(event) => { setValue(event.target.value); onChange(event.target.value, event.target.value); }}
     onKeyDown={(event) => { if (event.key === "Enter" && (event.ctrlKey || (enterSends && !event.shiftKey))) { event.preventDefault(); onSubmit?.(); } }} />;
 });

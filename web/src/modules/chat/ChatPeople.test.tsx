@@ -38,6 +38,32 @@ describe("people panels", () => {
     await waitFor(() => expect(onCreate).toHaveBeenCalledWith([ann, bob], "Team"));
   });
 
+  it("chooses people and opens the chat with the keyboard alone (T-935)", async () => {
+    const onCreate = vi.fn().mockResolvedValue(undefined);
+    const both = vi.fn(async (query: string) => query === "b" ? [bob] : [bob, ann]);
+    render(<NewChatPanel search={both} onCreate={onCreate} onClose={vi.fn()} />);
+    const field = screen.getByRole("textbox", { name: "people.search" });
+    expect(document.activeElement).toBe(field);
+    fireEvent.change(field, { target: { value: "b" } });
+    await screen.findByRole("option", { name: /Bob/ });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(document.activeElement).toBe(field);
+    fireEvent.keyDown(field, { key: "Backspace" });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(onCreate).not.toHaveBeenCalled(); // no one chosen
+
+    // Two found: the arrow goes to the second one.
+    fireEvent.change(field, { target: { value: "n" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(screen.queryByRole("list", { name: "people.chosen" })).toBeNull(); // not searched yet
+    await screen.findByRole("option", { name: /Ann/ });
+    fireEvent.keyDown(field, { key: "ArrowDown" });
+    expect(screen.getByRole("option", { name: /Ann/ }).getAttribute("aria-selected")).toBe("true");
+    fireEvent.keyDown(field, { key: "Enter" });
+    fireEvent.keyDown(field, { key: "Enter" });
+    await waitFor(() => expect(onCreate).toHaveBeenCalledWith([ann], ""));
+  });
+
   it("adds everyone in a tag picked in the To field (T-036)", async () => {
     const onCreate = vi.fn().mockResolvedValue(undefined);
     const cat: Person = { userId: "c", displayName: "Cat", email: null, isGuest: false };

@@ -84,6 +84,19 @@ describe("calls page", () => {
     await waitFor(() => expect(setSpeedDial).toHaveBeenCalledWith(["b"]));
   });
 
+  it("adds someone from the history to a contact group they are not in (T-934)", async () => {
+    history.mockResolvedValue([entry({ callId: "2", conversationId: "chat2", others: [{ userId: "b", displayName: "Binh" }] })]);
+    const groups = [{ name: "Project", people: [{ userId: "a", displayName: "An" }] }, { name: "Family", people: [{ userId: "b", displayName: "Binh" }] }];
+    contactGroups.mockResolvedValue(groups);
+    render(<QueryClientProvider client={new QueryClient()}><CallsPage /></QueryClientProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: "Add Binh to a contact group" }));
+    expect(await screen.findByRole("menuitem", { name: "Project" })).toBeTruthy();
+    expect(screen.queryByRole("menuitem", { name: "Family" })).toBeNull();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Project" }));
+    await waitFor(() => expect(setContactGroups).toHaveBeenLastCalledWith([{ name: "Project", userIds: ["a", "b"] }, { name: "Family", userIds: ["b"] }]));
+    contactGroups.mockResolvedValue([]);
+  });
+
   it("removes a call from my history (T-788)", async () => {
     history.mockResolvedValueOnce([entry({ callId: "1" })]).mockResolvedValue([]);
     render(<QueryClientProvider client={new QueryClient()}><CallsPage /></QueryClientProvider>);

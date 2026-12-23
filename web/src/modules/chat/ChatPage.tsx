@@ -33,7 +33,7 @@ import { FilesPanel } from "./FilesPanel";
 import { ChatRecordings } from "./ChatRecordings";
 import { toggleListPreviews, useListPreviews } from "./listPreviews";
 import { LinksPanel } from "./LinksPanel";
-import { isPopOutWindow, popOut } from "../../layout/popOut";
+import { isPopOutWindow, popOut, usePopOutTitle } from "../../layout/popOut";
 import { PollDialog } from "./PollDialog";
 import { PraiseDialog } from "./PraiseDialog";
 import { praiseApi } from "../../api/praise";
@@ -163,6 +163,8 @@ export default function ChatPage() {
   const [searchFiles, setSearchFiles] = useState(false);
   const [searchFilters, setSearchFilters] = useState<SearchFilters>({});
   // ?new=1 (T-451): a window opened to start a chat opens on "New chat".
+  // The chat just started from "New chat": the cursor goes to its message box (T-935).
+  const [startedId, setStartedId] = useState<string | null>(null);
   const [newChat, setNewChat] = useState(() => params?.get("new") === "1" && !params.get("c"));
   // A group chat's join link opened (T-642): ?join=<token>.
   const [joining, setJoining] = useState(() => params?.get("join") ?? null);
@@ -328,6 +330,13 @@ export default function ChatPage() {
 
   const conversationTitleRef = useRef<(id: string) => string>(() => "");
   const titles = useMemo(() => new Map(conversations.map((conversation) => [conversation.id, conversation.title])), [conversations]);
+  usePopOutTitle(selectedId && !newChat ? titles.get(selectedId) : null);
+  // A window of its own that started a chat becomes that chat's window: a reload shows it, not "New chat" (BUG-169).
+  useEffect(() => {
+    if (selectedId && !newChat && isPopOutWindow() && params?.get("c") !== selectedId) {
+      window.history.replaceState(window.history.state, "", `/chat?c=${encodeURIComponent(selectedId)}&popout=1`);
+    }
+  }, [newChat, selectedId, params]);
   conversationTitleRef.current = (id: string) => titles.get(id) ?? t("chat.conversation");
   const person = useCallback((userId: string) => userId === currentUserId ? t("chat.you") : names.get(userId) ?? userId, [currentUserId, names, t]);
   const mentionItems = useMemo(() => [
@@ -560,15 +569,20 @@ export default function ChatPage() {
     const clientMessageId = crypto.randomUUID();
     const options = { ...(replyingTo ? { replyToMessageId: replyingTo } : {}), ...(importance ? { importance } : {}), ...(html ? { html } : {}),
       ...(attachmentIds.length ? { attachmentIds } : {}), draftRevision };
+    // The next message, written while this one is on its way, is not a reply too (BUG-170).
+    setReplyingTo(null);
     // A DLP policy that allows overriding asks why it is sent anyway (T-254); without a reason it stays unsent.
     const sent: ChatMessage = await withDlpReason((reason) => api.sendMessage(selectedId, clientMessageId, text, reason ? { ...options, dlpOverrideReason: reason } : options),
-      (title) => window.prompt(title || t("chat.dlpReason")));
+      (title) => window.prompt(title || t("chat.dlpReason"))).catch((error: unknown) => {
+      if (selectedRef.current === selectedId) setReplyingTo((now) => now ?? replyingTo);
+      throw error;
+    });
     queryClient.setQueryData<Draft[]>(["chat", "drafts"], (current) => current?.filter((item) => item.conversationId !== selectedId));
-    setReplyingTo(null);
     // Sending returns to the newest messages, where the sent one appears.
     if (anchor !== null) setAnchor(null);
     else thread.merge([sent]);
-    await queryClient.invalidateQueries({ queryKey: chatsKey });
+    // Not waited for: the next message in the queue goes as soon as this one is in (BUG-170).
+    void queryClient.invalidateQueries({ queryKey: chatsKey });
   }, [anchor, queryClient, replyingTo, selectedId, t, thread.merge]);
 
   /** Replaces the cached copy of a message with the server's answer, unless the cache already holds a newer change. */
@@ -654,6 +668,7 @@ export default function ChatPage() {
       : await api.groupConversation(title, people.map((person) => person.userId));
     await queryClient.invalidateQueries({ queryKey: chatsKey });
     setNewChat(false);
+    setStartedId(created.id);
     setSelectedId(created.id);
   }, [queryClient]);
   const bots = useQuery({ queryKey: ["bots", "available"], queryFn: botsApi.available, enabled: newChat && !isGuest });
@@ -661,12 +676,14 @@ export default function ChatPage() {
     const created = await botsApi.chat(botId);
     await queryClient.invalidateQueries({ queryKey: chatsKey });
     setNewChat(false);
+    setStartedId(created.id);
     setSelectedId(created.id);
   }, [queryClient]);
   const createExternalChat = useCallback(async (address: string) => {
     const created = await api.externalConversation(address);
     await queryClient.invalidateQueries({ queryKey: chatsKey });
     setNewChat(false);
+    setStartedId(created.id);
     setSelectedId(created.id);
   }, [queryClient]);
   const refreshMembers = useCallback(async () => {
@@ -908,6 +925,7 @@ export default function ChatPage() {
     onNewChat={chatAllowed ? () => setNewChat((open) => !open) : undefined}
     listPanel={newChat ? <NewChatPanel search={api.people} searchTags={searchTags} onCreate={createChat} onClose={() => { setNewChat(false); if (isPopOutWindow() && !selectedId) window.close(); /* a window opened to start a chat (T-454) */ }}
       onExternal={isGuest ? undefined : createExternalChat} bots={bots.data ?? []} onBot={isGuest ? undefined : openBotChat} /> : null}
+    focusComposer={selectedId !== null && selectedId === startedId}
     onShowMembers={() => setShowMembers((open) => !open)}
     onPopOut={selectedId && !isPopOutWindow() ? () => popOut(selectedId) : undefined}
     composerCommands={[

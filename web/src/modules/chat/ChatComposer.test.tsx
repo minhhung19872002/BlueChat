@@ -147,6 +147,45 @@ describe("chat composer", () => {
     expect(send).toHaveBeenLastCalledWith({ text: "hello", html: "hello", files: [], importance: 0, draftRevision: expect.any(Number) });
   });
 
+  it("frees the box at once: what is typed meanwhile is the next message, sent after the first; a refused one comes back (BUG-170)", async () => {
+    const answers: { ok: () => void; no: () => void }[] = [];
+    const send = vi.fn(() => new Promise<void>((resolve, reject) => { answers.push({ ok: resolve, no: () => reject(new Error("offline")) }); }));
+    render(<ChatComposer onSend={send} />);
+    const input = screen.getByRole("textbox") as HTMLTextAreaElement;
+    const write = (value: string) => { fireEvent.change(input, { target: { value } }); };
+    write("one");
+    fireEvent.click(screen.getByRole("button", { name: "composer.send" }));
+    expect(input.value).toBe("");
+    expect(screen.getByRole("status").textContent).toBe("composer.sending");
+    const leave = () => { const event = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; };
+    expect(leave()).toBe(true); // it would be lost
+    write("two");
+    fireEvent.click(screen.getByRole("button", { name: "composer.send" }));
+    write("thr");
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1)); // the second waits for the first
+    answers[0]!.ok();
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+    expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ text: "two" }));
+    answers[1]!.no();
+    await screen.findByRole("alert");
+    expect(input.value).toBe("two\nthr");
+    expect(screen.queryByText("composer.sending")).toBeNull();
+    expect(leave()).toBe(false);
+  });
+
+  it("keeps a message that could not be sent as the chat's draft when the chat was left meanwhile (BUG-170)", async () => {
+    let refuse!: () => void;
+    const onDraftChange = vi.fn();
+    const view = render(<ChatComposer onSend={() => new Promise<void>((_, reject) => { refuse = () => reject(new Error("offline")); })} onDraftChange={onDraftChange} />);
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "hello" } });
+    fireEvent.click(screen.getByRole("button", { name: "composer.send" }));
+    await waitFor(() => expect(refuse).toBeTruthy());
+    view.unmount();
+    expect(onDraftChange).not.toHaveBeenCalled();
+    refuse();
+    await waitFor(() => expect(onDraftChange).toHaveBeenCalledWith("hello", 0, "hello", expect.any(Number)));
+  });
+
   it("passes attached files to the caller and avoids duplicate sends while pending", async () => {
     let finish!: () => void;
     const send = vi.fn(() => new Promise<void>((resolve) => { finish = resolve; }));
@@ -156,6 +195,7 @@ describe("chat composer", () => {
     const button = screen.getByRole("button", { name: "composer.send" }) as HTMLButtonElement;
     fireEvent.click(button);
     fireEvent.submit(screen.getByRole("form"));
+    await waitFor(() => expect(send).toHaveBeenCalled());
     expect(send).toHaveBeenCalledTimes(1);
     expect(send).toHaveBeenCalledWith({ text: "", html: "", files: [file], importance: 0, draftRevision: expect.any(Number) });
     expect(button.disabled).toBe(true);
@@ -228,14 +268,17 @@ describe("chat composer", () => {
   it("describes an attached image with alt text before sending (T-707)", async () => {
     const { altTextOf } = await import("../../api/altText");
     const image = new File(["x"], "chart.png", { type: "image/png" });
-    render(<ChatComposer onSend={vi.fn()} />);
+    const send = vi.fn();
+    render(<ChatComposer onSend={send} />);
     fireEvent.drop(screen.getByRole("form"), { dataTransfer: { files: [image, new File(["y"], "notes.txt", { type: "text/plain" })] } });
     expect(screen.getAllByRole("button", { name: "files.addAltTextOf" })).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "files.addAltTextOf" }));
     fireEvent.change(screen.getByLabelText("files.altText"), { target: { value: "Sales by month" } });
+    fireEvent.keyDown(screen.getByLabelText("files.altText"), { key: "Enter", ctrlKey: true });
     fireEvent.click(screen.getByRole("button", { name: "files.altTextSave" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "files.editAltTextOf" })).toBeTruthy());
     expect(altTextOf(image)).toBe("Sales by month");
+    expect(send).not.toHaveBeenCalled(); // saving it is not sending (BUG-171)
   });
 
   it("saves a pending draft at once when the chat is left", () => {

@@ -27,6 +27,21 @@ public sealed class PresenceTests(StackFixture stack)
         // A status lowers what was worked out; it never raises it. "Appear offline" always shows Offline.
         var busy = await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync("/api/v1/presence/status", new { status = (int)PresenceAvailability.DoNotDisturb }));
         busy.GetProperty("setStatusUntil").GetDateTimeOffset().Should().BeCloseTo(DateTimeOffset.UtcNow.AddDays(1), TimeSpan.FromMinutes(1));
+
+        // An application may give its times in its own time zone (BUG-168); without one they are UTC.
+        var until = DateTimeOffset.UtcNow.AddHours(3);
+        foreach (var given in new[] { until.ToOffset(TimeSpan.FromHours(7)).ToString("yyyy-MM-ddTHH:mm:sszzz"), until.ToString("yyyy-MM-ddTHH:mm:ss") })
+        {
+            foreach (var (path, body) in new (string, object)[] { ("status", new { status = (int)PresenceAvailability.DoNotDisturb, until = given }),
+                ("out-of-office", new { start = given, end = until.AddDays(2), message = "Away" }) })
+            {
+                (await ann.Client.PutAsJsonAsync($"/api/v1/presence/{path}", body)).StatusCode.Should().Be(HttpStatusCode.OK, $"{path} until {given}");
+            }
+
+            (await StackFixture.DataAsync(await ann.Client.GetAsync("/api/v1/presence/me"))).GetProperty("setStatusUntil").GetDateTimeOffset().Should().BeCloseTo(until, TimeSpan.FromSeconds(1));
+        }
+
+        await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync("/api/v1/presence/out-of-office", new { start = (DateTimeOffset?)null, end = (DateTimeOffset?)null, message = (string?)null }));
         (await AvailabilityAsync(ben, ann)).Should().Be(PresenceAvailability.DoNotDisturb);
         await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync("/api/v1/presence/status", new { status = (int)PresenceAvailability.Available }));
         await BeatAsync(ann, "phone", false);

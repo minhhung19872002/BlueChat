@@ -1565,6 +1565,7 @@
     }
   },
   "composer": {
+    "sending": "Sending…",
     "moreTools": "More tools",
     "internetImageBlocked": "Your organization doesn't allow pasting images copied from websites.",
     "suggestSchedule": "{name} is outside their work hours. Schedule it for {time}, when they are back?",
@@ -2515,6 +2516,7 @@
     "downloadAttendance": "Download attendance list"
   },
   "calls": {
+    "addToContacts": "Add {name} to a contact group",
     "contactGroups": "Contact groups",
     "contactGroupsEmpty": "Group the people you work with, to find and call them quickly.",
     "contactGroupNew": "New contact group name",

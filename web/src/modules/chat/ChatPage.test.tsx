@@ -216,6 +216,34 @@ describe("chat page", () => {
     expect(window.location.search).toBe("");
   });
 
+  it("a window opened to start a chat becomes that chat's window, named after it, ready to write (T-935, BUG-169)", async () => {
+    window.history.replaceState(null, "", "/chat?new=1&popout=1");
+    const title = document.title;
+    api.selfConversation.mockResolvedValue({ id: "self", title: null });
+    const row = { type: 0, unreadCount: 0, lastReadSequence: 0, hasLeft: false, pinnedOrder: null, hidden: false, mutedUntil: null,
+      markedUnread: false, imageVersion: null };
+    api.conversations.mockResolvedValue([{ ...row, id: "self", type: 2, title: null }, { ...row, id: "ana", title: "Ana" }]);
+    api.messages.mockResolvedValue({ messages: [], hasMore: false, lastSequence: 0, changeCursor: 0, newestSequence: 0 });
+    api.markConversationRead.mockResolvedValue({ lastReadSequence: 0 });
+    const people = vi.fn().mockResolvedValue([{ userId: "u-ana", displayName: "Ana", email: null, isGuest: false }]);
+    Object.assign(api, { people, directConversation: vi.fn().mockResolvedValue({ id: "ana" }) });
+    render(<MemoryRouter><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ChatPage /></QueryClientProvider></MemoryRouter>);
+    const to = await screen.findByRole("textbox", { name: "people.search" });
+    await waitFor(() => expect(api.messages).toHaveBeenCalled()); // the first chat is chosen behind "New chat"
+    expect(window.location.search).toBe("?new=1&popout=1");
+    expect(document.title).toBe(title);
+    fireEvent.change(to, { target: { value: "ana" } });
+    await screen.findByRole("option", { name: /Ana/ });
+    fireEvent.keyDown(to, { key: "Enter" });
+    fireEvent.keyDown(to, { key: "Enter" });
+    expect(await screen.findByRole("heading", { name: "Ana" })).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "composer.label" })));
+    expect(window.location.search).toBe("?c=ana&popout=1");
+    expect(document.title).toBe("Ana");
+    document.title = title;
+    window.history.replaceState(null, "", "/chat");
+  });
+
   it("offers no forwarding in a meeting chat whose organiser turned it off (T-148)", async () => {
     window.history.replaceState(null, "", "/chat?c=board");
     api.selfConversation.mockResolvedValue({ id: "self", title: null });

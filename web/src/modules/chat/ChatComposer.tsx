@@ -70,6 +70,8 @@ interface ChatComposerProps {
   /** Offers files already in BlueChat besides those on this device (T-335): how to list them. */
   loadCloudFiles?: () => Promise<FileHit[]>;
   /** "Share someone's contact info" in the @ list (T-750): how to find people in the organisation. */
+  /** The cursor is in the box when it opens (T-935). */
+  autoFocus?: boolean;
   searchPeople?: (query: string) => Promise<Person[]>;
 }
 
@@ -81,7 +83,7 @@ const DRAFT_SAVE_DELAY_MS = 800;
 const emojis = ["😀", "😊", "👍", "❤️", "🎉", "👀"];
 
 /** Reusable composer. The caller owns delivery; a failed delivery leaves the draft intact. */
-export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true, initialHtml = "", initialImportance = 0, draftClearedSignal = 0, onDraftChange, importanceEnabled = false, onSchedule, mentionItems, suggestScheduleFor, onCreatePoll, onPraise, commands = [], loadCloudFiles, searchPeople }: ChatComposerProps) {
+export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true, initialHtml = "", initialImportance = 0, draftClearedSignal = 0, onDraftChange, importanceEnabled = false, onSchedule, mentionItems, suggestScheduleFor, onCreatePoll, onPraise, commands = [], loadCloudFiles, searchPeople, autoFocus = false }: ChatComposerProps) {
   const [cloud, setCloud] = useState<CloudFile[]>([]);
   const [showCloud, setShowCloud] = useState(false);
   // A phone keeps emoji and files in the row and puts the other tools behind "More" (T-922).
@@ -123,6 +125,13 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
   // false, true (it failed), or the server's reason when it refused the message (BUG-136: a DLP policy, a barrier…).
   const [failed, setFailed] = useState<boolean | string>(false);
   const inFlight = useRef(false);
+  // Messages on their way, one after the other in the order they were written (BUG-170).
+  const [onTheWay, setOnTheWay] = useState(0);
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const taking = useRef(false);
+  const lastSentAt = useRef(0);
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const lastTypingAt = useRef(0);
   const fileInput = useRef<HTMLInputElement>(null);
   const latest = useRef(body);
@@ -133,7 +142,8 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
   useEffect(() => {
     if (draftClearedSignal === clearedSeen.current) return;
     clearedSeen.current = draftClearedSignal;
-    if (!pendingDraft.current) editor.current?.clear();
+    // The server telling of the draft my own message took with it says nothing about what I have typed since.
+    if (!pendingDraft.current && Date.now() - lastSentAt.current > 10_000) editor.current?.clear();
   }, [draftClearedSignal]);
   // Leaving the chat (or the page) saves a draft that was still waiting for the typing pause.
   useEffect(() => () => {
@@ -175,22 +185,19 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
     const exact = exactCommand(text, allCommands);
     if (exact && files.length === 0) { runCommand(exact); return; }
     if (inFlight.current || (!text && (!attachmentsEnabled || files.length + cloud.length === 0))) return;
-    inFlight.current = true;
-    setSending(true);
     setFailed(false);
     const message = { text, html: text ? latest.current.html : "", files, ...(cloud.length ? { cloudFiles: cloud } : {}), importance, draftRevision: nextDraftRevision() };
+    if (draftTimer.current) window.clearTimeout(draftTimer.current);
+    pendingDraft.current = null;
+    if (!scheduling || !onSchedule) { sendNow(message); return; }
+    inFlight.current = true;
+    setSending(true);
     try {
-      if (draftTimer.current) window.clearTimeout(draftTimer.current);
-      pendingDraft.current = null;
-      if (scheduling && onSchedule) {
-        const when = new Date(sendAt);
-        if (!sendAt || Number.isNaN(when.getTime()) || when.getTime() <= Date.now()) throw new Error("send_at_invalid");
-        await onSchedule(message, when);
-        setScheduling(false);
-        setSendAt("");
-      } else {
-        await onSend(message);
-      }
+      const when = new Date(sendAt);
+      if (!sendAt || Number.isNaN(when.getTime()) || when.getTime() <= Date.now()) throw new Error("send_at_invalid");
+      await onSchedule(message, when);
+      setScheduling(false);
+      setSendAt("");
       editor.current?.clear();
       setBody({ html: "", text: "" });
       setImportance(0);
@@ -204,6 +211,42 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
       setSending(false);
     }
   }
+
+  // The box is free at once, to go on writing (BUG-170): what is typed while a message is on its way is the next one. A message that
+  // could not be sent comes back into the box; if the chat was left meanwhile, it stays as the chat's draft.
+  function sendNow(message: Parameters<typeof onSend>[0]) {
+    const [level, picked, fromCloud, keepDraft] = [importance, files, cloud, onDraftChange];
+    taking.current = true;
+    const putBack = editor.current?.take();
+    taking.current = false;
+    lastSentAt.current = Date.now();
+    latest.current = { html: "", text: "" };
+    setBody({ html: "", text: "" });
+    setImportance(0);
+    setFiles([]);
+    setCloud([]);
+    setShowEmoji(false);
+    setOnTheWay((count) => count + 1);
+    queue.current = queue.current.then(() => onSend(message)).then(() => undefined, (error: unknown) => {
+      if (!mounted.current) {
+        if (message.text) keepDraft?.(message.text, level, message.html, nextDraftRevision());
+        return;
+      }
+      setFailed(refusal(error));
+      putBack?.();
+      setImportance((now) => now || level);
+      setFiles((now) => [...picked, ...now]);
+      setCloud((now) => [...fromCloud, ...now]);
+    }).finally(() => { if (mounted.current) setOnTheWay((count) => count - 1); });
+  }
+
+  // Closing the page while messages are on their way would lose them: the browser asks first.
+  useEffect(() => {
+    if (onTheWay === 0) return;
+    const ask = (event: BeforeUnloadEvent) => { event.preventDefault(); };
+    window.addEventListener("beforeunload", ask);
+    return () => window.removeEventListener("beforeunload", ask);
+  }, [onTheWay]);
 
   // A sticker goes at once, as a message of its own (docs/00 D82); what is being typed stays in the box.
   async function sendSticker(sticker: Sticker) {
@@ -239,6 +282,7 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
   }
 
   function changeBody(html: string, text: string) {
+    if (taking.current) return;
     setBody({ html, text });
     scheduleDraftSave(text, importance, html);
     const now = Date.now();
@@ -295,9 +339,9 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
       <CommandList commands={matching} onRun={runCommand} />
       <MentionedStatusNotes html={body.html} nameOf={(userId) => mentionItems?.find((item) => item.id === userId)?.label ?? ""} />
       {mode === "markdown"
-        ? <MarkdownEditor ref={editor} label={t("composer.label")} placeholder={t("composer.markdown.placeholder")} initialText={textOf(initialHtml)}
+        ? <MarkdownEditor ref={editor} label={t("composer.label")} placeholder={t("composer.markdown.placeholder")} initialText={textOf(initialHtml)} autoFocus={autoFocus}
           disabled={sending} onChange={changeBody} />
-        : <RichEditor ref={editor} label={t("composer.label")} placeholder={t("composer.placeholder")} initialHtml={initialHtml} disabled={sending}
+        : <RichEditor ref={editor} label={t("composer.label")} placeholder={t("composer.placeholder")} initialHtml={initialHtml} disabled={sending} autoFocus={autoFocus}
         mentionItems={mentionItems} showToolbar={expanded} enterSends={!expanded} onChange={changeBody} onSubmit={() => void send()}
         onFiles={attachmentsEnabled ? addFiles : undefined}
         {...shareContact.editorProps} />}
@@ -323,6 +367,7 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
         <button type="button" onClick={() => { setSendAt(localInputValue(suggestion)); setScheduling(true); }}>{t("composer.suggestScheduleYes")}</button>
         <button type="button" aria-label={t("composer.suggestScheduleNo")} onClick={() => setSuggestionDismissed(true)}>×</button>
       </div>}
+      {onTheWay > 0 && <p className="bc-composer-sending" role="status">{t("composer.sending")}</p>}
       {failed && <p className="bc-composer-error" role="alert">{typeof failed === "string" ? `${failed} ${t("composer.draftKept")}` : t("composer.sendFailed")}</p>}
       <div className="bc-composer-footer">
         <div className={`bc-composer-actions${toolsMore ? " is-more" : ""}`}>

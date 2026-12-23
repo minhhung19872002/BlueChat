@@ -84,7 +84,7 @@ internal sealed class MainForm : Form
     {
         TopMost = on;
         // Popped-out chats follow the main window (T-455).
-        foreach (var window in _popOuts.Values.Where(window => !window.IsDisposed))
+        foreach (var window in _popOuts.Where(window => !window.IsDisposed))
         {
             window.TopMost = on;
         }
@@ -204,7 +204,7 @@ internal sealed class MainForm : Form
 
     private CoreWebView2Environment? _environment;
     private Uri? _signIn;
-    private readonly Dictionary<string, PopOutForm> _popOuts = new(StringComparer.Ordinal);
+    private readonly List<PopOutForm> _popOuts = [];
 
     /// <summary>A meeting that prevents screen captures is open (T-592): this window and its pop-outs stay out of them.</summary>
     private bool _captureProtected;
@@ -213,7 +213,7 @@ internal sealed class MainForm : Form
     {
         _captureProtected = on;
         WindowsIntegration.ExcludeFromCapture(Handle, on);
-        foreach (var window in _popOuts.Values.Where(w => !w.IsDisposed))
+        foreach (var window in _popOuts.Where(w => !w.IsDisposed))
         {
             WindowsIntegration.ExcludeFromCapture(window.Handle, on);
         }
@@ -230,8 +230,8 @@ internal sealed class MainForm : Form
             return;
         }
 
-        var key = target.PathAndQuery;
-        if (_popOuts.TryGetValue(key, out var open) && !open.IsDisposed)
+        // By what each window shows now: one opened on "New chat" has become its chat's window once that was started (BUG-169).
+        if (_popOuts.Find(window => !window.IsDisposed && window.Address == target.PathAndQuery) is { } open)
         {
             open.WindowState = open.WindowState == FormWindowState.Minimized ? FormWindowState.Normal : open.WindowState;
             open.Activate();
@@ -242,8 +242,8 @@ internal sealed class MainForm : Form
             openPopOut: OpenPopOut,
             openInMain: uri => { ShowWindow(); _web.CoreWebView2?.Navigate(uri.ToString()); },
             openOutside: OpenOutside);
-        _popOuts[key] = window;
-        window.FormClosed += (_, _) => _popOuts.Remove(key);
+        _popOuts.Add(window);
+        window.FormClosed += (_, _) => _popOuts.Remove(window);
         window.Show();
         WindowsIntegration.ExcludeFromCapture(window.Handle, _captureProtected);
     }

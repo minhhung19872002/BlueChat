@@ -1,14 +1,14 @@
 import { useSession } from "../../store/session";
 import { PersonCardProvider, PersonName } from "../../presence/PersonCard";
 import { usePersonActions } from "../../presence/usePersonActions";
-import { CloseOutlined, StarOutlined, DeleteOutlined, EyeInvisibleOutlined, EyeOutlined, PhoneOutlined, PlayCircleOutlined, VideoCameraOutlined } from "@ant-design/icons";
+import { CloseOutlined, StarOutlined, DeleteOutlined, EyeInvisibleOutlined, EyeOutlined, PhoneOutlined, PlayCircleOutlined, UsergroupAddOutlined, VideoCameraOutlined } from "@ant-design/icons";
 import { voicemailApi } from "../../api/voicemail";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { callsApi, CallResponse, type CallHistoryEntry, type ContactGroup } from "../../api/calls";
 import { EmptyModule } from "../../layout/EmptyModule";
-import { Modal } from "antd";
+import { Dropdown, Modal } from "antd";
 import { api } from "../../api/client";
 import type { UserSettings } from "../../api/types";
 import { CallHandlingCard } from "../settings/CallHandlingCard";
@@ -401,6 +401,13 @@ export default function CallsPage() {
   const speedIds = (speed.data ?? []).map((p) => p.userId);
   const addSpeed = (userId: string) => void callsApi.setSpeedDial([...speedIds, userId]).then((saved) => queryClient.setQueryData(speedDialKey, saved))
     .catch(() => undefined);
+  // "Add to contacts" there: into one of my contact groups (T-934). The list is saved whole, so it starts from the newest one.
+  const contacts = useQuery({ queryKey: contactGroupsKey, queryFn: callsApi.contactGroups, enabled: canCall });
+  const groupsWithout = (userId: string) => (contacts.data ?? []).filter((group) => group.people.length < MAX_GROUP_PEOPLE && !group.people.some((p) => p.userId === userId));
+  const addContact = (name: string, userId: string) => void callsApi.contactGroups()
+    .then((now) => callsApi.setContactGroups(now.map((group) => ({ name: group.name,
+      userIds: [...new Set([...group.people.map((p) => p.userId), ...(group.name === name ? [userId] : [])])] }))))
+    .then((saved) => queryClient.setQueryData(contactGroupsKey, saved)).catch(() => undefined);
   const { refetch } = history;
   useEffect(() => onEvent((event) => {
     if (event.type === "call.ended" || event.type === "call.ringing" || event.type === "call.history.changed") void refetch();
@@ -448,6 +455,12 @@ export default function CallsPage() {
               {entry.others.length === 1 && speed.isSuccess && !speedIds.includes(entry.others[0]!.userId) && speedIds.length < 20 &&
                 <button type="button" aria-label={t("calls.addToSpeedDial", { name: entry.others[0]!.displayName })}
                   onClick={() => addSpeed(entry.others[0]!.userId)}><StarOutlined aria-hidden="true" /></button>}
+              {entry.others.length === 1 && groupsWithout(entry.others[0]!.userId).length > 0 &&
+                <Dropdown trigger={["click"]} menu={{ items: groupsWithout(entry.others[0]!.userId).map((group) => ({ key: group.name, label: group.name })),
+                  onClick: ({ key }) => addContact(key, entry.others[0]!.userId) }}>
+                  <button type="button" aria-haspopup="menu" aria-label={t("calls.addToContacts", { name: entry.others[0]!.displayName })}
+                    title={t("calls.addToContacts", { name: entry.others[0]!.displayName })}><UsergroupAddOutlined aria-hidden="true" /></button>
+                </Dropdown>}
             </div>}
             {/* "More actions > Remove from view" (T-788). */}
             <div className="bc-calls-actions">

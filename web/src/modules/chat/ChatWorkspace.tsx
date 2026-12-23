@@ -259,6 +259,8 @@ interface ChatWorkspaceProps extends MessageActions {
   /** Sender, dates and kind of file (T-312), with the people to choose the sender from. */
   searchFilters?: SearchFilters;
   onSearchFiltersChange?: (filters: SearchFilters) => void;
+  /** The message box of this chat takes the cursor when it opens (T-935). */
+  focusComposer?: boolean;
   searchPeople?: { id: string; name: string }[];
   onJumpTo?: (sequence: number, id: string) => void;
   /** An urgent message waiting to be read, shown above the thread. */
@@ -295,7 +297,7 @@ export function hasFilters(filters?: SearchFilters): boolean {
 /** The browser can let me pick a screen to share (not on most phones). */
 const canPickScreen = () => typeof navigator !== "undefined" && typeof navigator.mediaDevices?.getDisplayMedia === "function";
 
-export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, workflowsOn, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, onShareImage, onCopyLink, onDeleteBot, onDeleteAny, copyOff = false, forwardChannels, findPeopleToShare, onToggleDetails, detailsOpen, onDeleteRequest, onListAction, onWorkflows, onWebhooks, onBots, onReorderPinned, onMovePinned, hiddenChats = [], onUnhide, onListSearching, pinnedMessage, onUnpin, onAnswerExternal, onBlockAndReport, replyingTo, onCancelReply, saved, reminders, quickViews, hasMoreSaved, onLoadMoreSaved, onToggleSaved, onUnsave, savedWhere = "All", onSavedWhereChange, draft, draftClearedSignal, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onPraise, onCreatePoll, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, channelsSection, mainOverride, sectionChannel, onDropChannel, uploadProgress, uploads = [], onMarkAllRead, onReport, onReadBy, onCardAction, onShowFiles, onPopOut, onShareScreen, onCall, tab = "chat", onTabChange, tabsExtra, tabContent, onShowMembers, composerCommands = [], threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, firstUnreadId, focusMessageId, search, onSearchChange, onSearchFilesChange, searchFilters = {}, onSearchFiltersChange, searchPeople = [], onJumpTo, unavailable = false, loadingMessages, loading = false, attachmentsEnabled = true, loadCloudFiles, typingText, previewHint }: ChatWorkspaceProps) {
+export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, workflowsOn, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, onShareImage, onCopyLink, onDeleteBot, onDeleteAny, copyOff = false, forwardChannels, findPeopleToShare, onToggleDetails, detailsOpen, onDeleteRequest, onListAction, onWorkflows, onWebhooks, onBots, onReorderPinned, onMovePinned, hiddenChats = [], onUnhide, onListSearching, pinnedMessage, onUnpin, onAnswerExternal, onBlockAndReport, replyingTo, onCancelReply, saved, reminders, quickViews, hasMoreSaved, onLoadMoreSaved, onToggleSaved, onUnsave, savedWhere = "All", onSavedWhereChange, draft, draftClearedSignal, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onPraise, onCreatePoll, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, channelsSection, mainOverride, sectionChannel, onDropChannel, uploadProgress, uploads = [], onMarkAllRead, onReport, onReadBy, onCardAction, onShowFiles, onPopOut, onShareScreen, onCall, tab = "chat", onTabChange, tabsExtra, tabContent, onShowMembers, composerCommands = [], threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, firstUnreadId, focusMessageId, search, onSearchChange, onSearchFilesChange, searchFilters = {}, onSearchFiltersChange, searchPeople = [], onJumpTo, unavailable = false, loadingMessages, loading = false, attachmentsEnabled = true, loadCloudFiles, typingText, previewHint, focusComposer = false }: ChatWorkspaceProps) {
   const { t, i18n } = useTranslation();
   const [filter, setFilter] = useState("");
   const searching = filter.trim().length > 0;
@@ -528,7 +530,8 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
     if (changedConversation) nearBottom.current = true;
   }, [selectedId, messages, focusMessageId]);
 
-  // Pictures, cards and polls grow after they arrive: someone reading the newest message stays on it (BUG-160).
+  // Pictures, cards and polls grow after they arrive, and the message box below grows and shrinks: someone reading the newest message
+  // stays on it (BUG-160, BUG-172).
   const empty = messages.length === 0;
   useEffect(() => {
     const body = threadBody.current;
@@ -536,6 +539,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
     if (!body || !list || focusMessageId || typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(() => { if (nearBottom.current) body.scrollTop = body.scrollHeight; });
     observer.observe(list);
+    observer.observe(body);
     return () => observer.disconnect();
   }, [selectedId, empty, focusMessageId]);
 
@@ -947,7 +951,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
           {selected.externalRequest ? <ExternalRequestBar key={selected.id} state={selected.externalRequest} name={selected.title}
             risk={selected.externalRisk === true} colleague={selected.requestFromColleague === true}
             onDelete={selected.group && onDeleteRequest ? () => onDeleteRequest(selected.id) : undefined} onAnswer={(blocked) => onAnswerExternal?.(blocked)} onBlockAndReport={onBlockAndReport} />
-          : selected.readOnlyNotice ? <p className="bc-chat-readonly" role="status">{selected.readOnlyNotice}</p> : onSend && <ChatComposer key={`${selected.id}:${draftsReady}`} hint={previewHint} attachmentsEnabled={attachmentsEnabled} loadCloudFiles={attachmentsEnabled ? loadCloudFiles : undefined} onSend={onSend} onTyping={onTyping}
+          : selected.readOnlyNotice ? <p className="bc-chat-readonly" role="status">{selected.readOnlyNotice}</p> : onSend && <ChatComposer key={`${selected.id}:${draftsReady}`} autoFocus={focusComposer} hint={previewHint} attachmentsEnabled={attachmentsEnabled} loadCloudFiles={attachmentsEnabled ? loadCloudFiles : undefined} onSend={onSend} onTyping={onTyping}
             initialHtml={draft?.html} initialImportance={draft?.importance} draftClearedSignal={draftClearedSignal} onDraftChange={onDraftChange} importanceEnabled={Boolean(onDraftChange)} onSchedule={onSchedule}
             suggestScheduleFor={selected.presenceUserId ? { userId: selected.presenceUserId, name: selected.title } : undefined} onCreatePoll={onCreatePoll} onPraise={onPraise}
             mentionItems={mentionItems} searchPeople={findPeopleToShare} commands={(onListAction ? [

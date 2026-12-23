@@ -41,3 +41,6 @@
 .bc-markdown-preview-toggle { margin-inline-start: auto; font-size: 0.85rem; display: inline-flex; gap: 0.3rem; align-items: center; }
 .bc-markdown-editor textarea { width: 100%; min-height: 4.5rem; resize: vertical; font-family: ui-monospace, Consolas, monospace; font-size: 0.9rem; padding: 0.5rem; border: 1px solid var(--bc-border, #d0d0d0); border-radius: 6px; background: transparent; color: inherit; }
 .bc-markdown-preview { min-height: 4.5rem; padding: 0.5rem; border: 1px dashed var(--bc-border, #d0d0d0); border-radius: 6px; }
+/* Said only when a message takes a while (BUG-170). */
+.bc-composer-sending { margin: 0; block-size: 0; overflow: visible; line-height: 1; pointer-events: none; font-size: 0.8rem; color: var(--bc-textMuted); opacity: 0; animation: bc-composer-sending 0s linear 0.8s forwards; }
+@keyframes bc-composer-sending { to { opacity: 1; } }

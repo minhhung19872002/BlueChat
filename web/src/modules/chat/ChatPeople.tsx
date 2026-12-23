@@ -1,6 +1,6 @@
 import { CloseOutlined, UserAddOutlined } from "@ant-design/icons";
 import { PersonName } from "../../presence/PersonCard";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { EmojiPicker } from "./EmojiPicker";
 import { emojiImage, illustrationImage } from "./emojiImage";
@@ -20,36 +20,67 @@ export interface TagChoice { id: string; name: string; place: string; people: Pe
 export const MAX_RECIPIENTS = 250;
 
 /** Finds people (and, with `searchTags`, tags) with a short pause after typing; shows the chosen ones as removable chips. */
-export function PeoplePicker({ search, searchTags, chosen, onChange, exclude = [] }: {
+export function PeoplePicker({ search, searchTags, chosen, onChange, exclude = [], autoFocus = false, onDone }: {
   search: (query: string) => Promise<Person[]>;
   searchTags?: (query: string) => Promise<TagChoice[]>;
   chosen: Person[];
   onChange: (people: Person[]) => void;
   exclude?: string[];
+  /** The cursor is in the field at once, to type a name straight away (T-935). */
+  autoFocus?: boolean;
+  /** Enter in the empty field once someone is chosen. */
+  onDone?: () => void;
 }) {
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<Person[]>([]);
   const [tags, setTags] = useState<TagChoice[]>([]);
+  const [at, setAt] = useState(0);
+  // What the list answers: Enter never picks from the list of an earlier name.
+  const [foundFor, setFoundFor] = useState("");
+  const field = useRef<HTMLInputElement>(null);
+  const listId = useId();
   useEffect(() => {
     const text = query.trim();
+    setAt(0);
     if (!text) { setFound([]); setTags([]); return; }
     let live = true;
     const timer = window.setTimeout(() => {
-      void search(text).then((people) => { if (live) setFound(people); }).catch(() => { if (live) setFound([]); });
+      void search(text).then((people) => { if (live) { setFound(people); setFoundFor(text); } }).catch(() => { if (live) setFound([]); });
       if (searchTags) void searchTags(text).then((list) => { if (live) setTags(list); }).catch(() => { if (live) setTags([]); });
     }, 250);
     return () => { live = false; window.clearTimeout(timer); };
   }, [query, search, searchTags]);
   const hidden = new Set([...exclude, ...chosen.map((person) => person.userId)]);
+  // The one picked leaves the list with its button: the cursor goes back to the field, for the next name.
+  const clear = () => { setQuery(""); setFound([]); setTags([]); field.current?.focus(); };
   // Microsoft: type the tag's name and pick it, and everyone in the tag is added to the To: field.
   const addTag = (tag: TagChoice) => {
     const added = tag.people.filter((person) => !hidden.has(person.userId));
     const unique = added.filter((person, index) => added.findIndex((other) => other.userId === person.userId) === index);
     onChange([...chosen, ...unique].slice(0, Math.max(chosen.length, MAX_RECIPIENTS)));
-    setQuery("");
+    clear();
   };
   const usefulTags = tags.filter((tag) => tag.people.some((person) => !hidden.has(person.userId)));
+  const offered = found.filter((person) => !hidden.has(person.userId));
+  const choices = [...usefulTags.map((tag) => () => addTag(tag)), ...offered.map((person) => () => { onChange([...chosen, person]); clear(); })];
+  const here = Math.min(at, choices.length - 1);
+  // By keyboard alone (T-935): the arrows move over what was found, Enter picks it; in the empty field Enter goes on, Backspace takes the last one off.
+  const onKey = (event: KeyboardEvent) => {
+    if (event.nativeEvent.isComposing) return;
+    if ((event.key === "ArrowDown" || event.key === "ArrowUp") && choices.length > 0) {
+      event.preventDefault();
+      setAt((here + (event.key === "ArrowDown" ? 1 : choices.length - 1)) % choices.length);
+    } else if (event.key === "Enter" && query.trim()) {
+      event.preventDefault();
+      if (foundFor === query.trim()) choices[here]?.();
+    } else if (event.key === "Enter" && chosen.length > 0 && onDone) {
+      event.preventDefault();
+      onDone();
+    } else if (event.key === "Backspace" && query === "" && chosen.length > 0) {
+      onChange(chosen.slice(0, -1));
+    }
+  };
   return (
     <div className="bc-people-picker">
       {chosen.length > 0 && <ul className="bc-people-chips" aria-label={t("people.chosen")}>
@@ -57,16 +88,18 @@ export function PeoplePicker({ search, searchTags, chosen, onChange, exclude = [
           <button type="button" aria-label={t("people.remove", { name: person.displayName })} onClick={() => onChange(chosen.filter((item) => item.userId !== person.userId))}><CloseOutlined aria-hidden="true" /></button>
         </li>)}
       </ul>}
-      <input aria-label={t("people.search")} placeholder={t("people.searchPlaceholder")} value={query} onChange={(event) => setQuery(event.target.value)} />
-      {(found.filter((person) => !hidden.has(person.userId)).length > 0 || usefulTags.length > 0) && <ul className="bc-people-results" role="listbox" aria-label={t("people.results")}>
-        {usefulTags.map((tag) => <li key={`tag:${tag.id}`} role="option" aria-selected="false">
-          <button type="button" onClick={() => addTag(tag)}>
+      <input ref={field} autoFocus={autoFocus} autoComplete="off" aria-label={t("people.search")} placeholder={t("people.searchPlaceholder")} value={query}
+        aria-controls={choices.length > 0 ? listId : undefined} aria-activedescendant={here >= 0 ? `${listId}-${here}` : undefined}
+        onChange={(event) => setQuery(event.target.value)} onKeyDown={onKey} />
+      {choices.length > 0 && <ul id={listId} className="bc-people-results" role="listbox" aria-label={t("people.results")}>
+        {usefulTags.map((tag, index) => <li key={`tag:${tag.id}`} id={`${listId}-${index}`} role="option" aria-selected={index === here}>
+          <button type="button" onClick={choices[index]}>
             <strong>{t(tag.group ? "people.directoryGroup" : "people.tag", { name: tag.name })}</strong>
             <span>{tag.group ? t("people.groupPeople", { count: tag.people.length }) : t("people.tagPeople", { count: tag.people.length, place: tag.place })}</span>
           </button>
         </li>)}
-        {found.filter((person) => !hidden.has(person.userId)).map((person) => <li key={person.userId} role="option" aria-selected="false">
-          <button type="button" onClick={() => { onChange([...chosen, person]); setQuery(""); }}>
+        {offered.map((person, index) => <li key={person.userId} id={`${listId}-${usefulTags.length + index}`} role="option" aria-selected={usefulTags.length + index === here}>
+          <button type="button" onClick={choices[usefulTags.length + index]}>
             <strong>{person.displayName}</strong>{person.email && <span>{person.email}</span>}
           </button>
         </li>)}
@@ -92,6 +125,7 @@ export function NewChatPanel({ search, searchTags, onCreate, onClose, onExternal
   const [people, setPeople] = useState<Person[]>([]);
   const [title, setTitle] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const name = useRef<HTMLInputElement>(null);
   const group = people.length > 1;
   const create = async () => {
     setError(null);
@@ -100,8 +134,10 @@ export function NewChatPanel({ search, searchTags, onCreate, onClose, onExternal
   return (
     <section className="bc-people-panel" aria-label={t("people.newChat")}>
       <header><h2>{t("people.newChat")}</h2><button type="button" className="bc-chat-more" aria-label={t("people.close")} onClick={onClose}><CloseOutlined aria-hidden="true" /></button></header>
-      <PeoplePicker search={search} searchTags={searchTags} chosen={people} onChange={setPeople} />
-      {group && <input aria-label={t("people.groupName")} placeholder={t("people.groupName")} value={title} maxLength={200} onChange={(event) => setTitle(event.target.value)} />}
+      <PeoplePicker search={search} searchTags={searchTags} chosen={people} onChange={setPeople} autoFocus
+        onDone={() => { if (!group || title.trim()) void create(); else name.current?.focus(); }} />
+      {group && <input ref={name} aria-label={t("people.groupName")} placeholder={t("people.groupName")} value={title} maxLength={200} onChange={(event) => setTitle(event.target.value)}
+        onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing && title.trim()) { event.preventDefault(); void create(); } }} />}
       {error && <p className="bc-composer-error" role="alert">{error}</p>}
       <button type="button" className="bc-people-primary" disabled={people.length === 0 || (group && !title.trim())} onClick={() => void create()}>
         {t(group ? "people.createGroup" : "people.openChat")}

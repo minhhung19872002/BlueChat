@@ -26,13 +26,15 @@ const TOOLS: Tool[] = [
  * message to see the rendered formatting before sending"). Enter starts a new line; Ctrl+Enter sends. The message goes out formatted.
  */
 export const MarkdownEditor = forwardRef<RichEditorHandle, {
-  label: string; placeholder?: string; initialText: string; disabled?: boolean;
+  label: string; placeholder?: string; initialText: string; disabled?: boolean; autoFocus?: boolean;
   onChange: (html: string, text: string) => void;
-}>(function MarkdownEditor({ label, placeholder, initialText, disabled, onChange }, ref) {
+}>(function MarkdownEditor({ label, placeholder, initialText, disabled, autoFocus, onChange }, ref) {
   const { t } = useTranslation();
   const [source, setSource] = useState(initialText);
   const [preview, setPreview] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
+  const now = useRef(source);
+  now.current = source;
   const html = useMemo(() => markdownToHtml(source), [source]);
   const change = (value: string) => {
     setSource(value);
@@ -61,6 +63,12 @@ export const MarkdownEditor = forwardRef<RichEditorHandle, {
     insertText: (text) => insert(text),
     insertCustomEmoji: (_key, name) => insert(`:${name}:`),
     clear: () => { setSource(""); setPreview(false); },
+    take: () => {
+      const kept = source;
+      change("");
+      setPreview(false);
+      return () => change(now.current ? `${kept}\n${now.current}` : kept);
+    },
     focus: () => box.current?.focus(),
     codeBlock: () => insert("```\n", "\n```"),
   }));
@@ -71,7 +79,7 @@ export const MarkdownEditor = forwardRef<RichEditorHandle, {
     </div>
     {preview
       ? <div className="bc-markdown-preview bc-message-body" role="region" aria-label={t("composer.markdown.preview")} dangerouslySetInnerHTML={{ __html: html }} />
-      : <textarea ref={box} aria-label={label} placeholder={placeholder} value={source} disabled={disabled} rows={3}
+      : <textarea ref={box} autoFocus={autoFocus} aria-label={label} placeholder={placeholder} value={source} disabled={disabled} rows={3}
         onChange={(event) => change(event.target.value)} />}
   </div>;
 });

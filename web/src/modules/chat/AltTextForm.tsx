@@ -9,9 +9,10 @@ export function AltTextForm({ name, initial, onSave, onCancel }: { name: string;
   const [failed, setFailed] = useState(false);
   return <form className="bc-alt-text" aria-label={t("files.altTextFor", { name })} onSubmit={(event) => {
     event.preventDefault();
+    event.stopPropagation(); // it sits in the message box's form: saving the text must not send the message (BUG-171)
     setFailed(false);
     void Promise.resolve(onSave(text.trim())).then(onCancel, () => setFailed(true));
-  }} onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); onCancel(); } }}>
+  }} onKeyDown={(event) => { event.stopPropagation(); if (event.key === "Escape") onCancel(); }}>
     <label>{t("files.altText")}<textarea autoFocus value={text} maxLength={MAX_ALT_TEXT} rows={3} onChange={(event) => setText(event.target.value)} /></label>
     <span className="bc-alt-text-count" aria-live="polite">{text.length}/{MAX_ALT_TEXT}</span>
     {failed && <p role="alert">{t("files.altTextFailed")}</p>}
