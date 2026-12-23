@@ -49,15 +49,15 @@ public sealed class AdminCenterController(IMediator mediator, ICurrentUser me) :
     /// <summary>One report over a period, paged; with Accept: text/csv the whole period as CSV (contract 10.2).</summary>
     [HttpGet("reports/{name}")]
     [AdminCenterAccess(Permissions.ReportsView, App = true)]
-    public async Task<IActionResult> Report(string name, [FromQuery] string? period, [FromQuery] int? top, [FromQuery] string? cursor, CancellationToken ct)
+    public async Task<IActionResult> Report(string name, [FromQuery] string? period, [FromQuery] int? top, [FromQuery] string? cursor, [FromQuery] string? groupBy, CancellationToken ct)
     {
         if (Request.GetTypedHeaders().Accept.Any(a => a.MediaType.Equals("text/csv", StringComparison.OrdinalIgnoreCase)))
         {
-            var csv = await mediator.Send(new ExportAdminCenterReport(name, period), ct);
+            var csv = await mediator.Send(new ExportAdminCenterReport(name, period, groupBy), ct);
             return File(System.Text.Encoding.UTF8.GetBytes(csv), "text/csv; charset=utf-8", $"{name}-{period ?? "D30"}.csv");
         }
 
-        return Ok(ApiResponse.AdminCenter(await mediator.Send(new GetAdminCenterReport(name, period, top, cursor), ct)));
+        return Ok(ApiResponse.AdminCenter(await mediator.Send(new GetAdminCenterReport(name, period, top, cursor, groupBy), ct)));
     }
 
     /// <summary>Organisation-wide settings (contract 9): the organisation's default guest and meeting policies, retention shown.</summary>

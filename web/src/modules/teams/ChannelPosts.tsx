@@ -892,12 +892,14 @@ function ChannelPostList({ posts, drafts, loading, nameOf, formatTime, trustOf, 
           {item.replies.length > 0 && <ul className="bc-post-replies" aria-label={t("posts.replies")}>{item.replies.map((reply) => <li key={reply.id}>
             <MessageBlock postId={item.postId} message={reply} actions={actions} />
           </li>)}</ul>}
+          <div className="bc-post-foot">
           {canReply && <ReplyBox postId={item.postId} drafts={drafts} onReply={onReply} mentionItems={mentionItems} onUpload={onUpload} cloudFiles={cloudFiles} />}
           {onFollow && <button type="button" className="bc-post-reply-link" aria-pressed={Boolean(item.following)}
             onClick={() => void onFollow(item.postId, !item.following)}>{t(item.following ? "posts.following" : "posts.follow")}</button>}
           {pinnedIds?.has(item.postId) && !onPin && <span className="bc-post-pinned">{t("posts.pinned")}</span>}
           {onPin && <button type="button" className="bc-post-reply-link" aria-pressed={pinnedIds?.has(item.postId) === true}
             onClick={() => void onPin(item.postId, !pinnedIds?.has(item.postId))}>{t(pinnedIds?.has(item.postId) ? "posts.unpin" : "posts.pin")}</button>}
+          </div>
         </article></>}
       </li>)}</ol>}
     {!newestFirst && composer}

@@ -20,10 +20,10 @@ public sealed record AdminCenterReportDto(string Name, string Period, string Fro
 
 public sealed record GetAdminCenterReports : IRequest<AdminCenterReportsDto>;
 
-public sealed record GetAdminCenterReport(string Name, string? Period, int? Top, string? Cursor) : IRequest<AdminCenterReportDto>;
+public sealed record GetAdminCenterReport(string Name, string? Period, int? Top, string? Cursor, string? GroupBy = null) : IRequest<AdminCenterReportDto>;
 
 /// <summary>The whole period as CSV (contract 10.2: UTF-8 with BOM, labels first, people by their sign-in name, no paging).</summary>
-public sealed record ExportAdminCenterReport(string Name, string? Period) : IRequest<string>;
+public sealed record ExportAdminCenterReport(string Name, string? Period, string? GroupBy = null) : IRequest<string>;
 
 internal sealed record DailyCount(DateOnly Day, int Value);
 
@@ -32,6 +32,10 @@ internal sealed record DailyChat(DateOnly Day, int ChatMessages, int ChannelMess
 internal sealed record DailyMeetings(DateOnly Day, int Meetings, int MeetingMinutes);
 
 internal sealed record DailyExperience(DateOnly Day, int Sessions, int PoorSessions);
+
+internal sealed record DailyNetworkExperience(DateOnly Day, string? Network, int Sessions, int PoorSessions);
+
+internal sealed record DailyDevices(DateOnly Day, int Users, int Web, int Desktop, int Mobile);
 
 internal sealed record AdoptionDays(Guid UserId, int Communication, int Meetings, int Teamwork, int Mobility);
 
@@ -61,6 +65,8 @@ internal static class AdminCenterReportBook
         Info("adoption", "PER_USER", ["D7", "D30"],
             [Column("user", "user"), Column("communication", "int"), Column("meetings", "int"), Column("teamwork", "int"), Column("mobility", "int")]),
         Info("experience", "DAILY", ["D7", "D30"], [Column("date", "date"), Column("sessions", "int", true), Column("poorSessions", "int", true)]),
+        Info("deviceUsage", "DAILY", Days.Keys.ToList(),
+            [Column("date", "date"), Column("users", "int", true), Column("web", "int", true), Column("desktop", "int", true), Column("mobile", "int", true)]),
     ];
 
     private static AdminCenterReportInfo Info(string name, string kind, IReadOnlyList<string> periods, IReadOnlyList<AdminCenterColumn> columns)
@@ -70,13 +76,18 @@ internal static class AdminCenterReportBook
     }
 
     public static async Task<(AdminCenterReportInfo Info, string Period, DateOnly From, DateOnly To, List<Dictionary<string, object?>> Rows)> RunAsync(
-        BlueChatDbContext db, IMediator mediator, TimeProvider clock, string name, string? requested, CancellationToken ct)
+        BlueChatDbContext db, IMediator mediator, TimeProvider clock, string name, string? requested, string? groupBy, CancellationToken ct)
     {
         var info = All().FirstOrDefault(r => r.Name == name) ?? throw AppException.NotFound("report_not_found");
         var period = requested ?? "D30";
         if (!info.Periods.Contains(period))
         {
             throw AppException.BadRequest("period_unsupported");
+        }
+
+        if (groupBy is not null && (name, groupBy) is not ("experience", "network"))
+        {
+            throw AppException.BadRequest("group_by_unsupported");
         }
 
         var to = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime).AddDays(-1);
@@ -117,6 +128,44 @@ internal static class AdminCenterReportBook
                     """).ToListAsync(ct))
                 {
                     rows.Add(new() { ["date"] = Date(d.Day), ["chatMessages"] = d.ChatMessages, ["channelMessages"] = d.ChannelMessages });
+                }
+
+                break;
+            case "deviceUsage":
+                // People active in each kind of client (admin.device_activity, T-241); someone who used two kinds counts in both, once in users (P-CHAT-16).
+                foreach (var d in await db.Database.SqlQuery<DailyDevices>($"""
+                    WITH days AS (SELECT generate_series({from}::timestamp, {to}::timestamp, interval '1 day')::date AS day)
+                    SELECT d.day AS day, count(DISTINCT a.user_id)::int AS users,
+                        count(DISTINCT a.user_id) FILTER (WHERE a.platform = 'Web')::int AS web,
+                        count(DISTINCT a.user_id) FILTER (WHERE a.platform = 'Windows')::int AS desktop,
+                        count(DISTINCT a.user_id) FILTER (WHERE a.platform IN ('Android', 'Ios'))::int AS mobile
+                    FROM days d LEFT JOIN admin.device_activity a ON a.day = d.day AND a.tenant_id = {tenant} AND a.deleted_at IS NULL
+                    GROUP BY d.day ORDER BY d.day
+                    """).ToListAsync(ct))
+                {
+                    rows.Add(new() { ["date"] = Date(d.Day), ["users"] = d.Users, ["web"] = d.Web, ["desktop"] = d.Desktop, ["mobile"] = d.Mobile });
+                }
+
+                break;
+            case "experience" when groupBy == "network":
+                // The same stays by the range they began on (P-CHAT-17). A range only one person used in the period is that person's own
+                // connection rather than an office: it is counted under no range, as are stays whose range is not known.
+                info = info with { Columns = [Column("date", "date"), Column("network", "string"), Column("sessions", "int"), Column("poorSessions", "int")] };
+                foreach (var d in await db.Database.SqlQuery<DailyNetworkExperience>($"""
+                    WITH stays AS (
+                        SELECT q.user_id, (min(q."from") AT TIME ZONE 'UTC')::date AS day,
+                            (array_agg(q.network_range ORDER BY q."from"))[1] AS network,
+                            bool_or(q.quality = 'Poor' OR q.video_quality = 'Poor') AS poor
+                        FROM chat.call_quality_reports q
+                        WHERE q.tenant_id = {tenant} AND q.deleted_at IS NULL AND (q.quality <> 'Unclassified' OR q.video_quality <> 'Unclassified')
+                        GROUP BY q.call_id, q.user_id
+                        HAVING min(q."from") >= {start} AND min(q."from") < {end}),
+                    shared AS (SELECT network FROM stays WHERE network IS NOT NULL GROUP BY network HAVING count(DISTINCT user_id) > 1)
+                    SELECT s.day AS day, h.network AS network, count(*)::int AS sessions, count(*) FILTER (WHERE s.poor)::int AS poor_sessions
+                    FROM stays s LEFT JOIN shared h ON h.network = s.network GROUP BY s.day, h.network ORDER BY s.day, h.network NULLS LAST
+                    """).ToListAsync(ct))
+                {
+                    rows.Add(new() { ["date"] = Date(d.Day), ["network"] = d.Network, ["sessions"] = d.Sessions, ["poorSessions"] = d.PoorSessions });
                 }
 
                 break;
@@ -239,7 +288,7 @@ public sealed class GetAdminCenterReportHandler(BlueChatDbContext db, IMediator 
         }
 
         var top = Math.Clamp(request.Top ?? DefaultTop, 1, MaxTop);
-        var (info, period, from, to, rows) = await AdminCenterReportBook.RunAsync(db, mediator, clock, request.Name, request.Period, ct);
+        var (info, period, from, to, rows) = await AdminCenterReportBook.RunAsync(db, mediator, clock, request.Name, request.Period, request.GroupBy, ct);
         var page = rows.Skip(offset).Take(top).ToList();
         var next = offset + top < rows.Count ? Convert.ToBase64String(Encoding.UTF8.GetBytes((offset + top).ToString(CultureInfo.InvariantCulture))) : null;
         return new AdminCenterReportDto(info.Name, period, from.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), to.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
@@ -251,7 +300,7 @@ public sealed class ExportAdminCenterReportHandler(BlueChatDbContext db, IMediat
 {
     public async Task<string> Handle(ExportAdminCenterReport request, CancellationToken ct)
     {
-        var (info, _, _, _, rows) = await AdminCenterReportBook.RunAsync(db, mediator, clock, request.Name, request.Period, ct);
+        var (info, _, _, _, rows) = await AdminCenterReportBook.RunAsync(db, mediator, clock, request.Name, request.Period, request.GroupBy, ct);
         var csv = new StringBuilder("﻿");
         csv.Append(string.Join(',', info.Columns.Select(c => BlueChat.Application.Features.Calls.CsvCells.Text(c.Label)))).Append("\r\n");
         foreach (var row in rows)

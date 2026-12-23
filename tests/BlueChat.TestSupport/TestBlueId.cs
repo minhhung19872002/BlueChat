@@ -236,9 +236,50 @@ public sealed class TestBlueId : IAsyncDisposable
         });
     }
 
+    private readonly ConcurrentDictionary<string, JsonArray> _messages = new(StringComparer.Ordinal);
+
+    /// <summary>The organisation messages BlueAdmin has for person <paramref name="sub"/> (contract 2.6 items).</summary>
+    public void SetMessages(string sub, JsonArray messages) => _messages[sub] = messages;
+
+    /// <summary>Message reads and events BlueAdmin got: "sub GET ?query" and "sub id product event".</summary>
+    public ConcurrentQueue<string> MessageCalls { get; } = new();
+
+    // BlueAdmin contract 2.6: a person's messages, and what they did with one.
+    private async Task<IResult> AdminMessagesAsync(HttpContext ctx, string? id)
+    {
+        if (Launcher(ctx, out var jwt) is { } refused)
+        {
+            return refused;
+        }
+
+        if (id is null)
+        {
+            MessageCalls.Enqueue($"{jwt!.Subject} GET {ctx.Request.QueryString}");
+            var items = _messages.TryGetValue(jwt.Subject, out var messages) ? messages.DeepClone() : new JsonArray();
+            return Results.Json(new JsonObject { ["items"] = items });
+        }
+
+        var body = (await JsonNode.ParseAsync(ctx.Request.Body))!;
+        MessageCalls.Enqueue($"{jwt!.Subject} {id} {body["product"]} {body["event"]}");
+        return Results.NoContent();
+    }
+
     // BlueAdmin contract 2.5: GET /api/launcher/tiles with a launcher.read token → the tiles of its tid.
     private IResult AdminTiles(HttpContext ctx)
     {
+        if (Launcher(ctx, out var jwt) is { } refused)
+        {
+            return refused;
+        }
+
+        Interlocked.Increment(ref _tileReads);
+        var items = _tiles.TryGetValue(jwt!.GetPayloadValue<string>("tid"), out var tiles) ? tiles.DeepClone() : new JsonArray();
+        return Results.Json(new JsonObject { ["success"] = true, ["data"] = new JsonObject { ["items"] = items } });
+    }
+
+    private IResult? Launcher(HttpContext ctx, out JsonWebToken? jwt)
+    {
+        jwt = null;
         if (AdminDown)
         {
             return Results.StatusCode(500);
@@ -250,15 +291,13 @@ public sealed class TestBlueId : IAsyncDisposable
             return Results.StatusCode(401);
         }
 
-        var jwt = new JsonWebToken(auth["Bearer ".Length..]);
+        jwt = new JsonWebToken(auth["Bearer ".Length..]);
         if (!jwt.Audiences.Contains(AdminResource) || !jwt.TryGetPayloadValue<string>("scp", out var scp) || scp != "launcher.read")
         {
             return Results.StatusCode(403);
         }
 
-        Interlocked.Increment(ref _tileReads);
-        var items = _tiles.TryGetValue(jwt.GetPayloadValue<string>("tid"), out var tiles) ? tiles.DeepClone() : new JsonArray();
-        return Results.Json(new JsonObject { ["success"] = true, ["data"] = new JsonObject { ["items"] = items } });
+        return null;
     }
 
     /// <summary>Contract 9.1: the tenant's admin enabled the API of application <paramref name="clientId"/> and pre-authorized BlueChat.</summary>
@@ -325,6 +364,8 @@ public sealed class TestBlueId : IAsyncDisposable
         app.MapGet("/directory/v1/crossTenantAccess/{partner}", (HttpContext ctx, string partner) => self.CrossTenantAccess(ctx, partner));
         app.MapGet("/directory/v1/external/users/by-address", (HttpContext ctx) => self.ExternalByAddress(ctx));
         app.MapGet("/fake-blueadmin/api/launcher/tiles", (HttpContext ctx) => self.AdminTiles(ctx));
+        app.MapGet("/fake-blueadmin/api/launcher/messages", async ctx => await (await self.AdminMessagesAsync(ctx, null)).ExecuteAsync(ctx));
+        app.MapPost("/fake-blueadmin/api/launcher/messages/{id}/events", (HttpContext ctx, string id) => self.AdminMessagesAsync(ctx, id));
         app.MapPost("/directory/v1/guests/invitations", async ctx => await (await self.InviteGuestAsync(ctx)).ExecuteAsync(ctx));
         await app.StartAsync();
         self.Authority = (publicAuthority ?? app.Urls.First().Replace("[::]", "127.0.0.1", StringComparison.Ordinal)).TrimEnd('/');

@@ -1,4 +1,8 @@
 {
+  "orgMessage": {
+    "from": "Từ tổ chức của bạn",
+    "close": "Đóng thông điệp"
+  },
   "app": {
     "name": "BlueChat",
     "reconnecting": "Mất kết nối. Đang kết nối lại…",

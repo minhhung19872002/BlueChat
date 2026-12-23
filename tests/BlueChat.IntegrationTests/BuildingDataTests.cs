@@ -18,6 +18,13 @@ public sealed class BuildingDataTests(StackFixture stack)
         + "10.20.0.0\tHN/HQ/Floor-3\t25\tHanoi HQ\t\t\t\tHanoi\t\tVN\t\tAPAC\t1\t0\t0\t\n"
         + "10.20.0.128,HN/HQ/Lab,25,Hanoi Lab,,,,Hanoi,,VN,,APAC,1,0\n";
 
+    [Theory]
+    [InlineData("203.0.113.77", "203.0.113.0/24")]
+    [InlineData("::ffff:203.0.113.77", "203.0.113.0/24")]
+    [InlineData("2001:db8:12:3456::9", "2001:db8:12::/48")]
+    public void A_report_keeps_the_range_of_its_address_and_not_the_address(string address, string range) =>
+        BlueChat.Application.Features.Calls.NetworkRanges.Of(IPAddress.Parse(address)).Should().Be(range);
+
     [Fact]
     public void A_file_is_read_without_a_header_and_overlaps_or_bad_lines_are_named_by_line()
     {

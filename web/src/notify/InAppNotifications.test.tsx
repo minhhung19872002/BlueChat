@@ -80,6 +80,27 @@ describe("in-app notifications", () => {
     }
   });
 
+  it("let an urgent message through during a call, and leave channel posts to the feed (BUG-205)", async () => {
+    sound.on = true;
+    sound.duringCalls = false;
+    useActiveCall.getState().set("call-chat");
+    notification.destroy();
+    chatMessageNotice.mockReset().mockResolvedValue({ sender: "Gil", text: "Server down", mentionsMe: false });
+    const message = (sequence: number, importance: number, more = {}) => ({ type: "chat.message.created", payload: { conversationId: "c7", ...more, message: { sequence, senderId: "gil", kind: 0, isDeleted: false, importance } } });
+    try {
+      render(<MemoryRouter initialEntries={["/teams"]}><InAppNotifications /></MemoryRouter>);
+      await act(async () => { handler.call(message(1, 0)); handler.call(message(2, 2, { inChannel: true })); await Promise.resolve(); });
+      expect(chatMessageNotice).not.toHaveBeenCalled();
+      await act(async () => { handler.call(message(3, 2)); await Promise.resolve(); });
+      expect(await screen.findByText("Server down")).toBeTruthy();
+      expect(chatMessageNotice).toHaveBeenCalledTimes(1);
+      expect(playChime).toHaveBeenCalledTimes(1);
+    } finally {
+      sound.duringCalls = true;
+      useActiveCall.getState().set(null);
+    }
+  });
+
   it("wait during a call when notifications during calls are off; missed calls and urgent messages still come (T-501)", async () => {
     sound.on = true;
     sound.duringCalls = false;

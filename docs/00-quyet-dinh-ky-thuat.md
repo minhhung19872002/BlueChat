@@ -2084,6 +2084,11 @@ phẩm 1.0 (`BlueAdmin docs/05-hop-dong-quan-tri.md`). BlueChat cài dưới `{A
   tính vào ngày của phút đầu tiên. Phiên kém khi có phút nào âm thanh hoặc video nhận được kém theo ngưỡng của Call Quality Dashboard
   (`CallQualityRules`: trễ khứ hồi > 500 ms, mất gói > 10 %, dao động > 30 ms; video theo khung hình mất). Rớt kết nối chưa được đo riêng.
   Không có tên người, không có địa chỉ IP.
+- Thiết bị sử dụng (P-CHAT-16, 2026-12-24): `deviceUsage` theo ngày, mọi kỳ, cột `users`, `web`, `desktop`, `mobile` từ `admin.device_activity`
+  (T-241). Người dùng hai loại được tính ở cả hai, và một lần ở `users`; Android và iOS gộp vào `mobile`.
+- Chất lượng theo dải mạng (P-CHAT-17, 2026-12-24): `experience?groupBy=network` thêm cột `network` (`/24` IPv4, `/48` IPv6), một dòng cho mỗi ngày và
+  dải có phiên; phiên tính ở dải lúc bắt đầu. `call_quality_reports.network_range` chỉ giữ dải, không giữ địa chỉ; số đo trước 2026-12-24 không có dải.
+  Dải chỉ có **một người** dùng trong kỳ gộp vào `network: null`, vì đó thường là mạng nhà của người ấy. `groupBy` khác hoặc báo cáo khác: `400 group_by_unsupported`.
 - Góp ý về sản phẩm (P-CHAT-14, hợp đồng 11.1, 2026-12-08): người dùng gửi từ menu tài khoản › "Góp ý" (Learn "Manage feedback
   policies in Teams", cập nhật 2026-08-28: "Settings and more (...) > Feedback > Report a problem"): loại (khen, báo lỗi, đề xuất), đánh
   giá 1–5 tuỳ chọn, phần (chat, nhóm, họp, gọi, tệp, thông báo, lịch, ứng dụng, khác), nội dung ≤ 4000 ký tự, và ô "quản trị viên được
@@ -3213,3 +3218,13 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 - Khung (cả cuộc gọi 1-1 từ T-791): `[phần rõ][bản mã + tag][IV 12 byte][thế hệ][độ dài phần rõ]`; cuộc gọi 1-1 luôn là thế hệ 0.
 - Thử thật: `node e2ee-meeting-lab.mjs` (ba Chromium, script đóng vai API): trước khoá không giải mã được; thế hệ 1 từ người đầu, cả ba
   giải mã hai người kia; người đầu rời → thế hệ 2 cho hai người còn lại, họ vẫn giải mã nhau; người đã rời không có khoá thế hệ 2.
+
+## D139. Thông điệp của tổ chức từ BlueAdmin (2026-12-24, P-CHAT-18)
+
+- Hợp đồng quản trị BlueAdmin mục 2.6; thẻ `launcher.read` như ô ứng dụng (D115). `OrganisationMessages` đọc `GET /api/launcher/messages?product=CHAT`,
+  đệm 5 phút **theo từng người** và ngôn ngữ, tối đa 5 thông điệp; nút không phải https thì bỏ nút, giữ thông điệp; quá `endAt` thì thôi hiện. Khách, chưa
+  cấu hình, BlueAdmin không trả lời: danh sách rỗng, không báo lỗi.
+- API: `GET /api/v1/me/organisation-messages`, `POST /api/v1/me/organisation-messages/{id}/events` (`SHOWN`, `CLICKED`, `DISMISSED`); sự kiện gửi hỏng thì bỏ.
+- Web và app máy tính: thẻ ở đầu trang, mỗi lần một thông điệp, chữ thuần; không hiện khi đang trong cuộc gọi hay ở cửa sổ tách; hỏi lại mỗi 30 phút;
+  `SHOWN` chỉ gửi khi thẻ đang thấy được.
+- Kiểm: `OrganisationMessagesTests` (BlueAdmin giả), `OrganisationMessageCard.test.tsx`. Chưa chạy với BlueAdmin thật: API đó chưa có ở dev.

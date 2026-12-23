@@ -21,7 +21,7 @@ export function ChatBadge() {
     load();
     const off = onEvent((event) => {
       // New messages, and my own list changing (read, marked unread, muted, hidden) on any of my devices.
-      if (event.type === "chat.message.created" || event.type === "chat.list.changed") load();
+      if ((event.type === "chat.message.created" && !(event.payload as { inChannel?: boolean } | null)?.inChannel) || event.type === "chat.list.changed") load();
     });
     window.addEventListener("bc:connected", load); // what came while not connected (BUG-180)
     return () => { live = false; off(); window.removeEventListener("bc:connected", load); if (timer !== null) window.clearTimeout(timer); };

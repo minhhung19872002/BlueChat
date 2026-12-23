@@ -1382,6 +1382,11 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(10)")
                         .HasColumnName("network");
 
+                    b.Property<string>("NetworkRange")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("network_range");
+
                     b.Property<double?>("NodeJitterUpMsAvg")
                         .HasColumnType("double precision")
                         .HasColumnName("node_jitter_up_ms_avg");

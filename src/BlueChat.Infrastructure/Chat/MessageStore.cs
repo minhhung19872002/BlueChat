@@ -1023,12 +1023,15 @@ public sealed class MessageStore(
     private async Task PublishAsync(StoredMessage message, string type, CancellationToken ct)
     {
         // Everyone who may read this sequence, including a member removed by this very message.
-        var recipients = await db.ConversationMembers.AsNoTracking()
+        var readers = await db.ConversationMembers.AsNoTracking()
             .Where(member => member.ConversationId == message.ConversationId
                 && (member.LeftAt == null || member.HistoryToSequence >= message.Sequence)
                 && member.HistoryFromSequence <= message.Sequence)
-            .Select(member => member.UserId)
+            .Select(member => new { member.UserId, InChannel = db.Conversations.Any(conversation => conversation.Id == member.ConversationId && conversation.Type == ConversationType.ChannelThread) })
             .ToListAsync(ct);
+        var recipients = readers.ConvertAll(reader => reader.UserId);
+        // A post's thread is no chat: clients show it through the channel and the feed, and do not ask the chat routes for it (BUG-205).
+        var inChannel = readers.Exists(reader => reader.InChannel);
         // A small notice, not the message: clients fetch the body through the change feed (with their own history window
         // for quotes). A full body could exceed the Gateway's event size limit (a long Vietnamese HTML message is several
         // hundred kilobytes once JSON-escaped) and be dropped, and would be copied once per recipient in Valkey.
@@ -1041,10 +1044,11 @@ public sealed class MessageStore(
         var payload = JsonSerializer.SerializeToElement(new
         {
             conversationId = message.ConversationId,
+            inChannel,
             message = new
             {
                 message.Id, message.ConversationId, message.Sequence, message.ChangeSequence, message.SenderId, message.Kind,
-                message.SentAt, message.IsDeleted,
+                message.SentAt, message.IsDeleted, message.Importance,
                 preview = listPreview ? ListPreview(message.BodyText) : null,
                 card = listPreview && message.Card is not null,
                 files = listPreview ? MessageViews.FileNames([.. (message.Attachments ?? []).Select(file => file.Name)]) : null,
@@ -1059,10 +1063,11 @@ public sealed class MessageStore(
             ? JsonSerializer.SerializeToElement(new
             {
                 conversationId = message.ConversationId,
+                inChannel,
                 message = new
                 {
                     message.Id, message.ConversationId, message.Sequence, message.ChangeSequence, SenderId = seen, message.Kind,
-                    message.SentAt, message.IsDeleted,
+                    message.SentAt, message.IsDeleted, message.Importance,
                     preview = listPreview ? ListPreview(message.BodyText) : null,
                     card = listPreview && message.Card is not null,
                     files = listPreview ? MessageViews.FileNames([.. (message.Attachments ?? []).Select(file => file.Name)]) : null,

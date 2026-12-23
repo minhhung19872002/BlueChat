@@ -104,6 +104,7 @@ public static class BlueIdAuthentication
         services.AddScoped<UserAccessToken>();
         services.AddScoped<GuestInvitations>();
         services.AddScoped<OrganisationTiles>();
+        services.AddScoped<OrganisationMessages>();
         // BlueAdmin in development is served under its own Caddy root (BC_BLUEADMIN_CA_FILE), not BlueID's.
         services.AddHttpClient(OrganisationTiles.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => (HttpMessageHandler?)TrustedHandler(settings.BlueAdminCaFile)
             ?? new HttpClientHandler());

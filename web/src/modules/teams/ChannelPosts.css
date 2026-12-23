@@ -18,6 +18,9 @@
 .bc-post-deleted { margin: 0; font-style: italic; color: var(--bc-textMuted); }
 .bc-post-reactions { margin: 0; font-size: 0.85rem; }
 .bc-post-replies { list-style: none; margin: 0.3rem 0 0; padding: 0 0 0 0.9rem; border-inline-start: 3px solid var(--bc-border); display: grid; gap: 0.55rem; }
+/* Reply, follow and pin side by side; the open reply box takes the whole row (BUG-204). */
+.bc-post-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1.25rem; }
+.bc-post-foot > form { flex: 1 1 100%; min-inline-size: 0; }
 .bc-post-reply-link { justify-self: start; border: 0; background: transparent; color: var(--bc-primary); font: inherit; font-weight: 600; padding: 0.2rem 0; cursor: pointer; }
 .bc-post-reply { display: grid; grid-template-columns: 1fr auto; gap: 0.4rem; align-items: end; }
 /* A reply's files (T-442): the chips under the text across the row, "Attach" beside Send. */

@@ -248,7 +248,7 @@ public sealed class AdminCenterTests(StackFixture stack)
 
         var admin = Admin(adminUser);
         var list = (await EnvelopeAsync(await admin.GetAsync("/blueadmin/v1/reports"), HttpStatusCode.OK)).GetProperty("data").GetProperty("items");
-        list.EnumerateArray().Select(r => r.GetProperty("name").GetString()).Should().Equal("activeUsers", "chatActivity", "meetingActivity", "userActivity", "adoption", "experience");
+        list.EnumerateArray().Select(r => r.GetProperty("name").GetString()).Should().Equal("activeUsers", "chatActivity", "meetingActivity", "userActivity", "adoption", "experience", "deviceUsage");
 
         var active = (await EnvelopeAsync(await admin.GetAsync("/blueadmin/v1/reports/activeUsers?period=D7"), HttpStatusCode.OK)).GetProperty("data");
         var day = DateOnly.FromDateTime(yesterday).ToString("yyyy-MM-dd");
@@ -401,6 +401,70 @@ public sealed class AdminCenterTests(StackFixture stack)
         rows[Day(2)].Should().Be((0, 0));
         rows.Should().NotContainKey(Day(0));
         FirstCode(await EnvelopeAsync(await admin.GetAsync("/blueadmin/v1/reports/experience?period=D90"), HttpStatusCode.BadRequest)).Should().Be("period_unsupported");
+    }
+
+    [Fact]
+    public async Task Experience_by_network_names_ranges_several_people_share_and_no_address()
+    {
+        var tenant = "an-" + Guid.NewGuid().ToString("N")[..10];
+        var adminUser = TestUser.New(tenant, "Admin") with { Roles = ["Chat.Admin"] };
+        var me = await DataAsync(await stack.Client(stack.BlueId.Token(adminUser), "en").GetAsync("/api/v1/me"));
+        var (tenantId, adminId) = (me.GetProperty("tenantId").GetGuid(), me.GetProperty("userId").GetGuid());
+        var lanId = (await DataAsync(await stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Lan")), "en").GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        var at = new DateTimeOffset(DateTimeOffset.UtcNow.UtcDateTime.Date.AddDays(-1).AddHours(10), TimeSpan.Zero);
+        var (scope, db) = stack.Db(tenantId);
+        await using (scope)
+        {
+            void Report(Guid user, int minute, StreamQuality audio, string? range, Guid? call = null) => db.CallQualityReports.Add(new CallQualityReport
+            {
+                TenantId = tenantId, CallId = call ?? Guid.NewGuid(), UserId = user, From = at.AddMinutes(minute), To = at.AddMinutes(minute + 1), AudioPackets = 3000,
+                Quality = audio, NetworkRange = range,
+            });
+            // Both at the office; the administrator's stay moves to a phone network and stays counted where it began. Lan's home is hers alone.
+            var moved = Guid.NewGuid();
+            Report(adminId, 0, StreamQuality.Good, "203.0.113.0/24", moved);
+            Report(adminId, 1, StreamQuality.Poor, "198.51.100.0/24", moved);
+            Report(lanId, 5, StreamQuality.Good, "203.0.113.0/24");
+            Report(lanId, 60, StreamQuality.Poor, "192.0.2.0/24");
+            Report(lanId, 90, StreamQuality.Good, null);
+            await db.SaveChangesAsync();
+        }
+
+        var admin = Admin(adminUser);
+        var data = (await EnvelopeAsync(await admin.GetAsync("/blueadmin/v1/reports/experience?period=D7&groupBy=network"), HttpStatusCode.OK)).GetProperty("data");
+        data.GetProperty("columns").EnumerateArray().Select(c => c.GetProperty("key").GetString()).Should().Equal("date", "network", "sessions", "poorSessions");
+        data.GetProperty("rows").EnumerateArray().Select(r => (r.GetProperty("network").GetString(), r.GetProperty("sessions").GetInt32(), r.GetProperty("poorSessions").GetInt32()))
+            .Should().Equal(("203.0.113.0/24", 2, 1), (null, 2, 1));
+        FirstCode(await EnvelopeAsync(await admin.GetAsync("/blueadmin/v1/reports/experience?groupBy=user"), HttpStatusCode.BadRequest)).Should().Be("group_by_unsupported");
+        FirstCode(await EnvelopeAsync(await admin.GetAsync("/blueadmin/v1/reports/activeUsers?groupBy=network"), HttpStatusCode.BadRequest)).Should().Be("group_by_unsupported");
+    }
+
+    [Fact]
+    public async Task Device_usage_counts_people_by_kind_of_client_each_day()
+    {
+        var tenant = "ad-" + Guid.NewGuid().ToString("N")[..10];
+        var adminUser = TestUser.New(tenant, "Admin") with { Roles = ["Chat.Admin"] };
+        var me = await DataAsync(await stack.Client(stack.BlueId.Token(adminUser), "en").GetAsync("/api/v1/me"));
+        var (tenantId, adminId) = (me.GetProperty("tenantId").GetGuid(), me.GetProperty("userId").GetGuid());
+        var lanId = (await DataAsync(await stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Lan")), "en").GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        var yesterday = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-1);
+        var (scope, db) = stack.Db(tenantId);
+        await using (scope)
+        {
+            void Used(Guid user, ClientPlatform platform) => db.DeviceActivity.Add(new DeviceActivity { TenantId = tenantId, UserId = user, Day = yesterday, Platform = platform });
+            Used(adminId, ClientPlatform.Windows);
+            Used(adminId, ClientPlatform.Android);
+            Used(adminId, ClientPlatform.Ios);
+            Used(lanId, ClientPlatform.Windows);
+            Used(lanId, ClientPlatform.Web);
+            await db.SaveChangesAsync();
+        }
+
+        var rows = (await EnvelopeAsync(await Admin(adminUser).GetAsync("/blueadmin/v1/reports/deviceUsage?period=D7"), HttpStatusCode.OK)).GetProperty("data").GetProperty("rows");
+        rows.GetArrayLength().Should().Be(7);
+        string[] keys = ["users", "web", "desktop", "mobile"];
+        keys.Select(key => rows[6].GetProperty(key).GetInt32()).Should().Equal(2, 1, 2, 1);
+        keys.Select(key => rows[5].GetProperty(key).GetInt32()).Should().Equal(0, 0, 0, 0);
     }
 
     [Fact]

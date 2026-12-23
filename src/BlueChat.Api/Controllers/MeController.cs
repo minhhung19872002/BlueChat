@@ -78,6 +78,18 @@ public sealed class MeController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<IReadOnlyList<BlueChat.Infrastructure.Identity.OrganisationTile>>> OrganisationTiles(CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new BlueChat.Application.Features.Apps.GetOrganisationTiles(), ct));
 
+    /// <summary>The organisation's messages for me from BlueAdmin (P-CHAT-18); an empty list when there are none or BlueAdmin does not answer.</summary>
+    [HttpGet("organisation-messages")]
+    public async Task<ApiResponse<IReadOnlyList<BlueChat.Infrastructure.Identity.OrganisationMessage>>> OrganisationMessages(CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new BlueChat.Application.Features.Apps.GetOrganisationMessages(), ct));
+
+    public sealed record OrganisationMessageEventBody(string Event);
+
+    /// <summary>What I did with an organisation message: SHOWN, CLICKED or DISMISSED (P-CHAT-18).</summary>
+    [HttpPost("organisation-messages/{id}/events")]
+    public async Task<ApiResponse<bool>> OrganisationMessageEvent(string id, OrganisationMessageEventBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new BlueChat.Application.Features.Apps.ReportOrganisationMessage(id, body.Event), ct));
+
     [HttpGet("notifying-apps")]
     public async Task<ApiResponse<IReadOnlyList<NotifyingAppDto>>> NotifyingApps(CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new GetNotifyingApps(), ct));

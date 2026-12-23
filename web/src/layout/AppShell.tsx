@@ -21,6 +21,7 @@ import { MeetingStartAlerts } from "../notify/MeetingStartAlerts";
 import { MeetingJoinBar, joinBarShown } from "../notify/MeetingJoinBar";
 import { useBannerStyle } from "../notify/bannerStyle";
 import { AvailabilityAlerts } from "../notify/AvailabilityAlerts";
+import { OrganisationMessageCard } from "../notify/OrganisationMessageCard";
 import { isPopOutWindow, popOutNewChat } from "./popOut";
 import { SETTABLE, WORK_LOCATIONS, chooseStatus, chooseWorkLocation, statusLabelKey, workLocationLabelKey } from "../presence/StatusMenu";
 // The status message dialog (antd select, input, modal) loads when first opened (docs/00 D71).
@@ -244,6 +245,7 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
         {!preview && me && !me.isGuest && settings.meetingStartNotifications !== false && <MeetingStartAlerts />}
         {!preview && me && !me.isGuest && joinBar && <MeetingJoinBar />}
         {!preview && me && <AvailabilityAlerts />}
+        {!preview && me && !me.isGuest && !isPopOutWindow() && <OrganisationMessageCard />}
         {!preview && <DesktopBridge />}
         {!preview && messageOpen && <Suspense fallback={null}><StatusMessageDialog open onClose={() => setMessageOpen(false)} /></Suspense>}
         {!preview && presenceSettingsOpen && <Suspense fallback={null}><PresenceSettingsDialog onClose={() => setPresenceSettingsOpen(false)} /></Suspense>}

@@ -1,4 +1,8 @@
 {
+  "orgMessage": {
+    "from": "From your organisation",
+    "close": "Close the message"
+  },
   "app": {
     "name": "BlueChat",
     "reconnecting": "Not connected. Trying to reconnect…",

@@ -153,9 +153,22 @@ public sealed class ReportCallQualityHandler(BlueChatDbContext db, ICurrentUser 
             Quality = CallQualityRules.Classify(request.AudioPackets, request.RttMsAvg, request.LossUpAvg, request.LossDownAvg, request.JitterMsAvg),
             VideoPackets = request.VideoPackets, VideoFrameLossAvg = request.VideoFrameLossAvg, VideoLossAvg = request.VideoLossAvg,
             VideoQuality = CallQualityRules.ClassifyVideo(request.VideoPackets, request.VideoFrameLossAvg, request.VideoLossAvg),
-            Building = building, VideoFreezes = request.VideoFreezes, VideoFreezeMs = request.VideoFreezeMs,
+            Building = building, NetworkRange = address is null ? null : NetworkRanges.Of(address), VideoFreezes = request.VideoFreezes, VideoFreezeMs = request.VideoFreezeMs,
         });
         await db.SaveChangesAsync(ct);
+    }
+}
+
+/// <summary>The range an address belongs to, wide enough not to point at one device: /24 for IPv4, /48 for IPv6 (P-CHAT-17).</summary>
+public static class NetworkRanges
+{
+    public static string Of(System.Net.IPAddress address)
+    {
+        var plain = address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address;
+        var bytes = plain.GetAddressBytes();
+        var kept = bytes.Length == 4 ? 3 : 6;
+        Array.Clear(bytes, kept, bytes.Length - kept);
+        return $"{new System.Net.IPAddress(bytes)}/{kept * 8}";
     }
 }
 

@@ -265,7 +265,7 @@ export function TeamsWorkspace({ teams, onMarkAllRead, selected, onSelect, unava
                     onMoveTeam?.(team.id, to);
                     refocus(`[data-team="${team.id}"]`);
                   } : undefined}>
-                  {expanded ? <DownOutlined aria-hidden="true" /> : <RightOutlined aria-hidden="true" />}<TeamAvatar teamId={team.id} imageKey={team.imageKey} /><strong>{team.name}</strong>{team.archived && <span className="bc-team-badge">{t("teams.archivedBadge")}</span>}{team.isOwner && expiringSoon(team.expiresAt) && <span className="bc-team-expiring" role="img"
+                  {expanded ? <DownOutlined aria-hidden="true" /> : <RightOutlined aria-hidden="true" />}<TeamAvatar teamId={team.id} imageKey={team.imageKey} /><strong title={team.name}>{team.name}</strong>{team.archived && <span className="bc-team-badge">{t("teams.archivedBadge")}</span>}{team.isOwner && expiringSoon(team.expiresAt) && <span className="bc-team-expiring" role="img"
                     aria-label={t("teams.expiresOn", { date: new Date(team.expiresAt!).toLocaleDateString(i18n.language) })}><ClockCircleOutlined aria-hidden="true" /></span>}{team.sharedOnly && <span className="bc-team-badge">{t("teams.sharedOnlyBadge")}</span>}
                 </button>
                 {onTeamAction && !team.sharedOnly && (team.canEditChannels || team.canCreatePrivate) && <button type="button" className="bc-team-tool" aria-label={t("teams.addChannelTo", { name: team.name })} onClick={() => onTeamAction(team.id, "addChannel")}><PlusOutlined aria-hidden="true" /></button>}

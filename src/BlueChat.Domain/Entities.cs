@@ -2768,6 +2768,9 @@ public sealed class CallQualityReport : Entity
 
     /// <summary>The building of the network the report came from (admin.network_sites), null when on no known network.</summary>
     public string? Building { get; set; }
+
+    /// <summary>The range the report came from as the Internet sees it: the address's /24 (IPv4) or /48 (IPv6), never the address (P-CHAT-17).</summary>
+    public string? NetworkRange { get; set; }
 }
 
 /// <summary>chat.call_attendance: one stretch of someone in a call's room, as its media node saw it (T-176).</summary>
