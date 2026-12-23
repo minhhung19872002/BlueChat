@@ -336,7 +336,10 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
     .map((file) => ({ fileId: file.fileId, name: file.name, messageId: message.id, author: message.author, screenQr: message.authorTrust !== undefined })));
   useEffect(() => setForwarding(null), [selectedId]);
   const onStartForward = onForward && forwardTargets.length > 0 ? (id: string) => setForwarding([id]) : undefined;
-  const actions: MessageActions = readOnly ? { onSave, onRemind: reminders?.onSet, onReport, onCopyLink } : { workflowsOn, onCopyLink, onDeleteBot, onDeleteAny, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onStartForward, mentionItems, onReadBy, onCardAction, onRemind: reminders?.onSet, onReport };
+  // Choosing "Reply", with the mouse or R, puts the cursor in the message box (BUG-176).
+  const [replyAt, setReplyAt] = useState(0);
+  const startReply = onReply && ((id: string) => { onReply(id); setReplyAt((n) => n + 1); });
+  const actions: MessageActions = readOnly ? { onSave, onRemind: reminders?.onSet, onReport, onCopyLink } : { workflowsOn, onCopyLink, onDeleteBot, onDeleteAny, onEdit, onDelete, onRestore, onReact, onReply: startReply, onPin, onSave, onStartForward, mentionItems, onReadBy, onCardAction, onRemind: reminders?.onSet, onReport };
   const hiddenMatches = query && onUnhide ? hiddenChats.filter((chat) => chat.title.toLocaleLowerCase(i18n.language).includes(query)) : [];
   const visible = conversations.filter((conversation) => conversation.title.toLocaleLowerCase(i18n.language).includes(query)
     && matches(conversation, listFilter));
@@ -951,7 +954,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
           {selected.externalRequest ? <ExternalRequestBar key={selected.id} state={selected.externalRequest} name={selected.title}
             risk={selected.externalRisk === true} colleague={selected.requestFromColleague === true}
             onDelete={selected.group && onDeleteRequest ? () => onDeleteRequest(selected.id) : undefined} onAnswer={(blocked) => onAnswerExternal?.(blocked)} onBlockAndReport={onBlockAndReport} />
-          : selected.readOnlyNotice ? <p className="bc-chat-readonly" role="status">{selected.readOnlyNotice}</p> : onSend && <ChatComposer key={`${selected.id}:${draftsReady}`} autoFocus={focusComposer} hint={previewHint} attachmentsEnabled={attachmentsEnabled} loadCloudFiles={attachmentsEnabled ? loadCloudFiles : undefined} onSend={onSend} onTyping={onTyping}
+          : selected.readOnlyNotice ? <p className="bc-chat-readonly" role="status">{selected.readOnlyNotice}</p> : onSend && <ChatComposer key={`${selected.id}:${draftsReady}`} autoFocus={focusComposer} focusSignal={replyAt} hint={previewHint} attachmentsEnabled={attachmentsEnabled} loadCloudFiles={attachmentsEnabled ? loadCloudFiles : undefined} onSend={onSend} onTyping={onTyping}
             initialHtml={draft?.html} initialImportance={draft?.importance} draftClearedSignal={draftClearedSignal} onDraftChange={onDraftChange} importanceEnabled={Boolean(onDraftChange)} onSchedule={onSchedule}
             suggestScheduleFor={selected.presenceUserId ? { userId: selected.presenceUserId, name: selected.title } : undefined} onCreatePoll={onCreatePoll} onPraise={onPraise}
             mentionItems={mentionItems} searchPeople={findPeopleToShare} commands={(onListAction ? [

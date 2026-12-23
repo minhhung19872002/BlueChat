@@ -73,6 +73,8 @@ interface ChatComposerProps {
   /** "Share someone's contact info" in the @ list (T-750): how to find people in the organisation. */
   /** The cursor is in the box when it opens (T-935). */
   autoFocus?: boolean;
+  /** Each new value puts the cursor in the box (BUG-176). */
+  focusSignal?: number;
   searchPeople?: (query: string) => Promise<Person[]>;
 }
 
@@ -84,7 +86,7 @@ const DRAFT_SAVE_DELAY_MS = 800;
 const emojis = ["😀", "😊", "👍", "❤️", "🎉", "👀"];
 
 /** Reusable composer. The caller owns delivery; a failed delivery leaves the draft intact. */
-export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true, initialHtml = "", initialImportance = 0, draftClearedSignal = 0, onDraftChange, importanceEnabled = false, onSchedule, mentionItems, suggestScheduleFor, onCreatePoll, onPraise, commands = [], loadCloudFiles, searchPeople, autoFocus = false }: ChatComposerProps) {
+export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true, initialHtml = "", initialImportance = 0, draftClearedSignal = 0, onDraftChange, importanceEnabled = false, onSchedule, mentionItems, suggestScheduleFor, onCreatePoll, onPraise, commands = [], loadCloudFiles, searchPeople, autoFocus = false, focusSignal = 0 }: ChatComposerProps) {
   const [cloud, setCloud] = useState<CloudFile[]>([]);
   const [showCloud, setShowCloud] = useState(false);
   // A phone keeps emoji and files in the row and puts the other tools behind "More" (T-922).
@@ -137,6 +139,13 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
   const fileInput = useRef<HTMLInputElement>(null);
   const latest = useRef(body);
   latest.current = body;
+
+  const focusSeen = useRef(focusSignal);
+  useEffect(() => {
+    if (focusSignal === focusSeen.current) return;
+    focusSeen.current = focusSignal;
+    editor.current?.focus();
+  }, [focusSignal]);
 
   const pendingDraft = useRef<(() => void) | null>(null);
   const clearedSeen = useRef(draftClearedSignal);

@@ -1,3 +1,4 @@
+import { backInBox } from "../../api/backInBox";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -74,8 +75,12 @@ export function ExternalChannelsPanel({ channels, onClose, formatTime, invites }
           e.preventDefault();
           const value = (replies[p.postId] ?? "").trim();
           const file = files[p.postId];
-          if (value || file) void run(withFile(file).then((ids) => externalChannelsApi.reply(open, p.postId, value, ids))
-            .then(() => { setReplies((all) => ({ ...all, [p.postId]: "" })); setFiles((all) => ({ ...all, [p.postId]: undefined })); }));
+          if (!value && !file) return;
+          // Free at once: what is typed meanwhile stays, and what could not be sent comes back (BUG-175).
+          setReplies((all) => ({ ...all, [p.postId]: "" }));
+          void run(withFile(file).then((ids) => externalChannelsApi.reply(open, p.postId, value, ids))
+            .then(() => setFiles((all) => all[p.postId] === file ? { ...all, [p.postId]: undefined } : all),
+              (failure: unknown) => { setReplies((all) => ({ ...all, [p.postId]: backInBox(value, all[p.postId] ?? "") })); throw failure; }));
         }}>
           <input aria-label={t("teams.externalReply")} placeholder={t("teams.externalReply")} value={replies[p.postId] ?? ""}
             onChange={(e) => setReplies((all) => ({ ...all, [p.postId]: e.target.value }))} />
@@ -86,8 +91,12 @@ export function ExternalChannelsPanel({ channels, onClose, formatTime, invites }
       <form onSubmit={(e) => {
         e.preventDefault();
         const file = files[""];
-        if (text.trim() || file) void run(withFile(file).then((ids) => externalChannelsApi.post(open, text.trim(), ids))
-          .then(() => { setText(""); setFiles((all) => ({ ...all, "": undefined })); }));
+        const value = text.trim();
+        if (!value && !file) return;
+        setText("");
+        void run(withFile(file).then((ids) => externalChannelsApi.post(open, value, ids))
+          .then(() => setFiles((all) => all[""] === file ? { ...all, "": undefined } : all),
+            (failure: unknown) => { setText((typed) => backInBox(value, typed)); throw failure; }));
       }}>
         <textarea aria-label={t("teams.externalNewPost")} placeholder={t("teams.externalNewPost")} value={text} onChange={(e) => setText(e.target.value)} />
         <input type="file" aria-label={t("teams.externalAttach")} onChange={(e) => { const f = e.target.files?.[0]; setFiles((all) => ({ ...all, "": f })); }} />

@@ -59,6 +59,22 @@ describe("Catch up (T-516)", () => {
     expect(await screen.findByText("You're all caught up.")).toBeTruthy();
   });
 
+  it("keeps the card and the reply when it could not be sent (BUG-175)", async () => {
+    api.messages.mockResolvedValue({ messages: [], newestSequence: 2 });
+    api.sendMessage.mockRejectedValueOnce(new Error("offline"));
+    render(<QueryClientProvider client={new QueryClient()}>
+      <CatchUp conversations={chats} titleOf={(id) => id} nameOf={() => "Ann"} onOpen={() => undefined} onOpenPost={() => undefined} onClose={() => undefined} />
+    </QueryClientProvider>);
+    const box = await screen.findByRole("textbox", { name: "Reply" }) as HTMLInputElement;
+    const card = screen.getByRole("article").getAttribute("aria-label");
+    fireEvent.change(box, { target: { value: "On it" } });
+    fireEvent.keyDown(box, { key: "ArrowLeft" }); // moves the cursor in the reply, not to the next card
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(box.value).toBe("On it");
+    expect(screen.getByRole("article").getAttribute("aria-label")).toBe(card);
+  });
+
   it("goes through followed threads with new replies too, reading or unreading their replies (T-521)", async () => {
     const post = { teamId: "t1", teamName: "Launch", channelId: "ch1", channelName: "General", postId: "p1", subject: "Release plan", text: "Plan",
       authorId: "ann", lastActivityAt: "2026-12-14T10:00:00Z", unread: 2 };

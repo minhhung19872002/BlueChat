@@ -27,6 +27,21 @@ describe("lobby chat (T-711)", () => {
     expect(screen.getAllByText("Bring your ID.")).toHaveLength(1);
   });
 
+  it("keeps what is typed while a message goes, and gives back one that could not be sent (BUG-175)", async () => {
+    callsApi.lobbyMessages.mockResolvedValue([]);
+    let refuse: () => void = () => undefined;
+    callsApi.sendLobbyMessage.mockReturnValue(new Promise((_, reject) => { refuse = () => reject(new Error("offline")); }));
+    render(<LobbyChat callId="c1" canSend />);
+    const box = screen.getByRole("textbox", { name: "call.lobbyChatInput" }) as HTMLInputElement;
+    fireEvent.change(box, { target: { value: "one" } });
+    fireEvent.click(screen.getByRole("button", { name: "call.lobbyChatSend" }));
+    expect(box.value).toBe("");
+    fireEvent.change(box, { target: { value: "two" } });
+    refuse();
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(box.value).toBe("one two");
+  });
+
   it("only shows those waiting what arrives, with nowhere to write", async () => {
     callsApi.lobbyMessages.mockResolvedValue([]);
     render(<LobbyChat callId="c1" canSend={false} />);

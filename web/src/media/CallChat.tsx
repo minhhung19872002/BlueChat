@@ -1,3 +1,5 @@
+import { backInBox } from "../api/backInBox";
+import { withMessageId } from "../api/messageId";
 import { CloseOutlined, EditOutlined, PaperClipOutlined, RollbackOutlined, SmileOutlined } from "@ant-design/icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -201,10 +203,13 @@ function ChatBody({ conversationId, meetingId = null, canPoll = false, runsMeeti
       const off = onEvent((event) => {
         if (event.type === "channel.activity" && (event.payload as { postId?: unknown } | null)?.postId === conversationId) load();
       });
-      return () => { live = false; off(); };
+      window.addEventListener("bc:connected", load); // what came while not connected (BUG-179)
+      return () => { live = false; off(); window.removeEventListener("bc:connected", load); };
     }
-    void api.messages(conversationId, { before: Number.MAX_SAFE_INTEGER, limit: PAGE })
+    const load = () => void api.messages(conversationId, { before: Number.MAX_SAFE_INTEGER, limit: PAGE })
       .then((page) => { if (live) merge(page.messages); }).catch(() => undefined);
+    load();
+    window.addEventListener("bc:connected", load);
     void api.members(conversationId)
       .then((members) => {
         if (!live) return;
@@ -217,12 +222,10 @@ function ChatBody({ conversationId, meetingId = null, canPoll = false, runsMeeti
         void api.messages(conversationId, { after: newest.current, limit: PAGE })
           .then((page) => { if (live) merge(page.messages); }).catch(() => undefined);
       } else if (event.type === "chat.message.updated" && payload?.conversationId === conversationId) {
-        // Edited, deleted or reacted to.
-        void api.messages(conversationId, { before: Number.MAX_SAFE_INTEGER, limit: PAGE })
-          .then((page) => { if (live) merge(page.messages); }).catch(() => undefined);
+        load(); // edited, deleted or reacted to
       }
     });
-    return () => { live = false; off(); };
+    return () => { live = false; off(); window.removeEventListener("bc:connected", load); };
   }, [conversationId, thread, teamId, channelId]);
 
   const shown = useMemo(() => messages.filter((m) => m.event === null && !m.isDeleted && (m.poll || m.bodyText.trim() || m.attachments.length > 0)), [messages]);
@@ -309,13 +312,12 @@ function ChatBody({ conversationId, meetingId = null, canPoll = false, runsMeeti
           (progress) => setSending(total === 0 ? 0 : Math.round(((before + progress.sent) / total) * 100))));
         done += file.size;
       }
-      const id = crypto.randomUUID();
-      await withDlpReason((reason) => teamId && channelId ? api.replyToPost(teamId, channelId, conversationId, id, body, null, reason, false, attachmentIds)
+      await withMessageId([conversationId, body, answered?.id, attachmentIds], (id) => withDlpReason((reason) => teamId && channelId ? api.replyToPost(teamId, channelId, conversationId, id, body, null, reason, false, attachmentIds)
         : api.sendMessage(conversationId, id, body, { ...(answered ? { replyToMessageId: answered.id } : {}), ...(attachmentIds.length ? { attachmentIds } : {}), ...(reason ? { dlpOverrideReason: reason } : {}) }),
-      (title) => window.prompt(title || t("chat.dlpReason")));
+      (title) => window.prompt(title || t("chat.dlpReason"))));
     } catch {
-      // Back in the box, unless something new is being written there already.
-      setText((current) => current || body);
+      // Back in the box, before anything written there since (BUG-175).
+      setText((typed) => body ? backInBox(body, typed) : typed);
       setAnswering((current) => current ?? answered);
       setFiles((current) => [...chosen, ...current].slice(0, MAX_FILES));
       setFailed(true);

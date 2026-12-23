@@ -1,5 +1,6 @@
+import { backInBox } from "../api/backInBox";
 import { CheckOutlined, LikeOutlined, SmileOutlined } from "@ant-design/icons";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { meetingsApi, QuestionState, type MeetingQuestion } from "../api/meetings";
 import { onEvent } from "../realtime/gateway";
@@ -55,12 +56,22 @@ export function QaPanel({ meetingId, organizer: runs, presenter = false, onClose
   const [reacting, setReacting] = useState<string | null>(null);
   const [reply, setReply] = useState("");
   const [asOrganizer, setAsOrganizer] = useState(false);
+  const box = useRef({ replying, reply });
+  box.current = { replying, reply };
   const sendReply = (questionId: string) => {
     const body = reply.trim();
     if (!body) return;
     setFailed(false);
-    void meetingsApi.reply(questionId, body, organizer && asOrganizer).then((q) => { replace(q); setReply(""); setReplying(null); })
-      .catch(() => setFailed(true));
+    setReply(""); // free at once: what is typed meanwhile stays (BUG-175)
+    void meetingsApi.reply(questionId, body, organizer && asOrganizer).then((q) => {
+      replace(q);
+      if (box.current.replying === questionId && !box.current.reply.trim()) setReplying(null);
+    }).catch(() => {
+      setFailed(true);
+      if (box.current.replying !== null && box.current.replying !== questionId) return;
+      setReplying(questionId);
+      setReply((typed) => backInBox(body, typed));
+    });
   };
 
   useEffect(() => {
@@ -70,7 +81,8 @@ export function QaPanel({ meetingId, organizer: runs, presenter = false, onClose
     const off = onEvent((event) => {
       if (event.type === "meeting.qa" && (event.payload as { meetingId?: unknown } | null)?.meetingId === meetingId) load();
     });
-    return () => { live = false; off(); };
+    window.addEventListener("bc:connected", load);
+    return () => { live = false; off(); window.removeEventListener("bc:connected", load); };
   }, [meetingId]);
 
   const replace = (q: MeetingQuestion) => setQuestions((list) => list.map((x) => (x.id === q.id ? q : x)));
@@ -81,7 +93,7 @@ export function QaPanel({ meetingId, organizer: runs, presenter = false, onClose
     setText("");
     setFailed(false);
     void meetingsApi.ask(meetingId, body, askAnonymously).then((q) => setQuestions((list) => [...list.filter((x) => x.id !== q.id), q]))
-      .catch(() => { setText(body); setFailed(true); });
+      .catch(() => { setText((typed) => backInBox(body, typed)); setFailed(true); });
   };
 
   /** Organizers and co-organizers download every question and its answers (T-172). */

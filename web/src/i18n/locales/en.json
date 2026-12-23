@@ -1,6 +1,7 @@
 {
   "app": {
     "name": "BlueChat",
+    "reconnecting": "Not connected. Trying to reconnect…",
     "loading": "Loading…"
   },
   "nav": {
@@ -1280,6 +1281,7 @@
     "more": "+{count} more"
   },
   "chat": {
+    "editFailed": "The change wasn't saved. Try again.",
     "headerMore": "More for this chat",
     "copyOff": "Copying and forwarding are turned off for this meeting chat.",
     "leaveChat": "Leave",

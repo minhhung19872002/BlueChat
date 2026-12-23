@@ -94,6 +94,8 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
     if (picking && pickerOpenedByKey.current) picker.current?.querySelector<HTMLElement>("button")?.focus();
     if (!picking) pickerOpenedByKey.current = false;
   }, [picking]);
+  const root = useRef<HTMLDivElement>(null);
+  const [editFailed, setEditFailed] = useState(false);
   // My single-character shortcuts (T-536), over BlueChat's defaults.
   const keys = effectiveShortcuts(useSession((state) => state.settings?.messageShortcuts));
   if (message.system) return <p className="bc-chat-notice">{message.text}{message.link && <> <Link to={message.link.href}>{message.link.label}</Link></>}
@@ -114,12 +116,22 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
     setEditImportance(message.importance === "important" ? 1 : 0);
     setDraft(html);
   };
+  // The keyboard goes into the editor and, once it closes, back to the message (BUG-176).
+  const stopEditing = () => {
+    // Someone who went on writing elsewhere while the change was being saved stays there.
+    if (root.current?.contains(document.activeElement)) root.current.focus();
+    setDraft(null);
+    setEditFailed(false);
+  };
   const save = async () => {
     const { html, text } = edited.current;
     if (!text.trim() || !onEdit) return;
+    setEditFailed(false);
     // Urgent reminders start only when sending, so an edit chooses between standard and important.
-    await onEdit(message.id, text.trim(), html, message.importance === "urgent" ? undefined : editImportance);
-    setDraft(null);
+    try {
+      await onEdit(message.id, text.trim(), html, message.importance === "urgent" ? undefined : editImportance);
+      stopEditing();
+    } catch { setEditFailed(true); }
   };
 
   // Single-key shortcuts on a message that has keyboard focus (T-327; Microsoft Support "What's new in Microsoft Teams", August-September
@@ -144,7 +156,7 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
   };
 
   return (
-    <div className={`bc-chat-message ${message.own ? "is-own" : ""}`} tabIndex={0} onKeyDown={onKey}
+    <div ref={root} className={`bc-chat-message ${message.own ? "is-own" : ""}`} tabIndex={0} onKeyDown={onKey}
       aria-keyshortcuts={[...Object.values(keys).filter(Boolean).map((key) => key === "Delete" ? key : key.toUpperCase()), "ArrowUp", "ArrowDown"].join(" ")}>
       <PersonName userId={message.authorId} name={message.author} />{message.authorTrust && <> <TrustBadge kind={message.authorTrust} /></>}{message.via && <span className="bc-msg-via">{message.byApp ? t("chat.appBadge") : t("chat.via", { app: message.via })}</span>}
       {message.importance && <span className={`bc-chat-importance is-${message.importance}`}>{t(message.importance === "urgent" ? "chat.urgentLabel" : "chat.importantLabel")}</span>}
@@ -160,8 +172,8 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
               {t(message.status === "seen" ? "chat.seen" : "chat.sent")}</button>
           : <span className={`bc-chat-status-mark is-${message.status}`}>{t(message.status === "seen" ? "chat.seen" : "chat.sent")}</span>)}
         {readers && <span className="bc-chat-edited" role="status">{readers.length ? t("chat.readBy", { names: readers.join(", ") }) : t("chat.readByNone")}</span>}
-      </> : <div className="bc-chat-edit" onKeyDown={(event) => { if (event.key === "Escape") setDraft(null); }}>
-        <RichEditor label={t("chat.editLabel")} initialHtml={draft} mentionItems={mentionItems}
+      </> : <div className="bc-chat-edit" onKeyDown={(event) => { if (event.key === "Escape") stopEditing(); }}>
+        <RichEditor autoFocus label={t("chat.editLabel")} initialHtml={draft} mentionItems={mentionItems}
           onChange={(html, text) => { edited.current = { html, text }; }} onSubmit={() => void save()} />
         {message.importance !== "urgent" && <select className="bc-composer-importance" aria-label={t("composer.importance")} value={editImportance}
           onChange={(event) => setEditImportance(Number(event.target.value))}>
@@ -169,7 +181,8 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
           <option value={1}>{t("composer.important")}</option>
         </select>}
         <button type="button" className="bc-chat-action" onClick={() => void save()}>{t("chat.save")}</button>
-        <button type="button" className="bc-chat-action" onClick={() => setDraft(null)}>{t("chat.cancel")}</button>
+        <button type="button" className="bc-chat-action" onClick={stopEditing}>{t("chat.cancel")}</button>
+        {editFailed && <p className="bc-composer-error" role="alert">{t("chat.editFailed")}</p>}
       </div>}
       {message.preview && <a className="bc-link-preview" href={message.preview.url} target="_blank" rel="noopener noreferrer nofollow">
         {message.preview.image && <PreviewImage {...message.preview.image} />}

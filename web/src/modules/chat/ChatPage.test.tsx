@@ -1,6 +1,6 @@
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import ChatPage, { ChannelEntry, TeamsAndChannels, applyChangedNewest, applyNewMessage, toMessageView } from "./ChatPage";
 
@@ -31,7 +31,8 @@ const { api } = vi.hoisted(() => ({
 vi.mock("../../api/client", () => ({ api }));
 const tus = vi.hoisted(() => ({ uploadFile: vi.fn() }));
 vi.mock("../../api/tus", () => ({ uploadFile: tus.uploadFile, fileObjectUrl: vi.fn() }));
-vi.mock("../../realtime/gateway", () => ({ onEvent: () => () => undefined }));
+const { live } = vi.hoisted(() => ({ live: new Set<(event: { id: string; type: string; payload: unknown }) => void>() }));
+vi.mock("../../realtime/gateway", () => ({ onEvent: (handler: (event: { id: string; type: string; payload: unknown }) => void) => { live.add(handler); return () => live.delete(handler); } }));
 const session = vi.hoisted(() => ({ me: { userId: "me" } as Record<string, unknown>, settings: {} as Record<string, unknown>,
   setSettings: (settings: Record<string, unknown>) => { session.settings = settings; } }));
 vi.mock("../../store/session", () => ({
@@ -245,6 +246,28 @@ describe("chat page", () => {
     expect(document.title).toBe("Ana");
     document.title = title;
     window.history.replaceState(null, "", "/chat");
+  });
+
+  it("stops saying someone is typing once their message is in, and catches up when the connection is back (BUG-178, BUG-179)", async () => {
+    window.history.replaceState(null, "", "/chat?c=ana");
+    api.selfConversation.mockResolvedValue({ id: "self", title: null });
+    const row = { type: 0, unreadCount: 0, lastReadSequence: 0, hasLeft: false, pinnedOrder: null, hidden: false, mutedUntil: null, markedUnread: false, imageVersion: null };
+    api.conversations.mockResolvedValue([{ ...row, id: "ana", title: "Ana" }]);
+    api.messages.mockResolvedValue({ messages: [], hasMore: false, lastSequence: 0, changeCursor: 0, newestSequence: 0 });
+    api.markConversationRead.mockResolvedValue({ lastReadSequence: 0 });
+    const changes = vi.fn().mockResolvedValue({ messages: [{ id: "m1", conversationId: "ana", sequence: 1, changeSequence: 1, senderId: "u-ana", clientMessageId: "c", kind: 0,
+      bodyHtml: "", bodyText: "Here it is", importance: 0, event: null, reactions: [], sentAt: "2026-12-23T00:00:00Z", editedAt: null, isDeleted: false, replyTo: null,
+      forwarded: null, mentions: [], attachments: [] }], hasMore: false, changeCursor: 1 });
+    Object.assign(api, { changes });
+    render(<MemoryRouter><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ChatPage /></QueryClientProvider></MemoryRouter>);
+    await screen.findByRole("heading", { name: "Ana" });
+    await waitFor(() => expect(api.messages).toHaveBeenCalled());
+    await screen.findByText("chat.startTitle");
+    act(() => live.forEach((handler) => handler({ id: "e", type: "chat.typing", payload: { conversationId: "ana", userId: "u-ana" } })));
+    expect(screen.getByText("chat.typingName")).toBeTruthy();
+    act(() => { window.dispatchEvent(new Event("bc:connected")); });
+    expect((await screen.findAllByText("Here it is")).length).toBeGreaterThan(0);
+    expect(screen.queryByText("chat.typingName")).toBeNull();
   });
 
   it("offers no forwarding in a meeting chat whose organiser turned it off (T-148)", async () => {

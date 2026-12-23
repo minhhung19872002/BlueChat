@@ -1,3 +1,4 @@
+import { withMessageId } from "../../api/messageId";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -48,6 +49,8 @@ export function CatchUp({ conversations, titleOf, nameOf, onOpen, onOpenPost, on
   }, [sort, followed.isSuccess, round]);
   const [done, setDone] = useState<Step[]>([]);
   const [reply, setReply] = useState("");
+  // A reply on its way holds its card: the next one comes when it is in, and a reply that could not be sent stays in its box (BUG-175).
+  const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const start = useRef<number | null>(null);
   const answered = new Set(done.map((step) => step.id));
@@ -95,10 +98,12 @@ export function CatchUp({ conversations, titleOf, nameOf, onOpen, onOpenPost, on
     } else if (last.read) void api.listAction(last.id, "markUnread").then(refresh).catch(fail);
   };
   const send = () => {
-    if (!current || !reply.trim()) return;
+    if (!current || sending || !reply.trim()) return;
     const text = reply.trim();
-    setReply("");
-    void api.sendMessage(current.id, crypto.randomUUID(), text).then(() => answer(true)).catch(fail);
+    setError(null);
+    setSending(true);
+    void withMessageId(["catch-up", current.id, text], (id) => api.sendMessage(current.id, id, text)).then(() => answer(true)).catch(fail)
+      .finally(() => setSending(false));
   };
 
   const messages = (page.data?.messages ?? []).filter((m) => !m.isDeleted && m.event === null && m.sequence > (current?.lastReadSequence ?? 0));
@@ -122,17 +127,17 @@ export function CatchUp({ conversations, titleOf, nameOf, onOpen, onOpenPost, on
         onPointerUp={(e) => {
           const moved = start.current === null ? 0 : e.clientX - start.current;
           start.current = null;
-          if (Math.abs(moved) > 80) answer(moved > 0);
+          if (!sending && Math.abs(moved) > 80) answer(moved > 0);
         }}
-        onKeyDown={(e) => { if (e.key === "ArrowRight") answer(true); else if (e.key === "ArrowLeft") answer(false); }}>
+        onKeyDown={(e) => { if (sending || e.target !== e.currentTarget) return; if (e.key === "ArrowRight") answer(true); else if (e.key === "ArrowLeft") answer(false); }}>
         <h3>{post.subject || post.text}</h3>
         <p>{t("chat.catchUp.followedIn", { channel: post.channelName, team: post.teamName })}</p>
         <div><button type="button" onClick={() => onOpenPost(post)}>{t("chat.catchUp.goToPost")}</button></div>
         <ol>{replies.map((item) => <li key={item.id}><strong>{item.actorName ?? ""}</strong> {item.preview ?? ""}</li>)}</ol>
       </article>
       <footer>
-        <button type="button" onClick={() => answer(false)}>{t("chat.catchUp.keepUnread")}</button>
-        <button type="button" className="bc-primary" onClick={() => answer(true)}>{t("chat.catchUp.markRead")}</button>
+        <button type="button" disabled={sending} onClick={() => answer(false)}>{t("chat.catchUp.keepUnread")}</button>
+        <button type="button" className="bc-primary" disabled={sending} onClick={() => answer(true)}>{t("chat.catchUp.markRead")}</button>
       </footer>
     </>}
     {post ? null : current === null ? <>
@@ -147,26 +152,26 @@ export function CatchUp({ conversations, titleOf, nameOf, onOpen, onOpenPost, on
         onPointerUp={(e) => {
           const moved = start.current === null ? 0 : e.clientX - start.current;
           start.current = null;
-          if (Math.abs(moved) > 80) answer(moved > 0);
+          if (!sending && Math.abs(moved) > 80) answer(moved > 0);
         }}
-        onKeyDown={(e) => { if (e.key === "ArrowRight") answer(true); else if (e.key === "ArrowLeft") answer(false); }}>
+        onKeyDown={(e) => { if (sending || e.target !== e.currentTarget) return; if (e.key === "ArrowRight") answer(true); else if (e.key === "ArrowLeft") answer(false); }}>
         <h3>{titleOf(current.id)}{current.mentionedUnread && <span className="bc-chat-mention-mark" aria-label={t("chat.mentionedMark")}>@</span>}</h3>
         <div>
           <button type="button" onClick={() => onOpen(current.id)}>{t("chat.catchUp.goTo")}</button>
-          {current.mutedUntil === null && <button type="button" onClick={() => void api.listAction(current.id, "mute")
+          {current.mutedUntil === null && <button type="button" disabled={sending} onClick={() => void api.listAction(current.id, "mute")
             .then(() => { refresh(); answer(false); }).catch(fail)}>{t("chat.catchUp.mute")}</button>}
         </div>
         {page.isLoading ? <p>{t("chat.catchUp.loading")}</p> : <ol>
           {messages.map((m) => <li key={m.id}><strong>{nameOf(m.senderId)}</strong> {m.bodyText}</li>)}
         </ol>}
         <form onSubmit={(e) => { e.preventDefault(); send(); }}>
-          <input aria-label={t("chat.catchUp.reply")} placeholder={t("chat.catchUp.reply")} value={reply} maxLength={28000} onChange={(e) => setReply(e.target.value)} />
-          <button type="submit" disabled={!reply.trim()}>{t("chat.catchUp.send")}</button>
+          <input aria-label={t("chat.catchUp.reply")} placeholder={t("chat.catchUp.reply")} value={reply} maxLength={28000} readOnly={sending} onChange={(e) => setReply(e.target.value)} />
+          <button type="submit" disabled={sending || !reply.trim()}>{t("chat.catchUp.send")}</button>
         </form>
       </article>
       <footer>
-        <button type="button" onClick={() => answer(false)}>{t("chat.catchUp.keepUnread")}</button>
-        <button type="button" className="bc-primary" onClick={() => answer(true)}>{t("chat.catchUp.markRead")}</button>
+        <button type="button" disabled={sending} onClick={() => answer(false)}>{t("chat.catchUp.keepUnread")}</button>
+        <button type="button" className="bc-primary" disabled={sending} onClick={() => answer(true)}>{t("chat.catchUp.markRead")}</button>
       </footer>
     </>}
   </section>;

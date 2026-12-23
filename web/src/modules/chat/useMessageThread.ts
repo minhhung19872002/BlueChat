@@ -152,14 +152,17 @@ export function useMessageThread(conversationId: string | null, anchor: number |
     if (conversationId && queryClient.getQueryData(key)) void catchUp().catch(() => undefined);
   }, [key, catchUp, conversationId, queryClient]);
 
-  // Coming back to the tab (or the network) repairs anything missed meanwhile.
+  // Coming back to the tab (or the network), or the realtime connection coming up (BUG-179), repairs anything missed meanwhile.
   useEffect(() => {
     const onVisible = () => { if (document.visibilityState === "visible") void catchUp().catch(() => undefined); };
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("online", onVisible);
+    const onConnected = () => void catchUp().catch(() => undefined);
+    window.addEventListener("bc:connected", onConnected);
     return () => {
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("online", onVisible);
+      window.removeEventListener("bc:connected", onConnected);
     };
   }, [catchUp]);
 

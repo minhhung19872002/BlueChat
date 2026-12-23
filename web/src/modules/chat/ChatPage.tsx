@@ -157,7 +157,7 @@ export default function ChatPage() {
   const [praiseOpen, setPraiseOpen] = useState(false);
   const calls = useCalls();
   const pendingJump = useRef(link?.sequence != null ? { sequence: link.sequence, message: link.message } : null);
-  const [typing, setTyping] = useState<{ conversationId: string; userId: string } | null>(null);
+  const [typing, setTyping] = useState<{ conversationId: string; userId: string; after: number } | null>(null);
   const [anchor, setAnchor] = useState<number | null>(null);
   const [focusId, setFocusId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState<string | null>(null);
@@ -479,7 +479,7 @@ export default function ChatPage() {
         const conversationId = typingConversation(event.payload);
         const userId = typingUser(event.payload);
         if (!conversationId || !userId || userId === currentUserId) return;
-        setTyping({ conversationId, userId });
+        setTyping({ conversationId, userId, after: newestSequence.current });
         if (typingTimeout.current) window.clearTimeout(typingTimeout.current);
         typingTimeout.current = window.setTimeout(() => setTyping((current) => current?.conversationId === conversationId ? null : current), 4_000);
       }
@@ -491,6 +491,12 @@ export default function ChatPage() {
   }, [currentUserId, queryClient, selectedId, thread.catchUp]);
 
   // Reading position moves only when the newest messages are on screen.
+  // Their message is in: they are no longer typing it (BUG-178).
+  const newestMessage = thread.messages.at(-1);
+  const newestSequence = useRef(0);
+  newestSequence.current = newestMessage?.sequence ?? 0;
+  const typedNow = typing !== null && typing.conversationId === selectedId
+    && !thread.messages.some((message) => message.senderId === typing.userId && message.sequence > typing.after) ? typing.userId : null;
   const newestShown = thread.atNewest ? thread.messages.at(-1)?.sequence ?? 0 : 0;
   // Read when the read is sent, without re-sending reads when only this changes (that would clear "mark as unread").
   // Choosing a chat in the list reads it again, even the one already open that was marked unread (BUG-098).
@@ -904,7 +910,7 @@ export default function ChatPage() {
     }}
     reminders={{ open: showReminders, due: dueReminders, panel: <RemindersPanel nameOf={person} />, onSet: (messageId, at) => api.setReminder(messageId, at.toISOString()), onToggle: () => setQuickView((open) => open === "reminders" ? null : "reminders") }} onUnsave={unsave}
     savedWhere={savedWhere} onSavedWhereChange={setSavedWhere} attachmentsEnabled loadCloudFiles={loadCloudFiles}
-    typingText={typing?.conversationId === selectedId ? t("chat.typingName", { name: person(typing.userId) }) : undefined}
+    typingText={typedNow ? t("chat.typingName", { name: person(typedNow) }) : undefined}
     hasOlder={thread.hasOlder} hasNewer={thread.hasNewer} onLoadOlder={thread.loadOlder} onLoadNewer={thread.loadNewer}
     onJumpLatest={anchor !== null ? () => { setAnchor(null); setFocusId(null); } : undefined}
     focusMessageId={focusId}

@@ -243,6 +243,12 @@ function MessageBlock({ postId, message, actions, root = false }: { postId: stri
   // An app's message is not the person's own to edit or delete (T-211).
   const own = currentUserId != null && message.senderId === currentUserId && !message.byApp;
   const mine = message.reactions.find((reaction) => reaction.emoji === QUICK_REACTION)?.userIds.includes(currentUserId ?? "") ?? false;
+  // The keyboard goes back to the post once its editor closes, unless it is elsewhere by then (BUG-176).
+  const stopEditing = () => {
+    const block = form.current?.closest<HTMLElement>(".bc-post-message");
+    if (block?.contains(document.activeElement)) block.focus();
+    setEditing(false);
+  };
   const startEditing = () => { setBody({ html: message.bodyHtml || plainHtml(message.bodyText), text: message.bodyText }); setEditing(true); };
   // Single-key shortcuts on a post or reply that has keyboard focus (T-327), as in chat and with the keys the person chose (T-536):
   // reply opens the box of the post's thread and puts the cursor in it; edit and delete (one's own), save; arrows to the previous or
@@ -279,9 +285,9 @@ function MessageBlock({ postId, message, actions, root = false }: { postId: stri
     <Byline message={message} nameOf={nameOf} formatTime={formatTime} trustOf={trustOf} />
     {!editing && !message.isDeleted && message.attachments.length > 0 && <div data-message-id={message.id}><AttachmentList attachments={message.attachments} editAltText={own}
       onCopyLink={postLink ? copyLink : undefined} screenQr={!message.byApp && trustOf?.(message.senderId) !== undefined} /></div>}
-    {editing ? <form ref={form} className="bc-post-reply" onSubmit={(event) => { event.preventDefault(); void send(body.text.trim(), body.html).then((sent) => { if (sent) setEditing(false); }); }}
-      onKeyDown={(event) => { if (event.key === "Escape") setEditing(false); }}>
-      <RichEditor ref={editor} label={t("posts.editLabel")} initialHtml={message.bodyHtml || plainHtml(message.bodyText)} mentionItems={mentionItems}
+    {editing ? <form ref={form} className="bc-post-reply" onSubmit={(event) => { event.preventDefault(); void send(body.text.trim(), body.html).then((sent) => { if (sent) stopEditing(); }); }}
+      onKeyDown={(event) => { if (event.key === "Escape") stopEditing(); }}>
+      <RichEditor ref={editor} autoFocus label={t("posts.editLabel")} initialHtml={message.bodyHtml || plainHtml(message.bodyText)} mentionItems={mentionItems}
         onChange={(html, text) => setBody({ html, text })} onSubmit={() => form.current?.requestSubmit()} />
       <button type="submit" className="bc-people-primary" disabled={busy || !body.text.trim()}>{t("posts.saveEdit")}</button>
       {error && <p className="bc-composer-error" role="alert">{error}</p>}

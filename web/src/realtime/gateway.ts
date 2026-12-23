@@ -23,7 +23,18 @@ export function onConnected(handler: () => void): () => void {
   return () => connectedHandlers.delete(handler);
 }
 
-const connected = () => connectedHandlers.forEach((h) => h());
+/** Told on the window as the connection goes and comes, for views that only read again what they show (BUG-179). */
+export const CONNECTED = "bc:connected";
+export const DISCONNECTED = "bc:disconnected";
+
+const connected = () => { connectedHandlers.forEach((h) => h()); window.dispatchEvent(new Event(CONNECTED)); };
+
+// Tried again for as long as the page is open: a laptop wakes after hours. The wait varies, so that a restarted Gateway is not met by
+// everyone at once.
+const retryPolicy = {
+  nextRetryDelayInMilliseconds: ({ previousRetryCount }: { previousRetryCount: number }) =>
+    previousRetryCount === 0 ? 0 : Math.min(2000 * previousRetryCount, 10_000) + Math.random() * 3000,
+};
 
 export function onEvent(handler: Handler): () => void {
   handlers.add(handler);
@@ -40,19 +51,28 @@ function dispatch(e: UserEvent): void {
 
 export async function connectGateway(): Promise<void> {
   if (connection && connection.state !== HubConnectionState.Disconnected) return;
-  connection = new HubConnectionBuilder()
+  const own = connection = new HubConnectionBuilder()
     .withUrl(`${config().gatewayUrl}/hubs/events`, { headers: sessionHeaders(), withCredentials: true })
-    .withAutomaticReconnect([0, 2000, 5000, 10000, 30000])
+    .withAutomaticReconnect(retryPolicy)
     .configureLogging(LogLevel.Warning)
     .build();
   connection.on("event", dispatch);
   connection.onreconnected(connected);
+  connection.onreconnecting(() => { window.dispatchEvent(new Event(DISCONNECTED)); });
+  // Closed for good by the server, not by signing out: start over.
+  connection.onclose(() => {
+    if (connection !== own) return;
+    window.dispatchEvent(new Event(DISCONNECTED));
+    window.setTimeout(() => { if (connection === own) void connectGateway(); }, 5000);
+  });
   try {
     await connection.start();
     connected();
   } catch {
     // The Gateway may be restarting; retry in the background without blocking the UI.
-    window.setTimeout(() => void connectGateway(), 5000);
+    if (connection !== own) return; // signed out meanwhile
+    window.dispatchEvent(new Event(DISCONNECTED));
+    window.setTimeout(() => { if (connection === own) void connectGateway(); }, 5000);
   }
 }
 

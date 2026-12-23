@@ -92,6 +92,25 @@ describe("chat messages", () => {
     expect(onReact).toHaveBeenLastCalledWith("theirs", "👍", true);
   });
 
+  it("puts the cursor where replying and editing happen, and says when a change was not saved (BUG-176)", async () => {
+    const onEdit = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(undefined);
+    render(<ChatWorkspace conversations={[{ id: "c1", title: "Chat" }]} selectedId="c1" messages={[{ id: "own", author: "you", text: "draft", files: [], own: true }]}
+      onSend={vi.fn()} onEdit={onEdit} onReply={vi.fn()} />);
+    const message = document.querySelector<HTMLElement>(".bc-chat-message")!;
+    message.focus();
+    fireEvent.keyDown(message, { key: "r" });
+    await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "composer.label" })));
+    message.focus();
+    fireEvent.keyDown(message, { key: "e" });
+    const editor = screen.getByRole("textbox", { name: "chat.editLabel" });
+    expect(document.activeElement).toBe(editor);
+    fireEvent.click(screen.getByRole("button", { name: "chat.save" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("chat.editFailed");
+    fireEvent.click(screen.getByRole("button", { name: "chat.save" }));
+    await vi.waitFor(() => expect(screen.queryByRole("textbox", { name: "chat.editLabel" })).toBeNull());
+    expect(document.activeElement).toBe(message);
+  });
+
   it("offers no message actions in a chat the user has left", () => {
     render(<ChatWorkspace conversations={[{ id: "c1", title: "Group", readOnlyNotice: "chat.left" }]} selectedId="c1"
       messages={[{ id: "own", author: "you", text: "old", files: [], own: true }]} onEdit={vi.fn()} onDelete={vi.fn()} onReact={vi.fn()} />);

@@ -15,6 +15,7 @@ interface StubProps {
 
 export const RichEditor = forwardRef<RichEditorHandle, StubProps>(function RichEditorStub({ label, initialHtml = "", onChange, onSubmit, enterSends = false, autoFocus }, ref) {
   const [value, setValue] = useState(initialHtml);
+  const area = useRef<HTMLTextAreaElement>(null);
   const now = useRef(value);
   now.current = value;
   const put = (next: string) => { setValue(next); onChange(next, next); };
@@ -33,9 +34,9 @@ export const RichEditor = forwardRef<RichEditorHandle, StubProps>(function RichE
       onChange(html, current + people.map((person) => person.label).join(", "));
       return html;
     }),
-    focus: () => undefined,
+    focus: () => area.current?.focus(),
     codeBlock: () => setValue((current) => { const html = `<pre><code>${current}</code></pre>`; onChange(html, current); return html; }),
   }));
-  return <textarea autoFocus={autoFocus} aria-label={label} value={value} onChange={(event) => { setValue(event.target.value); onChange(event.target.value, event.target.value); }}
+  return <textarea ref={area} autoFocus={autoFocus} aria-label={label} value={value} onChange={(event) => { setValue(event.target.value); onChange(event.target.value, event.target.value); }}
     onKeyDown={(event) => { if (event.key === "Enter" && (event.ctrlKey || (enterSends && !event.shiftKey))) { event.preventDefault(); onSubmit?.(); } }} />;
 });

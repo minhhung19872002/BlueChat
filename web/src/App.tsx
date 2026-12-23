@@ -13,6 +13,7 @@ import { isBlueIdConfigured, loadConfig, type RuntimeConfig } from "./config";
 import { applyLanguage, directionOf } from "./i18n";
 import { AppShell } from "./layout/AppShell";
 import { ErrorPage, Loading, NotConfiguredPage, SignInPage } from "./pages/Pages";
+import { ConnectionNotice } from "./realtime/ConnectionNotice";
 import { connectGateway, onEvent } from "./realtime/gateway";
 import { useSession } from "./store/session";
 import { antdTheme, applyAppearance } from "./theme/tokens";
@@ -156,6 +157,7 @@ function Body({ phase }: { phase: Phase }) {
     case "ready":
       return (
         <AppShell>
+          <ConnectionNotice />
           <Suspense fallback={<Loading />}>
             <Routes>
               <Route path="/" element={<Navigate to="/activity" replace />} />

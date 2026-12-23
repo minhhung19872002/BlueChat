@@ -1,3 +1,4 @@
+import { backInBox } from "../api/backInBox";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { callsApi, type LobbyMessage } from "../api/calls";
@@ -18,9 +19,11 @@ export function LobbyChat({ callId, canSend, onArrive }: { callId: string; canSe
   arrive.current = onArrive;
   useEffect(() => {
     let live = true;
-    void callsApi.lobbyMessages(callId).then((list) => {
+    const load = () => void callsApi.lobbyMessages(callId).then((list) => {
       if (live) setMessages((shown) => [...list, ...shown.filter((item) => !list.some((loaded) => loaded.id === item.id))]);
     }).catch(() => undefined);
+    load();
+    window.addEventListener("bc:connected", load);
     const stop = onEvent((event) => {
       const payload = event.payload as { callId?: string; message?: LobbyMessage } | null;
       if (event.type !== "call.lobbyMessage" || payload?.callId !== callId || !payload.message) return;
@@ -28,17 +31,17 @@ export function LobbyChat({ callId, canSend, onArrive }: { callId: string; canSe
       setMessages((shown) => shown.some((item) => item.id === message.id) ? shown : [...shown, message]);
       arrive.current?.();
     });
-    return () => { live = false; stop(); };
+    return () => { live = false; stop(); window.removeEventListener("bc:connected", load); };
   }, [callId]);
   const send = (event: React.FormEvent) => {
     event.preventDefault();
     const body = text.trim();
     if (!body) return;
     setFailed(false);
+    setText(""); // free at once: what is typed meanwhile stays (BUG-175)
     void callsApi.sendLobbyMessage(callId, body).then((message) => {
-      setText("");
       setMessages((shown) => shown.some((item) => item.id === message.id) ? shown : [...shown, message]);
-    }).catch(() => setFailed(true));
+    }).catch(() => { setText((typed) => backInBox(body, typed)); setFailed(true); });
   };
   return (
     <section className="bc-lobby-chat" aria-label={t("call.lobbyChat")}>

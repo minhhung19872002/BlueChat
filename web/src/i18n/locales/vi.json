@@ -1,6 +1,7 @@
 {
   "app": {
     "name": "BlueChat",
+    "reconnecting": "Mất kết nối. Đang kết nối lại…",
     "loading": "Đang tải…"
   },
   "nav": {
@@ -1280,6 +1281,7 @@
     "more": "+{count} cuộc họp khác"
   },
   "chat": {
+    "editFailed": "Chưa lưu được phần sửa. Hãy thử lại.",
     "headerMore": "Thêm cho cuộc trò chuyện này",
     "copyOff": "Cuộc họp này đã tắt sao chép và chuyển tiếp chat.",
     "leaveChat": "Rời chat",
