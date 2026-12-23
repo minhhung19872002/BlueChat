@@ -96,9 +96,12 @@ describe("chat page", () => {
     expect(api.sendMessage).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "chat.uploadRetry" }));
     expect(await screen.findByText("chat.uploadingFiles")).toBeTruthy();
+    const leave = () => { const event = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; };
+    expect(leave()).toBe(true); // closing the page now would lose the files
     finish("file-9");
     await waitFor(() => expect(api.sendMessage).toHaveBeenCalledWith("self", expect.any(String), "report", expect.objectContaining({ attachmentIds: ["file-9"] })));
     await waitFor(() => expect(screen.queryByText("chat.uploadingFiles")).toBeNull());
+    expect(leave()).toBe(false);
   });
 
   it("names an attendee whose name a meeting chat hides as an attendee in the preview (T-508)", async () => {

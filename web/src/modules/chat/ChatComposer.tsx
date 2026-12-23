@@ -10,6 +10,7 @@ import { EmojiPicker } from "./EmojiPicker";
 import { isCustomEmoji, useCustomEmojis } from "../../api/customEmojis";
 import { stickerMessage, type Sticker } from "../../api/stickers";
 import { StickerPicker } from "./StickerPicker";
+import { useAskBeforeLeaving } from "./useAskBeforeLeaving";
 import { ClipRecorder } from "./ClipRecorder";
 import { useClipKinds } from "./clipKinds";
 import { CommandList, exactCommand, matchingCommands, statusCommands, windowCommands, type ComposerCommand } from "./composerCommands";
@@ -240,13 +241,7 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
     }).finally(() => { if (mounted.current) setOnTheWay((count) => count - 1); });
   }
 
-  // Closing the page while messages are on their way would lose them: the browser asks first.
-  useEffect(() => {
-    if (onTheWay === 0) return;
-    const ask = (event: BeforeUnloadEvent) => { event.preventDefault(); };
-    window.addEventListener("beforeunload", ask);
-    return () => window.removeEventListener("beforeunload", ask);
-  }, [onTheWay]);
+  useAskBeforeLeaving(onTheWay > 0);
 
   // A sticker goes at once, as a message of its own (docs/00 D82); what is being typed stays in the box.
   async function sendSticker(sticker: Sticker) {

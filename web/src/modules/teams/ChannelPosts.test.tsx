@@ -353,6 +353,28 @@ describe("channel posts", () => {
     expect(await screen.findByText("posts.uploadFailed")).toBeTruthy();
   });
 
+  it("frees the reply box at once: what is typed meanwhile is kept and goes next, a refused reply comes back (BUG-173)", async () => {
+    const answers: { ok: () => void; no: () => void }[] = [];
+    const onReply = vi.fn(() => new Promise<void>((resolve, reject) => { answers.push({ ok: resolve, no: () => reject(new Error("offline")) }); }));
+    render(<ChannelPosts {...base} posts={posts} newestFirst onPost={vi.fn()} onReply={onReply} />);
+    fireEvent.click(screen.getAllByRole("button", { name: "posts.reply" })[0]!);
+    const box = screen.getByRole("textbox", { name: "posts.replyLabel" }) as HTMLTextAreaElement;
+    const write = (value: string) => { fireEvent.change(box, { target: { value } }); };
+    write("one");
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(box.value).toBe("");
+    write("two");
+    await waitFor(() => expect(onReply).toHaveBeenCalledTimes(1));
+    answers[0]!.ok();
+    await waitFor(() => expect(box.value).toBe("two")); // sending the first did not wipe it
+    fireEvent.keyDown(box, { key: "Enter" });
+    write("thr");
+    await waitFor(() => expect(onReply).toHaveBeenCalledTimes(2));
+    answers[1]!.no();
+    await screen.findByRole("alert");
+    expect(box.value).toBe("two\nthr");
+  });
+
   it("attaches a file to a reply and sends it with no text (T-442)", async () => {
     const onReply = vi.fn().mockResolvedValue(undefined);
     const onUpload = vi.fn().mockResolvedValue("f7");

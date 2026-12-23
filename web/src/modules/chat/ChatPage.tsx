@@ -1,3 +1,5 @@
+import { withMessageId } from "../../api/messageId";
+import { useAskBeforeLeaving } from "./useAskBeforeLeaving";
 import { RemindersPanel, useReminders } from "./Reminders";
 import { messageLink } from "./messageLink";
 import { DraftsPanel, FollowedPanel, MentionsPanel, QuickViewsSection, type QuickView } from "./QuickViews";
@@ -199,6 +201,7 @@ export default function ChatPage() {
   const photosOnly = tab === "photos";
   // Messages whose files are still going up (T-314): the composer is free meanwhile; each is sent once its files are in.
   const [uploads, setUploads] = useState<UploadJob[]>([]);
+  useAskBeforeLeaving(uploads.length > 0); // a reload would lose them (T-314)
   const selectedRef = useRef(selectedId);
   selectedRef.current = selectedId;
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
@@ -566,20 +569,20 @@ export default function ChatPage() {
       return;
     }
     const attachmentIds: string[] = [];
-    const clientMessageId = crypto.randomUUID();
     const options = { ...(replyingTo ? { replyToMessageId: replyingTo } : {}), ...(importance ? { importance } : {}), ...(html ? { html } : {}),
       ...(attachmentIds.length ? { attachmentIds } : {}), draftRevision };
-    // The next message, written while this one is on its way, is not a reply too (BUG-170).
-    setReplyingTo(null);
+    // The next message, written while this one is on its way, is not a reply too (BUG-170); a reply begun since stays.
+    setReplyingTo((now) => now === replyingTo ? null : now);
     // A DLP policy that allows overriding asks why it is sent anyway (T-254); without a reason it stays unsent.
-    const sent: ChatMessage = await withDlpReason((reason) => api.sendMessage(selectedId, clientMessageId, text, reason ? { ...options, dlpOverrideReason: reason } : options),
-      (title) => window.prompt(title || t("chat.dlpReason"))).catch((error: unknown) => {
+    const sent: ChatMessage = await withMessageId([selectedId, text, html, importance, replyingTo], (clientMessageId) => withDlpReason(
+      (reason) => api.sendMessage(selectedId, clientMessageId, text, reason ? { ...options, dlpOverrideReason: reason } : options),
+      (title) => window.prompt(title || t("chat.dlpReason")))).catch((error: unknown) => {
       if (selectedRef.current === selectedId) setReplyingTo((now) => now ?? replyingTo);
       throw error;
     });
     queryClient.setQueryData<Draft[]>(["chat", "drafts"], (current) => current?.filter((item) => item.conversationId !== selectedId));
     // Sending returns to the newest messages, where the sent one appears.
-    if (anchor !== null) setAnchor(null);
+    if (anchor !== null && selectedRef.current === selectedId) setAnchor(null);
     else thread.merge([sent]);
     // Not waited for: the next message in the queue goes as soon as this one is in (BUG-170).
     void queryClient.invalidateQueries({ queryKey: chatsKey });

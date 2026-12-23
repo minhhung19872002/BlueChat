@@ -1,3 +1,4 @@
+import { withMessageId } from "../../api/messageId";
 import { BarChartOutlined, PlusOutlined, UsergroupAddOutlined, CheckOutlined } from "@ant-design/icons";
 import { App as AntApp } from "antd";
 import { OutgoingWebhooksSection } from "./OutgoingWebhooksSection";
@@ -716,13 +717,12 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
           const team = list.find((item) => item.channels.some((channel) => channel.id === channelId))!;
           return { teamId: team.channels.find((channel) => channel.id === channelId)!.hostTeamId ?? team.id, channelId };
         })];
-        await api.crossPost(crypto.randomUUID(), targets, subject, text, html ?? null);
+        await withMessageId(["posts", targets, subject, text, html], (clientMessageId) => api.crossPost(clientMessageId, targets, subject, text, html ?? null));
         await queryClient.invalidateQueries({ queryKey: ["teams"] });
         return;
       }
-      const clientMessageId = crypto.randomUUID();
-      await withDlpReason((reason) => api.createPost(selected.teamId, selected.channelId, clientMessageId, subject, text, announcementColor, attachmentIds, html ?? null, reason,
-        undefined, announcementImageId ?? null), askDlp);
+      await withMessageId(["post", selected.channelId, subject, text, html, attachmentIds], (clientMessageId) => withDlpReason((reason) => api.createPost(selected.teamId,
+        selected.channelId, clientMessageId, subject, text, announcementColor, attachmentIds, html ?? null, reason, undefined, announcementImageId ?? null), askDlp));
       await queryClient.invalidateQueries({ queryKey: postsKey });
     }}
     currentUserId={currentUserId}
@@ -749,11 +749,13 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     pinnedIds={pinnedIds}
     onPin={pins.data?.youMayPin ? async (postId, pinned) => { await api.setPostPinned(selected.teamId, selected.channelId, postId, pinned); await pins.refetch(); } : undefined}
     onReply={async (postId, text, html, alsoToChannel, attachmentIds) => {
-      const clientMessageId = crypto.randomUUID();
-      await withDlpReason((reason) => api.replyToPost(selected.teamId, selected.channelId, postId, clientMessageId, text, html ?? null, reason, alsoToChannel === true,
-        attachmentIds ?? []), askDlp);
-      if (fullPosts[postId]) await loadFull(postId);
-      await queryClient.invalidateQueries({ queryKey: postsKey });
+      await withMessageId(["reply", postId, text, html, alsoToChannel, attachmentIds], (clientMessageId) => withDlpReason((reason) => api.replyToPost(selected.teamId,
+        selected.channelId, postId, clientMessageId, text, html ?? null, reason, alsoToChannel === true, attachmentIds ?? []), askDlp));
+      // The reply is in: reading the thread again is not waited for, and its failure is not the reply's (BUG-173).
+      void (async () => {
+        if (fullPosts[postId]) await loadFull(postId);
+        await queryClient.invalidateQueries({ queryKey: postsKey });
+      })().catch(() => undefined);
     }} />} /> : undefined;
   const pollDialog = selected && <>
     <PollDialog open={pollOpen} onClose={() => setPollOpen(false)} onCreate={async (poll) => {

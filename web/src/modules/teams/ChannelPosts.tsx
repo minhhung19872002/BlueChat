@@ -1,3 +1,4 @@
+import { useAskBeforeLeaving } from "../chat/useAskBeforeLeaving";
 import "../chat/NewMessagesLine.css";
 import { FileBesideContext, FileBesidePane, type BesideFile } from "../chat/FileBeside";
 import { ReactorsCard } from "../chat/ReactorsCard";
@@ -346,6 +347,37 @@ function useSend(action: (text: string, html: string | null) => Promise<void>) {
  * Files attached to a post or thread start uploading as soon as they are chosen, and the person keeps writing and may send at once: the
  * send waits for the uploads still going and then carries every file (T-315, like T-314 in chats). A failed upload is dropped with a message.
  */
+/**
+ * Sends from a reply or thread box (BUG-173): the text leaves the box at once, so what is typed meanwhile is the next message; messages go one
+ * after the other, and one that could not be sent comes back into the box. With files, the next one waits until they are in.
+ */
+function useSendQueue(editor: React.RefObject<RichEditorHandle | null>, attachments: ReturnType<typeof useAttachments>,
+  action: (text: string, html: string | null, fileIds: string[]) => Promise<void>) {
+  const { t } = useTranslation();
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [onTheWay, setOnTheWay] = useState(0);
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  useAskBeforeLeaving(onTheWay > 0);
+  const withFiles = attachments.files.length > 0 || attachments.pending.length > 0;
+  const send = (text: string, html: string | null) => {
+    if (busy || (!text && !withFiles)) return;
+    setError(null);
+    if (withFiles) setBusy(true);
+    setOnTheWay((count) => count + 1);
+    const putBack = editor.current?.take();
+    queue.current = queue.current.then(async () => {
+      const fileIds = withFiles ? await attachments.ready() : [];
+      await action(text, html, fileIds);
+      if (withFiles) attachments.sent(fileIds);
+    }).catch((failure: unknown) => {
+      setError(failure instanceof ApiError ? failure.title : t("people.failed"));
+      putBack?.();
+    }).finally(() => { if (withFiles) setBusy(false); setOnTheWay((count) => count - 1); });
+  };
+  return { error, busy, send, withFiles };
+}
+
 function useAttachments(onUpload?: (file: File) => Promise<string>, copy?: (fileId: string) => Promise<string>) {
   const { t } = useTranslation();
   // The ref is the truth the send reads after awaiting the uploads; the state renders it.
@@ -382,6 +414,7 @@ function useAttachments(onUpload?: (file: File) => Promise<string>, copy?: (file
   };
   const ready = async () => { await Promise.all([...uploads.current]); return done.current.map((file) => file.id); };
   return { files, pending, failed, attach, attachCopies, ready, clear: () => { keep([]); setFailed(null); },
+    sent: (ids: string[]) => { keep(done.current.filter((file) => !ids.includes(file.id))); setFailed(null); },
     remove: (id: string) => keep(done.current.filter((file) => file.id !== id)) };
 }
 
@@ -587,9 +620,7 @@ function ReplyBox({ postId, onReply, startOpen = false, mentionItems, offerChann
   const fileDrop = useFileDrop<HTMLFormElement>(onUpload ? attachments.attach : undefined);
   const format = useFormatBar();
   const emoji = useEmojiButton(editor);
-  const withFiles = attachments.files.length > 0 || attachments.pending.length > 0;
-  const { error, busy, send } = useSend(async (value, html) => {
-    const fileIds = await attachments.ready();
+  const { error, busy, send, withFiles } = useSendQueue(editor, attachments, async (value, html, fileIds) => {
     if (fileIds.length > 0) return onReply(postId, value, html, alsoToChannel, fileIds);
     return alsoToChannel ? onReply(postId, value, html, true) : onReply(postId, value, html);
   });
@@ -598,7 +629,7 @@ function ReplyBox({ postId, onReply, startOpen = false, mentionItems, offerChann
   const commands = useChannelCommands(body.text, reset, editor, clip.open);
   if (!open) return <button type="button" className="bc-post-reply-link" data-action="reply" onClick={() => setOpen(true)}>{t("posts.reply")}</button>;
   return <form ref={form} className={`bc-post-reply${fileDrop.over ? " bc-file-over" : ""}`} {...fileDrop.props} onKeyDown={(event) => { format.onKeyDown(event); clip.onKeyDown(event); }}
-    onSubmit={(event) => { event.preventDefault(); if (commands.takeExact()) return; void send(body.text.trim(), body.html).then((sent) => { if (sent) { reset(); attachments.clear(); } }); }}>
+    onSubmit={(event) => { event.preventDefault(); if (commands.takeExact()) return; send(body.text.trim(), body.html); }}>
     {offerChannel && <label className="bc-post-reply-where">{t("posts.replyWhere")}
       <select value={alsoToChannel ? "both" : "thread"} onChange={(event) => setAlsoToChannel(event.target.value === "both")}>
         <option value="thread">{t("posts.threadOnly")}</option>
@@ -665,7 +696,7 @@ function ChannelThreads({ posts, loading, nameOf, formatTime, trustOf, canPost, 
   const fileDrop = useFileDrop<HTMLFormElement>(onUpload ? attachments.attach : undefined);
   const format = useFormatBar();
   const emoji = useEmojiButton(editor);
-  const { error, busy, send } = useSend(async (value, html) => onPost(null, value, null, [], await attachments.ready(), html));
+  const { error, busy, send } = useSendQueue(editor, attachments, async (value, html, fileIds) => onPost(null, value, null, [], fileIds, html));
   const sticker = useStickerButton((text, html) => onPost(null, text, null, [], [], html));
   const clip = useClipButton(editor, onUpload ? attachments.attach : undefined);
   const commands = useChannelCommands(body.text, reset, editor, clip.open);
@@ -698,7 +729,7 @@ function ChannelThreads({ posts, loading, nameOf, formatTime, trustOf, canPost, 
       {canPost && <form ref={form} className={`bc-thread-compose${fileDrop.over ? " bc-file-over" : ""}`} aria-label={t("posts.new")} {...fileDrop.props} onKeyDown={(event) => { format.onKeyDown(event); clip.onKeyDown(event); }} onSubmit={(event) => {
         event.preventDefault();
         if (commands.takeExact()) return;
-        void send(body.text.trim(), body.html).then((sent) => { if (sent) { reset(); attachments.clear(); } });
+        send(body.text.trim(), body.html);
       }}>
         {commands.list}
         <RichEditor ref={editor} label={t("posts.message")} placeholder={t("posts.threadPlaceholder")} mentionItems={mentionItems} enterSends

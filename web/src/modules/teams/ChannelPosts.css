@@ -29,6 +29,14 @@
 .bc-post-replied-in:focus-visible, .bc-post-start:focus-visible, .bc-post-reply-link:focus-visible { outline: 3px solid var(--bc-focus); outline-offset: 2px; }
 @media (max-width: 720px) { .bc-channel-tabs { padding-inline: 0.5rem; overflow-x: auto; } .bc-channel-tabs > button { flex: none; white-space: nowrap; } .bc-posts { padding: 0.75rem 1rem; } .bc-posts > *, .bc-post > *, .bc-post-replies > li { min-inline-size: 0; } }
 .bc-post-tools { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+/* As on a chat message, a post's buttons appear on hover or keyboard focus, over its top edge, and stay while one of their menus is open (T-936). */
+.bc-post-message > .bc-post-tools { position: absolute; inset-inline-end: 0; inset-block-end: calc(100% - 1.5rem); z-index: 2; max-inline-size: 100%; padding: 0.15rem; border: 1px solid var(--bc-border); border-radius: 0.75rem;
+  background: var(--bc-surface); box-shadow: 0 2px 8px rgb(0 0 0 / 0.12); opacity: 0; pointer-events: none; transition: opacity 120ms ease; }
+.bc-post-message:hover > .bc-post-tools, .bc-post-message:focus-within > .bc-post-tools, .bc-post-message > .bc-post-tools:has([aria-expanded="true"]) { opacity: 1; pointer-events: auto; }
+@media (hover: none) { /* a tap on the post shows them, below it */
+  .bc-post-message > .bc-post-tools { position: static; padding: 0; border: 0; background: transparent; box-shadow: none; opacity: 1; pointer-events: auto; }
+  .bc-post-message:not(:focus-within) > .bc-post-tools:not(:has([aria-expanded="true"])) { display: none; } }
+@media (prefers-reduced-motion: reduce) { .bc-post-message > .bc-post-tools { transition: none; } }
 .bc-post-tools button { border: 1px solid transparent; border-radius: 0.4rem; background: transparent; color: var(--bc-textMuted); font: inherit; font-size: 0.85rem; padding: 0.15rem 0.45rem; cursor: pointer; }
 .bc-post-tools button:hover { background: var(--bc-surfaceRaised); color: var(--bc-text); }
 .bc-post-tools button[aria-pressed="true"] { border-color: var(--bc-primary); color: var(--bc-text); }
