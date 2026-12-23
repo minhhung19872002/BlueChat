@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type React from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ArrangedControls, arranged, moved, readArrangement } from "./ArrangedControls";
 
 afterEach(() => { cleanup(); localStorage.clear(); });
@@ -25,6 +25,7 @@ describe("arranging the meeting controls (T-603)", () => {
     render(<ArrangedControls items={items()} />);
     expect(bar()).toEqual(["share", "chat", "people"]);
     fireEvent.click(screen.getByRole("button", { name: "call.moreControls" }));
+    fireEvent.click(screen.getByRole("button", { name: "call.arrangeControls" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "call.control_chat" }));
     expect(bar()).toEqual(["share", "people"]);
     // The unpinned control still works, from More.
@@ -37,9 +38,35 @@ describe("arranging the meeting controls (T-603)", () => {
     render(<ArrangedControls items={items()} />);
     expect(bar()).toEqual(["share", "people"]);
     fireEvent.click(screen.getByRole("button", { name: "call.moreControls" }));
+    fireEvent.click(screen.getByRole("button", { name: "call.arrangeControls" }));
     fireEvent.click(screen.getByRole("button", { name: "call.resetControls" }));
     expect(bar()).toEqual(["share", "chat", "people"]);
     expect(localStorage.getItem("bc.call.controls")).toBeNull();
+  });
+
+  it("keeps controls used now and then under More, named and usable, until they are pinned (T-944)", () => {
+    const onNotes = vi.fn();
+    const all = (): [string, React.ReactNode][] => [...items(), ["notes", <button key="n" type="button" onClick={onNotes}>N</button>]];
+    render(<ArrangedControls items={all()} />);
+    expect(bar()).toEqual(["share", "chat", "people"]);
+    const more = screen.getByRole("button", { name: "call.moreControls" });
+    fireEvent.click(more);
+    fireEvent.click(screen.getByText("call.control_notes"));
+    expect(onNotes).toHaveBeenCalledTimes(1);
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(more);
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(more);
+    fireEvent.click(screen.getByRole("button", { name: "call.arrangeControls" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "call.control_notes" }));
+    expect(bar()).toEqual(["share", "chat", "people", "notes"]);
+    expect(readArrangement().pinned).toEqual(["notes"]);
+    // Someone who arranged the bar when everything was on it keeps it.
+    cleanup();
+    localStorage.setItem("bc.call.controls", JSON.stringify({ order: [], unpinned: ["chat"] }));
+    render(<ArrangedControls items={all()} />);
+    expect(bar()).toEqual(["share", "people", "notes"]);
   });
 
   it("drops a dragged control before another", () => {

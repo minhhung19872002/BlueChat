@@ -36,6 +36,8 @@ async function person(name, perm, role, hz) {
   const { ticket, participant } = await (await fetch(`${lab}ticket?call=${call}&name=${encodeURIComponent(name)}&perm=${perm}`)).json();
   const signal = lab.replace(/^http/, 'ws') + 'media/ws';
   const page = await (await (await browserWith(hz)).newContext({ locale: 'en-US' })).newPage();
+  // Every control on the bar, as before T-944, so the steps below find them there.
+  await page.addInitScript(() => localStorage.setItem('bc.call.controls', JSON.stringify({ order: ['share'], unpinned: [] })));
   page.on('console', (m) => { if (m.type() === 'error') console.log(`[${name}] ${m.text()}`); });
   await page.goto(`${web}preview.html?lab&signal=${encodeURIComponent(signal)}&ticket=${encodeURIComponent(ticket)}&participant=${participant}&role=${role}&call=${call}&name=${encodeURIComponent(name)}&perm=${perm}&lab-url=${encodeURIComponent(lab)}`);
   return { page, participant, name, context: page.context() };

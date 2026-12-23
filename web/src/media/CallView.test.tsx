@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { UNDER_MORE } from "./ArrangedControls";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "../i18n";
 import type { CallConnection, CallSnapshot } from "./callConnection";
 
@@ -52,6 +53,8 @@ const attendanceCsv = vi.fn((_callId: string) => Promise.resolve({ blob: new Blo
 const startTownHall = vi.fn((_id: string) => Promise.resolve({}));
 const restartTownHall = vi.fn((_id: string) => Promise.resolve({}));
 vi.mock("../api/townhalls", () => ({ townHallsApi: { start: (id: string) => startTownHall(id), restart: (id: string) => restartTownHall(id) } }));
+// Every control on the bar, as someone may arrange it: these tests are about what the controls do (where they are: ArrangedControls.test.tsx).
+beforeEach(() => localStorage.setItem("bc.call.controls", JSON.stringify({ order: ["share"], unpinned: [], pinned: UNDER_MORE })));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 const { CallView, HAND_LOWER_MS } = await import("./CallView");
