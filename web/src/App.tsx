@@ -45,7 +45,7 @@ type Phase =
   | { kind: "notConfigured" }
   | { kind: "signedOut"; sessionEnded: boolean; failed?: boolean }
   | { kind: "ready" }
-  | { kind: "error"; message: string };
+  | { kind: "error"; message: string; again: boolean };
 
 export default function App() {
   const { t, i18n } = useTranslation();
@@ -62,7 +62,7 @@ export default function App() {
       void connectGateway();
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) return; // handler below shows the sign-in page
-      setPhase({ kind: "error", message: e instanceof ApiError && e.title ? e.title : t("error.generic") });
+      setPhase({ kind: "error", message: e instanceof ApiError && e.title ? e.title : t("error.generic"), again: !(e instanceof ApiError) || e.status >= 500 });
     }
   }, [setMe, t]);
 
@@ -90,11 +90,20 @@ export default function App() {
         if (await currentUser()) await enterApp();
         else setPhase({ kind: "signedOut", sessionEnded: false, failed });
       } catch (e) {
-        setPhase({ kind: "error", message: e instanceof SessionRefused && e.title ? e.title : t("error.generic") });
+        setPhase({ kind: "error", message: e instanceof SessionRefused && e.title ? e.title : t("error.generic"), again: !(e instanceof SessionRefused) });
       }
     })();
     return off;
   }, [enterApp, setSettings, t]);
+
+  // The server was not up yet, or is being updated: the page tries again by itself, as nobody may be looking (the desktop app starts hidden
+  // with Windows, BUG-181). What the server refused is an answer and stays.
+  const again = phase.kind === "configError" || (phase.kind === "error" && phase.again);
+  useEffect(() => {
+    if (!again) return;
+    const timer = window.setTimeout(() => window.location.reload(), 10_000 + Math.random() * 10_000);
+    return () => window.clearTimeout(timer);
+  }, [again]);
 
   // "system" follows the operating system's dark mode and high contrast as they change (T-729).
   const theme = useResolvedTheme(settings.theme);

@@ -73,6 +73,9 @@ internal sealed class PopOutForm : Form
             core.WindowCloseRequested += (_, _) => Close();
             // The page's title (the chat's name) names the window.
             core.DocumentTitleChanged += (_, _) => Text = string.IsNullOrWhiteSpace(core.DocumentTitle) ? "BlueChat" : core.DocumentTitle;
+            // The browser process is the main window's too: that one starts the app again (BUG-181).
+            var recovery = new PageRecovery(_web, server, browserEnded: Close);
+            FormClosed += (_, _) => recovery.Dispose();
             core.Navigate(target.ToString());
             _web.Focus();
         };

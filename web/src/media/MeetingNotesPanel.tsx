@@ -35,9 +35,11 @@ export function MeetingNotesEditor({ meetingId, nameOf }: { meetingId: string; n
   const load = useCallback(() => void meetingsApi.notes(meetingId).then(setNote).catch(() => undefined), [meetingId]);
   useEffect(() => {
     load();
-    return onEvent((event) => {
+    const off = onEvent((event) => {
       if (event.type === "meeting.notes" && (event.payload as { meetingId?: unknown } | null)?.meetingId === meetingId) load();
     });
+    window.addEventListener("bc:connected", load);
+    return () => { off(); window.removeEventListener("bc:connected", load); };
   }, [meetingId, load]);
   const time = new Intl.DateTimeFormat(i18n.language, { dateStyle: "short", timeStyle: "short" });
   // A meeting policy without shared notes (T-616): read them only.

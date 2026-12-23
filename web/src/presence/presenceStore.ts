@@ -40,6 +40,7 @@ function start() {
     known.set(presence.userId, presence);
     notify();
   });
+  if (timer === null) window.addEventListener("bc:connected", () => { void refresh([...watched.keys()]); }); // changes missed while not connected (BUG-180)
   timer ??= window.setInterval(() => { void refresh([...watched.keys()]); }, REFRESH_MS);
 }
 

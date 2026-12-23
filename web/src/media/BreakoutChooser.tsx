@@ -20,7 +20,8 @@ export function useBreakoutState(meetingId: string | null, enabled: boolean): Br
     const off = onEvent((event) => {
       if (event.type === "meeting.breakout" && (event.payload as { meetingId?: unknown } | null)?.meetingId === meetingId) load();
     });
-    return () => { live = false; off(); };
+    window.addEventListener("bc:connected", load);
+    return () => { live = false; off(); window.removeEventListener("bc:connected", load); };
   }, [meetingId, enabled]);
   return state;
 }

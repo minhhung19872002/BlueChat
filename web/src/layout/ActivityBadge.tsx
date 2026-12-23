@@ -29,7 +29,8 @@ export function ActivityBadge() {
     const again = () => void load();
     window.addEventListener(ACTIVITY_SEEN_EVENT, seen);
     window.addEventListener(ACTIVITY_BADGE_REFRESH, again);
-    return () => { live = false; off(); window.removeEventListener(ACTIVITY_SEEN_EVENT, seen); window.removeEventListener(ACTIVITY_BADGE_REFRESH, again); };
+    window.addEventListener("bc:connected", again); // what came while not connected (BUG-180)
+    return () => { live = false; off(); window.removeEventListener(ACTIVITY_SEEN_EVENT, seen); window.removeEventListener(ACTIVITY_BADGE_REFRESH, again); window.removeEventListener("bc:connected", again); };
   }, []);
   // The desktop app shows it in its title and tray too (docs/00 D69).
   useEffect(() => badgeHost(count), [count]);

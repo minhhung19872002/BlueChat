@@ -20,6 +20,8 @@ internal static class Texts
 
     public static string Quit => Vietnamese ? "Thoát" : "Quit";
 
+    public static string Unreachable => Vietnamese ? "Không kết nối được tới BlueChat. Đang thử lại…" : "BlueChat can't be reached. Trying again…";
+
     public static string ServerTitle => Vietnamese ? "Máy chủ BlueChat" : "BlueChat server";
 
     public static string ServerPrompt => Vietnamese ? "Địa chỉ BlueChat của tổ chức bạn (ví dụ https://chat.congty.vn):" : "Your organization's BlueChat address (for example https://chat.example.com):";

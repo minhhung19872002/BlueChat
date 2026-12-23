@@ -23,7 +23,8 @@ export function ChatBadge() {
       // New messages, and my own list changing (read, marked unread, muted, hidden) on any of my devices.
       if (event.type === "chat.message.created" || event.type === "chat.list.changed") load();
     });
-    return () => { live = false; off(); if (timer !== null) window.clearTimeout(timer); };
+    window.addEventListener("bc:connected", load); // what came while not connected (BUG-180)
+    return () => { live = false; off(); window.removeEventListener("bc:connected", load); if (timer !== null) window.clearTimeout(timer); };
   }, []);
   return count > 0 ? <span className="bc-rail-badge" aria-label={t("chat.badge", { count })}>{count > 99 ? "99+" : count}</span> : null;
 }

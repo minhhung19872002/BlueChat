@@ -20,7 +20,8 @@ export function TeamsBadge() {
     load();
     const off = onEvent((event) => { if (event.type === "activity.new") load(); });
     window.addEventListener(TEAMS_BADGE_REFRESH, load);
-    return () => { live = false; off(); window.removeEventListener(TEAMS_BADGE_REFRESH, load); if (timer !== null) window.clearTimeout(timer); };
+    window.addEventListener("bc:connected", load); // what came while not connected (BUG-180)
+    return () => { live = false; off(); window.removeEventListener(TEAMS_BADGE_REFRESH, load); window.removeEventListener("bc:connected", load); if (timer !== null) window.clearTimeout(timer); };
   }, []);
   return count > 0 ? <span className="bc-rail-badge" aria-label={t("teams.badge", { count })}>{count > 99 ? "99+" : count}</span> : null;
 }

@@ -18,7 +18,8 @@ export function PollCard({ poll }: { poll: PollInfo }) {
     const load = () => { void pollsApi.results(poll.id).then((loaded) => { if (live) { setResults(loaded); setChosen((current) => current.length ? current : loaded.myChoices); } }).catch(() => undefined); };
     load();
     const off = onEvent((event) => { if (event.type === "poll.changed" && (event.payload as { pollId?: string } | undefined)?.pollId === poll.id) load(); });
-    return () => { live = false; off(); };
+    window.addEventListener("bc:connected", load);
+    return () => { live = false; off(); window.removeEventListener("bc:connected", load); };
   }, [poll.id]);
   const closesAt = results?.closesAt ?? poll.closesAt ?? null;
   // Past its deadline it is closed here too, before anyone reloads it.

@@ -21,5 +21,10 @@ describe("chat badge", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(500); });
     expect(unreadChatCount).toHaveBeenCalledTimes(2);
     expect(screen.queryByLabelText(/chats with unread/)).toBeNull();
+    // Messages that came while not connected are told by no event (BUG-180).
+    unreadChatCount.mockResolvedValue(3);
+    act(() => { window.dispatchEvent(new Event("bc:connected")); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+    expect(screen.getByLabelText("3 chats with unread messages").textContent).toBe("3");
   });
 });

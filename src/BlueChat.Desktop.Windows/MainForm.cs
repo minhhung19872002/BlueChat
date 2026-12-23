@@ -135,11 +135,11 @@ internal sealed class MainForm : Form
         core.Settings.IsStatusBarEnabled = false;
         // The window shows the organisation's server and its sign-in (BlueID) only: it has no address bar, so anything else
         // opens in the default browser instead of passing for BlueChat (security review, BUG-077).
-        var signIn = _signIn = await SignInOriginAsync();
+        _signIn = await SignInOriginAsync();
         core.NavigationStarting += (_, e) =>
         {
             if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var target) || DesktopLinks.IsInside(target, _server)
-                || (signIn is not null && DesktopLinks.IsInside(target, signIn)) || target.Scheme == "about")
+                || (_signIn is not null && DesktopLinks.IsInside(target, _signIn)) || target.Scheme == "about")
             {
                 return;
             }
@@ -190,6 +190,11 @@ internal sealed class MainForm : Form
         };
         // A page asking for full screen (the call's F11, T-387) gets the whole screen: no border, maximised; back as it was after.
         core.ContainsFullScreenElementChanged += (_, _) => FullScreen(core.ContainsFullScreenElement);
+        // Started without a network, it neither has the page nor knows where people sign in: both are asked for again (BUG-181).
+        var started = DateTime.UtcNow;
+        _recovery = new PageRecovery(_web, _server,
+            browserEnded: () => { if (!_quitting && DateTime.UtcNow - started > TimeSpan.FromMinutes(1)) { Restart(); } },
+            beforeRetry: async () => _signIn ??= await SignInOriginAsync());
         core.Navigate(new Uri(_server, _pendingPath ?? "/").ToString());
         _pendingPath = null;
 
@@ -204,6 +209,7 @@ internal sealed class MainForm : Form
 
     private CoreWebView2Environment? _environment;
     private Uri? _signIn;
+    private PageRecovery? _recovery;
     private readonly List<PopOutForm> _popOuts = [];
 
     /// <summary>A meeting that prevents screen captures is open (T-592): this window and its pop-outs stay out of them.</summary>

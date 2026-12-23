@@ -36,7 +36,8 @@ export function BreakoutPanel({ meetingId, call, invitees = [], inConversation =
     const off = onEvent((event) => {
       if (event.type === "meeting.breakout" && (event.payload as { meetingId?: unknown } | null)?.meetingId === meetingId) load();
     });
-    return () => { live = false; off(); };
+    window.addEventListener("bc:connected", load);
+    return () => { live = false; off(); window.removeEventListener("bc:connected", load); };
   }, [meetingId]);
 
   const act = (promise: Promise<BreakoutState>) => { setFailed(false); void promise.then(setState).catch(() => setFailed(true)); };

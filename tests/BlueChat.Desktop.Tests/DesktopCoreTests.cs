@@ -21,6 +21,23 @@ public sealed class DesktopCoreTests
         DesktopLinks.ToServerUri(link, Server)!.ToString().Should().Be(expected);
 
     [Fact]
+    public void A_page_that_could_not_be_reached_is_tried_again_for_as_long_as_it_takes()
+    {
+        PageRetry.Wanted(success: false, canceled: false, httpStatus: 0).Should().BeTrue("the network was not up yet");
+        PageRetry.Wanted(success: false, canceled: false, httpStatus: 502).Should().BeTrue("the server is being updated");
+        PageRetry.Wanted(success: false, canceled: false, httpStatus: 404).Should().BeFalse("the server answered");
+        PageRetry.Wanted(success: false, canceled: true, httpStatus: 0).Should().BeFalse("another page was opened instead");
+        PageRetry.Wanted(success: true, canceled: false, httpStatus: 200).Should().BeFalse();
+        PageRetry.Wait(0).Should().BeLessThan(PageRetry.Wait(3));
+        PageRetry.Wait(1000).Should().Be(TimeSpan.FromSeconds(30));
+
+        PageRetry.Target(new Uri("https://chat.acme.test/chat?c=1"), Server).Should().Be(new Uri("https://chat.acme.test/chat?c=1"));
+        PageRetry.Target(new Uri("https://chat.acme.test/auth/callback?code=used"), Server).Should().Be(Server);
+        PageRetry.Target(new Uri("https://id.acme.test/login"), Server).Should().Be(Server);
+        PageRetry.Target(null, Server).Should().Be(Server);
+    }
+
+    [Fact]
     public void Other_schemes_are_not_links_and_only_the_server_stays_inside()
     {
         DesktopLinks.ToServerUri("https://chat.acme.test/chat", Server).Should().BeNull();
