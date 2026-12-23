@@ -350,3 +350,5 @@ button.bc-chat-status-mark { border: 0; background: transparent; cursor: pointer
   .bc-chat-tabs:has(> form) { flex-wrap: wrap; }
   .bc-chat-tabs > form { flex: 1 0 100%; }
 }
+/* Who is typing: in line with the message box below it (BUG-187). */
+.bc-chat-typing { margin: 0 auto 0.35rem; padding-inline: 0.5rem; inline-size: min(48rem, calc(100% - 2rem)); color: var(--bc-textMuted); font-size: 0.85rem; }

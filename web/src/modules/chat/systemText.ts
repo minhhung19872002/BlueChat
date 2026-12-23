@@ -10,8 +10,8 @@ const settingChanges = (title: string, t: TFunction) => title.split(",").flatMap
   return label ? [`${t(label)}: ${t(value === "on" ? "chat.system.on" : "chat.system.off")}`] : [];
 }).join("; ");
 
-/** A system message in the reader's language (chat lines and the notices of a channel). */
-export function systemText(event: SystemEvent, person: (userId: string) => string, t: TFunction): string {
+/** A system message in the reader's language (chat lines and the notices of a channel); `mine`: what the reader did themselves. */
+export function systemText(event: SystemEvent, person: (userId: string) => string, t: TFunction, mine = false): string {
   const values = { actor: event.actorName ?? person(event.actorId), people: event.userIds.map(person).join(", "), title: event.title ?? "" };
   switch (event.type) {
     case "members.added": return t("chat.system.membersAdded", values);
@@ -19,8 +19,8 @@ export function systemText(event: SystemEvent, person: (userId: string) => strin
     case "member.left": return t("chat.system.memberLeft", values);
     case "conversation.renamed": return t("chat.system.renamed", values);
     case "conversation.imageChanged": return t("chat.system.imageChanged", values);
-    case "call.missed": return t("chat.system.callMissed", values);
-    case "call.declined": return t("chat.system.callDeclined", values);
+    case "call.missed": return t(mine ? "chat.system.callUnanswered" : "chat.system.callMissed", values);
+    case "call.declined": return t(mine ? "chat.system.callDeclinedMine" : "chat.system.callDeclined", values);
     case "call.ended": return t("chat.system.callEnded", { ...values, duration: callDuration(Number(event.title ?? 0)) });
     case "recording.ready": return t("chat.system.recordingReady", values);
     case "recording.failed": return t("chat.system.recordingFailed", values);

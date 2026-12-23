@@ -357,7 +357,10 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
             .Union(db.CallParticipants.AsNoTracking().Where(p => p.CallId == call.Id).Select(p => p.UserId))
             .ToListAsync(ct);
         var caller = await db.Users.AsNoTracking().Where(u => u.Id == call.StartedBy).Select(u => u.DisplayName).FirstOrDefaultAsync(ct);
-        var payload = JsonSerializer.SerializeToElement(new { call = dto, callerName = caller }, ValkeyUserEventPublisher.Json);
+        // Rung in a chat of several people, the call says which one (T-942); a group nobody named has no name here.
+        var chat = type != "call.ringing" ? null : await db.Conversations.AsNoTracking()
+            .Where(c => c.Id == call.ConversationId && (c.Type == ConversationType.Group || c.Type == ConversationType.Meeting)).Select(c => new { c.Title }).FirstOrDefaultAsync(ct);
+        var payload = JsonSerializer.SerializeToElement(new { call = dto, callerName = caller, groupCall = chat is not null, place = chat?.Title }, ValkeyUserEventPublisher.Json);
         // A town hall's audience gets the short view, one payload for all of them; those waiting or just let in also need their
         // own row (it tells their app to come in).
         var meeting = await db.Meetings.AsNoTracking().FirstOrDefaultAsync(m => m.ConversationId == call.ConversationId, ct);

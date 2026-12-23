@@ -30,7 +30,7 @@ import { voicemailApi, type VoicemailTarget } from "../api/voicemail";
 import { LeaveVoicemail } from "./LeaveVoicemail";
 import type { CallWatermark } from "./Watermark";
 
-interface Ringing { call: CallInfo; callerName: string; scamSuspected?: boolean; onBehalfOf?: string | null; onBehalfOfId?: string | null }
+interface Ringing { call: CallInfo; callerName: string; /** Rung in a chat of several people, and its name (T-942). */ groupCall?: boolean; place?: string | null; scamSuspected?: boolean; onBehalfOf?: string | null; onBehalfOfId?: string | null }
 
 interface CallContextValue {
   /** Starts a call in a chat, or joins the one going on there (T-130). */
@@ -380,7 +380,7 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
   // The topic of a call transferred to me (T-784).
   const ringingContext = useCallContext(ringing?.call, me);
   useEffect(() => onEvent((event) => {
-    const payload = event.payload as { call?: CallInfo; callerName?: string; callId?: string; hostId?: string; meId?: string; scamSuspected?: boolean };
+    const payload = event.payload as { call?: CallInfo; callerName?: string; callId?: string; hostId?: string; meId?: string; scamSuspected?: boolean; groupCall?: boolean; place?: string | null };
     // A call of another organisation (T-239): its routes go through that host, where I am `meId`.
     if (payload.hostId && payload.call) rememberCallHost(payload.call.id, payload.hostId, payload.meId);
     const self = payload.meId ?? me;
@@ -391,7 +391,7 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
       && (!mineRinging || mineRinging.response === CallResponse.Pending)
       // In Do not disturb only my priority contacts ring (T-891), also when added to a call or rung for someone else.
       && !doNotDisturb(payload.call.startedBy)) {
-      setRinging({ call: payload.call, callerName: payload.callerName ?? "", scamSuspected: payload.scamSuspected === true, onBehalfOf: mineRinging?.onBehalfOfName ?? null,
+      setRinging({ call: payload.call, callerName: payload.callerName ?? "", groupCall: payload.groupCall === true, place: payload.place ?? null, scamSuspected: payload.scamSuspected === true, onBehalfOf: mineRinging?.onBehalfOfName ?? null,
         onBehalfOfId: mineRinging?.onBehalfOf ?? null });
     } else if (event.type === "recording.changed" && payload.callId && activeRef.current?.call.id === payload.callId) {
       // The recorder finished or failed (BUG-085): the room's "recording" state is read again.
@@ -561,7 +561,7 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
     <CallContext.Provider value={value}>
       {children}
       {survey && !active && <CallSurvey callId={survey} onDone={() => setSurvey(null)} />}
-      {ringing && active?.call.id !== ringing.call.id && <IncomingCall callerName={ringing.callerName} video={ringing.call.video}
+      {ringing && active?.call.id !== ringing.call.id && <IncomingCall callerName={ringing.callerName} groupCall={ringing.groupCall === true} place={ringing.place ?? null} video={ringing.call.video}
         screenShare={ringing.call.screenShare === true} waiting={active !== null} topic={ringingContext?.topic ?? null}
         scamSuspected={ringing.scamSuspected === true} onBehalfOf={ringing.onBehalfOf ?? null}
         quiet={ringing.onBehalfOfId != null && groupNotifications?.[ringing.onBehalfOfId] === "banner"}

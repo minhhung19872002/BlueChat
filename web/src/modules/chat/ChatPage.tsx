@@ -159,7 +159,8 @@ export default function ChatPage() {
   const [praiseOpen, setPraiseOpen] = useState(false);
   const calls = useCalls();
   const pendingJump = useRef(link?.sequence != null ? { sequence: link.sequence, message: link.message } : null);
-  const [typing, setTyping] = useState<{ conversationId: string; userId: string; after: number } | null>(null);
+  // Everyone typing in the open chat (T-941), each for a few seconds after their last key.
+  const [typing, setTyping] = useState<{ conversationId: string; userId: string; after: number; until: number }[]>([]);
   const [anchor, setAnchor] = useState<number | null>(null);
   const [focusId, setFocusId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState<string | null>(null);
@@ -217,7 +218,6 @@ export default function ChatPage() {
   const dueReminders = (reminderList.data ?? []).filter((item) => item.status === ReminderStatus.Due).length;
   const [savedWhere, setSavedWhere] = useState<"All" | "Chats" | "Channels">("All");
   const [urgentAlert, setUrgentAlert] = useState<{ conversationId: string; text: string } | null>(null);
-  const typingTimeout = useRef<number>();
   const self = useQuery({ queryKey: ["chat", "self"], queryFn: api.selfConversation, staleTime: Infinity });
   const drafts = useQuery({ queryKey: ["chat", "drafts"], queryFn: api.drafts, enabled: self.isSuccess });
   const chats = useQuery({ queryKey: chatsKey, queryFn: api.conversations, enabled: self.isSuccess });
@@ -492,24 +492,29 @@ export default function ChatPage() {
         const conversationId = typingConversation(event.payload);
         const userId = typingUser(event.payload);
         if (!conversationId || !userId || userId === currentUserId) return;
-        setTyping({ conversationId, userId, after: newestSequence.current });
-        if (typingTimeout.current) window.clearTimeout(typingTimeout.current);
-        typingTimeout.current = window.setTimeout(() => setTyping((current) => current?.conversationId === conversationId ? null : current), 4_000);
+        if (conversationId !== selectedId) return;
+        const next = { conversationId, userId, after: newestSequence.current, until: Date.now() + TYPING_MS };
+        // Who started first stays first, so the line does not jump about.
+        setTyping((current) => current.some((item) => item.userId === userId && item.conversationId === conversationId)
+          ? current.map((item) => item.userId === userId && item.conversationId === conversationId ? next : item) : [...current, next]);
       }
     });
-    return () => {
-      unsubscribe();
-      if (typingTimeout.current) window.clearTimeout(typingTimeout.current);
-    };
+    return unsubscribe;
   }, [currentUserId, queryClient, selectedId, thread.catchUp]);
+  useEffect(() => {
+    if (typing.length === 0) return;
+    const wait = Math.min(...typing.map((item) => item.until)) - Date.now();
+    const timer = window.setTimeout(() => setTyping((current) => current.filter((item) => item.until > Date.now())), Math.max(0, wait) + 20);
+    return () => window.clearTimeout(timer);
+  }, [typing]);
 
   // Reading position moves only when the newest messages are on screen.
   // Their message is in: they are no longer typing it (BUG-178).
   const newestMessage = thread.messages.at(-1);
   const newestSequence = useRef(0);
   newestSequence.current = newestMessage?.sequence ?? 0;
-  const typedNow = typing !== null && typing.conversationId === selectedId
-    && !thread.messages.some((message) => message.senderId === typing.userId && message.sequence > typing.after) ? typing.userId : null;
+  const typingNow = typing.filter((item) => item.conversationId === selectedId
+    && !thread.messages.some((message) => message.senderId === item.userId && message.sequence > item.after)).map((item) => item.userId);
   const newestShown = thread.atNewest ? thread.messages.at(-1)?.sequence ?? 0 : 0;
   // Read when the read is sent, without re-sending reads when only this changes (that would clear "mark as unread").
   // Choosing a chat in the list reads it again, even the one already open that was marked unread (BUG-098).
@@ -923,7 +928,8 @@ export default function ChatPage() {
     }}
     reminders={{ open: showReminders, due: dueReminders, panel: <RemindersPanel nameOf={person} />, onSet: (messageId, at) => api.setReminder(messageId, at.toISOString()), onToggle: () => setQuickView((open) => open === "reminders" ? null : "reminders") }} onUnsave={unsave}
     savedWhere={savedWhere} onSavedWhereChange={setSavedWhere} attachmentsEnabled loadCloudFiles={loadCloudFiles}
-    typingText={typedNow ? t("chat.typingName", { name: person(typedNow) }) : undefined}
+    typingText={typingNow.length === 0 ? undefined : typingNow.length === 1 ? t("chat.typingName", { name: person(typingNow[0]!) })
+      : typingNow.length === 2 ? t("chat.typingTwo", { first: shortName(person(typingNow[0]!)), second: shortName(person(typingNow[1]!)) }) : t("chat.typingMany", { count: typingNow.length })}
     hasOlder={thread.hasOlder} hasNewer={thread.hasNewer} onLoadOlder={thread.loadOlder} onLoadNewer={thread.loadNewer}
     onJumpLatest={anchor !== null ? () => { setAnchor(null); setFocusId(null); } : undefined}
     focusMessageId={focusId}
@@ -992,6 +998,9 @@ export default function ChatPage() {
   </PersonCardProvider>;
 }
 
+/** How long someone counts as typing after their last key. */
+const TYPING_MS = 4_000;
+
 type Translate = TFunction;
 
 /** seenUpTo is null when read receipts do not apply to this chat; own messages then carry no status. */
@@ -1006,7 +1015,7 @@ export function toMessageView(message: ChatMessage, currentUserId: string | unde
     // A ready recording links to its player; its id is the event's title (T-174).
     const link = message.event.type === "recording.ready" && message.event.title
       ? { href: `/recordings/${message.event.title}`, label: t("recording.watch"), recordingId: message.event.title } : undefined;
-    return { id: message.id, author: "", text: systemText(message.event, person, t), files: [], own, system: true, link };
+    return { id: message.id, author: "", text: systemText(message.event, person, t, message.event.actorId === currentUserId), files: [], own, system: true, link };
   }
 
   return {

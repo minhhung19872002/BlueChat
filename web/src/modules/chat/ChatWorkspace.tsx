@@ -933,7 +933,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
               {onJumpLatest && <button type="button" className="bc-chat-jump" onClick={onJumpLatest}>{t("chat.jumpLatest")}</button>}
             </div>}
           </div>
-          {typingText && <p aria-live="polite">{typingText}</p>}
+          {typingText && <p className="bc-chat-typing" aria-live="polite">{typingText}</p>}
           {!readOnly && (scheduled?.length ?? 0) > 0 && <ScheduledList items={scheduled!} onCancel={onCancelScheduled} onUpdate={onUpdateScheduled} />}
           {viewing && images.some((image) => image.fileId === viewing) && <ImageLightbox images={images} startId={viewing} onClose={() => setViewing(null)}
             onShowMessage={(id) => { const slot = document.getElementById(`bc-msg-${id}`); slot?.scrollIntoView?.({ block: "center" }); slot?.querySelector<HTMLElement>("[tabindex], button")?.focus(); }} />}

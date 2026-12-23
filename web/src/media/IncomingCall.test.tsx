@@ -17,6 +17,15 @@ describe("an incoming call", () => {
     expect(screen.getByText("call.onBehalfOf")).toBeTruthy();
   });
 
+  it("says which group it rings in, and only that it is a group call when the group has no name (T-942)", () => {
+    const { rerender } = render(<IncomingCall callerName="Alice" video groupCall place="Kho" onAccept={noop} onDecline={noop} onReply={noop} />);
+    expect(screen.getByText("call.inGroup")).toBeTruthy();
+    rerender(<IncomingCall callerName="Alice" video groupCall onAccept={noop} onDecline={noop} onReply={noop} />);
+    expect(screen.getByText("call.groupCall")).toBeTruthy();
+    rerender(<IncomingCall callerName="Alice" video onAccept={noop} onDecline={noop} onReply={noop} />);
+    expect(screen.queryByText("call.groupCall")).toBeNull();
+  });
+
   it("shows a call group's call without ringing when I set it to Banner (T-767)", () => {
     startRing.mockClear();
     render(<IncomingCall callerName="Alice" video={false} onBehalfOf="Bob" quiet onAccept={noop} onDecline={noop} onReply={noop} />);

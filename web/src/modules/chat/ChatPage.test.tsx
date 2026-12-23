@@ -315,10 +315,18 @@ describe("chat page", () => {
     await screen.findByText("chat.startTitle");
     act(() => live.forEach((handler) => handler({ id: "e", type: "chat.typing", payload: { conversationId: "ana", userId: "u-ana" } })));
     expect(screen.getByText("chat.typingName")).toBeTruthy();
+    // Several at once are told together (T-941); the one whose message is in leaves the line.
+    act(() => live.forEach((handler) => handler({ id: "e2", type: "chat.typing", payload: { conversationId: "ana", userId: "u-bo" } })));
+    expect(screen.getByText("chat.typingTwo")).toBeTruthy();
+    act(() => live.forEach((handler) => handler({ id: "e3", type: "chat.typing", payload: { conversationId: "ana", userId: "u-cy" } })));
+    expect(screen.getByText("chat.typingMany")).toBeTruthy();
+    act(() => live.forEach((handler) => handler({ id: "e4", type: "chat.typing", payload: { conversationId: "other", userId: "u-di" } })));
     act(() => { window.dispatchEvent(new Event("bc:connected")); });
     expect((await screen.findAllByText("Here it is")).length).toBeGreaterThan(0);
-    expect(screen.queryByText("chat.typingName")).toBeNull();
-  });
+    expect(screen.queryByText("chat.typingMany")).toBeNull();
+    // The others stop counting a few seconds after their last key.
+    await waitFor(() => expect(screen.queryByText(/chat\.typing/)).toBeNull(), { timeout: 8_000 });
+  }, 60_000);
 
   it("offers no forwarding in a meeting chat whose organiser turned it off (T-148)", async () => {
     window.history.replaceState(null, "", "/chat?c=board");

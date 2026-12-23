@@ -7,7 +7,7 @@ import { startRing, startWaitingBeep, type RingtoneName } from "./ringtone";
 const QUICK_REPLIES = ["call.replyLater", "call.replyBusy", "call.replyText"] as const;
 
 /** An incoming call (T-132): who calls, answer with or without video, decline, or decline with a message. Rings while shown. */
-export function IncomingCall({ callerName, video, screenShare = false, scamSuspected = false, onBehalfOf = null, quiet = false, waiting = false, topic = null, onAccept, onDecline, onReply }: {
+export function IncomingCall({ callerName, video, screenShare = false, scamSuspected = false, onBehalfOf = null, quiet = false, waiting = false, topic = null, groupCall = false, place = null, onAccept, onDecline, onReply }: {
   callerName: string; video: boolean; onAccept: (video: boolean) => void; onDecline: () => void; onReply: (text: string) => void;
   /** Shared from the chat (T-481): an invitation to watch their screen, joined without my camera. */
   screenShare?: boolean;
@@ -21,6 +21,9 @@ export function IncomingCall({ callerName, video, screenShare = false, scamSuspe
   waiting?: boolean;
   /** "A short call topic appears on the incoming call screen, before you answer" (T-784): a call transferred to me with context. */
   topic?: string | null;
+  /** Rung in a chat of several people, and that chat's name when it has one (T-942). */
+  groupCall?: boolean;
+  place?: string | null;
 }) {
   const { t } = useTranslation();
   const [replying, setReplying] = useState(false);
@@ -53,6 +56,7 @@ export function IncomingCall({ callerName, video, screenShare = false, scamSuspe
   return (
     <div className={large ? "bc-call-incoming bc-call-incoming-large" : "bc-call-incoming"} role="alertdialog" aria-labelledby="bc-call-incoming-title">
       <p id="bc-call-incoming-title">{t(screenShare ? "call.incomingScreen" : video ? "call.incomingVideo" : "call.incomingAudio", { name: callerName })}</p>
+      {groupCall && <p className="bc-call-for">{place ? t("call.inGroup", { place }) : t("call.groupCall")}</p>}
       {onBehalfOf && <p className="bc-call-for">{t("call.onBehalfOf", { name: onBehalfOf })}</p>}
       {waiting && <p className="bc-call-for">{t("call.waitingEndsCurrent")}</p>}
       {topic && <p className="bc-call-topic">{t("call.contextTopicIs", { topic })}</p>}

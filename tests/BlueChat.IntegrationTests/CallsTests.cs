@@ -121,7 +121,17 @@ public sealed class CallsTests(StackFixture stack)
         await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-c20");
         var chat = (await DataAsync(await alice.Client.PostAsJsonAsync("/api/v1/chats/group", new { title = "Crowd", participantIds = new[] { bob.Id, cara.Id } })))
             .GetProperty("id").GetGuid();
+        await using var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection);
+        var rang = new TaskCompletionSource<UserEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await valkey.GetSubscriber().SubscribeAsync(ValkeyUserEventPublisher.ChannelFor(bob.Id), (_, value) =>
+        {
+            var userEvent = JsonSerializer.Deserialize<UserEvent>((byte[])value!, ValkeyUserEventPublisher.Json)!;
+            if (userEvent.UserId == bob.Id && userEvent.Type == "call.ringing") rang.TrySetResult(userEvent);
+        });
         var call = (await DataAsync(await alice.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }))).GetProperty("id").GetGuid();
+        // It rings with the group's name (T-942).
+        var ringing = await rang.Task.WaitAsync(TimeSpan.FromSeconds(20));
+        (ringing.Payload.GetProperty("groupCall").GetBoolean(), ringing.Payload.GetProperty("place").GetString()).Should().Be((true, "Crowd"));
         await DataAsync(await alice.Client.PostAsync($"/api/v1/calls/{call}/ticket", null));
 
         // 19 more already in (written straight to the database): 20, so Bob is turned away (T-332); Alice still gets her ticket again.
@@ -161,6 +171,7 @@ public sealed class CallsTests(StackFixture stack)
         call.GetProperty("state").GetInt32().Should().Be((int)CallState.Ringing);
         var ringing = await rang.Task.WaitAsync(TimeSpan.FromSeconds(10));
         ringing.Payload.GetProperty("callerName").GetString().Should().Be("Alice");
+        ringing.Payload.GetProperty("groupCall").GetBoolean().Should().BeFalse();
         ringing.Payload.GetProperty("call").GetProperty("video").GetBoolean().Should().BeTrue();
         // Devices where BlueChat is not open ring through Web Push (T-132): one call push for Bob, none for Alice.
         var (pushScope, pushDb) = stack.Db();
