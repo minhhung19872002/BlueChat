@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { App as AntApp, ConfigProvider } from "antd";
 import enUS from "antd/locale/en_US";
 import viVN from "antd/locale/vi_VN";
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { ApiError, api, setUnauthenticatedHandler } from "./api/client";
@@ -46,6 +46,14 @@ type Phase =
   | { kind: "signedOut"; sessionEnded: boolean; failed?: boolean }
   | { kind: "ready" }
   | { kind: "error"; message: string; again: boolean };
+
+/** Notices opened from outside the page's tree (notification.open, message.error) wear the chosen theme too: they stayed white on dark (BUG-203). */
+function NoticeTheme({ children }: { children: ReactNode }) {
+  const { i18n } = useTranslation();
+  const settings = useSession((state) => state.settings);
+  return <ConfigProvider theme={antdTheme(useResolvedTheme(settings.theme), settings.density)} direction={directionOf(i18n.language)}>{children}</ConfigProvider>;
+}
+ConfigProvider.config({ holderRender: (children) => <NoticeTheme>{children}</NoticeTheme> });
 
 export default function App() {
   const { t, i18n } = useTranslation();

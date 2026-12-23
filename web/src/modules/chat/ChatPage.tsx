@@ -1058,6 +1058,9 @@ export function toMessageView(message: ChatMessage, currentUserId: string | unde
   };
 }
 
+/** When a chat last moved: its newest message, or being made (BUG-202). */
+const listTime = (chat: Conversation) => Date.parse(chat.lastMessageAt ?? chat.createdAt ?? "") || 0;
+
 /** Applies a new message to the cached chat list: newer last-message time, one more unread when someone else sent it (up
  * to the server's cap), list order as the server sorts it. False when the list must be reloaded instead: a system
  * message (rename, members, image), a chat not in the list (new or hidden), or no list yet. */
@@ -1081,7 +1084,7 @@ export function applyNewMessage(queryClient: QueryClient, payload: unknown, curr
   // Server order: pinned first by their order, then by latest message, newest first.
   next.sort((a, b) => (a.pinnedOrder === null) !== (b.pinnedOrder === null) ? (a.pinnedOrder === null ? 1 : -1)
     : a.pinnedOrder !== null && b.pinnedOrder !== null && a.pinnedOrder !== b.pinnedOrder ? a.pinnedOrder - b.pinnedOrder
-    : (b.lastMessageAt ? Date.parse(b.lastMessageAt) : 0) - (a.lastMessageAt ? Date.parse(a.lastMessageAt) : 0));
+    : listTime(b) - listTime(a));
   queryClient.setQueryData(chatsKey, next);
   return true;
 }

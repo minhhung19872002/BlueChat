@@ -4,9 +4,11 @@ using System.Text.Json;
 using BlueChat.Application.Features.Meetings;
 using BlueChat.Domain;
 using BlueChat.Infrastructure.Meetings;
+using BlueChat.Infrastructure.Realtime;
 using BlueChat.TestSupport;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using StackExchange.Redis;
 
 namespace BlueChat.IntegrationTests;
 
@@ -27,6 +29,57 @@ public sealed class MeetingsTests(StackFixture stack)
     {
         title, descriptionHtml = "<p>Agenda</p>", startAt = start, endAt = start.AddMinutes(30), timeZone = zone, recurrence = rrule, invitees,
     };
+
+    [Fact]
+    public async Task Open_calendars_are_told_when_a_meeting_is_made_answered_changed_or_cancelled()
+    {
+        // BUG-199: the invited person's calendar showed the meeting only after leaving the page and coming back.
+        var tenant = "meet-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var binh = await PersonAsync(tenant, "Binh");
+        var told = System.Threading.Channels.Channel.CreateUnbounded<Guid>();
+        await using var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection);
+        foreach (var channel in new[] { org.Id, an.Id, binh.Id }.Select(id => ValkeyUserEventPublisher.ChannelFor(id)).Distinct())
+        {
+            await valkey.GetSubscriber().SubscribeAsync(channel, (_, value) =>
+            {
+                var e = JsonSerializer.Deserialize<UserEvent>((byte[])value!, ValkeyUserEventPublisher.Json)!;
+                if (e.Type == "meeting.changed" && (e.UserId == org.Id || e.UserId == an.Id || e.UserId == binh.Id))
+                {
+                    told.Writer.TryWrite(e.UserId);
+                }
+            });
+        }
+
+        async Task ToldAsync(string what, params Guid[] people)
+        {
+            var seen = new List<Guid>();
+            while (seen.Count < people.Length)
+            {
+                seen.Add(await told.Reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(20)));
+            }
+
+            await Task.Delay(300);
+            while (told.Reader.TryRead(out var more))
+            {
+                seen.Add(more);
+            }
+
+            seen.Should().BeEquivalentTo(people, what);
+        }
+
+        var start = DateTimeOffset.UtcNow.AddDays(3);
+        object[] both = [new { userId = an.Id, required = true }, new { userId = binh.Id, required = true }];
+        var id = (await StackFixture.DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", Body("Plan", start, both)))).GetProperty("meeting").GetProperty("id").GetGuid();
+        await ToldAsync("invited", org.Id, an.Id, binh.Id);
+        await StackFixture.DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/response", new { response = (int)MeetingResponse.Accepted }));
+        await ToldAsync("answered", org.Id, an.Id);
+        await StackFixture.DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}", Body("Plan", start.AddHours(1), [new { userId = an.Id, required = true }])));
+        await ToldAsync("changed, and Binh taken off it", org.Id, an.Id, binh.Id);
+        await StackFixture.DataAsync(await org.Client.PostAsync($"/api/v1/meetings/{id}/cancel", null));
+        await ToldAsync("cancelled", org.Id, an.Id);
+    }
 
     [Fact]
     public async Task The_scheduler_shades_the_time_outside_someones_work_hours()

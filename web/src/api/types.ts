@@ -330,6 +330,8 @@ export interface Conversation {
   lastReadSequence: number;
   unreadCount: number;
   lastMessageAt: string | null;
+  /** Where a chat without messages stands in the list (BUG-202). */
+  createdAt?: string | null;
   /** The newest text message the person can see (T-359): who sent it and its first words. */
   lastSenderId?: string | null;
   lastSenderName?: string | null;

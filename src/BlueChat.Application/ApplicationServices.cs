@@ -16,6 +16,7 @@ public static class ApplicationServices
             c.AddOpenBehavior(typeof(ValidationBehavior<,>));
             c.AddOpenBehavior(typeof(ChannelThreadGuard<,>));
             c.AddOpenBehavior(typeof(NameMaskBehavior<,>));
+            c.AddOpenBehavior(typeof(MeetingChangedBehavior<,>));
         });
         services.AddValidatorsFromAssembly(typeof(ApplicationServices).Assembly, includeInternalTypes: true);
         services.AddScoped<ChatListEvents>();

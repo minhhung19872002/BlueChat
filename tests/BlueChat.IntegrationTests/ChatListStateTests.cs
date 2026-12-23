@@ -43,6 +43,19 @@ public sealed class ChatListStateTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task A_new_chat_without_messages_stands_by_when_it_was_made()
+    {
+        // BUG-202: it was under every chat with a message, however old.
+        var (me, others) = await PeopleAsync(2);
+        var older = await DirectAsync(me.Client, others[0].Id);
+        await SendAsync(me.Client, older, "hello");
+        var made = await DirectAsync(me.Client, others[1].Id);
+        (await IdsAsync(me.Client)).Should().Equal(made, older);
+        await SendAsync(me.Client, older, "again");
+        (await IdsAsync(me.Client)).Should().Equal(older, made);
+    }
+
+    [Fact]
     public async Task A_hidden_chat_returns_when_someone_posts_and_can_be_found_to_unhide()
     {
         var (me, others) = await PeopleAsync(1);

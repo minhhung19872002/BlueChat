@@ -50,6 +50,16 @@ describe("in-app notifications", () => {
     expect(await screen.findByText("activity.text.meetingInvite:Cy")).toBeTruthy();
   });
 
+  it("say who answered, changed or cancelled a meeting, as the feed does (BUG-201)", async () => {
+    sound.on = true;
+    render(<MemoryRouter initialEntries={["/calendar"]}><InAppNotifications /></MemoryRouter>);
+    for (const [kind, detail, key] of [[18, "1|Budget", "meetingAccepted"], [18, "3|Budget", "meetingDeclined"], [19, "Budget", "meetingUpdated"], [20, "Budget", "meetingCancelled"]] as const) {
+      latestActivity.mockResolvedValueOnce({ id: `r${kind}${detail}`, kind, actorName: "Bo", place: null, preview: null, detail });
+      await act(async () => { handler.call({ type: "activity.new", payload: { id: "x", banner: true } }); await Promise.resolve(); });
+      expect(await screen.findByText(`activity.text.${key}:Bo`)).toBeTruthy();
+    }
+  });
+
   it("wait in Do not disturb, except from priority contacts (T-891)", async () => {
     sound.on = true;
     notification.destroy();

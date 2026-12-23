@@ -49,6 +49,8 @@ vi.mock("../../api/holidays", async (original) => ({
   ...(await original<typeof import("../../api/holidays")>()),
   holidaysApi: { list: () => holidays() },
 }));
+const live = vi.hoisted(() => new Set<(event: unknown) => void>());
+vi.mock("../../realtime/gateway", () => ({ onEvent: (next: (event: unknown) => void) => { live.add(next); return () => { live.delete(next); }; } }));
 const prepare = vi.fn((_chat: string, _title: string) => undefined);
 vi.mock("../../media/CallProvider", () => ({ useCalls: () => ({ prepare, inCall: false }) }));
 const session = vi.hoisted(() => ({ me: { userId: "me" } as Record<string, unknown>, settings: { timeZone: "Asia/Ho_Chi_Minh", weekStart: 1 } }));
@@ -80,6 +82,17 @@ describe("calendar", () => {
     cleanup();
     render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={["/calendar?recap=x1"]}><CalendarWorkspace /></MemoryRouter></QueryClientProvider>);
     expect(await screen.findByText(/You don't have access to this recap/)).toBeTruthy();
+  });
+
+  it("looks again when a meeting of mine changes elsewhere (BUG-199)", async () => {
+    list.mockResolvedValue([]);
+    renderCalendar();
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(1));
+    list.mockResolvedValue([meeting({ startAt: new Date().toISOString(), endAt: new Date(Date.now() + 60_000).toISOString() })]);
+    live.forEach((next) => next({ type: "chat.message" }));
+    live.forEach((next) => next({ type: "meeting.changed", payload: { meetingId: "m1" } }));
+    expect(await screen.findByText("Sprint review")).toBeTruthy();
+    expect(list).toHaveBeenCalledTimes(2);
   });
 
   it("opens a new meeting with Alt+N (T-393)", async () => {

@@ -7,6 +7,7 @@ import { useCalls } from "../../media/CallProvider";
 import { MEETING_CATEGORIES, MeetingResponse, meetingsApi, type Meeting, recapMeeting } from "../../api/meetings";
 import { holidaysApi, holidaysOn } from "../../api/holidays";
 import { localeWeekStart } from "../../format";
+import { onEvent } from "../../realtime/gateway";
 import { useSession } from "../../store/session";
 import { addDays, civilDayOf, civilToday, sameDay, startOfWeek, zonedInstant, addMonths, monthGrid } from "./calendarDates";
 import { MeetingOptionsDialog } from "./MeetingOptionsDialog";
@@ -286,6 +287,10 @@ export function CalendarWorkspace() {
     return start.getTime() <= day.getTime() && day.getTime() <= end.getTime();
   });
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["meetings"] });
+  // An invitation, a new time, an answer or a cancellation shows without leaving the calendar (BUG-199).
+  useEffect(() => onEvent((event) => {
+    if (event.type === "meeting.changed") void queryClient.invalidateQueries({ queryKey: ["meetings"] });
+  }), [queryClient]);
   // A series is answered as a whole unless "Only this occurrence" is ticked on that row (T-552).
   const [onlyOccurrence, setOnlyOccurrence] = useState<Record<string, boolean>>({});
   const rowKey = (m: Meeting) => `${m.id}|${m.occurrenceStart ?? ""}`;

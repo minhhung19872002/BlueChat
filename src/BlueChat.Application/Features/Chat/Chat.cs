@@ -36,6 +36,8 @@ public sealed record ConversationDto(
     bool MentionedUnread = false,
     /// <summary>A message request that may be someone posing as this organisation or its people (T-330): shown as high risk.</summary>
     bool ImpersonationSuspected = false,
+    /// <summary>When the chat was made: where one without messages stands in the list (BUG-202).</summary>
+    DateTimeOffset? CreatedAt = null,
     /// <summary>The newest text message the person can see in the chat (T-359): who sent it and its first words, for the chat list.</summary>
     Guid? LastSenderId = null,
     string? LastSenderName = null,
@@ -208,12 +210,13 @@ public sealed class GetMyConversationsHandler(BlueChatDbContext db, ICurrentUser
                 && (member.HistoryToSequence == null || message.Sequence <= member.HistoryToSequence)
                 && message.SenderId != currentUser.UserId && message.DeletedAt == null
                 && message.Mentions != null && (EF.Functions.JsonContains(message.Mentions, mention) || EF.Functions.JsonContains(message.Mentions, everyone)))
-            orderby member.PinnedOrder.HasValue descending, member.PinnedOrder, conversation.LastMessageAt.HasValue descending,
-                conversation.LastMessageAt descending, conversation.Id
+            orderby member.PinnedOrder.HasValue descending, member.PinnedOrder,
+                // A new chat nobody wrote in yet stands by when it was made, not under every other (BUG-202).
+                (conversation.LastMessageAt ?? conversation.CreatedAt) descending, conversation.Id
             select new ConversationDto(conversation.Id, conversation.Type, conversation.Title, conversation.DirectUserOneId,
                 conversation.DirectUserTwoId, member.LastReadSequence, unread, conversation.LastMessageAt, member.LeftAt != null,
                 member.PinnedOrder, member.Hidden, member.MutedUntil, member.MarkedUnread, conversation.AvatarKey, false, conversation.FederationId != null,
-                member.ExternalState, mentioned, member.ImpersonationSuspected))
+                member.ExternalState, mentioned, member.ImpersonationSuspected, conversation.CreatedAt))
             .ToListAsync(ct);
         // The newest text message each chat shows the person (T-359), within the part of its history they can read.
         var ids = list.Select(c => c.Id).ToList();
@@ -349,7 +352,7 @@ public sealed class GetOrCreateSelfConversationHandler(BlueChatDbContext db, ICu
         conversation.Id, conversation.Type, conversation.Title, conversation.DirectUserOneId, conversation.DirectUserTwoId,
         member.LastReadSequence, 0, conversation.LastMessageAt, member.LeftAt != null, member.PinnedOrder, member.Hidden,
         member.MutedUntil, member.MarkedUnread, conversation.AvatarKey, false, conversation.FederationId != null, member.ExternalState,
-        ImpersonationSuspected: member.ImpersonationSuspected);
+        ImpersonationSuspected: member.ImpersonationSuspected, CreatedAt: conversation.CreatedAt);
 }
 
 public sealed class GetOrCreateDirectConversationHandler(

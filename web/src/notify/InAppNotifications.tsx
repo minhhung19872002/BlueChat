@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router-dom";
 import { chatMessageNotice, latestActivity } from "../api/activityBadge";
 import { activityTarget } from "../api/activityTarget";
+import { activityText } from "../api/activityText";
 import { onEvent } from "../realtime/gateway";
 import { useSession } from "../store/session";
 import { notifySound } from "./notifySound";
@@ -17,11 +18,6 @@ import { useActiveCall } from "../media/activeCall";
 import { mutedAll, quietInCall } from "./quietInCall";
 import { presenceApi } from "../api/presence";
 import { doNotDisturb } from "../presence/myPresence";
-
-const TEXT_KEYS: Record<number, string> = {
-  0: "mention", 1: "teamMention", 2: "channelMention", 3: "tagMention", 4: "everyoneMention", 5: "reply", 6: "reaction", 7: "addedToTeam", 8: "madeTeamOwner", 9: "newPost", 10: "threadReply",
-  11: "missedCall", 12: "meetingInvite", 13: "teamJoinRequest", 14: "appNotification", 15: "reminder",
-};
 
 /** Marks an entry of the feed read and has the badge look again. */
 const readEntry = (id: string) => api.activityRead(id, true).then(() => window.dispatchEvent(new Event(ACTIVITY_BADGE_REFRESH))).catch(() => undefined);
@@ -146,8 +142,8 @@ export function InAppNotifications() {
       if (mutedAll() && ![11, 12, 16, 18, 19, 20].includes(entry.kind)) return;
       if (doNotDisturb(entry.actorId)) return;
       if (sound) notifySound(sounds?.activity);
-      const title = t(`activity.text.${TEXT_KEYS[entry.kind] ?? "other"}`, { name: entry.actorName ?? t("posts.someone"), place: entry.place ?? "", emoji: entry.detail ?? "",
-        title: entry.detail ?? "" });
+      const text = activityText(entry);
+      const title = t(text.key, { name: entry.actorName ?? t("posts.someone"), ...text.values });
       const description = [entry.place, showText ? entry.preview : null].filter(Boolean).join(" — ");
       // It opens where it happened; a mention in a chat (T-903), or a post, reply or mention in a channel (T-906), can be answered in the
       // app's notification.

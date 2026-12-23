@@ -5,13 +5,14 @@ import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { api } from "../../api/client";
-import { ActivityKind, type ActivityEntry, type UserEvent } from "../../api/types";
+import { ActivityKind, type UserEvent } from "../../api/types";
 import { ACTIVITY_SEEN_EVENT } from "../../layout/ActivityBadge";
 import { onEvent } from "../../realtime/gateway";
 import { useSession } from "../../store/session";
 import { OtherOrgsActivity } from "./OtherOrgsActivity";
 import { ActivityWorkspace, type ActivityItem, type ActivityKind as ViewKind } from "./ActivityWorkspace";
 import { activityTarget, MEETING_KINDS } from "../../api/activityTarget";
+import { activityText } from "../../api/activityText";
 
 const activityKey = ["activity"] as const;
 
@@ -24,25 +25,6 @@ function viewKind(kind: number): ViewKind {
   if (kind === ActivityKind.MissedCall || kind === ActivityKind.AddedAsDelegate) return "call";
   if (MEETING_KINDS.has(kind) || kind === ActivityKind.RecordingShared) return "meeting";
   return "other";
-}
-
-const TEXT_KEYS: Record<number, string> = {
-  [ActivityKind.Mention]: "mention", [ActivityKind.TeamMention]: "teamMention", [ActivityKind.ChannelMention]: "channelMention",
-  [ActivityKind.TagMention]: "tagMention", [ActivityKind.EveryoneMention]: "everyoneMention", [ActivityKind.Reply]: "reply",
-  [ActivityKind.Reaction]: "reaction", [ActivityKind.AddedToTeam]: "addedToTeam", [ActivityKind.MadeTeamOwner]: "madeTeamOwner",
-  [ActivityKind.NewPost]: "newPost", [ActivityKind.ThreadReply]: "threadReply", [ActivityKind.MissedCall]: "missedCall",
-  [ActivityKind.MeetingInvite]: "meetingInvite", [ActivityKind.TeamJoinRequest]: "teamJoinRequest", [ActivityKind.AppNotification]: "appNotification", [ActivityKind.Reminder]: "reminder",
-  [ActivityKind.MeetingForwarded]: "meetingForwarded", [ActivityKind.AddedAsDelegate]: "addedAsDelegate",
-  [ActivityKind.MeetingUpdated]: "meetingUpdated", [ActivityKind.MeetingCancelled]: "meetingCancelled", [ActivityKind.MeetingStarted]: "meetingStarted",
-  [ActivityKind.TeamExpiring]: "teamExpiring", [ActivityKind.RecapShared]: "recapShared", [ActivityKind.RecapAccessRequested]: "recapAccessRequested",
-  [ActivityKind.RecordingShared]: "recordingShared",
-};
-
-/** An answer to my meeting (T-549): "1|Title" — which answer, and the meeting's title. */
-function responseText(entry: ActivityEntry): { key: string; title: string } {
-  const [answer, ...rest] = (entry.detail ?? "").split("|");
-  const key = answer === "1" ? "meetingAccepted" : answer === "2" ? "meetingTentative" : answer === "3" ? "meetingDeclined" : answer === "4" ? "meetingFollowed" : "other";
-  return { key, title: rest.join("|") };
 }
 
 
@@ -68,9 +50,7 @@ export default function ActivityPage() {
   const items: ActivityItem[] = useMemo(() => entries.map((entry) => ({
     id: entry.id,
     kind: viewKind(entry.kind),
-    title: entry.kind === ActivityKind.MeetingResponse
-      ? t(`activity.text.${responseText(entry).key}`, { name: entry.actorName ?? t("posts.someone"), title: responseText(entry).title })
-      : t(`activity.text.${TEXT_KEYS[entry.kind] ?? "other"}`, { name: entry.actorName ?? t("posts.someone"), place: entry.place ?? "", emoji: entry.detail ?? "", title: entry.detail ?? "" }),
+    title: t(activityText(entry).key, { name: entry.actorName ?? t("posts.someone"), ...activityText(entry).values }),
     description: [entry.place, entry.preview].filter(Boolean).join(" — "),
     occurredAt: entry.createdAt,
     read: entry.read,
