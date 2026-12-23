@@ -323,6 +323,8 @@ export interface Conversation {
   id: string;
   type: number;
   title: string | null;
+  /** A group chat nobody named (T-938): the title lists its people. */
+  unnamed?: boolean;
   directUserOneId: string | null;
   directUserTwoId: string | null;
   lastReadSequence: number;

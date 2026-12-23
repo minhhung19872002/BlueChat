@@ -45,9 +45,9 @@ public sealed class CreateOrganisationChatHandler(BlueChatDbContext db,
             throw AppException.BadRequest("group_members_invalid");
         }
 
-        // Graph: "The chat title can be provided only if the chat is of group type"; BlueChat's group chats always have one.
+        // Graph: "The chat title can be provided only if the chat is of group type"; without one a group chat is named after its people (T-938).
         var topic = request.Topic?.Trim();
-        if (oneOnOne ? !string.IsNullOrEmpty(topic) : string.IsNullOrEmpty(topic))
+        if (oneOnOne && !string.IsNullOrEmpty(topic))
         {
             throw AppException.BadRequest("chat_topic_invalid");
         }
@@ -83,7 +83,7 @@ public sealed class CreateOrganisationChatHandler(BlueChatDbContext db,
                 throw AppException.Forbidden("barrier_blocked");
             }
 
-            conversation = new Conversation { Type = ConversationType.Group, Title = topic };
+            conversation = new Conversation { Type = ConversationType.Group, Title = string.IsNullOrEmpty(topic) ? null : topic };
         }
 
         var now = clock.GetUtcNow();

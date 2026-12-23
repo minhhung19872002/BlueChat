@@ -634,7 +634,6 @@ public sealed class ChangeSubscriptionsTests(StackFixture stack) : IAsyncLifetim
 
         await Refused(new { chatType = 0, members = new[] { annId } }, HttpStatusCode.BadRequest, "group_members_invalid");
         await Refused(new { chatType = 0, topic = "x", members = new[] { annId, cyId } }, HttpStatusCode.BadRequest, "chat_topic_invalid");
-        await Refused(new { chatType = 1, members = new[] { annId, benId, cyId } }, HttpStatusCode.BadRequest, "chat_topic_invalid");
         await Refused(new { chatType = 1, topic = "x", members = new[] { annId, benId } }, HttpStatusCode.BadRequest, "group_members_invalid");
         await Refused(new { chatType = 0, members = new[] { annId, danId } }, HttpStatusCode.NotFound, "user_not_found");
         (await App("Team.Read.All").PostAsJsonAsync("/api/v1/chats", new { chatType = 0, members = new[] { annId, cyId } })).StatusCode

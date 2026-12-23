@@ -43,7 +43,9 @@ public sealed record ConversationDto(
     /// <summary>The meeting turned off copying its chat (T-595): no copying, no copy link, no forwarding.</summary>
     bool CopyOff = false,
     /// <summary>The newest message carries an app's card (T-359): the list says so when it has no text.</summary>
-    bool LastCard = false);
+    bool LastCard = false,
+    /// <summary>A group chat nobody named (T-938): <c>Title</c> then lists its people.</summary>
+    bool Unnamed = false);
 
 public sealed record MessageDto(
     Guid Id,
@@ -86,7 +88,7 @@ public sealed record GetOrCreateSelfConversation : IRequest<ConversationDto>;
 
 public sealed record GetOrCreateDirectConversation(Guid UserId) : IRequest<ConversationDto>;
 
-public sealed record CreateGroupConversation(string Title, IReadOnlyList<Guid> ParticipantIds) : IRequest<ConversationDto>;
+public sealed record CreateGroupConversation(string? Title, IReadOnlyList<Guid> ParticipantIds) : IRequest<ConversationDto>;
 
 /// <summary>Pages forward after <c>AfterSequence</c>, or, when <c>BeforeSequence</c> is given, backward from just before it
 /// (a very large value gives the newest page).</summary>
@@ -132,7 +134,7 @@ public sealed class CreateGroupConversationValidator : AbstractValidator<CreateG
 {
     public CreateGroupConversationValidator()
     {
-        RuleFor(request => request.Title).NotEmpty().MaximumLength(200);
+        RuleFor(request => request.Title).MaximumLength(200);
         RuleFor(request => request.ParticipantIds).NotNull()
             .Must(ids => ids.Count >= 2 && ids.Count < ChatLimits.MaxGroupChatMembers).WithErrorCode("group_members_invalid");
         RuleFor(request => request.ParticipantIds).Must(ids => ids.All(id => id != Guid.Empty)).WithErrorCode("group_members_invalid");
@@ -250,26 +252,45 @@ public sealed class GetMyConversationsHandler(BlueChatDbContext db, ICurrentUser
     }
 }
 
-/// <summary>A one-on-one chat has no title of its own: it is named after the other person (groups need a title).</summary>
+/// <summary>
+/// Chats without a title of their own: a one-on-one chat is named after the other person, a group chat nobody named (T-938) after its people.
+/// </summary>
 public static class ConversationNames
 {
+    /// <summary>How many people an unnamed group chat is named after; the rest are counted.</summary>
+    public const int Shown = 3;
+
     public static async Task<List<ConversationDto>> FillAsync(BlueChatDbContext db, Guid me, List<ConversationDto> list, CancellationToken ct)
     {
-        var untitled = list.Where(c => c.Title is null && c.Type == ConversationType.OneOnOne).Select(c => c.Id).ToList();
-        if (untitled.Count == 0)
+        var names = await OfAsync(db, me, list.Where(c => c.Title is null).Select(c => c.Id).ToList(), ct);
+        return names.Count == 0 ? list : list.Select(c => c.Title is null && names.TryGetValue(c.Id, out var name)
+            ? c with { Title = name, Unnamed = c.Type == ConversationType.Group } : c).ToList();
+    }
+
+    /// <summary>The names, for one person, of those of these chats that have no title.</summary>
+    public static async Task<Dictionary<Guid, string>> OfAsync(BlueChatDbContext db, Guid me, IReadOnlyCollection<Guid> chats, CancellationToken ct)
+    {
+        if (chats.Count == 0)
         {
-            return list;
+            return [];
         }
 
         var people = await (
             from member in db.ConversationMembers.AsNoTracking()
+            join conversation in db.Conversations.AsNoTracking() on member.ConversationId equals conversation.Id
             join user in db.Users.AsNoTracking() on member.UserId equals user.Id
-            where untitled.Contains(member.ConversationId) && member.UserId != me && member.LeftAt == null
+            where chats.Contains(conversation.Id) && conversation.Title == null
+                && (conversation.Type == ConversationType.OneOnOne || conversation.Type == ConversationType.Group)
+                && member.UserId != me && member.LeftAt == null
+            orderby member.JoinedAt, user.DisplayName, user.Id
             select new { member.ConversationId, user.DisplayName })
             .ToListAsync(ct);
-        var names = people.GroupBy(p => p.ConversationId).ToDictionary(g => g.Key, g => g.First().DisplayName);
-        return list.Select(c => c.Title is null && names.TryGetValue(c.Id, out var name) ? c with { Title = name } : c).ToList();
+        return people.GroupBy(p => p.ConversationId).ToDictionary(g => g.Key, g => Of(g.Select(p => p.DisplayName).ToList()));
     }
+
+    /// <summary>"Lan, Quân, Hà +2".</summary>
+    public static string Of(IReadOnlyList<string> people) =>
+        string.Join(", ", people.Take(Shown)) + (people.Count > Shown ? $" +{people.Count - Shown}" : "");
 }
 
 public sealed class GetOrCreateSelfConversationHandler(BlueChatDbContext db, ICurrentUser currentUser, TimeProvider clock)
@@ -470,7 +491,7 @@ public sealed class CreateGroupConversationHandler(BlueChatDbContext db, ICurren
         }
 
         var now = clock.GetUtcNow();
-        var conversation = new Conversation { Type = ConversationType.Group, Title = request.Title.Trim(), Supervised = supervised };
+        var conversation = new Conversation { Type = ConversationType.Group, Title = string.IsNullOrWhiteSpace(request.Title) ? null : request.Title.Trim(), Supervised = supervised };
         db.Conversations.Add(conversation);
         db.ConversationMembers.Add(new ConversationMember
         {
@@ -493,7 +514,7 @@ public sealed class CreateGroupConversationHandler(BlueChatDbContext db, ICurren
         await db.SaveChangesAsync(ct);
         var owner = await db.ConversationMembers.SingleAsync(member => member.ConversationId == conversation.Id
             && member.UserId == currentUser.UserId, ct);
-        return GetOrCreateSelfConversationHandler.ToDto(conversation, owner);
+        return (await ConversationNames.FillAsync(db, currentUser.UserId, [GetOrCreateSelfConversationHandler.ToDto(conversation, owner)], ct))[0];
     }
 }
 

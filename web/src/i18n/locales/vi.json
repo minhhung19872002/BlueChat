@@ -1714,6 +1714,7 @@
     "chosen": "Người đã chọn",
     "remove": "Bỏ {name}",
     "groupName": "Tên nhóm",
+    "groupNameOptional": "Tên nhóm (không bắt buộc)",
     "createGroup": "Tạo chat nhóm",
     "openChat": "Mở chat",
     "failed": "Không tạo được chat.",

@@ -224,10 +224,12 @@ public sealed class GlobalSearchHandler(BlueChatDbContext db, ICurrentUser curre
                               Channel = db.Channels.Where(channel => channel.Id == conversation.ChannelId).Select(channel => channel.Name).FirstOrDefault(),
                               conversation.Title,
                           }).Take(take).ToListAsync(ct);
+        var unnamed = await BlueChat.Application.Features.Chat.ConversationNames.OfAsync(db, currentUser.UserId,
+            rows.Where(row => row.ChannelId is null && row.Title is null).Select(row => row.ConversationId).Distinct().ToList(), ct);
         return rows.Select(row => new MessageHitDto(row.Id, row.ConversationId, row.Sequence, row.TeamId, row.ChannelId,
             row.ChannelId is null ? null : row.ConversationId, row.SenderId, row.Sender,
             row.BodyText.Length > 300 ? row.BodyText[..300] + "…" : row.BodyText, row.CreatedAt,
-            row.ChannelId is not null ? $"{row.Team} · {row.Channel}" : row.Title)).ToList();
+            row.ChannelId is not null ? $"{row.Team} · {row.Channel}" : row.Title ?? unnamed.GetValueOrDefault(row.ConversationId))).ToList();
     }
 
     private async Task<IReadOnlyList<FileHitDto>> FilesAsync(GlobalSearch request, string query, string pattern, int take, CancellationToken ct)
@@ -253,8 +255,10 @@ public sealed class GlobalSearchHandler(BlueChatDbContext db, ICurrentUser curre
                               Channel = db.Channels.Where(channel => channel.Id == conversation.ChannelId).Select(channel => channel.Name).FirstOrDefault(),
                               conversation.Title,
                           }).Take(take).ToListAsync(ct);
+        var unnamed = await BlueChat.Application.Features.Chat.ConversationNames.OfAsync(db, currentUser.UserId,
+            rows.Where(row => row.ChannelId is null && row.Title is null).Select(row => row.ConversationId).Distinct().ToList(), ct);
         return rows.Select(row => new FileHitDto(row.Id, row.Name, row.Size, row.MessageId, row.ConversationId, row.Sequence, row.TeamId, row.ChannelId,
-            row.CreatedAt, row.ChannelId is not null ? $"{row.Team} · {row.Channel}" : row.Title, row.ContentType, row.Inline)).ToList();
+            row.CreatedAt, row.ChannelId is not null ? $"{row.Team} · {row.Channel}" : row.Title ?? unnamed.GetValueOrDefault(row.ConversationId), row.ContentType, row.Inline)).ToList();
     }
 
     /// <summary>Teams the caller is in, and channels they read, by name.</summary>

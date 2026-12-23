@@ -127,8 +127,7 @@ public sealed class ChatsController(IMediator mediator) : ControllerBase
             ConversationType.OneOnOne when others.Count == 1 && string.IsNullOrWhiteSpace(request.Topic) =>
                 Ok(ApiResponse.Ok(await mediator.Send(new GetOrCreateDirectConversation(others[0]), ct))),
             ConversationType.OneOnOne => throw AppException.BadRequest(others.Count == 1 ? "chat_topic_invalid" : "group_members_invalid"),
-            ConversationType.Group when string.IsNullOrWhiteSpace(request.Topic) => throw AppException.BadRequest("chat_topic_invalid"),
-            ConversationType.Group => Ok(ApiResponse.Ok(await mediator.Send(new CreateGroupConversation(request.Topic!, others), ct))),
+            ConversationType.Group => Ok(ApiResponse.Ok(await mediator.Send(new CreateGroupConversation(request.Topic, others), ct))),
             _ => throw AppException.BadRequest("validation_failed"),
         };
     }
@@ -432,7 +431,7 @@ public sealed record CreateDirectChatRequest(Guid UserId);
 
 public sealed record CreateExternalChatRequest(string Address);
 
-public sealed record CreateGroupChatRequest(string Title, IReadOnlyList<Guid> ParticipantIds);
+public sealed record CreateGroupChatRequest(string? Title, IReadOnlyList<Guid> ParticipantIds);
 
 public sealed record AddChatMembersRequest(IReadOnlyList<Guid> UserIds, HistoryVisibility History, int? HistoryDays);
 

@@ -22,7 +22,7 @@ const bob: Person = { userId: "b", displayName: "Bob", email: null, isGuest: fal
 const search = vi.fn(async (query: string) => [ann, bob].filter((person) => person.displayName.toLowerCase().includes(query.toLowerCase())));
 
 describe("people panels", () => {
-  it("opens a one-to-one chat for one person and needs a name for a group", async () => {
+  it("opens a one-to-one chat for one person and a group chat for more, named or not (T-938)", async () => {
     const onCreate = vi.fn().mockResolvedValue(undefined);
     render(<NewChatPanel search={search} onCreate={onCreate} onClose={vi.fn()} />);
     fireEvent.change(screen.getByRole("textbox", { name: "people.search" }), { target: { value: "an" } });
@@ -32,10 +32,12 @@ describe("people panels", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "people.search" }), { target: { value: "bo" } });
     fireEvent.click(await screen.findByRole("button", { name: /Bob/ }));
     const create = screen.getByRole("button", { name: "people.createGroup" }) as HTMLButtonElement;
-    expect(create.disabled).toBe(true);
+    expect(create.disabled).toBe(false);
+    fireEvent.click(create);
+    await waitFor(() => expect(onCreate).toHaveBeenLastCalledWith([ann, bob], ""));
     fireEvent.change(screen.getByRole("textbox", { name: "people.groupName" }), { target: { value: " Team " } });
     fireEvent.click(create);
-    await waitFor(() => expect(onCreate).toHaveBeenCalledWith([ann, bob], "Team"));
+    await waitFor(() => expect(onCreate).toHaveBeenLastCalledWith([ann, bob], "Team"));
   });
 
   it("chooses people and opens the chat with the keyboard alone (T-935)", async () => {

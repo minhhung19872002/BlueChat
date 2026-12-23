@@ -664,7 +664,7 @@
   "error.subscription_validation_failed": "Địa chỉ nhận thông báo không trả lời yêu cầu kiểm tra kịp lúc.",
   "error.subscription_certificate_invalid": "Chứng chỉ mã hoá phải là chứng chỉ X.509 dạng base64 với khoá RSA 2.048 đến 4.096 bit, gửi kèm mã của nó (tối đa 128 ký tự), và chỉ cho đăng ký có kèm nội dung.",
   "error.subscription_duplicate": "Ứng dụng này đã đăng ký cùng tài nguyên và cùng loại thay đổi.",
-  "error.chat_topic_invalid": "Chat nhóm cần có tên; chat một-một thì không có tên.",
+  "error.chat_topic_invalid": "Chỉ chat nhóm mới đặt được tên.",
   "error.subscription_expiration_invalid": "Một đăng ký kéo dài tối đa một giờ kể từ bây giờ.",
   "error.subscription_not_found": "Đăng ký không có hoặc đã hết hạn.",
   "error.subscription_limit": "Người này có quá nhiều đăng ký đang hoạt động.",

@@ -108,7 +108,7 @@ export function PeoplePicker({ search, searchTags, chosen, onChange, exclude = [
   );
 }
 
-/** "New chat": one person opens (or reuses) the one-to-one chat; two or more create a named group chat. */
+/** "New chat": one person opens (or reuses) the one-to-one chat; two or more create a group chat, with a name if one is given (T-938). */
 export function NewChatPanel({ search, searchTags, onCreate, onClose, onExternal, bots = [], onBot }: {
   search: (query: string) => Promise<Person[]>;
   searchTags?: (query: string) => Promise<TagChoice[]>;
@@ -135,11 +135,11 @@ export function NewChatPanel({ search, searchTags, onCreate, onClose, onExternal
     <section className="bc-people-panel" aria-label={t("people.newChat")}>
       <header><h2>{t("people.newChat")}</h2><button type="button" className="bc-chat-more" aria-label={t("people.close")} onClick={onClose}><CloseOutlined aria-hidden="true" /></button></header>
       <PeoplePicker search={search} searchTags={searchTags} chosen={people} onChange={setPeople} autoFocus
-        onDone={() => { if (!group || title.trim()) void create(); else name.current?.focus(); }} />
-      {group && <input ref={name} aria-label={t("people.groupName")} placeholder={t("people.groupName")} value={title} maxLength={200} onChange={(event) => setTitle(event.target.value)}
-        onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing && title.trim()) { event.preventDefault(); void create(); } }} />}
+        onDone={() => { if (group && !title.trim() && name.current) name.current.focus(); else void create(); }} />
+      {group && <input ref={name} aria-label={t("people.groupName")} placeholder={t("people.groupNameOptional")} value={title} maxLength={200} onChange={(event) => setTitle(event.target.value)}
+        onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); void create(); } }} />}
       {error && <p className="bc-composer-error" role="alert">{error}</p>}
-      <button type="button" className="bc-people-primary" disabled={people.length === 0 || (group && !title.trim())} onClick={() => void create()}>
+      <button type="button" className="bc-people-primary" disabled={people.length === 0} onClick={() => void create()}>
         {t(group ? "people.createGroup" : "people.openChat")}
       </button>
       {onBot && bots.length > 0 && <section className="bc-people-bots" aria-label={t("bots.title")}>
@@ -207,7 +207,7 @@ export function MembersPanel({ title, members, search, onAdd, onAddExternal, onR
     <section className="bc-people-panel" aria-label={t("people.members")}>
       <header><h2>{t("people.members")}</h2><button type="button" className="bc-chat-more" aria-label={t("people.close")} onClick={onClose}><CloseOutlined aria-hidden="true" /></button></header>
       <div className="bc-people-row">
-        <input aria-label={t("people.groupName")} value={name} maxLength={200} onChange={(event) => setName(event.target.value)} />
+        <input aria-label={t("people.groupName")} placeholder={t("people.groupNameOptional")} value={name} maxLength={200} onChange={(event) => setName(event.target.value)} />
         <button type="button" className="bc-chat-action" disabled={!name.trim() || name.trim() === title} onClick={() => void run(() => onRename(name.trim()), "people.renameFailed")}>{t("people.rename")}</button>
       </div>
       {onImage && <div className="bc-people-row">

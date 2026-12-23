@@ -701,7 +701,7 @@ export default function ChatPage() {
     await thread.catchUp();
   }, [queryClient, selectedId, thread.catchUp]);
   const membersPanel = showMembers && selectedId && selectedChat ? <MembersPanel
-    title={selectedChat.title ?? ""}
+    title={selectedChat.unnamed ? "" : selectedChat.title ?? ""}
     members={(members.data ?? []).map((member) => ({ userId: member.userId, displayName: member.displayName, self: member.userId === currentUserId,
       trust: trustOf(member) }))}
     search={api.people}

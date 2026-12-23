@@ -1714,6 +1714,7 @@
     "chosen": "Chosen people",
     "remove": "Remove {name}",
     "groupName": "Group name",
+    "groupNameOptional": "Group name (optional)",
     "createGroup": "Create group chat",
     "openChat": "Open chat",
     "failed": "The chat could not be created.",

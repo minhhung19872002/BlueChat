@@ -17,6 +17,60 @@ public sealed class ChatMembershipTests(StackFixture stack)
     private const int HistoryAll = 2;
 
     [Fact]
+    public async Task A_group_chat_without_a_name_is_named_after_its_people_until_someone_names_it()
+    {
+        var tenant = "chat-" + Guid.NewGuid().ToString("N")[..10];
+        var people = new List<Person>();
+        foreach (var name in new[] { "Ann", "Ben", "Cy", "Dan", "Eve" })
+        {
+            people.Add(await AddUserAsync(tenant, name));
+        }
+
+        var created = await StackFixture.DataAsync(await PostAsync(people[0], "/api/v1/chats/group",
+            new { title = "  ", participantIds = people.Skip(1).Select(p => p.Id).ToArray() }));
+        (created.GetProperty("title").GetString(), created.GetProperty("unnamed").GetBoolean()).Should().Be(("Ben, Cy, Dan +1", true));
+        var id = created.GetProperty("id").GetGuid();
+        await SendAsync(people[0], id, "khoai lang");
+
+        async Task<(string?, bool)> NameAsync(Person person)
+        {
+            using var client = stack.Client(stack.BlueId.Token(person.User));
+            var chat = (await StackFixture.DataAsync(await client.GetAsync("/api/v1/chats"))).EnumerateArray().Single(c => c.GetProperty("id").GetGuid() == id);
+            return (chat.GetProperty("title").GetString(), chat.GetProperty("unnamed").GetBoolean());
+        }
+
+        // Each reads the others' names; a named chat has one name for everyone.
+        (await NameAsync(people[1])).Should().Be(("Ann, Cy, Dan +1", true));
+        // Search results and the activity feed name the place the same way.
+        await StackFixture.DataAsync(await PostAsync(people[0], $"/api/v1/chats/{id}/messages", new
+        {
+            clientMessageId = Guid.CreateVersion7(),
+            text = "@Ben",
+            html = $"<p><span data-type=\"mention\" data-id=\"{people[1].Id}\">@Ben</span></p>",
+        }));
+        using (var ben = stack.Client(stack.BlueId.Token(people[1].User)))
+        {
+            (await StackFixture.DataAsync(await ben.GetAsync("/api/v1/search?q=khoai"))).GetProperty("messages").EnumerateArray().Single()
+                .GetProperty("place").GetString().Should().Be("Ann, Cy, Dan +1");
+            (await StackFixture.DataAsync(await ben.GetAsync("/api/v1/activity"))).EnumerateArray().Single(a => a.GetProperty("kind").GetInt32() == 0)
+                .GetProperty("place").GetString().Should().Be("Ann, Cy, Dan +1");
+        }
+
+        var (scope, db) = stack.Db();
+        await using (scope)
+        {
+            (await db.Conversations.IgnoreQueryFilters().SingleAsync(c => c.Id == id)).Title.Should().BeNull();
+        }
+
+        using (var ann = stack.Client(stack.BlueId.Token(people[0].User)))
+        {
+            (await ann.PutAsJsonAsync($"/api/v1/chats/{id}/title", new { title = "Kho" })).EnsureSuccessStatusCode();
+        }
+
+        (await NameAsync(people[1])).Should().Be(("Kho", false));
+    }
+
+    [Fact]
     public async Task Any_member_adds_people_and_each_sees_only_the_shared_history()
     {
         var group = await GroupAsync(3);

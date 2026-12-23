@@ -664,7 +664,7 @@
   "error.subscription_validation_failed": "The notification address did not answer the validation request in time.",
   "error.subscription_certificate_invalid": "The encryption certificate must be a base64 X.509 certificate with an RSA key of 2,048 to 4,096 bits, sent with its id (at most 128 characters), and only on a subscription that includes resource data.",
   "error.subscription_duplicate": "This application already has a subscription to the same resource and changes.",
-  "error.chat_topic_invalid": "A group chat needs a name; a one-on-one chat has none.",
+  "error.chat_topic_invalid": "Only a group chat can have a name.",
   "error.subscription_expiration_invalid": "A subscription lasts at most one hour from now.",
   "error.subscription_not_found": "The subscription does not exist or has expired.",
   "error.subscription_limit": "Too many active subscriptions for this person.",
