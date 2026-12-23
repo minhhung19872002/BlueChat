@@ -1,9 +1,10 @@
-import { ArrowDownOutlined, ArrowUpOutlined, DownOutlined, EyeOutlined, RightOutlined } from "@ant-design/icons";
+import { DeleteOutlined, ArrowDownOutlined, ArrowUpOutlined, DownOutlined, EyeOutlined, RightOutlined } from "@ant-design/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { api } from "../../api/client";
+import type { ChannelDraft } from "../../api/channelDrafts";
 import { ActivityKind, ReminderStatus, type ActivityEntry, type Draft, type UserEvent, type UserSettings } from "../../api/types";
 import { onEvent } from "../../realtime/gateway";
 import { useSession } from "../../store/session";
@@ -48,8 +49,10 @@ export function shows(mode: Mode, has: boolean, unread: number): boolean {
 
 interface Counts { has: boolean; unread: number }
 
+const NO_DRAFTS: ChannelDraft[] = [];
+
 /** What each view holds, from the feed, followed posts, drafts and reminders, kept fresh by the person's events. */
-function useCounts(drafts: Draft[]): Record<QuickView, Counts> {
+function useCounts(drafts: Draft[], channelDrafts: ChannelDraft[]): Record<QuickView, Counts> {
   const queryClient = useQueryClient();
   const feed = useQuery({ queryKey: ["activity"], queryFn: api.activity });
   const followed = useQuery({ queryKey: ["me", "followed-posts"], queryFn: api.followedPosts });
@@ -69,21 +72,21 @@ function useCounts(drafts: Draft[]): Record<QuickView, Counts> {
       mentions: { has: mentions.length > 0, unread: mentions.filter((entry) => !entry.read).length },
       tagMentions: { has: tags.length > 0, unread: tags.filter((entry) => !entry.read).length },
       followed: { has: posts.length > 0, unread: posts.reduce((sum, post) => sum + post.unread, 0) },
-      drafts: { has: drafts.some((draft) => draft.text.trim()), unread: 0 },
+      drafts: { has: channelDrafts.length > 0 || drafts.some((draft) => draft.text.trim()), unread: 0 },
       saved: { has: true, unread: 0 },
       discover: { has: true, unread: 0 },
       reminders: { has: list.some((item) => item.status !== ReminderStatus.Completed), unread: list.filter((item) => item.status === ReminderStatus.Due).length },
     };
-  }, [drafts, feed.data, followed.data, reminders.data]);
+  }, [drafts, channelDrafts, feed.data, followed.data, reminders.data]);
 }
 
 /** The Quick views section: its views, collapsing, and the choice of what shows and in which order. */
-export function QuickViewsSection({ selected, onSelect, drafts }: { selected: QuickView | null; onSelect: (view: QuickView | null) => void; drafts: Draft[] }) {
+export function QuickViewsSection({ selected, onSelect, drafts, channelDrafts = NO_DRAFTS }: { channelDrafts?: ChannelDraft[]; selected: QuickView | null; onSelect: (view: QuickView | null) => void; drafts: Draft[] }) {
   const { t } = useTranslation();
   // Before the settings have loaded, every view follows its default.
   const settings: Partial<UserSettings> = useSession((state) => state.settings) ?? {};
   const setSettings = useSession((state) => state.setSettings);
-  const counts = useCounts(drafts);
+  const counts = useCounts(drafts, channelDrafts);
   const [managing, setManaging] = useState(false);
   const order = orderOf(settings);
   const collapsed = settings.quickViewsCollapsed ?? false;
@@ -192,16 +195,27 @@ export function FollowedPanel() {
   </div>;
 }
 
-/** Chats with a message being written and not sent yet. */
-export function DraftsPanel({ drafts, titleOf, onOpen }: { drafts: Draft[]; titleOf: (conversationId: string) => string; onOpen: (conversationId: string) => void }) {
+/** Chats and channels with a message being written and not sent yet (T-029, T-943): open one to go on writing or send it, or throw it away. */
+export function DraftsPanel({ drafts, channelDrafts = NO_DRAFTS, titleOf, onOpen, onDiscard, onDiscardChannel }: {
+  channelDrafts?: ChannelDraft[]; onDiscard?: (conversationId: string) => void; onDiscardChannel?: (draft: ChannelDraft) => void; drafts: Draft[]; titleOf: (conversationId: string) => string; onOpen: (conversationId: string) => void }) {
   const { t } = useTranslation();
-  const list = drafts.filter((draft) => draft.text.trim());
+  const navigate = useNavigate();
+  const list = [
+    ...drafts.filter((draft) => draft.text.trim()).map((draft) => ({ key: draft.conversationId, at: draft.updatedAt, title: titleOf(draft.conversationId), text: draft.text.trim(),
+      open: () => onOpen(draft.conversationId), discard: onDiscard && (() => onDiscard(draft.conversationId)) })),
+    ...channelDrafts.map((draft) => ({ key: `${draft.channelId}:${draft.postId ?? ""}`, at: draft.updatedAt, title: `${draft.channelName} · ${draft.teamName}`,
+      text: [draft.postId ? t("quickViews.replyDraft", { post: draft.postTitle ?? "" }) : t("quickViews.postDraft"), draft.subject, draft.text.trim()].filter(Boolean).join(" · "),
+      open: () => navigate(`/teams?team=${draft.teamId}&channel=${draft.channelId}${draft.postId ? `&post=${draft.postId}` : ""}`),
+      discard: onDiscardChannel && (() => onDiscardChannel(draft)) })),
+  ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   if (list.length === 0) return <p className="bc-chat-status">{t("quickViews.emptyDrafts")}</p>;
   return <div className="bc-chat-saved" aria-label={t("quickViews.view.drafts")}>
-    {list.map((draft) => <div className="bc-chat-saved-item" key={draft.conversationId}>
-      <button type="button" className="bc-chat-conversation" onClick={() => onOpen(draft.conversationId)}>
-        <span className="bc-chat-conversation-copy"><strong>{titleOf(draft.conversationId)}</strong><span>{draft.text.trim()}</span></span>
+    {list.map((draft) => <div className="bc-chat-saved-item" key={draft.key}>
+      <button type="button" className="bc-chat-conversation" onClick={draft.open}>
+        <span className="bc-chat-conversation-copy"><strong>{draft.title}</strong><span>{draft.text}</span></span>
       </button>
+      {draft.discard && <button type="button" className="bc-chat-action" aria-label={t("quickViews.discardDraft", { name: draft.title })} title={t("posts.discardDraft")}
+        onClick={draft.discard}><DeleteOutlined aria-hidden="true" /></button>}
     </div>)}
   </div>;
 }

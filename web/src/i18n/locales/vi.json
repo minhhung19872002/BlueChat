@@ -1780,6 +1780,9 @@
     "customDelete": "Xoá :{name}:"
   },
   "posts": {
+    "discardDraft": "Bỏ bản nháp",
+    "closeDraft": "Đóng, giữ bản nháp",
+    "continueDraft": "Nháp: {text}",
     "copyTabLink": "Sao chép liên kết tới tab {name}",
     "tabLinkCopied": "Đã sao chép liên kết tới tab",
     "calendarAddMine": "Thêm {title} vào lịch của tôi",
@@ -4543,6 +4546,9 @@
     "emptyTagMentions": "Chưa có nhắc tên theo nhãn.",
     "emptyFollowed": "Bạn chưa theo dõi bài nào. Bài bạn viết hoặc trả lời sẽ tự được theo dõi.",
     "emptyDrafts": "Không có bản nháp.",
+    "replyDraft": "Trả lời trong “{post}”",
+    "postDraft": "Bài mới",
+    "discardDraft": "Bỏ bản nháp ở {name}",
     "view": {
       "mentions": "@Nhắc tới tôi",
       "tagMentions": "Nhắc theo nhãn",

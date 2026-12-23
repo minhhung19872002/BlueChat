@@ -38,6 +38,7 @@ import "./ChannelPosts.css";
 import { messageReportsApi } from "../../api/messageReports";
 import { ReportMessage } from "../chat/ReportMessage";
 import { TrustBadge, type TrustKind } from "../chat/TrustBadge";
+import { useKeptDraft, type PostDrafts } from "./useKeptDraft";
 
 export interface ChannelPostView {
   postId: string;
@@ -61,6 +62,8 @@ export const ANNOUNCEMENT_COLORS = ["blue", "teal", "green", "amber", "red", "vi
 
 interface ChannelPostsProps {
   posts: ChannelPostView[];
+  /** Keeps what is written and not sent, for new posts and replies (T-943). */
+  drafts?: PostDrafts;
   /** When the person last opened the channel before now (T-471): a "New messages" line goes above the posts since. */
   newSince?: string | null;
   /** Guests and people of other organisations, for the trust badge by their names (T-329). */
@@ -358,7 +361,7 @@ function useSend(action: (text: string, html: string | null) => Promise<void>) {
  * after the other, and one that could not be sent comes back into the box. With files, the next one waits until they are in.
  */
 function useSendQueue(editor: React.RefObject<RichEditorHandle | null>, attachments: ReturnType<typeof useAttachments>,
-  action: (text: string, html: string | null, fileIds: string[]) => Promise<void>) {
+  action: (text: string, html: string | null, fileIds: string[]) => Promise<void>, kept?: Pick<ReturnType<typeof useKeptDraft>, "leaving" | "sent" | "failed">) {
   const { t } = useTranslation();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -371,14 +374,17 @@ function useSendQueue(editor: React.RefObject<RichEditorHandle | null>, attachme
     setError(null);
     if (withFiles) setBusy(true);
     setOnTheWay((count) => count + 1);
+    kept?.leaving();
     const putBack = editor.current?.take();
     queue.current = queue.current.then(async () => {
       const fileIds = withFiles ? await attachments.ready() : [];
       await action(text, html, fileIds);
       if (withFiles) attachments.sent(fileIds);
+      kept?.sent();
     }).catch((failure: unknown) => {
       setError(failure instanceof ApiError ? failure.title : t("people.failed"));
       putBack?.();
+      kept?.failed({ text, html });
     }).finally(() => { if (withFiles) setBusy(false); setOnTheWay((count) => count - 1); });
   };
   return { error, busy, send, withFiles };
@@ -607,11 +613,14 @@ const findPeople = (query: string) => api.people(query);
 function useBody() {
   const [body, setBody] = useState({ html: "", text: "" });
   const editor = useRef<RichEditorHandle>(null);
-  const reset = () => { setBody({ html: "", text: "" }); editor.current?.clear(); };
-  return { body, setBody, editor, reset };
+  const reset = () => { setBody({ html: "", text: "" }); setStart((current) => ({ ...current, html: "" })); editor.current?.clear(); };
+  // What the editor opens with; a new `key` draws it again with that.
+  const [start, setStart] = useState({ html: "", key: 0 });
+  const open = (html: string, text: string) => { setBody({ html, text }); setStart((current) => ({ html, key: current.key + 1 })); };
+  return { body, setBody, editor, reset, start, open };
 }
 
-function ReplyBox({ postId, onReply, startOpen = false, mentionItems, offerChannel = false, onUpload, cloudFiles }: { postId: string;
+function ReplyBox({ postId, drafts, onReply, startOpen = false, mentionItems, offerChannel = false, onUpload, cloudFiles }: { postId: string; drafts?: PostDrafts;
   onReply: (postId: string, text: string, html?: string | null, alsoToChannel?: boolean, attachmentIds?: string[]) => Promise<void>;
   startOpen?: boolean; mentionItems?: MentionItem[]; offerChannel?: boolean;
   /** Files with a reply (T-442), from this device or from BlueChat, as with a post. */
@@ -619,7 +628,8 @@ function ReplyBox({ postId, onReply, startOpen = false, mentionItems, offerChann
   const { t } = useTranslation();
   const [open, setOpen] = useState(startOpen);
   const [alsoToChannel, setAlsoToChannel] = useState(false);
-  const { body, setBody, editor, reset } = useBody();
+  const { body, setBody, editor, reset, start, open: openWith } = useBody();
+  const kept = useKeptDraft(drafts, postId, { subject: "", ...body }, (draft) => { openWith(draft.html, draft.text); setOpen(true); });
   const shareContact = useShareContact(editor, findPeople);
   const form = useRef<HTMLFormElement>(null);
   const attachments = useAttachments(onUpload, cloudFiles?.copy);
@@ -629,7 +639,7 @@ function ReplyBox({ postId, onReply, startOpen = false, mentionItems, offerChann
   const { error, busy, send, withFiles } = useSendQueue(editor, attachments, async (value, html, fileIds) => {
     if (fileIds.length > 0) return onReply(postId, value, html, alsoToChannel, fileIds);
     return alsoToChannel ? onReply(postId, value, html, true) : onReply(postId, value, html);
-  });
+  }, kept);
   const sticker = useStickerButton((text, html) => onReply(postId, text, html));
   const clip = useClipButton(editor, onUpload ? attachments.attach : undefined);
   const commands = useChannelCommands(body.text, reset, editor, clip.open);
@@ -642,7 +652,7 @@ function ReplyBox({ postId, onReply, startOpen = false, mentionItems, offerChann
         <option value="both">{t("posts.threadAndChannel")}</option>
       </select></label>}
     {commands.list}
-    <RichEditor ref={editor} label={t("posts.replyLabel")} placeholder={t("posts.replyLabel")} mentionItems={mentionItems} enterSends
+    <RichEditor key={start.key} initialHtml={start.html} ref={editor} label={t("posts.replyLabel")} placeholder={t("posts.replyLabel")} mentionItems={mentionItems} enterSends
       onFiles={onUpload ? attachments.attach : undefined} showToolbar={format.on}
       onChange={(html, text) => setBody({ html, text })} onSubmit={() => form.current?.requestSubmit()} {...shareContact.editorProps} />
     {shareContact.dialog}
@@ -690,11 +700,12 @@ export function ChannelPosts(props: ChannelPostsProps) {
 /** The threads layout (T-078). Microsoft: "begin a new conversation by typing a message, then select Send"; "Reply in thread"
  * opens "the threaded conversation in a side panel"
  * (support.microsoft.com/en-us/teams/teams-channels/send-or-reply-to-a-channel-message-in-microsoft-teams, read 2026-11-29). */
-function ChannelThreads({ posts, loading, nameOf, formatTime, trustOf, canPost, canReply = canPost, onUpload, cloudFiles, onPost, onReply, onShowAllReplies, currentUserId,
+function ChannelThreads({ posts, drafts, loading, nameOf, formatTime, trustOf, canPost, canReply = canPost, onUpload, cloudFiles, onPost, onReply, onShowAllReplies, currentUserId,
   onEdit, onDelete, onOwnerDelete, onBotDelete, onReact, onSave, postLink, onOpenInWindow, mentionItems, onFollow, onPin, pinnedIds, otherChannels, postChannels, onJoinMeeting, newSince }: ChannelPostsProps) {
   const { t } = useTranslation();
   const actions: MessageActions = { currentUserId, onEdit, onDelete, onOwnerDelete, onBotDelete, onReact, onSave, postLink, onOpenInWindow, nameOf, formatTime, mentionItems, otherChannels, postChannels, trustOf };
-  const { body, setBody, editor, reset } = useBody();
+  const { body, setBody, editor, reset, start, open: openWith } = useBody();
+  const kept = useKeptDraft(drafts, null, { subject: "", ...body }, (draft) => openWith(draft.html, draft.text));
   const shareContact = useShareContact(editor, findPeople);
   const form = useRef<HTMLFormElement>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -702,7 +713,7 @@ function ChannelThreads({ posts, loading, nameOf, formatTime, trustOf, canPost, 
   const fileDrop = useFileDrop<HTMLFormElement>(onUpload ? attachments.attach : undefined);
   const format = useFormatBar();
   const emoji = useEmojiButton(editor);
-  const { error, busy, send } = useSendQueue(editor, attachments, async (value, html, fileIds) => onPost(null, value, null, [], fileIds, html));
+  const { error, busy, send } = useSendQueue(editor, attachments, async (value, html, fileIds) => onPost(null, value, null, [], fileIds, html), kept);
   const sticker = useStickerButton((text, html) => onPost(null, text, null, [], [], html));
   const clip = useClipButton(editor, onUpload ? attachments.attach : undefined);
   const commands = useChannelCommands(body.text, reset, editor, clip.open);
@@ -738,7 +749,7 @@ function ChannelThreads({ posts, loading, nameOf, formatTime, trustOf, canPost, 
         send(body.text.trim(), body.html);
       }}>
         {commands.list}
-        <RichEditor ref={editor} label={t("posts.message")} placeholder={t("posts.threadPlaceholder")} mentionItems={mentionItems} enterSends
+        <RichEditor key={start.key} initialHtml={start.html} ref={editor} label={t("posts.message")} placeholder={t("posts.threadPlaceholder")} mentionItems={mentionItems} enterSends
           onFiles={onUpload ? attachments.attach : undefined} showToolbar={format.on}
           onChange={(html, text) => setBody({ html, text })} onSubmit={() => form.current?.requestSubmit()} {...shareContact.editorProps} />
         {shareContact.dialog}
@@ -770,19 +781,21 @@ function ChannelThreads({ posts, loading, nameOf, formatTime, trustOf, canPost, 
       <ul className="bc-post-replies" aria-label={t("posts.replies")}>{thread.replies.map((reply) => <li key={reply.id}>
         <MessageBlock postId={thread.postId} message={reply} actions={actions} />
       </li>)}</ul>
-      {canReply && <ReplyBox key={thread.postId} postId={thread.postId} onReply={onReply} startOpen mentionItems={mentionItems} offerChannel={canPost}
+      {canReply && <ReplyBox key={thread.postId} postId={thread.postId} drafts={drafts} onReply={onReply} startOpen mentionItems={mentionItems} offerChannel={canPost}
         onUpload={onUpload} cloudFiles={cloudFiles} />}
     </aside>}
   </div>;
 }
 
-function ChannelPostList({ posts, loading, nameOf, formatTime, trustOf, canPost, canReply = canPost, otherChannels = [], onUpload, cloudFiles, onPost, onReply, onShowAllReplies, newestFirst, onOrderChange, currentUserId,
+function ChannelPostList({ posts, drafts, loading, nameOf, formatTime, trustOf, canPost, canReply = canPost, otherChannels = [], onUpload, cloudFiles, onPost, onReply, onShowAllReplies, newestFirst, onOrderChange, currentUserId,
   onEdit, onDelete, onOwnerDelete, onBotDelete, onReact, onSave, postLink, onOpenInWindow, mentionItems, onFollow, onPin, pinnedIds, onCreatePoll, onPraise, onJoinMeeting, postChannels, newSince }: ChannelPostsProps) {
   const { t } = useTranslation();
   const actions: MessageActions = { currentUserId, onEdit, onDelete, onOwnerDelete, onBotDelete, onReact, onSave, postLink, onOpenInWindow, nameOf, formatTime, mentionItems, otherChannels, postChannels, trustOf };
   const [composing, setComposing] = useState(false);
   const [subject, setSubject] = useState("");
-  const { body, setBody, editor, reset } = useBody();
+  const { body, setBody, editor, reset, start, open: openWith } = useBody();
+  const kept = useKeptDraft(drafts, null, { subject, ...body }, (draft) => { setSubject(draft.subject); openWith(draft.html, draft.text); setComposing(true); });
+  const written = body.text.trim() || subject.trim();
   const shareContact = useShareContact(editor, findPeople);
   const form = useRef<HTMLFormElement>(null);
   const [announcement, setAnnouncement] = useState<string | null>(null);
@@ -814,7 +827,7 @@ function ChannelPostList({ posts, loading, nameOf, formatTime, trustOf, canPost,
     ? <form ref={form} className={`bc-post-new${fileDrop.over ? " bc-file-over" : ""}`} aria-label={t("posts.new")} {...fileDrop.props} onKeyDown={(event) => { format.onKeyDown(event); clip.onKeyDown(event); }} onSubmit={(event) => {
       event.preventDefault();
       if (commands.takeExact()) return;
-      void send(body.text.trim(), body.html).then((sent) => { if (sent) { setSubject(""); reset(); setAnnouncement(null); setBannerImage(null); setAlsoIn(null); attachments.clear(); setComposing(false); } });
+      void send(body.text.trim(), body.html).then((sent) => { if (sent) { kept.forget(); setSubject(""); reset(); setAnnouncement(null); setBannerImage(null); setAlsoIn(null); attachments.clear(); setComposing(false); } });
     }}>
       <label className="bc-team-toggle"><input type="checkbox" checked={announcement !== null} onChange={(event) => setAnnouncement(event.target.checked ? "blue" : null)} />{t("posts.announcement")}</label>
       {announcement !== null && <fieldset className="bc-post-colors"><legend>{t("posts.bannerColor")}</legend>
@@ -828,10 +841,10 @@ function ChannelPostList({ posts, loading, nameOf, formatTime, trustOf, canPost,
         {bannerImage && <span>{bannerImage.name} <button type="button" aria-label={t("posts.removeFile", { name: bannerImage.name })}
           onClick={() => setBannerImage(null)}><CloseOutlined aria-hidden="true" /></button></span>}
       </p>}
-      <input aria-label={t(announcement ? "posts.headline" : "posts.subject")} placeholder={t(announcement ? "posts.headline" : "posts.subject")} value={subject} maxLength={200}
+      <input aria-label={t(announcement ? "posts.headline" : "posts.subject")} placeholder={t(announcement ? "posts.headline" : "posts.subject")} value={subject} maxLength={200} disabled={busy}
         className={announcement ? `bc-post-headline-input bc-banner-${announcement}` : undefined} onChange={(event) => setSubject(event.target.value)} />
       {commands.list}
-      <RichEditor ref={editor} label={t("posts.message")} placeholder={t("posts.message")} mentionItems={mentionItems}
+      <RichEditor key={start.key} initialHtml={start.html} disabled={busy} ref={editor} label={t("posts.message")} placeholder={t("posts.message")} mentionItems={mentionItems}
         onFiles={onUpload ? attachments.attach : undefined} showToolbar={format.on}
         onChange={(html, text) => setBody({ html, text })} onSubmit={() => form.current?.requestSubmit()} {...shareContact.editorProps} />
       {shareContact.dialog}
@@ -849,13 +862,15 @@ function ChannelPostList({ posts, loading, nameOf, formatTime, trustOf, canPost,
           onChange={(event) => setAlsoIn(event.target.checked ? new Set() : null)} />{t("posts.crossPost")}</label>}
         {onCreatePoll && <button type="button" className="bc-chat-action" onClick={onCreatePoll}>{t("poll.new")}</button>}
         {onPraise && <button type="button" className="bc-chat-action" onClick={onPraise}>{t("praise.title")}</button>}
-        <button type="button" className="bc-chat-action" onClick={() => setComposing(false)}>{t("posts.cancel")}</button>
+        {written && drafts && <button type="button" className="bc-chat-action" disabled={busy} onClick={() => { kept.forget(); setSubject(""); reset(); setComposing(false); }}>{t("posts.discardDraft")}</button>}
+        {/* Closing keeps what is written: the editor opens with it again. */}
+        <button type="button" className="bc-chat-action" disabled={busy} onClick={() => { openWith(body.html, body.text); setComposing(false); }}>{t(written && drafts ? "posts.closeDraft" : "posts.cancel")}</button>
         <button type="submit" className="bc-people-primary" disabled={busy || uploading || (!body.text.trim() && !withFiles) || (announcement !== null && !subject.trim())}>{t("posts.publish")}</button>
       </div>
       {emoji.picker}{sticker.picker}{clip.recorder}
       {(error || sticker.error || attachments.failed) && <p className="bc-composer-error" role="alert">{error ?? sticker.error ?? attachments.failed}</p>}
     </form>
-    : <button type="button" className="bc-post-start" onClick={() => setComposing(true)}><MessageOutlined aria-hidden="true" />{t("posts.start")}</button>);
+    : <button type="button" className="bc-post-start" onClick={() => setComposing(true)}><MessageOutlined aria-hidden="true" />{written ? t("posts.continueDraft", { text: (subject.trim() || body.text.trim()).slice(0, 60) }) : t("posts.start")}</button>);
   return <div className="bc-posts" data-newest-first={newestFirst || undefined}>
     <div className="bc-posts-toolbar">
       <label>{t("posts.order")} <select value={newestFirst ? "top" : "bottom"} onChange={(event) => onOrderChange(event.target.value === "top")}>
@@ -877,7 +892,7 @@ function ChannelPostList({ posts, loading, nameOf, formatTime, trustOf, canPost,
           {item.replies.length > 0 && <ul className="bc-post-replies" aria-label={t("posts.replies")}>{item.replies.map((reply) => <li key={reply.id}>
             <MessageBlock postId={item.postId} message={reply} actions={actions} />
           </li>)}</ul>}
-          {canReply && <ReplyBox postId={item.postId} onReply={onReply} mentionItems={mentionItems} onUpload={onUpload} cloudFiles={cloudFiles} />}
+          {canReply && <ReplyBox postId={item.postId} drafts={drafts} onReply={onReply} mentionItems={mentionItems} onUpload={onUpload} cloudFiles={cloudFiles} />}
           {onFollow && <button type="button" className="bc-post-reply-link" aria-pressed={Boolean(item.following)}
             onClick={() => void onFollow(item.postId, !item.following)}>{t(item.following ? "posts.following" : "posts.follow")}</button>}
           {pinnedIds?.has(item.postId) && !onPin && <span className="bc-post-pinned">{t("posts.pinned")}</span>}

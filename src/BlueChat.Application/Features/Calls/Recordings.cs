@@ -629,7 +629,9 @@ public sealed class ChatRecordingsHandler(BlueChatDbContext db, IMediator mediat
 
     public async Task<IReadOnlyList<ChatRecordingDto>> Handle(ListChatRecordings request, CancellationToken ct)
     {
-        if (!await db.ConversationMembers.AsNoTracking().AnyAsync(m => m.ConversationId == request.ConversationId && m.UserId == currentUser.UserId, ct))
+        // Channel posts are reached through their channel only (docs/00 D19); the common guard covers chat and file requests, not calls (BUG-189).
+        if (!await db.ConversationMembers.AsNoTracking().AnyAsync(m => m.ConversationId == request.ConversationId && m.UserId == currentUser.UserId
+                && db.Conversations.Any(c => c.Id == m.ConversationId && c.Type != ConversationType.ChannelThread), ct))
         {
             throw AppException.NotFound("conversation_not_found");
         }

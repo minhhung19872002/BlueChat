@@ -281,6 +281,18 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
         return ApiResponse.Ok<object>(new { deleted = true });
     }
 
+    /// <summary>What I have written in channels and not sent (T-943).</summary>
+    [HttpGet("drafts")]
+    public async Task<ApiResponse<IReadOnlyList<ChannelDraftDto>>> Drafts(CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetMyChannelDrafts(), ct));
+
+    [HttpPut("{teamId:guid}/channels/{channelId:guid}/draft")]
+    public async Task<ApiResponse<object>> SaveDraft(Guid teamId, Guid channelId, ChannelDraftRequest request, CancellationToken ct)
+    {
+        await mediator.Send(new SaveChannelDraft(teamId, channelId, request.PostId, request.Subject, request.Text, request.Html, request.Revision, request.Device), ct);
+        return ApiResponse.Ok<object>(new { saved = true });
+    }
+
     [HttpGet("{teamId:guid}/channels/{channelId:guid}/note")]
     public async Task<ApiResponse<ChannelNoteDto>> Note(Guid teamId, Guid channelId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new GetChannelNote(teamId, channelId), ct));
@@ -625,6 +637,8 @@ public sealed record ChannelFolderRequest(string? Name, Guid? ParentId);
 public sealed record ChannelFileFolderRequest(Guid? FolderId);
 
 public sealed record TeamImageRequest(Guid? FileId, int? Avatar = null);
+
+public sealed record ChannelDraftRequest(string Text, Guid? PostId = null, string? Subject = null, string? Html = null, long Revision = 0, string? Device = null);
 
 public sealed record ChannelNoteRequest(string? Html, int BaseVersion);
 

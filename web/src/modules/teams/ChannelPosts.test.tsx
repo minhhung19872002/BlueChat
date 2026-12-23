@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ChatMessage } from "../../api/types";
 import { ChannelPosts, type ChannelPostView } from "./ChannelPosts";
+import type { PostDraft } from "./useKeptDraft";
 import { PersonCardProvider } from "../../presence/PersonCard";
 
 vi.mock("../../api/client", () => ({
@@ -373,6 +374,45 @@ describe("channel posts", () => {
     answers[1]!.no();
     await screen.findByRole("alert");
     expect(box.value).toBe("two\nthr");
+  });
+
+  it("opens what was written and not sent, keeps it when closed and forgets it once posted or thrown away (T-943)", async () => {
+    const kept = new Map<string | null, PostDraft>([[null, { subject: "Plan B", text: "half", html: "half" }], ["p2", { subject: "", text: "an answer", html: "an answer" }]]);
+    const drafts = { ready: true, of: (id: string | null) => kept.get(id) ?? null, save: vi.fn((id: string | null, draft: PostDraft) => { kept.set(id, draft); }) };
+    const onPost = vi.fn().mockResolvedValue(undefined);
+    render(<ChannelPosts {...base} posts={posts} drafts={drafts} newestFirst onPost={onPost} onReply={vi.fn()} />);
+    expect((screen.getByRole("textbox", { name: "posts.replyLabel" }) as HTMLTextAreaElement).value).toBe("an answer");
+    const box = () => screen.getByRole("textbox", { name: "posts.message" }) as HTMLTextAreaElement;
+    expect(box().value).toBe("half");
+    fireEvent.change(box(), { target: { value: "half more" } });
+    fireEvent.click(screen.getByRole("button", { name: "posts.closeDraft" }));
+    await waitFor(() => expect(kept.get(null)?.text).toBe("half more"));
+    fireEvent.click(screen.getByRole("button", { name: "posts.continueDraft" }));
+    expect(box().value).toBe("half more");
+    fireEvent.click(screen.getByRole("button", { name: "posts.publish" }));
+    await waitFor(() => expect(kept.get(null)?.text).toBe(""));
+    expect(onPost.mock.calls[0]!.slice(0, 2)).toEqual(["Plan B", "half more"]);
+    fireEvent.click(screen.getByRole("button", { name: "posts.start" }));
+    fireEvent.change(box(), { target: { value: "no" } });
+    fireEvent.click(screen.getByRole("button", { name: "posts.discardDraft" }));
+    fireEvent.click(screen.getByRole("button", { name: "posts.start" }));
+    expect(box().value).toBe("");
+  });
+
+  it("keeps a reply that fails after its box is gone (T-943)", async () => {
+    const save = vi.fn();
+    let refuse = () => undefined as void;
+    const onReply = vi.fn(() => new Promise<void>((_, reject) => { refuse = () => reject(new Error("offline")); }));
+    const { unmount } = render(<ChannelPosts {...base} posts={posts} drafts={{ ready: true, of: () => null, save }} newestFirst onPost={vi.fn()} onReply={onReply} />);
+    fireEvent.click(screen.getAllByRole("button", { name: "posts.reply" })[0]!);
+    const box = screen.getByRole("textbox", { name: "posts.replyLabel" });
+    fireEvent.change(box, { target: { value: "on my way" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() => expect(onReply).toHaveBeenCalled());
+    unmount();
+    expect(save).not.toHaveBeenCalled();
+    refuse();
+    await waitFor(() => expect(save).toHaveBeenCalledWith("p1", { subject: "", text: "on my way", html: "on my way" }));
   });
 
   it("attaches a file to a reply and sends it with no text (T-442)", async () => {

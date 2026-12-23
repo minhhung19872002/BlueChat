@@ -15,7 +15,7 @@ vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => k
 vi.mock("react-router-dom", async (original) => ({ ...(await original<typeof import("react-router-dom")>()), useNavigate: () => navigate }));
 
 import { useSession } from "../../store/session";
-import { FollowedPanel, MentionsPanel, QuickViewsSection, modeOf, orderOf, shows } from "./QuickViews";
+import { DraftsPanel, FollowedPanel, MentionsPanel, QuickViewsSection, modeOf, orderOf, shows } from "./QuickViews";
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 beforeEach(() => {
@@ -31,6 +31,24 @@ function wrap(node: ReactNode) {
 const mention = (id: string, kind: number, read: boolean) => ({ id, kind, read, conversationId: `c-${id}`, actorName: "Ann", place: "Kho", preview: `text ${id}` });
 
 describe("quick views (T-047)", () => {
+  it("lists drafts of chats and channels together, newest first, opens them and throws them away (T-943)", () => {
+    const [onOpen, onDiscard, onDiscardChannel] = [vi.fn(), vi.fn(), vi.fn()];
+    const reply = { teamId: "t1", channelId: "c1", postId: "p1", teamName: "Kho", channelName: "Chung", postTitle: "Ca", subject: null, text: "Mai em", html: null, updatedAt: "2026-12-23T09:00:00Z" };
+    wrap(<DraftsPanel drafts={[{ conversationId: "x", text: "chào", replyToMessageId: null, importance: 0, updatedAt: "2026-12-23T08:00:00Z", html: null }]} channelDrafts={[reply]}
+      titleOf={() => "Lan"} onOpen={onOpen} onDiscard={onDiscard} onDiscardChannel={onDiscardChannel} />);
+    const rows = [...document.querySelectorAll(".bc-chat-saved-item strong")].map((row) => row.textContent);
+    expect(rows).toEqual(["Chung · Kho", "Lan"]);
+    fireEvent.click(screen.getByRole("button", { name: /Mai em/ }));
+    expect(navigate).toHaveBeenCalledWith("/teams?team=t1&channel=c1&post=p1");
+    fireEvent.click(screen.getByRole("button", { name: /chào/ }));
+    expect(onOpen).toHaveBeenCalledWith("x");
+    const [first, second] = screen.getAllByRole("button", { name: "quickViews.discardDraft" });
+    fireEvent.click(first!);
+    fireEvent.click(second!);
+    expect(onDiscardChannel).toHaveBeenCalledWith(reply);
+    expect(onDiscard).toHaveBeenCalledWith("x");
+  });
+
   it("shows a view by its choice: when it has messages, always, when unread, or never", () => {
     expect([shows("auto", false, 0), shows("auto", true, 0), shows("always", false, 0), shows("unread", true, 0), shows("unread", true, 2), shows("hide", true, 3)])
       .toEqual([false, true, true, false, true, false]);

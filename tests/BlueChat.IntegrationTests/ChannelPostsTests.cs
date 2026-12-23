@@ -55,6 +55,36 @@ public sealed class ChannelPostsTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task What_is_written_and_not_sent_in_a_channel_is_kept_for_its_writer_and_lists_where_it_belongs()
+    {
+        var (ann, ben, outsider, team, channel) = await TeamAsync();
+        var postId = (await PostAsync(ann, team, channel, null, "Ai trực kho?")).GetProperty("postId").GetGuid();
+        async Task<List<JsonElement>> Drafts(HttpClient client) =>
+            (await StackFixture.DataAsync(await client.GetAsync("/api/v1/teams/drafts"))).EnumerateArray().ToList();
+        Task<HttpResponseMessage> Save(HttpClient client, object draft) => client.PutAsJsonAsync($"{Base(team, channel)}/draft", draft);
+
+        await StackFixture.DataAsync(await Save(ben.Client, new { text = "Mai em", html = "<p>Mai <b>em</b></p>", postId, revision = 1, device = "tab" }));
+        await StackFixture.DataAsync(await Save(ben.Client, new { text = "", subject = "Kế hoạch", revision = 2, device = "tab" }));
+        var drafts = await Drafts(ben.Client);
+        drafts.Should().HaveCount(2);
+        drafts[0].GetProperty("subject").GetString().Should().Be("Kế hoạch");
+        drafts[0].GetProperty("postId").ValueKind.Should().Be(JsonValueKind.Null);
+        drafts[1].GetProperty("postId").GetGuid().Should().Be(postId);
+        drafts[1].GetProperty("postTitle").GetString().Should().Be("Ai trực kho?");
+        drafts[1].GetProperty("html").GetString().Should().Be("<p>Mai <b>em</b></p>");
+        drafts[1].GetProperty("channelId").GetGuid().Should().Be(channel);
+        (await Drafts(ann.Client)).Should().BeEmpty();
+
+        // Sent: emptied, and a save of the same tab that arrives late does not bring it back.
+        await StackFixture.DataAsync(await Save(ben.Client, new { text = "", postId, revision = 4, device = "tab" }));
+        await StackFixture.DataAsync(await Save(ben.Client, new { text = "Mai em", postId, revision = 3, device = "tab" }));
+        (await Drafts(ben.Client)).Should().ContainSingle().Which.GetProperty("postId").ValueKind.Should().Be(JsonValueKind.Null);
+
+        await Expect(await Save(outsider.Client, new { text = "lách" }), HttpStatusCode.NotFound, "team_not_found");
+        await Expect(await Save(ben.Client, new { text = "x", postId = Guid.NewGuid() }), HttpStatusCode.NotFound, "post_not_found");
+    }
+
+    [Fact]
     public async Task Posts_are_only_reached_through_the_team_and_leaving_ends_access()
     {
         var (ann, ben, outsider, team, channel) = await TeamAsync();

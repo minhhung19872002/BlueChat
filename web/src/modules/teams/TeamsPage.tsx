@@ -23,6 +23,8 @@ import { ChannelRole, ChannelType, TeamRole, type ChannelShare, type ChannelPost
 import { onEvent } from "../../realtime/gateway";
 import { useSession } from "../../store/session";
 import { ChannelPosts, revealPostMessage } from "./ChannelPosts";
+import type { PostDraft } from "./useKeptDraft";
+import { CHANNEL_DRAFTS_KEY, channelDraftsApi, type ChannelDraft } from "../../api/channelDrafts";
 import { PollDialog } from "../chat/PollDialog";
 import { PraiseDialog } from "../chat/PraiseDialog";
 import { praiseApi } from "../../api/praise";
@@ -189,6 +191,8 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
   const pins = useQuery({ queryKey: ["teams", selected?.teamId ?? "none", "channel", selected?.channelId ?? "none", "pins"],
     queryFn: () => api.channelPins(selected!.teamId, selected!.channelId), enabled: selected !== null });
   const pinnedIds = useMemo(() => new Set((pins.data?.posts ?? []).map((post) => post.postId)), [pins.data]);
+  // What I have written in channels and not sent (T-943).
+  const channelDrafts = useQuery({ queryKey: CHANNEL_DRAFTS_KEY, queryFn: channelDraftsApi.list });
   // Posts whose every reply the user asked to see, as last loaded.
   const [fullPosts, setFullPosts] = useState<Record<string, ChannelPost>>({});
   const [newestFirst, setNewestFirst] = useState(() => localStorage.getItem("bc.posts.newestFirst") !== "false");
@@ -198,6 +202,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
   const loadCloudFiles = useCallback(() => api.filesOverview("recent"), []);
   useEffect(() => onEvent((event: UserEvent) => {
     if (event.type === "team.changed") void refresh();
+    if (event.type === "channel.draft.changed") void queryClient.invalidateQueries({ queryKey: CHANNEL_DRAFTS_KEY });
     if (event.type === "channel.activity") {
       void queryClient.invalidateQueries({ queryKey: ["teams", (event.payload as { teamId?: string }).teamId ?? "none", "channel"] });
       // The list's "meeting going on" marks follow a meeting starting or ending in a post (T-326).
@@ -589,6 +594,17 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     || selectedChannelInfo?.myChannelRole === ChannelRole.Owner
     || (selectedTeam.myRole === TeamRole.Member && (selectedTeam.settings.membersCanManageTabs ?? true)));
   const tabsKey = ["teams", selected?.teamId ?? "none", "channel", selected?.channelId ?? "none", "tabs"] as const;
+  const keepDraft = (at: { teamId: string; channelId: string }, postId: string | null, draft: PostDraft) => {
+    const place = locate(at.teamId, at.channelId);
+    // Known here at once, so a box opened again before the server answers has it.
+    queryClient.setQueryData<ChannelDraft[]>(CHANNEL_DRAFTS_KEY, (current) => {
+      const others = (current ?? []).filter((item) => item.channelId !== at.channelId || item.postId !== postId);
+      if (!draft.text.trim() && !draft.subject.trim()) return others;
+      return [{ ...at, postId, teamName: place?.team.name ?? "", channelName: place?.channel.name ?? "", postTitle: null, subject: draft.subject || null,
+        text: draft.text, html: draft.html || null, updatedAt: new Date().toISOString() }, ...others];
+    });
+    void channelDraftsApi.save(at.teamId, at.channelId, postId, draft).catch(() => undefined);
+  };
   const channelContent = selected && selectedTeam ? <ChannelView key={selected.channelId} onFilesShown={() => setShowFiles(true)} onLinksShown={() => setShowLinks(true)} onNotesShown={() => setShowNotes(true)}
     onMeetNow={!frozen && canMeetNow ? (title) => void api.meetNow(selected.teamId, selected.channelId, title)
       .then((m) => calls.prepare(m.postId, m.title)).catch(() => undefined) : undefined}
@@ -673,7 +689,14 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
           </>;
         }}
         files={(channelFiles.data ?? []).map((file) => ({ ...file, author: nameOf(file.sentBy), when: formatTime(file.sentAt) }))} /></>}
-    posts={<ChannelPosts newSince={visit?.channelId === selected.channelId ? visit.since : null} layout={locate(selected.teamId, selected.channelId)?.channel.layout === 1 ? "threads" : "posts"} loading={posts.isLoading} nameOf={nameOf} formatTime={formatTime} trustOf={trustOf}
+    posts={<ChannelPosts drafts={{
+      ready: channelDrafts.isFetchedAfterMount,
+      of: (postId) => {
+        const found = (channelDrafts.data ?? []).find((draft) => draft.channelId === selected.channelId && draft.postId === postId);
+        return found ? { subject: found.subject ?? "", text: found.text, html: found.html ?? "" } : null;
+      },
+      save: (postId, draft) => keepDraft(selected, postId, draft),
+    }} newSince={visit?.channelId === selected.channelId ? visit.since : null} layout={locate(selected.teamId, selected.channelId)?.channel.layout === 1 ? "threads" : "posts"} loading={posts.isLoading} nameOf={nameOf} formatTime={formatTime} trustOf={trustOf}
     postLink={(postId, replyId) => `${window.location.origin}/teams?team=${encodeURIComponent(selected.teamId)}&channel=${encodeURIComponent(selected.channelId)}&post=${encodeURIComponent(postId)}${replyId ? `&reply=${encodeURIComponent(replyId)}` : ""}`}
     onJoinMeeting={(postId) => void api.joinChannelMeeting(selected.teamId, selected.channelId, postId)
       .then((m) => calls.prepare(m.postId, m.title)).catch(() => undefined)}

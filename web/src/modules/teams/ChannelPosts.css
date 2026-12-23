@@ -2,11 +2,13 @@
 .bc-posts-toolbar { display: flex; justify-content: flex-end; color: var(--bc-textMuted); font-size: 0.85rem; }
 .bc-posts-toolbar select { margin-inline-start: 0.4rem; border: 1px solid var(--bc-border); border-radius: 0.4rem; background: var(--bc-bg); color: var(--bc-text); font: inherit; padding: 0.15rem 0.3rem; }
 .bc-post-start { align-self: flex-start; display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.55rem 0.9rem; border: 0; border-radius: 0.6rem; background: var(--bc-primary); color: var(--bc-onPrimary); font: inherit; font-weight: 600; cursor: pointer; }
-.bc-post-new { display: grid; gap: 0.5rem; padding: 0.8rem; border: 1px solid var(--bc-border); border-radius: 0.75rem; background: var(--bc-surfaceRaised); }
+.bc-post-new { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; padding: 0.8rem; border: 1px solid var(--bc-border); border-radius: 0.75rem; background: var(--bc-surfaceRaised); }
 .bc-post-new input, .bc-post-new textarea, .bc-post-reply textarea { border: 1px solid var(--bc-border); border-radius: 0.5rem; padding: 0.45rem 0.6rem; background: var(--bc-bg); color: var(--bc-text); font: inherit; }
 .bc-post-new input { font-weight: 600; }
 .bc-post-new textarea { min-block-size: 5rem; resize: vertical; }
-.bc-post-new-actions { display: flex; justify-content: flex-end; gap: 0.5rem; }
+/* The buttons take another row when there is no room: on a phone "Post" stays within reach (BUG-190). */
+.bc-post-new-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.5rem; min-inline-size: 0; }
+.bc-post-new-actions > :is(button, label) { white-space: nowrap; }
 .bc-post-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.9rem; }
 .bc-post { padding: 0.9rem 1rem; border: 1px solid var(--bc-border); border-radius: 0.8rem; background: var(--bc-surface); display: grid; gap: 0.35rem; }
 .bc-post h3 { margin: 0; font-size: 1.05rem; }
@@ -19,9 +21,9 @@
 .bc-post-reply-link { justify-self: start; border: 0; background: transparent; color: var(--bc-primary); font: inherit; font-weight: 600; padding: 0.2rem 0; cursor: pointer; }
 .bc-post-reply { display: grid; grid-template-columns: 1fr auto; gap: 0.4rem; align-items: end; }
 /* A reply's files (T-442): the chips under the text across the row, "Attach" beside Send. */
-.bc-post-reply:has(> .bc-post-new-actions) { grid-template-columns: 1fr auto auto; }
+.bc-post-reply:has(> .bc-post-new-actions) { grid-template-columns: minmax(0, 1fr) auto; }
 .bc-post-reply:has(> .bc-post-new-actions) > :is(.bc-rich, ul, p, [role="dialog"]) { grid-column: 1 / -1; }
-.bc-post-reply:has(> .bc-post-new-actions) > .bc-post-new-actions { grid-column: 2; }
+.bc-post-reply:has(> .bc-post-new-actions) > .bc-post-new-actions { grid-column: 1; }
 .bc-post-reply textarea { min-block-size: 2.6rem; resize: vertical; }
 .bc-post-reply .bc-composer-error { grid-column: 1 / -1; }
 .bc-post-replied-in { justify-self: start; border: 0; background: transparent; color: var(--bc-textMuted); font: inherit; font-size: 0.85rem; padding: 0; cursor: pointer; text-decoration: underline; }
@@ -67,7 +69,7 @@
 .bc-threads-main { display: flex; flex-direction: column; gap: 0.75rem; flex: 1; min-inline-size: 0; padding: 1rem 1.75rem; overflow-y: auto; }
 .bc-threads-main .bc-post-list { margin-block-start: auto; }
 .bc-thread-root.is-open { border-color: var(--bc-primary); }
-.bc-thread-compose { display: grid; gap: 0.4rem; position: sticky; inset-block-end: 0; padding: 0.6rem; border: 1px solid var(--bc-border); border-radius: 0.75rem; background: var(--bc-surfaceRaised); }
+.bc-thread-compose { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.4rem; position: sticky; inset-block-end: 0; padding: 0.6rem; border: 1px solid var(--bc-border); border-radius: 0.75rem; background: var(--bc-surfaceRaised); }
 .bc-thread-compose textarea { min-block-size: 2.8rem; resize: vertical; border: 1px solid var(--bc-border); border-radius: 0.5rem; padding: 0.45rem 0.6rem; background: var(--bc-bg); color: var(--bc-text); font: inherit; }
 .bc-thread-panel { inline-size: min(26rem, 45%); flex: none; display: flex; flex-direction: column; gap: 0.5rem; padding: 1rem; border-inline-start: 1px solid var(--bc-border); background: var(--bc-surface); overflow-y: auto; }
 .bc-thread-panel header { display: flex; align-items: center; justify-content: space-between; }

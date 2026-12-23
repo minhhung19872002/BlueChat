@@ -703,6 +703,20 @@ public sealed class Draft : Entity
     public string Body { get; set; } = "{}";
 }
 
+/// <summary>What someone has written in a channel and not sent (T-943): one per person and place.</summary>
+public sealed class ChannelDraft : Entity
+{
+    public Guid UserId { get; set; }
+
+    public Guid ChannelId { get; set; }
+
+    /// <summary>The post it replies to; <see cref="Guid.Empty"/> for a new post.</summary>
+    public Guid PostId { get; set; }
+
+    /// <summary>jsonb: subject and text.</summary>
+    public string Body { get; set; } = "{}";
+}
+
 public enum ScheduledMessageStatus
 {
     Pending,

@@ -20,6 +20,7 @@ import type { TFunction } from "i18next";
 import { api } from "../../api/client";
 import { withDlpReason } from "../../api/dlp";
 import { nextDraftRevision } from "../../api/draftRevision";
+import { CHANNEL_DRAFTS_KEY, channelDraftsApi, type ChannelDraft } from "../../api/channelDrafts";
 import { ConversationType, Importance, MessageKind, ReminderStatus, type ChatSection, type Conversation, type Draft, type ChatMessage, type TeamTag, type UserEvent } from "../../api/types";
 import { onEvent } from "../../realtime/gateway";
 import { useSession } from "../../store/session";
@@ -219,6 +220,7 @@ export default function ChatPage() {
   const [savedWhere, setSavedWhere] = useState<"All" | "Chats" | "Channels">("All");
   const [urgentAlert, setUrgentAlert] = useState<{ conversationId: string; text: string } | null>(null);
   const self = useQuery({ queryKey: ["chat", "self"], queryFn: api.selfConversation, staleTime: Infinity });
+  const channelDrafts = useQuery({ queryKey: CHANNEL_DRAFTS_KEY, queryFn: channelDraftsApi.list, enabled: self.isSuccess });
   const drafts = useQuery({ queryKey: ["chat", "drafts"], queryFn: api.drafts, enabled: self.isSuccess });
   const chats = useQuery({ queryKey: chatsKey, queryFn: api.conversations, enabled: self.isSuccess });
   const catchUpCount = catchUpDeck(chats.data ?? [], "recent").length + followedDeck(followedForCatchUp.data ?? []).length;
@@ -462,6 +464,7 @@ export default function ChatPage() {
         void queryClient.invalidateQueries({ queryKey: ["chat", "sections"] });
       }
       if (event.type === "chat.scheduled.sent" || event.type === "chat.scheduled.failed") void queryClient.invalidateQueries({ queryKey: ["chat", selectedId ?? "none", "scheduled"] });
+      if (event.type === "channel.draft.changed") void queryClient.invalidateQueries({ queryKey: CHANNEL_DRAFTS_KEY });
       if (event.type === "chat.draft.changed") void queryClient.invalidateQueries({ queryKey: ["chat", "drafts"] });
       if (event.type === "chat.urgent.reminder") {
         const conversationId = typingConversation(event.payload);
@@ -916,14 +919,22 @@ export default function ChatPage() {
       section: <>
         {catchUpCount > 0 && <button type="button" className="bc-catchup-open" aria-pressed={catchingUp}
           onClick={() => { setQuickView(null); setCatchingUp((open) => !open); }}>{t("chat.catchUp.open", { count: catchUpCount })}</button>}
-        <QuickViewsSection selected={quickView} onSelect={(view) => { setCatchingUp(false); setQuickView(view); }} drafts={drafts.data ?? []} />
+        <QuickViewsSection selected={quickView} onSelect={(view) => { setCatchingUp(false); setQuickView(view); }} drafts={drafts.data ?? []} channelDrafts={channelDrafts.data} />
       </>,
       panel: catchingUp ? <CatchUp conversations={chats.data ?? []} titleOf={(id) => titles.get(id) ?? t("chat.conversation")} nameOf={person}
           onOpen={(id) => { setCatchingUp(false); setSelectedId(id); }} onClose={() => setCatchingUp(false)}
           onOpenPost={(post) => navigate(`/teams?team=${post.teamId}&channel=${post.channelId}&post=${post.postId}`)} />
         : quickView === "mentions" ? <MentionsPanel /> : quickView === "tagMentions" ? <MentionsPanel tagsOnly /> : quickView === "followed" ? <FollowedPanel /> : quickView === "discover" ? <DiscoverPanel />
         : quickView === "reminders" ? <RemindersPanel nameOf={person} />
-        : quickView === "drafts" ? <DraftsPanel drafts={drafts.data ?? []} titleOf={(id) => titles.get(id) ?? t("chat.conversation")} onOpen={(id) => { setQuickView(null); setSelectedId(id); }} />
+        : quickView === "drafts" ? <DraftsPanel drafts={drafts.data ?? []} channelDrafts={channelDrafts.data}
+          onDiscard={(id) => {
+            queryClient.setQueryData<Draft[]>(["chat", "drafts"], (current) => current?.filter((item) => item.conversationId !== id));
+            void api.saveDraft(id, "", null, 0, "", nextDraftRevision()).catch(() => undefined);
+          }}
+          onDiscardChannel={(gone) => {
+            queryClient.setQueryData<ChannelDraft[]>(CHANNEL_DRAFTS_KEY, (current) => current?.filter((item) => item !== gone));
+            void channelDraftsApi.save(gone.teamId, gone.channelId, gone.postId, { text: "" }).catch(() => undefined);
+          }} titleOf={(id) => titles.get(id) ?? t("chat.conversation")} onOpen={(id) => { setQuickView(null); setSelectedId(id); }} />
         : null,
     }}
     reminders={{ open: showReminders, due: dueReminders, panel: <RemindersPanel nameOf={person} />, onSet: (messageId, at) => api.setReminder(messageId, at.toISOString()), onToggle: () => setQuickView((open) => open === "reminders" ? null : "reminders") }} onUnsave={unsave}

@@ -1780,6 +1780,9 @@
     "customDelete": "Delete :{name}:"
   },
   "posts": {
+    "discardDraft": "Discard draft",
+    "closeDraft": "Close and keep draft",
+    "continueDraft": "Draft: {text}",
     "copyTabLink": "Copy link to the {name} tab",
     "tabLinkCopied": "Link to the tab copied",
     "calendarAddMine": "Add {title} to my calendar",
@@ -4543,6 +4546,9 @@
     "emptyTagMentions": "No tag mentions yet.",
     "emptyFollowed": "You follow no threads. Posts you write or reply to are followed for you.",
     "emptyDrafts": "No drafts.",
+    "replyDraft": "Reply in “{post}”",
+    "postDraft": "New post",
+    "discardDraft": "Discard the draft in {name}",
     "view": {
       "mentions": "@Mentions",
       "tagMentions": "Tag mentions",

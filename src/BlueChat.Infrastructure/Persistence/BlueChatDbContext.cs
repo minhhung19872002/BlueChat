@@ -57,6 +57,8 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<Draft> Drafts => Set<Draft>();
 
+    public DbSet<ChannelDraft> ChannelDrafts => Set<ChannelDraft>();
+
     public DbSet<FileItem> Files => Set<FileItem>();
 
     public DbSet<FileOpen> FileOpens => Set<FileOpen>();
@@ -1259,6 +1261,14 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.ToTable("drafts", "chat");
             e.Property(x => x.Body).HasColumnType("jsonb");
             e.HasIndex(x => new { x.TenantId, x.UserId, x.ConversationId }).IsUnique().HasFilter("deleted_at IS NULL");
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<ChannelDraft>(e =>
+        {
+            e.ToTable("channel_drafts", "chat");
+            e.Property(x => x.Body).HasColumnType("jsonb");
+            e.HasIndex(x => new { x.TenantId, x.UserId, x.ChannelId, x.PostId }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 
