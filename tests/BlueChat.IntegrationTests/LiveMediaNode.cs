@@ -53,7 +53,14 @@ internal sealed class LiveMediaNode : IAsyncDisposable
         {
             while (await timer.WaitForNextTickAsync(stop.Token))
             {
-                await MediaNodes.ReportAsync(valkey.GetDatabase(), info with { ReportedAt = DateTimeOffset.UtcNow }, new Dictionary<Guid, int>());
+                try
+                {
+                    await MediaNodes.ReportAsync(valkey.GetDatabase(), info with { ReportedAt = DateTimeOffset.UtcNow }, new Dictionary<Guid, int>());
+                }
+                catch (RedisTimeoutException)
+                {
+                    // One late beat on a busy machine: the next one is 5 seconds away, well inside the expiry.
+                }
             }
         }
         catch (OperationCanceledException)

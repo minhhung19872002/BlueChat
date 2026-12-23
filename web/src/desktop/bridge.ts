@@ -4,10 +4,12 @@
  * BlueChat.Desktop.Core.BridgeMessage: to the host `notify` (title, body, path), `badge` (count) and `keepOnTop`; from the host
  * `navigate` (a path on this server), `toggleMute`, `keptOnTop` (whether the window is pinned on top, T-469) and `screenLocked`
  * (Windows was locked, T-681), `windowsQuiet` (its "Do not disturb", T-909) and `reply` (what the person wrote in a chat message's notification, T-902).
+ * An incoming call (T-945): `ring` and `ringEnd` to the host, `ringAnswer` from it.
  */
 export type HostMessage = { type: "navigate"; path: string } | { type: "toggleMute" } | { type: "keptOnTop"; on: boolean }
   | { type: "startsWithWindows"; on: boolean } | { type: "screenLocked" }
-  | { type: "windowsQuiet"; on: boolean } | { type: "reply"; chat: string; body: string };
+  | { type: "windowsQuiet"; on: boolean } | { type: "reply"; chat: string; body: string }
+  | { type: "ringAnswer"; call: string; answer: "decline" | "audio" | "video" };
 
 /** "Turn off my camera and mic when my screen locks" (T-681), a choice of this device's app. */
 export const LOCK_OFF_KEY = "bc.desktop.lockOff";
@@ -28,6 +30,16 @@ export const inDesktopApp = (): boolean => webview() !== null;
 /** A notification of the app (shown only while its window is not in front); with `chat`, it can be answered in place (T-902). */
 export function notifyHost(title: string, body: string, path: string, chat?: string): void {
   webview()?.postMessage(JSON.stringify({ type: "notify", title, body, path, ...(chat ? { chat } : {}) }));
+}
+
+/** An incoming call (T-945), shown on a card while the app's window is not in front; `buttons`: decline, answer, answer with video. */
+export function ringHost(call: string, title: string, body: string, buttons: string[]): void {
+  webview()?.postMessage(JSON.stringify({ type: "ring", call, title, body, buttons }));
+}
+
+/** It rings no more: answered, declined or over. */
+export function ringEndHost(): void {
+  webview()?.postMessage(JSON.stringify({ type: "ringEnd" }));
 }
 
 /** Ctrl+Shift+T (T-410): the window on top of others, or no longer, as the tray's "Keep window on top" (T-318). */
@@ -91,6 +103,9 @@ export function onHost(handler: (message: HostMessage) => void): () => void {
     else if (message.type === "reply") {
       const { chat, body } = data as { chat?: unknown; body?: unknown };
       if (typeof chat === "string" && typeof body === "string" && body.trim()) handler({ type: "reply", chat, body });
+    } else if (message.type === "ringAnswer") {
+      const { call, body } = data as { call?: unknown; body?: unknown };
+      if (typeof call === "string" && (body === "decline" || body === "audio" || body === "video")) handler({ type: "ringAnswer", call, answer: body });
     } else if (message.type === "navigate" && typeof message.path === "string" && message.path.startsWith("/") && !message.path.startsWith("//")) {
       handler({ type: "navigate", path: message.path });
     }

@@ -478,6 +478,7 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
   const hangUp = useCallback(() => {
     active?.connection.leave();
     if (active) maybeSurvey(active.call.id);
+    if (active && !active.meetingId) void callsApi.hangUp(active.call.id).catch(() => undefined);
     setActive(null);
     setSnapshot(null);
   }, [active, maybeSurvey]);
@@ -561,7 +562,7 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
     <CallContext.Provider value={value}>
       {children}
       {survey && !active && <CallSurvey callId={survey} onDone={() => setSurvey(null)} />}
-      {ringing && active?.call.id !== ringing.call.id && <IncomingCall callerName={ringing.callerName} groupCall={ringing.groupCall === true} place={ringing.place ?? null} video={ringing.call.video}
+      {ringing && active?.call.id !== ringing.call.id && <IncomingCall key={ringing.call.id} callId={ringing.call.id} callerName={ringing.callerName} groupCall={ringing.groupCall === true} place={ringing.place ?? null} video={ringing.call.video}
         screenShare={ringing.call.screenShare === true} waiting={active !== null} topic={ringingContext?.topic ?? null}
         scamSuspected={ringing.scamSuspected === true} onBehalfOf={ringing.onBehalfOf ?? null}
         quiet={ringing.onBehalfOfId != null && groupNotifications?.[ringing.onBehalfOfId] === "banner"}
@@ -616,7 +617,7 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
               onClick={() => void callsApi.merge(active.call.id, h.call.id).then(() => endHeld(h.call.id)).catch(() => setError(t("call.mergeFailed")))}>
               {t("call.merge")}</button>}
             <button type="button" className="bc-call-decline" aria-label={h.meetingId ? t("call.leaveHeldMeeting") : t("call.endHeld", { name: names })}
-              onClick={() => endHeld(h.call.id)}>{t(h.meetingId ? "call.leaveHeld" : "call.end")}</button>
+              onClick={() => { if (!h.meetingId) void callsApi.hangUp(h.call.id).catch(() => undefined); endHeld(h.call.id); }}>{t(h.meetingId ? "call.leaveHeld" : "call.end")}</button>
           </li>;
         })}</ul>
       </aside>}

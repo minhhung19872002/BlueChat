@@ -61,7 +61,7 @@ public sealed class CallsTests(StackFixture stack)
     {
         // T-718 (Microsoft Support "Join a Microsoft Teams meeting on a second device", read 2026-12-16).
         var (alice, bob, chat) = await DirectChatAsync();
-        await NodeUpAsync("node-2dev");
+        await using var liveNode = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-2dev");
         var callId = (await DataAsync(await alice.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }))).GetProperty("id").GetGuid();
         var first = await DataAsync(await alice.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
         first.GetProperty("elsewhere").GetBoolean().Should().BeFalse();
@@ -89,7 +89,7 @@ public sealed class CallsTests(StackFixture stack)
     {
         // T-663: Duration "30 hours" for meetings and events.
         var (alice, bob, chat) = await DirectChatAsync();
-        await NodeUpAsync("node-30h");
+        await using var liveNode = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-30h");
         var callId = (await DataAsync(await alice.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }))).GetProperty("id").GetGuid();
         await DataAsync(await alice.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
         await DataAsync(await bob.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
@@ -156,7 +156,7 @@ public sealed class CallsTests(StackFixture stack)
     public async Task A_call_rings_the_other_person_and_their_ticket_is_signed_for_the_chosen_node()
     {
         var (alice, bob, chat) = await DirectChatAsync();
-        await NodeUpAsync("node-a");
+        await using var liveNode = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-a");
         await using var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection);
         var rang = new TaskCompletionSource<UserEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
         await valkey.GetSubscriber().SubscribeAsync(ValkeyUserEventPublisher.ChannelFor(bob.Id), (_, value) =>
@@ -217,7 +217,7 @@ public sealed class CallsTests(StackFixture stack)
     public async Task Someone_outside_the_chat_is_added_to_the_call_rings_and_may_join()
     {
         var (alice, bob, chat) = await DirectChatAsync();
-        await NodeUpAsync("node-e");
+        await using var liveNode = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-e");
         var carol = await PersonAsync(alice.User.Tenant, "Carol");
         var dan = await PersonAsync(alice.User.Tenant, "Dan");
         var callId = (await DataAsync(await alice.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }))).GetProperty("id").GetGuid();
@@ -256,7 +256,7 @@ public sealed class CallsTests(StackFixture stack)
         none.StatusCode.Should().Be((HttpStatusCode)503);
         (await none.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().Should().Be("media_unavailable");
 
-        await NodeUpAsync("node-b");
+        await using var liveNode = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-b");
         var both = await Task.WhenAll(
             alice.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }),
             bob.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }));
@@ -273,7 +273,7 @@ public sealed class CallsTests(StackFixture stack)
     public async Task An_unanswered_call_becomes_a_missed_call_in_the_chat_and_in_the_activity_feed()
     {
         var (alice, bob, chat) = await DirectChatAsync();
-        await NodeUpAsync("node-c");
+        await using var liveNode = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-c");
         var call = await DataAsync(await alice.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }));
         var callId = call.GetProperty("id").GetGuid();
         var started = call.GetProperty("startedAt").GetDateTimeOffset();
@@ -324,10 +324,38 @@ public sealed class CallsTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Hanging_up_stops_the_ringing_and_ends_a_one_to_one_call_for_both_but_not_a_group_call()
+    {
+        var (alice, bob, chat) = await DirectChatAsync();
+        await using var liveNode = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-h");
+        async Task<Guid> CallAsync() => (await DataAsync(await alice.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }))).GetProperty("id").GetGuid();
+        async Task<CallState> HangUpAsync(HttpClient client, Guid call) =>
+            (CallState)(await DataAsync(await client.PostAsync($"/api/v1/calls/{call}/hang-up", null))).GetProperty("state").GetInt32();
+
+        // Alice gives up before Bob answers: his phone stops ringing at once and he has a missed call.
+        var first = await CallAsync();
+        await DataAsync(await alice.Client.PostAsync($"/api/v1/calls/{first}/ticket", null));
+        (await HangUpAsync(bob.Client, first)).Should().Be(CallState.Ringing, "only the caller can give up; Bob declines");
+        (await HangUpAsync(alice.Client, first)).Should().Be(CallState.Ended);
+
+        // Answered: over for both when either hangs up, unless one of them is in on a second device.
+        var second = await CallAsync();
+        second.Should().NotBe(first);
+        await DataAsync(await alice.Client.PostAsync($"/api/v1/calls/{second}/ticket", null));
+        await DataAsync(await bob.Client.PostAsync($"/api/v1/calls/{second}/ticket", null));
+        await NodeUpAsync("node-h", (second, 3));
+        (await HangUpAsync(bob.Client, second)).Should().Be(CallState.Active);
+        await NodeUpAsync("node-h", (second, 2));
+        (await HangUpAsync(bob.Client, second)).Should().Be(CallState.Ended);
+        (await HangUpAsync(alice.Client, second)).Should().Be(CallState.Ended, "hanging up twice changes nothing");
+        (await CallMessagesAsync(bob, chat)).Select(m => m.GetProperty("event").GetProperty("type").GetString()).Should().Equal("call.missed", "call.ended");
+    }
+
+    [Fact]
     public async Task Declining_a_one_to_one_call_ends_it_and_an_answered_call_ends_after_being_empty_for_30_seconds()
     {
         var (alice, bob, chat) = await DirectChatAsync();
-        await NodeUpAsync("node-d");
+        await using var liveNode = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-d");
         var first = (await DataAsync(await alice.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }))).GetProperty("id").GetGuid();
         (await DataAsync(await bob.Client.PostAsync($"/api/v1/calls/{first}/decline", null))).GetProperty("state").GetInt32().Should().Be((int)CallState.Ended);
 

@@ -300,6 +300,10 @@ public sealed class CallsController(IMediator mediator) : ControllerBase
     [HttpPost("calls/{callId:guid}/decline")]
     public async Task<ApiResponse<CallDto>> Decline(Guid callId, CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new DeclineCall(callId), ct));
 
+    /// <summary>I hang up: an unanswered call stops ringing, a one-on-one call ends for both (BUG-197).</summary>
+    [HttpPost("calls/{callId:guid}/hang-up")]
+    public async Task<ApiResponse<CallDto>> HangUp(Guid callId, CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new HangUpCall(callId), ct));
+
     public sealed record GuestJoinBody(string? Name, string? Passcode, string? WebinarToken = null, bool Consent = false, bool Automated = false,
         string? Email = null, string? EmailCode = null, string? Captcha = null);
 

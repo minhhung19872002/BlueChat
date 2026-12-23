@@ -21,7 +21,11 @@ internal sealed class NotificationWindow : Form
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 250 };
     private readonly TextBox? _answer;
     private readonly string? _chat;
+    private readonly string? _call;
     private DateTime _until = DateTime.UtcNow + Stay;
+
+    /// <summary>A call rings until the page says it ended; this only clears a card whose page went away.</summary>
+    private static readonly TimeSpan LongestRing = TimeSpan.FromMinutes(2);
 
     /// <summary>Shows a notification, unless Windows says the person is presenting, in a full-screen app or away.</summary>
     public static void Show(BridgeMessage message, Action open, Action<string> reply)
@@ -37,7 +41,7 @@ internal sealed class NotificationWindow : Form
             old.Close();
         }
 
-        while (Open.Count >= Most && Open.Find(w => !w.Writing) is { } oldest)
+        while (Open.Count >= Most && Open.Find(w => !w.Writing && w._call is null) is { } oldest)
         {
             oldest.Close();
         }
@@ -46,6 +50,29 @@ internal sealed class NotificationWindow : Form
         Open.Add(window);
         Arrange();
         window.Show();
+    }
+
+    /// <summary>An incoming call while the window is not in front (T-945): stays until answered, declined or over.</summary>
+    public static void Ring(BridgeMessage message, Action open, Action<string> answer)
+    {
+        if (Open.Exists(w => w._call == message.Call) || SHQueryUserNotificationState(out var state) == 0 && state is not (AcceptsNotifications or WindowsStoreApp))
+        {
+            return;
+        }
+
+        EndRing();
+        var window = new NotificationWindow(message, open, answer);
+        Open.Add(window);
+        Arrange();
+        window.Show();
+    }
+
+    public static void EndRing()
+    {
+        foreach (var window in Open.Where(w => w._call is not null).ToList())
+        {
+            window.Close();
+        }
     }
 
     /// <summary>Where notifications show and how big they are, for the ones open now too (the size from the next one).</summary>
@@ -61,6 +88,12 @@ internal sealed class NotificationWindow : Form
     private NotificationWindow(BridgeMessage message, Action open, Action<string> reply)
     {
         _chat = message.Chat;
+        _call = message.Buttons is null ? null : message.Call;
+        if (_call is not null)
+        {
+            _until = DateTime.UtcNow + LongestRing;
+        }
+
         var dark = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1) is 0;
         var (back, text, soft) = SystemInformation.HighContrast ? (SystemColors.Window, SystemColors.WindowText, SystemColors.WindowText)
             : dark ? (Color.FromArgb(32, 36, 44), Color.White, Color.FromArgb(200, 206, 216)) : (Color.White, Color.FromArgb(24, 28, 36), Color.FromArgb(75, 83, 97));
@@ -75,8 +108,8 @@ internal sealed class NotificationWindow : Form
         Font = new Font("Segoe UI", 9.5f);
         Text = AccessibleName = message.Title;
         // Compact shows one line of the text instead of two.
-        var lines = _compact ? 24 : 50;
-        ClientSize = new Size(Px(360), Px((message.Chat is null ? 42 : 82) + lines));
+        var lines = _call is not null && string.IsNullOrEmpty(message.Body) ? 0 : _compact && _call is null ? 24 : 50;
+        ClientSize = new Size(Px(360), Px((message.Chat is null && _call is null ? 42 : 82) + lines));
         Padding = new Padding(Px(14), Px(10), Px(10), Px(10));
 
         var close = new Button { Text = "\u00d7", AccessibleName = Texts.Close, FlatStyle = FlatStyle.Flat, Size = new Size(Px(26), Px(26)), Location = new Point(ClientSize.Width - Px(32), Px(6)), TabStop = false };
@@ -85,7 +118,7 @@ internal sealed class NotificationWindow : Form
         var title = new Label { Text = message.Title, Font = new Font(Font, FontStyle.Bold), AutoEllipsis = true, UseMnemonic = false,
             Bounds = new Rectangle(Px(14), Px(10), ClientSize.Width - Px(52), Px(20)) };
         var body = new Label { Text = message.Body, ForeColor = soft, AutoEllipsis = true, UseMnemonic = false,
-            Bounds = new Rectangle(Px(14), Px(32), ClientSize.Width - Px(28), Px(lines - 4)) };
+            Bounds = new Rectangle(Px(14), Px(32), ClientSize.Width - Px(28), Px(Math.Max(0, lines - 4))) };
         Controls.AddRange([close, title, body]);
         foreach (Control part in new Control[] { this, title, body })
         {
@@ -110,11 +143,38 @@ internal sealed class NotificationWindow : Form
             Controls.AddRange([_answer, send]);
         }
 
+        if (_call is not null)
+        {
+            var labels = message.Buttons!;
+            var width = (ClientSize.Width - Px(28) - Px(8) * (labels.Count - 1)) / labels.Count;
+            // Answering first, declining last, as in the page.
+            for (var i = 0; i < labels.Count; i++)
+            {
+                var answer = BridgeMessage.RingAnswers[labels.Count - 1 - i];
+                var button = new Button { Text = labels[labels.Count - 1 - i], AutoEllipsis = true, UseMnemonic = false, Cursor = Cursors.Hand, TabIndex = i,
+                    Bounds = new Rectangle(Px(14) + i * (width + Px(8)), Px(42 + lines), width, Px(30)) };
+                if (!SystemInformation.HighContrast)
+                {
+                    button.FlatStyle = FlatStyle.Flat;
+                    button.FlatAppearance.BorderSize = 0;
+                    button.ForeColor = Color.White;
+                    button.BackColor = answer == "decline" ? Color.FromArgb(180, 35, 48) : Color.FromArgb(24, 112, 62);
+                }
+
+                button.Click += (_, _) =>
+                {
+                    Close();
+                    reply(answer);
+                };
+                Controls.Add(button);
+            }
+        }
+
         KeyPreview = true;
         KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) Close(); };
         _timer.Tick += (_, _) =>
         {
-            if (Writing || Bounds.Contains(Cursor.Position))
+            if (_call is null && (Writing || Bounds.Contains(Cursor.Position)))
             {
                 _until = DateTime.UtcNow + Stay;
             }

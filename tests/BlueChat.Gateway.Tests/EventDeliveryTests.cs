@@ -4,9 +4,11 @@ using BlueChat.Gateway;
 using BlueChat.Infrastructure.Persistence;
 using BlueChat.Infrastructure.Realtime;
 using BlueChat.TestSupport;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BlueChat.Gateway.Tests;
 
@@ -21,6 +23,43 @@ public sealed class EventDeliveryTests(GatewayFixture f)
         var db = scope.ServiceProvider.GetRequiredService<BlueChatDbContext>();
         var row = await db.Users.IgnoreQueryFilters().SingleAsync(x => x.BlueIdUserId == u.Subject);
         return (row.TenantId, row.Id);
+    }
+
+    /// <summary>Real time, but timers tick every 50 ms.</summary>
+    private sealed class QuickTimers : TimeProvider
+    {
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) =>
+            base.CreateTimer(callback, state, TimeSpan.FromMilliseconds(50), TimeSpan.FromMilliseconds(50));
+    }
+
+    [Fact]
+    public async Task A_valkey_failure_while_refreshing_the_slots_does_not_stop_the_node_and_the_next_round_catches_up()
+    {
+        // BUG-198: a value of the wrong type makes the refresh fail as a slow or restarting Valkey does.
+        var user = Guid.NewGuid();
+        var db = f.Valkey.GetDatabase();
+        var key = UserConnectionLimiter.KeyFor(user);
+        await db.StringSetAsync(key, "not a sorted set");
+        var registry = new ConnectionRegistry();
+        registry.Add(new LocalConnection("c-1", Guid.NewGuid(), user, null!));
+        var services = f.Node1.Services;
+        using var relay = new ValkeyRelay(f.Valkey, registry, services.GetRequiredService<IHubContext<EventsHub>>(),
+            new UserConnectionLimiter(f.Valkey, services.GetRequiredService<GatewayOptions>(), TimeProvider.System), new QuickTimers(),
+            NullLogger<ValkeyRelay>.Instance);
+        await relay.StartAsync(CancellationToken.None);
+        await relay.Ready.WaitAsync(Wait);
+        await Task.Delay(500);
+        relay.ExecuteTask!.IsCompleted.Should().BeFalse("the node goes on");
+
+        await db.KeyDeleteAsync(key);
+        for (var i = 0; i < 100 && await db.SortedSetScoreAsync(key, "c-1") is null; i++)
+        {
+            await Task.Delay(100);
+        }
+
+        (await db.SortedSetScoreAsync(key, "c-1")).Should().NotBeNull("the slot is refreshed once Valkey answers again");
+        await relay.StopAsync(CancellationToken.None);
+        await db.KeyDeleteAsync(key);
     }
 
     private static UserEvent Event(Guid tenant, Guid user, int seq, string source = "test") =>

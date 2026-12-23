@@ -24,11 +24,7 @@ public sealed class CallHandlingTests(StackFixture stack)
         var bob = await PersonAsync(tenant, "Bob");
         var cara = await PersonAsync(tenant, "Cara");
         var dan = await PersonAsync(tenant, "Dan");
-        await using (var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection))
-        {
-            await MediaNodes.ReportAsync(valkey.GetDatabase(), new MediaNodeInfo("node-fwd", "wss://node-fwd.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow),
-                new Dictionary<Guid, int>());
-        }
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-fwd");
 
         var chat = (await DataAsync(await alice.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = bob.Id }))).GetProperty("id").GetGuid();
 
@@ -319,11 +315,7 @@ public sealed class CallHandlingTests(StackFixture stack)
         var alice = await PersonAsync(tenant, "Alice");
         var bob = await PersonAsync(tenant, "Bob");
         var cara = await PersonAsync(tenant, "Cara");
-        await using (var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection))
-        {
-            await MediaNodes.ReportAsync(valkey.GetDatabase(), new MediaNodeInfo("node-fwp", "wss://node-fwp.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow),
-                new Dictionary<Guid, int>());
-        }
+        await using var liveNode = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-fwp");
 
         var tenantId = (await DataAsync(await bob.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
         var (scope, db) = stack.Db(tenantId);
@@ -362,11 +354,7 @@ public sealed class CallHandlingTests(StackFixture stack)
         var tenant = "moh-" + Guid.NewGuid().ToString("N")[..10];
         var alice = await PersonAsync(tenant, "Alice");
         var bob = await PersonAsync(tenant, "Bob");
-        await using (var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection))
-        {
-            await MediaNodes.ReportAsync(valkey.GetDatabase(), new MediaNodeInfo("node-moh", "wss://node-moh.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow),
-                new Dictionary<Guid, int>());
-        }
+        await using var liveNode = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-moh");
 
         var chat = (await DataAsync(await alice.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = bob.Id }))).GetProperty("id").GetGuid();
         var callId = (await CallAsync(alice, chat)).GetProperty("id").GetGuid();
@@ -400,11 +388,7 @@ public sealed class CallHandlingTests(StackFixture stack)
         var alice = await PersonAsync(tenant, "Alice");
         var bob = await PersonAsync(tenant, "Bob");
         var cara = await PersonAsync(tenant, "Cara");
-        await using (var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection))
-        {
-            await MediaNodes.ReportAsync(valkey.GetDatabase(), new MediaNodeInfo("node-rtt", "wss://node-rtt.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow),
-                new Dictionary<Guid, int>());
-        }
+        await using var liveNode = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-rtt");
 
         async Task<BlueChat.Media.CallPermissions> PermissionsAsync(Person who, Guid callId)
         {
@@ -502,6 +486,7 @@ public sealed class CallHandlingTests(StackFixture stack)
         var dan = await PersonAsync(tenant, "Dan");
         var chat = (await DataAsync(await alice.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = bob.Id }))).GetProperty("id").GetGuid();
         await using var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection);
+        await using var live = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-ringback");
         var node = new MediaNodeInfo("node-ringback", "wss://node-ringback.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow);
         await MediaNodes.ReportAsync(valkey.GetDatabase(), node, new Dictionary<Guid, int>());
         var callId = (await CallAsync(alice, chat)).GetProperty("id").GetGuid();

@@ -39,7 +39,15 @@ public sealed class ValkeyRelay(
         {
             while (await timer.WaitForNextTickAsync(stoppingToken))
             {
-                await limiter.RefreshAsync(registry.All().Select(c => (c.UserId, c.ConnectionId)));
+                try
+                {
+                    await limiter.RefreshAsync(registry.All().Select(c => (c.UserId, c.ConnectionId)));
+                }
+                catch (Exception error) when (error is RedisException or TimeoutException)
+                {
+                    // Letting it out would stop the whole node and drop everyone on it (BUG-198); a slot outlasts two missed rounds.
+                    log.LogWarning(error, "Could not refresh the connection slots; trying again in the next round");
+                }
             }
         }
         catch (OperationCanceledException)
@@ -52,7 +60,7 @@ public sealed class ValkeyRelay(
                 await events.UnsubscribeAsync();
                 await control.UnsubscribeAsync();
             }
-            catch (Exception error) when (error is ObjectDisposedException or RedisConnectionException)
+            catch (Exception error) when (error is ObjectDisposedException or RedisException or TimeoutException)
             {
                 // Shutting down: the connection went first (BUG-073); there is nothing left to unsubscribe from.
             }

@@ -115,6 +115,12 @@ public sealed class DesktopCoreTests
         BridgeMessage.Parse("""{"type":"notify","title":"Ann","chat":"../x"}""")!.Chat.Should().BeNull();
         BridgeMessage.Parse("""{"type":"banners","corner":"topLeft","on":true}""")!.Should().Be(new BridgeMessage("banners", On: true, Corner: "topLeft")); // T-903
         new BridgeMessage("reply", Body: "ok", Chat: "c1").ToJson().Should().Be("""{"type":"reply","body":"ok","chat":"c1"}""");
+        // An incoming call (T-945): two or three buttons with words, and a call that is a real id.
+        var ring = BridgeMessage.Parse("""{"type":"ring","title":"Ann","call":"0193e6a0-0000-7000-8000-000000000001","buttons":["No","Yes","Video"]}""")!;
+        ring.Call.Should().Be("0193e6a0-0000-7000-8000-000000000001");
+        ring.Buttons.Should().Equal("No", "Yes", "Video");
+        BridgeMessage.Parse("""{"type":"ring","title":"Ann","call":"x","buttons":["No"]}""")!.Should().Match<BridgeMessage>(m => m.Call == null && m.Buttons == null);
+        BridgeMessage.RingAnswers.Should().Equal("decline", "audio", "video");
     }
 }
 

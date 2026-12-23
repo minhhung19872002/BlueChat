@@ -15,6 +15,7 @@ const consentOf = vi.fn();
 const started = vi.fn();
 const mergeCalls = vi.fn((_id: string, _from: string) => Promise.resolve({}));
 const getCall = vi.fn((id: string) => Promise.resolve({ ...call, id }));
+const hungUp = vi.fn((_id: string) => Promise.resolve());
 const holdCall = vi.fn((_id: string, _on: boolean) => Promise.resolve());
 const setE2eeKey = vi.fn((id: string, _key: string) => Promise.resolve({ ...call, id }));
 let startedCall: Record<string, unknown> = call;
@@ -22,7 +23,7 @@ let joined: () => Promise<void> = () => new Promise(() => undefined);
 vi.mock("../api/calls", async (original) => ({
   ...(await original<typeof import("../api/calls")>()),
   callsApi: { start: (...args: unknown[]) => { started(...args); return Promise.resolve(startedCall); }, setE2eeKey: (id: string, key: string) => setE2eeKey(id, key), ticket: (id: string, consent?: boolean, companion?: boolean) => (companion ? ticket(id, consent, companion) : ticket(id, consent)),
-    consent: (id: string) => consentOf(id), hold: (id: string, on: boolean) => holdCall(id, on), merge: (id: string, from: string) => mergeCalls(id, from),
+    consent: (id: string) => consentOf(id), hangUp: (id: string) => hungUp(id), hold: (id: string, on: boolean) => holdCall(id, on), merge: (id: string, from: string) => mergeCalls(id, from),
     get: (id: string) => getCall(id), reportQuality: () => Promise.resolve(), history: () => Promise.resolve([]),
     lobbyMessages: () => Promise.resolve([{ id: "l1", senderId: "o", senderName: "Olga", text: "Five more minutes.", sentAt: "2026-12-16T05:00:00Z" }]) },
 }));
@@ -46,9 +47,10 @@ const shown: { audience?: number | null }[] = [];
 const rang: string[] = [];
 vi.mock("./IncomingCall", () => ({ IncomingCall: (props: { callerName: string; onAccept: (video: boolean) => void }) => { rang.push(props.callerName);
   return <><p>ringing {props.callerName}</p><button type="button" onClick={() => props.onAccept(false)}>answer {props.callerName}</button></>; } }));
+let hangUpCall: (() => void) | undefined;
 let switchCall: ((conversationId: string, parent: string | null) => void) | undefined;
-vi.mock("./CallView", () => ({ CallView: (props: { call: { audience?: number | null }; onSwitch?: (conversationId: string, parent: string | null) => void }) => {
-  shown.push(props.call); switchCall = props.onSwitch; return null; } }));
+vi.mock("./CallView", () => ({ CallView: (props: { call: { audience?: number | null }; onSwitch?: (conversationId: string, parent: string | null) => void; onHangUp?: () => void }) => {
+  shown.push(props.call); switchCall = props.onSwitch; hangUpCall = props.onHangUp; return null; } }));
 afterEach(() => { cleanup(); startedCall = call; vi.clearAllMocks(); handlers.clear(); connections.length = 0; shown.length = 0; joined = () => new Promise(() => undefined); });
 
 const { ApiError } = await import("../api/errors");
@@ -141,6 +143,19 @@ describe("call provider", () => {
     fireEvent.click(view.getByRole("button", { name: "Merge the call with Ann into this call" }));
     await waitFor(() => expect(view.queryByRole("complementary", { name: "Calls on hold" })).toBeNull());
     expect(mergeCalls).toHaveBeenCalledWith("call-1", "call-2");
+  });
+
+  it("tells the server when I hang up a call, so it is over for the other one too, but not when I leave a meeting (BUG-197)", async () => {
+    joined = () => Promise.resolve();
+    for (const meetingId of [null, "m1"]) {
+      hangUpCall = undefined;
+      ticket.mockResolvedValue({ callId: "call-1", participant: "p-me", signalUrl: "wss://node/ws", ticket: "t", role: null, permissions: 7, meetingId });
+      const view = render(<CallProvider me="me"><Starter /></CallProvider>);
+      await waitFor(() => expect(hangUpCall).toBeTruthy(), { timeout: 5000 });
+      act(() => hangUpCall!());
+      expect(hungUp.mock.calls).toEqual([["call-1"]]);
+      view.unmount();
+    }
   });
 
   it("puts the call I am in on hold to start a new one (T-787)", async () => {

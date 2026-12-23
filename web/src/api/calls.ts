@@ -261,6 +261,8 @@ export const callsApi = {
   /** "Edit display name" (T-664): my name in this meeting only; empty goes back to my own. */
   setName: (callId: string, name: string) => request<CallInfo>("PUT", `/api/v1/calls/${callId}/name`, { name }),
   notBot: (callId: string, userId: string) => request<CallInfo>("POST", `/api/v1/calls/${callId}/participants/${userId}/not-bot`),
+  /** I hang up: an unanswered call stops ringing, a one-on-one call ends for both (BUG-197). */
+  hangUp: (callId: string) => request<CallInfo>("POST", `/api/v1/calls/${callId}/hang-up`),
   decline: (callId: string) => request<CallInfo>("POST", `/api/v1/calls/${callId}/decline`),
   /** Adds someone to the call (T-134): they ring and may join. */
   invite: (callId: string, userId: string) => request<CallInfo>("POST", `/api/v1/calls/${callId}/participants`, { userId }),

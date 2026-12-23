@@ -11,7 +11,9 @@ namespace BlueChat.Desktop.Core;
 /// person chose, for the app's own words), <c>banners</c> (<c>corner</c> and <c>on</c> for compact: how notifications show, T-903). Host to web: <c>toggleMute</c>, <c>navigate</c>
 /// (a path on the server, from a <c>bluechat:</c> link or a clicked notification), <c>keptOnTop</c> (<c>on</c>: whether the window
 /// is pinned on top, T-469), <c>screenLocked</c> (Windows was locked, T-681), <c>reply</c> (<c>chat</c>, <c>body</c>: what the person
-/// wrote in a message's notification, T-902).
+/// wrote in a message's notification, T-902). An incoming call (T-945): <c>ring</c> (<c>title</c>, <c>body</c>, <c>call</c>, <c>buttons</c>: the words for
+/// declining, answering with sound and, for a video call, with video) and <c>ringEnd</c> from the web; <c>ringAnswer</c> back, <c>body</c> being one of
+/// <see cref="RingAnswers"/>.
 /// </summary>
 public sealed record BridgeMessage(
     [property: JsonPropertyName("type")] string Type,
@@ -22,13 +24,20 @@ public sealed record BridgeMessage(
     [property: JsonPropertyName("on")] bool? On = null,
     [property: JsonPropertyName("language")] string? Language = null,
     [property: JsonPropertyName("chat")] string? Chat = null,
-    [property: JsonPropertyName("corner")] string? Corner = null)
+    [property: JsonPropertyName("corner")] string? Corner = null,
+    [property: JsonPropertyName("call")] string? Call = null,
+    [property: JsonPropertyName("buttons")] IReadOnlyList<string>? Buttons = null)
 {
     public const int MaxTitle = 120;
     public const int MaxBody = 400;
 
     /// <summary>The longest answer written in a notification.</summary>
     public const int MaxReply = 4000;
+
+    private const int MaxButton = 40;
+
+    /// <summary>What each of an incoming call's buttons answers, in their order.</summary>
+    public static IReadOnlyList<string> RingAnswers { get; } = ["decline", "audio", "video"];
 
     public static BridgeMessage? Parse(string json)
     {
@@ -40,6 +49,9 @@ public sealed record BridgeMessage(
                 Title = Clip(message.Title, MaxTitle),
                 Body = Clip(message.Body, MaxBody),
                 Chat = Guid.TryParse(message.Chat, out var chat) ? chat.ToString() : null,
+                Call = Guid.TryParse(message.Call, out var call) ? call.ToString() : null,
+                Buttons = message.Buttons is { Count: 2 or 3 } buttons && buttons.All(b => !string.IsNullOrWhiteSpace(b))
+                    ? [.. buttons.Select(b => Clip(b, MaxButton)!)] : null,
                 // Only a path on the same server: never a full URL a page could slip in.
                 Path = message.Path is { } p && p.StartsWith('/') && !p.StartsWith("//", StringComparison.Ordinal) && !p.Contains('\\') ? p : null,
             };

@@ -143,6 +143,9 @@ public sealed class GetMeetingConsentHandler(CallAccess access, MeetingRooms roo
 
 public sealed record DeclineCall(Guid CallId) : IRequest<CallDto>;
 
+/// <summary>I hang up (BUG-197): a call nobody answered yet stops ringing, and a one-on-one call is over for the other person too.</summary>
+public sealed record HangUpCall(Guid CallId) : IRequest<CallDto>;
+
 public sealed class StartCallValidator : AbstractValidator<StartCall>
 {
     public StartCallValidator() => RuleFor(r => r.ConversationId).NotEmpty();
@@ -156,6 +159,11 @@ public sealed class GetCallValidator : AbstractValidator<GetCall>
 public sealed class GetCallTicketValidator : AbstractValidator<GetCallTicket>
 {
     public GetCallTicketValidator() => RuleFor(r => r.CallId).NotEmpty();
+}
+
+public sealed class HangUpCallValidator : AbstractValidator<HangUpCall>
+{
+    public HangUpCallValidator() => RuleFor(r => r.CallId).NotEmpty();
 }
 
 public sealed class DeclineCallValidator : AbstractValidator<DeclineCall>
@@ -1431,6 +1439,52 @@ public sealed class DeclineCallHandler(BlueChatDbContext db, ICurrentUser curren
         }
 
         return await access.DtoAsync(call, ct);
+    }
+}
+
+public sealed class HangUpCallHandler(BlueChatDbContext db, ICurrentUser currentUser, CallAccess access, CallEndings endings, MediaNodes nodes)
+    : IRequestHandler<HangUpCall, CallDto>
+{
+    public async Task<CallDto> Handle(HangUpCall request, CancellationToken ct)
+    {
+        var call = await access.RequireAsync(request.CallId, ct);
+        if (await EndsAsync(call, ct))
+        {
+            await nodes.SendToCallAsync(call.NodeId, new NodeCommand(call.Id, NodeAction.End));
+            await endings.EndAsync(call, call.State == CallState.Ringing ? CallEndings.Missed : CallEndings.Ended, ct);
+        }
+
+        return await access.DtoAsync(call, ct);
+    }
+
+    private async Task<bool> EndsAsync(Call call, CancellationToken ct)
+    {
+        // Meetings go on without whoever leaves; a parked call or one sent to voicemail waits for someone else.
+        var chat = await db.Conversations.AsNoTracking().Where(c => c.Id == call.ConversationId).Select(c => (ConversationType?)c.Type).FirstOrDefaultAsync(ct);
+        if (call.State == CallState.Ended || call.ParkCode is not null || call.VoicemailFor is not null
+            || chat is not (ConversationType.OneOnOne or ConversationType.Group))
+        {
+            return false;
+        }
+
+        if (call.State == CallState.Ringing)
+        {
+            return call.StartedBy == currentUser.UserId;
+        }
+
+        var people = await db.CallParticipants.AsNoTracking().Where(p => p.CallId == call.Id
+                && (p.Response == CallResponse.Joined || p.Response == CallResponse.Pending))
+            .Select(p => new { p.UserId, p.Response, p.TransferredBy, p.HandedOverTo }).ToListAsync(ct);
+        // Those who passed the call on are out of it: they transferred it to someone who answered, or a delegate took it over.
+        var gone = people.Where(p => p.Response == CallResponse.Joined && p.TransferredBy is not null).Select(p => p.TransferredBy!.Value)
+            .Concat(people.Where(p => p.HandedOverTo is not null).Select(p => p.UserId)).ToHashSet();
+        return chat == ConversationType.OneOnOne
+            && !gone.Contains(currentUser.UserId)
+            && people.Exists(p => p.UserId == currentUser.UserId && p.Response == CallResponse.Joined)
+            // Someone being brought in (a transfer, an added person) keeps it going, as do three people or a second device of mine (T-718).
+            && people.TrueForAll(p => p.Response == CallResponse.Joined)
+            && people.Count(p => p.UserId != currentUser.UserId && !gone.Contains(p.UserId)) <= 1
+            && await nodes.OccupancyAsync(call.Id) <= 2;
     }
 }
 

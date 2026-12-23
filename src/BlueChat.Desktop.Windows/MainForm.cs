@@ -26,6 +26,7 @@ internal sealed class MainForm : Form
     private bool _quiet;
     private readonly System.Windows.Forms.Timer _quietWatch = new() { Interval = 3000 };
     private bool _quitting;
+    private BridgeMessage? _ring;
     private string? _pendingPath;
 
     public MainForm(Uri server, DesktopSettings settings, bool background, string? link)
@@ -40,6 +41,9 @@ internal sealed class MainForm : Form
         StartPosition = FormStartPosition.CenterScreen;
         Controls.Add(_web);
         _quietWatch.Tick += (_, _) => PostWindowsQuiet();
+        // A call rings on a card of its own while this window is behind others, minimized or closed to the tray (T-945).
+        Activated += (_, _) => NotificationWindow.EndRing();
+        Deactivate += (_, _) => { if (_ring is not null && IsHandleCreated) BeginInvoke(ShowRing); };
 
         _tray.Icon = Icon;
         _tray.Text = "BlueChat";
@@ -329,6 +333,14 @@ internal sealed class MainForm : Form
                 }
 
                 break;
+            case { Type: "ring", Title: not null, Call: not null, Buttons: not null } message:
+                _ring = message;
+                ShowRing();
+                break;
+            case { Type: "ringEnd" }:
+                _ring = null;
+                NotificationWindow.EndRing();
+                break;
             // Ctrl+Shift+T in the page (T-410; Microsoft Support "Keyboard shortcuts for Microsoft Teams", read 2026-12-14:
             // "Pin a window on top." Ctrl+Shift+T): the same switch as the tray's "Keep window on top" (T-318).
             case { Type: "keepOnTop" }:
@@ -400,6 +412,26 @@ internal sealed class MainForm : Form
 
         // The web app moves within itself (no reload of the call or the composer).
         _web.CoreWebView2.PostWebMessageAsJson(new BridgeMessage("navigate", Path: path).ToJson());
+    }
+
+    /// <summary>Also in Windows' "Do not disturb": a call still rings then (T-909), and a ring nobody can answer is worse than none.</summary>
+    private void ShowRing()
+    {
+        if (_ring is not { } ring || (ContainsFocus && WindowState != FormWindowState.Minimized && Visible))
+        {
+            return;
+        }
+
+        NotificationWindow.Ring(ring, ShowWindow, answer =>
+        {
+            _ring = null;
+            if (answer != "decline")
+            {
+                ShowWindow();
+            }
+
+            _web.CoreWebView2?.PostWebMessageAsJson(new BridgeMessage("ringAnswer", Body: answer, Call: ring.Call).ToJson());
+        });
     }
 
     private void ShowWindow()
