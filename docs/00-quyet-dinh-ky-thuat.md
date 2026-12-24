@@ -3228,3 +3228,6 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 - Web và app máy tính: thẻ ở đầu trang, mỗi lần một thông điệp, chữ thuần; không hiện khi đang trong cuộc gọi hay ở cửa sổ tách; hỏi lại mỗi 30 phút;
   `SHOWN` chỉ gửi khi thẻ đang thấy được.
 - Kiểm: `OrganisationMessagesTests` (BlueAdmin giả), `OrganisationMessageCard.test.tsx`. Chưa chạy với BlueAdmin thật: API đó chưa có ở dev.
+
+Đã thử thật ngày 2026-12-24 với BlueAdmin dev và BlueID dev (`admin@acme.test`): thẻ hiện đúng bản en, API trả đúng bản vi, `SHOWN`, `CLICKED`,
+`DISMISSED` được nhận, đóng rồi tải lại trang thì không hiện nữa. Máy chủ thật chưa khai `BC_BLUEADMIN_URL`: chờ BlueAdmin bản thật có phần này.

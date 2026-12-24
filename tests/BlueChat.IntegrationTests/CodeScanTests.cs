@@ -39,6 +39,20 @@ public sealed partial class CodeScanTests
         unread.Should().BeEmpty();
     }
 
+    /// <summary>BUG-216: PostgreSQL refuses a required column without a default on a table that has rows, so an upgrade that passes on an
+    /// empty database stops an installation in use.</summary>
+    [Fact]
+    public void Migrations_add_required_columns_with_a_default()
+    {
+        var offenders = Directory.EnumerateFiles(Path.Combine(RepositoryRoot(), "src", "BlueChat.Infrastructure", "Persistence", "Migrations"), "*.cs")
+            .Where(path => !path.EndsWith(".Designer.cs", StringComparison.Ordinal))
+            .SelectMany(path => Regex.Matches(File.ReadAllText(path).Split("protected override void Down")[0], @"AddColumn<.+?>\(.*?\);", RegexOptions.Singleline)
+                .Where(match => match.Value.Contains("nullable: false", StringComparison.Ordinal) && !match.Value.Contains("defaultValue", StringComparison.Ordinal))
+                .Select(match => $"{Path.GetFileName(path)}: {Regex.Match(match.Value, "name: \"(\\w+)\"").Groups[1].Value}"))
+            .ToList();
+        offenders.Should().BeEmpty();
+    }
+
     /// <summary>BUG-060: <c>ChannelFor(user)</c> is the user's SHARD channel (64 shards), so a test subscribing to it also
     /// receives other users' events; every such handler must check the event's UserId.</summary>
     [Fact]

@@ -31,7 +31,8 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                 schema: "chat",
                 table: "calls",
                 type: "uuid[]",
-                nullable: false);
+                nullable: false,
+                defaultValueSql: "'{}'::uuid[]");
         }
 
         /// <inheritdoc />
