@@ -2,7 +2,7 @@
 // web app against BlueID dev, at both sizes.
 //   PASSWORD=… node accept/channels.mjs   (A owner, B and D members, C outside the team: sample members of acme.test)
 import { runGroup, signIn, api, base, until } from './lib.mjs';
-import { loginA, loginB, loginC, loginD } from './chat-lib.mjs';
+import { loginA, loginB, loginC, loginD, teamTool } from './chat-lib.mjs';
 
 const run = Date.now() % 100000;
 const teamList = (page) => page.getByRole('complementary', { name: 'Nhóm và kênh' });
@@ -22,12 +22,14 @@ async function channel(page, x, name) {
 }
 async function addChannel(page, x, name, kind = 'Chuẩn', people = []) {
   await page.goto(`${base}/teams`);
-  await teamList(page).getByRole('button', { name: `Thêm kênh vào ${x.team}` }).click();
+  await teamTool(page, x.team, `Thêm kênh vào ${x.team}`);
   const panel = page.getByRole('region', { name: 'Kênh mới' });
   await panel.getByRole('textbox', { name: 'Tên kênh' }).fill(name);
   if (kind !== 'Chuẩn') await panel.getByRole('radio', { name: new RegExp(`^${kind}`) }).check();
   for (const person of people) {
     const box = panel.getByRole('checkbox', { name: person });
+    // The team's people are offered as boxes once they are read; anyone else is searched for.
+    if (kind === 'Riêng tư') await box.waitFor();
     if (await box.count()) await box.check();
     else {
       await panel.getByRole('textbox', { name: /Tìm người/ }).fill(person);
@@ -65,7 +67,7 @@ const rows = [
     const { a, b } = x;
     // A name against the rules is refused with the rules shown.
     await a.goto(`${base}/teams`);
-    await teamList(a).getByRole('button', { name: `Thêm kênh vào ${x.team}` }).click();
+    await teamTool(a, x.team, `Thêm kênh vào ${x.team}`);
     const panel = a.getByRole('region', { name: 'Kênh mới' });
     await panel.getByText(/Tối đa 50 ký tự/).waitFor();
     await panel.getByRole('textbox', { name: 'Tên kênh' }).fill('a/b');
@@ -118,7 +120,7 @@ const rows = [
     await teamList(a).getByText('(đã ẩn)').waitFor();
     // Only for me: B still sees it in the list.
     await b.goto(`${base}/teams`);
-    await teamList(b).getByRole('button', { name: 'Kế hoạch' }).waitFor();
+    await teamList(b).getByRole('button', { name: 'Kế hoạch' }).first().waitFor();
     region = await channel(a, x, 'Kế hoạch');
     await region.getByRole('button', { name: 'Hiện kênh Kế hoạch trong danh sách của tôi' }).click();
     await region.getByRole('button', { name: 'Ẩn kênh Kế hoạch khỏi danh sách của tôi' }).waitFor();
@@ -137,7 +139,7 @@ const rows = [
     await region.getByRole('button', { name: 'Xoá kênh Tạm đổi' }).click();
     await until(async () => !(await channelNamed(b, x.teamId, 'Tạm đổi')), 'gone for B');
     await a.goto(`${base}/teams`);
-    await teamList(a).getByRole('button', { name: `Quản lý ${x.team}` }).click();
+    await teamTool(a, x.team, `Quản lý ${x.team}`);
     const manage = a.getByRole('region', { name: `Quản lý ${x.team}` });
     await manage.getByText('Kênh đã xoá').waitFor();
     await manage.getByRole('button', { name: 'Khôi phục Tạm đổi' }).click();
@@ -174,7 +176,7 @@ const rows = [
     const region = await channel(a, x, 'Chung');
     await post(region, `Bài chéo ${run}`, { fill: async (r) => {
       await r.getByRole('checkbox', { name: 'Đăng ở nhiều kênh' }).check();
-      await r.getByRole('group', { name: 'Đăng thêm ở' }).getByRole('checkbox', { name: /Kế hoạch/ }).check();
+      await r.getByRole('group', { name: 'Đăng thêm ở' }).getByRole('checkbox', { name: `Kế hoạch · ${x.team}` }).check();
     } });
     for (const name of ['Chung', 'Kế hoạch']) {
       const id = (await channelNamed(b, x.teamId, name)).id;
@@ -220,7 +222,7 @@ const rows = [
     await panel.waitFor({ state: 'detached' });
     region = await channel(b, x, 'Kế hoạch');
     await region.getByRole('tab', { name: 'Bài đăng' }).waitFor();
-    if (await region.getByRole('button', { name: 'Bắt đầu bài đăng' }).count()) throw new Error('B may still start a post');
+    await until(async () => await region.getByRole('button', { name: 'Bắt đầu bài đăng' }).count() === 0, 'B may not start a post');
     const id = (await channelNamed(b, x.teamId, 'Kế hoạch')).id;
     const r = await api(b, 'POST', `/api/v1/teams/${x.teamId}/channels/${id}/posts`, { clientMessageId: crypto.randomUUID(), text: 'không được' });
     if (r.status < 400) throw new Error(`B posted (${r.status})`);
@@ -230,7 +232,7 @@ const rows = [
     let region = await channel(a, x, 'Chung');
     await region.getByRole('button', { name: 'Thông báo của Chung' }).click();
     const panel = a.getByRole('region', { name: 'Thông báo của Chung' }).or(a.getByRole('dialog', { name: 'Thông báo của Chung' })).first();
-    const box = panel.getByRole('checkbox', { name: 'Mọi bài mới' });
+    const box = panel.getByRole('radio', { name: 'Mọi tin mới' });
     if (!(await box.isChecked())) await box.click();
     await until(() => box.isChecked(), 'new posts on');
     region = await channel(b, x, 'Chung');

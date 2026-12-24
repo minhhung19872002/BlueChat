@@ -40,6 +40,23 @@ export const send = async (page, text) => {
 };
 
 
+/** The compose box's other tools: a phone keeps them behind "+" (T-922). */
+export async function allTools(page) {
+  const more = page.getByRole('form', { name: 'Soạn tin nhắn' }).getByRole('button', { name: 'Thêm công cụ' });
+  if (await more.isVisible() && await more.getAttribute('aria-expanded') !== 'true') await more.click();
+}
+/** Shows a message's actions: on hover, or by a tap on a touch screen, which has no hover. */
+export async function showActions(message) {
+  await message.scrollIntoViewIfNeeded();
+  await message.hover();
+  if (!(await message.locator('.bc-chat-actions').isVisible())) await message.click({ position: { x: 5, y: 5 } });
+}
+/** A button in a team's row of the team list: with a mouse it comes with the pointer (BUG-204). */
+export async function teamTool(page, team, name) {
+  const row = page.getByRole('complementary', { name: 'Nhóm và kênh' }).locator('.bc-team-row').filter({ hasText: team }).first();
+  await row.hover();
+  await row.getByRole('button', { name }).click();
+}
 /** Opens a chat from the list by its title. */
 export async function openChat(page, size, title) {
   await toList(page, size);

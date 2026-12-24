@@ -2,7 +2,7 @@
 // typing, previews, polls, cards, chat tabs, search and the first unread message, through the web app against BlueID dev.
 //   PASSWORD=… node accept/chat-c.mjs   (A, B, C: sample members of acme.test; nothing of a real company)
 import { runGroup, signIn, api, base, clearDrafts, until } from './lib.mjs';
-import { loginA, loginB, loginC, openChat, messagesOf } from './chat-lib.mjs';
+import { loginA, loginB, loginC, openChat, messagesOf, allTools, showActions } from './chat-lib.mjs';
 
 const run = Date.now() % 100000;
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
@@ -53,13 +53,14 @@ async function setup(size) {
 const rows = [
   { id: 'T-031', title: 'Đánh dấu tin quan trọng', async check(x) {
     const { a, b, groupId } = x;
+    await allTools(a);
     await composer(a).getByRole('combobox', { name: 'Mức ưu tiên' }).selectOption({ label: 'Quan trọng' });
     await sendTyped(a, `quan trọng ${run}`);
     const message = own(a, `quan trọng ${run}`);
     await message.getByText('QUAN TRỌNG!').waitFor();
     await until(async () => (await messagesOf(b, groupId)).find((m) => m.bodyText?.includes(`quan trọng ${run}`))?.importance === 1, 'B gets it as important');
     // Back to standard by editing it.
-    await message.hover();
+    await showActions(message);
     await message.getByRole('button', { name: 'Sửa tin nhắn', exact: true }).click();
     await a.locator('.bc-chat-edit').getByRole('combobox', { name: 'Mức ưu tiên' }).selectOption({ label: 'Thường' });
     await a.locator('.bc-chat-edit').getByRole('button', { name: 'Lưu', exact: true }).click();
@@ -139,6 +140,9 @@ const rows = [
     await sendTyped(a, `ba tệp ${run}`);
     const message = own(a, `ba tệp ${run}`);
     await message.getByRole('img', { name: `anh-${run}.png` }).waitFor({ timeout: 30000 });
+    // A small image's own buttons stay on the screen (BUG-218).
+    const bar = await message.locator('.bc-image-actions').boundingBox();
+    if (bar.x < 0 || bar.x + bar.width > a.viewportSize().width) throw new Error(`image actions off screen (${Math.round(bar.x)})`);
     await message.getByRole('button', { name: `Phát ghi-am-${run}.wav` }).click();
     await message.locator(`audio[aria-label="ghi-am-${run}.wav"]`).waitFor();
     await message.getByRole('button', { name: `Xem tai-lieu-${run}.pdf tại đây` }).click();
@@ -146,6 +150,7 @@ const rows = [
   } },
   { id: 'T-041', title: 'Thăm dò trong chat', shot: true, async check(x) {
     const { a, b } = x;
+    await allTools(a);
     await composer(a).getByRole('button', { name: 'Thăm dò mới' }).click();
     const form = a.getByRole('dialog').or(a.locator('form').filter({ has: a.getByRole('textbox', { name: 'Câu hỏi' }) })).first();
     await form.getByRole('textbox', { name: 'Câu hỏi' }).fill(`Ăn trưa ở đâu ${run}?`);

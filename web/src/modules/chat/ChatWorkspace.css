@@ -72,7 +72,7 @@
 /* Other people's messages stand at the start edge: their row grows inwards, or a short message's first buttons would be cut off (BUG-177). */
 .bc-chat-message:not(.is-own) .bc-chat-actions { inset-inline: 0.5rem auto; }
 .bc-chat-message:hover .bc-chat-actions, .bc-chat-message:focus-within .bc-chat-actions { opacity: 1; pointer-events: auto; }
-@media (hover: none) { /* a tap on the message shows them (T-922) */ .bc-chat-message:not(:focus-within) .bc-chat-actions { display: none; } .bc-chat-message .bc-chat-actions { position: static; box-shadow: none; border: 0; background: transparent; opacity: 1; margin-block-start: 0.4rem; flex-wrap: wrap; inline-size: auto; pointer-events: auto; } }
+@media (hover: none) { /* a tap on the message shows them (T-922) */ .bc-chat-message:not([data-tapped], :focus-visible, :has(:focus-visible)) .bc-chat-actions { display: none; } .bc-chat-message .bc-chat-actions { position: static; box-shadow: none; border: 0; background: transparent; opacity: 1; margin-block-start: 0.4rem; flex-wrap: wrap; inline-size: auto; pointer-events: auto; } }
 @media (prefers-reduced-motion: reduce) { .bc-chat-message .bc-chat-actions { transition: none; } }
 .bc-chat-status-mark { display: block; margin-block-start: 0.2rem; font-size: 0.72rem; color: var(--bc-textMuted); text-align: end; }
 .bc-chat-status-mark.is-seen { color: var(--bc-primary); font-weight: 600; }
@@ -279,11 +279,12 @@ button.bc-chat-status-mark { border: 0; background: transparent; cursor: pointer
 .bc-chat-fold:hover, .bc-chat-fold:focus-visible { background: color-mix(in srgb, var(--bc-text) 8%, transparent); }
 .bc-chat-section-head .bc-chat-fold + span { margin-inline-end: auto; }
 /* Quick share for an image (T-491): a bar on hover or focus, a menu on right-click. */
-.bc-image-share { position: relative; display: inline-block; }
+/* Never narrower than its bar, which would hang over the edge of the screen (BUG-218). */
+.bc-image-share { position: relative; display: inline-block; min-inline-size: 11.75rem; min-block-size: 2.75rem; }
 .bc-image-actions { position: absolute; inset-block-start: 0.35rem; inset-inline-end: 0.35rem; display: flex; gap: 0.15rem; padding: 0.15rem;
   border-radius: 0.4rem; background: var(--bc-surfaceRaised); box-shadow: 0 1px 4px rgb(0 0 0 / 0.25); opacity: 0; }
 .bc-image-share:hover .bc-image-actions, .bc-image-share:focus-within .bc-image-actions { opacity: 1; }
-@media (hover: none) { /* with the message's own actions, after a tap on it (T-922) */ .bc-image-actions { pointer-events: none; } .bc-chat-message:focus-within .bc-image-actions { opacity: 1; pointer-events: auto; } }
+@media (hover: none) { /* with the message's own actions, after a tap on it (T-922) */ .bc-image-actions { pointer-events: none; } .bc-chat-message:is([data-tapped], :focus-visible, :has(:focus-visible)) .bc-image-actions { opacity: 1; pointer-events: auto; } }
 .bc-image-menu { position: absolute; inset-block-start: 2.6rem; inset-inline-end: 0.35rem; z-index: 5; display: grid; min-inline-size: 11rem;
   padding: 0.25rem; border: 1px solid var(--bc-border); border-radius: 0.5rem; background: var(--bc-surfaceRaised); box-shadow: 0 4px 12px rgb(0 0 0 / 0.2); }
 .bc-image-menu button { border: 0; background: none; color: inherit; text-align: start; padding: 0.4rem 0.6rem; border-radius: 0.3rem; cursor: pointer; }

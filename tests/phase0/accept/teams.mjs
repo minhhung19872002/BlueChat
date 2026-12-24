@@ -1,7 +1,7 @@
 // Acceptance group "teams" (docs/doi-chieu-teams.md 8.2: T-050…T-067) through the web app against BlueID dev, at both sizes.
 //   PASSWORD=… node accept/teams.mjs   (A owner, B member, C and D others: sample members of acme.test; nothing of a real company)
 import { runGroup, signIn, api, base, until } from './lib.mjs';
-import { loginA, loginB, loginC, loginD } from './chat-lib.mjs';
+import { loginA, loginB, loginC, loginD, teamTool } from './chat-lib.mjs';
 
 const run = Date.now() % 100000;
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
@@ -179,7 +179,7 @@ const rows = [
     await until(async () => (await teamNamed(b, x.team))?.settings?.membersCanCreateUpdateChannels === false, 'saved');
     await teams(b);
     // Private channels are a separate permission (on): B may still add one, but no standard channel.
-    await teamList(b).getByRole('button', { name: `Thêm kênh vào ${x.team}` }).click();
+    await teamTool(b, x.team, `Thêm kênh vào ${x.team}`);
     await b.getByRole('textbox', { name: 'Tên kênh' }).waitFor();
     if (await b.getByRole('radio', { name: /^Chuẩn/ }).count()) throw new Error('B is still offered a standard channel');
     const r = await api(b, 'POST', `/api/v1/teams/${x.teamId}/channels`, { name: `cấm ${run}` });

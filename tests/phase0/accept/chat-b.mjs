@@ -2,7 +2,7 @@
 // app against BlueID dev, at both sizes.
 //   PASSWORD=… node accept/chat-b.mjs   (A, B, C: sample members of acme.test; nothing of a real company)
 import { runGroup, signIn, api, base, clearDrafts, until } from './lib.mjs';
-import { loginA, loginB, loginC, list, phone, toList, send, openChat, composerClear, chatsOf, messagesOf } from './chat-lib.mjs';
+import { loginA, loginB, loginC, list, phone, toList, send, openChat, composerClear, chatsOf, messagesOf, allTools, showActions } from './chat-lib.mjs';
 
 const run = Date.now() % 100000;
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
@@ -12,8 +12,7 @@ const own = (page, text) => page.locator('.bc-chat-message.is-own').filter({ has
 const theirs = (page, text) => page.locator('.bc-chat-message:not(.is-own)').filter({ hasText: text }).last();
 /** A message's action: hover it first, the actions show on hover or focus. */
 async function act(page, message, label) {
-  await message.scrollIntoViewIfNeeded();
-  await message.hover();
+  await showActions(message);
   // The bar of actions is on screen in full (BUG-103 kept it on one row above the message).
   const bar = await message.locator('.bc-chat-actions').boundingBox();
   const width = page.viewportSize().width;
@@ -23,6 +22,7 @@ async function act(page, message, label) {
 /** The newest message B can read in the chat, as the API gives it (what another person's app would show). */
 const lastOf = async (page, id) => (await messagesOf(page, id)).filter((m) => !m.event).at(-1);
 async function setFormatting(page, on) {
+  await allTools(page);
   const toggle = composer(page).getByRole('button', { name: 'Định dạng', exact: true });
   if ((await toggle.getAttribute('aria-pressed')) !== String(on)) await toggle.click();
 }
@@ -96,7 +96,7 @@ const rows = [
   { id: 'T-018', title: 'Gõ tắt định dạng (Markdown)', async check(x) {
     const { a } = x;
     await box(a).click();
-    await box(a).pressSequentially(`**đậm${run}** và *nghiêng${run}* `);
+    await box(a).pressSequentially(`**đậm${run}** và _nghiêng${run}_ `);
     await a.keyboard.press('Enter');
     const first = own(a, `đậm${run}`);
     await first.locator('strong', { hasText: `đậm${run}` }).waitFor();
@@ -133,6 +133,7 @@ const rows = [
     await a.keyboard.press('Enter');
     await until(async () => (await own(a, `ảnh ${run}`).locator('img').count()) >= 2, 'both images shown in the message', 30000);
     // Stickers: the organisation's own library opens from the compose box.
+    await allTools(a);
     await composer(a).getByRole('button', { name: 'Sticker' }).click();
     await a.getByRole('dialog', { name: /Sticker/ }).or(a.getByRole('region', { name: /Sticker/ })).first().waitFor();
     await a.keyboard.press('Escape');
@@ -305,6 +306,7 @@ const rows = [
     const schedule = async (text, minutes) => {
       await box(a).click();
       await box(a).pressSequentially(text);
+      await allTools(a);
       await composer(a).getByRole('button', { name: 'Gửi sau' }).click();
       await composer(a).getByLabel('Gửi lúc').fill(await at(minutes));
       await composer(a).getByRole('button', { name: /Hẹn giờ/ }).click();
