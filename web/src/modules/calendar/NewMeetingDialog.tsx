@@ -65,6 +65,7 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated, initialCha
   /**
    * Editing a one-off meeting I organise (T-796; same page: "You can also change the meeting time by opening the meeting details, choosing a
    * new time, and selecting Send update."): its title, time, length, details and invitees; the Scheduler leaves this meeting out.
+   * A series (T-946) is edited as a whole, in its own time zone: every occurrence gets the new time; its pattern stays unless another is chosen.
    */
   edit?: Meeting;
   /** Scheduled on someone else's calendar I may edit (T-560): theirs, without a room; in one of my channels the owner is in too (T-833). */
@@ -80,7 +81,10 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated, initialCha
   const [date, setDate] = useState((source ? civilDayOf(new Date(source.startAt), timeZone) : day).toISOString().slice(0, 10));
   const [time, setTime] = useState(source ? wallTime(new Date(source.startAt), timeZone) : "09:00");
   const [minutes, setMinutes] = useState(source ? Math.max(5, Math.round((new Date(source.endAt).getTime() - new Date(source.startAt).getTime()) / 60_000)) : 30);
-  const [repeat, setRepeat] = useState("none");
+  const series = !!edit?.recurrence;
+  // Which of the offered patterns the series has, when it is one of them.
+  const pattern = Object.keys(REPEATS).find((key) => key !== "none" && REPEATS[key]!(civilDayOf(new Date(edit?.startAt ?? 0), timeZone)) === edit?.recurrence?.replace(/;(COUNT|UNTIL)=[^;]*/g, ""));
+  const [repeat, setRepeat] = useState(series ? "keep" : "none");
   const [end, setEnd] = useState<RepeatEnd>({ kind: "count", count: 10 });
   const [details, setDetails] = useState(() => plainText(source?.descriptionHtml ?? null));
   const [invitees, setInvitees] = useState<Invitee[]>(() => (source?.invitees ?? []).filter((i) => i.userId || i.email).map((i) => ({
@@ -152,7 +156,7 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated, initialCha
         const descriptionHtml = details.trim() === plainText(edit.descriptionHtml) ? edit.descriptionHtml : details.trim() ? `<p>${escapeHtml(details.trim())}</p>` : null;
         const updated = await meetingsApi.update(edit.id, {
           title: title.trim(), descriptionHtml, startAt: start.toISOString(), endAt: new Date(start.getTime() + minutes * 60_000).toISOString(), timeZone,
-          recurrence: edit.recurrence,
+          recurrence: repeat === "keep" || !series ? edit.recurrence : withEnd(REPEATS[repeat]!(new Date(`${date}T00:00:00Z`)), end, timeZone),
           invitees: invitees.map((i) => (i.userId ? { userId: i.userId, required: i.required } : { email: i.email, required: i.required })),
         });
         onCreated(updated);
@@ -205,8 +209,9 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated, initialCha
   }
 
   return (
-    <div className="bc-meeting-dialog" role="dialog" aria-label={edit ? t("meeting.editTitle") : t("meeting.new")}>
-      <h2>{edit ? t("meeting.editTitle") : t("meeting.new")}</h2>
+    <div className="bc-meeting-dialog" role="dialog" aria-label={edit ? t(series ? "meeting.editSeries" : "meeting.editTitle") : t("meeting.new")}>
+      <h2>{edit ? t(series ? "meeting.editSeries" : "meeting.editTitle") : t("meeting.new")}</h2>
+      {series && <p className="bc-meeting-note">{t("meeting.editSeriesHint")}</p>}
       {!edit && (templates.data?.length ?? 0) > 0 && <label>{t("meeting.template")}
         <select value={template} onChange={(e) => setTemplate(e.target.value)}>
           <option value="">{t("meeting.templateNone")}</option>
@@ -233,7 +238,7 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated, initialCha
           onClick={() => setCategories((all) => (all.includes(c) ? all.filter((x) => x !== c) : [...all, c]))} />)}</span>}
       <label>{t("meeting.title")}<input value={title} maxLength={256} onChange={(e) => setTitle(e.target.value)} /></label>
       <div className="bc-meeting-when">
-        <label>{t("meeting.date")}<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
+        <label>{t(series ? "meeting.seriesFrom" : "meeting.date")}<input type="date" value={date} disabled={repeat === "keep"} onChange={(e) => setDate(e.target.value)} /></label>
         <label>{t("meeting.time")}<input type="time" value={time} onChange={(e) => setTime(e.target.value)} /></label>
         <label>{t("meeting.length")}
           <select value={minutes} onChange={(e) => setMinutes(Number(e.target.value))}>
@@ -241,12 +246,13 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated, initialCha
           </select>
         </label>
       </div>
-      {!edit && <label>{t("meeting.repeat")}
+      {(!edit || series) && <label>{t("meeting.repeat")}
         <select value={repeat} onChange={(e) => setRepeat(e.target.value)}>
-          {Object.keys(REPEATS).map((key) => <option key={key} value={key}>{t(`meeting.repeat_${key}`)}</option>)}
+          {series && <option value="keep">{pattern ? t("meeting.repeatKeepNamed", { pattern: t(`meeting.repeat_${pattern}`) }) : t("meeting.repeatKeep")}</option>}
+          {Object.keys(REPEATS).filter((key) => !series || key !== "none").map((key) => <option key={key} value={key}>{t(`meeting.repeat_${key}`)}</option>)}
         </select>
       </label>}
-      {repeat !== "none" && <fieldset className="bc-meeting-repeat-end">
+      {repeat !== "none" && repeat !== "keep" && <fieldset className="bc-meeting-repeat-end">
         <legend>{t("meeting.repeatEnds")}</legend>
         <label><input type="radio" name="bc-repeat-end" checked={end.kind === "count"} onChange={() => setEnd({ kind: "count", count: 10 })} />
           {t("meeting.repeatAfter")}

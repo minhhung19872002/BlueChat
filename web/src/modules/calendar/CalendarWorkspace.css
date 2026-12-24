@@ -40,6 +40,7 @@
 .bc-calendar-meetings li > :nth-child(n + 3) { grid-column: 2; }
 @media (max-width: 720px) { .bc-calendar-meetings li { grid-template-columns: minmax(0, 1fr); } .bc-calendar-meetings li > :nth-child(n + 3) { grid-column: 1; } }
 .bc-calendar-meeting-actions { display: flex; gap: 0.35rem; flex-wrap: wrap; }
+.bc-calendar-meeting-more { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; padding-block-start: 0.35rem; }
 .bc-calendar-meeting-actions button[aria-pressed="true"] { font-weight: 600; }
 .bc-meeting-dialog { position: fixed; inset-block-start: 5vh; inset-inline: 0; margin-inline: auto; inline-size: min(34rem, 94vw); max-block-size: 90vh; overflow: auto; z-index: 900; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.6rem; padding: 1.25rem; border-radius: 0.75rem; background: var(--bc-surface, #fff); box-shadow: 0 1rem 3rem rgb(0 0 0 / 25%); }
 .bc-meeting-dialog h2 { margin: 0; font-size: 1.2rem; }

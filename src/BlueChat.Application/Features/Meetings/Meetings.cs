@@ -466,12 +466,18 @@ public sealed class UpdateMeetingHandler(BlueChatDbContext db, MeetingAccess acc
         // Stored to the microsecond: a time sent back as it came is not a move.
         var moved = (meeting.StartAt - request.StartAt).Duration() >= TimeSpan.FromMilliseconds(1)
             || (meeting.EndAt - request.EndAt).Duration() >= TimeSpan.FromMilliseconds(1);
+        var reshaped = meeting.Recurrence is not null && (moved || meeting.Recurrence != request.Recurrence || meeting.TimeZone != request.TimeZone);
         meeting.Title = request.Title.Trim();
         meeting.DescriptionHtml = MeetingRules.CleanDescription(request.DescriptionHtml);
         meeting.StartAt = request.StartAt.ToUniversalTime();
         meeting.EndAt = request.EndAt.ToUniversalTime();
         meeting.TimeZone = request.TimeZone;
         meeting.Recurrence = request.Recurrence;
+        if (reshaped)
+        {
+            await SeriesExceptions.FollowAsync(db, meeting, clock.GetUtcNow(), ct);
+        }
+
         // Its room must still be free at the new times (T-511).
         if (meeting.RoomId is { } roomId && await db.BookableRooms.AnyAsync(r => r.Id == roomId, ct))
         {
@@ -572,6 +578,68 @@ public sealed class UpdateMeetingHandler(BlueChatDbContext db, MeetingAccess acc
         await db.SaveChangesAsync(ct);
         await activity.PublishAsync(ct);
         return await access.DtoAsync(meeting, ct);
+    }
+}
+
+/// <summary>
+/// What single occurrences had of their own when their series gets new times or a new pattern (T-946). They are known by when the rule
+/// put them, so each is found again by its day: one cancelled stays cancelled and an answer to one stays, at the new time of that day;
+/// one moved goes back to the series' time, as the whole series was given a new one. On a day the series no longer meets nothing is left.
+/// </summary>
+internal static class SeriesExceptions
+{
+    public static async Task FollowAsync(BlueChatDbContext db, Meeting meeting, DateTimeOffset now, CancellationToken ct)
+    {
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(meeting.TimeZone);
+        DateTimeOffset? SameDay(DateTimeOffset before)
+        {
+            if (meeting.Recurrence is null)
+            {
+                return null;
+            }
+
+            var day = TimeZoneInfo.ConvertTime(before, zone).Date;
+            foreach (var start in Recurrence.Occurrences(meeting.StartAt, meeting.TimeZone, meeting.Recurrence, before.AddDays(-2), before.AddDays(2)))
+            {
+                if (TimeZoneInfo.ConvertTime(start, zone).Date == day)
+                {
+                    return start;
+                }
+            }
+
+            return null;
+        }
+
+        var length = meeting.EndAt - meeting.StartAt;
+        foreach (var row in await db.MeetingOccurrences.Where(o => o.MeetingId == meeting.Id).ToListAsync(ct))
+        {
+            if (row.Cancelled && SameDay(row.OriginalStart) is { } start)
+            {
+                (row.OriginalStart, row.StartAt, row.EndAt) = (start, start, start + length);
+            }
+            else
+            {
+                row.DeletedAt = now;
+            }
+        }
+
+        foreach (var answer in await db.MeetingOccurrenceResponses.Where(r => r.MeetingId == meeting.Id).ToListAsync(ct))
+        {
+            if (SameDay(answer.OriginalStart) is { } start)
+            {
+                answer.OriginalStart = start;
+            }
+            else
+            {
+                answer.DeletedAt = now;
+            }
+        }
+
+        // Those invited to one occurrence only (T-747) keep that day's.
+        foreach (var invitee in await db.MeetingInvitees.Where(i => i.MeetingId == meeting.Id && i.OnlyOccurrence != null).ToListAsync(ct))
+        {
+            invitee.OnlyOccurrence = SameDay(invitee.OnlyOccurrence!.Value) ?? invitee.OnlyOccurrence;
+        }
     }
 }
 

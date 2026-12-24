@@ -644,6 +644,43 @@ public sealed class MeetingsTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Editing_a_series_moves_every_occurrence_and_keeps_the_cancelled_day_and_single_answers()
+    {
+        // T-946. Before, a changed occurrence of the old times stayed on the calendar beside the new ones.
+        var tenant = "meet-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var first = new DateTimeOffset(2027, 1, 4, 2, 0, 0, TimeSpan.Zero); // Mondays 09:00 in Hanoi
+        const string weekly = "FREQ=WEEKLY;BYDAY=MO;COUNT=4";
+        object[] invited = [new { userId = an.Id, required = true }];
+        var id = (await StackFixture.DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", Body("Weekly", first, invited, weekly))))
+            .GetProperty("meeting").GetProperty("id").GetGuid();
+        string At(DateTimeOffset t) => Uri.EscapeDataString(t.ToString("O"));
+        await StackFixture.DataAsync(await org.Client.PostAsync($"/api/v1/meetings/{id}/occurrences/cancel?occurrence={At(first.AddDays(7))}", null));
+        await StackFixture.DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/occurrences?occurrence={At(first.AddDays(14))}",
+            new { startAt = first.AddDays(15), endAt = first.AddDays(15).AddMinutes(30) }));
+        await StackFixture.DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/response", new { response = 3, occurrenceStart = first.AddDays(21) }));
+        async Task<List<(DateTimeOffset, bool, int?)>> ListAsync() =>
+            (await StackFixture.DataAsync(await an.Client.GetAsync($"/api/v1/meetings?from={At(first.AddDays(-1))}&to={At(first.AddDays(40))}"))).EnumerateArray()
+                .Select(m => (m.GetProperty("startAt").GetDateTimeOffset(), m.GetProperty("cancelled").GetBoolean(),
+                    m.GetProperty("myResponse").ValueKind == JsonValueKind.Null ? null : (int?)m.GetProperty("myResponse").GetInt32())).ToList();
+        (await ListAsync()).Should().Equal((first, false, 0), (first.AddDays(7), true, 0), (first.AddDays(15), false, 0), (first.AddDays(21), false, 3));
+
+        // A new title alone leaves the occurrences as they are.
+        await StackFixture.DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}", Body("Weekly plan", first, invited, weekly)));
+        (await ListAsync()).Should().Equal((first, false, 0), (first.AddDays(7), true, 0), (first.AddDays(15), false, 0), (first.AddDays(21), false, 3));
+
+        // From 09:00 to 14:00: the cancelled day stays cancelled, the moved one is back in the series, An's own answer stays.
+        var later = first.AddHours(5);
+        await StackFixture.DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}", Body("Weekly plan", later, invited, weekly)));
+        (await ListAsync()).Should().Equal((later, false, 0), (later.AddDays(7), true, 0), (later.AddDays(14), false, 0), (later.AddDays(21), false, 3));
+
+        // Every two weeks: the days the series no longer meets are gone, also the cancelled one.
+        await StackFixture.DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}", Body("Weekly plan", later, invited, "FREQ=WEEKLY;INTERVAL=2;BYDAY=MO;COUNT=2")));
+        (await ListAsync()).Should().Equal((later, false, 0), (later.AddDays(14), false, 0));
+    }
+
+    [Fact]
     public async Task One_occurrence_of_a_recurring_meeting_moves_or_is_cancelled_alone_and_invitees_get_that_occurrence_by_mail()
     {
         var tenant = "meet-" + Guid.NewGuid().ToString("N")[..10];

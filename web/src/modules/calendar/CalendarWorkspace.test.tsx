@@ -69,6 +69,9 @@ const meeting = (over: object) => ({
 const Where = () => <p>{useLocation().search}</p>;
 const renderCalendar = () => render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><CalendarWorkspace /></MemoryRouter></QueryClientProvider>);
 
+/** Opens "More" on a meeting's row (T-947): the less used actions stand there. */
+const openMore = async (title: string) => fireEvent.click(within((await screen.findByText(title)).closest("li")!).getByRole("button", { name: "More" }));
+
 describe("calendar", () => {
   it("opens a recap from its link, and says so when the meeting does not let me in (T-878)", async () => {
     getMeeting.mockResolvedValueOnce(meeting({ id: "m9", title: "Retro" }));
@@ -215,7 +218,9 @@ describe("calendar", () => {
         meeting({ id: "w1", title: "Launch webinar", type: 4, startAt: "2026-12-02T05:00:00Z", endAt: "2026-12-02T06:00:00Z" })]);
       renderCalendar();
       const webinar = (await screen.findByText("Launch webinar")).closest("li")!;
-      expect(within(screen.getByText("Sprint review").closest("li")!).queryByRole("button", { name: "Q&A" })).toBeNull();
+      await openMore("Sprint review");
+      expect(screen.queryByRole("button", { name: "Q&A" })).toBeNull();
+      await openMore("Launch webinar");
       fireEvent.click(within(webinar).getByRole("button", { name: "Q&A" }));
       expect(screen.getByRole("complementary", { name: "Event Q&A" }).textContent).toBe("w1:false");
     } finally {
@@ -312,6 +317,9 @@ describe("calendar", () => {
 
     fireEvent.click(screen.getAllByRole("button", { name: "Accept" })[0]!);
     await waitFor(() => expect(respond).toHaveBeenCalledWith("m1", 1));
+    await openMore("Sprint review");
+    expect(screen.queryByRole("button", { name: "Cancel meeting" })).toBeNull(); // not mine
+    await openMore("My planning");
     expect(screen.getAllByRole("button", { name: "Cancel meeting" })).toHaveLength(1);
     fireEvent.click(screen.getAllByRole("button", { name: "Join" })[0]!);
     expect(prepare).toHaveBeenCalledWith("chat-m1", "Sprint review");
@@ -391,8 +399,10 @@ describe("calendar", () => {
     ]);
     people.mockResolvedValue([{ userId: "binh", displayName: "Binh" }]);
     renderCalendar();
+    await openMore("Planning");
+    expect(screen.queryByRole("button", { name: "Forward" })).toBeNull(); // not on my own meeting
+    await openMore("Retro");
     const button = await screen.findByRole("button", { name: "Forward" });
-    expect(screen.getAllByRole("button", { name: "Forward" })).toHaveLength(1); // not on my own meeting
     // Ctrl+Alt+F on the organiser's own meeting does nothing; on the invited one it opens the form.
     const mine = screen.getByText("Planning").closest("li")!;
     fireEvent.keyDown(mine.querySelector("button")!, { code: "KeyF", key: "f", ctrlKey: true, altKey: true });
@@ -460,6 +470,7 @@ describe("calendar", () => {
     list.mockResolvedValue([meeting({ startAt: "2026-12-02T02:00:00Z", endAt: "2026-12-02T02:30:00Z", myShowAs: 0 })]);
     setShowAs.mockResolvedValue(meeting({ myShowAs: 3 }));
     renderCalendar();
+    await openMore("Sprint review");
     const select = await screen.findByRole("combobox", { name: "Show as" }) as HTMLSelectElement;
     expect(select.value).toBe("0");
     fireEvent.change(select, { target: { value: "3" } });
@@ -470,6 +481,7 @@ describe("calendar", () => {
     vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-02T03:00:00Z") });
     list.mockResolvedValue([meeting({ startAt: "2026-12-02T02:00:00Z", endAt: "2026-12-02T02:30:00Z", myCategories: ["green"] })]);
     const { container } = renderCalendar();
+    await openMore("Sprint review");
     const group = await screen.findByRole("group", { name: "Category" });
     expect(within(group).getByRole("button", { name: "Green category" }).getAttribute("aria-pressed")).toBe("true");
     expect(container.querySelector('li[data-category="green"]')).toBeTruthy();
@@ -625,6 +637,7 @@ describe("calendar", () => {
       occurrenceStart: "2026-12-02T02:00:00Z" })]);
     vi.stubGlobal("confirm", () => true);
     renderCalendar();
+    await openMore("Sprint review");
     fireEvent.click(await screen.findByRole("button", { name: "Cancel this occurrence" }));
     await waitFor(() => expect(cancelOccurrence).toHaveBeenCalledWith("m1", "2026-12-02T02:00:00Z"));
 
@@ -653,6 +666,7 @@ describe("calendar", () => {
     options.mockResolvedValue({ lobbyBypass: "Organization", presenters: "Everyone", presenterIds: [], attendeeMic: true, attendeeCamera: true, chat: "On",
       reactions: true, recordAutomatically: false, locked: false, hideAttendeeNames: false, allowForwarding: true, qaModerated: false, coOrganizerIds: [] });
     renderCalendar();
+    await openMore("Sprint review");
     fireEvent.click(await screen.findByRole("button", { name: "Meeting options" }));
     fireEvent.change(await screen.findByLabelText("Who can present?"), { target: { value: "Specific" } });
     fireEvent.click(within(screen.getByRole("list", { name: "Who can present?" })).getByLabelText("An"));

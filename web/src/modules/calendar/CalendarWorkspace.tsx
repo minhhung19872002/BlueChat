@@ -1,4 +1,4 @@
-import { MoreOutlined, CalendarOutlined, LeftOutlined, PlusOutlined, RightOutlined } from "@ant-design/icons";
+import { MoreOutlined, CalendarOutlined, DownOutlined, LeftOutlined, PlusOutlined, RightOutlined, UpOutlined } from "@ant-design/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
@@ -294,6 +294,8 @@ export function CalendarWorkspace() {
   // A series is answered as a whole unless "Only this occurrence" is ticked on that row (T-552).
   const [onlyOccurrence, setOnlyOccurrence] = useState<Record<string, boolean>>({});
   const rowKey = (m: Meeting) => `${m.id}|${m.occurrenceStart ?? ""}`;
+  const [moreOf, setMoreOf] = useState<string | null>(null);
+  const over = (m: Meeting) => new Date(m.endAt) < new Date();
   const answer = (m: Meeting, response: number) => void (onlyOccurrence[rowKey(m)] && m.occurrenceStart
     ? meetingsApi.respond(m.id, response, undefined, m.occurrenceStart) : meetingsApi.respond(m.id, response)).then(refresh).catch(() => undefined);
   const cancel = (m: Meeting) => { if (window.confirm(t("meeting.confirmCancel", { title: m.title }))) void meetingsApi.cancel(m.id).then(refresh).catch(() => undefined); };
@@ -552,43 +554,52 @@ export function CalendarWorkspace() {
                   {m.eventStaff && <button type="button" onClick={() => void townHallsApi.eventChat(m.id)
                     .then((chat) => navigate(`/chat?c=${chat.conversationId}`)).catch(() => setNotice(t("townHall.eventChatFailed")))}>{t("townHall.eventChat")}</button>}
                   <CopyMeetingLink joinCode={m.joinCode} />
-                  {m.organizerId !== me && m.myResponse !== null && <button type="button" title="Ctrl+Alt+F" onClick={() => setForwarding(m)}>{t("meeting.forward")}</button>}
-                  {m.organizerId === me && m.type === 0 && <button type="button" onClick={() => setDuplicating(m)}>{t("meeting.duplicate")}</button>}
                   {m.organizerId === me && m.type === 0 && !m.cancelled && m.recurrence === null && <button type="button" onClick={() => setEditing(m)}>{t("meeting.edit")}</button>}
-                  {/* How this meeting shows in my availability (T-349). */}
-                  {!m.cancelled && <label className="bc-calendar-showas">{t("meeting.showAs")}
-                    <select value={m.myShowAs ?? 0} onChange={(event) => void meetingsApi.setShowAs(m.id, Number(event.target.value)).then(refresh).catch(() => undefined)}>
-                      {SHOW_AS.map((name, value) => <option key={name} value={value}>{t(`meeting.showAs_${name}`)}</option>)}
-                    </select></label>}
-                  {/* "Category" (T-727): my own colour categories for this meeting, several at once. */}
-                  {!m.cancelled && <span className="bc-calendar-categories" role="group" aria-label={t("meeting.category")}>
-                    {MEETING_CATEGORIES.map((c) => {
-                      const on = (m.myCategories ?? []).includes(c);
-                      return <button key={c} type="button" className={`bc-calendar-category bc-cat-${c}`} aria-pressed={on}
-                        aria-label={t(`meeting.category_${c}`)} title={t(`meeting.category_${c}`)}
-                        onClick={() => void meetingsApi.setCategories(m.id, on ? (m.myCategories ?? []).filter((x) => x !== c) : [...(m.myCategories ?? []), c])
-                          .then(refresh).catch(() => undefined)} />;
-                    })}</span>}
-                  <button type="button" onClick={() => setOptionsOf(m)}>{t("meetingOptions.title")}</button>
-                  {m.organizerId === me && <MeetingRoomPicker meeting={m} onChanged={refresh} onError={setNotice} />}
-                  {m.organizerId === me && !m.cancelled && m.type !== TOWN_HALL
-                    && <button type="button" onClick={() => setBreakoutsOf(m)}>{t("breakout.title")}</button>}
-                  {m.organizerId === me && m.recurrence && m.occurrenceStart && <>
-                    <button type="button" onClick={() => startMoving(m)}>{t("meeting.moveOne")}</button>
-                    <button type="button" onClick={() => cancelOne(m)}>{t("meeting.cancelOne")}</button>
-                  </>}
-                  {!m.cancelled && <button type="button" onClick={() => setNotesOf(m)}>{t("meetingNotes.open")}</button>}
-                  <button type="button" onClick={() => setRecapOf(m)}>{t("recap.open")}</button>
-                  {/* An event's Q&A leading up to it and after (T-872). */}
-                  {!m.cancelled && (m.type === WEBINAR || m.type === TOWN_HALL) && <button type="button" onClick={() => setQaOf(m)}>{t("qa.title")}</button>}
+                  {/* The series as a whole (T-946): the form needs the series itself, not this occurrence. */}
+                  {m.organizerId === me && m.type === 0 && !m.cancelled && m.recurrence !== null && <button type="button"
+                    onClick={() => void meetingsApi.get(m.id).then(setEditing, () => setNotice(t("meeting.failed")))}>{t("meeting.editSeries")}</button>}
                   {m.organizerId === me && m.type === TOWN_HALL && !m.eventStartedAt && <button type="button"
                     onClick={() => void townHallsApi.start(m.id).then(refresh).catch(() => undefined)}>{t("townHall.start")}</button>}
                   {m.type === TOWN_HALL && m.eventStartedAt && !m.cancelled && <button type="button"
                     onClick={() => void calls.previewAsAttendee(m.id)}>{t("townHall.preview")}</button>}
                   {m.organizerId === me && m.type === WEBINAR && <button type="button" onClick={() => setRegistrationsOf(m)}>{t("webinar.registrations")}</button>}
-                  {m.organizerId === me && (m.type === WEBINAR || m.type === TOWN_HALL) && <button type="button" onClick={() => setThemingOf(m)}>{t("eventTheming.title")}</button>}
-                  {m.organizerId === me && <button type="button" onClick={() => setAttendanceOf(m)}>{t("attendance.open")}</button>}
-                  {m.organizerId === me && <button type="button" onClick={() => cancel(m)}>{t("meeting.cancel")}</button>}
+                  {!m.cancelled && <button type="button" onClick={() => setNotesOf(m)}>{t("meetingNotes.open")}</button>}
+                  {over(m) && <button type="button" onClick={() => setRecapOf(m)}>{t("recap.open")}</button>}
+                  {/* The rest stands under "More" (T-947), so a meeting takes a line or two. */}
+                  <button type="button" aria-expanded={moreOf === rowKey(m)} onClick={() => setMoreOf((now) => now === rowKey(m) ? null : rowKey(m))}>
+                    {t("meeting.moreActions")} {moreOf === rowKey(m) ? <UpOutlined aria-hidden="true" /> : <DownOutlined aria-hidden="true" />}</button>
+                  {moreOf === rowKey(m) && <div className="bc-calendar-meeting-more" role="group" aria-label={t("meeting.moreOf", { title: m.title })}>
+                    {m.organizerId !== me && m.myResponse !== null && <button type="button" title="Ctrl+Alt+F" onClick={() => setForwarding(m)}>{t("meeting.forward")}</button>}
+                    {m.organizerId === me && m.type === 0 && <button type="button" onClick={() => setDuplicating(m)}>{t("meeting.duplicate")}</button>}
+                    {/* How this meeting shows in my availability (T-349). */}
+                    {!m.cancelled && <label className="bc-calendar-showas">{t("meeting.showAs")}
+                      <select value={m.myShowAs ?? 0} onChange={(event) => void meetingsApi.setShowAs(m.id, Number(event.target.value)).then(refresh).catch(() => undefined)}>
+                        {SHOW_AS.map((name, value) => <option key={name} value={value}>{t(`meeting.showAs_${name}`)}</option>)}
+                      </select></label>}
+                    {/* "Category" (T-727): my own colour categories for this meeting, several at once. */}
+                    {!m.cancelled && <span className="bc-calendar-categories" role="group" aria-label={t("meeting.category")}>
+                      {MEETING_CATEGORIES.map((c) => {
+                        const on = (m.myCategories ?? []).includes(c);
+                        return <button key={c} type="button" className={`bc-calendar-category bc-cat-${c}`} aria-pressed={on}
+                          aria-label={t(`meeting.category_${c}`)} title={t(`meeting.category_${c}`)}
+                          onClick={() => void meetingsApi.setCategories(m.id, on ? (m.myCategories ?? []).filter((x) => x !== c) : [...(m.myCategories ?? []), c])
+                            .then(refresh).catch(() => undefined)} />;
+                      })}</span>}
+                    <button type="button" onClick={() => setOptionsOf(m)}>{t("meetingOptions.title")}</button>
+                    {m.organizerId === me && <MeetingRoomPicker meeting={m} onChanged={refresh} onError={setNotice} />}
+                    {m.organizerId === me && !m.cancelled && m.type !== TOWN_HALL
+                      && <button type="button" onClick={() => setBreakoutsOf(m)}>{t("breakout.title")}</button>}
+                    {m.organizerId === me && m.recurrence && m.occurrenceStart && <>
+                      <button type="button" onClick={() => startMoving(m)}>{t("meeting.moveOne")}</button>
+                      <button type="button" onClick={() => cancelOne(m)}>{t("meeting.cancelOne")}</button>
+                    </>}
+                    {!over(m) && <button type="button" onClick={() => setRecapOf(m)}>{t("recap.open")}</button>}
+                    {/* An event's Q&A leading up to it and after (T-872). */}
+                    {!m.cancelled && (m.type === WEBINAR || m.type === TOWN_HALL) && <button type="button" onClick={() => setQaOf(m)}>{t("qa.title")}</button>}
+                    {m.organizerId === me && (m.type === WEBINAR || m.type === TOWN_HALL) && <button type="button" onClick={() => setThemingOf(m)}>{t("eventTheming.title")}</button>}
+                    {m.organizerId === me && <button type="button" onClick={() => setAttendanceOf(m)}>{t("attendance.open")}</button>}
+                    {m.organizerId === me && <button type="button" onClick={() => cancel(m)}>{t("meeting.cancel")}</button>}
+                  </div>}
                 </div>}
                 {moving?.meeting.id === m.id && moving.meeting.startAt === m.startAt && <form className="bc-calendar-move" aria-label={t("meeting.moveOne")}
                   onSubmit={(event) => { event.preventDefault(); moveOne(); }}>
@@ -627,7 +638,7 @@ export function CalendarWorkspace() {
         onStart={(made) => { setMeetingNow(false); calls.prepare(made.conversationId, made.title); }} />}
       {managingTemplates && <PersonalTemplatesDialog onClose={() => setManagingTemplates(false)} />}
       {creating && <NewMeetingDialog day={selection} timeZone={timeZone} onClose={() => setCreating(false)} onCreated={refresh} />}
-      {editing && <NewMeetingDialog day={selection} timeZone={timeZone} edit={editing} onClose={() => setEditing(null)} onCreated={refresh} />}
+      {editing && <NewMeetingDialog day={selection} timeZone={editing.recurrence ? editing.timeZone : timeZone} edit={editing} onClose={() => setEditing(null)} onCreated={refresh} />}
       {duplicating && <NewMeetingDialog day={selection} timeZone={timeZone} from={duplicating} onClose={() => setDuplicating(null)} onCreated={refresh} />}
     </div>
   );

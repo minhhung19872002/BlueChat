@@ -115,6 +115,7 @@ const rows = [
     await item(a, titles.weekly).getByText('Lặp lại').waitFor();
     // One occurrence can be cancelled alone.
     a.once('dialog', (d) => d.accept());
+    await item(a, titles.weekly).getByRole('button', { name: 'Nút khác', expanded: false }).click(); // T-947
     await item(a, titles.weekly).getByRole('button', { name: 'Huỷ lần này' }).click();
     await until(async () => (await meetingNamed(a, titles.weekly)).filter((m) => !m.cancelled).length === 2, 'one cancelled');
   } },
@@ -129,6 +130,7 @@ const rows = [
   { id: 'T-148', title: 'Tuỳ chọn cuộc họp', async check(x) {
     const { a, titles } = x;
     await agenda(a);
+    await item(a, titles.plain).getByRole('button', { name: 'Nút khác', expanded: false }).click(); // T-947
     await item(a, titles.plain).getByRole('button', { name: 'Tuỳ chọn cuộc họp' }).click();
     const options = dialog(a, 'Tuỳ chọn cuộc họp');
     await options.getByLabel('Ai được vào thẳng, không qua phòng chờ?').selectOption({ label: 'Chỉ người tổ chức' });
@@ -168,6 +170,7 @@ const rows = [
     const { a, b, titles } = x;
     await agenda(a);
     a.once('dialog', (d) => d.accept());
+    await item(a, titles.plain).getByRole('button', { name: 'Nút khác', expanded: false }).click(); // T-947
     await item(a, titles.plain).getByRole('button', { name: 'Huỷ cuộc họp' }).click();
     await until(async () => (await meetingNamed(b, titles.plain))[0]?.cancelled, 'cancelled for B');
     await agenda(b);

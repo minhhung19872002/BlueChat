@@ -178,6 +178,26 @@ describe("scheduling with a sensitivity label (T-610)", () => {
     expect(onCreated).toHaveBeenCalled();
     expect(onClose).toHaveBeenCalled();
   });
+
+  it("edits a whole series: the pattern stays unless another is chosen (T-946)", async () => {
+    bookableRooms.mockResolvedValue([]);
+    update.mockReset();
+    const source = { id: "s1", title: "Stand-up", descriptionHtml: null, startAt: "2027-03-01T10:00:00Z", endAt: "2027-03-01T10:15:00Z",
+      timeZone: "UTC", recurrence: "FREQ=WEEKLY;BYDAY=MO;COUNT=8", type: 0, organizerId: "me", invitees: [] };
+    update.mockResolvedValue(source);
+    render(<QueryClientProvider client={new QueryClient()}>
+      <NewMeetingDialog day={new Date("2027-03-15T00:00:00Z")} timeZone="UTC" edit={source as never} onClose={vi.fn()} onCreated={vi.fn()} />
+    </QueryClientProvider>);
+    expect(screen.getByRole("dialog", { name: "Edit series" })).toBeTruthy();
+    expect((screen.getByLabelText("Series starts") as HTMLInputElement).disabled).toBe(true);
+    expect(screen.getByRole("option", { name: "As it is now: Weekly" })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Start"), { target: { value: "11:00" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send update" }));
+    await waitFor(() => expect(update).toHaveBeenLastCalledWith("s1", expect.objectContaining({ startAt: "2027-03-01T11:00:00.000Z", recurrence: "FREQ=WEEKLY;BYDAY=MO;COUNT=8" })));
+    fireEvent.change(screen.getByLabelText("Repeat"), { target: { value: "weekdays" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send update" }));
+    await waitFor(() => expect(update).toHaveBeenLastCalledWith("s1", expect.objectContaining({ recurrence: "FREQ=DAILY;BYDAY=MO,TU,WE,TH,FR;COUNT=10" })));
+  });
 });
 
 describe("a channel meeting for someone whose calendar I schedule on (T-833)", () => {
