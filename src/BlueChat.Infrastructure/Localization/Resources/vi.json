@@ -524,6 +524,7 @@
   "error.moderation_people_invalid": "Hãy chọn người cần đưa ra.",
   "error.call_role_invalid": "Không thể giao vai trò đó ở đây.",
   "error.call_participant_not_found": "Người này không ở trong cuộc họp.",
+  "error.temporarily_unavailable": "BlueChat đang bận. Hãy thử lại sau giây lát.",
   "error.media_unavailable": "Hiện chưa gọi được. Hãy thử lại sau ít phút.",
   "push.urgent": "{0} gửi bạn một tin khẩn",
   "push.call": "{0} đang gọi cho bạn",

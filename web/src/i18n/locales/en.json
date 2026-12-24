@@ -2575,6 +2575,7 @@
     "manageFailed": "Couldn't save their settings.",
     "resumeFor": "Resume for {name}",
     "historyFilter": "Show calls",
+    "historyMore": "Show {count} more calls",
     "historyAll": "All calls",
     "historyMissed": "Missed",
     "historyVoicemail": "Voicemail",

@@ -184,7 +184,7 @@ public static class Problems
             ExceptionHandler = WriteErrorAsync,
         });
 
-    private static async Task WriteErrorAsync(HttpContext ctx)
+    public static async Task WriteErrorAsync(HttpContext ctx)
     {
         var error = ctx.Features.Get<IExceptionHandlerFeature>()?.Error;
         switch (error)
@@ -208,6 +208,11 @@ public static class Problems
                 break;
             case BadHttpRequestException:
                 await WriteAsync(ctx, HttpStatusCode.BadRequest, "bad_request");
+                break;
+            // Valkey did not answer in time (a busy machine): the same request usually works a moment later, so say that (BUG-209).
+            case StackExchange.Redis.RedisTimeoutException or StackExchange.Redis.RedisConnectionException:
+                ctx.Response.Headers.RetryAfter = "2";
+                await WriteAsync(ctx, HttpStatusCode.ServiceUnavailable, "temporarily_unavailable");
                 break;
             default:
                 await WriteAsync(ctx, HttpStatusCode.InternalServerError, "internal_error");

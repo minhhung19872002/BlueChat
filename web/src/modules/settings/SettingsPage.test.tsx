@@ -17,7 +17,7 @@ beforeEach(() => { vi.spyOn(api, "notifyingApps").mockResolvedValue([]); vi.spyO
 
 // The first render of the whole page takes about 2.4 s on an idle machine (antd's first styles); with the full suite running in
 // parallel it passed the default 5 s once (BUG-151), so these tests get 20 s.
-describe("settings persistence", { timeout: 20_000 }, () => {
+describe("settings persistence", () => {
   it("lets a person unpin the organisation's apps, pin others and reorder their own when the policy allows (T-237)", async () => {
     const save = vi.fn((next: typeof defaultSettings) => Promise.resolve(next));
     const me = { userId: "u", tenantId: "t", tenantName: "T", displayName: "U", email: null, isGuest: false, permissions: [], settings: defaultSettings,

@@ -394,6 +394,7 @@ export default function CallsPage() {
   const shared = filter === "shared";
   const delegated = (entry: { onBehalfOf?: unknown; answeredBy?: unknown }) => Boolean(entry.onBehalfOf || entry.answeredBy);
   const hasShared = (history.data ?? []).some(delegated);
+  const [all, setAll] = useState(false);
   const shown = (history.data ?? []).filter((entry) => filter === "all" || (shared ? delegated(entry) : entry.myResponse === CallResponse.Missed));
   // "More actions > ... add to speed dial" from the history (T-783).
   const queryClient = useQueryClient();
@@ -420,13 +421,10 @@ export default function CallsPage() {
     <PersonCardProvider actions={personActions}>
     <section className="bc-calls" aria-labelledby="bc-calls-title">
       <h1 id="bc-calls-title">{t("nav.calls")}</h1>
+      {/* Calling and the calls that were, then the rest beside them, or below on a narrow window (T-952). */}
+      <div className="bc-calls-columns"><div>
       {canCall && <MakeCall />}
-      {canCall && <SpeedDial />}
-      {canCall && <PickUpParked />}
-      <ContactGroups />
-      <Delegators />
       <HeldForMe />
-      <Voicemails canCall={canCall} />
       <h2>{t("calls.history")}</h2>
       <div className="bc-calls-filter" role="group" aria-label={t("calls.historyFilter")}>
         <button type="button" aria-pressed={filter === "all"} onClick={() => setFilter("all")}>{t("calls.historyAll")}</button>
@@ -436,7 +434,7 @@ export default function CallsPage() {
       </div>
       {history.isSuccess && history.data.length === 0 && <EmptyModule module="calls" />}
       <ul className="bc-calls-list">
-        {shown.map((entry) => (
+        {shown.slice(0, all ? undefined : HISTORY_FIRST).map((entry) => (
           <li key={entry.callId} className={entry.myResponse === CallResponse.Missed ? "bc-calls-missed" : undefined}>
             <div className="bc-calls-who">
               {entry.others.length === 0 ? <strong>{t("calls.nobody")}</strong>
@@ -470,10 +468,21 @@ export default function CallsPage() {
           </li>
         ))}
       </ul>
+      {!all && shown.length > HISTORY_FIRST && <button type="button" className="bc-calls-more" onClick={() => setAll(true)}>{t("calls.historyMore", { count: shown.length - HISTORY_FIRST })}</button>}
+      </div><div>
+      {canCall && <SpeedDial />}
+      {canCall && <PickUpParked />}
+      <Voicemails canCall={canCall} />
+      <ContactGroups />
+      <Delegators />
+      </div></div>
     </section>
     </PersonCardProvider>
   );
 }
+
+/** Calls shown before "Show more". */
+const HISTORY_FIRST = 15;
 
 /** Which line describes the call for me: missed, declined, outgoing/incoming with or without a length. */
 export function describe(entry: CallHistoryEntry): string {

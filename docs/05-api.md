@@ -14,7 +14,7 @@ Trong môi trường phát triển, OpenAPI (Swagger) có ở `/swagger`.
   (`Accept-Language`, `vi` hoặc `en`); lỗi dữ liệu vào là `400 validation_failed` kèm `errors` theo đường dẫn trường.
   Các mã hay gặp: `401 unauthenticated`, `403 forbidden` / `policy_denied` / mã riêng của tính năng, `404 *_not_found`
   (cũng dùng khi người gọi không được thấy đối tượng), `409` xung đột trạng thái, `413` quá cỡ, `422 dlp_blocked`,
-  `429` quá nhịp, `503 media_unavailable`.
+  `429` quá nhịp, `503 media_unavailable`, `503 temporarily_unavailable` (kèm `Retry-After`, thử lại được).
 - Giới hạn nhịp theo người dùng (và theo IP cho endpoint không đăng nhập); vượt thì `429` với `Retry-After`.
 - Gửi lặp an toàn: tin nhắn và bài đăng mang `clientMessageId` do máy khách sinh; gửi lại cùng mã trả về đúng bản đã lưu.
 

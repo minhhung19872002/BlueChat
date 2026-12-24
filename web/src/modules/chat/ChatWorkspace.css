@@ -155,14 +155,8 @@
 .bc-link-main { display: grid; flex: 1 1 16rem; min-inline-size: 0; }
 .bc-link-main small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: 0.75; }
 .bc-chat-avatar { overflow: hidden; }
-/* A person's own tone (T-950), each at least 4.5:1 with white; high contrast keeps its two colours. */
+/* A person's own tone (T-950); the colours are in styles.css. */
 .bc-chat-avatar[data-tone] { font-weight: 600; font-size: 0.875rem; letter-spacing: 0.02em; }
-:root:not([data-theme="contrast"]) .bc-chat-avatar[data-tone] { color: #fff; background: #0b5d8f; }
-:root:not([data-theme="contrast"]) .bc-chat-avatar[data-tone="1"] { background: #7a3e9d; }
-:root:not([data-theme="contrast"]) .bc-chat-avatar[data-tone="2"] { background: #1f6f43; }
-:root:not([data-theme="contrast"]) .bc-chat-avatar[data-tone="3"] { background: #a33b20; }
-:root:not([data-theme="contrast"]) .bc-chat-avatar[data-tone="4"] { background: #8a5a00; }
-:root:not([data-theme="contrast"]) .bc-chat-avatar[data-tone="5"] { background: #3f51b5; }
 .bc-chat-avatar img { inline-size: 100%; block-size: 100%; object-fit: cover; }
 .bc-chat-pinned-link { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 0; background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
 button.bc-chat-status-mark { border: 0; background: transparent; cursor: pointer; padding: 0; margin-inline-start: auto; }

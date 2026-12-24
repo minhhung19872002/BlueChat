@@ -2575,6 +2575,7 @@
     "manageFailed": "Không lưu được cài đặt của họ.",
     "resumeFor": "Tiếp tục thay {name}",
     "historyFilter": "Hiện cuộc gọi",
+    "historyMore": "Hiện thêm {count} cuộc gọi",
     "historyAll": "Tất cả cuộc gọi",
     "historyMissed": "Nhỡ",
     "historyVoicemail": "Thư thoại",

@@ -65,6 +65,20 @@ describe("activity workspace", () => {
     expect(screen.queryByRole("button", { name: /^Mention/ })).toBeNull();
   });
 
+  it("shows who did it with the kind of activity, a dot while unread, and no line that repeats the title (T-951)", () => {
+    const { container } = render(<ActivityWorkspace selectedId={null} items={[
+      { id: "a", kind: "meeting", title: "Ann Lee invited you: Planning", description: "Planning", occurredAt: "2026-11-27T08:00:00Z", read: false, actor: { userId: "u1", name: "Ann Lee" } },
+      { id: "b", kind: "call", title: "Missed call", description: "Kho", occurredAt: "2026-11-27T07:00:00Z", read: true }]} />);
+    const [first, second] = [...container.querySelectorAll(".bc-activity-items li")];
+    expect(first!.querySelector(".bc-activity-icon")!.textContent).toBe("AL");
+    expect(first!.querySelector(".bc-activity-kind .anticon-calendar")).toBeTruthy();
+    expect(first!.querySelector(".bc-activity-unread")!.textContent).toBe("activity.unread");
+    expect(first!.querySelectorAll(".bc-activity-copy > span")).toHaveLength(0);
+    expect(second!.querySelector(".bc-activity-icon .anticon-phone")).toBeTruthy();
+    expect(second!.querySelector(".bc-activity-unread")).toBeNull();
+    expect(second!.querySelector(".bc-activity-copy > span")!.textContent).toBe("Kho");
+  });
+
   it("filters unread items and invokes the supplied read actions", () => {
     const onSelect = vi.fn();
     const onMarkRead = vi.fn();

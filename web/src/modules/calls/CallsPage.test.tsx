@@ -71,6 +71,14 @@ describe("calls page", () => {
     expect(groupConversation).toHaveBeenCalledWith("An, Binh", ["a", "b"]);
   });
 
+  it("shows the last calls first and the rest on request (T-952)", async () => {
+    history.mockResolvedValue(Array.from({ length: 18 }, (_, i) => entry({ callId: String(i) })));
+    render(<QueryClientProvider client={new QueryClient()}><CallsPage /></QueryClientProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: "Show 3 more calls" }));
+    expect(document.querySelectorAll(".bc-calls-list > li")).toHaveLength(18);
+    expect(screen.queryByRole("button", { name: /more calls/ })).toBeNull();
+  });
+
   it("filters the history to missed calls and adds someone to speed dial from it (T-783)", async () => {
     history.mockResolvedValue([entry({ callId: "1", myResponse: 3, durationSeconds: null }),
       entry({ callId: "2", outgoing: true, conversationId: "chat2", others: [{ userId: "b", displayName: "Binh" }] })]);

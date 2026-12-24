@@ -6,10 +6,10 @@
 .bc-calls-who { display: grid; gap: 0.1rem; flex: 1; min-inline-size: 0; }
 .bc-calls-who span, .bc-calls-who time { font-size: 0.85rem; opacity: 0.75; }
 .bc-calls-who span.bc-calls-names, .bc-calls-who .bc-calls-names span { font-size: inherit; opacity: 1; }
-@media (max-width: 720px) { .bc-calls-list li { flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; } .bc-calls-who { min-inline-size: 9rem; } }
+@media (max-width: 720px) { .bc-calls-list li { flex-wrap: wrap; justify-content: flex-end; gap: 0.3rem; padding-inline: 0; } .bc-calls-who { min-inline-size: 8rem; } .bc-calls-list .bc-calls-actions { gap: 0.3rem; } }
 .bc-calls-missed .bc-calls-who strong, .bc-calls-missed .bc-calls-who span { color: var(--bc-danger, #c62828); }
 .bc-calls-actions { display: flex; gap: 0.5rem; }
-.bc-calls-actions button { inline-size: 2.25rem; block-size: 2.25rem; border-radius: 50%; border: 1px solid currentColor; background: none; cursor: pointer; }
+.bc-calls-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; padding: 0; inline-size: 2.25rem; block-size: 2.25rem; border-radius: 50%; border: 1px solid currentColor; background: none; cursor: pointer; }
 .bc-calls h2 { font-size: 1.05rem; margin: 1.25rem 0 0.5rem; }
 .bc-calls-hint { margin: 0 0 0.5rem; opacity: 0.75; }
 .bc-calls-add { position: relative; max-inline-size: 22rem; margin-block-start: 0.5rem; }
@@ -44,3 +44,8 @@
 .bc-calls-chosen button { border: 0; background: none; color: inherit; cursor: pointer; }
 .bc-calls-make .bc-calls-actions { margin-block-start: 0.5rem; }
 .bc-calls-make .bc-calls-actions button { inline-size: auto; block-size: auto; padding: 0.4rem 0.9rem; border: 1px solid var(--bc-border); border-radius: 0.5rem; }
+.bc-calls-columns { display: grid; grid-template-columns: minmax(0, 3fr) minmax(16rem, 2fr); gap: 0 2.5rem; align-items: start; }
+.bc-calls-columns > div > :is(h2, section):first-child, .bc-calls-columns > div > section:first-child > h2 { margin-block-start: 0; }
+@media (max-width: 1000px) { .bc-calls-columns { grid-template-columns: minmax(0, 1fr); } }
+.bc-calls-more { margin-block-start: 0.5rem; padding: 0.4rem 0.9rem; border: 1px solid var(--bc-border); border-radius: 0.5rem; background: none; color: inherit; cursor: pointer; }
+.bc-calls-filter { align-items: center; }

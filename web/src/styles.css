@@ -770,3 +770,10 @@ html[data-efficiency="on"] *, html[data-efficiency="on"] *::before, html[data-ef
 
 /* Menus and hints float over the page: a line around them shows where they end when both are black (T-934). */
 .ant-dropdown .ant-dropdown-menu, .ant-popover .ant-popover-inner { border: 1px solid var(--bc-border); }
+/* A person's own tone (T-950), each at least 4.5:1 with white; high contrast keeps its two colours. */
+:root:not([data-theme="contrast"]) [class][data-tone="0"] { color: #fff; background: #0b5d8f; }
+:root:not([data-theme="contrast"]) [class][data-tone="1"] { color: #fff; background: #7a3e9d; }
+:root:not([data-theme="contrast"]) [class][data-tone="2"] { color: #fff; background: #1f6f43; }
+:root:not([data-theme="contrast"]) [class][data-tone="3"] { color: #fff; background: #a33b20; }
+:root:not([data-theme="contrast"]) [class][data-tone="4"] { color: #fff; background: #8a5a00; }
+:root:not([data-theme="contrast"]) [class][data-tone="5"] { color: #fff; background: #3f51b5; }

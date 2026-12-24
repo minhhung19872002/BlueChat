@@ -524,6 +524,7 @@
   "error.moderation_people_invalid": "Choose who to remove.",
   "error.call_role_invalid": "That role can't be given here.",
   "error.call_participant_not_found": "That person isn't in this meeting.",
+  "error.temporarily_unavailable": "BlueChat is busy right now. Try again in a moment.",
   "error.media_unavailable": "Calls are not available right now. Try again in a moment.",
   "push.urgent": "{0} sent you an urgent message",
   "push.call": "{0} is calling you",
