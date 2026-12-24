@@ -176,7 +176,7 @@ const rows = [
     await toList(a, size);
     const name = `Mục ${run}`;
     a.once('dialog', (dialog) => dialog.accept(name));
-    await list(a).getByRole('button', { name: 'Mục mới' }).click();
+    await list(a).getByRole('button', { name: 'Mục mới', exact: true }).click();
     await list(a).getByText(name.toUpperCase()).or(list(a).getByText(name)).first().waitFor();
     await chatOptions(a, size, x.group);
     await a.getByRole('menuitem', { name: `Chuyển tới ${name}` }).or(a.getByRole('button', { name: `Chuyển tới ${name}` })).first().click();

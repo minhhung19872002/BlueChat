@@ -2,17 +2,23 @@
 /* The divider between the list and the chat (T-417): drag it, or focus it (Ctrl+Alt+Enter) and use the arrows. */
 .bc-chat-divider { cursor: col-resize; margin-inline-start: -1px; background: transparent; touch-action: none; }
 .bc-chat-divider:hover, .bc-chat-divider:focus-visible { background: var(--bc-primary); outline: none; }
-.bc-chat-list { padding: 1.75rem 1.25rem; background: var(--bc-surface); border-inline-end: 1px solid var(--bc-border); overflow: auto; }
-.bc-chat-list h1 { margin: 0.3rem 0 1.4rem; font-size: 1.6rem; letter-spacing: -0.03em; }
+.bc-chat-list { padding: 1rem 0.9rem; background: var(--bc-surface); border-inline-end: 1px solid var(--bc-border); overflow: auto; }
+.bc-chat-list h1 { margin: 0 0 0.5rem; font-size: 1.4rem; letter-spacing: -0.03em; }
 .bc-chat-eyebrow, .bc-chat-section-label { color: var(--bc-textMuted); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; }
-.bc-chat-search { display: flex; align-items: center; gap: 0.6rem; padding: 0.7rem 0.8rem; background: var(--bc-bg); border: 1px solid var(--bc-border); border-radius: 0.65rem; color: var(--bc-textMuted); }
-.bc-chat-search input { inline-size: 100%; border: 0; outline: 0; background: transparent; color: var(--bc-text); font: inherit; }
+.bc-chat-search { display: flex; align-items: center; gap: 0.6rem; padding: 0.45rem 0.7rem; background: var(--bc-bg); border: 1px solid var(--bc-border); border-radius: 0.65rem; color: var(--bc-textMuted); }
+.bc-chat-search input { inline-size: 100%; min-block-size: 0; padding: 0; border: 0; outline: 0; background: transparent; color: var(--bc-text); font: inherit; }
 .bc-chat-search:focus-within { outline: 3px solid var(--bc-focus); outline-offset: 2px; }
-.bc-chat-section-label { margin: 2rem 0 0.7rem; }
-.bc-chat-conversation { display: flex; gap: 0.8rem; align-items: center; inline-size: 100%; padding: 0.8rem; text-align: start; color: var(--bc-text); border: 0; border-radius: 0.75rem; background: transparent; cursor: pointer; font: inherit; }
+.bc-chat-section-label { margin: 0.9rem 0 0.35rem; }
+/* The list keeps the room (T-949): its name is on the rail and in the heading, and a chat takes two lines. */
+.bc-chat-list > .bc-chat-eyebrow { display: none; }
+.bc-chat-list-title h1 { margin-inline-end: auto; }
+.bc-chat-list .bc-catchup-open { margin-block-end: 0.35rem; }
+:not(.bc-chat-saved-item) > .bc-chat-conversation > .bc-chat-conversation-copy > :is(strong, span) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bc-chat-conversation .bc-chat-avatar { inline-size: 2.25rem; block-size: 2.25rem; font-size: 1rem; }
+.bc-chat-conversation { display: flex; gap: 0.8rem; align-items: center; inline-size: 100%; padding: 0.45rem 0.6rem; text-align: start; color: var(--bc-text); border: 0; border-radius: 0.75rem; background: transparent; cursor: pointer; font: inherit; }
 .bc-chat-conversation.is-selected { background: var(--bc-selected); color: var(--bc-onSelected); }
 .bc-chat-avatar, .bc-chat-intro-icon { flex: none; display: grid; place-items: center; color: var(--bc-onPrimary); background: var(--bc-primary); border-radius: 0.8rem; inline-size: 2.7rem; block-size: 2.7rem; font-size: 1.2rem; }
-.bc-chat-conversation-copy { display: grid; gap: 0.25rem; min-inline-size: 0; }.bc-chat-conversation-copy span, .bc-chat-status { font-size: 0.875rem; line-height: 1.5; }.bc-chat-status { color: var(--bc-textMuted); }
+.bc-chat-conversation-copy { display: grid; gap: 0.1rem; min-inline-size: 0; }.bc-chat-conversation-copy span, .bc-chat-status { font-size: 0.875rem; line-height: 1.5; }.bc-chat-status { color: var(--bc-textMuted); }
 .bc-chat-thread { display: flex; flex-direction: column; min-inline-size: 0; min-block-size: 0; }
 .bc-chat-thread-header { display: flex; align-items: center; gap: 0.8rem; padding: 1rem 1.75rem; background: var(--bc-surface); border-block-end: 1px solid var(--bc-border); }
 .bc-chat-thread-header h2 { font-size: 1.05rem; margin: 0; }.bc-chat-thread-header p { color: var(--bc-textMuted); font-size: 0.875rem; margin: 0.2rem 0 0; }
@@ -37,7 +43,7 @@
 .bc-chat-edit > p { border: 0; background: none; }
 .bc-chat-message:has(> .bc-chat-edit) { inline-size: min(80%, 30rem); }
 .bc-chat-edit textarea { min-block-size: 4rem; font: inherit; color: var(--bc-text); background: var(--bc-bg); border: 1px solid var(--bc-border); border-radius: 0.5rem; padding: 0.5rem; }
-.bc-chat-filters { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-block-start: 1rem; }
+.bc-chat-filters { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-block-start: 0.5rem; }
 .bc-chat-filter { border: 1px solid var(--bc-border); border-radius: 999px; background: transparent; color: var(--bc-text); font: inherit; font-size: 0.8rem; padding: 0.2rem 0.7rem; cursor: pointer; }
 .bc-chat-filter[aria-pressed="true"] { background: var(--bc-selected); color: var(--bc-onSelected); border-color: var(--bc-primary); }
 .bc-chat-conversation-row { position: relative; display: flex; align-items: center; }

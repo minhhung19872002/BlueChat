@@ -2,7 +2,7 @@ import "./NewMessagesLine.css";
 import { PaneDivider, usePaneWidth } from "../../layout/PaneDivider";
 import { PresenceDot } from "../../presence/PresenceDot";
 import { PeerStatusNote } from "../../presence/PeerStatusNote";
-import { EyeOutlined, InfoCircleOutlined, ArrowLeftOutlined, DesktopOutlined, CheckOutlined, CloseOutlined, EditOutlined, FolderOutlined, MessageOutlined, TeamOutlined, MutedOutlined, MoreOutlined, PaperClipOutlined, PushpinOutlined, SearchOutlined, PhoneOutlined, VideoCameraOutlined, ExportOutlined, DownOutlined, RightOutlined } from "@ant-design/icons";
+import { EyeOutlined, PlusOutlined, InfoCircleOutlined, ArrowLeftOutlined, DesktopOutlined, CheckOutlined, CloseOutlined, EditOutlined, FolderOutlined, MessageOutlined, TeamOutlined, MutedOutlined, MoreOutlined, PaperClipOutlined, PushpinOutlined, SearchOutlined, PhoneOutlined, VideoCameraOutlined, ExportOutlined, DownOutlined, RightOutlined } from "@ant-design/icons";
 import { type DragEvent, Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ChatComposer, type ComposedMessage, type ComposerCommand } from "./ChatComposer";
@@ -762,6 +762,8 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
           <div className="bc-chat-filters" role="group" aria-label={t("chat.filterLabel")}>
             {/* With chats and channels together (D66), "Channels" shows only the teams and channels (T-015). */}
             {[...FILTERS, ...(channelsSection ? ["channels" as const] : [])].map((value) => <button key={value} type="button" className="bc-chat-filter" aria-pressed={listFilter === value} onClick={() => setListFilter(value)}>{t(`chat.filter.${value}`)}</button>)}
+            {onSectionAction && !loading && listFilter !== "channels" && <button type="button" className="bc-chat-filter" aria-label={t("chat.sections.new")} title={t("chat.sections.new")}
+              onClick={() => sectionAct({ type: "create" })}><PlusOutlined aria-hidden="true" /></button>}
           </div>
           {hiddenMatches.length > 0 && <div className="bc-chat-custom-section" role="group" aria-label={t("chat.hiddenChats")}>
             <div className="bc-chat-section-label">{t("chat.hiddenChats")}</div>
@@ -814,7 +816,6 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
                   ? <p className="bc-chat-status">{t(onlyUnread ? "chat.sections.allRead" : "chat.sections.empty")}</p> : entries}
               </div>;
             })}
-            {onSectionAction && <button type="button" className="bc-chat-jump" onClick={() => sectionAct({ type: "create" })}>{t("chat.sections.new")}</button>}
             {(others.length > 0 || draggingChat) && <div className="bc-chat-plain-list" {...dropTarget(null)}><div className="bc-chat-section-label">{t("chat.conversations")}</div>{others.map(item)}</div>}
             {(mutedFirst ? ["muted", "meetings"] as const : ["meetings", "muted"] as const).map((kind) => {
               const list = kind === "muted" ? mutedOthers : meetingOthers;
