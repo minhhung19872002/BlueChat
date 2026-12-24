@@ -51,6 +51,11 @@ export type SectionAction =
   | { type: "reorder"; ids: string[] }
   | { type: "assign"; conversationId: string; sectionId: string | null }
   | { type: "order"; sectionId: string; conversationIds: string[] };
+/** Who or what a chat's avatar stands for (T-950). */
+const avatarOf = (chat: ConversationSummary) => ({
+  person: chat.direct ? { id: chat.presenceUserId ?? chat.id, name: chat.title } : undefined,
+  kind: chat.group ? "group" as const : chat.meeting ? "meeting" as const : undefined,
+});
 /** The drag data type of a channel from the chat list's "Teams and channels" block: "teamId:channelId". */
 export const CHANNEL_DRAG = "application/x-bluechat-channel";
 
@@ -466,7 +471,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
           const id = conversation.id;
           void Promise.resolve(onMovePinned(id, direction)).then(() => root.current?.querySelector<HTMLElement>(`[data-conversation="${id}"]`)?.focus());
         } : undefined} data-conversation={conversation.id}>
-        <span className="bc-presence-anchor"><ChatAvatar conversationId={conversation.id} imageVersion={conversation.imageVersion} muted={conversation.muted} />{conversation.presenceUserId && <PresenceDot userId={conversation.presenceUserId} />}</span><span className="bc-chat-conversation-copy"><strong>{conversation.title}</strong>{conversation.subtitle && <span>{conversation.subtitle}</span>}</span>
+        <span className="bc-presence-anchor"><ChatAvatar conversationId={conversation.id} imageVersion={conversation.imageVersion} muted={conversation.muted} {...avatarOf(conversation)} />{conversation.presenceUserId && <PresenceDot userId={conversation.presenceUserId} />}</span><span className="bc-chat-conversation-copy"><strong>{conversation.title}</strong>{conversation.subtitle && <span>{conversation.subtitle}</span>}</span>
         {conversation.mentioned && <span className="bc-chat-mention-mark" role="img" aria-label={t("chat.mentionedMark")}>@</span>}
         {conversation.muted && <MutedOutlined className="bc-chat-muted" aria-label={t("chat.mutedMark")} />}
       </button>
@@ -834,7 +839,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
           <header className="bc-chat-thread-header bc-chat-override-back"><button type="button" className="bc-chat-back" aria-label={t("chat.back")} onClick={() => setMobileThread(false)}><ArrowLeftOutlined aria-hidden="true" /></button></header>
           {mainOverride}
         </> : selected ? <>
-          <header className={`bc-chat-thread-header${headerMore ? " is-more" : ""}`}><button type="button" className="bc-chat-back" aria-label={t("chat.back")} onClick={backToList}><ArrowLeftOutlined aria-hidden="true" /></button><ChatAvatar conversationId={selected.id} imageVersion={selected.imageVersion} /><div className="bc-chat-thread-title"><h2>{selected.title}</h2>{selected.subtitle && <p>{selected.subtitle}</p>}</div>
+          <header className={`bc-chat-thread-header${headerMore ? " is-more" : ""}`}><button type="button" className="bc-chat-back" aria-label={t("chat.back")} onClick={backToList}><ArrowLeftOutlined aria-hidden="true" /></button><ChatAvatar conversationId={selected.id} imageVersion={selected.imageVersion} {...avatarOf(selected)} /><div className="bc-chat-thread-title"><h2>{selected.title}</h2>{selected.subtitle && <p>{selected.subtitle}</p>}</div>
             {onPopOut && <button type="button" className="bc-chat-more bc-narrow-extra" aria-label={t("chat.popOut")} title="Ctrl+O" onClick={onPopOut}><ExportOutlined aria-hidden="true" /></button>}
             {onCall && <button type="button" className="bc-chat-more" aria-label={t("call.video")} title="Alt+Shift+V" onClick={() => onCall(true)}><VideoCameraOutlined aria-hidden="true" /></button>}
             {onCall && <button type="button" className="bc-chat-more" aria-label={t("call.audio")} title="Alt+Shift+A" onClick={() => onCall(false)}><PhoneOutlined aria-hidden="true" /></button>}

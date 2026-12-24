@@ -1,15 +1,10 @@
 import { Popover } from "antd";
 import { useEffect, useState, type ReactElement } from "react";
 import { useTranslation } from "react-i18next";
+import { initials } from "../../initials";
 import { EmojiGlyph } from "./EmojiGlyph";
 import { emojiName } from "./EmojiPicker";
 import "./ReactorsCard.css";
-
-/** Two letters for a name's circle. */
-function initials(name: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  return ((words[0]?.[0] ?? "") + (words.length > 1 ? words[words.length - 1]![0] : "")).toLocaleUpperCase() || "?";
-}
 
 function Card({ emoji, people }: { emoji: string; people: string[] }) {
   const { i18n } = useTranslation();
