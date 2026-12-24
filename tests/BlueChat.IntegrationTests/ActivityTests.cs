@@ -120,6 +120,15 @@ public sealed class ActivityTests(StackFixture stack)
         var reply = (await FeedAsync(ann, "replies")).Single();
         reply.GetProperty("preview").GetString().Should().Be("đã xong");
 
+        // A reply in one's own post counts like any followed post, as the list of followed posts shows it, until the channel is opened (BUG-210).
+        async Task<int> FollowedUnreadAsync(Person who) => (await StackFixture.DataAsync(await who.Client.GetAsync("/api/v1/me/followed-posts")))
+            .EnumerateArray().Count(item => item.GetProperty("unread").GetInt32() > 0);
+        (await TeamsBadgeAsync(ann)).Should().Be(1);
+        (await FollowedUnreadAsync(ann)).Should().Be(1);
+        await StackFixture.DataAsync(await ann.Client.PostAsync($"/api/v1/activity/channels/{channel}/read", null));
+        (await TeamsBadgeAsync(ann)).Should().Be(0);
+        (await FollowedUnreadAsync(ann)).Should().Be(0);
+
         // The Teams badge (T-092): a channel with an unread personal or tag mention counts once; @channel does not count.
         await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{teamId}/channels/{channel}/posts", new
         {

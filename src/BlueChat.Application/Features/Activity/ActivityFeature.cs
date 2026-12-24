@@ -77,6 +77,10 @@ internal static class ActivityQueries
     /// <summary>What makes a channel count on the Teams badge: a personal or a tag mention (not @team or @channel).</summary>
     public static readonly ActivityKind[] ChannelBadgeMentions = [ActivityKind.Mention, ActivityKind.TagMention];
 
+    /// <summary>Replies in channel posts: in the person's own post, or in one they follow. The Teams badge counts those of followed posts,
+    /// the same as the list of followed posts shows as unread (BUG-210).</summary>
+    public static readonly ActivityKind[] PostReplies = [ActivityKind.ThreadReply, ActivityKind.Reply];
+
     /// <summary>The caller's entries they may still read (one rule with the missed activity email).</summary>
     public static IQueryable<ActivityItem> Visible(BlueChatDbContext db, Guid userId, DateTimeOffset now) => ActivityVisibility.Visible(db, userId, now);
 
@@ -143,7 +147,8 @@ public sealed class GetTeamsBadgeHandler(BlueChatDbContext db, ICurrentUser curr
     {
         var unread = ActivityQueries.Visible(db, currentUser.UserId, clock.GetUtcNow()).Where(item => item.ReadAt == null && item.ChannelId != null);
         var channels = await unread.Where(item => ActivityQueries.ChannelBadgeMentions.Contains(item.Kind)).Select(item => item.ChannelId).Distinct().CountAsync(ct);
-        var threads = await unread.Where(item => item.Kind == ActivityKind.ThreadReply).Select(item => item.ConversationId).Distinct().CountAsync(ct);
+        var threads = await unread.Where(item => ActivityQueries.PostReplies.Contains(item.Kind)
+            && db.PostFollows.Any(follow => follow.UserId == currentUser.UserId && follow.PostId == item.ConversationId && follow.Following)).Select(item => item.ConversationId).Distinct().CountAsync(ct);
         return channels + threads;
     }
 }
@@ -161,7 +166,7 @@ public sealed class MarkChannelActivityReadHandler(BlueChatDbContext db, ICurren
     {
         var now = clock.GetUtcNow();
         await db.ActivityItems.Where(item => item.UserId == currentUser.UserId && item.ChannelId == request.ChannelId && item.ReadAt == null
-                && (ActivityQueries.ChannelBadgeMentions.Contains(item.Kind) || item.Kind == ActivityKind.ThreadReply))
+                && (ActivityQueries.ChannelBadgeMentions.Contains(item.Kind) || ActivityQueries.PostReplies.Contains(item.Kind)))
             .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.ReadAt, now).SetProperty(item => item.UpdatedAt, now), ct);
 
         // The visit itself (T-471): what was posted after it is new next time. Only a channel the caller reads.
@@ -196,7 +201,7 @@ public sealed class MarkAllChannelActivityReadHandler(BlueChatDbContext db, ICur
     {
         var now = clock.GetUtcNow();
         await db.ActivityItems.Where(item => item.UserId == currentUser.UserId && item.ChannelId != null && item.ReadAt == null
-                && (ActivityQueries.ChannelBadgeMentions.Contains(item.Kind) || item.Kind == ActivityKind.ThreadReply))
+                && (ActivityQueries.ChannelBadgeMentions.Contains(item.Kind) || ActivityQueries.PostReplies.Contains(item.Kind)))
             .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.ReadAt, now).SetProperty(item => item.UpdatedAt, now), ct);
 
         // Every channel the caller reads counts as visited now, so none stays marked in the list (T-954).

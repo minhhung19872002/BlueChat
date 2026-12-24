@@ -1167,6 +1167,10 @@
     "markAllRead": "Mark all as read",
     "markAllReadHint": "Mark every channel as read (Shift+Enter in the list)",
     "meetingLive": "Meeting going on now",
+    "followedUnread": "{count} followed posts with new replies",
+    "followedUnreadOnly": "Unread only",
+    "followedAllRead": "No new replies in the posts you follow.",
+    "followedMore": "Show {count} more",
     "unreadMark": "Unread posts",
     "mentionedMark": "You were mentioned"
   },

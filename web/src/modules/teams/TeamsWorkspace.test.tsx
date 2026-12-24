@@ -331,6 +331,15 @@ describe("teams workspace actions", () => {
     expect(container.querySelector(".bc-team-heading .bc-channel-mention")).toBeTruthy();
   });
 
+  it("goes to the channel when a followed post in the selected channel is opened on a phone (T-955)", () => {
+    const { container } = render(<TeamsWorkspace teams={[{ id: "t1", name: "Kho", channels: [{ id: "c1", name: "Chung" }] }]} selected={{ teamId: "t1", channelId: "c1" }}
+      followed={(showChannel) => <button type="button" onClick={showChannel}>followed post</button>} />);
+    fireEvent.click(screen.getByRole("button", { name: "teams.back" }));
+    expect(container.querySelector(".bc-teams-detail-open")).toBeNull();
+    fireEvent.click(screen.getByText("followed post"));
+    expect(container.querySelector(".bc-teams-detail-open")).toBeTruthy();
+  });
+
   it("shows a panel in place of the channel", () => {
     render(<TeamsWorkspace teams={teams} selected={{ teamId: "t1", channelId: "c2" }} panel={<p>form here</p>} />);
     expect(screen.getByText("form here")).toBeTruthy();

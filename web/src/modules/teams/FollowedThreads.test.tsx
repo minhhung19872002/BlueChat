@@ -1,0 +1,42 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import "../../i18n";
+import { FollowedThreads } from "./FollowedThreads";
+
+const { followedPosts } = vi.hoisted(() => ({ followedPosts: vi.fn() }));
+vi.mock("../../api/client", () => ({ api: { followedPosts } }));
+vi.mock("../../realtime/gateway", () => ({ onEvent: () => () => undefined }));
+
+const post = (id: number, unread = 0) => ({ teamId: "t", teamName: "Kho", channelId: "c", channelName: "Chung", postId: `p${id}`, subject: null, text: `Post ${id}`, authorId: "a", lastActivityAt: "2026-12-24T08:00:00Z", unread });
+const show = (onOpen = vi.fn()) => { render(<QueryClientProvider client={new QueryClient()}><FollowedThreads onOpen={onOpen} /></QueryClientProvider>); return onOpen; };
+afterEach(cleanup);
+
+it("counts followed posts with new replies, lists the first of them and opens one (T-955)", async () => {
+  followedPosts.mockResolvedValue(Array.from({ length: 10 }, (_, i) => post(i, i < 2 ? 3 : 0)));
+  const onOpen = show();
+  const heading = await screen.findByRole("button", { expanded: false });
+  expect(screen.getByRole("img", { name: "2 followed posts with new replies" }).textContent).toBe("2");
+  expect(screen.queryByRole("list")).toBeNull();
+  fireEvent.click(heading);
+  expect(screen.getAllByRole("listitem")).toHaveLength(8);
+  fireEvent.click(screen.getByRole("button", { name: "Show 2 more" }));
+  expect(screen.getAllByRole("listitem")).toHaveLength(10);
+  fireEvent.click(screen.getByRole("checkbox", { name: "Unread only" }));
+  expect(screen.getAllByRole("listitem")).toHaveLength(2);
+  fireEvent.click(screen.getByRole("button", { name: /^Post 1/ }));
+  expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ postId: "p1" }));
+});
+
+it("shows nothing without followed posts, and says so when none has new replies (T-955)", async () => {
+  followedPosts.mockResolvedValue([post(1)]);
+  show();
+  fireEvent.click(await screen.findByRole("button", { expanded: false }));
+  fireEvent.click(screen.getByRole("checkbox"));
+  expect(screen.getByText("No new replies in the posts you follow.")).toBeTruthy();
+  cleanup();
+  followedPosts.mockResolvedValue([]);
+  show();
+  await vi.waitFor(() => expect(followedPosts).toHaveBeenCalled());
+  expect(screen.queryByRole("button")).toBeNull();
+});

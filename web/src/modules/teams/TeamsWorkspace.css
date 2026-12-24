@@ -153,3 +153,13 @@
 .bc-channel-unread, .bc-channel-mention { flex: none; margin-inline-start: auto; }
 .bc-channel-unread { inline-size: 0.5rem; block-size: 0.5rem; border-radius: 50%; background: var(--bc-primary); }
 .bc-channel-mention { display: grid; place-items: center; inline-size: 1.25rem; block-size: 1.25rem; border-radius: 50%; background: var(--bc-danger); color: var(--bc-onPrimary); font-size: 0.75rem; font-weight: 700; line-height: 1; }
+/* The posts the person follows, above the teams (T-955). */
+.bc-followed { margin-block-start: 0.6rem; } .bc-followed ul { list-style: none; margin: 0; padding: 0; }
+.bc-followed-heading, .bc-followed li button { display: flex; align-items: center; gap: 0.65rem; inline-size: 100%; padding: 0.4rem 0.6rem; border: 0; border-radius: 0.65rem; background: transparent; color: var(--bc-text); font: inherit; text-align: start; cursor: pointer; }
+.bc-followed-heading:hover, .bc-followed li button:hover { background: var(--bc-surfaceRaised); }
+.bc-followed .is-unread { font-weight: 700; }
+.bc-followed-count { flex: none; margin-inline-start: auto; min-inline-size: 1.25rem; padding-inline: 0.35rem; box-sizing: border-box; border-radius: 999px; background: var(--bc-primary); color: var(--bc-onPrimary); font-size: 0.75rem; line-height: 1.25rem; text-align: center; }
+.bc-followed li button { flex-direction: column; align-items: stretch; gap: 0.1rem; padding-inline-start: 2.2rem; }
+.bc-followed-title, .bc-followed li small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.bc-followed li small { color: var(--bc-textMuted); font-weight: 400; }
+.bc-followed-filter { display: flex; align-items: center; gap: 0.4rem; padding: 0.2rem 0.6rem 0.2rem 2.2rem; color: var(--bc-textMuted); font-size: 0.875rem; }

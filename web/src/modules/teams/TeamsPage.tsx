@@ -52,6 +52,7 @@ import { ChannelMembersPanel, ChannelNotificationsPanel, ChannelPanel, CreateTea
 import { TeamAnalyticsPanel } from "./TeamAnalyticsPanel";
 import { ChannelEmailPanel } from "./ChannelEmailPanel";
 import { TeamsWorkspace, type ChannelAction, type ChannelSelection, type TeamAction, type TeamSummary } from "./TeamsWorkspace";
+import { FollowedThreads } from "./FollowedThreads";
 import { TEAMS_BADGE_REFRESH, markAllChannelActivityRead, markChannelActivityRead } from "../../api/activityBadge";
 import type { TrustKind } from "../chat/TrustBadge";
 
@@ -858,6 +859,9 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
       ? <ExternalChannelsPanel channels={externalChannels.data ?? []} formatTime={formatTime} onClose={() => setShowExternal(false)}
         invites={<ExternalTeamInvites invites={externalInvites.data ?? []}
           ownedTeams={list.filter((team) => team.myRole === TeamRole.Owner && !team.sharedOnly).map((team) => ({ id: team.id, name: team.name }))} />} /> : panelView} onTeamAction={onTeamAction} onMoveTeam={onMoveTeam} onMovePinned={onMovePinned} onChannelAction={onChannelAction}
+    followed={(showChannel) => <FollowedThreads onOpen={(post) => { showChannel(); setPanel(null); setShowExternal(false); setSelected({ teamId: post.teamId, channelId: post.channelId }); setOpenPost(post.postId);
+      // Opening the channel reads its replies; when it is open already, opening the post does.
+      if (post.unread > 0 && selected?.channelId === post.channelId) void markChannelActivityRead(post.channelId).catch(() => undefined); }} />}
     onMarkAllRead={() => void markAllChannelActivityRead().catch(() => undefined)}
     actions={isGuest ? null : <>
       {createAllowed && <button type="button" onClick={() => setPanel({ kind: "create" })}><PlusOutlined aria-hidden="true" />{t("teams.create")}</button>}

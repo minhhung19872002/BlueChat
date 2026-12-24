@@ -65,6 +65,9 @@ interface TeamsWorkspaceProps {
   selected: ChannelSelection | null;
   onSelect?: (selection: ChannelSelection) => void;
   unavailable?: boolean;
+  /** The posts the person follows, above the teams (T-955); it calls `showChannel` when it opens one, also in the channel that is
+   * already selected, so a phone leaves the list. */
+  followed?: (showChannel: () => void) => ReactNode;
   /** Buttons under the heading, such as creating or joining a team. */
   actions?: ReactNode;
   /** A form shown in place of the channel (create, join, manage). */
@@ -95,7 +98,7 @@ export function moveKey(event: Pick<KeyboardEvent, "ctrlKey" | "altKey" | "shift
   return at < 0 || next < 0 || next >= order.length ? null : order[next]!;
 }
 
-export function TeamsWorkspace({ teams, onMarkAllRead, selected, onSelect, unavailable = false, actions, panel, onTeamAction, onMoveTeam, onMovePinned, onChannelAction, channelContent, channelCard }: TeamsWorkspaceProps) {
+export function TeamsWorkspace({ teams, onMarkAllRead, selected, onSelect, unavailable = false, actions, followed, panel, onTeamAction, onMoveTeam, onMovePinned, onChannelAction, channelContent, channelCard }: TeamsWorkspaceProps) {
   const { t, i18n } = useTranslation();
   const [filter, setFilter] = useState("");
   const [cardOpen, setCardOpen] = useState(false);
@@ -223,6 +226,7 @@ export function TeamsWorkspace({ teams, onMarkAllRead, selected, onSelect, unava
         {!unavailable && actions && <div className="bc-teams-actions">{actions}</div>}
         {unavailable ? <p className="bc-teams-status">{t("teams.unavailable")}</p> : <>
           <label className="bc-teams-search"><SearchOutlined aria-hidden="true" /><span className="bc-teams-sr">{t("teams.search")}</span><input value={filter} onChange={(event) => setFilter(event.target.value)} placeholder={t("teams.search")} /></label>
+          {!query && followed?.(() => setMobileDetail(true))}
           {!query && (() => {
             const pinned = teams.flatMap((team) => team.channels.filter((channel) => channel.pinnedOrder != null).map((channel) => ({ team, channel })))
               .sort((a, b) => (a.channel.pinnedOrder ?? 0) - (b.channel.pinnedOrder ?? 0));

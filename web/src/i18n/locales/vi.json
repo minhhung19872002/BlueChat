@@ -1167,6 +1167,10 @@
     "markAllRead": "Đánh dấu tất cả đã đọc",
     "markAllReadHint": "Đánh dấu mọi kênh đã đọc (Shift+Enter trong danh sách)",
     "meetingLive": "Đang có cuộc họp",
+    "followedUnread": "{count} bài đang theo dõi có trả lời mới",
+    "followedUnreadOnly": "Chỉ hiện chưa đọc",
+    "followedAllRead": "Các bài bạn theo dõi không có trả lời mới.",
+    "followedMore": "Hiện thêm {count} bài",
     "unreadMark": "Có bài chưa đọc",
     "mentionedMark": "Có người nhắc bạn"
   },
