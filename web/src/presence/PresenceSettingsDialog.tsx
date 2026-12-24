@@ -4,6 +4,8 @@ import { useTranslation } from "react-i18next";
 import { api } from "../api/client";
 import { presenceApi, type MyPresence } from "../api/presence";
 import type { Person } from "../api/types";
+import { formatShortDateTime } from "../format";
+import { useSession } from "../store/session";
 import { rememberPresence } from "./presenceStore";
 import { SETTABLE, WORK_LOCATIONS, statusLabelKey, workLocationLabelKey } from "./StatusMenu";
 
@@ -55,11 +57,12 @@ export function PresenceSettingsDialog({ onClose }: { onClose: () => void }) {
 type Tab = { mine: MyPresence; apply: (work: Promise<MyPresence>) => Promise<void> };
 
 function DurationTab({ mine, apply }: Tab) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const settings = useSession((s) => s.settings);
   const [status, setStatus] = useState<number>(mine.setStatus ?? SETTABLE[1]!);
   const [duration, setDuration] = useState<(typeof DURATIONS)[number]>("1h");
   return <form className="bc-presence-form" onSubmit={(e) => { e.preventDefault(); void apply(presenceApi.setStatus(status, durationEnd(duration))); }}>
-    {mine.setStatusUntil && <p>{t("presence.until", { status: t(statusLabelKey(mine.setStatus ?? 0)), time: new Date(mine.setStatusUntil).toLocaleString() })}</p>}
+    {mine.setStatusUntil && <p>{t("presence.until", { status: t(statusLabelKey(mine.setStatus ?? 0)), time: formatShortDateTime(new Date(mine.setStatusUntil), i18n.language, settings) })}</p>}
     <label>{t("presence.status")}
       <select value={status} onChange={(e) => setStatus(Number(e.target.value))}>
         {SETTABLE.map((s) => <option key={s} value={s}>{t(statusLabelKey(s))}</option>)}

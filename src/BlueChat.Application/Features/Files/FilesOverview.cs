@@ -80,8 +80,11 @@ public sealed class GetFilesOverviewHandler(BlueChatDbContext db, ICurrentUser c
                 Channel = db.Channels.Where(channel => channel.Id == row.conversation.ChannelId).Select(channel => channel.Name).FirstOrDefault(),
                 Favorite = favorites.Any(favorite => favorite.FileId == row.file.Id),
             }).ToListAsync(ct);
+        // A one-on-one chat, or a group without a title, goes by its people, as in the chat list and in search (BUG-208).
+        var unnamed = await BlueChat.Application.Features.Chat.ConversationNames.OfAsync(db, currentUser.UserId,
+            list.Where(row => row.ChannelId is null && row.Title is null).Select(row => row.ConversationId).Distinct().ToList(), ct);
         return list.Select(row => new FileHitDto(row.Id, row.Name, row.Size, row.MessageId, row.ConversationId, row.Sequence, row.TeamId, row.ChannelId,
-            row.CreatedAt, row.ChannelId is not null ? $"{row.Team} · {row.Channel}" : row.Title, row.ContentType, row.Inline, row.SenderId, row.SenderName,
+            row.CreatedAt, row.ChannelId is not null ? $"{row.Team} · {row.Channel}" : row.Title ?? unnamed.GetValueOrDefault(row.ConversationId), row.ContentType, row.Inline, row.SenderId, row.SenderName,
             row.Favorite)).ToList();
     }
 }

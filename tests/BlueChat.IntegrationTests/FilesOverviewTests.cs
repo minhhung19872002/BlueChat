@@ -45,6 +45,9 @@ public sealed class FilesOverviewTests(StackFixture stack)
         var shared = (await ViewAsync(ben, "sharedWithMe")).Single();
         shared.GetProperty("senderId").GetGuid().Should().Be(ann.Id);
         shared.GetProperty("senderName").GetString().Should().Be("Ann");
+        // A one-on-one chat goes by the other person, for each of them (BUG-208).
+        shared.GetProperty("place").GetString().Should().Be("Ann");
+        (await ViewAsync(ann, "sharedByMe")).Single().GetProperty("place").GetString().Should().Be("Ben");
         (await ViewAsync(ann, "sharedWithMe")).Should().BeEmpty();
 
         // T-122: only the uploader renames (never into a program) or deletes; the file then leaves its messages.

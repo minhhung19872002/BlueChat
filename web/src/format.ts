@@ -30,6 +30,16 @@ export function formatDateTime(date: Date, language: string, s: Pick<UserSetting
   }).format(date);
 }
 
+/** A date and time in few characters, for lists and hints, in the same language and time zone. */
+export function formatShortDateTime(date: Date, language: string, s: Pick<UserSettings, "timeZone" | "hourCycle">): string {
+  return new Intl.DateTimeFormat(language, {
+    dateStyle: "short",
+    timeStyle: "short",
+    timeZone: s.timeZone ?? undefined,
+    hourCycle: s.hourCycle ?? undefined,
+  }).format(date);
+}
+
 /** Localised weekday name, 0 = Sunday (2023-01-01 was a Sunday). */
 export function weekdayName(day: number, language: string): string {
   return new Intl.DateTimeFormat(language, { weekday: "long", timeZone: "UTC" }).format(new Date(Date.UTC(2023, 0, 1 + day)));

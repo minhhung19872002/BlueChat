@@ -37,6 +37,8 @@ interface FilesWorkspaceProps {
   selectedId: string | null;
   onSelect?: (id: string) => void;
   unavailable?: boolean;
+  /** Still asking the server: an empty list then does not mean there are no files. */
+  loading?: boolean;
   /** Above the list: which files to show (recent, mine, in teams). */
   views?: ReactNode;
   /** What can be done with the selected file (download, open where it was sent). */
@@ -61,7 +63,7 @@ export function fileKindOf(name: string): FileKind | null {
 }
 
 /** Receives authorized file metadata from the caller; this view does not fetch or invent files. */
-export function FilesWorkspace({ files, selectedId, onSelect, unavailable = false, views, actions }: FilesWorkspaceProps) {
+export function FilesWorkspace({ files, selectedId, onSelect, unavailable = false, loading = false, views, actions }: FilesWorkspaceProps) {
   const { t, i18n } = useTranslation();
   const timeZone = useSession((state) => state.settings.timeZone);
   const hourCycle = useSession((state) => state.settings.hourCycle);
@@ -101,7 +103,7 @@ export function FilesWorkspace({ files, selectedId, onSelect, unavailable = fals
               <button type="button" role="radio" aria-checked={layout === "list"} aria-label={t("files.layoutList")} onClick={() => setLayout("list")}><UnorderedListOutlined aria-hidden="true" /></button>
               <button type="button" role="radio" aria-checked={layout === "grid"} aria-label={t("files.layoutGrid")} onClick={() => setLayout("grid")}><AppstoreOutlined aria-hidden="true" /></button>
             </div></div>
-          {views}{visible.length === 0 ? <p className="bc-files-status">{query ? t("files.noResults") : t("empty.files.title")}</p> : <ul className={`bc-files-items${layout === "grid" ? " is-grid" : ""}`}>{visible.map((file) => <li key={file.id}><button type="button" className={selectedId === file.id ? "is-selected" : ""} aria-current={selectedId === file.id ? "true" : undefined} onClick={() => { onSelect?.(file.id); setMobileDetail(true); }}>{layout === "grid" && file.thumbnail ? <Thumbnail load={file.thumbnail} /> : <span className="bc-files-icon"><FileOutlined aria-hidden="true" /></span>}<span className="bc-files-copy"><strong>{file.name}</strong><span>{file.location}</span></span><span className="bc-files-meta">{sizeLabel(file.sizeBytes)}<br />{dateLabel(file.updatedAt)}</span></button></li>)}</ul>}
+          {views}{visible.length === 0 ? <p className="bc-files-status" role={loading ? "status" : undefined}>{loading ? t("app.loading") : query || kind !== "all" ? t("files.noResults") : t("empty.files.title")}</p> : <ul className={`bc-files-items${layout === "grid" ? " is-grid" : ""}`}>{visible.map((file) => <li key={file.id}><button type="button" className={selectedId === file.id ? "is-selected" : ""} aria-current={selectedId === file.id ? "true" : undefined} onClick={() => { onSelect?.(file.id); setMobileDetail(true); }}>{layout === "grid" && file.thumbnail ? <Thumbnail load={file.thumbnail} /> : <span className="bc-files-icon"><FileOutlined aria-hidden="true" /></span>}<span className="bc-files-copy"><strong>{file.name}</strong><span>{file.location}</span></span><span className="bc-files-meta">{sizeLabel(file.sizeBytes)}<br />{dateLabel(file.updatedAt)}</span></button></li>)}</ul>}
         </>}
       </section>
       <aside className="bc-files-detail" aria-label={selected?.name ?? t("files.details")}>

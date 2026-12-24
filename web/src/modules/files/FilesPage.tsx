@@ -105,7 +105,7 @@ export default function FilesPage() {
     setSelectedId(null);
     await reload();
   };
-  return <FilesWorkspace files={summaries} selectedId={selectedId} onSelect={(id) => { setSelectedId(id); setPreview(null); setMedia(null); setNotice(null); }} unavailable={files.isError}
+  return <FilesWorkspace files={summaries} selectedId={selectedId} onSelect={(id) => { setSelectedId(id); setPreview(null); setMedia(null); setNotice(null); }} unavailable={files.isError} loading={files.isPending}
     views={<div className="bc-files-views" role="group" aria-label={t("files.views")}>
       {VIEWS.map((item) => <button key={item} type="button" aria-pressed={view === item} onClick={() => { setView(item); setSelectedId(null); setSharer(""); }}>{t(`files.view.${item}`)}</button>)}
       {view === "sharedWithMe" && sharers.length > 1 && <label className="bc-files-sharer">{t("files.sharedBy")}

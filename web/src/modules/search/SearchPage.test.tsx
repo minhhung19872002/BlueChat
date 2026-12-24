@@ -60,6 +60,27 @@ describe("search results page", () => {
     expect(await screen.findByText("at /chat?c=c1&s=3&m=m1")).toBeTruthy();
   });
 
+  it("does not say nothing was found before the kind just opened has answered, and drops a late page of the kind left (BUG-206)", async () => {
+    const hit = (id: string) => ({ messageId: id, conversationId: "c1", sequence: 1, teamId: null, channelId: null, postId: null,
+      senderId: "u1", senderName: "Ann", text: `note ${id}`, sentAt: "2026-12-06T08:00:00Z", place: "Plans" });
+    searchApi.search.mockResolvedValue({ ...empty, messages: [hit("m1")], next: "cur1" });
+    render(<MemoryRouter initialEntries={["/search?q=note"]}><Routes><Route path="/search" element={<SearchPage />} /></Routes></MemoryRouter>);
+    let latePage: (found: unknown) => void = () => undefined;
+    let people: (found: unknown) => void = () => undefined;
+    const more = await screen.findByRole("button", { name: "Show more" });
+    searchApi.search.mockReturnValue(new Promise((resolve) => { latePage = resolve; }));
+    fireEvent.click(more);
+    searchApi.search.mockReturnValue(new Promise((resolve) => { people = resolve; }));
+    fireEvent.click(screen.getByRole("tab", { name: /People/ }));
+    expect(await screen.findByRole("status")).toBeTruthy();
+    expect(screen.queryByText("Nothing found.")).toBeNull();
+    people({ ...empty, people: [{ userId: "u2", displayName: "Pat", email: null }] });
+    expect(await screen.findByText("Pat")).toBeTruthy();
+    latePage({ ...empty, messages: [hit("m2")], next: "cur2" });
+    await waitFor(() => expect(screen.getByRole("tab", { name: /People/ }).textContent).toBe("People (1)"));
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
   it("shows file results as a list or a grid, kept on this device (T-690)", async () => {
     searchApi.search.mockResolvedValue({ ...empty, files: [{ fileId: "f1", name: "plan.pdf", size: 10, messageId: "m1", conversationId: "c1", sequence: 1,
       teamId: null, channelId: null, sentAt: "2026-12-06T08:00:00Z", place: "Plans" }] });

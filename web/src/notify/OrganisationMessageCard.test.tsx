@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useActiveCall } from "../media/activeCall";
 import { OrganisationMessageCard } from "./OrganisationMessageCard";
@@ -18,7 +18,7 @@ it("shows one message at a time as plain text, and tells what happened to it (P-
   expect(screen.queryByText("Title m0")).toBeNull();
   expect(screen.queryByText("Title m2")).toBeNull();
   expect(screen.getByRole("alert").textContent).toContain("<b>b</b>");
-  expect(report.mock.calls).toEqual([["m1", "SHOWN"]]);
+  await waitFor(() => expect(report.mock.calls).toEqual([["m1", "SHOWN"]])); // sent just after the card is drawn
   const link = screen.getByRole("link", { name: "Open" });
   expect(link.getAttribute("rel")).toContain("noopener");
   link.addEventListener("click", (event) => event.preventDefault());

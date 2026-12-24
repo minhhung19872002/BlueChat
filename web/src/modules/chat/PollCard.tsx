@@ -3,12 +3,15 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError } from "../../api/errors";
 import { pollsApi, type PollInfo, type PollResults } from "../../api/polls";
+import { formatShortDateTime } from "../../format";
 import { onEvent } from "../../realtime/gateway";
+import { useSession } from "../../store/session";
 import "./PollCard.css";
 
 /** A poll on its message (T-041): choose and submit (again, to change it, while open); results as the creator allowed. */
 export function PollCard({ poll }: { poll: PollInfo }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const settings = useSession((s) => s.settings);
   const [results, setResults] = useState<PollResults | null>(null);
   const [chosen, setChosen] = useState<number[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -65,7 +68,7 @@ export function PollCard({ poll }: { poll: PollInfo }) {
     {!closed && <button type="button" className="bc-people-primary" disabled={busy || chosen.length === 0}
       onClick={() => void run(() => pollsApi.vote(poll.id, chosen))}>{t(voted ? "poll.change" : "poll.vote")}</button>}
     <p className="bc-poll-status">{t("poll.responses", { count: results?.responses ?? 0 })}{voted && !results?.counts ? ` · ${t("poll.voted")}` : ""}
-      {closesAt && !closed && ` · ${t("poll.closesAt", { time: new Date(closesAt).toLocaleString() })}`}</p>
+      {closesAt && !closed && ` · ${t("poll.closesAt", { time: formatShortDateTime(new Date(closesAt), i18n.language, settings) })}`}</p>
     {results?.voters && results.voters.length > 0 && <details><summary>{t("poll.whoVoted")}</summary><ul>{results.voters.map((voter) =>
       <li key={voter.userId}>{voter.displayName}: {voter.choices.map((choice) => poll.options.find((option) => option.id === choice)?.text).join(", ")}</li>)}</ul></details>}
     {results?.isCreator && !closed && <button type="button" className="bc-chat-action" disabled={busy} onClick={() => void run(() => pollsApi.close(poll.id))}>{t("poll.close")}</button>}

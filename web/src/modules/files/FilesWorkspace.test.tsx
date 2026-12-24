@@ -73,4 +73,12 @@ describe("files workspace", () => {
     fireEvent.click(screen.getByRole("button", { name: /Beta.txt/ }));
     expect(select).toHaveBeenCalledWith("b");
   });
+
+  it("says it is loading, not that there are no files, until the server has answered (BUG-208)", () => {
+    const { rerender } = render(<FilesWorkspace files={[]} selectedId={null} loading />);
+    const waiting = screen.getByRole("status").textContent;
+    rerender(<FilesWorkspace files={[]} selectedId={null} />);
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByText(waiting!)).toBeNull();
+  });
 });

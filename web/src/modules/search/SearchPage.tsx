@@ -1,10 +1,12 @@
 import { AppstoreOutlined, FileOutlined, UnorderedListOutlined } from "@ant-design/icons";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../../api/client";
 import { searchApi, type SearchResults, type SearchFilters } from "../../api/search";
 import { ConversationType, type Team } from "../../api/types";
+import { formatShortDateTime } from "../../format";
+import { useSession } from "../../store/session";
 import { usePeopleSearch } from "../calls/peopleSearch";
 import { GroupChatResults } from "./GroupChatResults";
 import { parseSearchSyntax } from "./searchSyntax";
@@ -34,13 +36,16 @@ const PAGE = 50;
  * Each hit opens where it is.
  */
 export default function SearchPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const settings = useSession((s) => s.settings);
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const query = params.get("q") ?? "";
   const kind = (KINDS as readonly string[]).includes(params.get("kind") ?? "") ? params.get("kind") as Kind : "messages";
   const [text, setText] = useState(query);
   const [results, setResults] = useState<SearchResults | null>(null);
+  const search = useRef(0);
+  const [searching, setSearching] = useState(false);
   const [failed, setFailed] = useState(false);
   const [onlyFiles, setOnlyFiles] = useState(false);
   const [mentions, setMentions] = useState(false);
@@ -112,15 +117,21 @@ export default function SearchPage() {
     if (words.length < 2 && !onlyFiles && !mentions && !(placed && place) && !sender && !fromDay && !toDay && !syntax.subject) { setResults(null); return; }
     let live = true;
     setFailed(false);
-    void searchApi.search(words, filters(kind)).then((found) => { if (live) setResults(found); }).catch(() => { if (live) setFailed(true); });
-    return () => { live = false; };
+    // What another search or kind found is not this one's answer (BUG-206): nothing is "not found" before the server says so.
+    search.current++;
+    setSearching(true);
+    setResults(null);
+    void searchApi.search(words, filters(kind)).then((found) => { if (live) setResults(found); }).catch(() => { if (live) setFailed(true); })
+      .finally(() => { if (live) setSearching(false); });
+    return () => { live = false; setSearching(false); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [words, kind, onlyFiles, mentions, place, sender, fromDay, toDay, syntax.subject, hideApps]);
   const loadMore = () => {
     if (!results?.next || more || kind === "chats") return;
     setMore(true);
+    const asked = search.current;
     void searchApi.search(words, { ...filters(kind), cursor: results.next })
-      .then((found) => setResults((shown) => shown && { ...shown, messages: [...shown.messages, ...found.messages], files: [...shown.files, ...found.files], next: found.next ?? null }))
+      .then((found) => setResults((shown) => shown && asked === search.current ? { ...shown, messages: [...shown.messages, ...found.messages], files: [...shown.files, ...found.files], next: found.next ?? null } : shown))
       .catch(() => setFailed(true)).finally(() => setMore(false));
   };
   const set = (next: { q?: string; kind?: Kind }) => setParams({ q: next.q ?? query, kind: next.kind ?? kind });
@@ -168,11 +179,12 @@ export default function SearchPage() {
           <AppstoreOutlined aria-hidden="true" /></button>
       </div>}
       {failed && <p role="alert">{t("search.failed")}</p>}
+      {searching && <p role="status">{t("app.loading")}</p>}
       {results && count(kind) === 0 && <p>{t("search.none")}</p>}
       {results && <ul className={`bc-search-page-list${kind === "files" && fileLayout === "grid" ? " is-grid" : ""}`} role="tabpanel">
         {kind === "messages" && results.messages.map((h) => <li key={h.messageId}><button type="button"
           onClick={() => navigate(h.channelId && h.teamId && h.postId ? post(h.teamId, h.channelId, h.postId) : chat(h.conversationId, h.sequence, h.messageId))}>
-          <strong>{h.senderName}</strong>{h.place && <small> · {h.place}</small>} <small>{new Date(h.sentAt).toLocaleString()}</small><span>{h.text}</span></button></li>)}
+          <strong>{h.senderName}</strong>{h.place && <small> · {h.place}</small>} <small>{formatShortDateTime(new Date(h.sentAt), i18n.language, settings)}</small><span>{h.text}</span></button></li>)}
         {kind === "people" && results.people.map((h) => <li key={h.userId}><button type="button"
           onClick={() => void searchApi.chatWith(h.userId).then((found) => navigate(`/chat?c=${found.id}`))}>
           <strong>{h.displayName}</strong>{h.email && <small> · {h.email}</small>}</button></li>)}
