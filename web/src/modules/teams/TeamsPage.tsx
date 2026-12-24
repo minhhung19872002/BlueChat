@@ -747,7 +747,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
       await api.setPostMessageSaved(selected.teamId, selected.channelId, postId, messageId, true);
       await queryClient.invalidateQueries({ queryKey: ["chat", "saved"] });
     }}
-    postChannels={{
+    postChannels={frozen ? undefined : {
       thisChannel: { id: selected.channelId, label: t("posts.thisChannel") },
       load: async (postId) => (await api.postChannels(selected.teamId, selected.channelId, postId)).map((ref) => ref.channelId),
       save: async (postId, channelIds) => {
@@ -779,11 +779,11 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     }}
     currentUserId={currentUserId}
     // Editing and deleting one's posts and replies, as the messaging policy (BUG-133) and the team's settings allow (T-059).
-    onEdit={canEditSent && teamAllows("membersCanEditMessages") ? async (postId, messageId, text, html) => {
+    onEdit={!frozen && canEditSent && teamAllows("membersCanEditMessages") ? async (postId, messageId, text, html) => {
       await withDlpReason((reason) => api.editPostMessage(selected.teamId, selected.channelId, postId, messageId, text, html ?? null, reason), askDlp);
       await reloadPost(postId);
     } : undefined}
-    onDelete={canDeleteSent && teamAllows("membersCanDeleteMessages") ? async (postId, messageId, deleted) => {
+    onDelete={!frozen && canDeleteSent && teamAllows("membersCanDeleteMessages") ? async (postId, messageId, deleted) => {
       await api.setPostMessageDeleted(selected.teamId, selected.channelId, postId, messageId, deleted); await reloadPost(postId);
     } : undefined}
     // A team owner deletes others' posts and replies, as the messaging policy allows (T-630).
@@ -791,15 +791,16 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
       await api.setPostMessageDeleted(selected.teamId, selected.channelId, postId, messageId, true); await reloadPost(postId);
     } : undefined}
     // Bots' posts and replies, as the messaging policy allows (T-631).
-    onBotDelete={botDeletes && teamAllows("membersCanDeleteMessages") ? async (postId, messageId) => {
+    onBotDelete={!frozen && botDeletes && teamAllows("membersCanDeleteMessages") ? async (postId, messageId) => {
       await api.setPostMessageDeleted(selected.teamId, selected.channelId, postId, messageId, true); await reloadPost(postId);
     } : undefined}
-    onReact={async (postId, messageId, emoji, present) => { await api.reactToPostMessage(selected.teamId, selected.channelId, postId, messageId, emoji, present); await reloadPost(postId); }}
+    // Read only, as the server has it (BUG-211): no editing, deleting, reacting, pinning or other channels in an archived team or channel.
+    onReact={frozen ? undefined : async (postId, messageId, emoji, present) => { await api.reactToPostMessage(selected.teamId, selected.channelId, postId, messageId, emoji, present); await reloadPost(postId); }}
     onCreatePoll={pollsAllowed ? () => setPollOpen(true) : undefined}
     onPraise={() => setPraiseOpen(true)}
     onFollow={async (postId, following) => { await api.followPost(selected.teamId, selected.channelId, postId, following); await reloadPost(postId); }}
     pinnedIds={pinnedIds}
-    onPin={pins.data?.youMayPin ? async (postId, pinned) => { await api.setPostPinned(selected.teamId, selected.channelId, postId, pinned); await pins.refetch(); } : undefined}
+    onPin={!frozen && pins.data?.youMayPin ? async (postId, pinned) => { await api.setPostPinned(selected.teamId, selected.channelId, postId, pinned); await pins.refetch(); } : undefined}
     onReply={async (postId, text, html, alsoToChannel, attachmentIds) => {
       await withMessageId(["reply", postId, text, html, alsoToChannel, attachmentIds], (clientMessageId) => withDlpReason((reason) => api.replyToPost(selected.teamId,
         selected.channelId, postId, clientMessageId, text, html ?? null, reason, alsoToChannel === true, attachmentIds ?? []), askDlp));
