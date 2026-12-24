@@ -1,9 +1,11 @@
+using System.Text.Json;
 using BlueChat.Application.Features.Teams;
 using BlueChat.Domain;
 using BlueChat.Infrastructure.Activity;
 using BlueChat.Infrastructure.Common;
 using BlueChat.Infrastructure.Identity;
 using BlueChat.Infrastructure.Persistence;
+using BlueChat.Infrastructure.Realtime;
 using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -146,7 +148,14 @@ public sealed class GetTeamsBadgeHandler(BlueChatDbContext db, ICurrentUser curr
     }
 }
 
-public sealed class MarkChannelActivityReadHandler(BlueChatDbContext db, ICurrentUser currentUser, TimeProvider clock) : IRequestHandler<MarkChannelActivityRead>
+internal static class ChannelRead
+{
+    /// <summary>Tells the person's other windows and devices that a channel, or with null every channel, was read (T-954).</summary>
+    public static UserEvent Event(ICurrentUser user, Guid? channelId, DateTimeOffset now) =>
+        new(Guid.CreateVersion7(), user.TenantId, user.UserId, "channel.read", JsonSerializer.SerializeToElement(new { channelId }), now);
+}
+
+public sealed class MarkChannelActivityReadHandler(BlueChatDbContext db, ICurrentUser currentUser, IUserEventPublisher events, TimeProvider clock) : IRequestHandler<MarkChannelActivityRead>
 {
     public async Task Handle(MarkChannelActivityRead request, CancellationToken ct)
     {
@@ -175,12 +184,13 @@ public sealed class MarkChannelActivityReadHandler(BlueChatDbContext db, ICurren
         preference.LastVisitedAt = now;
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
+        await events.PublishAsync(ChannelRead.Event(currentUser, channel.Id, now), ct);
         // "any team that has at least one channel visit from any team member before its expiration date is automatically renewed" (T-741).
         await TeamExpiry.RenewOnVisitAsync(db, currentUser.TenantId, channel.TeamId, now, ct);
     }
 }
 
-public sealed class MarkAllChannelActivityReadHandler(BlueChatDbContext db, ICurrentUser currentUser, TimeProvider clock) : IRequestHandler<MarkAllChannelActivityRead>
+public sealed class MarkAllChannelActivityReadHandler(BlueChatDbContext db, ICurrentUser currentUser, IUserEventPublisher events, TimeProvider clock) : IRequestHandler<MarkAllChannelActivityRead>
 {
     public async Task Handle(MarkAllChannelActivityRead request, CancellationToken ct)
     {
@@ -188,6 +198,26 @@ public sealed class MarkAllChannelActivityReadHandler(BlueChatDbContext db, ICur
         await db.ActivityItems.Where(item => item.UserId == currentUser.UserId && item.ChannelId != null && item.ReadAt == null
                 && (ActivityQueries.ChannelBadgeMentions.Contains(item.Kind) || item.Kind == ActivityKind.ThreadReply))
             .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.ReadAt, now).SetProperty(item => item.UpdatedAt, now), ct);
+
+        // Every channel the caller reads counts as visited now, so none stays marked in the list (T-954).
+        var channels = await ChannelReaders.Readable(db, currentUser.UserId).AsNoTracking().Select(item => new { item.Id, item.TeamId }).ToListAsync(ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await UserLock.AcquireAsync(db, currentUser.TenantId, currentUser.UserId, "channel-list", ct);
+        var known = await db.ChannelPreferences.Where(item => item.UserId == currentUser.UserId).ToDictionaryAsync(item => item.ChannelId, ct);
+        foreach (var channel in channels)
+        {
+            if (!known.TryGetValue(channel.Id, out var preference))
+            {
+                preference = new ChannelPreference { UserId = currentUser.UserId, TeamId = channel.TeamId, ChannelId = channel.Id };
+                db.ChannelPreferences.Add(preference);
+            }
+
+            preference.LastVisitedAt = now;
+        }
+
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        await events.PublishAsync(ChannelRead.Event(currentUser, null, now), ct);
     }
 }
 

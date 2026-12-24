@@ -131,7 +131,10 @@ public sealed record ChannelDto(Guid Id, string Name, string? Description, bool 
     /// <summary>The channel is archived and read only (T-738).</summary>
     bool Archived = false,
     /// <summary>Team owners recommend it (T-740).</summary>
-    bool Recommended = false);
+    bool Recommended = false,
+    /// <summary>In the caller's list of teams (T-954): something from others since their last visit, and an unread mention of them or
+    /// their tag.</summary>
+    bool Unread = false, bool Mentioned = false);
 
 /// <summary>The caller's notification settings for a channel (T-082).</summary>
 public sealed record ChannelNotificationsDto(bool NewPosts, bool Banner, bool IncludeThreadReplies, bool Muted = false, bool TagMentions = true);
@@ -512,7 +515,7 @@ public sealed class TeamAccess(BlueChatDbContext db, ICurrentUser currentUser, I
     }
 }
 
-public sealed class GetMyTeamsHandler(BlueChatDbContext db, ICurrentUser currentUser) : IRequestHandler<GetMyTeams, IReadOnlyList<TeamDto>>
+public sealed class GetMyTeamsHandler(BlueChatDbContext db, ICurrentUser currentUser, TimeProvider clock) : IRequestHandler<GetMyTeams, IReadOnlyList<TeamDto>>
 {
     public async Task<IReadOnlyList<TeamDto>> Handle(GetMyTeams request, CancellationToken ct)
     {
@@ -552,12 +555,17 @@ public sealed class GetMyTeamsHandler(BlueChatDbContext db, ICurrentUser current
                            join post in db.Conversations.AsNoTracking() on call.ConversationId equals post.Id
                            where call.State != CallState.Ended && post.ChannelId != null && readableIds.Contains(post.ChannelId.Value)
                            select post.ChannelId!.Value).Distinct().ToListAsync(ct)).ToHashSet();
+        // Only channels with something after the last visit are looked into (T-954).
+        var unread = await ChannelUnread.OfAsync(db, currentUser.UserId, readableIds.Where(id => activity.GetValueOrDefault(id) is { } last
+            && !(preferences.GetValueOrDefault(id)?.LastVisitedAt >= last)).ToList(), ct);
+        var mentioned = await ChannelUnread.MentionsAsync(db, currentUser.UserId, clock.GetUtcNow(), ct);
         var (lifetime, since) = await TeamExpiry.PolicyAsync(db, currentUser.TenantId, ct);
         var tagging = await TagManagementDto.OfAsync(db, currentUser.TenantId, ct);
         var labels = (await db.TeamLabels.AsNoTracking().ToListAsync(ct)).ToDictionary(label => label.Id, TeamLabelDto.Of);
         ChannelDto Dto(Channel channel) => ChannelPreferences.ToDto(channel, preferences, roles) with
         {
             LastActivityAt = activity.GetValueOrDefault(channel.Id), MeetingLive = live.Contains(channel.Id),
+            Unread = unread.Contains(channel.Id), Mentioned = mentioned.Contains(channel.Id),
         };
         return mine.Select(item => new TeamDto(item.team.Id, item.team.Name, item.team.Description, item.team.Visibility, item.Role,
             tagging.Apply(TeamSettings.Parse(item.team.Settings)),

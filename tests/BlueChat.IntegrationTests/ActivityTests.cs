@@ -138,14 +138,35 @@ public sealed class ActivityTests(StackFixture stack)
         (await LastVisitedAsync(ben)).ValueKind.Should().Be(JsonValueKind.Null);
         (await FeedAsync(cat, "mentions")).Should().OnlyContain(item => item.GetProperty("read").GetBoolean());
 
+        // The list marks a channel with something from others, and with a mention (T-954); one's own post marks nothing.
+        async Task<(bool Unread, bool Mentioned)> MarksAsync(Person who)
+        {
+            var listed = (await StackFixture.DataAsync(await who.Client.GetAsync("/api/v1/teams")))
+                .EnumerateArray().Single(item => item.GetProperty("id").GetGuid() == teamId).GetProperty("channels")[0];
+            return (listed.GetProperty("unread").GetBoolean(), listed.GetProperty("mentioned").GetBoolean());
+        }
+
+        (await MarksAsync(cat)).Should().Be((false, false), "she has just opened it");
+        (await MarksAsync(ben)).Should().Be((true, false), "he joined before the posts and never opened it");
+        await StackFixture.DataAsync(await cat.Client.PostAsJsonAsync($"/api/v1/teams/{teamId}/channels/{channel}/posts",
+            new { clientMessageId = Guid.CreateVersion7(), text = "của mình" }));
+        (await MarksAsync(cat)).Should().Be((false, false));
+        await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{teamId}/channels/{channel}/posts/{post}/replies",
+            new { clientMessageId = Guid.CreateVersion7(), text = "trả lời thường" }));
+        (await MarksAsync(cat)).Should().Be((true, false), "a reply counts in the posts layout");
+
         // "Mark all as read" in the Teams list (T-319) reads every channel at once.
         await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{teamId}/channels/{channel}/posts", new
         {
             clientMessageId = Guid.CreateVersion7(), text = "x", html = $"""<p><span data-type="mention" data-id="{cat.Id}">@Cat</span> lần nữa</p>""",
         }));
         (await TeamsBadgeAsync(cat)).Should().Be(1);
+        (await MarksAsync(cat)).Should().Be((true, true));
         await StackFixture.DataAsync(await cat.Client.PostAsync("/api/v1/activity/channels/read-all", null));
         (await TeamsBadgeAsync(cat)).Should().Be(0);
+        (await MarksAsync(cat)).Should().Be((false, false));
+        await StackFixture.DataAsync(await ben.Client.PostAsync("/api/v1/activity/channels/read-all", null));
+        (await MarksAsync(ben)).Should().Be((false, false), "a channel never opened is read too");
 
         // Leaving the team takes its entries away.
         await StackFixture.DataAsync(await ann.Client.DeleteAsync($"/api/v1/teams/{teamId}/members/{cat.Id}"));

@@ -14,7 +14,25 @@ export interface ChannelSummary { id: string; name: string;
   /** Listed under a team it is shared with: the team it lives in, which selections name. */
   hostTeamId?: string | null;
   /** Archived and read only (T-738). */
-  archived?: boolean }
+  archived?: boolean;
+  /** Something new from others, and an unread mention of the user or their tag (T-954). */
+  unread?: boolean; mentioned?: boolean }
+
+/** What a channel in the list shows: a mention goes before plain news. The channel that is open shows nothing (T-954). */
+const markOf = (channel: ChannelSummary, open: boolean) => open ? null : channel.mentioned ? "mentioned" as const : channel.unread ? "unread" as const : null;
+
+/** A closed team stands for the channels it lists. */
+function teamMark(team: TeamSummary, selected: ChannelSelection | null) {
+  const marks = team.channels.filter((channel) => !channel.hidden || channel.mentioned).map((channel) => markOf(channel, isSelected(selected, team, channel)));
+  return marks.includes("mentioned") ? "mentioned" : marks.includes("unread") ? "unread" : null;
+}
+
+function ChannelMark({ mark }: { mark: "mentioned" | "unread" | null }) {
+  const { t } = useTranslation();
+  if (!mark) return null;
+  return mark === "mentioned" ? <span className="bc-channel-mention" role="img" aria-label={t("teams.mentionedMark")}>@</span>
+    : <span className="bc-channel-unread" role="img" aria-label={t("teams.unreadMark")} />;
+}
 
 /** "If your team name has a red expiration icon next to it, then it'll expire in fewer than 30 days" (T-741). */
 export function expiringSoon(expiresAt: string | null | undefined, now = Date.now()): boolean {
@@ -221,7 +239,7 @@ export function TeamsWorkspace({ teams, onMarkAllRead, selected, onSelect, unava
                   const dragged = event.dataTransfer.getData(PIN_DRAG);
                   if (dragged && dragged !== channel.id) onMovePinned(dragged, channel.id);
                 } : undefined}>
-                <button type="button" className={selected?.channelId === channel.id ? "is-selected" : ""} aria-current={selected?.channelId === channel.id ? "true" : undefined}
+                <button type="button" className={`${selected?.channelId === channel.id ? "is-selected" : ""}${markOf(channel, selected?.channelId === channel.id) ? " is-unread" : ""}`.trim()} aria-current={selected?.channelId === channel.id ? "true" : undefined}
                   data-pinned-channel={channel.id} onKeyDown={onMovePinned && !query ? (event) => {
                     // "Move the selected chat or channel up/down in the list." Ctrl+Alt+Shift+↑/↓ (T-438; Microsoft Support "Keyboard shortcuts
                     // for Microsoft Teams", read 2026-12-14): a pinned channel, as dragging it; the focus stays on it.
@@ -233,7 +251,7 @@ export function TeamsWorkspace({ teams, onMarkAllRead, selected, onSelect, unava
                     refocus(`[data-pinned-channel="${channel.id}"]`);
                   } : undefined}
                   onClick={() => { onSelect?.({ teamId: homeOf(team, channel), channelId: channel.id }); setMobileDetail(true); }}>
-                  <PushpinOutlined aria-hidden="true" /><span>{channel.name}<small> · {team.name}</small></span></button>
+                  <PushpinOutlined aria-hidden="true" /><span>{channel.name}<small> · {team.name}</small></span><ChannelMark mark={markOf(channel, selected?.channelId === channel.id)} /></button>
               </li>)}</ul>
             </>;
           })()}
@@ -265,7 +283,7 @@ export function TeamsWorkspace({ teams, onMarkAllRead, selected, onSelect, unava
                     onMoveTeam?.(team.id, to);
                     refocus(`[data-team="${team.id}"]`);
                   } : undefined}>
-                  {expanded ? <DownOutlined aria-hidden="true" /> : <RightOutlined aria-hidden="true" />}<TeamAvatar teamId={team.id} imageKey={team.imageKey} /><strong title={team.name}>{team.name}</strong>{team.archived && <span className="bc-team-badge">{t("teams.archivedBadge")}</span>}{team.isOwner && expiringSoon(team.expiresAt) && <span className="bc-team-expiring" role="img"
+                  {expanded ? <DownOutlined aria-hidden="true" /> : <RightOutlined aria-hidden="true" />}<TeamAvatar teamId={team.id} imageKey={team.imageKey} name={team.name} /><strong title={team.name}>{team.name}</strong>{!expanded && <ChannelMark mark={teamMark(team, selected)} />}{team.archived && <span className="bc-team-badge">{t("teams.archivedBadge")}</span>}{team.isOwner && expiringSoon(team.expiresAt) && <span className="bc-team-expiring" role="img"
                     aria-label={t("teams.expiresOn", { date: new Date(team.expiresAt!).toLocaleDateString(i18n.language) })}><ClockCircleOutlined aria-hidden="true" /></span>}{team.sharedOnly && <span className="bc-team-badge">{t("teams.sharedOnlyBadge")}</span>}
                 </button>
                 {onTeamAction && !team.sharedOnly && (team.canEditChannels || team.canCreatePrivate) && <button type="button" className="bc-team-tool" aria-label={t("teams.addChannelTo", { name: team.name })} onClick={() => onTeamAction(team.id, "addChannel")}><PlusOutlined aria-hidden="true" /></button>}
@@ -273,7 +291,7 @@ export function TeamsWorkspace({ teams, onMarkAllRead, selected, onSelect, unava
                 {onTeamAction && !team.sharedOnly && !query && !team.archived && index < active.length - 1 && <button type="button" className="bc-team-tool" aria-label={t("teams.moveDown", { name: team.name })} onClick={() => onTeamAction(team.id, "moveDown")}><ArrowDownOutlined aria-hidden="true" /></button>}
                 {onTeamAction && !team.sharedOnly && <button type="button" className="bc-team-tool" aria-label={t("teams.manage", { name: team.name })} onClick={() => onTeamAction(team.id, "manage")}><SettingOutlined aria-hidden="true" /></button>}
               </div>
-              {expanded && <ul className="bc-channel-list">{team.channels.filter((channel) => !channel.hidden || hiddenTeam || Boolean(query) || showHidden.has(team.id) || selected?.channelId === channel.id).map((channel) => <li key={channel.id}><button type="button" className={isSelected(selected, team, channel) ? "is-selected" : ""} aria-current={isSelected(selected, team, channel) ? "true" : undefined} onClick={() => { onSelect?.({ teamId: homeOf(team, channel), channelId: channel.id }); setMobileDetail(true); }}>{channel.isShared ? <ShareAltOutlined aria-label={t("teams.sharedChannel")} /> : channel.isPrivate ? <LockOutlined aria-label={t("teams.privateChannel")} /> : <span aria-hidden="true">#</span>}{channel.name}{channel.meetingLive && <span className="bc-channel-live" role="img" aria-label={t("teams.meetingLive")}><VideoCameraOutlined aria-hidden="true" /></span>}{channel.hidden && <small className="bc-channel-hidden"> {t("teams.hiddenBadge")}</small>}{channel.archived && <span className="bc-channel-archived" role="img" aria-label={t("teams.archivedChannel")}><InboxOutlined aria-hidden="true" /></span>}</button></li>)}</ul>}
+              {expanded && <ul className="bc-channel-list">{team.channels.filter((channel) => !channel.hidden || hiddenTeam || Boolean(query) || showHidden.has(team.id) || selected?.channelId === channel.id).map((channel) => <li key={channel.id}><button type="button" className={`${isSelected(selected, team, channel) ? "is-selected" : ""}${markOf(channel, isSelected(selected, team, channel)) ? " is-unread" : ""}`.trim()} aria-current={isSelected(selected, team, channel) ? "true" : undefined} onClick={() => { onSelect?.({ teamId: homeOf(team, channel), channelId: channel.id }); setMobileDetail(true); }}>{channel.isShared ? <ShareAltOutlined aria-label={t("teams.sharedChannel")} /> : channel.isPrivate ? <LockOutlined aria-label={t("teams.privateChannel")} /> : <span aria-hidden="true">#</span>}{channel.name}<ChannelMark mark={markOf(channel, isSelected(selected, team, channel))} />{channel.meetingLive && <span className="bc-channel-live" role="img" aria-label={t("teams.meetingLive")}><VideoCameraOutlined aria-hidden="true" /></span>}{channel.hidden && <small className="bc-channel-hidden"> {t("teams.hiddenBadge")}</small>}{channel.archived && <span className="bc-channel-archived" role="img" aria-label={t("teams.archivedChannel")}><InboxOutlined aria-hidden="true" /></span>}</button></li>)}</ul>}
               {expanded && !query && !hiddenTeam && team.channels.some((channel) => channel.hidden) && <button type="button" className="bc-channel-more" aria-expanded={showHidden.has(team.id)}
                 onClick={() => setShowHidden((previous) => { const next = new Set(previous); if (next.has(team.id)) next.delete(team.id); else next.add(team.id); return next; })}>
                 {t(showHidden.has(team.id) ? "teams.hideHidden" : "teams.showHidden", { count: team.channels.filter((channel) => channel.hidden).length })}</button>}
@@ -289,7 +307,7 @@ export function TeamsWorkspace({ teams, onMarkAllRead, selected, onSelect, unava
       <section className="bc-teams-detail" aria-label={selectedChannel?.name ?? t("shell.content")}>
         {panel ? <div className="bc-teams-panel"><button type="button" className="bc-teams-back" aria-label={t("teams.back")} onClick={() => setMobileDetail(false)}><ArrowLeftOutlined aria-hidden="true" /></button>{panel}</div>
         : selectedTeam && selectedChannel ? <>
-          <header className="bc-teams-detail-header"><button type="button" className="bc-teams-back" aria-label={t("teams.back")} onClick={() => setMobileDetail(false)}><ArrowLeftOutlined aria-hidden="true" /></button><TeamAvatar teamId={selectedTeam.id} imageKey={selectedTeam.imageKey} /><div className="bc-channel-card-anchor" onMouseEnter={() => setCardOpen(true)} onMouseLeave={() => setCardOpen(false)}
+          <header className="bc-teams-detail-header"><button type="button" className="bc-teams-back" aria-label={t("teams.back")} onClick={() => setMobileDetail(false)}><ArrowLeftOutlined aria-hidden="true" /></button><TeamAvatar teamId={selectedTeam.id} imageKey={selectedTeam.imageKey} name={selectedTeam.name} /><div className="bc-channel-card-anchor" onMouseEnter={() => setCardOpen(true)} onMouseLeave={() => setCardOpen(false)}
             onFocus={() => setCardOpen(true)} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setCardOpen(false); }}
             onKeyDown={(event) => { if (event.key === "Escape") setCardOpen(false); }}>
             <h2 tabIndex={channelCard ? 0 : undefined}>{selectedChannel.name}</h2><p>{selectedTeam.name}</p>{cardOpen && channelCard}</div>

@@ -52,7 +52,7 @@ import { ChannelMembersPanel, ChannelNotificationsPanel, ChannelPanel, CreateTea
 import { TeamAnalyticsPanel } from "./TeamAnalyticsPanel";
 import { ChannelEmailPanel } from "./ChannelEmailPanel";
 import { TeamsWorkspace, type ChannelAction, type ChannelSelection, type TeamAction, type TeamSummary } from "./TeamsWorkspace";
-import { markAllChannelActivityRead, markChannelActivityRead } from "../../api/activityBadge";
+import { TEAMS_BADGE_REFRESH, markAllChannelActivityRead, markChannelActivityRead } from "../../api/activityBadge";
 import type { TrustKind } from "../chat/TrustBadge";
 
 
@@ -202,6 +202,13 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
   const loadCloudFiles = useCallback(() => api.filesOverview("recent"), []);
   useEffect(() => onEvent((event: UserEvent) => {
     if (event.type === "team.changed") void refresh();
+    if (event.type === "channel.read") {
+      // Read in another window or on another device (T-954): null for every channel.
+      const channelId = (event.payload as { channelId?: string | null }).channelId ?? null;
+      queryClient.setQueryData<Team[]>(teamsKey, (all) => all?.map((team) => ({ ...team,
+        channels: team.channels.map((channel) => channelId === null || channel.id === channelId ? { ...channel, unread: false, mentioned: false } : channel) })));
+      window.dispatchEvent(new Event(TEAMS_BADGE_REFRESH));
+    }
     if (event.type === "channel.draft.changed") void queryClient.invalidateQueries({ queryKey: CHANNEL_DRAFTS_KEY });
     if (event.type === "channel.activity") {
       void queryClient.invalidateQueries({ queryKey: ["teams", (event.payload as { teamId?: string }).teamId ?? "none", "channel"] });
@@ -240,7 +247,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
   const summaries: TeamSummary[] = useMemo(() => list.map((team) => ({
     id: team.id, name: team.name, archived: team.archived, imageKey: team.imageKey, sharedOnly: team.sharedOnly, expiresAt: team.expiresAt, label: team.label, ...channelRights(team, privateAllowed),
     channels: team.channels.map((channel) => ({ id: channel.id, name: channel.name, description: channel.description, isGeneral: channel.isGeneral,
-      hidden: channel.hidden, pinnedOrder: channel.pinnedOrder, isPrivate: channel.type !== ChannelType.Standard, isShared: channel.type === ChannelType.Shared, meetingLive: channel.meetingLive, archived: channel.archived, channelOwner: channel.myChannelRole === ChannelRole.Owner,
+      hidden: channel.hidden, pinnedOrder: channel.pinnedOrder, isPrivate: channel.type !== ChannelType.Standard, isShared: channel.type === ChannelType.Shared, meetingLive: channel.meetingLive, archived: channel.archived, unread: channel.unread, mentioned: channel.mentioned, channelOwner: channel.myChannelRole === ChannelRole.Owner,
       hostTeamId: channel.hostTeamId })),
   })), [list, privateAllowed]);
   // Opening a channel clears its share of the Teams badge (T-092: "The count clears when the channel is opened").
@@ -256,6 +263,27 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     visitedHere.current.set(selected.channelId, new Date().toISOString());
     void markChannelActivityRead(selected.channelId).catch(() => undefined);
   }, [selected?.channelId, teams.isSuccess]);
+  // What comes while the channel is on the screen is read there (T-954); in a hidden window it waits until the window is seen.
+  useEffect(() => {
+    if (!selected) return;
+    let waiting = false;
+    let timer: number | null = null;
+    const read = () => {
+      if (!waiting || timer !== null || document.visibilityState !== "visible") return;
+      timer = window.setTimeout(() => {
+        timer = null;
+        waiting = false;
+        void markChannelActivityRead(selected.channelId).catch(() => undefined);
+      }, 1000);
+    };
+    const off = onEvent((event: UserEvent) => {
+      if (event.type !== "channel.activity" || (event.payload as { channelId?: string }).channelId !== selected.channelId) return;
+      waiting = true;
+      read();
+    });
+    document.addEventListener("visibilitychange", read);
+    return () => { off(); document.removeEventListener("visibilitychange", read); if (timer !== null) { window.clearTimeout(timer); void markChannelActivityRead(selected.channelId).catch(() => undefined); } };
+  }, [selected?.channelId]);
   // A channel or team that disappeared (deleted, left, removed) is no longer selected.
   useEffect(() => {
     if (selected && teams.isSuccess && !locate(selected.teamId, selected.channelId)) setSelected(embedded ?? null);

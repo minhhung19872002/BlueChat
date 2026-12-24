@@ -2,6 +2,7 @@ import {
   BookOutlined, BulbOutlined, CameraOutlined, CoffeeOutlined, ExperimentOutlined, FireOutlined, GlobalOutlined, HeartOutlined,
   RocketOutlined, StarOutlined, TeamOutlined, ToolOutlined, TrophyOutlined,
 } from "@ant-design/icons";
+import { initials, toneOf } from "../../initials";
 import { useEffect, useState, type ReactNode } from "react";
 import { teamImageUrl } from "../../api/tus";
 
@@ -24,7 +25,7 @@ export function BuiltInAvatar({ number }: { number: number }) {
 }
 
 /** The team's image when it has one (uploaded or a built-in avatar), otherwise the generic team mark (T-064). */
-export function TeamAvatar({ teamId, imageKey }: { teamId: string; imageKey?: string | null }) {
+export function TeamAvatar({ teamId, imageKey, name }: { teamId: string; imageKey?: string | null; name?: string }) {
   const avatar = avatarOf(imageKey);
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
@@ -39,5 +40,7 @@ export function TeamAvatar({ teamId, imageKey }: { teamId: string; imageKey?: st
     return () => { live = false; if (created) URL.revokeObjectURL(created); };
   }, [teamId, imageKey, avatar]);
   if (avatar) return <BuiltInAvatar number={avatar} />;
+  // Without a picture a team goes by its letters in a tone of its own (T-953).
+  if (!url && name?.trim()) return <span className="bc-team-avatar is-letters" data-tone={toneOf(teamId)} aria-hidden="true">{initials(name)}</span>;
   return <span className="bc-team-avatar">{url ? <img src={url} alt="" /> : <TeamOutlined aria-hidden="true" />}</span>;
 }

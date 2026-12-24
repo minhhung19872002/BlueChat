@@ -1166,7 +1166,9 @@
     "addExternalAddress": "Their e-mail address",
     "markAllRead": "Mark all as read",
     "markAllReadHint": "Mark every channel as read (Shift+Enter in the list)",
-    "meetingLive": "Meeting going on now"
+    "meetingLive": "Meeting going on now",
+    "unreadMark": "Unread posts",
+    "mentionedMark": "You were mentioned"
   },
   "calendar": {
     "moreControls": "More calendar controls",

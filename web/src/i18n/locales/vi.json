@@ -1166,7 +1166,9 @@
     "addExternalAddress": "E-mail của họ",
     "markAllRead": "Đánh dấu tất cả đã đọc",
     "markAllReadHint": "Đánh dấu mọi kênh đã đọc (Shift+Enter trong danh sách)",
-    "meetingLive": "Đang có cuộc họp"
+    "meetingLive": "Đang có cuộc họp",
+    "unreadMark": "Có bài chưa đọc",
+    "mentionedMark": "Có người nhắc bạn"
   },
   "calendar": {
     "moreControls": "Thêm công cụ lịch",

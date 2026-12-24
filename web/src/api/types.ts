@@ -652,6 +652,9 @@ export interface TeamChannel {
   archived?: boolean;
   /** Team owners recommend it (T-740). */
   recommended?: boolean;
+  /** Something from others since the last visit, and an unread mention of the user or their tag (T-954). */
+  unread?: boolean;
+  mentioned?: boolean;
   /** The user's notifications for this channel (T-082). */
   notifications?: { newPosts: boolean; banner: boolean; includeThreadReplies: boolean; muted?: boolean; tagMentions?: boolean } | null;
 }

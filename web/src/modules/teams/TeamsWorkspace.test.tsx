@@ -210,7 +210,7 @@ describe("teams workspace actions", () => {
   it("lists archived teams last under their own heading and marks their channels read only", () => {
     const withArchived = [{ id: "old", name: "Old", archived: true, channels: [{ id: "o1", name: "Past", isGeneral: true }] }, ...teams];
     render(<TeamsWorkspace teams={withArchived} selected={{ teamId: "old", channelId: "o1" }} />);
-    const headings = screen.getAllByRole("button", { expanded: true }).map((button) => button.textContent);
+    const headings = screen.getAllByRole("button", { expanded: true }).map((button) => button.textContent!.replace(button.querySelector(".bc-team-avatar")!.textContent!, ""));
     expect(headings).toEqual(["Project", "Readers", "Oldteams.archivedBadge"]);
     expect(screen.getByText("teams.archivedSection")).toBeTruthy();
     expect(screen.getByRole("status").textContent).toBe("teams.archivedNotice");
@@ -311,6 +311,24 @@ describe("teams workspace actions", () => {
     const { container } = render(<TeamsWorkspace teams={[{ id: "t1", name: "Project", imageKey: "k1", channels: [{ id: "c1", name: "General", isGeneral: true }] }]} selected={null} />);
     await vi.waitFor(() => expect(container.querySelector(".bc-team-avatar img")?.getAttribute("src")).toBe("blob:team"));
     expect(teamImageUrl).toHaveBeenCalledWith("t1");
+  });
+
+  it("gives a team without an image its letters in a tone of its own (T-953)", () => {
+    const { container } = render(<TeamsWorkspace teams={[{ id: "t1", name: "Kho Miền Bắc", channels: [{ id: "c1", name: "General", isGeneral: true }] }]} selected={null} />);
+    const avatar = container.querySelector(".bc-team-avatar")!;
+    expect(avatar.textContent).toBe("KB");
+    expect(avatar.getAttribute("data-tone")).toMatch(/^[0-5]$/);
+  });
+
+  it("marks channels with something new and with a mention, on the closed team too, but not the open channel (T-954)", () => {
+    const channel = (id: string, more: object) => ({ id, name: id, ...more });
+    const teams = [{ id: "t1", name: "Kho", channels: [channel("plain", {}), channel("news", { unread: true }), channel("named", { unread: true, mentioned: true }), channel("open", { unread: true })] }];
+    const { container } = render(<TeamsWorkspace teams={teams} selected={{ teamId: "t1", channelId: "open" }} />);
+    const marks = () => [...container.querySelectorAll(".bc-channel-list button")].map((row) => [row.classList.contains("is-unread"), row.querySelector(".bc-channel-unread, .bc-channel-mention")?.getAttribute("aria-label") ?? null]);
+    expect(marks()).toEqual([[false, null], [true, "teams.unreadMark"], [true, "teams.mentionedMark"], [false, null]]);
+    expect(container.querySelector(".bc-team-heading .bc-channel-mention")).toBeNull();
+    fireEvent.click(container.querySelector(".bc-team-heading")!);
+    expect(container.querySelector(".bc-team-heading .bc-channel-mention")).toBeTruthy();
   });
 
   it("shows a panel in place of the channel", () => {
