@@ -151,10 +151,11 @@ const rows = [
   { id: 'T-124', title: 'Chặn tệp chương trình', async check(x) {
     const { a } = x;
     await sendFiles(x, [{ name: `cai-dat-${run}.exe`, mimeType: 'application/octet-stream', buffer: Buffer.from('MZ\x90\x00\x03\x00\x00\x00') }], `chương trình ${run}`);
-    await composer(a).getByRole('alert').waitFor({ timeout: 30000 });
+    // Said above the compose box, with "Thử lại" and "Bỏ".
+    await a.getByText(`Không gửi được cai-dat-${run}.exe`).waitFor({ timeout: 30000 });
     const messages = (await api(a, 'GET', `/api/v1/chats/${x.direct}/messages`)).body.data.messages;
     if (messages.some((m) => JSON.stringify(m).includes(`cai-dat-${run}.exe`))) throw new Error('the program was sent');
-    await composer(a).getByRole('button', { name: `Bỏ cai-dat-${run}.exe` }).click().catch(() => undefined);
+    await a.getByRole('button', { name: 'Bỏ', exact: true }).first().click();
   } },
 ];
 

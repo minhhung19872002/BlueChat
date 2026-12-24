@@ -36,7 +36,8 @@ async function call(x, from, chat, title, video, to) {
 async function leave(...pages) {
   for (const page of pages) {
     const button = control(page, 'Rời cuộc gọi');
-    if (await button.isVisible().catch(() => false)) await button.click();
+    // A call of two ends for both as soon as one leaves: the button may be gone by the time it is clicked.
+    if (await button.isVisible().catch(() => false)) await button.click({ timeout: 5000 }).catch(() => undefined);
   }
 }
 async function ended(page, chat) {
@@ -111,6 +112,7 @@ const rows = [
   } },
   { id: 'T-134', title: 'Thêm người vào cuộc gọi', async check(x) {
     const { a, b, c, mc, direct } = x;
+    if (!(await control(a, 'Thêm người').isVisible())) await control(a, 'Nút khác').click();
     await control(a, 'Thêm người').click();
     const add = a.getByRole('dialog', { name: 'Thêm người' });
     await add.getByRole('textbox', { name: 'Tìm người' }).fill(mc.displayName);
@@ -154,7 +156,7 @@ const rows = [
       await ringing(b2).getByRole('button', { name: 'Mình đang họp.' }).click();
       await ended(a, direct);
       await openChat(a, direct, mb.displayName);
-      await a.getByText('Cuộc gọi từ Bạn đã bị từ chối.').last().waitFor();
+      await a.getByText('Cuộc gọi của bạn đã bị từ chối.').last().waitFor();
       await a.locator('.bc-chat-message').filter({ hasText: mb.displayName }).filter({ hasText: 'Mình đang họp.' }).last().waitFor({ timeout: 20000 });
     } finally {
       await b2.context().close();

@@ -104,7 +104,8 @@
 .bc-trend-choice select { min-inline-size: 0; max-inline-size: 18rem; }
 /* The team list as a table with the columns chosen (T-931). */
 .bc-admin-table-scroll { overflow-x: auto; }
-.bc-admin-table-scroll .bc-admin-actions { flex-wrap: nowrap; white-space: nowrap; }
+/* The last buttons were past the edge at 1366 px, behind a scroll bar nobody looks for (BUG-220). */
+.bc-admin-table-scroll .bc-admin-actions { flex-wrap: wrap; justify-content: flex-start; min-inline-size: 13rem; white-space: nowrap; }
 .bc-admin-table-scroll .bc-admin-badge { white-space: nowrap; }
 .bc-admin-columns { margin-block: 0.75rem; }
 .bc-admin-columns fieldset { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; margin-block-start: 0.4rem; border: 1px solid var(--bc-border); border-radius: 0.5rem; }

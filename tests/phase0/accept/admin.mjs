@@ -4,7 +4,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { runGroup, signIn, api, base, until, fits, launch } from './lib.mjs';
-import { loginA, loginB, loginD, openChat, send, toList } from './chat-lib.mjs';
+import { loginA, loginB, loginD, allTools, openChat, send, showActions, teamTool, toList } from './chat-lib.mjs';
 
 const loginE = 'admin@acme.test';
 const run = Date.now() % 100000;
@@ -101,9 +101,17 @@ async function adminTeam(e, name, view = 'Mọi nhóm') {
   await teams.getByRole('heading', { name: 'Nhóm', exact: true }).waitFor();
   await teams.getByRole('combobox', { name: 'Hiện' }).selectOption({ label: view });
   await teams.getByRole('textbox', { name: 'Tìm nhóm' }).fill(name);
-  const row = teams.locator('.bc-admin-list > li').filter({ has: e.getByText(name, { exact: true }) });
+  // The team's row and, when open, the panel under it.
+  const row = teams.locator('.bc-admin-table-scroll > table > tbody').filter({ hasText: name });
   await row.waitFor({ timeout: 20000 });
   return { teams, row };
+}
+/** The row's counts: people, owners, and channels of the three kinds. */
+async function counts(row, members, owners, channels) {
+  await until(async () => {
+    const [, standard, secret, shared, people, heads] = (await row.locator(':scope > tr').first().locator(':scope > td').allInnerTexts()).map((v) => /không có chủ/.test(v) ? 0 : Number(v.trim()));
+    return people === members && heads === owners && standard + secret + shared === channels;
+  }, `${members} people, ${owners} owners, ${channels} channels`);
 }
 
 
@@ -192,7 +200,7 @@ const rows = [
 
     // Found by name, with its counts.
     let { teams, row } = await adminTeam(e, name);
-    await row.getByText('2 thành viên, 1 chủ, 2 kênh').waitFor();
+    await counts(row, 2, 1, 2);
     await adminFits(e);
 
     // The last owner cannot be made a member: the team needs one.
@@ -202,11 +210,10 @@ const rows = [
     await teams.getByRole('alert').filter({ hasText: 'nhóm cần ít nhất một chủ nhóm' }).waitFor();
     // A's account goes away (stood in for here: their row in the team is removed, as when BlueID removes the person): the team has
     // no owner and is listed as such.
-    execFileSync('docker', ['exec', 'bluechat-postgres-1', 'psql', '-U', 'bluechat', '-d', 'bluechat', '-tAc',
+    execFileSync('docker', ['exec', 'bluechat-postgres-1', 'psql', '-U', 'bluechat', '-d', process.env.DB ?? 'bluechat', '-tAc',
       `update team.team_members set deleted_at = now() where team_id = '${team.id}' and user_id = '${x.ma.userId}'`]);
     ({ teams, row } = await adminTeam(e, name, 'Nhóm không còn chủ'));
-    await row.getByText('không có chủ').waitFor();
-    await row.getByText('1 thành viên, 0 chủ, 2 kênh').waitFor();
+    await counts(row, 1, 0, 2);
     // D is made its owner from a search; B is taken out.
     await row.getByRole('button', { name: 'Thành viên', exact: true }).click();
     const people2 = row.getByRole('group', { name: `Thành viên của ${name}` });
@@ -215,13 +222,13 @@ const rows = [
     // With an owner again it leaves the "ownerless" list.
     await row.waitFor({ state: 'detached' });
     ({ teams, row } = await adminTeam(e, name));
-    await row.getByText('2 thành viên, 1 chủ, 2 kênh').waitFor();
+    await counts(row, 2, 1, 2);
     await row.getByRole('button', { name: 'Thành viên', exact: true }).click();
     const people3 = row.getByRole('group', { name: `Thành viên của ${name}` });
     await people3.getByRole('row').filter({ hasText: md.displayName }).getByRole('combobox').getByRole('option', { name: 'Chủ', selected: true }).waitFor({ state: 'attached' });
     await people3.getByRole('row').filter({ hasText: mb.displayName }).getByRole('button', { name: 'Gỡ' }).click();
     await people3.getByRole('row').filter({ hasText: mb.displayName }).waitFor({ state: 'detached' });
-    await row.getByText('1 thành viên, 1 chủ, 2 kênh').waitFor();
+    await counts(row, 1, 1, 2);
     await adminFits(e);
     await until(async () => (await teamOf(d, team.id))?.myRole === 0, 'D owns the team');
     await until(async () => !(await teamOf(b, team.id)), 'B is out of the team');
@@ -271,7 +278,7 @@ const rows = [
 
     // Deleted: gone for its people, listed under "deleted" for 30 days, restored from there.
     e.once('dialog', (dlg) => dlg.accept());
-    await row.locator('.bc-admin-actions').getByRole('button', { name: 'Xoá', exact: true }).click();
+    await row.locator('.bc-admin-actions').first().getByRole('button', { name: 'Xoá', exact: true }).click();
     await row.waitFor({ state: 'detached' });
     await until(async () => !(await teamOf(d, team.id)), 'the team is gone for D');
     ({ teams, row } = await adminTeam(e, name, 'Đã xoá trong 30 ngày qua'));
@@ -287,8 +294,8 @@ const rows = [
     const chat = (await api(b, 'POST', '/api/v1/chats/group', { title: chatTitle, participantIds: [ma.userId, md.userId] })).body.data.id;
     const { policies, row } = await newPolicy(e, 'Nhắn tin', name, { 'Sửa tin đã gửi': 'Tắt', 'Xoá tin đã gửi': 'Tắt', 'Tin khẩn': 'Tắt', 'Gửi góp ý cho quản trị viên': 'Tắt' });
     await adminFits(e);
-    await assignPolicy(e, policies, row, name, mb.displayName, loginB);
-    (await effectiveOf(e, policies, mb.displayName, loginB, 'Nhắn tin')).getByText(name).waitFor();
+    await assignPolicy(e, policies, row, name, mb.displayName, mb.email);
+    (await effectiveOf(e, policies, mb.displayName, mb.email, 'Nhắn tin')).getByText(name).waitFor();
     await adminFits(e);
 
     // B's chat follows it: their message has neither edit nor delete; the priority has no "urgent".
@@ -297,8 +304,7 @@ const rows = [
     await openChat(b, size, chatTitle);
     await send(b, text);
     const mine = b.locator('.bc-chat-message.is-own').filter({ hasText: text }).last();
-    await mine.hover();
-    await mine.locator('.bc-chat-actions').waitFor();
+    await showActions(mine);
     for (const label of ['Sửa tin nhắn', 'Xoá tin nhắn']) if (await mine.getByRole('button', { name: label, exact: true }).count()) throw new Error(`${label} offered against the policy`);
     const priority = b.getByRole('form', { name: 'Soạn tin nhắn' }).getByRole('combobox', { name: 'Mức ưu tiên' });
     if (await priority.count() && await priority.getByRole('option', { name: 'Khẩn' }).count()) throw new Error('urgent offered against the policy');
@@ -311,11 +317,11 @@ const rows = [
     if (feedback.status !== 403) throw new Error(`the API took feedback against the policy (${feedback.status})`);
 
     // Back to the default: B edits again.
-    await dropPolicy(e, 'Nhắn tin', name, mb.displayName, loginB, 'Nhắn tin');
+    await dropPolicy(e, 'Nhắn tin', name, mb.displayName, mb.email, 'Nhắn tin');
     await b.reload();
     await openChat(b, size, chatTitle);
     const again = b.locator('.bc-chat-message.is-own').filter({ hasText: text }).last();
-    await until(async () => { await again.hover(); return (await again.getByRole('button', { name: 'Sửa tin nhắn', exact: true }).count()) > 0; }, 'edit offered again', 20000);
+    await until(async () => { await showActions(again); return (await again.getByRole('button', { name: 'Sửa tin nhắn', exact: true }).count()) > 0; }, 'edit offered again', 20000);
     if (!await feedbackOffered(b)) throw new Error('feedback not offered again');
   } },
   { id: 'T-232', title: 'Chính sách cuộc họp: không họp ngay, không lên lịch họp riêng (chỉ họp trong kênh), không ghi hình; về mặc định', shot: true, async check(x) {
@@ -326,8 +332,8 @@ const rows = [
     const channelId = ((await api(a, 'GET', `/api/v1/teams/${team.id}`)).body.data.channels ?? []).find((c) => c.name === 'Chung').id;
     const { policies, row } = await newPolicy(e, 'Cuộc họp', name, { 'Họp ngay trong kênh': 'Tắt', 'Lên lịch cuộc họp riêng': 'Tắt', 'Ghi hình cuộc họp': 'Tắt' });
     await adminFits(e);
-    await assignPolicy(e, policies, row, name, mb.displayName, loginB);
-    (await effectiveOf(e, policies, mb.displayName, loginB, 'Cuộc họp')).getByText(name).waitFor();
+    await assignPolicy(e, policies, row, name, mb.displayName, mb.email);
+    (await effectiveOf(e, policies, mb.displayName, mb.email, 'Cuộc họp')).getByText(name).waitFor();
 
     // B's channel has no "Meet now"; the server refuses it anyway.
     const openChannel = async () => {
@@ -352,7 +358,7 @@ const rows = [
     await dialog.getByRole('button', { name: 'Huỷ' }).click();
 
     // Back to the default: meet now and private meetings again.
-    await dropPolicy(e, 'Cuộc họp', name, mb.displayName, loginB, 'Cuộc họp');
+    await dropPolicy(e, 'Cuộc họp', name, mb.displayName, mb.email, 'Cuộc họp');
     region = await openChannel();
     await region.getByRole('button', { name: 'Họp ngay', exact: true }).waitFor();
   } },
@@ -362,8 +368,8 @@ const rows = [
     const chat = (await api(b, 'POST', '/api/v1/chats/direct', { userId: ma.userId })).body.data.id;
     const { policies, row } = await newPolicy(e, 'Cuộc gọi', name, { 'Gọi điện': 'Tắt' });
     await adminFits(e);
-    await assignPolicy(e, policies, row, name, mb.displayName, loginB);
-    (await effectiveOf(e, policies, mb.displayName, loginB, 'Cuộc gọi')).getByText(name).waitFor();
+    await assignPolicy(e, policies, row, name, mb.displayName, mb.email);
+    (await effectiveOf(e, policies, mb.displayName, mb.email, 'Cuộc gọi')).getByText(name).waitFor();
 
     // B's chat with A offers no call, nor does the Calls page; the server refuses one anyway.
     await b.goto(`${base}/chat?c=${chat}`);
@@ -377,14 +383,14 @@ const rows = [
     if (start.status !== 403) throw new Error(`the API let B call (${start.status})`);
 
     // A policy that lets people choose: B finds "when I am in a call" in Settings.
-    await dropPolicy(e, 'Cuộc gọi', name, mb.displayName, loginB, 'Cuộc gọi');
+    await dropPolicy(e, 'Cuộc gọi', name, mb.displayName, mb.email, 'Cuộc gọi');
     const own = `QT gọi tự chọn ${run} ${size.name}`;
     const made = await newPolicy(e, 'Cuộc gọi', own, { 'Báo bận khi đang trong cuộc gọi': 'Mỗi người tự chọn' });
-    await assignPolicy(e, made.policies, made.row, own, mb.displayName, loginB);
+    await assignPolicy(e, made.policies, made.row, own, mb.displayName, mb.email);
     await b.goto(`${base}/settings#calls`);
     await b.getByLabel('Khi tôi đang trong cuộc gọi').waitFor();
     await fits(b);
-    await dropPolicy(e, 'Cuộc gọi', own, mb.displayName, loginB, 'Cuộc gọi');
+    await dropPolicy(e, 'Cuộc gọi', own, mb.displayName, mb.email, 'Cuộc gọi');
     await b.goto(`${base}/chat?c=${chat}`);
     await b.getByRole('button', { name: 'Gọi thoại', exact: true }).waitFor();
   } },
@@ -393,7 +399,7 @@ const rows = [
     const name = `QT sự kiện ${run} ${size.name}`;
     const { policies, row } = await newPolicy(e, 'Webinar và town hall', name, { 'Tổ chức webinar': 'Tắt', 'Ai được xem town hall': 'Chỉ tổ chức của tôi' });
     await adminFits(e);
-    await assignPolicy(e, policies, row, name, mb.displayName, loginB);
+    await assignPolicy(e, policies, row, name, mb.displayName, mb.email);
     const calendar = async () => {
       await b.goto(`${base}/calendar`);
       await b.getByRole('button', { name: 'Thêm công cụ lịch' }).click(); // T-948
@@ -418,7 +424,7 @@ const rows = [
     if (hall.status !== 403) throw new Error(`the API let B hold a public town hall (${hall.status})`);
 
     // Back to the default: both again.
-    await dropPolicy(e, 'Webinar và town hall', name, mb.displayName, loginB, 'Webinar và town hall');
+    await dropPolicy(e, 'Webinar và town hall', name, mb.displayName, mb.email, 'Webinar và town hall');
     await calendar();
     await b.getByRole('button', { name: 'Webinar mới', exact: true }).waitFor();
     await b.getByRole('button', { name: 'Town hall mới', exact: true }).click();
@@ -434,17 +440,17 @@ const rows = [
     made.push(team.id);
     const { policies, row } = await newPolicy(e, 'Nhóm', name, { 'Tạo nhóm': 'Tắt', 'Tạo kênh riêng': 'Tắt', 'Tạo kênh chia sẻ': 'Tắt' });
     await adminFits(e);
-    await assignPolicy(e, policies, row, name, mb.displayName, loginB);
+    await assignPolicy(e, policies, row, name, mb.displayName, mb.email);
     const teamList = b.getByRole('complementary', { name: 'Nhóm và kênh' });
     // Whether "Create a team" is offered, on the list (a phone shows the new channel's panel in its place), then a new channel.
     const newChannel = async (createOffered) => {
       await b.goto(`${base}/teams`);
       const addChannel = teamList.getByRole('button', { name: `Thêm kênh vào ${teamName}` });
-      await addChannel.waitFor();
+      await addChannel.waitFor({ state: 'attached' });
       const create = teamList.getByRole('button', { name: 'Tạo nhóm', exact: true });
       if (createOffered) await create.waitFor();
       else if (await create.count()) throw new Error('creating a team offered against the policy');
-      await addChannel.click();
+      await teamTool(b, teamName, `Thêm kênh vào ${teamName}`);
       const panel = b.getByRole('region', { name: 'Kênh mới' });
       await panel.getByRole('textbox', { name: 'Tên kênh' }).waitFor();
       return panel;
@@ -462,7 +468,7 @@ const rows = [
     if (privateChannel.status !== 403) throw new Error(`the API let B create a private channel (${privateChannel.status})`);
 
     // Back to the default: all of them again.
-    await dropPolicy(e, 'Nhóm', name, mb.displayName, loginB, 'Nhóm');
+    await dropPolicy(e, 'Nhóm', name, mb.displayName, mb.email, 'Nhóm');
     panel = await newChannel(true);
     await panel.getByRole('radio', { name: /^Riêng tư/ }).waitFor();
     await panel.getByRole('radio', { name: /^Chia sẻ/ }).waitFor();
@@ -487,7 +493,7 @@ const rows = [
     await form.getByRole('button', { name: 'Lưu', exact: true }).click();
     await form.waitFor({ state: 'detached' });
     const row = policies.locator('.bc-admin-list > li').filter({ has: e.getByText(setupName, { exact: true }) });
-    await assignPolicy(e, policies, row, setupName, mb.displayName, loginB);
+    await assignPolicy(e, policies, row, setupName, mb.displayName, mb.email);
 
     const rail = (p) => p.getByRole('navigation', { name: 'Ứng dụng' });
     const pinned = async (p) => (await rail(p).locator('.bc-rail-apps .bc-rail-label').allInnerTexts()).map((t) => t.trim());
@@ -516,19 +522,24 @@ const rows = [
     await edit.getByRole('group', { name: 'Ứng dụng bị chặn' }).getByRole('checkbox', { name: 'Thăm dò', exact: true }).check();
     await edit.getByRole('button', { name: 'Lưu', exact: true }).click();
     await edit.waitFor({ state: 'detached' });
-    await assignPolicy(e, perms, blockRow, blockName, mb.displayName, loginB);
+    await assignPolicy(e, perms, blockRow, blockName, mb.displayName, mb.email);
     const chat = (await api(b, 'POST', '/api/v1/chats/direct', { userId: ma.userId })).body.data.id;
     await b.goto(`${base}/chat?c=${chat}`);
     const composer = b.getByRole('form', { name: 'Soạn tin nhắn' });
     await composer.waitFor();
+    await allTools(b);
     if (await composer.getByRole('button', { name: 'Thăm dò mới' }).count()) throw new Error('polls offered against the policy');
     await a.goto(`${base}/chat?c=${chat}`);
+    await a.getByRole('form', { name: 'Soạn tin nhắn' }).waitFor();
+    await allTools(a);
     await a.getByRole('form', { name: 'Soạn tin nhắn' }).getByRole('button', { name: 'Thăm dò mới' }).waitFor();
 
     // Back to the default: the whole bar, polls again.
-    await dropPolicy(e, 'Ứng dụng', blockName, mb.displayName, loginB, 'Ứng dụng');
-    await dropPolicy(e, 'Thiết lập ứng dụng', setupName, mb.displayName, loginB, 'Thiết lập ứng dụng');
+    await dropPolicy(e, 'Ứng dụng', blockName, mb.displayName, mb.email, 'Ứng dụng');
+    await dropPolicy(e, 'Thiết lập ứng dụng', setupName, mb.displayName, mb.email, 'Thiết lập ứng dụng');
     await b.goto(`${base}/chat?c=${chat}`);
+    await b.getByRole('form', { name: 'Soạn tin nhắn' }).waitFor();
+    await allTools(b);
     await b.getByRole('form', { name: 'Soạn tin nhắn' }).getByRole('button', { name: 'Thăm dò mới' }).waitFor();
     await until(async () => (await pinned(b)).includes('Tệp') || size.name === 'phone', 'the whole bar again');
   } },
@@ -649,8 +660,7 @@ const rows = [
     await openChat(g, size, chatTitle);
     await send(g, text);
     const mine = g.locator('.bc-chat-message.is-own').filter({ hasText: text }).last();
-    await mine.hover();
-    await mine.locator('.bc-chat-actions').waitFor();
+    await showActions(mine);
     for (const label of ['Sửa tin nhắn', 'Xoá tin nhắn']) if (await mine.getByRole('button', { name: label, exact: true }).count()) throw new Error(`${label} offered to the guest against the policy`);
     for (const label of ['Gọi thoại', 'Gọi video']) if (await g.getByRole('button', { name: label, exact: true }).count()) throw new Error(`${label} offered to the guest against the policy`);
     await fits(g);
@@ -675,7 +685,7 @@ const rows = [
     await g.goto(`${base}/chat`);
     await openChat(g, size, chatTitle);
     const again = g.locator('.bc-chat-message.is-own').filter({ hasText: text }).last();
-    await until(async () => { await again.hover(); return (await again.getByRole('button', { name: 'Sửa tin nhắn', exact: true }).count()) > 0; }, 'edit offered again', 20000);
+    await until(async () => { await showActions(again); return (await again.getByRole('button', { name: 'Sửa tin nhắn', exact: true }).count()) > 0; }, 'edit offered again', 20000);
   } },
   { id: 'T-241', title: 'Báo cáo sử dụng: số liệu theo người trong khoảng thời gian, tải CSV', shot: true, async check(x) {
     const { b, e, ma, mb } = x;
@@ -712,7 +722,9 @@ const rows = [
     const leave = (p) => p.getByRole('region', { name: 'Cuộc gọi' }).getByRole('button', { name: 'Rời cuộc gọi', exact: true }).last();
     await leave(b).waitFor();
     await e.waitForTimeout(8000);
-    for (const p of [b, a]) await leave(p).click();
+    // The call of two ends for A as soon as B leaves.
+    await leave(b).click();
+    await leave(a).click({ timeout: 5000 }).catch(() => undefined);
     await until(async () => (await reports()) > before, 'the call\'s quality reported', 60000);
 
     await e.goto(`${base}/admin?s=all`);

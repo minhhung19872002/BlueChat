@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { setAvailabilityAlert, useAlertPeople } from "../../notify/AvailabilityAlerts";
 import { RINGTONES, startRing, type RingtoneName } from "../../media/ringtone";
 import { App as AntApp, Button, Card, Form, Input, notification, Radio, Select, Switch, Typography } from "antd";
@@ -62,36 +62,37 @@ export default function SettingsPage({ saveSettings = api.saveSettings }: { save
   const setSettings = useSession((s) => s.setSettings);
   const zones = useMemo(() => timeZones(), []);
   const language = i18n.language;
+  // Each change shows at once and is saved in turn: one made while the last is still on its way waits for it, and is not lost (BUG-221).
   const saving = useRef(false);
-
-  const save = useMutation({
-    mutationFn: (next: UserSettings) => saveSettings(next),
-    onMutate: (next) => {
-      const previous = useSession.getState().settings;
-      setSettings(next);
-      return { previous };
-    },
-    onSuccess: (saved) => {
-      setSettings(saved);
-      void message.success(t("settings.saved"));
-    },
-    onError: (e, _next, ctx) => {
-      if (ctx) setSettings(ctx.previous);
-      void message.error(t("settings.saveFailed", { reason: e instanceof ApiError ? e.title || e.code : String(e) }));
-    },
-    onSettled: () => { saving.current = false; },
-  });
-
-  const change = <K extends keyof UserSettings>(key: K, value: UserSettings[K]) => {
+  const waiting = useRef<Partial<UserSettings>>({});
+  const flush = async () => {
     if (saving.current) return;
     saving.current = true;
-    save.mutate({ ...useSession.getState().settings, [key]: value });
+    while (Object.keys(waiting.current).length > 0) {
+      const sent = waiting.current;
+      const before = kept.current;
+      waiting.current = {};
+      try {
+        const saved = await saveSettings({ ...useSession.getState().settings, ...sent });
+        kept.current = saved;
+        setSettings({ ...saved, ...waiting.current });
+        if (Object.keys(waiting.current).length === 0) void message.success(t("settings.saved"));
+      } catch (e) {
+        setSettings({ ...before, ...waiting.current });
+        void message.error(t("settings.saveFailed", { reason: e instanceof ApiError ? e.title || e.code : String(e) }));
+      }
+    }
+    saving.current = false;
   };
+  // What the server has: where a refused change goes back to.
+  const kept = useRef(settings);
   const changeMany = (values: Partial<UserSettings>) => {
-    if (saving.current) return;
-    saving.current = true;
-    save.mutate({ ...useSession.getState().settings, ...values });
+    if (!saving.current) kept.current = useSession.getState().settings;
+    waiting.current = { ...waiting.current, ...values };
+    setSettings({ ...useSession.getState().settings, ...values });
+    void flush();
   };
+  const change = <K extends keyof UserSettings>(key: K, value: UserSettings[K]) => changeMany({ [key]: value } as Partial<UserSettings>);
   const defaultWeekStart = localeWeekStart(language);
   // The settings search box (T-584), applied again after every render so settings that appear later are filtered too.
   const [search, setSearch] = useState("");
@@ -134,7 +135,7 @@ export default function SettingsPage({ saveSettings = api.saveSettings }: { save
           onClick={() => { setSearch(""); setSection(name); window.scrollTo?.({ top: 0 }); form.current?.closest("main")?.scrollTo?.({ top: 0 }); }}>{t(`settings.section_${name}`)}</button>)}
       </nav>
       <div ref={form} className="bc-settings-body">
-      <Form layout="vertical" className="bc-settings" disabled={save.isPending}>
+      <Form layout="vertical" className="bc-settings">
         <Section name="general" open={open}>
         {inDesktopApp() ? <DesktopAppCard /> : <GetDesktopAppCard />}
         <Card title={<h2 className="bc-card-title">{t("settings.regional")}</h2>}>

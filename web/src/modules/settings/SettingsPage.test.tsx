@@ -113,18 +113,21 @@ describe("settings persistence", () => {
     expect(useSession.getState().settings.appBarLabels).toBe(false);
   });
 
-  it("disables further edits during a save and restores the previous settings on failure", async () => {
-    let reject!: (error: Error) => void;
-    const save = vi.fn(() => new Promise<typeof defaultSettings>((_resolve, fail) => { reject = fail; }));
-    const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
-    render(<QueryClientProvider client={client}><App><SettingsPage saveSettings={save} /></App></QueryClientProvider>);
+  it("saves a change made during a save after it, and takes back only a refused one (BUG-221)", async () => {
+    const answers: { ok: () => void; no: () => void }[] = [];
+    const save = vi.fn((next: typeof defaultSettings) => new Promise<typeof defaultSettings>((resolve, fail) =>
+      answers.push({ ok: () => resolve(next), no: () => fail(new Error("offline")) })));
+    render(<QueryClientProvider client={new QueryClient()}><App><SettingsPage saveSettings={save} /></App></QueryClientProvider>);
     fireEvent.click(screen.getByRole("radio", { name: "settings.themeDark" }));
-    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
-    expect(useSession.getState().settings.theme).toBe("dark");
-    await waitFor(() => expect((screen.getByRole("radio", { name: "settings.densityCompact" }) as HTMLInputElement).disabled).toBe(true));
-    reject(new Error("offline"));
-    await waitFor(() => expect(useSession.getState().settings.theme).toBe("light"));
-    await waitFor(() => expect((screen.getByRole("radio", { name: "settings.densityCompact" }) as HTMLInputElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole("radio", { name: "settings.densityCompact" }));
+    expect(useSession.getState().settings).toMatchObject({ theme: "dark", density: "compact" });
+    expect(save).toHaveBeenCalledTimes(1);
+    answers[0]!.no();
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+    expect(save.mock.calls[1]![0]).toMatchObject({ theme: "light", density: "compact" });
+    answers[1]!.ok();
+    await screen.findByText("settings.saved");
+    expect(useSession.getState().settings).toMatchObject({ theme: "light", density: "compact" });
   });
 
   it("opens at the notification settings when asked by /notifications (T-114)", async () => {

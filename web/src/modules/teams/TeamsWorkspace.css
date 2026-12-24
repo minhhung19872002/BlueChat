@@ -56,6 +56,11 @@
 .bc-team-danger { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .bc-team-code { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .bc-team-code code { padding: 0.3rem 0.6rem; border-radius: 0.4rem; background: var(--bc-bg); border: 1px solid var(--bc-border); font-size: 1.05rem; letter-spacing: 0.12em; }
+/* "Add a guest": each field under its name, the width of the panel (BUG-219). */
+.bc-team-guest { display: grid; gap: 0.6rem; justify-items: start; }
+.bc-team-guest h3, .bc-team-guest p { margin: 0; }
+.bc-team-guest label { display: grid; gap: 0.25rem; inline-size: 100%; font-weight: 600; }
+.bc-team-guest input { inline-size: 100%; box-sizing: border-box; font-weight: 400; }
 .bc-team-code-join { display: grid; grid-template-columns: 1fr auto; gap: 0.5rem; }
 .bc-channel-pinned button { padding-inline-start: 0.65rem; }
 .bc-channel-pinned small, .bc-channel-hidden { color: var(--bc-textMuted); font-weight: 400; }

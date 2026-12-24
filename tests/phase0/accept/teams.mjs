@@ -22,7 +22,7 @@ async function setBox(panel, name, on) {
 /** Opens the team's management panel (its "Quản lý …" button sits next to it in the list). */
 async function manage(page, name) {
   await teams(page);
-  await teamList(page).getByRole('button', { name: `Quản lý ${name}`, exact: true }).click();
+  await teamTool(page, name, `Quản lý ${name}`);
   const panel = page.getByRole('region', { name: `Quản lý ${name}`, exact: true });
   await panel.waitFor();
   return panel;
@@ -163,6 +163,7 @@ const rows = [
     const name = `Công khai ${run} ${x.size.name}`;
     const made = (await api(a, 'POST', '/api/v1/teams', { name, visibility: 0, firstChannelName: 'Chung' })).body.data;
     x.made.push(made.id);
+    if (made.visibility !== 0) throw new Error('the organisation\'s default team label makes every new team private: nothing to find here');
     await teams(c);
     await teamList(c).getByRole('button', { name: 'Tham gia nhóm' }).click();
     // Without accents, as people often type.
