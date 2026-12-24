@@ -19,7 +19,7 @@ public static class MeetingExpiry
     /// <param name="lastUsed">When the meeting was last joined or changed.</param>
     public static DateTimeOffset At(Meeting meeting, DateTimeOffset? lastOccurrenceEnd, DateTimeOffset lastUsed)
     {
-        if (meeting.Type == MeetingType.MeetNow)
+        if (meeting.Instant || meeting.Type == MeetingType.MeetNow)
         {
             return meeting.CreatedAt.AddDays(Days);
         }

@@ -1,6 +1,6 @@
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import ChatPage, { ChannelEntry, TeamsAndChannels, applyChangedNewest, applyNewMessage, toMessageView } from "./ChatPage";
 
@@ -26,6 +26,8 @@ const { api } = vi.hoisted(() => ({
     receipts: vi.fn().mockResolvedValue({ available: false, seenUpTo: null }),
     savedMessages: vi.fn().mockResolvedValue([]),
     saveSettings: vi.fn(),
+    people: vi.fn().mockResolvedValue([]),
+    directConversation: vi.fn(),
   },
 }));
 
@@ -143,6 +145,28 @@ describe("chat page", () => {
     fireEvent.click(screen.getByRole("button", { name: "chat.back" }));
     await waitFor(() => expect(screen.queryByRole("heading", { name: "Forum" })).toBeNull());
     await waitFor(() => expect(document.activeElement).toBe(screen.getByText("Forum").closest("button")));
+  });
+
+  it("opens the chat just made on a phone (BUG-214)", async () => {
+    window.history.replaceState(null, "", "/chat");
+    session.settings = {};
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    onTestFinished(() => { vi.unstubAllGlobals(); });
+    api.selfConversation.mockResolvedValue({ id: "self", title: null });
+    const row = { unreadCount: 0, lastReadSequence: 0, hasLeft: false, pinnedOrder: null, hidden: false, mutedUntil: null, markedUnread: false, imageVersion: null };
+    api.conversations.mockResolvedValue([{ ...row, id: "self", type: 2, title: null }]);
+    api.messages.mockResolvedValue({ messages: [], hasMore: false, lastSequence: 0, changeCursor: 0, newestSequence: 0 });
+    api.markConversationRead.mockResolvedValue({ lastReadSequence: 0 });
+    api.people.mockResolvedValue([{ userId: "u-an", displayName: "An", email: "an@x.test" }]);
+    api.directConversation.mockResolvedValue({ id: "with-an" });
+    render(<MemoryRouter><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ChatPage /></QueryClientProvider></MemoryRouter>);
+    fireEvent.click(await screen.findByRole("button", { name: "people.newChat" }));
+    fireEvent.change(await screen.findByLabelText("people.search"), { target: { value: "An" } });
+    fireEvent.click(within(await screen.findByRole("option", { name: /An/ })).getByRole("button"));
+    api.conversations.mockResolvedValue([{ ...row, id: "with-an", type: 0, title: "An" }, { ...row, id: "self", type: 2, title: null }]);
+    fireEvent.click(screen.getAllByRole("button", { name: "people.openChat" })[0]!);
+    await waitFor(() => expect(api.directConversation).toHaveBeenCalledWith("u-an"));
+    expect(await screen.findByRole("heading", { name: "An" })).toBeTruthy();
   });
 
   it("names someone added by another person, and asks a left chat for no tabs (BUG-184, BUG-186)", async () => {

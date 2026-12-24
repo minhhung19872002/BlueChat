@@ -93,7 +93,7 @@ const rows = [
     await b.getByRole('group', { name: 'Kiểu xem' }).getByRole('button', { name: 'Tháng' }).click();
     const grid = b.getByRole('grid');
     await grid.getByRole('gridcell', { name: /1 cuộc họp|\d+ cuộc họp/ }).first().waitFor();
-    await b.getByRole('group', { name: 'Kiểu xem' }).getByRole('button', { name: 'Tuần' }).click();
+    await b.getByRole('group', { name: 'Kiểu xem' }).getByRole('button', { name: 'Tuần', exact: true }).click();
     // One button joins: it opens the screen before joining (devices, camera and mic: T-150).
     await agenda(b);
     await item(b, titles.plain).getByRole('button', { name: 'Tham gia', exact: true }).click();
@@ -136,7 +136,7 @@ const rows = [
     await options.getByLabel('Ai được vào thẳng, không qua phòng chờ?').selectOption({ label: 'Chỉ người tổ chức' });
     await options.getByLabel('Ai được trình bày?').selectOption({ label: 'Chỉ người tổ chức' });
     await options.getByRole('checkbox', { name: 'Cho người dự bật camera' }).uncheck();
-    await options.getByRole('button', { name: 'Lưu' }).click();
+    await options.getByRole('button', { name: 'Lưu', exact: true }).click();
     const id = (await meetingNamed(a, titles.plain))[0].id;
     const saved = await until(async () => { const o = (await api(a, 'GET', `/api/v1/meetings/${id}/options`)).body.data; return o?.lobbyBypass === 'Organizers' && o; }, 'saved');
     if (saved.presenters !== 'Organizers' || saved.attendeeCamera !== false) throw new Error(JSON.stringify(saved));

@@ -1158,6 +1158,31 @@ public sealed class MeetingsTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Meet_now_is_over_in_the_calendar_when_its_call_ends_but_a_scheduled_meeting_keeps_its_time()
+    {
+        // BUG-212: the hour "Meet now" is put in the calendar for is a guess.
+        var tenant = "mnend-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-mnend");
+        async Task<DateTimeOffset> EndAfterCallAsync(bool instant)
+        {
+            var now = DateTimeOffset.UtcNow.AddSeconds(-5);
+            var meeting = (await StackFixture.DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+            {
+                title = "Sync", startAt = now, endAt = now.AddHours(1), timeZone = "UTC", invitees = Array.Empty<object>(), instant,
+            }))).GetProperty("meeting");
+            var call = (await StackFixture.DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{meeting.GetProperty("conversationId").GetGuid()}/calls",
+                new { video = false }))).GetProperty("id").GetGuid();
+            await StackFixture.DataAsync(await org.Client.PostAsync($"/api/v1/calls/{call}/end", null));
+            return (await StackFixture.DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{meeting.GetProperty("id").GetGuid()}")))
+                .GetProperty("endAt").GetDateTimeOffset();
+        }
+
+        (await EndAfterCallAsync(instant: true)).Should().BeOnOrBefore(DateTimeOffset.UtcNow);
+        (await EndAfterCallAsync(instant: false)).Should().BeAfter(DateTimeOffset.UtcNow.AddMinutes(50));
+    }
+
+    [Fact]
     public async Task A_meeting_policy_without_meeting_chat_lets_its_people_read_meeting_chats_but_not_write()
     {
         // T-623: MeetingChatEnabledType — "Specifies if users will be able to chat in meetings".

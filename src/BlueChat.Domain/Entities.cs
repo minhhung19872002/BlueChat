@@ -2102,6 +2102,9 @@ public sealed class Meeting : Entity
 
     public MeetingType Type { get; set; } = MeetingType.Scheduled;
 
+    /// <summary>Started with "Meet now": its end is only a guess until its call ends, which sets it (BUG-212).</summary>
+    public bool Instant { get; set; }
+
     public Guid? ChannelId { get; set; }
 
     /// <summary>12 digits, unique across the installation: joining by code (with the passcode).</summary>

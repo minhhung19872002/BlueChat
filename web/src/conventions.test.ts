@@ -264,6 +264,13 @@ describe("styles", () => {
     expect(missing).toEqual([]);
   });
 
+  it("a phone keeps the join bar, notifications and submenus inside the screen and off the app bar (BUG-213, BUG-215)", () => {
+    const styles = readFileSync(join(root, "styles.css"), "utf8");
+    expect(styles).toMatch(/\.bc-topbar > \.bc-join-bar \{[^}]*box-sizing: border-box/);
+    expect(styles).toMatch(/\.ant-notification-bottomRight, \.ant-notification-bottomLeft \{ margin-block-end: /);
+    expect(styles).toMatch(/\.ant-dropdown-menu-submenu-popup \{ inset-inline-start: [^;]+ !important/);
+  });
+
   it("each plain class rule lives in one stylesheet, so one screen's styles cannot leak into another's", () => {
     const owners = new Map<string, Set<string>>();
     for (const file of files(root, /\.css$/)) {

@@ -454,7 +454,8 @@ export default function ChatPage() {
     if (!chats.isSuccess) return;
     if (selectedId && conversations.some((conversation) => conversation.id === selectedId)) return;
     // One pane at a time on a phone: the list is shown until a chat is chosen, which would otherwise count as read unseen (BUG-182).
-    setSelectedId(narrow ? null : conversations[0]?.id ?? null);
+    // A chat chosen since this was drawn stays chosen: the one just made was dropped with the list read again for it (BUG-214).
+    setSelectedId((current) => current === selectedId ? (narrow ? null : conversations[0]?.id ?? null) : current);
   }, [chats.isSuccess, conversations, narrow, selectedId]);
 
   useEffect(() => {

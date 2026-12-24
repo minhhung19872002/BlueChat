@@ -77,8 +77,13 @@ const rows = [
   { id: 'T-006', title: 'Xoá người khỏi chat (theo chính sách nhắn tin)', async check(x, size) {
     const { a, d, md, ma } = x;
     // Default policy: no remove action is offered (BUG-097).
+    // The organisation's first policy becomes its default: there is one before the trial policy, which only A gets.
+    const setup = await signIn('admin@acme.test', size);
+    if (!(await api(setup, 'GET', '/api/v1/admin/policies')).body.data.some((p) => p.type === 0)) await api(setup, 'POST', '/api/v1/admin/policies', { type: 0, name: 'Nhắn tin mặc định', settings: {} });
+    await setup.context().close();
     let panel = await members(a);
-    await panel.getByRole('listitem').filter({ hasText: md.displayName }).waitFor();
+    // First: the picker's chip of whom T-005 just added may still be there.
+    await panel.getByRole('listitem').filter({ hasText: md.displayName }).first().waitFor();
     if (await panel.getByRole('button', { name: 'Xoá' }).count()) throw new Error('remove offered although the policy does not allow it');
     // A policy that allows it, for A only, made by the organisation's admin and removed afterwards.
     const admin = await signIn('admin@acme.test', size);

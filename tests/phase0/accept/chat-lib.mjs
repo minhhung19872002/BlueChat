@@ -61,7 +61,10 @@ export async function members(page) {
   // The button toggles the panel: click, give it a moment to open, click again only if it did not.
   await until(async () => {
     if (await panel.isVisible().catch(() => false)) return true;
-    await page.getByRole('button', { name: 'Người trong chat' }).click();
+    const button = page.getByRole('button', { name: 'Người trong chat' });
+    // A phone keeps it behind "more" (T-922).
+    if (!(await button.isVisible())) await page.getByRole('button', { name: 'Thêm cho cuộc trò chuyện này' }).click();
+    await button.click();
     return panel.waitFor({ timeout: 3000 }).then(() => true, () => false);
   }, 'people panel open', 30000);
   return panel;

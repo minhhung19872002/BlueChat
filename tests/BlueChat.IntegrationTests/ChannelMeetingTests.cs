@@ -108,6 +108,11 @@ public sealed class ChannelMeetingTests(StackFixture stack)
             .GetProperty("meetingLive").GetBoolean().Should().BeFalse();
         (await ListedLiveAsync()).Should().BeFalse();
         await RefusedAsync(await ben.Client.PostAsync($"{channel}/posts/{postId}/join-meeting", null), HttpStatusCode.Conflict, "call_ended");
+        // Over in Ann's calendar too, and nobody shows her as in a meeting for the rest of the guessed hour (BUG-212).
+        async Task<List<JsonElement>> CalendarAsync() => (await DataAsync(await ann.Client.GetAsync(
+            $"/api/v1/meetings?from={Uri.EscapeDataString(DateTimeOffset.UtcNow.AddHours(-1).ToString("O"))}&to={Uri.EscapeDataString(DateTimeOffset.UtcNow.AddDays(2).ToString("O"))}")))
+            .EnumerateArray().ToList();
+        (await CalendarAsync()).Should().ContainSingle().Which.GetProperty("endAt").GetDateTimeOffset().Should().BeOnOrBefore(DateTimeOffset.UtcNow);
 
         // T-839: the channel's list leaves the call's own updates out of the post and its reply count; the opened post keeps them.
         static IEnumerable<int> Kinds(JsonElement post) => post.GetProperty("replies").EnumerateArray().Select(r => r.GetProperty("kind").GetInt32());
@@ -115,6 +120,10 @@ public sealed class ChannelMeetingTests(StackFixture stack)
         Kinds(listed).Should().NotContain(kind => kind != (int)MessageKind.Text);
         listed.GetProperty("replyCount").GetInt32().Should().Be(0);
         Kinds(await DataAsync(await ben.Client.GetAsync($"{channel}/posts/{postId}"))).Should().Contain(kind => kind != (int)MessageKind.Text);
+
+        // The team is deleted: its meetings leave the calendar with it (BUG-212).
+        (await ann.Client.DeleteAsync($"/api/v1/teams/{teamId}")).IsSuccessStatusCode.Should().BeTrue();
+        (await CalendarAsync()).Should().BeEmpty();
     }
     [Fact]
     public async Task A_meeting_scheduled_into_a_channel_posts_there_and_opens_its_room_when_someone_joins_from_the_post()

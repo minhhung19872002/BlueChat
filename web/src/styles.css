@@ -764,8 +764,14 @@ html[data-efficiency="on"] *, html[data-efficiency="on"] *::before, html[data-ef
 @media (max-width: 720px) {
   .bc-topbar { flex-wrap: wrap; row-gap: 0.4rem; }
   .bc-topbar .bc-logo-word { display: none; }
-  .bc-topbar > .bc-join-bar { order: 9; flex: 1 0 100%; max-inline-size: none; margin: 0; }
+  .bc-topbar > .bc-join-bar { order: 9; flex: 1 0 100%; box-sizing: border-box; max-inline-size: none; margin: 0; }
   .bc-join-bar .bc-join-bar-title { display: block; flex: 1; }
+}
+/* On a phone a notification stands above the app bar, whose buttons it covered, and a submenu lies over its menu instead of
+   running off the screen's edge (BUG-215). */
+@media (max-width: 720px) {
+  .ant-notification-bottomRight, .ant-notification-bottomLeft { margin-block-end: 3.25rem; }
+  .ant-dropdown-menu-submenu-popup { inset-inline-start: 0.75rem !important; inset-inline-end: auto !important; }
 }
 
 /* Menus and hints float over the page: a line around them shows where they end when both are black (T-934). */

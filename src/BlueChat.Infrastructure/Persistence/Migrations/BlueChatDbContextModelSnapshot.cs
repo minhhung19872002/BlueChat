@@ -4760,6 +4760,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("ics_uid");
 
+                    b.Property<bool>("Instant")
+                        .HasColumnType("boolean")
+                        .HasColumnName("instant");
+
                     b.Property<string>("JoinCode")
                         .IsRequired()
                         .HasMaxLength(12)

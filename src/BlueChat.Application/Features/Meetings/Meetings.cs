@@ -393,6 +393,7 @@ public sealed class CreateMeetingHandler(BlueChatDbContext db, ICurrentUser curr
                 Recurrence = request.Recurrence,
                 ConversationId = conversationId,
                 ChannelId = request.ChannelId,
+                Instant = request.Instant,
                 JoinCode = MeetingRules.NewJoinCode(),
                 PasscodeHash = MeetingRules.HashPasscode(passcode),
                 IcsUid = $"{Guid.CreateVersion7():N}@bluechat",
@@ -665,7 +666,9 @@ public sealed class GetMyMeetingsHandler(BlueChatDbContext db, ICurrentUser curr
         // Single meetings that overlap the range, and recurring ones that started before its end (expanded below).
         var meetings = await db.Meetings.AsNoTracking()
             .Where(m => m.Type != MeetingType.Breakout && (m.Recurrence == null ? m.StartAt < to && m.EndAt > from : m.StartAt < to)
-                && (m.OrganizerId == me || db.MeetingInvitees.Any(i => i.MeetingId == m.Id && i.UserId == me && !i.RemovedFromCalendar)))
+                && (m.OrganizerId == me || db.MeetingInvitees.Any(i => i.MeetingId == m.Id && i.UserId == me && !i.RemovedFromCalendar))
+                // Nobody can open a meeting of a deleted channel or team (BUG-212); restored, it is back.
+                && (m.ChannelId == null || db.Channels.Any(c => c.Id == m.ChannelId && db.Teams.Any(t => t.Id == c.TeamId))))
             .OrderBy(m => m.StartAt).ThenBy(m => m.Id).Take(500).ToListAsync(ct);
         return await ExpandAsync(db, access, meetings, from, to, ct);
     }

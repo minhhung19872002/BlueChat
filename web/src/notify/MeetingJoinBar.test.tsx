@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Meeting } from "../api/meetings";
@@ -7,6 +7,9 @@ import "../i18n";
 const list = vi.fn();
 vi.mock("../api/meetings", async (original) => ({ ...(await original<typeof import("../api/meetings")>()), meetingsApi: { list: (...a: unknown[]) => list(...a) } }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); sessionStorage.clear(); });
+
+const listeners = new Set<(event: { type: string }) => void>();
+vi.mock("../realtime/gateway", () => ({ onEvent: (listener: (event: { type: string }) => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; } }));
 
 const { meetingsInProgress, MeetingJoinBar } = await import("./MeetingJoinBar");
 const { useActiveCall } = await import("../media/activeCall");
@@ -53,5 +56,14 @@ describe("the meeting join bar (T-687)", () => {
     await new Promise((done) => setTimeout(done, 0));
     expect(screen.queryByText("Sprint review is going on")).toBeNull();
     useActiveCall.setState({ conversationId: null });
+  });
+
+  it("goes at once when the meeting's call ends (BUG-212)", async () => {
+    list.mockResolvedValue([meeting()]);
+    render(<MemoryRouter><MeetingJoinBar /></MemoryRouter>);
+    expect(await screen.findByText("Sprint review is going on")).toBeTruthy();
+    list.mockResolvedValue([meeting({ endAt: new Date(Date.now() - 1000).toISOString() })]);
+    act(() => { for (const listener of listeners) listener({ type: "call.ended" }); });
+    await waitFor(() => expect(screen.queryByText("Sprint review is going on")).toBeNull());
   });
 });

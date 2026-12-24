@@ -45,7 +45,12 @@ async function statusSettings(page, tab) {
   await accountMenu(page);
   await page.getByRole('menuitem', { name: 'Cài đặt trạng thái' }).click();
   const dialog = page.getByRole('dialog', { name: 'Cài đặt trạng thái' });
-  await dialog.getByRole('tab', { name: tab }).click();
+  // The dialog may still be opening: click until the tab is the chosen one.
+  await until(async () => {
+    await dialog.getByRole('tab', { name: tab }).click();
+    await page.waitForTimeout(300);
+    return (await dialog.getByRole('tab', { name: tab }).getAttribute('aria-selected')) === 'true';
+  }, `the ${tab} tab`);
   return dialog;
 }
 /** B opens the one-to-one chat with A, where A's status, message and out-of-office note show. */
@@ -97,7 +102,7 @@ const rows = [
     await until(async () => {
       await box.press('Control+a');
       await box.press('Delete');
-      await box.pressSequentially(`xem giúp ${run} @Nguyễn`);
+      await box.pressSequentially(`xem giúp ${run} @${ma.displayName.split(' ')[0]}`);
       return option.waitFor({ timeout: 4000 }).then(() => true, () => false);
     }, 'mention suggestions', 30000);
     await option.click();

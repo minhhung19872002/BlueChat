@@ -78,6 +78,7 @@ public static class PresenceActivities
         var meetings = await db.Meetings.AsNoTracking()
             .Where(m => m.Type != MeetingType.Breakout && m.CancelledAt == null && m.StartAt <= now
                 && (m.Recurrence != null || m.EndAt > now)
+                && (m.ChannelId == null || db.Channels.Any(c => c.Id == m.ChannelId && db.Teams.Any(t => t.Id == c.TeamId))) // not of a deleted team (BUG-212)
                 && (userIds.Contains(m.OrganizerId) || invited.Any(i => i.MeetingId == m.Id)))
             .OrderByDescending(m => m.StartAt).Take(500).ToListAsync(ct);
         var live = new List<Meeting>();

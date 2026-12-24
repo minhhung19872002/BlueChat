@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { MeetingResponse, meetingsApi, type Meeting } from "../api/meetings";
 import { useActiveCall } from "../media/activeCall";
+import { onEvent } from "../realtime/gateway";
 import { CHECK_EVERY_MS } from "./MeetingStartAlerts";
 
 /** "Show meeting join bar" (T-687), a choice kept on this device; on unless turned off. */
@@ -35,7 +36,9 @@ export function MeetingJoinBar() {
     };
     check();
     const timer = window.setInterval(check, CHECK_EVERY_MS);
-    return () => { live = false; window.clearInterval(timer); };
+    // A meeting that was called off, moved, or whose call ended goes at once (BUG-212).
+    const stop = onEvent((event) => { if (event.type === "meeting.changed" || event.type === "call.ended") check(); });
+    return () => { live = false; window.clearInterval(timer); stop(); };
   }, []);
   const key = (meeting: Meeting) => `${meeting.id}:${meeting.startAt}`;
   const meeting = meetings.find((item) => item.conversationId !== inCall && !closed.includes(key(item)));

@@ -38,7 +38,7 @@ const rows = [
     const dialog = a.getByRole('dialog', { name: 'Phím tắt' });
     await dialog.waitFor();
     for (const text of ['Hiện danh sách phím tắt', 'Mở cài đặt', 'Tới ô tìm kiếm', 'Mở Trò chuyện', 'Tìm trong chat đang mở', 'Giơ/hạ tay (trong cuộc họp)']) {
-      await dialog.getByText(text, { exact: true }).waitFor();
+      await dialog.getByText(text, { exact: true }).first().waitFor(); // Ctrl+. and Alt+/ share a text
     }
     await dialog.getByText('Ctrl+Shift+2', { exact: true }).waitFor();
     // The dialog takes the focus as it opens (so Esc reaches it), as any dialog opened from the keyboard.
