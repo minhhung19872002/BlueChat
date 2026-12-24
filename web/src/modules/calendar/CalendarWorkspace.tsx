@@ -44,6 +44,7 @@ const SHOW_AS = ["busy", "free", "tentative", "outOfOffice"];
 import "./CalendarWorkspace.css";
 import { OtherCalendars, ShareCalendarDialog } from "./SharedCalendars";
 import { MiniMonth } from "./MiniMonth";
+import { useNarrow } from "../../layout/useNarrow";
 import { DayTimeline, TIME_SCALES, type TimeScale } from "./DayTimeline";
 import { PrintCalendarDialog } from "./PrintCalendarDialog";
 import { ExternalMeetingsSection } from "./ExternalMeetings";
@@ -251,8 +252,13 @@ export function CalendarWorkspace() {
   const [sharing, setSharing] = useState(false);
   const [printing, setPrinting] = useState(false);
   // The day on a time grid, at a chosen time scale (T-562), kept on this device.
-  const [timeline, setTimelineState] = useState(() => localStorage.getItem("bc.calendar.timeline") === "1");
-  const setTimeline = (on: boolean) => { setTimelineState(on); localStorage.setItem("bc.calendar.timeline", on ? "1" : "0"); };
+  // On unless turned off, but for a phone, whose width is one readable day (T-957).
+  const narrow = useNarrow();
+  // The time chosen on the grid for a new meeting.
+  const [newAt, setNewAt] = useState<number | undefined>(undefined);
+  const [timelineKept, setTimelineState] = useState(() => localStorage.getItem("bc.calendar.timeline"));
+  const timeline = timelineKept === null ? !narrow : timelineKept === "1";
+  const setTimeline = (on: boolean) => { setTimelineState(on ? "1" : "0"); localStorage.setItem("bc.calendar.timeline", on ? "1" : "0"); };
   const [scale, setScaleState] = useState<TimeScale>(() => {
     const kept = Number(localStorage.getItem("bc.calendar.scale"));
     return (TIME_SCALES as readonly number[]).includes(kept) ? kept as TimeScale : 30;
@@ -323,8 +329,8 @@ export function CalendarWorkspace() {
   };
   // Dropped on a new time (T-796): "You'll be notified of invitees' availability before you update the meeting time."
   const movable = (m: Meeting) => m.organizerId === me && m.type === 0 && !m.cancelled && (m.recurrence === null || !!m.occurrenceStart);
-  const dropped = (m: Meeting, minute: number) => {
-    const start = zonedInstant(selection, minute, timeZone);
+  const dropped = (m: Meeting, minute: number, day: Date) => {
+    const start = zonedInstant(day, minute, timeZone);
     if (start.getTime() === new Date(m.startAt).getTime()) return;
     const end = new Date(start.getTime() + new Date(m.endAt).getTime() - new Date(m.startAt).getTime());
     const people = m.invitees.filter((i) => i.userId && i.userId !== me);
@@ -336,6 +342,15 @@ export function CalendarWorkspace() {
       .catch(() => [] as string[])
       .then((busy) => setDragged((now) => (now && now.meeting === m && now.start === start ? { ...now, busy } : now)));
   };
+  // A meeting chosen on the grid: its day's list goes to its row, where its buttons are (T-957).
+  const [opened, setOpened] = useState<{ key: string } | null>(null);
+  useEffect(() => {
+    if (!opened) return;
+    const row = [...document.querySelectorAll<HTMLElement>("[data-meeting]")].find((item) => item.dataset.meeting === opened.key);
+    row?.scrollIntoView?.({ block: "center" });
+    row?.focus({ preventScroll: true });
+  }, [opened]);
+  const openOnGrid = (m: Meeting, day: Date) => { setSelection(day); setOpened({ key: `${m.id}-${m.startAt}` }); };
   const sendMove = () => {
     if (!dragged) return;
     const { meeting: m, start, end } = dragged;
@@ -355,6 +370,13 @@ export function CalendarWorkspace() {
       .sort((a, b) => a.startAt.localeCompare(b.startAt))
     : onDay(selection);
   const dayOf = (m: Meeting) => format(civilDayOf(new Date(m.startAt), timeZone), { weekday: "short", day: "numeric", month: "short" });
+
+  const dayHeads = shown.map((day) => {
+      const count = onDay(day).filter((m) => !m.cancelled).length;
+      return <button key={day.toISOString()} type="button" className={sameDay(day, selection) ? "is-selected" : ""} aria-label={[count > 0 ? t("calendar.dayWithMeetings", { day: fullDate(day), count }) : fullDate(day), ...holidaysOf(day)].join(", ")} aria-pressed={sameDay(day, selection)} onClick={() => setSelection(day)}><span>{format(day, { weekday: "short" })}</span><strong>{format(day, { day: "numeric" })}</strong>{holidaysOf(day).map((name) => <span key={name} className="bc-calendar-holiday">{name}</span>)}{sameDay(day, today) && <span className="bc-calendar-today">{t("calendar.today")}</span>}{count > 0 && <span className="bc-calendar-count" aria-hidden="true">{count}</span>}</button>;
+    });
+  // The grid of the days shown; searching and the month have their own lists.
+  const onGrid = timeline && !searching && view !== "month";
 
   return (
     <div className="bc-calendar">
@@ -436,7 +458,14 @@ export function CalendarWorkspace() {
         <div className="bc-calendar-range"><div><h2>{view === "month" ? format(selection, { month: "long", year: "numeric" })
           : view === "day" ? <>{fullDate(selection)}{holidaysOf(selection).map((name) => <span key={name} className="bc-calendar-holiday">{name}</span>)}</>
           : <>{format(shown[0]!, { day: "numeric", month: "long" })} – {format(shown[shown.length - 1]!, { day: "numeric", month: "long", year: "numeric" })}</>}</h2>
-          <p>{t("calendar.timeZone", { zone: timeZone })}</p></div></div>
+          <p>{t("calendar.timeZone", { zone: timeZone })}</p></div>
+          {!searching && view !== "month" && <div className="bc-calendar-timeline-controls">
+            <label><input type="checkbox" checked={timeline} onChange={(e) => setTimeline(e.target.checked)} />{t("calendar.showTimeline")}</label>
+            {timeline && <label>{t("calendar.timeScale")}<select value={scale} onChange={(e) => setScale(Number(e.target.value) as TimeScale)}>
+              {TIME_SCALES.map((s) => <option key={s} value={s}>{t("calendar.minutes", { count: s })}</option>)}
+            </select></label>}
+          </div>}
+        </div>
         {view === "month" ? <div className="bc-calendar-month" role="grid" aria-label={format(selection, { month: "long", year: "numeric" })}>
           {grid.slice(0, 7).map((day) => <div key={`head-${day.toISOString()}`} role="columnheader" className="bc-calendar-month-head">{format(day, { weekday: "short" })}</div>)}
           {grid.map((day) => {
@@ -453,30 +482,23 @@ export function CalendarWorkspace() {
               {items.length > 2 && <span className="bc-calendar-month-more">{t("calendar.more", { count: items.length - 2 })}</span>}
             </button>;
           })}
-        </div> : view === "day" ? null : <div className="bc-calendar-days" role="group" aria-label={t("calendar.chooseDay")}>
-          {shown.map((day) => {
-            const count = onDay(day).filter((m) => !m.cancelled).length;
-            return <button key={day.toISOString()} type="button" className={sameDay(day, selection) ? "is-selected" : ""} aria-label={[count > 0 ? t("calendar.dayWithMeetings", { day: fullDate(day), count }) : fullDate(day), ...holidaysOf(day)].join(", ")} aria-pressed={sameDay(day, selection)} onClick={() => setSelection(day)}><span>{format(day, { weekday: "short" })}</span><strong>{format(day, { day: "numeric" })}</strong>{holidaysOf(day).map((name) => <span key={name} className="bc-calendar-holiday">{name}</span>)}{sameDay(day, today) && <span className="bc-calendar-today">{t("calendar.today")}</span>}{count > 0 && <span className="bc-calendar-count" aria-hidden="true">{count}</span>}</button>;
-          })}
+        </div> : view === "day" || onGrid ? null : <div className="bc-calendar-days" role="group" aria-label={t("calendar.chooseDay")}>
+          {dayHeads}
         </div>}
+        {onGrid && dragged && <div className="bc-calendar-move" role="alertdialog" aria-label={t("meeting.sendUpdate")}>
+          <p>{t("meeting.moveTo", { title: dragged.meeting.title, time: new Intl.DateTimeFormat(i18n.language, { timeZone, hour: "2-digit", minute: "2-digit" }).format(dragged.start) })}
+            {" "}{dragged.busy === null ? t("meeting.moveChecking") : dragged.busy.length > 0 ? t("meeting.moveBusy", { names: dragged.busy.join(", ") }) : t("meeting.moveFree")}</p>
+          <button type="button" onClick={() => setDragged(null)}>{t("meeting.cancelEdit")}</button>
+          <button type="button" className="bc-primary" disabled={dragged.busy === null} onClick={sendMove}>{t("meeting.sendUpdate")}</button>
+        </div>}
+        {onGrid && <DayTimeline meetingsOn={(day) => onDay(day).filter((m) => !m.cancelled)} days={view === "day" ? [selection] : shown} today={today} timeZone={timeZone} scale={scale}
+          head={view === "day" ? undefined : dayHeads} canMove={movable} onMove={dropped} onOpen={openOnGrid}
+          onNew={!isGuest && policy?.scheduleMeetings !== false ? (day, minute) => { setSelection(day); setNewAt(minute); setCreating(true); } : undefined} />}
         <section className="bc-calendar-agenda" tabIndex={-1} aria-label={fullDate(selection)}>
           {/* The day view's heading already names the day. */}
           {searching ? <div className="bc-calendar-agenda-title"><div><span>{t("calendar.searchResults")}</span><h3>{t("calendar.searchFor", { query: query.trim() })}</h3></div></div>
             : view !== "day" && <div className="bc-calendar-agenda-title"><div><span>{t("calendar.selectedDay")}</span><h3>{fullDate(selection)}</h3>
               {holidaysOf(selection).map((name) => <p key={name} className="bc-calendar-holiday">{name}</p>)}</div></div>}
-          {!searching && <div className="bc-calendar-timeline-controls">
-            <label><input type="checkbox" checked={timeline} onChange={(e) => setTimeline(e.target.checked)} />{t("calendar.showTimeline")}</label>
-            {timeline && <label>{t("calendar.timeScale")}<select value={scale} onChange={(e) => setScale(Number(e.target.value) as TimeScale)}>
-              {TIME_SCALES.map((s) => <option key={s} value={s}>{t("calendar.minutes", { count: s })}</option>)}
-            </select></label>}
-          </div>}
-          {!searching && timeline && dragged && <div className="bc-calendar-move" role="alertdialog" aria-label={t("meeting.sendUpdate")}>
-            <p>{t("meeting.moveTo", { title: dragged.meeting.title, time: new Intl.DateTimeFormat(i18n.language, { timeZone, hour: "2-digit", minute: "2-digit" }).format(dragged.start) })}
-              {" "}{dragged.busy === null ? t("meeting.moveChecking") : dragged.busy.length > 0 ? t("meeting.moveBusy", { names: dragged.busy.join(", ") }) : t("meeting.moveFree")}</p>
-            <button type="button" onClick={() => setDragged(null)}>{t("meeting.cancelEdit")}</button>
-            <button type="button" className="bc-primary" disabled={dragged.busy === null} onClick={sendMove}>{t("meeting.sendUpdate")}</button>
-          </div>}
-          {!searching && timeline && <DayTimeline meetings={dayMeetings} day={selection} timeZone={timeZone} scale={scale} canMove={movable} onMove={dropped} />}
           {notice && <p className="bc-calendar-unavailable" role="alert">{notice}
             {deniedRecap && <RequestRecapAccess meetingId={deniedRecap} />}
             <button type="button" onClick={() => { setNotice(null); setDeniedRecap(null); }}>{t("call.dismiss")}</button></p>}
@@ -487,7 +509,7 @@ export function CalendarWorkspace() {
           )}
           <ul className="bc-calendar-meetings">
             {dayMeetings.map((m) => (
-              <li key={`${m.id}-${m.startAt}`} className={[m.cancelled ? "is-cancelled" : "", m.myCategories?.length ? `bc-cat-${m.myCategories[0]}` : ""].join(" ").trim()}
+              <li key={`${m.id}-${m.startAt}`} data-meeting={`${m.id}-${m.startAt}`} tabIndex={-1} className={[m.cancelled ? "is-cancelled" : "", m.myCategories?.length ? `bc-cat-${m.myCategories[0]}` : ""].join(" ").trim()}
                 data-category={m.myCategories?.[0]} onKeyDown={(event) => {
                 // On the meeting whose row has the focus (Microsoft Support "Keyboard shortcuts for Microsoft Teams", read 2026-12-14):
                 // "Join from meeting details." Alt+Shift+J (T-395) and "Join event" Ctrl+J; "Delete an event." Delete — the organiser
@@ -637,7 +659,7 @@ export function CalendarWorkspace() {
         onOptions={(made) => setOptionsOf(made)}
         onStart={(made) => { setMeetingNow(false); calls.prepare(made.conversationId, made.title); }} />}
       {managingTemplates && <PersonalTemplatesDialog onClose={() => setManagingTemplates(false)} />}
-      {creating && <NewMeetingDialog day={selection} timeZone={timeZone} onClose={() => setCreating(false)} onCreated={refresh} />}
+      {creating && <NewMeetingDialog day={selection} startMinute={newAt} timeZone={timeZone} onClose={() => { setCreating(false); setNewAt(undefined); }} onCreated={refresh} />}
       {editing && <NewMeetingDialog day={selection} timeZone={editing.recurrence ? editing.timeZone : timeZone} edit={editing} onClose={() => setEditing(null)} onCreated={refresh} />}
       {duplicating && <NewMeetingDialog day={selection} timeZone={timeZone} from={duplicating} onClose={() => setDuplicating(null)} onCreated={refresh} />}
     </div>

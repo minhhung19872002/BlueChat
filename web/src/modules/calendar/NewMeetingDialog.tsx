@@ -54,7 +54,9 @@ function plainText(html: string | null): string {
   return (new DOMParser().parseFromString(html, "text/html").body.textContent ?? "").trim();
 }
 
-export function NewMeetingDialog({ day, timeZone, onClose, onCreated, initialChannel = "", owner, from, edit }: {
+export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreated, initialChannel = "", owner, from, edit }: {
+  /** Minutes since midnight of the time chosen on the calendar's grid (T-957); 09:00 otherwise. */
+  startMinute?: number;
   day: Date; timeZone: string; onClose: () => void; onCreated: (meeting: Meeting) => void;
   /**
    * "Duplicate event" (T-795; Microsoft Support "Schedule a meeting in Microsoft Teams", read 2026-12-20: "To create a separate meeting
@@ -79,7 +81,7 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated, initialCha
   // "selecting Category at the top of the scheduling form" (T-727): my own categories, set once the meeting exists.
   const [categories, setCategories] = useState<string[]>([]);
   const [date, setDate] = useState((source ? civilDayOf(new Date(source.startAt), timeZone) : day).toISOString().slice(0, 10));
-  const [time, setTime] = useState(source ? wallTime(new Date(source.startAt), timeZone) : "09:00");
+  const [time, setTime] = useState(source ? wallTime(new Date(source.startAt), timeZone) : `${String(Math.floor((startMinute ?? 540) / 60)).padStart(2, "0")}:${String((startMinute ?? 540) % 60).padStart(2, "0")}`);
   const [minutes, setMinutes] = useState(source ? Math.max(5, Math.round((new Date(source.endAt).getTime() - new Date(source.startAt).getTime()) / 60_000)) : 30);
   const series = !!edit?.recurrence;
   // Which of the offered patterns the series has, when it is one of them.

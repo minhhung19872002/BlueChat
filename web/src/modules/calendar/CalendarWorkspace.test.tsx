@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "../../i18n";
 
 const list = vi.fn();
@@ -73,6 +73,8 @@ const renderCalendar = () => render(<QueryClientProvider client={new QueryClient
 const openMore = async (title: string) => fireEvent.click(within((await screen.findByText(title)).closest("li")!).getByRole("button", { name: "More" }));
 
 describe("calendar", () => {
+  // Most of these read the day's list; the time grid, on by default, has tests of its own.
+  beforeEach(() => { localStorage.setItem("bc.calendar.timeline", "0"); });
   it("opens a recap from its link, and says so when the meeting does not let me in (T-878)", async () => {
     getMeeting.mockResolvedValueOnce(meeting({ id: "m9", title: "Retro" }));
     render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={["/calendar?recap=m9"]}><Routes>
@@ -140,15 +142,15 @@ describe("calendar", () => {
   });
 
   it("drags my meeting to a new time on the grid, says who is busy then, and sends the update (T-796)", async () => {
+    localStorage.removeItem("bc.calendar.timeline");
     vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-02T03:00:00Z") });
     try {
       list.mockResolvedValue([meeting({ organizerId: "me", startAt: "2026-12-02T02:00:00Z", endAt: "2026-12-02T03:00:00Z", // 09:00-10:00 in Hanoi
         invitees: [{ userId: "ann", email: null, displayName: "Ann", required: true, response: 1 }] })]);
       availability.mockResolvedValue([{ userId: "ann", busy: [{ startAt: "2026-12-02T04:30:00Z", endAt: "2026-12-02T05:00:00Z", kind: 0 }] }]);
       renderCalendar();
-      await screen.findByText("Sprint review");
-      fireEvent.click(screen.getByRole("checkbox", { name: "Show on a time grid" }));
-      const event = screen.getByRole("region", { name: "Day on a time grid" }).querySelector<HTMLElement>(".bc-calendar-timeline-event")!;
+      await screen.findAllByText("Sprint review");
+      const event = screen.getByRole("region", { name: "Time grid" }).querySelector<HTMLElement>(".bc-calendar-timeline-event")!;
 
       fireEvent.dragStart(event, { clientY: 0 });
       fireEvent.drop(event.parentElement!, { clientY: 11 * 60 * 24 / 30 }); // 11:00 in Hanoi
@@ -165,16 +167,43 @@ describe("calendar", () => {
     }
   });
 
+  it("shows the week on the grid, opens a meeting's row from it and starts a new one at an empty time (T-957)", async () => {
+    localStorage.removeItem("bc.calendar.timeline");
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-02T03:00:00Z") });
+    try {
+      list.mockResolvedValue([meeting({ startAt: "2026-12-03T02:00:00Z", endAt: "2026-12-03T03:00:00Z" })]); // Thursday 09:00 in Hanoi
+      renderCalendar();
+      const grid = await screen.findByRole("region", { name: "Time grid" });
+      expect(within(within(grid).getByRole("group", { name: "Choose a day" })).getAllByRole("button")).toHaveLength(7);
+      const event = await within(grid).findByRole("button", { name: /^Sprint review, / });
+      expect(event.closest<HTMLElement>("[data-day]")!.dataset.day).toBe("3");
+      expect(document.querySelector("[data-meeting]")).toBeNull(); // the list is today's
+      fireEvent.click(event);
+      await waitFor(() => expect((document.activeElement as HTMLElement).dataset.meeting).toBe("m1-2026-12-03T02:00:00Z"));
+      fireEvent.click(grid.querySelector("[data-day='4']")!, { clientY: 14.6 * 60 * 24 / 30 });
+      expect((await screen.findByLabelText<HTMLInputElement>("Date")).value).toBe("2026-12-04");
+      expect(screen.getByLabelText<HTMLInputElement>("Start").value).toBe("14:30");
+      cleanup();
+      renderCalendar();
+      fireEvent.click(await screen.findByRole("checkbox", { name: "Show on a time grid" }));
+      expect(screen.queryByRole("region", { name: "Time grid" })).toBeNull();
+      expect(localStorage.getItem("bc.calendar.timeline")).toBe("0");
+    } finally {
+      localStorage.removeItem("bc.calendar.timeline");
+      vi.useRealTimers();
+    }
+  });
+
   it("shows the day on a time grid at a chosen time scale (T-562)", async () => {
+    localStorage.removeItem("bc.calendar.timeline");
     vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-02T03:00:00Z") });
     try {
       list.mockResolvedValue([meeting({ startAt: "2026-12-02T02:00:00Z", endAt: "2026-12-02T03:00:00Z" })]); // 09:00-10:00 in Hanoi
       renderCalendar();
-      await screen.findByText("Sprint review");
-      fireEvent.click(screen.getByRole("checkbox", { name: "Show on a time grid" }));
-      const grid = screen.getByRole("region", { name: "Day on a time grid" });
+      await screen.findAllByText("Sprint review");
+      const grid = screen.getByRole("region", { name: "Time grid" });
       const event = [...grid.querySelectorAll<HTMLElement>(".bc-calendar-timeline-event")];
-      expect(event.map((e) => e.textContent)).toEqual(["Sprint review"]);
+      expect(event.map((e) => e.querySelector("b")!.textContent)).toEqual(["Sprint review"]);
       expect(event[0]!.style.top).toBe(`${9 * 60 * 24 / 30}px`);
       expect(event[0]!.style.height).toBe(`${60 * 24 / 30}px`);
       fireEvent.change(screen.getByRole("combobox", { name: "Time scale" }), { target: { value: "15" } });

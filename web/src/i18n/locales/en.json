@@ -1212,7 +1212,7 @@
     "showTimeline": "Show on a time grid",
     "timeScale": "Time scale",
     "dragToMove": "Drag to a new time",
-    "timeline": "Day on a time grid",
+    "timeline": "Time grid",
     "minutes": "{count} minutes",
     "splitView": "Split view",
     "combined": "Combined calendars",

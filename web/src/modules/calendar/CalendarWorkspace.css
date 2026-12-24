@@ -23,7 +23,8 @@
 .bc-calendar-controls button.bc-primary { border-color: var(--bc-primary); background: var(--bc-primary); color: var(--bc-onPrimary); }
 .bc-calendar-controls button:where(:not(.bc-primary)):hover { background: var(--bc-surfaceRaised); }
 .bc-calendar-body { max-inline-size: 78rem; margin: auto; padding: 2rem; }
-.bc-calendar-range h2 { font-size: 1.25rem; margin: 0; }.bc-calendar-range p { color: var(--bc-textMuted); margin: 0.4rem 0 1.5rem; font-size: 0.875rem; }
+.bc-calendar-range { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 0.5rem 1rem; margin-block-end: 1rem; }
+.bc-calendar-range h2 { font-size: 1.25rem; margin: 0; }.bc-calendar-range p { color: var(--bc-textMuted); margin: 0.25rem 0 0; font-size: 0.875rem; }
 .bc-calendar-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0.5rem; }
 .bc-calendar-days button { display: flex; flex-direction: column; align-items: center; gap: 0.35rem; min-inline-size: 0; min-block-size: 6.5rem; padding: 0.7rem 0.2rem; border: 1px solid var(--bc-border); border-radius: 0.85rem; background: var(--bc-surface); color: var(--bc-text); font: inherit; cursor: pointer; }
 .bc-calendar-days button.is-selected { background: var(--bc-selected); color: var(--bc-onSelected); border-color: var(--bc-primary); }
@@ -156,14 +157,13 @@
   .bc-calendar-view { flex-wrap: wrap; }
   .bc-calendar-view button { padding: 0 0.55rem; }
 }
-.bc-calendar-timeline { position: relative; max-height: 24rem; overflow-y: auto; border: 1px solid var(--bc-border, #c9d2dd); border-radius: 0.5rem; margin-block-end: 0.75rem; background: var(--bc-surface, #fff); }
+.bc-calendar-timeline { position: relative; max-height: max(24rem, 62vh); overflow-y: auto; scrollbar-gutter: stable; border: 1px solid var(--bc-border, #c9d2dd); border-radius: 0.5rem; margin-block-end: 0.75rem; background: var(--bc-surface, #fff); }
 .bc-calendar-timeline-grid { position: relative; }
 .bc-calendar-timeline-row { position: absolute; inset-inline: 0; border-block-start: 1px dashed color-mix(in srgb, var(--bc-border) 40%, transparent); box-sizing: border-box; }
 .bc-calendar-timeline-row.is-hour { border-block-start-style: solid; border-block-start-color: var(--bc-border, #c9d2dd); }
 .bc-calendar-timeline-row span { position: absolute; inset-inline-start: 0.4rem; top: 0.1rem; font-size: 0.72rem; color: var(--bc-textMuted); }
-.bc-calendar-timeline-event { position: absolute; inset-inline: 4.5rem 0.5rem; padding: 0.15rem 0.5rem; border-radius: 0.35rem; overflow: hidden; font-size: 0.8rem;
+.bc-calendar-timeline-event { position: absolute; padding: 0.05rem 0.4rem; line-height: 1.35; cursor: pointer; border-radius: 0.35rem; overflow: hidden; font-size: 0.8rem;
   background: color-mix(in srgb, var(--bc-primary) 16%, transparent); border-inline-start: 3px solid var(--bc-primary); box-sizing: border-box; }
-.bc-calendar-timeline-event.is-cancelled { opacity: 0.55; text-decoration: line-through; }
 .bc-calendar-others { padding: 0.75rem 2rem; background: var(--bc-surface); border-block-end: 1px solid var(--bc-border); display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; }
 .bc-calendar-others h2 { margin: 0; font-size: 1rem; flex-basis: 100%; }
 .bc-calendar-others label { display: inline-flex; gap: 0.35rem; align-items: center; }
@@ -171,9 +171,22 @@
 .bc-calendar-others [role="group"] { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; }
 .bc-calendar-other h3 { margin: 0.25rem 0; font-size: 0.95rem; }
 .bc-calendar-other ul, .bc-calendar-combined { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.25rem; }
-.bc-calendar-timeline-controls { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; align-items: center; padding: 0.75rem 1rem 0.5rem; }
+.bc-calendar-timeline-controls { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; align-items: center; }
 .bc-calendar-timeline-controls label { display: inline-flex; gap: 0.35rem; align-items: center; }
-.bc-calendar-timeline { margin-inline: 1rem; }
+.bc-calendar-timeline-head { position: sticky; inset-block-start: 0; z-index: 2; display: grid; padding-inline-start: 4rem; background: var(--bc-surface); border-block-end: 1px solid var(--bc-border); }
+.bc-calendar-timeline-head button { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 0.1rem 0.4rem; min-inline-size: 0; padding: 0.5rem 0.25rem; border: 0; border-block-end: 3px solid transparent; background: transparent; color: var(--bc-text); font: inherit; cursor: pointer; }
+.bc-calendar-timeline-head button:hover { background: var(--bc-surfaceRaised); }
+.bc-calendar-timeline-head button.is-selected { border-block-end-color: var(--bc-primary); }
+.bc-calendar-timeline-head strong { font-size: 1.15rem; }
+.bc-calendar-timeline-head .bc-calendar-count { display: none; }
+.bc-calendar-timeline-head .bc-calendar-holiday { flex-basis: 100%; text-align: center; }
+.bc-calendar-timeline-days { position: absolute; inset-block: 0; inset-inline: 4rem 0; display: grid; }
+.bc-calendar-timeline-days > div { position: relative; min-inline-size: 0; border-inline-start: 1px solid var(--bc-border); }
+.bc-calendar-timeline-days > .is-today { background: color-mix(in srgb, var(--bc-primary) 5%, transparent); }
+.bc-calendar-timeline-now { position: absolute; inset-inline: 0; block-size: 2px; background: var(--bc-danger); pointer-events: none; z-index: 1; }
+.bc-calendar-timeline-event b, .bc-calendar-timeline-event small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.bc-calendar-timeline-event small { font-weight: 400; color: var(--bc-textMuted); font-size: 0.72rem; }
+.bc-calendar-timeline-event:focus-visible { outline: 2px solid var(--bc-primary); outline-offset: 1px; }
 .bc-calendar-declined, .bc-calendar-filter, .bc-calendar-saved-views { position: relative; display: inline-flex; gap: 0.35rem; align-items: center; }
 .bc-calendar-filter-menu { position: absolute; z-index: 5; inset-block-start: 100%; inset-inline-start: 0; display: grid; gap: 0.35rem; min-inline-size: 14rem; padding: 0.6rem;
   background: var(--bc-surface, #fff); border: 1px solid var(--bc-border, #c9d2dd); border-radius: 0.5rem; box-shadow: 0 6px 18px rgb(0 0 0 / 12%); }
