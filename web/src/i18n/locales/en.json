@@ -301,6 +301,15 @@
     "msgMove": "Move to the previous or next message"
   },
   "settings": {
+    "messages": "Writing messages",
+    "section_general": "General",
+    "section_appearance": "Appearance",
+    "section_notifications": "Notifications",
+    "section_calls": "Calls",
+    "section_devices": "Devices",
+    "section_shortcuts": "Messages and accessibility",
+    "section_privacy": "Privacy",
+    "incomingCalls": "Incoming calls",
     "desktopApp": "Desktop app",
     "getDesktop": "Download the Windows app",
     "getDesktopHelp": "BlueChat in its own window, with Windows notifications and a system tray icon. Open the download to install it, no administrator needed; it keeps itself up to date.",

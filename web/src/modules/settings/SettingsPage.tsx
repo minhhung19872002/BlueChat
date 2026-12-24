@@ -3,7 +3,7 @@ import { setAvailabilityAlert, useAlertPeople } from "../../notify/AvailabilityA
 import { RINGTONES, startRing, type RingtoneName } from "../../media/ringtone";
 import { App as AntApp, Button, Card, Form, Input, notification, Radio, Select, Switch, Typography } from "antd";
 import { CHIMES, playChime, SOUND_KINDS, type ChimeName } from "../../notify/chime";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, api } from "../../api/client";
 import { fontScales, type FontScale, type UserSettings } from "../../api/types";
@@ -34,6 +34,16 @@ import { askStartWithWindowsHost, inDesktopApp, LOCK_OFF_KEY, offWhenLocked, onH
 import { JOIN_BAR_KEY, joinBarShown } from "../../notify/MeetingJoinBar";
 import { outsideOn, outsideSupported, setOutside } from "../../presence/outsideActivity";
 import { useWindowsQuiet } from "../../desktop/windowsQuiet";
+
+export const SETTINGS_SECTIONS = ["general", "appearance", "notifications", "calls", "devices", "shortcuts", "privacy"] as const;
+type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
+/** Asks an open Settings page to look at the address again: `#privacy` opens a part, `#quick-reactions` the part a setting is in. */
+export const SETTINGS_OPEN = "bc:settings-open";
+
+/** Closed parts stay in the page (what is being changed there is kept, and the search reads them), out of sight. `open` null: all. */
+function Section({ name, open, children }: { name: SettingsSection; open: SettingsSection | null; children: ReactNode }) {
+  return <div data-section={name} className={`bc-settings-section${open !== null && open !== name ? " is-closed" : ""}`}>{children}</div>;
+}
 
 /**
  * Personal settings, stored on the server (org.user_settings) so they follow the user to every device; each change
@@ -92,15 +102,97 @@ export default function SettingsPage({ saveSettings = api.saveSettings }: { save
     setFound((current) => (current === shown ? current : shown));
   });
 
+  // One part of the settings at a time (T-956); a search looks through all of them.
+  const [section, setSection] = useState<SettingsSection>("general");
+  const open = search.trim() === "" ? section : null;
+  useEffect(() => {
+    const go = () => {
+      const target = window.location.hash.slice(1);
+      const named = SETTINGS_SECTIONS.find((name) => name === target);
+      const element = target ? document.getElementById(target) : null;
+      const found = named ?? element?.closest<HTMLElement>("[data-section]")?.dataset.section as SettingsSection | undefined;
+      if (!found) return;
+      setSearch("");
+      setSection(found);
+      // Once the part is open: a closed one has no place to scroll to.
+      if (element) window.requestAnimationFrame(() => element.scrollIntoView?.({ block: "start" }));
+    };
+    go();
+    window.addEventListener(SETTINGS_OPEN, go);
+    return () => window.removeEventListener(SETTINGS_OPEN, go);
+  }, []);
+
   return (
-    <div className="bc-page">
+    <div className="bc-page bc-settings-page">
       <Typography.Title level={1}>{t("settings.title")}</Typography.Title>
       <Input.Search className="bc-settings-search" allowClear placeholder={t("settings.search")} aria-label={t("settings.search")}
         value={search} onChange={(e) => setSearch(e.target.value)} />
       {search.trim() !== "" && found === 0 && <p role="status">{t("settings.searchNone")}</p>}
-      <div ref={form}>
+      <div className="bc-settings-columns">
+      <nav className="bc-settings-nav" aria-label={t("settings.title")}>
+        {SETTINGS_SECTIONS.map((name) => <button key={name} type="button" aria-current={open === name ? "true" : undefined}
+          onClick={() => { setSearch(""); setSection(name); window.scrollTo?.({ top: 0 }); form.current?.closest("main")?.scrollTo?.({ top: 0 }); }}>{t(`settings.section_${name}`)}</button>)}
+      </nav>
+      <div ref={form} className="bc-settings-body">
       <Form layout="vertical" className="bc-settings" disabled={save.isPending}>
+        <Section name="general" open={open}>
         {inDesktopApp() ? <DesktopAppCard /> : <GetDesktopAppCard />}
+        <Card title={<h2 className="bc-card-title">{t("settings.regional")}</h2>}>
+          <Form.Item label={t("settings.language")} htmlFor="bc-language">
+            <Select
+              id="bc-language"
+              value={settings.language ?? ""}
+              onChange={(v: string) => change("language", v === "" ? null : v)}
+              options={[
+                { value: "", label: t("settings.languageAuto", { lang: t(`languageName.${DEFAULT_LANGUAGE}`) }) },
+                ...supportedLanguages.map((l) => ({ value: l, label: t(`languageName.${l}`) })),
+              ]}
+            />
+          </Form.Item>
+          <Form.Item label={t("settings.timeZone")} htmlFor="bc-zone">
+            <Select
+              id="bc-zone"
+              showSearch
+              value={settings.timeZone ?? ""}
+              onChange={(v: string) => change("timeZone", v === "" ? null : v)}
+              options={[
+                { value: "", label: t("settings.timeZoneAuto", { zone: browserTimeZone() }) },
+                ...zones.map((z) => ({ value: z, label: z })),
+              ]}
+            />
+          </Form.Item>
+          <Form.Item label={t("settings.hourCycle")} htmlFor="bc-hours">
+            <Radio.Group
+              id="bc-hours"
+              optionType="button"
+              value={settings.hourCycle ?? ""}
+              onChange={(e) => change("hourCycle", e.target.value === "" ? null : (e.target.value as "h12" | "h23"))}
+              options={[
+                { value: "", label: t("settings.hourCycleAuto") },
+                { value: "h12", label: t("settings.hourCycle12") },
+                { value: "h23", label: t("settings.hourCycle24") },
+              ]}
+            />
+          </Form.Item>
+          <Form.Item label={t("settings.weekStart")} htmlFor="bc-week">
+            <Select
+              id="bc-week"
+              value={settings.weekStart ?? -1}
+              onChange={(v: number) => change("weekStart", v < 0 ? null : v)}
+              options={[
+                { value: -1, label: t("settings.weekStartAuto", { day: weekdayName(defaultWeekStart, language) }) },
+                ...Array.from({ length: 7 }, (_, d) => ({ value: d, label: weekdayName(d, language) })),
+              ]}
+            />
+          </Form.Item>
+          <Typography.Text type="secondary" data-testid="time-preview">
+            {t("settings.preview", { time: formatDateTime(new Date(), language, settings) })}
+          </Typography.Text>
+        </Card>
+        <EfficiencyCard />
+        <NamePronunciationCard />
+        </Section>
+        <Section name="appearance" open={open}>
         <Card title={<h2 className="bc-card-title">{t("settings.appearance")}</h2>}>
           <Form.Item label={t("settings.theme")} htmlFor="bc-theme">
             <Radio.Group
@@ -150,56 +242,6 @@ export default function SettingsPage({ saveSettings = api.saveSettings }: { save
               options={fontScales.map((f) => ({ value: f, label: t("settings.fontScaleValue", { pct: f }) }))}
             />
           </Form.Item>
-        </Card>
-
-        <Card title={<h2 className="bc-card-title">{t("settings.regional")}</h2>}>
-          <Form.Item label={t("settings.language")} htmlFor="bc-language">
-            <Select
-              id="bc-language"
-              value={settings.language ?? ""}
-              onChange={(v: string) => change("language", v === "" ? null : v)}
-              options={[
-                { value: "", label: t("settings.languageAuto", { lang: t(`languageName.${DEFAULT_LANGUAGE}`) }) },
-                ...supportedLanguages.map((l) => ({ value: l, label: t(`languageName.${l}`) })),
-              ]}
-            />
-          </Form.Item>
-          <Form.Item label={t("settings.timeZone")} htmlFor="bc-zone">
-            <Select
-              id="bc-zone"
-              showSearch
-              value={settings.timeZone ?? ""}
-              onChange={(v: string) => change("timeZone", v === "" ? null : v)}
-              options={[
-                { value: "", label: t("settings.timeZoneAuto", { zone: browserTimeZone() }) },
-                ...zones.map((z) => ({ value: z, label: z })),
-              ]}
-            />
-          </Form.Item>
-          <Form.Item label={t("settings.hourCycle")} htmlFor="bc-hours">
-            <Radio.Group
-              id="bc-hours"
-              optionType="button"
-              value={settings.hourCycle ?? ""}
-              onChange={(e) => change("hourCycle", e.target.value === "" ? null : (e.target.value as "h12" | "h23"))}
-              options={[
-                { value: "", label: t("settings.hourCycleAuto") },
-                { value: "h12", label: t("settings.hourCycle12") },
-                { value: "h23", label: t("settings.hourCycle24") },
-              ]}
-            />
-          </Form.Item>
-          <Form.Item label={t("settings.weekStart")} htmlFor="bc-week">
-            <Select
-              id="bc-week"
-              value={settings.weekStart ?? -1}
-              onChange={(v: number) => change("weekStart", v < 0 ? null : v)}
-              options={[
-                { value: -1, label: t("settings.weekStartAuto", { day: weekdayName(defaultWeekStart, language) }) },
-                ...Array.from({ length: 7 }, (_, d) => ({ value: d, label: weekdayName(d, language) })),
-              ]}
-            />
-          </Form.Item>
           <Form.Item label={t("settings.chatLayout")} htmlFor="bc-chat-layout">
             <Select
               id="bc-chat-layout"
@@ -211,6 +253,15 @@ export default function SettingsPage({ saveSettings = api.saveSettings }: { save
               ]}
             />
           </Form.Item>
+        </Card>
+        <AppBarCard settings={settings} setup={appSetup} apply={changeMany} />
+        </Section>
+        <Section name="notifications" open={open}>
+        <NotificationsCard settings={settings} change={change} />
+        <ChannelNotificationsCard />
+        </Section>
+        <Section name="calls" open={open}>
+        <Card title={<h2 className="bc-card-title">{t("settings.incomingCalls")}</h2>}>
           {chooseBusy && <Form.Item label={t("settings.busyOnBusy")} htmlFor="bc-busy">
             <Select
               id="bc-busy"
@@ -232,25 +283,32 @@ export default function SettingsPage({ saveSettings = api.saveSettings }: { save
             <Select id="bc-ring-seconds" value={settings.ringSeconds ?? 30} onChange={(v: number) => change("ringSeconds", v)}
               options={[5, 10, 15, 20, 30, 40, 50, 60].map((s) => ({ value: s, label: t("settings.ringSecondsValue", { seconds: s }) }))} />
           </Form.Item>
-          <Typography.Text type="secondary" data-testid="time-preview">
-            {t("settings.preview", { time: formatDateTime(new Date(), language, settings) })}
-          </Typography.Text>
         </Card>
-
-        <NotificationsCard settings={settings} change={change} />
-        <ChannelNotificationsCard />
-        <DeviceSettings />
-        <SignLanguageCard settings={settings} apply={changeMany} />
         <CallHandlingCard settings={settings} apply={changeMany} />
-
-        <AppBarCard settings={settings} setup={appSetup} apply={changeMany} />
-        <MessageShortcutsCard settings={settings} apply={changeMany} />
-        <EfficiencyCard />
-        <NamePronunciationCard />
+        <AnswerRulesCard settings={settings} apply={changeMany} />
         <VoicemailGreetingCard />
         <TypedGreetingsCard settings={settings} apply={changeMany} />
-        <AnswerRulesCard settings={settings} apply={changeMany} />
-
+        </Section>
+        <Section name="devices" open={open}>
+        <DeviceSettings />
+        </Section>
+        <Section name="shortcuts" open={open}>
+        <Card title={<h2 className="bc-card-title">{t("settings.messages")}</h2>}>
+          <Form.Item label={t("settings.enterKey")} extra={t("settings.enterKeyHelp")} htmlFor="bc-enter-key">
+            <Select id="bc-enter-key" value={settings.enterKey ?? "send"} style={{ minWidth: 200 }} onChange={(value) => change("enterKey", value)}
+              options={(["send", "newline"] as const).map((value) => ({ value, label: t(`settings.enterKey_${value}`) }))} />
+          </Form.Item>
+          <Form.Item label={t("settings.quickReactions")} extra={t("settings.quickReactionsHelp", { count: MAX_QUICK_REACTIONS })}>
+            <QuickReactionsSetting value={settings.quickReactions ?? []} onChange={(list) => change("quickReactions", list)} />
+          </Form.Item>
+          <Form.Item label={t("settings.scheduleSuggestions")} extra={t("settings.scheduleSuggestionsHelp")} htmlFor="bc-schedule-suggestions">
+            <Switch id="bc-schedule-suggestions" checked={settings.scheduleSendSuggestions !== false} onChange={(value) => change("scheduleSendSuggestions", value)} />
+          </Form.Item>
+        </Card>
+        <MessageShortcutsCard settings={settings} apply={changeMany} />
+        <SignLanguageCard settings={settings} apply={changeMany} />
+        </Section>
+        <Section name="privacy" open={open}>
         <Card title={<h2 className="bc-card-title">{t("settings.privacy")}</h2>}>
           <Form.Item label={t("settings.readReceipts")} extra={t("settings.readReceiptsHelp")} htmlFor="bc-receipts">
             <Switch id="bc-receipts" checked={settings.readReceiptsEnabled} onChange={(v) => change("readReceiptsEnabled", v)} />
@@ -279,7 +337,9 @@ export default function SettingsPage({ saveSettings = api.saveSettings }: { save
           </Form.Item>}
           <BlockedContacts />
         </Card>
+        </Section>
       </Form>
+      </div>
       </div>
     </div>
   );
@@ -364,8 +424,6 @@ function NotificationsCard({ settings, change }: { settings: UserSettings; chang
       void message.error(t("settings.pushFailed"));
     } finally { setBusy(false); }
   };
-  // "/notifications" in a composer opens Settings here (T-114).
-  useEffect(() => { if (window.location.hash === "#notifications") document.getElementById("notifications")?.scrollIntoView?.({ block: "start" }); }, []);
   const alerted = useAlertPeople();
   const [alertQuery, setAlertQuery] = useState("");
   const alertFound = usePeopleSearch(alertQuery);
@@ -380,16 +438,6 @@ function NotificationsCard({ settings, change }: { settings: UserSettings; chang
     <Form.Item label={t("settings.reminders")} extra={t("settings.remindersHelp")} htmlFor="bc-reminders">
       <Select id="bc-reminders" value={settings.reminderNotifications ?? "both"} style={{ minWidth: 200 }} onChange={(value) => change("reminderNotifications", value)}
         options={(["both", "feed", "banner"] as const).map((value) => ({ value, label: t(`settings.reminders_${value}`) }))} />
-    </Form.Item>
-    <Form.Item label={t("settings.enterKey")} extra={t("settings.enterKeyHelp")} htmlFor="bc-enter-key">
-      <Select id="bc-enter-key" value={settings.enterKey ?? "send"} style={{ minWidth: 200 }} onChange={(value) => change("enterKey", value)}
-        options={(["send", "newline"] as const).map((value) => ({ value, label: t(`settings.enterKey_${value}`) }))} />
-    </Form.Item>
-    <Form.Item label={t("settings.quickReactions")} extra={t("settings.quickReactionsHelp", { count: MAX_QUICK_REACTIONS })}>
-      <QuickReactionsSetting value={settings.quickReactions ?? []} onChange={(list) => change("quickReactions", list)} />
-    </Form.Item>
-    <Form.Item label={t("settings.scheduleSuggestions")} extra={t("settings.scheduleSuggestionsHelp")} htmlFor="bc-schedule-suggestions">
-      <Switch id="bc-schedule-suggestions" checked={settings.scheduleSendSuggestions !== false} onChange={(value) => change("scheduleSendSuggestions", value)} />
     </Form.Item>
     {/* The chat list's system sections (T-823; Message Center MC1269864: "Direct users to Settings > Chats and channels to manage these sections"). */}
     <Form.Item label={t("settings.mutedChatsSection")} extra={t("settings.mutedChatsSectionHelp")} htmlFor="bc-muted-section">

@@ -127,13 +127,33 @@ describe("settings persistence", () => {
     await waitFor(() => expect((screen.getByRole("radio", { name: "settings.densityCompact" }) as HTMLInputElement).disabled).toBe(false));
   });
 
-  it("opens at the notification settings when asked by /notifications (T-114)", () => {
+  it("opens at the notification settings when asked by /notifications (T-114)", async () => {
     const scroll = vi.fn();
     Element.prototype.scrollIntoView = scroll;
     window.history.replaceState(null, "", "/settings#notifications");
     render(<QueryClientProvider client={new QueryClient()}><App><SettingsPage saveSettings={vi.fn()} /></App></QueryClientProvider>);
-    expect(scroll).toHaveBeenCalled();
+    await waitFor(() => expect(scroll).toHaveBeenCalled());
     expect((scroll.mock.contexts[0] as HTMLElement).id).toBe("notifications");
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("opens one part of the settings at a time, a search looks in all, and the address can name a part (T-956)", async () => {
+    const parts = () => [...document.querySelectorAll<HTMLElement>("[data-section]:not(.is-closed)")].map((part) => part.dataset.section);
+    render(<QueryClientProvider client={new QueryClient()}><App><SettingsPage saveSettings={vi.fn()} /></App></QueryClientProvider>);
+    expect(parts()).toEqual(["general"]);
+    fireEvent.click(screen.getByRole("button", { name: "settings.section_privacy" }));
+    expect(parts()).toEqual(["privacy"]);
+    expect(screen.getByRole("button", { name: "settings.section_privacy" }).getAttribute("aria-current")).toBe("true");
+    const box = screen.getByRole("searchbox", { name: "settings.search" });
+    fireEvent.change(box, { target: { value: "theme" } });
+    expect(parts()).toHaveLength(7);
+    fireEvent.click(screen.getByRole("button", { name: "settings.section_calls" }));
+    expect((box as HTMLInputElement).value).toBe("");
+    expect(parts()).toEqual(["calls"]);
+    // Asked from elsewhere while open: the part the named setting is in.
+    window.history.replaceState(null, "", "/settings#bc-receipts");
+    fireEvent(window, new Event("bc:settings-open"));
+    expect(parts()).toEqual(["privacy"]);
     window.history.replaceState(null, "", "/");
   });
 

@@ -301,6 +301,15 @@
     "msgMove": "Sang tin trước hoặc sau"
   },
   "settings": {
+    "messages": "Soạn tin nhắn",
+    "section_general": "Chung",
+    "section_appearance": "Giao diện",
+    "section_notifications": "Thông báo",
+    "section_calls": "Cuộc gọi",
+    "section_devices": "Thiết bị",
+    "section_shortcuts": "Tin nhắn và trợ năng",
+    "section_privacy": "Quyền riêng tư",
+    "incomingCalls": "Cuộc gọi đến",
     "desktopApp": "Ứng dụng máy tính",
     "getDesktop": "Tải ứng dụng Windows",
     "getDesktopHelp": "BlueChat trong cửa sổ riêng, có thông báo của Windows và biểu tượng ở khay hệ thống. Mở tệp tải về để cài, không cần quyền quản trị; ứng dụng tự cập nhật.",

@@ -98,7 +98,7 @@ const rows = [
     const other = await signIn(loginA, size);
     try {
       await other.goto(`${base}/chat`);
-      await a.goto(`${base}/settings`);
+      await a.goto(`${base}/settings#appearance`);
       await a.getByRole('heading', { name: 'Cài đặt', level: 1 }).waitFor();
       await pick(a, 'Sáng');
       await pick(a, 'Thoải mái');

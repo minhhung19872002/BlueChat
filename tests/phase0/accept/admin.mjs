@@ -381,7 +381,7 @@ const rows = [
     const own = `QT gọi tự chọn ${run} ${size.name}`;
     const made = await newPolicy(e, 'Cuộc gọi', own, { 'Báo bận khi đang trong cuộc gọi': 'Mỗi người tự chọn' });
     await assignPolicy(e, made.policies, made.row, own, mb.displayName, loginB);
-    await b.goto(`${base}/settings`);
+    await b.goto(`${base}/settings#calls`);
     await b.getByLabel('Khi tôi đang trong cuộc gọi').waitFor();
     await fits(b);
     await dropPolicy(e, 'Cuộc gọi', own, mb.displayName, loginB, 'Cuộc gọi');
@@ -499,7 +499,7 @@ const rows = [
     await b.getByRole('menuitem', { name: 'Tệp' }).click();
     await b.waitForURL(/\/files/);
     // B pins Files in Settings: it joins the bar after the organisation's.
-    await b.goto(`${base}/settings`);
+    await b.goto(`${base}/settings#appearance`);
     const card = b.locator('#app-bar');
     await card.getByRole('list', { name: 'Ứng dụng khác' }).getByRole('button', { name: 'Ghim Tệp' }).click();
     await card.getByRole('list', { name: 'Ứng dụng đã ghim' }).getByText('Tệp', { exact: true }).waitFor();

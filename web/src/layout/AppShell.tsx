@@ -124,6 +124,8 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
       let tries = 0;
       const find = () => {
         const section = document.getElementById("quick-reactions");
+        // Settings may already be open at another of its parts (T-956).
+        window.dispatchEvent(new Event("bc:settings-open"));
         if (section) { section.scrollIntoView?.({ block: "center" }); section.querySelector<HTMLElement>("button")?.focus(); }
         else if (++tries < 20) window.setTimeout(find, 100);
       };

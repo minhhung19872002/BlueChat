@@ -185,7 +185,7 @@ const rows = [
   { id: 'T-093', title: 'Thông báo đẩy (bật trên thiết bị)', async check(x) {
     // Encryption, VAPID and delivery: WebPushTests (integration). Here: the switch is offered in Settings.
     const { a } = x;
-    await a.goto(`${base}/settings`);
+    await a.goto(`${base}/settings#notifications`);
     await a.getByRole('switch', { name: 'Thông báo trên thiết bị này' }).waitFor();
     // Where the server has a push key it hands it out; dev runs without one (Bc:Push unset).
     const config = (await api(a, 'GET', '/api/v1/push/config')).body.data;
@@ -193,7 +193,7 @@ const rows = [
   } },
   { id: 'T-095', title: 'Giờ yên lặng', async check(x) {
     const { a } = x;
-    await a.goto(`${base}/settings`);
+    await a.goto(`${base}/settings#notifications`);
     await setSwitch(a, 'Giờ yên lặng', true);
     await a.getByLabel('Hằng ngày từ').fill('21:30');
     await until(async () => { const q = (await settingsOf(a)).quietHours; return q.enabled && q.start === '21:30'; }, 'quiet hours saved');
@@ -205,7 +205,7 @@ const rows = [
   } },
   { id: 'T-097', title: 'Thư tóm tắt hoạt động bị bỏ lỡ: tần suất', async check(x) {
     const { a } = x;
-    await a.goto(`${base}/settings`);
+    await a.goto(`${base}/settings#notifications`);
     const pick = async (label) => {
       await a.locator('#bc-missed').locator('xpath=ancestor::div[contains(@class,"ant-select")][1]').click();
       await a.locator('.ant-select-item-option').filter({ hasText: label }).click();

@@ -777,3 +777,26 @@ html[data-efficiency="on"] *, html[data-efficiency="on"] *::before, html[data-ef
 :root:not([data-theme="contrast"]) [class][data-tone="3"] { color: #fff; background: #a33b20; }
 :root:not([data-theme="contrast"]) [class][data-tone="4"] { color: #fff; background: #8a5a00; }
 :root:not([data-theme="contrast"]) [class][data-tone="5"] { color: #fff; background: #3f51b5; }
+
+/* Settings in parts (T-956): the parts on the left, one open at a time; on a phone they are a row to swipe. */
+.bc-settings-page { max-inline-size: 72rem; }
+.bc-settings-page > h1.ant-typography { margin-block: 0 0.75rem; font-size: 1.4rem; }
+.bc-settings-columns { display: grid; grid-template-columns: 13rem minmax(0, 1fr); gap: 1.5rem; align-items: start; }
+.bc-settings-nav { position: sticky; inset-block-start: 1rem; display: grid; gap: 0.15rem; }
+.bc-settings-nav button { padding: 0.5rem 0.75rem; border: 0; border-radius: 0.5rem; background: transparent; color: var(--bc-text); font: inherit; text-align: start; cursor: pointer; }
+.bc-settings-nav button:hover { background: var(--bc-surfaceRaised); }
+.bc-settings-nav button:focus-visible { outline: 3px solid var(--bc-focus); outline-offset: 1px; }
+.bc-settings-nav button[aria-current="true"] { background: var(--bc-selected); color: var(--bc-onSelected); font-weight: 600; }
+.bc-settings-section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.bc-settings-section.is-closed { display: none; }
+/* A setting that is one switch: its name on the left, the switch at the end of the line, the explanation under both. */
+.bc-settings .ant-form-item:has(> .ant-row > .ant-form-item-label + .ant-form-item-control > .ant-form-item-control-input > .ant-form-item-control-input-content > .ant-switch:only-child) > .ant-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 1rem; align-items: center; }
+.bc-settings .ant-form-item:has(> .ant-row > .ant-form-item-label + .ant-form-item-control > .ant-form-item-control-input > .ant-form-item-control-input-content > .ant-switch:only-child) > .ant-row > .ant-form-item-label { padding: 0; }
+.bc-settings .ant-form-item:has(> .ant-row > .ant-form-item-label + .ant-form-item-control > .ant-form-item-control-input > .ant-form-item-control-input-content > .ant-switch:only-child) > .ant-row > .ant-form-item-control { display: contents; }
+.bc-settings .ant-form-item:has(> .ant-row > .ant-form-item-label + .ant-form-item-control > .ant-form-item-control-input > .ant-form-item-control-input-content > .ant-switch:only-child) > .ant-row > .ant-form-item-control > :not(.ant-form-item-control-input) { grid-column: 1 / -1; }
+@media (max-width: 800px) {
+  .bc-settings-columns { grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
+  .bc-settings-nav { position: static; display: flex; overflow-x: auto; padding-block-end: 0.25rem; }
+  .bc-settings-nav button { flex: none; }
+}

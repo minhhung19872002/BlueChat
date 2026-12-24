@@ -192,7 +192,7 @@ const rows = [
     const teams = (await api(a, 'GET', '/api/v1/teams')).body.data ?? [];
     const team = teams[0]?.name ?? (await api(a, 'POST', '/api/v1/teams', { name: `Nhóm chat-a ${run}`, firstChannelName: 'Chung' })).body.data.name;
     const layout = async (label) => {
-      await a.goto(`${base}/settings`);
+      await a.goto(`${base}/settings#appearance`);
       // An Ant Design select: open it, then choose the option from its pop-up list.
       await a.locator('.ant-select', { has: a.locator('#bc-chat-layout') }).click();
       await a.locator('.ant-select-item-option', { hasText: label }).click();
