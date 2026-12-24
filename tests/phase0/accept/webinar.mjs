@@ -62,6 +62,7 @@ const rows = [
     if (localDate(start) !== localDate(new Date())) throw new Error('run this group before 22:00 local time');
     // A schedules it from the calendar: public, 1 seat with a waitlist, one required question.
     await a.goto(`${base}/calendar`);
+    await a.getByRole('button', { name: 'Thêm công cụ lịch' }).click(); // T-948
     await a.getByRole('button', { name: 'Webinar mới', exact: true }).click();
     const dialog = a.getByRole('dialog', { name: 'Webinar mới' });
     await dialog.getByRole('textbox', { name: 'Tiêu đề' }).fill(title);

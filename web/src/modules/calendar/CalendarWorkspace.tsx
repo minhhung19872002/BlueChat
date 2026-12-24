@@ -372,7 +372,7 @@ export function CalendarWorkspace() {
           </>}
           <button type="button" className="bc-narrow-extra" onClick={() => setRecapsOpen(true)}>{t("recaps.title")}</button>
           <button type="button" className="bc-narrow-extra" title="Ctrl+P" onClick={() => setPrinting(true)}>{t("calendar.print")}</button>
-          <span className="bc-calendar-filter bc-narrow-extra">
+          <span className={`bc-calendar-filter${hiddenKinds.length ? "" : " bc-narrow-extra"}`}>
             <button type="button" aria-expanded={filterOpen} onClick={() => setFilterOpen((o) => !o)}>
               {hiddenKinds.length ? t("calendar.filterCount", { count: hiddenKinds.length }) : t("calendar.filter")}</button>
             {filterOpen && <span role="group" aria-label={t("calendar.filter")} className="bc-calendar-filter-menu">
@@ -395,7 +395,7 @@ export function CalendarWorkspace() {
           </span>
           <label className="bc-calendar-declined bc-narrow-extra"><input type="checkbox" checked={showDeclined} onChange={(e) => setShowDeclined(e.target.checked)} />
             {t("calendar.showDeclined")}</label>
-          {/* A phone shows the calendar first: the rest of the controls are behind this (T-922). */}
+          {/* The calendar comes first: the rest of the controls are behind this, on a phone (T-922) and on a computer (T-948). */}
           <button type="button" className="bc-narrow-more" aria-label={t("calendar.moreControls")} aria-expanded={controlsMore} onClick={() => setControlsMore((open) => !open)}><MoreOutlined aria-hidden="true" /></button>
           <input ref={searchBox} type="search" className="bc-calendar-search bc-narrow-extra" aria-label={t("calendar.search")} placeholder={t("calendar.search")}
             title="Alt+Q" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape" && query) { e.stopPropagation(); setQuery(""); } }} />

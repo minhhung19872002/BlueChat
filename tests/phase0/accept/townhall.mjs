@@ -40,6 +40,7 @@ const rows = [
     if (localDate(start) !== localDate(new Date())) throw new Error('run this group after midnight has passed');
     // A schedules it from the calendar: organisation only, C presents.
     await a.goto(`${base}/calendar`);
+    await a.getByRole('button', { name: 'Thêm công cụ lịch' }).click(); // T-948
     await a.getByRole('button', { name: 'Town hall mới', exact: true }).click();
     const dialog = a.getByRole('dialog', { name: 'Town hall mới' });
     await dialog.getByRole('textbox', { name: 'Tiêu đề' }).fill(title);

@@ -396,6 +396,7 @@ const rows = [
     await assignPolicy(e, policies, row, name, mb.displayName, loginB);
     const calendar = async () => {
       await b.goto(`${base}/calendar`);
+      await b.getByRole('button', { name: 'Thêm công cụ lịch' }).click(); // T-948
       await b.getByRole('button', { name: 'Town hall mới', exact: true }).waitFor();
     };
     await calendar();

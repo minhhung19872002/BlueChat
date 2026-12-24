@@ -15,6 +15,11 @@
 .bc-calendar-view { flex: none; }
 .bc-calendar-view button { white-space: nowrap; }
 .bc-calendar-controls button { min-inline-size: 2.75rem; block-size: 2.75rem; padding: 0 0.8rem; border: 1px solid var(--bc-border); border-radius: 0.65rem; background: var(--bc-surface); color: var(--bc-text); font: inherit; cursor: pointer; }
+/* The less used controls wait behind the "more" button on every screen (T-948); a computer keeps the search box in view. */
+.bc-calendar-controls:not(.is-more) .bc-narrow-extra:not(.bc-calendar-search) { display: none; }
+.bc-calendar-controls .bc-narrow-more { display: inline-grid; place-items: center; }
+.bc-calendar-others-add > summary { cursor: pointer; }
+.bc-calendar-others-add > :is(label, button) { margin-block-start: 0.5rem; margin-inline-end: 0.75rem; }
 .bc-calendar-controls button.bc-primary { border-color: var(--bc-primary); background: var(--bc-primary); color: var(--bc-onPrimary); }
 .bc-calendar-controls button:where(:not(.bc-primary)):hover { background: var(--bc-surfaceRaised); }
 .bc-calendar-body { max-inline-size: 78rem; margin: auto; padding: 2rem; }

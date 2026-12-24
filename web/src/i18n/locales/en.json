@@ -1226,6 +1226,7 @@
       "edit": "Can edit",
       "delegate": "Can delegate",
       "busy": "Can view when I'm busy", "titles": "Can view titles and locations", "details": "Can view all details"},
+    "manageOthers": "Add a calendar or group",
     "otherCalendars": "Other calendars",
     "otherFree": "Nothing scheduled",
     "otherBusy": "Busy",

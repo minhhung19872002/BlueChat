@@ -223,6 +223,7 @@ export function OtherCalendars({ from, to, timeZone, onDay, day, mine }: { from:
         {members.map(entry)}
       </div>;
     })}
+    <details className="bc-calendar-others-add"><summary>{t("calendar.manageOthers")}</summary>
     <label>{t("calendar.newGroup")}<input value={groupName} maxLength={40} onChange={(e) => setGroupName(e.target.value)}
       onKeyDown={(e) => { if (e.key === "Enter") newGroup(); }} /></label>
     <button type="button" disabled={!groupName.trim()} onClick={newGroup}>{t("calendar.createGroup")}</button>
@@ -230,6 +231,7 @@ export function OtherCalendars({ from, to, timeZone, onDay, day, mine }: { from:
     {found.length > 0 && <ul>{found.slice(0, 8).map((p) => <li key={p.userId}>
       <button type="button" onClick={() => add(p.userId, p.displayName)}>{t("calendar.addPerson", { name: p.displayName })}</button></li>)}</ul>}
     {notShared && <p role="alert">{t("calendar.notShared", { name: notShared })}</p>}
+    </details>
     {calendars.length > 0 && <label><input type="checkbox" checked={split} onChange={(e) => setSplitView(e.target.checked)} />{t("calendar.splitView")}</label>}
     {split ? calendars.map((c, index) => {
       const day = (events[index]?.data ?? []).filter(onDay);
