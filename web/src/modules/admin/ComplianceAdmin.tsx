@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, ApiError } from "../../api/client";
-import { complianceApi, RetentionAction, RetentionLocation } from "../../api/compliance";
+import { complianceApi, RetentionAction, RetentionLocation, type RetentionPolicy } from "../../api/compliance";
 import type { Person } from "../../api/types";
 
 /**
@@ -18,6 +18,10 @@ export function ComplianceAdmin({ canEdit }: { canEdit: boolean }) {
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState({ name: "", chats: true, channels: false, chatFiles: false, channelFiles: false, action: RetentionAction.Delete as number, days: 365 });
   const [scope, setScope] = useState<Scope>({ people: [], teams: [] });
+  // The policy being changed (T-965); null for a new one.
+  const [changing, setChanging] = useState<RetentionPolicy | null>(null);
+  const policyName = useRef<HTMLInputElement>(null);
+  const closePolicy = () => { setChanging(null); setDraft((d) => ({ ...d, name: "" })); setScope({ people: [], teams: [] }); };
   const [hold, setHold] = useState<{ name: string; people: Pick<Person, "userId" | "displayName">[]; teams: { id: string; name: string }[] }>({ name: "", people: [], teams: [] });
   // The hold being changed (T-963); null for a new one.
   const [editing, setEditing] = useState<string | null>(null);
@@ -52,22 +56,36 @@ export function ComplianceAdmin({ canEdit }: { canEdit: boolean }) {
         <strong>{r.name}</strong><span>{t("admin.compliance.rule", { locations: locations(r.locations), action: actionName(r.action), days: r.days })}
           {" · "}{(r.userIds?.length ?? 0) + (r.teamIds?.length ?? 0) === 0 ? t("admin.compliance.everyone")
             : t("admin.compliance.scopeOf", { people: r.userIds?.length ?? 0, teams: r.teamIds?.length ?? 0 })}</span>
+        {((r.people?.length ?? 0) + (r.teams?.length ?? 0)) > 0 && <small>{[...(r.people ?? []), ...(r.teams ?? [])].map((x) => x.name).join(", ")}</small>}
+        {!r.enabled && <span className="bc-admin-badge">{t("admin.compliance.off")}</span>}
         {canEdit && <span className="bc-admin-actions">
-          <button type="button" onClick={() => void run(complianceApi.deletePolicy(r.id))}>{t("admin.policies.delete")}</button></span>}
+          <button type="button" onClick={() => {
+            setChanging(r);
+            setDraft({ name: r.name, chats: (r.locations & RetentionLocation.Chats) !== 0, channels: (r.locations & RetentionLocation.ChannelMessages) !== 0,
+              chatFiles: (r.locations & RetentionLocation.ChatFiles) !== 0, channelFiles: (r.locations & RetentionLocation.ChannelFiles) !== 0, action: r.action, days: r.days });
+            setScope({ people: (r.people ?? []).map((x) => ({ userId: x.id, displayName: x.name })), teams: r.teams ?? [] });
+            policyName.current?.focus();
+          }}>{t("admin.compliance.editPolicy")}</button>
+          <button type="button" onClick={() => {
+            if (!r.enabled && r.action !== RetentionAction.Retain && !window.confirm(t("admin.compliance.confirmSave"))) return;
+            const { people: _people, teams: _teams, ...policy } = r;
+            void run(complianceApi.updatePolicy({ ...policy, enabled: !r.enabled }));
+          }}>{t(r.enabled ? "admin.compliance.turnOff" : "admin.compliance.turnOn")}</button>
+          <button type="button" onClick={() => { if (changing?.id === r.id) closePolicy(); void run(complianceApi.deletePolicy(r.id)); }}>{t("admin.policies.delete")}</button></span>}
       </li>)}</ul>
       {p && <p role="status">{t("admin.compliance.preview", {
         chats: after(p.chatsAfterDays, p.chatMessages), channels: after(p.channelsAfterDays, p.channelMessages),
       })} {t("admin.compliance.filesPreview", { chats: after(p.chatFilesAfterDays, p.chatFiles), channels: after(p.channelFilesAfterDays, p.channelFiles) })}</p>}
-      {canEdit && <form className="bc-admin-form" aria-label={t("admin.compliance.newPolicy")} onSubmit={(e) => {
+      {canEdit && <form className="bc-admin-form" aria-label={t(changing ? "admin.compliance.editPolicy" : "admin.compliance.newPolicy")} onSubmit={(e) => {
         e.preventDefault();
         const flags = (draft.chats ? RetentionLocation.Chats : 0) | (draft.channels ? RetentionLocation.ChannelMessages : 0)
           | (draft.chatFiles ? RetentionLocation.ChatFiles : 0) | (draft.channelFiles ? RetentionLocation.ChannelFiles : 0);
-        if (!window.confirm(t("admin.compliance.confirm"))) return;
-        void run(complianceApi.createPolicy({ name: draft.name.trim(), locations: flags, action: draft.action, days: draft.days, enabled: true,
-          userIds: scope.people.map((x) => x.userId), teamIds: scope.teams.map((x) => x.id) }))
-          .then(() => { setDraft({ ...draft, name: "" }); setScope({ people: [], teams: [] }); });
+        if (!window.confirm(t(changing ? "admin.compliance.confirmSave" : "admin.compliance.confirm"))) return;
+        const policy = { name: draft.name.trim(), locations: flags, action: draft.action, days: draft.days, enabled: changing?.enabled ?? true,
+          userIds: scope.people.map((x) => x.userId), teamIds: scope.teams.map((x) => x.id) };
+        void run((changing ? complianceApi.updatePolicy({ id: changing.id, ...policy }) : complianceApi.createPolicy(policy)).then(closePolicy));
       }}>
-        <label>{t("admin.policies.name")}<input value={draft.name} maxLength={200} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></label>
+        <label>{t("admin.policies.name")}<input ref={policyName} value={draft.name} maxLength={200} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></label>
         <label><input type="checkbox" checked={draft.chats} onChange={(e) => setDraft({ ...draft, chats: e.target.checked })} />{t("admin.compliance.chats")}</label>
         <label><input type="checkbox" checked={draft.channels} onChange={(e) => setDraft({ ...draft, channels: e.target.checked })} />{t("admin.compliance.channels")}</label>
         <label><input type="checkbox" checked={draft.chatFiles} onChange={(e) => setDraft({ ...draft, chatFiles: e.target.checked })} />{t("admin.compliance.chatFiles")}</label>
@@ -78,7 +96,8 @@ export function ComplianceAdmin({ canEdit }: { canEdit: boolean }) {
           </select></label>
         <label>{t("admin.compliance.days")}<input type="number" min={1} max={36500} value={draft.days} onChange={(e) => setDraft({ ...draft, days: Number(e.target.value) })} /></label>
         <ScopePicker value={scope} onChange={setScope} />
-        <button type="submit" className="bc-primary" disabled={!draft.name.trim() || (!draft.chats && !draft.channels && !draft.chatFiles && !draft.channelFiles)}>{t("admin.compliance.add")}</button>
+        <div className="bc-admin-actions"><button type="submit" className="bc-primary" disabled={!draft.name.trim() || (!draft.chats && !draft.channels && !draft.chatFiles && !draft.channelFiles)}>{t(changing ? "admin.compliance.savePolicy" : "admin.compliance.add")}</button>
+          {changing && <button type="button" onClick={closePolicy}>{t("admin.compliance.cancelEdit")}</button>}</div>
       </form>}
 
       <h3>{t("admin.compliance.holds")}</h3>
@@ -112,14 +131,14 @@ export function ComplianceAdmin({ canEdit }: { canEdit: boolean }) {
         <ul>{hold.teams.map((x) => <li key={x.id}>{x.name} <button type="button" aria-label={t("admin.compliance.takeOff", { name: x.name })}
           onClick={() => setHold({ ...hold, teams: hold.teams.filter((y) => y.id !== x.id) })}>×</button></li>)}</ul>
         <p>{t("admin.compliance.delayHint")}</p>
-        <button type="submit" className="bc-primary" disabled={!hold.name.trim() || (hold.people.length === 0 && hold.teams.length === 0)}>{t(editing ? "admin.compliance.saveHold" : "admin.compliance.addHold")}</button>
-        {editing && <button type="button" onClick={closeHold}>{t("admin.compliance.cancelEdit")}</button>}
+        <div className="bc-admin-actions"><button type="submit" className="bc-primary" disabled={!hold.name.trim() || (hold.people.length === 0 && hold.teams.length === 0)}>{t(editing ? "admin.compliance.saveHold" : "admin.compliance.addHold")}</button>
+          {editing && <button type="button" onClick={closeHold}>{t("admin.compliance.cancelEdit")}</button>}</div>
       </form>}
     </section>
   );
 }
 
-type Scope = { people: Person[]; teams: { id: string; name: string }[] };
+type Scope = { people: Pick<Person, "userId" | "displayName">[]; teams: { id: string; name: string }[] };
 
 /** Who a retention policy covers (T-250): people (their chats) and teams (their channels); nobody chosen means everyone. */
 function ScopePicker({ value, onChange }: { value: Scope; onChange: (next: Scope) => void }) {
@@ -135,8 +154,11 @@ function ScopePicker({ value, onChange }: { value: Scope; onChange: (next: Scope
     <label>{t("admin.compliance.holdTeams")}<input value={teams} placeholder={t("admin.compliance.searchTeams")} onChange={(e) => setTeams(e.target.value)} /></label>
     <ul>{(foundTeams.data ?? []).filter((x) => !value.teams.some((y) => y.id === x.id)).map((x) => <li key={x.id}>
       <button type="button" onClick={() => { onChange({ ...value, teams: [...value.teams, { id: x.id, name: x.name }] }); setTeams(""); }}>{x.name}</button></li>)}</ul>
-    <p>{value.people.length + value.teams.length === 0 ? t("admin.compliance.everyone")
-      : [...value.people.map((x) => x.displayName), ...value.teams.map((x) => x.name)].join(", ")}</p>
+    {value.people.length + value.teams.length === 0 ? <p>{t("admin.compliance.everyone")}</p> : <ul>
+      {value.people.map((x) => <li key={x.userId}>{x.displayName} <button type="button" aria-label={t("admin.compliance.takeOut", { name: x.displayName })}
+        onClick={() => onChange({ ...value, people: value.people.filter((y) => y.userId !== x.userId) })}>×</button></li>)}
+      {value.teams.map((x) => <li key={x.id}>{x.name} <button type="button" aria-label={t("admin.compliance.takeOut", { name: x.name })}
+        onClick={() => onChange({ ...value, teams: value.teams.filter((y) => y.id !== x.id) })}>×</button></li>)}</ul>}
   </fieldset>;
 }
 

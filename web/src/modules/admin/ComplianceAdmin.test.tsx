@@ -12,6 +12,34 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); vi.restoreAllMocks(); });
 const { ComplianceAdmin } = await import("./ComplianceAdmin");
 
 describe("retention and holds admin", () => {
+  it("changes a retention policy, and turns it off and on (T-965)", async () => {
+    const policy = { id: "r1", name: "Project", locations: 3, action: 1, days: 30, enabled: true, userIds: ["u1"], teamIds: ["t1"] };
+    const named = { ...policy, people: [{ id: "u1", name: "Cy" }], teams: [{ id: "t1", name: "Legal" }] };
+    compliance.policies.mockResolvedValue([named, { ...named, id: "r2", name: "Paused", enabled: false }]);
+    compliance.preview.mockResolvedValue({ chatsAfterDays: null, chatMessages: 0, channelsAfterDays: null, channelMessages: 0 });
+    compliance.holds.mockResolvedValue([]);
+    compliance.updatePolicy.mockResolvedValue({});
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    render(<QueryClientProvider client={new QueryClient()}><ComplianceAdmin canEdit /></QueryClientProvider>);
+    fireEvent.click((await screen.findAllByRole("button", { name: "Change the policy" }))[0]!);
+    const form = screen.getByRole("form", { name: "Change the policy" });
+    expect((form.querySelector("input") as HTMLInputElement).value).toBe("Project");
+    fireEvent.change(within(form).getByRole("spinbutton"), { target: { value: "60" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Take Legal out of the policy" }));
+    fireEvent.click(within(form).getByRole("button", { name: "Save the policy" }));
+    await waitFor(() => expect(compliance.updatePolicy).toHaveBeenCalledWith({ ...policy, days: 60, teamIds: [] }));
+    expect(await screen.findByRole("form", { name: "New retention policy" })).toBeTruthy();
+    // Turning one off removes nothing, so it does not ask; turning on one that deletes asks.
+    confirm.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Turn off" }));
+    expect(confirm).not.toHaveBeenCalled();
+    expect(compliance.updatePolicy).toHaveBeenLastCalledWith({ ...policy, enabled: false });
+    expect(screen.getByText("off")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Turn on" }));
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(compliance.updatePolicy).toHaveBeenLastCalledWith({ ...policy, id: "r2", name: "Paused", enabled: true });
+  });
+
   it("changes who and what a hold keeps, and tells until when a released one still keeps (T-963, T-964)", async () => {
     compliance.policies.mockResolvedValue([]);
     compliance.preview.mockResolvedValue({ chatsAfterDays: null, chatMessages: 0, channelsAfterDays: null, channelMessages: 0 });

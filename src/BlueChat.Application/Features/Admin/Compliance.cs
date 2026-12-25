@@ -12,9 +12,9 @@ using Microsoft.EntityFrameworkCore;
 namespace BlueChat.Application.Features.Admin;
 
 public sealed record RetentionPolicyDto(Guid Id, string Name, RetentionLocations Locations, RetentionAction Action, int Days, bool Enabled,
-    IReadOnlyList<Guid>? UserIds = null, IReadOnlyList<Guid>? TeamIds = null);
+    IReadOnlyList<Guid>? UserIds = null, IReadOnlyList<Guid>? TeamIds = null, IReadOnlyList<HeldDto>? People = null, IReadOnlyList<HeldDto>? Teams = null);
 
-/// <summary>A held person or team by name (T-963).</summary>
+/// <summary>A person or team under a hold (T-963) or a retention policy (T-965), by name.</summary>
 public sealed record HeldDto(Guid Id, string Name);
 
 /// <summary><c>KeptUntil</c>: what a released hold covered stays kept until then (T-964).</summary>
@@ -71,8 +71,25 @@ public sealed class SaveLegalHoldValidator : AbstractValidator<SaveLegalHold>
     }
 }
 
+/// <summary>The names of people and teams by id.</summary>
+internal sealed record ScopeNames(IReadOnlyDictionary<Guid, string> Users, IReadOnlyDictionary<Guid, string> TeamsById)
+{
+    public IReadOnlyList<HeldDto> People(IEnumerable<Guid>? ids) => [.. (ids ?? []).Select(id => new HeldDto(id, Users.GetValueOrDefault(id, id.ToString())))];
+
+    public IReadOnlyList<HeldDto> Teams(IEnumerable<Guid>? ids) => [.. (ids ?? []).Select(id => new HeldDto(id, TeamsById.GetValueOrDefault(id, id.ToString())))];
+}
+
 internal static class ComplianceViews
 {
+    /// <summary>People who left and teams that were deleted are still covered, so they are named too.</summary>
+    public static async Task<ScopeNames> NamesAsync(BlueChatDbContext db, Guid tenantId, IEnumerable<Guid> users, IEnumerable<Guid> teams, CancellationToken ct)
+    {
+        var (userIds, teamIds) = (users.Distinct().ToList(), teams.Distinct().ToList());
+        return new ScopeNames(
+            await db.Users.IgnoreQueryFilters().AsNoTracking().Where(u => u.TenantId == tenantId && userIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.DisplayName, ct),
+            await db.Teams.IgnoreQueryFilters().AsNoTracking().Where(t => t.TenantId == tenantId && teamIds.Contains(t.Id)).ToDictionaryAsync(t => t.Id, t => t.Name, ct));
+    }
+
     public static RetentionPolicyDto Dto(RetentionPolicy p) => new(p.Id, p.Name, p.Locations, p.Action, p.Days, p.Enabled,
         RetentionRules.Users(p), RetentionRules.Teams(p));
 
@@ -83,10 +100,14 @@ internal static class ComplianceViews
         new(action, AuditResult.Success, user.TenantId, user.UserId, Entity: entity, EntityId: id.ToString(), NewValueJson: JsonSerializer.Serialize(value));
 }
 
-public sealed class GetRetentionPoliciesHandler(BlueChatDbContext db) : IRequestHandler<GetRetentionPolicies, IReadOnlyList<RetentionPolicyDto>>
+public sealed class GetRetentionPoliciesHandler(BlueChatDbContext db, ICurrentUser user) : IRequestHandler<GetRetentionPolicies, IReadOnlyList<RetentionPolicyDto>>
 {
-    public async Task<IReadOnlyList<RetentionPolicyDto>> Handle(GetRetentionPolicies request, CancellationToken ct) =>
-        (await db.RetentionPolicies.AsNoTracking().OrderBy(p => p.Name).ToListAsync(ct)).Select(ComplianceViews.Dto).ToList();
+    public async Task<IReadOnlyList<RetentionPolicyDto>> Handle(GetRetentionPolicies request, CancellationToken ct)
+    {
+        var policies = (await db.RetentionPolicies.AsNoTracking().OrderBy(p => p.Name).ToListAsync(ct)).Select(ComplianceViews.Dto).ToList();
+        var names = await ComplianceViews.NamesAsync(db, user.TenantId, policies.SelectMany(p => p.UserIds ?? []), policies.SelectMany(p => p.TeamIds ?? []), ct);
+        return policies.Select(p => p with { People = names.People(p.UserIds), Teams = names.Teams(p.TeamIds) }).ToList();
+    }
 }
 
 public sealed class SaveRetentionPolicyHandler(BlueChatDbContext db, ICurrentUser user, AuditWriter audit) : IRequestHandler<SaveRetentionPolicy, RetentionPolicyDto>
@@ -104,6 +125,7 @@ public sealed class SaveRetentionPolicyHandler(BlueChatDbContext db, ICurrentUse
             db.RetentionPolicies.Add(policy);
         }
 
+        var before = ComplianceViews.Dto(policy);
         policy.Name = request.Name.Trim();
         policy.Locations = request.Locations;
         policy.Action = request.Action;
@@ -112,7 +134,10 @@ public sealed class SaveRetentionPolicyHandler(BlueChatDbContext db, ICurrentUse
         // Scope (T-250): people of this organisation for chats, its teams for channel messages; none of either is everyone.
         var users = (request.UserIds ?? []).Distinct().ToList();
         var teams = (request.TeamIds ?? []).Distinct().ToList();
-        if (await db.Users.CountAsync(u => users.Contains(u.Id), ct) != users.Count || await db.Teams.CountAsync(t => teams.Contains(t.Id), ct) != teams.Count)
+        // Those already covered may have left or been deleted since: only new ones must exist.
+        var newUsers = users.Except(before.UserIds ?? []).ToList();
+        var newTeams = teams.Except(before.TeamIds ?? []).ToList();
+        if (await db.Users.CountAsync(u => newUsers.Contains(u.Id), ct) != newUsers.Count || await db.Teams.CountAsync(t => newTeams.Contains(t.Id), ct) != newTeams.Count)
         {
             throw AppException.BadRequest("retention_invalid");
         }
@@ -122,7 +147,10 @@ public sealed class SaveRetentionPolicyHandler(BlueChatDbContext db, ICurrentUse
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await db.SaveChangesAsync(ct);
         var dto = ComplianceViews.Dto(policy);
-        await audit.WriteAsync(ComplianceViews.Audit(user, request.Id is null ? "retention.create" : "retention.update", "retention_policy", policy.Id, dto), ct);
+        await audit.WriteAsync(ComplianceViews.Audit(user, request.Id is null ? "retention.create" : "retention.update", "retention_policy", policy.Id, dto) with
+        {
+            OldValueJson = request.Id is null ? null : JsonSerializer.Serialize(before),
+        }, ct);
         await transaction.CommitAsync(ct);
         return dto;
     }
@@ -170,16 +198,8 @@ public sealed class GetLegalHoldsHandler(BlueChatDbContext db, ICurrentUser user
     public async Task<IReadOnlyList<LegalHoldDto>> Handle(GetLegalHolds request, CancellationToken ct)
     {
         var holds = (await db.LegalHolds.AsNoTracking().OrderByDescending(h => h.CreatedAt).ToListAsync(ct)).Select(ComplianceViews.Dto).ToList();
-        var userIds = holds.SelectMany(h => h.UserIds).Distinct().ToList();
-        var teamIds = holds.SelectMany(h => h.TeamIds).Distinct().ToList();
-        // People who left and teams that were deleted are still on hold, so they are named too.
-        var people = await db.Users.IgnoreQueryFilters().AsNoTracking().Where(u => u.TenantId == user.TenantId && userIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.DisplayName, ct);
-        var teams = await db.Teams.IgnoreQueryFilters().AsNoTracking().Where(t => t.TenantId == user.TenantId && teamIds.Contains(t.Id)).ToDictionaryAsync(t => t.Id, t => t.Name, ct);
-        return holds.Select(h => h with
-        {
-            People = [.. h.UserIds.Select(id => new HeldDto(id, people.GetValueOrDefault(id, id.ToString())))],
-            Teams = [.. h.TeamIds.Select(id => new HeldDto(id, teams.GetValueOrDefault(id, id.ToString())))],
-        }).ToList();
+        var names = await ComplianceViews.NamesAsync(db, user.TenantId, holds.SelectMany(h => h.UserIds), holds.SelectMany(h => h.TeamIds), ct);
+        return holds.Select(h => h with { People = names.People(h.UserIds), Teams = names.Teams(h.TeamIds) }).ToList();
     }
 }
 

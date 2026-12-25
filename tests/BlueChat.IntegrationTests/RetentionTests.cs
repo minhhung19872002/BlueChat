@@ -191,6 +191,22 @@ public sealed class RetentionTests(StackFixture stack)
         (preview.GetProperty("chatsAfterDays").GetInt32(), preview.GetProperty("chatMessages").GetInt32()).Should().Be((60, 0));
         (await SweepAsync()).Should().Be(0);
 
+        // A policy is changed (T-965): turned off it removes nothing, and back on it does again; the list names whom it covers.
+        var deleteId = delete.GetProperty("id").GetGuid();
+        async Task<int> PreviewedAsync(bool enabled, Guid[] people)
+        {
+            await DataAsync(await officer.Client.PutAsJsonAsync($"/api/v1/admin/compliance/retention/{deleteId}",
+                new { name = delete.GetProperty("name").GetString(), locations = delete.GetProperty("locations").GetInt32(), action = delete.GetProperty("action").GetInt32(),
+                    days = delete.GetProperty("days").GetInt32(), enabled, userIds = people }));
+            return (await DataAsync(await officer.Client.GetAsync("/api/v1/admin/compliance/retention/preview"))).GetProperty("chatMessages").GetInt32();
+        }
+
+        (await PreviewedAsync(false, [cy.Id])).Should().Be(0);
+        var changed = (await DataAsync(await officer.Client.GetAsync("/api/v1/admin/compliance/retention"))).EnumerateArray().Single(p => p.GetProperty("id").GetGuid() == deleteId);
+        changed.GetProperty("enabled").GetBoolean().Should().BeFalse();
+        changed.GetProperty("people")[0].GetProperty("name").GetString().Should().Be("Cy");
+        await PreviewedAsync(true, []);
+
         // The retain policy goes; Cy is on hold: Ann and Bob's old message goes, Ann and Cy's stays, the channel is not covered.
         await DataAsync(await officer.Client.DeleteAsync($"/api/v1/admin/compliance/retention/{retain.GetProperty("id").GetGuid()}"));
         var hold = await DataAsync(await officer.Client.PostAsJsonAsync("/api/v1/admin/compliance/holds", new { name = "Case 7", userIds = new[] { cy.Id } }));
@@ -249,7 +265,7 @@ public sealed class RetentionTests(StackFixture stack)
         await using (scope3)
         {
             db3.AuditLogs.Where(a => a.TenantId == tenantId).Select(a => a.Action).ToList().Should()
-                .Contain(["retention.create", "retention.delete", "legal_hold.create", "legal_hold.update", "legal_hold.release"]);
+                .Contain(["retention.create", "retention.update", "retention.delete", "legal_hold.create", "legal_hold.update", "legal_hold.release"]);
         }
 
         _ = delete;

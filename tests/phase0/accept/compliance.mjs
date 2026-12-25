@@ -10,7 +10,7 @@ import { readFileSync, mkdtempSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { runGroup, signIn, api, base, until, fits, launch } from './lib.mjs';
+import { runGroup, signIn, api, base, until, fits, launch, outDir } from './lib.mjs';
 import { loginA, loginB, send, toList } from './chat-lib.mjs';
 
 const loginE = 'admin@acme.test';
@@ -169,6 +169,22 @@ const rows = [
     let shown = '';
     await until(async () => /Tin kênh: [1-9]\d* mục lúc này, theo chính sách cho một số người hoặc nhóm/.test(shown = await preview.innerText().catch(() => '')), 'the preview counts the policy')
       .catch(() => { throw new Error(`the preview says: ${shown}`); });
+
+    // T-965: turned off it would remove nothing; changed to 2 days and on again it counts as before.
+    await row.getByRole('button', { name: 'Tắt', exact: true }).click();
+    await row.getByText('đang tắt').waitFor();
+    await row.getByRole('button', { name: 'Sửa chính sách' }).click();
+    const change = s.getByRole('form', { name: 'Sửa chính sách' });
+    await change.getByRole('spinbutton', { name: 'Số ngày kể từ khi gửi' }).fill('2');
+    await change.getByRole('button', { name: 'Lưu chính sách' }).scrollIntoViewIfNeeded();
+    await adminFits(e);
+    await e.screenshot({ path: `${outDir}compliance-T-965-${size.name}.png` });
+    e.once('dialog', (dlg) => dlg.accept());
+    await change.getByRole('button', { name: 'Lưu chính sách' }).click();
+    await row.getByText(/Xoá sau 2 ngày/i).waitFor();
+    e.once('dialog', (dlg) => dlg.accept());
+    await row.getByRole('button', { name: 'Bật', exact: true }).click();
+    await row.getByText('đang tắt').waitFor({ state: 'detached' });
 
     await restartApi(e);
     const message = async (t) => (await postsOf(a, t.id, t.channelId)).find((p) => p.post.bodyText?.includes(old) || p.post.purged)?.post;

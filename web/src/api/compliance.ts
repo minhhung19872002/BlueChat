@@ -9,7 +9,9 @@ export const RetentionAction = { Retain: 0, Delete: 1, RetainThenDelete: 2 } as 
 
 export interface RetentionPolicy { id: string; name: string; locations: number; action: number; days: number; enabled: boolean;
   /** Scope (T-250): the people whose chats, the teams whose channels it covers; none of either covers everyone. */
-  userIds?: string[]; teamIds?: string[] }
+  userIds?: string[]; teamIds?: string[];
+  /** The same people and teams by name (T-965). */
+  people?: { id: string; name: string }[] | null; teams?: { id: string; name: string }[] | null }
 export interface RetentionPreview { chatsAfterDays: number | null; chatMessages: number; channelsAfterDays: number | null; channelMessages: number;
   chatFilesAfterDays?: number | null; chatFiles?: number; channelFilesAfterDays?: number | null; channelFiles?: number }
 export interface LegalHold { id: string; name: string; userIds: string[]; teamIds: string[]; createdAt: string; releasedAt: string | null;
@@ -22,7 +24,7 @@ export const complianceApi = {
   policies: () => request<RetentionPolicy[]>("GET", "/api/v1/admin/compliance/retention"),
   preview: () => request<RetentionPreview>("GET", "/api/v1/admin/compliance/retention/preview"),
   createPolicy: (p: Omit<RetentionPolicy, "id">) => request<RetentionPolicy>("POST", "/api/v1/admin/compliance/retention", p),
-  updatePolicy: (p: RetentionPolicy) => request<RetentionPolicy>("PUT", `/api/v1/admin/compliance/retention/${p.id}`, p),
+  updatePolicy: (p: Omit<RetentionPolicy, "people" | "teams">) => request<RetentionPolicy>("PUT", `/api/v1/admin/compliance/retention/${p.id}`, p),
   deletePolicy: (id: string) => request<boolean>("DELETE", `/api/v1/admin/compliance/retention/${id}`),
   holds: () => request<LegalHold[]>("GET", "/api/v1/admin/compliance/holds"),
   /** Teams by name (private ones too), to place on hold (T-251). */
