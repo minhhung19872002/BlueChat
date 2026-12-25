@@ -153,11 +153,15 @@ public static class RetentionRules
         return posted.Concat(library);
     }
 
-    public static (HashSet<Guid> Users, HashSet<Guid> Teams) Held(IEnumerable<LegalHold> holds)
+    /// <summary>How long what a hold covered stays kept after it, or its place in it, is released (T-964; Microsoft Learn "Create holds in
+    /// eDiscovery", updated 2026-12-08, read 2026-12-25: a delay hold "delays the actual removal of the hold for 30 days").</summary>
+    public static readonly TimeSpan DelayHold = TimeSpan.FromDays(30);
+
+    public static (HashSet<Guid> Users, HashSet<Guid> Teams) Held(IEnumerable<LegalHold> holds, DateTimeOffset now)
     {
         var users = new HashSet<Guid>();
         var teams = new HashSet<Guid>();
-        foreach (var hold in holds.Where(h => h.ReleasedAt is null))
+        foreach (var hold in holds.Where(h => h.ReleasedAt is null || h.ReleasedAt + DelayHold > now))
         {
             users.UnionWith(JsonSerializer.Deserialize<List<Guid>>(hold.UserIds) ?? []);
             teams.UnionWith(JsonSerializer.Deserialize<List<Guid>>(hold.TeamIds) ?? []);
@@ -204,7 +208,7 @@ public sealed class RetentionSweep(BlueChatDbContext db, ITenantContext tenant, 
         tenant.Set(tenantId, null);
         var removed = 0;
         var policies = await db.RetentionPolicies.AsNoTracking().ToListAsync(ct);
-        var (heldUsers, heldTeams) = RetentionRules.Held(await db.LegalHolds.AsNoTracking().ToListAsync(ct));
+        var (heldUsers, heldTeams) = RetentionRules.Held(await db.LegalHolds.AsNoTracking().ToListAsync(ct), now);
         foreach (var job in await RetentionRules.PlanAsync(db, tenantId, policies, ct))
         {
             if (RetentionRules.OfFiles(job.Location))

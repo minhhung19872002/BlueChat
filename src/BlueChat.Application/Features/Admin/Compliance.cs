@@ -14,7 +14,12 @@ namespace BlueChat.Application.Features.Admin;
 public sealed record RetentionPolicyDto(Guid Id, string Name, RetentionLocations Locations, RetentionAction Action, int Days, bool Enabled,
     IReadOnlyList<Guid>? UserIds = null, IReadOnlyList<Guid>? TeamIds = null);
 
-public sealed record LegalHoldDto(Guid Id, string Name, IReadOnlyList<Guid> UserIds, IReadOnlyList<Guid> TeamIds, DateTimeOffset CreatedAt, DateTimeOffset? ReleasedAt);
+/// <summary>A held person or team by name (T-963).</summary>
+public sealed record HeldDto(Guid Id, string Name);
+
+/// <summary><c>KeptUntil</c>: what a released hold covered stays kept until then (T-964).</summary>
+public sealed record LegalHoldDto(Guid Id, string Name, IReadOnlyList<Guid> UserIds, IReadOnlyList<Guid> TeamIds, DateTimeOffset CreatedAt, DateTimeOffset? ReleasedAt, DateTimeOffset? KeptUntil = null,
+    IReadOnlyList<HeldDto>? People = null, IReadOnlyList<HeldDto>? Teams = null);
 
 /// <summary>What the policies would remove now, per location (nothing is removed by asking).</summary>
 public sealed record RetentionPreviewDto(int? ChatsAfterDays, int ChatMessages, int? ChannelsAfterDays, int ChannelMessages,
@@ -39,7 +44,7 @@ public sealed record ComplianceTeamDto(Guid Id, string Name, bool Archived);
 
 public sealed record SaveLegalHold(Guid? Id, string Name, IReadOnlyList<Guid> UserIds, IReadOnlyList<Guid> TeamIds) : IRequest<LegalHoldDto>;
 
-/// <summary>Ends a hold; its people and teams fall back under the retention policies.</summary>
+/// <summary>Ends a hold; its people and teams fall back under the retention policies after <see cref="RetentionRules.DelayHold"/> (T-964).</summary>
 public sealed record ReleaseLegalHold(Guid Id) : IRequest<LegalHoldDto>;
 
 public sealed class SaveRetentionPolicyValidator : AbstractValidator<SaveRetentionPolicy>
@@ -72,7 +77,7 @@ internal static class ComplianceViews
         RetentionRules.Users(p), RetentionRules.Teams(p));
 
     public static LegalHoldDto Dto(LegalHold h) => new(h.Id, h.Name, JsonSerializer.Deserialize<List<Guid>>(h.UserIds) ?? [],
-        JsonSerializer.Deserialize<List<Guid>>(h.TeamIds) ?? [], h.CreatedAt, h.ReleasedAt);
+        JsonSerializer.Deserialize<List<Guid>>(h.TeamIds) ?? [], h.CreatedAt, h.ReleasedAt, h.ReleasedAt + RetentionRules.DelayHold);
 
     public static AuditEntry Audit(ICurrentUser user, string action, string entity, Guid id, object value) =>
         new(action, AuditResult.Success, user.TenantId, user.UserId, Entity: entity, EntityId: id.ToString(), NewValueJson: JsonSerializer.Serialize(value));
@@ -142,7 +147,7 @@ public sealed class PreviewRetentionHandler(BlueChatDbContext db, ICurrentUser u
     public async Task<RetentionPreviewDto> Handle(PreviewRetention request, CancellationToken ct)
     {
         var policies = await db.RetentionPolicies.AsNoTracking().ToListAsync(ct);
-        var (heldUsers, heldTeams) = RetentionRules.Held(await db.LegalHolds.AsNoTracking().ToListAsync(ct));
+        var (heldUsers, heldTeams) = RetentionRules.Held(await db.LegalHolds.AsNoTracking().ToListAsync(ct), clock.GetUtcNow());
         var now = clock.GetUtcNow();
         var counts = RetentionRules.All.ToDictionary(location => location, _ => 0);
         foreach (var job in await RetentionRules.PlanAsync(db, user.TenantId, policies, ct))
@@ -160,32 +165,55 @@ public sealed class PreviewRetentionHandler(BlueChatDbContext db, ICurrentUser u
     }
 }
 
-public sealed class GetLegalHoldsHandler(BlueChatDbContext db) : IRequestHandler<GetLegalHolds, IReadOnlyList<LegalHoldDto>>
+public sealed class GetLegalHoldsHandler(BlueChatDbContext db, ICurrentUser user) : IRequestHandler<GetLegalHolds, IReadOnlyList<LegalHoldDto>>
 {
-    public async Task<IReadOnlyList<LegalHoldDto>> Handle(GetLegalHolds request, CancellationToken ct) =>
-        (await db.LegalHolds.AsNoTracking().OrderByDescending(h => h.CreatedAt).ToListAsync(ct)).Select(ComplianceViews.Dto).ToList();
+    public async Task<IReadOnlyList<LegalHoldDto>> Handle(GetLegalHolds request, CancellationToken ct)
+    {
+        var holds = (await db.LegalHolds.AsNoTracking().OrderByDescending(h => h.CreatedAt).ToListAsync(ct)).Select(ComplianceViews.Dto).ToList();
+        var userIds = holds.SelectMany(h => h.UserIds).Distinct().ToList();
+        var teamIds = holds.SelectMany(h => h.TeamIds).Distinct().ToList();
+        // People who left and teams that were deleted are still on hold, so they are named too.
+        var people = await db.Users.IgnoreQueryFilters().AsNoTracking().Where(u => u.TenantId == user.TenantId && userIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.DisplayName, ct);
+        var teams = await db.Teams.IgnoreQueryFilters().AsNoTracking().Where(t => t.TenantId == user.TenantId && teamIds.Contains(t.Id)).ToDictionaryAsync(t => t.Id, t => t.Name, ct);
+        return holds.Select(h => h with
+        {
+            People = [.. h.UserIds.Select(id => new HeldDto(id, people.GetValueOrDefault(id, id.ToString())))],
+            Teams = [.. h.TeamIds.Select(id => new HeldDto(id, teams.GetValueOrDefault(id, id.ToString())))],
+        }).ToList();
+    }
 }
 
-public sealed class SaveLegalHoldHandler(BlueChatDbContext db, ICurrentUser user, AuditWriter audit) : IRequestHandler<SaveLegalHold, LegalHoldDto>
+public sealed class SaveLegalHoldHandler(BlueChatDbContext db, ICurrentUser user, AuditWriter audit, TimeProvider clock) : IRequestHandler<SaveLegalHold, LegalHoldDto>
 {
     public async Task<LegalHoldDto> Handle(SaveLegalHold request, CancellationToken ct)
     {
         var users = request.UserIds.Distinct().ToList();
         var teams = request.TeamIds.Distinct().ToList();
-        if (await db.Users.CountAsync(u => users.Contains(u.Id), ct) != users.Count || await db.Teams.CountAsync(t => teams.Contains(t.Id), ct) != teams.Count)
+        var hold = request.Id is not { } id ? new LegalHold { Name = "" }
+            : await db.LegalHolds.FirstOrDefaultAsync(h => h.Id == id && h.ReleasedAt == null, ct) ?? throw AppException.NotFound("legal_hold_not_found");
+        var before = ComplianceViews.Dto(hold);
+        // Those already held may have left or been deleted since: only new ones must exist.
+        var newUsers = users.Except(before.UserIds).ToList();
+        var newTeams = teams.Except(before.TeamIds).ToList();
+        if (await db.Users.CountAsync(u => newUsers.Contains(u.Id), ct) != newUsers.Count || await db.Teams.CountAsync(t => newTeams.Contains(t.Id), ct) != newTeams.Count)
         {
             throw AppException.BadRequest("legal_hold_invalid");
         }
 
-        LegalHold hold;
-        if (request.Id is { } id)
+        if (request.Id is null)
         {
-            hold = await db.LegalHolds.FirstOrDefaultAsync(h => h.Id == id && h.ReleasedAt == null, ct) ?? throw AppException.NotFound("legal_hold_not_found");
-        }
-        else
-        {
-            hold = new LegalHold { Name = "" };
             db.LegalHolds.Add(hold);
+        }
+
+        // Whoever is taken off stays kept for a while, as if a hold of their own were released now (T-964).
+        var offUsers = before.UserIds.Except(users).ToList();
+        var offTeams = before.TeamIds.Except(teams).ToList();
+        if (offUsers.Count + offTeams.Count > 0)
+        {
+            db.LegalHolds.Add(new LegalHold
+            {
+                Name = hold.Name, UserIds = JsonSerializer.Serialize(offUsers), TeamIds = JsonSerializer.Serialize(offTeams), ReleasedAt = clock.GetUtcNow(),
+            });
         }
 
         hold.Name = request.Name.Trim();
@@ -194,7 +222,10 @@ public sealed class SaveLegalHoldHandler(BlueChatDbContext db, ICurrentUser user
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await db.SaveChangesAsync(ct);
         var dto = ComplianceViews.Dto(hold);
-        await audit.WriteAsync(ComplianceViews.Audit(user, request.Id is null ? "legal_hold.create" : "legal_hold.update", "legal_hold", hold.Id, dto), ct);
+        await audit.WriteAsync(ComplianceViews.Audit(user, request.Id is null ? "legal_hold.create" : "legal_hold.update", "legal_hold", hold.Id, dto) with
+        {
+            OldValueJson = request.Id is null ? null : JsonSerializer.Serialize(before),
+        }, ct);
         await transaction.CommitAsync(ct);
         return dto;
     }

@@ -12,7 +12,11 @@ export interface RetentionPolicy { id: string; name: string; locations: number; 
   userIds?: string[]; teamIds?: string[] }
 export interface RetentionPreview { chatsAfterDays: number | null; chatMessages: number; channelsAfterDays: number | null; channelMessages: number;
   chatFilesAfterDays?: number | null; chatFiles?: number; channelFilesAfterDays?: number | null; channelFiles?: number }
-export interface LegalHold { id: string; name: string; userIds: string[]; teamIds: string[]; createdAt: string; releasedAt: string | null }
+export interface LegalHold { id: string; name: string; userIds: string[]; teamIds: string[]; createdAt: string; releasedAt: string | null;
+  /** What a released hold covered stays kept until then (T-964). */
+  keptUntil?: string | null;
+  /** Who and what is held, by name (T-963). */
+  people?: { id: string; name: string }[] | null; teams?: { id: string; name: string }[] | null }
 
 export const complianceApi = {
   policies: () => request<RetentionPolicy[]>("GET", "/api/v1/admin/compliance/retention"),
@@ -24,6 +28,7 @@ export const complianceApi = {
   /** Teams by name (private ones too), to place on hold (T-251). */
   teams: (q: string) => request<{ id: string; name: string; archived: boolean }[]>("GET", `/api/v1/admin/compliance/teams?q=${encodeURIComponent(q)}`),
   createHold: (name: string, userIds: string[], teamIds: string[]) => request<LegalHold>("POST", "/api/v1/admin/compliance/holds", { name, userIds, teamIds }),
+  updateHold: (id: string, name: string, userIds: string[], teamIds: string[]) => request<LegalHold>("PUT", `/api/v1/admin/compliance/holds/${id}`, { name, userIds, teamIds }),
   releaseHold: (id: string) => request<LegalHold>("POST", `/api/v1/admin/compliance/holds/${id}/release`),
 };
 

@@ -123,6 +123,16 @@ const rows = [
     await form.getByRole('button', { name: 'Giữ', exact: true }).click();
     const row = s.locator('.bc-admin-list > li').filter({ hasText: `NT giữ ${run} ${x.size.name}` });
     await row.getByText(/1 người, 1 nhóm, từ/).waitFor();
+    // T-963, T-964: the person is taken off, the hold gets another name; what the person had stays kept for 30 days.
+    await row.getByRole('button', { name: 'Sửa', exact: true }).or(row.getByRole('button', { name: 'Sửa lệnh giữ' })).click();
+    const change = s.getByRole('form', { name: 'Sửa lệnh giữ' });
+    await change.getByRole('button', { name: `Bỏ ${mb.displayName} khỏi lệnh giữ` }).click();
+    await change.getByRole('textbox', { name: 'Tên', exact: true }).fill(`NT giữ ${run} ${x.size.name} (sửa)`);
+    await change.scrollIntoViewIfNeeded();
+    await adminFits(e);
+    await change.getByRole('button', { name: 'Lưu lệnh giữ' }).click();
+    await row.filter({ hasText: '(sửa)' }).getByText(/0 người, 1 nhóm, từ/).waitFor();
+    await row.filter({ hasText: mb.displayName }).getByText(/còn giữ tới/).waitFor();
     await adminFits(e);
   } },
   { id: 'T-250', title: 'Lưu giữ: chính sách xoá tin kênh sau 1 ngày cho hai nhóm, xem trước, lượt quét xoá tin cũ (người đọc thấy lý do), nhóm đang bị giữ không mất gì; gỡ giữ', shot: true, async check(x) {
@@ -173,9 +183,9 @@ const rows = [
 
     // The hold is released and the policy deleted, through the page.
     const s2 = await compliance(e, 'Lưu giữ và giữ pháp lý');
-    const hold = s2.locator('.bc-admin-list > li').filter({ hasText: `NT giữ ${run} ${size.name}` });
+    const hold = s2.locator('.bc-admin-list > li').filter({ hasText: `NT giữ ${run} ${size.name} (sửa)` });
     await hold.getByRole('button', { name: 'Gỡ', exact: true }).click();
-    await hold.getByText('đã gỡ').waitFor();
+    await hold.getByText(/còn giữ tới/).waitFor(); // T-964
     await s2.locator('.bc-admin-list > li').filter({ hasText: name }).getByRole('button', { name: 'Xoá', exact: true }).click();
     await s2.locator('.bc-admin-list > li').filter({ hasText: name }).waitFor({ state: 'detached' });
   } },

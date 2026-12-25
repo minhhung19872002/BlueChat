@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../i18n";
 
-const compliance = { policies: vi.fn(), preview: vi.fn(), createPolicy: vi.fn(), updatePolicy: vi.fn(), deletePolicy: vi.fn(), holds: vi.fn(), createHold: vi.fn(), releaseHold: vi.fn(), teams: vi.fn() };
+const compliance = { policies: vi.fn(), preview: vi.fn(), createPolicy: vi.fn(), updatePolicy: vi.fn(), deletePolicy: vi.fn(), holds: vi.fn(), createHold: vi.fn(), updateHold: vi.fn(), releaseHold: vi.fn(), teams: vi.fn() };
 const people = vi.fn();
 vi.mock("../../api/compliance", async (original) => ({ ...(await original<typeof import("../../api/compliance")>()), complianceApi: compliance }));
 vi.mock("../../api/client", async (original) => ({ ...(await original<typeof import("../../api/client")>()), api: { people: (q: string) => people(q) } }));
@@ -12,6 +12,25 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); vi.restoreAllMocks(); });
 const { ComplianceAdmin } = await import("./ComplianceAdmin");
 
 describe("retention and holds admin", () => {
+  it("changes who and what a hold keeps, and tells until when a released one still keeps (T-963, T-964)", async () => {
+    compliance.policies.mockResolvedValue([]);
+    compliance.preview.mockResolvedValue({ chatsAfterDays: null, chatMessages: 0, channelsAfterDays: null, channelMessages: 0 });
+    compliance.holds.mockResolvedValue([
+      { id: "h1", name: "Case 7", userIds: ["u1", "u2"], teamIds: ["t1"], createdAt: "2026-12-01T00:00:00Z", releasedAt: null, people: [{ id: "u1", name: "Cy" }, { id: "u2", name: "Di" }], teams: [{ id: "t1", name: "Legal" }] },
+      { id: "h2", name: "Case 6", userIds: ["u3"], teamIds: [], createdAt: "2026-12-01T00:00:00Z", releasedAt: new Date().toISOString(), keptUntil: new Date(Date.now() + 86_400_000).toISOString(), people: [{ id: "u3", name: "Ed" }], teams: [] }]);
+    compliance.updateHold.mockResolvedValue({});
+    render(<QueryClientProvider client={new QueryClient()}><ComplianceAdmin canEdit /></QueryClientProvider>);
+    expect(await screen.findByText("Cy, Di, Legal")).toBeTruthy();
+    expect(screen.getByText(/^kept until /)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Change the hold" }));
+    const form = screen.getByRole("form", { name: "Change the hold" });
+    fireEvent.change(form.querySelector("input")!, { target: { value: "Case 7b" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Take Di off the hold" }));
+    fireEvent.click(within(form).getByRole("button", { name: "Save the hold" }));
+    await waitFor(() => expect(compliance.updateHold).toHaveBeenCalledWith("h1", "Case 7b", ["u1"], ["t1"]));
+    expect(await screen.findByRole("form", { name: "New legal hold" })).toBeTruthy();
+  });
+
   it("counts what policies for some people or teams would remove even when nothing org-wide removes it (BUG-135)", async () => {
     compliance.policies.mockResolvedValue([{ id: "r1", name: "Project", locations: 2, action: 1, days: 1, enabled: true, userIds: [], teamIds: ["t1"] }]);
     compliance.preview.mockResolvedValue({ chatsAfterDays: null, chatMessages: 0, channelsAfterDays: null, channelMessages: 3, chatFilesAfterDays: null, chatFiles: 0,

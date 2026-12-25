@@ -221,8 +221,26 @@ public sealed class RetentionTests(StackFixture stack)
         (await DataAsync(await bob.Client.GetAsync($"{channel}/posts"))).EnumerateArray()
             .Should().Contain(p => p.GetProperty("post").GetProperty("bodyText").GetString() == "channel words");
 
-        // Released, the hold no longer protects Ann and Cy's chat.
-        await DataAsync(await officer.Client.PostAsync($"/api/v1/admin/compliance/holds/{hold.GetProperty("id").GetGuid()}/release", null));
+        // The hold is changed (T-963): Bob instead of Cy. Cy's messages stay kept for 30 days (T-964), as those of the whole hold do once released.
+        var holdId = hold.GetProperty("id").GetGuid();
+        await DataAsync(await officer.Client.PutAsJsonAsync($"/api/v1/admin/compliance/holds/{holdId}", new { name = "Case 7b", userIds = new[] { bob.Id } }));
+        var listed = (await DataAsync(await officer.Client.GetAsync("/api/v1/admin/compliance/holds"))).EnumerateArray().ToList();
+        listed.Single(h => h.GetProperty("id").GetGuid() == holdId).GetProperty("people")[0].GetProperty("name").GetString().Should().Be("Bob");
+        var off = listed.Single(h => h.GetProperty("id").GetGuid() != holdId);
+        off.GetProperty("people")[0].GetProperty("name").GetString().Should().Be("Cy");
+        (off.GetProperty("keptUntil").GetDateTimeOffset() - off.GetProperty("releasedAt").GetDateTimeOffset()).TotalDays.Should().Be(30);
+        (await SweepAsync()).Should().Be(0, "Cy was taken off just now");
+        await DataAsync(await officer.Client.PostAsync($"/api/v1/admin/compliance/holds/{holdId}/release", null));
+        (await officer.Client.PutAsJsonAsync($"/api/v1/admin/compliance/holds/{holdId}", new { name = "Late", userIds = new[] { bob.Id } })).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await SweepAsync()).Should().Be(0, "the hold was released just now");
+
+        // 30 days later the holds no longer protect Ann and Cy's chat.
+        var (later, laterDb) = stack.Db(tenantId);
+        await using (later)
+        {
+            await laterDb.LegalHolds.ExecuteUpdateAsync(h => h.SetProperty(x => x.ReleasedAt, DateTimeOffset.UtcNow.AddDays(-31)));
+        }
+
         (await SweepAsync()).Should().Be(1);
 
         // Ordinary people cannot see or change any of it; every change is audited.
@@ -231,7 +249,7 @@ public sealed class RetentionTests(StackFixture stack)
         await using (scope3)
         {
             db3.AuditLogs.Where(a => a.TenantId == tenantId).Select(a => a.Action).ToList().Should()
-                .Contain(["retention.create", "retention.delete", "legal_hold.create", "legal_hold.release"]);
+                .Contain(["retention.create", "retention.delete", "legal_hold.create", "legal_hold.update", "legal_hold.release"]);
         }
 
         _ = delete;

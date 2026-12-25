@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, ApiError } from "../../api/client";
 import { complianceApi, RetentionAction, RetentionLocation } from "../../api/compliance";
@@ -18,7 +18,11 @@ export function ComplianceAdmin({ canEdit }: { canEdit: boolean }) {
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState({ name: "", chats: true, channels: false, chatFiles: false, channelFiles: false, action: RetentionAction.Delete as number, days: 365 });
   const [scope, setScope] = useState<Scope>({ people: [], teams: [] });
-  const [hold, setHold] = useState<{ name: string; people: Person[]; teams: { id: string; name: string }[] }>({ name: "", people: [], teams: [] });
+  const [hold, setHold] = useState<{ name: string; people: Pick<Person, "userId" | "displayName">[]; teams: { id: string; name: string }[] }>({ name: "", people: [], teams: [] });
+  // The hold being changed (T-963); null for a new one.
+  const [editing, setEditing] = useState<string | null>(null);
+  const holdName = useRef<HTMLInputElement>(null);
+  const closeHold = () => { setEditing(null); setHold({ name: "", people: [], teams: [] }); };
   const [query, setQuery] = useState("");
   const [teamQuery, setTeamQuery] = useState("");
   const teamsFound = useQuery({ queryKey: ["admin-hold-teams", teamQuery], queryFn: () => complianceApi.teams(teamQuery), enabled: teamQuery.trim().length >= 2 });
@@ -81,24 +85,35 @@ export function ComplianceAdmin({ canEdit }: { canEdit: boolean }) {
       <ul className="bc-admin-list">{(holds.data ?? []).map((h) => <li key={h.id}>
         <strong>{h.name}</strong>
         <span>{t("admin.compliance.holdOf", { people: h.userIds.length, teams: h.teamIds.length, since: when.format(new Date(h.createdAt)) })}</span>
-        {h.releasedAt ? <span className="bc-admin-badge">{t("admin.compliance.released")}</span>
-          : canEdit && <span className="bc-admin-actions"><button type="button" onClick={() => void run(complianceApi.releaseHold(h.id))}>{t("admin.compliance.release")}</button></span>}
+        <small>{[...(h.people ?? []), ...(h.teams ?? [])].map((x) => x.name).join(", ")}</small>
+        {h.releasedAt ? <span className="bc-admin-badge">{h.keptUntil && Date.parse(h.keptUntil) > Date.now()
+          ? t("admin.compliance.keptUntil", { until: when.format(new Date(h.keptUntil)) }) : t("admin.compliance.released")}</span>
+          : canEdit && <span className="bc-admin-actions"><button type="button" onClick={() => {
+            setEditing(h.id);
+            setHold({ name: h.name, people: (h.people ?? []).map((x) => ({ userId: x.id, displayName: x.name })), teams: h.teams ?? [] });
+            holdName.current?.focus();
+          }}>{t("admin.compliance.editHold")}</button>
+          <button type="button" onClick={() => { if (editing === h.id) closeHold(); void run(complianceApi.releaseHold(h.id)); }}>{t("admin.compliance.release")}</button></span>}
       </li>)}</ul>
-      {canEdit && <form className="bc-admin-form" aria-label={t("admin.compliance.newHold")} onSubmit={(e) => {
+      {canEdit && <form className="bc-admin-form" aria-label={t(editing ? "admin.compliance.editHold" : "admin.compliance.newHold")} onSubmit={(e) => {
         e.preventDefault();
-        void run(complianceApi.createHold(hold.name.trim(), hold.people.map((x) => x.userId), hold.teams.map((x) => x.id)))
-          .then(() => setHold({ name: "", people: [], teams: [] }));
+        const [name, userIds, teamIds] = [hold.name.trim(), hold.people.map((x) => x.userId), hold.teams.map((x) => x.id)];
+        void run((editing ? complianceApi.updateHold(editing, name, userIds, teamIds) : complianceApi.createHold(name, userIds, teamIds)).then(closeHold));
       }}>
-        <label>{t("admin.policies.name")}<input value={hold.name} maxLength={200} onChange={(e) => setHold({ ...hold, name: e.target.value })} /></label>
+        <label>{t("admin.policies.name")}<input ref={holdName} value={hold.name} maxLength={200} onChange={(e) => setHold({ ...hold, name: e.target.value })} /></label>
         <label>{t("admin.policies.people")}<input value={query} placeholder={t("admin.policies.searchPeople")} onChange={(e) => setQuery(e.target.value)} /></label>
         <ul>{(found.data ?? []).filter((x) => !hold.people.some((y) => y.userId === x.userId)).map((x) => <li key={x.userId}>
           <button type="button" onClick={() => { setHold({ ...hold, people: [...hold.people, x] }); setQuery(""); }}>{x.displayName}</button></li>)}</ul>
-        <p>{hold.people.map((x) => x.displayName).join(", ")}</p>
+        <ul>{hold.people.map((x) => <li key={x.userId}>{x.displayName} <button type="button" aria-label={t("admin.compliance.takeOff", { name: x.displayName })}
+          onClick={() => setHold({ ...hold, people: hold.people.filter((y) => y.userId !== x.userId) })}>×</button></li>)}</ul>
         <label>{t("admin.compliance.holdTeams")}<input value={teamQuery} placeholder={t("admin.compliance.searchTeams")} onChange={(e) => setTeamQuery(e.target.value)} /></label>
         <ul>{(teamsFound.data ?? []).filter((x) => !hold.teams.some((y) => y.id === x.id)).map((x) => <li key={x.id}>
           <button type="button" onClick={() => { setHold({ ...hold, teams: [...hold.teams, { id: x.id, name: x.name }] }); setTeamQuery(""); }}>{x.name}</button></li>)}</ul>
-        <p>{hold.teams.map((x) => x.name).join(", ")}</p>
-        <button type="submit" className="bc-primary" disabled={!hold.name.trim() || (hold.people.length === 0 && hold.teams.length === 0)}>{t("admin.compliance.addHold")}</button>
+        <ul>{hold.teams.map((x) => <li key={x.id}>{x.name} <button type="button" aria-label={t("admin.compliance.takeOff", { name: x.name })}
+          onClick={() => setHold({ ...hold, teams: hold.teams.filter((y) => y.id !== x.id) })}>×</button></li>)}</ul>
+        <p>{t("admin.compliance.delayHint")}</p>
+        <button type="submit" className="bc-primary" disabled={!hold.name.trim() || (hold.people.length === 0 && hold.teams.length === 0)}>{t(editing ? "admin.compliance.saveHold" : "admin.compliance.addHold")}</button>
+        {editing && <button type="button" onClick={closeHold}>{t("admin.compliance.cancelEdit")}</button>}
       </form>}
     </section>
   );
