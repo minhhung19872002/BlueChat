@@ -178,6 +178,19 @@ const rows = [
     await a.keyboard.press('Control+A');
     await a.keyboard.press('Delete');
   } },
+  { id: 'T-967', title: 'Tệp chưa gửi còn nguyên khi sang chat khác rồi quay lại', async check(x, size) {
+    const { a, b, groupId, group } = x;
+    const name = `cho-gui-${run}.txt`;
+    await composer(a).getByLabel('Tệp đính kèm', { exact: true }).setInputFiles([{ name, mimeType: 'text/plain', buffer: Buffer.from('chờ gửi') }]);
+    await composer(a).getByRole('button', { name: `Bỏ ${name}` }).waitFor();
+    await openChat(a, size, 'Chỉ mình tôi');
+    if (await composer(a).getByRole('button', { name: `Bỏ ${name}` }).count()) throw new Error('the file followed to another chat');
+    await openChat(a, size, group);
+    await composer(a).getByRole('button', { name: `Bỏ ${name}` }).waitFor();
+    await composer(a).getByRole('button', { name: 'Gửi', exact: true }).click();
+    await until(async () => JSON.stringify(await lastOf(b, groupId)).includes(name), 'B gets the file');
+    if (await composer(a).getByRole('button', { name: `Bỏ ${name}` }).count()) throw new Error('the sent file is still in the box');
+  } },
   { id: 'T-021', title: 'Sửa tin đã gửi', async check(x) {
     const { a, b, groupId } = x;
     await send(a, `bản đầu ${run}`);

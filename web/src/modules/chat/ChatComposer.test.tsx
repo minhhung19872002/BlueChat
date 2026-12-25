@@ -186,6 +186,33 @@ describe("chat composer", () => {
     await waitFor(() => expect(onDraftChange).toHaveBeenCalledWith("hello", 0, "hello", expect.any(Number)));
   });
 
+  it("finds the attached files again when the chat is opened again, and asks before the page closes with some left (T-967)", async () => {
+    const leave = () => { const event = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; };
+    const file = new File(["content"], "notes.txt", { type: "text/plain" });
+    const names = () => screen.queryAllByRole("button", { name: "composer.removeFile" }).length;
+    const first = render(<ChatComposer chatId="c1" onSend={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText("composer.files"), { target: { files: [file] } });
+    first.unmount();
+    const other = render(<ChatComposer chatId="c2" onSend={vi.fn()} />);
+    expect(names()).toBe(0);
+    expect(leave()).toBe(true);
+    other.unmount();
+    let refuse!: () => void;
+    const send = vi.fn(() => new Promise<void>((_, reject) => { refuse = () => reject(new Error("offline")); }));
+    const again = render(<ChatComposer chatId="c1" onSend={send} />);
+    expect(names()).toBe(1);
+    // Sent, the chat left, and it could not go: the file is there again.
+    fireEvent.click(screen.getByRole("button", { name: "composer.send" }));
+    await waitFor(() => expect(send).toHaveBeenCalledWith(expect.objectContaining({ files: [file] })));
+    again.unmount();
+    expect(leave()).toBe(false);
+    refuse();
+    await waitFor(() => expect(leave()).toBe(true));
+    render(<ChatComposer chatId="c1" onSend={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "composer.removeFile" }));
+    expect(leave()).toBe(false);
+  });
+
   it("passes attached files to the caller and avoids duplicate sends while pending", async () => {
     let finish!: () => void;
     const send = vi.fn(() => new Promise<void>((resolve) => { finish = resolve; }));

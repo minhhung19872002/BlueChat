@@ -7,6 +7,7 @@ import { MarkdownEditor, readComposeMode, writeComposeMode } from "./MarkdownEdi
 import { useTranslation } from "react-i18next";
 import { nextDraftRevision } from "../../api/draftRevision";
 import { onLeaving } from "../../api/leaving";
+import { heldFiles, holdFiles } from "./heldFiles";
 import { EmojiPicker } from "./EmojiPicker";
 import { isCustomEmoji, useCustomEmojis } from "../../api/customEmojis";
 import { stickerMessage, type Sticker } from "../../api/stickers";
@@ -47,6 +48,8 @@ interface ChatComposerProps {
   onTyping?: () => void | Promise<void>;
   hint?: string;
   attachmentsEnabled?: boolean;
+  /** The chat it writes to: what is attached there and not sent is found again when the chat is opened again (T-967). */
+  chatId?: string;
   /** Body and importance restored from the saved draft of this chat. */
   initialHtml?: string;
   initialImportance?: number;
@@ -87,8 +90,8 @@ const DRAFT_SAVE_DELAY_MS = 800;
 const emojis = ["😀", "😊", "👍", "❤️", "🎉", "👀"];
 
 /** Reusable composer. The caller owns delivery; a failed delivery leaves the draft intact. */
-export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true, initialHtml = "", initialImportance = 0, draftClearedSignal = 0, onDraftChange, importanceEnabled = false, onSchedule, mentionItems, suggestScheduleFor, onCreatePoll, onPraise, commands = [], loadCloudFiles, searchPeople, autoFocus = false, focusSignal = 0 }: ChatComposerProps) {
-  const [cloud, setCloud] = useState<CloudFile[]>([]);
+export function ChatComposer({ chatId, onSend, onTyping, hint, attachmentsEnabled = true, initialHtml = "", initialImportance = 0, draftClearedSignal = 0, onDraftChange, importanceEnabled = false, onSchedule, mentionItems, suggestScheduleFor, onCreatePoll, onPraise, commands = [], loadCloudFiles, searchPeople, autoFocus = false, focusSignal = 0 }: ChatComposerProps) {
+  const [cloud, setCloud] = useState<CloudFile[]>(() => heldFiles(chatId).cloud);
   const [showCloud, setShowCloud] = useState(false);
   // A phone keeps emoji and files in the row and puts the other tools behind "More" (T-922).
   const [toolsMore, setToolsMore] = useState(false);
@@ -113,7 +116,8 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
   const [mode, setModeState] = useState(readComposeMode);
   const setMode = (next: "rich" | "markdown") => { setModeState(next); writeComposeMode(next); editor.current?.clear(); setBody({ html: "", text: "" }); };
   const draftTimer = useRef<number>();
-  const [files, setFiles] = useState<File[]>([]);
+  const [files, setFiles] = useState<File[]>(() => heldFiles(chatId).files);
+  useEffect(() => holdFiles(chatId, files, cloud), [chatId, files, cloud]);
   // The image whose alt text is being written (T-707).
   const [describing, setDescribing] = useState<File | null>(null);
   const [showEmoji, setShowEmoji] = useState(false);
@@ -245,6 +249,8 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
     queue.current = queue.current.then(() => onSend(message)).then(() => undefined, (error: unknown) => {
       if (!mounted.current) {
         if (message.text) keepDraft?.(message.text, level, message.html, nextDraftRevision());
+        const since = heldFiles(chatId);
+        holdFiles(chatId, [...picked, ...since.files], [...fromCloud, ...since.cloud]);
         return;
       }
       setFailed(refusal(error));
