@@ -1,7 +1,7 @@
 // Acceptance group "channels" (docs/doi-chieu-teams.md 8.3 and @mentions in channels: T-035, T-036, T-070…T-085) through the
 // web app against BlueID dev, at both sizes.
 //   PASSWORD=… node accept/channels.mjs   (A owner, B and D members, C outside the team: sample members of acme.test)
-import { runGroup, signIn, api, base, until } from './lib.mjs';
+import { runGroup, signIn, api, base, until, outDir } from './lib.mjs';
 import { loginA, loginB, loginC, loginD, teamTool } from './chat-lib.mjs';
 
 const run = Date.now() % 100000;
@@ -170,6 +170,31 @@ const rows = [
     const id = (await channelNamed(b, x.teamId, 'Chung')).id;
     const found = await until(async () => postList(await postsOf(b, x.teamId, id)).find((p) => JSON.stringify(p).includes(`Tin lớn ${run}`)), 'B gets the announcement');
     if (!JSON.stringify(found).includes('red')) throw new Error(`no red banner: ${JSON.stringify(found).slice(0, 300)}`);
+  } },
+  { id: 'T-966', title: 'Bản nháp trong kênh giữ tệp và màu thông báo', async check(x, size) {
+    const { a, b } = x;
+    let region = await channel(a, x, 'Chung');
+    await region.getByRole('button', { name: 'Bắt đầu bài đăng' }).click();
+    await region.getByRole('checkbox', { name: 'Thông báo' }).check();
+    await region.getByRole('radio', { name: 'Đỏ' }).check();
+    await region.getByRole('textbox', { name: 'Dòng tiêu đề' }).fill(`Nháp ${run}`);
+    const file = `nháp-${run}.txt`;
+    await region.getByRole('form', { name: 'Bài mới' }).or(region.locator('form.bc-post-new')).first().locator('.bc-post-attach input[type=file]')
+      .setInputFiles({ name: file, mimeType: 'text/plain', buffer: Buffer.from('nội dung nháp') });
+    await region.getByRole('button', { name: `Bỏ ${file}` }).waitFor();
+    // Away inside the app at once, then a whole new page: both times the box opens as it was left.
+    await a.goto(`${base}/chat`);
+    await until(async () => (await api(a, 'GET', '/api/v1/teams/drafts')).body.data?.some((d) => d.files?.some((f) => f.name === file)), 'the draft has the file');
+    region = await channel(a, x, 'Chung');
+    await region.getByRole('button', { name: `Bỏ ${file}` }).waitFor();
+    if (!(await region.getByRole('radio', { name: 'Đỏ' }).isChecked())) throw new Error('the colour is lost');
+    await region.getByRole('button', { name: `Bỏ ${file}` }).scrollIntoViewIfNeeded();
+    await a.screenshot({ path: `${outDir}channels-T-966-${size.name}.png` });
+    await region.getByRole('button', { name: 'Đăng', exact: true }).click();
+    await region.locator('article').filter({ hasText: `Nháp ${run}` }).getByText(file).first().waitFor();
+    const id = (await channelNamed(b, x.teamId, 'Chung')).id;
+    await until(async () => JSON.stringify(await postsOf(b, x.teamId, id)).includes(file), 'B gets the file');
+    await until(async () => !(await api(a, 'GET', '/api/v1/teams/drafts')).body.data?.some((d) => d.channelId === id), 'the draft is gone');
   } },
   { id: 'T-080', title: 'Đăng một bài ở nhiều kênh', async check(x) {
     const { a, b } = x;

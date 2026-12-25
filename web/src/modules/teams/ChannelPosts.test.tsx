@@ -399,6 +399,43 @@ describe("channel posts", () => {
     expect(box().value).toBe("");
   });
 
+  it("keeps the files, colour and other channels of a post, and a file that arrives after the box is gone (T-966)", async () => {
+    const plan = { id: "f1", name: "plan.docx" };
+    const save = vi.fn();
+    const drafts = { ready: true, save, of: (id: string | null) => id ? null : { subject: "News", text: "", html: "", files: [plan], color: "green" } };
+    const onPost = vi.fn().mockResolvedValue(undefined);
+    let arrive = (_id: string) => undefined as void;
+    const onUpload = vi.fn(() => new Promise<string>((resolve) => { arrive = (id) => { resolve(id); }; }));
+    const { container, unmount } = render(<ChannelPosts {...base} posts={posts} drafts={drafts} newestFirst onPost={onPost} onReply={vi.fn()} onUpload={onUpload} />);
+    expect(screen.getByRole("button", { name: "posts.removeFile" })).toBeTruthy();
+    expect((screen.getByRole("radio", { name: "posts.color.green" }) as HTMLInputElement).checked).toBe(true);
+    const form = screen.getByRole("form", { name: "posts.new" });
+    fireEvent.change(form.querySelector(".bc-post-attach input")!, { target: { files: [new File(["x"], "late.txt")] } });
+    // Closing the page saves what is still waiting for a pause in the typing (BUG-245).
+    fireEvent.change(screen.getByRole("textbox", { name: "posts.headline" }), { target: { value: "News!" } });
+    window.dispatchEvent(new Event("pagehide"));
+    expect(save).toHaveBeenLastCalledWith(null, { subject: "News!", text: "", html: "", files: [plan], color: "green" });
+    unmount();
+    expect(container.childElementCount).toBe(0);
+    arrive("f2");
+    await waitFor(() => expect(save).toHaveBeenLastCalledWith(null,
+      { subject: "News!", text: "", html: "", files: [plan, { id: "f2", name: "late.txt" }], color: "green" }));
+  });
+
+  it("forgets the files of a reply only once it is in (T-966)", async () => {
+    const save = vi.fn();
+    let accept = () => undefined as void;
+    const onReply = vi.fn(() => new Promise<void>((resolve) => { accept = () => resolve(); }));
+    render(<ChannelPosts {...base} posts={posts} newestFirst onPost={vi.fn()} onReply={onReply} onUpload={vi.fn()}
+      drafts={{ ready: true, save, of: (id) => id === "p2" ? { subject: "", text: "see", html: "see", files: [{ id: "f1", name: "a.txt" }] } : null }} />);
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "posts.replyLabel" }), { key: "Enter" });
+    await waitFor(() => expect(onReply).toHaveBeenCalledWith("p2", "see", "see", false, ["f1"]));
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    expect(save).not.toHaveBeenCalled();
+    accept();
+    await waitFor(() => expect(save).toHaveBeenLastCalledWith("p2", { subject: "", text: "", html: "" }), { timeout: 3000 });
+  });
+
   it("keeps a reply that fails after its box is gone (T-943)", async () => {
     const save = vi.fn();
     let refuse = () => undefined as void;

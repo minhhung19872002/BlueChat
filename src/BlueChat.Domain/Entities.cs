@@ -716,7 +716,7 @@ public sealed class ChannelDraft : Entity
     /// <summary>The post it replies to; <see cref="Guid.Empty"/> for a new post.</summary>
     public Guid PostId { get; set; }
 
-    /// <summary>jsonb: subject and text.</summary>
+    /// <summary>jsonb: subject, text, attached files and what else was chosen for the post.</summary>
     public string Body { get; set; } = "{}";
 }
 

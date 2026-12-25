@@ -4,6 +4,7 @@ import i18n from "../i18n";
 import type { ChannelDetails, ChannelPins, FeedbackBody } from "./types";
 import type { DiscoverPost, ChatJoinLink, ChatJoinPreview, TeamAnalytics, TeamAnalyticsRow, ChatMessage, ChatSection, SharedFile, SharedLink, PersonProfile, Conversation, ConversationMember, LinkPreview, Me, Person, MessageChanges, MessagePage, Draft, PinnedMessage, ReadReceipts, SavedMessage, MessageReminder, FollowedPost, ScheduledMessage, UserSettings, Team, TeamChannel, TeamMember, TeamSettings, PublicTeam, DeletedChannel, ChannelPost, TeamJoinRequest, PrivateChannelMember, PrivateChannelSummary, ChannelModeration, TeamTag, ChannelNote, ChannelShare, ChannelInvite, TeamTemplate, TeamCodeJoin, TeamLink, ChannelFolder, ChannelMentions, ActivityEntry, FileHit, FileVersion } from "./types";
 import { DRAFT_DEVICE } from "./draftRevision";
+import { isLeaving } from "./leaving";
 
 // All HTTP calls go through this module (spec §13): it adds the session's CSRF header and the UI language, unwraps the
 // { success, data } envelope and turns RFC 7807 problems into ApiError with a stable code.
@@ -39,6 +40,7 @@ export async function request<T>(method: string, path: string, body?: unknown, e
     method,
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
+    ...(isLeaving() ? { keepalive: true } : {}),
   });
 
   if (res.status === 401) {

@@ -204,7 +204,8 @@ export function DraftsPanel({ drafts, channelDrafts = NO_DRAFTS, titleOf, onOpen
     ...drafts.filter((draft) => draft.text.trim()).map((draft) => ({ key: draft.conversationId, at: draft.updatedAt, title: titleOf(draft.conversationId), text: draft.text.trim(),
       open: () => onOpen(draft.conversationId), discard: onDiscard && (() => onDiscard(draft.conversationId)) })),
     ...channelDrafts.map((draft) => ({ key: `${draft.channelId}:${draft.postId ?? ""}`, at: draft.updatedAt, title: `${draft.channelName} · ${draft.teamName}`,
-      text: [draft.postId ? t("quickViews.replyDraft", { post: draft.postTitle ?? "" }) : t("quickViews.postDraft"), draft.subject, draft.text.trim()].filter(Boolean).join(" · "),
+      text: [draft.postId ? t("quickViews.replyDraft", { post: draft.postTitle ?? "" }) : t("quickViews.postDraft"), draft.subject, draft.text.trim(),
+        draft.files?.map((file) => file.name).join(", ")].filter(Boolean).join(" · "),
       open: () => navigate(`/teams?team=${draft.teamId}&channel=${draft.channelId}${draft.postId ? `&post=${draft.postId}` : ""}`),
       discard: onDiscardChannel && (() => onDiscardChannel(draft)) })),
   ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));

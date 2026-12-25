@@ -289,7 +289,8 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
     [HttpPut("{teamId:guid}/channels/{channelId:guid}/draft")]
     public async Task<ApiResponse<object>> SaveDraft(Guid teamId, Guid channelId, ChannelDraftRequest request, CancellationToken ct)
     {
-        await mediator.Send(new SaveChannelDraft(teamId, channelId, request.PostId, request.Subject, request.Text, request.Html, request.Revision, request.Device), ct);
+        await mediator.Send(new SaveChannelDraft(teamId, channelId, request.PostId, request.Subject, request.Text, request.Html, request.Revision, request.Device,
+            request.FileIds, request.AnnouncementColor, request.BannerFileId, request.AlsoIn), ct);
         return ApiResponse.Ok<object>(new { saved = true });
     }
 
@@ -638,7 +639,8 @@ public sealed record ChannelFileFolderRequest(Guid? FolderId);
 
 public sealed record TeamImageRequest(Guid? FileId, int? Avatar = null);
 
-public sealed record ChannelDraftRequest(string Text, Guid? PostId = null, string? Subject = null, string? Html = null, long Revision = 0, string? Device = null);
+public sealed record ChannelDraftRequest(string Text, Guid? PostId = null, string? Subject = null, string? Html = null, long Revision = 0, string? Device = null,
+    IReadOnlyList<Guid>? FileIds = null, string? AnnouncementColor = null, Guid? BannerFileId = null, IReadOnlyList<Guid>? AlsoIn = null);
 
 public sealed record ChannelNoteRequest(string? Html, int BaseVersion);
 

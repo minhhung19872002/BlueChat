@@ -6,6 +6,7 @@ import { useShareContact } from "./useShareContact";
 import { MarkdownEditor, readComposeMode, writeComposeMode } from "./MarkdownEditor";
 import { useTranslation } from "react-i18next";
 import { nextDraftRevision } from "../../api/draftRevision";
+import { onLeaving } from "../../api/leaving";
 import { EmojiPicker } from "./EmojiPicker";
 import { isCustomEmoji, useCustomEmojis } from "../../api/customEmojis";
 import { stickerMessage, type Sticker } from "../../api/stickers";
@@ -156,9 +157,13 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
     if (!pendingDraft.current && Date.now() - lastSentAt.current > 10_000) editor.current?.clear();
   }, [draftClearedSignal]);
   // Leaving the chat (or the page) saves a draft that was still waiting for the typing pause.
-  useEffect(() => () => {
-    if (draftTimer.current) window.clearTimeout(draftTimer.current);
-    pendingDraft.current?.();
+  useEffect(() => {
+    const saveNow = () => {
+      if (draftTimer.current) window.clearTimeout(draftTimer.current);
+      pendingDraft.current?.();
+    };
+    const stop = onLeaving(saveNow);
+    return () => { stop(); saveNow(); };
   }, []);
 
   function scheduleDraftSave(text: string, level: number, html: string) {

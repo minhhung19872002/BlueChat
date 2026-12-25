@@ -10,7 +10,7 @@ using Microsoft.Extensions.Logging;
 namespace BlueChat.Infrastructure.Files;
 
 /// <summary>Removes uploads nobody will finish or send: unfinished uploads after a day without activity, finished files never sent with a
-/// message (and not a group chat image) after a week, earlier versions of a file that was deleted (T-122). Their bytes are deleted from the store and the rows soft-deleted.
+/// message (and not a group chat image, nor waiting in its writer's channel draft, T-966) after a week, earlier versions of a file that was deleted (T-122). Their bytes are deleted from the store and the rows soft-deleted.
 /// Rows are claimed with SKIP LOCKED, so several API nodes can run it.</summary>
 public sealed class FileCleanup(BlueChatDbContext db, IObjectStore store, BcSettings settings)
 {
@@ -34,6 +34,8 @@ public sealed class FileCleanup(BlueChatDbContext db, IObjectStore store, BcSett
                     OR (f.status IN ('Ready', 'Blocked') AND f.created_at < {unsent} AND f.library_at IS NULL AND f.version_of IS NULL
                         AND NOT EXISTS (SELECT 1 FROM chat.attachments a WHERE a.file_id = f.id AND a.tenant_id = f.tenant_id AND a.deleted_at IS NULL)
                         AND NOT EXISTS (SELECT 1 FROM chat.conversations c WHERE c.tenant_id = f.tenant_id AND c.avatar_key = replace(f.id::text, '-', ''))
+                        AND NOT EXISTS (SELECT 1 FROM chat.channel_drafts d WHERE d.tenant_id = f.tenant_id AND d.user_id = f.uploaded_by AND d.deleted_at IS NULL
+                            AND (d.body @> jsonb_build_object('files', jsonb_build_array(f.id::text)) OR d.body ->> 'banner' = f.id::text))
                         AND NOT EXISTS (SELECT 1 FROM team.teams t WHERE t.tenant_id = f.tenant_id AND t.avatar_key = replace(f.id::text, '-', '') AND t.deleted_at IS NULL)
                         AND NOT EXISTS (SELECT 1 FROM meeting.meetings m WHERE m.tenant_id = f.tenant_id AND m.deleted_at IS NULL
                             AND (m.banner_file_id = f.id OR m.logo_file_id = f.id))))

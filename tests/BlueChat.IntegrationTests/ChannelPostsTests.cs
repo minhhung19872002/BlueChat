@@ -85,6 +85,51 @@ public sealed class ChannelPostsTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task A_channel_draft_keeps_its_files_and_choices_until_it_is_sent()
+    {
+        var (ann, ben, _, team, channel) = await TeamAsync();
+        var (plan, _) = await FileUploadTests.UploadToChannelAsync(ben.Client, team, channel, "kế-hoạch.txt", "kế hoạch"u8.ToArray());
+        var (banner, _) = await FileUploadTests.UploadToChannelAsync(ben.Client, team, channel, "bìa.txt", "bìa"u8.ToArray());
+        var (loose, _) = await FileUploadTests.UploadToChannelAsync(ben.Client, team, channel, "bỏ.txt", "bỏ"u8.ToArray());
+        var (anns, _) = await FileUploadTests.UploadToChannelAsync(ann.Client, team, channel, "của-ann.txt", "a"u8.ToArray());
+        var elsewhere = Guid.NewGuid();
+        Task<HttpResponseMessage> Save(object draft) => ben.Client.PutAsJsonAsync($"{Base(team, channel)}/draft", draft);
+        async Task<List<JsonElement>> Drafts() => (await StackFixture.DataAsync(await ben.Client.GetAsync("/api/v1/teams/drafts"))).EnumerateArray().ToList();
+
+        // A file alone is a draft; somebody else's upload is not given back.
+        await StackFixture.DataAsync(await Save(new { text = "", fileIds = new[] { plan!.Value, anns!.Value }, announcementColor = "blue", bannerFileId = banner!.Value,
+            alsoIn = new[] { elsewhere } }));
+        var draft = (await Drafts()).Should().ContainSingle().Subject;
+        draft.GetProperty("files").EnumerateArray().Select(file => file.GetProperty("name").GetString()).Should().Equal("kế-hoạch.txt");
+        draft.GetProperty("banner").GetProperty("id").GetGuid().Should().Be(banner.Value);
+        draft.GetProperty("announcementColor").GetString().Should().Be("blue");
+        draft.GetProperty("alsoIn")[0].GetGuid().Should().Be(elsewhere);
+        (await Save(new { text = "x", announcementColor = "no-such" })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        // The cleanup of files never sent leaves what waits in a draft and takes the rest.
+        async Task CleanAsync()
+        {
+            await using var scope = stack.Api.Services.CreateAsyncScope();
+            await scope.ServiceProvider.GetRequiredService<FileCleanup>().RunAsync(DateTimeOffset.UtcNow.AddDays(8), CancellationToken.None);
+        }
+
+        await CleanAsync();
+        (await ben.Client.GetAsync($"/api/v1/files/{plan}/content")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await ben.Client.GetAsync($"/api/v1/files/{banner}/content")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await ben.Client.GetAsync($"/api/v1/files/{loose}/content")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        // Sent from another device, the file is no longer the draft's.
+        await StackFixture.DataAsync(await ben.Client.PostAsJsonAsync($"{Base(team, channel)}/posts",
+            new { clientMessageId = Guid.CreateVersion7(), text = "đây", attachmentIds = new[] { plan.Value } }));
+        (await Drafts()).Should().BeEmpty();
+        // Emptied: the banner nobody waits for goes too.
+        await StackFixture.DataAsync(await Save(new { text = "" }));
+        await CleanAsync();
+        (await ben.Client.GetAsync($"/api/v1/files/{banner}/content")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await ben.Client.GetAsync($"/api/v1/files/{plan}/content")).StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
     public async Task Posts_are_only_reached_through_the_team_and_leaving_ends_access()
     {
         var (ann, ben, outsider, team, channel) = await TeamAsync();

@@ -114,9 +114,11 @@ internal static class Drafts
     /// <summary><c>Seen</c>: the highest revision each recent device has saved or sent, in the order they were last used.
     /// Remembering every device (not only the last writer) keeps a late save from tab A stale even after tab B wrote.</summary>
     public sealed record Body(string Text, Guid? ReplyToMessageId, MessageImportance Importance, string? Html = null,
-        IReadOnlyList<DeviceRevision>? Seen = null, string? Subject = null);
+        IReadOnlyList<DeviceRevision>? Seen = null, string? Subject = null, IReadOnlyList<Guid>? Files = null, string? Color = null, Guid? Banner = null,
+        IReadOnlyList<Guid>? AlsoIn = null);
 
-    public static bool IsBlank(Body body) => string.IsNullOrWhiteSpace(body.Text) && string.IsNullOrWhiteSpace(body.Subject);
+    public static bool IsBlank(Body body) => string.IsNullOrWhiteSpace(body.Text) && string.IsNullOrWhiteSpace(body.Subject)
+        && body.Files is not { Count: > 0 };
 
     public sealed record DeviceRevision(string Device, long Revision);
 

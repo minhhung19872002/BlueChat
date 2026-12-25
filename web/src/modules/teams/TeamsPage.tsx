@@ -23,7 +23,7 @@ import { ChannelRole, ChannelType, TeamRole, type ChannelShare, type ChannelPost
 import { onEvent } from "../../realtime/gateway";
 import { useSession } from "../../store/session";
 import { ChannelPosts, revealPostMessage } from "./ChannelPosts";
-import type { PostDraft } from "./useKeptDraft";
+import { isBlank, type PostDraft } from "./useKeptDraft";
 import { CHANNEL_DRAFTS_KEY, channelDraftsApi, type ChannelDraft } from "../../api/channelDrafts";
 import { PollDialog } from "../chat/PollDialog";
 import { PraiseDialog } from "../chat/PraiseDialog";
@@ -628,9 +628,9 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     // Known here at once, so a box opened again before the server answers has it.
     queryClient.setQueryData<ChannelDraft[]>(CHANNEL_DRAFTS_KEY, (current) => {
       const others = (current ?? []).filter((item) => item.channelId !== at.channelId || item.postId !== postId);
-      if (!draft.text.trim() && !draft.subject.trim()) return others;
+      if (isBlank(draft)) return others;
       return [{ ...at, postId, teamName: place?.team.name ?? "", channelName: place?.channel.name ?? "", postTitle: null, subject: draft.subject || null,
-        text: draft.text, html: draft.html || null, updatedAt: new Date().toISOString() }, ...others];
+        text: draft.text, html: draft.html || null, updatedAt: new Date().toISOString(), files: draft.files, announcementColor: draft.color, banner: draft.banner, alsoIn: draft.alsoIn }, ...others];
     });
     void channelDraftsApi.save(at.teamId, at.channelId, postId, draft).catch(() => undefined);
   };
@@ -722,7 +722,8 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
       ready: channelDrafts.isFetchedAfterMount,
       of: (postId) => {
         const found = (channelDrafts.data ?? []).find((draft) => draft.channelId === selected.channelId && draft.postId === postId);
-        return found ? { subject: found.subject ?? "", text: found.text, html: found.html ?? "" } : null;
+        return found ? { subject: found.subject ?? "", text: found.text, html: found.html ?? "", files: found.files ?? [], color: found.announcementColor,
+          banner: found.banner, alsoIn: found.alsoIn ?? [] } : null;
       },
       save: (postId, draft) => keepDraft(selected, postId, draft),
     }} newSince={visit?.channelId === selected.channelId ? visit.since : null} layout={locate(selected.teamId, selected.channelId)?.channel.layout === 1 ? "threads" : "posts"} loading={posts.isLoading} nameOf={nameOf} formatTime={formatTime} trustOf={trustOf}

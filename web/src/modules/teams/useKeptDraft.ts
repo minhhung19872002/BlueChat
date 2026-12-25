@@ -1,7 +1,11 @@
 import { useEffect, useRef } from "react";
+import { onLeaving } from "../../api/leaving";
 
 /** What is written in one box of a channel. */
-export interface PostDraft { subject: string; text: string; html: string }
+export interface PostDraft { subject: string; text: string; html: string;
+  /** Attached files that are uploaded, and the choices of a new post: announcement colour, banner image, other channels (T-966). */
+  files?: DraftFile[]; color?: string | null; banner?: DraftFile | null; alsoIn?: string[] }
+export interface DraftFile { id: string; name: string }
 
 /** Where a channel's boxes keep what is not sent yet (T-943); `postId` is null for a new post. */
 export interface PostDrafts {
@@ -13,8 +17,10 @@ export interface PostDrafts {
 
 const SAVE_DELAY_MS = 800;
 const EMPTY: PostDraft = { subject: "", text: "", html: "" };
-const isBlank = (draft: PostDraft) => !draft.text.trim() && !draft.subject.trim();
-const keyOf = (draft: PostDraft) => isBlank(draft) ? "" : JSON.stringify([draft.subject, draft.text, draft.html]);
+const isWritten = (draft: PostDraft) => Boolean(draft.text.trim() || draft.subject.trim());
+export const isBlank = (draft: PostDraft) => !isWritten(draft) && !draft.files?.length;
+const keyOf = (draft: PostDraft) => isBlank(draft) ? ""
+  : JSON.stringify([draft.subject, draft.text, draft.html, draft.files?.map((file) => file.id) ?? [], draft.color ?? null, draft.banner?.id ?? null, draft.alsoIn ?? []]);
 
 /**
  * Keeps what is typed in a box shortly after each change and when the box goes away, and gives it back once (`onFound`) when the box is
@@ -55,15 +61,17 @@ export function useKeptDraft(drafts: PostDrafts | undefined, postId: string | nu
   useEffect(() => {
     window.clearTimeout(timer.current);
     pending.current = false;
-    // Emptied by a send: what was kept goes only once the message is in.
-    if (!store.current || key === saved.current || (!key && onTheWay.current > 0)) return;
+    // Emptied by a send (its files stay in the box until it is in): what was kept goes only once the message is in.
+    if (!store.current || key === saved.current || (!isWritten(latest.current) && onTheWay.current > 0)) return;
     pending.current = true;
     timer.current = window.setTimeout(() => write(latest.current), SAVE_DELAY_MS);
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     gone.current = false;
+    const stop = onLeaving(() => { if (pending.current) write(latest.current); });
     return () => {
+      stop();
       gone.current = true;
       if (pending.current) write(latest.current);
     };
@@ -80,9 +88,15 @@ export function useKeptDraft(drafts: PostDrafts | undefined, postId: string | nu
     /** It could not be sent; when its box is gone by now, it is kept together with what was typed after it. */
     failed: (message: { text: string; html: string | null }) => {
       onTheWay.current--;
-      if (!gone.current || !message.text.trim()) return;
       const since = latest.current;
-      write({ subject: since.subject, text: [message.text, since.text].filter((text) => text.trim()).join("\n"), html: `${message.html ?? ""}${since.html}` });
+      if (!gone.current || (!message.text.trim() && !since.files?.length)) return;
+      write({ ...since, text: [message.text, since.text].filter((text) => text.trim()).join("\n"), html: `${message.html ?? ""}${since.html}` });
+    },
+    /** A file finished uploading; when its box is gone by now, it joins what is kept. */
+    added: (file: DraftFile) => {
+      if (!gone.current) return;
+      latest.current = { ...latest.current, files: [...latest.current.files ?? [], file] };
+      if (onTheWay.current === 0) write(latest.current);
     },
     /** Sent or thrown away: nothing is kept. */
     forget: () => write(EMPTY),

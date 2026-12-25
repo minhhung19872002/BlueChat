@@ -38,7 +38,7 @@ import "./ChannelPosts.css";
 import { messageReportsApi } from "../../api/messageReports";
 import { ReportMessage } from "../chat/ReportMessage";
 import { TrustBadge, type TrustKind } from "../chat/TrustBadge";
-import { useKeptDraft, type PostDrafts } from "./useKeptDraft";
+import { useKeptDraft, type DraftFile, type PostDrafts } from "./useKeptDraft";
 
 export interface ChannelPostView {
   postId: string;
@@ -399,13 +399,16 @@ function useAttachments(onUpload?: (file: File) => Promise<string>, copy?: (file
   const [failed, setFailed] = useState<string | null>(null);
   const uploads = useRef(new Set<Promise<void>>());
   const keep = (next: { id: string; name: string }[]) => { done.current = next; setFiles(next); };
+  // Told of each file that is in, also when the box is gone by then: the draft keeps it (T-966).
+  const added = useRef<((file: DraftFile) => void) | undefined>(undefined);
+  const take = (id: string, name: string) => { keep([...done.current, { id, name }]); added.current?.({ id, name }); };
   const attach = (chosen: FileList | File[] | null) => {
     if (!chosen || !onUpload) return;
     setFailed(null);
     for (const file of Array.from(chosen)) {
       setPending((current) => [...current, file.name]);
       const job: Promise<void> = onUpload(file)
-        .then((id) => keep([...done.current, { id, name: file.name }]))
+        .then((id) => take(id, file.name))
         .catch(() => setFailed(t("posts.uploadFailed", { name: file.name })))
         .finally(() => { uploads.current.delete(job); setPending((current) => { const index = current.indexOf(file.name); return current.filter((_, i) => i !== index); }); });
       uploads.current.add(job);
@@ -418,14 +421,15 @@ function useAttachments(onUpload?: (file: File) => Promise<string>, copy?: (file
     for (const file of chosen) {
       setPending((current) => [...current, file.name]);
       const job: Promise<void> = copy(file.fileId)
-        .then((id) => keep([...done.current, { id, name: file.name }]))
+        .then((id) => take(id, file.name))
         .catch(() => setFailed(t("posts.uploadFailed", { name: file.name })))
         .finally(() => { uploads.current.delete(job); setPending((current) => { const index = current.indexOf(file.name); return current.filter((_, i) => i !== index); }); });
       uploads.current.add(job);
     }
   };
+  const restore = (kept: DraftFile[] | undefined) => { if (kept?.length) keep([...done.current, ...kept.filter((file) => !done.current.some((x) => x.id === file.id))]); };
   const ready = async () => { await Promise.all([...uploads.current]); return done.current.map((file) => file.id); };
-  return { files, pending, failed, attach, attachCopies, ready, clear: () => { keep([]); setFailed(null); },
+  return { files, pending, failed, attach, attachCopies, ready, restore, added, clear: () => { keep([]); setFailed(null); },
     sent: (ids: string[]) => { keep(done.current.filter((file) => !ids.includes(file.id))); setFailed(null); },
     remove: (id: string) => keep(done.current.filter((file) => file.id !== id)) };
 }
@@ -600,6 +604,9 @@ function AttachmentChips({ attachments }: { attachments: ReturnType<typeof useAt
   </ul>;
 }
 
+/** The uploaded files as a draft keeps them (T-966). */
+const filesOf = (attachments: ReturnType<typeof useAttachments>) => attachments.files.length > 0 ? { files: attachments.files } : {};
+
 /** Plain text as editor HTML (paragraphs, escaped). */
 function plainHtml(text: string): string {
   const escape = (line: string) => line.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -629,10 +636,12 @@ function ReplyBox({ postId, drafts, onReply, startOpen = false, mentionItems, of
   const [open, setOpen] = useState(startOpen);
   const [alsoToChannel, setAlsoToChannel] = useState(false);
   const { body, setBody, editor, reset, start, open: openWith } = useBody();
-  const kept = useKeptDraft(drafts, postId, { subject: "", ...body }, (draft) => { openWith(draft.html, draft.text); setOpen(true); });
+  const attachments = useAttachments(onUpload, cloudFiles?.copy);
+  const kept = useKeptDraft(drafts, postId, { subject: "", ...body, ...filesOf(attachments) },
+    (draft) => { openWith(draft.html, draft.text); attachments.restore(draft.files); setOpen(true); });
+  attachments.added.current = kept.added;
   const shareContact = useShareContact(editor, findPeople);
   const form = useRef<HTMLFormElement>(null);
-  const attachments = useAttachments(onUpload, cloudFiles?.copy);
   const fileDrop = useFileDrop<HTMLFormElement>(onUpload ? attachments.attach : undefined);
   const format = useFormatBar();
   const emoji = useEmojiButton(editor);
@@ -705,11 +714,12 @@ function ChannelThreads({ posts, drafts, loading, nameOf, formatTime, trustOf, c
   const { t } = useTranslation();
   const actions: MessageActions = { currentUserId, onEdit, onDelete, onOwnerDelete, onBotDelete, onReact, onSave, postLink, onOpenInWindow, nameOf, formatTime, mentionItems, otherChannels, postChannels, trustOf };
   const { body, setBody, editor, reset, start, open: openWith } = useBody();
-  const kept = useKeptDraft(drafts, null, { subject: "", ...body }, (draft) => openWith(draft.html, draft.text));
+  const attachments = useAttachments(onUpload, cloudFiles?.copy);
+  const kept = useKeptDraft(drafts, null, { subject: "", ...body, ...filesOf(attachments) }, (draft) => { openWith(draft.html, draft.text); attachments.restore(draft.files); });
+  attachments.added.current = kept.added;
   const shareContact = useShareContact(editor, findPeople);
   const form = useRef<HTMLFormElement>(null);
   const [open, setOpen] = useState<string | null>(null);
-  const attachments = useAttachments(onUpload, cloudFiles?.copy);
   const fileDrop = useFileDrop<HTMLFormElement>(onUpload ? attachments.attach : undefined);
   const format = useFormatBar();
   const emoji = useEmojiButton(editor);
@@ -794,17 +804,27 @@ function ChannelPostList({ posts, drafts, loading, nameOf, formatTime, trustOf, 
   const [composing, setComposing] = useState(false);
   const [subject, setSubject] = useState("");
   const { body, setBody, editor, reset, start, open: openWith } = useBody();
-  const kept = useKeptDraft(drafts, null, { subject, ...body }, (draft) => { setSubject(draft.subject); openWith(draft.html, draft.text); setComposing(true); });
-  const written = body.text.trim() || subject.trim();
-  const shareContact = useShareContact(editor, findPeople);
-  const form = useRef<HTMLFormElement>(null);
   const [announcement, setAnnouncement] = useState<string | null>(null);
   const [alsoIn, setAlsoIn] = useState<Set<string> | null>(null);
+  const [bannerImage, setBannerImage] = useState<DraftFile | null>(null);
   const attachments = useAttachments(onUpload, cloudFiles?.copy);
+  const kept = useKeptDraft(drafts, null, { subject, ...body, ...filesOf(attachments), ...(announcement ? { color: announcement } : {}),
+    ...(announcement && bannerImage ? { banner: bannerImage } : {}), ...(alsoIn?.size ? { alsoIn: [...alsoIn] } : {}) }, (draft) => {
+    setSubject(draft.subject); openWith(draft.html, draft.text); attachments.restore(draft.files);
+    setAnnouncement(draft.color ?? null); setBannerImage(draft.banner ?? null);
+    // Only channels a post may still go to.
+    const channels = (draft.alsoIn ?? []).filter((id) => otherChannels.some((channel) => channel.id === id));
+    setAlsoIn(channels.length > 0 ? new Set(channels) : null);
+    setComposing(true);
+  });
+  attachments.added.current = kept.added;
+  const written = body.text.trim() || subject.trim() || attachments.files[0]?.name;
+  const startOver = () => { kept.forget(); setSubject(""); reset(); setAnnouncement(null); setBannerImage(null); setAlsoIn(null); attachments.clear(); setComposing(false); };
+  const shareContact = useShareContact(editor, findPeople);
+  const form = useRef<HTMLFormElement>(null);
   const fileDrop = useFileDrop<HTMLFormElement>(onUpload ? attachments.attach : undefined);
   const format = useFormatBar();
   const emoji = useEmojiButton(editor);
-  const [bannerImage, setBannerImage] = useState<{ id: string; name: string } | null>(null);
   const [uploading, setUploading] = useState(false);
   const withFiles = attachments.files.length > 0 || attachments.pending.length > 0;
   const { error, busy, send } = useSend(async (value, html) => {
@@ -827,7 +847,7 @@ function ChannelPostList({ posts, drafts, loading, nameOf, formatTime, trustOf, 
     ? <form ref={form} className={`bc-post-new${fileDrop.over ? " bc-file-over" : ""}`} aria-label={t("posts.new")} {...fileDrop.props} onKeyDown={(event) => { format.onKeyDown(event); clip.onKeyDown(event); }} onSubmit={(event) => {
       event.preventDefault();
       if (commands.takeExact()) return;
-      void send(body.text.trim(), body.html).then((sent) => { if (sent) { kept.forget(); setSubject(""); reset(); setAnnouncement(null); setBannerImage(null); setAlsoIn(null); attachments.clear(); setComposing(false); } });
+      void send(body.text.trim(), body.html).then((sent) => { if (sent) startOver(); });
     }}>
       <label className="bc-team-toggle"><input type="checkbox" checked={announcement !== null} onChange={(event) => setAnnouncement(event.target.checked ? "blue" : null)} />{t("posts.announcement")}</label>
       {announcement !== null && <fieldset className="bc-post-colors"><legend>{t("posts.bannerColor")}</legend>
@@ -862,7 +882,7 @@ function ChannelPostList({ posts, drafts, loading, nameOf, formatTime, trustOf, 
           onChange={(event) => setAlsoIn(event.target.checked ? new Set() : null)} />{t("posts.crossPost")}</label>}
         {onCreatePoll && <button type="button" className="bc-chat-action" onClick={onCreatePoll}>{t("poll.new")}</button>}
         {onPraise && <button type="button" className="bc-chat-action" onClick={onPraise}>{t("praise.title")}</button>}
-        {written && drafts && <button type="button" className="bc-chat-action" disabled={busy} onClick={() => { kept.forget(); setSubject(""); reset(); setComposing(false); }}>{t("posts.discardDraft")}</button>}
+        {written && drafts && <button type="button" className="bc-chat-action" disabled={busy} onClick={startOver}>{t("posts.discardDraft")}</button>}
         {/* Closing keeps what is written: the editor opens with it again. */}
         <button type="button" className="bc-chat-action" disabled={busy} onClick={() => { openWith(body.html, body.text); setComposing(false); }}>{t(written && drafts ? "posts.closeDraft" : "posts.cancel")}</button>
         <button type="submit" className="bc-people-primary" disabled={busy || uploading || (!body.text.trim() && !withFiles) || (announcement !== null && !subject.trim())}>{t("posts.publish")}</button>
@@ -870,7 +890,7 @@ function ChannelPostList({ posts, drafts, loading, nameOf, formatTime, trustOf, 
       {emoji.picker}{sticker.picker}{clip.recorder}
       {(error || sticker.error || attachments.failed) && <p className="bc-composer-error" role="alert">{error ?? sticker.error ?? attachments.failed}</p>}
     </form>
-    : <button type="button" className="bc-post-start" onClick={() => setComposing(true)}><MessageOutlined aria-hidden="true" />{written ? t("posts.continueDraft", { text: (subject.trim() || body.text.trim()).slice(0, 60) }) : t("posts.start")}</button>);
+    : <button type="button" className="bc-post-start" onClick={() => setComposing(true)}><MessageOutlined aria-hidden="true" />{written ? t("posts.continueDraft", { text: written.slice(0, 60) }) : t("posts.start")}</button>);
   return <div className="bc-posts" data-newest-first={newestFirst || undefined}>
     <div className="bc-posts-toolbar">
       <label>{t("posts.order")} <select value={newestFirst ? "top" : "bottom"} onChange={(event) => onOrderChange(event.target.value === "top")}>
