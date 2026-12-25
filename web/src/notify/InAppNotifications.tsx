@@ -111,6 +111,20 @@ export function InAppNotifications() {
       onClick: () => { notification.destroy(key); navigate(`/chat?c=${payload.conversationId}`); },
     });
   }), [location.pathname, navigate, sound, sounds, t, urgentSound]);
+  // A scheduled message that could not be sent (BUG-241): told wherever the person is, or it stays unnoticed in its chat.
+  useEffect(() => onEvent((event) => {
+    if (event.type !== "chat.scheduled.failed") return;
+    const payload = event.payload as { id?: string; conversationId?: string; text?: string } | undefined;
+    if (!payload?.conversationId) return;
+    const body = [showText && payload.text ? `“${payload.text}”` : "", t("notify.scheduledFailedBody")].filter(Boolean).join(" ");
+    const path = `/chat?c=${payload.conversationId}`;
+    const key = `scheduled:${payload.id ?? payload.conversationId}`;
+    notifyHost(t("notify.scheduledFailed"), body, path);
+    notification.error({
+      key, message: t("notify.scheduledFailed"), description: body, duration: 0,
+      onClick: () => { notification.destroy(key); navigate(path); },
+    });
+  }), [navigate, showText, t]);
   // A message reminder that came due (T-046), as a banner when the person keeps banners on for reminders; the feed entry, if any, is quiet.
   useEffect(() => onEvent((event) => {
     if (event.type !== "reminder.due") return;

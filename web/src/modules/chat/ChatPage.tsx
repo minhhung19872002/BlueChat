@@ -673,7 +673,7 @@ export default function ChatPage() {
     await queryClient.invalidateQueries({ queryKey: chatsKey });
   }, [queryClient]);
 
-  const scheduledViews = useMemo(() => (scheduled.data ?? []).map((item) => ({ id: item.id, text: item.text, when: formatWhen(item.sendAt), sendAt: item.sendAt, failed: item.status === 2 })),
+  const scheduledViews = useMemo(() => (scheduled.data ?? []).map((item) => ({ id: item.id, text: item.text, when: formatWhen(item.sendAt), sendAt: item.sendAt, failed: item.status === 2, reason: item.failureReason })),
     [formatWhen, scheduled.data]);
   const schedule = useCallback(async ({ text, html, importance }: { text: string; html: string; importance: number }, sendAt: Date) => {
     if (!selectedId) return;

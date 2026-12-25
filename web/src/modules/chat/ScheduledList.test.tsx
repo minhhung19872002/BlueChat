@@ -7,7 +7,7 @@ vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => k
 const future = new Date(Date.now() + 3_600_000);
 const items = [
   { id: "s1", text: "later", when: "soon", sendAt: future.toISOString(), failed: false },
-  { id: "s2", text: "broken", when: "then", sendAt: future.toISOString(), failed: true },
+  { id: "s2", text: "broken", when: "then", sendAt: "2020-01-01T10:00:00Z", failed: true, reason: "You left the chat." },
 ];
 
 describe("ScheduledList", () => {
@@ -20,7 +20,7 @@ describe("ScheduledList", () => {
   it("changes the text and the time of a pending message", async () => {
     const onUpdate = vi.fn().mockResolvedValue(undefined);
     render(<ScheduledList items={items} onUpdate={onUpdate} onCancel={vi.fn()} />);
-    // A message that failed can only be cancelled.
+    // A message that failed is scheduled again (below).
     expect(screen.getAllByRole("button", { name: "chat.editScheduled" })).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "chat.editScheduled" }));
     fireEvent.change(screen.getByRole("textbox", { name: "chat.scheduledText" }), { target: { value: " sooner " } });
@@ -31,6 +31,19 @@ describe("ScheduledList", () => {
     expect(onUpdate.mock.calls[0]![0]).toBe("s1");
     expect(onUpdate.mock.calls[0]![1]).toBe("sooner");
     await vi.waitFor(() => expect(screen.queryByRole("textbox", { name: "chat.scheduledText" })).toBeNull());
+  });
+
+  it("says why a message was not sent, sends it at another time or deletes it (BUG-241)", async () => {
+    const onUpdate = vi.fn().mockResolvedValue(undefined), onCancel = vi.fn();
+    render(<ScheduledList items={items} onUpdate={onUpdate} onCancel={onCancel} />);
+    expect(screen.getByText("You left the chat.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "chat.deleteScheduled" }));
+    expect(onCancel).toHaveBeenCalledWith("s2");
+    fireEvent.click(screen.getByRole("button", { name: "chat.scheduleAgain" }));
+    fireEvent.click(screen.getByRole("button", { name: "chat.save" }));
+    await vi.waitFor(() => expect(onUpdate).toHaveBeenCalledTimes(1));
+    expect(onUpdate.mock.calls[0]!.slice(0, 2)).toEqual(["s2", "broken"]);
+    expect((onUpdate.mock.calls[0]![2] as Date).getTime()).toBeGreaterThan(Date.now());
   });
 
   it("refuses a time in the past", () => {

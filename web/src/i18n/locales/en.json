@@ -1445,6 +1445,8 @@
     "scheduled": "Scheduled messages",
     "scheduledFor": "Sends {when}",
     "scheduledFailed": "Not sent",
+    "scheduleAgain": "Schedule again",
+    "deleteScheduled": "Delete",
     "cancelScheduled": "Cancel",
     "everyone": "Everyone",
     "typingName": "{name} is typing…",
@@ -2072,6 +2074,8 @@
     "newMessage": "New message",
     "urgentReminder": "An urgent message is waiting for you",
     "reminderDue": "Reminder",
+    "scheduledFailed": "A scheduled message was not sent",
+    "scheduledFailedBody": "Open the chat to see why, send it at another time or delete it.",
     "replyFailed": "Your reply was not sent"
   },
   "praise": {

@@ -527,6 +527,8 @@ export interface ScheduledMessage {
   status: number;
   sentMessageId: string | null;
   failureCode: string | null;
+  /** Why it was not sent, in the person's language. */
+  failureReason?: string | null;
   /** Rich body as written by the author (sanitised when sent); null for plain text. */
   html?: string | null;
 }

@@ -134,6 +134,13 @@ describe("in-app notifications", () => {
     }
   });
 
+  it("tell about a scheduled message that was not sent, wherever the person is (BUG-241)", async () => {
+    render(<MemoryRouter initialEntries={["/calendar"]}><InAppNotifications /></MemoryRouter>);
+    await act(async () => { handler.call({ type: "chat.scheduled.failed", payload: { id: "s1", conversationId: "c1", code: "x", text: "see you at 9" } }); await Promise.resolve(); });
+    expect(await screen.findByText("notify.scheduledFailed")).toBeTruthy();
+    expect(screen.getByText("“see you at 9” notify.scheduledFailedBody")).toBeTruthy();
+  });
+
   it("ring again with each urgent reminder, with a pop-up outside Chat (T-032)", async () => {
     sound.on = true;
     const view = render(<MemoryRouter initialEntries={["/teams"]}><InAppNotifications /></MemoryRouter>);

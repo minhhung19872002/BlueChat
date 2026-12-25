@@ -8,6 +8,8 @@ export interface ScheduledView {
   /** ISO time it is due. */
   sendAt: string;
   failed: boolean;
+  /** Why it was not sent. */
+  reason?: string | null;
 }
 
 /** Same limit as the server's message text. */
@@ -20,7 +22,10 @@ export function toLocalInput(iso: string): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-/** The user's pending scheduled messages in this chat: change the text or the time, or cancel. */
+/** A new time offered for a message that was not sent: its own time has passed. */
+const AGAIN_MS = 10 * 60_000;
+
+/** The user's scheduled messages in this chat that wait or were not sent: change the text or the time (one not sent waits again), or delete. */
 export function ScheduledList({ items, onCancel, onUpdate }: {
   items: ScheduledView[];
   onCancel?: (id: string) => void | Promise<void>;
@@ -36,8 +41,9 @@ export function ScheduledList({ items, onCancel, onUpdate }: {
   const start = (item: ScheduledView) => {
     setEditing(item.id);
     setText(item.text);
-    setSendAt(toLocalInput(item.sendAt));
-    setOriginal({ local: toLocalInput(item.sendAt), iso: item.sendAt });
+    const at = item.failed ? new Date(Date.now() + AGAIN_MS).toISOString() : item.sendAt;
+    setSendAt(toLocalInput(at));
+    setOriginal({ local: toLocalInput(at), iso: at });
     setError(false);
   };
   const save = async (id: string) => {
@@ -66,8 +72,9 @@ export function ScheduledList({ items, onCancel, onUpdate }: {
           {error && <span role="alert" className="bc-composer-error">{t("chat.scheduledInvalid")}</span>}
         </> : <>
           <span>{t(item.failed ? "chat.scheduledFailed" : "chat.scheduledFor", { when: item.when })}</span> <q>{item.text}</q>
-          {onUpdate && !item.failed && <button type="button" className="bc-chat-action" onClick={() => start(item)}>{t("chat.editScheduled")}</button>}
-          {onCancel && <button type="button" className="bc-chat-action" onClick={() => void onCancel(item.id)}>{t("chat.cancelScheduled")}</button>}
+          {item.failed && item.reason && <small>{item.reason}</small>}
+          {onUpdate && <button type="button" className="bc-chat-action" onClick={() => start(item)}>{t(item.failed ? "chat.scheduleAgain" : "chat.editScheduled")}</button>}
+          {onCancel && <button type="button" className="bc-chat-action" onClick={() => void onCancel(item.id)}>{t(item.failed ? "chat.deleteScheduled" : "chat.cancelScheduled")}</button>}
         </>}
       </li>)}
     </ul>

@@ -71,7 +71,7 @@ public sealed class ScheduledSender(BlueChatDbContext db, IServiceScopeFactory s
 
                 notices.Add(new UserEvent(Guid.CreateVersion7(), row.TenantId, row.SenderId,
                     failure is null ? "chat.scheduled.sent" : "chat.scheduled.failed",
-                    JsonSerializer.SerializeToElement(new { id = row.Id, conversationId = row.ConversationId, code = failure }), now));
+                    JsonSerializer.SerializeToElement(new { id = row.Id, conversationId = row.ConversationId, code = failure, text = failure is null ? null : Preview(row) }), now));
             }
 
             await db.SaveChangesAsync(ct);
@@ -84,6 +84,13 @@ public sealed class ScheduledSender(BlueChatDbContext db, IServiceScopeFactory s
         }
 
         return handled;
+    }
+
+    /// <summary>How the message begins, for the notice to its own sender: the chat may no longer be open to them.</summary>
+    private static string Preview(ScheduledMessage row)
+    {
+        var text = JsonSerializer.Deserialize<ScheduledDraft>(row.Draft, ScheduledDraft.Json)!.Text;
+        return text.Length <= 140 ? text : text[..(char.IsHighSurrogate(text[139]) ? 139 : 140)] + "…";
     }
 
     /// <summary>Returns null when sent, otherwise the error code that stopped it.</summary>

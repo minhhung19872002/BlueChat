@@ -1445,6 +1445,8 @@
     "scheduled": "Tin nhắn hẹn giờ",
     "scheduledFor": "Gửi lúc {when}",
     "scheduledFailed": "Chưa gửi được",
+    "scheduleAgain": "Hẹn lại",
+    "deleteScheduled": "Xoá",
     "cancelScheduled": "Huỷ",
     "everyone": "Mọi người",
     "typingName": "{name} đang gõ…",
@@ -2072,6 +2074,8 @@
     "newMessage": "Tin nhắn mới",
     "urgentReminder": "Có tin khẩn đang chờ bạn đọc",
     "reminderDue": "Lời nhắc",
+    "scheduledFailed": "Một tin nhắn hẹn giờ chưa gửi được",
+    "scheduledFailedBody": "Mở cuộc trò chuyện để xem lý do, hẹn giờ khác hoặc xoá tin.",
     "replyFailed": "Chưa gửi được câu trả lời của bạn"
   },
   "praise": {

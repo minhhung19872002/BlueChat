@@ -110,9 +110,30 @@ public sealed class ChatScheduledTests(StackFixture stack)
         var notice = await failed.Task.WaitAsync(TimeSpan.FromSeconds(5));
         notice.Payload.GetProperty("id").GetGuid().Should().Be(id);
         notice.Payload.GetProperty("code").GetString().Should().Be("conversation_not_found");
+        notice.Payload.GetProperty("text").GetString().Should().Be("later");
         var texts = (await DataAsync(await alice.Client.GetAsync($"/api/v1/chats/{chat}/messages"))).GetProperty("messages")
             .EnumerateArray().Select(message => message.GetProperty("bodyText").GetString()).ToList();
         texts.Should().NotContain("later");
+
+        // BUG-241: it says why, and can be sent at another time once the reason is gone, or deleted.
+        var row = (await DataAsync(await carol.Client.GetAsync($"/api/v1/chats/{chat}/scheduled")))[0];
+        row.GetProperty("status").GetInt32().Should().Be((int)ScheduledMessageStatus.Failed);
+        row.GetProperty("failureReason").GetString().Should().NotBeNullOrEmpty().And.NotContain("conversation_not_found");
+        await DataAsync(await alice.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/members", new { userIds = new[] { carol.Id }, history = 2 }));
+        var again = at.AddMinutes(20);
+        var waiting = await DataAsync(await carol.Client.PutAsJsonAsync($"/api/v1/chats/scheduled/{id}", new { text = "later after all", sendAt = again }));
+        waiting.GetProperty("status").GetInt32().Should().Be((int)ScheduledMessageStatus.Pending);
+        waiting.GetProperty("failureReason").ValueKind.Should().Be(JsonValueKind.Null);
+        await SendDueAsync(again);
+        (await DataAsync(await alice.Client.GetAsync($"/api/v1/chats/{chat}/messages"))).GetProperty("messages")
+            .EnumerateArray().Count(message => message.GetProperty("bodyText").GetString() == "later after all").Should().Be(1);
+
+        var second = (await DataAsync(await carol.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/scheduled", new { text = "never", sendAt = again.AddMinutes(20) })))
+            .GetProperty("id").GetGuid();
+        await DataAsync(await carol.Client.PostAsync($"/api/v1/chats/{chat}/leave", null));
+        await SendDueAsync(again.AddMinutes(20));
+        (await carol.Client.DeleteAsync($"/api/v1/chats/scheduled/{second}")).IsSuccessStatusCode.Should().BeTrue();
+        (await DataAsync(await carol.Client.GetAsync($"/api/v1/chats/{chat}/scheduled"))).GetArrayLength().Should().Be(0);
     }
 
     private async Task<int> SendDueAsync(DateTimeOffset now)
