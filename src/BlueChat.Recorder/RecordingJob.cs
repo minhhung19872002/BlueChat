@@ -14,6 +14,9 @@ public sealed record RecorderSettings(string RecorderId, int Capacity, string Wo
         int.TryParse(config["BC_RECORDER_CAPACITY"], out var capacity) ? capacity : 20,
         config["BC_RECORDER_DIR"] ?? Path.Combine(Path.GetTempPath(), "bluechat-recorder"),
         config["BC_S3_BUCKET_RECORDINGS"] ?? "bc-recordings");
+
+    /// <summary>This recorder's own folder: what is in it when it starts was left by a crash.</summary>
+    public string WorkFolder => Path.Combine(WorkDirectory, RecorderId);
 }
 
 /// <summary>
@@ -36,6 +39,15 @@ public sealed class RecordingJob(RecorderCommand command, RecorderSettings setti
     /// </summary>
     public static readonly TimeSpan ConnectWindow = TimeSpan.FromSeconds(20);
 
+    /// <summary>A recording whose connection broke sooner than this is not followed by a new one.</summary>
+    public static readonly TimeSpan WorthContinuing = TimeSpan.FromSeconds(10);
+
+    /// <summary>How long to wait before each new try to store a file.</summary>
+    public IReadOnlyList<TimeSpan> UploadAgainAfter { get; init; } = [TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(60)];
+
+    /// <summary>The recorder itself is going away, nobody asked for the recording to end: another one takes over.</summary>
+    public bool Interrupted { get; set; }
+
     private async Task<WebSocket> ConnectAsync(CancellationToken stop)
     {
         var uri = new Uri($"{command.Url}?ticket={Uri.EscapeDataString(command.Ticket ?? "")}");
@@ -55,7 +67,7 @@ public sealed class RecordingJob(RecorderCommand command, RecorderSettings setti
 
     public async Task RunAsync(CancellationToken stop)
     {
-        var folder = Path.Combine(settings.WorkDirectory, command.RecordingId.ToString("N"));
+        var folder = Path.Combine(settings.WorkFolder, command.RecordingId.ToString("N"));
         Directory.CreateDirectory(folder);
         try
         {
@@ -69,13 +81,13 @@ public sealed class RecordingJob(RecorderCommand command, RecorderSettings setti
             var manifest = session.Finish();
             foreach (var file in Directory.EnumerateFiles(folder))
             {
-                await UploadAsync(file, CancellationToken.None);
+                await UploadPatientlyAsync(file);
             }
 
             await report(new RecorderEvent(RecorderProtocol.Version, RecordingOutcome.Ready, command.RecordingId, command.TenantId, manifest.DurationMs,
                 JsonSerializer.Serialize(manifest), Continues: continues));
         }
-        catch (Exception error) when (error is WebSocketException or IOException or HttpRequestException or InvalidOperationException)
+        catch (Exception error) when (error is WebSocketException or IOException or HttpRequestException or InvalidOperationException or OperationCanceledException)
         {
             log.LogWarning(error, "Recording {Recording} failed", command.RecordingId);
             await report(new RecorderEvent(RecorderProtocol.Version, RecordingOutcome.Failed, command.RecordingId, command.TenantId, Error: error.Message));
@@ -87,13 +99,15 @@ public sealed class RecordingJob(RecorderCommand command, RecorderSettings setti
     }
 
     /// <summary>Until the node closes (the call ended), the API says stop, or the recording reaches its limits (T-662: true, a new one
-    /// takes over); a stop or the limit closes the socket politely.</summary>
+    /// takes over); a stop or the limit closes the socket politely. A connection that breaks (the node restarted, the network dropped) ends
+    /// the recording with what there is, and a new one takes over if the call goes on (BUG-232).</summary>
     private async Task<bool> ReceiveAsync(WebSocket socket, RecordingSession session, CancellationToken stop)
     {
         using var tooLong = new CancellationTokenSource(_limits.MaxLength, clock);
         using var either = CancellationTokenSource.CreateLinkedTokenSource(stop, tooLong.Token);
         var received = 0L;
         var full = false;
+        var began = clock.GetTimestamp();
         var buffer = new byte[256 * 1024];
         var asks = new List<string>();
         session.KeyFrameNeeded = (kind, participant) => asks.Add(RecorderProtocol.KeyFrameRequest(kind, participant));
@@ -110,7 +124,7 @@ public sealed class RecordingJob(RecorderCommand command, RecorderSettings setti
                         Array.Resize(ref buffer, buffer.Length * 2);
                     }
 
-                    result = await socket.ReceiveAsync(new ArraySegment<byte>(buffer, length, buffer.Length - length), either.Token);
+                    result = await OverSocketAsync(socket.ReceiveAsync(new ArraySegment<byte>(buffer, length, buffer.Length - length), either.Token));
                     length += result.Count;
                 }
                 while (!result.EndOfMessage);
@@ -147,13 +161,58 @@ public sealed class RecordingJob(RecorderCommand command, RecorderSettings setti
         {
             full = !stop.IsCancellationRequested;
         }
+        catch (WebSocketException error) when (received > 0)
+        {
+            log.LogWarning(error, "The connection of recording {Recording} broke; what was recorded is kept", command.RecordingId);
+            // One that keeps breaking at once is not begun over and over.
+            return !stop.IsCancellationRequested && clock.GetElapsedTime(began) >= WorthContinuing;
+        }
 
         if ((full || stop.IsCancellationRequested) && socket.State == WebSocketState.Open)
         {
-            await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, full ? "limit" : "stopped", CancellationToken.None);
+            try
+            {
+                await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, full ? "limit" : "stopped", CancellationToken.None);
+            }
+            catch (Exception error) when (error is WebSocketException or IOException)
+            {
+                log.LogDebug(error, "The node had gone already when recording {Recording} ended", command.RecordingId);
+            }
         }
 
-        return full;
+        return full || (Interrupted && stop.IsCancellationRequested);
+    }
+
+    /// <summary>A stream that broke under the socket is the connection's failure; an <see cref="IOException"/> elsewhere here is the disk's.</summary>
+    private static async Task<WebSocketReceiveResult> OverSocketAsync(Task<WebSocketReceiveResult> receiving)
+    {
+        try
+        {
+            return await receiving;
+        }
+        catch (IOException broken)
+        {
+            throw new WebSocketException(WebSocketError.ConnectionClosedPrematurely, broken);
+        }
+    }
+
+    /// <summary>A store that is away for a moment does not cost the recording: tried again after each of <see cref="UploadAgainAfter"/>.</summary>
+    private async Task UploadPatientlyAsync(string path)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                await UploadAsync(path, CancellationToken.None);
+                return;
+            }
+            // HttpClient's own time limit comes as a cancellation.
+            catch (Exception error) when (attempt < UploadAgainAfter.Count && (error is HttpRequestException or OperationCanceledException))
+            {
+                log.LogWarning(error, "A file of recording {Recording} could not be stored; trying again", command.RecordingId);
+                await Task.Delay(UploadAgainAfter[attempt], clock);
+            }
+        }
     }
 
     private async Task UploadAsync(string path, CancellationToken ct)

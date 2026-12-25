@@ -15,6 +15,9 @@ public static class RecorderProtocol
     public const string Registry = "bc:recorders";
     public const string EventsChannel = "bc:recorder:events";
 
+    /// <summary>What the recorders said and the API has not dealt with yet (recording id → event): a word said while the API restarts is not lost.</summary>
+    public const string Reports = "bc:recorder:reports";
+
     public static string KeyFor(string recorderId) => "bc:recorder:" + recorderId;
 
     public static string ControlChannelFor(string recorderId) => "bc:recorder:control:" + recorderId;
@@ -33,8 +36,9 @@ public static class RecorderProtocol
     };
 }
 
-/// <summary>A recorder's liveness record (what it writes every 5 s).</summary>
-public sealed record RecorderInfo(string Id, int Recordings, int Capacity, DateTimeOffset ReportedAt);
+/// <summary>A recorder's liveness record (what it writes every 5 s). <paramref name="Ids"/>: the recordings it is making or storing, so one
+/// that no recorder has any more is not waited for (BUG-233).</summary>
+public sealed record RecorderInfo(string Id, int Recordings, int Capacity, DateTimeOffset ReportedAt, IReadOnlyList<Guid>? Ids = null);
 
 public enum RecorderAction
 {
@@ -53,8 +57,9 @@ public enum RecordingOutcome
     Failed,
 }
 
-/// <summary>Recorder → API: the recording is in the bucket (with its manifest), or it could not be made. <paramref name="Continues"/>: it reached
-/// the length limit while the call went on, so a new recording takes over (T-662).</summary>
+/// <summary>Recorder → API: the recording is in the bucket (with its manifest), or it could not be made. <paramref name="Continues"/>: it ended
+/// while the call went on (its length limit, T-662; a broken connection or a recorder that is restarting, BUG-232), so a new recording
+/// takes over.</summary>
 public sealed record RecorderEvent(int V, RecordingOutcome Outcome, Guid RecordingId, Guid TenantId, long DurationMs = 0, string? Manifest = null,
     string? Error = null, bool Continues = false);
 

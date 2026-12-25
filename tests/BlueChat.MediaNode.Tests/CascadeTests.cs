@@ -178,14 +178,22 @@ public sealed class CascadeTests : IAsyncLifetime
         origin.Ingress(p, PresenterAudio, Rtp(PresenterAudio, 1, 960, video: false), false, false, 20);
         await EventuallyAsync(() => edge.Upstream!.Packets >= 2);
         await SendAsync(viewer, new { v = 1, type = "watch", participants = new[] { p } });
-        await NextAsync(viewer, "slots", m => m.GetProperty("video").EnumerateArray().Any(s => s.GetProperty("participant").GetString() == p));
+        // A slot nobody is in has no participant.
+        bool Carries(JsonElement slots, string kind) =>
+            slots.GetProperty(kind).EnumerateArray().Any(s => s.TryGetProperty("participant", out var who) && who.GetString() == p);
+        var slots = await NextAsync(viewer, "slots", m => Carries(m, "video"));
         for (ushort i = 2; i < 6; i++)
         {
             origin.Ingress(p, PresenterAudio, Rtp(PresenterAudio, i, 960u * i, video: false), false, false, 20);
             origin.Ingress(p, PresenterVideo, Rtp(PresenterVideo, i, 1000u * i, video: true, keyFrame: true), true, true, -1);
         }
 
-        await NextAsync(viewer, "slots", m => m.GetProperty("audio").EnumerateArray().Any(s => s.GetProperty("participant").GetString() == p));
+        // The first audio packet may have taken its slot already; slots are sent again only when they change.
+        if (!Carries(slots, "audio"))
+        {
+            await NextAsync(viewer, "slots", m => Carries(m, "audio"));
+        }
+
         // The edge forwards the relayed camera. Relayed packets arrive on the edge's own task, so the count may lag the audio slot's message.
         var viewerId = edge.Sessions.Single().Participant.Id;
         await EventuallyAsync(() => edge.Room.EnsureVideoSlots(viewerId, 0)[0].Forwarded > 0);

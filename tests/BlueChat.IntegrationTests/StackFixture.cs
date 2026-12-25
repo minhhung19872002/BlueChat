@@ -115,7 +115,12 @@ public sealed class StackFixture : IAsyncLifetime
 
     public static async Task<JsonElement> DataAsync(HttpResponseMessage r)
     {
-        r.EnsureSuccessStatusCode();
+        if (!r.IsSuccessStatusCode)
+        {
+            // The answer says which refusal it is.
+            throw new HttpRequestException($"{(int)r.StatusCode} from {r.RequestMessage?.RequestUri?.PathAndQuery}: {await r.Content.ReadAsStringAsync()}", null, r.StatusCode);
+        }
+
         var body = await r.Content.ReadFromJsonAsync<JsonElement>();
         body.GetProperty("success").GetBoolean().Should().BeTrue();
         return body.GetProperty("data");

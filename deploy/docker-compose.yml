@@ -152,7 +152,11 @@ services:
       BC_RECORDER_ID: ${BC_RECORDER_ID:-recorder-1}
       BC_RECORDER_CAPACITY: ${BC_RECORDER_CAPACITY:-20}
       BC_RECORDER_DIR: /var/lib/bluechat-recorder
-    tmpfs: ["/var/lib/bluechat-recorder:uid=10001,gid=10001,size=4g", "/tmp:uid=10001,gid=10001"]
+    # On disk: in memory, a long recording counted against the limit below and the recorder was killed (BUG-234).
+    volumes: ["recorderwork:/var/lib/bluechat-recorder"]
+    tmpfs: ["/tmp:uid=10001,gid=10001"]
+    # Stopping stores what is being recorded first (BUG-233).
+    stop_grace_period: 10m
     read_only: true
     depends_on: { valkey: { condition: service_healthy }, garage: { condition: service_started }, media: { condition: service_started } }
     deploy: { resources: { limits: { memory: 1g } } }
@@ -205,6 +209,7 @@ volumes:
   pgdata:
   s3meta:
   s3data:
+  recorderwork:
   caddydata:
   caddyconfig:
 

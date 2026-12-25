@@ -20,6 +20,8 @@ builder.Services.AddSingleton(new S3Options
 });
 builder.Services.AddHttpClient<IObjectStore, S3ObjectStore>();
 builder.Services.AddSingleton<RecorderHost>();
+// Stopping waits for the recordings to be stored (deploy/docker-compose.yml gives it 10 minutes).
+builder.Services.Configure<HostOptions>(o => o.ShutdownTimeout = TimeSpan.FromMinutes(9.5));
 builder.Services.AddHostedService<RecorderRegistration>();
 builder.Services.AddHostedService<RecorderControl>();
 

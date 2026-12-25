@@ -16,7 +16,7 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 # libgssapi-krb5-2: loaded by Npgsql at start (GSS probing).
 RUN apt-get update && apt-get install -y --no-install-recommends libgssapi-krb5-2 && rm -rf /var/lib/apt/lists/*
 RUN groupadd -g 10001 bluechat && useradd -u 10001 -g bluechat -M -s /usr/sbin/nologin bluechat \
- && mkdir -p /var/log/bluechat && chown bluechat:bluechat /var/log/bluechat
+ && mkdir -p /var/log/bluechat /var/lib/bluechat-recorder && chown bluechat:bluechat /var/log/bluechat /var/lib/bluechat-recorder
 COPY --from=build /out/ /app/
 COPY deploy/docker/server-entrypoint.sh /usr/local/bin/bluechat
 RUN chmod 0755 /usr/local/bin/bluechat

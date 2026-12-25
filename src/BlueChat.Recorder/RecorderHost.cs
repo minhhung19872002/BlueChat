@@ -11,9 +11,17 @@ namespace BlueChat.Recorder;
 /// <summary>The recorder's jobs: started and stopped by the API's commands (docs/00 D43), at most <see cref="RecorderSettings.Capacity"/>.</summary>
 public sealed class RecorderHost(RecorderSettings settings, IObjectStore store, IConnectionMultiplexer valkey, TimeProvider clock, ILoggerFactory logs)
 {
-    private readonly ConcurrentDictionary<Guid, (Task Job, CancellationTokenSource Stop)> _jobs = new();
+    private readonly ConcurrentDictionary<Guid, (Task Task, CancellationTokenSource Stop, RecordingJob Job)> _jobs = new();
+
+    private volatile bool _closing;
 
     public int Recordings => _jobs.Count;
+
+    /// <summary>The recordings being made or stored.</summary>
+    public IReadOnlyList<Guid> Ids => _jobs.Keys.ToList();
+
+    /// <summary>Shutting down: takes no more recordings.</summary>
+    public bool Closing => _closing;
 
     public void Apply(RecorderCommand command)
     {
@@ -27,7 +35,7 @@ public sealed class RecorderHost(RecorderSettings settings, IObjectStore store, 
             return;
         }
 
-        if (command.Url is null || command.Ticket is null || _jobs.ContainsKey(command.RecordingId))
+        if (command.Url is null || command.Ticket is null || _closing || _jobs.ContainsKey(command.RecordingId))
         {
             return;
         }
@@ -46,18 +54,22 @@ public sealed class RecorderHost(RecorderSettings settings, IObjectStore store, 
                 stop.Dispose();
             }
         });
-        _jobs[command.RecordingId] = (task, stop);
+        _jobs[command.RecordingId] = (task, stop, job);
     }
 
-    /// <summary>On shutdown, every recording is stopped and finished (its files uploaded) before the process ends.</summary>
+    /// <summary>On shutdown, every recording is stopped and finished (its files uploaded) before the process ends; the calls
+    /// go on, so other recordings take over, by another recorder or this one when it is back (BUG-233).</summary>
     public async Task StopAllAsync()
     {
-        foreach (var (_, stop) in _jobs.Values)
+        _closing = true;
+        var running = _jobs.Values.ToList();
+        foreach (var (_, stop, job) in running)
         {
+            job.Interrupted = true;
             await stop.CancelAsync();
         }
 
-        await Task.WhenAll(_jobs.Values.Select(j => j.Job));
+        await Task.WhenAll(running.Select(j => j.Task));
     }
 
     private static async Task<WebSocket> ConnectAsync(Uri uri, CancellationToken ct)
@@ -67,8 +79,22 @@ public sealed class RecorderHost(RecorderSettings settings, IObjectStore store, 
         return socket;
     }
 
-    private Task ReportAsync(RecorderEvent e) =>
-        valkey.GetSubscriber().PublishAsync(RedisChannel.Literal(RecorderProtocol.EventsChannel), JsonSerializer.Serialize(e, RecorderProtocol.Json));
+    /// <summary>Kept until the API has dealt with it, and said again if Valkey is away for a moment.</summary>
+    private async Task ReportAsync(RecorderEvent e)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                await Recorders.SayAsync(valkey, e);
+                return;
+            }
+            catch (Exception error) when (attempt < 30 && (error is RedisException or TimeoutException))
+            {
+                await Task.Delay(TimeSpan.FromSeconds(2), clock);
+            }
+        }
+    }
 }
 
 /// <summary>Every 5 s: alive, and how many recordings it runs (the API picks the recorder with the most room).</summary>
@@ -82,7 +108,8 @@ public sealed class RecorderRegistration(RecorderHost host, RecorderSettings set
         {
             try
             {
-                await Recorders.ReportAsync(valkey.GetDatabase(), new RecorderInfo(settings.RecorderId, host.Recordings, settings.Capacity, clock.GetUtcNow()));
+                await Recorders.ReportAsync(valkey.GetDatabase(), new RecorderInfo(settings.RecorderId, host.Recordings, host.Closing ? 0 : settings.Capacity, clock.GetUtcNow(),
+                    host.Ids));
             }
             catch (Exception error) when (error is RedisException or TimeoutException)
             {
@@ -98,20 +125,28 @@ public sealed class RecorderControl(RecorderHost host, RecorderSettings settings
 {
     private RedisChannel Channel => RedisChannel.Literal(RecorderProtocol.ControlChannelFor(settings.RecorderId));
 
-    public Task StartAsync(CancellationToken cancellationToken) => valkey.GetSubscriber().SubscribeAsync(Channel, (_, value) =>
+    public Task StartAsync(CancellationToken cancellationToken)
     {
-        try
+        if (Directory.Exists(settings.WorkFolder))
         {
-            if (JsonSerializer.Deserialize<RecorderCommand>(value.ToString(), RecorderProtocol.Json) is { V: RecorderProtocol.Version } command)
+            Directory.Delete(settings.WorkFolder, recursive: true);
+        }
+
+        return valkey.GetSubscriber().SubscribeAsync(Channel, (_, value) =>
+        {
+            try
             {
-                host.Apply(command);
+                if (JsonSerializer.Deserialize<RecorderCommand>(value.ToString(), RecorderProtocol.Json) is { V: RecorderProtocol.Version } command)
+                {
+                    host.Apply(command);
+                }
             }
-        }
-        catch (JsonException error)
-        {
-            log.LogWarning(error, "Dropped a recorder command that is not version 1");
-        }
-    });
+            catch (JsonException error)
+            {
+                log.LogWarning(error, "Dropped a recorder command that is not version 1");
+            }
+        });
+    }
 
     public async Task StopAsync(CancellationToken cancellationToken)
     {

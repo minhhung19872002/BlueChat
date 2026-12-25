@@ -38,6 +38,66 @@ public sealed class RecordingTests(StackFixture stack)
         (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().Should().Be(code);
     }
 
+    /// <summary>A media node and a recorder that keep saying they are there, as real ones do: what they said lasts 15 s only.</summary>
+    private sealed class Alive(IConnectionMultiplexer valkey, Func<MediaNodeInfo> node, Func<RecorderInfo> recorder) : IAsyncDisposable
+    {
+        private readonly CancellationTokenSource _stop = new();
+        private Task _loop = Task.CompletedTask;
+
+        public async Task NowAsync()
+        {
+            await MediaNodes.ReportAsync(valkey.GetDatabase(), node(), new Dictionary<Guid, int>());
+            await Recorders.ReportAsync(valkey.GetDatabase(), recorder());
+        }
+
+        public async Task StartAsync()
+        {
+            // The nodes and recorders of the tests before are gone; a call given to one of them would lose it halfway.
+            var server = valkey.GetServers()[0];
+            foreach (var pattern in new[] { MediaNodes.NodePrefix + "*", RecorderProtocol.KeyFor("*") })
+            {
+                await foreach (var key in server.KeysAsync(valkey.GetDatabase().Database, pattern))
+                {
+                    if ((await valkey.GetDatabase().KeyTypeAsync(key)) == RedisType.String)
+                    {
+                        await valkey.GetDatabase().KeyDeleteAsync(key);
+                    }
+                }
+            }
+
+            await NowAsync();
+            _loop = Task.Run(async () =>
+            {
+                while (!_stop.IsCancellationRequested)
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(3), _stop.Token);
+                    try
+                    {
+                        await NowAsync();
+                    }
+                    catch (Exception error) when (error is RedisException or TimeoutException)
+                    {
+                        // Valkey was slow to answer: said again next time, as real ones do.
+                    }
+                }
+            });
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            await _stop.CancelAsync();
+            await _loop.ContinueWith(_ => { }, TaskScheduler.Default);
+            _stop.Dispose();
+        }
+    }
+
+    private static async Task<Alive> AliveAsync(IConnectionMultiplexer valkey, Func<MediaNodeInfo> node, Func<RecorderInfo> recorder)
+    {
+        var alive = new Alive(valkey, node, recorder);
+        await alive.StartAsync();
+        return alive;
+    }
+
     [Fact]
     public async Task A_meeting_set_to_record_automatically_starts_recording_when_its_organiser_comes_in_and_only_once()
     {
@@ -46,9 +106,9 @@ public sealed class RecordingTests(StackFixture stack)
         var an = await PersonAsync(tenant, "An");
         var recorderId = "rec-" + Guid.NewGuid().ToString("N")[..6];
         await using var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection);
-        await MediaNodes.ReportAsync(valkey.GetDatabase(), new MediaNodeInfo("node-autorec", "wss://node-autorec.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow,
-            "ws://media-autorec:8080"), new Dictionary<Guid, int>());
-        await Recorders.ReportAsync(valkey.GetDatabase(), new RecorderInfo(recorderId, 0, 10, DateTimeOffset.UtcNow));
+        await using var alive = await AliveAsync(valkey, () => new MediaNodeInfo("node-autorec", "wss://node-autorec.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow,
+            "ws://media-autorec:8080"),
+            () => new RecorderInfo(recorderId, 0, 10, DateTimeOffset.UtcNow));
         var commands = new ConcurrentQueue<RecorderCommand>();
         // Other tests' recorders may be live too: whichever is picked, the command is for this call.
         await valkey.GetSubscriber().SubscribeAsync(RedisChannel.Pattern(RecorderProtocol.ControlChannelFor("*")), (_, value) =>
@@ -157,9 +217,9 @@ public sealed class RecordingTests(StackFixture stack)
         var ben = await PersonAsync(tenant, "Ben");
         var recorderId = "rec-" + Guid.NewGuid().ToString("N")[..6];
         await using var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection);
-        await MediaNodes.ReportAsync(valkey.GetDatabase(), new MediaNodeInfo("node-0reca", "wss://node-0reca.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow,
-            "ws://media-reca:8080"), new Dictionary<Guid, int>());
-        await Recorders.ReportAsync(valkey.GetDatabase(), new RecorderInfo(recorderId, 0, 10, DateTimeOffset.UtcNow));
+        await using var alive = await AliveAsync(valkey, () => new MediaNodeInfo("node-0reca", "wss://node-0reca.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow,
+            "ws://media-reca:8080"),
+            () => new RecorderInfo(recorderId, 0, 10, DateTimeOffset.UtcNow));
         var commands = new ConcurrentQueue<RecorderCommand>();
         // Whichever recorder is picked (other tests' recorders may be live too): this call's start.
         await valkey.GetSubscriber().SubscribeAsync(RedisChannel.Pattern(RecorderProtocol.ControlChannelFor("*")),
@@ -192,9 +252,9 @@ public sealed class RecordingTests(StackFixture stack)
         var an = await PersonAsync(tenant, "An");
         var recorderId = "rec-" + Guid.NewGuid().ToString("N")[..6];
         await using var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection);
-        await MediaNodes.ReportAsync(valkey.GetDatabase(), new MediaNodeInfo("node-0rec", "wss://node-0rec.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow,
-            "ws://media-rec:8080"), new Dictionary<Guid, int>());
-        await Recorders.ReportAsync(valkey.GetDatabase(), new RecorderInfo(recorderId, 0, 10, DateTimeOffset.UtcNow));
+        await using var alive = await AliveAsync(valkey, () => new MediaNodeInfo("node-0rec", "wss://node-0rec.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow,
+            "ws://media-rec:8080"),
+            () => new RecorderInfo(recorderId, 0, 10, DateTimeOffset.UtcNow));
         var commands = new ConcurrentQueue<RecorderCommand>();
         await valkey.GetSubscriber().SubscribeAsync(RedisChannel.Literal(RecorderProtocol.ControlChannelFor(recorderId)),
             (_, value) => commands.Enqueue(JsonSerializer.Deserialize<RecorderCommand>(value.ToString(), RecorderProtocol.Json)!));
@@ -394,9 +454,10 @@ public sealed class RecordingTests(StackFixture stack)
         var org = await PersonAsync(tenant, "Organiser");
         var recorderId = "rec-" + Guid.NewGuid().ToString("N")[..6];
         await using var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection);
-        await MediaNodes.ReportAsync(valkey.GetDatabase(), new MediaNodeInfo("node-0rl", "wss://node-0rl.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow,
-            "ws://media-rl:8080"), new Dictionary<Guid, int>());
-        await Recorders.ReportAsync(valkey.GetDatabase(), new RecorderInfo(recorderId, 0, 10, DateTimeOffset.UtcNow));
+        IReadOnlyList<Guid>? has = null; // the recordings the recorder says it has
+        await using var alive = await AliveAsync(valkey, () => new MediaNodeInfo("node-0rl", "wss://node-0rl.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow,
+            "ws://media-rl:8080"),
+            () => new RecorderInfo(recorderId, 0, 10, DateTimeOffset.UtcNow, has));
         // Other tests' recorders may be live too: listen to every recorder and keep this call's commands.
         var commands = new ConcurrentQueue<RecorderCommand>();
         var callId = Guid.Empty;
@@ -407,7 +468,7 @@ public sealed class RecordingTests(StackFixture stack)
         });
         async Task<RecorderCommand> NextAsync()
         {
-            for (var i = 0; i < 200 && commands.IsEmpty; i++) await Task.Delay(25);
+            for (var i = 0; i < 1200 && commands.IsEmpty; i++) await Task.Delay(25);
             commands.TryDequeue(out var command).Should().BeTrue("the recorder was told");
             return command!;
         }
@@ -438,6 +499,50 @@ public sealed class RecordingTests(StackFixture stack)
         (next.Action, next.CallId).Should().Be((RecorderAction.Start, callId));
         next.RecordingId.Should().NotBe(first.RecordingId, "a separate recording takes over");
         (await DataAsync(await org.Client.GetAsync($"/api/v1/calls/{callId}"))).GetProperty("recording").GetBoolean().Should().BeTrue();
+
+        async Task EndedAsync(Guid recording, RecordingStatus expected)
+        {
+            for (var i = 0; i < 1000; i++)
+            {
+                if ((RecordingStatus)(await DataAsync(await org.Client.GetAsync($"/api/v1/recordings/{recording}"))).GetProperty("status").GetInt32() == expected) return;
+                await Task.Delay(25);
+            }
+
+            Assert.Fail($"the recording did not become {expected}");
+        }
+
+        // BUG-233: said while no API listened (nothing was announced): dealt with all the same, and only once.
+        await valkey.GetDatabase().HashSetAsync(RecorderProtocol.Reports, next.RecordingId.ToString("N"), JsonSerializer.Serialize(
+            new RecorderEvent(RecorderProtocol.Version, RecordingOutcome.Ready, next.RecordingId, next.TenantId, 60_000, manifest, Continues: true), RecorderProtocol.Json));
+        await EndedAsync(next.RecordingId, RecordingStatus.Ready);
+        var third = await NextAsync();
+        for (var i = 0; i < 200 && await valkey.GetDatabase().HashExistsAsync(RecorderProtocol.Reports, next.RecordingId.ToString("N")); i++) await Task.Delay(25);
+        (await valkey.GetDatabase().HashExistsAsync(RecorderProtocol.Reports, next.RecordingId.ToString("N"))).Should().BeFalse();
+
+        // Its recorder crashed: a recording that is in no recorder's list ends, and another takes over; one that is in a list stays.
+        var worker = stack.Api.Services.GetServices<Microsoft.Extensions.Hosting.IHostedService>().OfType<RecordingEventsWorker>().Single();
+        var (scope, db) = stack.Db();
+        await using (scope)
+        {
+            await db.Recordings.IgnoreQueryFilters().Where(r => r.Id == third.RecordingId)
+                .ExecuteUpdateAsync(r => r.SetProperty(x => x.CreatedAt, DateTimeOffset.UtcNow.AddMinutes(-10)).SetProperty(x => x.RecorderId, recorderId));
+            has = [third.RecordingId];
+            await alive.NowAsync();
+            await worker.EndLostAsync(CancellationToken.None);
+            await worker.EndLostAsync(CancellationToken.None);
+            (await db.Recordings.IgnoreQueryFilters().Where(r => r.Id == third.RecordingId).Select(r => r.Status).SingleAsync()).Should().Be(RecordingStatus.Recording);
+            has = [];
+            await alive.NowAsync();
+            await worker.EndLostAsync(CancellationToken.None);
+            await worker.EndLostAsync(CancellationToken.None);
+        }
+
+        await EndedAsync(third.RecordingId, RecordingStatus.Failed);
+        (await NextAsync()).Action.Should().Be(RecorderAction.Start);
+
+        // The recorder was only cut off for a while: when it does say the recording is there, it is.
+        await Recorders.SayAsync(valkey, new RecorderEvent(RecorderProtocol.Version, RecordingOutcome.Ready, third.RecordingId, third.TenantId, 60_000, manifest));
+        await EndedAsync(third.RecordingId, RecordingStatus.Ready);
     }
 
     [Fact]
@@ -448,9 +553,9 @@ public sealed class RecordingTests(StackFixture stack)
         var ann = await PersonAsync(tenant, "Ann");
         var gus = await PersonAsync(tenant, "Gus");
         await using var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection);
-        await MediaNodes.ReportAsync(valkey.GetDatabase(), new MediaNodeInfo("node-r12", "wss://node-r12.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow,
-            "ws://media-r12:8080"), new Dictionary<Guid, int>());
-        await Recorders.ReportAsync(valkey.GetDatabase(), new RecorderInfo("r12-" + Guid.NewGuid().ToString("N")[..6], 0, 10, DateTimeOffset.UtcNow));
+        await using var alive = await AliveAsync(valkey, () => new MediaNodeInfo("node-r12", "wss://node-r12.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow,
+            "ws://media-r12:8080"),
+            () => new RecorderInfo("r12-recorder", 0, 10, DateTimeOffset.UtcNow));
         var chat = (await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = gus.Id }))).GetProperty("id").GetGuid();
         var callId = (await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }))).GetProperty("id").GetGuid();
         await DataAsync(await ann.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
@@ -475,9 +580,9 @@ public sealed class RecordingTests(StackFixture stack)
         var bob = await PersonAsync(tenant, "Bob");
         var recorderId = "r11-" + Guid.NewGuid().ToString("N")[..6];
         await using var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection);
-        await MediaNodes.ReportAsync(valkey.GetDatabase(), new MediaNodeInfo("node-r11", "wss://node-r11.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow,
-            "ws://media-r11:8080"), new Dictionary<Guid, int>());
-        await Recorders.ReportAsync(valkey.GetDatabase(), new RecorderInfo(recorderId, 0, 10, DateTimeOffset.UtcNow));
+        await using var alive = await AliveAsync(valkey, () => new MediaNodeInfo("node-r11", "wss://node-r11.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow,
+            "ws://media-r11:8080"),
+            () => new RecorderInfo(recorderId, 0, 10, DateTimeOffset.UtcNow));
         var chat = (await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = bob.Id }))).GetProperty("id").GetGuid();
         var call = await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }));
         call.GetProperty("oneOnOne").GetBoolean().Should().BeTrue();
@@ -533,9 +638,9 @@ public sealed class RecordingTests(StackFixture stack)
         await DataAsync(await admin.Client.PostAsJsonAsync("/api/v1/admin/policies",
             new { type = (int)PolicyType.Meeting, name = "Global", settings = new { explicitRecordingConsent = "Enabled" } }));
         await using var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection);
-        await MediaNodes.ReportAsync(valkey.GetDatabase(), new MediaNodeInfo("node-rc", "wss://node-rc.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow,
-            "ws://media-rc:8080"), new Dictionary<Guid, int>());
-        await Recorders.ReportAsync(valkey.GetDatabase(), new RecorderInfo("rc-" + Guid.NewGuid().ToString("N")[..6], 0, 10, DateTimeOffset.UtcNow));
+        await using var alive = await AliveAsync(valkey, () => new MediaNodeInfo("node-rc", "wss://node-rc.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow,
+            "ws://media-rc:8080"),
+            () => new RecorderInfo("rc-recorder", 0, 10, DateTimeOffset.UtcNow));
         var chat = (await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
         {
             title = "Consent", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC",

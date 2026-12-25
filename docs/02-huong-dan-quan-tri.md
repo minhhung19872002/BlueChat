@@ -43,6 +43,7 @@ cấp (`docs/03`).
 - **Town hall**: khi nút chứa cuộc gọi đã dùng 80 % sức chứa, khán giả sang nút khác và nút đó nhận luồng từ nút gốc qua
   WebSocket nội bộ (`BC_MEDIA_INTERNAL_URL`, docs/00 D62). Mỗi nút cần IP công khai và cổng media riêng.
 - **Bộ ghi**: nhiều bản `recorder` với `BC_RECORDER_ID` khác nhau; mỗi bản ghi tối đa `BC_RECORDER_CAPACITY` cuộc họp.
+  Tệp đang ghi nằm ở volume `recorderwork`: chừa đĩa 1,5 GB cho mỗi cuộc họp ghi cùng lúc. Tắt bộ ghi có thể mất vài phút vì nó tải tệp lên trước.
 
 ## 4. Trang Quản trị (trong ứng dụng)
 

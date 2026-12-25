@@ -3231,3 +3231,17 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 
 Đã thử thật ngày 2026-12-24 với BlueAdmin dev và BlueID dev (`admin@acme.test`): thẻ hiện đúng bản en, API trả đúng bản vi, `SHOWN`, `CLICKED`,
 `DISMISSED` được nhận, đóng rồi tải lại trang thì không hiện nữa. Máy chủ thật chưa khai `BC_BLUEADMIN_URL`: chờ BlueAdmin bản thật có phần này.
+
+## D140. Bản ghi không mất khi có trục trặc (2026-12-25, BUG-232, BUG-233, BUG-234)
+
+- Kết nối giữa bộ ghi và nút media đứt giữa chừng: giữ phần đã ghi (`Ready`) và, nếu đã ghi được ít nhất 10 giây, bản khác ghi tiếp khi cuộc gọi còn.
+  Kho lưu trữ trả lỗi thì thử lại sau 2, 10, 30, 60 giây.
+- Bộ ghi tắt (cập nhật máy chủ): dừng, tải tệp lên, báo `Ready` với `Continues`; compose cho nó 10 phút. API thử cho bản khác ghi tiếp trong 5 phút, chờ
+  tới khi có bộ ghi và nút media.
+- Lời báo của bộ ghi nằm trong `bc:recorder:reports` (id bản ghi → sự kiện) tới khi API xử lý xong; kênh `bc:recorder:events` chỉ để biết ngay. API xem lại
+  mỗi 15 giây, mỗi bản ghi một API xử lý tại một thời điểm.
+- `RecorderInfo.Ids`: các bản bộ ghi đang giữ. Bản ghi vắng mặt hai lần liền (cách nhau một phút) khỏi danh sách của mọi bộ ghi còn sống thì thành `Failed`
+  (`recorder_lost`) và bản khác ghi tiếp; nếu sau đó bộ ghi báo `Ready` thì tính là có.
+- Thư mục tạm nằm trên đĩa (volume `recorderwork`, thay tmpfs của D44): tmpfs tính vào giới hạn 1 GB bộ nhớ của container. Mỗi bộ ghi một thư mục con, xoá
+  khi khởi động. Chưa cứu phần đã ghi của một bộ ghi bị sập.
+- Kiểm: `RecorderJobTests`, `RecordingTests`. Chưa thử tắt bộ ghi trong container thật.

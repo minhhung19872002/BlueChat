@@ -387,11 +387,11 @@ public sealed class GetRecordingHandler(BlueChatDbContext db, CallAccess access,
 public sealed class RecordingContinuation(BlueChatDbContext db, IMediator mediator, Microsoft.Extensions.Logging.ILogger<RecordingContinuation> logger)
     : IRecordingContinuation
 {
-    public async Task ContinueAsync(Guid callId, CancellationToken ct)
+    public async Task<bool> ContinueAsync(Guid callId, CancellationToken ct)
     {
         if (!await db.Calls.AnyAsync(c => c.Id == callId && c.State != CallState.Ended, ct))
         {
-            return;
+            return true;
         }
 
         try
@@ -400,10 +400,12 @@ public sealed class RecordingContinuation(BlueChatDbContext db, IMediator mediat
             var audioOnly = await db.Recordings.AsNoTracking().Where(r => r.CallId == callId).OrderByDescending(r => r.CreatedAt)
                 .Select(r => r.AudioOnly).FirstOrDefaultAsync(ct);
             await mediator.Send(new SetRecording(callId, true, Continuing: true, AudioOnly: audioOnly), ct);
+            return true;
         }
         catch (AppException error)
         {
             Microsoft.Extensions.Logging.LoggerExtensions.LogInformation(logger, "The recording of call {Call} did not continue: {Code}", callId, error.Code);
+            return error.Code is not ("recorder_unavailable" or "media_unavailable");
         }
     }
 }

@@ -59,8 +59,16 @@ public sealed class RecorderJobTests : IAsyncLifetime
     {
         public ConcurrentDictionary<string, byte[]> Objects { get; } = new();
 
+        /// <summary>How many times storing fails before the store is back.</summary>
+        public int AwayFor;
+
         public Task PutAsync(string bucket, string key, ReadOnlyMemory<byte> content, string contentType, CancellationToken ct)
         {
+            if (Interlocked.Decrement(ref AwayFor) >= 0)
+            {
+                throw new HttpRequestException("S3 answered 503");
+            }
+
             Objects[$"{bucket}/{key}"] = content.ToArray();
             return Task.CompletedTask;
         }
@@ -99,6 +107,30 @@ public sealed class RecorderJobTests : IAsyncLifetime
         return socket;
     }
 
+    /// <summary>Reads what the person in the call is sent until it says the call is being recorded.</summary>
+    private static async Task ToldOfRecordingAsync(WebSocket socket)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var buffer = new byte[256 * 1024];
+        while (true)
+        {
+            var length = 0;
+            WebSocketReceiveResult part;
+            do
+            {
+                part = await socket.ReceiveAsync(new ArraySegment<byte>(buffer, length, buffer.Length - length), timeout.Token);
+                length += part.Count;
+            }
+            while (!part.EndOfMessage);
+
+            using var message = JsonDocument.Parse(buffer.AsMemory(0, length));
+            if (message.RootElement.GetProperty("type").GetString() == "recording")
+            {
+                return;
+            }
+        }
+    }
+
     private (RecordingJob Job, MemoryStore Store, List<RecorderEvent> Reports, RecorderCommand Command) Job(Guid call, RecordingLimits? limits = null)
     {
         var command = new RecorderCommand(1, RecorderAction.Start, Guid.NewGuid(), Guid.NewGuid(), call, $"ws://localhost{MediaNodeHost.RecordPath}",
@@ -120,7 +152,7 @@ public sealed class RecorderJobTests : IAsyncLifetime
         }
 
         var job = new RecordingJob(command, settings, store, ConnectAsync, e => { reports.Add(e); return Task.CompletedTask; }, TimeProvider.System,
-            NullLogger.Instance, TimeSpan.FromSeconds(3), limits);
+            NullLogger.Instance, TimeSpan.FromSeconds(3), limits) { UploadAgainAfter = [TimeSpan.Zero, TimeSpan.Zero] };
         return (job, store, reports, command);
     }
 
@@ -156,10 +188,12 @@ public sealed class RecorderJobTests : IAsyncLifetime
         var (job, _, reports, _) = Job(call);
         using var stop = new CancellationTokenSource();
         var running = job.RunAsync(stop.Token);
+        // Stopped once it records: people in the call are told so.
+        await ToldOfRecordingAsync(lan);
         await Task.Delay(300);
         await stop.CancelAsync();
         await running.WaitAsync(TimeSpan.FromSeconds(10));
-        reports.Should().ContainSingle().Which.Outcome.Should().Be(RecordingOutcome.Ready);
+        reports.Should().ContainSingle().Which.Should().Match<RecorderEvent>(e => e.Outcome == RecordingOutcome.Ready && !e.Continues);
         lan.State.Should().Be(WebSocketState.Open, "the call goes on");
     }
 
@@ -176,6 +210,116 @@ public sealed class RecorderJobTests : IAsyncLifetime
         await job.RunAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
         reports.Should().ContainSingle().Which.Should().Match<RecorderEvent>(e => e.Outcome == RecordingOutcome.Ready && e.Continues);
         lan.State.Should().Be(WebSocketState.Open, "the call goes on");
+    }
+
+    [Fact]
+    public async Task A_recorder_that_shuts_down_finishes_its_recording_and_another_takes_over()
+    {
+        var call = Guid.NewGuid();
+        var lan = await JoinAsync(call);
+        await Task.Delay(200);
+        var (job, _, reports, _) = Job(call);
+        using var stop = new CancellationTokenSource();
+        var running = job.RunAsync(stop.Token);
+        await ToldOfRecordingAsync(lan);
+        job.Interrupted = true;
+        await stop.CancelAsync();
+        await running.WaitAsync(TimeSpan.FromSeconds(10));
+        reports.Should().ContainSingle().Which.Should().Match<RecorderEvent>(e => e.Outcome == RecordingOutcome.Ready && e.Continues);
+    }
+
+    [Theory]
+    [InlineData(300, false)]
+    [InlineData(11_000, true)]
+    public async Task A_connection_that_breaks_keeps_what_was_recorded_and_a_new_recording_takes_over(int afterMs, bool continues)
+    {
+        // BUG-232: the node restarting or the network dropping threw away everything recorded so far.
+        var call = Guid.NewGuid();
+        var (_, store, reports, command) = Job(call);
+        var clock = new FakeClock();
+        var settings = new RecorderSettings("rec-test", 4, Path.Combine(Path.GetTempPath(), "bc-recorder-test-" + Guid.NewGuid().ToString("N")), "bc-recordings");
+        var socket = new BreakingSocket(() => clock.Now += TimeSpan.FromMilliseconds(afterMs));
+        var job = new RecordingJob(command, settings, store, (_, _) => Task.FromResult<WebSocket>(socket), e => { reports.Add(e); return Task.CompletedTask; }, clock,
+            NullLogger.Instance);
+        await job.RunAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
+        reports.Should().ContainSingle().Which.Should().Match<RecorderEvent>(e => e.Outcome == RecordingOutcome.Ready && e.Continues == continues);
+        store.Objects.Should().ContainKey($"bc-recordings/{RecorderProtocol.ObjectKey(command.TenantId, command.RecordingId, RecordingSession.ManifestFile)}");
+    }
+
+    [Theory]
+    [InlineData(2, RecordingOutcome.Ready)]
+    [InlineData(3, RecordingOutcome.Failed)]
+    public async Task A_store_that_is_away_for_a_moment_does_not_cost_the_recording(int away, RecordingOutcome outcome)
+    {
+        var call = Guid.NewGuid();
+        var lan = await JoinAsync(call);
+        await Task.Delay(200);
+        var (job, store, reports, _) = Job(call, new RecordingLimits(TimeSpan.FromMilliseconds(300), 1_500_000_000));
+        store.AwayFor = away;
+        await job.RunAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
+        reports.Should().ContainSingle().Which.Outcome.Should().Be(outcome);
+        lan.State.Should().Be(WebSocketState.Open);
+    }
+
+    [Fact]
+    public async Task A_recording_stopped_before_it_reached_the_call_is_reported_too()
+    {
+        var (job, _, reports, _) = Job(Guid.NewGuid()); // nobody is in this call, so the recorder keeps trying
+        using var stop = new CancellationTokenSource(300);
+        await job.RunAsync(stop.Token).WaitAsync(TimeSpan.FromSeconds(10));
+        reports.Should().ContainSingle().Which.Outcome.Should().Be(RecordingOutcome.Failed);
+    }
+
+    private sealed class FakeClock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = DateTimeOffset.UtcNow;
+
+        public override DateTimeOffset GetUtcNow() => Now;
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public override long GetTimestamp() => Now.UtcTicks;
+    }
+
+    /// <summary>Says who is sharing, as the node does first, then breaks as a ClientWebSocket does when its peer is gone.</summary>
+    private sealed class BreakingSocket(Action beforeBreaking) : WebSocket
+    {
+        private int _reads;
+        private WebSocketState _state = WebSocketState.Open;
+
+        public override WebSocketCloseStatus? CloseStatus => null;
+
+        public override string? CloseStatusDescription => null;
+
+        public override WebSocketState State => _state;
+
+        public override string? SubProtocol => null;
+
+        public override Task<WebSocketReceiveResult> ReceiveAsync(ArraySegment<byte> buffer, CancellationToken cancellationToken)
+        {
+            if (_reads++ > 0)
+            {
+                beforeBreaking();
+                _state = WebSocketState.Aborted;
+                throw new WebSocketException(WebSocketError.ConnectionClosedPrematurely);
+            }
+
+            var first = JsonSerializer.SerializeToUtf8Bytes(new { v = 1, type = "screens", participants = Array.Empty<string>() });
+            first.CopyTo(buffer.AsSpan());
+            return Task.FromResult(new WebSocketReceiveResult(first.Length, WebSocketMessageType.Text, true));
+        }
+
+        public override Task SendAsync(ArraySegment<byte> buffer, WebSocketMessageType messageType, bool endOfMessage, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public override Task CloseAsync(WebSocketCloseStatus closeStatus, string? statusDescription, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public override Task CloseOutputAsync(WebSocketCloseStatus closeStatus, string? statusDescription, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public override void Abort() => _state = WebSocketState.Aborted;
+
+        public override void Dispose()
+        {
+        }
     }
 
     [Fact]
