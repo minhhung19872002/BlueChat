@@ -2,6 +2,7 @@ import { inDesktopApp, onHost, ringEndHost, ringHost } from "../desktop/bridge";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSession } from "../store/session";
+import { useSpeaks } from "../layout/voice";
 import { startRing, startWaitingBeep, type RingtoneName } from "./ringtone";
 
 const QUICK_REPLIES = ["call.replyLater", "call.replyBusy", "call.replyText"] as const;
@@ -37,8 +38,10 @@ export function IncomingCall({ callerName, video, screenShare = false, scamSuspe
   // "Play sound with incoming calls" (T-571): off, the call shows without ringing.
   const callSounds = useSession((state) => state.settings.callSounds ?? true);
   const waitingBeep = useSession((state) => state.settings.callWaitingBeep !== false);
-  useEffect(() => !callSounds || quiet ? undefined : waiting ? (waitingBeep ? startWaitingBeep() : undefined) : startRing(ringtone),
-    [ringtone, callSounds, quiet, waiting, waitingBeep]);
+  // Shown in every window, heard from one (BUG-236).
+  const speaks = useSpeaks();
+  useEffect(() => !callSounds || quiet || !speaks ? undefined : waiting ? (waitingBeep ? startWaitingBeep() : undefined) : startRing(ringtone),
+    [ringtone, callSounds, quiet, speaks, waiting, waitingBeep]);
   // Microsoft Support "Keyboard shortcuts for Microsoft Teams" (read 2026-12-14): "Accept video call." Ctrl+Shift+A, "Accept audio
   // call." Ctrl+Shift+S, "Decline call." Ctrl+Shift+D (T-389); the web app accepts with Alt+Shift+A and Alt+Shift+S (T-433), which a
   // browser does not keep for itself. Both work everywhere; the buttons name the one for where BlueChat runs.

@@ -341,7 +341,7 @@ public sealed class AdminCenterTests(StackFixture stack)
         (info.GetProperty("kind").GetString(), string.Join(",", info.GetProperty("periods").EnumerateArray().Select(p => p.GetString())))
             .Should().Be(("PER_USER", "D7,D30"));
         info.GetProperty("columns").EnumerateArray().Select(c => c.GetProperty("key").GetString())
-            .Should().Equal("user", "communication", "meetings", "teamwork", "mobility");
+            .Should().Equal("user", "communication", "meetings", "teamwork", "mobility", "lastActivityDate");
 
         var rows = (await EnvelopeAsync(await admin.GetAsync("/blueadmin/v1/reports/adoption?period=D7"), HttpStatusCode.OK)).GetProperty("data").GetProperty("rows");
         // Only people with something to count: not the administrator, not Cat.
@@ -349,6 +349,8 @@ public sealed class AdminCenterTests(StackFixture stack)
         int Value(int row, string key) => rows[row].GetProperty(key).GetInt32();
         (Value(0, "communication"), Value(0, "meetings"), Value(0, "teamwork"), Value(0, "mobility")).Should().Be((2, 0, 1, 0));
         (Value(1, "communication"), Value(1, "meetings"), Value(1, "teamwork"), Value(1, "mobility")).Should().Be((0, 1, 0, 2));
+        // The last day with any of them, also when only a phone was used.
+        rows.EnumerateArray().Select(row => row.GetProperty("lastActivityDate").GetString()).Should().AllBe(today.AddDays(-1).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
         FirstCode(await EnvelopeAsync(await admin.GetAsync("/blueadmin/v1/reports/adoption?period=D90"), HttpStatusCode.BadRequest)).Should().Be("period_unsupported");
     }
 

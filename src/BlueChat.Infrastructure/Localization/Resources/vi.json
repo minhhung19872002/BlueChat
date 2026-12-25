@@ -799,6 +799,7 @@
   "admin_center.report.adoption.help": "Số ngày trong kỳ mỗi người nhắn tin, họp, đăng trong kênh nhóm và dùng ứng dụng trên điện thoại.",
   "admin_center.report.col.communication": "Giao tiếp (ngày)",
   "admin_center.report.col.teamwork": "Làm việc nhóm (ngày)",
+  "admin_center.report.col.lastActivityDate": "Ngày hoạt động gần nhất (UTC)",
   "admin_center.report.col.mobility": "Di động (ngày)",
   "error.report_not_found": "BlueChat không có báo cáo này.",
   "error.period_unsupported": "Báo cáo này không có kỳ đó.",

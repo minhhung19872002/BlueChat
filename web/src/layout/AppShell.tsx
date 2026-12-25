@@ -23,6 +23,7 @@ import { useBannerStyle } from "../notify/bannerStyle";
 import { AvailabilityAlerts } from "../notify/AvailabilityAlerts";
 import { OrganisationMessageCard } from "../notify/OrganisationMessageCard";
 import { isPopOutWindow, popOutNewChat } from "./popOut";
+import { shareVoice, useSpeaks } from "./voice";
 import { SETTABLE, WORK_LOCATIONS, chooseStatus, chooseWorkLocation, statusLabelKey, workLocationLabelKey } from "../presence/StatusMenu";
 // The status message dialog (antd select, input, modal) loads when first opened (docs/00 D71).
 const StatusMessageDialog = lazy(() => import("../presence/StatusMessageDialog").then((m) => ({ default: m.StatusMessageDialog })));
@@ -93,6 +94,10 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
   const settings = useSession((s) => s.settings);
   const joinBar = useJoinBarShown();
   useBannerStyle();
+  // Notices come once, not from every popped-out window too (BUG-236).
+  useEffect(() => preview ? undefined : shareVoice(), [preview]);
+  const speaks = useSpeaks();
+  const notices = !preview && me != null && (speaks || !isPopOutWindow());
   const appBarLabels = settings?.appBarLabels !== false;
   // Auto collapse (T-775): selecting an app folds the bar to its icons; pointing at the bar opens it again.
   const rail = useAutoCollapse(settings?.autoCollapseAppBar === true && appBarLabels);
@@ -243,10 +248,10 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
         </Tooltip>}
         {!preview && userButton}
         {!preview && me && <PresenceHeartbeat />}
-        {!preview && me && <InAppNotifications />}
-        {!preview && me && !me.isGuest && settings.meetingStartNotifications !== false && <MeetingStartAlerts />}
-        {!preview && me && !me.isGuest && joinBar && <MeetingJoinBar />}
-        {!preview && me && <AvailabilityAlerts />}
+        {notices && <InAppNotifications />}
+        {notices && !me.isGuest && settings.meetingStartNotifications !== false && <MeetingStartAlerts />}
+        {notices && !me.isGuest && joinBar && <MeetingJoinBar />}
+        {notices && <AvailabilityAlerts />}
         {!preview && me && !me.isGuest && !isPopOutWindow() && <OrganisationMessageCard />}
         {!preview && <DesktopBridge />}
         {!preview && messageOpen && <Suspense fallback={null}><StatusMessageDialog open onClose={() => setMessageOpen(false)} /></Suspense>}

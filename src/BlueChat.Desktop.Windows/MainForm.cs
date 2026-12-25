@@ -172,14 +172,7 @@ internal sealed class MainForm : Form
             }
         };
         // The microphone and camera for calls, and showing the screen, for the organisation's server only; nothing else.
-        core.PermissionRequested += (_, e) =>
-        {
-            e.State = Uri.TryCreate(e.Uri, UriKind.Absolute, out var origin) && DesktopLinks.IsInside(origin, _server)
-                && e.PermissionKind is CoreWebView2PermissionKind.Microphone or CoreWebView2PermissionKind.Camera
-                    or CoreWebView2PermissionKind.ClipboardRead or CoreWebView2PermissionKind.Notifications
-                ? CoreWebView2PermissionState.Allow
-                : CoreWebView2PermissionState.Deny;
-        };
+        core.PermissionRequested += (_, e) => e.State = PermissionFor(e, _server);
         core.WebMessageReceived += (_, e) => OnWebMessage(e);
         // Ctrl+= / Ctrl+- / Ctrl+0 zoom the window (T-694); the level chosen comes back on the next start.
         _web.ZoomFactor = DesktopZoom.Restore(_settings.Zoom);
@@ -282,6 +275,14 @@ internal sealed class MainForm : Form
             return null; // offline: the server's own pages still work
         }
     }
+
+    /// <summary>What a page may use: the microphone and camera, the clipboard and notifications, for the organisation's server only.</summary>
+    internal static CoreWebView2PermissionState PermissionFor(CoreWebView2PermissionRequestedEventArgs e, Uri server) =>
+        Uri.TryCreate(e.Uri, UriKind.Absolute, out var origin) && DesktopLinks.IsInside(origin, server)
+            && e.PermissionKind is CoreWebView2PermissionKind.Microphone or CoreWebView2PermissionKind.Camera
+                or CoreWebView2PermissionKind.ClipboardRead or CoreWebView2PermissionKind.Notifications
+            ? CoreWebView2PermissionState.Allow
+            : CoreWebView2PermissionState.Deny;
 
     private (FormBorderStyle Border, FormWindowState State)? _beforeFullScreen;
 
@@ -500,42 +501,26 @@ internal sealed class MainForm : Form
         base.OnFormClosing(e);
     }
 
-    /// <summary>
-    /// Before the app goes away: the page says whether something is under way (a call, messages being sent), as it tells a browser that
-    /// closes it, and the person is asked; then the page hangs up, so the other person is not left waiting (BUG-235). False: stay.
-    /// </summary>
+    /// <summary>Before the app goes away, every window's page is asked (<see cref="PageLeave"/>). False: stay.</summary>
     private async Task<bool> LeavePageAsync()
     {
-        if (_web.CoreWebView2 is null)
+        var pages = _popOuts.Where(w => !w.IsDisposed).Select(w => w.Page).Append(_web.CoreWebView2).OfType<CoreWebView2>().ToList();
+        foreach (var page in pages)
         {
-            return true;
+            // One question for the whole app, whichever window has the call.
+            if (await PageLeave.IsBusyAsync(page))
+            {
+                if (!PageLeave.Confirm(this))
+                {
+                    return false;
+                }
+
+                break;
+            }
         }
 
-        if (await RunInPageAsync("window.dispatchEvent(new Event('beforeunload', { cancelable: true }))") == "false"
-            && MessageBox.Show(Texts.QuitQuestion, "BlueChat", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
-        {
-            return false;
-        }
-
-        if (await RunInPageAsync("window.dispatchEvent(new Event('pagehide'))") is not null)
-        {
-            await Task.Delay(700); // the time its last request needs to leave
-        }
-
+        await PageLeave.SayGoodbyeAsync(pages);
         return true;
-    }
-
-    /// <summary>The script's result as JSON, or null when the page does not answer within two seconds.</summary>
-    private async Task<string?> RunInPageAsync(string script)
-    {
-        try
-        {
-            return await _web.CoreWebView2.ExecuteScriptAsync(script).WaitAsync(TimeSpan.FromSeconds(2));
-        }
-        catch (Exception e) when (e is TimeoutException or InvalidOperationException or System.Runtime.InteropServices.COMException)
-        {
-            return null;
-        }
     }
 
     private void Quit()

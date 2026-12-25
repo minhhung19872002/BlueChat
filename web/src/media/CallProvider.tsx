@@ -25,7 +25,8 @@ import { CALL_SURVEY_ONE_IN, CallSurvey, surveysOn } from "./CallSurvey";
 import "./calls.css";
 import { useActiveCall } from "./activeCall";
 import { useSession } from "../store/session";
-import { captureProtectionHost } from "../desktop/bridge";
+import { captureProtectionHost, inDesktopApp } from "../desktop/bridge";
+import { isPopOutWindow } from "../layout/popOut";
 import { useAskBeforeLeaving } from "../modules/chat/useAskBeforeLeaving";
 import { voicemailApi, type VoicemailTarget } from "../api/voicemail";
 import { LeaveVoicemail } from "./LeaveVoicemail";
@@ -589,7 +590,8 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
     <CallContext.Provider value={value}>
       {children}
       {survey && !active && <CallSurvey callId={survey} onDone={() => setSurvey(null)} />}
-      {ringing && active?.call.id !== ringing.call.id && <IncomingCall key={ringing.call.id} callId={ringing.call.id} callerName={ringing.callerName} groupCall={ringing.groupCall === true} place={ringing.place ?? null} video={ringing.call.video}
+      {/* The desktop app rings in its main window, or on its card while that is hidden (T-945), not in a popped-out chat as well (BUG-236). */}
+      {ringing && !(isPopOutWindow() && inDesktopApp()) && active?.call.id !== ringing.call.id && <IncomingCall key={ringing.call.id} callId={ringing.call.id} callerName={ringing.callerName} groupCall={ringing.groupCall === true} place={ringing.place ?? null} video={ringing.call.video}
         screenShare={ringing.call.screenShare === true} waiting={active !== null} topic={ringingContext?.topic ?? null}
         scamSuspected={ringing.scamSuspected === true} onBehalfOf={ringing.onBehalfOf ?? null}
         quiet={ringing.onBehalfOfId != null && groupNotifications?.[ringing.onBehalfOfId] === "banner"}

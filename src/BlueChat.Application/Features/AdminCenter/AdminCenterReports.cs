@@ -37,7 +37,7 @@ internal sealed record DailyNetworkExperience(DateOnly Day, string? Network, int
 
 internal sealed record DailyDevices(DateOnly Day, int Users, int Web, int Desktop, int Mobile);
 
-internal sealed record AdoptionDays(Guid UserId, int Communication, int Meetings, int Teamwork, int Mobility);
+internal sealed record AdoptionDays(Guid UserId, int Communication, int Meetings, int Teamwork, int Mobility, DateOnly LastDay);
 
 /// <summary>
 /// Usage reports for BlueAdmin (contract 10, docs/00 D81), days in UTC up to yesterday: <c>activeUsers</c> (people who wrote or joined
@@ -63,7 +63,7 @@ internal static class AdminCenterReportBook
             Column("meetingsAttended", "int"), Column("callMinutes", "int"),
         ]),
         Info("adoption", "PER_USER", ["D7", "D30"],
-            [Column("user", "user"), Column("communication", "int"), Column("meetings", "int"), Column("teamwork", "int"), Column("mobility", "int")]),
+            [Column("user", "user"), Column("communication", "int"), Column("meetings", "int"), Column("teamwork", "int"), Column("mobility", "int"), Column("lastActivityDate", "date")]),
         Info("experience", "DAILY", ["D7", "D30"], [Column("date", "date"), Column("sessions", "int", true), Column("poorSessions", "int", true)]),
         Info("deviceUsage", "DAILY", Days.Keys.ToList(),
             [Column("date", "date"), Column("users", "int", true), Column("web", "int", true), Column("desktop", "int", true), Column("mobile", "int", true)]),
@@ -229,7 +229,7 @@ internal static class AdminCenterReportBook
                     SELECT user_id, count(DISTINCT day) FILTER (WHERE kind = 'communication')::int AS communication,
                         count(DISTINCT day) FILTER (WHERE kind = 'meetings')::int AS meetings,
                         count(DISTINCT day) FILTER (WHERE kind = 'teamwork')::int AS teamwork,
-                        count(DISTINCT day) FILTER (WHERE kind = 'mobility')::int AS mobility
+                        count(DISTINCT day) FILTER (WHERE kind = 'mobility')::int AS mobility, max(day) AS last_day
                     FROM act GROUP BY user_id
                     """).ToListAsync(ct);
                 var adopters = days.Select(d => d.UserId).ToList();
@@ -241,6 +241,7 @@ internal static class AdminCenterReportBook
                     {
                         ["user"] = new AdminCenterReportUser(people[d.UserId].BlueIdUserId, people[d.UserId].DisplayName, people[d.UserId].Email),
                         ["communication"] = d.Communication, ["meetings"] = d.Meetings, ["teamwork"] = d.Teamwork, ["mobility"] = d.Mobility,
+                        ["lastActivityDate"] = Date(d.LastDay),
                     }));
                 break;
             default:

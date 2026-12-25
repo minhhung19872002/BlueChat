@@ -2078,6 +2078,7 @@ phẩm 1.0 (`BlueAdmin docs/05-hop-dong-quan-tri.md`). BlueChat cài dưới `{A
 - Điểm áp dụng (P-CHAT-12, hợp đồng 10.3, 2026-12-07): `adoption` theo người, kỳ D7/D30, mỗi cột là **số ngày** trong kỳ có hoạt động:
   `communication` = viết tin trong chat (không tính kênh), `meetings` = vào phòng của một cuộc họp hoặc tạo cuộc họp (người tổ chức, tính
   ngày tạo), `teamwork` = bài hoặc trả lời trong kênh nhóm, `mobility` = dùng BlueChat trên Android/iOS (`admin.device_activity`, T-241).
+  `lastActivityDate` (P-CHAT-19, 2026-12-25) = ngày cuối cùng trong kỳ có hoạt động ở bất kỳ hạng mục nào (UTC).
   Chỉ người có ít nhất một hạng mục > 0, xếp theo tên. Cuộc gọi thường không tính là họp (hợp đồng chỉ nói cuộc họp).
 - Chất lượng kết nối (P-CHAT-13, hợp đồng 10.4, 2026-12-08): `experience` theo ngày, kỳ D7/D30, cột `sessions`, `poorSessions`. Một
   phiên là một người trong một cuộc gọi hay cuộc họp mà trình duyệt đã báo chất lượng (T-242, D53) có ít nhất một phút được phân loại;

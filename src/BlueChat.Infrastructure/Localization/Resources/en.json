@@ -799,6 +799,7 @@
   "admin_center.report.adoption.help": "Days in the period each person wrote in chats, met, posted in team channels and used the phone app.",
   "admin_center.report.col.communication": "Communication (days)",
   "admin_center.report.col.teamwork": "Teamwork (days)",
+  "admin_center.report.col.lastActivityDate": "Last active day (UTC)",
   "admin_center.report.col.mobility": "Mobility (days)",
   "error.report_not_found": "BlueChat has no such report.",
   "error.period_unsupported": "This report does not cover that period.",

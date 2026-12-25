@@ -7,6 +7,8 @@ vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => k
 const startRing = vi.fn((_tone: string) => () => undefined);
 const startWaitingBeep = vi.fn(() => () => undefined);
 vi.mock("./ringtone", () => ({ startRing: (tone: string) => startRing(tone), startWaitingBeep: () => startWaitingBeep() }));
+let speaks = true;
+vi.mock("../layout/voice", () => ({ useSpeaks: () => speaks }));
 afterEach(cleanup);
 
 const noop = () => undefined;
@@ -43,6 +45,17 @@ describe("an incoming call", () => {
     unmount();
     expect(posted.at(-1)).toEqual({ type: "ringEnd" });
     delete (window as unknown as { chrome?: unknown }).chrome;
+  });
+
+  it("is shown but not heard in a window that leaves the sound to another (BUG-236)", () => {
+    startRing.mockClear();
+    speaks = false;
+    const { rerender } = render(<IncomingCall callerName="Alice" video={false} onAccept={noop} onDecline={noop} onReply={noop} />);
+    expect(screen.getByRole("alertdialog")).toBeTruthy();
+    expect(startRing).not.toHaveBeenCalled();
+    speaks = true;
+    rerender(<IncomingCall callerName="Alice" video={false} onAccept={noop} onDecline={noop} onReply={noop} />);
+    expect(startRing).toHaveBeenCalledTimes(1);
   });
 
   it("shows a call group's call without ringing when I set it to Banner (T-767)", () => {

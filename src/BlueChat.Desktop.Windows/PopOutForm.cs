@@ -18,6 +18,35 @@ internal sealed class PopOutForm : Form
     /// <summary>The page the window shows now, as path and query.</summary>
     public string Address => _web.CoreWebView2 is { } core && Uri.TryCreate(core.Source, UriKind.Absolute, out var now) && now.Scheme != "about" ? now.PathAndQuery : _opened;
 
+    public CoreWebView2? Page => _web.CoreWebView2;
+
+    private bool _left;
+
+    /// <summary>A call in this window: asked first, then hung up at once (BUG-236).</summary>
+    protected override async void OnFormClosing(FormClosingEventArgs e)
+    {
+        if (_left || e.CloseReason != CloseReason.UserClosing || Page is not { } page)
+        {
+            base.OnFormClosing(e);
+            return;
+        }
+
+        e.Cancel = true;
+        base.OnFormClosing(e);
+        if (await PageLeave.IsBusyAsync(page))
+        {
+            if (!PageLeave.Confirm(this))
+            {
+                return;
+            }
+
+            await PageLeave.SayGoodbyeAsync([page]);
+        }
+
+        _left = true;
+        Close();
+    }
+
     public PopOutForm(CoreWebView2Environment environment, Uri target, Uri server, Uri? signIn, Icon? icon, bool topMost,
         Action<Uri> openPopOut, Action<Uri> openInMain, Action<Uri> openOutside)
     {
@@ -48,6 +77,7 @@ internal sealed class PopOutForm : Form
                 e.Cancel = true;
                 openOutside(uri);
             };
+            core.PermissionRequested += (_, e) => e.State = MainForm.PermissionFor(e, server);
             core.NewWindowRequested += (_, e) =>
             {
                 e.Handled = true;
