@@ -197,6 +197,22 @@ const rows = [
     // Calling back from the history.
     await a.locator('.bc-calls').getByText(/Đã từ chối|Gọi đi/).first().waitFor();
   } },
+  { id: 'BUG-235', title: 'Đóng hẳn trang khi đang gọi 1-1: người kia thấy cuộc gọi kết thúc ngay', async check(x) {
+    const { a, b, direct, mb, ma } = x;
+    await call(x, a, direct, mb.displayName, false, [b]);
+    await ringing(b).getByRole('button', { name: 'Nghe', exact: true }).click();
+    await control(a, 'Rời cuộc gọi').waitFor();
+    await control(b, 'Rời cuộc gọi').waitFor();
+    await b.waitForTimeout(3000);
+    // The browser asks first; the person closes it all the same.
+    b.once('dialog', (dialog) => dialog.accept());
+    const at = Date.now();
+    await b.close({ runBeforeUnload: true });
+    await control(a, 'Rời cuộc gọi').waitFor({ state: 'hidden', timeout: 8000 });
+    console.log(`     over for ${ma.displayName} after ${Date.now() - at} ms`);
+    x.b = await b.context().newPage();
+    await x.b.goto(`${base}/activity`);
+  } },
 ];
 
 await runGroup('calls', setup, rows.map((row) => ({ ...row, check: (x, size) => row.check(Object.assign(x, { size }), size) })), { only: process.env.ONLY?.split(',') });

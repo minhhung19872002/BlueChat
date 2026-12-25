@@ -20,6 +20,10 @@ internal static class Texts
 
     public static string Quit => Vietnamese ? "Thoát" : "Quit";
 
+    public static string QuitQuestion => Vietnamese
+        ? "Bạn đang trong cuộc gọi hoặc còn tin nhắn đang gửi. Vẫn thoát?"
+        : "You're in a call, or messages are still being sent. Quit anyway?";
+
     public static string Unreachable => Vietnamese ? "Không kết nối được tới BlueChat. Đang thử lại…" : "BlueChat can't be reached. Trying again…";
 
     public static string ServerTitle => Vietnamese ? "Máy chủ BlueChat" : "BlueChat server";

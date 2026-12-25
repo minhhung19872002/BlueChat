@@ -68,10 +68,10 @@ internal sealed class MainForm : Form
         _keepOnTop.CheckedChanged += (_, _) => SetKeepOnTop(_keepOnTop.Checked);
         menu.Items.Add(_keepOnTop);
         menu.Items.Add(Texts.CheckUpdates, null, async (_, _) => await CheckUpdatesAsync(tell: true));
-        _restart.Click += (_, _) => Restart();
+        _restart.Click += async (_, _) => { if (await LeavePageAsync()) Restart(); };
         menu.Items.Add(_restart);
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add(Texts.Quit, null, (_, _) => Quit());
+        menu.Items.Add(Texts.Quit, null, async (_, _) => { if (await LeavePageAsync()) Quit(); });
         _tray.ContextMenuStrip = menu;
 
         _pendingPath = link is null ? null : DesktopLinks.ToServerUri(link, server)?.PathAndQuery;
@@ -498,6 +498,44 @@ internal sealed class MainForm : Form
         WindowsIntegration.UnregisterShortcut(Handle, MuteShortcutId);
         _tray.Visible = false;
         base.OnFormClosing(e);
+    }
+
+    /// <summary>
+    /// Before the app goes away: the page says whether something is under way (a call, messages being sent), as it tells a browser that
+    /// closes it, and the person is asked; then the page hangs up, so the other person is not left waiting (BUG-235). False: stay.
+    /// </summary>
+    private async Task<bool> LeavePageAsync()
+    {
+        if (_web.CoreWebView2 is null)
+        {
+            return true;
+        }
+
+        if (await RunInPageAsync("window.dispatchEvent(new Event('beforeunload', { cancelable: true }))") == "false"
+            && MessageBox.Show(Texts.QuitQuestion, "BlueChat", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+        {
+            return false;
+        }
+
+        if (await RunInPageAsync("window.dispatchEvent(new Event('pagehide'))") is not null)
+        {
+            await Task.Delay(700); // the time its last request needs to leave
+        }
+
+        return true;
+    }
+
+    /// <summary>The script's result as JSON, or null when the page does not answer within two seconds.</summary>
+    private async Task<string?> RunInPageAsync(string script)
+    {
+        try
+        {
+            return await _web.CoreWebView2.ExecuteScriptAsync(script).WaitAsync(TimeSpan.FromSeconds(2));
+        }
+        catch (Exception e) when (e is TimeoutException or InvalidOperationException or System.Runtime.InteropServices.COMException)
+        {
+            return null;
+        }
     }
 
     private void Quit()

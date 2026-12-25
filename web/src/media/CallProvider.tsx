@@ -26,6 +26,7 @@ import "./calls.css";
 import { useActiveCall } from "./activeCall";
 import { useSession } from "../store/session";
 import { captureProtectionHost } from "../desktop/bridge";
+import { useAskBeforeLeaving } from "../modules/chat/useAskBeforeLeaving";
 import { voicemailApi, type VoicemailTarget } from "../api/voicemail";
 import { LeaveVoicemail } from "./LeaveVoicemail";
 import type { CallWatermark } from "./Watermark";
@@ -492,6 +493,20 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
     setActive(null);
     setSnapshot(null);
   }, [active, maybeSurvey]);
+
+  // Closing the page asks first while a call is on. Closed all the same, a one-on-one call ends for the other person at once, rather than
+  // when the server notices that nobody is there (BUG-235); a meeting goes on without me.
+  useAskBeforeLeaving(active !== null || held.length > 0);
+  const open = useRef<{ call: { id: string }; meetingId?: string | null }[]>([]);
+  open.current = [...(active ? [active] : []), ...held];
+  useEffect(() => {
+    const gone = (event: PageTransitionEvent) => {
+      if (event.persisted) return;
+      for (const call of open.current) if (!call.meetingId) void callsApi.hangUp(call.call.id, true).catch(() => undefined);
+    };
+    window.addEventListener("pagehide", gone);
+    return () => window.removeEventListener("pagehide", gone);
+  }, []);
 
   // The node closed my connection: removed from the meeting (say so), or ended / replaced (the call is over here).
   useEffect(() => {

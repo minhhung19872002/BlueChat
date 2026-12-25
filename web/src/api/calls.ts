@@ -144,13 +144,13 @@ const hostOf = (path: string) => { const id = /^\/api\/v1\/calls\/([0-9a-f-]{36}
 /** A message the organisers sent to the lobby (T-711). */
 export interface LobbyMessage { id: string; senderId: string; senderName: string; text: string; sentAt: string }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function request<T>(method: string, path: string, body?: unknown, keepalive = false): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json", "Accept-Language": document.documentElement.lang || "en" };
   Object.assign(headers, sessionHeaders());
   const host = hostOf(path);
   if (host) headers["X-BlueChat-Host"] = host;
   if (body !== undefined) headers["Content-Type"] = "application/json";
-  const response = await fetch(config().apiUrl + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  const response = await fetch(config().apiUrl + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), keepalive });
   if (!response.ok) {
     const problem = await response.json().catch(() => null) as { code?: string; title?: string } | null;
     throw new ApiError(response.status, problem?.code ?? `http_${response.status}`, problem?.title ?? response.statusText);
@@ -262,7 +262,8 @@ export const callsApi = {
   setName: (callId: string, name: string) => request<CallInfo>("PUT", `/api/v1/calls/${callId}/name`, { name }),
   notBot: (callId: string, userId: string) => request<CallInfo>("POST", `/api/v1/calls/${callId}/participants/${userId}/not-bot`),
   /** I hang up: an unanswered call stops ringing, a one-on-one call ends for both (BUG-197). */
-  hangUp: (callId: string) => request<CallInfo>("POST", `/api/v1/calls/${callId}/hang-up`),
+  /** `closing`: the page is going away, the browser still sends it (BUG-235). */
+  hangUp: (callId: string, closing = false) => request<CallInfo>("POST", `/api/v1/calls/${callId}/hang-up`, undefined, closing),
   decline: (callId: string) => request<CallInfo>("POST", `/api/v1/calls/${callId}/decline`),
   /** Adds someone to the call (T-134): they ring and may join. */
   invite: (callId: string, userId: string) => request<CallInfo>("POST", `/api/v1/calls/${callId}/participants`, { userId }),
