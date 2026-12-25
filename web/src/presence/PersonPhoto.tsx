@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { initials, toneOf } from "../initials";
 
 // People's photos from the organisation's directory (T-968). Whoever is on screen is asked about together; the answer is good for ten
 // minutes, and a picture is read once per version. The API is loaded only then: the views that show people take their data from outside.
@@ -76,4 +77,9 @@ export function usePersonPhoto(userId: string | null | undefined, size: PhotoSiz
 export function PersonPhoto({ userId, size = 96, children }: { userId: string | null | undefined; size?: PhotoSize; children: ReactNode }) {
   const url = usePersonPhoto(userId, size);
   return url ? <img className="bc-person-photo" src={url} alt="" /> : <>{children}</>;
+}
+
+/** The small round picture before a name (T-969), in messages and lists of people: the photo, or initials in the person's own tone. */
+export function PersonFace({ userId, name }: { userId: string | null | undefined; name: string }) {
+  return <span className="bc-person-face" data-tone={toneOf(userId || name)} aria-hidden="true"><PersonPhoto userId={userId} size={48}>{initials(name)}</PersonPhoto></span>;
 }

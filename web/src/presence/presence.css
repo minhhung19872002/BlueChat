@@ -61,3 +61,7 @@
 
 /* A photo fills the circle or tile of the initials it stands for (T-968). */
 .bc-person-photo { display: block; inline-size: 100%; block-size: 100%; object-fit: cover; border-radius: inherit; }
+/* The picture before a name in messages and lists of people (T-969). */
+.bc-people-results button .bc-person-face { font-size: 0.625rem; }
+.bc-person-face { display: inline-flex; flex: none; align-items: center; justify-content: center; vertical-align: middle; inline-size: 1.5rem; block-size: 1.5rem;
+  margin-inline-end: 0.4rem; border-radius: 50%; overflow: hidden; font-size: 0.625rem; font-weight: 600; font-style: normal; background: var(--bc-surfaceRaised); }

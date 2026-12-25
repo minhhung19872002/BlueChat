@@ -6,7 +6,7 @@ const personPhotoUrl = vi.fn();
 vi.mock("../api/client", () => ({ api: { personPhotos: (ids: string[]) => personPhotos(ids) } }));
 vi.mock("../api/tus", () => ({ personPhotoUrl: (...args: unknown[]) => personPhotoUrl(...args) }));
 
-import { PersonPhoto } from "./PersonPhoto";
+import { PersonFace, PersonPhoto } from "./PersonPhoto";
 
 afterEach(() => { cleanup(); });
 const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
@@ -29,4 +29,10 @@ it("keeps the initials when the photos cannot be read (T-968)", async () => {
   render(<PersonPhoto userId={id(3)}><b>CC</b></PersonPhoto>);
   await waitFor(() => expect(personPhotos).toHaveBeenCalled());
   expect(screen.getByText("CC")).toBeTruthy();
+});
+
+it("puts initials before a name for someone without a photo, unseen by screen readers (T-969)", () => {
+  const view = render(<PersonFace userId={null} name="Lê Hoàng Anh" />);
+  const face = view.container.querySelector(".bc-person-face")!;
+  expect([face.textContent, face.getAttribute("aria-hidden"), face.hasAttribute("data-tone")]).toEqual(["LA", "true", true]);
 });

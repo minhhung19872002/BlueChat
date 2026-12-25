@@ -1,6 +1,7 @@
 import { CloseOutlined } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { PersonFace } from "../../presence/PersonPhoto";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import type { PinnedPost } from "../../api/types";
@@ -34,9 +35,9 @@ export function ChannelDetailsPanel({ teamId, channelId, channelName, onOpenPost
       <section aria-label={t("teams.detailsPeople")}>
         <h3>{t("teams.detailsPeople")} ({data.memberCount})</h3>
         {data.recentContributors.length > 0 && <><h4>{t("teams.recentContributors")}</h4>
-          <ul>{data.recentContributors.map((person) => <li key={person.userId}>{person.displayName}</li>)}</ul></>}
+          <ul>{data.recentContributors.map((person) => <li key={person.userId}><PersonFace userId={person.userId} name={person.displayName ?? ""} />{person.displayName}</li>)}</ul></>}
         <h4>{t("teams.channelMembersList")}</h4>
-        <ul>{data.members.map((person) => <li key={person.userId}>{person.displayName}</li>)}</ul>
+        <ul>{data.members.map((person) => <li key={person.userId}><PersonFace userId={person.userId} name={person.displayName ?? ""} />{person.displayName}</li>)}</ul>
         <button type="button" onClick={onSeeAllPeople}>{t("teams.seeAll")}</button>
       </section>
       <section aria-label={t("teams.pinnedPosts")}>

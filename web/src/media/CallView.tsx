@@ -51,7 +51,7 @@ import { ArrangedControls } from "./ArrangedControls";
 import { DeviceMenu } from "./DeviceMenu";
 import { LobbyChat } from "./LobbyChat";
 import { PanelSizer, usePanelWidth } from "./PanelSizer";
-import { PersonPhoto } from "../presence/PersonPhoto";
+import { PersonFace, PersonPhoto } from "../presence/PersonPhoto";
 import type { CallParticipant } from "./callConnection";
 
 /** As long as a display name may be in a meeting (T-664). */
@@ -434,7 +434,8 @@ function People({ call, me, role, inRoom, snapshot, connection, admits, managesV
           const target = moderates && p.userId !== me && p.role !== CallRole.Organizer && (runsMeeting(role) || p.role !== CallRole.CoOrganizer);
           return (
             <li key={p.userId}>
-              <span>{name}</span>{p.nameEdited && <small className="bc-call-edited">{t("call.nameEdited")}</small>}
+              {/* Whose name is hidden here comes without one, and shows no photo either (T-968). */}
+              <span><PersonFace userId={p.displayName ? p.userId : null} name={name} />{name}</span>{p.nameEdited && <small className="bc-call-edited">{t("call.nameEdited")}</small>}
               {p.guest && <small className="bc-call-unverified">{t("call.unverified")}</small>}
               {p.userId === me && call.namesEditable && naming === null && <button type="button" onClick={() => { setNaming(name); setNameError(false); }}>
                 {t("call.editName")}</button>}

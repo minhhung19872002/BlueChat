@@ -1,5 +1,6 @@
 import { CloseOutlined, UserAddOutlined } from "@ant-design/icons";
 import { PersonName } from "../../presence/PersonCard";
+import { PersonFace } from "../../presence/PersonPhoto";
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { EmojiPicker } from "./EmojiPicker";
@@ -100,7 +101,7 @@ export function PeoplePicker({ search, searchTags, chosen, onChange, exclude = [
         </li>)}
         {offered.map((person, index) => <li key={person.userId} id={`${listId}-${usefulTags.length + index}`} role="option" aria-selected={usefulTags.length + index === here}>
           <button type="button" onClick={choices[usefulTags.length + index]}>
-            <strong>{person.displayName}</strong>{person.email && <span>{person.email}</span>}
+            <strong><PersonFace userId={person.userId} name={person.displayName} />{person.displayName}</strong>{person.email && <span>{person.email}</span>}
           </button>
         </li>)}
       </ul>}
@@ -240,7 +241,7 @@ export function MembersPanel({ title, members, search, onAdd, onAddExternal, onR
       }} />}
       {joinLink}
       <ul className="bc-people-members">
-        {members.map((member) => <li key={member.userId}><span>{member.self ? member.displayName : <PersonName userId={member.userId} name={member.displayName} />}{member.trust && <> <TrustBadge kind={member.trust} /></>}</span>
+        {members.map((member) => <li key={member.userId}><span><PersonFace userId={member.userId} name={member.displayName} />{member.self ? member.displayName : <PersonName userId={member.userId} name={member.displayName} />}{member.trust && <> <TrustBadge kind={member.trust} /></>}</span>
           {!member.self && onRemove && <button type="button" className="bc-chat-action" onClick={() => void run(() => onRemove(member.userId), "people.removeFailed")}>{t("people.removeMember")}</button>}
         </li>)}
       </ul>

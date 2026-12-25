@@ -1,5 +1,6 @@
 import { CloseOutlined } from "@ant-design/icons";
 import { useEffect, useState, type ReactNode } from "react";
+import { PersonFace } from "../../presence/PersonPhoto";
 import { useTranslation } from "react-i18next";
 import { ApiError } from "../../api/client";
 import { ChannelRole, ChannelType, TeamRole, TeamVisibility, type DeletedChannel, type Person, type ChannelModeration, type ChannelShare, type TeamTemplate, type ChannelInvite, ChannelShareStatus, type PrivateChannelMember, type PrivateChannelSummary, type PublicTeam, type Team, type TeamJoinRequest, type TeamLink, type TeamMember, type TeamSettings, type TeamTag } from "../../api/types";
@@ -413,7 +414,7 @@ export function ChannelMembersPanel({ channelName, members, teamMembers, current
   };
   return <Panel title={t("teams.channelPeople", { name: channelName })} onClose={onClose}>
     <ul className="bc-people-members">{members.map((member) => <li key={member.userId} className="bc-team-member">
-      <span><strong>{member.displayName}</strong> <small>{t(member.role === ChannelRole.Owner ? "teams.channelOwner" : "teams.roleMember")}</small>
+      <span><PersonFace userId={member.userId} name={member.displayName} /><strong>{member.displayName}</strong> <small>{t(member.role === ChannelRole.Owner ? "teams.channelOwner" : "teams.roleMember")}</small>
         {member.external && <small> · {t("people.external")}</small>}</span>
       {owner && member.userId !== currentUserId && <>
         {!member.external && <button type="button" className="bc-chat-action" disabled={busy} onClick={() => void run(() => onRole(member.userId, member.role === ChannelRole.Owner ? ChannelRole.Member : ChannelRole.Owner))}>
@@ -616,7 +617,7 @@ export function TeamManagePanel({ team, members, currentUserId, deleted, search,
     </>}
     <h3>{t("teams.members", { count: members.length })}</h3>
     <ul className="bc-people-members">{members.map((member) => <li key={member.userId} className="bc-team-member">
-      <span><strong>{member.displayName}</strong> <small>{t(member.role === TeamRole.Owner ? "teams.roleOwner" : member.role === TeamRole.Guest ? "teams.roleGuest" : "teams.roleMember")}</small></span>
+      <span><PersonFace userId={member.userId} name={member.displayName} /><strong>{member.displayName}</strong> <small>{t(member.role === TeamRole.Owner ? "teams.roleOwner" : member.role === TeamRole.Guest ? "teams.roleGuest" : "teams.roleMember")}</small></span>
       {owner && member.userId !== currentUserId && member.role !== TeamRole.Guest && <>
         <button type="button" className="bc-chat-action" disabled={busy} onClick={() => void run(() => onRole(member.userId, member.role === TeamRole.Owner ? TeamRole.Member : TeamRole.Owner))}>
           {t(member.role === TeamRole.Owner ? "teams.makeMember" : "teams.makeOwner")}</button>

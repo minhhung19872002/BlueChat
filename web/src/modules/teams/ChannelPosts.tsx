@@ -18,6 +18,7 @@ import { useSession } from "../../store/session";
 import { useAppAllowed } from "../apps/appAccess";
 import { EmojiPicker } from "../chat/EmojiPicker";
 import { PersonName } from "../../presence/PersonCard";
+import { PersonFace } from "../../presence/PersonPhoto";
 import { CloseOutlined, CloudOutlined, FontSizeOutlined, MessageOutlined, PictureOutlined, PaperClipOutlined, SendOutlined, SmileOutlined, VideoCameraOutlined } from "@ant-design/icons";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -157,7 +158,7 @@ function Byline({ message, nameOf, formatTime, trustOf }: { message: ChatMessage
   // An app's own message (an outgoing webhook's answer, a bot's, T-211) is the app's, though stored under the person who added it;
   // an incoming webhook's stays its owner's, "via" the webhook (D48).
   return <p className="bc-post-byline">{message.byApp && message.via ? <><strong>{message.via}</strong><span className="bc-msg-via">{t("chat.appBadge")}</span></>
-    : <><PersonName userId={message.senderId} name={nameOf(message.senderId)} />{trust && <> <TrustBadge kind={trust} /></>}{message.via && <span className="bc-msg-via">{t("chat.via", { app: message.via })}</span>}</>} <time dateTime={message.sentAt}>{formatTime(message.sentAt)}</time>
+    : <><PersonFace userId={message.senderId} name={nameOf(message.senderId)} /><PersonName userId={message.senderId} name={nameOf(message.senderId)} />{trust && <> <TrustBadge kind={trust} /></>}{message.via && <span className="bc-msg-via">{t("chat.via", { app: message.via })}</span>}</>} <time dateTime={message.sentAt}>{formatTime(message.sentAt)}</time>
     {message.editedAt && !message.isDeleted && <span> · {t("chat.edited")}</span>}</p>;
 }
 
