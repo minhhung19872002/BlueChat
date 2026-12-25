@@ -126,6 +126,8 @@ export const api = {
   /** One person for their profile card (T-344). */
   person: (userId: string) => request<PersonProfile>("GET", `/api/v1/people/${userId}`),
   people: (q: string) => request<Person[]>("GET", `/api/v1/people?q=${encodeURIComponent(q)}`),
+  /** Who of these people has a photo, and its version (T-968). */
+  personPhotos: (userIds: string[]) => request<{ userId: string; version: string }[]>("POST", "/api/v1/people/photos", { userIds }),
   /** Directory groups with their people, for "Chat with groups" (T-635). */
   chatGroups: (q: string) => request<{ id: string; displayName: string; mail: string | null; people: Person[] }[]>("GET", `/api/v1/people/groups?q=${encodeURIComponent(q)}`),
   teams: () => request<Team[]>("GET", "/api/v1/teams"),

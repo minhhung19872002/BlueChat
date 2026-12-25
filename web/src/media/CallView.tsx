@@ -51,6 +51,8 @@ import { ArrangedControls } from "./ArrangedControls";
 import { DeviceMenu } from "./DeviceMenu";
 import { LobbyChat } from "./LobbyChat";
 import { PanelSizer, usePanelWidth } from "./PanelSizer";
+import { PersonPhoto } from "../presence/PersonPhoto";
+import type { CallParticipant } from "./callConnection";
 
 /** As long as a display name may be in a meeting (T-664). */
 export const MAX_MEETING_NAME = 100;
@@ -536,6 +538,11 @@ type GalleryPlace = "bottom" | "top" | "side";
 
 /** How long the "your hand will be lowered" notice stays before it does (T-378). */
 export const HAND_LOWER_MS = 5000;
+
+/** Someone without their camera: their photo (T-968) or first letter; whose name is hidden shows no photo either. */
+function CallFace({ person, name }: { person: CallParticipant | undefined; name: string }) {
+  return <span className="bc-call-initials" aria-hidden="true"><PersonPhoto userId={person?.nameHidden ? null : person?.id} size={240}>{name.slice(0, 1).toUpperCase()}</PersonPhoto></span>;
+}
 
 export function CallView({ snapshot: given, connection, callId, conversationId, call, role: ticketRole = null, permissions: ticketPermissions = 7, me, meetingId = null,
   speaker: chosenSpeaker = "", noAudio: joinedWithoutAudio = false, breakoutOf = null, branded = [], watermark = null, cartCaptions = false, lobbyChat = true, viewOnly: fullMeeting = false, onSwitch, onHangUp }: {
@@ -1069,7 +1076,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
         {[...snapshot.participants].sort((a, b) => Number(b.id === snapshot.speaker) - Number(a.id === snapshot.speaker)).slice(0, 4).map((p) => {
           const track = incomingOff ? undefined : snapshot.video.get(p.id);
           return <figure key={p.id} className={`bc-call-tile${snapshot.speaker === p.id ? " bc-call-speaking" : ""}`} onDoubleClick={() => setMini(false)}>
-            {track ? <TrackVideo track={track} label={p.name} muted /> : <span className="bc-call-initials" aria-hidden="true">{p.name.slice(0, 1).toUpperCase()}</span>}
+            {track ? <TrackVideo track={track} label={p.name} muted /> : <CallFace person={p} name={p.name} />}
             <figcaption>{p.name}</figcaption></figure>;
         })}
         {snapshot.participants.length === 0 && <figure className="bc-call-tile"><figcaption>{t("call.waiting")}</figcaption></figure>}
@@ -1081,7 +1088,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
         const track = screenId ? snapshot.video.get(`screen:${screenId}`) : person && !incomingOff ? snapshot.video.get(person.id) : undefined;
         const label = screenId ? snapshot.participants.find((p) => p.id === screenId)?.name ?? "" : person?.name ?? t("call.waiting");
         return <figure className="bc-call-tile bc-call-mini-stage" onDoubleClick={() => setMini(false)}>
-          {track ? <TrackVideo track={track} label={label} muted /> : <span className="bc-call-initials" aria-hidden="true">{label.slice(0, 1).toUpperCase()}</span>}
+          {track ? <TrackVideo track={track} label={label} muted /> : <CallFace person={screenId ? snapshot.participants.find((p) => p.id === screenId) : person} name={label} />}
           <figcaption>{label}</figcaption>
         </figure>;
       })()}
@@ -1171,7 +1178,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
           {arrangement.beside === id && (() => {
             const face = incomingOff ? undefined : snapshot.video.get(id);
             return <div className="bc-call-beside">{face ? <TrackVideo track={face} label={name} muted />
-              : <span className="bc-call-initials" aria-hidden="true">{name.slice(0, 1).toUpperCase()}</span>}</div>;
+              : <CallFace person={snapshot.participants.find((p) => p.id === id)} name={name} />}</div>;
           })()}
           <div className="bc-call-screen-scroll" data-zoomed={zoom > 1 && !other} ref={attachScreenScroll}>
             <div className="bc-call-screen-picture" style={{ inlineSize: `${other ? 100 : zoom * 100}%`, blockSize: `${other ? 100 : zoom * 100}%` }}><TrackVideo track={track} label={t("call.screenOf", { name })} muted />
@@ -1280,7 +1287,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
             signers.includes(p.id) ? "bc-call-signer" : "", track && fitted.has(p.id) ? "is-fitted" : ""].filter(Boolean).join(" ");
           return (
             <figure key={p.id} className={classes} data-participant={p.id}>
-              {track ? <TrackVideo track={track} label={p.name} muted /> : <span className="bc-call-initials" aria-hidden="true">{p.name.slice(0, 1).toUpperCase()}</span>}
+              {track ? <TrackVideo track={track} label={p.name} muted /> : <CallFace person={p} name={p.name} />}
               {track && watermark?.video && <Watermark text={watermark.text} opacity={watermark.videoOpacity} pattern={watermark.videoPattern} />}
               {/* Microsoft Support "Express yourself in Teams meetings with live reactions" (read 2026-12-14): reactions "also appear on the
                   profile pictures of participants who send reactions" (T-379); the flying one above already says it to screen readers. */}

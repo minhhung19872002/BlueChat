@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import type { OrgPerson, PersonProfile } from "../api/types";
 import { useSession } from "../store/session";
 import { PresenceDot, availabilityName } from "./PresenceDot";
+import { PersonPhoto } from "./PersonPhoto";
 import { usePresence } from "./presenceStore";
 import { workLocationLabelKey } from "./StatusMenu";
 import "./presence.css";
@@ -85,7 +86,7 @@ export function PersonCard({ userId, name, actions, onClose, onOpen }: { userId:
   return <div className="bc-person-card" role="dialog" aria-label={t("person.card", { name: shownName })}
     onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); onClose(); } }}>
     <header>
-      <span className="bc-presence-anchor"><span className="bc-person-initials" aria-hidden="true">{initials}</span><PresenceDot userId={userId} /></span>
+      <span className="bc-presence-anchor"><span className="bc-person-initials" aria-hidden="true"><PersonPhoto userId={userId} size={240}>{initials}</PersonPhoto></span><PresenceDot userId={userId} /></span>
       <div>
         <h2>{shownName}{person?.namePronunciation && <PlayName userId={userId} name={shownName} />}</h2>
         {person?.isGuest && <small>{t("person.guest")}</small>}

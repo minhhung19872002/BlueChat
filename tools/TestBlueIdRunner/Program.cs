@@ -1,5 +1,5 @@
 // TEST ONLY. Stand-in BlueID for the E2E stack:
-//   dotnet run --project tools/TestBlueIdRunner -- [--port 5190] [--access-seconds 900] [--client-key-out path] [--seed-api url]
+//   dotnet run --project tools/TestBlueIdRunner -- [--port 5190] [--access-seconds 900] [--client-key-out path] [--seed-api url] [--photos folder]
 // Users (login → tenant): alice, bob (tenant "acme"), carol (tenant "globex"). Pick one with the cookie test_login on the
 // issuer's origin, or login_hint. --client-key-out writes BlueChat's client key (BC_BLUEID_KEY_FILE of the API).
 using System.Globalization;
@@ -19,6 +19,15 @@ server.AddUser("bob", new TestUser("e2e-bob", "acme", "Bob Trần", "bob@acme.te
 server.AddUser("carol", new TestUser("e2e-carol", "globex", "Carol Smith", "carol@globex.test"));
 server.SetTenantName("acme", "Acme");
 server.SetTenantName("globex", "Globex");
+// Photos of people in the directory (T-968): "<tenant>/<subject>.png" under the folder.
+if (opts.GetValueOrDefault("photos") is { Length: > 0 } photos)
+{
+    foreach (var file in Directory.EnumerateFiles(photos, "*.png", SearchOption.AllDirectories))
+    {
+        server.PutPhoto(Path.GetFileName(Path.GetDirectoryName(file))!, Path.GetFileNameWithoutExtension(file), File.ReadAllBytes(file));
+    }
+}
+
 if (opts.GetValueOrDefault("client-key-out") is { Length: > 0 } keyOut)
 {
     File.Copy(server.ClientKeyFile, keyOut, overwrite: true);

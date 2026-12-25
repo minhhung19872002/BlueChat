@@ -45,6 +45,7 @@
 .bc-call-tile.is-fitted video { object-fit: contain; background: #000; }
 .bc-call-speaking { outline-color: #4fb3ff; }
 .bc-call-initials { font-size: 2.5rem; font-weight: 600; }
+.bc-call-initials .bc-person-photo { inline-size: 6rem; block-size: 6rem; border-radius: 50%; }
 
 .bc-call-tile figcaption {
   position: absolute;
@@ -752,6 +753,7 @@
 .bc-call-mini-people { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 0.25rem; }
 .bc-call-mini-people .bc-call-tile { min-block-size: 0; margin: 0; }
 .bc-call-mini-people .bc-call-initials { font-size: 1.25rem; }
+.bc-call-mini-stage .bc-call-initials .bc-person-photo { inline-size: 3rem; block-size: 3rem; }
 .bc-call-mini-bar { display: flex; justify-content: center; gap: 0.4rem; }
 .bc-call-mini-bar button { inline-size: 2.5rem; block-size: 2.5rem; border-radius: 50%; border: 0; background: #2c3d58; color: inherit; font-size: 1.1rem; cursor: pointer; }
 .bc-call-mini-bar button[aria-pressed="true"] { background: #f4f7fb; color: #0f1a2b; }

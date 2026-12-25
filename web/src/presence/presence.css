@@ -58,3 +58,6 @@
 .bc-person-pronounce { margin-inline-start: 6px; padding: 2px 4px; background: none; border: 0; cursor: pointer; color: var(--bc-primary); font-size: 0.8em;
   vertical-align: middle; border-radius: 4px; }
 .bc-person-pronounce:hover, .bc-person-pronounce[aria-pressed="true"] { background: color-mix(in srgb, var(--bc-text) 8%, transparent); }
+
+/* A photo fills the circle or tile of the initials it stands for (T-968). */
+.bc-person-photo { display: block; inline-size: 100%; block-size: 100%; object-fit: cover; border-radius: inherit; }

@@ -107,6 +107,11 @@ export function conversationImageUrl(conversationId: string): Promise<string> {
   return imageObjectUrl(`/api/v1/chats/${conversationId}/image`);
 }
 
+/** A person's photo as an object URL (T-968); its version is part of the address, so the browser may keep it. */
+export function personPhotoUrl(userId: string, version: string, size: number): Promise<string> {
+  return imageObjectUrl(`/api/v1/people/${userId}/photo?size=${size}&v=${encodeURIComponent(version)}`);
+}
+
 /** A team's image as an object URL. */
 export function teamImageUrl(teamId: string): Promise<string> {
   return imageObjectUrl(`/api/v1/teams/${teamId}/image`);

@@ -41,7 +41,8 @@ public sealed class DirectorySync(BlueChatDbContext db, IBlueIdTenants tenants, 
 
         try
         {
-            var tokenKey = $"bc:directory:users:{tenant.Id:N}";
+            // "v2": the first round with photos (T-968) is a full one, so people whose photo was set long ago have it too.
+            var tokenKey = $"bc:directory:users:v2:{tenant.Id:N}";
             var groupsKey = $"bc:directory:groups:{tenant.Id:N}";
             var directory = tenants.Directory(tenant.BlueIdTenantId);
             do
@@ -151,6 +152,7 @@ public sealed class DirectorySync(BlueChatDbContext db, IBlueIdTenants tenants, 
             user.Email = Text(item, "mail") ?? Text(item, "userPrincipalName") ?? user.Email;
             user.Department = Text(item, "department");
             user.JobTitle = Text(item, "jobTitle");
+            user.AvatarKey = PhotoVersion(item);
             user.IsGuest = Text(item, "accountType") == "GUEST";
             user.Status = Text(item, "status") == "DISABLED" || (item.TryGetProperty("accountEnabled", out var enabled) && enabled.ValueKind == JsonValueKind.False)
                 ? UserStatus.Locked : UserStatus.Active;
@@ -274,6 +276,10 @@ public sealed class DirectorySync(BlueChatDbContext db, IBlueIdTenants tenants, 
                     .Where(userId => userId != Guid.Empty).ToList()
                 : [];
     }
+
+    /// <summary>The version of a person's photo (T-968): BlueID's etag of it, null without a photo.</summary>
+    private static string? PhotoVersion(JsonElement item) =>
+        item.TryGetProperty("photo", out var photo) && photo.ValueKind == JsonValueKind.Object && Text(photo, "etag") is { Length: > 0 and <= 200 } etag ? etag : null;
 
     private static string? Text(JsonElement item, string name) =>
         item.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;

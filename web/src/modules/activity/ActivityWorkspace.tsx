@@ -1,5 +1,6 @@
 import { ArrowLeftOutlined, BellOutlined, CalendarOutlined, CommentOutlined, PhoneOutlined, SmileOutlined, TagOutlined } from "@ant-design/icons";
 import { initials, toneOf } from "../../initials";
+import { PersonPhoto } from "../../presence/PersonPhoto";
 import { PersonName } from "../../presence/PersonCard";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -32,7 +33,7 @@ function ActivityMark({ item }: { item: ActivityItem }) {
   const Kind = marks[item.kind];
   const kind = Kind ? <Kind aria-hidden="true" /> : <span aria-hidden="true">@</span>;
   if (!item.actor) return <span className="bc-activity-icon">{kind}</span>;
-  return <span className="bc-activity-who"><span className="bc-activity-icon" data-tone={toneOf(item.actor.userId)} aria-hidden="true">{initials(item.actor.name)}</span>
+  return <span className="bc-activity-who"><span className="bc-activity-icon" data-tone={toneOf(item.actor.userId)} aria-hidden="true"><PersonPhoto userId={item.actor.userId}>{initials(item.actor.name)}</PersonPhoto></span>
     <span className="bc-activity-kind">{kind}</span></span>;
 }
 

@@ -140,6 +140,7 @@ public sealed class UserCache : Entity
 
     public string? Email { get; set; }
 
+    /// <summary>The version (etag) of their photo in BlueID (T-968); null without one.</summary>
     public string? AvatarKey { get; set; }
 
     public UserStatus Status { get; set; } = UserStatus.Active;

@@ -52,7 +52,7 @@ import { MutedSpeechDetector, QualityWindow, qualityOf, sampleOf, streamOf, type
 
 /** The others in the call; an attendee whose name the meeting hides from other attendees comes without one and shows as one (T-507). */
 export function namedRoster(participants: CallParticipant[], self: string, hidden: string): CallParticipant[] {
-  return participants.filter((p) => p.id !== self).map((p) => (p.name ? p : { ...p, name: hidden }));
+  return participants.filter((p) => p.id !== self).map((p) => (p.name ? p : { ...p, name: hidden, nameHidden: true }));
 }
 
 export const STAGE_LAYOUTS = ["speakers", "content", "contentOnly"] as const;
@@ -64,7 +64,7 @@ export type StageLayout = typeof STAGE_LAYOUTS[number];
  */
 export const SPEAKER_LAYOUTS = ["classic", "dynamic"] as const;
 export type SpeakerLayout = typeof SPEAKER_LAYOUTS[number];
-export interface CallParticipant { id: string; name: string }
+export interface CallParticipant { id: string; name: string; nameHidden?: boolean }
 
 /** One finished real-time text message (T-639): who typed it (a node id) and what. */
 export interface RttLine { participant: string; text: string }

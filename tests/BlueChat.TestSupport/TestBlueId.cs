@@ -127,6 +127,21 @@ public sealed class TestBlueId : IAsyncDisposable
         }
     }
 
+    /// <summary>The bytes GET /directory/v1/users/{id}/photo gives (contract 8.4), whatever the size; how often it was asked is counted.</summary>
+    public void PutPhoto(string tid, string id, byte[] bytes) => _photos[(tid, id)] = bytes;
+
+    public int PhotoReads => Volatile.Read(ref _photoReads);
+
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<(string Tenant, string Id), byte[]> _photos = new();
+    private int _photoReads;
+
+    private IResult Photo(HttpContext ctx, string id)
+    {
+        Interlocked.Increment(ref _photoReads);
+        return AppTenant(ctx) is not { } tid ? Results.Unauthorized()
+            : _photos.TryGetValue((tid, id), out var bytes) ? Results.Bytes(bytes, "image/png") : Refuse(404, "photo_not_found");
+    }
+
     /// <summary>Deletes a person from the directory of <paramref name="tid"/> (users/delta returns it with <c>@removed</c>).</summary>
     public void RemoveDirectoryUser(string tid, string id)
     {
@@ -359,6 +374,7 @@ public sealed class TestBlueId : IAsyncDisposable
             return to is not null && IsLoopback(to) ? Results.Redirect(to) : Results.Text("signed out");
         });
         app.MapGet("/directory/v1/users/delta", (HttpContext ctx) => self.UsersDelta(ctx));
+        app.MapGet("/directory/v1/users/{id}/photo", (HttpContext ctx, string id) => self.Photo(ctx, id));
         app.MapGet("/directory/v1/groups/delta", (HttpContext ctx) => self.GroupsDelta(ctx));
         app.MapGet("/internal/v1/tenants", (HttpContext ctx) => self.ServedTenants(ctx));
         app.MapGet("/directory/v1/crossTenantAccess/{partner}", (HttpContext ctx, string partner) => self.CrossTenantAccess(ctx, partner));

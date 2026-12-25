@@ -15,6 +15,7 @@ import { TeamsBadge } from "./TeamsBadge";
 import { DownloadsButton } from "./DownloadsButton";
 import { GlobalSearch, type GlobalSearchHandle } from "./GlobalSearch";
 import { PresenceDot } from "../presence/PresenceDot";
+import { usePersonPhoto } from "../presence/PersonPhoto";
 import { PresenceHeartbeat } from "../presence/PresenceHeartbeat";
 import { InAppNotifications } from "../notify/InAppNotifications";
 import { MeetingStartAlerts } from "../notify/MeetingStartAlerts";
@@ -224,10 +225,11 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
     },
   ];
 
+  const myPhoto = usePersonPhoto(me?.userId, 96);
   const userButton = (
     <Dropdown menu={{ items: menu }} trigger={["click"]} placement="topLeft">
       <button type="button" className="bc-user-button" aria-label={t("shell.userMenu", { name: me?.displayName ?? "" })}>
-        <span className="bc-presence-anchor"><Avatar size={32} icon={<UserOutlined />} className="bc-avatar" /><PresenceDot userId={me?.userId} /></span>
+        <span className="bc-presence-anchor"><Avatar size={32} src={myPhoto ?? undefined} icon={<UserOutlined />} className="bc-avatar" /><PresenceDot userId={me?.userId} /></span>
         <span className="bc-user-name">{me?.displayName}</span>
       </button>
     </Dropdown>

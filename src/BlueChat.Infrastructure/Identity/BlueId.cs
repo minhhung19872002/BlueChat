@@ -110,6 +110,7 @@ public static class BlueIdAuthentication
             ?? new HttpClientHandler());
         services.AddScoped<AppTabTokens>();
         services.AddScoped<ExternalAccess>();
+        services.AddScoped<PersonPhotos>();
         services.AddScoped<BotCaller>();
         services.AddScoped<OrganisationAppCaller>();
         services.AddScoped<BotIdentity>();

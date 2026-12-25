@@ -71,7 +71,7 @@ public sealed class DirectorySyncTests(StackFixture stack)
         stack.BlueId.RemoveDirectoryUser(tid, erin);
         await using (var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection))
         {
-            await valkey.GetDatabase().KeyDeleteAsync($"bc:directory:users:{tenantId:N}");
+            await valkey.GetDatabase().KeyDeleteAsync($"bc:directory:users:v2:{tenantId:N}");
         }
 
         await SyncAsync(tid);
@@ -97,6 +97,63 @@ public sealed class DirectorySyncTests(StackFixture stack)
         {
             (await db.Users.Select(u => u.Status).SingleAsync()).Should().Be(BlueChat.Domain.UserStatus.Active);
         }
+    }
+
+    [Fact]
+    public async Task A_persons_photo_comes_from_the_directory_to_their_colleagues_but_not_to_guests()
+    {
+        var tid = "t-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = TestUser.New(tid, "Ann Photo");
+        using var annClient = stack.Client(stack.BlueId.Token(ann));
+        (await annClient.GetAsync("/api/v1/me")).StatusCode.Should().Be(HttpStatusCode.OK);
+        var ben = Guid.NewGuid().ToString("N");
+        var gus = TestUser.New(tid, "Gus Guest") with { Guest = true };
+        stack.BlueId.ServeTenant(tid, "Photo Co");
+        JsonObject WithPhoto(string etag)
+        {
+            var person = Person(ben, "Ben Photo", "ben@photo.test");
+            person["photo"] = new JsonObject { ["etag"] = etag };
+            return person;
+        }
+
+        byte[] png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3];
+        stack.BlueId.PutPhoto(tid, ben, png);
+        stack.BlueId.PutDirectoryUser(tid, Person(ann.Subject, "Ann Photo", "ann@photo.test"));
+        stack.BlueId.PutDirectoryUser(tid, WithPhoto("one"));
+        stack.BlueId.PutDirectoryUser(tid, Person(gus.Subject, "Gus Guest", "gus@photo.test", type: "GUEST"));
+        await SyncAsync(tid);
+        var benId = (await SearchIdsAsync(annClient, "Ben Photo"))[0];
+        var annId = (await StackFixture.DataAsync(await annClient.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        async Task<List<string?>> Versions(HttpClient client) => (await StackFixture.DataAsync(
+            await client.PostAsJsonAsync("/api/v1/people/photos", new { userIds = new[] { benId, annId, Guid.NewGuid() } })))
+            .EnumerateArray().Select(p => p.GetProperty("userId").GetGuid() == benId ? p.GetProperty("version").GetString() : "someone else").ToList();
+
+        (await Versions(annClient)).Should().Equal("one");
+        var reads = stack.BlueId.PhotoReads;
+        for (var i = 0; i < 2; i++)
+        {
+            var photo = await annClient.GetAsync($"/api/v1/people/{benId}/photo?size=48");
+            photo.Content.Headers.ContentType!.MediaType.Should().Be("image/png");
+            (await photo.Content.ReadAsByteArrayAsync()).Should().Equal(png);
+        }
+
+        (stack.BlueId.PhotoReads - reads).Should().Be(1, "the second one is kept here");
+        (await annClient.GetAsync($"/api/v1/people/{benId}/photo?size=50")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await annClient.GetAsync($"/api/v1/people/{annId}/photo")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        using var guest = stack.Client(stack.BlueId.Token(gus));
+        (await guest.GetAsync("/api/v1/me")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await Versions(guest)).Should().BeEmpty();
+        (await guest.GetAsync($"/api/v1/people/{benId}/photo")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        // Something that is not a picture is never passed on; a removed photo is gone.
+        stack.BlueId.PutPhoto(tid, ben, "<svg onload=alert(1)>"u8.ToArray());
+        stack.BlueId.PutDirectoryUser(tid, WithPhoto("two"));
+        await SyncAsync(tid);
+        (await Versions(annClient)).Should().Equal("two");
+        (await annClient.GetAsync($"/api/v1/people/{benId}/photo")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        stack.BlueId.PutDirectoryUser(tid, Person(ben, "Ben Photo", "ben@photo.test"));
+        await SyncAsync(tid);
+        (await Versions(annClient)).Should().BeEmpty();
     }
 
     private static JsonObject Person(string id, string name, string mail, string type = "MEMBER", string status = "ACTIVE", string? department = null,
