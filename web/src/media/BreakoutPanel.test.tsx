@@ -94,6 +94,14 @@ describe("breakout rooms panel", () => {
     expect(await screen.findByText("none")).toBeTruthy();
   });
 
+  it("goes back to the main meeting as that, not as into another room (BUG-226)", async () => {
+    breakouts.mockResolvedValue(rooms(true));
+    const onSwitch = vi.fn();
+    render(<BreakoutPanel meetingId="m1" call={call} inConversation="room1" onSwitch={onSwitch} onClose={() => undefined} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Back to the main room" }));
+    expect(onSwitch).toHaveBeenCalledWith("main", true);
+  });
+
   it("creates rooms, moves people, opens with a timer, announces, joins a room and closes them", async () => {
     breakouts.mockResolvedValueOnce({ meetingId: "m1", mainConversationId: "main", myRoomId: null, rooms: [] });
     createBreakouts.mockResolvedValue(rooms(false));
@@ -144,7 +152,7 @@ describe("breakout rooms panel", () => {
     await waitFor(() => expect(renameBreakout).toHaveBeenCalledWith("m1", "r2", "Budget"));
 
     fireEvent.click(screen.getAllByRole("button", { name: "Join" })[0]!);
-    expect(onSwitch).toHaveBeenCalledWith("room1");
+    expect(onSwitch).toHaveBeenCalledWith("room1", false);
     fireEvent.click(screen.getByRole("button", { name: "Close rooms" }));
     await waitFor(() => expect(closeBreakouts).toHaveBeenCalledWith("m1"));
 

@@ -65,6 +65,9 @@ function HeldMeeting({ meetingId }: { meetingId: string }) {
   return <>{title ? t("call.onHoldWith", { name: title }) : t("call.onHoldMeeting")}</>;
 }
 
+/** How long the server may still count the connection this window just closed as somebody in the call. */
+const JUST_LEFT_MS = 5000;
+
 /**
  * Calls app-wide: incoming calls ring on every open device (call.ringing) and stop when answered elsewhere or ended; one
  * active call at a time shown over the app.
@@ -187,6 +190,8 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
   // The camera as I last had it: closing breakout rooms ends their calls before the move back arrives, and the snapshot is
   // gone by then (BUG-117).
   const cameraRef = useRef(false);
+  /** Whether my camera was on in the main meeting when I went into a breakout room (T-693). */
+  const cameraInMain = useRef(false);
   if (snapshot) cameraRef.current = snapshot.cameraOn;
   /** The meeting whose breakout room I went into (T-168): its events still concern me there. */
   const breakoutOf = useRef<string | null>(null);
@@ -202,6 +207,8 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
   const joiningRef = useRef<string | null>(null);
   /** The next join starts with the microphone off (a breakout room, T-693). */
   const joinMuted = useRef(false);
+  /** When this window left each call. */
+  const leftAt = useRef(new Map<string, number>());
   // The newest state of each room heard of: a change that comes while its ticket is fetched is not lost (BUG-128).
   const latestRef = useRef(new Map<string, CallInfo>());
   const join = useCallback(async (call: CallInfo, video: boolean, prepared?: PreJoinChoice, screen?: MediaStream, previewOf?: string) => {
@@ -253,7 +260,9 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
     setLobby(null);
     // Already in on another device (T-718; Microsoft Support "Join a Microsoft Teams meeting on a second device", read 2026-12-16: "You can
     // either transfer the meeting to the second device or keep both devices in the meeting."): I choose; the devices stay open meanwhile.
-    if (ticket.elsewhere && !device && !previewOf) {
+    // The connection this window itself just closed (a breakout room and back, out and in again) is no other device (BUG-225).
+    const justLeft = Date.now() - (leftAt.current.get(call.id) ?? -Infinity) < JUST_LEFT_MS;
+    if (ticket.elsewhere && !justLeft && !device && !previewOf) {
       setRinging(null);
       setOtherDevice({
         choose: (chosen) => { setOtherDevice(null); void joinNow(call, video, prepared, screen, consented, previewOf, chosen); },
@@ -477,6 +486,7 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
   }, [surveyMode, surveySetting]);
   const hangUp = useCallback(() => {
     active?.connection.leave();
+    if (active) leftAt.current.set(active.call.id, Date.now());
     if (active) maybeSurvey(active.call.id);
     if (active && !active.meetingId) void callsApi.hangUp(active.call.id).catch(() => undefined);
     setActive(null);
@@ -507,11 +517,13 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
     // read 2026-12-15: "When you join the breakout room, your camera and mic will be turned off until you turn them on."); back in the
     // main meeting the camera is as it was.
     const intoRoom = parentMeeting !== null;
-    const video = intoRoom ? false : snapshotRef.current?.cameraOn ?? cameraRef.current;
+    if (intoRoom && breakoutOf.current === null) cameraInMain.current = snapshotRef.current?.cameraOn ?? cameraRef.current;
+    const video = intoRoom ? false : cameraInMain.current;
     joinMuted.current = intoRoom;
     breakoutOf.current = parentMeeting;
     if (current) {
       current.connection.leave();
+      leftAt.current.set(current.call.id, Date.now());
       activeRef.current = null;
       setActive(null);
       setSnapshot(null);

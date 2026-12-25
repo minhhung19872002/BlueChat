@@ -152,6 +152,12 @@ public sealed class MediaNodeHost(MediaNodeSettings settings, BlueChat.Media.Tra
 
     public IReadOnlyCollection<CallRoom> Rooms => _rooms.Values.ToList();
 
+    /// <summary>The room of a call, null when nobody is in it here.</summary>
+    public CallRoom? RoomOf(Guid callId) => _rooms.GetValueOrDefault(callId);
+
+    /// <summary>Somebody connected to a call here or left it (BUG-225): who is in it is told at once, not at the next report.</summary>
+    public event Action<Guid>? PeopleChanged;
+
     // Calls whose audience this node serves by relaying (docs/00 D62): where from, with the newest Relay ticket.
     private readonly ConcurrentDictionary<Guid, (string Url, string Ticket, DateTimeOffset Until)> _upstreams = new();
 
@@ -556,6 +562,11 @@ public sealed class MediaNodeHost(MediaNodeSettings settings, BlueChat.Media.Tra
                 empty.Dispose();
             }
 
+            if (session is not null)
+            {
+                PeopleChanged?.Invoke(room.CallId);
+            }
+
             channel.Complete();
             await sender;
         }
@@ -593,6 +604,7 @@ public sealed class MediaNodeHost(MediaNodeSettings settings, BlueChat.Media.Tra
             var transport = node.CreateTransport(remoteIce, fingerprint.Value);
             session = new CallSession(room, participant, transport, claims.DisplayName) { UserId = claims.UserId.ToString("N") };
             room.Add(session, channel);
+            PeopleChanged?.Invoke(room.CallId);
             localIce = transport.LocalIce;
         }
         else

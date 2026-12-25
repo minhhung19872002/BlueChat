@@ -4,7 +4,7 @@
 //   PASSWORD=… node accept/meeting-b.mjs
 process.env.FAKE_VOICE = '1'; // a steady tone: the muted microphone "hears speech" (T-167)
 import { runGroup, signIn, api, base, until } from './lib.mjs';
-import { loginA, loginB, loginC, loginD } from './chat-lib.mjs';
+import { loginA, loginB, loginC, loginD, pressControl } from './chat-lib.mjs';
 
 const loginE = 'admin@acme.test';
 const run = Date.now() % 100000;
@@ -72,7 +72,7 @@ async function share(x) {
   await callView(x.a).getByText(`Màn hình của ${x.mb.displayName}`).first().waitFor({ timeout: 20000 });
 }
 async function stopSharing(x) {
-  await x.b.locator('.bc-call-presenting-bar').getByRole('button', { name: 'Dừng chia sẻ' }).click();
+  await x.b.locator('.bc-call-presenting-bar').getByRole('button', { name: 'Dừng chia sẻ', exact: true }).click();
   await control(x.b, 'Chia sẻ màn hình').waitFor();
 }
 
@@ -106,12 +106,12 @@ const rows = [
     await tile(a, me.displayName).getByRole('button', { name: `Bỏ ghim ${me.displayName}` }).click();
   } },
   { id: 'T-162', title: 'Nổi bật cho mọi người', async check(x) {
-    const { a, b, d, md } = x;
+    const { a, b, c, d, md } = x;
     await tile(a, md.displayName).getByRole('button', { name: `Làm nổi bật ${md.displayName} cho mọi người` }).click();
     await firstTileIs(b, md.displayName, 'the spotlight first for B');
     await tiles(b).first().getByLabel('Đang được làm nổi bật').waitFor();
-    // Not an organiser: no spotlight button.
-    if (await tile(b, md.displayName).getByRole('button', { name: /Làm nổi bật|Thôi làm nổi bật/ }).count()) throw new Error('an attendee may spotlight');
+    // An attendee has no spotlight button (B presents).
+    if (await tile(c, md.displayName).getByRole('button', { name: /Làm nổi bật|Thôi làm nổi bật/ }).count()) throw new Error('an attendee may spotlight');
     await tile(a, md.displayName).getByRole('button', { name: `Thôi làm nổi bật ${md.displayName}` }).click();
     await until(async () => !(await tiles(b).first().getByLabel('Đang được làm nổi bật').count()), 'the spotlight ends', 15000);
     void d;
@@ -129,7 +129,7 @@ const rows = [
     await tile(a, mc.displayName).getByRole('button', { name: `Bỏ ghim ${mc.displayName}` }).click();
     await share(x);
     menu = await viewMenu(a);
-    await menu.getByRole('button', { name: 'Nội dung' }).click();
+    await menu.getByRole('button', { name: 'Nội dung', exact: true }).click();
     await callView(a).locator('.bc-call-grid[data-layout="content"]').waitFor();
     await until(async () => (await tiles(a).count()) <= 3, 'at most three people beside the content', 15000);
     await menu.getByRole('button', { name: 'Lưới' }).click();
@@ -192,7 +192,7 @@ const rows = [
     await e.getByText('Bạn không được cho vào cuộc họp.').waitFor({ timeout: 20000 });
     await closePeople(a);
     a.once('dialog', (dialog) => dialog.accept());
-    await control(a, 'Kết thúc cuộc họp cho mọi người').click();
+    await pressControl(a, 'Kết thúc cuộc họp cho mọi người');
     await callView(b).waitFor({ state: 'detached', timeout: 20000 });
     await callView(a).waitFor({ state: 'detached', timeout: 20000 });
   } },

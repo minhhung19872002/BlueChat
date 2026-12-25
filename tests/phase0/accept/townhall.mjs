@@ -3,7 +3,7 @@
 // green room; A starts it; B and D watch the stage and react, without microphone or camera, and do not see each other.
 //   PASSWORD=… node accept/townhall.mjs
 import { runGroup, signIn, api, base, fits } from './lib.mjs';
-import { loginA, loginB, loginC, loginD } from './chat-lib.mjs';
+import { loginA, loginB, loginC, loginD, pressControl } from './chat-lib.mjs';
 
 const run = Date.now() % 100000;
 const callView = (page) => page.getByRole('region', { name: 'Cuộc gọi' });
@@ -13,7 +13,7 @@ const localDate = (d) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.ge
 const localTime = (d) => `${two(d.getHours())}:${two(d.getMinutes())}`;
 const panel = (page, name) => page.getByRole('complementary', { name, exact: true });
 async function open(page, name) {
-  if (!(await panel(page, name).isVisible().catch(() => false))) await control(page, name).click();
+  if (!(await panel(page, name).isVisible().catch(() => false))) await pressControl(page, name);
   await panel(page, name).waitFor();
   return panel(page, name);
 }

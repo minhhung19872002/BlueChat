@@ -149,6 +149,10 @@ export async function runGroup(group, setup, rows, { only } = {}) {
         result.sizes[size.name] = `${String(error?.message ?? error).split('\n')[0].slice(0, 300)}${where ? ` (line ${where})` : ''}`;
         console.log(`FAIL ${row.id} ${size.name} ${row.title}: ${result.sizes[size.name]}`);
         await (ctx.page)?.screenshot({ path: `${outDir}${group}-${row.id}-${size.name}-fail.png` }).catch(() => undefined);
+        // The other people's screens too: the step often fails on one of them.
+        for (const [who, other] of Object.entries(ctx)) if (other && other !== ctx.page && typeof other.screenshot === 'function') {
+          await other.screenshot({ path: `${outDir}${group}-${row.id}-${size.name}-fail-${who}.png` }).catch(() => undefined);
+        }
       }
     }
     await ctx.close?.();

@@ -7,10 +7,9 @@
 //   PASSWORD=… node accept/webhooks.mjs
 import { execFileSync } from 'node:child_process';
 import { runGroup, signIn, api, base, until, fits } from './lib.mjs';
-import { loginA, loginB, loginC, openChat, chatOptions } from './chat-lib.mjs';
+import { loginA, loginB, loginC, openChat, chatOptions, teamTool } from './chat-lib.mjs';
 
 const run = Date.now() % 100000;
-const teamList = (page) => page.getByRole('complementary', { name: 'Nhóm và kênh' });
 const messagesOf = async (page, id) => (await api(page, 'GET', `/api/v1/chats/${id}/messages`)).body?.data?.messages ?? [];
 const hookPost = (url, body) => fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 
@@ -108,7 +107,7 @@ const rows = [
     const name = `Bot${run}`;
     const manage = async (page) => {
       await page.goto(`${base}/teams`);
-      await teamList(page).getByRole('button', { name: `Quản lý ${team}`, exact: true }).click();
+      await teamTool(page, team, `Quản lý ${team}`);
       const panel = page.getByRole('region', { name: `Quản lý ${team}`, exact: true });
       await panel.waitFor();
       const section = panel.getByRole('region', { name: 'Webhook đi' });
@@ -157,7 +156,7 @@ const rows = [
     await fits(b);
     // The call is made once and kept with how it went (example.com does not answer with a message: it fails, and nothing is posted).
     const hookId = (await api(a, 'GET', `/api/v1/teams/${teamId}/outgoing-webhooks`)).body.data.find((h) => h.name === name).id;
-    const calls = () => execFileSync('docker', ['exec', 'bluechat-postgres-1', 'psql', '-U', 'bluechat', '-d', 'bluechat', '-tAc',
+    const calls = () => execFileSync('docker', ['exec', 'bluechat-postgres-1', 'psql', '-U', 'bluechat', '-d', process.env.DB ?? 'bluechat', '-tAc',
       `select status from chat.outgoing_webhook_calls where webhook_id = '${hookId}'`], { encoding: 'utf8' }).trim().split('\n').filter(Boolean);
     await until(async () => { const c = calls(); return c.length === 1 && !['0', 'Pending'].includes(c[0]); }, 'one call made for the mention', 30000);
 
@@ -167,7 +166,7 @@ const rows = [
     const postId = ((await api(b, 'GET', posts)).body.data.items ?? (await api(b, 'GET', posts)).body.data)
       .find((p) => (p.post?.bodyText ?? '').includes(`bản dựng ${run} thế nào?`)).postId;
     const answer = (await api(a, 'POST', `${posts}/${postId}/replies`, { clientMessageId: crypto.randomUUID(), text: `Bản dựng ${run} xanh` })).body.data;
-    execFileSync('docker', ['exec', 'bluechat-postgres-1', 'psql', '-U', 'bluechat', '-d', 'bluechat', '-tAc',
+    execFileSync('docker', ['exec', 'bluechat-postgres-1', 'psql', '-U', 'bluechat', '-d', process.env.DB ?? 'bluechat', '-tAc',
       `update chat.messages set via = '${name}', by_app = true where id = '${answer.id}'`]);
     const refused = await api(a, 'PUT', `${posts}/${postId}/messages/${answer.id}`, { text: 'sửa tay' });
     if (refused.status !== 403 || refused.body?.code !== 'app_message') throw new Error(`the owner edited the webhook's answer (${refused.status})`);

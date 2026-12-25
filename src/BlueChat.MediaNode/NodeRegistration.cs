@@ -16,24 +16,64 @@ public sealed class NodeRegistration(MediaNodeHost host, IConnectionMultiplexer 
     public static readonly TimeSpan Every = TimeSpan.FromSeconds(5);
     public static readonly TimeSpan Expiry = TimeSpan.FromSeconds(15);
 
+    private static readonly string[] CallKeys = ["call", "people", "screens", "uplink"];
+    // One report at a time: an older one never writes over a newer one.
+    private readonly SemaphoreSlim _reporting = new(1, 1);
+
     /// <summary>Same field names as the API's <c>MediaNodeInfo</c> record.</summary>
     private sealed record NodeInfo(string Id, string SignalUrl, int Participants, int Capacity, DateTimeOffset ReportedAt, string? InternalUrl);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(Every, clock);
-        do
+        host.PeopleChanged += ReportCall;
+        try
         {
-            try
+            do
             {
-                await ReportAsync();
+                await TryAsync(ReportAsync);
             }
-            catch (Exception error) when (error is RedisException or TimeoutException)
-            {
-                log.LogWarning(error, "Could not register the media node in Valkey");
-            }
+            while (await timer.WaitForNextTickAsync(stoppingToken));
         }
-        while (await timer.WaitForNextTickAsync(stoppingToken));
+        finally
+        {
+            host.PeopleChanged -= ReportCall;
+        }
+    }
+
+    private void ReportCall(Guid callId) => _ = TryAsync(() => ReportCallAsync(callId));
+
+    private async Task TryAsync(Func<Task> report)
+    {
+        await _reporting.WaitAsync();
+        try
+        {
+            await report();
+        }
+        catch (Exception error) when (error is RedisException or TimeoutException)
+        {
+            log.LogWarning(error, "Could not register the media node in Valkey");
+        }
+        finally
+        {
+            _reporting.Release();
+        }
+    }
+
+    /// <summary>
+    /// Who is in one call now. Without it someone who left was still "in" for up to <see cref="Expiry"/>, and joining again at once
+    /// asked them about their other device (BUG-225).
+    /// </summary>
+    public async Task ReportCallAsync(Guid callId)
+    {
+        var db = valkey.GetDatabase();
+        if (host.RoomOf(callId) is { Count: > 0 } room)
+        {
+            await ReportRoomAsync(db, room);
+            return;
+        }
+
+        await db.KeyDeleteAsync([.. CallKeys.Select(key => (RedisKey)Key(key, callId))]);
     }
 
     public async Task ReportAsync()
@@ -45,14 +85,21 @@ public sealed class NodeRegistration(MediaNodeHost host, IConnectionMultiplexer 
         await db.StringSetAsync("bc:media:node:" + settings.NodeId, JsonSerializer.Serialize(info), Expiry);
         foreach (var room in host.Rooms)
         {
-            // Per node: a cascaded call is on several (docs/00 D62).
-            await db.StringSetAsync($"bc:media:call:{room.CallId:N}:{settings.NodeId}", room.Count.ToString(CultureInfo.InvariantCulture), Expiry);
-            await db.StringSetAsync($"bc:media:people:{room.CallId:N}:{settings.NodeId}", string.Join(',', room.UserIds), Expiry);
-            await db.StringSetAsync($"bc:media:screens:{room.CallId:N}:{settings.NodeId}", string.Join(',', room.Room.Sharing()), Expiry);
-            // Each person's audio as it arrived here over the last minute (T-242): the API adds it to their quality reports.
-            var uplink = room.Sessions.Select(s => (s.Participant.Id, Audio: s.UplinkAudio())).Where(s => s.Audio is not null)
-                .ToDictionary(s => s.Id, s => new[] { s.Audio!.LossAvg, s.Audio.JitterMsAvg, s.Audio.Seconds });
-            await db.StringSetAsync($"bc:media:uplink:{room.CallId:N}:{settings.NodeId}", JsonSerializer.Serialize(uplink), Expiry);
+            await ReportRoomAsync(db, room);
         }
+    }
+
+    // Per node: a cascaded call is on several (docs/00 D62).
+    private string Key(string what, Guid callId) => $"bc:media:{what}:{callId:N}:{host.Settings.NodeId}";
+
+    private async Task ReportRoomAsync(IDatabase db, CallRoom room)
+    {
+        await db.StringSetAsync(Key("call", room.CallId), room.Count.ToString(CultureInfo.InvariantCulture), Expiry);
+        await db.StringSetAsync(Key("people", room.CallId), string.Join(',', room.UserIds), Expiry);
+        await db.StringSetAsync(Key("screens", room.CallId), string.Join(',', room.Room.Sharing()), Expiry);
+        // Each person's audio as it arrived here over the last minute (T-242): the API adds it to their quality reports.
+        var uplink = room.Sessions.Select(s => (s.Participant.Id, Audio: s.UplinkAudio())).Where(s => s.Audio is not null)
+            .ToDictionary(s => s.Id, s => new[] { s.Audio!.LossAvg, s.Audio.JitterMsAvg, s.Audio.Seconds });
+        await db.StringSetAsync(Key("uplink", room.CallId), JsonSerializer.Serialize(uplink), Expiry);
     }
 }

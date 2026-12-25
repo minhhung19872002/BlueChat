@@ -57,6 +57,13 @@ export async function teamTool(page, team, name) {
   await row.hover();
   await row.getByRole('button', { name }).click();
 }
+/** Presses one of the call's controls, also one kept behind "Nút khác". */
+export async function pressControl(page, name) {
+  const call = page.getByRole('region', { name: 'Cuộc gọi' });
+  const button = call.getByRole('button', { name, exact: true }).last();
+  if (!(await button.isVisible())) await call.getByRole('button', { name: 'Nút khác', exact: true }).last().click();
+  await button.click();
+}
 /** Opens a chat from the list by its title. */
 export async function openChat(page, size, title) {
   await toList(page, size);

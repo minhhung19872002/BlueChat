@@ -182,13 +182,13 @@ const rows = [
     await control(b, 'Chia sẻ màn hình').click();
     await control(b, 'Dừng chia sẻ').waitFor({ timeout: 15000 });
     await b.locator('.bc-call-presenting').waitFor();
-    await b.locator('.bc-call-presenting-bar').getByRole('button', { name: 'Dừng chia sẻ' }).waitFor();
+    await b.locator('.bc-call-presenting-bar').getByRole('button', { name: 'Dừng chia sẻ', exact: true }).waitFor();
     await callView(a).getByText(`Màn hình của ${mb.displayName}`).first().waitFor({ timeout: 20000 });
     const zoom = callView(a).getByRole('group', { name: 'Phóng to màn hình chia sẻ' });
     await zoom.getByRole('button', { name: 'Phóng to' }).click();
     await zoom.getByRole('button', { name: 'Thu nhỏ' }).waitFor();
     if (await control(c, 'Chia sẻ màn hình').isEnabled().catch(() => false)) throw new Error('an attendee may share');
-    await b.locator('.bc-call-presenting-bar').getByRole('button', { name: 'Dừng chia sẻ' }).click();
+    await b.locator('.bc-call-presenting-bar').getByRole('button', { name: 'Dừng chia sẻ', exact: true }).click();
     await control(b, 'Chia sẻ màn hình').waitFor();
   } },
 ];

@@ -8,7 +8,8 @@ import { loginA, loginB, loginC } from './chat-lib.mjs';
 
 const mailpit = process.env.MAILPIT ?? 'http://127.0.0.1:54125';
 const run = Date.now() % 100000;
-const callView = (page) => page.getByRole('region', { name: 'Cuộc gọi' });
+// Someone signed out reads English, the default language (docs/00 D136); the people signed in have chosen Vietnamese.
+const callView = (page) => page.getByRole('region', { name: /^(Cuộc gọi|Call)$/ });
 const control = (page, name) => callView(page).getByRole('button', { name, exact: true }).last();
 const two = (n) => String(n).padStart(2, '0');
 const localDate = (d) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
@@ -22,13 +23,16 @@ async function stranger(size) {
 }
 /** The private link in the newest mail to `to` whose body has `marker`. */
 async function linkFor(to, marker) {
-  const message = await until(async () => {
+  // The newest mail with a private link: "On the waitlist" has none, and the seat that frees up brings another mail.
+  const link = await until(async () => {
     const found = await (await fetch(`${mailpit}/api/v1/search?query=${encodeURIComponent(`to:"${to}" ${marker}`)}`)).json();
-    return found.messages?.[0];
-  }, `a mail to ${to}`, 60000);
-  const mail = await (await fetch(`${mailpit}/api/v1/message/${message.ID}`)).json();
-  const link = [...String(mail.HTML ?? '').matchAll(/href="([^"]*\/webinar\/[^"]*[?&]t=[^"]*)"/g)].map((m) => m[1].replaceAll('&amp;', '&'))[0];
-  if (!link) throw new Error(`no private link in "${mail.Subject}"`);
+    for (const message of found.messages ?? []) {
+      const mail = await (await fetch(`${mailpit}/api/v1/message/${message.ID}`)).json();
+      const own = String(mail.HTML ?? '').match(/href="([^"]*\/webinar\/[^"]*[?&]t=[^"]*)"/)?.[1];
+      if (own) return own.replaceAll('&amp;', '&');
+    }
+    return null;
+  }, `a mail with a private link to ${to}`, 60000);
   const url = new URL(link);
   return `${base}${url.pathname}${url.search}`;
 }
@@ -73,7 +77,7 @@ const rows = [
     await dialog.getByRole('button', { name: 'Thêm câu hỏi' }).click();
     await dialog.getByRole('textbox', { name: 'Câu hỏi 1' }).fill('Công ty');
     await dialog.getByRole('checkbox', { name: 'Bắt buộc' }).check();
-    await dialog.getByRole('button', { name: 'Lên lịch', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Xuất bản trang', exact: true }).click();
     const done = a.getByRole('dialog', { name: 'Đã lên lịch webinar' });
     const link = await done.getByRole('textbox', { name: 'Trang đăng ký' }).inputValue();
     const fit = await fits(a);
@@ -89,24 +93,24 @@ const rows = [
     try {
       await g1.goto(`${base}/webinar/${code}`);
       await g1.getByRole('heading', { name: title }).waitFor();
-      await g1.getByText('Còn 1 chỗ').waitFor();
-      await g1.getByRole('textbox', { name: 'Tên của bạn' }).fill('Khách Một');
+      await g1.getByText('Seats left: 1').waitFor();
+      await g1.getByRole('textbox', { name: 'Your name' }).fill('Khách Một');
       await g1.getByRole('textbox', { name: 'Email' }).fill(g1mail);
-      const register = g1.getByRole('button', { name: 'Đăng ký', exact: true });
+      const register = g1.getByRole('button', { name: 'Register', exact: true });
       if (await register.isEnabled()) throw new Error('registering without the required answer');
-      await g1.getByRole('textbox', { name: 'Công ty (bắt buộc)' }).fill('Công ty Một');
+      await g1.getByRole('textbox', { name: 'Công ty (required)' }).fill('Công ty Một');
       await register.click();
-      await g1.getByRole('status').filter({ hasText: 'Bạn đã đăng ký' }).waitFor();
+      await g1.getByRole('status').filter({ hasText: "You're registered" }).waitFor();
       const pageFit = await fits(g1);
       if (!pageFit.ok) throw new Error(`the registration page scrolls sideways: ${pageFit.scroll} > ${pageFit.width}`);
       // One address, one seat.
       await g1.reload();
       await g1.getByRole('heading', { name: title }).waitFor();
-      await g1.getByText('Webinar đã đủ chỗ.').waitFor();
-      await g1.getByRole('textbox', { name: 'Tên của bạn' }).fill('Khách Một');
+      await g1.getByText('The webinar is full.').waitFor();
+      await g1.getByRole('textbox', { name: 'Your name' }).fill('Khách Một');
       await g1.getByRole('textbox', { name: 'Email' }).fill(g1mail);
-      await g1.getByRole('textbox', { name: 'Công ty (bắt buộc)' }).fill('Công ty Một');
-      await g1.getByRole('button', { name: 'Đăng ký', exact: true }).click();
+      await g1.getByRole('textbox', { name: 'Công ty (required)' }).fill('Công ty Một');
+      await g1.getByRole('button', { name: 'Register', exact: true }).click();
       await g1.getByRole('alert').waitFor();
     } finally { /* g1 is used again below */ }
 
@@ -114,18 +118,18 @@ const rows = [
     const g2 = await stranger(size);
     const g2mail = `khach2.${run}.${size.name}@example.test`;
     await g2.goto(`${base}/webinar/${code}`);
-    await g2.getByRole('textbox', { name: 'Tên của bạn' }).fill('Khách Hai');
+    await g2.getByRole('textbox', { name: 'Your name' }).fill('Khách Hai');
     await g2.getByRole('textbox', { name: 'Email' }).fill(g2mail);
-    await g2.getByRole('textbox', { name: 'Công ty (bắt buộc)' }).fill('Công ty Hai');
-    await g2.getByRole('button', { name: 'Đăng ký', exact: true }).click();
-    await g2.getByRole('status').filter({ hasText: 'danh sách chờ' }).waitFor();
+    await g2.getByRole('textbox', { name: 'Công ty (required)' }).fill('Công ty Hai');
+    await g2.getByRole('button', { name: 'Register', exact: true }).click();
+    await g2.getByRole('status').filter({ hasText: "you're on the waitlist" }).waitFor();
 
     // The first gives the seat back from their own link; the waitlist moves up.
     await g1.goto(await linkFor(g1mail, title));
-    await g1.getByText('Đây là liên kết riêng của bạn tới webinar.').waitFor();
+    await g1.getByText('This is your own link to the webinar.').waitFor();
     g1.once('dialog', (d) => void d.accept());
-    await g1.getByRole('button', { name: 'Huỷ đăng ký của tôi' }).click();
-    await g1.getByRole('status').filter({ hasText: 'Đã huỷ đăng ký của bạn.' }).waitFor();
+    await g1.getByRole('button', { name: 'Cancel my registration' }).click();
+    await g1.getByRole('status').filter({ hasText: 'Your registration is cancelled.' }).waitFor();
     await linkFor(g2mail, title); // the promoted one gets their link
 
     // A sees who registered, with the answers, and closes registration.
@@ -139,7 +143,7 @@ const rows = [
     await list.getByRole('button', { name: 'Đóng đăng ký' }).click();
     await list.getByRole('button', { name: 'Mở lại đăng ký' }).waitFor();
     await g2.goto(`${base}/webinar/${code}`);
-    await g2.getByText('Đã đóng đăng ký.').waitFor();
+    await g2.getByText('Registration is closed.').waitFor();
     await list.getByRole('button', { name: 'Đóng', exact: true }).click();
     for (const p of [g1, g2]) await p.context().close();
 
@@ -153,14 +157,14 @@ const rows = [
     await b.getByRole('status').filter({ hasText: 'Người tổ chức sẽ xem đăng ký của bạn' }).waitFor();
     const g3 = await stranger(size);
     await g3.goto(`${base}/webinar/${closed.joinCode}`);
-    await g3.getByRole('alert').filter({ hasText: 'chỉ người trong tổ chức' }).waitFor();
+    await g3.getByRole('alert').filter({ hasText: 'only people of its organization' }).waitFor();
     await g3.context().close();
     const card2 = await calendarCard(a, closed.title);
     await card2.getByRole('button', { name: 'Đăng ký', exact: true }).click();
     const list2 = a.getByRole('dialog', { name: `Đăng ký: ${closed.title}` });
-    await list2.getByRole('row').filter({ hasText: 'Ana Wang' }).getByText('Chờ duyệt', { exact: true }).waitFor();
-    await list2.getByRole('button', { name: 'Duyệt Ana Wang' }).click();
-    await list2.getByRole('row').filter({ hasText: 'Ana Wang' }).getByText('Đã đăng ký', { exact: true }).waitFor();
+    await list2.getByRole('row').filter({ hasText: x.mb.displayName }).getByText('Chờ duyệt', { exact: true }).waitFor();
+    await list2.getByRole('button', { name: `Duyệt ${x.mb.displayName}` }).click();
+    await list2.getByRole('row').filter({ hasText: x.mb.displayName }).getByText('Đã đăng ký', { exact: true }).waitFor();
     await list2.getByRole('button', { name: 'Đóng', exact: true }).click();
   } },
   { id: 'T-187', title: 'Webinar: người trình bày nói và bật hình, người dự không; người ngoài vào bằng liên kết riêng qua phòng chờ', async check(x) {
@@ -177,10 +181,10 @@ const rows = [
     const mail = `khach.truc.tiep.${run}.${size.name}@example.test`;
     try {
       await g.goto(`${base}/webinar/${w.joinCode}`);
-      await g.getByRole('textbox', { name: 'Tên của bạn' }).fill('Khách Xem');
+      await g.getByRole('textbox', { name: 'Your name' }).fill('Khách Xem');
       await g.getByRole('textbox', { name: 'Email' }).fill(mail);
-      await g.getByRole('button', { name: 'Đăng ký', exact: true }).click();
-      await g.getByRole('status').filter({ hasText: 'Bạn đã đăng ký' }).waitFor();
+      await g.getByRole('button', { name: 'Register', exact: true }).click();
+      await g.getByRole('status').filter({ hasText: "You're registered" }).waitFor();
       // The organiser and the presenter join from their calendars.
       for (const p of [a, c]) {
         const card = await calendarCard(p, title);
@@ -192,23 +196,23 @@ const rows = [
       await control(c, 'Tắt tiếng').waitFor();
       // The stranger joins with the private link: no passcode, through the lobby.
       await g.goto(await linkFor(mail, title));
-      await g.getByRole('button', { name: 'Vào webinar' }).click();
+      await g.getByRole('button', { name: 'Join the webinar' }).click();
       await a.getByRole('complementary', { name: 'Đang chờ vào (1)' }).getByText('Khách Xem', { exact: true }).waitFor({ timeout: 60000 });
-      await until(async () => (await g.locator('body').innerText()).includes('Người trong cuộc họp sẽ sớm cho bạn vào.'), 'the stranger is told they wait', 30000);
+      await until(async () => (await g.locator('body').innerText()).includes('Someone in the meeting will let you in soon.'), 'the stranger is told they wait', 30000);
       const waiting = a.getByRole('complementary', { name: 'Đang chờ vào (1)' });
       // The name of whoever waits can be read in full (BUG-124).
       const cut = await waiting.getByText('Khách Xem', { exact: true }).evaluate((el) => el.scrollWidth > el.clientWidth);
       if (cut) throw new Error('the waiting name is cut short');
       await waiting.getByRole('button', { name: 'Cho Khách Xem vào', exact: true }).click();
-      await callView(g).getByText('Bạn là người dự').waitFor({ timeout: 30000 });
+      await callView(g).getByText("You're an attendee").waitFor({ timeout: 30000 });
       // An attendee: microphone and camera locked, reactions open.
-      const mic = control(g, 'Micro của bạn bị tắt trong cuộc họp này');
+      const mic = control(g, 'Your microphone is turned off for this meeting');
       await mic.waitFor();
       if (await mic.isEnabled()) throw new Error("the attendee's microphone is not locked");
-      const camera = callView(g).getByRole('button', { name: /^Camera của bạn bị tắt/ }).last();
+      const camera = callView(g).getByRole('button', { name: /^Your camera is turned off/ }).last();
       if (await camera.isEnabled()) throw new Error("the attendee's camera is not locked");
       await g.keyboard.press('Control+Shift+M');
-      if (!(await control(g, 'Micro của bạn bị tắt trong cuộc họp này').isVisible())) throw new Error('the shortcut opened the microphone');
+      if (!(await control(g, 'Your microphone is turned off for this meeting').isVisible())) throw new Error('the shortcut opened the microphone');
       const gfit = await fits(g);
       if (!gfit.ok) throw new Error(`the attendee's call scrolls sideways: ${gfit.scroll} > ${gfit.width}`);
       // Attendance is sampled every few seconds (T-176): stay until it has the stranger, as anyone watching would.
@@ -217,7 +221,7 @@ const rows = [
         const report = room && (await api(a, 'GET', `/api/v1/calls/${room.callId}/attendance`)).body.data;
         return report?.people.some((p) => p.displayName === 'Khách Xem');
       }, 'the stranger is in the attendance', 30000);
-      await control(g, 'Rời cuộc gọi').click();
+      await control(g, 'Leave the call').click();
     } finally {
       await g.context().close();
     }
@@ -246,7 +250,10 @@ const rows = [
     await list.getByRole('button', { name: 'Đóng', exact: true }).click();
 
     // Attendance of the meeting: everyone who came, with their role and times.
-    await (await calendarCard(a, title)).getByRole('button', { name: 'Điểm danh', exact: true }).click();
+    const past = await calendarCard(a, title);
+    const attended = past.getByRole('button', { name: 'Điểm danh', exact: true });
+    if (!(await attended.isVisible())) await past.getByRole('button', { name: 'Nút khác', expanded: false }).click(); // T-947
+    await attended.click();
     const attendance = a.getByRole('dialog', { name: `Điểm danh · ${title}` });
     for (const name of ['Khách Xem', ma.displayName, mc.displayName]) await attendance.getByRole('row').filter({ hasText: name }).first().waitFor();
     const [report] = await Promise.all([a.waitForEvent('download'), attendance.getByRole('button', { name: 'Tải CSV' }).click()]);

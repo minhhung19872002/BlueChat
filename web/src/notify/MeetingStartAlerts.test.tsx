@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { notification } from "antd";
 import { useEffect, useState, type ReactNode } from "react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Meeting } from "../api/meetings";
 
 import "../i18n";
+import { useActiveCall } from "../media/activeCall";
 const list = vi.fn();
 vi.mock("../api/meetings", async (original) => ({ ...(await original<typeof import("../api/meetings")>()), meetingsApi: { list: (...a: unknown[]) => list(...a) } }));
 vi.mock("./chime", () => ({ playChime: vi.fn() }));
@@ -61,6 +62,21 @@ describe("meeting start alerts (T-350)", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Chat" }));
     expect(await screen.findByText("chat page")).toBeTruthy();
     open.mockRestore();
+  });
+
+  it("takes the notice away once I am in that meeting, however I joined (BUG-229)", async () => {
+    const open = vi.spyOn(notification, "open").mockImplementation(() => undefined);
+    const destroy = vi.spyOn(notification, "destroy").mockImplementation(() => undefined);
+    const start = new Date(Date.now() + 120_000).toISOString();
+    list.mockResolvedValue([at(start)]);
+    render(app);
+    await waitFor(() => expect(open).toHaveBeenCalled());
+    act(() => useActiveCall.getState().set("another"));
+    expect(destroy).not.toHaveBeenCalled();
+    act(() => useActiveCall.getState().set("c1"));
+    expect(destroy).toHaveBeenCalledWith(`m1:${start}`);
+    act(() => useActiveCall.getState().set(null));
+    open.mockRestore(); destroy.mockRestore();
   });
 
   it("joins with Ctrl+Shift+J and opens the chat with Ctrl+Shift+R in the desktop app (T-434)", async () => {

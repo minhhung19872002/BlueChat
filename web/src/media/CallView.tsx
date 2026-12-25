@@ -1150,7 +1150,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
         const besideColumns = placed ? (placed.side === "right" ? `1fr minmax(8rem, ${placed.size ?? BESIDE_DEFAULT}%)` : `minmax(8rem, ${placed.size ?? BESIDE_DEFAULT}%) 1fr`) : undefined;
         return track && <><figure key={`screen-${id}`} className={`bc-call-tile bc-call-screen${shownLayout === "content" ? " bc-call-screen-large" : ""}${arrangement.beside === id ? " bc-call-screen-beside" : ""}`}
           data-stage={eventLayout ?? undefined} data-side={placed?.side ?? undefined}
-          style={{ ...(size === null ? {} : { blockSize: `${size}vh`, maxBlockSize: `${size}vh` }), ...(besideColumns ? { gridTemplateColumns: besideColumns } : {}) }}>
+          style={{ ["--bc-share-height" as string]: `${shown}vh`, ...(size === null ? {} : { blockSize: `${size}vh`, maxBlockSize: `${size}vh` }), ...(besideColumns ? { gridTemplateColumns: besideColumns } : {}) }}>
           {arrangement.beside === id && (() => {
             const face = incomingOff ? undefined : snapshot.video.get(id);
             return <div className="bc-call-beside">{face ? <TrackVideo track={face} label={name} muted />
@@ -1587,7 +1587,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
       {optionsOf && <div className="bc-call-options"><MeetingOptionsDialog meeting={optionsOf} me={me}
         onClose={() => { setOptionsOf(null); setOptionsRead((n) => n + 1); }} /></div>}
       {breaking && breakoutMeeting && call && onSwitch && <BreakoutPanel meetingId={breakoutMeeting} call={call} inConversation={call.conversationId}
-        onSwitch={(conversationId) => onSwitch(conversationId, conversationId === call.conversationId ? breakoutOf : breakoutMeeting)}
+        onSwitch={(conversationId, toMain) => onSwitch(conversationId, toMain ? null : breakoutMeeting)}
         onClose={() => setBreaking(false)} organizer={runsMeeting(role)} />}
       {choosing && choosable && <BreakoutChooser state={choosable} onChosen={() => setChoosing(false)} onClose={() => setChoosing(false)} />}
       {healthOpen && <CallHealthPanel connection={connection} snapshot={snapshot} onClose={() => setHealthOpen(false)} />}

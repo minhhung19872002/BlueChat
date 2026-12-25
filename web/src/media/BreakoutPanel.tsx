@@ -13,7 +13,9 @@ export function BreakoutPanel({ meetingId, call, invitees = [], inConversation =
   /** In the meeting: its call. Before it (T-715, from the calendar): none, and the invitees are who goes where. */
   call?: CallInfo;
   invitees?: { userId: string; displayName: string }[];
-  inConversation?: string | null; onSwitch?: (conversationId: string) => void; onClose: () => void;
+  inConversation?: string | null;
+  /** Into a room, or (toMain) back to the main meeting. */
+  onSwitch?: (conversationId: string, toMain: boolean) => void; onClose: () => void;
   /** The class it is drawn as: beside the call, or the opener's own dialog. */
   frame?: string;
   /** I am an organiser: I appoint breakout room managers (T-714). */
@@ -93,7 +95,7 @@ export function BreakoutPanel({ meetingId, call, invitees = [], inConversation =
                 <strong>{t("breakout.room", { name: r.name })}</strong> <small>{r.open ? t("breakout.open") : t("breakout.closed")}</small>
                 {r.open && r.closesAt && <small> · {t("breakout.closesAt", { time: time.format(new Date(r.closesAt)) })}</small>}
                 <span>{r.people.map((p) => p.displayName).join(", ") || t("breakout.empty")}</span>
-                {r.open && onSwitch && inConversation !== r.conversationId && <button type="button" onClick={() => onSwitch?.(r.conversationId)}>{t("breakout.join")}</button>}
+                {r.open && onSwitch && inConversation !== r.conversationId && <button type="button" onClick={() => onSwitch?.(r.conversationId, false)}>{t("breakout.join")}</button>}
                 <button type="button" aria-label={t("breakout.renameRoom", { name: r.name })} onClick={() => {
                   const name = window.prompt(t("breakout.newName"), r.name)?.trim();
                   if (name && name !== r.name) act(meetingsApi.renameBreakout(meetingId, r.id, name.slice(0, 100)));
@@ -105,7 +107,7 @@ export function BreakoutPanel({ meetingId, call, invitees = [], inConversation =
             ))}
           </ul>
           {rooms.length < 100 && <button type="button" onClick={() => act(meetingsApi.addBreakout(meetingId))}>{t("breakout.addRoom")}</button>}
-          {state && onSwitch && inConversation !== state.mainConversationId && <button type="button" onClick={() => onSwitch(state.mainConversationId)}>{t("breakout.backToMain")}</button>}
+          {state && onSwitch && inConversation !== state.mainConversationId && <button type="button" onClick={() => onSwitch(state.mainConversationId, true)}>{t("breakout.backToMain")}</button>}
           {people.length > 0 && <fieldset className="bc-call-breakout-assign">
             <legend>{t("breakout.assign")}</legend>
             {people.map((p) => (

@@ -21,7 +21,7 @@ export function OutgoingWebhooksSection({ teamId, canManage }: { teamId: string;
   const run = (work: Promise<unknown>) => void work.then(() => queryClient.invalidateQueries({ queryKey: key }))
     .catch((e: unknown) => setError(e instanceof ApiError && e.title ? e.title : t("error.generic")));
   return (
-    <section aria-label={t("outgoing.title")}>
+    <section className="bc-team-outgoing" aria-label={t("outgoing.title")}>
       <h3>{t("outgoing.title")}</h3>
       <p>{t("outgoing.intro")}</p>
       <ul>{(hooks.data ?? []).map((hook) => <li key={hook.id}>

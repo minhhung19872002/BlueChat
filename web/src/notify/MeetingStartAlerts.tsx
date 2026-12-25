@@ -36,6 +36,15 @@ export function MeetingStartAlerts() {
   // toast." Ctrl+Shift+J, "Open meeting chat from meeting notification." Ctrl+Shift+R, desktop app only — the web app has "No shortcut"
   // and a browser keeps both keys): for ten minutes after its notice.
   const latest = useRef<{ key: string; join: string; chat: string | null; until: number } | null>(null);
+  // The notice of a meeting joined another way goes: it stayed over the call's own buttons (BUG-229).
+  const shown = useRef(new Map<string, string>());
+  const inCall = useActiveCall((state) => state.conversationId);
+  useEffect(() => {
+    const key = inCall && shown.current.get(inCall);
+    if (!key) return;
+    notification.destroy(key);
+    shown.current.delete(inCall);
+  }, [inCall]);
   useEffect(() => {
     if (!inDesktopApp()) return;
     const onKey = (event: KeyboardEvent) => {
@@ -70,6 +79,7 @@ export function MeetingStartAlerts() {
         notifyHost(meeting.title, description, path);
         if (inDesktopApp()) continue;
         if (sound) notifySound(chime);
+        if (meeting.conversationId) shown.current.set(meeting.conversationId, key);
         notification.open({
           key, message: meeting.title, description, duration: 0,
           actions: <>

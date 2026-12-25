@@ -187,6 +187,24 @@ public sealed class ModerationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Someone_arriving_or_leaving_is_told_at_once_and_the_last_one_leaves_no_room_behind()
+    {
+        var call = Guid.NewGuid();
+        var told = System.Threading.Channels.Channel.CreateUnbounded<int>();
+        Host.PeopleChanged += id => told.Writer.TryWrite(id == call ? Host.RoomOf(call)?.Count ?? 0 : -1);
+        async Task<int> Next() => await told.Reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+
+        var lan = await JoinAsync(call, "Lan");
+        (await Next()).Should().Be(1);
+        var minh = await JoinAsync(call, "Minh");
+        (await Next()).Should().Be(2);
+        await minh.Socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
+        (await Next()).Should().Be(1);
+        await lan.Socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
+        (await Next()).Should().Be(0);
+    }
+
+    [Fact]
     public async Task Removed_people_are_disconnected_and_ending_the_call_disconnects_everyone()
     {
         var call = Guid.NewGuid();

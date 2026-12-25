@@ -3,7 +3,7 @@
 // straight in as attendees. Breakout rooms, a poll and Q&A in the room, and the meeting's shared notes.
 //   PASSWORD=… node accept/meeting-c.mjs
 import { runGroup, signIn, api, base, until } from './lib.mjs';
-import { loginA, loginB, loginC } from './chat-lib.mjs';
+import { loginA, loginB, loginC, pressControl } from './chat-lib.mjs';
 
 const run = Date.now() % 100000;
 const callView = (page) => page.getByRole('region', { name: 'Cuộc gọi' });
@@ -18,7 +18,7 @@ async function join(page, x) {
   await callView(page).getByText(/^Bạn là /).waitFor({ timeout: 30000 });
 }
 async function open(page, name) {
-  if (!(await panel(page, name).isVisible().catch(() => false))) await control(page, name).click();
+  if (!(await panel(page, name).isVisible().catch(() => false))) await pressControl(page, name);
   await panel(page, name).waitFor();
   return panel(page, name);
 }
@@ -84,6 +84,8 @@ const rows = [
     await count(b, 2).waitFor({ timeout: 30000 });
     await count(c, 2).waitFor({ timeout: 30000 });
     await count(a, 1).waitFor({ timeout: 30000 });
+    // A breakout room is entered with the camera and microphone off (T-693); C turns the camera on.
+    await control(c, 'Bật camera').click();
     await seesEveryone(b, [mc.displayName], 'in the room, B sees');
     // The organiser drops in, and back.
     await room(a, x.roomOfB).getByRole('button', { name: 'Vào', exact: true }).click();

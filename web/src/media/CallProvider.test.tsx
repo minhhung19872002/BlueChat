@@ -97,6 +97,26 @@ describe("call provider", () => {
     expect((connections[2] as { setMic: ReturnType<typeof vi.fn> }).setMic).not.toHaveBeenCalled();
   });
 
+  it("comes back to the main meeting without asking about another device, with the camera as it was (BUG-225)", async () => {
+    ticket.mockResolvedValue({ callId: "call-1", participant: "p-me", signalUrl: "wss://node/ws", ticket: "t", role: 2, permissions: 7, meetingId: "m1" });
+    joined = () => Promise.resolve();
+    const view = render(<CallProvider me="me"><Starter /></CallProvider>);
+    await waitFor(() => expect(connections).toHaveLength(1), { timeout: 5000 });
+    const report = (n: number, cameraOn: boolean) => act(() => listeners.get(connections[n])!({ state: "connected", participants: [], held: [], video: new Map(), cameraOn }));
+    report(0, true);
+    startedCall = { ...call, id: "call-room", conversationId: "room-1" };
+    await act(async () => { switchCall!("room-1", "m1"); });
+    await waitFor(() => expect(connections).toHaveLength(2), { timeout: 5000 });
+    report(1, false);
+    // The server still counts the connection just closed.
+    startedCall = call;
+    ticket.mockResolvedValue({ callId: "call-1", participant: "p-me", signalUrl: "wss://node/ws", ticket: "t", role: 2, permissions: 7, meetingId: "m1", elsewhere: true });
+    await act(async () => { switchCall!("town-hall", null); });
+    await waitFor(() => expect(connections).toHaveLength(3), { timeout: 5000 });
+    expect(view.queryByRole("dialog")).toBeNull();
+    expect(started.mock.lastCall?.[1]).toBe(true);
+  });
+
   it("joins once when let in from the lobby, however many changes say so before the room opens (BUG-126)", async () => {
     ticket.mockRejectedValueOnce(new ApiError(409, "call_in_lobby", "Conflict"))
       .mockResolvedValue({ callId: "call-1", participant: "p-me", signalUrl: "wss://node/ws", ticket: "t", role: 2, permissions: 16, meetingId: "m1" });

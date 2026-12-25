@@ -25,7 +25,7 @@ const loginG = 'ana.ivanova@acme.test';
 const run = Date.now() % 100000;
 const repo = new URL('../../../', import.meta.url);
 const section = (page, name) => page.getByRole('region', { name, exact: true });
-const psql = (sql) => execFileSync('docker', ['exec', 'bluechat-postgres-1', 'psql', '-U', 'bluechat', '-d', 'bluechat', '-tAc', sql],
+const psql = (sql) => execFileSync('docker', ['exec', 'bluechat-postgres-1', 'psql', '-U', 'bluechat', '-d', process.env.DB ?? 'bluechat', '-tAc', sql],
   { env: { ...process.env, MSYS_NO_PATHCONV: '1' } }).toString().trim();
 const postsOf = async (page, teamId, channelId) => (await api(page, 'GET', `/api/v1/teams/${teamId}/channels/${channelId}/posts?limit=50`)).body?.data ?? [];
 

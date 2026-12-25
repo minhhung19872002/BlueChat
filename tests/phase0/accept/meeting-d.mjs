@@ -4,13 +4,22 @@
 // attendance, recap and the recording's player.
 //   PASSWORD=… node accept/meeting-d.mjs
 import { runGroup, signIn, api, base, until, launch } from './lib.mjs';
-import { loginA, loginB } from './chat-lib.mjs';
+import { loginA, loginB, pressControl } from './chat-lib.mjs';
 
 const run = Date.now() % 100000;
-const callView = (page) => page.getByRole('region', { name: 'Cuộc gọi' });
+// Someone signed out reads English, the default language (docs/00 D136); the people signed in have chosen Vietnamese.
+const callView = (page) => page.getByRole('region', { name: /^(Cuộc gọi|Call)$/ });
+const LEAVE = /^(Rời cuộc gọi|Leave the call)$/;
 const control = (page, name) => callView(page).getByRole('button', { name, exact: true }).last();
 const people = (page) => page.getByRole('complementary', { name: 'Người tham gia' });
 const item = (page, title) => page.locator('.bc-calendar-meetings li').filter({ hasText: title }).first();
+/** One of a meeting's actions, also one kept behind "Nút khác" (T-947). */
+async function pressAction(page, title, name) {
+  await item(page, title).waitFor();
+  const button = item(page, title).getByRole('button', { name, exact: true });
+  if (!(await button.isVisible())) await item(page, title).getByRole('button', { name: 'Nút khác', expanded: false }).click();
+  await button.click();
+}
 async function seesVideo(page, name, what) {
   const video = callView(page).locator('.bc-call-grid figure').filter({ has: page.locator('figcaption', { hasText: name }) }).locator('video');
   await until(() => video.evaluate((v) => v.videoWidth > 0 && v.readyState >= 2).catch(() => false), `${what}: ${name}'s video`, 30000);
@@ -39,7 +48,7 @@ async function setup(size) {
   const x = { page: a, a, b, guest, ma, mb, title, meeting, code: meeting.joinCode, passcode: created.passcode, size,
     guestName: `Khách ${run}`,
     close: async () => {
-      for (const p of [a, b, guest]) { const leave = control(p, 'Rời cuộc gọi'); if (await leave.isVisible().catch(() => false)) await leave.click().catch(() => undefined); }
+      for (const p of [a, b, guest]) { const leave = control(p, LEAVE); if (await leave.isVisible().catch(() => false)) await leave.click().catch(() => undefined); }
       await api(a, 'POST', `/api/v1/meetings/${meeting.id}/cancel`);
       for (const p of [a, b]) await p.context().close();
       await guestContext.close();
@@ -54,11 +63,11 @@ const rows = [
   { id: 'T-178', title: 'Khách không tài khoản vào bằng tên và mật mã, qua phòng chờ, "Chưa xác minh"', shot: true, async check(x) {
     const { a, guest, guestName } = x;
     await guest.goto(`${base}/meet/${x.code}`);
-    const form = guest.getByRole('main', { name: 'Tham gia cuộc họp' });
-    await form.getByLabel('Tên của bạn').fill(guestName);
-    await form.getByLabel('Mật mã').fill(x.passcode);
-    await form.getByRole('button', { name: 'Tham gia ngay' }).click();
-    await form.getByText('Người trong cuộc họp sẽ sớm cho bạn vào.').waitFor({ timeout: 30000 });
+    const form = guest.getByRole('main', { name: 'Join the meeting' });
+    await form.getByLabel('Your name').fill(guestName);
+    await form.getByLabel('Passcode').fill(x.passcode);
+    await form.getByRole('button', { name: 'Join now' }).click();
+    await form.getByText('Someone in the meeting will let you in soon.').waitFor({ timeout: 30000 });
     const waiting = a.getByRole('complementary', { name: 'Đang chờ vào (1)' });
     await waiting.getByText(guestName).waitFor({ timeout: 20000 });
     await waiting.getByRole('button', { name: `Cho ${guestName} vào`, exact: true }).click();
@@ -71,12 +80,14 @@ const rows = [
   } },
   { id: 'T-174', title: 'Ghi hình, biểu ngữ "đang ghi" cho mọi người', async check(x) {
     const { a, b, guest } = x;
-    await control(a, 'Bắt đầu ghi').click();
+    await pressControl(a, 'Bắt đầu ghi');
+    // What to record is asked first.
+    await callView(a).getByRole('button', { name: 'Xác nhận', exact: true }).click();
     for (const p of [a, b]) await callView(p).getByText('Cuộc họp đang được ghi').waitFor({ timeout: 20000 });
     // The guest is told too (BUG-118).
-    await callView(guest).getByText('Cuộc họp đang được ghi').waitFor({ timeout: 20000 });
+    await callView(guest).getByText('This meeting is being recorded').waitFor({ timeout: 20000 });
     await a.waitForTimeout(12000);
-    await control(a, 'Dừng ghi').click();
+    await pressControl(a, 'Dừng ghi');
     for (const p of [a, b]) await callView(p).getByText('Cuộc họp đang được ghi').waitFor({ state: 'detached', timeout: 20000 });
   } },
   { id: 'T-179', title: 'Mất mạng rồi nối lại, vẫn là cùng một người', async check(x) {
@@ -93,9 +104,9 @@ const rows = [
   } },
   { id: 'T-176', title: 'Báo cáo điểm danh, tải CSV', async check(x) {
     const { a, b, guest, ma, mb, guestName } = x;
-    for (const p of [guest, b, a]) await control(p, 'Rời cuộc gọi').click();
+    for (const p of [guest, b, a]) await control(p, LEAVE).click();
     await a.goto(`${base}/calendar`);
-    await item(a, x.title).getByRole('button', { name: 'Điểm danh' }).click();
+    await pressAction(a, x.title, 'Điểm danh');
     const report = a.getByRole('dialog', { name: `Điểm danh · ${x.title}` });
     for (const name of [ma.displayName, mb.displayName, guestName]) await report.getByRole('rowheader', { name }).waitFor({ timeout: 30000 });
     const [download] = await Promise.all([a.waitForEvent('download'), report.getByRole('button', { name: 'Tải CSV' }).click()]);
@@ -110,7 +121,7 @@ const rows = [
     // The recording is prepared after the meeting: reopen until it is ready.
     await until(async () => {
       if (await recap.isVisible().catch(() => false)) await recap.getByRole('button', { name: 'Đóng' }).click();
-      await item(a, x.title).getByRole('button', { name: 'Tổng kết' }).click();
+      await pressAction(a, x.title, 'Tổng kết');
       await recap.getByRole('region', { name: 'Các lần họp' }).waitFor();
       return recap.getByRole('button', { name: 'Xem bản ghi' }).isVisible();
     }, 'the recording is ready', 120000);
