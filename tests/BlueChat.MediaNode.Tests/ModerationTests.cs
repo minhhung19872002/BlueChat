@@ -690,6 +690,85 @@ public sealed class ModerationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Two_people_share_at_once_a_third_or_a_meeting_that_shows_one_screen_ends_the_one_started_first()
+    {
+        var call = Guid.NewGuid();
+        const CallPermissions Together = CallPermissions.Microphone | CallPermissions.ScreenShare | CallPermissions.ShareTogether;
+        var viewer = await JoinAsync(call, "Viewer", CallPermissions.React);
+        var lan = await JoinAsync(call, "Lan", Together);
+        var minh = await JoinAsync(call, "Minh", Together);
+        var quan = await JoinAsync(call, "Quan", Together);
+        var room = Host.Rooms.Single(r => r.CallId == call);
+        using var stopSending = new CancellationTokenSource();
+        var sending = new System.Collections.Concurrent.ConcurrentDictionary<string, uint>();
+        async Task FlowAsync()
+        {
+            for (ushort n = 1; !stopSending.IsCancellationRequested; n++)
+            {
+                foreach (var (id, ssrc) in sending)
+                {
+                    room.Ingress(id, ssrc, ScreenPacket(ssrc, n), keyFrame: true, video: true, -1);
+                }
+
+                await Task.Delay(100);
+            }
+        }
+
+        void Share(string id, uint ssrc)
+        {
+            room.Room.Publish(id, ssrc, BlueChat.Media.MediaKind.Video, isScreen: true);
+            sending[id] = ssrc;
+        }
+
+        var flow = FlowAsync();
+        // In the order they started, whatever their ids.
+        Share(minh.Id, 0x5C5C0011);
+        await ScreensAsync(viewer.Socket, minh.Id);
+        Share(lan.Id, 0x5C5C0012);
+        await ScreensAsync(viewer.Socket, minh.Id, lan.Id);
+
+        // The third takes the place of the first, who is told to stop.
+        Share(quan.Id, 0x5C5C0013);
+        (await NextAsync(minh.Socket, "stopshare")).GetProperty("by").GetString().Should().Be(quan.Id);
+        await ScreensAsync(viewer.Socket, lan.Id, quan.Id);
+        sending.TryRemove(minh.Id, out _);
+
+        // The organiser turns it off: only the screen started last stays.
+        foreach (var person in new[] { lan, minh, quan })
+        {
+            Host.Apply(new NodeCommand(call, NodeAction.Permissions, person.Id, Together & ~CallPermissions.ShareTogether));
+        }
+
+        (await NextAsync(lan.Socket, "stopshare")).GetProperty("by").GetString().Should().Be(quan.Id);
+        await ScreensAsync(viewer.Socket, quan.Id);
+
+        // Lan starts again at once, her old packets hardly gone: that is a new share, so it is Quan who makes room.
+        await SendAsync(lan.Socket, new { v = 1, type = "share", on = false });
+        await SendAsync(lan.Socket, new { v = 1, type = "share", on = true });
+        (await NextAsync(quan.Socket, "stopshare")).GetProperty("by").GetString().Should().Be(lan.Id);
+        await ScreensAsync(viewer.Socket, lan.Id);
+
+        // Stopping ends it at once, whatever packets are still on their way.
+        await SendAsync(lan.Socket, new { v = 1, type = "share", on = false });
+        await ScreensAsync(viewer.Socket);
+        await stopSending.CancelAsync();
+        await flow;
+    }
+
+    private static byte[] ScreenPacket(uint ssrc, ushort sequence)
+    {
+        var payload = new byte[] { 0x10, 0x00, 0x9d, 0x01, 0x2a, 0x80, 0x02, 0xe0, 0x01, 0x00, 0x00, 0x00 };
+        var packet = new byte[12 + payload.Length];
+        packet[0] = 0x80;
+        packet[1] = 96 | 0x80;
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt16BigEndian(packet.AsSpan(2), sequence);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(packet.AsSpan(4), sequence * 9000u);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(packet.AsSpan(8), ssrc);
+        payload.CopyTo(packet, 12);
+        return packet;
+    }
+
+    [Fact]
     public async Task The_person_sharing_lets_others_mark_the_screen_and_the_marks_go_when_they_stop()
     {
         var call = Guid.NewGuid();

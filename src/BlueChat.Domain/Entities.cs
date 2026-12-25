@@ -76,6 +76,9 @@ public sealed class Tenant : Entity
     /// <summary>ReportMeeting Disabled (T-820): no "Report a concern" in meetings; enabled unless an administrator turns it off.</summary>
     public bool MeetingReportsOff { get; set; }
 
+    /// <summary>Two people sharing their screens at once (T-959) turned off for the organisation; on unless an administrator turns it off.</summary>
+    public bool SimultaneousSharingOff { get; set; }
+
     /// <summary>E-mail to channels (T-754) turned off for the organisation; on unless an administrator turns it off.</summary>
     public bool ChannelEmailOff { get; set; }
 

@@ -306,4 +306,48 @@ public sealed class CallingPolicyTests(StackFixture stack)
         var bobs = await MeetingAsync(bob);
         (await RightsAsync(ann, bobs.Chat)).Should().HaveFlag(CallPermissions.React);
     }
+    [Fact]
+    public async Task Two_people_share_at_once_unless_the_meeting_or_the_organisation_turns_it_off()
+    {
+        // T-959: on for every meeting by default, a meeting option of the organiser and a control of the organisation.
+        var tenant = "two-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = await PersonAsync(tenant, "Ann");
+        var bob = await PersonAsync(tenant, "Bob");
+        var admin = await PersonAsync(tenant, "Admin", ["Chat.Admin"]);
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-two");
+        var meeting = (await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Sync", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC",
+            invitees = new object[] { new { userId = bob.Id, required = true } },
+        }))).GetProperty("meeting");
+        var url = $"/api/v1/meetings/{meeting.GetProperty("id").GetGuid()}/options";
+        async Task<CallPermissions> RightsAsync()
+        {
+            var id = (await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/chats/{meeting.GetProperty("conversationId").GetGuid()}/calls", new { video = true })))
+                .GetProperty("id").GetGuid();
+            return (CallPermissions)(await DataAsync(await bob.Client.PostAsync($"/api/v1/calls/{id}/ticket", null))).GetProperty("permissions").GetInt32();
+        }
+
+        async Task OptionAsync(bool on)
+        {
+            var options = System.Text.Json.Nodes.JsonNode.Parse((await DataAsync(await ann.Client.GetAsync(url))).GetRawText())!.AsObject();
+            options["simultaneousSharing"] = on;
+            await DataAsync(await ann.Client.PutAsJsonAsync(url, options));
+        }
+
+        async Task<bool> OrganisationAsync(bool on) => (await DataAsync(await admin.Client.PutAsJsonAsync("/api/v1/admin/meeting-settings",
+            new { feedbackSurveyForAnonymousUsers = true, simultaneousSharing = on }))).GetProperty("simultaneousSharing").GetBoolean();
+
+        (await DataAsync(await ann.Client.GetAsync(url))).GetProperty("simultaneousSharing").GetBoolean().Should().BeTrue();
+        (await DataAsync(await admin.Client.GetAsync("/api/v1/admin/meeting-settings"))).GetProperty("simultaneousSharing").GetBoolean().Should().BeTrue();
+        (await RightsAsync()).Should().HaveFlag(CallPermissions.ShareTogether);
+        await OptionAsync(false);
+        (await RightsAsync()).Should().NotHaveFlag(CallPermissions.ShareTogether).And.HaveFlag(CallPermissions.ScreenShare);
+        await OptionAsync(true);
+        (await RightsAsync()).Should().HaveFlag(CallPermissions.ShareTogether);
+        (await OrganisationAsync(false)).Should().BeFalse();
+        (await RightsAsync()).Should().NotHaveFlag(CallPermissions.ShareTogether).And.HaveFlag(CallPermissions.ScreenShare);
+        (await OrganisationAsync(true)).Should().BeTrue();
+        (await RightsAsync()).Should().HaveFlag(CallPermissions.ShareTogether);
+    }
 }

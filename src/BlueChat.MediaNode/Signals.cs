@@ -61,7 +61,8 @@ public sealed record RosterEntry([property: JsonPropertyName("id")] string Id, [
 /// the organiser only); <c>{"v":1,"type":"onscreen","participants":["…"]}</c> (who a view-only audience sees, at most
 /// <see cref="MaxOnScreen"/>; null shows everyone on stage; organisers and producers, T-334); <c>{"v":1,"type":"annotate","on":true}</c>
 /// (the person sharing a screen lets others mark it, T-366); <c>{"v":1,"type":"mark","id":"…","color":0,"points":[x,y,…]}</c> (one stroke,
-/// coordinates 0–<see cref="MarkScale"/> across the shared screen); <c>{"v":1,"type":"clearmarks"}</c>; <c>{"v":1,"type":"pointer","points":[x,y],"color":0}</c> (the laser pointer, T-789; [] puts it away); <c>{"v":1,"type":"lowerhands"}</c>
+/// coordinates 0–<see cref="MarkScale"/> across the shared screen); <c>{"v":1,"type":"clearmarks"}</c>; <c>{"v":1,"type":"pointer","points":[x,y],"color":0}</c> (the laser pointer, T-789; [] puts it away); <c>{"v":1,"type":"lowerhands"}</c>;
+/// <c>{"v":1,"type":"share","on":true}</c> (I start, or with false stop, sharing my screen, T-959: the packets alone tell it seconds later)
 /// (organisers and presenters lower everyone's hand at once, T-377); <c>{"v":1,"type":"rtt"}</c> turns real-time text on for everyone
 /// and <c>{"v":1,"type":"rtttext","text":"…","done":false}</c> is what I am typing, whole, at most <see cref="MaxRttText"/> characters
 /// (T-639; node → client <c>rtt</c> {on} and <c>rtttext</c> {participant,text,done}).
@@ -186,14 +187,14 @@ public static class Signals
                     }
 
                     return new ClientMessage("watch", null, list.EnumerateArray().Select(p => p.GetString()!).ToList(), layers);
-                case "hold":
+                case "hold" or "share":
                     if (!root.TryGetProperty("on", out var on) || on.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
                     {
                         error = "bad_message";
                         return null;
                     }
 
-                    return new ClientMessage("hold", null, null, null, null, on.GetBoolean());
+                    return new ClientMessage(type.GetString()!, null, null, null, null, on.GetBoolean());
                 case "unmute":
                     return new ClientMessage("unmute", null, null);
                 case "hand":
@@ -374,6 +375,9 @@ public static class Signals
 
     /// <summary>To a sender: which of their simulcast layers (smallest first) anyone watches; the others can stop sending.</summary>
     public static string Layers(IReadOnlyList<bool> active) => Write(new { v = Version, type = "layers", active });
+
+    /// <summary>To someone sharing: stop, <c>by</c> shares now and the meeting shows no more screens at once (T-959).</summary>
+    public static string StopShare(string by) => Write(new { v = Version, type = "stopshare", by });
 
     public static string Screens(IReadOnlyList<string> participants) => Write(new { v = Version, type = "screens", participants });
 

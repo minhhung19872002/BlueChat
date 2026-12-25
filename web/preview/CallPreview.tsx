@@ -68,7 +68,9 @@ export function CallPreview() {
     mark: (id: string, color: number, points: number[]) => setMarks((current) => [...current, { participant: "me", id, color, points }]),
   } as unknown as CallConnection;
   const [face] = useState(() => (new URLSearchParams(window.location.search).has("beside") ? camera() : null));
-  const shown = share ? { ...snapshot, spotlight, sharing: ["p1"], video: new Map([["screen:p1", share], ...(face ? [["p1", face] as const] : [])]),
+  // ?call&share&two: a second person shares at the same time (T-959).
+  const two = new URLSearchParams(window.location.search).has("two");
+  const shown = share ? { ...snapshot, spotlight, sharing: two ? ["p1", "p2"] : ["p1"], video: new Map([["screen:p1", share], ...(two ? [["screen:p2", share] as const] : []), ...(face ? [["p1", face] as const] : [])]),
     sharingScreen: true, annotation: marking ? "p1" : null, marks,
     states: face ? { ...snapshot.states, p1: { mic: true, camera: true, beside: true } } : snapshot.states } : { ...snapshot, spotlight };
   // ?call&options: a meeting's call, so its options open from the controls (T-374; the page routes the API).

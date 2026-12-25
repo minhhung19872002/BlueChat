@@ -43,6 +43,7 @@ public sealed class CallRoom : IDisposable
     private readonly ConcurrentDictionary<string, (long Since, int Count)> _markRate = new(StringComparer.Ordinal);
     private string? _lastSpeaker;
     private string _lastSharing = "";
+    private readonly SharedScreens _screens = new();
 
     // A town hall's attendee chat (T-647): the last comments (oldest first, at most Signals.MaxComments), numbered by the origin, and
     // when each person last wrote (one comment a second each). It lives with the room: "Chat isn't available before or after the event".
@@ -136,7 +137,7 @@ public sealed class CallRoom : IDisposable
         }
 
         // Screens already being shared show at once, not only when the next one starts or stops.
-        if (Room.Sharing() is { Count: > 0 } sharing)
+        if (_screens.Shown is { Count: > 0 } sharing)
         {
             SendScreens(_members[session.Participant.Id], sharing);
         }
@@ -547,7 +548,7 @@ public sealed class CallRoom : IDisposable
         Volatile.Write(ref _onScreen, participants);
         Broadcast(Signals.OnScreen(participants));
         BroadcastRoster();
-        var sharing = Room.Sharing();
+        var sharing = _screens.Shown;
         foreach (var member in _members.Values)
         {
             SendScreens(member, sharing);
@@ -762,7 +763,7 @@ public sealed class CallRoom : IDisposable
                 _tap.OnSpeaker(speaker);
             }
 
-            _tap.OnScreens(Room.Sharing().ToList());
+            _tap.OnScreens(_screens.Shown.ToList());
             AnnounceRecording(true);
             return true;
         }
@@ -1258,6 +1259,9 @@ public sealed class CallRoom : IDisposable
 
     private long _ticks;
 
+    /// <summary>The person starts or stops sharing a screen (T-959): starting again a moment after stopping is a new share, not the old one going on.</summary>
+    internal void Share(CallSession session, bool on) => _screens.Told(session.Participant.Id, on);
+
     private void OnTick()
     {
         if (Room.RefreshAudio() && Room.Speakers.Dominant is { } speaker && speaker != _lastSpeaker)
@@ -1270,7 +1274,18 @@ public sealed class CallRoom : IDisposable
             }
         }
 
-        var sharing = Room.Sharing();
+        // An edge shows what its origin lets through: only the origin knows what each presenter may do.
+        var stop = _screens.Update(Room.Sharing(), id => Upstream is not null || !_members.TryGetValue(id, out var sharer)
+            || sharer.Session.Participant.Permissions.HasFlag(CallPermissions.ShareTogether));
+        var sharing = _screens.Shown;
+        foreach (var id in stop)
+        {
+            if (_members.TryGetValue(id, out var member))
+            {
+                member.Channel.Send(Signals.StopShare(sharing[^1]));
+            }
+        }
+
         if (string.Join(",", sharing) is var sharingKey && sharingKey != _lastSharing)
         {
             _lastSharing = sharingKey;

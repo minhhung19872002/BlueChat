@@ -76,6 +76,29 @@ const chime = vi.hoisted(() => vi.fn());
 vi.mock("../notify/chime", async (original) => ({ ...(await original<object>()), playChime: (name: string) => chime(name) }));
 
 describe("call view", () => {
+  it("shows two shared screens side by side, one of them alone when I choose, and says who ended my sharing (T-959)", () => {
+    vi.stubGlobal("MediaStream", class { constructor(public readonly tracks: unknown[]) {} });
+    const setView = vi.fn(), dismissShareTaken = vi.fn();
+    const meeting = { ...connection, setView, dismissShareTaken } as unknown as CallConnection;
+    const two: CallSnapshot = { ...snapshot, participants: [{ id: "lan", name: "Lan" }, { id: "minh", name: "Minh" }], sharing: ["lan", "minh"],
+      video: new Map([["screen:lan", {} as MediaStreamTrack], ["screen:minh", {} as MediaStreamTrack]]) };
+    const view = (shown: CallSnapshot) => <CallView snapshot={shown} connection={meeting} callId="call-1" onHangUp={() => undefined} />;
+    const { rerender } = render(view(two));
+    expect(screen.getAllByText(/'s screen$/).map((name) => name.textContent)).toEqual(["Lan's screen", "Minh's screen"]);
+    expect(setView.mock.lastCall![0]).toMatchObject({ screens: ["lan", "minh"] });
+    fireEvent.click(screen.getAllByRole("button", { name: "Show only this screen" })[1]!);
+    expect(setView.mock.lastCall![0]).toMatchObject({ screens: ["minh"] });
+    expect(screen.queryByText("Lan's screen")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show both screens" }));
+    expect(setView.mock.lastCall![0]).toMatchObject({ screens: ["lan", "minh"] });
+    // The one shown alone ends: the other takes its place.
+    fireEvent.click(screen.getAllByRole("button", { name: "Show only this screen" })[1]!);
+    rerender(view({ ...two, sharing: ["lan"], shareTakenBy: "minh" }));
+    expect(setView.mock.lastCall![0]).toMatchObject({ screens: ["lan"] });
+    fireEvent.click(within(screen.getByText("Minh started sharing, so your sharing ended.").parentElement!).getByRole("button"));
+    expect(dismissShareTaken).toHaveBeenCalled();
+  });
+
   it("shows up to four people in the smaller window with Show more people, the speaker first, and remembers it (T-696)", () => {
     localStorage.removeItem("bc.call.miniMore");
     const many = { ...snapshot, speaker: "eve", participants: ["ann", "bob", "cat", "dan", "eve"].map((id) => ({ id, name: id.toUpperCase() })) };
@@ -338,14 +361,14 @@ describe("call view", () => {
     const watching = { ...connection, setView } as unknown as CallConnection;
     const { rerender } = render(<CallView snapshot={{ ...people, stageLayout: "contentOnly" }} connection={watching} callId="call-1" permissions={0}
       onHangUp={() => undefined} />);
-    expect(setView.mock.lastCall![0]).toMatchObject({ screen: "lan", tiles: [] });
+    expect(setView.mock.lastCall![0]).toMatchObject({ screens: ["lan"], tiles: [] });
     fireEvent.click(screen.getByRole("button", { name: "View" }));
     expect((screen.getByRole("button", { name: "Grid" }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText("The organisers chose how you see shared content.")).toBeTruthy();
     expect(screen.queryByLabelText("Content only")).toBeNull();
     // Speaker focus: the presenters emphasised, the content smaller.
     rerender(<CallView snapshot={{ ...people, stageLayout: "speakers" }} connection={watching} callId="call-1" permissions={0} onHangUp={() => undefined} />);
-    expect(setView.mock.lastCall![0]).toMatchObject({ screen: "lan", tiles: ["pre", "lan"] });
+    expect(setView.mock.lastCall![0]).toMatchObject({ screens: ["lan"], tiles: ["pre", "lan"] });
     expect((document.querySelector(".bc-call-screen") as HTMLElement).style.blockSize).toBe("40vh");
     // Without shared content their own layout is back.
     rerender(<CallView snapshot={{ ...people, sharing: [], stageLayout: "speakers" }} connection={watching} callId="call-1" permissions={0} onHangUp={() => undefined} />);
@@ -1504,16 +1527,16 @@ describe("call view", () => {
     const people = { ...snapshot, participants: [{ id: "a", name: "A" }, { id: "b", name: "B" }], video: new Map([["a", track]]) };
     const view = connection.setView as ReturnType<typeof vi.fn>;
     const { rerender } = render(<CallView snapshot={people} connection={connection} callId="call-1" permissions={7} onHangUp={() => undefined} />);
-    expect(view).toHaveBeenLastCalledWith({ screen: null, tiles: ["a", "b"], layers: [1, 1] });
+    expect(view).toHaveBeenLastCalledWith({ screens: [], tiles: ["a", "b"], layers: [1, 1] });
     expect(screen.getByLabelText("A")).toBeTruthy(); // A's camera plays
     fireEvent.click(screen.getByRole("button", { name: "View" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "Turn off incoming video" }));
-    expect(view).toHaveBeenLastCalledWith({ screen: null, tiles: [], layers: [] });
+    expect(view).toHaveBeenLastCalledWith({ screens: [], tiles: [], layers: [] });
     expect(document.querySelector("video[aria-label='A']")).toBeNull();
 
     rerender(<CallView snapshot={{ ...people, sharing: ["b"], video: new Map([["a", track], ["screen:b", track]]) }} connection={connection} callId="call-1"
       permissions={7} onHangUp={() => undefined} />);
-    expect(view.mock.lastCall![0]).toMatchObject({ screen: "b", tiles: [] });
+    expect(view.mock.lastCall![0]).toMatchObject({ screens: ["b"], tiles: [] });
     fireEvent.click(screen.getByRole("checkbox", { name: "Turn off incoming video" }));
     expect(view.mock.lastCall![0].tiles).toEqual(["a", "b"]);
   });
@@ -1522,22 +1545,22 @@ describe("call view", () => {
     const many = { ...snapshot, participants: ["a", "b", "c", "d", "e"].map((id) => ({ id, name: id.toUpperCase() })), speaker: "c" };
     const view = connection.setView as ReturnType<typeof vi.fn>;
     const { rerender } = render(<CallView snapshot={many} connection={connection} callId="call-1" role={0} permissions={15} onHangUp={() => undefined} />);
-    expect(view).toHaveBeenLastCalledWith({ screen: null, tiles: ["a", "b", "c", "d"], layers: [1, 1, 1, 1] });
+    expect(view).toHaveBeenLastCalledWith({ screens: [], tiles: ["a", "b", "c", "d"], layers: [1, 1, 1, 1] });
     expect(screen.getByText("1 / 2")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Next page" }));
-    expect(view).toHaveBeenLastCalledWith({ screen: null, tiles: ["e"], layers: [2] });
+    expect(view).toHaveBeenLastCalledWith({ screens: [], tiles: ["e"], layers: [2] });
     fireEvent.click(screen.getByRole("button", { name: "Previous page" }));
 
     fireEvent.click(screen.getByRole("button", { name: "Pin D for me" }));
-    expect(view).toHaveBeenLastCalledWith({ screen: null, tiles: ["d", "a", "b", "c"], layers: [1, 1, 1, 1] });
+    expect(view).toHaveBeenLastCalledWith({ screens: [], tiles: ["d", "a", "b", "c"], layers: [1, 1, 1, 1] });
     fireEvent.click(screen.getByRole("button", { name: "Spotlight A for everyone" }));
     expect(connection.setSpotlight).toHaveBeenCalledWith("a");
 
     fireEvent.click(screen.getByRole("button", { name: "View" }));
     fireEvent.click(screen.getByRole("button", { name: "Speaker" }));
-    expect(view).toHaveBeenLastCalledWith({ screen: null, tiles: ["d", "a", "b", "c"], layers: [2, 0, 0, 0] });
+    expect(view).toHaveBeenLastCalledWith({ screens: [], tiles: ["d", "a", "b", "c"], layers: [2, 0, 0, 0] });
     rerender(<CallView snapshot={{ ...many, spotlight: "b" }} connection={connection} callId="call-1" role={0} permissions={15} onHangUp={() => undefined} />);
-    expect(view).toHaveBeenLastCalledWith({ screen: null, tiles: ["b", "d", "a", "c"], layers: [2, 0, 0, 0] });
+    expect(view).toHaveBeenLastCalledWith({ screens: [], tiles: ["b", "d", "a", "c"], layers: [2, 0, 0, 0] });
     expect(screen.getByLabelText("In the spotlight")).toBeTruthy();
     fireEvent.click(screen.getByRole("checkbox", { name: "Hide my video" }));
     expect((screen.getByRole("checkbox", { name: "Hide my video" }) as HTMLInputElement).checked).toBe(true);

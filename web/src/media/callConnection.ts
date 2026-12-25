@@ -143,6 +143,8 @@ export interface CallSnapshot {
   cameraOn: boolean;
   /** Others sharing a screen now (from the node's "screens"). */
   sharing: string[];
+  /** Who started sharing and so ended my sharing (T-959), until I close the notice or share again. */
+  shareTakenBy?: string | null;
   /** My own screen is being shared. */
   sharingScreen: boolean;
   /** ...with its sound, mixed into my microphone's track. */
@@ -569,10 +571,10 @@ export class CallConnection {
     this.send({ type: "spotlight", participant });
   }
 
-  private view: { screen: string | null; tiles: string[]; layers: number[] } | null = null;
+  private view: { screens: string[]; tiles: string[]; layers: number[] } | null = null;
 
   /** The tiles the layout shows (T-159–T-163): the node sends exactly these, each at the layer its size needs. */
-  setView(view: { screen: string | null; tiles: string[]; layers: number[] }): void {
+  setView(view: { screens: string[]; tiles: string[]; layers: number[] }): void {
     const same = this.view && JSON.stringify(this.view) === JSON.stringify(view);
     this.view = view;
     if (!same) this.watch();
@@ -797,7 +799,8 @@ export class CallConnection {
     } else {
       system?.stop();
     }
-    this.update({ sharingScreen: true, sharingSound: this.screenSound !== null, canShareSound: this.screenSound !== null });
+    this.send({ type: "share", on: true });
+    this.update({ shareTakenBy: null, sharingScreen: true, sharingSound: this.screenSound !== null, canShareSound: this.screenSound !== null });
   }
 
   /**
@@ -877,6 +880,8 @@ export class CallConnection {
     this.update({ onHold: on });
   }
 
+  dismissShareTaken(): void { this.update({ shareTakenBy: null }); }
+
   async stopSharing(): Promise<void> {
     this.stopStill();
     this.screen?.stop();
@@ -888,6 +893,7 @@ export class CallConnection {
       this.screenSound = null;
       await this.audioSender?.replaceTrack(this.media?.getAudioTracks()[0] ?? null);
     }
+    if (this.snapshot.sharingScreen) this.send({ type: "share", on: false });
     const wasBeside = this.snapshot.besideContent === true;
     this.update({ sharingScreen: false, sharingSound: false, canShareSound: false, besideContent: false, sharingVideo: false, sharePaused: false });
     if (wasBeside) this.sendState();
@@ -974,6 +980,13 @@ export class CallConnection {
       case "screens":
         this.update({ sharing: (message.participants as string[]).filter((id) => id !== this.self) });
         this.watch();
+        break;
+      case "stopshare":
+        // Someone else shares now and the meeting shows no more screens at once (T-959).
+        if (this.screen) {
+          await this.stopSharing();
+          this.update({ shareTakenBy: String(message.by) });
+        }
         break;
       case "speaker":
         this.update({ speaker: String(message.participant) });
@@ -1088,16 +1101,16 @@ export class CallConnection {
     if (this.view) {
       // The layout's choice, minus anyone who left since.
       const here = new Set(this.snapshot.participants.map((p) => p.id));
-      const screen = this.view.screen && this.snapshot.sharing.includes(this.view.screen) ? [`screen:${this.view.screen}`] : [];
-      const offset = this.view.screen ? 1 : 0;
+      const screen = this.view.screens.filter((id) => this.snapshot.sharing.includes(id)).map((id) => `screen:${id}`);
+      const offset = this.view.screens.length;
       const tiles = this.view.tiles.map((id, i) => ({ id, layer: this.view!.layers[i + offset] ?? 1 })).filter((tile) => here.has(tile.id));
       this.send({ type: "watch", participants: [...screen, ...tiles.map((tile) => tile.id)].slice(0, this.tiles),
         layers: [...screen.map(() => 2), ...tiles.map((tile) => tile.layer)].slice(0, this.tiles) });
       return;
     }
-    const screens = this.snapshot.sharing.slice(0, 1).map((id) => `screen:${id}`);
+    const screens = this.snapshot.sharing.slice(0, 2).map((id) => `screen:${id}`);
     const people = this.snapshot.participants.map((p) => p.id).slice(0, Math.max(0, this.tiles - screens.length));
-    const layer = layerFor(people.length + (screens.length ? 4 : 0));
+    const layer = layerFor(people.length + 4 * screens.length);
     this.send({ type: "watch", participants: [...screens, ...people], layers: [...screens.map(() => 2), ...people.map(() => layer)] });
   }
 

@@ -31,6 +31,7 @@ public static class MeetingTemplateRules
         "recorders", "preventCopying", "watermarkVideo", "watermarkSharedContent", "hideAttendeeNames", "attendanceReport", "labelId",
         // "If the policy is turned on for a meeting organizer, you can enforce end-to-end meeting encryption by using a meeting template." (T-792)
         "endToEndEncryption",
+        "simultaneousSharing",
     };
 
     public static bool IsValidName(string? name) => name is not null && name.Trim().Length is > 0 and <= 64 && name.Trim() == name;

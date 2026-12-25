@@ -191,6 +191,35 @@ const rows = [
     await b.locator('.bc-call-presenting-bar').getByRole('button', { name: 'Dừng chia sẻ', exact: true }).click();
     await control(b, 'Chia sẻ màn hình').waitFor();
   } },
+  { id: 'T-959', title: 'Hai người chia sẻ màn hình cùng lúc: người xem thấy cả hai, chọn một; tắt tuỳ chọn thì chỉ còn người chia sẻ sau', shot: true, async check(x) {
+    const { a, b, c, ma, mb } = x;
+    const screens = (page) => callView(page).locator('.bc-call-screen, .bc-call-screen-other').locator('video').evaluateAll((all) => all.filter((v) => v.videoWidth > 0
+      && v.getBoundingClientRect().width > 100).map((v) => v.getAttribute('aria-label')));
+    await a.waitForTimeout(3500); // a share that ended a moment ago keeps its place for three seconds
+    await control(a, 'Chia sẻ màn hình').click();
+    await control(a, 'Dừng chia sẻ').waitFor({ timeout: 15000 });
+    await callView(c).getByText(`Màn hình của ${ma.displayName}`).first().waitFor({ timeout: 20000 });
+    await control(b, 'Chia sẻ màn hình').click();
+    await control(b, 'Dừng chia sẻ').waitFor({ timeout: 15000 });
+    await until(async () => (await screens(c)).length === 2, 'both screens moving for the attendee', 20000);
+    await c.screenshot({ path: `${(await import('./lib.mjs')).outDir}meeting-a-T-959-${x.size.name}-both.png` });
+    await callView(c).getByRole('button', { name: 'Chỉ xem màn hình này' }).nth(1).click();
+    await until(async () => (await screens(c)).join() === `Màn hình của ${mb.displayName}`, 'the second screen alone', 15000);
+    await callView(c).getByRole('button', { name: 'Xem cả hai màn hình' }).click();
+    await until(async () => (await screens(c)).length === 2, 'both again', 15000);
+    const options = (await api(a, 'GET', `/api/v1/meetings/${x.meeting.id}/options`)).body.data;
+    const saved = await api(a, 'PUT', `/api/v1/meetings/${x.meeting.id}/options`, { ...options, simultaneousSharing: false });
+    if (saved.status !== 200) throw new Error(`options ${saved.status}`);
+    await callView(a).getByText(`${mb.displayName} đã bắt đầu chia sẻ nên phần chia sẻ của bạn đã dừng.`).waitFor({ timeout: 15000 });
+    await control(a, 'Chia sẻ màn hình').waitFor();
+    await until(async () => (await screens(c)).join() === `Màn hình của ${mb.displayName}`, 'only the later screen', 15000);
+    // With one screen at a time, whoever starts takes over.
+    await a.waitForTimeout(1500);
+    await control(a, 'Chia sẻ màn hình').click();
+    await callView(b).getByText(`${ma.displayName} đã bắt đầu chia sẻ nên phần chia sẻ của bạn đã dừng.`).waitFor({ timeout: 15000 });
+    await control(a, 'Dừng chia sẻ').click();
+    return c;
+  } },
 ];
 
 await runGroup('meeting-a', setup, rows.map((row) => ({ ...row, check: (x, size) => row.check(Object.assign(x, { size }), size) })), { only: process.env.ONLY?.split(',') });

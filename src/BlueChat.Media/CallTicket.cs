@@ -90,6 +90,12 @@ public enum CallPermissions
     /// spotlight anyone's video feed, including their own."): presenters, who do not moderate; organisers spotlight through Moderate.
     /// </summary>
     Spotlight = 131072,
+
+    /// <summary>
+    /// Shares a screen beside someone else's (T-959; mc.merill.net MC1528014, updated 2026-12-08, read 2026-12-25: "Starting February 2027, Microsoft Teams
+    /// will allow two presenters to share screens simultaneously in meetings"). Without it a screen started ends the one shared before.
+    /// </summary>
+    ShareTogether = 262144,
 }
 
 /// <summary>The claims of a call ticket (docs/00 D33): short-lived, for one call session on one media node.</summary>

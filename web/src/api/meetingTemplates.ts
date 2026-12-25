@@ -16,7 +16,7 @@ export interface MeetingTemplate {
 /** The options a personal template keeps (T-753): those an organisation template may set, without the sensitivity label. */
 export const PERSONAL_TEMPLATE_KEYS: (keyof MeetingOptions)[] = ["lobbyBypass", "lobbyAdmitters", "presenters", "attendeeMic", "attendeeCamera", "chat",
   "reactions", "raiseHands", "qaOff", "recordAutomatically", "recorders", "preventCopying", "watermarkVideo", "watermarkSharedContent", "hideAttendeeNames",
-  "attendanceReport", "endToEndEncryption"];
+  "attendanceReport", "endToEndEncryption", "simultaneousSharing"];
 
 /** "Save up to 40 personal templates in Teams." */
 export const MAX_PERSONAL_TEMPLATES = 40;

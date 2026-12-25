@@ -8734,6 +8734,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("priority_chat_control");
 
+                    b.Property<bool>("SimultaneousSharingOff")
+                        .HasColumnType("boolean")
+                        .HasColumnName("simultaneous_sharing_off");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(20)

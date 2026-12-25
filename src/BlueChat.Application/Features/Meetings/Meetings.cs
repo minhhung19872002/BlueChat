@@ -1195,6 +1195,11 @@ public sealed record MeetingOptionsDto
     /// <summary>"Allow raise hands" (T-704): off, attendees can't raise a hand; organisers and presenters still can.</summary>
     public bool RaiseHands { get; init; } = true;
 
+    /// <summary>Two people may share their screens at the same time (T-959; mc.merill.net MC1528014, updated 2026-12-08, read 2026-12-25: "Meeting
+    /// organizers will also have a meeting option to control whether multiple presenters can share simultaneously in an individual
+    /// meeting", on by default). Off, a screen started ends the one shared before.</summary>
+    public bool SimultaneousSharing { get; init; } = true;
+
     public bool RecordAutomatically { get; init; }
 
     public MeetingRecorders Recorders { get; init; } = MeetingRecorders.OrganizersAndPresenters;

@@ -110,6 +110,8 @@ export interface MeetingOptions {
   reactions: boolean;
   /** "Allow raise hands" (T-704); absent means on. */
   raiseHands?: boolean;
+  /** Two people may share their screens at the same time (T-959); absent means on. */
+  simultaneousSharing?: boolean;
   recordAutomatically: boolean;
   locked: boolean;
   hideAttendeeNames: boolean;

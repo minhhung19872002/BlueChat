@@ -277,8 +277,10 @@ public sealed class GuestJoinMeetingHandler(BlueChatDbContext db, ITenantContext
         // Watermarks (T-596): "anonymous participants" have "an audio-only experience" — a guest has no address to draw.
         var audioOnly = preventCapture || options.WatermarkSharedContent || options.WatermarkVideo;
         var recordingConsentNeeded = call.ConsentRequired && participant.RecordingConsent != true; // T-768
-        if (participant.AudioOnly != audioOnly || participant.ConsentNeeded != recordingConsentNeeded)
+        var denied = await db.Tenants.AsNoTracking().AnyAsync(t => t.Id == meeting.TenantId && t.SimultaneousSharingOff, ct) ? (int)CallPermissions.ShareTogether : 0; // T-959
+        if (participant.AudioOnly != audioOnly || participant.ConsentNeeded != recordingConsentNeeded || participant.PolicyDenied != denied)
         {
+            participant.PolicyDenied = denied;
             participant.AudioOnly = audioOnly;
             participant.ConsentNeeded = recordingConsentNeeded;
             await db.SaveChangesAsync(ct);

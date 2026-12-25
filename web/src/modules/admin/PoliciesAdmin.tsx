@@ -465,6 +465,9 @@ function MeetingSettings({ canEdit }: { canEdit: boolean }) {
     <label><input type="checkbox" checked={current.reportMeeting !== false} disabled={!canEdit}
       onChange={(event) => void save({ ...current, reportMeeting: event.target.checked })} />{" "}{t("admin.policies.reportMeeting")}</label>
     <p>{t("admin.policies.reportMeetingHelp")}</p>
+    <label><input type="checkbox" checked={current.simultaneousSharing !== false} disabled={!canEdit}
+      onChange={(event) => void save({ ...current, simultaneousSharing: event.target.checked })} />{" "}{t("admin.policies.simultaneousSharing")}</label>
+    <p>{t("admin.policies.simultaneousSharingHelp")}</p>
     <form className="bc-admin-invite" aria-label={t("admin.policies.invite.title")} onSubmit={(event) => {
       event.preventDefault();
       void save({ ...current, ...fields }).then((stored) => setSaved(stored !== null));

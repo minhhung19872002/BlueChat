@@ -27,6 +27,8 @@ export interface MeetingSettings {
   footerText?: string | null;
   /** "Report a concern" in meetings (T-820, ReportMeeting); on unless turned off. */
   reportMeeting?: boolean;
+  /** Two people sharing their screens at once (T-959); on unless turned off. */
+  simultaneousSharing?: boolean;
 }
 
 export const policiesApi = {

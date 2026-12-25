@@ -715,9 +715,12 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   const speakerLayout = viewOnly && snapshot.sharing.length === 0 ? snapshot.speakerLayout ?? null : null;
   const shownLayout: Layout = eventLayout === "speakers" ? "speaker" : eventLayout ? "content"
     : speakerLayout === "classic" ? "speaker" : speakerLayout === "dynamic" ? "grid" : layout;
-  const arrangement = arrange({ participants: snapshot.participants.map((p) => p.id), sharing: snapshot.sharing, speaker: snapshot.speaker,
+  // While two people share (T-959) I may look at one screen alone, larger and with zoom; when that one ends the other shows.
+  const [soloScreen, setSoloScreen] = useState<string | null>(null);
+  const sharing = soloScreen !== null && snapshot.sharing.includes(soloScreen) ? [soloScreen] : snapshot.sharing;
+  const arrangement = arrange({ participants: snapshot.participants.map((p) => p.id), sharing, speaker: snapshot.speaker,
     spotlight: snapshot.spotlight, pinned, hideCameraOff, videoFirst, cameraOff, layout: shownLayout, page, slots: slotsFor(pageSize), perPage: pageSize, signers,
-    contentOnly: eventLayout === "contentOnly" || (eventLayout === null && focusContent && layout === "content"), beside: !!snapshot.sharing[0] && snapshot.states[snapshot.sharing[0]]?.beside === true });
+    contentOnly: eventLayout === "contentOnly" || (eventLayout === null && focusContent && layout === "content"), beside: !!sharing[0] && snapshot.states[sharing[0]]?.beside === true });
   // A swap with the gallery lasts while the same screen is shared (T-677).
   const sharedOnScreen = Boolean(arrangement.screen && snapshot.video.get(`screen:${arrangement.screen}`));
   const gallerySide = galleryAt === "side" && !swapped && sharedOnScreen;
@@ -726,12 +729,12 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   // incoming video): nobody's camera is asked for, a shared screen still is. For this meeting only.
   const [incomingOff, setIncomingOff] = useState(false);
   const viewKey = JSON.stringify(incomingOff
-    ? [arrangement.screen, [], arrangement.screen ? arrangement.layers.slice(0, 1) : []]
-    : [arrangement.screen, arrangement.tiles, arrangement.layers]);
+    ? [arrangement.screens, [], arrangement.layers.slice(0, arrangement.screens.length)]
+    : [arrangement.screens, arrangement.tiles, arrangement.layers]);
   // Re-sent only when what is shown changes (the key holds the arrangement's content).
   useEffect(() => {
-    const [screen, tiles, layers] = JSON.parse(viewKey) as [string | null, string[], number[]];
-    connection.setView({ screen, tiles, layers });
+    const [screens, tiles, layers] = JSON.parse(viewKey) as [string[], string[], number[]];
+    connection.setView({ screens, tiles, layers });
   }, [connection, viewKey]);
   const handUp = snapshot.hands.includes(connection.selfId);
   // Microsoft Support "Raise your hand in a Teams meeting" (read 2026-12-14): once I have spoken, a notice says my hand will be
@@ -1148,7 +1151,21 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
         // The presenter's chosen side and width beside the content (T-717).
         const placed = arrangement.beside === id ? snapshot.states[id] : undefined;
         const besideColumns = placed ? (placed.side === "right" ? `1fr minmax(8rem, ${placed.size ?? BESIDE_DEFAULT}%)` : `minmax(8rem, ${placed.size ?? BESIDE_DEFAULT}%) 1fr`) : undefined;
-        return track && <><figure key={`screen-${id}`} className={`bc-call-tile bc-call-screen${shownLayout === "content" ? " bc-call-screen-large" : ""}${arrangement.beside === id ? " bc-call-screen-beside" : ""}`}
+        const otherId = arrangement.screens[1];
+        const other = otherId === undefined ? undefined : snapshot.video.get(`screen:${otherId}`);
+        const otherName = snapshot.participants.find((p) => p.id === otherId)?.name ?? "";
+        const markedOn = (sharer: string, of: MediaStreamTrack) => snapshot.annotation === sharer && <ScreenMarks marks={snapshot.marks} aspect={aspectOf(of)} lasers={snapshot.lasers}
+          onPoint={canMark ? (at, color) => connection.point(at, color) : undefined}
+          onMark={canMark ? (markId, color, points) => connection.mark(markId, color, points) : undefined}
+          onClear={canClearMarks ? () => connection.clearMarks() : undefined} />;
+        const liveButton = (sharer: string, of: string) => {
+          const live = current === null || current.includes(`screen:${sharer}`);
+          return manages && <button type="button" className="bc-call-screen-live" aria-pressed={live}
+            aria-label={t(live ? "townHall.takeScreenOff" : "townHall.bringScreenOn", { name: of })}
+            onClick={() => toggleOnScreen(`screen:${sharer}`)}>{live ? <EyeOutlined aria-hidden="true" /> : <EyeInvisibleOutlined aria-hidden="true" />}</button>;
+        };
+        const soloButton = (sharer: string) => <button type="button" className="bc-call-screen-solo" onClick={() => setSoloScreen(sharer)}>{t("call.onlyThisScreen")}</button>;
+        return track && <><figure key={`screen-${id}`} className={`bc-call-tile bc-call-screen${other ? " bc-call-screen-two" : ""}${shownLayout === "content" ? " bc-call-screen-large" : ""}${arrangement.beside === id ? " bc-call-screen-beside" : ""}`}
           data-stage={eventLayout ?? undefined} data-side={placed?.side ?? undefined}
           style={{ ["--bc-share-height" as string]: `${shown}vh`, ...(size === null ? {} : { blockSize: `${size}vh`, maxBlockSize: `${size}vh` }), ...(besideColumns ? { gridTemplateColumns: besideColumns } : {}) }}>
           {arrangement.beside === id && (() => {
@@ -1156,24 +1173,28 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
             return <div className="bc-call-beside">{face ? <TrackVideo track={face} label={name} muted />
               : <span className="bc-call-initials" aria-hidden="true">{name.slice(0, 1).toUpperCase()}</span>}</div>;
           })()}
-          <div className="bc-call-screen-scroll" data-zoomed={zoom > 1} ref={attachScreenScroll}>
-            <div className="bc-call-screen-picture" style={{ inlineSize: `${zoom * 100}%`, blockSize: `${zoom * 100}%` }}><TrackVideo track={track} label={t("call.screenOf", { name })} muted />
+          <div className="bc-call-screen-scroll" data-zoomed={zoom > 1 && !other} ref={attachScreenScroll}>
+            <div className="bc-call-screen-picture" style={{ inlineSize: `${other ? 100 : zoom * 100}%`, blockSize: `${other ? 100 : zoom * 100}%` }}><TrackVideo track={track} label={t("call.screenOf", { name })} muted />
               {watermark?.sharedContent && <Watermark text={watermark.text} opacity={watermark.sharedContentOpacity}
                 pattern={watermark.sharedContentPattern} />}
-              {snapshot.annotation === id && <ScreenMarks marks={snapshot.marks} aspect={aspectOf(track)} lasers={snapshot.lasers}
-                onPoint={canMark ? (at, color) => connection.point(at, color) : undefined}
-                onMark={canMark ? (markId, color, points) => connection.mark(markId, color, points) : undefined}
-                onClear={canClearMarks ? () => connection.clearMarks() : undefined} />}</div>
+              {markedOn(id, track)}</div>
           </div>
           <figcaption>{t("call.screenOf", { name })}</figcaption>
-          {manages && (() => {
-            const live = current === null || current.includes(`screen:${id}`);
-            return <button type="button" className="bc-call-screen-live" aria-pressed={live}
-              aria-label={t(live ? "townHall.takeScreenOff" : "townHall.bringScreenOn", { name })}
-              onClick={() => toggleOnScreen(`screen:${id}`)}>{live ? <EyeOutlined aria-hidden="true" /> : <EyeInvisibleOutlined aria-hidden="true" />}</button>;
-          })()}
+          {liveButton(id, name)}
+          {other && otherId !== undefined && <>
+            {soloButton(id)}
+            <div className="bc-call-screen-other">
+              <TrackVideo track={other} label={t("call.screenOf", { name: otherName })} muted />
+              {watermark?.sharedContent && <Watermark text={watermark.text} opacity={watermark.sharedContentOpacity} pattern={watermark.sharedContentPattern} />}
+              {markedOn(otherId, other)}
+              <span className="bc-call-screen-name">{t("call.screenOf", { name: otherName })}</span>
+              {liveButton(otherId, otherName)}
+              {soloButton(otherId)}
+            </div>
+          </>}
           {swapped ? <button type="button" className="bc-call-swap-back" aria-label={t("call.swapBack")} onClick={() => setSwapped(false)} />
-          : <div className="bc-call-zoom" role="group" aria-label={t("call.zoom")}>
+          : !other && <div className="bc-call-zoom" role="group" aria-label={t("call.zoom")}>
+            {snapshot.sharing.length > 1 && <button type="button" onClick={() => setSoloScreen(null)}>{t("call.bothScreens")}</button>}
             <button type="button" onClick={() => setSwapped(true)}>{t("call.swapToVideos")}</button>
             <button type="button" aria-label={t("call.zoomOut")} disabled={zoom <= 1} onClick={() => setZoom((z) => Math.max(1, z - 0.5))}>−</button>
             <span>{Math.round(zoom * 100)}%</span>
@@ -1527,6 +1548,10 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
       </div>}
       {audioOnly && <div className="bc-call-notice" role="status"><span>{t("call.audioOnlyCapture")}</span></div>}
       {noVideo && !audioOnly && <div className="bc-call-notice" role="status"><span>{t("call.noVideoPolicy")}</span></div>}
+      {snapshot.shareTakenBy && !snapshot.sharingScreen && <div className="bc-call-notice" role="status">
+        <span>{t("call.shareTakenOver", { name: snapshot.participants.find((p) => p.id === snapshot.shareTakenBy)?.name || t("qa.someone") })}</span>
+        <button type="button" onClick={() => connection.dismissShareTaken()}>{t("call.dismiss")}</button>
+      </div>}
       {noAudio && <div className="bc-call-notice" role="status"><span>{t("call.noAudioPolicy")}</span></div>}
       {parkCode && <div className="bc-call-notice" role="status">
         <span>{t("call.parkedCode", { code: parkCode })}</span>

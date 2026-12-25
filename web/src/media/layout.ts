@@ -9,7 +9,7 @@ export type Layout = "grid" | "speaker" | "content";
 export interface ArrangeInput {
   /** Others in the call, in roster order (node ids). */
   participants: string[];
-  /** Others sharing a screen now; the first one is shown. */
+  /** Others sharing a screen now, first come first; two are shown (T-959). */
   sharing: string[];
   speaker: string | null;
   /** In the spotlight for everyone (the organiser chose, T-162). */
@@ -37,6 +37,8 @@ export interface ArrangeInput {
 
 export interface Arrangement {
   screen: string | null;
+  /** The screens shown (T-959): `screen` and, while two people share, the other one beside it. */
+  screens: string[];
   /** Whose video shows beside the shared screen (T-503); their tile stays watched but is drawn inside the screen. */
   beside: string | null;
   /** People on screen now, in order; the large one first when there is one. */
@@ -49,8 +51,11 @@ export interface Arrangement {
 }
 
 export function arrange(input: ArrangeInput): Arrangement {
-  const screen = input.sharing[0] ?? null;
-  const beside = screen && input.beside ? screen : null;
+  const screens = input.sharing.slice(0, 2);
+  const screen = screens[0] ?? null;
+  const shared = screens.map(() => 2);
+  // Two screens take the whole width: the presenter's video goes back among the tiles.
+  const beside = screens.length === 1 && input.beside ? screen : null;
   // The video beside the content needs the full layer and a place on every page, as a signer does.
   const signers = beside && !(input.signers ?? []).includes(beside) ? [...(input.signers ?? []), beside] : input.signers ?? [];
   const kept = input.participants.filter((id) => !input.hideCameraOff || !input.cameraOff.has(id) || id === input.spotlight || id === input.pinned
@@ -59,17 +64,17 @@ export function arrange(input: ArrangeInput): Arrangement {
   const first = [input.spotlight, input.pinned, ...signers].filter((id, i, all): id is string => !!id && kept.includes(id) && all.indexOf(id) === i);
   const rest = kept.filter((id) => !first.includes(id));
   const ordered = [...first, ...(input.videoFirst ? [...rest.filter((id) => !input.cameraOff.has(id)), ...rest.filter((id) => input.cameraOff.has(id))] : rest)];
-  const room = Math.max(1, Math.min(input.perPage ?? input.slots, input.slots - (screen ? 1 : 0)));
+  const room = Math.max(1, Math.min(input.perPage ?? input.slots, input.slots - screens.length));
 
   if (input.layout === "speaker" && ordered.length > 0) {
     const big = first[0] ?? (input.speaker && ordered.includes(input.speaker) ? input.speaker : ordered[0]!);
     const tiles = [big, ...ordered.filter((id) => id !== big)].slice(0, room);
-    return { screen, beside, tiles, big, page: 0, pages: 1, layers: [...(screen ? [2] : []), ...tiles.map((id) => (id === big || signers.includes(id) ? 2 : 0))] };
+    return { screen, screens, beside, tiles, big, page: 0, pages: 1, layers: [...shared, ...tiles.map((id) => (id === big || signers.includes(id) ? 2 : 0))] };
   }
 
   if (input.layout === "content" && screen) {
     const tiles = input.contentOnly ? (beside && ordered.includes(beside) ? [beside] : []) : ordered.slice(0, Math.min(room, Math.max(3, first.length)));
-    return { screen, beside, tiles, big: null, page: 0, pages: 1, layers: [2, ...tiles.map((id) => (signers.includes(id) ? 2 : 0))] };
+    return { screen, screens, beside, tiles, big: null, page: 0, pages: 1, layers: [...shared, ...tiles.map((id) => (signers.includes(id) ? 2 : 0))] };
   }
 
   // My signers stay on every page ("Signers stay on center stage while their video is on"); the others page through the rest of the room.
@@ -80,6 +85,6 @@ export function arrange(input: ArrangeInput): Arrangement {
   const pages = Math.max(1, Math.ceil(others.length / roomLeft));
   const page = Math.min(Math.max(0, input.page), pages - 1);
   const tiles = [...fixed, ...others.slice(page * roomLeft, page * roomLeft + roomLeft)];
-  const layer = layerFor(tiles.length + (screen ? 4 : 0));
-  return { screen, beside, tiles, big: null, page, pages, layers: [...(screen ? [2] : []), ...tiles.map((id) => (signers.includes(id) ? 2 : layer))] };
+  const layer = layerFor(tiles.length + 4 * screens.length);
+  return { screen, screens, beside, tiles, big: null, page, pages, layers: [...shared, ...tiles.map((id) => (signers.includes(id) ? 2 : layer))] };
 }

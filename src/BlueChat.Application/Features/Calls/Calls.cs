@@ -857,6 +857,8 @@ public sealed class MeetingRooms(BlueChatDbContext db, MediaNodes nodes, BlueCha
     /// <summary>A person's rights in the room: their role's, less a microphone or camera turned off for them (T-164).</summary>
     public static CallPermissions PermissionsFor(CallParticipant participant, MeetingOptionsDto options, bool presentersLimited = false) =>
         (PermissionsOf(participant.Role ?? CallRole.Attendee, options) | ProduceOf(participant, options) | CallPermissions.RealTimeText | CallPermissions.Annotate
+            // Two people sharing at once (T-959), unless the organiser turned it off.
+            | (options.SimultaneousSharing ? CallPermissions.ShareTogether : CallPermissions.None)
             // The organisation limits presenters (T-665): no lowering others' hands.
             | (presentersLimited && participant.Role == CallRole.Presenter ? CallPermissions.HandsOff : CallPermissions.None)
             // Hidden attendee names (T-507): an attendee's name goes only to organisers and presenters; made a presenter, it shows.
@@ -990,7 +992,7 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
         }
 
         var permissions = CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare | CallPermissions.React | CallPermissions.RealTimeText
-            | CallPermissions.Annotate;
+            | CallPermissions.Annotate | CallPermissions.ShareTogether;
         Guid? meetingId = null;
         var preventCapture = false;
         CallWatermarkDto? watermark = null;
@@ -1034,6 +1036,7 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
 
             // Joining while it is recorded under explicit consent (T-768): asked before speaking, unless they agreed.
             participant.ConsentNeeded = call.ConsentRequired && participant.RecordingConsent != true;
+            participant.PolicyDenied = 0; // worked out anew below: what a policy gives back comes with this ticket, not the next one (BUG-238)
             permissions = MeetingRooms.PermissionsFor(participant, options, await MeetingRooms.LimitsPresentersAsync(policies, meeting, options, ct));
         }
         else if (!(await policies.CallingAsync(currentUser.UserId, ct)).AllowPrivateCalling)
@@ -1065,6 +1068,12 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
             || (meeting?.Type == MeetingType.TownHall && (participant.Role ?? CallRole.Attendee) == CallRole.Attendee))
         {
             denied |= CallPermissions.Annotate;
+        }
+
+        // Two people sharing at once (T-959): "Organizations will have tenant-level admin control".
+        if (await db.Tenants.AsNoTracking().AnyAsync(t => t.SimultaneousSharingOff, ct))
+        {
+            denied |= CallPermissions.ShareTogether;
         }
 
         participant.PolicyDenied = (int)denied;

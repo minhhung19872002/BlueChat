@@ -512,6 +512,10 @@ public sealed class MediaNodeHost(MediaNodeSettings settings, BlueChat.Media.Tra
                 {
                     room.RealTimeTextTyped(session, message.Text!, message.On == true);
                 }
+                else if (message.Type == "share" && session is not null)
+                {
+                    room.Share(session, message.On == true);
+                }
                 else if (message.Type == "clearmarks" && session is not null)
                 {
                     room.ClearMarks(session);
