@@ -12,12 +12,27 @@ const row = (id: number, action: string) => ({ id, occurredAt: "2026-12-06T08:00
   entity: "policy", entityId: "p1", oldValue: null, newValue: null });
 
 describe("audit log admin", () => {
+  it("tells what one row changed, from which value, and from which address (T-962)", async () => {
+    audit.list.mockResolvedValue([{ ...row(2, "policy.update"), ip: "10.0.0.7", oldValue: '{"guestAccess":true,"name":"All"}', newValue: '{"guestAccess":false,"name":"All"}' },
+      { ...row(1, "team.create"), newValue: '{"owners":["a"]}' }]);
+    render(<QueryClientProvider client={new QueryClient()}><AuditAdmin /></QueryClientProvider>);
+    const [first, second] = await screen.findAllByRole("button", { name: "Details" });
+    fireEvent.click(first!);
+    expect(screen.getByText("IP address: 10.0.0.7")).toBeTruthy();
+    expect(screen.getByText("guestAccess").closest("tr")!.textContent).toBe("guestAccesstruefalse");
+    fireEvent.click(second!);
+    expect(screen.queryByText("guestAccess")).toBeNull();
+    expect(screen.getByText("IP address: not recorded")).toBeTruthy();
+    expect(screen.getByText("owners").closest("tr")!.textContent).toBe('owners["a"]');
+  });
+
   it("filters by action, loads older pages, offers the CSV and checks the chain", async () => {
     audit.list.mockImplementation((_f: unknown, before?: number) => Promise.resolve(before ? [row(1, "policy.create")]
       : Array.from({ length: 100 }, (_, i) => row(200 - i, "policy.update"))));
     audit.verify.mockResolvedValue({ valid: true, checked: 1234, firstBrokenId: null });
     render(<QueryClientProvider client={new QueryClient()}><AuditAdmin /></QueryClientProvider>);
     expect((await screen.findAllByText("policy.update")).length).toBe(100);
+    expect(screen.queryByRole("cell", { name: "guestAccess" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Load more" }));
     expect(await screen.findByText("policy.create")).toBeTruthy();
     expect(audit.list).toHaveBeenLastCalledWith({}, 101);

@@ -2,7 +2,10 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using BlueChat.Domain;
+using BlueChat.Infrastructure.Audit;
 using BlueChat.TestSupport;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using static BlueChat.IntegrationTests.StackFixture;
 
 namespace BlueChat.IntegrationTests;
@@ -12,6 +15,34 @@ namespace BlueChat.IntegrationTests;
 public sealed class AdminAuditLogTests(StackFixture stack)
 {
     private HttpClient Admin(string tenant) => stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Admin") with { Roles = ["Chat.Admin"] }), "en");
+
+    /// <summary>BUG-244: the address and the browser of the request are kept, and the chain covers them; work outside a request has neither.</summary>
+    [Fact]
+    public async Task A_row_keeps_the_address_and_the_browser_of_its_request()
+    {
+        var tenant = "aud-" + Guid.NewGuid().ToString("N")[..10];
+        var admin = Admin(tenant);
+        await DataAsync(await admin.PostAsJsonAsync("/api/v1/admin/policies", new { type = (int)PolicyType.Messaging, name = "A", settings = new { } }));
+        var action = "test." + Guid.NewGuid().ToString("N");
+        await using (var scope = stack.Api.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BlueChat.Infrastructure.Persistence.BlueChatDbContext>();
+            var tenantId = db.AuditLogs.OrderByDescending(a => a.Id).First(a => a.Action == "policy.create").TenantId;
+            var http = scope.ServiceProvider.GetRequiredService<IHttpContextAccessor>();
+            var context = new DefaultHttpContext();
+            context.Connection.RemoteIpAddress = IPAddress.Parse("::ffff:203.0.113.7");
+            context.Request.Headers.UserAgent = new string('x', 600);
+            http.HttpContext = context;
+            await scope.ServiceProvider.GetRequiredService<AuditWriter>().WriteAsync(new AuditEntry(action, AuditResult.Success, tenantId));
+            http.HttpContext = null;
+            await scope.ServiceProvider.GetRequiredService<AuditWriter>().WriteAsync(new AuditEntry(action, AuditResult.Success, tenantId));
+            db.AuditLogs.Where(a => a.Action == action).OrderBy(a => a.Id).Select(a => a.UserAgent).First().Should().HaveLength(512);
+        }
+
+        var rows = (await DataAsync(await admin.GetAsync($"/api/v1/admin/audit?action={action}"))).EnumerateArray().ToList();
+        rows.Select(r => r.GetProperty("ip").GetString()).Should().Equal(null, "203.0.113.7");
+        (await DataAsync(await admin.GetAsync("/api/v1/admin/audit/verify"))).GetProperty("valid").GetBoolean().Should().BeTrue();
+    }
 
     [Fact]
     public async Task The_log_shows_only_this_organisations_rows_filters_pages_and_exports_safe_csv()
@@ -49,6 +80,11 @@ public sealed class AdminAuditLogTests(StackFixture stack)
         (await DataAsync(await admin.GetAsync("/api/v1/admin/audit?keyword=%25"))).GetArrayLength().Should().Be(0);
         (await (await admin.GetAsync("/api/v1/admin/audit/export?keyword=HyperLink")).Content.ReadAsStringAsync())
             .TrimStart('\ufeff').Split("\r\n", StringSplitOptions.RemoveEmptyEntries).Should().HaveCount(2);
+
+        // Who did it, by name (BUG-244), in the list, in the export and as a keyword.
+        rows.Should().OnlyContain(r => r.GetProperty("actor").GetString() == "Admin");
+        lines[1].Should().Contain(",Admin,");
+        (await DataAsync(await admin.GetAsync("/api/v1/admin/audit?action=policy.&keyword=admin"))).GetArrayLength().Should().Be(3);
 
         // Without the permission: nothing.
         var member = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Member")), "en");

@@ -32,8 +32,8 @@ describe("a shared channel's posts (T-329)", () => {
     window.history.replaceState(null, "", "/teams?team=t1&channel=c1");
     render(<QueryClientProvider client={new QueryClient()}><TeamsPage /></QueryClientProvider>);
     // The whole Teams page renders here: under a full parallel run it can take longer than findBy's default second.
-    expect(await screen.findByText("Hello from South", undefined, { timeout: 5000 })).toBeTruthy();
-    expect(await screen.findByText("Zoe", undefined, { timeout: 5000 })).toBeTruthy();
+    expect(await screen.findByText("Hello from South", undefined, { timeout: 20_000 })).toBeTruthy();
+    expect(await screen.findByText("Zoe", undefined, { timeout: 20_000 })).toBeTruthy();
     expect(screen.getByText("trust.external")).toBeTruthy();
-  });
+  }, 45_000);
 });

@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using BlueChat.Domain;
 using BlueChat.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
 namespace BlueChat.Infrastructure.Audit;
@@ -25,8 +26,9 @@ public sealed record AuditEntry(
 /// Appends to audit.audit_logs keeping a single hash chain. Writers are serialised with a transaction
 /// level advisory lock, so two concurrent writers can never link to the same previous row. When the
 /// caller already has a transaction open on the context, the audit row commits (or rolls back) with it.
+/// The address and the browser come from the request being answered (BUG-244); work done outside a request has neither.
 /// </summary>
-public sealed class AuditWriter(BlueChatDbContext db)
+public sealed class AuditWriter(BlueChatDbContext db, IHttpContextAccessor? http = null)
 {
     private const long ChainLockKey = 0x426C756543686174; // "BlueChat"
 
@@ -43,8 +45,8 @@ public sealed class AuditWriter(BlueChatDbContext db)
                 TenantId = e.TenantId,
                 UserId = e.UserId,
                 Actor = e.Actor,
-                Ip = e.Ip,
-                UserAgent = e.UserAgent,
+                Ip = e.Ip ?? Address(http?.HttpContext),
+                UserAgent = e.UserAgent ?? Browser(http?.HttpContext),
                 Action = e.Action,
                 Entity = e.Entity,
                 EntityId = e.EntityId,
@@ -70,6 +72,15 @@ public sealed class AuditWriter(BlueChatDbContext db)
                 await tx.DisposeAsync();
             }
         }
+    }
+
+    private static string? Address(HttpContext? context) =>
+        context?.Connection.RemoteIpAddress is { } ip ? (ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4() : ip).ToString() : null;
+
+    private static string? Browser(HttpContext? context)
+    {
+        var agent = context?.Request.Headers.UserAgent.ToString();
+        return string.IsNullOrEmpty(agent) ? null : agent.Length <= 512 ? agent : agent[..512];
     }
 
     public static DateTimeOffset TruncateToMicroseconds(DateTimeOffset t) =>

@@ -32,7 +32,7 @@ cat /mnt/bluechat-backups/<utc>/manifest.txt
 
 ## Phục hồi
 
-1. Chọn một bản backup đầy đủ, kiểm `bluechat.dump` khác rỗng và xác nhận cài đặt đích được phép mất dữ liệu hiện tại.
+1. Chọn một bản backup đầy đủ, kiểm `bluechat.dump` đọc được tới cuối (`docker exec -i <postgres> pg_restore -f /dev/null < bluechat.dump` trả 0; `--list` không đủ) và xác nhận cài đặt đích được phép mất dữ liệu hiện tại.
 2. Nếu cần giữ trạng thái đích, sao lưu nó trước bằng lệnh ở trên.
 3. Chạy:
 

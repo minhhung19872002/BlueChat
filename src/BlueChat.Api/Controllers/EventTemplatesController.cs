@@ -21,6 +21,7 @@ public sealed class EventTemplatesController(IMediator mediator) : ControllerBas
 
     [HttpPost("meetings/{meetingId:guid}/webinar/template")]
     [HttpPost("meetings/{meetingId:guid}/townhall/template")]
+    [SelfGuarded("Only the event's organiser; the handler requires it (MeetingAccess).")]
     public async Task<ApiResponse<EventTemplateDto>> Save(Guid meetingId, SaveBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new SaveEventAsTemplate(meetingId, body.Name ?? "", body.Description), ct));
 

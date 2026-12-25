@@ -67,18 +67,29 @@ public static class AuditExport
         if (!string.IsNullOrWhiteSpace(keyword))
         {
             var pattern = "%" + keyword.Trim()[..Math.Min(keyword.Trim().Length, 200)].Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
+            // The person's name too: rows keep who by id (BUG-244).
+            var people = db.Users.IgnoreQueryFilters().Where(u => u.TenantId == tenantId && EF.Functions.ILike(u.DisplayName, pattern)).Select(u => (Guid?)u.Id);
             // The old and new values are jsonb: searched as their text.
             var matching = db.Database.SqlQuery<long>($"""
                 SELECT id AS "Value" FROM audit.audit_logs WHERE tenant_id = {tenantId} AND (action ILIKE {pattern} OR actor ILIKE {pattern}
                 OR ip ILIKE {pattern} OR entity ILIKE {pattern} OR entity_id ILIKE {pattern} OR old_value::text ILIKE {pattern} OR new_value::text ILIKE {pattern})
                 """);
-            rows = rows.Where(a => matching.Contains(a.Id));
+            rows = rows.Where(a => matching.Contains(a.Id) || people.Contains(a.UserId));
         }
 
         return rows;
     }
 
-    internal static AuditRowDto Dto(AuditLog a) => new(a.Id, a.OccurredAt, a.Action, a.Result, a.UserId, a.Actor, a.Ip, a.Entity, a.EntityId, a.OldValue, a.NewValue);
+    /// <summary>The names of the people in these rows, also of those who have left since.</summary>
+    internal static async Task<IReadOnlyDictionary<Guid, string>> NamesAsync(BlueChatDbContext db, Guid tenantId, IReadOnlyList<AuditLog> rows, CancellationToken ct)
+    {
+        var ids = rows.Where(a => a.Actor is null && a.UserId is not null).Select(a => a.UserId!.Value).Distinct().ToList();
+        return await db.Users.IgnoreQueryFilters().AsNoTracking().Where(u => u.TenantId == tenantId && ids.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.DisplayName, ct);
+    }
+
+    internal static string? Who(AuditLog a, IReadOnlyDictionary<Guid, string> names) => a.Actor ?? (a.UserId is { } id ? names.GetValueOrDefault(id) : null);
+
+    internal static AuditRowDto Dto(AuditLog a, IReadOnlyDictionary<Guid, string> names) => new(a.Id, a.OccurredAt, a.Action, a.Result, a.UserId, Who(a, names), a.Ip, a.Entity, a.EntityId, a.OldValue, a.NewValue);
 }
 
 public sealed class GetAuditLogHandler(BlueChatDbContext db, ICurrentUser currentUser) : IRequestHandler<GetAuditLog, IReadOnlyList<AuditRowDto>>
@@ -92,7 +103,8 @@ public sealed class GetAuditLogHandler(BlueChatDbContext db, ICurrentUser curren
         }
 
         var page = await rows.OrderByDescending(a => a.Id).Take(Math.Clamp(request.Limit, 1, 500)).ToListAsync(ct);
-        return page.Select(AuditExport.Dto).ToList();
+        var names = await AuditExport.NamesAsync(db, currentUser.TenantId, page, ct);
+        return page.Select(a => AuditExport.Dto(a, names)).ToList();
     }
 }
 
@@ -102,13 +114,14 @@ public sealed class ExportAuditLogHandler(BlueChatDbContext db, ICurrentUser cur
     {
         var rows = await AuditExport.Query(db, currentUser.TenantId, request.From, request.To, request.Action, request.UserId, request.Keyword)
             .OrderBy(a => a.Id).Take(AuditExport.MaxRows).ToListAsync(ct);
+        var names = await AuditExport.NamesAsync(db, currentUser.TenantId, rows, ct);
         var csv = new StringBuilder("﻿");
         csv.Append("Id,Time,Action,Result,User,Actor,IP,Entity,Entity id,Old value,New value\r\n");
         foreach (var a in rows)
         {
             csv.Append(a.Id.ToString(CultureInfo.InvariantCulture)).Append(',').Append(CsvCells.Time(a.OccurredAt)).Append(',')
                 .Append(CsvCells.Text(a.Action)).Append(',').Append(a.Result).Append(',').Append(a.UserId?.ToString() ?? "").Append(',')
-                .Append(CsvCells.Text(a.Actor)).Append(',').Append(CsvCells.Text(a.Ip)).Append(',').Append(CsvCells.Text(a.Entity)).Append(',')
+                .Append(CsvCells.Text(AuditExport.Who(a, names))).Append(',').Append(CsvCells.Text(a.Ip)).Append(',').Append(CsvCells.Text(a.Entity)).Append(',')
                 .Append(CsvCells.Text(a.EntityId)).Append(',').Append(CsvCells.Text(a.OldValue)).Append(',').Append(CsvCells.Text(a.NewValue)).Append("\r\n");
         }
 

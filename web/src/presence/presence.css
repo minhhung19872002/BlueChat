@@ -43,6 +43,10 @@
 .bc-person-org-link { border: 0; background: none; padding: 0; color: var(--bc-primary); cursor: pointer; text-align: start; font: inherit; }
 .bc-person-org-link:hover, .bc-person-org-link:focus-visible { text-decoration: underline; }
 .bc-person-alert { display: flex; align-items: center; gap: 0.4rem; font-size: 0.85rem; }
+/* Below the counter of the text, which hangs under the box; one thing a line (BUG-242). */
+.bc-presence-show { margin-block: 1.75rem 0.75rem; }
+.bc-presence-clear { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.bc-presence-custom { margin-block-start: 0.5rem; }
 .bc-presence-hint { margin: 0; color: var(--bc-textMuted); font-size: 0.875rem; }
 /* Their local time (T-480). */
 .bc-person-time { margin: 0; color: var(--bc-textMuted); font-size: 0.875rem; }

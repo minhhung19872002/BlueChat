@@ -23,8 +23,19 @@ main() {
   started=$(date +%s)
 
   echo "1/3 PostgreSQL -> $dir/bluechat.dump"
-  $compose exec -T postgres pg_dump -U "$(value BC_DB_USER)" -d bluechat -Fc -Z 6 > "$dir/bluechat.dump"
-  [ -s "$dir/bluechat.dump" ] || { echo "pg_dump produced nothing" >&2; exit 1; }
+  # On a busy machine the end of the stream can be lost on its way out of the container while the command still answers 0 (BUG-243), so the
+  # dump is read back to its end; "pg_restore --list" would not do, its list stands at the start of the file.
+  attempt=1
+  until $compose exec -T postgres pg_dump -U "$(value BC_DB_USER)" -d bluechat -Fc -Z 6 > "$dir/bluechat.dump" \
+      && [ -s "$dir/bluechat.dump" ] && $compose exec -T postgres pg_restore -f /dev/null < "$dir/bluechat.dump"; do
+    if [ "$attempt" -ge 3 ]; then
+      echo "the database dump is not complete after $attempt attempts; no backup was made" >&2
+      rm -rf "$dir"
+      exit 1
+    fi
+    echo "the database dump is not complete, dumping again" >&2
+    attempt=$((attempt + 1))
+  done
 
   echo "2/3 S3 buckets -> $dir/s3"
   network=$($compose ps -q garage | xargs docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}{{end}}' | head -1)
