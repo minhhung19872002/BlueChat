@@ -1,6 +1,6 @@
 import { MoreOutlined, CalendarOutlined, DownOutlined, LeftOutlined, PlusOutlined, RightOutlined, UpOutlined } from "@ant-design/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, useEffect, useRef } from "react";
+import { Children, useState, useEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useCalls } from "../../media/CallProvider";
@@ -42,10 +42,10 @@ const eventKind = (m: Meeting): EventKind => m.type === WEBINAR ? "webinar" : m.
 /** "Show as" values in the server's order (T-349). */
 const SHOW_AS = ["busy", "free", "tentative", "outOfOffice"];
 import "./CalendarWorkspace.css";
-import { OtherCalendars, ShareCalendarDialog } from "./SharedCalendars";
+import { eventKey, OtherCalendars, ShareCalendarDialog, type ShownCalendar } from "./SharedCalendars";
 import { MiniMonth } from "./MiniMonth";
 import { useNarrow } from "../../layout/useNarrow";
-import { DayTimeline, TIME_SCALES, type TimeScale } from "./DayTimeline";
+import { DayTimeline, TIME_SCALES, type OtherBlock, type TimeScale } from "./DayTimeline";
 import { PrintCalendarDialog } from "./PrintCalendarDialog";
 import { ExternalMeetingsSection } from "./ExternalMeetings";
 import { PersonalTemplatesDialog } from "./PersonalTemplates";
@@ -61,6 +61,17 @@ interface SavedView { name: string; view: CalendarView; dayCount: number; hidden
 function isWorkday(day: Date): boolean {
   const weekday = day.getUTCDay();
   return weekday >= 1 && weekday <= 5;
+}
+
+/** Calendars side by side, each under its owner's name (T-958); scrolling one up or down scrolls them all. One alone stands as it is. */
+function SideBySide({ names, children }: { names: string[]; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  if (names.length === 0) return <>{children}</>;
+  return <div ref={box} className="bc-calendar-beside" onScrollCapture={(event) => {
+    const from = event.target as HTMLElement;
+    if (!from.classList.contains("bc-calendar-timeline")) return;
+    for (const other of box.current!.querySelectorAll<HTMLElement>(".bc-calendar-timeline")) if (other !== from && other.scrollTop !== from.scrollTop) other.scrollTop = from.scrollTop;
+  }}>{Children.toArray(children).map((grid, index) => <div key={index}><h3>{names[index]}</h3>{grid}</div>)}</div>;
 }
 
 export function CalendarWorkspace() {
@@ -287,11 +298,19 @@ export function CalendarWorkspace() {
     setViewsOpen(false);
   };
   const listed = (meetings.data ?? []).filter((m) => (showDeclined || m.myResponse !== MeetingResponse.Declined) && !hiddenKinds.includes(eventKind(m)));
-  const onDay = (day: Date) => listed.filter((m) => {
-    const start = civilDayOf(new Date(m.startAt), timeZone);
-    const end = civilDayOf(new Date(new Date(m.endAt).getTime() - 1), timeZone);
+  const covers = (e: { startAt: string; endAt: string }, day: Date) => {
+    const start = civilDayOf(new Date(e.startAt), timeZone);
+    const end = civilDayOf(new Date(new Date(e.endAt).getTime() - 1), timeZone);
     return start.getTime() <= day.getTime() && day.getTime() <= end.getTime();
-  });
+  };
+  const onDay = (day: Date) => listed.filter((m) => covers(m, day));
+  // Other people's calendars on the grid (T-958; Microsoft Support "View multiple calendars in Microsoft Teams", read 2026-12-25): "In
+  // combined view, meetings and events from each calendar will be integrated in one calendar view. Each schedule will appear on the calendar
+  // in a different color"; "In split view, each calendar appears side-by-side. Scroll horizontally to view all the selected calendars".
+  const [beside, setBeside] = useState<{ calendars: ShownCalendar[]; split: boolean }>({ calendars: [], split: true });
+  const [otherOpen, setOtherOpen] = useState<string | null>(null);
+  const blocksOf = (calendars: ShownCalendar[]) => (day: Date): OtherBlock[] => calendars.flatMap((c) => c.events.filter((e) => covers(e, day)).map((e) => (
+    { key: eventKey(c.userId, e), userId: c.userId, owner: c.displayName, tone: c.tone, title: e.title ?? t("calendar.otherBusy"), startAt: e.startAt, endAt: e.endAt })));
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["meetings"] });
   // An invitation, a new time, an answer or a cancellation shows without leaving the calendar (BUG-199).
   useEffect(() => onEvent((event) => {
@@ -444,11 +463,8 @@ export function CalendarWorkspace() {
       <ExternalMeetingsSection timeZone={timeZone} />
       {sharing && <ShareCalendarDialog onClose={() => setSharing(false)} />}
       {printing && <PrintCalendarDialog from={range.from} to={range.to} timeZone={timeZone} onClose={() => setPrinting(false)} />}
-      {!isGuest && <OtherCalendars from={range.from} to={range.to} timeZone={timeZone} day={selection} mine={onDay(selection)} onDay={(e) => {
-        const start = civilDayOf(new Date(e.startAt), timeZone);
-        const end = civilDayOf(new Date(new Date(e.endAt).getTime() - 1), timeZone);
-        return start.getTime() <= selection.getTime() && selection.getTime() <= end.getTime();
-      }} />}
+      {!isGuest && <OtherCalendars from={range.from} to={range.to} timeZone={timeZone} day={selection} mine={onDay(selection)} onDay={(e) => covers(e, selection)}
+        grid={onGrid} onShown={(calendars, split) => setBeside({ calendars, split })} chosen={otherOpen} onChosen={setOtherOpen} />}
       <div className={navPane ? "bc-calendar-body has-pane" : "bc-calendar-body"}>
         {navPane && <MiniMonth selection={selection} today={today} firstDay={firstDay} onPick={setSelection}>
           <fieldset className="bc-minimonth-calendars"><legend>{t("calendar.myCalendars")}</legend>
@@ -491,9 +507,15 @@ export function CalendarWorkspace() {
           <button type="button" onClick={() => setDragged(null)}>{t("meeting.cancelEdit")}</button>
           <button type="button" className="bc-primary" disabled={dragged.busy === null} onClick={sendMove}>{t("meeting.sendUpdate")}</button>
         </div>}
-        {onGrid && <DayTimeline meetingsOn={(day) => onDay(day).filter((m) => !m.cancelled)} days={view === "day" ? [selection] : shown} today={today} timeZone={timeZone} scale={scale}
-          head={view === "day" ? undefined : dayHeads} canMove={movable} onMove={dropped} onOpen={openOnGrid}
-          onNew={!isGuest && policy?.scheduleMeetings !== false ? (day, minute) => { setSelection(day); setNewAt(minute); setCreating(true); } : undefined} />}
+        {onGrid && <SideBySide names={beside.split && beside.calendars.length > 0 ? [t("calendar.mine"), ...beside.calendars.map((c) => c.displayName)] : []}>
+          <DayTimeline meetingsOn={(day) => onDay(day).filter((m) => !m.cancelled)} days={view === "day" ? [selection] : shown} today={today} timeZone={timeZone} scale={scale}
+            othersOn={beside.split ? undefined : blocksOf(beside.calendars)} onOther={(block) => setOtherOpen(block.key)}
+            head={view === "day" ? undefined : dayHeads} canMove={movable} onMove={dropped} onOpen={openOnGrid}
+            onNew={!isGuest && policy?.scheduleMeetings !== false ? (day, minute) => { setSelection(day); setNewAt(minute); setCreating(true); } : undefined} />
+          {beside.split && beside.calendars.map((c) => <DayTimeline key={c.userId} name={c.displayName} meetingsOn={() => []} othersOn={blocksOf([c])}
+            onOther={(block) => setOtherOpen(block.key)} days={view === "day" ? [selection] : shown} today={today} timeZone={timeZone} scale={scale}
+            head={view === "day" ? undefined : shown.map((day) => <span key={day.toISOString()}><span>{format(day, { weekday: "short" })}</span><strong>{format(day, { day: "numeric" })}</strong></span>)} />)}
+        </SideBySide>}
         <section className="bc-calendar-agenda" tabIndex={-1} aria-label={fullDate(selection)}>
           {/* The day view's heading already names the day. */}
           {searching ? <div className="bc-calendar-agenda-title"><div><span>{t("calendar.searchResults")}</span><h3>{t("calendar.searchFor", { query: query.trim() })}</h3></div></div>

@@ -186,6 +186,18 @@
 .bc-calendar-timeline-now { position: absolute; inset-inline: 0; block-size: 2px; background: var(--bc-danger); pointer-events: none; z-index: 1; }
 .bc-calendar-timeline-event b, .bc-calendar-timeline-event small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .bc-calendar-timeline-event small { font-weight: 400; color: var(--bc-textMuted); font-size: 0.72rem; }
+/* Someone else's event (T-958): the colour of their calendar, their name under the title. */
+.bc-calendar-timeline-event.is-other { border-block: 0; border-inline-end: 0; background: color-mix(in srgb, var(--bc-cat) 18%, var(--bc-surface)); color: var(--bc-text); font: inherit; font-size: 0.8rem; text-align: start;
+  display: flex; flex-direction: column; justify-content: flex-start; }
+.bc-calendar-timeline-event.is-other > * { inline-size: 100%; }
+.bc-calendar-tone { inline-size: 0.7rem; block-size: 0.7rem; border-radius: 50%; background: var(--bc-cat); }
+.bc-calendar-beside { display: flex; gap: 1rem; overflow-x: auto; }
+.bc-calendar-beside > div { flex: 1 0 min(100%, 34rem); min-inline-size: 0; }
+.bc-calendar-beside h3 { margin: 0 0 0.4rem; font-size: 0.95rem; }
+/* Every calendar's days are as high as the others', so the hours stand level. */
+.bc-calendar-beside .bc-calendar-timeline-head > * { display: flex; flex-flow: column nowrap; align-items: center; justify-content: center; gap: 0.1rem; block-size: 3.5rem; padding: 0; overflow: hidden; }
+.bc-calendar-beside .bc-calendar-timeline-head :is(.bc-calendar-today, .bc-calendar-holiday) { display: none; }
+.bc-calendar-picked > li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .bc-calendar-timeline-event:focus-visible { outline: 2px solid var(--bc-primary); outline-offset: 1px; }
 .bc-calendar-declined, .bc-calendar-filter, .bc-calendar-saved-views { position: relative; display: inline-flex; gap: 0.35rem; align-items: center; }
 .bc-calendar-filter-menu { position: absolute; z-index: 5; inset-block-start: 100%; inset-inline-start: 0; display: grid; gap: 0.35rem; min-inline-size: 14rem; padding: 0.6rem;

@@ -3,7 +3,7 @@ import { MeetingResponse } from "../../api/meetings";
 import { NewMeetingDialog } from "./NewMeetingDialog";
 import { zonedInstant } from "./calendarDates";
 import { Modal } from "antd";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import { calendarsApi, type SharedCalendar, type SharedEvent } from "../../api/calendars";
@@ -60,16 +60,30 @@ export function ShareCalendarDialog({ onClose }: { onClose: () => void }) {
   </Modal>;
 }
 
+/** A calendar shown beside mine, with its events in the range and its colour (T-958). */
+export interface ShownCalendar { userId: string; displayName: string; tone: string; events: SharedEvent[] }
+
+/** Mine is blue; the others take these in the order the calendars are listed, so ticking one does not recolour another. */
+const TONES = ["orange", "purple", "green", "red", "yellow"] as const;
+
+/** One event of a calendar: nothing else of it starts at the same time with the same title. */
+export const eventKey = (userId: string, e: SharedEvent) => `${userId}|${e.startAt}|${e.title ?? ""}`;
+
 /**
  * Calendars shared with me, shown alongside mine for the selected day (T-557; Microsoft Support "View multiple calendars in Microsoft
  * Teams", read 2026-12-15: "select multiple different calendars to view those schedules alongside your own"). The ones I tick are
  * remembered on this device.
  */
-export function OtherCalendars({ from, to, timeZone, onDay, day, mine }: { from: Date; to: Date; timeZone: string; onDay: (e: SharedEvent) => boolean;
+export function OtherCalendars({ from, to, timeZone, onDay, day, mine, grid = false, onShown, chosen = null, onChosen }: { from: Date; to: Date; timeZone: string; onDay: (e: SharedEvent) => boolean;
   /** The selected day, for a new event on a calendar I may edit (T-560). */
   day?: Date;
   /** My own meetings of the day, merged in the combined view (T-561). */
-  mine?: { startAt: string; endAt: string; title: string }[] }) {
+  mine?: { startAt: string; endAt: string; title: string }[];
+  /** The events stand on the time grid (T-958): no list of them here, one that is chosen there opens. */
+  grid?: boolean;
+  onShown?: (calendars: ShownCalendar[], split: boolean) => void;
+  chosen?: string | null;
+  onChosen?: (key: string | null) => void }) {
   const { t, i18n } = useTranslation();
   const shared = useQuery({ queryKey: ["calendars", "shared"], queryFn: calendarsApi.sharedWithMe, staleTime: 60_000 });
   const queryClient = useQueryClient();
@@ -132,7 +146,9 @@ export function OtherCalendars({ from, to, timeZone, onDay, day, mine }: { from:
     localStorage.setItem("bc.calendar.added", JSON.stringify(next));
     return next;
   });
-  const calendars = all.filter((c) => shown.includes(c.userId));
+  // "in the order they were selected"
+  const calendars = all.filter((c) => shown.includes(c.userId)).sort((a, b) => shown.indexOf(a.userId) - shown.indexOf(b.userId));
+  const toneOf = (userId: string) => TONES[Math.max(0, all.findIndex((c) => c.userId === userId)) % TONES.length]!;
   // Calendar groups (T-559; Microsoft Support "View multiple calendars in Microsoft Teams", read 2026-12-15): "New calendar group",
   // "Move to" a group, delete it; "People can only belong to one calendar group at a time." Kept on this device.
   const [groups, setGroupsState] = useState<CalendarGroup[]>(() => {
@@ -156,7 +172,7 @@ export function OtherCalendars({ from, to, timeZone, onDay, day, mine }: { from:
     return next;
   });
   const entry = (c: SharedCalendar) => <span key={c.userId}><label><input type="checkbox" checked={shown.includes(c.userId)} onChange={() => toggle(c.userId)} />
-    {c.displayName}</label>
+    <i className={`bc-calendar-tone bc-cat-${toneOf(c.userId)}`} aria-hidden="true" />{c.displayName}</label>
     {groups.length > 0 && <select aria-label={t("calendar.moveTo", { name: c.displayName })} value={groupOf(c.userId)} onChange={(e) => moveTo(c.userId, e.target.value)}>
       <option value="">{t("calendar.noGroup")}</option>
       {groups.map((g) => <option key={g.name} value={g.name}>{g.name}</option>)}
@@ -172,9 +188,17 @@ export function OtherCalendars({ from, to, timeZone, onDay, day, mine }: { from:
   // "The calendars will appear in split view automatically."
   const [split, setSplit] = useState(() => localStorage.getItem("bc.calendar.split") !== "0");
   const setSplitView = (on: boolean) => { setSplit(on); localStorage.setItem("bc.calendar.split", on ? "1" : "0"); };
+  const report = useRef(onShown);
+  report.current = onShown;
+  const version = `${split}|${calendars.map((c, index) => `${c.userId}:${toneOf(c.userId)}:${events[index]?.dataUpdatedAt ?? 0}`).join(",")}|${from.getTime()}`;
+  useEffect(() => {
+    report.current?.(calendars.map((c, index) => ({ userId: c.userId, displayName: c.displayName, tone: toneOf(c.userId), events: events[index]?.data ?? [] })), split);
+    // What is shown is all in the version.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [version]);
   const row = (c: SharedCalendar, e: SharedEvent, named: boolean) => {
     const mayEdit = c.access === "edit" || c.access === "delegate";
-    return <li key={`${c.userId}|${e.startAt}|${e.title ?? ""}`}>
+    return <li key={eventKey(c.userId, e)}>
       <span>{time.format(new Date(e.startAt))}–{time.format(new Date(e.endAt))}</span>{" "}
       <strong>{e.title ?? t("calendar.otherBusy")}</strong>
       {named && <em> {c.displayName}</em>}
@@ -190,8 +214,8 @@ export function OtherCalendars({ from, to, timeZone, onDay, day, mine }: { from:
           onClick={() => void calendarsApi.respond(c.userId, e.meetingId!, r).then(reload).catch(() => undefined)}>{t(`meeting.response${r}`)}</button>)}
     </li>;
   };
-  return <section className="bc-calendar-others" aria-label={t("calendar.otherCalendars")}>
-    {editing && <div role="group" aria-label={t("calendar.editEvent")} className="bc-calendar-edit-event">
+  const mayAdd = (c: SharedCalendar) => c.access === "edit" || c.access === "delegate";
+  const editor = editing && <div role="group" aria-label={t("calendar.editEvent")} className="bc-calendar-edit-event">
       <label>{t("meeting.title")}<input value={editing.title} maxLength={256} onChange={(e) => setEditing({ ...editing, title: e.target.value })} /></label>
       <label>{t("meeting.date")}<input type="date" value={editing.date} onChange={(e) => setEditing({ ...editing, date: e.target.value })} /></label>
       <label>{t("meeting.time")}<input type="time" value={editing.time} onChange={(e) => setEditing({ ...editing, time: e.target.value })} /></label>
@@ -207,13 +231,20 @@ export function OtherCalendars({ from, to, timeZone, onDay, day, mine }: { from:
           onClick={() => setEditing({ ...editing, added: editing.added.filter((a) => a.userId !== p.userId) })}>×</button></li>)}</ul>}
       <button type="button" onClick={() => setEditing(null)}>{t("meeting.cancelEdit")}</button>
       <button type="button" className="bc-primary" disabled={!editing.title.trim()} onClick={saveEdit}>{t("calendar.saveEvent")}</button>
-    </div>}
+    </div>;
+  const picked = grid && chosen ? calendars.flatMap((c, index) => (events[index]?.data ?? []).filter((e) => eventKey(c.userId, e) === chosen).map((e) => ({ c, e })))[0] : undefined;
+  const plain = all.length === 0 && groups.length === 0;
+  return <section className="bc-calendar-others" aria-label={t("calendar.otherCalendars")}>
+    {grid ? <Modal open={!!editing || !!picked} footer={null} title={editing ? t("calendar.editEvent") : picked?.c.displayName}
+      onCancel={() => { setEditing(null); onChosen?.(null); }}>
+      {editor || (picked && <ul className="bc-calendar-combined bc-calendar-picked">{row(picked.c, picked.e, false)}</ul>)}
+    </Modal> : editor}
     {creatingFor && day && <NewMeetingDialog day={day} timeZone={timeZone} owner={{ userId: creatingFor.userId, name: creatingFor.displayName }}
       onClose={() => setCreatingFor(null)} onCreated={reload} />}
-    <h2>{t("calendar.otherCalendars")}</h2>
-    <div role="group" aria-label={t("calendar.otherCalendars")}>
+    {!plain && <h2>{t("calendar.otherCalendars")}</h2>}
+    {!plain && <div role="group" aria-label={t("calendar.otherCalendars")}>
       {all.filter((c) => !groupOf(c.userId)).map(entry)}
-    </div>
+    </div>}
     {groups.map((g) => {
       const members = all.filter((c) => g.members.includes(c.userId));
       return <div key={g.name} role="group" aria-label={g.name} className="bc-calendar-group">
@@ -233,11 +264,12 @@ export function OtherCalendars({ from, to, timeZone, onDay, day, mine }: { from:
     {notShared && <p role="alert">{t("calendar.notShared", { name: notShared })}</p>}
     </details>
     {calendars.length > 0 && <label><input type="checkbox" checked={split} onChange={(e) => setSplitView(e.target.checked)} />{t("calendar.splitView")}</label>}
-    {split ? calendars.map((c, index) => {
+    {grid ? calendars.filter(mayAdd).map((c) =>
+      <button key={c.userId} type="button" onClick={() => setCreatingFor(c)}>{t("calendar.newEventFor", { name: c.displayName })}</button>) : split ? calendars.map((c, index) => {
       const day = (events[index]?.data ?? []).filter(onDay);
       return <div key={c.userId} className="bc-calendar-other">
         <h3>{c.displayName}</h3>
-        {(c.access === "edit" || c.access === "delegate") && day && <button type="button" onClick={() => setCreatingFor(c)}>{t("calendar.newEventFor", { name: c.displayName })}</button>}
+        {mayAdd(c) && day && <button type="button" onClick={() => setCreatingFor(c)}>{t("calendar.newEventFor", { name: c.displayName })}</button>}
         {day.length === 0 ? <p>{t("calendar.otherFree")}</p> : <ul>{day.map((e) => row(c, e, false))}</ul>}
       </div>;
     }) : calendars.length > 0 && <ul className="bc-calendar-combined" aria-label={t("calendar.combined")}>

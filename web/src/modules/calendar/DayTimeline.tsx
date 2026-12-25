@@ -38,6 +38,9 @@ export function lanes<T extends { start: number; end: number }>(items: T[]): (T 
   return out;
 }
 
+/** An event of someone else's calendar on the grid (T-958): whose it is, and the colour that calendar has. */
+export interface OtherBlock { key: string; userId: string; owner: string; tone: string; title: string; startAt: string; endAt: string }
+
 /** The present minute, read again every half a minute. */
 function useNow(): Date {
   const [now, setNow] = useState(() => new Date());
@@ -51,8 +54,13 @@ function useNow(): Date {
  * time scale to see your schedule close-up, with more details." Each row is one step of the scale; it opens at 08:00, or an hour before
  * now when today is shown.
  */
-export function DayTimeline({ meetingsOn, days, today, timeZone, scale, head, canMove, onMove, onOpen, onNew }: {
-  meetingsOn: (day: Date) => Meeting[]; days: Date[]; today?: Date; timeZone: string; scale: TimeScale;
+export function DayTimeline({ meetingsOn, othersOn, onOther, name, days, today, timeZone, scale, head, canMove, onMove, onOpen, onNew }: {
+  meetingsOn: (day: Date) => Meeting[];
+  /** Other people's events of the day, among mine (T-958), and what choosing one does. */
+  othersOn?: (day: Date) => OtherBlock[];
+  onOther?: (block: OtherBlock) => void;
+  /** Whose calendar this grid is, when several stand side by side. */
+  name?: string; days: Date[]; today?: Date; timeZone: string; scale: TimeScale;
   /** The days' headings, one for each column. */
   head?: ReactNode;
   /**
@@ -87,7 +95,7 @@ export function DayTimeline({ meetingsOn, days, today, timeZone, scale, head, ca
     const day = days[Number((target as Element).closest<HTMLElement>("[data-day]")?.dataset.day ?? 0)];
     return day && grid.current ? { day, minute: (clientY - grid.current.getBoundingClientRect().top) / px } : null;
   };
-  return <div ref={box} className="bc-calendar-timeline" role="region" aria-label={t("calendar.timeline")} tabIndex={0}>
+  return <div ref={box} className="bc-calendar-timeline" role="region" aria-label={name ? t("calendar.timelineOf", { name }) : t("calendar.timeline")} tabIndex={0}>
     {head && <div className="bc-calendar-timeline-head" role="group" aria-label={t("calendar.chooseDay")} style={columns}>{head}</div>}
     <div ref={grid} className="bc-calendar-timeline-grid" style={{ height: 24 * 60 * px }}
       onDragOver={(event) => { if (grab.current) { event.preventDefault(); if (event.dataTransfer) event.dataTransfer.dropEffect = "move"; } }}
@@ -110,16 +118,23 @@ export function DayTimeline({ meetingsOn, days, today, timeZone, scale, head, ca
             if (spot) onNew(spot.day, Math.min(24 * 60 - scale, Math.max(0, Math.floor(spot.minute / Math.max(scale, 30)) * Math.max(scale, 30))));
           } : undefined}>
           {showsToday && day.getTime() === today!.getTime() && <i className="bc-calendar-timeline-now" aria-hidden="true" style={{ top: nowMinute * px }} />}
-          {lanes(meetingsOn(day).map((m) => {
-            const start = minutesInto(new Date(m.startAt), day, timeZone);
-            return { m, start, end: Math.max(start + scale / 2, minutesInto(new Date(m.endAt), day, timeZone)) };
-          })).map(({ m, start, end, lane, of }) => {
-            const movable = !!onMove && canMove?.(m) === true;
+          {lanes([...meetingsOn(day).map((m) => ({ m, other: null })), ...(othersOn?.(day) ?? []).map((other) => ({ m: null, other }))].map((item) => {
+            const event = item.m ?? item.other!;
+            const start = minutesInto(new Date(event.startAt), day, timeZone);
+            return { ...item, start, end: Math.max(start + scale / 2, minutesInto(new Date(event.endAt), day, timeZone)) };
+          })).map(({ m, other, start, end, lane, of }) => {
             const height = Math.max(ROW_PX * 0.75, (end - start) * px);
             const time = `${at(start)} – ${at(Math.min(end, 24 * 60 - 1))}`;
+            const place = { top: start * px, height, insetInlineStart: `${(lane / of) * 100}%`, inlineSize: `calc(${100 / of}% - 3px)` };
+            if (!m) {
+              return <button key={other!.key} type="button" data-category={other!.tone} className={`bc-calendar-timeline-event is-other bc-cat-${other!.tone}`} style={place}
+                title={`${other!.title}, ${other!.owner}, ${time}`} aria-label={`${other!.title}, ${other!.owner}, ${time}`} onClick={() => onOther?.(other!)}>
+                <b>{other!.title}</b>{height >= ROW_PX * 1.6 && <small>{name ? time : other!.owner}</small>}</button>;
+            }
+            const movable = !!onMove && canMove?.(m) === true;
             return <div key={`${m.id}|${m.occurrenceStart ?? ""}`} data-category={m.myCategories?.[0]}
               className={["bc-calendar-timeline-event", movable ? "is-movable" : "", m.myCategories?.length ? `bc-cat-${m.myCategories[0]}` : ""].join(" ").replace(/\s+/g, " ").trim()}
-              style={{ top: start * px, height, insetInlineStart: `${(lane / of) * 100}%`, inlineSize: `calc(${100 / of}% - 3px)` }}
+              style={place}
               role={onOpen ? "button" : undefined} tabIndex={onOpen ? 0 : undefined} aria-label={onOpen ? `${m.title}, ${time}` : undefined}
               onClick={onOpen ? () => onOpen(m, day) : undefined}
               onKeyDown={onOpen ? (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onOpen(m, day); } } : undefined}

@@ -481,7 +481,7 @@ html[data-density="compact"] .bc-page {
 
 /* Apps page (T-237): BlueChat's own apps and whether a policy blocks them. */
 /* T-816: finding an app by name. */
-.bc-apps-search { margin: 0 0.75rem 0.5rem; padding: 0.35rem 0.5rem; border: 1px solid var(--bc-border, #c8c8c8); border-radius: 4px; font: inherit; }
+.bc-apps-search { inline-size: 100%; margin: 0 0 0.5rem; padding: 0.45rem 0.6rem; border: 1px solid var(--bc-border, #c8c8c8); border-radius: 4px; font: inherit; }
 .bc-apps-list {
   display: flex;
   flex-direction: column;

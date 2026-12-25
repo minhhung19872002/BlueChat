@@ -37,3 +37,18 @@ describe("day timeline: drag a meeting to a new time (T-796)", () => {
     expect(onMove).not.toHaveBeenCalled();
   });
 });
+
+describe("other people's calendars on the grid (T-958)", () => {
+  it("stand beside my meetings in their calendar's colour, with their name, and open when chosen", () => {
+    const onOther = vi.fn();
+    const binh = { key: "u2|x", userId: "u2", owner: "Binh", tone: "orange", title: "Review", startAt: "2027-03-01T09:00:00Z", endAt: "2027-03-01T10:00:00Z" };
+    render(<DayTimeline meetingsOn={() => [meeting("m1", "Plan", "2027-03-01T09:00:00Z", "2027-03-01T10:00:00Z")]} othersOn={() => [binh]} onOther={onOther}
+      days={[new Date("2027-03-01T00:00:00Z")]} timeZone="UTC" scale={30} />);
+    const block = screen.getByRole("button", { name: /^Review, Binh, / });
+    expect(block.getAttribute("data-category")).toBe("orange");
+    expect(block.style.inlineSize).toContain("50%");
+    expect(screen.getByText("Plan").parentElement!.style.inlineSize).toContain("50%");
+    fireEvent.click(block);
+    expect(onOther).toHaveBeenCalledWith(binh);
+  });
+});

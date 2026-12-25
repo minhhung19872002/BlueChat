@@ -54,6 +54,28 @@ describe("shared calendars (T-557)", () => {
     expect(localStorage.getItem("bc.calendar.others")).toBe('["u2"]');
   });
 
+  it("gives the time grid the calendars' events in their colours, and opens the one chosen there (T-958)", async () => {
+    localStorage.setItem("bc.calendar.others", '["u3","u2"]');
+    sharedWithMe.mockResolvedValue([{ userId: "u2", displayName: "Binh", access: "edit" }, { userId: "u3", displayName: "Chi", access: "titles" }]);
+    const review = { startAt: "2026-12-02T02:00:00Z", endAt: "2026-12-02T03:00:00Z", showAs: 0, title: "Review", location: null, descriptionHtml: null, attendees: null,
+      meetingId: "m1", ownerOrganizes: true };
+    events.mockImplementation((id: string) => Promise.resolve(id === "u2" ? [review] : []));
+    const onShown = vi.fn();
+    const onChosen = vi.fn();
+    const props = { from: new Date("2026-11-30T00:00:00Z"), to: new Date("2026-12-07T00:00:00Z"), timeZone: "UTC", onDay: () => true, grid: true, onShown, onChosen };
+    const client = new QueryClient();
+    const view = (chosen: string | null) => <QueryClientProvider client={client}><OtherCalendars {...props} chosen={chosen} /></QueryClientProvider>;
+    const { rerender } = render(view(null));
+    // In the order they were chosen; the colour goes with the calendar.
+    await waitFor(() => expect(onShown).toHaveBeenLastCalledWith([{ userId: "u3", displayName: "Chi", tone: "purple", events: [] },
+      { userId: "u2", displayName: "Binh", tone: "orange", events: [review] }], true));
+    expect(screen.queryByText("Review")).toBeNull();
+    expect(screen.getByRole("button", { name: /Binh/ })).toBeTruthy(); // a new event on a calendar I may edit
+    rerender(view("u2|2026-12-02T02:00:00Z|Review"));
+    fireEvent.click(await screen.findByRole("button", { name: "Edit for Binh" }));
+    expect(await screen.findByRole("group", { name: "Change the event" })).toBeTruthy();
+  });
+
   it("adds the calendar of someone who opens it to the organisation, and says when they do not (T-558)", async () => {
     sharedWithMe.mockResolvedValue([]);
     events.mockResolvedValue([]);

@@ -1213,6 +1213,7 @@
     "timeScale": "Time scale",
     "dragToMove": "Drag to a new time",
     "timeline": "Time grid",
+    "timelineOf": "Time grid of {name}",
     "minutes": "{count} minutes",
     "splitView": "Split view",
     "combined": "Combined calendars",

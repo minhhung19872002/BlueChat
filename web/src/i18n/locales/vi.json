@@ -1213,6 +1213,7 @@
     "timeScale": "Thang thời gian",
     "dragToMove": "Kéo sang giờ khác",
     "timeline": "Lưới giờ",
+    "timelineOf": "Lưới giờ của {name}",
     "minutes": "{count} phút",
     "splitView": "Xem tách",
     "combined": "Lịch gộp",
