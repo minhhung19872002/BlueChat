@@ -53,7 +53,9 @@ public sealed record MeetingDto(
     // My own colour categories for this meeting (T-727).
     IReadOnlyList<string>? MyCategories = null,
     // A webinar not published yet (T-860): its organiser's draft.
-    bool EventDraft = false);
+    bool EventDraft = false,
+    // Who organises it (T-961).
+    string? OrganizerName = null);
 
 /// <summary>A new meeting and its passcode: shown to the organiser and put in the first invitations (only its hash is kept).</summary>
 public sealed record CreatedMeetingDto(MeetingDto Meeting, string Passcode);
@@ -251,7 +253,7 @@ public sealed class MeetingAccess(BlueChatDbContext db, ICurrentUser currentUser
     {
         var ids = meetings.Select(m => m.Id).ToList();
         var invitees = await db.MeetingInvitees.AsNoTracking().Where(i => ids.Contains(i.MeetingId)).ToListAsync(ct);
-        var userIds = invitees.Where(i => i.UserId is not null).Select(i => i.UserId!.Value).Distinct().ToList();
+        var userIds = invitees.Where(i => i.UserId is not null).Select(i => i.UserId!.Value).Concat(meetings.Select(m => m.OrganizerId)).Distinct().ToList();
         var names = await db.Users.AsNoTracking().Where(u => userIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.DisplayName, ct);
         // A channel meeting's chat is its post's thread, reached through the channel (BUG-120).
         var channelIds = meetings.Where(m => m.ChannelId is not null).Select(m => m.ChannelId!.Value).Distinct().ToList();
@@ -285,7 +287,7 @@ public sealed class MeetingAccess(BlueChatDbContext db, ICurrentUser currentUser
                 RoomId: m.RoomId is { } room && rooms.ContainsKey(room) ? room : null, RoomName: m.RoomId is { } named ? rooms.GetValueOrDefault(named) : null,
                 GreenRoom: m.Type == MeetingType.Scheduled && MeetingOptionsDto.Read(m.Options).GreenRoom,
                 ManagesAttendeeView: m.Type == MeetingType.Scheduled && MeetingOptionsDto.Read(m.Options).ManageAttendeeView,
-                MyCategories: categories.GetValueOrDefault(m.Id, []), EventDraft: drafts.Contains(m.Id));
+                MyCategories: categories.GetValueOrDefault(m.Id, []), EventDraft: drafts.Contains(m.Id), OrganizerName: names.GetValueOrDefault(m.OrganizerId));
         }).ToList();
     }
 
@@ -585,7 +587,7 @@ public sealed class UpdateMeetingHandler(BlueChatDbContext db, MeetingAccess acc
 /// <summary>
 /// What single occurrences had of their own when their series gets new times or a new pattern (T-946). They are known by when the rule
 /// put them, so each is found again by its day: one cancelled stays cancelled and an answer to one stays, at the new time of that day;
-/// one moved goes back to the series' time, as the whole series was given a new one. On a day the series no longer meets nothing is left.
+/// so does its own title or details; one moved goes back to the series' time, as the whole series was given a new one. On a day the series no longer meets nothing is left.
 /// </summary>
 internal static class SeriesExceptions
 {
@@ -614,7 +616,8 @@ internal static class SeriesExceptions
         var length = meeting.EndAt - meeting.StartAt;
         foreach (var row in await db.MeetingOccurrences.Where(o => o.MeetingId == meeting.Id).ToListAsync(ct))
         {
-            if (row.Cancelled && SameDay(row.OriginalStart) is { } start)
+            // Its own title and details (T-960) are that day's agenda: they stay too.
+            if ((row.Cancelled || row.Title is not null || row.DescriptionHtml is not null) && SameDay(row.OriginalStart) is { } start)
             {
                 (row.OriginalStart, row.StartAt, row.EndAt) = (start, start, start + length);
             }
@@ -680,15 +683,19 @@ public sealed class GetMyMeetingsHandler(BlueChatDbContext db, ICurrentUser curr
         var dtos = await access.DtosAsync(meetings, ct);
         var recurringIds = meetings.Where(m => m.Recurrence is not null).Select(m => m.Id).ToList();
         var exceptions = await db.MeetingOccurrences.AsNoTracking().Where(o => recurringIds.Contains(o.MeetingId)).ToListAsync(ct);
-        // My own answers to single occurrences (T-552) show on those occurrences.
+        // Answers to single occurrences (T-552) show on those occurrences: mine, and each invitee's among the people (T-961).
         var me = access.UserId;
-        var mine = (await db.MeetingOccurrenceResponses.AsNoTracking().Where(r => recurringIds.Contains(r.MeetingId) && r.UserId == me).ToListAsync(ct))
-            .ToDictionary(r => (r.MeetingId, r.OriginalStart), r => r.Response);
-        MeetingResponse? AnswerTo(MeetingDto dto, DateTimeOffset start) =>
-            dto.MyResponse is not null && mine.TryGetValue((dto.Id, start), out var own) ? own : dto.MyResponse;
-        // Invited to one occurrence only (T-747): just that one shows.
-        var onlyOne = (await db.MeetingInvitees.AsNoTracking().Where(i => recurringIds.Contains(i.MeetingId) && i.UserId == me && i.OnlyOccurrence != null)
-            .Select(i => new { i.MeetingId, i.OnlyOccurrence }).ToListAsync(ct)).ToDictionary(i => i.MeetingId, i => i.OnlyOccurrence!.Value);
+        var answers = (await db.MeetingOccurrenceResponses.AsNoTracking().Where(r => recurringIds.Contains(r.MeetingId)).ToListAsync(ct))
+            .ToDictionary(r => (r.MeetingId, r.OriginalStart, r.UserId), r => r.Response);
+        // Invited to one occurrence only (T-747): just that one shows, and they are among the people of that one alone.
+        var onlyIn = (await db.MeetingInvitees.AsNoTracking().Where(i => recurringIds.Contains(i.MeetingId) && i.UserId != null && i.OnlyOccurrence != null)
+            .Select(i => new { i.MeetingId, i.UserId, i.OnlyOccurrence }).ToListAsync(ct)).ToDictionary(i => (i.MeetingId, i.UserId!.Value), i => i.OnlyOccurrence!.Value);
+        MeetingDto Of(MeetingDto dto, DateTimeOffset start) => dto with
+        {
+            MyResponse = dto.MyResponse is not null && answers.TryGetValue((dto.Id, start, me), out var own) ? own : dto.MyResponse,
+            Invitees = [.. dto.Invitees.Where(i => i.UserId is not { } id || !onlyIn.TryGetValue((dto.Id, id), out var only) || only == start)
+                .Select(i => i.UserId is { } id && answers.TryGetValue((dto.Id, start, id), out var answer) ? i with { Response = answer } : i)],
+        };
         var occurrences = new List<MeetingDto>();
         foreach (var (meeting, dto) in meetings.Zip(dtos))
         {
@@ -702,7 +709,7 @@ public sealed class GetMyMeetingsHandler(BlueChatDbContext db, ICurrentUser curr
             // own shows as it is now, also when it was moved into the range from outside it.
             var length = meeting.EndAt - meeting.StartAt;
             var changed = exceptions.Where(o => o.MeetingId == meeting.Id).ToDictionary(o => o.OriginalStart);
-            var only = onlyOne.TryGetValue(meeting.Id, out var single) && meeting.OrganizerId != me ? single : (DateTimeOffset?)null;
+            var only = onlyIn.TryGetValue((meeting.Id, me), out var single) && meeting.OrganizerId != me ? single : (DateTimeOffset?)null;
             foreach (var start in Recurrence.Occurrences(meeting.StartAt, meeting.TimeZone, meeting.Recurrence, from - length, to))
             {
                 if (changed.ContainsKey(start) || (only is not null && start != only))
@@ -712,15 +719,16 @@ public sealed class GetMyMeetingsHandler(BlueChatDbContext db, ICurrentUser curr
 
                 if (start + length > from)
                 {
-                    occurrences.Add(dto with { StartAt = start, EndAt = start + length, OccurrenceStart = start, MyResponse = AnswerTo(dto, start) });
+                    occurrences.Add(Of(dto, start) with { StartAt = start, EndAt = start + length, OccurrenceStart = start });
                 }
             }
 
             foreach (var exception in changed.Values.Where(o => o.StartAt < to && o.EndAt > from && (only is null || o.OriginalStart == only)))
             {
-                occurrences.Add(dto with { StartAt = exception.StartAt, EndAt = exception.EndAt, OccurrenceStart = exception.OriginalStart,
-                    MyResponse = AnswerTo(dto, exception.OriginalStart),
-                    Cancelled = dto.Cancelled || exception.Cancelled, OccurrenceCancelled = exception.Cancelled && !dto.Cancelled });
+                occurrences.Add(MeetingOccurrences.Shown(Of(dto, exception.OriginalStart), exception) with
+                {
+                    Cancelled = dto.Cancelled || exception.Cancelled, OccurrenceCancelled = exception.Cancelled && !dto.Cancelled,
+                });
             }
         }
 

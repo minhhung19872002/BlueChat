@@ -9,8 +9,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BlueChat.Application.Features.Meetings;
 
-/// <summary>Moves one occurrence of a recurring meeting (T-141), named by when the rule puts it.</summary>
-public sealed record ChangeOccurrence(Guid MeetingId, DateTimeOffset OriginalStart, DateTimeOffset StartAt, DateTimeOffset EndAt) : IRequest<MeetingDto>;
+/// <summary>Changes one occurrence of a recurring meeting, named by when the rule puts it: its time (T-141), and its own title and details
+/// (T-960) when given (null leaves them as they are, empty details are none).</summary>
+public sealed record ChangeOccurrence(Guid MeetingId, DateTimeOffset OriginalStart, DateTimeOffset StartAt, DateTimeOffset EndAt,
+    string? Title = null, string? DescriptionHtml = null) : IRequest<MeetingDto>;
 
 /// <summary>Cancels one occurrence of a recurring meeting; the others stay (T-141).</summary>
 public sealed record CancelOccurrence(Guid MeetingId, DateTimeOffset OriginalStart) : IRequest<MeetingDto>;
@@ -19,13 +21,22 @@ public sealed class ChangeOccurrenceValidator : AbstractValidator<ChangeOccurren
 {
     public ChangeOccurrenceValidator(TimeProvider clock)
     {
+        RuleFor(x => x.Title).NotEmpty().MaximumLength(256).When(x => x.Title is not null);
+        RuleFor(x => x.DescriptionHtml).MaximumLength(32_000);
         RuleFor(x => x.EndAt).Must((x, end) => end > x.StartAt && end - x.StartAt <= MeetingRules.MaxLength).WithErrorCode("meeting_time_invalid");
         RuleFor(x => x.StartAt).Must(start => start < clock.GetUtcNow() + MeetingRules.MaxAhead).WithErrorCode("meeting_time_invalid");
     }
 }
 
-public sealed class MeetingOccurrences(BlueChatDbContext db, MeetingAccess access)
+public sealed class MeetingOccurrences(BlueChatDbContext db, MeetingAccess access, BlueChat.Infrastructure.Activity.ActivityFeed activity)
 {
+    /// <summary>The series' meeting as this occurrence is now: its own times, title and details.</summary>
+    public static MeetingDto Shown(MeetingDto series, MeetingOccurrence occurrence) => series with
+    {
+        StartAt = occurrence.StartAt, EndAt = occurrence.EndAt, OccurrenceStart = occurrence.OriginalStart, Title = occurrence.Title ?? series.Title,
+        DescriptionHtml = occurrence.DescriptionHtml is { } own ? own.Length > 0 ? own : null : series.DescriptionHtml,
+    };
+
     /// <summary>The organiser's recurring meeting, and the exception row for that occurrence (new when it has none yet).</summary>
     public async Task<(Meeting Meeting, MeetingOccurrence Occurrence)> RequireAsync(Guid meetingId, DateTimeOffset originalStart, CancellationToken ct)
     {
@@ -58,12 +69,28 @@ public sealed class MeetingOccurrences(BlueChatDbContext db, MeetingAccess acces
         return (meeting, row);
     }
 
-    /// <summary>iTIP for that occurrence only (RECURRENCE-ID), with a higher SEQUENCE, to everyone invited.</summary>
+    /// <summary>iTIP for that occurrence only (RECURRENCE-ID), with a higher SEQUENCE, to everyone invited to it; those of the organisation are told
+    /// in Activity too, as each chose (T-567).</summary>
     public async Task NotifyAsync(Meeting meeting, MeetingOccurrence occurrence, string method, DateTimeOffset now, CancellationToken ct)
     {
         meeting.IcsSequence++;
-        var invitees = await db.MeetingInvitees.Where(i => i.MeetingId == meeting.Id).ToListAsync(ct);
+        var invitees = await db.MeetingInvitees.Where(i => i.MeetingId == meeting.Id
+            && (i.OnlyOccurrence == null || i.OnlyOccurrence == occurrence.OriginalStart)).ToListAsync(ct);
         await MeetingMails.EnqueueAsync(db, meeting, method, invitees, null, now, ct, occurrence.OriginalStart);
+        var people = invitees.Where(i => i.UserId is not null).Select(i => i.UserId!.Value).Distinct().ToList();
+        await activity.PrepareCalendarAsync(people, method == "CANCEL" ? "cancellations" : "updates", ct);
+        foreach (var userId in people)
+        {
+            if (method == "CANCEL")
+            {
+                activity.MeetingCancelled(userId, meeting.ConversationId, occurrence.Title ?? meeting.Title);
+            }
+            else
+            {
+                activity.MeetingUpdated(userId, meeting.ConversationId, occurrence.Title ?? meeting.Title);
+            }
+        }
+
         try
         {
             await db.SaveChangesAsync(ct);
@@ -72,7 +99,10 @@ public sealed class MeetingOccurrences(BlueChatDbContext db, MeetingAccess acces
         {
             // The same occurrence changed twice at once: the other change won; the caller sees the meeting as it is.
             db.ChangeTracker.Clear();
+            return;
         }
+
+        await activity.PublishAsync(ct);
     }
 }
 
@@ -85,8 +115,19 @@ public sealed class ChangeOccurrenceHandler(MeetingOccurrences occurrences, Meet
         occurrence.StartAt = request.StartAt.ToUniversalTime();
         occurrence.EndAt = request.EndAt.ToUniversalTime();
         occurrence.Cancelled = false;
+        if (request.Title?.Trim() is { } title)
+        {
+            occurrence.Title = title == meeting.Title ? null : title;
+        }
+
+        if (request.DescriptionHtml is not null)
+        {
+            var details = MeetingRules.CleanDescription(request.DescriptionHtml);
+            occurrence.DescriptionHtml = details == meeting.DescriptionHtml ? null : details ?? "";
+        }
+
         await occurrences.NotifyAsync(meeting, occurrence, "REQUEST", clock.GetUtcNow(), ct);
-        return await access.DtoAsync(meeting, ct) with { StartAt = occurrence.StartAt, EndAt = occurrence.EndAt, OccurrenceStart = occurrence.OriginalStart };
+        return MeetingOccurrences.Shown(await access.DtoAsync(meeting, ct), occurrence);
     }
 }
 
@@ -98,9 +139,6 @@ public sealed class CancelOccurrenceHandler(MeetingOccurrences occurrences, Meet
         var (meeting, occurrence) = await occurrences.RequireAsync(request.MeetingId, request.OriginalStart, ct);
         occurrence.Cancelled = true;
         await occurrences.NotifyAsync(meeting, occurrence, "CANCEL", clock.GetUtcNow(), ct);
-        return await access.DtoAsync(meeting, ct) with
-        {
-            StartAt = occurrence.StartAt, EndAt = occurrence.EndAt, OccurrenceStart = occurrence.OriginalStart, Cancelled = true,
-        };
+        return MeetingOccurrences.Shown(await access.DtoAsync(meeting, ct), occurrence) with { Cancelled = true };
     }
 }

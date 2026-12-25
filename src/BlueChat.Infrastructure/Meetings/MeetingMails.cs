@@ -23,6 +23,9 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
     public const int MaxAttempts = 8;
     public const int BatchSize = 50;
 
+    /// <summary>For how long a mail being sent is left alone by the other senders; one cut off midway goes out after it.</summary>
+    private static readonly TimeSpan Claim = TimeSpan.FromMinutes(5);
+
     /// <summary>
     /// Queues one mail per invitee in <paramref name="to"/> that has an address (call before SaveChanges, in the same unit
     /// of work): REQUEST to those invited now, CANCEL to those dropped or to everyone when the meeting is cancelled.
@@ -66,6 +69,14 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
         var sent = 0;
         foreach (var mail in due)
         {
+            // Another server, or a run still going on, may have the same mail: whoever claims it sends it (BUG-240).
+            var claimed = clock.GetUtcNow() + Claim;
+            if (await db.MeetingMails.IgnoreQueryFilters().Where(m => m.Id == mail.Id && m.SentAt == null && m.NextAttemptAt == mail.NextAttemptAt)
+                    .ExecuteUpdateAsync(set => set.SetProperty(m => m.NextAttemptAt, claimed), ct) == 0)
+            {
+                continue;
+            }
+
             try
             {
                 await SendAsync(db, mail, now, ct);
@@ -154,8 +165,18 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
         var exceptions = await db.MeetingOccurrences.IgnoreQueryFilters().Where(o => o.MeetingId == meeting.Id && o.DeletedAt == null).ToListAsync(ct);
         var occurrence = mail.OccurrenceStart is { } original ? exceptions.FirstOrDefault(o => o.OriginalStart == original) : null;
         var (start, end) = occurrence is null ? (meeting.StartAt, meeting.EndAt) : (occurrence.StartAt, occurrence.EndAt);
+        // The occurrence's own title and details (T-960), else the meeting's. The details go with the invitation (BUG-239): someone invited by e-mail
+        // has no other place to read them. A cancellation has none.
+        var title = occurrence?.Title ?? meeting.Title;
+        var details = mail.Method == "CANCEL" || (occurrence?.DescriptionHtml ?? meeting.DescriptionHtml) is not { Length: > 0 } written ? null
+            : Chat.MessageContent.FromHtml(written, new Dictionary<Guid, string?>());
+        if (details is { Text.Length: > 0 })
+        {
+            description.Insert(0, details.Text.Trim() + Environment.NewLine + Environment.NewLine);
+        }
+
         var e = new ICalendarEvent(meeting.IcsUid, mail.Sequence, start, end, meeting.TimeZone, meeting.Recurrence,
-            meeting.Title, description.ToString().TrimEnd(), joinUrl, mail.JoinUrl is null ? organizer?.Email ?? settings.Smtp!.From : settings.Smtp!.From,
+            title, description.ToString().TrimEnd(), joinUrl, mail.JoinUrl is null ? organizer?.Email ?? settings.Smtp!.From : settings.Smtp!.From,
             organizer?.DisplayName, attendees,
             mail.OccurrenceStart, exceptions.Where(o => o.Cancelled).Select(o => o.OriginalStart).Order().ToList());
         var cancel = mail.Method == "CANCEL";
@@ -164,7 +185,7 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
         var when = TimeZoneInfo.ConvertTime(start, zone).ToString("f", culture) + " (" + meeting.TimeZone + ")";
         var template = await TemplateAsync(db, meeting, MeetingMailMethods.TemplateKind(mail.Method, mail.Sequence, mail.JoinUrl is not null), ct);
         var subject = template?.Subject ?? L(cancel ? "meetingMail.cancelSubject" : mail.Method == "REMINDER" ? "meetingMail.reminderSubject"
-            : mail.Sequence == 0 ? "meetingMail.subject" : "meetingMail.updateSubject", meeting.Title);
+            : mail.Sequence == 0 ? "meetingMail.subject" : "meetingMail.updateSubject", title);
         var text = new StringBuilder().AppendLine(subject).AppendLine(when);
         // The meeting's sensitivity label (T-611): "Recipients in your organization see the sensitivity label"; outside people do not.
         var sensitivity = mail.JoinUrl is null && users.Values.Any(u => string.Equals(u.Email, mail.Email, StringComparison.OrdinalIgnoreCase))
@@ -212,6 +233,11 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
         {
             text.AppendLine(message).AppendLine();
             html.Append("<p>").Append(WebUtility.HtmlEncode(message).Replace("\n", "<br>", StringComparison.Ordinal)).Append("</p>");
+        }
+
+        if (details is { Text.Length: > 0 })
+        {
+            html.Append("<div>").Append(details.Html).Append("</div>");
         }
 
         if (!cancel)

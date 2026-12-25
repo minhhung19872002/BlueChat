@@ -34,6 +34,7 @@ export interface Meeting {
   recurrence: string | null;
   type: number;
   organizerId: string;
+  organizerName?: string | null;
   conversationId: string;
   joinCode: string;
   sequence: number;
@@ -392,6 +393,9 @@ export const meetingsApi = {
   moveOccurrence: (id: string, occurrence: string, startAt: Date, endAt: Date) =>
     request<Meeting>("PUT", `/api/v1/meetings/${id}/occurrences?occurrence=${encodeURIComponent(occurrence)}`,
       { startAt: startAt.toISOString(), endAt: endAt.toISOString() }),
+  /** One occurrence's time, title and details (T-960); empty details are none. */
+  editOccurrence: (id: string, occurrence: string, change: { startAt: string; endAt: string; title: string; descriptionHtml: string }) =>
+    request<Meeting>("PUT", `/api/v1/meetings/${id}/occurrences?occurrence=${encodeURIComponent(occurrence)}`, change),
   /** An answer, with a note for the organiser when given ("RSVP with note", T-549). */
   respond: (id: string, response: number, note?: string, occurrenceStart?: string) => request<Meeting>("POST", `/api/v1/meetings/${id}/response`,
     { response, ...(note ? { note } : {}), ...(occurrenceStart ? { occurrenceStart } : {}) }),

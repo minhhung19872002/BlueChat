@@ -19,8 +19,8 @@ import { EventQaSheet } from "./EventQaSheet";
 import { RecapDialog } from "./RecapDialog";
 import { RecapsDialog } from "./RecapsDialog";
 import { RequestRecapAccess } from "./RequestRecapAccess";
-import { Scheduler } from "./Scheduler";
 import { CopyMeetingLink } from "./CopyMeetingLink";
+import { MeetingDetails } from "./MeetingDetails";
 import { NewMeetingDialog } from "./NewMeetingDialog";
 import { MeetNowDialog } from "./MeetNowDialog";
 import { MeetingRoomPicker } from "./MeetingRoomPicker";
@@ -176,10 +176,8 @@ export function CalendarWorkspace() {
     setRecapOf(null);
     if (linkedRecap) setSearchParams((params) => { params.delete("recap"); return params; }, { replace: true });
   };
-  /** The occurrence being moved (T-141), with the new date and time typed so far. */
   const [query, setQuery] = useState("");
   const searchBox = useRef<HTMLInputElement>(null);
-  const [moving, setMoving] = useState<{ meeting: Meeting; date: string; time: string } | null>(null);
   const firstDay = configuredWeekStart ?? localeWeekStart(i18n.language);
   const week = startOfWeek(selection, firstDay);
   const format = (date: Date, options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(i18n.language, { ...options, timeZone: "UTC" }).format(date);
@@ -329,22 +327,6 @@ export function CalendarWorkspace() {
   const removeFromCalendar = (m: Meeting) => void meetingsApi.removeFromCalendar(m.id).then(refresh).catch(() => undefined);
   const cancelOne = (m: Meeting) => {
     if (m.occurrenceStart && window.confirm(t("meeting.confirmCancelOne", { title: m.title }))) void meetingsApi.cancelOccurrence(m.id, m.occurrenceStart).then(refresh).catch(() => undefined);
-  };
-  const startMoving = (m: Meeting) => {
-    const local = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
-      .formatToParts(new Date(m.startAt));
-    const part = (type: string) => local.find((p) => p.type === type)?.value ?? "";
-    setMoving({ meeting: m, date: `${part("year")}-${part("month")}-${part("day")}`, time: `${part("hour")}:${part("minute")}` });
-  };
-  const moveOne = () => {
-    if (!moving?.meeting.occurrenceStart) return;
-    const [y, mo, d] = moving.date.split("-").map(Number);
-    const [h, mi] = moving.time.split(":").map(Number);
-    // The new wall-clock time in the person's zone, the same length as before.
-    const start = zonedInstant(new Date(Date.UTC(y!, mo! - 1, d!)), h! * 60 + mi!, timeZone);
-    const length = new Date(moving.meeting.endAt).getTime() - new Date(moving.meeting.startAt).getTime();
-    void meetingsApi.moveOccurrence(moving.meeting.id, moving.meeting.occurrenceStart, start, new Date(start.getTime() + length))
-      .then(() => { setMoving(null); refresh(); }).catch(() => undefined);
   };
   // Dropped on a new time (T-796): "You'll be notified of invitees' availability before you update the meeting time."
   const movable = (m: Meeting) => m.organizerId === me && m.type === 0 && !m.cancelled && (m.recurrence === null || !!m.occurrenceStart);
@@ -578,6 +560,7 @@ export function CalendarWorkspace() {
                   {m.cancelled && <span className="bc-calendar-tag">{t("meeting.cancelled")}</span>}
                   {!m.cancelled && m.organizerId !== me && m.myResponse !== null && <span className="bc-calendar-tag">{t(`meeting.response${m.myResponse}`)}</span>}
                 </div>
+                {(m.descriptionHtml || m.invitees.length > 0 || m.organizerId !== me) && <MeetingDetails meeting={m} />}
                 {removable(m) && <div className="bc-calendar-meeting-actions">
                   <button type="button" onClick={() => removeFromCalendar(m)}>{t("meeting.removeFromCalendar")}</button></div>}
                 {!m.cancelled && <div className="bc-calendar-meeting-actions">
@@ -599,6 +582,8 @@ export function CalendarWorkspace() {
                     .then((chat) => navigate(`/chat?c=${chat.conversationId}`)).catch(() => setNotice(t("townHall.eventChatFailed")))}>{t("townHall.eventChat")}</button>}
                   <CopyMeetingLink joinCode={m.joinCode} />
                   {m.organizerId === me && m.type === 0 && !m.cancelled && m.recurrence === null && <button type="button" onClick={() => setEditing(m)}>{t("meeting.edit")}</button>}
+                  {/* Just this one of a series (T-960): its time, title and details. */}
+                  {m.organizerId === me && m.type === 0 && !m.cancelled && m.recurrence !== null && m.occurrenceStart && <button type="button" onClick={() => setEditing(m)}>{t("meeting.editOne")}</button>}
                   {/* The series as a whole (T-946): the form needs the series itself, not this occurrence. */}
                   {m.organizerId === me && m.type === 0 && !m.cancelled && m.recurrence !== null && <button type="button"
                     onClick={() => void meetingsApi.get(m.id).then(setEditing, () => setNotice(t("meeting.failed")))}>{t("meeting.editSeries")}</button>}
@@ -634,7 +619,6 @@ export function CalendarWorkspace() {
                     {m.organizerId === me && !m.cancelled && m.type !== TOWN_HALL
                       && <button type="button" onClick={() => setBreakoutsOf(m)}>{t("breakout.title")}</button>}
                     {m.organizerId === me && m.recurrence && m.occurrenceStart && <>
-                      <button type="button" onClick={() => startMoving(m)}>{t("meeting.moveOne")}</button>
                       <button type="button" onClick={() => cancelOne(m)}>{t("meeting.cancelOne")}</button>
                     </>}
                     {!over(m) && <button type="button" onClick={() => setRecapOf(m)}>{t("recap.open")}</button>}
@@ -645,19 +629,6 @@ export function CalendarWorkspace() {
                     {m.organizerId === me && <button type="button" onClick={() => cancel(m)}>{t("meeting.cancel")}</button>}
                   </div>}
                 </div>}
-                {moving?.meeting.id === m.id && moving.meeting.startAt === m.startAt && <form className="bc-calendar-move" aria-label={t("meeting.moveOne")}
-                  onSubmit={(event) => { event.preventDefault(); moveOne(); }}>
-                  <label>{t("meeting.date")}<input type="date" value={moving.date} onChange={(e) => setMoving({ ...moving, date: e.target.value })} /></label>
-                  <label>{t("meeting.time")}<input type="time" value={moving.time} onChange={(e) => setMoving({ ...moving, time: e.target.value })} /></label>
-                  <button type="submit" className="bc-primary" disabled={!moving.date || !moving.time}>{t("meeting.moveSave")}</button>
-                  <button type="button" onClick={() => setMoving(null)}>{t("meeting.cancelEdit")}</button>
-                  {/* Who is free at the new time, before moving it (T-347). */}
-                  <Scheduler date={moving.date} timeZone={timeZone} time={moving.time} except={m.id} onPick={(time) => setMoving({ ...moving, time })}
-                    minutes={Math.round((new Date(m.endAt).getTime() - new Date(m.startAt).getTime()) / 60_000)}
-                    people={[m.organizerId, ...m.invitees.flatMap((i) => i.userId && i.response !== MeetingResponse.Declined ? [i.userId] : [])]
-                      .filter((id, index, all) => all.indexOf(id) === index)
-                      .map((id) => ({ userId: id, label: id === me ? t("chat.you") : m.invitees.find((i) => i.userId === id)?.displayName ?? t("scheduler.organizer") }))} />
-                </form>}
               </li>
             ))}
           </ul>
@@ -682,7 +653,7 @@ export function CalendarWorkspace() {
         onStart={(made) => { setMeetingNow(false); calls.prepare(made.conversationId, made.title); }} />}
       {managingTemplates && <PersonalTemplatesDialog onClose={() => setManagingTemplates(false)} />}
       {creating && <NewMeetingDialog day={selection} startMinute={newAt} timeZone={timeZone} onClose={() => { setCreating(false); setNewAt(undefined); }} onCreated={refresh} />}
-      {editing && <NewMeetingDialog day={selection} timeZone={editing.recurrence ? editing.timeZone : timeZone} edit={editing} onClose={() => setEditing(null)} onCreated={refresh} />}
+      {editing && <NewMeetingDialog day={selection} timeZone={editing.recurrence && !editing.occurrenceStart ? editing.timeZone : timeZone} edit={editing} onClose={() => setEditing(null)} onCreated={refresh} />}
       {duplicating && <NewMeetingDialog day={selection} timeZone={timeZone} from={duplicating} onClose={() => setDuplicating(null)} onCreated={refresh} />}
     </div>
   );

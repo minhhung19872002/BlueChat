@@ -68,6 +68,7 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
    * Editing a one-off meeting I organise (T-796; same page: "You can also change the meeting time by opening the meeting details, choosing a
    * new time, and selecting Send update."): its title, time, length, details and invitees; the Scheduler leaves this meeting out.
    * A series (T-946) is edited as a whole, in its own time zone: every occurrence gets the new time; its pattern stays unless another is chosen.
+   * One occurrence of it (T-960) has its own time, title and details; who is invited is the series'.
    */
   edit?: Meeting;
   /** Scheduled on someone else's calendar I may edit (T-560): theirs, without a room; in one of my channels the owner is in too (T-833). */
@@ -83,7 +84,8 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
   const [date, setDate] = useState((source ? civilDayOf(new Date(source.startAt), timeZone) : day).toISOString().slice(0, 10));
   const [time, setTime] = useState(source ? wallTime(new Date(source.startAt), timeZone) : `${String(Math.floor((startMinute ?? 540) / 60)).padStart(2, "0")}:${String((startMinute ?? 540) % 60).padStart(2, "0")}`);
   const [minutes, setMinutes] = useState(source ? Math.max(5, Math.round((new Date(source.endAt).getTime() - new Date(source.startAt).getTime()) / 60_000)) : 30);
-  const series = !!edit?.recurrence;
+  const one = edit?.recurrence ? edit.occurrenceStart ?? null : null;
+  const series = !!edit?.recurrence && !one;
   // Which of the offered patterns the series has, when it is one of them.
   const pattern = Object.keys(REPEATS).find((key) => key !== "none" && REPEATS[key]!(civilDayOf(new Date(edit?.startAt ?? 0), timeZone)) === edit?.recurrence?.replace(/;(COUNT|UNTIL)=[^;]*/g, ""));
   const [repeat, setRepeat] = useState(series ? "keep" : "none");
@@ -156,6 +158,12 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
       if (edit) {
         // Details left as they were keep their formatting.
         const descriptionHtml = details.trim() === plainText(edit.descriptionHtml) ? edit.descriptionHtml : details.trim() ? `<p>${escapeHtml(details.trim())}</p>` : null;
+        if (one) {
+          onCreated(await meetingsApi.editOccurrence(edit.id, one, { title: title.trim(), descriptionHtml: descriptionHtml ?? "",
+            startAt: start.toISOString(), endAt: new Date(start.getTime() + minutes * 60_000).toISOString() }));
+          onClose();
+          return;
+        }
         const updated = await meetingsApi.update(edit.id, {
           title: title.trim(), descriptionHtml, startAt: start.toISOString(), endAt: new Date(start.getTime() + minutes * 60_000).toISOString(), timeZone,
           recurrence: repeat === "keep" || !series ? edit.recurrence : withEnd(REPEATS[repeat]!(new Date(`${date}T00:00:00Z`)), end, timeZone),
@@ -210,9 +218,11 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
     );
   }
 
+  const heading = t(!edit ? "meeting.new" : series ? "meeting.editSeries" : one ? "meeting.editOne" : "meeting.editTitle");
   return (
-    <div className="bc-meeting-dialog" role="dialog" aria-label={edit ? t(series ? "meeting.editSeries" : "meeting.editTitle") : t("meeting.new")}>
-      <h2>{edit ? t(series ? "meeting.editSeries" : "meeting.editTitle") : t("meeting.new")}</h2>
+    <div className="bc-meeting-dialog" role="dialog" aria-label={heading}>
+      <h2>{heading}</h2>
+      {one && <p className="bc-meeting-note">{t("meeting.editOneHint")}</p>}
       {series && <p className="bc-meeting-note">{t("meeting.editSeriesHint")}</p>}
       {!edit && (templates.data?.length ?? 0) > 0 && <label>{t("meeting.template")}
         <select value={template} onChange={(e) => setTemplate(e.target.value)}>
@@ -267,16 +277,16 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
             value={end.kind === "until" ? end.day : date} onChange={(e) => setEnd({ kind: "until", day: e.target.value })} /></label>
       </fieldset>}
       <p className="bc-meeting-hint">{t("calendar.timeZone", { zone: timeZone })}</p>
-      <label>{t("meeting.people")}
+      {!one && <label>{t("meeting.people")}
         <input value={query} placeholder={t("meeting.peopleHint")} onChange={(e) => setQuery(e.target.value)} />
-      </label>
+      </label>}
       {(found.length > 0 || isEmail) && <ul className="bc-meeting-found">
         {found.filter((p) => !invitees.some((i) => i.userId === p.userId)).map((p) => (
           <li key={p.userId}><button type="button" onClick={() => add({ key: p.userId, label: p.displayName, userId: p.userId, required: true })}>{p.displayName}</button></li>
         ))}
         {isEmail && <li><button type="button" onClick={() => add({ key: email.toLowerCase(), label: email, email, required: true })}>{t("meeting.inviteEmail", { email })}</button></li>}
       </ul>}
-      {invitees.length > 0 && <ul className="bc-meeting-invitees" aria-label={t("meeting.people")}>
+      {!one && invitees.length > 0 && <ul className="bc-meeting-invitees" aria-label={t("meeting.people")}>
         {invitees.map((i) => (
           <li key={i.key}>
             <span>{i.label}</span>

@@ -165,6 +165,39 @@ const rows = [
       await c.context().close();
     }
   } },
+  { id: 'T-960', title: '(T-961 kèm) Một buổi của chuỗi có tiêu đề, nội dung, giờ riêng; người được mời thấy đúng buổi đó và được báo', shot: true, async check(x) {
+    const { a, b, mb } = x;
+    const title = `Chuỗi thử ${run} ${x.size.name}`, own = `${title} – buổi trình diễn`;
+    const start = new Date(`${tomorrow()}T09:00:00+07:00`);
+    const made = (await api(a, 'POST', '/api/v1/meetings', { title, startAt: start.toISOString(), endAt: new Date(start.getTime() + 1800000).toISOString(),
+      timeZone: 'Asia/Ho_Chi_Minh', recurrence: 'FREQ=DAILY;COUNT=3', invitees: [{ userId: mb.userId, required: true }] })).body.data.meeting;
+    try {
+      await agenda(a);
+      await item(a, title).getByRole('button', { name: 'Sửa buổi này' }).click();
+      const form = dialog(a, 'Sửa buổi này');
+      await form.getByLabel('Tiêu đề', { exact: true }).fill(own);
+      await form.getByLabel('Nội dung', { exact: true }).fill('Mang theo bản trình diễn');
+      await form.getByLabel('Bắt đầu', { exact: true }).fill('10:30');
+      await a.screenshot({ path: `${(await import('./lib.mjs')).outDir}calendar-T-960-${x.size.name}-form.png` });
+      await form.getByRole('button', { name: 'Gửi cập nhật' }).click();
+      await form.waitFor({ state: 'hidden' });
+      await item(a, own).waitFor();
+      const seen = (await meetingsOf(b)).filter((m) => m.id === made.id).map((m) => [m.title, new Date(m.startAt).getTime() - start.getTime()]);
+      if (JSON.stringify(seen) !== JSON.stringify([[own, 5400000], [title, 86400000], [title, 172800000]])) throw new Error(`B sees ${JSON.stringify(seen)}`);
+      await agenda(b);
+      await item(b, own).waitFor();
+      // T-961: B reads what it is about and who comes.
+      await item(b, own).getByText('Chi tiết', { exact: true }).click();
+      await item(b, own).locator('.bc-meeting-details-text').getByText('Mang theo bản trình diễn').waitFor();
+      await item(b, own).getByText(`Người tổ chức: ${x.ma.displayName}`).waitFor();
+      await item(b, own).getByRole('listitem').filter({ hasText: mb.displayName }).waitFor();
+      const told = (await api(b, 'GET', '/api/v1/activity?limit=50')).body.data ?? [];
+      if (!JSON.stringify(told).includes(own.slice(0, 40))) throw new Error('B is not told');
+    } finally {
+      await api(a, 'POST', `/api/v1/meetings/${made.id}/cancel`);
+    }
+    return b;
+  } },
   { id: 'T-143', title: 'Huỷ cuộc họp cho mọi người', async check(x) {
     // The mails themselves (REQUEST, CANCEL, SEQUENCE): MeetingsTests.
     const { a, b, titles } = x;

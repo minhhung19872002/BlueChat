@@ -2336,6 +2336,12 @@ public sealed class MeetingOccurrence : Entity
     public DateTimeOffset EndAt { get; set; }
 
     public bool Cancelled { get; set; }
+
+    /// <summary>This occurrence's own title (T-960); null follows the series.</summary>
+    public string? Title { get; set; }
+
+    /// <summary>This occurrence's own details (T-960): null follows the series, empty has none.</summary>
+    public string? DescriptionHtml { get; set; }
 }
 
 /// <summary>meeting.occurrence_responses: an invitee's own answer to one occurrence of a recurring meeting (T-552), over their answer to

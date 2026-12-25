@@ -720,6 +720,74 @@ public sealed class MeetingsTests(StackFixture stack)
             && c.Contains("DTSTART;TZID=Asia/Ho_Chi_Minh:20270119T100000"));
     }
 
+    [Fact]
+    public async Task An_invitation_goes_out_once_when_several_servers_send_at_the_same_time()
+    {
+        // BUG-240: each server looks for mails due; two that found the same one both sent it.
+        var org = await PersonAsync("meet-" + Guid.NewGuid().ToString("N")[..10], "Organiser");
+        var guests = Enumerable.Range(0, 8).Select(n => $"once{n}-{Guid.NewGuid():N}@example.com").ToList();
+        await StackFixture.DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings",
+            Body("Once", DateTimeOffset.UtcNow.AddDays(3), [.. guests.Select(g => (object)new { email = g, required = true })])));
+        var mails = stack.Api.Services.GetRequiredService<MeetingMails>();
+        await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => mails.RunAsync(CancellationToken.None)));
+        foreach (var guest in guests)
+        {
+            (await CalendarsTo(guest, 1)).Should().ContainSingle();
+        }
+    }
+
+    [Fact]
+    public async Task One_occurrence_has_its_own_title_and_details_and_those_invited_to_it_are_told()
+    {
+        // T-960: "Specific occurrences of a recurring meeting can be edited to include additional individuals, or updated meeting agendas."
+        var tenant = "meet-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var guest = $"own-{Guid.NewGuid():N}@example.com";
+        var first = new DateTimeOffset(2027, 1, 4, 2, 0, 0, TimeSpan.Zero);
+        const string weekly = "FREQ=WEEKLY;BYDAY=MO;COUNT=3";
+        object[] invited = [new { userId = an.Id, required = true }, new { email = guest, required = true }];
+        var id = (await StackFixture.DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", Body("Weekly", first, invited, weekly))))
+            .GetProperty("meeting").GetProperty("id").GetGuid();
+        string At(DateTimeOffset t) => Uri.EscapeDataString(t.ToString("O"));
+        Task<HttpResponseMessage> ChangeAsync(DateTimeOffset original, object body) =>
+            org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/occurrences?occurrence={At(original)}", body);
+        async Task<List<(DateTimeOffset, string?, string?)>> ListAsync() =>
+            (await StackFixture.DataAsync(await an.Client.GetAsync($"/api/v1/meetings?from={At(first.AddDays(-1))}&to={At(first.AddDays(20))}"))).EnumerateArray()
+                .Select(m => (m.GetProperty("startAt").GetDateTimeOffset(), m.GetProperty("title").GetString(), m.GetProperty("descriptionHtml").GetString())).ToList();
+        var series = (await ListAsync())[0].Item3;
+
+        var second = first.AddDays(7);
+        var changed = await StackFixture.DataAsync(await ChangeAsync(second,
+            new { startAt = second, endAt = second.AddMinutes(30), title = "Weekly: demo day", descriptionHtml = "<p>Bring your <b>demos</b></p><script>x</script>" }));
+        changed.GetProperty("title").GetString().Should().Be("Weekly: demo day");
+        (await ListAsync()).Should().Equal((first, "Weekly", series), (second, "Weekly: demo day", "<p>Bring your <b>demos</b></p>"), (first.AddDays(14), "Weekly", series));
+
+        // An's activity names that occurrence, and the guest's mail carries its title and details for it alone.
+        (await StackFixture.DataAsync(await an.Client.GetAsync("/api/v1/activity?limit=100"))).GetRawText().Should().Contain("Weekly: demo day");
+        (await CalendarsTo(guest, 2)).Select(Calendar).Should().ContainSingle(c => c.Contains("RECURRENCE-ID;TZID=Asia/Ho_Chi_Minh:20270111T090000")
+            && c.Contains("SUMMARY:Weekly: demo day") && c.Contains("Bring your demos"));
+
+        // T-961: An's answer to that occurrence is on it for the organiser, the others keep An's answer to the series; and who organises it.
+        await StackFixture.DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/response", new { response = 1 }));
+        await StackFixture.DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/response", new { response = 3, occurrenceStart = second }));
+        var seen = (await StackFixture.DataAsync(await org.Client.GetAsync($"/api/v1/meetings?from={At(first.AddDays(-1))}&to={At(first.AddDays(20))}"))).EnumerateArray().ToList();
+        seen.Select(m => m.GetProperty("invitees").EnumerateArray().Single(i => i.GetProperty("displayName").GetString() == "An").GetProperty("response").GetInt32())
+            .Should().Equal(1, 3, 1);
+        seen.Should().OnlyContain(m => m.GetProperty("organizerName").GetString() == "Organiser");
+
+        // Dragged to another time it keeps them; so it does when the whole series gets a new time.
+        await StackFixture.DataAsync(await ChangeAsync(second, new { startAt = second.AddHours(1), endAt = second.AddMinutes(90) }));
+        (await ListAsync())[1].Should().Be((second.AddHours(1), "Weekly: demo day", "<p>Bring your <b>demos</b></p>"));
+        await StackFixture.DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}", Body("Weekly", first.AddHours(3), invited, weekly)));
+        (await ListAsync())[1].Should().Be((second.AddHours(3), "Weekly: demo day", "<p>Bring your <b>demos</b></p>"));
+
+        // Given the series' own title and no details: it follows the title again and has no details.
+        await StackFixture.DataAsync(await ChangeAsync(second.AddHours(3), new { startAt = second.AddHours(3), endAt = second.AddHours(4), title = "Weekly", descriptionHtml = "" }));
+        (await ListAsync())[1].Should().Be((second.AddHours(3), "Weekly", null));
+        (await ChangeAsync(second.AddHours(3), new { startAt = second.AddHours(3), endAt = second.AddHours(4), title = " " })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
     [Theory]
     [InlineData("end", "endAt")]
     [InlineData("zone", "timeZone")]

@@ -41,6 +41,16 @@
 .bc-calendar-meetings li.is-cancelled { opacity: 0.6; border-inline-start-color: var(--bc-border, #c9d2dd); }
 .bc-calendar-meetings li.is-cancelled strong { text-decoration: line-through; }
 .bc-calendar-meeting-time { font-variant-numeric: tabular-nums; opacity: 0.8; }
+/* What it is about and who comes (T-961): closed, one line with how the details begin. */
+.bc-meeting-details { flex: 1 1 100%; min-inline-size: 0; }
+.bc-meeting-details > summary { display: flex; align-items: baseline; gap: 0.5rem; cursor: pointer; color: var(--bc-primary); }
+.bc-meeting-details > summary > span:first-child { flex: none; text-decoration: underline; }
+.bc-meeting-details-start { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--bc-text); opacity: 0.75; }
+.bc-meeting-details[open] .bc-meeting-details-start { display: none; }
+.bc-meeting-details > :is(p, h5, ul) { margin: 0.35rem 0 0; }
+.bc-calendar-meetings .bc-meeting-details li { display: list-item; padding: 0; border: 0; border-radius: 0; background: none; }
+.bc-meeting-details > ul { padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; max-block-size: 12rem; overflow-y: auto; }
+.bc-meeting-details-text { margin-block-start: 0.35rem; overflow-wrap: anywhere; }
 .bc-calendar-meeting-main { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
 .bc-calendar-tag { font-size: 0.75rem; padding: 0.05rem 0.4rem; border-radius: 0.4rem; border: 1px solid var(--bc-border, #c9d2dd); }
 .bc-calendar-meetings li > :nth-child(n + 3) { grid-column: 2; }

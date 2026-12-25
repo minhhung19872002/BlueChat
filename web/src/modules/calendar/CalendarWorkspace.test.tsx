@@ -10,6 +10,7 @@ const create = vi.fn();
 const options = vi.fn();
 const setOptions = vi.fn((_id: string, o: unknown) => Promise.resolve(o));
 const cancelOccurrence = vi.fn((_id: string, _at: string) => Promise.resolve({}));
+const editOccurrence = vi.fn((_id: string, _at: string, _change: object) => Promise.resolve({}));
 const moveOccurrence = vi.fn((_id: string, _at: string, _start: Date, _end: Date) => Promise.resolve({}));
 const setShowAs = vi.fn();
 const setCategories = vi.fn((_id: string, _c: string[]) => Promise.resolve({}));
@@ -27,6 +28,7 @@ vi.mock("../../api/meetings", async (original) => ({
     forward: (id: string, ids: string[], note: string | null) => forward(id, ids, note),
     options: () => options(), setOptions: (id: string, o: unknown) => setOptions(id, o),
     cancelOccurrence: (id: string, at: string) => cancelOccurrence(id, at),
+    editOccurrence: (id: string, at: string, change: object) => editOccurrence(id, at, change),
     moveOccurrence: (id: string, at: string, start: Date, end: Date) => moveOccurrence(id, at, start, end),
     get: (id: string) => getMeeting(id), recap: (id: string) => getRecap(id) },
 }));
@@ -660,7 +662,23 @@ describe("calendar", () => {
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
   });
 
-  it("lets the organiser move or cancel one occurrence of a recurring meeting", async () => {
+  it("tells what a meeting is about, who organises it and who comes (T-961)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-02T03:00:00Z") });
+    list.mockResolvedValue([meeting({ organizerId: "lan", organizerName: "Lan", startAt: "2026-12-02T07:00:00Z", endAt: "2026-12-02T08:00:00Z",
+      descriptionHtml: "<p>Agenda</p><p>Bring <b>demos</b><img src=x onerror=alert(1)></p>",
+      invitees: [{ userId: "me", email: null, displayName: "Me", required: true, response: 1 }, { userId: null, email: "guest@example.com", displayName: null, required: false, response: 0 }] })]);
+    renderCalendar();
+    const summary = (await screen.findByText("View details")).closest("summary")!;
+    expect(summary.textContent).toBe("View detailsAgenda Bring demos");
+    const details = summary.parentElement!;
+    expect(within(details).getByText("Organised by Lan")).toBeTruthy();
+    expect(details.querySelector(".bc-meeting-details-text b")?.textContent).toBe("demos");
+    expect(details.querySelector("[onerror]")).toBeNull();
+    expect(within(details).getAllByRole("listitem", { hidden: true }).map((li) => li.textContent)).toEqual(["Me Accepted", "guest@example.com Not answered · Optional"]);
+    vi.useRealTimers();
+  });
+
+  it("lets the organiser edit or cancel one occurrence of a recurring meeting", async () => {
     vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-02T03:00:00Z") });
     list.mockResolvedValue([meeting({ organizerId: "me", recurrence: "FREQ=WEEKLY;BYDAY=WE", startAt: "2026-12-02T02:00:00Z", endAt: "2026-12-02T02:30:00Z",
       occurrenceStart: "2026-12-02T02:00:00Z" })]);
@@ -670,20 +688,20 @@ describe("calendar", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Cancel this occurrence" }));
     await waitFor(() => expect(cancelOccurrence).toHaveBeenCalledWith("m1", "2026-12-02T02:00:00Z"));
 
-    fireEvent.click(screen.getByRole("button", { name: "Move this occurrence" }));
-    const form = screen.getByRole("form", { name: "Move this occurrence" });
+    // Its own time, title and details (T-960); who is invited is the series'.
+    fireEvent.click(screen.getByRole("button", { name: "Edit this occurrence" }));
+    const form = screen.getByRole("dialog", { name: "Edit this occurrence" });
     expect((within(form).getByLabelText("Date") as HTMLInputElement).value).toBe("2026-12-02");
     expect((within(form).getByLabelText("Start") as HTMLInputElement).value).toBe("09:00");
-    // Who is free at the new time, the meeting itself left out (T-347).
-    expect(within(form).getByRole("region", { name: "Scheduler" })).toBeTruthy();
+    expect(within(form).queryByLabelText("People")).toBeNull();
+    fireEvent.change(within(form).getByLabelText("Title"), { target: { value: "Sprint review: demo day" } });
+    fireEvent.change(within(form).getByLabelText("Details"), { target: { value: "Bring your demos" } });
     fireEvent.change(within(form).getByLabelText("Date"), { target: { value: "2026-12-03" } });
     fireEvent.change(within(form).getByLabelText("Start"), { target: { value: "14:15" } });
-    fireEvent.click(within(form).getByRole("button", { name: "Move" }));
-    await waitFor(() => expect(moveOccurrence).toHaveBeenCalled());
-    const [, at, start, end] = moveOccurrence.mock.calls[0]!;
-    expect(at).toBe("2026-12-02T02:00:00Z");
-    expect(start.toISOString()).toBe("2026-12-03T07:15:00.000Z"); // 14:15 in Hanoi
-    expect(end.getTime() - start.getTime()).toBe(30 * 60 * 1000);
+    fireEvent.click(within(form).getByRole("button", { name: "Send update" }));
+    // 14:15 in Hanoi, the same length.
+    await waitFor(() => expect(editOccurrence).toHaveBeenCalledWith("m1", "2026-12-02T02:00:00Z", { title: "Sprint review: demo day", descriptionHtml: "<p>Bring your demos</p>",
+      startAt: "2026-12-03T07:15:00.000Z", endAt: "2026-12-03T07:45:00.000Z" }));
     vi.unstubAllGlobals();
     vi.useRealTimers();
   });
