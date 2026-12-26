@@ -379,6 +379,7 @@
   "error.channel_posts_moderated": "Chỉ người kiểm duyệt được đăng bài trong kênh này.",
   "error.channel_replies_moderated": "Chỉ người kiểm duyệt được trả lời trong kênh này.",
   "error.channel_moderation_unavailable": "Kiểm duyệt chỉ dùng cho kênh chuẩn, trừ kênh đầu tiên.",
+  "error.post_replies_limited": "Chỉ người viết bài này và người kiểm duyệt của kênh được trả lời.",
   "error.announcement_invalid": "Thông báo cần dòng tiêu đề và một trong các màu có sẵn.",
   "error.crosspost_channels_invalid": "Chọn từ 2 đến 20 kênh khác nhau.",
   "error.tag_name_invalid": "Tên nhãn dài 1–50 ký tự, không có @.",

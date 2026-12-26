@@ -1917,6 +1917,11 @@
     "customDelete": "Delete :{name}:"
   },
   "posts": {
+    "crossPostNoFiles": "A post with files goes to one channel. Remove the files or choose no other channels; you can post a link to a file instead.",
+    "markImportant": "Mark as important",
+    "limitReplies": "Only I and moderators can reply",
+    "repliesLimitedForMine": "Only you and the channel's moderators can reply to this post.",
+    "repliesLimited": "Only {name} and the channel's moderators can reply.",
     "loadOlder": "Load older posts",
     "gap": "The posts between this one and the newer ones are not shown yet.",
     "olderFailed": "Older posts could not be loaded.",

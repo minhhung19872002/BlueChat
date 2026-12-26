@@ -321,6 +321,12 @@ public sealed class BotsTests(StackFixture stack) : IAsyncLifetime
         var newPost = await DataAsync(await bot.PostAsJsonAsync($"/api/v1/bot/teams/{teamId}/channels/{channelId}/posts", new { text = "Daily report" }));
         newPost.GetProperty("post").GetProperty("via").GetString().Should().Be("HelpBot");
 
+        // T-987: where only the writer and moderators may reply, a bot may not, although it writes under Ann, who owns the team.
+        var limited = (await DataAsync(await ben.PostAsJsonAsync(posts, new { clientMessageId = Guid.NewGuid(), text = "@HelpBot for reading only", repliesLimited = true })))
+            .GetProperty("postId").GetGuid();
+        refused = await bot.PostAsJsonAsync($"/api/v1/bot/conversations/{limited}/activities", new { text = "Noted" });
+        (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.Forbidden, "post_replies_limited"));
+
         // A moderated channel (T-081): bots post while its moderators allow them, even where only moderators start posts.
         var news = (await DataAsync(await ann.PostAsJsonAsync($"/api/v1/teams/{teamId}/channels", new { name = "News" }))).GetProperty("id").GetGuid();
         var moderation = $"/api/v1/teams/{teamId}/channels/{news}/moderation";

@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError } from "../../api/errors";
 import type { ScheduledPost } from "../../api/scheduledPosts";
+import { PostMarks } from "./PostOptions";
 import { toLocalInput } from "../chat/ScheduledList";
 import { RichEditor, type MentionItem, type RichEditorHandle } from "../chat/RichEditor";
 import "./ScheduledPosts.css";
@@ -122,6 +123,7 @@ function ScheduledRow({ item, formatTime, mentionItems, onUpdate, onSendNow, onD
         <button type="button" className="bc-chat-action" disabled={busy} onClick={() => setEditing(false)}>{t("posts.cancel")}</button>
       </div>
     </form> : <>
+      <PostMarks importance={item.importance} limited={item.repliesLimited ? t("posts.repliesLimitedForMine") : null} />
       {item.subject && <p className="bc-scheduled-subject">{item.subject}</p>}
       {item.text && <p className="bc-scheduled-text">{item.text}</p>}
       {item.files.length > 0 && <p className="bc-scheduled-files">{item.files.map((file) => file.name).join(", ")}</p>}

@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using BlueChat.Domain;
 using BlueChat.Infrastructure.Common;
+using BlueChat.Infrastructure.Files;
 using BlueChat.Infrastructure.Identity;
 using BlueChat.Infrastructure.Persistence;
 using FluentValidation;
@@ -15,8 +16,12 @@ namespace BlueChat.Application.Features.Teams;
 /// post. Channel moderation settings may restrict posting"; the message "is posted to all selected channels"
 /// (support.microsoft.com/en-us/teams/teams-channels/cross-post-a-channel-conversation-in-microsoft-teams, read 2026-11-29).
 /// Each channel gets its own post with its own replies. Every channel is checked before anything is posted; the limit of 20
-/// channels is BlueChat's own (Microsoft does not state one).</summary>
-public sealed record CrossPostChannels(Guid ClientMessageId, IReadOnlyList<ChannelRef> Channels, string? Subject, string Text, string? Html)
+/// channels is BlueChat's own (Microsoft does not state one). An announcement goes too (T-1003): "You can cross-post an announcement or message
+/// to share it across multiple channels at once" (learn.microsoft.com/en-us/training/modules/collaborate-teams-channels-microsoft-teams/
+/// 2-communicate-channels, updated 2026-10-26, read 2026-12-26); its banner image, uploaded to one of the channels, is copied to each of the
+/// others, so that exactly the readers of a channel see the image there. No page says that attached files go along: they do not.</summary>
+public sealed record CrossPostChannels(Guid ClientMessageId, IReadOnlyList<ChannelRef> Channels, string? Subject, string Text, string? Html,
+    bool RepliesLimited = false, MessageImportance Importance = MessageImportance.Normal, string? AnnouncementColor = null, Guid? AnnouncementImageId = null)
     : IRequest<IReadOnlyList<ChannelPostDto>>;
 
 public sealed record ChannelRef(Guid TeamId, Guid ChannelId);
@@ -28,7 +33,7 @@ public sealed record GetCrossPostChannels(Guid TeamId, Guid ChannelId, Guid Post
 /// Adds and removes channels of a post by editing it (T-080). Microsoft: "You can also add or remove channels. To add a channel,
 /// select [+] and choose a channel. To remove a channel, select X next to the channel name"; "You can turn any existing post into a
 /// cross-post by selecting Actions and apps > Post in other channels" (same page, read 2026-12-06). Only the author, only text
-/// posts. An added channel gets a copy of the post's subject and text (not its files); a removed channel's post is deleted (its
+/// posts. An added channel gets a copy of the post's subject, text and banner (not its files); a removed channel's post is deleted (its
 /// replies stay, as when the author deletes a post). Every added channel is checked before anything changes.
 /// </summary>
 public sealed record SetCrossPostChannels(Guid TeamId, Guid ChannelId, Guid PostId, IReadOnlyList<ChannelRef> Channels) : IRequest<IReadOnlyList<ChannelRef>>;
@@ -84,7 +89,8 @@ public sealed class GetCrossPostChannelsHandler(BlueChatDbContext db, ICurrentUs
     }
 }
 
-public sealed class SetCrossPostChannelsHandler(BlueChatDbContext db, ICurrentUser currentUser, ChannelPostAccess access, ISender mediator)
+public sealed class SetCrossPostChannelsHandler(BlueChatDbContext db, ICurrentUser currentUser, ChannelPostAccess access, FileUploads uploads,
+    ISender mediator)
     : IRequestHandler<SetCrossPostChannels, IReadOnlyList<ChannelRef>>
 {
     public async Task<IReadOnlyList<ChannelRef>> Handle(SetCrossPostChannels request, CancellationToken ct)
@@ -100,6 +106,15 @@ public sealed class SetCrossPostChannelsHandler(BlueChatDbContext db, ICurrentUs
             await access.RequireMayWriteAsync(target.TeamId, channel, reply: false, ct);
         }
 
+        // Each channel needs a banner image of its own; without the file the colour shows.
+        var banner = post.AnnouncementImageId is { } imageId && added.Count > 0
+            ? await db.Files.AsNoTracking().FirstOrDefaultAsync(file => file.Id == imageId && file.Status == FileStatus.Ready, ct) : null;
+        var banners = new Dictionary<Guid, Guid>();
+        foreach (var target in added.Where(_ => banner is not null))
+        {
+            banners[target.ChannelId] = (await uploads.CopyIntoChannelAsync(banner!, target.TeamId, target.ChannelId, ct)).Id;
+        }
+
         // A post that was alone becomes a cross-post: the group is named after it.
         var group = post.CrossPostId ?? post.Id;
         if (post.CrossPostId is null)
@@ -110,7 +125,7 @@ public sealed class SetCrossPostChannelsHandler(BlueChatDbContext db, ICurrentUs
         foreach (var target in added)
         {
             await mediator.Send(new CreateChannelPost(target.TeamId, target.ChannelId, Guid.CreateVersion7(), post.Title, root.BodyText, root.BodyHtml,
-                CrossPostId: group), ct);
+                post.AnnouncementColor, AnnouncementImageId: banners.TryGetValue(target.ChannelId, out var own) ? own : null, CrossPostId: group, RepliesLimited: post.RepliesLimited, Importance: root.Importance), ct);
         }
 
         foreach (var (gone, goneRoot) in removed)
@@ -151,10 +166,13 @@ public sealed class CrossPostChannelsValidator : AbstractValidator<CrossPostChan
             .Must(subject => subject is null || (subject.Trim().Length <= ChannelPostLimits.MaxSubject && !subject.Any(char.IsControl)))
             .WithErrorCode("post_subject_invalid");
         ChannelPostValidation.Body(this, request => request.Text, request => request.Html);
+        ChannelPostValidation.Importance(this, request => request.Importance);
+        ChannelPostValidation.Announcement(this, request => request.Subject, request => request.AnnouncementColor, request => request.AnnouncementImageId);
     }
 }
 
-public sealed class CrossPostChannelsHandler(ChannelPostAccess access, ISender mediator) : IRequestHandler<CrossPostChannels, IReadOnlyList<ChannelPostDto>>
+public sealed class CrossPostChannelsHandler(BlueChatDbContext db, ICurrentUser currentUser, ChannelPostAccess access, FileUploads uploads, ISender mediator)
+    : IRequestHandler<CrossPostChannels, IReadOnlyList<ChannelPostDto>>
 {
     public async Task<IReadOnlyList<ChannelPostDto>> Handle(CrossPostChannels request, CancellationToken ct)
     {
@@ -166,13 +184,46 @@ public sealed class CrossPostChannelsHandler(ChannelPostAccess access, ISender m
 
         // The copies share a group id derived from the request, so a repeated request joins the same group.
         var group = CrossPostLimits.CopyId(request.ClientMessageId, Guid.Empty);
+        var banners = await BannersAsync(request, ct);
         var posts = new List<ChannelPostDto>();
         foreach (var target in request.Channels)
         {
             posts.Add(await mediator.Send(new CreateChannelPost(target.TeamId, target.ChannelId, CrossPostLimits.CopyId(request.ClientMessageId, target.ChannelId),
-                request.Subject, request.Text, request.Html, CrossPostId: group), ct));
+                request.Subject, request.Text, request.Html, request.AnnouncementColor,
+                AnnouncementImageId: banners.TryGetValue(target.ChannelId, out var banner) ? banner : null, CrossPostId: group, RepliesLimited: request.RepliesLimited,
+                Importance: request.Importance), ct));
         }
 
         return posts;
+    }
+
+    /// <summary>The banner image for each channel that has no post of this request yet: the uploaded one where it was uploaded, a copy
+    /// elsewhere. All are made before anything is posted.</summary>
+    private async Task<Dictionary<Guid, Guid>> BannersAsync(CrossPostChannels request, CancellationToken ct)
+    {
+        var banners = new Dictionary<Guid, Guid>();
+        if (request.AnnouncementImageId is not { } imageId)
+        {
+            return banners;
+        }
+
+        var copies = request.Channels.ToDictionary(channel => channel.ChannelId, channel => CrossPostLimits.CopyId(request.ClientMessageId, channel.ChannelId));
+        var copyIds = copies.Values.ToList();
+        var sent = await db.Messages.AsNoTracking().Where(message => message.SenderId == currentUser.UserId && copyIds.Contains(message.ClientMessageId))
+            .Select(message => message.ClientMessageId).ToListAsync(ct);
+        var image = await db.Files.AsNoTracking().FirstOrDefaultAsync(file => file.Id == imageId && file.UploadedBy == currentUser.UserId
+            && file.Status == FileStatus.Ready && file.Inline && file.ContentType.StartsWith("image/"), ct);
+        // Not used by a post yet, unless it is this request's own, which is being repeated.
+        if (image?.ChannelId is not { } home || !copies.TryGetValue(home, out var homeCopy) || (image.ConversationId != home && !sent.Contains(homeCopy)))
+        {
+            throw AppException.BadRequest("announcement_image_invalid");
+        }
+
+        foreach (var target in request.Channels.Where(target => !sent.Contains(copies[target.ChannelId])))
+        {
+            banners[target.ChannelId] = target.ChannelId == home ? imageId : (await uploads.CopyIntoChannelAsync(image, target.TeamId, target.ChannelId, ct)).Id;
+        }
+
+        return banners;
     }
 }

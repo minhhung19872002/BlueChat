@@ -17,7 +17,7 @@ const message = { id: "m1", conversationId: "p1", sequence: 1, changeSequence: 1
 const base = { loading: false, nameOf: (id: string) => id, formatTime: () => "today", canPost: true, canReply: true, onShowAllReplies: vi.fn(), onOrderChange: vi.fn(), newestFirst: false,
   currentUserId: "me", posts: [{ postId: "p1", subject: null, post: message, replyCount: 0, replies: [] }] };
 const waiting: ScheduledPost = { id: "s1", teamId: "t1", channelId: "c1", postId: null, teamName: "T", channelName: "C", postTitle: null, subject: "Plan", text: "Monday & more", html: null,
-  sendAt: new Date(Date.now() + HOUR).toISOString(), status: 0, failureCode: null, failureReason: null, announcementColor: null, files: [], alsoToChannel: false };
+  sendAt: new Date(Date.now() + HOUR).toISOString(), status: 0, failureCode: null, failureReason: null, announcementColor: null, files: [], alsoToChannel: false, repliesLimited: false, importance: 0 };
 const row = { formatTime: () => "soon", onUpdate: vi.fn(async () => undefined), onSendNow: vi.fn(async () => undefined), onDelete: vi.fn(async () => undefined) };
 
 describe("scheduling in a channel (T-986)", () => {

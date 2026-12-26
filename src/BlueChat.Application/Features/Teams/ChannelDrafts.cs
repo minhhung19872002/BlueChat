@@ -16,7 +16,8 @@ namespace BlueChat.Application.Features.Teams;
 /// image and <c>AlsoIn</c> (the other channels it goes to) are what was chosen for a new post (T-966).</summary>
 public sealed record ChannelDraftDto(Guid TeamId, Guid ChannelId, Guid? PostId, string TeamName, string ChannelName, string? PostTitle,
     string? Subject, string Text, string? Html, DateTimeOffset UpdatedAt, IReadOnlyList<DraftFileDto>? Files = null, string? AnnouncementColor = null,
-    DraftFileDto? Banner = null, IReadOnlyList<Guid>? AlsoIn = null);
+    DraftFileDto? Banner = null, IReadOnlyList<Guid>? AlsoIn = null, bool RepliesLimited = false,
+    MessageImportance Importance = MessageImportance.Normal);
 
 public sealed record DraftFileDto(Guid Id, string Name);
 
@@ -26,7 +27,7 @@ public sealed record GetMyChannelDrafts : IRequest<IReadOnlyList<ChannelDraftDto
 /// (<see cref="SaveDraft"/>): a save of the same device that is not newer than what the server holds is ignored.</summary>
 public sealed record SaveChannelDraft(Guid TeamId, Guid ChannelId, Guid? PostId, string? Subject, string Text, string? Html = null,
     long Revision = 0, string? Device = null, IReadOnlyList<Guid>? FileIds = null, string? AnnouncementColor = null, Guid? BannerFileId = null,
-    IReadOnlyList<Guid>? AlsoIn = null) : IRequest;
+    IReadOnlyList<Guid>? AlsoIn = null, bool RepliesLimited = false, MessageImportance Importance = MessageImportance.Normal) : IRequest;
 
 public sealed class SaveChannelDraftValidator : AbstractValidator<SaveChannelDraft>
 {
@@ -45,6 +46,7 @@ public sealed class SaveChannelDraftValidator : AbstractValidator<SaveChannelDra
         RuleFor(request => request.AnnouncementColor).Must(color => color is null || AnnouncementColors.All.Contains(color)).WithErrorCode("announcement_invalid");
         RuleFor(request => request.AlsoIn).Must(channels => channels is null || channels.Count <= MaxAlsoIn).WithErrorCode("message_invalid");
         RuleFor(request => request.Device).MaximumLength(Drafts.MaxDeviceLength).WithErrorCode("message_invalid");
+        ChannelPostValidation.Importance(this, request => request.Importance);
         RuleFor(request => request.Revision).GreaterThanOrEqualTo(0).WithErrorCode("message_invalid");
     }
 }
@@ -89,7 +91,7 @@ public sealed class GetMyChannelDraftsHandler(BlueChatDbContext db, ICurrentUser
                 string.IsNullOrEmpty(title) ? null : title.Length > MaxTitle ? title[..MaxTitle] : title,
                 item.Body.Subject, item.Body.Text, item.Body.Html, item.Row.Draft.UpdatedAt,
                 [.. (item.Body.Files ?? []).Select(id => Sendable(id, item.Row.Draft.ChannelId)).OfType<DraftFileDto>()], item.Body.Color,
-                Sendable(item.Body.Banner, item.Row.Draft.ChannelId), item.Body.AlsoIn);
+                Sendable(item.Body.Banner, item.Row.Draft.ChannelId), item.Body.AlsoIn, item.Body.RepliesLimited, item.Body.Importance);
         }).Where(draft => !string.IsNullOrWhiteSpace(draft.Text) || !string.IsNullOrWhiteSpace(draft.Subject) || draft.Files is { Count: > 0 }).ToList();
     }
 }
@@ -119,9 +121,9 @@ public sealed class SaveChannelDraftHandler(BlueChatDbContext db, ICurrentUser c
             return;
         }
 
-        var next = new Drafts.Body(request.Text, null, MessageImportance.Normal, request.Html, Drafts.Remember(current?.Seen, request.Device, request.Revision),
+        var next = new Drafts.Body(request.Text, null, request.Importance, request.Html, Drafts.Remember(current?.Seen, request.Device, request.Revision),
             string.IsNullOrWhiteSpace(request.Subject) ? null : request.Subject, request.FileIds is { Count: > 0 } files ? [.. files.Distinct()] : null,
-            request.AnnouncementColor, request.BannerFileId, request.AlsoIn is { Count: > 0 } channels ? [.. channels.Distinct()] : null);
+            request.AnnouncementColor, request.BannerFileId, request.AlsoIn is { Count: > 0 } channels ? [.. channels.Distinct()] : null, request.RepliesLimited);
         if (Drafts.IsBlank(next))
         {
             if (draft is null && request.Device is null)
@@ -130,7 +132,7 @@ public sealed class SaveChannelDraftHandler(BlueChatDbContext db, ICurrentUser c
             }
 
             // An emptied row stays and remembers the revisions, so a late save of older text is refused.
-            next = next with { Text = "", Html = null, Color = null, Banner = null, AlsoIn = null };
+            next = next with { Text = "", Html = null, Color = null, Banner = null, AlsoIn = null, RepliesLimited = false, Importance = MessageImportance.Normal };
         }
 
         if (draft is null)

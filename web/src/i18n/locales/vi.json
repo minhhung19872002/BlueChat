@@ -1917,6 +1917,11 @@
     "customDelete": "Xoá :{name}:"
   },
   "posts": {
+    "crossPostNoFiles": "Bài có tệp chỉ đăng được trong một kênh. Hãy bỏ tệp hoặc bỏ chọn các kênh khác; bạn có thể gửi liên kết tới tệp.",
+    "markImportant": "Đánh dấu quan trọng",
+    "limitReplies": "Chỉ tôi và người kiểm duyệt được trả lời",
+    "repliesLimitedForMine": "Chỉ bạn và người kiểm duyệt kênh trả lời được bài này.",
+    "repliesLimited": "Chỉ {name} và người kiểm duyệt kênh trả lời được.",
     "loadOlder": "Tải bài cũ hơn",
     "gap": "Các bài nằm giữa bài này và những bài mới hơn chưa được hiện.",
     "olderFailed": "Chưa tải được bài cũ hơn.",
