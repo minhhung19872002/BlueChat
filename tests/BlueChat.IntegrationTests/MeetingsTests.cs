@@ -118,7 +118,7 @@ public sealed class MeetingsTests(StackFixture stack)
         await StackFixture.DataAsync(await an.Client.PutAsJsonAsync("/api/v1/me/settings", settings));
         // A usual week of work locations alone also stores a zone, which the profile card does not show: it stays private.
         await StackFixture.DataAsync(await dung.Client.PutAsJsonAsync("/api/v1/presence/work-plan",
-            new { days = new int?[] { null, 0, 0, 0, 0, 0, null }, timeZone = "America/New_York" }));
+            new { days = new int?[] { null, 1, 1, 1, 1, 1, null }, timeZone = "America/New_York" }));
 
         var day = new DateTimeOffset(2027, 3, 1, 0, 0, 0, TimeSpan.Zero);
         async Task<List<(Guid, string?)>> ZonesAsync(Person who) => (await StackFixture.DataAsync(await who.Client.PostAsJsonAsync("/api/v1/meetings/availability",
