@@ -14,7 +14,7 @@ const myPresence = async (page) => (await api(page, 'GET', '/api/v1/presence/me'
 const accountMenu = async (page) => {
   // Nothing left open by an earlier step may cover the button.
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: /Trình đơn tài khoản/ }).click();
+  await page.getByRole('button', { name: /Menu tài khoản/ }).click();
 };
 /** Sets an on/off switch to the wanted state (it saves at once). */
 async function setSwitch(page, name, on) {

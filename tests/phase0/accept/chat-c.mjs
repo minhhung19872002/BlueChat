@@ -115,10 +115,10 @@ const rows = [
     const { a, b } = x;
     await open(b, x);
     await type(b, 'đang viết');
-    await a.getByText(`${x.mb.displayName} đang gõ…`).waitFor();
+    await a.getByText(`${x.mb.displayName} đang nhập…`).waitFor();
     await box(b).press('Control+A');
     await box(b).press('Delete');
-    await a.getByText(`${x.mb.displayName} đang gõ…`).waitFor({ state: 'detached', timeout: 15000 });
+    await a.getByText(`${x.mb.displayName} đang nhập…`).waitFor({ state: 'detached', timeout: 15000 });
   } },
   { id: 'T-039', title: 'Xem trước liên kết', async check(x) {
     const { a } = x;

@@ -61,25 +61,26 @@ async function guestSignIn(email, size) {
   await page.goto(base);
   await page.getByRole('button', { name: /^(Sign in with BlueID|Đăng nhập bằng BlueID)$/ }).click();
   await page.waitForURL((url) => url.origin !== new URL(base).origin, { timeout: 30000 });
+  // BlueID's own pages may be in English for a guest, whatever was chosen on the page before.
   await page.locator('#login-guest').click();
-  await page.getByRole('textbox', { name: 'Địa chỉ email' }).fill(email);
-  await page.getByRole('button', { name: 'Gửi mã' }).click();
+  await page.getByRole('textbox', { name: /^(Địa chỉ email|E-mail address)$/i }).fill(email);
+  await page.getByRole('button', { name: /^(Gửi mã|Send code)$/i }).click();
   let code = await codeFor(email, seen);
   if (code) {
-    await page.getByRole('textbox', { name: 'Mã' }).fill(code);
-    await page.getByRole('button', { name: 'Đăng nhập' }).click();
+    await page.getByRole('textbox', { name: /^(Mã|Code)$/i }).fill(code);
+    await page.getByRole('button', { name: /^(Đăng nhập|Sign in)$/i }).click();
   } else {
     // Not accepted yet: the invitation's link, a code, then BlueChat with the session that made.
-    const invitation = (await mailsTo(email)).find((m) => /mời bạn làm khách/.test(m.Subject));
-    if (!invitation) throw new Error(`no invitation for ${email}`);
-    const link = /https:\/\/\S+\/invite\?token=\S+/.exec(await mailText(invitation.ID))[0];
+    let link = null;
+    for (const m of await mailsTo(email)) link ??= /https:\/\/\S+\/invite\?token=\S+/.exec(await mailText(m.ID))?.[0] ?? null;
+    if (!link) throw new Error(`no invitation for ${email}`);
     for (const m of await mailsTo(email)) seen.add(m.ID);
     await page.goto(link);
-    await page.getByRole('button', { name: 'Gửi mã' }).click();
+    await page.getByRole('button', { name: /^(Gửi mã|Send code)$/i }).click();
     code = await codeFor(email, seen);
     if (!code) throw new Error(`no code for ${email}`);
-    await page.getByRole('textbox', { name: 'Mã' }).fill(code);
-    await page.getByRole('button', { name: 'Chấp nhận lời mời' }).click();
+    await page.getByRole('textbox', { name: /^(Mã|Code)$/i }).fill(code);
+    await page.getByRole('button', { name: /^(Chấp nhận lời mời|Accept[a-z ]*)$/i }).click();
     await page.waitForLoadState();
     await page.goto(base);
     await page.getByRole('button', { name: /^(Sign in with BlueID|Đăng nhập bằng BlueID)$/ }).click();
@@ -117,7 +118,7 @@ async function counts(row, members, owners, channels) {
 
 /** Whether the account menu offers "Góp ý" (closes the menu again). */
 async function feedbackOffered(page) {
-  await page.getByRole('button', { name: /^Trình đơn tài khoản/ }).click();
+  await page.getByRole('button', { name: /^Menu tài khoản/ }).click();
   await page.getByRole('menuitem').first().waitFor();
   const offered = await page.getByRole('menuitem', { name: 'Góp ý', exact: true }).count() > 0;
   await page.keyboard.press('Escape');
@@ -760,7 +761,7 @@ const rows = [
     await row.getByText('Thành công').waitFor();
     if (await audit.getByRole('row').filter({ hasNot: e.getByRole('columnheader') }).filter({ hasNotText: 'policy.create' }).count()) throw new Error('the filter let other actions through');
     await audit.getByRole('button', { name: 'Kiểm tra có bị sửa không' }).click();
-    await audit.getByRole('status').getByText(/^Chuỗi nguyên vẹn/).waitFor({ timeout: 60000 });
+    await audit.getByRole('status').getByText(/^Nhật ký nguyên vẹn/).waitFor({ timeout: 60000 });
     await adminFits(e);
     const [download] = await Promise.all([e.waitForEvent('download'), audit.getByRole('link', { name: 'Tải CSV' }).click()]);
     const csv = readFileSync(await download.path(), 'utf8');

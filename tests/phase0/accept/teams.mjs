@@ -149,7 +149,7 @@ const rows = [
     if (!code || !(await panel.getByText(code).count())) throw new Error(`the code is not shown (${code})`);
     // C enters it, lower case with a dash: a private team makes it a request for the owner.
     await teams(c);
-    await teamList(c).getByRole('button', { name: 'Tham gia nhóm' }).click();
+    await teamList(c).getByRole('button', { name: 'Tham gia nhóm' }).first().click();
     await c.getByRole('textbox', { name: 'Mã nhóm' }).fill(`${code.slice(0, 4)}-${code.slice(4)}`.toLowerCase());
     await c.getByRole('button', { name: 'Vào bằng mã' }).click();
     await c.getByText(`Đã xin vào ${x.team}`).waitFor();
@@ -165,7 +165,7 @@ const rows = [
     x.made.push(made.id);
     if (made.visibility !== 0) throw new Error('the organisation\'s default team label makes every new team private: nothing to find here');
     await teams(c);
-    await teamList(c).getByRole('button', { name: 'Tham gia nhóm' }).click();
+    await teamList(c).getByRole('button', { name: 'Tham gia nhóm' }).first().click();
     // Without accents, as people often type.
     await c.getByRole('textbox', { name: 'Tìm nhóm công khai' }).fill(`cong khai ${run} ${x.size.name}`);
     await c.getByRole('button', { name: `Tham gia ${name}` }).click();

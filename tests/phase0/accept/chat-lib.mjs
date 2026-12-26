@@ -11,7 +11,7 @@ export async function toList(page, size) {
   const newChat = page.getByRole('button', { name: 'Chat mới' }).filter({ visible: true });
   await back.or(newChat).first().waitFor();
   if (await back.count()) await back.first().click();
-  await newChat.waitFor();
+  await newChat.first().waitFor();
 }
 export async function chatOptions(page, size, title) {
   // Right after loading, a phone may open the last chat over the list a moment later: go back and try again until the menu opens.

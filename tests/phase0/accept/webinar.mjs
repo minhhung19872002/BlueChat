@@ -197,6 +197,8 @@ const rows = [
       // The stranger joins with the private link: no passcode, through the lobby.
       await g.goto(await linkFor(mail, title));
       await g.getByRole('button', { name: 'Join the webinar' }).click();
+      // Their devices first, as anyone joining (BUG-335).
+      await g.getByRole('button', { name: 'Join now' }).click();
       await a.getByRole('complementary', { name: 'Đang chờ vào (1)' }).getByText('Khách Xem', { exact: true }).waitFor({ timeout: 60000 });
       await until(async () => (await g.locator('body').innerText()).includes('Someone in the meeting will let you in soon.'), 'the stranger is told they wait', 30000);
       const waiting = a.getByRole('complementary', { name: 'Đang chờ vào (1)' });
