@@ -3352,7 +3352,7 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   hẹn giờ hay `requestAnimationFrame`, nên về lý thuyết không đứng khi thẻ cuộc họp ở nền (chưa đo). Chỉ Chromium có đủ hai API này; trình duyệt khác không hiện hai ô.
   Không chọn canvas trong trang: thẻ ở nền thì hình người khác thấy sẽ đứng.
 - **Tính trên chính các mặt phẳng Y, U, V của camera, bằng CPU.** Bản đầu dùng WebGL: đúng hình nhưng máy không có card đồ hoạ chỉ còn 4–7 khung/giây, và màu phải đổi
-  sang RGB rồi đổi lại. Bản này khoảng 21 ms CPU một khung 1280×720; đo trong một Chromium với camera giả: 30 khung/giây khi tắt và 30 khi bật cả hai.
+  sang RGB rồi đổi lại. Bản này khoảng 21 ms CPU một khung 1280×720; đo với camera giả trong cuộc gọi thật qua CallLab: người nhận thấy 30 khung/giây khi tắt và 30 khi bật cả hai (máy đang bận nặng thì cả hai đều tụt).
 - **Làm sáng.** Đo độ sáng ở 32×18 điểm, giữa khung nặng gấp ba mép, 8 khung một lần, đổi từ từ để hình không nháy. Dưới 0,42 thì nâng bằng đường cong mũ (mũ
   nhỏ nhất 0,5); đủ sáng thì khung gốc đi thẳng. Màu tăng theo độ sáng để hình không xám.
 - **Làm mịn.** Bộ lọc có dẫn (guided filter) trên kênh sáng, hệ số tính ở nửa cỡ. Mức mịn theo độ sáng tại chỗ, nên da sẫm và da sáng được xử lý như nhau. Áp cho cả khung hình:
