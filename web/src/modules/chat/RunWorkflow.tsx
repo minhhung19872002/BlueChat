@@ -4,6 +4,7 @@ import { createContext, useContext, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError } from "../../api/client";
 import { workflowsApi, type Workflow } from "../../api/workflows";
+import { intoView } from "./intoView";
 
 /** Where messages are shown: the channel (none in a chat), and how to open the dialog that makes a workflow. Null: workflows are not offered. */
 export interface WorkflowPlace { channel?: { teamId: string; channelId: string }; onCreate: () => void }
@@ -49,7 +50,7 @@ function RunMenu({ conversationId, messageId, asText = false, place }: RunProps 
   return <span className="bc-remind" onKeyDown={(event) => { if (open && event.key === "Escape") { event.stopPropagation(); close(); } }}>
     <button type="button" className={asText ? undefined : "bc-chat-action"} aria-expanded={open} aria-label={asText ? undefined : t("workflows.run")}
       onClick={() => { setNote(null); if (open) close(); else setOpen(true); }}>{asText ? t("workflows.run") : <ThunderboltOutlined aria-hidden="true" />}</button>
-    {open && <span className="bc-remind-menu bc-run-workflow" role="group" aria-label={t("workflows.run")}>
+    {open && <span ref={intoView} className="bc-remind-menu bc-run-workflow" role="group" aria-label={t("workflows.run")}>
       {chosen ? <>
         <strong>{chosen.name}</strong>
         <small>{t(forwards(chosen) ? "workflows.runForwards" : "workflows.runReplies")}</small>

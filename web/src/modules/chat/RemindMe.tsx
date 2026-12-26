@@ -1,6 +1,7 @@
 import { ClockCircleOutlined } from "@ant-design/icons";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { intoView } from "./intoView";
 
 /** Told in this tab when a reminder was set here, so the Reminders view refreshes at once (other devices hear it from the server). */
 export const REMINDERS_CHANGED_EVENT = "bc:reminders-changed";
@@ -57,7 +58,7 @@ export function RemindMe({ onSet, label, editing = false, startOpen = false, onD
   return <span className="bc-remind">
     <button type="button" className="bc-chat-action" aria-expanded={open} aria-label={label ? undefined : t(editing ? "reminders.edit" : "reminders.remindMe")}
       onClick={() => setOpen((value) => !value)}>{label ?? <ClockCircleOutlined aria-hidden="true" />}</button>
-    {open && <span className="bc-remind-menu" role="group" aria-label={t(editing ? "reminders.edit" : "reminders.remindMe")}>
+    {open && <span ref={intoView} className="bc-remind-menu" role="group" aria-label={t(editing ? "reminders.edit" : "reminders.remindMe")}>
       {reminderPresets(new Date()).map((preset) => <button key={preset.key} type="button" className="bc-chat-action"
         onClick={() => void set(preset.at)}>{t(`reminders.preset.${preset.key}`)}</button>)}
       {custom === null

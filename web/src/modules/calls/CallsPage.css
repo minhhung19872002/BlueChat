@@ -58,3 +58,5 @@
 .bc-calls-who:has(> .bc-person-face) { display: flex; align-items: center; gap: 0; }
 .bc-calls-delegators li:has(> .bc-person-face) { align-items: center; }
 .bc-calls-delegators .bc-person-face { margin-inline-end: -0.35rem; }
+/* The link to the voicemail, high enough for a finger (BUG-288). */
+@media (max-width: 720px) { .bc-calls a[href="#bc-calls-voicemail"] { display: inline-flex; align-items: center; min-block-size: 2rem; } }

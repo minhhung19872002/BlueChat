@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import { uploadFile } from "../../api/tus";
 import type { FileVersion } from "../../api/types";
+import "./FilesWorkspace.css";
 import { downloadFile } from "../../store/downloads";
 
 /** Where a new version is uploaded: the chat the file is in, or its channel. */
