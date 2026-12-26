@@ -50,8 +50,9 @@ vi.mock("./IncomingCall", () => ({ IncomingCall: (props: { callerName: string; o
   return <><p>ringing {props.callerName}</p><button type="button" onClick={() => props.onAccept(false)}>answer {props.callerName}</button></>; } }));
 let hangUpCall: (() => void) | undefined;
 let switchCall: ((conversationId: string, parent: string | null) => void) | undefined;
-vi.mock("./CallView", () => ({ CallView: (props: { call: { audience?: number | null }; onSwitch?: (conversationId: string, parent: string | null) => void; onHangUp?: () => void }) => {
-  shown.push(props.call); switchCall = props.onSwitch; hangUpCall = props.onHangUp; return null; } }));
+const quiet: (boolean | undefined)[] = [];
+vi.mock("./CallView", () => ({ CallView: (props: { noAudio?: boolean; call: { audience?: number | null }; onSwitch?: (conversationId: string, parent: string | null) => void; onHangUp?: () => void }) => {
+  shown.push(props.call); quiet.push(props.noAudio); switchCall = props.onSwitch; hangUpCall = props.onHangUp; return null; } }));
 afterEach(() => { cleanup(); startedCall = call; vi.clearAllMocks(); handlers.clear(); connections.length = 0; shown.length = 0; joined = () => new Promise(() => undefined); });
 
 const { ApiError } = await import("../api/errors");
@@ -446,5 +447,27 @@ describe("call provider", () => {
     render(<CallProvider me="me"><Starter /></CallProvider>);
     await waitFor(() => expect(joinedWith).toHaveBeenCalled(), { timeout: 5000 });
     expect(joinedWith).toHaveBeenCalledWith("wss://node/ws", "t", undefined, false);
+  });
+
+  it("keeps \"Don't use audio\" when I move to a breakout room: nothing is asked for, no sound (BUG-335)", async () => {
+    ticket.mockResolvedValue({ callId: "call-1", participant: "p-me", signalUrl: "wss://node/ws", ticket: "t", role: 2, permissions: 7, meetingId: "m1" });
+    joined = () => Promise.resolve();
+    vi.stubGlobal("MediaStream", class { getTracks() { return []; } getAudioTracks() { return []; } getVideoTracks() { return []; } });
+    function Quietly() {
+      const calls = useCalls();
+      return <button type="button" onClick={() => calls.prepare("town-hall", "Weekly")}>prepare</button>;
+    }
+    const view = render(<CallProvider me="me"><Quietly /></CallProvider>);
+    fireEvent.click(view.getByRole("button", { name: "prepare" }));
+    fireEvent.click(await view.findByLabelText("Don't use audio"));
+    const enter = view.getByRole("button", { name: "Join now" }) as HTMLButtonElement;
+    await waitFor(() => expect(enter.disabled).toBe(false));
+    fireEvent.click(enter);
+    await waitFor(() => expect(joinedWith).toHaveBeenCalledTimes(1), { timeout: 5000 });
+    await act(async () => { switchCall!("room-1", "m1"); });
+    await waitFor(() => expect(joinedWith).toHaveBeenCalledTimes(2), { timeout: 5000 });
+    expect(joinedWith).toHaveBeenLastCalledWith("wss://node/ws", "t", undefined, false);
+    expect(quiet.at(-1)).toBe(true);
+    vi.unstubAllGlobals();
   });
 });

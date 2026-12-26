@@ -59,7 +59,7 @@ describe("device dropdowns in a call (T-678)", () => {
     const { unmount } = render(<DeviceMenu kind="video" onTouch={onTouch} preview={null} onClose={() => undefined} />);
     expect(screen.queryByRole("checkbox", { name: "Brighten my video" })).toBeNull();
     unmount();
-    for (const name of ["MediaStreamTrackProcessor", "MediaStreamTrackGenerator", "OffscreenCanvas", "Worker"]) vi.stubGlobal(name, class {});
+    for (const name of ["MediaStreamTrackProcessor", "MediaStreamTrackGenerator", "Worker"]) vi.stubGlobal(name, class {});
     render(<DeviceMenu kind="video" onTouch={onTouch} preview={null} onClose={() => undefined} />);
     fireEvent.click(screen.getByRole("checkbox", { name: "Brighten my video" }));
     expect(onTouch).toHaveBeenLastCalledWith({ brighten: true, soften: false });
