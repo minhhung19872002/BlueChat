@@ -205,7 +205,20 @@ public sealed class GlobalSearchHandler(BlueChatDbContext db, ICurrentUser curre
         var messages = Filtered(request);
         if (query.Length > 0)
         {
-            messages = messages.Where(message => EF.Functions.Like(BlueChatDbContext.Fold(message.BodyText), BlueChatDbContext.Fold(pattern), LikePattern.EscapeCharacter));
+            // Its own words, or what it carries (BUG-302): a forwarded copy, a card, a poll's answers, the post's subject. A union of ids, not
+            // an OR, keeps the trigram index on the text in use; the rest is looked for only in the conversations the caller has.
+            var channels = ChannelReaders.Readable(db, currentUser.UserId);
+            var mine = db.ConversationMembers.Where(member => member.UserId == currentUser.UserId).Select(member => member.ConversationId)
+                .Concat(db.Conversations.Where(conversation => conversation.Type == ConversationType.ChannelThread
+                    && channels.Any(channel => channel.Id == conversation.ChannelId)).Select(conversation => conversation.Id));
+            var subjects = CarriedContent.Subjects(db.Conversations, pattern).Select(conversation => conversation.Id);
+            var found = db.Messages
+                .Where(message => EF.Functions.Like(BlueChatDbContext.Fold(message.BodyText), BlueChatDbContext.Fold(pattern), LikePattern.EscapeCharacter))
+                .Select(message => message.Id)
+                .Union(CarriedContent.InCopiesAndCards(db, query).Where(message => mine.Contains(message.ConversationId)).Select(message => message.Id))
+                .Union(CarriedContent.Polls(db, query).Where(poll => mine.Contains(poll.ConversationId)).Select(poll => poll.MessageId))
+                .Union(db.Messages.Where(message => message.Sequence == 1 && subjects.Contains(message.ConversationId)).Select(message => message.Id));
+            messages = messages.Where(message => found.Contains(message.Id));
         }
 
         if (SearchCursor.Parse(request.Cursor) is { } after)
@@ -218,7 +231,7 @@ public sealed class GlobalSearchHandler(BlueChatDbContext db, ICurrentUser curre
                           orderby message.CreatedAt descending, message.Id descending
                           select new
                           {
-                              message.Id, message.ConversationId, message.Sequence, conversation.TeamId, conversation.ChannelId, message.SenderId, message.BodyText, message.CreatedAt,
+                              message.Id, message.ConversationId, message.Sequence, conversation.TeamId, conversation.ChannelId, message.SenderId, message.BodyText, message.ForwardedFrom, message.CreatedAt,
                               Sender = db.Users.Where(user => user.Id == message.SenderId).Select(user => user.DisplayName).FirstOrDefault(),
                               Team = db.Teams.Where(team => team.Id == conversation.TeamId).Select(team => team.Name).FirstOrDefault(),
                               Channel = db.Channels.Where(channel => channel.Id == conversation.ChannelId).Select(channel => channel.Name).FirstOrDefault(),
@@ -228,8 +241,22 @@ public sealed class GlobalSearchHandler(BlueChatDbContext db, ICurrentUser curre
             rows.Where(row => row.ChannelId is null && row.Title is null).Select(row => row.ConversationId).Distinct().ToList(), ct);
         return rows.Select(row => new MessageHitDto(row.Id, row.ConversationId, row.Sequence, row.TeamId, row.ChannelId,
             row.ChannelId is null ? null : row.ConversationId, row.SenderId, row.Sender,
-            row.BodyText.Length > 300 ? row.BodyText[..300] + "…" : row.BodyText, row.CreatedAt,
+            Shown(row.BodyText, row.ForwardedFrom, row.ChannelId is null ? null : row.Title), row.CreatedAt,
             row.ChannelId is not null ? $"{row.Team} · {row.Channel}" : row.Title ?? unnamed.GetValueOrDefault(row.ConversationId))).ToList();
+    }
+
+    /// <summary>A hit's text: the message's own, then the copies it forwards with their writer; a post with neither shows its subject.</summary>
+    private static string Shown(string text, string? forwarded, string? subject)
+    {
+        var copies = CarriedCopy.Read(forwarded).Select(copy => (copy.SenderName is { } writer ? writer + ": " : "")
+            + string.Join(" · ", new[] { copy.Subject, copy.BodyText }.Where(part => !string.IsNullOrEmpty(part)))).ToList();
+        if (copies.Count == 0)
+        {
+            return text.Length > 0 ? Cut(text, 300) : subject ?? "";
+        }
+
+        return string.Join(" · ", copies.Select(copy => Cut(copy, 200)).Prepend(Cut(text, 100)).Where(part => part.Length > 0));
+        static string Cut(string value, int length) => value.Length > length ? value[..length] + "…" : value;
     }
 
     private async Task<IReadOnlyList<FileHitDto>> FilesAsync(GlobalSearch request, string query, string pattern, int take, CancellationToken ct)

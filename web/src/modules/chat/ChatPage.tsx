@@ -377,7 +377,9 @@ export default function ChatPage() {
   const firstUnread = unreadAtOpen?.id === selectedId ? unreadAtOpen.sequence : null;
   const formatWhen = useCallback((iso: string) => new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso)), [i18n.language]);
   const searchResults = useMemo(() => (search.data ?? []).map((message) => ({
-    id: message.id, sequence: message.sequence, author: person(message.senderId), text: message.bodyText, when: formatWhen(message.sentAt),
+    id: message.id, sequence: message.sequence, author: person(message.senderId), when: formatWhen(message.sentAt),
+    // A forwarded copy may be all there is, or where the words were found (BUG-302).
+    text: [message.bodyText, ...(message.forwarded ?? []).map((copy) => [copy.senderName, copy.bodyText].filter(Boolean).join(": "))].filter(Boolean).join(" · "),
     files: message.attachments.map((attachment) => attachment.name),
   })), [formatWhen, person, search.data]);
   const jumpTo = useCallback((sequence: number, id: string | null) => {

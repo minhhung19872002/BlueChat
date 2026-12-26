@@ -2,8 +2,11 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using BlueChat.Application.Features.Search;
 using BlueChat.Domain;
 using BlueChat.Infrastructure.Audit;
+using BlueChat.Infrastructure.Chat;
 using BlueChat.Infrastructure.Common;
 using BlueChat.Infrastructure.Identity;
 using BlueChat.Infrastructure.Persistence;
@@ -16,8 +19,11 @@ namespace BlueChat.Application.Features.Admin;
 /// <summary>What to look for (T-252, docs/00 D58): words in the text, senders, a period, chats and/or channel messages.</summary>
 public sealed record EDiscoveryQuery(string? Text, IReadOnlyList<Guid>? SenderIds, DateTimeOffset? From, DateTimeOffset? To, RetentionLocations Locations);
 
+/// <summary>What a hit carries beside its own text (BUG-301): <c>Kind</c> is subject (of a channel post), forwarded, poll, card or file.</summary>
+public sealed record EDiscoveryPartDto(string Kind, string Text, string? Subject = null, string? WriterName = null, DateTimeOffset? SentAt = null);
+
 public sealed record EDiscoveryHitDto(Guid MessageId, Guid ConversationId, string Where, Guid SenderId, string SenderName, DateTimeOffset SentAt, string Text,
-    bool Deleted, int Versions);
+    bool Deleted, int Versions, IReadOnlyList<EDiscoveryPartDto> Parts);
 
 public sealed record EDiscoveryResultDto(int Total, IReadOnlyList<EDiscoveryHitDto> First);
 
@@ -48,10 +54,25 @@ public static class EDiscoveryRules
         {
             // Words as written (LIKE's own characters escaped), folded like every BlueChat search (accents and case aside).
             // Earlier versions count too: an edit cannot hide words.
-            var pattern = LikePattern.Contains(q.Text.Trim());
-            rows = rows.Where(m => EF.Functions.Like(BlueChatDbContext.Fold(m.BodyText), BlueChatDbContext.Fold(pattern), LikePattern.EscapeCharacter)
-                || db.MessageVersions.IgnoreQueryFilters().Any(v => v.MessageId == m.Id
-                    && EF.Functions.Like(BlueChatDbContext.Fold(v.BodyText), BlueChatDbContext.Fold(pattern), LikePattern.EscapeCharacter)));
+            var words = q.Text.Trim();
+            var pattern = LikePattern.Contains(words);
+            // So does everything a message carries (BUG-301): forwarded copies, cards, polls, a post's subject, the names of its files.
+            // A union of ids, not an OR: the message's own text is then found by its trigram index.
+            var all = db.Messages.IgnoreQueryFilters().Where(m => m.TenantId == tenantId);
+            var subjects = CarriedContent.Subjects(db.Conversations.IgnoreQueryFilters().Where(c => c.TenantId == tenantId), pattern).Select(c => c.Id);
+            var found = all.Where(m => EF.Functions.Like(BlueChatDbContext.Fold(m.BodyText), BlueChatDbContext.Fold(pattern), LikePattern.EscapeCharacter)).Select(m => m.Id)
+                .Union(db.MessageVersions.IgnoreQueryFilters().Where(v => v.TenantId == tenantId
+                    && EF.Functions.Like(BlueChatDbContext.Fold(v.BodyText), BlueChatDbContext.Fold(pattern), LikePattern.EscapeCharacter)).Select(v => v.MessageId))
+                .Union(CarriedContent.InCopiesAndCards(db, words).IgnoreQueryFilters().Where(m => m.TenantId == tenantId).Select(m => m.Id))
+                .Union(CarriedContent.InCopiesByWriter(db, tenantId, words).IgnoreQueryFilters().Where(m => m.TenantId == tenantId).Select(m => m.Id))
+                .Union(CarriedContent.Polls(db, words).IgnoreQueryFilters().Where(p => p.TenantId == tenantId).Select(p => p.MessageId))
+                .Union(all.Where(m => m.Sequence == 1 && subjects.Contains(m.ConversationId)).Select(m => m.Id))
+                .Union(from a in db.Attachments.IgnoreQueryFilters()
+                       join f in db.Files.IgnoreQueryFilters() on a.FileId equals f.Id
+                       where a.TenantId == tenantId && f.TenantId == tenantId
+                           && EF.Functions.Like(BlueChatDbContext.Fold(f.Name), BlueChatDbContext.Fold(pattern), LikePattern.EscapeCharacter)
+                       select a.MessageId);
+            rows = rows.Where(m => found.Contains(m.Id));
         }
 
         if (q.SenderIds is { Count: > 0 } senders)
@@ -71,6 +92,19 @@ public static class EDiscoveryRules
 
         return rows;
     }
+
+    internal static async Task<Dictionary<Guid, Poll>> PollsAsync(BlueChatDbContext db, Guid tenantId, List<Guid> messageIds, CancellationToken ct) =>
+        await db.Polls.IgnoreQueryFilters().AsNoTracking().Where(p => p.TenantId == tenantId && messageIds.Contains(p.MessageId)).ToDictionaryAsync(p => p.MessageId, ct);
+
+    /// <summary>Names of the writers of copies made before copies kept them.</summary>
+    internal static async Task<Dictionary<Guid, string>> WritersAsync(BlueChatDbContext db, Guid tenantId, IEnumerable<string?> forwarded, CancellationToken ct)
+    {
+        var unnamed = forwarded.SelectMany(CarriedCopy.Read).Where(copy => copy.SenderName is null).Select(copy => copy.SenderId).Distinct().ToList();
+        return unnamed.Count == 0 ? [] : await db.Users.IgnoreQueryFilters().Where(u => u.TenantId == tenantId && unnamed.Contains(u.Id))
+            .ToDictionaryAsync(u => u.Id, u => u.DisplayName, ct);
+    }
+
+    internal static IReadOnlyList<PollOption> Options(Poll poll) => JsonSerializer.Deserialize<List<PollOption>>(poll.Options, JsonSerializerOptions.Web) ?? [];
 }
 
 public sealed class SearchEDiscoveryValidator : AbstractValidator<SearchEDiscovery>
@@ -91,12 +125,56 @@ public sealed class SearchEDiscoveryHandler(BlueChatDbContext db, ICurrentUser u
     {
         var rows = EDiscoveryRules.Messages(db, user.TenantId, request.Query);
         var total = await rows.CountAsync(ct);
-        var first = await (from m in rows.OrderByDescending(m => m.CreatedAt).Take(100)
-                           join c in db.Conversations.IgnoreQueryFilters() on m.ConversationId equals c.Id
-                           select new EDiscoveryHitDto(m.Id, m.ConversationId, c.Type == ConversationType.ChannelThread ? "channel" : "chat", m.SenderId,
-                               db.Users.IgnoreQueryFilters().Where(u => u.Id == m.SenderId).Select(u => u.DisplayName).FirstOrDefault() ?? "",
-                               m.CreatedAt, m.BodyText, m.DeletedAt != null, db.MessageVersions.IgnoreQueryFilters().Count(v => v.MessageId == m.Id)))
-            .ToListAsync(ct);
+        var newest = await (from m in rows.OrderByDescending(m => m.CreatedAt).Take(100)
+                            join c in db.Conversations.IgnoreQueryFilters() on m.ConversationId equals c.Id
+                            orderby m.CreatedAt descending
+                            select new
+                            {
+                                m.Id, m.ConversationId, m.SenderId, m.CreatedAt, m.BodyText, Deleted = m.DeletedAt != null, m.ForwardedFrom, m.Card, m.Sequence,
+                                Channel = c.Type == ConversationType.ChannelThread, c.Title,
+                                Sender = db.Users.IgnoreQueryFilters().Where(u => u.Id == m.SenderId).Select(u => u.DisplayName).FirstOrDefault() ?? "",
+                                Versions = db.MessageVersions.IgnoreQueryFilters().Count(v => v.MessageId == m.Id),
+                            }).ToListAsync(ct);
+        var ids = newest.Select(m => m.Id).ToList();
+        var polls = await EDiscoveryRules.PollsAsync(db, user.TenantId, ids, ct);
+        var writers = await EDiscoveryRules.WritersAsync(db, user.TenantId, newest.Select(m => m.ForwardedFrom), ct);
+        var files = (await (from a in db.Attachments.IgnoreQueryFilters()
+                            join f in db.Files.IgnoreQueryFilters() on a.FileId equals f.Id
+                            where ids.Contains(a.MessageId) && f.TenantId == user.TenantId
+                            orderby a.SortOrder
+                            select new { a.MessageId, f.Name }).ToListAsync(ct)).ToLookup(f => f.MessageId, f => f.Name);
+        IEnumerable<EDiscoveryPartDto> Parts(Guid id, string text, string? subject, string? forwarded, string? card)
+        {
+            if (subject is not null)
+            {
+                yield return new EDiscoveryPartDto("subject", subject);
+            }
+
+            foreach (var copy in CarriedCopy.Read(forwarded))
+            {
+                yield return new EDiscoveryPartDto("forwarded", copy.BodyText ?? "", copy.Subject, copy.SenderName ?? writers.GetValueOrDefault(copy.SenderId), copy.SentAt);
+            }
+
+            // The poll's question is the message's own text, and so are most cards' words: said once.
+            if (polls.TryGetValue(id, out var poll))
+            {
+                yield return new EDiscoveryPartDto("poll", string.Join(" · ", EDiscoveryRules.Options(poll).Select(option => option.Text)));
+            }
+
+            var words = CarriedContent.CardWords(card);
+            if (words.Any(word => !text.Contains(word, StringComparison.Ordinal)))
+            {
+                yield return new EDiscoveryPartDto("card", string.Join(" · ", words));
+            }
+
+            foreach (var name in files[id])
+            {
+                yield return new EDiscoveryPartDto("file", name);
+            }
+        }
+
+        var first = newest.Select(m => new EDiscoveryHitDto(m.Id, m.ConversationId, m.Channel ? "channel" : "chat", m.SenderId, m.Sender, m.CreatedAt, m.BodyText,
+            m.Deleted, m.Versions, [.. Parts(m.Id, m.BodyText, m.Channel && m.Sequence == 1 ? m.Title : null, m.ForwardedFrom, m.Card)])).ToList();
         // Searching other people's messages is itself audited.
         await audit.WriteAsync(new AuditEntry("ediscovery.search", AuditResult.Success, user.TenantId, user.UserId, Entity: "ediscovery",
             NewValueJson: JsonSerializer.Serialize(new { request.Query, total })), ct);
@@ -147,6 +225,23 @@ public sealed class ExportEDiscoveryHandler(BlueChatDbContext db, ICurrentUser u
             included[file.Id] = ($"files/{file.Id:N}/{SafeName(file.Name)}", copy.ToArray());
         }
 
+        var polls = await EDiscoveryRules.PollsAsync(db, user.TenantId, ids, ct);
+        var writers = await EDiscoveryRules.WritersAsync(db, user.TenantId, rows.Select(r => r.m.ForwardedFrom), ct);
+        // The copies as stored, each with its writer's name.
+        JsonNode? Forwarded(string? stored)
+        {
+            var copies = stored is null ? null : JsonNode.Parse(stored);
+            foreach (var copy in copies?.AsArray().OfType<JsonObject>() ?? [])
+            {
+                if (copy["senderName"] is null && copy["senderId"]?.GetValue<Guid>() is { } writer)
+                {
+                    copy["senderName"] = writers.GetValueOrDefault(writer);
+                }
+            }
+
+            return copies;
+        }
+
         var lines = new StringBuilder();
         foreach (var r in rows)
         {
@@ -157,6 +252,8 @@ public sealed class ExportEDiscoveryHandler(BlueChatDbContext db, ICurrentUser u
                 conversationTitle = r.Title, teamId = r.TeamId, channelId = r.ChannelId, sequence = r.m.Sequence,
                 sender = new { id = r.m.SenderId, name = sender?.DisplayName, email = sender?.Email }, sentAt = r.m.CreatedAt, editedAt = r.m.EditedAt,
                 deletedAt = r.m.DeletedAt, text = r.m.BodyText, html = r.m.BodyHtml, card = r.m.Card, via = r.m.Via, byApp = r.m.ByApp,
+                forwarded = Forwarded(r.m.ForwardedFrom),
+                poll = polls.TryGetValue(r.m.Id, out var poll) ? new { question = poll.Question, options = EDiscoveryRules.Options(poll) } : null,
                 versions = versions[r.m.Id].Select(v => new { v.Version, text = v.BodyText, html = v.BodyHtml, savedAt = v.CreatedAt }),
                 attachments = attached[r.m.Id].Select(f => new
                 {

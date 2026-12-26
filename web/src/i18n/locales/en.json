@@ -4096,7 +4096,7 @@
     },
     "ediscovery": {
       "title": "eDiscovery",
-      "intro": "Find messages across the organization, including earlier versions and messages people deleted. Each search and export is recorded in the audit log.",
+      "intro": "Find messages across the organization, including earlier versions, messages people deleted, and what a message carries: forwarded messages, polls, cards, subjects and file names. Each search and export is recorded in the audit log.",
       "words": "Words",
       "search": "Search",
       "export": "Download results",
@@ -4105,7 +4105,15 @@
       "where": "Where",
       "text": "Message",
       "deleted": "deleted",
-      "versions": "{count} earlier versions"
+      "versions": "{count} earlier versions",
+      "forwardedFrom": "Forwarded from {name}",
+      "part": {
+        "subject": "Subject",
+        "forwarded": "Forwarded",
+        "poll": "Poll answers",
+        "card": "Card",
+        "file": "File"
+      }
     },
     "barriers": {
       "title": "Information barriers and data loss prevention",

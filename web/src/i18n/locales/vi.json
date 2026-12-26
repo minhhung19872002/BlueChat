@@ -4096,7 +4096,7 @@
     },
     "ediscovery": {
       "title": "eDiscovery",
-      "intro": "Tìm tin trong toàn tổ chức, kể cả phiên bản trước và tin người dùng đã xoá. Mỗi lần tìm và xuất đều được ghi vào nhật ký kiểm toán.",
+      "intro": "Tìm tin trong toàn tổ chức, kể cả phiên bản trước, tin người dùng đã xoá và những gì tin mang theo: tin chuyển tiếp, thăm dò, thẻ, tiêu đề và tên tệp. Mỗi lần tìm và xuất đều được ghi vào nhật ký kiểm toán.",
       "words": "Từ khoá",
       "search": "Tìm",
       "export": "Tải kết quả",
@@ -4105,7 +4105,15 @@
       "where": "Ở đâu",
       "text": "Tin",
       "deleted": "đã xoá",
-      "versions": "{count} phiên bản trước"
+      "versions": "{count} phiên bản trước",
+      "forwardedFrom": "Chuyển tiếp từ {name}",
+      "part": {
+        "subject": "Tiêu đề",
+        "forwarded": "Chuyển tiếp",
+        "poll": "Lựa chọn thăm dò",
+        "card": "Thẻ",
+        "file": "Tệp"
+      }
     },
     "barriers": {
       "title": "Rào thông tin và ngăn rò rỉ dữ liệu",

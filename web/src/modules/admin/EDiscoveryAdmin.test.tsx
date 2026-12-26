@@ -30,4 +30,18 @@ describe("eDiscovery admin", () => {
     fireEvent.click(screen.getByRole("button", { name: "Download results" }));
     await waitFor(() => expect(createObjectURL).toHaveBeenCalled());
   });
+
+  it("shows what a hit carries beside its own text (BUG-301)", async () => {
+    const hit = { conversationId: "c", where: "chat", senderId: "u", senderName: "Ann", sentAt: "2026-12-06T08:00:00Z", deleted: false, versions: 0 };
+    ediscovery.search.mockResolvedValue({ total: 2, first: [
+      { ...hit, messageId: "m1", text: "", parts: [{ kind: "forwarded", text: "keep the merger quiet", subject: "Merger", writerName: "Bob", sentAt: "2026-12-05T08:00:00Z" }] },
+      { ...hit, messageId: "m2", text: "Where to?", parts: [{ kind: "poll", text: "Merger town · Home" }] },
+    ] });
+    render(<QueryClientProvider client={new QueryClient()}><EDiscoveryAdmin /></QueryClientProvider>);
+    fireEvent.change(screen.getByLabelText("Words"), { target: { value: "merger" } });
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    const rows = (await screen.findAllByRole("row")).slice(1).map((row) => row.lastElementChild!.textContent);
+    expect(rows[0]).toBe("Forwarded from Bob: Merger · keep the merger quiet");
+    expect(rows[1]).toContain("Poll answers: Merger town · Home");
+  });
 });
