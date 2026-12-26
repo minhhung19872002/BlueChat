@@ -40,4 +40,15 @@ describe("channel note", () => {
     rerender(<ChannelNotePanel {...base} canEdit={false} note={note} onSave={onSave} onReload={onReload} />);
     expect(screen.queryByRole("button", { name: "notes.edit" })).toBeNull();
   });
+
+  it("does not replace what someone saved while I was writing, though the newer version is already loaded (BUG-295)", async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    const { rerender } = render(<ChannelNotePanel {...base} note={note} onSave={onSave} />);
+    fireEvent.click(screen.getByRole("button", { name: "notes.edit" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "notes.editor" }), { target: { value: "<p>Mine</p>" } });
+    rerender(<ChannelNotePanel {...base} note={{ ...note, html: "<p>Theirs</p>", version: 4 }} onSave={onSave} />);
+    fireEvent.click(screen.getByRole("button", { name: "teams.save" }));
+    // Version 3 is what I started from: the server refuses it, so nothing is lost.
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith("<p>Mine</p>", 3));
+  });
 });

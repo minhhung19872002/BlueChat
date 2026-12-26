@@ -783,6 +783,7 @@
     "badge": "{count} new in Activity",
     "text": {
       "mention": "{name} mentioned you",
+      "noteMention": "{name} mentioned you in the notes of {title}",
       "teamMention": "{name} mentioned the team",
       "channelMention": "{name} mentioned the channel",
       "tagMention": "{name} mentioned a tag you have",
@@ -1693,6 +1694,8 @@
       "heading2": "Heading 2",
       "heading3": "Heading 3",
       "bulletList": "Bulleted list",
+      "checklist": "Checklist",
+      "mention": "Mention someone",
       "orderedList": "Numbered list",
       "quote": "Quote",
       "codeBlock": "Code block",
@@ -1917,6 +1920,7 @@
     "uploadFailed": "{name} was not uploaded."
   },
   "notes": {
+    "item": "Done: {text}",
     "edit": "Edit the note",
     "editor": "Channel note",
     "empty": "Nothing written yet.",
@@ -3096,6 +3100,7 @@
     "note": "Updated every 15 seconds. Low frame rates don't always mean a poor call: video sends fewer frames when little changes."
   },
   "meetingNotes": {
+    "noAccess": "You can no longer open this meeting's notes.",
     "popOut": "Open in new window",
     "title": "Meeting notes",
     "open": "Agenda and notes",

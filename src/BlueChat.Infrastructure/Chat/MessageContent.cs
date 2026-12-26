@@ -60,7 +60,12 @@ public static partial class MessageContent
         "textarea", "select", "head",
     };
 
-    private static readonly HtmlSanitizer Sanitizer = CreateSanitizer();
+    private static readonly HtmlSanitizer Sanitizer = CreateSanitizer(checklists: false);
+
+    /// <summary>The same rules, and checklists besides (T-982): only shared notes have them, never a message.</summary>
+    private static readonly HtmlSanitizer NoteSanitizer = CreateSanitizer(checklists: true);
+
+    private const string ChecklistItems = "li[data-type=\"taskItem\"]";
 
     [GeneratedRegex("^language-[a-z0-9+#-]{1,30}$")]
     private static partial Regex LanguageClass();
@@ -114,10 +119,87 @@ public static partial class MessageContent
 
     /// <summary>As above. <paramref name="groups"/> null: a chat, where @everyone works. Otherwise a channel post: only those
     /// group mentions (the others, @everyone included, stay as plain text), each showing the group's current name.</summary>
-    public static MessageBody FromHtml(string html, IReadOnlyDictionary<Guid, string?> members, IReadOnlyDictionary<string, MentionGroup>? groups)
+    public static MessageBody FromHtml(string html, IReadOnlyDictionary<Guid, string?> members, IReadOnlyDictionary<string, MentionGroup>? groups) =>
+        FromHtml(html, members, groups, Sanitizer);
+
+    /// <summary>
+    /// A shared note (T-982): a message's formatting, mentions of <paramref name="people"/> (never of everyone) and checklists, kept as
+    /// <c>&lt;ul data-type="taskList"&gt;&lt;li data-type="taskItem" data-checked="true" data-id="…"&gt;</c>. Every item leaves with an id of its
+    /// own, by which it is ticked (<see cref="SetChecked"/>).
+    /// </summary>
+    public static MessageBody FromNoteHtml(string html, IReadOnlyDictionary<Guid, string?> people) =>
+        FromHtml(html, people, new Dictionary<string, MentionGroup>(), NoteSanitizer);
+
+    /// <summary>A stored note with one checklist item ticked or cleared; null when the note has no such item.</summary>
+    public static MessageBody? SetChecked(string noteHtml, Guid itemId, bool on)
     {
-        using var document = Sanitizer.SanitizeDom(html);
+        using var document = NoteSanitizer.SanitizeDom(noteHtml);
         var body = document.Body!;
+        var item = body.QuerySelectorAll(ChecklistItems).FirstOrDefault(li => Guid.TryParse(li.GetAttribute("data-id"), out var id) && id == itemId);
+        if (item is null)
+        {
+            return null;
+        }
+
+        item.SetAttribute("data-checked", on ? "true" : "false");
+        var text = new StringBuilder();
+        AppendText(body, text);
+        return new MessageBody(body.InnerHtml, text.ToString().Trim(), []);
+    }
+
+    /// <summary>The people a stored note mentions, each with the text of the lines naming them, one for every mention.</summary>
+    public static IReadOnlyDictionary<Guid, IReadOnlyList<string>> NoteMentions(string noteHtml)
+    {
+        using var document = NoteSanitizer.SanitizeDom(noteHtml);
+        return document.Body!.QuerySelectorAll("span[data-type=\"mention\"]")
+            .Select(span => (Known: Guid.TryParse(span.GetAttribute("data-id"), out var id), Id: id, Line: LineOf(span)))
+            .Where(mention => mention.Known).GroupBy(mention => mention.Id)
+            .ToDictionary(group => group.Key, group => (IReadOnlyList<string>)[.. group.Select(mention => mention.Line)]);
+    }
+
+    private static string LineOf(IElement span)
+    {
+        var line = span.Closest("p, h1, h2, h3, td, th, li, pre, blockquote") ?? span;
+        return string.Join(' ', line.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    /// <summary>Checklists as they are stored: items only inside a checklist, each ticked or not, each with an id no other item has (a
+    /// copied item keeps its text and tick but gets a new one).</summary>
+    private static void NormaliseChecklists(IElement body)
+    {
+        foreach (var item in body.QuerySelectorAll("ul[data-type=\"taskList\"] > li"))
+        {
+            item.SetAttribute("data-type", "taskItem");
+        }
+
+        var ids = new HashSet<Guid>();
+        foreach (var item in body.QuerySelectorAll("li").ToList())
+        {
+            if (item.GetAttribute("data-type") != "taskItem" || item.ParentElement?.GetAttribute("data-type") != "taskList")
+            {
+                item.RemoveAttribute("data-type");
+                item.RemoveAttribute("data-checked");
+                item.RemoveAttribute("data-id");
+                continue;
+            }
+
+            item.SetAttribute("data-checked", item.GetAttribute("data-checked") == "true" ? "true" : "false");
+            if (!Guid.TryParse(item.GetAttribute("data-id"), out var id) || id == Guid.Empty || !ids.Add(id))
+            {
+                id = Guid.CreateVersion7();
+                ids.Add(id);
+            }
+
+            item.SetAttribute("data-id", id.ToString());
+        }
+    }
+
+    private static MessageBody FromHtml(string html, IReadOnlyDictionary<Guid, string?> members, IReadOnlyDictionary<string, MentionGroup>? groups,
+        HtmlSanitizer sanitizer)
+    {
+        using var document = sanitizer.SanitizeDom(html);
+        var body = document.Body!;
+        NormaliseChecklists(body);
         var mentions = new List<MessageMention>();
         var stickers = new List<Guid>();
         // Either marker alone is checked too: a span with a stray data-id and no data-type keeps neither.
@@ -230,6 +312,12 @@ public static partial class MessageContent
                     continue;
                 }
 
+                // A checklist item reads with its tick in plain text too (T-982); messages have none.
+                if (element.GetAttribute("data-type") == "taskItem")
+                {
+                    text.Append(element.GetAttribute("data-checked") == "true" ? "\u2611 " : "\u2610 ");
+                }
+
                 AppendText(element, text);
                 if (BlockTags.Contains(element.LocalName))
                 {
@@ -243,13 +331,18 @@ public static partial class MessageContent
         }
     }
 
-    private static HtmlSanitizer CreateSanitizer()
+    private static HtmlSanitizer CreateSanitizer(bool checklists)
     {
         var sanitizer = new HtmlSanitizer();
         sanitizer.AllowedTags.Clear();
         sanitizer.AllowedTags.UnionWith(Tags);
         sanitizer.AllowedAttributes.Clear();
         sanitizer.AllowedAttributes.UnionWith(["href", "class", "style", "data-type", "data-id", "colspan", "rowspan", "start"]);
+        if (checklists)
+        {
+            sanitizer.AllowedAttributes.Add("data-checked");
+        }
+
         sanitizer.AllowedCssProperties.Clear();
         sanitizer.AllowedCssProperties.UnionWith(["color", "background-color", "font-size", "text-align"]);
         sanitizer.AllowedSchemes.Clear();
@@ -322,8 +415,17 @@ public static partial class MessageContent
                 }
             }
 
-            // Mention markers live on spans only (links included: they are not mentions).
-            if (element.LocalName != "span")
+            if (element.LocalName != "li")
+            {
+                element.RemoveAttribute("data-checked");
+            }
+
+            // Mention markers live on spans only (links included: they are not mentions); a note's checklists have their own.
+            if (element.LocalName == "ul" && checklists && element.GetAttribute("data-type") == "taskList")
+            {
+                element.RemoveAttribute("data-id");
+            }
+            else if (element.LocalName != "span" && !(element.LocalName == "li" && checklists))
             {
                 element.RemoveAttribute("data-type");
                 element.RemoveAttribute("data-id");

@@ -149,6 +149,18 @@ public sealed class MeetingsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<MeetingNoteDto>> SaveNotes(Guid meetingId, NoteBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new SaveMeetingNote(meetingId, body.Html, body.BaseVersion), ct));
 
+    /// <summary>Who can be mentioned in the notes: the people who can open them (T-982).</summary>
+    [HttpGet("{meetingId:guid}/notes/people")]
+    public async Task<ApiResponse<IReadOnlyList<MeetingNotePersonDto>>> NotePeople(Guid meetingId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetMeetingNotePeople(meetingId), ct));
+
+    public sealed record NoteItemBody(bool Checked);
+
+    /// <summary>Ticks or clears one checklist item of the notes as they are now (T-982).</summary>
+    [HttpPut("{meetingId:guid}/notes/items/{itemId:guid}")]
+    public async Task<ApiResponse<MeetingNoteDto>> CheckNoteItem(Guid meetingId, Guid itemId, NoteItemBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new CheckMeetingNoteItem(meetingId, itemId, body.Checked), ct));
+
     /// <summary>Breakout rooms (T-168–T-170): all of them for those who run the meeting, my own room for everyone else.</summary>
     [HttpGet("{meetingId:guid}/breakouts")]
     public async Task<ApiResponse<BreakoutStateDto>> Breakouts(Guid meetingId, CancellationToken ct) =>

@@ -36,6 +36,8 @@ const getRecap = vi.fn((_id: string): Promise<unknown> => Promise.reject(new Err
 const getMeeting = vi.fn((_id: string): Promise<unknown> => Promise.reject(new Error("forbidden")));
 vi.mock("./RecapDialog", () => ({ RecapDialog: ({ meeting, onClose }: { meeting: { id: string; title: string }; onClose: () => void }) =>
   <div role="dialog" aria-label={`Recap ${meeting.title}`}><button type="button" onClick={onClose}>Close recap</button></div> }));
+vi.mock("./MeetingNotesDialog", () => ({ MeetingNotesDialog: ({ meeting, onClose }: { meeting: { id: string; title: string }; onClose: () => void }) =>
+  <div role="dialog" aria-label={`Notes ${meeting.title}`}><button type="button" onClick={onClose}>Close notes</button></div> }));
 vi.mock("./EventQaSheet", () => ({ EventQaSheet: ({ meetingId, organizer }: { meetingId: string; organizer: boolean }) =>
   <aside aria-label="Event Q&A">{meetingId}:{String(organizer)}</aside> }));
 const eventChat = vi.fn((_id: string) => Promise.resolve({ conversationId: "staff-chat" }));
@@ -89,6 +91,19 @@ describe("calendar", () => {
     cleanup();
     render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={["/calendar?recap=x1"]}><CalendarWorkspace /></MemoryRouter></QueryClientProvider>);
     expect(await screen.findByText(/You don't have access to this recap/)).toBeTruthy();
+  });
+
+  it("opens the notes someone mentioned me in, and says so when I can no longer (T-982)", async () => {
+    getMeeting.mockResolvedValueOnce(meeting({ id: "m9", title: "Retro" }));
+    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={["/calendar?notes=m9"]}><Routes>
+      <Route path="/calendar" element={<><CalendarWorkspace /><Where /></>} /></Routes></MemoryRouter></QueryClientProvider>);
+    expect(await screen.findByRole("dialog", { name: "Notes Retro" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Close notes" }));
+    await waitFor(() => expect(screen.queryByText("?notes=m9")).toBeNull());
+    expect(screen.queryByRole("dialog", { name: "Notes Retro" })).toBeNull();
+    cleanup();
+    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={["/calendar?notes=x1"]}><CalendarWorkspace /></MemoryRouter></QueryClientProvider>);
+    expect(await screen.findByText(/can no longer open this meeting's notes/)).toBeTruthy();
   });
 
   it("looks again when a meeting of mine changes elsewhere (BUG-199)", async () => {

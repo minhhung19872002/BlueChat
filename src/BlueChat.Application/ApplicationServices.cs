@@ -35,6 +35,8 @@ public static class ApplicationServices
         services.AddScoped<BlueChat.Infrastructure.Chat.ISenderMask, BlueChat.Application.Features.Meetings.MeetingSenderMask>();
         services.AddScoped<BlueChat.Application.Features.Calls.MeetingModeration>();
         services.AddScoped<BlueChat.Application.Features.Meetings.MeetingAccess>();
+        services.AddScoped<BlueChat.Application.Features.Meetings.MeetingNotePeople>();
+        services.AddScoped<BlueChat.Application.Features.Meetings.MeetingNoteWriter>();
         services.AddScoped<BlueChat.Application.Features.Meetings.MeetingCodes>();
         services.AddScoped<BlueChat.Application.Features.Meetings.WebinarLookup>();
         services.AddScoped<BlueChat.Application.Features.Meetings.WebinarRecordingAccess>();

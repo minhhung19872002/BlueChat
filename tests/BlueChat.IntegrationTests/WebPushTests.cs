@@ -184,6 +184,26 @@ public sealed class WebPushTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task A_mention_in_a_meetings_notes_pushes_with_the_meeting_and_opens_the_notes()
+    {
+        // T-982.
+        var (ann, ben, _) = await PeopleAsync();
+        var browser = await SubscribeAsync(ben, $"ben/{Guid.NewGuid():N}");
+        var meeting = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Weekly", startAt = DateTimeOffset.UtcNow.AddDays(1), endAt = DateTimeOffset.UtcNow.AddDays(1).AddHours(1), timeZone = "UTC",
+            invitees = new object[] { new { userId = ben.Id, required = true } },
+        }))).GetProperty("meeting").GetProperty("id").GetGuid();
+        await NextPushAsync(browser.Path, 1); // the invitation
+        await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync($"/api/v1/meetings/{meeting}/notes",
+            new { html = $"""<p><span data-type="mention" data-id="{ben.Id}">@Ben</span> opens</p>""", baseVersion = 0 }));
+        var push = Decrypt((await NextPushAsync(browser.Path, 2)).Body, browser.Key, browser.Auth);
+        push.GetProperty("title").GetString().Should().Be("Ann mentioned you in the notes of Weekly");
+        push.GetProperty("body").GetString().Should().Be("@Ben opens");
+        push.GetProperty("url").GetString().Should().Be($"/calendar?notes={meeting}");
+    }
+
+    [Fact]
     public async Task Quiet_time_holds_pushes_and_bad_quiet_hours_are_refused()
     {
         var (ann, ben, _) = await PeopleAsync();

@@ -3,6 +3,7 @@
 // Usage in a test file: vi.mock("./RichEditor", () => import("./richEditorStub"));
 import { forwardRef, useImperativeHandle, useRef, useState } from "react";
 import type { RichEditorHandle } from "./RichEditor";
+import { applyTicks } from "./checklist";
 
 interface StubProps {
   label: string;
@@ -34,6 +35,7 @@ export const RichEditor = forwardRef<RichEditorHandle, StubProps>(function RichE
       onChange(html, current + people.map((person) => person.label).join(", "));
       return html;
     }),
+    setTicks: (ticks) => setValue((current) => { const html = applyTicks(current, ticks); onChange(html, html); return html; }),
     focus: () => area.current?.focus(),
     codeBlock: () => setValue((current) => { const html = `<pre><code>${current}</code></pre>`; onChange(html, current); return html; }),
   }));

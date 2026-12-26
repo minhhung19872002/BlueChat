@@ -36,7 +36,7 @@ const STICKER_ID = /^sticker:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-
 
 /** Second line of defence (spec §1: DOMPurify in the browser) for HTML the server already sanitised, held to the server's
  * own rules so an older stored message gets the same treatment, plus syntax colouring of code blocks. */
-export function sanitizeMessageHtml(html: string): string {
+export function sanitizeMessageHtml(html: string, checklist = false): string {
   const template = document.createElement("template");
   template.innerHTML = DOMPurify.sanitize(html, PURIFY);
   for (const element of template.content.querySelectorAll<HTMLElement>("*")) {
@@ -54,13 +54,17 @@ export function sanitizeMessageHtml(html: string): string {
       element.removeAttribute("target");
       element.removeAttribute("rel");
     }
+    // A note's checklists (T-982); a message has none.
+    const task = checklist && ((element.localName === "ul" && element.getAttribute("data-type") === "taskList")
+      || (element.localName === "li" && element.getAttribute("data-type") === "taskItem" && PERSON_ID.test(element.getAttribute("data-id") ?? "")));
+    if (!task || element.localName !== "li") element.removeAttribute("data-checked");
     // Mention markers on spans only.
     const mention = element.localName === "span" && element.getAttribute("data-type") === "mention" && MENTION_ID.test(element.getAttribute("data-id") ?? "");
     const emoji = element.localName === "span" && element.getAttribute("data-type") === "emoji" && EMOJI_ID.test(element.getAttribute("data-id") ?? "");
     const sticker = element.localName === "span" && element.getAttribute("data-type") === "sticker" && STICKER_ID.test(element.getAttribute("data-id") ?? "");
     // A shared contact (T-750): a person's id, never "everyone".
     const contact = element.localName === "span" && element.getAttribute("data-type") === "contact" && PERSON_ID.test(element.getAttribute("data-id") ?? "");
-    if (!mention && !emoji && !sticker && !contact) { element.removeAttribute("data-id"); element.removeAttribute("data-type"); }
+    if (!mention && !emoji && !sticker && !contact && !task) { element.removeAttribute("data-id"); element.removeAttribute("data-type"); }
     // DOMPurify keeps style as it is; keep only the allowed properties with their allowed values.
     const style = element.getAttribute("style");
     if (style !== null) {
@@ -88,9 +92,29 @@ export function shortLink(address: string): string {
   return address.length <= LONG_LINK ? address : `${address.slice(0, 40)}…${address.slice(-15)}`;
 }
 
-export function SafeHtml({ html, className }: { html: string; className?: string }) {
+/** Copies part of a note with a checklist (T-982) so that the tick is seen wherever it is pasted: left to the browser, the checkbox would be
+ * lost and its mark stay hidden. Text without a checklist item is the browser's to copy. */
+function copyChecklist(event: React.ClipboardEvent) {
+  const selection = window.getSelection();
+  if (!selection || selection.isCollapsed || selection.rangeCount === 0) return;
+  const range = selection.getRangeAt(0);
+  const copied = document.createElement("div");
+  const around = range.commonAncestorContainer;
+  const into = around instanceof HTMLUListElement ? copied.appendChild(around.cloneNode(false)) : copied;
+  into.appendChild(range.cloneContents());
+  if (!copied.querySelector(".bc-task-mark")) return;
+  copied.querySelectorAll(".bc-task-box").forEach((check) => check.remove());
+  event.clipboardData.setData("text/html", copied.innerHTML);
+  event.clipboardData.setData("text/plain", selection.toString());
+  event.preventDefault();
+}
+
+/** A note's checklist as it is read (T-982): <c>onTick</c> is left out for people who may only read; it answers whether the tick was kept. */
+export interface Checklist { onTick?: (itemId: string, checked: boolean) => Promise<boolean> }
+
+export function SafeHtml({ html, className, checklist }: { html: string; className?: string; checklist?: Checklist }) {
   const { t } = useTranslation();
-  const clean = useMemo(() => sanitizeMessageHtml(html), [html]);
+  const clean = useMemo(() => sanitizeMessageHtml(html, checklist !== undefined), [html, checklist !== undefined]);
   const box = useRef<HTMLDivElement>(null);
   // A person mentioned opens their profile card (T-344), by click or Enter, where the page provides cards.
   const openPerson = usePersonCardOpener();
@@ -107,6 +131,40 @@ export function SafeHtml({ html, className }: { html: string; className?: string
       span.tabIndex = 0;
     }
   }, [clean, openPerson]);
+  // Checkboxes of a note's checklist (T-982). In each a mark only a copy sees, so copied text keeps what is done.
+  const tick = useRef(checklist?.onTick);
+  tick.current = checklist?.onTick;
+  const ticked = useRef<string | null>(null);
+  const canTick = checklist?.onTick !== undefined;
+  useEffect(() => {
+    for (const item of box.current?.querySelectorAll<HTMLElement>("li[data-type='taskItem']") ?? []) {
+      item.querySelectorAll(":scope > .bc-task-box, :scope > .bc-task-mark, :scope > p:first-of-type > .bc-task-mark").forEach((old) => old.remove());
+      const id = item.getAttribute("data-id") ?? "";
+      const done = item.getAttribute("data-checked") === "true";
+      const check = document.createElement("input");
+      check.type = "checkbox";
+      check.className = "bc-task-box";
+      check.checked = done;
+      check.disabled = !canTick;
+      const text = [...item.children].filter((child) => child.localName !== "ul" && child.localName !== "ol").map((child) => child.textContent).join(" ").trim();
+      check.setAttribute("aria-label", t("notes.item", { text }));
+      check.addEventListener("change", () => {
+        ticked.current = id;
+        void tick.current?.(id, check.checked).then((kept) => { if (!kept) check.checked = !check.checked; });
+      });
+      const mark = document.createElement("span");
+      mark.className = "bc-task-mark";
+      mark.setAttribute("aria-hidden", "true");
+      mark.textContent = done ? "\u2611 " : "\u2610 ";
+      (item.querySelector(":scope > p") ?? item).prepend(mark);
+      item.prepend(check);
+      // The page is drawn anew after a tick: the keyboard stays on the item.
+      if (ticked.current === id && (document.activeElement === null || document.activeElement === document.body)) {
+        check.focus({ preventScroll: true });
+        ticked.current = null;
+      }
+    }
+  }, [clean, canTick, t]);
   // Long addresses (T-691; Microsoft Support "Send a file, picture, or link in Microsoft Teams", read 2026-12-15: "Teams may truncate long
   // URLs for readability"): a link whose text is its own long address shows shortened, the whole address on hover; it opens the same page.
   useEffect(() => {
@@ -179,7 +237,7 @@ export function SafeHtml({ html, className }: { html: string; className?: string
     }
     return () => { live = false; };
   }, [clean, t]);
-  return <div ref={box} className={className} dangerouslySetInnerHTML={{ __html: clean }}
+  return <div ref={box} className={className} dangerouslySetInnerHTML={{ __html: clean }} onCopy={checklist ? copyChecklist : undefined}
     onClick={openPerson ? (event) => { const found = personMention(event.target); if (found) openPerson(found.id, found.name); } : undefined}
     onKeyDown={openPerson ? (event) => {
       const found = event.key === "Enter" ? personMention(event.target) : null;

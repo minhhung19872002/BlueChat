@@ -334,6 +334,11 @@ export const meetingsApi = {
   notes: (id: string) => request<import("./types").ChannelNote>("GET", `/api/v1/meetings/${id}/notes`),
   saveNotes: (id: string, html: string, baseVersion: number) =>
     request<import("./types").ChannelNote>("PUT", `/api/v1/meetings/${id}/notes`, { html, baseVersion }),
+  /** Who can be mentioned in the notes: the people who can open them (T-982). */
+  notePeople: (id: string) => request<{ userId: string; displayName: string }[]>("GET", `/api/v1/meetings/${id}/notes/people`),
+  /** Ticks or clears one checklist item, on the notes as they are now (T-982). */
+  checkNoteItem: (id: string, itemId: string, checked: boolean) =>
+    request<import("./types").ChannelNote>("PUT", `/api/v1/meetings/${id}/notes/items/${itemId}`, { checked }),
   breakouts: (id: string) => request<BreakoutState>("GET", `/api/v1/meetings/${id}/breakouts`),
   createBreakouts: (id: string, count: number, automatic: boolean, selfSelect = false) =>
     request<BreakoutState>("POST", `/api/v1/meetings/${id}/breakouts`, { count, automatic, selfSelect }),

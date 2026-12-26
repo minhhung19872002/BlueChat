@@ -1,3 +1,4 @@
+import { isNoteMention } from "./activityText";
 import { ActivityKind, type ActivityEntry } from "./types";
 
 export const MEETING_KINDS = new Set<number>([ActivityKind.MeetingInvite, ActivityKind.MeetingForwarded, ActivityKind.MeetingResponse, ActivityKind.MeetingUpdated,
@@ -12,6 +13,7 @@ export function activityTarget(entry: ActivityTargetEntry): string | null {
   // A recording shared with me (T-883): its player.
   if (entry.kind === ActivityKind.RecordingShared && entry.recordingId) return `/recordings/${entry.recordingId}`;
   if ((entry.kind === ActivityKind.RecapShared || entry.kind === ActivityKind.RecapAccessRequested) && entry.meetingId) return `/calendar?recap=${entry.meetingId}`;
+  if (isNoteMention(entry)) return `/calendar?notes=${entry.meetingId}`;
   if (MEETING_KINDS.has(entry.kind)) return "/calendar";
   // Made someone's delegate (T-530): where the people I take calls for are listed.
   if (entry.kind === ActivityKind.AddedAsDelegate) return "/settings";

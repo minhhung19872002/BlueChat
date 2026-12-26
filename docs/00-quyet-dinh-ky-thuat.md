@@ -3246,3 +3246,19 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 - Thư mục tạm nằm trên đĩa (volume `recorderwork`, thay tmpfs của D44): tmpfs tính vào giới hạn 1 GB bộ nhớ của container. Mỗi bộ ghi một thư mục con, xoá
   khi khởi động. Chưa cứu phần đã ghi của một bộ ghi bị sập.
 - Kiểm: `RecorderJobTests`, `RecordingTests`. Chưa thử tắt bộ ghi trong container thật.
+
+## D144. Nhắc tên và danh sách việc trong ghi chú cuộc họp (2026-12-26, T-982, BUG-295)
+
+- Không có bảng hay cột mới. Danh sách việc nằm trong HTML của ghi chú: `<ul data-type="taskList"><li data-type="taskItem" data-checked data-id>`. Bộ lọc
+  có bản riêng cho ghi chú; tin nhắn vẫn không nhận các thuộc tính này. Máy chủ cấp `data-id` cho mục chưa có hoặc bị trùng khi lưu. Bản chữ thường ghi
+  "☑ " hoặc "☐ " trước mỗi mục.
+- Đánh dấu: `PUT /meetings/{id}/notes/items/{itemId}` sửa đúng một mục trên bản hiện tại, dưới cùng khoá với việc lưu, nên không cần phiên bản gốc và hai
+  người đánh dấu cùng lúc đều được giữ. Mỗi lần đổi tăng phiên bản.
+- Người đang soạn mà có người khác đánh dấu: web so hai bản đã lưu; chỉ khác dấu thì đưa dấu vào chữ đang soạn rồi lưu tiếp từ bản mới, khác chữ thì
+  vẫn là trùng (`note_changed`) như trước.
+- Ai nhắc được: `GET /meetings/{id}/notes/people`, đúng những người `MeetingAccess` cho mở (người tổ chức, người được mời, người trong chat họp), trừ
+  bot và tài khoản đã khoá hoặc xoá. Cả cuộc họp đọc chung một trang, nên webinar, town hall và cuộc họp ẩn tên chỉ cho nhắc người tổ chức và người
+  trình bày. Ẩn tên bật sau khi đã nhắc thì lời nhắc cũ còn tới lần lưu sau, và khi đó tên vẫn ở lại dạng chữ thường.
+- Báo cho người được nhắc: dùng lại `ActivityKind.Mention`, có `MeetingId` và không có tin nhắn, nên bộ lọc "Lượt nhắc" và thiết lập thông báo áp dụng như
+  cũ. "Một lần cho mỗi lời nhắc": so số lần nhắc từng người trước và sau khi lưu, tăng thì báo một mục. Xoá nội dung tổng kết thì xoá luôn dòng trích trong
+  các mục này.

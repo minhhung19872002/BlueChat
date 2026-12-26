@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router-dom";
 import { chatMessageNotice, latestActivity } from "../api/activityBadge";
 import { activityTarget } from "../api/activityTarget";
-import { activityText } from "../api/activityText";
+import { activityText, isNoteMention } from "../api/activityText";
 import { onEvent } from "../realtime/gateway";
 import { useSession } from "../store/session";
 import { notifySound } from "./notifySound";
@@ -167,7 +167,7 @@ export function InAppNotifications() {
       const inChannel = ANSWERED_IN_CHANNEL.has(entry.kind) && entry.teamId && entry.channelId && entry.postId ? entry.postId : null;
       opened.current.set(target, entry.id);
       if (inChannel) posts.current.set(inChannel, { team: entry.teamId!, channel: entry.channelId! });
-      const chat = [0, 4].includes(entry.kind) && !entry.teamId && !entry.postId ? entry.conversationId : null;
+      const chat = [0, 4].includes(entry.kind) && !isNoteMention(entry) && !entry.teamId && !entry.postId ? entry.conversationId : null;
       notifyHost(title, description, target, inChannel ?? chat ?? undefined);
       notification.open({
         key: entry.id,

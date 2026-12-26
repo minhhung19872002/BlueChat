@@ -126,7 +126,8 @@ public sealed class GetActivityHandler(BlueChatDbContext db, ICurrentUser curren
         return rows.Select(row => new ActivityItemDto(row.item.Id, row.item.Kind, row.item.ActorId, row.Actor, row.item.ConversationId, row.item.MessageId,
             row.item.TeamId, row.item.ChannelId, row.item.ChannelId is null ? null : row.item.ConversationId,
             row.Text is null ? row.item.Preview : row.Text.Length == 0 && row.item.MessageId is { } only && files.TryGetValue(only, out var names) ? names : row.Text.Length > PreviewLength ? row.Text[..PreviewLength] + "…" : row.Text,
-            row.Channel is not null ? $"{row.Team} · {row.Channel}" : row.Chat ?? (row.item.ConversationId is { } chat && unnamed.TryGetValue(chat, out var called) ? called : row.Team), row.item.Detail, row.item.CreatedAt, row.item.ReadAt is not null,
+            // A mention in a meeting's notes (T-982) names the meeting itself.
+            NoteMention.Is(row.item.Kind, row.item.MeetingId) ? null : row.Channel is not null ? $"{row.Team} · {row.Channel}" : row.Chat ?? (row.item.ConversationId is { } chat && unnamed.TryGetValue(chat, out var called) ? called : row.Team), row.item.Detail, row.item.CreatedAt, row.item.ReadAt is not null,
             row.Sequence, row.item.MeetingId, row.item.RecordingId)).ToList();
     }
 }
