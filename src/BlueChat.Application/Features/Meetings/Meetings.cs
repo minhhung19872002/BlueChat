@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using BlueChat.Domain;
@@ -67,13 +68,14 @@ public static class MeetingRules
     public static readonly TimeSpan MaxAhead = TimeSpan.FromDays(2 * 366);
 
     /// <summary>
-    /// The RRULE subset BlueChat schedules (RFC 5545 §3.3.10): FREQ, INTERVAL, COUNT or UNTIL, BYDAY, BYMONTHDAY, BYSETPOS —
-    /// what Teams offers (daily, weekdays, weekly on days, monthly by date or by nth weekday, yearly).
+    /// The RRULE subset BlueChat schedules (RFC 5545 §3.3.10): FREQ, INTERVAL, COUNT or UNTIL, BYDAY, BYMONTHDAY, BYSETPOS, BYMONTH —
+    /// what Teams offers (daily, weekdays, weekly on days, monthly by date or by nth weekday, yearly). Only combinations <see cref="Recurrence"/>
+    /// lays out as RFC 5545 reads them, so that invitees' calendars show the same days (BUG-277).
     /// </summary>
     private static readonly Regex Part = new(
         "^(FREQ=(DAILY|WEEKLY|MONTHLY|YEARLY)|INTERVAL=([1-9][0-9]?)|COUNT=([1-9][0-9]{0,2})|UNTIL=[0-9]{8}(T[0-9]{6}Z)?" +
         "|BYDAY=((-?[1-5])?(MO|TU|WE|TH|FR|SA|SU))(,(-?[1-5])?(MO|TU|WE|TH|FR|SA|SU))*|BYMONTHDAY=(-1|[1-9]|[12][0-9]|3[01])" +
-        "|BYSETPOS=(-1|[1-5]))$", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+        "|BYSETPOS=(-1|[1-5])|BYMONTH=([1-9]|1[0-2]))$", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
 
     public static bool IsRecurrence(string? rule)
     {
@@ -85,7 +87,13 @@ public static class MeetingRules
         var parts = rule.Split(';');
         var names = parts.Select(p => p.Split('=')[0]).ToList();
         return rule.Length <= 512 && parts.All(Part.IsMatch) && names.Distinct().Count() == names.Count
-            && names.Contains("FREQ") && !(names.Contains("COUNT") && names.Contains("UNTIL"));
+            && names.Contains("FREQ") && !(names.Contains("COUNT") && names.Contains("UNTIL"))
+            && (parts.Contains("FREQ=MONTHLY") || parts.Contains("FREQ=YEARLY")
+                ? !(names.Contains("BYDAY") && names.Contains("BYMONTHDAY")) && (names.Contains("BYDAY") || !names.Contains("BYSETPOS"))
+                : !names.Contains("BYMONTHDAY") && !names.Contains("BYSETPOS") && !parts.Any(p => p.StartsWith("BYDAY=", StringComparison.Ordinal) && p.Any(char.IsAsciiDigit)))
+            && (parts.Contains("FREQ=YEARLY") || !names.Contains("BYMONTH"))
+            && parts.Where(p => p.StartsWith("UNTIL=", StringComparison.Ordinal)).All(p => DateTime.TryParseExact(p["UNTIL=".Length..].TrimEnd('Z'),
+                ["yyyyMMdd", "yyyyMMdd'T'HHmmss"], CultureInfo.InvariantCulture, DateTimeStyles.None, out _));
     }
 
     public static bool IsTimeZone(string zone) => zone.Length <= 64 && TimeZoneInfo.TryFindSystemTimeZoneById(zone, out _);
@@ -129,6 +137,14 @@ public static class MeetingRules
         var actual = Rfc2898DeriveBytes.Pbkdf2(passcode, Convert.FromBase64String(parts[2]), iterations, HashAlgorithmName.SHA256, expected.Length);
         return CryptographicOperations.FixedTimeEquals(actual, expected);
     }
+}
+
+/// <summary>A meeting's times and rule as they are kept: a series starts on the first day its rule meets (<see cref="Recurrence.Align"/>).</summary>
+internal static class SeriesTimes
+{
+    public static (DateTimeOffset StartAt, DateTimeOffset EndAt, string? Recurrence) Of(MeetingInput input) =>
+        input.Recurrence is not { } rule ? (input.StartAt, input.EndAt, null)
+            : Recurrence.Align(input.StartAt, input.EndAt, input.TimeZone, rule) ?? throw AppException.BadRequest("meeting_recurrence_empty");
 }
 
 public abstract record MeetingInput(
@@ -331,7 +347,8 @@ public sealed class CreateMeetingHandler(BlueChatDbContext db, ICurrentUser curr
         }
 
         // People of other organisations invited by address come as themselves (T-239).
-        request = request with { Invitees = await external.ResolveAsync(request.Invitees, [], ct) };
+        var (startAt, endAt, recurrence) = SeriesTimes.Of(request);
+        request = request with { StartAt = startAt, EndAt = endAt, Recurrence = recurrence, Invitees = await external.ResolveAsync(request.Invitees, [], ct) };
         await access.CheckInviteesAsync(request.Invitees, currentUser.UserId, ct);
         var now = clock.GetUtcNow();
         var passcode = MeetingRules.NewPasscode(policy.PasscodeComplexity);
@@ -465,7 +482,8 @@ public sealed class UpdateMeetingHandler(BlueChatDbContext db, MeetingAccess acc
 
         // Addresses invited before stay as they were; new addresses of people of other organisations come as themselves (T-239).
         var asAddresses = await db.MeetingInvitees.Where(i => i.MeetingId == meeting.Id && i.Email != null).Select(i => i.Email!).ToListAsync(ct);
-        request = request with { Invitees = await external.ResolveAsync(request.Invitees, asAddresses, ct) };
+        var (startAt, endAt, recurrence) = SeriesTimes.Of(request);
+        request = request with { StartAt = startAt, EndAt = endAt, Recurrence = recurrence, Invitees = await external.ResolveAsync(request.Invitees, asAddresses, ct) };
         await access.CheckInviteesAsync(request.Invitees, meeting.OrganizerId, ct);
         // Stored to the microsecond: a time sent back as it came is not a move.
         var moved = (meeting.StartAt - request.StartAt).Duration() >= TimeSpan.FromMilliseconds(1)

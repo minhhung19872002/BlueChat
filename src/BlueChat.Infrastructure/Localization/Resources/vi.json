@@ -159,6 +159,7 @@
   "error.meeting_not_found": "Không có cuộc họp này.",
   "error.meeting_time_invalid": "Cuộc họp phải kết thúc sau khi bắt đầu, dài tối đa 24 giờ và bắt đầu trong vòng hai năm.",
   "error.meeting_recurrence_invalid": "Kiểu lặp lại này không được hỗ trợ.",
+  "error.meeting_recurrence_empty": "Kiểu lặp lại này không có buổi họp nào: hãy kiểm tra ngày cuối và các ngày đã chọn.",
   "error.meeting_invitees_invalid": "Danh sách người dự không hợp lệ.",
   "error.attendance_report_off": "Báo cáo điểm danh đang tắt trong tùy chọn của cuộc họp này.",
   "error.meeting_lobby_closed": "Cuộc họp này không cho chờ ở phòng chờ: hãy nhờ người tổ chức mời bạn.",
