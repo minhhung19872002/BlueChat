@@ -20,13 +20,13 @@ namespace BlueChat.Application.Features.Teams;
 /// time before it's posted." The names are null once the writer no longer reads the channel.</summary>
 public sealed record ScheduledPostDto(Guid Id, Guid TeamId, Guid ChannelId, Guid? PostId, string? TeamName, string? ChannelName, string? PostTitle,
     string? Subject, string Text, string? Html, DateTimeOffset SendAt, ScheduledMessageStatus Status, string? FailureCode, string? FailureReason,
-    string? AnnouncementColor, IReadOnlyList<DraftFileDto> Files, bool AlsoToChannel, bool RepliesLimited);
+    string? AnnouncementColor, IReadOnlyList<DraftFileDto> Files, bool AlsoToChannel, bool RepliesLimited, MessageImportance Importance);
 
 public sealed record GetMyScheduledPosts : IRequest<IReadOnlyList<ScheduledPostDto>>;
 
 public sealed record ScheduleChannelPost(Guid TeamId, Guid ChannelId, Guid? PostId, string Text, DateTimeOffset SendAt, string? Html = null, string? Subject = null,
     string? AnnouncementColor = null, Guid? AnnouncementImageId = null, IReadOnlyList<Guid>? AttachmentIds = null, bool AlsoToChannel = false,
-    bool RepliesLimited = false)
+    bool RepliesLimited = false, MessageImportance Importance = MessageImportance.Normal)
     : IRequest<ScheduledPostDto>;
 
 /// <summary>Changes the subject, text and time; the files and the other choices stay. One that could not be sent waits again.</summary>
@@ -49,6 +49,7 @@ public sealed class ScheduleChannelPostValidator : AbstractValidator<ScheduleCha
         RuleFor(request => request.AnnouncementColor).Null().When(request => request.PostId is not null).WithErrorCode("announcement_invalid");
         RuleFor(request => request.AnnouncementImageId).Null().When(request => request.PostId is not null).WithErrorCode("announcement_invalid");
         RuleFor(request => request.AlsoToChannel).Equal(false).When(request => request.PostId is null).WithErrorCode("message_invalid");
+        RuleFor(request => request.Importance).Equal(MessageImportance.Normal).When(request => request.PostId is not null).WithErrorCode("message_invalid");
         RuleFor(request => request.RepliesLimited).Equal(false).When(request => request.PostId is not null).WithErrorCode("message_invalid");
     }
 }
@@ -86,7 +87,7 @@ public sealed class ScheduledPosts(BlueChatDbContext db, ICurrentUser currentUse
                 DlpOverrideReason: dlpOverrideReason, AlsoToChannel: post.AlsoToChannel)
             : new CreateChannelPost(row.TeamId!.Value, row.ChannelId!.Value, row.ClientMessageId, post.Subject, draft.Text, draft.Html, post.AnnouncementColor,
                 post.AttachmentIds, DlpOverrideReason: dlpOverrideReason, AnnouncementImageId: post.AnnouncementImageId,
-                RepliesLimited: post.RepliesLimited);
+                RepliesLimited: post.RepliesLimited, Importance: draft.Importance);
     }
 
     /// <summary>Refuses now what would be refused for certain later: no right to write here, a post that is gone, a body or files that
@@ -175,7 +176,7 @@ public sealed class ScheduledPosts(BlueChatDbContext db, ICurrentUser currentUse
                 row.FailureCode is { } code ? JsonStringLocalizerFactory.Get("error." + code, CultureInfo.CurrentUICulture) : null,
                 draft.Post?.AnnouncementColor,
                 [.. (draft.Post?.AttachmentIds ?? []).Where(files.ContainsKey).Select(id => new DraftFileDto(id, files[id]))],
-                draft.Post?.AlsoToChannel == true, draft.Post?.RepliesLimited == true);
+                draft.Post?.AlsoToChannel == true, draft.Post?.RepliesLimited == true, draft.Importance);
         }).ToList();
     }
 }
@@ -198,7 +199,7 @@ public sealed class ScheduleChannelPostHandler(BlueChatDbContext db, ICurrentUse
 {
     public async Task<ScheduledPostDto> Handle(ScheduleChannelPost request, CancellationToken ct)
     {
-        var draft = new ScheduledDraft(request.Text, MessageImportance.Normal, null, request.Html, new ScheduledPostDraft(
+        var draft = new ScheduledDraft(request.Text, request.Importance, null, request.Html, new ScheduledPostDraft(
             string.IsNullOrWhiteSpace(request.Subject) ? null : request.Subject.Trim(), request.AnnouncementColor, request.AnnouncementImageId,
             request.AttachmentIds is { Count: > 0 } files ? files : null, request.AlsoToChannel, request.RepliesLimited));
         var row = new ScheduledMessage

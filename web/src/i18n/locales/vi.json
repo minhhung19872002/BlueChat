@@ -1815,6 +1815,7 @@
     "customDelete": "Xoá :{name}:"
   },
   "posts": {
+    "markImportant": "Đánh dấu quan trọng",
     "limitReplies": "Chỉ tôi và người điều tiết được trả lời",
     "repliesLimitedForMine": "Chỉ bạn và người điều tiết kênh trả lời được bài này.",
     "repliesLimited": "Chỉ {name} và người điều tiết kênh trả lời được.",

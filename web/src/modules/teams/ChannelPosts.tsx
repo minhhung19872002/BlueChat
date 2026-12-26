@@ -27,7 +27,7 @@ import { createContext, Fragment, useContext, useEffect, useRef, useState } from
 import { useTranslation } from "react-i18next";
 import { api, ApiError } from "../../api/client";
 import { fileObjectUrl } from "../../api/tus";
-import { MessageKind, type ChatMessage, type FileHit } from "../../api/types";
+import { Importance, MessageKind, type ChatMessage, type FileHit } from "../../api/types";
 import { CloudFilePicker, type CloudFile } from "../chat/CloudFilePicker";
 import { systemText } from "../chat/systemText";
 import { SafeHtml } from "../chat/SafeHtml";
@@ -44,7 +44,7 @@ import { ReportMessage } from "../chat/ReportMessage";
 import { TrustBadge, type TrustKind } from "../chat/TrustBadge";
 import { useKeptDraft, type DraftFile, type PostDrafts } from "./useKeptDraft";
 import { OlderPosts, PostList, type OlderPostsSource } from "./OlderPosts";
-import { RepliesLimited, postExtras, usePostOptions, type PostOptions } from "./PostOptions";
+import { ImportantLabel, RepliesLimited, postExtras, usePostOptions, type PostOptions } from "./PostOptions";
 import { ScheduledPosts, useSendLater } from "./ScheduledPosts";
 import type { PostToSchedule, ScheduledPost } from "../../api/scheduledPosts";
 
@@ -133,7 +133,7 @@ interface ChannelPostsProps {
   onOrderChange: (newestFirst: boolean) => void;
   /** With these, people edit, delete and restore their own messages and react to any message. */
   currentUserId?: string | null;
-  onEdit?: (postId: string, messageId: string, text: string, html?: string | null) => Promise<void>;
+  onEdit?: (postId: string, messageId: string, text: string, html?: string | null, importance?: number) => Promise<void>;
   onDelete?: (postId: string, messageId: string, deleted: boolean) => Promise<void>;
   /** A team owner deleting someone else's post or reply (T-630). */
   onOwnerDelete?: (postId: string, messageId: string) => Promise<void>;
@@ -198,7 +198,8 @@ function Byline({ message, nameOf, formatTime, trustOf }: { message: ChatMessage
   // an incoming webhook's stays its owner's, "via" the webhook (D48).
   return <p className="bc-post-byline">{message.byApp && message.via ? <><strong>{message.via}</strong><span className="bc-msg-via">{t("chat.appBadge")}</span></>
     : <><PersonFace userId={message.senderId} name={nameOf(message.senderId)} /><PersonName userId={message.senderId} name={nameOf(message.senderId)} />{trust && <> <TrustBadge kind={trust} /></>}{message.via && <span className="bc-msg-via">{t("chat.via", { app: message.via })}</span>}</>} <time dateTime={message.sentAt}>{formatTime(message.sentAt)}</time>
-    {message.editedAt && !message.isDeleted && <span> · {t("chat.edited")}</span>}</p>;
+    {message.editedAt && !message.isDeleted && <span> · {t("chat.edited")}</span>}
+    {message.importance === Importance.Important && !message.isDeleted && <ImportantLabel />}</p>;
 }
 
 /** A file's bytes as an object URL while shown (the image request needs the session, which an <img> cannot send). */
@@ -284,7 +285,8 @@ function MessageBlock({ postId, message, actions, root = false }: { postId: stri
   const { body, setBody, editor } = useBody();
   const form = useRef<HTMLFormElement>(null);
   // The edit keeps the formatting and mentions: it starts from the stored HTML and sends HTML back.
-  const { error, busy, send } = useSend(async (value, html) => { await onEdit?.(postId, message.id, value, html); });
+  const { error, busy, send } = useSend(async (value, html) => { await onEdit?.(postId, message.id, value, html, ...(importance === message.importance ? [] : [importance])); });
+  const [importance, setImportance] = useState(message.importance);
   // An app's message is not the person's own to edit or delete (T-211).
   const own = currentUserId != null && message.senderId === currentUserId && !message.byApp;
   const mine = message.reactions.find((reaction) => reaction.emoji === QUICK_REACTION)?.userIds.includes(currentUserId ?? "") ?? false;
@@ -294,7 +296,7 @@ function MessageBlock({ postId, message, actions, root = false }: { postId: stri
     if (block?.contains(document.activeElement)) block.focus();
     setEditing(false);
   };
-  const startEditing = () => { setBody({ html: message.bodyHtml || plainHtml(message.bodyText), text: message.bodyText }); setEditing(true); };
+  const startEditing = () => { setBody({ html: message.bodyHtml || plainHtml(message.bodyText), text: message.bodyText }); setImportance(message.importance); setEditing(true); };
   // Single-key shortcuts on a post or reply that has keyboard focus (T-327), as in chat and with the keys the person chose (T-536):
   // reply opens the box of the post's thread and puts the cursor in it; edit and delete (one's own), save; arrows to the previous or
   // next message.
@@ -338,6 +340,8 @@ function MessageBlock({ postId, message, actions, root = false }: { postId: stri
       onKeyDown={(event) => { if (event.key === "Escape") stopEditing(); }}>
       <RichEditor ref={editor} autoFocus label={t("posts.editLabel")} initialHtml={message.bodyHtml || plainHtml(message.bodyText)} mentionItems={mentionItems}
         onChange={(html, text) => setBody({ html, text })} onSubmit={() => form.current?.requestSubmit()} />
+      {root && <label className="bc-team-toggle"><input type="checkbox" checked={importance === Importance.Important}
+        onChange={(event) => setImportance(event.target.checked ? Importance.Important : Importance.Normal)} />{t("posts.markImportant")}</label>}
       <button type="submit" className="bc-people-primary" disabled={busy || !body.text.trim()}>{t("posts.saveEdit")}</button>
       {error && <p className="bc-composer-error" role="alert">{error}</p>}
     </form> : <Body message={message} currentUserId={currentUserId} nameOf={nameOf} />}
@@ -843,7 +847,7 @@ function ChannelThreads({ posts, drafts, loading, nameOf, formatTime, trustOf, c
           </article></>}
         </li>{older?.more && older.gap === item.postId && <OlderPosts older={older} loaded={posts.length} />}</Fragment>)}</PostList>}
       {scheduled && <ScheduledPosts {...scheduled} formatTime={formatTime} mentionItems={mentionItems} />}
-      {canPost && <form ref={form} className={`bc-thread-compose${fileDrop.over ? " bc-file-over" : ""}`} aria-label={t("posts.new")} {...fileDrop.props} onKeyDown={(event) => { format.onKeyDown(event); clip.onKeyDown(event); }} onSubmit={(event) => {
+      {canPost && <form ref={form} className={`bc-thread-compose${fileDrop.over ? " bc-file-over" : ""}`} aria-label={t("posts.new")} {...fileDrop.props} onKeyDown={(event) => { format.onKeyDown(event); clip.onKeyDown(event); choices.onKeyDown(event); }} onSubmit={(event) => {
         event.preventDefault();
         if (commands.takeExact()) return;
         const sendAt = later.take();
@@ -946,7 +950,7 @@ function ChannelPostList({ posts, drafts, loading, nameOf, formatTime, trustOf, 
   const ordered = newestFirst ? posts : [...posts].reverse();
   const newLine = useNewLine(ordered, newSince, currentUserId ?? undefined, newestFirst);
   const composer = canPost && (composing
-    ? <form ref={form} className={`bc-post-new${fileDrop.over ? " bc-file-over" : ""}`} aria-label={t("posts.new")} {...fileDrop.props} onKeyDown={(event) => { format.onKeyDown(event); clip.onKeyDown(event); }} onSubmit={(event) => {
+    ? <form ref={form} className={`bc-post-new${fileDrop.over ? " bc-file-over" : ""}`} aria-label={t("posts.new")} {...fileDrop.props} onKeyDown={(event) => { format.onKeyDown(event); clip.onKeyDown(event); choices.onKeyDown(event); }} onSubmit={(event) => {
       event.preventDefault();
       if (commands.takeExact()) return;
       const at = later.take();

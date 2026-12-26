@@ -536,6 +536,47 @@ public sealed class ChannelPostsTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task A_post_is_important_when_its_writer_says_so_and_never_urgent()
+    {
+        var (ann, ben, _, team, channel) = await TeamAsync();
+        var posts = $"{Base(team, channel)}/posts";
+        Task<HttpResponseMessage> Post(object body) => ben.Client.PostAsJsonAsync(posts, body);
+        static int Importance(JsonElement post) => post.GetProperty("post").GetProperty("importance").GetInt32();
+        var made = await StackFixture.DataAsync(await Post(new { clientMessageId = Guid.CreateVersion7(), text = "Thi thứ Hai", importance = 1 }));
+        Importance(made).Should().Be((int)MessageImportance.Important);
+        Importance((await StackFixture.DataAsync(await ann.Client.GetAsync(posts))).EnumerateArray().Single()).Should().Be((int)MessageImportance.Important, "every reader sees the mark");
+        Importance(await StackFixture.DataAsync(await Post(new { clientMessageId = Guid.CreateVersion7(), text = "Thường" }))).Should().Be((int)MessageImportance.Normal);
+        foreach (var level in new[] { 2, 7 })
+        {
+            await Expect(await Post(new { clientMessageId = Guid.CreateVersion7(), text = "x", importance = level }), HttpStatusCode.BadRequest, null);
+        }
+
+        // Editing changes it, or leaves it when it says nothing; only a post has it, and only its writer edits it.
+        var (post, root) = (made.GetProperty("postId").GetGuid(), made.GetProperty("post").GetProperty("id").GetGuid());
+        Task<HttpResponseMessage> Edit(HttpClient client, Guid message, object body) => client.PutAsJsonAsync($"{posts}/{post}/messages/{message}", body);
+        (await StackFixture.DataAsync(await Edit(ben.Client, root, new { text = "Thi thứ Ba" }))).GetProperty("importance").GetInt32().Should().Be(1);
+        (await StackFixture.DataAsync(await Edit(ben.Client, root, new { text = "Thi thứ Ba", importance = 0 }))).GetProperty("importance").GetInt32().Should().Be(0);
+        await Expect(await Edit(ben.Client, root, new { text = "Thi thứ Ba", importance = 2 }), HttpStatusCode.BadRequest, null);
+        (await Edit(ann.Client, root, new { text = "Thi thứ Ba", importance = 1 })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        var reply = (await StackFixture.DataAsync(await ben.Client.PostAsJsonAsync($"{posts}/{post}/replies", new { clientMessageId = Guid.CreateVersion7(), text = "phòng 3" }))).GetProperty("id").GetGuid();
+        await Expect(await Edit(ben.Client, reply, new { text = "phòng 4", importance = 1 }), HttpStatusCode.BadRequest, "message_invalid");
+
+        // Kept by a draft, by a post sent later, and by every copy of a post to several channels.
+        await StackFixture.DataAsync(await ben.Client.PutAsJsonAsync($"{Base(team, channel)}/draft", new { text = "nháp", importance = 1, revision = 1, device = "a" }));
+        (await StackFixture.DataAsync(await ben.Client.GetAsync("/api/v1/teams/drafts"))).EnumerateArray().Single().GetProperty("importance").GetInt32().Should().Be(1);
+        var later = await StackFixture.DataAsync(await ben.Client.PostAsJsonAsync($"{Base(team, channel)}/scheduled", new { sendAt = DateTimeOffset.UtcNow.AddHours(1), text = "Sau", importance = 1 }));
+        later.GetProperty("importance").GetInt32().Should().Be(1);
+        await StackFixture.DataAsync(await ben.Client.PostAsJsonAsync($"/api/v1/teams/scheduled/{later.GetProperty("id").GetGuid()}/send", new { }));
+        Importance((await StackFixture.DataAsync(await ann.Client.GetAsync(posts))).EnumerateArray().Single(item => item.GetProperty("post").GetProperty("bodyText").GetString() == "Sau"))
+            .Should().Be(1);
+        var news = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{team}/channels", new { name = "Tin" }))).GetProperty("id").GetGuid();
+        (await StackFixture.DataAsync(await ben.Client.PostAsJsonAsync("/api/v1/teams/cross-post", new
+        {
+            clientMessageId = Guid.CreateVersion7(), text = "Mọi nơi", importance = 1, channels = new[] { channel, news }.Select(id => new { teamId = team, channelId = id }),
+        }))).EnumerateArray().Should().HaveCount(2).And.OnlyContain(item => Importance(item) == 1);
+    }
+
+    [Fact]
     public async Task A_file_already_in_BlueChat_is_copied_into_a_channel_post()
     {
         var (ann, ben, outsider, team, channel) = await TeamAsync();

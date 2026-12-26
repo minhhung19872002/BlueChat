@@ -1815,6 +1815,7 @@
     "customDelete": "Delete :{name}:"
   },
   "posts": {
+    "markImportant": "Mark as important",
     "limitReplies": "Only I and moderators can reply",
     "repliesLimitedForMine": "Only you and the channel's moderators can reply to this post.",
     "repliesLimited": "Only {name} and the channel's moderators can reply.",

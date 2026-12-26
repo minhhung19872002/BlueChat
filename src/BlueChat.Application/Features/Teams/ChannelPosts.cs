@@ -49,7 +49,8 @@ public sealed record GetChannelPost(Guid TeamId, Guid ChannelId, Guid PostId) : 
 public sealed record CreateChannelPost(Guid TeamId, Guid ChannelId, Guid ClientMessageId, string? Subject, string Text, string? Html,
     string? AnnouncementColor = null, IReadOnlyList<Guid>? AttachmentIds = null, PollDraft? Poll = null, string? Card = null, string? Via = null,
     string? DlpOverrideReason = null, Guid? RepliedInPostId = null, IReadOnlyList<ForwardSource>? Forward = null, Guid? CrossPostId = null,
-    Guid? AnnouncementImageId = null, bool ByApp = false, bool RepliesLimited = false) : IRequest<ChannelPostDto>;
+    Guid? AnnouncementImageId = null, bool ByApp = false, bool RepliesLimited = false,
+    MessageImportance Importance = MessageImportance.Normal) : IRequest<ChannelPostDto>;
 
 public sealed record ReplyToChannelPost(Guid TeamId, Guid ChannelId, Guid PostId, Guid ClientMessageId, string Text, string? Html,
     IReadOnlyList<Guid>? AttachmentIds = null, string? Card = null, string? Via = null, string? DlpOverrideReason = null, bool AlsoToChannel = false,
@@ -60,7 +61,7 @@ public sealed record ReplyToChannelPost(Guid TeamId, Guid ChannelId, Guid PostId
 public sealed record GetChannelFiles(Guid TeamId, Guid ChannelId, int Limit = 100, Guid? FolderId = null) : IRequest<IReadOnlyList<BlueChat.Application.Features.Files.SharedFileDto>>;
 
 public sealed record EditChannelMessage(Guid TeamId, Guid ChannelId, Guid PostId, Guid MessageId, string Text, string? Html,
-    string? DlpOverrideReason = null) : IRequest<MessageDto>;
+    string? DlpOverrideReason = null, MessageImportance? Importance = null) : IRequest<MessageDto>;
 
 public sealed record SetChannelMessageDeleted(Guid TeamId, Guid ChannelId, Guid PostId, Guid MessageId, bool Deleted) : IRequest<MessageDto>;
 
@@ -84,6 +85,10 @@ public sealed class SaveChannelMessageHandler(BlueChatDbContext db, ICurrentUser
 
 internal static class ChannelPostValidation
 {
+    /// <summary>A post is ordinary or important (T-997); urgent messages repeat their notice to the people of a chat, which a channel has not.</summary>
+    public static void Importance<T>(AbstractValidator<T> validator, System.Linq.Expressions.Expression<Func<T, MessageImportance>> importance) =>
+        validator.RuleFor(importance).Must(value => value is MessageImportance.Normal or MessageImportance.Important).WithErrorCode("message_invalid");
+
     public static void Ids<T>(AbstractValidator<T> validator, Func<T, Guid> team, Func<T, Guid> channel)
     {
         validator.RuleFor(request => team(request)).NotEmpty();
@@ -132,6 +137,7 @@ public sealed class CreateChannelPostValidator : AbstractValidator<CreateChannel
             .WithErrorCode("post_subject_invalid");
         ChannelPostValidation.Body(this, request => request.Text, request => request.Html, request => request.AttachmentIds,
             forwarding: request => request.Forward is { Count: > 0 });
+        ChannelPostValidation.Importance(this, request => request.Importance);
         // Forwarded to a channel (T-024): the same limits as forwarding to a chat.
         RuleFor(request => request.Forward).Must(sources => sources!.Count <= MessageLimits.MaxForwardedMessages
                 && sources.All(source => source.ConversationId != Guid.Empty && source.MessageId != Guid.Empty))
@@ -166,6 +172,7 @@ public sealed class EditChannelMessageValidator : AbstractValidator<EditChannelM
         RuleFor(request => request.PostId).NotEmpty();
         RuleFor(request => request.MessageId).NotEmpty();
         ChannelPostValidation.Body(this, request => request.Text, request => request.Html);
+        ChannelPostValidation.Importance(this, request => request.Importance ?? MessageImportance.Normal);
     }
 }
 
@@ -509,7 +516,7 @@ public sealed class CreateChannelPostHandler(BlueChatDbContext db, ICurrentUser 
         {
             await access.BindFilesAsync(request.ChannelId, post.Id, request.AnnouncementImageId is { } image
                 ? [.. request.AttachmentIds ?? [], image] : request.AttachmentIds, ct);
-            first = await store.StoreAsync(new StoreMessageRequest(post.Id, request.ClientMessageId, request.Text, MessageImportance.Normal, BodyHtml: request.Html,
+            first = await store.StoreAsync(new StoreMessageRequest(post.Id, request.ClientMessageId, request.Text, request.Importance, BodyHtml: request.Html,
                 AttachmentIds: request.AttachmentIds, Scope: scope, Poll: request.Poll, Card: request.Card, Via: request.Via,
                 DlpOverrideReason: request.DlpOverrideReason, Forward: request.Forward, ByApp: request.ByApp), ct);
         }
@@ -588,7 +595,14 @@ public sealed class EditChannelMessageHandler(IMessageStore store, ChannelPostAc
             await access.RequireTeamMessageRightAsync(team, settings => settings.MembersCanEditMessages, ct);
         }
 
-        var stored = await store.EditAsync(request.PostId, request.MessageId, request.Text, bodyHtml: request.Html,
+        // Only a post is marked as important, not a reply.
+        if (request.Importance is not null && !await db.Messages.AnyAsync(message => message.Id == request.MessageId && message.ConversationId == request.PostId
+                && message.Sequence == 1, ct))
+        {
+            throw AppException.BadRequest("message_invalid");
+        }
+
+        var stored = await store.EditAsync(request.PostId, request.MessageId, request.Text, request.Importance, bodyHtml: request.Html,
             scope: await access.MentionScopeAsync(team, channel, ct), ct: ct, dlpOverrideReason: request.DlpOverrideReason);
         await access.PublishAsync(request.TeamId, request.ChannelId, request.PostId, ct);
         return SendMessageHandler.ToDto(stored);

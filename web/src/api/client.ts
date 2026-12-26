@@ -266,7 +266,7 @@ export const api = {
   channelPost: (teamId: string, channelId: string, postId: string) => request<ChannelPost>("GET", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}`),
   createPost: (teamId: string, channelId: string, clientMessageId: string, subject: string | null, text: string, announcementColor: string | null = null,
     attachmentIds: string[] = [], html: string | null = null, dlpOverrideReason?: string, forward?: { conversationId: string; messageId: string }[],
-    announcementImageId: string | null = null, options: { repliesLimited?: boolean } = {}) =>
+    announcementImageId: string | null = null, options: { repliesLimited?: boolean; importance?: number } = {}) =>
     request<ChannelPost>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/posts`,
       { clientMessageId, subject, text, announcementColor, attachmentIds, html, dlpOverrideReason, forward, announcementImageId, ...options }),
   channelMentions: (teamId: string, channelId: string) => request<ChannelMentions>("GET", `/api/v1/teams/${teamId}/channels/${channelId}/mentions`),
@@ -283,8 +283,9 @@ export const api = {
     request<unknown>("PUT", `/api/v1/teams/${teamId}/channels/${channelId}/files/${fileId}/folder`, { folderId }),
   deleteChannelFolder: (teamId: string, channelId: string, folderId: string) =>
     request<unknown>("DELETE", `/api/v1/teams/${teamId}/channels/${channelId}/folders/${folderId}`),
-  editPostMessage: (teamId: string, channelId: string, postId: string, messageId: string, text: string, html: string | null = null, dlpOverrideReason?: string) =>
-    request<ChatMessage>("PUT", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}/messages/${messageId}`, { text, html, dlpOverrideReason }),
+  editPostMessage: (teamId: string, channelId: string, postId: string, messageId: string, text: string, html: string | null = null, dlpOverrideReason?: string,
+    importance?: number) =>
+    request<ChatMessage>("PUT", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}/messages/${messageId}`, { text, html, dlpOverrideReason, importance }),
   setPostMessageDeleted: (teamId: string, channelId: string, postId: string, messageId: string, deleted: boolean) => deleted
     ? request<ChatMessage>("DELETE", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}/messages/${messageId}`)
     : request<ChatMessage>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}/messages/${messageId}/restore`),
@@ -296,7 +297,7 @@ export const api = {
   setPostChannels: (teamId: string, channelId: string, postId: string, channels: { teamId: string; channelId: string }[]) =>
     request<{ teamId: string; channelId: string }[]>("PUT", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}/channels`, { channels }),
   crossPost: (clientMessageId: string, channels: { teamId: string; channelId: string }[], subject: string | null, text: string, html: string | null = null,
-    options: { repliesLimited?: boolean } = {}) =>
+    options: { repliesLimited?: boolean; importance?: number } = {}) =>
     request<ChannelPost[]>("POST", "/api/v1/teams/cross-post", { clientMessageId, channels, subject, text, html, ...options }),
   replyToPost: (teamId: string, channelId: string, postId: string, clientMessageId: string, text: string, html: string | null = null, dlpOverrideReason?: string,
     alsoToChannel = false, attachmentIds: string[] = []) =>

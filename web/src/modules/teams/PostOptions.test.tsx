@@ -59,3 +59,37 @@ describe("who may reply to a post (T-987)", () => {
     await waitFor(() => expect(save).toHaveBeenCalledWith(null, expect.not.objectContaining({ repliesLimited: true })), { timeout: 2000 });
   });
 });
+
+describe("an important post (T-997)", () => {
+  it.each(["posts", "threads"] as const)("is marked while writing, by button or Ctrl+Shift+I (%s layout)", async (layout) => {
+    const onPost = vi.fn(async () => undefined);
+    render(<ChannelPosts {...base} layout={layout} onPost={onPost} onReply={vi.fn()} />);
+    if (layout === "posts") fireEvent.click(screen.getByRole("button", { name: "posts.start" }));
+    const box = screen.getByRole("textbox", { name: "posts.message" });
+    fireEvent.change(box, { target: { value: "exam on Monday" } });
+    const mark = screen.getByRole("button", { name: "posts.markImportant" });
+    fireEvent.click(mark);
+    expect(screen.getByRole("status").textContent).toContain("chat.importantLabel");
+    fireEvent.keyDown(box, { code: "KeyI", key: "I", ctrlKey: true, shiftKey: true });
+    expect(mark.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.keyDown(box, { code: "KeyI", key: "I", ctrlKey: true, shiftKey: true });
+    fireEvent.click(screen.getByRole("button", { name: "posts.limitReplies" }));
+    fireEvent.click(screen.getByRole("button", { name: layout === "posts" ? "posts.publish" : "posts.send" }));
+    await waitFor(() => expect(onPost).toHaveBeenLastCalledWith(null, "exam on Monday", null, [], [], expect.anything(), null, { repliesLimited: true, importance: 1 }));
+  });
+
+  it("shows the mark on the post until it is deleted, and its writer changes it by editing", async () => {
+    const onEdit = vi.fn(async () => undefined);
+    const important = post("exam"); important.post.importance = 1;
+    const mine = post("mine"); mine.post.senderId = "me";
+    const { rerender } = render(<ChannelPosts {...base} posts={[important, mine]} onPost={vi.fn()} onReply={vi.fn()} onEdit={onEdit} />);
+    expect(screen.getByRole("article", { name: "exam" }).textContent).toContain("chat.importantLabel");
+    expect(screen.getByRole("article", { name: "mine" }).textContent).not.toContain("chat.importantLabel");
+    fireEvent.click(screen.getByRole("button", { name: "posts.edit" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "posts.markImportant" }));
+    fireEvent.click(screen.getByRole("button", { name: "posts.saveEdit" }));
+    await waitFor(() => expect(onEdit).toHaveBeenCalledWith("mine", "m-mine", expect.anything(), expect.anything(), 1));
+    rerender(<ChannelPosts {...base} posts={[{ ...important, post: { ...important.post, isDeleted: true } }]} onPost={vi.fn()} onReply={vi.fn()} />);
+    expect(screen.queryByText("chat.importantLabel")).toBeNull();
+  });
+});

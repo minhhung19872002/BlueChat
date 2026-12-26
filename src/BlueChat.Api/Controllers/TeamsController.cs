@@ -96,7 +96,7 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<IReadOnlyList<ChannelPostDto>>> CrossPost(CrossPostRequest request, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new CrossPostChannels(request.ClientMessageId,
             (request.Channels ?? []).Select(channel => new ChannelRef(channel.TeamId, channel.ChannelId)).ToList(), request.Subject, request.Text ?? "", request.Html,
-            request.RepliesLimited), ct));
+            request.RepliesLimited, request.Importance), ct));
 
     [HttpPost("{teamId:guid}/copy")]
     public async Task<ApiResponse<TeamDto>> Copy(Guid teamId, CopyTeamRequest request, CancellationToken ct) =>
@@ -291,7 +291,7 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<object>> SaveDraft(Guid teamId, Guid channelId, ChannelDraftRequest request, CancellationToken ct)
     {
         await mediator.Send(new SaveChannelDraft(teamId, channelId, request.PostId, request.Subject, request.Text, request.Html, request.Revision, request.Device,
-            request.FileIds, request.AnnouncementColor, request.BannerFileId, request.AlsoIn, request.RepliesLimited), ct);
+            request.FileIds, request.AnnouncementColor, request.BannerFileId, request.AlsoIn, request.RepliesLimited, request.Importance), ct);
         return ApiResponse.Ok<object>(new { saved = true });
     }
 
@@ -304,7 +304,7 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
     [HttpPost("{teamId:guid}/channels/{channelId:guid}/scheduled")]
     public async Task<ApiResponse<ScheduledPostDto>> Schedule(Guid teamId, Guid channelId, SchedulePostRequest request, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new ScheduleChannelPost(teamId, channelId, request.PostId, request.Text ?? "", request.SendAt, request.Html, request.Subject,
-            request.AnnouncementColor, request.AnnouncementImageId, request.AttachmentIds, request.AlsoToChannel, request.RepliesLimited), ct));
+            request.AnnouncementColor, request.AnnouncementImageId, request.AttachmentIds, request.AlsoToChannel, request.RepliesLimited, request.Importance), ct));
 
     /// <summary>Changes the subject, the text and the time; one that could not be sent waits again.</summary>
     [HttpPut("scheduled/{id:guid}")]
@@ -515,7 +515,8 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<ChannelPostDto>> CreatePost(Guid teamId, Guid channelId, ChannelPostRequest request, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new CreateChannelPost(teamId, channelId, request.ClientMessageId, request.Subject, request.Text ?? "", request.Html,
             request.AnnouncementColor, request.AttachmentIds, DlpOverrideReason: request.DlpOverrideReason, Forward: request.Forward,
-            AnnouncementImageId: request.AnnouncementImageId, RepliesLimited: request.RepliesLimited), ct));
+            AnnouncementImageId: request.AnnouncementImageId, RepliesLimited: request.RepliesLimited,
+            Importance: request.Importance), ct));
 
     public sealed record MeetNowBody(string? Title, bool Video);
 
@@ -599,7 +600,8 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
     [HttpPut("{teamId:guid}/channels/{channelId:guid}/posts/{postId:guid}/messages/{messageId:guid}")]
     public async Task<ApiResponse<Application.Features.Chat.MessageDto>> EditPostMessage(Guid teamId, Guid channelId, Guid postId, Guid messageId,
         ChannelEditRequest request, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new EditChannelMessage(teamId, channelId, postId, messageId, request.Text ?? "", request.Html, request.DlpOverrideReason), ct));
+        ApiResponse.Ok(await mediator.Send(new EditChannelMessage(teamId, channelId, postId, messageId, request.Text ?? "", request.Html, request.DlpOverrideReason,
+            request.Importance), ct));
 
     [HttpDelete("{teamId:guid}/channels/{channelId:guid}/posts/{postId:guid}/messages/{messageId:guid}")]
     public async Task<ApiResponse<Application.Features.Chat.MessageDto>> DeletePostMessage(Guid teamId, Guid channelId, Guid postId, Guid messageId,
@@ -669,7 +671,8 @@ public sealed record TeamImageRequest(Guid? FileId, int? Avatar = null);
 
 public sealed record ChannelDraftRequest(string Text, Guid? PostId = null, string? Subject = null, string? Html = null, long Revision = 0, string? Device = null,
     IReadOnlyList<Guid>? FileIds = null, string? AnnouncementColor = null, Guid? BannerFileId = null, IReadOnlyList<Guid>? AlsoIn = null,
-    bool RepliesLimited = false);
+    bool RepliesLimited = false,
+    MessageImportance Importance = MessageImportance.Normal);
 
 public sealed record ChannelNoteRequest(string? Html, int BaseVersion);
 
@@ -683,7 +686,8 @@ public sealed record CrossPostTarget(Guid TeamId, Guid ChannelId);
 public sealed record CrossPostChannelsRequest(IReadOnlyList<CrossPostTarget>? Channels);
 
 public sealed record CrossPostRequest(Guid ClientMessageId, IReadOnlyList<CrossPostTarget>? Channels, string? Subject, string? Text, string? Html,
-    bool RepliesLimited = false);
+    bool RepliesLimited = false,
+    MessageImportance Importance = MessageImportance.Normal);
 
 public sealed record ChannelModerationRequest(bool Enabled, bool EveryoneExceptGuestsCanPost, bool? MembersCanReply, IReadOnlyList<Guid>? Moderators,
     bool? BotsCanPost = null, bool? ConnectorsCanPost = null, bool? MembersCanPin = null);
@@ -696,7 +700,8 @@ public sealed record ChannelPreferenceRequest(bool? Hidden, bool? Pinned, bool? 
 /// <summary><c>DlpOverrideReason</c> (here and in replies and edits): why it goes out past a DLP policy that allows it (T-254).</summary>
 public sealed record ChannelPostRequest(Guid ClientMessageId, string? Subject, string? Text, string? Html, string? AnnouncementColor = null,
     IReadOnlyList<Guid>? AttachmentIds = null, string? DlpOverrideReason = null, IReadOnlyList<BlueChat.Infrastructure.Chat.ForwardSource>? Forward = null,
-    Guid? AnnouncementImageId = null, bool RepliesLimited = false);
+    Guid? AnnouncementImageId = null, bool RepliesLimited = false,
+    MessageImportance Importance = MessageImportance.Normal);
 
 /// <summary><c>AlsoToChannel</c>: "Thread and channel" in a threads layout channel (T-078).</summary>
 public sealed record ChannelReplyRequest(Guid ClientMessageId, string? Text, string? Html, IReadOnlyList<Guid>? AttachmentIds = null,
@@ -704,13 +709,14 @@ public sealed record ChannelReplyRequest(Guid ClientMessageId, string? Text, str
 
 public sealed record SchedulePostRequest(DateTimeOffset SendAt, string? Text, string? Html = null, Guid? PostId = null, string? Subject = null,
     string? AnnouncementColor = null, Guid? AnnouncementImageId = null, IReadOnlyList<Guid>? AttachmentIds = null, bool AlsoToChannel = false,
-    bool RepliesLimited = false);
+    bool RepliesLimited = false,
+    MessageImportance Importance = MessageImportance.Normal);
 
 public sealed record UpdateScheduledPostRequest(DateTimeOffset SendAt, string? Text, string? Html = null, string? Subject = null);
 
 public sealed record SendScheduledPostRequest(string? DlpOverrideReason = null);
 
-public sealed record ChannelEditRequest(string? Text, string? Html, string? DlpOverrideReason = null);
+public sealed record ChannelEditRequest(string? Text, string? Html, string? DlpOverrideReason = null, MessageImportance? Importance = null);
 
 public sealed record ChannelReactionRequest(string? Emoji, bool Present);
 

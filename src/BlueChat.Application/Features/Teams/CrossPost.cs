@@ -17,7 +17,7 @@ namespace BlueChat.Application.Features.Teams;
 /// Each channel gets its own post with its own replies. Every channel is checked before anything is posted; the limit of 20
 /// channels is BlueChat's own (Microsoft does not state one).</summary>
 public sealed record CrossPostChannels(Guid ClientMessageId, IReadOnlyList<ChannelRef> Channels, string? Subject, string Text, string? Html,
-    bool RepliesLimited = false)
+    bool RepliesLimited = false, MessageImportance Importance = MessageImportance.Normal)
     : IRequest<IReadOnlyList<ChannelPostDto>>;
 
 public sealed record ChannelRef(Guid TeamId, Guid ChannelId);
@@ -111,7 +111,7 @@ public sealed class SetCrossPostChannelsHandler(BlueChatDbContext db, ICurrentUs
         foreach (var target in added)
         {
             await mediator.Send(new CreateChannelPost(target.TeamId, target.ChannelId, Guid.CreateVersion7(), post.Title, root.BodyText, root.BodyHtml,
-                CrossPostId: group, RepliesLimited: post.RepliesLimited), ct);
+                CrossPostId: group, RepliesLimited: post.RepliesLimited, Importance: root.Importance), ct);
         }
 
         foreach (var (gone, goneRoot) in removed)
@@ -152,6 +152,7 @@ public sealed class CrossPostChannelsValidator : AbstractValidator<CrossPostChan
             .Must(subject => subject is null || (subject.Trim().Length <= ChannelPostLimits.MaxSubject && !subject.Any(char.IsControl)))
             .WithErrorCode("post_subject_invalid");
         ChannelPostValidation.Body(this, request => request.Text, request => request.Html);
+        ChannelPostValidation.Importance(this, request => request.Importance);
     }
 }
 
@@ -171,7 +172,8 @@ public sealed class CrossPostChannelsHandler(ChannelPostAccess access, ISender m
         foreach (var target in request.Channels)
         {
             posts.Add(await mediator.Send(new CreateChannelPost(target.TeamId, target.ChannelId, CrossPostLimits.CopyId(request.ClientMessageId, target.ChannelId),
-                request.Subject, request.Text, request.Html, CrossPostId: group, RepliesLimited: request.RepliesLimited), ct));
+                request.Subject, request.Text, request.Html, CrossPostId: group, RepliesLimited: request.RepliesLimited,
+                Importance: request.Importance), ct));
         }
 
         return posts;

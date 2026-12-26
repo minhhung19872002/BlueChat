@@ -665,7 +665,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
       const others = (current ?? []).filter((item) => item.channelId !== at.channelId || item.postId !== postId);
       if (isBlank(draft)) return others;
       return [{ ...at, postId, teamName: place?.team.name ?? "", channelName: place?.channel.name ?? "", postTitle: null, subject: draft.subject || null,
-        text: draft.text, html: draft.html || null, updatedAt: new Date().toISOString(), files: draft.files, announcementColor: draft.color, banner: draft.banner, alsoIn: draft.alsoIn, repliesLimited: draft.repliesLimited }, ...others];
+        text: draft.text, html: draft.html || null, updatedAt: new Date().toISOString(), files: draft.files, announcementColor: draft.color, banner: draft.banner, alsoIn: draft.alsoIn, repliesLimited: draft.repliesLimited, importance: draft.importance }, ...others];
     });
     void channelDraftsApi.save(at.teamId, at.channelId, postId, draft).catch(() => undefined);
   };
@@ -758,7 +758,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
       of: (postId) => {
         const found = (channelDrafts.data ?? []).find((draft) => draft.channelId === selected.channelId && draft.postId === postId);
         return found ? { subject: found.subject ?? "", text: found.text, html: found.html ?? "", files: found.files ?? [], color: found.announcementColor,
-          banner: found.banner, alsoIn: found.alsoIn ?? [], repliesLimited: found.repliesLimited } : null;
+          banner: found.banner, alsoIn: found.alsoIn ?? [], repliesLimited: found.repliesLimited, importance: found.importance } : null;
       },
       save: (postId, draft) => keepDraft(selected, postId, draft),
     }} newSince={visit?.channelId === selected.channelId ? visit.since : null} layout={locate(selected.teamId, selected.channelId)?.channel.layout === 1 ? "threads" : "posts"} loading={posts.isLoading} nameOf={nameOf} formatTime={formatTime} trustOf={trustOf}
@@ -837,8 +837,8 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     }}
     currentUserId={currentUserId}
     // Editing and deleting one's posts and replies, as the messaging policy (BUG-133) and the team's settings allow (T-059).
-    onEdit={!frozen && canEditSent && teamAllows("membersCanEditMessages") ? async (postId, messageId, text, html) => {
-      await withDlpReason((reason) => api.editPostMessage(selected.teamId, selected.channelId, postId, messageId, text, html ?? null, reason), askDlp);
+    onEdit={!frozen && canEditSent && teamAllows("membersCanEditMessages") ? async (postId, messageId, text, html, importance) => {
+      await withDlpReason((reason) => api.editPostMessage(selected.teamId, selected.channelId, postId, messageId, text, html ?? null, reason, importance), askDlp);
       await reloadPost(postId);
     } : undefined}
     onDelete={!frozen && canDeleteSent && teamAllows("membersCanDeleteMessages") ? async (postId, messageId, deleted) => {
