@@ -71,6 +71,7 @@
 .bc-meeting-when { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: 0.5rem; }
 .bc-meeting-when :is(input, select) { inline-size: 100%; min-inline-size: 0; box-sizing: border-box; }
 .bc-meeting-hint { margin: 0; font-size: 0.85rem; opacity: 0.75; }
+.bc-meeting-problem { margin: 0; color: var(--bc-danger); }
 /* The agenda (T-991): the editor in a frame like the form's other boxes. */
 .bc-meeting-agenda { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.35rem; }
 .bc-meeting-agenda > button { justify-self: start; }

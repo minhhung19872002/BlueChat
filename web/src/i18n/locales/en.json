@@ -2656,6 +2656,13 @@
     "speedDialRemove": "Remove {name} from speed dial"
   },
   "meeting": {
+    "endDate": "End date",
+    "endTime": "End",
+    "hours": "{count} h",
+    "hoursMinutes": "{hours} h {minutes} min",
+    "end_before": "The meeting has to end after it starts.",
+    "end_long": "A meeting can last 24 hours at most.",
+    "end_missing": "Choose when the meeting ends.",
     "agenda": "Agenda",
     "agendaAdd": "Add an agenda",
     "agendaEdit": "Change the agenda",

@@ -113,7 +113,7 @@ export function Scheduler({ date, timeZone, time, minutes, people, outside = [],
               <th scope="row"><PersonFace userId={person.userId} name={person.label} />{person.label}</th>
               {slots.map((slot) => {
                 const state = stateOf(person.userId, slot);
-                const inMeeting = slot + SLOT > chosen && slot < chosen + minutes;
+                const inMeeting = at(slot) + SLOT * 60_000 > begins && at(slot) < ends;
                 return <td key={slot} className={`is-${state}${inMeeting ? " is-chosen" : ""}`}
                   title={`${clock(slot)} · ${t(`scheduler.${state}`)}`}>
                   <button type="button" aria-label={t("scheduler.pick", { time: clock(slot), name: person.label, state: t(`scheduler.${state}`) })}
