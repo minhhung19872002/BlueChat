@@ -20,11 +20,14 @@ import "./ChatWorkspace.css";
 import type { TrustKind } from "./TrustBadge";
 import { ExternalRequestBar } from "./ExternalRequestBar";
 import { useSession } from "../../store/session";
+import { formatListTime } from "../../format";
 import type { FileHit, Person } from "../../api/types";
 
 export interface ConversationSummary {
   id: string; title: string; subtitle?: string; readOnlyNotice?: string;
   pinned?: boolean; muted?: boolean; unread?: boolean; meeting?: boolean;
+  /** When its newest message was written. */
+  lastAt?: string | null;
   /** An unread message names me with @ (T-322): marked apart from plain unread chats. */
   mentioned?: boolean;
   /** A group chat, which has a member list. */
@@ -82,6 +85,7 @@ export interface ChatMessageView {
   id: string; author: string; text: string; files: string[]; own: boolean;
   /** Whose message (not for an app's): their name opens their profile card (T-344). */
   authorId?: string;
+  sentAt?: string;
   /** The author is a guest or from another organisation (T-329). */
   authorTrust?: TrustKind;
   /** Sanitised rich body; when absent the text is shown as is. */
@@ -272,6 +276,8 @@ interface ChatWorkspaceProps extends MessageActions {
   focusComposer?: boolean;
   searchPeople?: { id: string; name: string }[];
   onJumpTo?: (sequence: number, id: string) => void;
+  /** Whether the reader is at the newest message, or has scrolled up to read older ones (BUG-317). */
+  onAtNewest?: (at: boolean) => void;
   /** An urgent message waiting to be read, shown above the thread. */
   urgentAlert?: { conversationId: string; text: string } | null;
   unavailable?: boolean;
@@ -306,7 +312,7 @@ export function hasFilters(filters?: SearchFilters): boolean {
 /** The browser can let me pick a screen to share (not on most phones). */
 const canPickScreen = () => typeof navigator !== "undefined" && typeof navigator.mediaDevices?.getDisplayMedia === "function";
 
-export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onBack, onSend, workflowsOn, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, onShareImage, onCopyLink, onDeleteBot, onDeleteAny, copyOff = false, forwardChannels, findPeopleToShare, onToggleDetails, detailsOpen, onDeleteRequest, onListAction, onWorkflows, onWebhooks, onBots, onReorderPinned, onMovePinned, hiddenChats = [], onUnhide, onListSearching, pinnedMessage, onUnpin, onAnswerExternal, onBlockAndReport, replyingTo, onCancelReply, saved, reminders, quickViews, hasMoreSaved, onLoadMoreSaved, onToggleSaved, onUnsave, savedWhere = "All", onSavedWhereChange, draft, draftClearedSignal, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onPraise, onCreatePoll, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, channelsSection, mainOverride, sectionChannel, onDropChannel, uploadProgress, uploads = [], onMarkAllRead, onReport, onReadBy, onCardAction, onShowFiles, onPopOut, onShareScreen, onCall, tab = "chat", onTabChange, tabsExtra, tabContent, onShowMembers, composerCommands = [], threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, firstUnreadId, focusMessageId, search, onSearchChange, onSearchFilesChange, searchFilters = {}, onSearchFiltersChange, searchPeople = [], onJumpTo, unavailable = false, loadingMessages, loading = false, attachmentsEnabled = true, loadCloudFiles, typingText, previewHint, focusComposer = false }: ChatWorkspaceProps) {
+export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onBack, onSend, workflowsOn, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, onShareImage, onCopyLink, onDeleteBot, onDeleteAny, copyOff = false, forwardChannels, findPeopleToShare, onToggleDetails, detailsOpen, onDeleteRequest, onListAction, onWorkflows, onWebhooks, onBots, onReorderPinned, onMovePinned, hiddenChats = [], onUnhide, onListSearching, pinnedMessage, onUnpin, onAnswerExternal, onBlockAndReport, replyingTo, onCancelReply, saved, reminders, quickViews, hasMoreSaved, onLoadMoreSaved, onToggleSaved, onUnsave, savedWhere = "All", onSavedWhereChange, draft, draftClearedSignal, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onPraise, onCreatePoll, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, channelsSection, mainOverride, sectionChannel, onDropChannel, uploadProgress, uploads = [], onMarkAllRead, onReport, onReadBy, onCardAction, onShowFiles, onPopOut, onShareScreen, onCall, tab = "chat", onTabChange, tabsExtra, tabContent, onShowMembers, composerCommands = [], threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, firstUnreadId, focusMessageId, search, onSearchChange, onSearchFilesChange, searchFilters = {}, onSearchFiltersChange, searchPeople = [], onJumpTo, onAtNewest, unavailable = false, loadingMessages, loading = false, attachmentsEnabled = true, loadCloudFiles, typingText, previewHint, focusComposer = false }: ChatWorkspaceProps) {
   const { t, i18n } = useTranslation();
   const [filter, setFilter] = useState("");
   const searching = filter.trim().length > 0;
@@ -326,6 +332,12 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
   useEffect(() => { if (overriding) setMobileThread(true); }, [overriding]);
   const threadBody = useRef<HTMLDivElement>(null);
   const nearBottom = useRef(true);
+  // Scrolled up to older messages: what comes below is offered with a button, and is not read yet (BUG-317).
+  const [away, setAway] = useState(false);
+  useEffect(() => onAtNewest?.(!away), [away, onAtNewest]);
+  const timeSettings = useSession((state) => state.settings);
+  const newestSeen = useRef<string | undefined>(undefined);
+  const focused = useRef<string | null>(null);
   const lastTop = useRef(0);
   const previousSelection = useRef(selectedId);
   const selected = conversations.find((conversation) => conversation.id === selectedId);
@@ -473,7 +485,8 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
           const id = conversation.id;
           void Promise.resolve(onMovePinned(id, direction)).then(() => root.current?.querySelector<HTMLElement>(`[data-conversation="${id}"]`)?.focus());
         } : undefined} data-conversation={conversation.id}>
-        <span className="bc-presence-anchor"><ChatAvatar conversationId={conversation.id} imageVersion={conversation.imageVersion} muted={conversation.muted} {...avatarOf(conversation)} />{conversation.presenceUserId && <PresenceDot userId={conversation.presenceUserId} />}</span><span className="bc-chat-conversation-copy"><strong>{conversation.title}</strong>{conversation.subtitle && <span>{conversation.subtitle}</span>}</span>
+        <span className="bc-presence-anchor"><ChatAvatar conversationId={conversation.id} imageVersion={conversation.imageVersion} muted={conversation.muted} {...avatarOf(conversation)} />{conversation.presenceUserId && <PresenceDot userId={conversation.presenceUserId} />}</span><span className="bc-chat-conversation-copy"><strong>{conversation.title}</strong>{conversation.lastAt && <time className="bc-chat-list-time" dateTime={conversation.lastAt}>{formatListTime(new Date(conversation.lastAt), i18n.language, timeSettings)}</time>}{conversation.subtitle && <span>{conversation.subtitle}</span>}</span>
+        {conversation.unread && !conversation.mentioned && <span className="bc-chat-unread-mark" role="img" aria-label={t("chat.filter.unread")} />}
         {conversation.mentioned && <span className="bc-chat-mention-mark" role="img" aria-label={t("chat.mentionedMark")}>@</span>}
         {conversation.muted && <MutedOutlined className="bc-chat-muted" aria-label={t("chat.mutedMark")} />}
       </button>
@@ -545,9 +558,24 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
     const body = threadBody.current;
     const changedConversation = previousSelection.current !== selectedId;
     previousSelection.current = selectedId;
-    if (body && !focusMessageId && (changedConversation || nearBottom.current)) body.scrollTop = body.scrollHeight;
-    if (changedConversation) nearBottom.current = true;
+    const newest = messages.at(-1);
+    // One's own new message is shown even when it was written while reading older ones (BUG-316).
+    const justSent = !changedConversation && newest?.own === true && newest.id !== newestSeen.current && newestSeen.current !== undefined;
+    newestSeen.current = newest?.id;
+    // A message jumped to is shown once; after that the view follows the newest one again as usual.
+    const jumping = Boolean(focusMessageId) && focused.current !== focusMessageId;
+    if (body && (justSent || (!jumping && (changedConversation || nearBottom.current)))) body.scrollTop = body.scrollHeight;
+    if (changedConversation || justSent) { nearBottom.current = true; setAway(false); }
   }, [selectedId, messages, focusMessageId]);
+
+  // The same message can be gone back to again: its place is shown at once when it is loaded.
+  const jumpTo = (sequence: number, id: string) => {
+    if (id === focusMessageId) {
+      nearBottom.current = false;
+      document.getElementById(`bc-msg-${id}`)?.scrollIntoView?.({ block: "center" });
+    }
+    onJumpTo?.(sequence, id);
+  };
 
   // Pictures, cards and polls grow after they arrive, and the message box below grows and shrinks: someone reading the newest message
   // stays on it (BUG-160, BUG-172).
@@ -555,22 +583,25 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
   useEffect(() => {
     const body = threadBody.current;
     const list = body?.querySelector(".bc-chat-messages");
-    if (!body || !list || focusMessageId || typeof ResizeObserver === "undefined") return;
+    if (!body || !list || typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(() => { if (nearBottom.current) body.scrollTop = body.scrollHeight; });
     observer.observe(list);
     observer.observe(body);
     return () => observer.disconnect();
-  }, [selectedId, empty, focusMessageId]);
+  }, [selectedId, empty]);
 
   // A jumped-to message is brought into view and briefly highlighted.
   useEffect(() => {
-    if (!focusMessageId) return;
+    if (!focusMessageId) focused.current = null;
+    // Once: a new message or receipt later must not pull the reader back to it.
+    if (!focusMessageId || focused.current === focusMessageId) return;
     const element = document.getElementById(`bc-msg-${focusMessageId}`);
     if (!element) return;
+    focused.current = focusMessageId;
+    nearBottom.current = false;
     element.scrollIntoView?.({ block: "center" });
     element.classList.add("is-focused");
-    const timer = window.setTimeout(() => element.classList.remove("is-focused"), 2_000);
-    return () => window.clearTimeout(timer);
+    window.setTimeout(() => element.classList.remove("is-focused"), 2_000);
   }, [focusMessageId, messages]);
 
   // Ctrl/Cmd+F searches the open chat instead of the page.
@@ -841,7 +872,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
           <header className="bc-chat-thread-header bc-chat-override-back"><button type="button" className="bc-chat-back" aria-label={t("chat.back")} onClick={() => setMobileThread(false)}><ArrowLeftOutlined aria-hidden="true" /></button></header>
           {mainOverride}
         </> : selected ? <>
-          <header className={`bc-chat-thread-header${headerMore ? " is-more" : ""}`}><button type="button" className="bc-chat-back" aria-label={t("chat.back")} onClick={backToList}><ArrowLeftOutlined aria-hidden="true" /></button><ChatAvatar conversationId={selected.id} imageVersion={selected.imageVersion} {...avatarOf(selected)} /><div className="bc-chat-thread-title"><h2>{selected.title}</h2>{selected.subtitle && <p>{selected.subtitle}</p>}</div>
+          <header className={`bc-chat-thread-header${headerMore ? " is-more" : ""}`}><button type="button" className="bc-chat-back" aria-label={t("chat.back")} onClick={backToList}><ArrowLeftOutlined aria-hidden="true" /></button><ChatAvatar conversationId={selected.id} imageVersion={selected.imageVersion} {...avatarOf(selected)} /><div className="bc-chat-thread-title"><h2>{selected.title}</h2></div>
             {onPopOut && <button type="button" className="bc-chat-more bc-narrow-extra" aria-label={t("chat.popOut")} title="Ctrl+O" onClick={onPopOut}><ExportOutlined aria-hidden="true" /></button>}
             {onCall && <button type="button" className="bc-chat-more" aria-label={t("call.video")} title="Alt+Shift+V" onClick={() => onCall(true)}><VideoCameraOutlined aria-hidden="true" /></button>}
             {onCall && <button type="button" className="bc-chat-more" aria-label={t("call.audio")} title="Alt+Shift+A" onClick={() => onCall(false)}><PhoneOutlined aria-hidden="true" /></button>}
@@ -901,7 +932,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
               : search.loading ? <p className="bc-chat-status">{t("app.loading")}</p>
               : search.results.length === 0 ? <p className="bc-chat-status">{t("chat.searchNone")}</p>
               : <ul className="bc-chat-search-results">{search.results.map((result) => <li key={result.id}>
-                <button type="button" onClick={() => onJumpTo?.(result.sequence, result.id)}>
+                <button type="button" onClick={() => jumpTo(result.sequence, result.id)}>
                   <span className="bc-chat-search-meta"><strong>{result.author}</strong> <time>{result.when}</time></span>
                   <span className="bc-chat-search-text">{highlightMatches(result.text || (result.files ?? []).join(", "), search.query).map((piece, index) =>
                     piece.match ? <mark key={index}>{piece.text}</mark> : <span key={index}>{piece.text}</span>)}</span>
@@ -913,7 +944,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
           {unreadJump && <button type="button" className="bc-chat-jump" onClick={unreadJump}>{t("chat.jumpUnread")}</button>}
           {copyOff && <p className="bc-chat-nocopy-note" role="note">{t("chat.copyOff")}</p>}
           {pinnedMessage && <div className="bc-chat-pinned" role="status"><PushpinOutlined aria-hidden="true" />{onJumpTo && pinnedMessage.sequence !== undefined && pinnedMessage.id
-            ? <button type="button" className="bc-chat-pinned-link" aria-label={t("chat.goToPinned")} onClick={() => onJumpTo(pinnedMessage.sequence!, pinnedMessage.id!)}><strong>{pinnedMessage.author}</strong> {pinnedMessage.text}</button>
+            ? <button type="button" className="bc-chat-pinned-link" aria-label={t("chat.goToPinned")} onClick={() => jumpTo(pinnedMessage.sequence!, pinnedMessage.id!)}><strong>{pinnedMessage.author}</strong> {pinnedMessage.text}</button>
             : <span><strong>{pinnedMessage.author}</strong> {pinnedMessage.text}</span>}{onUnpin && !readOnly && <button type="button" className="bc-chat-action" onClick={() => void onUnpin()}>{t("chat.unpinMessage")}</button>}</div>}
           <div className={`bc-chat-thread-body${copyOff ? " bc-chat-nocopy" : ""}`} ref={threadBody}
             onCopy={copyOff ? (event) => event.preventDefault() : undefined} onCut={copyOff ? (event) => event.preventDefault() : undefined} onScroll={(event) => {
@@ -922,6 +953,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
               if (body.scrollHeight - body.scrollTop - body.clientHeight < 80) nearBottom.current = true;
               else if (body.scrollTop < lastTop.current) nearBottom.current = false;
               lastTop.current = body.scrollTop;
+              setAway(!nearBottom.current);
             }} aria-live="polite">
             {messages.length === 0 && loadingMessages ? <p className="bc-chat-status">{t("app.loading")}</p>
               : messages.length === 0 ? <div className="bc-chat-intro"><span className="bc-chat-intro-icon"><MessageOutlined aria-hidden="true" /></span><h3>{t("chat.startTitle")}</h3><p>{t("chat.startBody")}</p></div> : <div className="bc-chat-messages">
@@ -939,6 +971,11 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
               </div></Fragment>)}
               {hasNewer && onLoadNewer && <button type="button" className="bc-chat-jump" onClick={onLoadNewer}>{t("chat.loadNewer")}</button>}
               {onJumpLatest && <button type="button" className="bc-chat-jump" onClick={onJumpLatest}>{t("chat.jumpLatest")}</button>}
+              {!onJumpLatest && away && <button type="button" className="bc-chat-jump bc-chat-to-newest" onClick={() => {
+                nearBottom.current = true;
+                setAway(false);
+                if (threadBody.current) threadBody.current.scrollTop = threadBody.current.scrollHeight;
+              }}>{t("chat.jumpLatest")}</button>}
             </div>}
           </div>
           {typingText && <p className="bc-chat-typing" aria-live="polite">{typingText}</p>}

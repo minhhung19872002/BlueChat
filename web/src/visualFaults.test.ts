@@ -191,4 +191,12 @@ describe("the second look: channels, chat, calls, recordings, admin", () => {
     expect(css(".bc-admin-table caption")).toMatch(/padding-block/);
     expect(css(".bc-admin-table-scroll tr > :is(th, td):last-child:not([colspan])")).toMatch(/position:\s*sticky/);
   });
+
+  it("unread chats stand out in the list, and the whole emoji picker leaves room for Send (BUG-313, BUG-314)", () => {
+    const css = rules("modules/chat/ChatWorkspace.css");
+    const weight = (selector: string) => Number(/font-weight:\s*(\d+)/.exec(css(selector))![1]);
+    expect(weight(".bc-chat-conversation.is-unread strong") - weight(".bc-chat-conversation strong")).toBeGreaterThanOrEqual(200);
+    expect(css(".bc-chat-unread-mark")).toMatch(/background:\s*var\(--bc-primary\)/);
+    expect(rules("modules/chat/ChatComposer.css")(".bc-composer .bc-emoji-grid")).toMatch(/max-block-size:\s*clamp\(5rem, 100vh/);
+  });
 });

@@ -47,6 +47,53 @@ describe("chat workspace", () => {
     vi.unstubAllGlobals();
   });
 
+  it("shows one's own new message even while reading older ones, and does not pull the reader back to a message jumped to earlier (BUG-316)", () => {
+    const one = { id: "m1", author: "a", text: "one", files: [], own: false };
+    const two = { id: "m2", author: "a", text: "two", files: [], own: false };
+    const mine = { id: "m3", author: "you", text: "mine", files: [], own: true };
+    const chats = [{ id: "c", title: "Board" }];
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    try {
+      const { container, rerender } = render(<ChatWorkspace conversations={chats} selectedId="c" messages={[one]} focusMessageId="m1" />);
+      expect(scrolled).toHaveBeenCalledTimes(1);
+      const body = container.querySelector(".bc-chat-thread-body") as HTMLElement;
+      Object.defineProperty(body, "scrollHeight", { get: () => 1000 });
+      Object.defineProperty(body, "clientHeight", { get: () => 400 });
+      body.scrollTop = 500; fireEvent.scroll(body);
+      body.scrollTop = 100; fireEvent.scroll(body);
+      rerender(<ChatWorkspace conversations={chats} selectedId="c" messages={[one, two]} focusMessageId="m1" />);
+      expect(scrolled).toHaveBeenCalledTimes(1);
+      expect(body.scrollTop).toBe(100);
+      rerender(<ChatWorkspace conversations={chats} selectedId="c" messages={[one, two, mine]} focusMessageId="m1" />);
+      expect(body.scrollTop).toBe(1000);
+    } finally {
+      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    }
+  });
+
+  it("says when the reader has scrolled up, and offers the way back to the newest message (BUG-317)", () => {
+    const onAtNewest = vi.fn();
+    const { container } = render(<ChatWorkspace conversations={[{ id: "c", title: "Board" }]} selectedId="c" onAtNewest={onAtNewest}
+      messages={[{ id: "m", author: "a", text: "hi", files: [], own: false }]} />);
+    const body = container.querySelector(".bc-chat-thread-body") as HTMLElement;
+    Object.defineProperty(body, "scrollHeight", { get: () => 1000 });
+    Object.defineProperty(body, "clientHeight", { get: () => 400 });
+    expect(onAtNewest).toHaveBeenLastCalledWith(true);
+    expect(screen.queryByRole("button", { name: "chat.jumpLatest" })).toBeNull();
+    body.scrollTop = 500; fireEvent.scroll(body);
+    body.scrollTop = 100; fireEvent.scroll(body);
+    expect(onAtNewest).toHaveBeenLastCalledWith(false);
+    fireEvent.click(screen.getByRole("button", { name: "chat.jumpLatest" }));
+    expect(body.scrollTop).toBe(1000);
+    expect(onAtNewest).toHaveBeenLastCalledWith(true);
+  });
+
+  it("the open chat's heading does not repeat the list's preview or my own draft (BUG-313)", () => {
+    render(<ChatWorkspace conversations={[{ id: "c", title: "Board", subtitle: "Draft: hello" }]} selectedId="c" messages={[]} />);
+    expect(screen.getAllByText("Draft: hello")).toHaveLength(1);
+  });
+
   it("explains when conversations are unavailable instead of showing an empty data set", () => {
     render(<ChatWorkspace conversations={[]} selectedId={null} messages={[]} unavailable />);
     expect(screen.getByRole("heading", { name: "chat.unavailableTitle" })).toBeTruthy();
@@ -314,7 +361,7 @@ describe("chat workspace", () => {
     // T-011: muted chats sit in their own section under the others.
     const mutedSection = screen.getByRole("group", { name: "chat.mutedSection" });
     expect(within(mutedSection).getByRole("button", { name: /Muted one/ })).toBeTruthy();
-    expect(within(mutedSection).queryByRole("button", { name: "Unread one" })).toBeNull();
+    expect(within(mutedSection).queryByRole("button", { name: /^Unread one ?chat.filter.unread$/ })).toBeNull();
     // T-823: the Meeting chats section is off until turned on in Settings; then it holds the meeting chats, in the chosen order.
     expect(screen.queryByRole("group", { name: "chat.meetingSection" })).toBeNull();
     act(() => useSession.setState((state) => ({ settings: { ...state.settings, meetingChatsSection: true, systemSectionOrder: ["muted", "meetings"] } })));
@@ -331,10 +378,10 @@ describe("chat workspace", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "chat.filter.unread" }));
     expect(screen.queryByRole("button", { name: "Pinned one" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Unread one" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Unread one ?chat.filter.unread$/ })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "chat.filter.meetings" }));
     expect(screen.getByRole("button", { name: "Meeting one" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Unread one" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Unread one ?chat.filter.unread$/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "chat.filter.muted" }));
     expect(screen.getByRole("button", { name: /Muted one/ })).toBeTruthy();
 

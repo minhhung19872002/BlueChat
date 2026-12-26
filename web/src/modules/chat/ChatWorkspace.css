@@ -48,7 +48,19 @@
 .bc-chat-filter { border: 1px solid var(--bc-border); border-radius: 999px; background: transparent; color: var(--bc-text); font: inherit; font-size: 0.8rem; padding: 0.2rem 0.7rem; cursor: pointer; }
 .bc-chat-filter[aria-pressed="true"] { background: var(--bc-selected); color: var(--bc-onSelected); border-color: var(--bc-primary); }
 .bc-chat-conversation-row { position: relative; display: flex; align-items: center; }
+/* Read chats are plain and unread ones bold with a dot: all of them were bold, so the unread ones could not be told apart (BUG-313). */
+.bc-chat-conversation strong { font-weight: 500; }
 .bc-chat-conversation.is-unread strong { font-weight: 800; }
+.bc-chat-conversation.is-unread .bc-chat-conversation-copy > span { font-weight: 600; }
+.bc-chat-unread-mark { flex: none; inline-size: 0.6rem; block-size: 0.6rem; border-radius: 50%; background: var(--bc-primary); }
+/* When a message was written, and when a chat last moved (BUG-315). */
+.bc-chat-time { margin-inline-start: 0.5rem; color: var(--bc-textMuted); font-size: 0.75rem; white-space: nowrap; }
+.bc-chat-message.is-own .bc-chat-time { color: inherit; }
+.bc-chat-conversation-copy:has(> .bc-chat-list-time) { flex: 1; grid-template-columns: minmax(0, 1fr) auto; column-gap: 0.5rem; }
+.bc-chat-conversation-copy:has(> .bc-chat-list-time) > span { grid-column: 1 / -1; }
+.bc-chat-list-time { align-self: center; font-size: 0.75rem; white-space: nowrap; }
+/* Offered over the older messages someone reads (BUG-317). */
+.bc-chat-to-newest { position: sticky; inset-block-end: 0; z-index: 3; box-shadow: 0 2px 8px rgb(0 0 0 / 0.18); }
 .bc-chat-muted { margin-inline-start: auto; color: var(--bc-textMuted); }
 .bc-chat-more { flex: none; border: 0; background: transparent; color: var(--bc-textMuted); padding: 0.5rem; border-radius: 0.5rem; cursor: pointer; }
 .bc-chat-more:focus-visible, .bc-chat-filter:focus-visible, .bc-chat-menu button:focus-visible { outline: 3px solid var(--bc-focus); outline-offset: 2px; }

@@ -6,6 +6,7 @@ import { PersonFace } from "../../presence/PersonPhoto";
 import { lazy, Suspense, useRef, useState, useEffect, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
+import { formatDateTime, formatMessageTime } from "../../format";
 import { intoView } from "./intoView";
 import { PreviewImage } from "./PreviewImage";
 import { EmojiPicker, withTone } from "./EmojiPicker";
@@ -102,7 +103,7 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
   const [editFailed, setEditFailed] = useState(false);
   // My single-character shortcuts (T-536), over BlueChat's defaults.
   const keys = effectiveShortcuts(useSession((state) => state.settings?.messageShortcuts));
-  if (message.system) return <p className="bc-chat-notice">{message.text}{message.link && <> <Link to={message.link.href}>{message.link.label}</Link></>}
+  if (message.system) return <p className="bc-chat-notice">{message.text}{message.sentAt && <> <MessageTime at={message.sentAt} /></>}{message.link && <> <Link to={message.link.href}>{message.link.label}</Link></>}
     {message.link?.recordingId && <Suspense fallback={null}><RecordingExpiryNote recordingId={message.link.recordingId} /></Suspense>}</p>;
 
   if (message.deleted) {
@@ -163,6 +164,7 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
     <div ref={root} className={`bc-chat-message ${message.own ? "is-own" : ""}`} tabIndex={0} onKeyDown={onKey}
       aria-keyshortcuts={[...Object.values(keys).filter(Boolean).map((key) => key === "Delete" ? key : key.toUpperCase()), "ArrowUp", "ArrowDown"].join(" ")}>
       {!message.own && !message.byApp && <PersonFace userId={message.authorId} name={message.author} />}<PersonName userId={message.authorId} name={message.author} />{message.authorTrust && <> <TrustBadge kind={message.authorTrust} /></>}{message.via && <span className="bc-msg-via">{message.byApp ? t("chat.appBadge") : t("chat.via", { app: message.via })}</span>}
+      {message.sentAt && <MessageTime at={message.sentAt} />}
       {message.importance && <span className={`bc-chat-importance is-${message.importance}`}>{t(message.importance === "urgent" ? "chat.urgentLabel" : "chat.importantLabel")}</span>}
       {message.quote && <blockquote className="bc-chat-quote"><span>{message.quote.author}</span>{message.quote.deleted ? t("chat.deleted") : message.quote.text}</blockquote>}
       {draft === null ? <>
@@ -177,7 +179,7 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
           : <span className={`bc-chat-status-mark is-${message.status}`}>{t(message.status === "seen" ? "chat.seen" : "chat.sent")}</span>)}
         {readers && <span className="bc-chat-edited" role="status">{readers.length ? t("chat.readBy", { names: readers.join(", ") }) : t("chat.readByNone")}</span>}
       </> : <div ref={intoView} className="bc-chat-edit" onKeyDown={(event) => { if (event.key === "Escape") stopEditing(); }}>
-        <RichEditor autoFocus label={t("chat.editLabel")} initialHtml={draft} mentionItems={mentionItems}
+        <RichEditor autoFocus enterSends label={t("chat.editLabel")} initialHtml={draft} mentionItems={mentionItems}
           onChange={(html, text) => { edited.current = { html, text }; }} onSubmit={() => void save()} />
         {message.importance !== "urgent" && <select className="bc-composer-importance" aria-label={t("composer.importance")} value={editImportance}
           onChange={(event) => setEditImportance(Number(event.target.value))}>
@@ -244,6 +246,15 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
         onPick={(emoji) => { setAllEmoji(false); setPicking(false); void onReact(message.id, emoji, true); }} />}
     </div>
   );
+}
+
+/** When a message was written, in the reader's language and time zone; the full date shows on hover (BUG-315). */
+export function MessageTime({ at }: { at: string }) {
+  const { i18n } = useTranslation();
+  const settings = { timeZone: useSession((state) => state.settings?.timeZone ?? null), hourCycle: useSession((state) => state.settings?.hourCycle ?? null) };
+  const date = new Date(at);
+  if (Number.isNaN(date.getTime())) return null;
+  return <time className="bc-chat-time" dateTime={at} title={formatDateTime(date, i18n.language, settings)}>{formatMessageTime(date, i18n.language, settings)}</time>;
 }
 
 function escapeText(text: string): string {

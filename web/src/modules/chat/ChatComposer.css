@@ -12,6 +12,8 @@
 .bc-composer-attachments button { margin-inline-start: 0.5rem; background: transparent; color: var(--bc-text); }
 .bc-composer-emoji { display: flex; gap: 0.25rem; flex-wrap: wrap; padding: 0.3rem; }
 .bc-composer-emoji button { padding: 0.4rem; background: var(--bc-surfaceRaised); font-size: 1.2rem; }
+/* The whole picker fits above the buttons on a laptop: its last rows and the Send button were below the screen (BUG-314). */
+.bc-composer .bc-emoji-grid { max-block-size: clamp(5rem, 100vh - 41rem, 14rem); }
 .bc-composer-importance { border: 1px solid var(--bc-border); border-radius: 0.5rem; background: var(--bc-surface); color: var(--bc-text); font: inherit; padding: 0.3rem 0.4rem; }
 .bc-composer.is-expanded .bc-rich-content { min-block-size: 10rem; }
 .bc-composer-error { color: var(--bc-danger); }
