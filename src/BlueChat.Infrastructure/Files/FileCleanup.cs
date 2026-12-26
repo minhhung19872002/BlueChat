@@ -1,4 +1,5 @@
 using BlueChat.Domain;
+using BlueChat.Infrastructure.Compliance;
 using BlueChat.Infrastructure.Configuration;
 using BlueChat.Infrastructure.Persistence;
 using BlueChat.Infrastructure.Storage;
@@ -11,6 +12,7 @@ namespace BlueChat.Infrastructure.Files;
 
 /// <summary>Removes uploads nobody will finish or send: unfinished uploads after a day without activity, finished files never sent with a
 /// message (and not a group chat image, nor waiting in its writer's channel draft, T-966) after a week, earlier versions of a file that was deleted (T-122). Their bytes are deleted from the store and the rows soft-deleted.
+/// What a legal hold covers (T-251) is soft-deleted all the same, but its bytes stay until no hold does (BUG-341).
 /// Rows are claimed with SKIP LOCKED, so several API nodes can run it.</summary>
 public sealed class FileCleanup(BlueChatDbContext db, IObjectStore store, BcSettings settings)
 {
@@ -43,8 +45,21 @@ public sealed class FileCleanup(BlueChatDbContext db, IObjectStore store, BcSett
                 LIMIT {BatchSize}
                 FOR UPDATE OF f SKIP LOCKED
                 """).IgnoreQueryFilters().ToListAsync(ct);
+        var held = new HashSet<Guid>();
+        foreach (var tenant in rows.Where(file => file.Status == FileStatus.Ready).GroupBy(file => file.TenantId))
+        {
+            held.UnionWith(await RetentionRules.HeldAmongAsync(db, tenant.Key, tenant.Select(file => file.Id).ToList(), now, ct));
+        }
+
         foreach (var file in rows)
         {
+            file.DeletedAt = now;
+            if (held.Contains(file.Id))
+            {
+                file.Status = FileStatus.Kept;
+                continue;
+            }
+
             if (file.Status == FileStatus.Uploading && file.UploadId is not null)
             {
                 await store.AbortMultipartAsync(settings.FilesBucket, file.ObjectKey, file.UploadId, ct);
@@ -52,19 +67,48 @@ public sealed class FileCleanup(BlueChatDbContext db, IObjectStore store, BcSett
             }
             else
             {
-                await store.DeleteAsync(settings.FilesBucket, file.ObjectKey, ct);
-                if (file.HasPreview)
-                {
-                    await store.DeleteAsync(settings.FilesBucket, file.PreviewKey, ct);
-                }
+                await RemoveAsync(file, ct);
             }
-
-            file.DeletedAt = now;
         }
 
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
-        return rows.Count;
+        // The worker goes on while either has a full batch.
+        return Math.Max(rows.Count, await RemoveReleasedAsync(now, ct));
+    }
+
+    /// <summary>Files deleted while a hold covered them, now that none does: their bytes go.</summary>
+    private async Task<int> RemoveReleasedAsync(DateTimeOffset now, CancellationToken ct)
+    {
+        var most = 0;
+        foreach (var tenantId in await db.Files.IgnoreQueryFilters().Where(file => file.Status == FileStatus.Kept).Select(file => file.TenantId).Distinct().ToListAsync(ct))
+        {
+            var (users, teams) = RetentionRules.Held(await db.LegalHolds.IgnoreQueryFilters().AsNoTracking()
+                .Where(hold => hold.TenantId == tenantId && hold.DeletedAt == null).ToListAsync(ct), now);
+            var held = RetentionRules.HeldFiles(db, tenantId, users, teams).Select(file => file.Id);
+            var released = await db.Files.IgnoreQueryFilters().Where(file => file.TenantId == tenantId && file.Status == FileStatus.Kept && !held.Contains(file.Id))
+                .OrderBy(file => file.Id).Take(BatchSize).ToListAsync(ct);
+            foreach (var file in released)
+            {
+                // Bytes first: a row still marked is tried again, and another node doing the same does no harm.
+                await RemoveAsync(file, ct);
+                file.Status = FileStatus.Ready;
+            }
+
+            await db.SaveChangesAsync(ct);
+            most = Math.Max(most, released.Count);
+        }
+
+        return most;
+    }
+
+    private async Task RemoveAsync(FileItem file, CancellationToken ct)
+    {
+        await store.DeleteAsync(settings.FilesBucket, file.ObjectKey, ct);
+        if (file.HasPreview)
+        {
+            await store.DeleteAsync(settings.FilesBucket, file.PreviewKey, ct);
+        }
     }
 }
 

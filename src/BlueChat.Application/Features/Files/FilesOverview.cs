@@ -210,7 +210,8 @@ public sealed class SetFileAltTextHandler(BlueChatDbContext db, ICurrentUser cur
     }
 }
 
-/// <summary>T-122: the uploader deletes a file; it leaves every message it was sent with, and its bytes are removed.</summary>
+/// <summary>T-122: the uploader deletes a file; it leaves every message it was sent with, and its bytes are removed, or kept while a
+/// legal hold covers it (BUG-341).</summary>
 public sealed record DeleteFile(Guid FileId) : IRequest;
 
 public sealed class RenameFileValidator : AbstractValidator<RenameFile>
@@ -257,12 +258,24 @@ public sealed class DeleteFileHandler(BlueChatDbContext db, ICurrentUser current
         var file = await db.Files.FirstOrDefaultAsync(item => item.Id == request.FileId && item.UploadedBy == currentUser.UserId && item.VersionOf == null, ct)
             ?? throw BlueChat.Infrastructure.Common.AppException.NotFound("file_not_found");
         await FileVersioning.RequireChannelOpenAsync(db, file, ct);
-        file.DeletedAt = clock.GetUtcNow();
-        await db.SaveChangesAsync(ct);
-        await store.DeleteAsync(settings.FilesBucket, file.ObjectKey, ct);
-        if (file.HasPreview)
+        var now = clock.GetUtcNow();
+        var held = file.Status == FileStatus.Ready
+            && (await BlueChat.Infrastructure.Compliance.RetentionRules.HeldAmongAsync(db, file.TenantId, [file.Id], now, ct)).Count > 0;
+        file.DeletedAt = now;
+        if (held)
         {
-            await store.DeleteAsync(settings.FilesBucket, file.PreviewKey, ct);
+            // Its earlier versions follow with the cleanup, and all of them go once the hold is over.
+            file.Status = FileStatus.Kept;
+        }
+
+        await db.SaveChangesAsync(ct);
+        if (!held)
+        {
+            await store.DeleteAsync(settings.FilesBucket, file.ObjectKey, ct);
+            if (file.HasPreview)
+            {
+                await store.DeleteAsync(settings.FilesBucket, file.PreviewKey, ct);
+            }
         }
 
         // The file disappears from the messages that carried it in open chats too.

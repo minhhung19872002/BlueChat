@@ -1637,6 +1637,11 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   (`ChatFiles` = 4) và "Tệp trong kênh" (`ChannelFiles` = 8), cùng quy tắc giữ thắng xoá, cùng phạm vi (người/nhóm) và giữ pháp
   lý như tin. Đến hạn thì dòng tệp bị đánh dấu xoá trước (không ai được trao tệp nữa) rồi xoá byte trong kho đối tượng; tin
   mang tệp vẫn còn (tin là vị trí khác). Xem trước có thêm số tệp.
+- Người dùng xoá tệp đang bị giữ (2026-12-26, BUG-341): tệp biến mất với mọi người như thường, nhưng dòng tệp mang trạng thái `Kept` và dữ liệu ở lại
+  kho, kể cả các phiên bản trước và tệp đã tải lên mà chưa gửi. Bị giữ hay không tính như tin: chat có người bị giữ đang hoặc đã ở, kênh của nhóm bị giữ.
+  Hết giữ và hết 30 ngày trễ (T-964) thì `FileCleanup` xoá. Không cần cột mới. Xoá bài, thư mục, kênh hay nhóm chỉ là xoá mềm nên không mất dữ liệu.
+  Hai ngoại lệ: xoá cả tổ chức theo BlueID (hợp đồng 7.2) xoá tất cả; bản ghi cuộc họp vẫn hết hạn theo D46, không xét giữ pháp lý.
+- Tệp đưa thẳng vào tab Tệp không thuộc tin nào nên tìm và xuất eDiscovery (D58) chưa thấy; dữ liệu bị giữ thì vẫn còn trong kho.
 - Chưa làm: bản ghi (đã có hạn riêng, D46), báo cho ứng dụng đang mở (tin bị xoá hiện ra ở lần tải sau).
 
 ## D58. eDiscovery: tìm và xuất kèm kê khai SHA-256 (T-252, 2026-12-06)
