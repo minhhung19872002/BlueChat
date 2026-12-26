@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using BlueChat.Domain;
 using BlueChat.Infrastructure.Files;
 using BlueChat.TestSupport;
 using Microsoft.EntityFrameworkCore;
@@ -573,7 +574,7 @@ public sealed class ChannelPostsTests(StackFixture stack)
         (await StackFixture.DataAsync(await ben.Client.PostAsJsonAsync("/api/v1/teams/cross-post", new
         {
             clientMessageId = Guid.CreateVersion7(), text = "Mọi nơi", importance = 1, channels = new[] { channel, news }.Select(id => new { teamId = team, channelId = id }),
-        }))).EnumerateArray().Should().HaveCount(2).And.OnlyContain(item => Importance(item) == 1);
+        }))).EnumerateArray().Select(Importance).Should().Equal(1, 1);
     }
 
     [Fact]
