@@ -71,6 +71,11 @@ public sealed class MeetingsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<MeetingLobbyDto>> ByCode(string code, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new GetMeetingByCode(code), ct));
 
+    /// <summary>Whether this ID and passcode let me in (T-999), without joining; a wrong ID and a wrong passcode answer alike.</summary>
+    [HttpPost("by-code/{code}/check")]
+    public async Task<ApiResponse<bool>> CheckCode(string code, JoinBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new CheckMeetingCode(code, body.Passcode), ct));
+
     [HttpPost("by-code/{code}/join")]
     public async Task<ApiResponse<MeetingDto>> Join(string code, JoinBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new JoinMeetingByCode(code, body.Passcode), ct));

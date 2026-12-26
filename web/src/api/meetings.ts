@@ -378,6 +378,8 @@ export const meetingsApi = {
   },
   byCode: (code: string) => request<MeetingLobby>("GET", `/api/v1/meetings/by-code/${encodeURIComponent(code)}`),
   /** Joins by code; the passcode only when not invited. Returns the meeting, whose chat holds its call. */
+  /** Whether this ID and passcode let me in (T-999), without joining; a wrong ID and a wrong passcode are the same 404. */
+  checkCode: (code: string, passcode: string | null) => request<boolean>("POST", `/api/v1/meetings/by-code/${encodeURIComponent(code)}/check`, { passcode }),
   join: (code: string, passcode: string | null) => request<Meeting>("POST", `/api/v1/meetings/by-code/${encodeURIComponent(code)}/join`, { passcode }),
   /** A channel meeting into my own calendar (T-548). */
   addToCalendar: (meetingId: string) => request<Meeting>("POST", `/api/v1/meetings/${meetingId}/add-to-calendar`),

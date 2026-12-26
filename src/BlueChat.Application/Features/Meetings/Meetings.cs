@@ -1040,6 +1040,25 @@ public sealed record GetMeetingByCode(string Code) : IRequest<MeetingLobbyDto>;
 /// <summary>Joins a meeting by its code: invitees and its chat's members at once, others of the organisation with the passcode.</summary>
 public sealed record JoinMeetingByCode(string Code, string? Passcode) : IRequest<MeetingDto>;
 
+/// <summary>
+/// Whether an ID and a passcode let me in, for "Join with an ID" (T-999): nobody is joined yet. An ID nobody has, one of another organisation and
+/// a wrong passcode are one and the same answer, at the same cost of hashing. Someone already in the meeting needs no passcode.
+/// </summary>
+public sealed record CheckMeetingCode(string Code, string? Passcode) : IRequest<bool>;
+
+public sealed class CheckMeetingCodeHandler(BlueChatDbContext db, MeetingCodes codes) : IRequestHandler<CheckMeetingCode, bool>
+{
+    public async Task<bool> Handle(CheckMeetingCode request, CancellationToken ct)
+    {
+        var digits = MeetingCodes.Normalize(request.Code);
+        var meeting = digits.Length == 12 ? await db.Meetings.AsNoTracking().FirstOrDefaultAsync(m => m.JoinCode == digits, ct) : null;
+        var passcode = (request.Passcode ?? "").Trim();
+        var matches = MeetingRules.PasscodeMatches(passcode.Length <= 32 ? passcode : "", meeting?.PasscodeHash ?? MeetingRules.UnknownPasscodeHash);
+        return meeting is not null && (matches || meeting.Type == MeetingType.TownHall || await codes.IsInsiderAsync(meeting, ct))
+            ? true : throw AppException.NotFound("meeting_not_found");
+    }
+}
+
 public sealed class MeetingCodes(BlueChatDbContext db, ICurrentUser currentUser)
 {
     public static string Normalize(string code) => new(code.Where(char.IsAsciiDigit).ToArray());

@@ -675,6 +675,45 @@ public sealed class MeetingsTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task An_id_and_passcode_are_checked_without_joining_and_a_wrong_id_reads_like_a_wrong_passcode()
+    {
+        // T-999, "Join with an ID".
+        var tenant = "meet-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var carol = await PersonAsync(tenant, "Carol");
+        var stranger = await PersonAsync("meet-" + Guid.NewGuid().ToString("N")[..10], "Elsewhere");
+        var created = await StackFixture.DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings",
+            Body("All hands", DateTimeOffset.UtcNow.AddDays(1), [new { userId = an.Id, required = true }])));
+        var code = created.GetProperty("meeting").GetProperty("joinCode").GetString()!;
+        var passcode = created.GetProperty("passcode").GetString();
+        var unknown = (code[0] == '9' ? "1" : "9") + code[1..];
+        Task<HttpResponseMessage> CheckAsync(Person person, string id, string? with) =>
+            person.Client.PostAsJsonAsync($"/api/v1/meetings/by-code/{Uri.EscapeDataString(id)}/check", new { passcode = with });
+
+        (await CheckAsync(carol, string.Join(' ', code.Chunk(3).Select(c => new string(c))), $" {passcode} ")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await CheckAsync(an, code, null)).StatusCode.Should().Be(HttpStatusCode.OK, "An is invited");
+        (await StackFixture.DataAsync(await carol.Client.GetAsync($"/api/v1/meetings/by-code/{code}"))).GetProperty("needsPasscode").GetBoolean()
+            .Should().BeTrue("checking is not joining");
+
+        var refusals = new List<string>();
+        foreach (var answer in new[]
+                 {
+                     await CheckAsync(carol, code, "wrong1"), await CheckAsync(carol, code, null), await CheckAsync(carol, code, new string('x', 40)),
+                     await CheckAsync(carol, unknown, passcode), await CheckAsync(carol, "123", passcode), await CheckAsync(stranger, code, passcode),
+                 })
+        {
+            answer.StatusCode.Should().Be(HttpStatusCode.NotFound);
+            var body = System.Text.Json.Nodes.JsonNode.Parse(await answer.Content.ReadAsStringAsync())!.AsObject();
+            body.Remove("traceId");
+            body.Remove("instance");
+            refusals.Add(body.ToJsonString());
+        }
+
+        refusals.Distinct().Should().ContainSingle("nothing tells which IDs exist");
+    }
+
+    [Fact]
     public async Task Editing_a_series_moves_every_occurrence_and_keeps_the_cancelled_day_and_single_answers()
     {
         // T-946. Before, a changed occurrence of the old times stayed on the calendar beside the new ones.

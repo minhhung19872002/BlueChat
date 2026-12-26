@@ -2656,6 +2656,12 @@
     "speedDialRemove": "Remove {name} from speed dial"
   },
   "meeting": {
+    "joinById": "Join with an ID",
+    "idOrLink": "Meeting ID or link",
+    "joinByIdHint": "Both are in the invitation. If you were invited yourself, you don't need the passcode.",
+    "joinByIdGo": "Continue",
+    "idIncomplete": "A meeting ID has 12 digits.",
+    "idOrPasscodeWrong": "No meeting matches this ID and passcode. Check both in the invitation.",
     "endDate": "End date",
     "endTime": "End",
     "hours": "{count} h",

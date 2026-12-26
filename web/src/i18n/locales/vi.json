@@ -2656,6 +2656,12 @@
     "speedDialRemove": "Bỏ {name} khỏi quay số nhanh"
   },
   "meeting": {
+    "joinById": "Vào họp bằng mã",
+    "idOrLink": "Mã cuộc họp hoặc liên kết",
+    "joinByIdHint": "Cả hai có trong thư mời. Nếu chính bạn được mời thì không cần mật mã.",
+    "joinByIdGo": "Tiếp tục",
+    "idIncomplete": "Mã cuộc họp có 12 chữ số.",
+    "idOrPasscodeWrong": "Không có cuộc họp nào khớp mã và mật mã này. Hãy xem lại cả hai trong thư mời.",
     "endDate": "Ngày kết thúc",
     "endTime": "Kết thúc",
     "hours": "{count} giờ",

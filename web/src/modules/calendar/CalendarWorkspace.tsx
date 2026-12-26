@@ -24,6 +24,7 @@ import { CopyMeetingLink } from "./CopyMeetingLink";
 import { MeetingDetails } from "./MeetingDetails";
 import { NewMeetingDialog } from "./NewMeetingDialog";
 import { MeetNowDialog } from "./MeetNowDialog";
+import { JoinByIdDialog } from "./JoinByIdDialog";
 import { MeetingRoomPicker } from "./MeetingRoomPicker";
 import { NewWebinarDialog } from "../webinars/NewWebinarDialog";
 import { RegistrationsDialog } from "../webinars/RegistrationsDialog";
@@ -132,6 +133,7 @@ export function CalendarWorkspace() {
   const [creatingWebinar, setCreatingWebinar] = useState(false);
   const [creatingTownHall, setCreatingTownHall] = useState(false);
   const [meetingNow, setMeetingNow] = useState(false);
+  const [joiningById, setJoiningById] = useState(false);
   // "Schedule a meeting." Alt+N (T-393; Microsoft Support "Keyboard shortcuts for Microsoft Teams", read 2026-12-14).
   const maySchedule = !isGuest && (policy?.scheduleMeetings !== false || policy?.scheduleChannelMeetings !== false);
   useEffect(() => {
@@ -413,6 +415,7 @@ export function CalendarWorkspace() {
             {policy?.townHalls !== false && <button type="button" className="bc-narrow-extra" onClick={() => setCreatingTownHall(true)}>{t("townHall.new")}</button>}
             {policy?.scheduleMeetings !== false && <button type="button" className="bc-narrow-extra" onClick={() => setManagingTemplates(true)}>{t("meetingTemplates.yours")}</button>}
           </>}
+          <button type="button" className="bc-narrow-extra" onClick={() => setJoiningById(true)}>{t("meeting.joinById")}</button>
           <button type="button" className="bc-narrow-extra" onClick={() => setRecapsOpen(true)}>{t("recaps.title")}</button>
           <button type="button" className="bc-narrow-extra" title="Ctrl+P" onClick={() => setPrinting(true)}>{t("calendar.print")}</button>
           <span className={`bc-calendar-filter${hiddenKinds.length ? "" : " bc-narrow-extra"}`}>
@@ -671,6 +674,7 @@ export function CalendarWorkspace() {
       {meetingNow && <MeetNowDialog timeZone={timeZone} onClose={() => setMeetingNow(false)} onCreated={refresh}
         onOptions={(made) => setOptionsOf(made)}
         onStart={(made) => { setMeetingNow(false); calls.prepare(made.conversationId, made.title); }} />}
+      {joiningById && <JoinByIdDialog onClose={() => setJoiningById(false)} />}
       {managingTemplates && <PersonalTemplatesDialog onClose={() => setManagingTemplates(false)} />}
       {creating && <NewMeetingDialog day={selection} startMinute={newAt} timeZone={timeZone} onClose={() => { setCreating(false); setNewAt(undefined); }} onCreated={refresh} />}
       {editing && <NewMeetingDialog day={selection} timeZone={editing.recurrence && !editing.occurrenceStart ? editing.timeZone : timeZone} edit={editing} onClose={() => setEditing(null)} onCreated={refresh} />}
