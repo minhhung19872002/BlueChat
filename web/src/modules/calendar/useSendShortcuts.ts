@@ -13,6 +13,8 @@ export function useSendShortcuts({ active, ready, typed, send, onClose, discardP
   useEffect(() => {
     if (!active) return;
     const onKey = (event: KeyboardEvent) => {
+      // A key a field of the form has used is not the form's: Esc closing a list of people must not throw the form away (T-991).
+      if (event.defaultPrevented) return;
       const command = (event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey;
       if (command && (event.code === "KeyS" || event.key === "Enter")) {
         event.preventDefault(); // never the browser's "save page"

@@ -39,6 +39,23 @@ public sealed class ICalendarTests
         lines.Should().ContainInOrder("BEGIN:VTIMEZONE", "TZID:Asia/Ho_Chi_Minh", "BEGIN:STANDARD", "TZOFFSETFROM:+0700", "TZOFFSETTO:+0700", "END:STANDARD", "END:VTIMEZONE");
     }
 
+    /// <summary>BUG-326: a carriage return on its own (HTML may carry one as &amp;#13;) or in a name ended the line for some readers.</summary>
+    [Fact]
+    public void Nothing_written_in_a_meeting_can_start_a_line_of_its_own()
+    {
+        var e = Event("UTC", Now) with
+        {
+            Summary = "Plan\rATTENDEE:mailto:x@evil.test", Description = "One\rURL:https://evil.test\r\nTwo\u0000\u000b\tthree\u0085four",
+            OrganizerName = "Boss\r\nX-EVIL:1", Attendees = [new("an@acme.test", "An\nX-EVIL:2", true)],
+        };
+        var ics = ICalendar.Request(e, Now);
+        ics.Replace("\r\n", "", StringComparison.Ordinal).Should().NotContain("\r").And.NotContain("\n").And.NotContain("\u0000").And.NotContain("\u000b");
+        var lines = Lines(ics);
+        lines.Should().Contain(@"DESCRIPTION:One\nURL:https://evil.test\nTwo" + "\tthree\\nfour").And.Contain(@"SUMMARY:Plan\nATTENDEE:mailto:x@evil.test")
+            .And.Contain("ORGANIZER;CN=\"Boss  X-EVIL:1\":mailto:boss@acme.test");
+        lines.Should().NotContain(l => l.StartsWith("X-EVIL", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void A_recurring_meeting_in_a_dst_zone_has_both_rules_so_its_time_holds_across_the_change()
     {

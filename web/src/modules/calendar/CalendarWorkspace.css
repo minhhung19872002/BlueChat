@@ -71,6 +71,12 @@
 .bc-meeting-when { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: 0.5rem; }
 .bc-meeting-when :is(input, select) { inline-size: 100%; min-inline-size: 0; box-sizing: border-box; }
 .bc-meeting-hint { margin: 0; font-size: 0.85rem; opacity: 0.75; }
+.bc-meeting-problem { margin: 0; color: var(--bc-danger); }
+/* The agenda (T-991): the editor in a frame like the form's other boxes. */
+.bc-meeting-agenda { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.35rem; }
+.bc-meeting-agenda > button { justify-self: start; }
+.bc-meeting-agenda .bc-rich { min-inline-size: 0; padding: 0.4rem 0.5rem; border: 1px solid var(--bc-border); border-radius: 0.4rem; }
+.bc-meeting-agenda .bc-rich-content { min-block-size: 6rem; }
 /* How a meeting repeats (T-979): each day is a finger wide and the seven stay on one line on a phone. */
 .bc-meeting-repeat { margin: 0; padding: 0.5rem 0.75rem 0.75rem; min-inline-size: 0; display: grid; gap: 0.5rem; border: 1px solid var(--bc-border, #c9d2dd); border-radius: 0.5rem; }
 .bc-meeting-repeat input[type="number"] { inline-size: 5rem; }

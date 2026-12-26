@@ -23,6 +23,9 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
     public const int MaxAttempts = 8;
     public const int BatchSize = 50;
 
+    /// <summary>How much of a meeting's agenda an invitation carries (T-991); the rest is behind the link to it.</summary>
+    public const int AgendaLength = 2_000;
+
     /// <summary>For how long a mail being sent is left alone by the other senders; one cut off midway goes out after it.</summary>
     private static readonly TimeSpan Claim = TimeSpan.FromMinutes(5);
 
@@ -175,6 +178,25 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
             description.Insert(0, details.Text.Trim() + Environment.NewLine + Environment.NewLine);
         }
 
+        var (agenda, agendaUrl) = await AgendaAsync(db, meeting, mail, users.Values, ct);
+        var agendaText = new StringBuilder();
+        if (agendaUrl is not null)
+        {
+            // Under the join information: an agenda can be long, and the link to join must not end up below it.
+            agendaText.AppendLine(L("meetingMail.agenda"));
+            if (agenda is not null)
+            {
+                agendaText.AppendLine(agenda.Text);
+                if (agenda.Cut)
+                {
+                    agendaText.AppendLine(L("meetingMail.agendaMore"));
+                }
+            }
+
+            agendaText.AppendLine($"{L("meetingMail.agendaOpen")}: {agendaUrl}");
+            description.AppendLine().Append(agendaText);
+        }
+
         // Where their calendar app sends the answer (T-977): their own reply address, else the organiser's as ever.
         var replyTo = await ReplyAddressAsync(db, meeting, mail, ct);
         var e = new ICalendarEvent(meeting.IcsUid, mail.Sequence, start, end, meeting.TimeZone, meeting.Recurrence,
@@ -268,6 +290,20 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
             }
 
             html.Append("</p>");
+            if (agendaUrl is not null)
+            {
+                html.Append("<hr><p><strong>").Append(WebUtility.HtmlEncode(L("meetingMail.agenda"))).Append("</strong></p>");
+                if (agenda is not null)
+                {
+                    html.Append("<div>").Append(agenda.Html).Append("</div>");
+                    if (agenda.Cut)
+                    {
+                        html.Append("<p><em>").Append(WebUtility.HtmlEncode(L("meetingMail.agendaMore"))).Append("</em></p>");
+                    }
+                }
+
+                html.Append("<p><a href=\"").Append(WebUtility.HtmlEncode(agendaUrl)).Append("\">").Append(WebUtility.HtmlEncode(L("meetingMail.agendaOpen"))).Append("</a></p>");
+            }
         }
 
         // The organisation's help and privacy pages and footer (T-819), under the details.
@@ -294,6 +330,37 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
 
         await new SmtpSender(settings.Smtp!, clock).SendAsync(new MailMessage(mail.Email, subject, text.ToString(), html.ToString(), calendar, mail.Method,
             template?.SenderName, replyTo), ct);
+    }
+
+    /// <summary>
+    /// The meeting's agenda, its shared notes as they are when the mail leaves (T-991, docs/00 D152), and where to open them. Only for people who
+    /// can open them there: accounts of this organisation, never an address from outside or a registrant. A meeting that prevents copying sends
+    /// the link alone. An event's notes are its staff's, not its audience's, so they are not sent.
+    /// </summary>
+    private async Task<(Chat.NoteExcerpt? Agenda, string? Url)> AgendaAsync(BlueChatDbContext db, Meeting meeting, MeetingMail mail, IEnumerable<UserCache> users,
+        CancellationToken ct)
+    {
+        if (mail.Method != "REQUEST" || mail.JoinUrl is not null || meeting.Type is MeetingType.Webinar or MeetingType.TownHall
+            || !users.Any(u => u.TenantId == meeting.TenantId && u.Status == UserStatus.Active && u.ExternalTenantId is null
+                && string.Equals(u.Email, mail.Email, StringComparison.OrdinalIgnoreCase)))
+        {
+            return (null, null);
+        }
+
+        var html = await db.MeetingNotes.IgnoreQueryFilters().Where(n => n.MeetingId == meeting.Id && n.TenantId == meeting.TenantId && n.DeletedAt == null)
+            .Select(n => n.Html).FirstOrDefaultAsync(ct);
+        if (string.IsNullOrEmpty(html) || Chat.MessageContent.Excerpt(html, AgendaLength) is not { Text.Length: > 0 } agenda)
+        {
+            return (null, null);
+        }
+
+        return (PreventsCopying(meeting.Options) ? null : agenda, $"{settings.WebUrl}/calendar?notes={meeting.Id}");
+    }
+
+    private static bool PreventsCopying(string options)
+    {
+        using var document = System.Text.Json.JsonDocument.Parse(string.IsNullOrWhiteSpace(options) ? "{}" : options);
+        return document.RootElement.TryGetProperty("preventCopying", out var prevent) && prevent.ValueKind == System.Text.Json.JsonValueKind.True;
     }
 
     /// <summary>

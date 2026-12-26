@@ -10,28 +10,22 @@ import { PersonFace } from "../../presence/PersonPhoto";
 import { useSession } from "../../store/session";
 import { ChannelType } from "../../api/types";
 import { MEETING_CATEGORIES, meetingsApi, type Meeting } from "../../api/meetings";
-import { civilDayOf, zonedInstant } from "./calendarDates";
+import { civilDayOf } from "./calendarDates";
 import { RepeatForm } from "./RepeatForm";
 import { cadenceRule, customFrom, describeRepeat, firstDayOf, REPEATS, withEnd, type Cadence, type RepeatEnd } from "./repeat";
 import { Scheduler } from "./Scheduler";
 import { bookChosenRoom, formSpan, useRoomChoice } from "./RoomChoice";
+import { useWhen, wallTime, WhenFields } from "./WhenFields";
+import { useAgenda } from "./AgendaField";
 import { CopyMeetingLink, meetingLink } from "./CopyMeetingLink";
 import "./CalendarWorkspace.css";
 
 interface Invitee { key: string; label: string; userId?: string; email?: string; required: boolean }
 
-const DURATIONS = [15, 30, 45, 60, 90, 120];
-
 /**
  * A new meeting (T-140): title, day and time in the person's time zone, length, people from the organisation or by
  * e-mail (required or optional), details. Once created, its join code and passcode are shown (the passcode only now).
  */
-/** The wall-clock time ("HH:MM") of an instant in a time zone. */
-function wallTime(instant: Date, timeZone: string): string {
-  const parts = new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(instant);
-  return `${parts.find((p) => p.type === "hour")?.value ?? "09"}:${parts.find((p) => p.type === "minute")?.value ?? "00"}`;
-}
-
 /** A meeting's details as plain text, for the form's details box. */
 function plainText(html: string | null): string {
   if (!html) return "";
@@ -65,9 +59,13 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
   const [title, setTitle] = useState(source?.title ?? "");
   // "selecting Category at the top of the scheduling form" (T-727): my own categories, set once the meeting exists.
   const [categories, setCategories] = useState<string[]>([]);
-  const [date, setDate] = useState((source ? civilDayOf(new Date(source.startAt), timeZone) : day).toISOString().slice(0, 10));
-  const [time, setTime] = useState(source ? wallTime(new Date(source.startAt), timeZone) : `${String(Math.floor((startMinute ?? 540) / 60)).padStart(2, "0")}:${String((startMinute ?? 540) % 60).padStart(2, "0")}`);
-  const [minutes, setMinutes] = useState(source ? Math.max(5, Math.round((new Date(source.endAt).getTime() - new Date(source.startAt).getTime()) / 60_000)) : 30);
+  const when = useWhen({
+    date: (source ? civilDayOf(new Date(source.startAt), timeZone) : day).toISOString().slice(0, 10),
+    time: source ? wallTime(new Date(source.startAt), timeZone) : `${String(Math.floor((startMinute ?? 540) / 60)).padStart(2, "0")}:${String((startMinute ?? 540) % 60).padStart(2, "0")}`,
+    minutes: source ? Math.max(1, Math.round((new Date(source.endAt).getTime() - new Date(source.startAt).getTime()) / 60_000)) : 30,
+    start: edit?.startAt,
+  }, timeZone);
+  const { date, time, minutes } = when;
   const one = edit?.recurrence ? edit.occurrenceStart ?? null : null;
   const series = !!edit?.recurrence && !one;
   const [repeat, setRepeat] = useState(series ? "keep" : "none");
@@ -132,6 +130,13 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
     return () => { live = false; window.clearTimeout(timer); };
   }, [query]);
 
+  // The agenda (T-991) is the whole meeting's, so one occurrence has none of its own; a policy without shared notes (T-616) offers none.
+  const notesAllowed = useSession((s) => s.me?.sharedNotes) !== false;
+  const agenda = useAgenda(edit);
+  // A template that hides attendee names: only the organiser may be named on a page everybody reads.
+  const named = [...(owner ? [{ id: owner.userId, label: owner.name }] : []),
+    ...(chosenTemplate?.values.hideAttendeeNames === true ? [] : invitedPeople.map((person) => ({ id: person.userId, label: person.label })))];
+
   const add = (invitee: Invitee) => {
     setInvitees((list) => list.some((i) => i.key === invitee.key) ? list : [...list, invitee]);
     setQuery("");
@@ -144,8 +149,7 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
     if (sending.current) return;
     sending.current = true;
     setError(null);
-    const [hours, mins] = time.split(":").map(Number);
-    const start = zonedInstant(new Date(`${firstDay}T00:00:00Z`), (hours ?? 0) * 60 + (mins ?? 0), timeZone);
+    const start = when.startOn(firstDay);
     try {
       if (edit) {
         // Details left as they were keep their formatting.
@@ -156,11 +160,12 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
           onClose();
           return;
         }
-        const updated = await meetingsApi.update(edit.id, {
+        const updated = await agenda.send((change) => meetingsApi.update(edit.id, {
           title: title.trim(), descriptionHtml, startAt: start.toISOString(), endAt: new Date(start.getTime() + minutes * 60_000).toISOString(), timeZone,
           recurrence: repeat === "keep" || !series ? edit.recurrence : rule,
           invitees: invitees.map((i) => (i.userId ? { userId: i.userId, required: i.required } : { email: i.email, required: i.required })),
-        });
+          ...change,
+        }));
         onCreated(updated);
         onClose();
         return;
@@ -174,7 +179,7 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
         ...(template ? { templateId: template } : {}),
         ...(label && !labelLocked ? { labelId: label } : {}),
       };
-      const result = owner ? await calendarsApi.createMeeting(owner.userId, input) : await meetingsApi.create(input);
+      const result = await agenda.send((change) => (owner ? calendarsApi.createMeeting(owner.userId, { ...input, ...change }) : meetingsApi.create({ ...input, ...change })));
       // The room is booked once the meeting exists; if someone took it meanwhile, the meeting stays without it and says so.
       const booked = owner ? result.meeting : await bookChosenRoom(result.meeting, room, setError, t("meeting.failed"));
       const meeting = !owner && categories.length > 0 ? await meetingsApi.setCategories(booked.id, categories).catch(() => booked) : booked;
@@ -188,9 +193,10 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
   };
   // "Save or send meeting request." Ctrl+S (T-394), "Send a meeting." Ctrl+Enter and "Discard draft." Esc (T-397) (Microsoft Support
   // "Keyboard shortcuts for Microsoft Teams", read 2026-12-14). Discarding something typed asks first.
-  const dated = !!date && !!time && !neverMeets;
+  const dated = !!date && !!time && !when.problem && !neverMeets;
   const ready = !created && title.trim().length > 0 && dated;
-  const typed = title.trim().length > 0 || details.trim().length > 0 || invitees.length > 0;
+  const canSend = ready && (!!edit || (!roomChoice.busy && !labelMissing));
+  const typed = title.trim().length > 0 || details.trim().length > 0 || invitees.length > 0 || agenda.changed;
   useSendShortcuts({ active: !created, ready, typed, send: create, onClose, discardPrompt: t("meeting.discardDraft") });
 
   if (created) {
@@ -242,15 +248,7 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
           aria-label={t(`meeting.category_${c}`)} title={t(`meeting.category_${c}`)}
           onClick={() => setCategories((all) => (all.includes(c) ? all.filter((x) => x !== c) : [...all, c]))} />)}</span>}
       <label>{t("meeting.title")}<input value={title} maxLength={256} onChange={(e) => setTitle(e.target.value)} /></label>
-      <div className="bc-meeting-when">
-        <label>{t(series ? "meeting.seriesFrom" : "meeting.date")}<input type="date" value={date} disabled={repeat === "keep"} onChange={(e) => setDate(e.target.value)} /></label>
-        <label>{t("meeting.time")}<input type="time" value={time} onChange={(e) => setTime(e.target.value)} /></label>
-        <label>{t("meeting.length")}
-          <select value={minutes} onChange={(e) => setMinutes(Number(e.target.value))}>
-            {[...new Set([...DURATIONS, minutes])].sort((a, b) => a - b).map((m) => <option key={m} value={m}>{t("meeting.minutes", { count: m })}</option>)}
-          </select>
-        </label>
-      </div>
+      <WhenFields when={when} dateLabel={t(series ? "meeting.seriesFrom" : "meeting.date")} dateFixed={repeat === "keep"} />
       {(!edit || series) && <label>{t("meeting.repeat")}
         <select value={repeat} onChange={(e) => {
           // A series' custom repeat starts from the one it has.
@@ -287,7 +285,7 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
           </li>
         ))}
       </ul>}
-      <Scheduler date={firstDay} timeZone={timeZone} time={time} minutes={minutes} onPick={setTime}
+      <Scheduler date={firstDay} timeZone={timeZone} time={time} minutes={minutes} onPick={(picked) => when.move({ time: picked })}
         people={schedulerPeople} outside={invitees.filter((i) => !i.userId).map((i) => i.label)} repeats={repeats || repeat === "keep"} except={edit?.id} />
       {!owner && !edit && roomChoice.view}
       {owner && <p>{t("calendar.onCalendarOf", { name: owner.name })}</p>}
@@ -300,10 +298,11 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
         </select>
       </label>}
       <label>{t("meeting.details")}<textarea value={details} maxLength={4000} onChange={(e) => setDetails(e.target.value)} /></label>
+      {!one && (owner || notesAllowed) && agenda.field(named, invitees.some((i) => !i.userId), () => { if (canSend) void create(); })}
       {error && <p role="alert">{error}</p>}
       <div className="bc-meeting-actions">
         <button type="button" onClick={onClose}>{t("meeting.cancelEdit")}</button>
-        <button type="button" className="bc-primary" disabled={!title.trim() || !dated || (!edit && (roomChoice.busy || labelMissing))} title="Ctrl+S" onClick={() => void create()}>{edit ? t("meeting.sendUpdate") : t("meeting.send")}</button>
+        <button type="button" className="bc-primary" disabled={!canSend} title="Ctrl+S" onClick={() => void create()}>{edit ? t("meeting.sendUpdate") : t("meeting.send")}</button>
       </div>
     </div>
   );

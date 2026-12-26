@@ -102,16 +102,43 @@ public static class ICalendar
         return output.ToString();
     }
 
-    private static string Cn(string? name) => name is { Length: > 0 } ? $";CN=\"{name.Replace("\"", "'", StringComparison.Ordinal)}\"" : "";
+    // A parameter value has no escape for a line break or a control character (§3.1): each becomes a space (BUG-326).
+    private static string Cn(string? name) => name is { Length: > 0 }
+        ? $";CN=\"{string.Concat(name.Select(c => c == '"' ? '\'' : char.IsControl(c) || c is '\u2028' or '\u2029' ? ' ' : c))}\"" : "";
 
     private static string Utc(DateTimeOffset t) => t.UtcDateTime.ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture);
 
     private static string Local(DateTimeOffset t, TimeZoneInfo zone) =>
         TimeZoneInfo.ConvertTime(t, zone).ToString("yyyyMMdd'T'HHmmss", CultureInfo.InvariantCulture);
 
-    /// <summary>§3.3.11: backslash, semicolon, comma and newline escaped.</summary>
-    public static string Text(string value) => value.Replace("\\", "\\\\", StringComparison.Ordinal).Replace(";", "\\;", StringComparison.Ordinal)
-        .Replace(",", "\\,", StringComparison.Ordinal).Replace("\r\n", "\\n", StringComparison.Ordinal).Replace("\n", "\\n", StringComparison.Ordinal);
+    /// <summary>§3.3.11: backslash, semicolon, comma and newline escaped. Any line break counts, a lone CR too, and other control characters,
+    /// which TEXT cannot hold, are left out: nothing somebody wrote starts a line of its own (BUG-326).</summary>
+    public static string Text(string value)
+    {
+        var text = new StringBuilder(value.Length + 16);
+        for (var i = 0; i < value.Length; i++)
+        {
+            var c = value[i];
+            if (c is '\\' or ';' or ',')
+            {
+                text.Append('\\').Append(c);
+            }
+            else if (c is '\r' or '\n' or '\u0085' or '\u2028' or '\u2029')
+            {
+                text.Append("\\n");
+                if (c == '\r' && i + 1 < value.Length && value[i + 1] == '\n')
+                {
+                    i++;
+                }
+            }
+            else if (c == '\t' || !char.IsControl(c))
+            {
+                text.Append(c);
+            }
+        }
+
+        return text.ToString();
+    }
 
     /// <summary>§3.1: lines longer than 75 octets continue on the next line after CRLF and a space, never inside a UTF-8 character.</summary>
     private static void Fold(StringBuilder output, string line)

@@ -37,6 +37,7 @@ public static class ApplicationServices
         services.AddScoped<BlueChat.Application.Features.Meetings.MeetingAccess>();
         services.AddScoped<BlueChat.Application.Features.Meetings.MeetingNotePeople>();
         services.AddScoped<BlueChat.Application.Features.Meetings.MeetingNoteWriter>();
+        services.AddScoped<BlueChat.Application.Features.Meetings.MeetingAgenda>();
         services.AddScoped<BlueChat.Application.Features.Meetings.MeetingCodes>();
         services.AddScoped<BlueChat.Application.Features.Meetings.WebinarLookup>();
         services.AddScoped<BlueChat.Application.Features.Meetings.WebinarRecordingAccess>();

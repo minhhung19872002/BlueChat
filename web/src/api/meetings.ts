@@ -87,6 +87,9 @@ export interface MeetingInput {
   labelId?: string;
   /** Meet now from the calendar (T-622). */
   instant?: boolean;
+  /** The agenda (T-991): the meeting's shared notes, saved with it; when changing a meeting, with the version of the notes it was written from. */
+  agendaHtml?: string;
+  agendaVersion?: number;
 }
 
 /** Meeting options (T-148); enums as the server names them. */
@@ -375,6 +378,8 @@ export const meetingsApi = {
   },
   byCode: (code: string) => request<MeetingLobby>("GET", `/api/v1/meetings/by-code/${encodeURIComponent(code)}`),
   /** Joins by code; the passcode only when not invited. Returns the meeting, whose chat holds its call. */
+  /** Whether this ID and passcode let me in (T-999), without joining; a wrong ID and a wrong passcode are the same 404. */
+  checkCode: (code: string, passcode: string | null) => request<boolean>("POST", `/api/v1/meetings/by-code/${encodeURIComponent(code)}/check`, { passcode }),
   join: (code: string, passcode: string | null) => request<Meeting>("POST", `/api/v1/meetings/by-code/${encodeURIComponent(code)}/join`, { passcode }),
   /** A channel meeting into my own calendar (T-548). */
   addToCalendar: (meetingId: string) => request<Meeting>("POST", `/api/v1/meetings/${meetingId}/add-to-calendar`),

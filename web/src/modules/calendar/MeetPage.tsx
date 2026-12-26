@@ -2,7 +2,7 @@ import { VideoCameraOutlined } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useParams } from "react-router-dom";
+import { useLocation, useParams } from "react-router-dom";
 import { meetingsApi } from "../../api/meetings";
 import { useCalls } from "../../media/CallProvider";
 import "./CalendarWorkspace.css";
@@ -16,7 +16,9 @@ export default function MeetPage() {
   const { code = "" } = useParams();
   const calls = useCalls();
   const lobby = useQuery({ queryKey: ["meeting-code", code], queryFn: () => meetingsApi.byCode(code), retry: false });
-  const [passcode, setPasscode] = useState("");
+  // Coming from "Join with an ID" (T-999) the passcode has been given already.
+  const given: unknown = (useLocation().state as { passcode?: unknown } | null)?.passcode;
+  const [passcode, setPasscode] = useState(typeof given === "string" ? given : "");
   const [error, setError] = useState<string | null>(null);
 
   const join = async () => {

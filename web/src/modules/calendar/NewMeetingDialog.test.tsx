@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Meeting } from "../../api/meetings";
+import { ApiError } from "../../api/errors";
 import "../../i18n";
 
 const bookableRooms = vi.fn();
@@ -9,10 +10,18 @@ const create = vi.fn();
 const setRoom = vi.fn();
 const setCategories = vi.fn();
 const update = vi.fn();
+const editOccurrence = vi.fn();
+const notes = vi.hoisted(() => vi.fn());
+const notePeople = vi.hoisted(() => vi.fn());
+// The editor itself has its own tests: here a plain box that hands on what is written and who can be named.
+vi.mock("../chat/RichEditor", () => ({ RichEditor: ({ label, initialHtml, onChange, mentionItems }: { label: string; initialHtml: string; onChange: (html: string) => void;
+  mentionItems: { label: string }[] }) => <textarea aria-label={label} defaultValue={initialHtml} data-people={mentionItems.map((p) => p.label).join()} onChange={(e) => onChange(e.target.value)} /> }));
 vi.mock("../../api/meetings", () => ({
   MEETING_CATEGORIES: ["red", "orange", "yellow", "green", "blue", "purple"],
   meetingsApi: {
+    notes: (id: string) => notes(id), notePeople: (id: string) => notePeople(id),
     setCategories: (id: string, c: string[]) => setCategories(id, c), update: (id: string, body: unknown) => update(id, body),
+    editOccurrence: (id: string, at: string, body: unknown) => editOccurrence(id, at, body),
     bookableRooms: (from?: string, to?: string) => bookableRooms(from, to), create: (body: unknown) => create(body),
     setRoom: (id: string, room: string | null) => setRoom(id, room), availability: vi.fn().mockResolvedValue([]),
   },
@@ -305,5 +314,240 @@ describe("the attendees' local time (T-983)", () => {
     await waitFor(() => expect(list.textContent).toBe("An: 03:00 AM–03:30 AM Night Europe/Paris (GMT+1)Time zone unknown: guest@partner.test"));
     fireEvent.change(screen.getByLabelText("Start"), { target: { value: "15:00" } });
     expect(list.textContent).toContain("An: 09:00 AM–09:30 AM Europe/Paris");
+  });
+});
+
+describe("the agenda in the scheduling form (T-991)", () => {
+  const existing = { id: "m1", title: "Plan", descriptionHtml: null, startAt: "2027-03-01T09:00:00Z", endAt: "2027-03-01T09:30:00Z", timeZone: "UTC", recurrence: null,
+    invitees: [{ userId: "an", email: null, displayName: "An", required: true, response: 0 }], joinCode: "123456789012" } as unknown as Meeting;
+  const show = (props: Partial<Parameters<typeof NewMeetingDialog>[0]> = {}) => {
+    bookableRooms.mockResolvedValue([]);
+    const onClose = vi.fn();
+    render(<QueryClientProvider client={new QueryClient()}>
+      <NewMeetingDialog day={new Date("2027-03-01T00:00:00Z")} timeZone="UTC" onClose={onClose} onCreated={() => undefined} {...props} />
+    </QueryClientProvider>);
+    return onClose;
+  };
+  const box = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Agenda" });
+
+  it("goes with the new meeting in one request, for one's own calendar and for someone else's", async () => {
+    create.mockResolvedValue({ meeting, passcode: "abc123" });
+    createFor.mockResolvedValue({ meeting, passcode: "abc123" });
+    show();
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Plan" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add an agenda" }));
+    fireEvent.change(box(), { target: { value: "<p>Numbers</p>" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ title: "Plan", agendaHtml: "<p>Numbers</p>" })));
+    cleanup();
+
+    show({ owner: { userId: "boss", name: "Boss" } });
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Plan" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add an agenda" }));
+    expect(box().dataset.people).toBe("Boss");
+    fireEvent.change(box(), { target: { value: "<p>Theirs</p>" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(createFor).toHaveBeenCalledWith("boss", expect.objectContaining({ agendaHtml: "<p>Theirs</p>" })));
+  });
+
+  it("sends none when none was written, and asks before throwing one away; nothing is saved then", async () => {
+    create.mockResolvedValue({ meeting, passcode: "abc123" });
+    const onClose = show();
+    fireEvent.click(screen.getByRole("button", { name: "Add an agenda" }));
+    fireEvent.change(box(), { target: { value: "<p>Draft</p>" } });
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+    confirm.mockReturnValue(true);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(onClose).toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
+    confirm.mockRestore();
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove the agenda" }));
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Plan" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(create).toHaveBeenCalled());
+    expect(create.mock.calls[0]![0]).not.toHaveProperty("agendaHtml");
+  });
+
+  it("leaves Esc to a list open in the editor", () => {
+    const onClose = show();
+    fireEvent.click(screen.getByRole("button", { name: "Add an agenda" }));
+    box().addEventListener("keydown", (event) => event.preventDefault());
+    fireEvent.keyDown(box(), { key: "Escape", bubbles: true, cancelable: true });
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("changes an existing agenda from the version it was written from, and leaves it alone when untouched", async () => {
+    notes.mockResolvedValue({ html: "<p>Old</p>", text: "Old", version: 3 });
+    notePeople.mockResolvedValue([{ userId: "an", displayName: "An" }]);
+    update.mockResolvedValue(existing);
+    show({ edit: existing });
+    fireEvent.click(screen.getByRole("button", { name: "Change the agenda" }));
+    await waitFor(() => expect(box().value).toBe("<p>Old</p>"));
+    expect(box().dataset.people).toBe("An");
+    fireEvent.change(box(), { target: { value: "<p>New</p>" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send update" }));
+    await waitFor(() => expect(update).toHaveBeenCalledWith("m1", expect.objectContaining({ agendaHtml: "<p>New</p>", agendaVersion: 3 })));
+    cleanup();
+    update.mockClear();
+    show({ edit: existing });
+    fireEvent.click(screen.getByRole("button", { name: "Send update" }));
+    await waitFor(() => expect(update).toHaveBeenCalled());
+    expect(update.mock.calls[0]![1]).not.toHaveProperty("agendaHtml");
+  });
+
+  it("takes along ticks made meanwhile, and on any other change keeps the text and offers the latest", async () => {
+    const item = (done: boolean) => `<ul data-type="taskList"><li data-type="taskItem" data-checked="${done}" data-id="i1"><p>One</p></li></ul>`;
+    notes.mockResolvedValueOnce({ html: item(false), text: "", version: 1 }).mockResolvedValueOnce({ html: item(true), text: "", version: 2 });
+    notePeople.mockResolvedValue([]);
+    const changed = new ApiError(409, "note_changed", "Someone saved the note meanwhile");
+    update.mockRejectedValueOnce(changed).mockResolvedValueOnce(existing);
+    const onClose = show({ edit: existing });
+    fireEvent.click(screen.getByRole("button", { name: "Change the agenda" }));
+    fireEvent.change(await screen.findByRole("textbox", { name: "Agenda" }), { target: { value: `${item(false)}<p>More</p>` } });
+    fireEvent.click(screen.getByRole("button", { name: "Send update" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(update.mock.calls[1]![1]).toMatchObject({ agendaHtml: `${item(true)}<p>More</p>`, agendaVersion: 2 });
+    cleanup();
+    update.mockReset();
+
+    notes.mockResolvedValueOnce({ html: "<p>Old</p>", text: "", version: 2 }).mockResolvedValue({ html: "<p>Theirs</p>", text: "", version: 3 });
+    update.mockRejectedValue(changed);
+    show({ edit: existing });
+    fireEvent.click(screen.getByRole("button", { name: "Change the agenda" }));
+    fireEvent.change(await screen.findByRole("textbox", { name: "Agenda" }), { target: { value: "<p>Mine</p>" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send update" }));
+    expect(await screen.findByText("Someone saved the note meanwhile")).toBeTruthy();
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(box().value).toBe("<p>Mine</p>");
+    fireEvent.click(screen.getByRole("button", { name: "Load the latest version" }));
+    await waitFor(() => expect(box().value).toBe("<p>Theirs</p>"));
+  });
+
+  it("is not offered for one occurrence, nor by a policy without shared notes; hidden names are not offered", async () => {
+    show({ edit: { ...existing, recurrence: "FREQ=WEEKLY", occurrenceStart: "2027-03-01T09:00:00Z" } as Meeting });
+    expect(screen.queryByRole("button", { name: "Change the agenda" })).toBeNull();
+    cleanup();
+    session.me = { userId: "me", sharedNotes: false };
+    show();
+    expect(screen.queryByRole("button", { name: "Add an agenda" })).toBeNull();
+    cleanup();
+    session.me = { userId: "me" };
+    templates.mockResolvedValue([{ id: "t1", name: "Quiet", description: null, personal: false, locked: [], values: { hideAttendeeNames: true } }]);
+    show({ from: existing });
+    fireEvent.click(screen.getByRole("button", { name: "Add an agenda" }));
+    expect(box().dataset.people).toBe("An");
+    fireEvent.change((await screen.findByRole("option", { name: "Quiet" })).closest("select")!, { target: { value: "t1" } });
+    expect(box().dataset.people).toBe("");
+  });
+});
+
+describe("when the meeting starts and ends (T-998)", () => {
+  const show = (timeZone = "UTC", props: Partial<Parameters<typeof NewMeetingDialog>[0]> = {}, day = "2027-03-01") => {
+    bookableRooms.mockResolvedValue([]);
+    create.mockResolvedValue({ meeting, passcode: "abc123" });
+    render(<QueryClientProvider client={new QueryClient()}>
+      <NewMeetingDialog day={new Date(`${day}T00:00:00Z`)} timeZone={timeZone} onClose={() => undefined} onCreated={() => undefined} {...props} />
+    </QueryClientProvider>);
+    if (!props.edit) fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Plan" } });
+  };
+  const field = (label: string) => screen.getByLabelText<HTMLInputElement>(label);
+  const set = (label: string, value: string) => fireEvent.change(field(label), { target: { value } });
+  const shown = () => [field("Date").value, field("Start").value, field("End date").value, field("End").value,
+    field("Length").querySelector<HTMLOptionElement>("option:checked")?.textContent];
+  const sent = async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(create).toHaveBeenCalled());
+    const body = create.mock.calls.at(-1)![0] as { startAt: string; endAt: string };
+    return [body.startAt, body.endAt];
+  };
+
+  it("takes any end up to a day later, past midnight too, and moving the start keeps the length", async () => {
+    show();
+    expect(shown()).toEqual(["2027-03-01", "09:00", "2027-03-01", "09:30", "30 min"]);
+    set("End", "14:20");
+    expect(shown().at(-1)).toBe("5 h 20 min");
+    set("Start", "21:00");
+    expect(shown()).toEqual(["2027-03-01", "21:00", "2027-03-02", "02:20", "5 h 20 min"]);
+    set("Date", "2027-03-31");
+    expect(shown()).toEqual(["2027-03-31", "21:00", "2027-04-01", "02:20", "5 h 20 min"]);
+    fireEvent.change(field("Length"), { target: { value: "240" } });
+    expect(shown().slice(2)).toEqual(["2027-04-01", "01:00", "4 h"]);
+    expect(await sent()).toEqual(["2027-03-31T21:00:00.000Z", "2027-04-01T01:00:00.000Z"]);
+  });
+
+  it("says why an end cannot be, sends nothing then, and takes it once the start fits", async () => {
+    show();
+    set("End", "08:45");
+    expect(screen.getByRole("alert").textContent).toBe("The meeting has to end after it starts.");
+    expect(field("End").getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Send" }).disabled).toBe(true);
+    fireEvent.keyDown(window, { key: "s", code: "KeyS", ctrlKey: true });
+    expect(create).not.toHaveBeenCalled();
+    set("Start", "08:00");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(shown().slice(1)).toEqual(["08:00", "2027-03-01", "08:45", "45 min"]);
+    set("End date", "2027-03-03");
+    expect(screen.getByRole("alert").textContent).toBe("A meeting can last 24 hours at most.");
+    set("End date", "2027-03-02");
+    expect(screen.getByRole("alert")).toBeTruthy(); // 24 h 45 min
+    set("End", "08:00");
+    expect(shown().at(-1)).toBe("24 h");
+    set("End", "");
+    expect(screen.getByRole("alert").textContent).toBe("Choose when the meeting ends.");
+    set("End", "07:00");
+    expect(await sent()).toEqual(["2027-03-01T08:00:00.000Z", "2027-03-02T07:00:00.000Z"]);
+  });
+
+  it("counts real time when the clocks change", async () => {
+    // Berlin, 28 March 2027: 02:00 becomes 03:00.
+    show("Europe/Berlin", {}, "2027-03-27");
+    set("Start", "23:00");
+    set("End date", "2027-03-28");
+    set("End", "05:00");
+    expect(shown().at(-1)).toBe("5 h");
+    expect(await sent()).toEqual(["2027-03-27T22:00:00.000Z", "2027-03-28T03:00:00.000Z"]);
+    cleanup();
+    // 31 October 2027: 03:00 becomes 02:00, so the same clock times are an hour longer; the length is kept when the day moves.
+    show("Europe/Berlin", {}, "2027-10-29");
+    set("Start", "23:00");
+    fireEvent.change(field("Length"), { target: { value: "480" } });
+    expect(shown().slice(2)).toEqual(["2027-10-30", "07:00", "8 h"]);
+    set("Date", "2027-10-30");
+    expect(shown().slice(2)).toEqual(["2027-10-31", "06:00", "8 h"]);
+  });
+
+  it("keeps an existing meeting's length and its very start, for a one-off, a series and one occurrence", async () => {
+    // The second 02:30 of 31 October in Berlin.
+    const long = { id: "m1", title: "Night shift", descriptionHtml: null, startAt: "2027-10-31T01:30:00Z", endAt: "2027-10-31T09:45:00Z", timeZone: "Europe/Berlin",
+      recurrence: null, invitees: [], joinCode: "123456789012" } as unknown as Meeting;
+    update.mockResolvedValue(long);
+    show("Europe/Berlin", { edit: long });
+    expect(shown()).toEqual(["2027-10-31", "02:30", "2027-10-31", "10:45", "8 h 15 min"]);
+    fireEvent.click(screen.getByRole("button", { name: "Send update" }));
+    await waitFor(() => expect(update).toHaveBeenCalledWith("m1", expect.objectContaining({ startAt: "2027-10-31T01:30:00.000Z", endAt: "2027-10-31T09:45:00.000Z" })));
+    cleanup();
+    update.mockClear();
+    show("Europe/Berlin", { edit: { ...long, recurrence: "FREQ=DAILY;COUNT=3" } as Meeting });
+    set("End", "09:00");
+    fireEvent.click(screen.getByRole("button", { name: "Send update" }));
+    await waitFor(() => expect(update).toHaveBeenCalledWith("m1", expect.objectContaining({ endAt: "2027-10-31T08:00:00.000Z", recurrence: "FREQ=DAILY;COUNT=3" })));
+    cleanup();
+    editOccurrence.mockResolvedValue(long);
+    show("Europe/Berlin", { edit: { ...long, recurrence: "FREQ=DAILY;COUNT=3", occurrenceStart: long.startAt } as Meeting });
+    set("Start", "22:00");
+    fireEvent.click(screen.getByRole("button", { name: "Send update" }));
+    await waitFor(() => expect(editOccurrence).toHaveBeenCalledWith("m1", long.startAt,
+      expect.objectContaining({ startAt: "2027-10-31T21:00:00.000Z", endAt: "2027-11-01T05:15:00.000Z" })));
+  });
+
+  it("keeps the length when a suggested time is taken", async () => {
+    show("UTC", { from: { id: "m0", title: "Plan", descriptionHtml: null, startAt: "2027-03-01T09:00:00Z", endAt: "2027-03-01T12:30:00Z", timeZone: "UTC", recurrence: null,
+      invitees: [{ userId: "an", email: null, displayName: "An", required: true, response: 0 }], joinCode: "1" } as unknown as Meeting });
+    fireEvent.click(await screen.findByRole("button", { name: "07:30" }));
+    expect(shown().slice(1)).toEqual(["07:30", "2027-03-01", "11:00", "3 h 30 min"]);
   });
 });

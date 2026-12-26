@@ -25,7 +25,7 @@ public sealed class CalendarsController(IMediator mediator) : ControllerBase
     [HttpPost("{ownerId:guid}/meetings")]
     public async Task<ApiResponse<CreatedMeetingDto>> Create(Guid ownerId, MeetingsController.MeetingBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new CreateMeetingFor(ownerId, new CreateMeeting(body.Title ?? "", body.DescriptionHtml, body.StartAt, body.EndAt,
-            body.TimeZone ?? "", body.Recurrence, body.Invitees ?? [], body.TeamId, body.ChannelId)), ct));
+            body.TimeZone ?? "", body.Recurrence, body.Invitees ?? [], body.TeamId, body.ChannelId, AgendaHtml: body.AgendaHtml)), ct));
 
     public sealed record MeetingChangeBody(string? Title, DateTimeOffset StartAt, DateTimeOffset EndAt, string? DescriptionHtml = null,
         IReadOnlyList<Guid>? AddUserIds = null, IReadOnlyList<Guid>? RemoveUserIds = null);

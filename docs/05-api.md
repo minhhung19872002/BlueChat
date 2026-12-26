@@ -48,6 +48,7 @@ Trong môi trường phát triển, OpenAPI (Swagger) có ở `/swagger`.
 
 679 endpoints.
 676 endpoints.
+675 endpoints.
 
 ### Activity
 
@@ -598,6 +599,7 @@ Trong môi trường phát triển, OpenAPI (Swagger) có ở `/swagger`.
 | POST | `/api/v1/meetings` | signed in |
 | POST | `/api/v1/meetings/availability` | signed in |
 | GET | `/api/v1/meetings/by-code/{code}` | signed in |
+| POST | `/api/v1/meetings/by-code/{code}/check` | signed in |
 | POST | `/api/v1/meetings/by-code/{code}/join` | signed in |
 | POST | `/api/v1/meetings/questions/{questionId:guid}/moderate` | signed in |
 | PUT | `/api/v1/meetings/questions/{questionId:guid}/reaction` | signed in |

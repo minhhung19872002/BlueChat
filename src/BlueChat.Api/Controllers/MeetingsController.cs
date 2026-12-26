@@ -12,9 +12,11 @@ namespace BlueChat.Api.Controllers;
 [SelfGuarded("A meeting is visible to its organiser, its invitees and its chat's members; changes are the organiser's (MeetingAccess).")]
 public sealed class MeetingsController(IMediator mediator) : ControllerBase
 {
+    /// <param name="AgendaHtml">The agenda (T-991): the meeting's shared notes, from the start or changed with the meeting; null leaves them alone.</param>
+    /// <param name="AgendaVersion">When changing a meeting: the version of the notes the agenda was written from.</param>
     public sealed record MeetingBody(string Title, string? DescriptionHtml, DateTimeOffset StartAt, DateTimeOffset EndAt, string TimeZone,
         string? Recurrence, IReadOnlyList<MeetingInviteeInput>? Invitees, Guid? TeamId = null, Guid? ChannelId = null, Guid? TemplateId = null,
-        Guid? LabelId = null, bool Instant = false);
+        Guid? LabelId = null, bool Instant = false, string? AgendaHtml = null, int AgendaVersion = 0);
 
     public sealed record ResponseBody(MeetingResponse Response, string? Note = null, DateTimeOffset? OccurrenceStart = null);
 
@@ -22,7 +24,7 @@ public sealed class MeetingsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<CreatedMeetingDto>> Create(MeetingBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new CreateMeeting(body.Title ?? "", body.DescriptionHtml, body.StartAt, body.EndAt, body.TimeZone ?? "",
             body.Recurrence, body.Invitees ?? [], body.TeamId, body.ChannelId, body.TemplateId, body.LabelId,
-            body.Instant), ct));
+            body.Instant, body.AgendaHtml), ct));
 
     /// <summary>My meetings that overlap [from, to) (at most 62 days).</summary>
     [HttpGet]
@@ -69,6 +71,11 @@ public sealed class MeetingsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<MeetingLobbyDto>> ByCode(string code, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new GetMeetingByCode(code), ct));
 
+    /// <summary>Whether this ID and passcode let me in (T-999), without joining; a wrong ID and a wrong passcode answer alike.</summary>
+    [HttpPost("by-code/{code}/check")]
+    public async Task<ApiResponse<bool>> CheckCode(string code, JoinBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new CheckMeetingCode(code, body.Passcode), ct));
+
     [HttpPost("by-code/{code}/join")]
     public async Task<ApiResponse<MeetingDto>> Join(string code, JoinBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new JoinMeetingByCode(code, body.Passcode), ct));
@@ -85,7 +92,7 @@ public sealed class MeetingsController(IMediator mediator) : ControllerBase
     [HttpPut("{meetingId:guid}")]
     public async Task<ApiResponse<MeetingDto>> Update(Guid meetingId, MeetingBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new UpdateMeeting(meetingId, body.Title ?? "", body.DescriptionHtml, body.StartAt, body.EndAt,
-            body.TimeZone ?? "", body.Recurrence, body.Invitees ?? []), ct));
+            body.TimeZone ?? "", body.Recurrence, body.Invitees ?? [], body.AgendaHtml, body.AgendaVersion), ct));
 
     /// <summary>"Delete recap content" (T-340): the meeting's recordings and notes, for its organisers; how many parts were deleted.</summary>
     [HttpDelete("{meetingId:guid}/recap")]

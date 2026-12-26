@@ -16,9 +16,9 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 const { default: MeetPage } = await import("./MeetPage");
 
-const show = () => render(
+const show = (state?: unknown) => render(
   <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-    <MemoryRouter initialEntries={["/meet/123456789012"]}><Routes><Route path="/meet/:code" element={<MeetPage />} /></Routes></MemoryRouter>
+    <MemoryRouter initialEntries={[{ pathname: "/meet/123456789012", state }]}><Routes><Route path="/meet/:code" element={<MeetPage />} /></Routes></MemoryRouter>
   </QueryClientProvider>);
 
 describe("joining a meeting by its link", () => {
@@ -34,6 +34,15 @@ describe("joining a meeting by its link", () => {
     fireEvent.click(button);
     await waitFor(() => expect(prepare).toHaveBeenCalledWith("chat-m1", "All hands"));
     expect(join).toHaveBeenCalledWith("123456789012", "Ab3dEf");
+  });
+
+  it("has the passcode already when it was given with the ID (T-999)", async () => {
+    byCode.mockResolvedValue({ id: "m1", title: "All hands", startAt: "2026-12-10T07:30:00Z", endAt: "2026-12-10T08:00:00Z", timeZone: "UTC",
+      organizerName: "Boss", cancelled: false, needsPasscode: true, conversationId: null });
+    join.mockResolvedValue({ id: "m1", title: "All hands", conversationId: "chat-m1" });
+    show({ passcode: "Ab3dEf" });
+    fireEvent.click(await screen.findByRole("button", { name: "Join" }));
+    await waitFor(() => expect(join).toHaveBeenCalledWith("123456789012", "Ab3dEf"));
   });
 
   it("shows how many are in and whether the organiser is, only when the meeting says so (T-604)", async () => {
