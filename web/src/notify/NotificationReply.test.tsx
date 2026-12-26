@@ -1,6 +1,7 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { clearNotifications } from "../test/clearNotifications";
 import "../i18n";
 
 const { activityRead, replyToPost, sendMessage, chatMessageNotice, latestActivity, events } = vi.hoisted(() => ({ activityRead: vi.fn(() => Promise.resolve()), replyToPost: vi.fn(), latestActivity: vi.fn(), sendMessage: vi.fn(), chatMessageNotice: vi.fn(), events: new Set<(event: unknown) => void>() }));
@@ -22,7 +23,7 @@ beforeEach(() => {
     removeEventListener: (_: string, l: (event: { data: unknown }) => void) => host.delete(l) } };
   useSession.setState({ me: { userId: "me" } as never });
 });
-afterEach(() => { cleanup(); vi.clearAllMocks(); delete (window as unknown as { chrome?: unknown }).chrome; });
+afterEach(async () => { cleanup(); await clearNotifications(); vi.clearAllMocks(); delete (window as unknown as { chrome?: unknown }).chrome; });
 
 const show = () => render(<MemoryRouter initialEntries={["/chat"]}><InAppNotifications /></MemoryRouter>);
 const say = (data: unknown) => act(async () => { host.forEach((listener) => listener({ data })); await Promise.resolve(); });

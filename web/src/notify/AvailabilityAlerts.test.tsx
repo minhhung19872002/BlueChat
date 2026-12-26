@@ -1,5 +1,6 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { clearNotifications } from "../test/clearNotifications";
 import "../i18n";
 
 type Listener = () => void;
@@ -18,7 +19,7 @@ vi.mock("../desktop/bridge", () => ({ inDesktopApp: () => false, notifyHost }));
 
 const { AvailabilityAlerts, alertPeople, setAvailabilityAlert, syncAvailabilityAlerts } = await import("./AvailabilityAlerts");
 
-afterEach(() => { cleanup(); localStorage.removeItem("bc.presence.alerts"); state.known.clear(); state.listeners.clear(); notifyHost.mockClear(); });
+afterEach(async () => { cleanup(); await clearNotifications(); localStorage.removeItem("bc.presence.alerts"); state.known.clear(); state.listeners.clear(); notifyHost.mockClear(); });
 
 const change = (id: string, availability: number) => act(() => { state.known.set(id, { availability }); state.listeners.forEach((listener) => listener()); });
 
