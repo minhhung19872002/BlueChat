@@ -53,7 +53,9 @@ export function BreakoutPanel({ meetingId, call, invitees = [], inConversation =
   const participants = call?.participants ?? invitees.map((i) => ({ userId: i.userId, displayName: i.displayName, response: CallResponse.Joined, role: CallRole.Attendee }));
   const people = participants.filter((p) => p.response === CallResponse.Joined && p.role !== 0 && p.role !== 3 && !managerIds.has(p.userId));
   // Presenters an organiser may make managers (T-714: "first invite them to the meeting and make them a presenter").
-  const presenters = participants.filter((p) => p.role === CallRole.Presenter && p.response === CallResponse.Joined);
+  // In the meeting those who are in it, before it the invited ones (T-976).
+  const presenters: { userId: string; displayName?: string | null }[] = call
+    ? participants.filter((p) => p.role === CallRole.Presenter && p.response === CallResponse.Joined) : state?.presenters ?? [];
   // "Only one breakout manager can take control of breakout rooms at a time" (T-714): the others see who has it and may take it.
   const waiting = state?.manages === true && state.inControl === false;
   const time = new Intl.DateTimeFormat(i18n.language, { timeStyle: "short" });

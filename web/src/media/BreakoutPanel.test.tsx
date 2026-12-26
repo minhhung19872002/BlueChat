@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../i18n";
@@ -174,6 +175,37 @@ describe("breakout rooms set up before the meeting (T-715)", () => {
     expect(screen.getByText("Rooms open during the meeting.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Open rooms" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Join" })).toBeNull();
+  });
+
+  it("lets the organiser choose who will manage the rooms, among the invited presenters (T-976)", async () => {
+    const before = { ...rooms(false), manages: true, inControl: true, managers: [], presenters: [{ userId: "cy", displayName: "Cy" }] };
+    breakouts.mockResolvedValue(before);
+    setBreakoutManagers.mockResolvedValue({ ...before, managers: [{ userId: "cy", displayName: "Cy" }] });
+    render(<BreakoutPanel meetingId="m1" invitees={[{ userId: "an", displayName: "An" }, { userId: "cy", displayName: "Cy" }]} onClose={() => undefined} />);
+    const managers = await screen.findByRole("group", { name: "Presenters who manage rooms" });
+    expect(within(managers).queryByLabelText("An")).toBeNull();
+    fireEvent.click(within(managers).getByLabelText("Cy"));
+    await waitFor(() => expect(setBreakoutManagers).toHaveBeenCalledWith("m1", ["cy"]));
+    await waitFor(() => expect(within(screen.getByRole("group", { name: "Who goes where" })).queryByLabelText("Cy")).toBeNull());
+  });
+});
+
+describe("the panel opened from the calendar (BUG-247)", () => {
+  it("shows the rooms on the dialog's own surface, not on the call's dark one", async () => {
+    const style = document.head.appendChild(document.createElement("style"));
+    style.textContent = readFileSync("src/media/calls.css", "utf8");
+    try {
+      breakouts.mockResolvedValue(rooms(false));
+      const backgroundIn = async (frame?: string) => {
+        const view = render(<BreakoutPanel meetingId="m1" frame={frame} invitees={[{ userId: "an", displayName: "An" }]} onClose={() => undefined} />);
+        const room = (await screen.findAllByRole("listitem"))[0]!;
+        const background = getComputedStyle(room).backgroundColor;
+        view.unmount();
+        return background;
+      };
+      expect(await backgroundIn()).toBe("rgb(36, 52, 79)");
+      expect(await backgroundIn("bc-meeting-dialog")).not.toBe("rgb(36, 52, 79)");
+    } finally { style.remove(); }
   });
 });
 

@@ -240,7 +240,9 @@ export interface BreakoutState { meetingId: string; mainConversationId: string; 
   autoMove?: boolean;
   /** I run the rooms (an organiser or a breakout room manager), I am in control of them now, who took control, the managers (T-714). */
   manages?: boolean; inControl?: boolean; controller?: { userId: string; displayName: string } | null;
-  managers?: { userId: string; displayName: string }[] }
+  managers?: { userId: string; displayName: string }[];
+  /** For the organisers: the invited presenters, whom they may make managers before the meeting too (T-976). */
+  presenters?: { userId: string; displayName: string }[] }
 
 /** Each time a meeting met (one call of its chat), for picking an attendance report (T-176). */
 export interface MeetingRoom { callId: string; startedAt: string; endedAt: string | null; people: number }

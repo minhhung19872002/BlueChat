@@ -525,6 +525,11 @@
 .bc-call-breakout-assign { display: grid; gap: 0.3rem; border: 0; padding: 0; margin: 0; }
 .bc-call-breakout-assign label { display: flex; justify-content: space-between; gap: 0.5rem; align-items: center; }
 .bc-call-breakouts button { border: 0; border-radius: 0.4rem; padding: 0.3rem 0.7rem; cursor: pointer; }
+/* The same panel as a dialog in the calendar stands on a light surface (BUG-247): its colours and its buttons are the dialog's. */
+.bc-meeting-dialog.bc-call-breakouts header { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.bc-meeting-dialog.bc-call-breakouts .bc-call-breakout-rooms li { background: transparent; border: 1px solid var(--bc-border); }
+.bc-meeting-dialog.bc-call-breakouts button:not(.bc-primary) { border: 1px solid var(--bc-border); background: var(--bc-bg); color: var(--bc-text); }
+.bc-meeting-dialog.bc-call-breakouts .bc-call-breakout-assign label { display: flex; }
 .bc-call-announce {
   position: fixed;
   inset-block-start: 3.5rem;
