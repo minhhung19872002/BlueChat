@@ -2,7 +2,7 @@
 // four slots a call starts with. Every tile must show its own person's moving video: each sender films at a width of its own, so a
 // tile that showed someone else would have the wrong picture size.
 // Start: dotnet run --project tools/CallLab -- --ip 127.0.0.1   and   cd web && npx vite --port 5391   then: node web-grid-lab.mjs
-// SENDERS=12 how many cameras. EDGE_URL=http://127.0.0.1:5299/ also puts a view-only attendee on an edge lab (CLAUDE.md, cascading).
+// SENDERS=12 how many cameras (4 to 16). EDGE_URL=http://127.0.0.1:5299/ also puts a view-only attendee on an edge lab (CLAUDE.md, cascading).
 // CHROMIUM=<path> uses that browser instead of Playwright's own.
 import { chromium } from 'playwright';
 import { randomUUID } from 'node:crypto';
@@ -23,10 +23,11 @@ const wait = (page, fn, arg, ms = 20000) => page.waitForFunction(fn, arg, { time
 const senders = await launch(), viewers = await launch();
 const pages = [];
 
-/** A camera at a low resolution, its width its own: 256, 272, 288 … */
+const widthOf = (i) => 320 - 16 * i;
+/** A camera at a low resolution, its width its own: 320, 304, 288 … (the fake camera scales down only). */
 async function sender(i, extra = '') {
   const page = await senders.newPage();
-  const width = 256 + 16 * i;
+  const width = widthOf(i);
   await page.goto(`${lab}?call=${call}&name=S${String(i).padStart(2, '0')}&tiles=1&w=${width}${extra}`);
   await page.waitForFunction(() => typeof window.callResult === 'function', null, { timeout: 30000 });
   pages.push(page);
@@ -55,10 +56,9 @@ async function watchTiles(page, ms = 4000) {
   return Object.entries(after).map(([name, now]) => ({ name, width: now?.width ?? 0, frames: now ? now.frames - (before[name]?.frames ?? 0) : 0 }));
 }
 
-const widthOf = (name) => 256 + 16 * Number(name.slice(1));
 /** Every tile moves (at least five frames a second: this is one machine doing everything) and is its own person's. */
 function judge(tiles, count, what) {
-  const still = tiles.filter((t) => t.frames < 20), wrong = tiles.filter((t) => t.width !== 0 && t.width !== widthOf(t.name));
+  const still = tiles.filter((t) => t.frames < 20), wrong = tiles.filter((t) => t.width !== 0 && t.width !== widthOf(Number(t.name.slice(1))));
   check(tiles.length === count && still.length === 0 && wrong.length === 0, `${what}: ${tiles.length} tiles, fewest frames in 4 s ${Math.min(...tiles.map((t) => t.frames))}`
     + (still.length ? `, still: ${still.map((t) => t.name)}` : '') + (wrong.length ? `, not their own: ${JSON.stringify(wrong)}` : ''));
 }
@@ -78,7 +78,7 @@ async function flowing(page, ms = 3000) {
 const switches = async (name) => (await (await fetch(new URL('status', lab))).json()).find((r) => r.call === call).participants.find((p) => p.name === name).videoSlotSwitches;
 const choose = async (page, value) => {
   await page.locator('.bc-call-controls button').filter({ has: page.locator('.anticon-appstore') }).click();
-  await page.locator('.bc-call-view-menu select').first().selectOption(value);
+  await page.locator('.bc-call-view-menu select:has(option[value="9"])').selectOption(value);
   await page.locator('.bc-call-controls button').filter({ has: page.locator('.anticon-appstore') }).click();
 };
 
