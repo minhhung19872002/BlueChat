@@ -12,9 +12,20 @@ using Microsoft.Extensions.Logging;
 namespace BlueChat.Infrastructure.Chat;
 
 /// <summary>Body of a scheduled message as stored in <c>chat.scheduled_messages.draft</c>.</summary>
-public sealed record ScheduledDraft(string Text, MessageImportance Importance, Guid? ReplyToMessageId, string? Html = null)
+public sealed record ScheduledDraft(string Text, MessageImportance Importance, Guid? ReplyToMessageId, string? Html = null, ScheduledPostDraft? Post = null)
 {
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+}
+
+/// <summary>What else a scheduled channel post or reply carries (T-986). <c>AlsoToChannel</c>: a reply for "Thread and channel" (T-078).</summary>
+public sealed record ScheduledPostDraft(string? Subject = null, string? AnnouncementColor = null, Guid? AnnouncementImageId = null,
+    IReadOnlyList<Guid>? AttachmentIds = null, bool AlsoToChannel = false);
+
+/// <summary>Sends a scheduled channel post or reply as the current user, through the same requests as one written now (T-986).</summary>
+public interface IScheduledPostSender
+{
+    /// <summary>The id of the message it became. An <see cref="AppException"/> says why it may not be sent.</summary>
+    Task<Guid> SendAsync(ScheduledMessage row, ScheduledDraft draft, string? dlpOverrideReason, CancellationToken ct);
 }
 
 /// <summary>Sends scheduled messages that are due (T-030). Due rows are claimed with <c>FOR UPDATE SKIP LOCKED</c> and
@@ -71,7 +82,11 @@ public sealed class ScheduledSender(BlueChatDbContext db, IServiceScopeFactory s
 
                 notices.Add(new UserEvent(Guid.CreateVersion7(), row.TenantId, row.SenderId,
                     failure is null ? "chat.scheduled.sent" : "chat.scheduled.failed",
-                    JsonSerializer.SerializeToElement(new { id = row.Id, conversationId = row.ConversationId, code = failure, text = failure is null ? null : Preview(row) }), now));
+                    JsonSerializer.SerializeToElement(new
+                    {
+                        id = row.Id, conversationId = row.ConversationId, code = failure, text = failure is null ? null : Preview(row),
+                        teamId = row.TeamId, channelId = row.ChannelId,
+                    }), now));
             }
 
             await db.SaveChangesAsync(ct);
@@ -93,23 +108,32 @@ public sealed class ScheduledSender(BlueChatDbContext db, IServiceScopeFactory s
         return text.Length <= 140 ? text : text[..(char.IsHighSurrogate(text[139]) ? 139 : 140)] + "…";
     }
 
-    /// <summary>Returns null when sent, otherwise the error code that stopped it.</summary>
-    private async Task<string?> SendAsync(ScheduledMessage row, CancellationToken ct)
+    /// <summary>Sends a row its caller has locked, as its sender, and marks it sent. Whatever stops it is thrown.</summary>
+    public async Task DeliverAsync(ScheduledMessage row, string? dlpOverrideReason, CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
         var failure = await scope.ServiceProvider.GetRequiredService<JobIdentity>().ActAsAsync(row.TenantId, row.SenderId, ct);
         if (failure != ResolveFailure.None)
         {
-            return failure == ResolveFailure.TenantSuspended ? "tenant_suspended" : "user_locked";
+            throw AppException.Forbidden(failure == ResolveFailure.TenantSuspended ? "tenant_suspended" : "user_locked");
         }
 
         var draft = JsonSerializer.Deserialize<ScheduledDraft>(row.Draft, ScheduledDraft.Json)!;
+        row.SentMessageId = row.ChannelId is not null
+            ? await scope.ServiceProvider.GetRequiredService<IScheduledPostSender>().SendAsync(row, draft, dlpOverrideReason, ct)
+            : (await scope.ServiceProvider.GetRequiredService<IMessageStore>().StoreAsync(new StoreMessageRequest(
+                row.ConversationId, row.ClientMessageId, draft.Text, draft.Importance, draft.ReplyToMessageId, BodyHtml: draft.Html,
+                DlpOverrideReason: dlpOverrideReason), ct)).Id;
+        row.Status = ScheduledMessageStatus.Sent;
+        row.FailureCode = null;
+    }
+
+    /// <summary>Returns null when sent, otherwise the error code that stopped it.</summary>
+    private async Task<string?> SendAsync(ScheduledMessage row, CancellationToken ct)
+    {
         try
         {
-            var stored = await scope.ServiceProvider.GetRequiredService<IMessageStore>().StoreAsync(new StoreMessageRequest(
-                row.ConversationId, row.ClientMessageId, draft.Text, draft.Importance, draft.ReplyToMessageId, BodyHtml: draft.Html), ct);
-            row.Status = ScheduledMessageStatus.Sent;
-            row.SentMessageId = stored.Id;
+            await DeliverAsync(row, null, ct);
             return null;
         }
         catch (AppException error)

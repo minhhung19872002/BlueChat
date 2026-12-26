@@ -157,7 +157,7 @@ internal static class ScheduledRules
 
     /// <summary>Locks the caller's row that waits or could not be sent. While the send worker holds the lock this waits, then reports that the
     /// message was already sent instead of changing it.</summary>
-    public static async Task<ScheduledMessage> LockUnsentAsync(BlueChatDbContext db, ICurrentUser currentUser, Guid id, CancellationToken ct)
+    public static async Task<ScheduledMessage> LockUnsentAsync(BlueChatDbContext db, ICurrentUser currentUser, Guid id, CancellationToken ct, bool inChannel = false)
     {
         // Not composed further: EF would wrap a composed query, and FOR UPDATE must stay at the top level.
         var rows = await db.ScheduledMessages.FromSql($"""
@@ -166,7 +166,8 @@ internal static class ScheduledRules
                 FOR UPDATE
                 """)
             .IgnoreQueryFilters().ToListAsync(ct);
-        var row = rows.SingleOrDefault() ?? throw AppException.NotFound("scheduled_message_not_found");
+        // A chat's routes do not reach what is scheduled in a channel (T-986), nor the other way round.
+        var row = rows.SingleOrDefault(item => item.ChannelId is not null == inChannel) ?? throw AppException.NotFound("scheduled_message_not_found");
         return row.Status is ScheduledMessageStatus.Pending or ScheduledMessageStatus.Failed ? row : throw AppException.Conflict("scheduled_message_not_pending");
     }
 
