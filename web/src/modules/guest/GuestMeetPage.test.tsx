@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "../../i18n";
 import { ApiError } from "../../api/errors";
 
@@ -12,17 +12,42 @@ vi.mock("../../api/guest", async (original) => ({
   guestRate: (...args: unknown[]) => guestRate(...(args as [])),
 }));
 // The node connection, without a node: the test closes it as the node would when the meeting ends.
-const { listeners } = vi.hoisted(() => ({ listeners: [] as ((snapshot: unknown) => void)[] }));
+const { listeners, made, joined, left, setMic } = vi.hoisted(() => ({ listeners: [] as ((snapshot: unknown) => void)[], made: vi.fn(),
+  joined: vi.fn((..._args: unknown[]): unknown => Promise.resolve()), left: vi.fn(), setMic: vi.fn() }));
 vi.mock("../../media/callConnection", async (original) => ({
   ...(await original<typeof import("../../media/callConnection")>()),
   CallConnection: class {
     onQuality: unknown = null;
     subscribe(listener: (snapshot: unknown) => void) { listeners.push(listener); }
-    join() { return Promise.resolve(); }
-    leave() { /* nothing to close */ }
+    constructor(...args: unknown[]) { made(...args); }
+    join(...args: unknown[]) { return joined(...args) as Promise<void>; }
+    leave() { left(); }
+    setMic(on: boolean) { setMic(on); }
   },
 }));
-afterEach(() => { cleanup(); vi.clearAllMocks(); vi.useRealTimers(); });
+/** The guest's devices: both open unless a test says how they fail. */
+let failing: string | null = null;
+const opened: MediaStreamTrack[] = [];
+class FakeStream {
+  constructor(private readonly tracks: MediaStreamTrack[] = []) {}
+  getTracks() { return this.tracks; }
+  getAudioTracks() { return this.tracks.filter((t) => t.kind === "audio"); }
+  getVideoTracks() { return this.tracks.filter((t) => t.kind === "video"); }
+  removeTrack(t: MediaStreamTrack) { this.tracks.splice(this.tracks.indexOf(t), 1); }
+}
+beforeEach(() => {
+  failing = null;
+  opened.length = 0;
+  vi.stubGlobal("MediaStream", FakeStream);
+  Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { enumerateDevices: () => Promise.resolve([]),
+    getUserMedia: (asked: MediaStreamConstraints) => {
+      if (failing) return Promise.reject(Object.assign(new Error(failing), { name: failing }));
+      const tracks = (["audio", "video"] as const).filter((kind) => asked[kind]).map((kind) => ({ kind, enabled: true, stop: vi.fn() }) as unknown as MediaStreamTrack);
+      opened.push(...tracks);
+      return Promise.resolve(new FakeStream(tracks));
+    } } });
+});
+afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 const { GuestMeetPage, GUEST_POLL_MS } = await import("./GuestMeetPage");
 
@@ -30,10 +55,17 @@ const show = (onSignIn = vi.fn()) => render(<MemoryRouter initialEntries={["/mee
   <Routes><Route path="/meet/:code" element={<GuestMeetPage onSignIn={onSignIn} />} /></Routes>
 </MemoryRouter>);
 
-const fill = () => {
+const fill = async () => {
   fireEvent.change(screen.getByLabelText("Your name"), { target: { value: " Vy " } });
   fireEvent.change(screen.getByLabelText("Passcode"), { target: { value: "abc123" } });
-  fireEvent.click(screen.getByRole("button", { name: "Join now" }));
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  await enter();
+};
+/** The devices, then in. */
+const enter = async () => {
+  const join = await screen.findByRole("button", { name: "Join now" });
+  await vi.waitFor(() => expect((join as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(join);
 };
 
 describe("joining a meeting without an account", () => {
@@ -44,7 +76,7 @@ describe("joining a meeting without an account", () => {
       .mockResolvedValueOnce({ pass: "p", state: 3, title: "Open day", ticket: null });
     show();
     expect(screen.getByText(/marked "Unverified"/)).toBeTruthy();
-    fill();
+    await fill();
     expect(await screen.findByText(/has not started yet/)).toBeTruthy();
     expect(guestJoin).toHaveBeenCalledWith("123456789012", "Vy", "abc123", undefined, false, { email: "", emailCode: "", captcha: "" });
     await act(async () => { await vi.advanceTimersByTimeAsync(GUEST_POLL_MS); });
@@ -58,7 +90,7 @@ describe("joining a meeting without an account", () => {
     guestJoin.mockResolvedValueOnce({ pass: "p", state: 1, title: "Open day", ticket: null, lobbyMessages: [
       { id: "m1", senderId: "o", senderName: "Organiser", text: "Starting in five minutes", sentAt: "2026-12-16T09:00:00Z" }] });
     show();
-    fill();
+    await fill();
     const chat = await screen.findByRole("region", { name: "Lobby chat" });
     expect(chat.textContent).toContain("Organiser");
     expect(chat.textContent).toContain("Starting in five minutes");
@@ -69,7 +101,7 @@ describe("joining a meeting without an account", () => {
     guestJoin.mockResolvedValueOnce({ pass: "p", state: 4, title: "Open day", ticket: null, consentMessage: "Recorded for training." })
       .mockResolvedValueOnce({ pass: "p", state: 1, title: "Open day", ticket: null });
     show();
-    fill();
+    await fill();
     expect(await screen.findByText("Recorded for training.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Agree and join" }));
     expect(await screen.findByText("Someone in the meeting will let you in soon.")).toBeTruthy();
@@ -82,7 +114,7 @@ describe("joining a meeting without an account", () => {
       .mockRejectedValueOnce(new ApiError(400, "guest_code_invalid", "That code isn't right. Check the mail and try again."))
       .mockResolvedValueOnce({ pass: "p", state: 1, title: "Open day", ticket: null });
     show();
-    fill();
+    await fill();
     fireEvent.change(await screen.findByLabelText("Email"), { target: { value: " vy@example.test " } });
     fireEvent.click(screen.getByRole("button", { name: "Send code" }));
     expect(await screen.findByText("We sent a 6-digit code to vy@example.test. It works for 10 minutes.")).toBeTruthy();
@@ -102,7 +134,7 @@ describe("joining a meeting without an account", () => {
       .mockResolvedValueOnce({ pass: "p", state: 7, title: "Open day", ticket: null, captchaImage: "data:image/png;base64,BBB" })
       .mockResolvedValueOnce({ pass: "p", state: 0, title: "Open day", ticket: null });
     show();
-    fill();
+    await fill();
     expect((await screen.findByRole("img", { name: "Characters to type" })).getAttribute("src")).toBe("data:image/png;base64,AAA");
     fireEvent.change(screen.getByLabelText("Characters"), { target: { value: " xxxxx " } });
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
@@ -121,7 +153,7 @@ describe("joining a meeting without an account", () => {
       listeners.length = 0;
       guestJoin.mockResolvedValueOnce({ pass: "p", state: 2, title: "Open day", ticket, survey });
       const view = show();
-      fill();
+      await fill();
       await vi.waitFor(() => expect(listeners.length).toBe(1));
       act(() => listeners[0]!({ state: "closed", closedReason: "ended" }));
       expect(await screen.findByText("You left the meeting.")).toBeTruthy();
@@ -143,9 +175,65 @@ describe("joining a meeting without an account", () => {
     guestJoin.mockRejectedValue(new ApiError(403, "anonymous_join_disabled", "This meeting does not let people join without an account."));
     const onSignIn = vi.fn();
     show(onSignIn);
-    fill();
+    await fill();
     expect((await screen.findByRole("alert")).textContent).toBe("This meeting does not let people join without an account.");
     fireEvent.click(screen.getByRole("button", { name: "Sign in instead" }));
     expect(onSignIn).toHaveBeenCalled();
+  });
+
+  const ticket = { callId: "call-9", ticket: "t", signalUrl: "wss://node", participant: "g1", expiresAt: "", role: 2, permissions: 31, meetingId: "m1" };
+
+  it("shows me my devices first and joins with what I chose (BUG-335)", async () => {
+    guestJoin.mockResolvedValue({ pass: "p", state: 2, title: "Open day", ticket });
+    show();
+    fireEvent.change(screen.getByLabelText("Your name"), { target: { value: "Vy" } });
+    fireEvent.change(screen.getByLabelText("Passcode"), { target: { value: "abc123" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Mute" }));
+    expect(screen.getByLabelText("Camera")).toBeTruthy();
+    expect(guestJoin).not.toHaveBeenCalled();
+    await enter();
+    await vi.waitFor(() => expect(joined).toHaveBeenCalled());
+    const media = joined.mock.calls[0]![2] as MediaStream;
+    expect(media.getTracks()).toEqual(opened);
+    await vi.waitFor(() => expect(setMic).toHaveBeenCalledWith(false));
+  });
+
+  it("lets me in to listen when nothing opens, and not to send what the meeting does not allow (BUG-335)", async () => {
+    failing = "NotAllowedError";
+    guestJoin.mockResolvedValue({ pass: "p", state: 2, title: "Open day", ticket });
+    const view = show();
+    await fill();
+    await vi.waitFor(() => expect(joined).toHaveBeenCalled());
+    expect((joined.mock.calls[0]![2] as MediaStream).getTracks()).toHaveLength(0);
+    expect(made.mock.calls[0]![2]).toBe(false);
+    view.unmount();
+
+    failing = null;
+    guestJoin.mockResolvedValue({ pass: "p", state: 2, title: "Open day", ticket: { ...ticket, permissions: 0 } });
+    show();
+    await fill();
+    await vi.waitFor(() => expect(joined).toHaveBeenCalledTimes(2));
+    expect((joined.mock.calls[1]![2] as MediaStream).getTracks()).toHaveLength(0);
+    expect(joined.mock.calls[1]![3]).toBe(false);
+    for (const track of opened) expect(track.stop).toHaveBeenCalled();
+  });
+
+  it("says so when the call cannot be reached, instead of connecting for ever; closes the devices when turned away (BUG-335)", async () => {
+    guestJoin.mockResolvedValueOnce({ pass: "p", state: 2, title: "Open day", ticket });
+    joined.mockImplementationOnce(() => Promise.reject(new Error("signal_unreachable")));
+    const view = show();
+    await fill();
+    expect((await screen.findByRole("alert")).textContent).toBe("The call service cannot be reached.");
+    expect(left).toHaveBeenCalled();
+    view.unmount();
+
+    opened.length = 0;
+    guestJoin.mockResolvedValueOnce({ pass: "p", state: 3, title: "Open day", ticket: null });
+    show();
+    await fill();
+    expect(await screen.findByText("You weren't let into the meeting.")).toBeTruthy();
+    expect(opened).toHaveLength(2);
+    for (const track of opened) expect(track.stop).toHaveBeenCalled();
   });
 });

@@ -1911,4 +1911,22 @@ describe("call view", () => {
     fireEvent.click(again);
     expect(localStorage.getItem("bc.call.bubbles")).toBeNull();
   });
+
+  it("says why my microphone or camera did not open, and tries them again (BUG-335)", () => {
+    const mine = { ...connection, setMic: vi.fn(), setCamera: vi.fn(() => Promise.resolve()), dismissTrouble: vi.fn() } as unknown as CallConnection;
+    const { rerender } = render(<CallView snapshot={{ ...snapshot, micOn: false, micTrouble: "refused" }} connection={mine} callId="call-1" onHangUp={() => undefined} />);
+    expect(screen.getByRole("alert").textContent).toContain("doesn't let this site use your microphone");
+    expect(screen.getByRole("alert").textContent).toContain("beside the site's address");
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(mine.setMic).toHaveBeenCalledWith(true);
+    expect(mine.setCamera).not.toHaveBeenCalled();
+    rerender(<CallView snapshot={{ ...snapshot, cameraTrouble: "busy" }} connection={mine} callId="call-1" onHangUp={() => undefined} />);
+    expect(screen.getByRole("alert").textContent).not.toContain("beside the site's address");
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(mine.setCamera).toHaveBeenCalledWith(true);
+    fireEvent.click(within(screen.getByRole("alert")).getByRole("button", { name: "Close" }));
+    expect(mine.dismissTrouble).toHaveBeenCalled();
+    rerender(<CallView snapshot={snapshot} connection={mine} callId="call-1" onHangUp={() => undefined} />);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
 });

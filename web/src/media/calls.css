@@ -949,3 +949,11 @@
 .bc-call-elsewhere p { margin: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.3rem 0.75rem; padding: 0.25rem 0.4rem 0.25rem 0.9rem;
   border-radius: 0.6rem; background: #1c2a40; font-size: 0.9rem; }
 .bc-call-elsewhere .bc-call-screen-live { position: static; }
+
+/* Why my microphone or camera did not open (BUG-335): in its place before joining, above the controls in a call. */
+.bc-call-trouble { box-sizing: border-box; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0.35rem 0.75rem; inline-size: fit-content;
+  max-inline-size: min(40rem, 100%); padding: 0.6rem 0.9rem; border-radius: 0.75rem; background: #1c2a40; color: #fff; font-size: 0.9rem; text-align: center; }
+.bc-call-trouble p { margin: 0; flex: 1 1 100%; }
+.bc-call-trouble button { padding: 0.35rem 1rem; border: 1px solid currentcolor; border-radius: 1rem; background: transparent; color: inherit; cursor: pointer; }
+.bc-call:not(.bc-prejoin) > .bc-call-trouble { grid-row: 1 / 4; grid-column: 1; align-self: end; justify-self: center; z-index: 4; margin-block-end: 0.75rem;
+  max-inline-size: min(40rem, calc(100% - 1rem)); box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 0.4); }

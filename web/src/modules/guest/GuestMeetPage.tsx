@@ -6,6 +6,9 @@ import { GuestState, guestJoin, type GuestJoin, guestReportQuality, guestRate } 
 import { CallConnection, VIDEO_TILES, type CallSnapshot } from "../../media/callConnection";
 import { CallSurvey } from "../../media/CallSurvey";
 import { CallView } from "../../media/CallView";
+import { dropDevices } from "../../media/openDevices";
+import { PreJoin, type PreJoinChoice } from "../../media/PreJoin";
+import { CallPermission } from "../../api/calls";
 import "../../media/calls.css";
 import "./GuestMeetPage.css";
 
@@ -14,6 +17,8 @@ export const GUEST_POLL_MS = 3000;
 
 type Step =
   | { kind: "form"; error?: string }
+  | { kind: "devices" }
+  | { kind: "asking" }
   | { kind: "waiting"; join: GuestJoin }
   | { kind: "consent"; join: GuestJoin }
   | { kind: "verify"; error?: string }
@@ -21,21 +26,26 @@ type Step =
   | { kind: "captcha"; image: string; error?: string }
   | { kind: "denied" }
   | { kind: "left"; survey?: string }
-  | { kind: "in"; connection: CallConnection; join: GuestJoin };
+  | { kind: "in"; connection: CallConnection; join: GuestJoin; speaker?: string; noAudio?: boolean };
 
 /**
  * Joining a meeting without an account (T-178, docs/00 D47): a name and the passcode, then waiting for the meeting to start
  * and in its lobby until someone lets them in; then the call itself. Guests have no chat, notes or Q&A (as in Teams).
- * A webinar registrant's own link (T-187) stands in for name and passcode: they go straight to waiting.
+ * A webinar registrant's own link (T-187) stands in for name and passcode. Everyone sees and chooses their devices before joining, as
+ * people with an account do, and joins without a microphone or camera when none opens (BUG-335).
  */
 export function GuestMeetPage({ onSignIn, webinarToken }: { onSignIn: () => void; webinarToken?: string }) {
   const { t } = useTranslation();
   const { code = "" } = useParams();
   const [name, setName] = useState("");
   const [passcode, setPasscode] = useState("");
-  const [step, setStep] = useState<Step>({ kind: "form" });
+  const [step, setStep] = useState<Step>({ kind: webinarToken ? "devices" : "form" });
   const [snapshot, setSnapshot] = useState<CallSnapshot | null>(null);
   const details = useRef({ name: "", passcode: "", consent: false, email: "", emailCode: "", captcha: "" });
+  /** The devices chosen before joining, open while I wait to be let in; the call takes them. */
+  const prepared = useRef<PreJoinChoice | null>(null);
+  const closeDevices = () => { prepared.current?.media.getTracks().forEach((track) => track.stop()); prepared.current = null; };
+  useEffect(() => closeDevices, []);
   // The CAPTCHA the organiser's policy may ask for (T-758).
   const [captcha, setCaptcha] = useState("");
   // Verifying my address (T-605): the address, then the code mailed to it.
@@ -54,7 +64,7 @@ export function GuestMeetPage({ onSignIn, webinarToken }: { onSignIn: () => void
       if (join.state === GuestState.CaptchaRequired && join.captchaImage) {
         setCaptcha("");
         setStep({ kind: "captcha", image: join.captchaImage, error: answered ? t("guest.captchaWrong") : undefined });
-      } else if (join.state === GuestState.Denied) setStep({ kind: "denied" });
+      } else if (join.state === GuestState.Denied) { closeDevices(); setStep({ kind: "denied" }); }
       else if (join.state === GuestState.ConsentRequired) setStep({ kind: "consent", join });
       else if (join.state === GuestState.VerificationRequired) { verifying.current = "verify"; setStep({ kind: "verify" }); }
       else if (join.state === GuestState.CodeSent) { verifying.current = "code"; setStep({ kind: "code" }); }
@@ -66,14 +76,20 @@ export function GuestMeetPage({ onSignIn, webinarToken }: { onSignIn: () => void
       // A wrong or old code keeps me where I was, to try again or ask for a new one.
       if (verifying.current === "code" && e instanceof ApiError && e.code.startsWith("guest_code_")) setStep({ kind: "code", error });
       else if (verifying.current === "verify" && e instanceof ApiError && e.code === "guest_email_invalid") setStep({ kind: "verify", error });
-      else setStep({ kind: "form", error });
+      else { closeDevices(); setStep({ kind: "form", error }); }
     }
   };
 
   const enter = (join: GuestJoin) => {
     const ticket = join.ticket!;
+    const choice = prepared.current;
+    prepared.current = null; // the call's to close from here
+    const permissions = ticket.permissions ?? 0;
+    const [mayTalk, mayShow] = [(permissions & CallPermission.Microphone) !== 0, (permissions & CallPermission.Camera) !== 0];
+    if (choice && !mayTalk) dropDevices(choice.media, "audio");
+    if (choice && !mayShow) dropDevices(choice.media, "video");
     // Reconnecting asks for a fresh ticket the same way (the pass keeps the same guest).
-    const connection = new CallConnection(ticket.participant, VIDEO_TILES, true, async () => {
+    const connection = new CallConnection(ticket.participant, VIDEO_TILES, mayShow && choice?.cameraOn !== false, async () => {
       const again = await (webinarToken ? guestJoin(code, "", "", webinarToken, details.current.consent)
         : guestJoin(code, details.current.name, details.current.passcode, undefined, details.current.consent,
         { email: details.current.email, emailCode: details.current.emailCode }));
@@ -83,16 +99,15 @@ export function GuestMeetPage({ onSignIn, webinarToken }: { onSignIn: () => void
     connection.subscribe(setSnapshot);
     // Guests' connections count in the call quality reports too (T-242).
     connection.onQuality = (summary) => void guestReportQuality(code, ticket.callId, summary).catch(() => undefined);
-    void connection.join(ticket.signalUrl, ticket.ticket).catch(() => undefined);
-    setStep({ kind: "in", connection, join });
+    void connection.join(ticket.signalUrl, ticket.ticket, choice?.media, mayTalk).then(() => {
+      if (!mayTalk || choice?.micOn === false) connection.setMic(false);
+    }).catch(() => {
+      // The node cannot be reached: back to the start, saying so.
+      connection.leave();
+      setStep({ kind: "form", error: t("call.unreachable") });
+    });
+    setStep({ kind: "in", connection, join, speaker: choice?.speaker, noAudio: choice?.noAudio });
   };
-
-  // With a registrant's link there is nothing to fill in.
-  useEffect(() => {
-    if (webinarToken) void ask();
-    // Once, on opening.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   // While waiting, ask again every few seconds.
   useEffect(() => {
@@ -117,24 +132,31 @@ export function GuestMeetPage({ onSignIn, webinarToken }: { onSignIn: () => void
 
   if (step.kind === "in" && snapshot && snapshot.state !== "closed") {
     return <CallView snapshot={snapshot} connection={step.connection} callId={step.join.ticket!.callId} role={step.join.ticket!.role ?? null}
-      permissions={step.join.ticket!.permissions ?? 0} onHangUp={() => leave(step)} />;
+      permissions={step.join.ticket!.permissions ?? 0} speaker={step.speaker} noAudio={step.noAudio} onHangUp={() => leave(step)} />;
+  }
+
+  if (step.kind === "devices") {
+    return <PreJoin title={t("guest.title")} onCancel={() => setStep(webinarToken ? { kind: "left" } : { kind: "form" })}
+      onJoin={(choice) => { prepared.current = choice; setStep({ kind: "asking" }); void ask(); }} />;
   }
 
   return (
     <main className="bc-guest" aria-label={t("guest.title")}>
       <h1>{t("guest.title")}</h1>
-      {step.kind === "form" && webinarToken && (step.error ? <p role="alert">{step.error}</p> : <p role="status">{t("call.connecting")}</p>)}
+      {step.kind === "form" && webinarToken && <><p role="alert">{step.error}</p>
+        <div className="bc-guest-actions"><button type="button" className="bc-primary" onClick={() => setStep({ kind: "devices" })}>{t("call.trouble.retry")}</button></div></>}
+      {step.kind === "asking" && <p role="status">{t("call.connecting")}</p>}
       {step.kind === "form" && !webinarToken && <form onSubmit={(e) => {
         e.preventDefault();
         details.current = { name: name.trim(), passcode: passcode.trim(), consent: false, email: "", emailCode: "", captcha: "" };
-        void ask();
+        setStep({ kind: "devices" });
       }}>
         <label>{t("guest.name")}<input value={name} maxLength={64} autoComplete="name" required onChange={(e) => setName(e.target.value)} /></label>
         <label>{t("meeting.passcode")}<input value={passcode} maxLength={32} autoComplete="off" required onChange={(e) => setPasscode(e.target.value)} /></label>
         {step.error && <p role="alert">{step.error}</p>}
         <p className="bc-guest-note">{t("guest.unverified")}</p>
         <div className="bc-guest-actions">
-          <button type="submit" className="bc-primary" disabled={!name.trim() || !passcode.trim()}>{t("guest.join")}</button>
+          <button type="submit" className="bc-primary" disabled={!name.trim() || !passcode.trim()}>{t("guest.next")}</button>
           <button type="button" onClick={onSignIn}>{t("guest.signIn")}</button>
         </div>
       </form>}
@@ -156,7 +178,7 @@ export function GuestMeetPage({ onSignIn, webinarToken }: { onSignIn: () => void
         <p className="bc-call-consent-text">{step.join.consentMessage || t("call.consentDefault")}</p>
         <div className="bc-guest-actions">
           <button type="button" className="bc-primary" onClick={() => { details.current = { ...details.current, consent: true }; void ask(); }}>{t("call.consentAgree")}</button>
-          <button type="button" onClick={() => setStep({ kind: "left" })}>{t("call.consentCancel")}</button>
+          <button type="button" onClick={() => { closeDevices(); setStep({ kind: "left" }); }}>{t("call.consentCancel")}</button>
         </div>
       </section>}
       {/* "Require unverified participants to verify their info before joining" (T-605): my address, then the code mailed to it. */}
