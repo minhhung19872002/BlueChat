@@ -3247,6 +3247,30 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   khi khởi động. Chưa cứu phần đã ghi của một bộ ghi bị sập.
 - Kiểm: `RecorderJobTests`, `RecordingTests`. Chưa thử tắt bộ ghi trong container thật.
 
+## D141. Nhận câu trả lời lời mời họp từ nút của ứng dụng lịch (2026-12-26, T-977, BUG-270)
+
+- **Địa chỉ trả lời.** Ứng dụng lịch gửi câu trả lời (iMIP `METHOD:REPLY`) tới ORGANIZER của lời mời. Khi có `BC_MEETING_REPLY_DOMAIN` và
+  `BC_INBOUND_MAIL_SECRET`, ORGANIZER và `Reply-To` trong thư của mỗi người là địa chỉ riêng của họ: `r-<mã người được mời>-<96 bit ngẫu nhiên>@<miền>`.
+  Tên hiển thị vẫn là người tổ chức. Thiếu một trong hai biến: thư mời y như trước. Cái giá: lịch của người được mời hiện địa chỉ này thay cho địa chỉ
+  thư của người tổ chức.
+- **Không dùng lại token của liên kết trả lời** (T-144): token Data Protection dài hơn 64 ký tự cho phép trước dấu @, phân biệt hoa thường và hết hạn.
+  Mã ngẫu nhiên nằm ở `meeting.invitees.reply_token`, có cùng ý nghĩa: ai giữ thư mời của một người thì trả lời được thay người đó. So sánh trong thời gian cố định.
+- **Địa chỉ không đổi giữa chừng.** Ứng dụng lịch chỉ nhận bản cập nhật từ đúng ORGANIZER nó đã biết. Địa chỉ được chọn ở thư mời đầu tiên; người đã được
+  mời trước khi khai miền giữ địa chỉ cũ. Vì thế cũng đừng đổi hay bỏ miền khi còn cuộc họp sắp tới.
+- **Giao thư.** Hệ thống thư gọi `POST /api/v1/inbound/meeting-reply?to=<người nhận trong phong bì>`, thân là thư thô, cùng khoá với thư vào kênh (T-754), tối đa
+  1 MB. Trả 4xx thì hệ thống thư trả thư lại cho người gửi; đã nhận nhưng không ghi (`Duplicate`, `Outdated`, `Cancelled`) vẫn là 200.
+- **Ai trả lời.** Chỉ địa chỉ nhận quyết định; `From` không được tin và không được xét. ATTENDEE phải đúng là người được mời: người được chuyển tiếp thư mời bị
+  từ chối, không bị tính thành câu trả lời của người được mời.
+- **Thư nào còn tính** (RFC 5546 mục 2.1.5): SEQUENCE thấp hơn thư mời mới nhất đã gửi cho người đó về đúng cuộc họp hoặc buổi đó thì bỏ. Không so với SEQUENCE của
+  cuộc họp, vì đổi một buổi làm số đó tăng mà các buổi khác không đổi. DTSTAMP (`replied_at`) xếp thứ tự các câu trả lời của một người: thư lặp hoặc đến trễ không
+  đè câu mới hơn; đồng hồ người gửi chạy trước quá 1 giờ thì tính là bây giờ. Thứ tự này chỉ giữa các thư với nhau, không so với câu trả lời trong ứng dụng. Hai
+  thư của một người được xử lý đúng cùng lúc thì không có khoá: thư ghi sau thắng.
+- **Một buổi của chuỗi** theo RECURRENCE-ID: người trong tổ chức thì ghi vào `meeting.occurrence_responses`. Bảng đó theo người dùng, nên khách ngoài không có chỗ
+  ghi: thư bị trả lại chứ không tính cho cả chuỗi. TZID lạ (Outlook dùng tên hiển thị) thì đọc theo múi giờ của cuộc họp.
+- **Ghi câu trả lời** ở một chỗ (`InvitationAnswers`) cho cả liên kết và thư: người trong tổ chức đi qua đúng lệnh trả lời trong ứng dụng (BUG-270).
+- Kiểm bằng thư tự viết theo hình dạng của Outlook (MS-OXCICAL) và Google Calendar (Google không công bố, viết theo hiểu biết). **Chưa thử với Outlook, Gmail
+  hay mail server thật.**
+
 ## D143. Theo dõi mọi bài đăng mới của kênh: tính khi đọc (2026-12-26, T-981)
 
 - Kênh có thể có 25.000 người, nên bài mới không ghi một dòng theo dõi cho mỗi người. `team.channel_preferences.follow_new_posts_since` giữ lúc bật (rỗng

@@ -13,7 +13,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace BlueChat.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(BlueChatDbContext))]
-    [Migration("20261226041943_FollowNewPosts")]
+    [Migration("20261226043840_FollowNewPosts")]
     partial class FollowNewPosts
     {
         /// <inheritdoc />
@@ -4978,6 +4978,15 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("removed_from_calendar");
 
+                    b.Property<DateTimeOffset?>("RepliedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("replied_at");
+
+                    b.Property<string>("ReplyToken")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("reply_token");
+
                     b.Property<bool>("Required")
                         .HasColumnType("boolean")
                         .HasColumnName("required");
@@ -5351,6 +5360,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("OriginalStart")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("original_start");
+
+                    b.Property<DateTimeOffset?>("RepliedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("replied_at");
 
                     b.Property<int>("Response")
                         .HasColumnType("integer")

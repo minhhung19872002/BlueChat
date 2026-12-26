@@ -6,7 +6,8 @@ namespace BlueChat.Application.Features.Meetings;
 /// <summary>
 /// Expands the RRULE subset BlueChat schedules (<see cref="MeetingRules.IsRecurrence"/>; RFC 5545 §3.3.10) into the
 /// occurrences that fall in a range. Expansion is in the meeting's own time zone (09:00 stays 09:00 across DST) and each
-/// occurrence is then turned into UTC; a local time that does not exist on a DST day moves forward like the clock does.
+/// occurrence is then turned into UTC the way invitees' calendars do (§3.3.5): a local time the clock skips takes the offset before the
+/// gap (02:30 becomes 03:30), one it shows twice is the first of the two.
 /// </summary>
 public static class Recurrence
 {
@@ -19,121 +20,136 @@ public static class Recurrence
             return meeting.EndAt;
         }
 
-        var rule = meeting.Recurrence.ToUpperInvariant();
-        if (!rule.Contains("COUNT=", StringComparison.Ordinal) && !rule.Contains("UNTIL=", StringComparison.Ordinal))
+        var rule = Parse(meeting.Recurrence);
+        if (rule.Count is null && rule.Until is null)
         {
             return null;
         }
 
-        var last = Occurrences(meeting.StartAt, meeting.TimeZone, meeting.Recurrence, meeting.StartAt, meeting.StartAt.AddYears(10))
-            .DefaultIfEmpty(meeting.StartAt).Max();
+        var last = Starts(meeting.StartAt, meeting.TimeZone, rule, DateTimeOffset.MaxValue).DefaultIfEmpty(meeting.StartAt).Last();
         return last + (meeting.EndAt - meeting.StartAt);
     }
 
-
-    private sealed record Rule(string Freq, int Interval, int? Count, DateTime? Until, List<(int Nth, DayOfWeek Day)> ByDay, int? ByMonthDay, int? BySetPos);
-
-    /// <summary>Occurrence starts (UTC) in [from, to), at most <paramref name="limit"/>; the first is the meeting's own start.</summary>
-    public static IReadOnlyList<DateTimeOffset> Occurrences(DateTimeOffset start, string timeZone, string rrule, DateTimeOffset from, DateTimeOffset to,
-        int limit = 500)
+    /// <summary>
+    /// A series as it is kept (BUG-277): from its first meeting — the day chosen may not be one the rule meets on, and an invitation's DTSTART
+    /// must be (§3.8.5.3) — and with a rule every calendar reads as this one does: an UNTIL in UTC, a whole last day included, and the month of a
+    /// yearly rule that names days. Null when the rule never meets.
+    /// </summary>
+    public static (DateTimeOffset Start, DateTimeOffset End, string Rule)? Align(DateTimeOffset start, DateTimeOffset end, string timeZone, string rrule)
     {
         var zone = TimeZoneInfo.FindSystemTimeZoneById(timeZone);
         var rule = Parse(rrule);
-        if (rrule.Contains("UNTIL=", StringComparison.Ordinal) && rrule.Split(';').First(p => p.StartsWith("UNTIL=", StringComparison.Ordinal)).EndsWith('Z')
-            && rule.Until is { } untilUtc)
+        if (rule.Freq == "YEARLY" && rule.ByMonth is null && (rule.ByDay.Count > 0 || rule.ByMonthDay is not null))
         {
-            rule = rule with { Until = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(untilUtc, DateTimeKind.Utc), zone) };
+            rrule += $";BYMONTH={TimeZoneInfo.ConvertTime(start, zone).Month}";
         }
 
+        if (rule is { Until: { } until, UntilUtc: false })
+        {
+            var utc = ToUtc(until.Date.AddDays(1).AddSeconds(-1), zone).UtcDateTime.ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture);
+            rrule = string.Join(';', rrule.Split(';').Select(p => p.StartsWith("UNTIL=", StringComparison.Ordinal) ? "UNTIL=" + utc : p));
+        }
+
+        foreach (var first in Starts(start, timeZone, Parse(rrule), DateTimeOffset.MaxValue))
+        {
+            return (first, first + (end - start), rrule);
+        }
+
+        return null;
+    }
+
+    private sealed record Rule(string Freq, int Interval, int? Count, DateTime? Until, bool UntilUtc, List<(int Nth, DayOfWeek Day)> ByDay, int? ByMonthDay,
+        int? BySetPos, int? ByMonth);
+
+    /// <summary>Occurrence starts (UTC) in [from, to), at most <paramref name="limit"/>; the first is the meeting's own start.</summary>
+    public static IReadOnlyList<DateTimeOffset> Occurrences(DateTimeOffset start, string timeZone, string rrule, DateTimeOffset from, DateTimeOffset to,
+        int limit = 500) => [.. Starts(start, timeZone, Parse(rrule), to).Where(o => o >= from).Take(limit)];
+
+    /// <summary>Every occurrence start (UTC) before <paramref name="to"/>, in order.</summary>
+    private static IEnumerable<DateTimeOffset> Starts(DateTimeOffset start, string timeZone, Rule rule, DateTimeOffset to)
+    {
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(timeZone);
+        var until = rule is { Until: { } untilUtc, UntilUtc: true }
+            ? TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(untilUtc, DateTimeKind.Utc), zone) : rule.Until;
         var local = TimeZoneInfo.ConvertTime(start, zone).DateTime;
-        var time = local.TimeOfDay;
-        var result = new List<DateTimeOffset>();
+        // No day after this one can count. A rule may never meet again, or at all, so the walk ends by the calendar too (BUG-278).
+        var lastDay = to.Year > LastYear ? new DateTime(LastYear, 12, 31) : to.UtcDateTime.Date.AddDays(2);
+        lastDay = until < lastDay ? until.Value.Date : lastDay;
         var produced = 0;
         // Walk period by period (day, week, month or year), each period giving its candidate days in order.
-        for (var period = 0; period < 20_000; period++)
+        for (var period = 0; period < 20_000 && PeriodStart(rule, local.Date, period) is { } from && from <= lastDay; period++)
         {
-            foreach (var day in Candidates(rule, local.Date, period))
+            foreach (var day in Candidates(rule, local.Date, from))
             {
                 if (day < local.Date)
                 {
                     continue;
                 }
 
-                var wall = day + time;
-                if (rule.Until is { } until && wall > until)
+                var wall = day + local.TimeOfDay;
+                if (wall > until || produced >= rule.Count)
                 {
-                    return result;
-                }
-
-                if (rule.Count is { } count && produced >= count)
-                {
-                    return result;
+                    yield break;
                 }
 
                 produced++;
-                var utc = ToUtc(wall, zone);
+                var utc = day == local.Date ? start.ToUniversalTime() : ToUtc(wall, zone);
                 if (utc >= to)
                 {
-                    return result;
+                    yield break;
                 }
 
-                if (utc >= from)
-                {
-                    result.Add(utc);
-                    if (result.Count >= limit)
-                    {
-                        return result;
-                    }
-                }
+                yield return utc;
             }
         }
-
-        return result;
     }
+
+    private const int LastYear = 9000;
 
     private static DateTimeOffset ToUtc(DateTime wall, TimeZoneInfo zone)
     {
-        while (zone.IsInvalidTime(wall))
-        {
-            wall = wall.AddMinutes(30); // skipped by the clock (spring forward): the first valid time after it
-        }
-
-        return new DateTimeOffset(wall, zone.GetUtcOffset(wall)).ToUniversalTime();
+        var offset = zone.IsInvalidTime(wall) ? zone.GetUtcOffset(wall.AddHours(-2))
+            : zone.IsAmbiguousTime(wall) ? zone.GetAmbiguousTimeOffsets(wall).Max()
+            : zone.GetUtcOffset(wall);
+        return new DateTimeOffset(wall, offset).ToUniversalTime();
     }
 
-    private static IEnumerable<DateTime> Candidates(Rule rule, DateTime first, int period)
+    /// <summary>The first day of the period <paramref name="period"/> steps of the rule's interval after the start's; null past the last year.</summary>
+    private static DateTime? PeriodStart(Rule rule, DateTime first, int period)
+    {
+        var steps = (long)period * rule.Interval;
+        var (day, months) = rule.Freq switch
+        {
+            "DAILY" => (first, 0L),
+            "WEEKLY" => (first.AddDays(-(((int)first.DayOfWeek + 6) % 7)), 0L), // weeks start on Monday (RFC 5545 default WKST=MO)
+            "MONTHLY" => (new DateTime(first.Year, first.Month, 1), steps),
+            _ => (new DateTime(first.Year, rule.ByMonth ?? first.Month, 1), 12 * steps), // the same month each year
+        };
+        var days = rule.Freq switch { "DAILY" => steps, "WEEKLY" => 7 * steps, _ => 0L };
+        return day.Year + months / 12 + days / 365 > LastYear ? null : day.AddMonths((int)months).AddDays(days);
+    }
+
+    private static IEnumerable<DateTime> Candidates(Rule rule, DateTime first, DateTime from)
     {
         switch (rule.Freq)
         {
             case "DAILY":
-                var day = first.AddDays((long)period * rule.Interval);
-                if (rule.ByDay.Count == 0 || rule.ByDay.Any(b => b.Day == day.DayOfWeek))
+                if (rule.ByDay.Count == 0 || rule.ByDay.Any(b => b.Day == from.DayOfWeek))
                 {
-                    yield return day;
+                    yield return from;
                 }
 
                 break;
             case "WEEKLY":
-                // Weeks start on Monday (RFC 5545 default WKST=MO).
-                var monday = first.AddDays(-(((int)first.DayOfWeek + 6) % 7)).AddDays(7L * period * rule.Interval);
                 var days = rule.ByDay.Count == 0 ? [first.DayOfWeek] : rule.ByDay.Select(b => b.Day).Distinct().ToList();
                 foreach (var d in days.OrderBy(d => ((int)d + 6) % 7))
                 {
-                    yield return monday.AddDays(((int)d + 6) % 7);
+                    yield return from.AddDays(((int)d + 6) % 7);
                 }
 
                 break;
-            case "MONTHLY":
-                var month = new DateTime(first.Year, first.Month, 1).AddMonths(period * rule.Interval);
-                foreach (var d in MonthDays(rule, month, first.Day))
-                {
-                    yield return d;
-                }
-
-                break;
-            default: // YEARLY: the same month each year, by the rule's days or the start's date
-                var year = new DateTime(first.Year, first.Month, 1).AddYears(period * rule.Interval);
-                foreach (var d in MonthDays(rule, year, first.Day))
+            default: // MONTHLY, or YEARLY in its month: by the rule's days or the start's date
+                foreach (var d in MonthDays(rule, from, first.Day))
                 {
                     yield return d;
                 }
@@ -207,8 +223,9 @@ public static class Recurrence
             }).ToList()
             : [];
         return new Rule(parts["FREQ"], parts.TryGetValue("INTERVAL", out var i) ? int.Parse(i, CultureInfo.InvariantCulture) : 1,
-            parts.TryGetValue("COUNT", out var c) ? int.Parse(c, CultureInfo.InvariantCulture) : null, until, byDay,
+            parts.TryGetValue("COUNT", out var c) ? int.Parse(c, CultureInfo.InvariantCulture) : null, until, u?.EndsWith('Z') == true, byDay,
             parts.TryGetValue("BYMONTHDAY", out var m) ? int.Parse(m, CultureInfo.InvariantCulture) : null,
-            parts.TryGetValue("BYSETPOS", out var s) ? int.Parse(s, CultureInfo.InvariantCulture) : null);
+            parts.TryGetValue("BYSETPOS", out var s) ? int.Parse(s, CultureInfo.InvariantCulture) : null,
+            parts.TryGetValue("BYMONTH", out var month) ? int.Parse(month, CultureInfo.InvariantCulture) : null);
     }
 }

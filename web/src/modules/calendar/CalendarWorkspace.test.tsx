@@ -301,6 +301,7 @@ describe("calendar", () => {
       list.mockResolvedValue([meeting({ recurrence: "FREQ=WEEKLY;BYDAY=WE", occurrenceStart: "2026-12-02T02:00:00Z",
         startAt: "2026-12-02T02:00:00Z", endAt: "2026-12-02T02:30:00Z" })]);
       renderCalendar();
+      expect(await screen.findByText("Every week on Wednesday")).toBeTruthy(); // the rule in words (T-979)
       fireEvent.click(await screen.findByRole("button", { name: "Decline" }));
       await waitFor(() => expect(respond).toHaveBeenCalledWith("m1", 3));
       fireEvent.click(screen.getByRole("checkbox", { name: "Only this occurrence" }));
