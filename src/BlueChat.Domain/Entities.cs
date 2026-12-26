@@ -2247,6 +2247,13 @@ public sealed class MeetingInvitee : Entity
 
     /// <summary>Invited to one occurrence of a recurring meeting only (T-747: forwarded "this occurrence"): its original start; null for all.</summary>
     public DateTimeOffset? OnlyOccurrence { get; set; }
+
+    /// <summary>The secret part of the address their calendar app sends its answer to (T-977, docs/00 D141); null when their invitations name the
+    /// organiser's own address.</summary>
+    public string? ReplyToken { get; set; }
+
+    /// <summary>When their latest answer by calendar reply was written (its DTSTAMP): an older or repeated one changes nothing.</summary>
+    public DateTimeOffset? RepliedAt { get; set; }
 }
 
 /// <summary>
@@ -2357,6 +2364,9 @@ public sealed class MeetingOccurrenceResponse : Entity
     public DateTimeOffset OriginalStart { get; set; }
 
     public MeetingResponse Response { get; set; }
+
+    /// <summary>When it was written, for an answer by calendar reply (T-977).</summary>
+    public DateTimeOffset? RepliedAt { get; set; }
 }
 
 /// <summary>chat.lobby_messages (T-711): what a meeting's organisers write to the people waiting in its lobby. Kept for the organisers;

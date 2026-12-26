@@ -39,8 +39,9 @@ public sealed record SmtpOptions
 /// text/calendar with its iTIP method (iMIP, RFC 6047 §2.4), which calendar apps show with Accept/Decline.
 /// </summary>
 /// <param name="FromName">The sender's name in place of the configured one (T-875); the address is always the configured one.</param>
+/// <param name="ReplyTo">Where answers go, when not to the sender: some calendar apps answer there rather than to the ORGANIZER (T-977).</param>
 public sealed record MailMessage(string To, string Subject, string Text, string Html, string? Calendar = null, string? CalendarMethod = null,
-    string? FromName = null);
+    string? FromName = null, string? ReplyTo = null);
 
 public sealed class SmtpException(string message) : Exception(message);
 
@@ -55,6 +56,11 @@ public sealed class SmtpSender(SmtpOptions options, TimeProvider clock)
     {
         RequireAddress(message.To);
         RequireAddress(options.From);
+        if (message.ReplyTo is not null)
+        {
+            RequireAddress(message.ReplyTo);
+        }
+
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(Timeout);
         var token = timeout.Token;
@@ -140,6 +146,11 @@ public sealed class SmtpSender(SmtpOptions options, TimeProvider clock)
         var fromName = string.IsNullOrWhiteSpace(message.FromName) ? options.FromName : message.FromName.Trim();
         text.Append("From: ").Append(NameWord(fromName)).Append(" <").Append(options.From).Append(">\r\n");
         text.Append("To: <").Append(message.To).Append(">\r\n");
+        if (message.ReplyTo is { } replyTo)
+        {
+            text.Append("Reply-To: <").Append(replyTo).Append(">\r\n");
+        }
+
         text.Append("Subject: ").Append(Word(message.Subject)).Append("\r\n");
         text.Append("Date: ").Append(clock.GetUtcNow().ToString("ddd, dd MMM yyyy HH:mm:ss +0000", CultureInfo.InvariantCulture)).Append("\r\n");
         text.Append("Message-ID: <").Append(Guid.NewGuid().ToString("N")).Append('@').Append(domain).Append(">\r\n");

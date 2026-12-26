@@ -36,8 +36,12 @@ public sealed class BcSettings
     /// e-mail. Mail to it reaches <c>POST /api/v1/inbound/channel-mail</c> from the mail system.</summary>
     public string? ChannelEmailDomain { get; init; }
 
-    /// <summary>The bearer the mail system sends with each received channel e-mail (BC_INBOUND_MAIL_SECRET); unset: none accepted.</summary>
+    /// <summary>The bearer the mail system sends with each received channel e-mail or meeting reply (BC_INBOUND_MAIL_SECRET); unset: none accepted.</summary>
     public string? InboundMailSecret { get; init; }
+
+    /// <summary>The mail domain calendar apps send meeting answers to (BC_MEETING_REPLY_DOMAIN, T-977), e.g. <c>replies.chat.example.com</c>; mail to
+    /// it reaches <c>POST /api/v1/inbound/meeting-reply</c>. Null, also without the inbound secret: invitations name the organiser's own address.</summary>
+    public string? MeetingReplyDomain { get; init; }
 
     /// <summary>BlueAdmin's address (BC_BLUEADMIN_URL), for the organisation's custom app tiles (P-CHAT-15, BlueAdmin contract 2.5); unset:
     /// no tiles.</summary>
@@ -149,6 +153,7 @@ public sealed class BcSettings
             BlueAdminUrl = Optional(config["BC_BLUEADMIN_URL"])?.TrimEnd('/'),
             ChannelEmailDomain = Optional(config["BC_CHANNEL_EMAIL_DOMAIN"])?.Trim().ToLowerInvariant(),
             InboundMailSecret = Optional(config["BC_INBOUND_MAIL_SECRET"]),
+            MeetingReplyDomain = Optional(config["BC_INBOUND_MAIL_SECRET"]) is null ? null : Optional(config["BC_MEETING_REPLY_DOMAIN"])?.ToLowerInvariant(),
             BlueAdminResource = Optional(config["BC_BLUEADMIN_RESOURCE"]),
             BlueAdminCaFile = Optional(config["BC_BLUEADMIN_CA_FILE"]),
             BlueIdCaFile = Optional(config["BC_BLUEID_CA_FILE"]),

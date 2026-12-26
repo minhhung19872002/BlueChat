@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
 using BlueChat.Api.Web;
 using BlueChat.Application.Features.Teams;
 using BlueChat.Domain;
@@ -56,14 +54,7 @@ public sealed class InboundChannelMailController(IMediator mediator, BcSettings 
     [RequestSizeLimit(ChannelEmailRules.MaxMessageBytes)]
     public async Task<ApiResponse<Guid>> Deliver([FromQuery] string to, CancellationToken ct)
     {
-        var header = Request.Headers.Authorization.ToString();
-        var given = header.StartsWith("Bearer ", StringComparison.Ordinal) ? header[7..] : "";
-        if (settings.InboundMailSecret is not { Length: > 0 } secret
-            || !CryptographicOperations.FixedTimeEquals(SHA256.HashData(Encoding.UTF8.GetBytes(given)), SHA256.HashData(Encoding.UTF8.GetBytes(secret))))
-        {
-            throw AppException.NotFound("not_found");
-        }
-
+        InboundMail.RequireSecret(Request, settings);
         if (Request.ContentLength > ChannelEmailRules.MaxMessageBytes)
         {
             throw new AppException(413, "channel_email_too_large");
