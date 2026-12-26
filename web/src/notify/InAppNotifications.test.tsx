@@ -1,6 +1,7 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { clearNotifications } from "../test/clearNotifications";
 import { notification } from "antd";
 import { InAppNotifications } from "./InAppNotifications";
 import { useActiveCall } from "../media/activeCall";
@@ -19,7 +20,7 @@ vi.mock("../store/session", () => {
   const state = () => ({ me: { userId: "me" }, settings: { notificationSound: sound.on, urgentSound: sound.urgent, muteAllNotifications: sound.muteAll, notificationPreview: sound.preview, notificationsDuringCalls: sound.duringCalls } });
   return { useSession: Object.assign((pick: (s: ReturnType<typeof state>) => unknown) => pick(state()), { getState: state }) };
 });
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
+afterEach(async () => { cleanup(); await clearNotifications(); vi.clearAllMocks(); });
 
 describe("in-app notifications", () => {
   it("show new activity with a sound outside the Activity page, and nothing on it", async () => {

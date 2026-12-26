@@ -3,6 +3,7 @@ import { notification } from "antd";
 import { useEffect, useState, type ReactNode } from "react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { clearNotifications } from "../test/clearNotifications";
 import type { Meeting } from "../api/meetings";
 
 import "../i18n";
@@ -12,7 +13,7 @@ vi.mock("../api/meetings", async (original) => ({ ...(await original<typeof impo
 vi.mock("./chime", () => ({ playChime: vi.fn() }));
 const desktop = { on: false };
 vi.mock("../desktop/bridge", () => ({ inDesktopApp: () => desktop.on, notifyHost: vi.fn() }));
-afterEach(() => { cleanup(); vi.clearAllMocks(); sessionStorage.clear(); document.body.innerHTML = ""; desktop.on = false; });
+afterEach(async () => { cleanup(); await clearNotifications(); vi.clearAllMocks(); sessionStorage.clear(); document.body.innerHTML = ""; desktop.on = false; });
 
 const { dueMeetings, MeetingStartAlerts } = await import("./MeetingStartAlerts");
 
