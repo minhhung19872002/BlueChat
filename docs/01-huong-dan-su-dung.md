@@ -10,10 +10,10 @@ Mở địa chỉ BlueChat của tổ chức (ví dụ `https://chat.congty.vn`)
 
 ## Thanh ứng dụng
 
-Hoạt động · Chat · Nhóm · Lịch · Cuộc gọi · Tệp · Ứng dụng (và Quản trị nếu bạn có quyền). `Ctrl+Shift+1…7` mở từng mục,
+Hoạt động · Trò chuyện · Nhóm · Lịch · Cuộc gọi · Tệp · Ứng dụng (và Quản trị nếu bạn có quyền). `Ctrl+Shift+1…7` mở từng mục,
 `Ctrl+E` tìm kiếm (lọc theo người gửi, thời gian, có tệp, nhắc tôi; Enter mở trang mọi kết quả, nơi chọn được một nhóm hay
 kênh ở "Ở đâu" và bấm "Xem thêm"), `Ctrl+,` cài đặt,
-`Ctrl+.` danh sách phím tắt. Số trên Chat là số cuộc trò chuyện có tin chưa đọc. Menu tài khoản › **Cài đặt trạng thái**:
+`Ctrl+.` danh sách phím tắt. Số trên Trò chuyện là số chat có tin chưa đọc. Menu tài khoản › **Cài đặt trạng thái**:
 trạng thái có thời hạn, vắng mặt (thời gian, lời nhắn), những người vẫn liên lạc được khi Không làm phiền. Khi bạn đang
 trong cuộc gọi hay cuộc họp, trạng thái tự thành "Đang gọi"/"Đang họp"; khi chia sẻ màn hình, "Đang trình bày" (dấu Không
 làm phiền).
@@ -33,9 +33,9 @@ BlueChat mở ở mục khác, hoạt động mới hiện thành thông báo nh
   hạn chót tự đóng; người tạo tải kết quả CSV), tin quan trọng/khẩn (khẩn nhắc
   người nhận 2 phút một lần tới khi đọc), hẹn giờ gửi. Nháp được giữ trên mọi thiết bị.
 - **Trên mỗi tin**: trả lời trích dẫn, cảm xúc, chuyển tiếp, ghim, lưu, sửa/xoá (theo chính sách), xem ai đã đọc.
-- **Danh sách**: ghim, ẩn, tắt tiếng, đánh dấu chưa đọc, mục tự tạo (kéo chat vào), bộ lọc chưa đọc/chat/cuộc họp (và
+- **Danh sách**: ghim, ẩn, tắt thông báo, đánh dấu chưa đọc, mục tự tạo (kéo chat vào), bộ lọc chưa đọc/chat/cuộc họp (và
   kênh khi gộp chung). Chat 1-1 hiện lời nhắn trạng thái hoặc vắng mặt của người kia phía trên ô soạn.
-- **Tab của chat**: nút + sau Trò chuyện/Tệp/Ảnh thêm tab trang web (mở ở thẻ trình duyệt mới) hoặc tab của một ứng dụng
+- **Tab của chat**: nút + sau Trò chuyện/Tệp/Ảnh thêm tab trang web (mở ở tab trình duyệt mới) hoặc tab của một ứng dụng
   của tổ chức (mở ngay trong chat); bút chì đổi tên, × gỡ. Mọi người trong chat thấy cùng các tab.
 - **Tìm trong chat**: `Ctrl+F`; lọc tin có tệp.
 - **Chat và kênh gộp chung**: Cài đặt › Chat và kênh › Gộp chung — danh sách chat có thêm "Nhóm và kênh".
@@ -45,9 +45,9 @@ BlueChat mở ở mục khác, hoạt động mới hiện thành thông báo nh
 - Tạo nhóm (trống, từ nhóm khác hoặc từ mẫu), riêng tư hay công khai; vào nhóm công khai hoặc bằng mã nhóm. Danh sách mẫu gồm
   mẫu có sẵn và mẫu của tổ chức, trừ những mẫu quản trị viên ẩn với bạn.
 - Kênh chuẩn, riêng tư (chỉ thành viên kênh), chia sẻ (cả người ngoài nhóm). Bài đăng có luồng trả lời; chuyển tiếp bài và trả lời sang chat hoặc kênh khác; thông báo kênh;
-  đăng chéo nhiều kênh; điều tiết (ai được đăng/trả lời, ứng dụng và webhook đến có được đăng không); tab trang web; ghi chú
+  đăng chéo nhiều kênh; kiểm duyệt (ai được đăng/trả lời, ứng dụng và webhook đến có được đăng không); tab trang web; ghi chú
   kênh; tệp của kênh.
-- Chủ nhóm: thành viên và vai trò, thẻ (nhắc cả nhóm người theo thẻ), quyền của thành viên (cả "Thêm và gỡ ứng dụng") và của
+- Chủ nhóm: thành viên và vai trò, nhãn (nhắc cả nhóm người theo nhãn), quyền của thành viên (cả "Thêm và gỡ ứng dụng") và của
   khách, mã nhóm, lưu trữ.
 
 ## Lịch và cuộc họp
@@ -55,19 +55,19 @@ BlueChat mở ở mục khác, hoạt động mới hiện thành thông báo nh
 - **Cuộc họp mới**: tiêu đề, ngày giờ (theo múi giờ của bạn), lặp lại (hằng ngày, tuần, tháng, năm hoặc tuỳ chỉnh), người mời trong tổ chức hoặc theo email, gắn vào một
   kênh. Người mời nhận thư lịch (iCalendar). Mã và mật mã cuộc họp hiện một lần khi tạo.
   Mời người ở múi giờ khác thì dưới Lịch rảnh có giờ địa phương của họ; ai chưa đặt múi giờ thì ghi là chưa biết.
-- **Tuỳ chọn cuộc họp**: ai vào thẳng, ai trình bày, mic/camera của người dự, chat, cảm xúc, tự ghi hình (bắt đầu khi người
-  tổ chức hoặc người trình bày vào), khoá cuộc họp, người đồng tổ chức, người trình bày quản lý Hỏi & Đáp, thăm dò soạn trước
+- **Tuỳ chọn cuộc họp**: ai vào thẳng, ai trình bày, micro/camera của người dự, chat, cảm xúc, tự ghi hình (bắt đầu khi người
+  tổ chức hoặc người trình bày vào), khoá cuộc họp, người đồng tổ chức, người trình bày quản lý Hỏi đáp, thăm dò soạn trước
   (phát trong cuộc họp từ chat của cuộc gọi).
 - **Trong cuộc họp**: phòng chờ (có âm báo khi có người chờ), giơ tay (`Ctrl+Shift+K`; người trình bày hạ tay người khác),
-  cảm xúc, chia sẻ màn hình, bố cục, làm nổi bật, khoá mic/camera từng người, phòng nhóm nhỏ (đặt tên, hẹn giờ với đồng hồ
-  đếm ngược), thăm dò, Hỏi & Đáp (kiểm duyệt, trả lời bằng chữ, trả lời với tư cách Người tổ chức), ghi chú cuộc họp, ghi
-  hình; `Ctrl+Shift+M` mic, `Ctrl+Shift+O` camera.
+  cảm xúc, chia sẻ màn hình, bố cục, làm nổi bật, khoá micro/camera từng người, phòng nhóm (đặt tên, hẹn giờ với đồng hồ
+  đếm ngược), thăm dò, Hỏi đáp (kiểm duyệt, trả lời bằng chữ, trả lời với tư cách người tổ chức), ghi chú cuộc họp, ghi
+  hình; `Ctrl+Shift+M` micro, `Ctrl+Shift+O` camera.
 - **Sau họp**: Tổng kết (bản ghi, chat, ghi chú, điểm danh), báo cáo điểm danh CSV.
 - **Webinar**: Lịch › Webinar mới — người trình bày, công khai hay chỉ tổ chức, sức chứa, danh sách chờ, duyệt tay, câu hỏi
   đăng ký. Chia sẻ trang đăng ký; người đăng ký nhận thư với liên kết vào riêng và thư nhắc. Nút **Đăng ký** để duyệt và xuất
   danh sách (kèm thời gian đã dự).
-- **Town hall**: Lịch › Town hall mới — người trình bày, ai được xem. Người tổ chức và người trình bày vào trước; bấm **Bắt
-  đầu town hall** thì khán giả vào. Khán giả chỉ xem, thả cảm xúc và hỏi (câu hỏi qua kiểm duyệt).
+- **Họp toàn thể**: Lịch › Họp toàn thể mới — người trình bày, ai được xem. Người tổ chức và người trình bày vào trước; bấm **Bắt
+  đầu họp toàn thể** thì người dự vào. Người dự chỉ xem, thả cảm xúc và hỏi (câu hỏi qua kiểm duyệt).
 
 ## Cuộc gọi
 
@@ -88,6 +88,6 @@ xác nhận đã đọc, âm thanh thông báo, giờ yên lặng, thư tóm t�
 ## Ứng dụng Windows
 
 - Giống bản web, thêm: thông báo Windows khi cửa sổ ẩn, số chưa đọc ở tiêu đề và khay, đóng cửa sổ thì vẫn chạy ở khay,
-  khởi động cùng Windows (menu khay), mở liên kết `bluechat://…`, phím tắt toàn cục **Ctrl+Alt+M** bật/tắt mic khi đang gọi
+  khởi động cùng Windows (menu khay), mở liên kết `bluechat://…`, phím tắt toàn cục **Ctrl+Alt+M** bật/tắt micro khi đang gọi
   (dù đang ở cửa sổ khác), tự cập nhật (menu khay › Kiểm tra bản cập nhật; khởi động lại để dùng bản mới).
-- Thiết lập của ứng dụng ở `%APPDATA%\BlueChat\desktop.json` (địa chỉ máy chủ, phím tắt tắt mic).
+- Thiết lập của ứng dụng ở `%APPDATA%\BlueChat\desktop.json` (địa chỉ máy chủ, phím tắt tắt micro).

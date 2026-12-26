@@ -40,7 +40,7 @@ cấp (`docs/03`).
 
 - **Gateway** và **media** chạy được nhiều bản: thêm dịch vụ cùng ảnh với `BC_MEDIA_NODE_ID` khác nhau. Nút media tự ghi
   danh vào Valkey mỗi 5 s; API đặt cuộc gọi mới vào nút còn nhiều chỗ nhất (`BC_MEDIA_CAPACITY`, mặc định 300 người).
-- **Town hall**: khi nút chứa cuộc gọi đã dùng 80 % sức chứa, khán giả sang nút khác và nút đó nhận luồng từ nút gốc qua
+- **Họp toàn thể**: khi nút chứa cuộc gọi đã dùng 80 % sức chứa, người dự sang nút khác và nút đó nhận luồng từ nút gốc qua
   WebSocket nội bộ (`BC_MEDIA_INTERNAL_URL`, docs/00 D62). Mỗi nút cần IP công khai và cổng media riêng.
 - **Bộ ghi**: nhiều bản `recorder` với `BC_RECORDER_ID` khác nhau; mỗi bản ghi tối đa `BC_RECORDER_CAPACITY` cuộc họp.
   Tệp đang ghi nằm ở volume `recorderwork`: chừa đĩa 1,5 GB cho mỗi cuộc họp ghi cùng lúc. Tắt bộ ghi có thể mất vài phút vì nó tải tệp lên trước.
@@ -51,17 +51,17 @@ Mở **Quản trị** trên thanh ứng dụng (chỉ người có quyền thấ
 
 | Mục | Ai | Làm gì |
 |---|---|---|
-| Nhóm | quản trị viên | Xem mọi nhóm, chủ nhóm, lưu trữ/khôi phục/xoá, đổi chủ; kênh của nhóm (kể cả kênh riêng): đổi tên, xoá, khôi phục |
+| Nhóm | quản trị viên | Xem mọi nhóm, chủ nhóm, lưu trữ/khôi phục/xoá, đổi chủ; kênh của nhóm (kể cả kênh riêng tư): đổi tên, xoá, khôi phục |
 | Mẫu nhóm | quản trị viên (quyền `chat.admin.teams.templates.edit`) | Mẫu của tổ chức: tên, mô tả, riêng tư/công khai, tối đa 15 kênh (mỗi dòng "tên" hoặc "tên: mô tả"); tạo mới, nhân bản một mẫu (kể cả mẫu có sẵn), sửa, xoá, tạo từ một nhóm có sẵn. Mẫu có sẵn của BlueChat chỉ xem. Ẩn mẫu với một số người: chính sách Nhóm → "Mẫu nhóm ẩn với những người này". Cài sẵn bot cho một số người: chính sách Thiết lập ứng dụng → "Bot cài sẵn" |
 | Ứng dụng (bot) | quản trị viên | Bot của tổ chức; trong nhóm, chủ nhóm quyết thành viên có được thêm/gỡ ứng dụng không; người dùng tắt thông báo của từng ứng dụng trong Cài đặt |
-| Chính sách | quản trị viên | Nhắn tin, Cuộc họp, Cuộc gọi, Webinar và town hall, Truy cập của khách, Nhóm, Ứng dụng (chặn từng ứng dụng sẵn có hoặc của tổ chức): tạo chính sách, đặt mặc định, gán cho người; xem chính sách hiệu lực của một người |
-| Ứng dụng | quản trị viên | Ứng dụng tab của tổ chức: tên, mã ứng dụng BlueID, trang https của tab, miền hợp lệ; tắt thì tab của nó ẩn ở mọi kênh và chat, xoá thì tab đi theo |
+| Chính sách | quản trị viên | Nhắn tin, Cuộc họp, Cuộc gọi, Webinar và họp toàn thể, Truy cập của khách, Nhóm, Ứng dụng (chặn từng ứng dụng sẵn có hoặc của tổ chức): tạo chính sách, đặt mặc định, gán cho người; xem chính sách hiệu lực của một người |
+| Ứng dụng | quản trị viên | Ứng dụng tab của tổ chức: tên, mã ứng dụng BlueID, trang https của tab, tên miền hợp lệ; tắt thì tab của nó ẩn ở mọi kênh và chat, xoá thì tab đi theo |
 | Sử dụng | quản trị viên | Người hoạt động, tin nhắn, cuộc gọi/họp theo ngày; xuất CSV |
 | Chất lượng cuộc gọi | quản trị viên | Mất gói, độ trễ, rung pha theo cuộc gọi và người; đánh dấu cuộc gọi kém |
 | Tuân thủ | tuân thủ (quản trị viên chỉ xem) | Chính sách lưu giữ (giữ/xoá sau N ngày; toàn tổ chức hoặc theo người — chat của họ — và theo nhóm — kênh của nhóm), giữ pháp lý theo người/nhóm |
-| Rào chắn thông tin, DLP | tuân thủ (quản trị viên chỉ xem) | Phân đoạn người, rào chắn giữa hai phân đoạn (chặn cả vào chung phòng gọi/họp); chặn số thẻ, CCCD, từ khoá trong chat/kênh, kể cả lựa chọn thăm dò, tin chuyển tiếp, thẻ webhook; chính sách có thể cho gửi đè nếu nêu lý do (ghi kiểm toán `dlp.override`) |
+| Rào chắn thông tin, DLP | tuân thủ (quản trị viên chỉ xem) | Phân đoạn người, rào chắn giữa hai phân đoạn (chặn cả vào chung phòng gọi/họp); chặn số thẻ, CCCD, từ khoá trong chat/kênh, kể cả lựa chọn thăm dò, tin chuyển tiếp, thẻ webhook; chính sách có thể cho phép vẫn gửi nếu nêu lý do (ghi kiểm toán `dlp.override`) |
 | eDiscovery | tuân thủ | Tìm tin theo người, nơi, thời gian, từ; xuất kèm tệp đính kèm (tối đa 200 MB mỗi lần) và bảng băm SHA-256 |
-| Nhật ký kiểm toán | quản trị viên | Mọi thay đổi quản trị, đăng nhập, xuất dữ liệu; kiểm chuỗi băm; xuất CSV |
+| Nhật ký kiểm toán | quản trị viên | Mọi thay đổi quản trị, đăng nhập, xuất dữ liệu; kiểm tra có bị sửa không (chuỗi băm); xuất CSV |
 
 Chính sách áp dụng theo thứ tự: gán riêng cho người → mặc định của tổ chức → giá trị nền. Chính sách cuộc họp và sự kiện
 lấy theo **người tổ chức**; truy cập của khách chỉ áp cho tài khoản khách (`acct = guest` của BlueID).
