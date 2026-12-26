@@ -23,7 +23,7 @@ describe("teams of other organisations in a shared channel (T-073)", () => {
     expect(screen.getAllByRole("button", { name: "Approve" })).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));
     await waitFor(() => expect(external.approveTeam).toHaveBeenCalledWith("t1", "c1", "s1"));
-    fireEvent.change(screen.getByLabelText("Team owner's e-mail address"), { target: { value: "olga@west.test" } });
+    fireEvent.change(screen.getByLabelText("Team owner's email address"), { target: { value: "olga@west.test" } });
     fireEvent.click(screen.getByRole("button", { name: "Invite their team" }));
     await waitFor(() => expect(external.inviteTeam).toHaveBeenCalledWith("t1", "c1", "olga@west.test"));
   });

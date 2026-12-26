@@ -53,7 +53,7 @@ describe("meeting Q&A", () => {
     options.mockResolvedValue({ qaQuestionsOff: true });
     questions.mockResolvedValue([q("1", "Open?")]);
     render(<QaPanel meetingId="m1" organizer={false} onClose={() => undefined} />);
-    expect(await screen.findByText(/Only organizers can post questions here/)).toBeTruthy();
+    expect(await screen.findByText(/Only organisers can post questions here/)).toBeTruthy();
     expect(screen.queryByRole("textbox", { name: "Ask a question" })).toBeNull();
     expect(screen.getByText("Open?")).toBeTruthy();
     cleanup();
@@ -158,7 +158,7 @@ describe("meeting Q&A", () => {
     expect(within(answers).getByText("Friday")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Reply" }));
     fireEvent.change(screen.getByLabelText("Reply to: When?"), { target: { value: "At ten" } });
-    fireEvent.click(screen.getByLabelText("Reply as Organizer"));
+    fireEvent.click(screen.getByLabelText("Reply as organiser"));
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(reply).toHaveBeenCalledWith("q1", "At ten", true));
     expect(await screen.findByText("At ten")).toBeTruthy();

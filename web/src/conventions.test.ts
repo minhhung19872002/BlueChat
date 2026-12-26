@@ -88,6 +88,40 @@ describe("translations", () => {
   });
 });
 
+describe("wording (T-992, glossary in docs/00)", () => {
+  const server = (lang: string): Record<string, string> =>
+    JSON.parse(readFileSync(join(root, "..", "..", "src", "BlueChat.Infrastructure", "Localization", "Resources", `${lang}.json`), "utf8")) as Record<string, string>;
+  const texts = (lang: "en" | "vi") => [...Object.entries(flatten(locales[lang])), ...Object.entries(server(lang))];
+  const wrong = (lang: "en" | "vi", pattern: RegExp) =>
+    texts(lang).filter(([, text]) => pattern.test(text.replace(/\{\w+\}/g, ""))).map(([key, text]) => `${key}: ${text}`);
+
+  it("a list that could not be loaded says so and what to do, not that the version lacks it (BUG-328)", () => {
+    const shown = flatten(en);
+    for (const module of ["chat", "teams", "files", "activity"]) expect(shown[`${module}.unavailable`], module).toMatch(/reload/i);
+    expect(wrong("en", /being prepared$|not available in this version/)).toEqual(["recap.recordingPreparing: being prepared"]);
+  });
+
+  it("the shared failure texts do not name one action: polls, stickers, roles and tabs show them too (BUG-329)", () => {
+    expect([flatten(en)["people.failed"], flatten(en)["meeting.failed"]].join(" ")).not.toMatch(/\b(chat|meeting|created)\b/);
+    expect([flatten(vi)["people.failed"], flatten(vi)["meeting.failed"]].join(" ")).not.toMatch(/chat|cuộc họp/);
+  });
+
+  it("English counts have a singular (BUG-330)", () => {
+    const nouns = "members|people|replies|votes|responses|messages|channels|meetings|seats|tabs|networks|chats|questions";
+    expect(Object.entries(flatten(en)).filter(([key, text]) => new RegExp(`\\{\\w+\\} (new |earlier |more )?(${nouns})\\b`).test(text) && !["chat.typingMany", "webinar.seatedOf"].includes(key)).map(([key]) => key)).toEqual([]);
+  });
+
+  it("one spelling in every text (BUG-330)", () => {
+    expect(wrong("en", /organiz|customiz|\bcolor|favorite|e-mail/i)).toEqual([]);
+    // Tone marks go on the last vowel of oa, oe, uy, as in the rest of the product; "micro", "email", "liên kết".
+    expect(wrong("vi", /[tTxXhHkK](òa|óa|ỏa|õa|ọa)(?!\p{L})|(?<![qQ])(ủy|úy|ùy|ũy|ụy)(?!\p{L})|micrô|\bmic\b|e-mail|\blink\b/iu)).toEqual([]);
+  });
+
+  it("one Vietnamese name for each thing (BUG-330)", () => {
+    expect(wrong("vi", /khán giả|chủ sở hữu|town ?hall|hội thảo trực tuyến|nhóm chat|phòng xanh|phòng nhóm nhỏ|tắt tiếng|điều tiết|biểu cảm|một-một|1:1/iu)).toEqual([]);
+  });
+});
+
 describe("source conventions", () => {
   const tsx = sources.filter((f) => f.endsWith(".tsx"));
 

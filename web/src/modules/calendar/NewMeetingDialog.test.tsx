@@ -123,7 +123,7 @@ describe("scheduling with a sensitivity label (T-610)", () => {
     open();
     await screen.findByRole("option", { name: "Internal" });
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Plan" } });
-    expect(screen.getByText("Your organization requires a sensitivity label on meetings.")).toBeTruthy();
+    expect(screen.getByText("Your organisation requires a sensitivity label on meetings.")).toBeTruthy();
     expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(screen.getByLabelText("Sensitivity"), { target: { value: "l1" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));

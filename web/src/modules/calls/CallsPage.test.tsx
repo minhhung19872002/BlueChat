@@ -163,7 +163,7 @@ describe("calls page", () => {
   it("picks up a parked call with its code, and says when no call has it (T-535)", async () => {
     history.mockResolvedValue([]);
     render(<QueryClientProvider client={new QueryClient()}><CallsPage /></QueryClientProvider>);
-    const input = await screen.findByLabelText("Pick up a parked call: code");
+    const input = await screen.findByLabelText("Code of the parked call");
     fireEvent.change(input, { target: { value: "12a3" } });
     expect((input as HTMLInputElement).value).toBe("123");
     fireEvent.change(input, { target: { value: "999999" } });

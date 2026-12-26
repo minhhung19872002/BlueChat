@@ -510,7 +510,7 @@ describe("call view", () => {
     render(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={call} role={0} permissions={15} onHangUp={() => undefined} />);
     fireEvent.click(screen.getByRole("button", { name: "Start recording" }));
     fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
-    expect(await screen.findByText("Your organization's policy does not allow recording this meeting.")).toBeTruthy();
+    expect(await screen.findByText("Your organisation's policy does not allow recording this meeting.")).toBeTruthy();
     setRecording.mockRejectedValueOnce(new ApiError(503, "recorder_unavailable", "Service Unavailable"));
     fireEvent.click(screen.getByRole("button", { name: "Start recording" }));
     fireEvent.click(screen.getByRole("button", { name: "Confirm" }));

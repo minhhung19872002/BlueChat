@@ -16,9 +16,9 @@ describe("blocked external users (T-899)", () => {
     show();
     const toggle = await screen.findByRole("checkbox");
     expect((toggle as HTMLInputElement).checked).toBe(false);
-    expect(screen.queryByLabelText("E-mail address")).toBeNull();
+    expect(screen.queryByLabelText("Email address")).toBeNull();
     fireEvent.click(toggle);
-    fireEvent.change(await screen.findByLabelText("E-mail address"), { target: { value: "spam@other.test" } });
+    fireEvent.change(await screen.findByLabelText("Email address"), { target: { value: "spam@other.test" } });
     fireEvent.click(screen.getByRole("button", { name: "Block" }));
     await waitFor(() => expect(policies.setBlockedExternalUsers).toHaveBeenLastCalledWith({ enabled: true, addresses: ["spam@other.test"] }));
     fireEvent.click(await screen.findByRole("button", { name: "Unblock spam@other.test" }));

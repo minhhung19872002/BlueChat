@@ -28,7 +28,7 @@ public sealed class MissedDigestTests(StackFixture stack)
         (await InboxAsync(benEmail)).Should().BeEmpty();
         await RunAsync(DateTimeOffset.UtcNow.AddMinutes(20));
         var mail = (await InboxAsync(benEmail)).Should().ContainSingle().Subject;
-        mail.GetProperty("Subject").GetString().Should().Be("You have 1 new activities in BlueChat");
+        mail.GetProperty("Subject").GetString().Should().Be("New activity in BlueChat: 1");
         var full = await MessageAsync(mail.GetProperty("ID").GetString()!);
         full.GetProperty("Text").GetString().Should().Contain("Ann mentioned you").And.Contain("@Bến Thành .dòng bắt đầu bằng dấu chấm")
             .And.Contain($"https://bluechat.test/chat?c={chat}")

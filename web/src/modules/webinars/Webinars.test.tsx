@@ -307,7 +307,7 @@ describe("webinar registrations, the organiser's", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: "Close registration at a set time" }));
     await waitFor(() => expect(calls.saveSettings).toHaveBeenLastCalledWith("m1", expect.objectContaining({ registrationEndsAt: null })));
     // The first reminder (T-653): a day before unless chosen.
-    const reminder = screen.getByRole("combobox", { name: "Send the reminder mail" }) as HTMLSelectElement;
+    const reminder = screen.getByRole("combobox", { name: "Send the reminder email" }) as HTMLSelectElement;
     expect(reminder.selectedOptions[0]?.textContent).toBe("1 day before");
     fireEvent.change(reminder, { target: { value: "2" } });
     await waitFor(() => expect(calls.saveSettings).toHaveBeenLastCalledWith("m1", expect.objectContaining({ reminderHours: 2 })));

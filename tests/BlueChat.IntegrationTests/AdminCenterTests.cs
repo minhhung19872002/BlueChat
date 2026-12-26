@@ -90,7 +90,7 @@ public sealed class AdminCenterTests(StackFixture stack)
         var action = data.GetProperty("actions").EnumerateArray().Single();
         (action.GetProperty("code").GetString(), action.GetProperty("severity").GetString(), action.GetProperty("count").GetInt32())
             .Should().Be(("CHAT_TEAMS_OWNERLESS", "WARNING", 1));
-        action.GetProperty("title").GetString().Should().Be("1 nhóm không có chủ sở hữu");
+        action.GetProperty("title").GetString().Should().Be("Nhóm không có chủ nhóm: 1");
 
         var health = (await EnvelopeAsync(await Admin(ann).GetAsync("/blueadmin/v1/health"), HttpStatusCode.OK)).GetProperty("data");
         health.GetProperty("components").EnumerateArray().Select(c => c.GetProperty("key").GetString()).Should().Equal("messaging", "calls", "recording");

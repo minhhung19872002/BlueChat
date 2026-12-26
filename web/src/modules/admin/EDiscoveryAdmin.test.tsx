@@ -26,7 +26,7 @@ describe("eDiscovery admin", () => {
     expect(await screen.findByText("2 messages found (the newest 100 shown).")).toBeTruthy();
     expect(ediscovery.search.mock.calls[0]![0]).toEqual({ text: "merger", locations: 3 });
     expect(screen.getByText("deleted")).toBeTruthy();
-    expect(screen.getByText("1 earlier versions")).toBeTruthy();
+    expect(screen.getByText("1 earlier version")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Download results" }));
     await waitFor(() => expect(createObjectURL).toHaveBeenCalled());
   });

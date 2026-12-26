@@ -62,7 +62,7 @@ describe("status settings", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(presence.setWorkPlan).toHaveBeenCalledWith([null, 1, null, null, null, 2, null], expect.any(String), true));
     // T-776: keep my work location to myself.
-    fireEvent.change(screen.getByRole("combobox", { name: "Share your location with people in my organization" }), { target: { value: "hide" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Share your location with people in my organisation" }), { target: { value: "hide" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(presence.setWorkPlan).toHaveBeenLastCalledWith([null, 1, null, null, null, 2, null], expect.any(String), false));
   });
