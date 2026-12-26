@@ -132,6 +132,15 @@ try {
     check(await ann.page.evaluate((n) => window.asked.length === n && window.labConnection.localStream.getTracks().length === 0, before), 'nothing more is asked for and nothing is open');
     await micButton(ann.page).click();
     check(await heard(bob) > 0.02, 'unmuting opens the microphone: Bob hears her');
+    // Noise suppression in the call (T-990).
+    const suppressed = () => ann.page.evaluate(() => window.labConnection.localStream.getAudioTracks()[0].getSettings().noiseSuppression);
+    check(await suppressed() === true, 'noise suppression is on');
+    await ann.page.locator('.bc-call-device-toggle').first().click();
+    await ann.page.locator('.bc-call-device-menu input[type=checkbox]').first().uncheck();
+    await ann.page.waitForTimeout(1500);
+    check(await suppressed() === false, 'and off once turned off in the call');
+    await shot(ann.page, 'sound-menu');
+    check(await heard(bob) > 0.02, 'Bob still hears her');
   });
 
   await scene('a guest whose permission is refused', async (call, bob) => {

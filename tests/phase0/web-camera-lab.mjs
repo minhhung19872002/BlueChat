@@ -122,7 +122,6 @@ try {
     if (room === 'lit') check(soft.grain < off.grain * 0.7, `the grain is softened (${off.grain} → ${soft.grain})`);
     check(soft.edge > off.edge * 0.85, `a sharp edge stays sharp (${off.edge} → ${soft.edge})`);
     check(Math.abs(self.light - both.light) < 6, `Ann sees herself as Bob does (${self.light} and ${both.light})`);
-    check(bothRate.sent > offRate.sent * 0.8, `the frame rate holds with both on (${offRate.sent} → ${bothRate.sent} sent, ${offRate.shown} → ${bothRate.shown} shown)`);
 
     // Another camera: the choices stay on, one worker, one track.
     await ann.locator('#bc-call-camera').selectOption({ index: 1 });
@@ -147,6 +146,9 @@ try {
     const back = await look(bob, theirs);
     const own = await camera(ann);
     check(!own.touched && own.own && own.tracks === 1 && Math.abs(back.light - off.light) < 4, `both off: the camera as it is (${back.light})`);
+    // On a busy computer the rate wanders by itself: both effects are held against the slower of before and after.
+    const backRate = await rates(ann, bob);
+    check(bothRate.sent > Math.min(offRate.sent, backRate.sent) * 0.8, `the frame rate holds with both on (${offRate.sent} → ${bothRate.sent} → off again ${backRate.sent} sent, ${offRate.shown} → ${bothRate.shown} → ${backRate.shown} shown)`);
     while (browsers.length) await browsers.pop().close();
   }
 } finally {

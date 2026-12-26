@@ -33,6 +33,20 @@ describe("device dropdowns in a call (T-678)", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it("turns noise suppression off and on; music mode has none (T-990)", () => {
+    const onNoiseSuppression = vi.fn();
+    const menu = (music: boolean) => <DeviceMenu kind="audio" musicMode={music} onMusicMode={() => undefined} onNoiseSuppression={onNoiseSuppression} onClose={() => undefined} />;
+    const { rerender } = render(menu(false));
+    const box = screen.getByRole("checkbox", { name: "Noise suppression" }) as HTMLInputElement;
+    expect(box.checked).toBe(true);
+    fireEvent.click(box);
+    expect(onNoiseSuppression).toHaveBeenLastCalledWith(false);
+    fireEvent.click(box);
+    expect(onNoiseSuppression).toHaveBeenLastCalledWith(true);
+    rerender(menu(true));
+    expect([box.checked, box.disabled]).toEqual([false, true]);
+  });
+
   it("lists the cameras, names one without a label, and asks for the camera to preview", async () => {
     const onCamera = vi.fn();
     render(<DeviceMenu kind="video" onCamera={onCamera} preview={null} onClose={() => undefined} />);

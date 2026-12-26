@@ -3,7 +3,7 @@
 // others, one video slot per visible tile). The node says which participant each slot carries; tiles follow that.
 
 import type { VideoLimits } from "../api/calls";
-import { micConstraints, readDevicePrefs, saveDevicePrefs, withMusicBitrate } from "./devicePrefs";
+import { micConstraints, readDevicePrefs, saveDevicePrefs, withMusicBitrate, type DevicePrefs } from "./devicePrefs";
 import { touchPrefs, touchUp, type CameraTouch, type Touch } from "./cameraTouch";
 import { efficiencyOn } from "./efficiency";
 import { frameTransform, type E2eeSession } from "./e2ee";
@@ -739,13 +739,25 @@ export class CallConnection {
    * mode"): the microphone opens again with or without the speech filters and the bitrate cap follows. Muted stays muted.
    */
   async setMusicMode(on: boolean): Promise<void> {
-    const prefs = saveDevicePrefs({ musicMode: on });
+    if (!await this.reopenMicrophone({ musicMode: on }, { musicMode: !on })) on = !on;
+    this.update({ musicMode: on });
+    await this.capAudio();
+  }
+
+  /**
+   * Noise suppression during the call (T-990; Microsoft Support "Reduce background noise in Microsoft Teams meetings", read 2026-12-26:
+   * it can be changed in a meeting's audio settings). Kept as the choice on this device, as in Settings > Devices.
+   */
+  async setNoiseSuppression(on: boolean): Promise<void> {
+    await this.reopenMicrophone({ noiseSuppression: on }, { noiseSuppression: !on });
+    this.update({});
+  }
+
+  /** Opens my microphone again with a changed choice; when that fails, as it was, and says so with false. */
+  private async reopenMicrophone(change: Partial<DevicePrefs>, back: Partial<DevicePrefs>): Promise<boolean> {
+    const prefs = saveDevicePrefs(change);
     const old = this.media?.getAudioTracks()[0];
-    if (!this.media || !old || !this.audioSender || this.screenSound) {
-      this.update({ musicMode: on });
-      await this.capAudio();
-      return;
-    }
+    if (!this.media || !old || !this.audioSender || this.screenSound) return true; // for the next time it opens
     const device = old.getSettings().deviceId ?? prefs.microphone;
     const enabled = old.enabled;
     // The old capture (and its meter copy) closes first: Chrome opens a device already in use with the processing it already has
@@ -753,21 +765,21 @@ export class CallConnection {
     this.watchMic(null);
     old.stop();
     let track: MediaStreamTrack;
+    let changed = true;
     try {
       track = (await navigator.mediaDevices.getUserMedia({ audio: micConstraints(prefs, device) })).getAudioTracks()[0]!;
     } catch (failure) {
-      const previous = saveDevicePrefs({ musicMode: !on });
+      const previous = saveDevicePrefs(back);
       track = (await navigator.mediaDevices.getUserMedia({ audio: micConstraints(previous, device) })).getAudioTracks()[0]!;
-      on = !on;
-      console.warn("music mode microphone failed", failure);
+      changed = false;
+      console.warn("microphone with the changed settings failed", failure);
     }
     track.enabled = enabled;
     await this.audioSender.replaceTrack(track);
     this.media.removeTrack(old);
     this.media.addTrack(track);
     this.watchMic(track);
-    this.update({ musicMode: on });
-    await this.capAudio();
+    return changed;
   }
 
   /**
