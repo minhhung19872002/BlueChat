@@ -569,6 +569,23 @@ describe("reading the open chat", () => {
     expect(api.conversations).toHaveBeenCalledTimes(1);
   });
 
+  it("reads the list once for the notices that come together, and leaves the open chat's tabs alone (BUG-357)", async () => {
+    api.selfConversation.mockResolvedValue({ id: "self", title: null });
+    api.conversations.mockReset().mockResolvedValue([{ id: "self", type: 2, title: null, unreadCount: 0, lastReadSequence: 0, hasLeft: false,
+      pinnedOrder: null, hidden: false, mutedUntil: null, markedUnread: false, imageVersion: null, lastMessageAt: null }]);
+    api.drafts.mockResolvedValue([]);
+    api.messages.mockResolvedValue({ messages: [], hasMore: false, lastSequence: 0, changeCursor: 0, newestSequence: 0 });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<MemoryRouter><QueryClientProvider client={queryClient}><ChatPage /></QueryClientProvider></MemoryRouter>);
+    await screen.findByText("chat.startTitle");
+    queryClient.setQueryData(["chats", "self", "tabs"], []);
+    act(() => { for (let i = 0; i < 5; i++) live.forEach((handler) => handler({ id: `l${i}`, type: "chat.list.changed", payload: { conversationId: "self" } })); });
+    await waitFor(() => expect(api.conversations).toHaveBeenCalledTimes(2));
+    await new Promise((done) => setTimeout(done, 400));
+    expect(api.conversations).toHaveBeenCalledTimes(2);
+    expect(queryClient.getQueryState(["chats", "self", "tabs"])?.isInvalidated).toBe(false);
+  });
+
   it("keeps offering the first unread message after opening the chat has read it (BUG-104)", async () => {
     api.selfConversation.mockResolvedValue({ id: "self", title: null });
     api.conversations.mockResolvedValue([{ id: "self", type: 2, title: null, unreadCount: 60, lastReadSequence: 0, hasLeft: false,

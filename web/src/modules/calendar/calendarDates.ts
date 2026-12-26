@@ -1,6 +1,7 @@
+import { dateTimeFormat } from "../../dateFormats";
 /** Calendar arithmetic uses civil dates represented at UTC midnight, avoiding DST-length days. */
 export function civilToday(now: Date, timeZone: string | null): Date {
-  const parts = new Intl.DateTimeFormat("en-US", { timeZone: timeZone ?? undefined, year: "numeric", month: "numeric", day: "numeric" }).formatToParts(now);
+  const parts = dateTimeFormat("en-US", { timeZone: timeZone ?? undefined, year: "numeric", month: "numeric", day: "numeric" }).formatToParts(now);
   const part = (type: string) => Number(parts.find((entry) => entry.type === type)?.value);
   return new Date(Date.UTC(part("year"), part("month") - 1, part("day")));
 }
@@ -37,7 +38,7 @@ export function sameDay(a: Date, b: Date): boolean {
 
 /** Minutes the zone is ahead of UTC at that instant (DST included). */
 function offsetMinutes(instant: number, timeZone: string): number {
-  const parts = new Intl.DateTimeFormat("en-US", {
+  const parts = dateTimeFormat("en-US", {
     timeZone, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric",
   }).formatToParts(new Date(instant));
   const part = (type: string) => Number(parts.find((entry) => entry.type === type)?.value);

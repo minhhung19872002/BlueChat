@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { defaultSettings } from "./api/types";
 import { dateFormat, formatDateTime, formatListTime, formatMessageTime, fromLocalInput, isKnownTimeZone, localInput, readerTime, readerTimeZone, readerWeekday,
   weekdayName } from "./format";
@@ -71,5 +71,25 @@ describe("the reader's clock (BUG-318)", () => {
       [...text.matchAll(/new Intl\.DateTimeFormat\(([^;]*?)\}\)|toLocale(?:Time|Date)?String\(([^)]*(?:hour|dateStyle|timeStyle)[^)]*)\)/g)]
         .filter((match) => /hour|day|month|dateStyle|timeStyle/.test(match[0]) && !match[0].includes("timeZone")).map((match) => `${path}: ${match[0].slice(0, 80)}`));
     expect(bad).toEqual([]);
+  });
+});
+
+describe("many dates at once (BUG-357)", () => {
+  it("makes one formatter for each language and options, not one for each date", () => {
+    const real = Intl.DateTimeFormat;
+    const made = vi.spyOn(Intl, "DateTimeFormat").mockImplementation(function (...args: ConstructorParameters<typeof real>) { return new real(...args); } as never);
+    const settings = { timeZone: "Asia/Tokyo", hourCycle: "h23" as const };
+    const now = new Date("2026-12-26T12:00:00Z");
+    const shown = Array.from({ length: 300 }, (_, i) => formatListTime(new Date(now.getTime() - i * 3_600_000), "en-GB", settings, now));
+    expect(shown[0]).toBe("21:00");
+    expect(shown[30]).toBe("25/12");
+    expect(made.mock.calls.length).toBeLessThan(8);
+    made.mockRestore();
+  });
+
+  it("keeps formats of other zones and clocks apart", () => {
+    const at = new Date("2026-12-26T12:00:00Z");
+    expect(formatMessageTime(at, "en-GB", { timeZone: "UTC", hourCycle: "h23" }, at)).toBe("12:00");
+    expect(formatMessageTime(at, "en-GB", { timeZone: "Asia/Ho_Chi_Minh", hourCycle: "h23" }, at)).toBe("19:00");
   });
 });

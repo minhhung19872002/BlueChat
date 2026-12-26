@@ -1,3 +1,4 @@
+import { dateTimeFormat } from "./dateFormats";
 import type { UserSettings } from "./api/types";
 import { addDays, civilDayOf, zonedInstant } from "./modules/calendar/calendarDates";
 
@@ -37,12 +38,12 @@ export function readerTimeZone(): string {
 
 /** A date format in the reader's own time zone and clock. Use this, not `Intl.DateTimeFormat`, for anything a person reads. */
 export function dateFormat(language: string | undefined, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
-  return new Intl.DateTimeFormat(language, { timeZone: reader.timeZone ?? undefined, hourCycle: reader.hourCycle ?? undefined, ...options });
+  return dateTimeFormat(language, { timeZone: reader.timeZone ?? undefined, hourCycle: reader.hourCycle ?? undefined, ...options });
 }
 
 /** An instant as a datetime-local field's value ("2026-12-06T09:30"), on the reader's clock. */
 export function localInput(date: Date): string {
-  const parts = new Intl.DateTimeFormat("en-US", {
+  const parts = dateTimeFormat("en-US", {
     timeZone: readerTimeZone(), hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
   }).formatToParts(date);
   const part = (type: string) => parts.find((entry) => entry.type === type)?.value ?? "";
@@ -68,7 +69,7 @@ export function readerWeekday(now: Date): number {
 }
 
 export function formatDateTime(date: Date, language: string, s: Pick<UserSettings, "timeZone" | "hourCycle">): string {
-  return new Intl.DateTimeFormat(language, {
+  return dateTimeFormat(language, {
     dateStyle: "full",
     timeStyle: "short",
     timeZone: s.timeZone ?? undefined,
@@ -78,7 +79,7 @@ export function formatDateTime(date: Date, language: string, s: Pick<UserSetting
 
 /** A date and time in few characters, for lists and hints, in the same language and time zone. */
 export function formatShortDateTime(date: Date, language: string, s: Pick<UserSettings, "timeZone" | "hourCycle">): string {
-  return new Intl.DateTimeFormat(language, {
+  return dateTimeFormat(language, {
     dateStyle: "short",
     timeStyle: "short",
     timeZone: s.timeZone ?? undefined,
@@ -89,10 +90,10 @@ export function formatShortDateTime(date: Date, language: string, s: Pick<UserSe
 /** When a message was written: the time alone today, with the day before it on other days (and the year when it is another one). */
 export function formatMessageTime(date: Date, language: string, s: Pick<UserSettings, "timeZone" | "hourCycle">, now = new Date()): string {
   const zone = s.timeZone ?? undefined;
-  const day = (at: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: zone, dateStyle: "short" }).format(at);
+  const day = (at: Date) => dateTimeFormat("en-CA", { timeZone: zone, dateStyle: "short" }).format(at);
   const sameDay = day(date) === day(now);
   const sameYear = day(date).slice(0, 4) === day(now).slice(0, 4);
-  return new Intl.DateTimeFormat(language, {
+  return dateTimeFormat(language, {
     ...(sameDay ? {} : { day: "numeric", month: "short", ...(sameYear ? {} : { year: "numeric" }) }),
     hour: "numeric", minute: "2-digit", timeZone: zone, hourCycle: s.hourCycle ?? undefined,
   }).format(date);
@@ -101,14 +102,14 @@ export function formatMessageTime(date: Date, language: string, s: Pick<UserSett
 /** When a chat last moved, for the narrow list: the time today, the day otherwise. */
 export function formatListTime(date: Date, language: string, s: Pick<UserSettings, "timeZone" | "hourCycle">, now = new Date()): string {
   const zone = s.timeZone ?? undefined;
-  const day = (at: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: zone, dateStyle: "short" }).format(at);
+  const day = (at: Date) => dateTimeFormat("en-CA", { timeZone: zone, dateStyle: "short" }).format(at);
   if (day(date) === day(now)) return formatMessageTime(date, language, s, now);
-  return new Intl.DateTimeFormat(language, { day: "numeric", month: "numeric", ...(day(date).slice(0, 4) === day(now).slice(0, 4) ? {} : { year: "2-digit" }), timeZone: zone }).format(date);
+  return dateTimeFormat(language, { day: "numeric", month: "numeric", ...(day(date).slice(0, 4) === day(now).slice(0, 4) ? {} : { year: "2-digit" }), timeZone: zone }).format(date);
 }
 
 /** Localised weekday name, 0 = Sunday (2023-01-01 was a Sunday). */
 export function weekdayName(day: number, language: string): string {
-  return new Intl.DateTimeFormat(language, { weekday: "long", timeZone: "UTC" }).format(new Date(Date.UTC(2023, 0, 1 + day)));
+  return dateTimeFormat(language, { weekday: "long", timeZone: "UTC" }).format(new Date(Date.UTC(2023, 0, 1 + day)));
 }
 
 /** The locale's first day of the week (0 = Sunday), from Intl.Locale week info where the browser has it. */

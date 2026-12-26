@@ -493,12 +493,27 @@ export default function ChatPage() {
     setSelectedId((current) => current === selectedId ? (narrow ? null : conversations[0]?.id ?? null) : current);
   }, [chats.isSuccess, conversations, looked, narrow, queryClient, selectedId]);
 
+  // Each message brings several notices (the message, my own reading of it): the list is read once for those that come together (BUG-357).
+  const listReload = useRef<{ timer: number | null; sections: boolean }>({ timer: null, sections: false });
+  const reloadList = useCallback((withSections: boolean) => {
+    const waiting = listReload.current;
+    waiting.sections ||= withSections;
+    if (waiting.timer !== null) return;
+    waiting.timer = window.setTimeout(() => {
+      waiting.timer = null;
+      // The open chat's tabs share the prefix but have their own notice.
+      void queryClient.invalidateQueries({ queryKey: chatsKey, predicate: (query) => query.queryKey[2] !== "tabs" });
+      if (waiting.sections) void queryClient.invalidateQueries({ queryKey: ["chat", "sections"] });
+      waiting.sections = false;
+    }, 200);
+  }, [queryClient]);
+  useEffect(() => () => {
+    if (listReload.current.timer !== null) window.clearTimeout(listReload.current.timer);
+    listReload.current.timer = null;
+  }, []);
   useEffect(() => {
     const unsubscribe = onEvent((event: UserEvent) => {
-      if (event.type === "chat.list.changed") {
-        void queryClient.invalidateQueries({ queryKey: chatsKey });
-        void queryClient.invalidateQueries({ queryKey: ["chat", "sections"] });
-      }
+      if (event.type === "chat.list.changed") reloadList(true);
       if (event.type === "chat.scheduled.sent" || event.type === "chat.scheduled.failed") void queryClient.invalidateQueries({ queryKey: ["chat", selectedId ?? "none", "scheduled"] });
       if (event.type === "channel.draft.changed") void queryClient.invalidateQueries({ queryKey: CHANNEL_DRAFTS_KEY });
       if (event.type === "chat.draft.changed") void queryClient.invalidateQueries({ queryKey: ["chat", "drafts"] });
@@ -512,11 +527,11 @@ export default function ChatPage() {
         // Edits and reactions do not change the list. A new ordinary message in a chat the list already has is applied in
         // place, so a person with many chats does not download the whole list for every message; anything else reloads.
         if (event.type === "chat.message.created" && !applyNewMessage(queryClient, event.payload, currentUserId)) {
-          void queryClient.invalidateQueries({ queryKey: chatsKey });
+          reloadList(false);
         }
         // An edit or delete of the newest message changes the list's preview (T-359).
         if (event.type === "chat.message.updated" && applyChangedNewest(queryClient, event.payload) === "reload") {
-          void queryClient.invalidateQueries({ queryKey: chatsKey });
+          reloadList(false);
         }
         if (typingConversation(event.payload) === selectedId) {
           void thread.catchUp().catch(() => undefined);
@@ -539,7 +554,7 @@ export default function ChatPage() {
       }
     });
     return unsubscribe;
-  }, [currentUserId, queryClient, selectedId, thread.catchUp]);
+  }, [currentUserId, queryClient, reloadList, selectedId, thread.catchUp]);
   useEffect(() => {
     if (typing.length === 0) return;
     const wait = Math.min(...typing.map((item) => item.until)) - Date.now();
