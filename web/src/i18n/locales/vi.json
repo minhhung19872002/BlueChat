@@ -2656,6 +2656,15 @@
     "speedDialRemove": "Bỏ {name} khỏi quay số nhanh"
   },
   "meeting": {
+    "agenda": "Chương trình họp",
+    "agendaAdd": "Thêm chương trình họp",
+    "agendaEdit": "Sửa chương trình họp",
+    "agendaHint": "Gửi kèm lời mời. Người được mời có tài khoản ở đây đều mở và sửa được, trước và sau cuộc họp.",
+    "agendaEditHint": "Đây là ghi chú chung của cuộc họp. Phần bạn sửa được lưu và gửi kèm thư cập nhật khi bạn bấm gửi.",
+    "agendaOutside": "Người được mời bằng địa chỉ email không nhận được phần này.",
+    "agendaRemove": "Bỏ chương trình họp",
+    "agendaUndo": "Giữ chương trình như cũ",
+    "agendaFailed": "Không tải được chương trình họp.",
     "labelDefault": "Mặc định của tổ chức",
     "labelChoose": "Chọn nhãn độ nhạy",
     "labelRequired": "Tổ chức yêu cầu cuộc họp phải có nhãn độ nhạy.",

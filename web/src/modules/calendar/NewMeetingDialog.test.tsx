@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Meeting } from "../../api/meetings";
+import { ApiError } from "../../api/errors";
 import "../../i18n";
 
 const bookableRooms = vi.fn();
@@ -9,9 +10,15 @@ const create = vi.fn();
 const setRoom = vi.fn();
 const setCategories = vi.fn();
 const update = vi.fn();
+const notes = vi.hoisted(() => vi.fn());
+const notePeople = vi.hoisted(() => vi.fn());
+// The editor itself has its own tests: here a plain box that hands on what is written and who can be named.
+vi.mock("../chat/RichEditor", () => ({ RichEditor: ({ label, initialHtml, onChange, mentionItems }: { label: string; initialHtml: string; onChange: (html: string) => void;
+  mentionItems: { label: string }[] }) => <textarea aria-label={label} defaultValue={initialHtml} data-people={mentionItems.map((p) => p.label).join()} onChange={(e) => onChange(e.target.value)} /> }));
 vi.mock("../../api/meetings", () => ({
   MEETING_CATEGORIES: ["red", "orange", "yellow", "green", "blue", "purple"],
   meetingsApi: {
+    notes: (id: string) => notes(id), notePeople: (id: string) => notePeople(id),
     setCategories: (id: string, c: string[]) => setCategories(id, c), update: (id: string, body: unknown) => update(id, body),
     bookableRooms: (from?: string, to?: string) => bookableRooms(from, to), create: (body: unknown) => create(body),
     setRoom: (id: string, room: string | null) => setRoom(id, room), availability: vi.fn().mockResolvedValue([]),
@@ -305,5 +312,133 @@ describe("the attendees' local time (T-983)", () => {
     await waitFor(() => expect(list.textContent).toBe("An: 03:00 AM–03:30 AM Night Europe/Paris (GMT+1)Time zone unknown: guest@partner.test"));
     fireEvent.change(screen.getByLabelText("Start"), { target: { value: "15:00" } });
     expect(list.textContent).toContain("An: 09:00 AM–09:30 AM Europe/Paris");
+  });
+});
+
+describe("the agenda in the scheduling form (T-991)", () => {
+  const existing = { id: "m1", title: "Plan", descriptionHtml: null, startAt: "2027-03-01T09:00:00Z", endAt: "2027-03-01T09:30:00Z", timeZone: "UTC", recurrence: null,
+    invitees: [{ userId: "an", email: null, displayName: "An", required: true, response: 0 }], joinCode: "123456789012" } as unknown as Meeting;
+  const show = (props: Partial<Parameters<typeof NewMeetingDialog>[0]> = {}) => {
+    bookableRooms.mockResolvedValue([]);
+    const onClose = vi.fn();
+    render(<QueryClientProvider client={new QueryClient()}>
+      <NewMeetingDialog day={new Date("2027-03-01T00:00:00Z")} timeZone="UTC" onClose={onClose} onCreated={() => undefined} {...props} />
+    </QueryClientProvider>);
+    return onClose;
+  };
+  const box = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Agenda" });
+
+  it("goes with the new meeting in one request, for one's own calendar and for someone else's", async () => {
+    create.mockResolvedValue({ meeting, passcode: "abc123" });
+    createFor.mockResolvedValue({ meeting, passcode: "abc123" });
+    show();
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Plan" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add an agenda" }));
+    fireEvent.change(box(), { target: { value: "<p>Numbers</p>" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ title: "Plan", agendaHtml: "<p>Numbers</p>" })));
+    cleanup();
+
+    show({ owner: { userId: "boss", name: "Boss" } });
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Plan" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add an agenda" }));
+    expect(box().dataset.people).toBe("Boss");
+    fireEvent.change(box(), { target: { value: "<p>Theirs</p>" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(createFor).toHaveBeenCalledWith("boss", expect.objectContaining({ agendaHtml: "<p>Theirs</p>" })));
+  });
+
+  it("sends none when none was written, and asks before throwing one away; nothing is saved then", async () => {
+    create.mockResolvedValue({ meeting, passcode: "abc123" });
+    const onClose = show();
+    fireEvent.click(screen.getByRole("button", { name: "Add an agenda" }));
+    fireEvent.change(box(), { target: { value: "<p>Draft</p>" } });
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+    confirm.mockReturnValue(true);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(onClose).toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
+    confirm.mockRestore();
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove the agenda" }));
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Plan" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(create).toHaveBeenCalled());
+    expect(create.mock.calls[0]![0]).not.toHaveProperty("agendaHtml");
+  });
+
+  it("leaves Esc to a list open in the editor", () => {
+    const onClose = show();
+    fireEvent.click(screen.getByRole("button", { name: "Add an agenda" }));
+    box().addEventListener("keydown", (event) => event.preventDefault());
+    fireEvent.keyDown(box(), { key: "Escape", bubbles: true, cancelable: true });
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("changes an existing agenda from the version it was written from, and leaves it alone when untouched", async () => {
+    notes.mockResolvedValue({ html: "<p>Old</p>", text: "Old", version: 3 });
+    notePeople.mockResolvedValue([{ userId: "an", displayName: "An" }]);
+    update.mockResolvedValue(existing);
+    show({ edit: existing });
+    fireEvent.click(screen.getByRole("button", { name: "Change the agenda" }));
+    await waitFor(() => expect(box().value).toBe("<p>Old</p>"));
+    expect(box().dataset.people).toBe("An");
+    fireEvent.change(box(), { target: { value: "<p>New</p>" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send update" }));
+    await waitFor(() => expect(update).toHaveBeenCalledWith("m1", expect.objectContaining({ agendaHtml: "<p>New</p>", agendaVersion: 3 })));
+    cleanup();
+    update.mockClear();
+    show({ edit: existing });
+    fireEvent.click(screen.getByRole("button", { name: "Send update" }));
+    await waitFor(() => expect(update).toHaveBeenCalled());
+    expect(update.mock.calls[0]![1]).not.toHaveProperty("agendaHtml");
+  });
+
+  it("takes along ticks made meanwhile, and on any other change keeps the text and offers the latest", async () => {
+    const item = (done: boolean) => `<ul data-type="taskList"><li data-type="taskItem" data-checked="${done}" data-id="i1"><p>One</p></li></ul>`;
+    notes.mockResolvedValueOnce({ html: item(false), text: "", version: 1 }).mockResolvedValueOnce({ html: item(true), text: "", version: 2 });
+    notePeople.mockResolvedValue([]);
+    const changed = new ApiError(409, "note_changed", "Someone saved the note meanwhile");
+    update.mockRejectedValueOnce(changed).mockResolvedValueOnce(existing);
+    const onClose = show({ edit: existing });
+    fireEvent.click(screen.getByRole("button", { name: "Change the agenda" }));
+    fireEvent.change(await screen.findByRole("textbox", { name: "Agenda" }), { target: { value: `${item(false)}<p>More</p>` } });
+    fireEvent.click(screen.getByRole("button", { name: "Send update" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(update.mock.calls[1]![1]).toMatchObject({ agendaHtml: `${item(true)}<p>More</p>`, agendaVersion: 2 });
+    cleanup();
+    update.mockReset();
+
+    notes.mockResolvedValueOnce({ html: "<p>Old</p>", text: "", version: 2 }).mockResolvedValue({ html: "<p>Theirs</p>", text: "", version: 3 });
+    update.mockRejectedValue(changed);
+    show({ edit: existing });
+    fireEvent.click(screen.getByRole("button", { name: "Change the agenda" }));
+    fireEvent.change(await screen.findByRole("textbox", { name: "Agenda" }), { target: { value: "<p>Mine</p>" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send update" }));
+    expect(await screen.findByText("Someone saved the note meanwhile")).toBeTruthy();
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(box().value).toBe("<p>Mine</p>");
+    fireEvent.click(screen.getByRole("button", { name: "Load the latest version" }));
+    await waitFor(() => expect(box().value).toBe("<p>Theirs</p>"));
+  });
+
+  it("is not offered for one occurrence, nor by a policy without shared notes; hidden names are not offered", async () => {
+    show({ edit: { ...existing, recurrence: "FREQ=WEEKLY", occurrenceStart: "2027-03-01T09:00:00Z" } as Meeting });
+    expect(screen.queryByRole("button", { name: "Change the agenda" })).toBeNull();
+    cleanup();
+    session.me = { userId: "me", sharedNotes: false };
+    show();
+    expect(screen.queryByRole("button", { name: "Add an agenda" })).toBeNull();
+    cleanup();
+    session.me = { userId: "me" };
+    templates.mockResolvedValue([{ id: "t1", name: "Quiet", description: null, personal: false, locked: [], values: { hideAttendeeNames: true } }]);
+    show({ from: existing });
+    fireEvent.click(screen.getByRole("button", { name: "Add an agenda" }));
+    expect(box().dataset.people).toBe("An");
+    fireEvent.change((await screen.findByRole("option", { name: "Quiet" })).closest("select")!, { target: { value: "t1" } });
+    expect(box().dataset.people).toBe("");
   });
 });

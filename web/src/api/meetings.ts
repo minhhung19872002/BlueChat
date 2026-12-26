@@ -87,6 +87,9 @@ export interface MeetingInput {
   labelId?: string;
   /** Meet now from the calendar (T-622). */
   instant?: boolean;
+  /** The agenda (T-991): the meeting's shared notes, saved with it; when changing a meeting, with the version of the notes it was written from. */
+  agendaHtml?: string;
+  agendaVersion?: number;
 }
 
 /** Meeting options (T-148); enums as the server names them. */

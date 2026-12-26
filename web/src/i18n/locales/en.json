@@ -2656,6 +2656,15 @@
     "speedDialRemove": "Remove {name} from speed dial"
   },
   "meeting": {
+    "agenda": "Agenda",
+    "agendaAdd": "Add an agenda",
+    "agendaEdit": "Change the agenda",
+    "agendaHint": "Goes with the invitation. Everyone invited who has an account here can open and edit it, before and after the meeting.",
+    "agendaEditHint": "These are the meeting's shared notes. Your changes are saved, and mailed with the update, when you send it.",
+    "agendaOutside": "People invited by e-mail address don't get it.",
+    "agendaRemove": "Remove the agenda",
+    "agendaUndo": "Leave the agenda as it was",
+    "agendaFailed": "The agenda couldn't be loaded.",
     "labelDefault": "Organization default",
     "labelChoose": "Choose a sensitivity label",
     "labelRequired": "Your organization requires a sensitivity label on meetings.",

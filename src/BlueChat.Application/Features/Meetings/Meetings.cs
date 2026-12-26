@@ -168,7 +168,8 @@ public sealed record CreateMeeting(
     Guid? ChannelId = null,
     Guid? TemplateId = null,
     Guid? LabelId = null,
-    bool Instant = false)
+    bool Instant = false,
+    string? AgendaHtml = null)
     : MeetingInput(Title, DescriptionHtml, StartAt, EndAt, TimeZone, Recurrence, Invitees), IRequest<CreatedMeetingDto>;
 
 public sealed record UpdateMeeting(
@@ -179,7 +180,9 @@ public sealed record UpdateMeeting(
     DateTimeOffset EndAt,
     string TimeZone,
     string? Recurrence,
-    IReadOnlyList<MeetingInviteeInput> Invitees)
+    IReadOnlyList<MeetingInviteeInput> Invitees,
+    string? AgendaHtml = null,
+    int AgendaVersion = 0)
     : MeetingInput(Title, DescriptionHtml, StartAt, EndAt, TimeZone, Recurrence, Invitees), IRequest<MeetingDto>;
 
 public sealed record GetMeeting(Guid MeetingId) : IRequest<MeetingDto>;
@@ -222,12 +225,22 @@ public abstract class MeetingInputValidator<T> : AbstractValidator<T>
 
 public sealed class CreateMeetingValidator : MeetingInputValidator<CreateMeeting>
 {
-    public CreateMeetingValidator(TimeProvider clock) : base(clock) =>
+    public CreateMeetingValidator(TimeProvider clock) : base(clock)
+    {
         // One channel, given whole (team and channel), or none.
         RuleFor(x => x).Must(x => (x.TeamId is null) == (x.ChannelId is null)).WithErrorCode("meeting_channel_invalid");
+        RuleFor(x => x.AgendaHtml).MaximumLength(BlueChat.Infrastructure.Chat.MessageContent.MaxHtmlLength).WithErrorCode("note_invalid");
+    }
 }
 
-public sealed class UpdateMeetingValidator(TimeProvider clock) : MeetingInputValidator<UpdateMeeting>(clock);
+public sealed class UpdateMeetingValidator : MeetingInputValidator<UpdateMeeting>
+{
+    public UpdateMeetingValidator(TimeProvider clock) : base(clock)
+    {
+        RuleFor(x => x.AgendaHtml).MaximumLength(BlueChat.Infrastructure.Chat.MessageContent.MaxHtmlLength).WithErrorCode("note_invalid");
+        RuleFor(x => x.AgendaVersion).GreaterThanOrEqualTo(0);
+    }
+}
 
 /// <summary>Who may see a meeting, and the DTO as one of them sees it.</summary>
 public sealed class MeetingAccess(BlueChatDbContext db, ICurrentUser currentUser)
@@ -327,7 +340,8 @@ public sealed class MeetingAccess(BlueChatDbContext db, ICurrentUser currentUser
 }
 
 public sealed class CreateMeetingHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access, IMediator mediator, TimeProvider clock,
-    BlueChat.Infrastructure.Policies.IPolicyResolver policies, BlueChat.Infrastructure.Activity.ActivityFeed activity, ExternalInvitees external)
+    BlueChat.Infrastructure.Policies.IPolicyResolver policies, BlueChat.Infrastructure.Activity.ActivityFeed activity, ExternalInvitees external,
+    MeetingAgenda agenda)
     : IRequestHandler<CreateMeeting, CreatedMeetingDto>
 {
     public async Task<CreatedMeetingDto> Handle(CreateMeeting request, CancellationToken ct)
@@ -345,6 +359,9 @@ public sealed class CreateMeetingHandler(BlueChatDbContext db, ICurrentUser curr
         {
             throw AppException.Forbidden("meet_now_disabled");
         }
+
+        // Before anything is made: a refused agenda must not leave a channel post behind (T-991).
+        MeetingAgenda.Check(request.AgendaHtml, policy);
 
         // People of other organisations invited by address come as themselves (T-239).
         var (startAt, endAt, recurrence) = SeriesTimes.Of(request);
@@ -445,6 +462,7 @@ public sealed class CreateMeetingHandler(BlueChatDbContext db, ICurrentUser curr
                 Required = invitee.Required,
             }).ToList();
             db.MeetingInvitees.AddRange(invitees);
+            await agenda.StartAsync(meeting, request.AgendaHtml, invitedIds, ct);
             await MeetingMails.EnqueueAsync(db, meeting, "REQUEST", invitees, passcode, now, ct);
             var invitedUsers = invitees.Where(i => i.UserId is not null).Select(i => i.UserId!.Value).Distinct().ToList();
             await activity.PrepareCalendarAsync(invitedUsers, "invites", ct);
@@ -470,7 +488,7 @@ public sealed class CreateMeetingHandler(BlueChatDbContext db, ICurrentUser curr
 }
 
 public sealed class UpdateMeetingHandler(BlueChatDbContext db, MeetingAccess access, TimeProvider clock, ExternalInvitees external,
-    BlueChat.Infrastructure.Activity.ActivityFeed activity, RoomBookings bookings, WebinarRegistrations registrations) : IRequestHandler<UpdateMeeting, MeetingDto>
+    BlueChat.Infrastructure.Activity.ActivityFeed activity, RoomBookings bookings, WebinarRegistrations registrations, MeetingAgenda agenda) : IRequestHandler<UpdateMeeting, MeetingDto>
 {
     public async Task<MeetingDto> Handle(UpdateMeeting request, CancellationToken ct)
     {
@@ -485,6 +503,11 @@ public sealed class UpdateMeetingHandler(BlueChatDbContext db, MeetingAccess acc
         var (startAt, endAt, recurrence) = SeriesTimes.Of(request);
         request = request with { StartAt = startAt, EndAt = endAt, Recurrence = recurrence, Invitees = await external.ResolveAsync(request.Invitees, asAddresses, ct) };
         await access.CheckInviteesAsync(request.Invitees, meeting.OrganizerId, ct);
+        // The agenda goes with the change or neither does (T-991): someone who saved the notes meanwhile stops it before anyone is mailed.
+        await using var transaction = request.AgendaHtml is null ? null : await db.Database.BeginTransactionAsync(ct);
+        var note = request.AgendaHtml is null ? null
+            : await agenda.ChangeAsync(meeting, request.AgendaHtml, request.AgendaVersion,
+                [.. request.Invitees.Where(i => i.UserId is not null).Select(i => i.UserId!.Value)], request.Title.Trim(), ct);
         // Stored to the microsecond: a time sent back as it came is not a move.
         var moved = (meeting.StartAt - request.StartAt).Duration() >= TimeSpan.FromMilliseconds(1)
             || (meeting.EndAt - request.EndAt).Duration() >= TimeSpan.FromMilliseconds(1);
@@ -598,6 +621,16 @@ public sealed class UpdateMeetingHandler(BlueChatDbContext db, MeetingAccess acc
         }
 
         await db.SaveChangesAsync(ct);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(ct);
+        }
+
+        if (note is not null)
+        {
+            await agenda.ChangedAsync(meeting, note, ct);
+        }
+
         await activity.PublishAsync(ct);
         return await access.DtoAsync(meeting, ct);
     }

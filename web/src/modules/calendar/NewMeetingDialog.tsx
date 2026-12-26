@@ -15,6 +15,7 @@ import { RepeatForm } from "./RepeatForm";
 import { cadenceRule, customFrom, describeRepeat, firstDayOf, REPEATS, withEnd, type Cadence, type RepeatEnd } from "./repeat";
 import { Scheduler } from "./Scheduler";
 import { bookChosenRoom, formSpan, useRoomChoice } from "./RoomChoice";
+import { useAgenda } from "./AgendaField";
 import { CopyMeetingLink, meetingLink } from "./CopyMeetingLink";
 import "./CalendarWorkspace.css";
 
@@ -132,6 +133,13 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
     return () => { live = false; window.clearTimeout(timer); };
   }, [query]);
 
+  // The agenda (T-991) is the whole meeting's, so one occurrence has none of its own; a policy without shared notes (T-616) offers none.
+  const notesAllowed = useSession((s) => s.me?.sharedNotes) !== false;
+  const agenda = useAgenda(edit);
+  // A template that hides attendee names: only the organiser may be named on a page everybody reads.
+  const named = [...(owner ? [{ id: owner.userId, label: owner.name }] : []),
+    ...(chosenTemplate?.values.hideAttendeeNames === true ? [] : invitedPeople.map((person) => ({ id: person.userId, label: person.label })))];
+
   const add = (invitee: Invitee) => {
     setInvitees((list) => list.some((i) => i.key === invitee.key) ? list : [...list, invitee]);
     setQuery("");
@@ -156,11 +164,12 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
           onClose();
           return;
         }
-        const updated = await meetingsApi.update(edit.id, {
+        const updated = await agenda.send((change) => meetingsApi.update(edit.id, {
           title: title.trim(), descriptionHtml, startAt: start.toISOString(), endAt: new Date(start.getTime() + minutes * 60_000).toISOString(), timeZone,
           recurrence: repeat === "keep" || !series ? edit.recurrence : rule,
           invitees: invitees.map((i) => (i.userId ? { userId: i.userId, required: i.required } : { email: i.email, required: i.required })),
-        });
+          ...change,
+        }));
         onCreated(updated);
         onClose();
         return;
@@ -174,7 +183,7 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
         ...(template ? { templateId: template } : {}),
         ...(label && !labelLocked ? { labelId: label } : {}),
       };
-      const result = owner ? await calendarsApi.createMeeting(owner.userId, input) : await meetingsApi.create(input);
+      const result = await agenda.send((change) => (owner ? calendarsApi.createMeeting(owner.userId, { ...input, ...change }) : meetingsApi.create({ ...input, ...change })));
       // The room is booked once the meeting exists; if someone took it meanwhile, the meeting stays without it and says so.
       const booked = owner ? result.meeting : await bookChosenRoom(result.meeting, room, setError, t("meeting.failed"));
       const meeting = !owner && categories.length > 0 ? await meetingsApi.setCategories(booked.id, categories).catch(() => booked) : booked;
@@ -190,7 +199,8 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
   // "Keyboard shortcuts for Microsoft Teams", read 2026-12-14). Discarding something typed asks first.
   const dated = !!date && !!time && !neverMeets;
   const ready = !created && title.trim().length > 0 && dated;
-  const typed = title.trim().length > 0 || details.trim().length > 0 || invitees.length > 0;
+  const canSend = ready && (!!edit || (!roomChoice.busy && !labelMissing));
+  const typed = title.trim().length > 0 || details.trim().length > 0 || invitees.length > 0 || agenda.changed;
   useSendShortcuts({ active: !created, ready, typed, send: create, onClose, discardPrompt: t("meeting.discardDraft") });
 
   if (created) {
@@ -300,10 +310,11 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
         </select>
       </label>}
       <label>{t("meeting.details")}<textarea value={details} maxLength={4000} onChange={(e) => setDetails(e.target.value)} /></label>
+      {!one && (owner || notesAllowed) && agenda.field(named, invitees.some((i) => !i.userId), () => { if (canSend) void create(); })}
       {error && <p role="alert">{error}</p>}
       <div className="bc-meeting-actions">
         <button type="button" onClick={onClose}>{t("meeting.cancelEdit")}</button>
-        <button type="button" className="bc-primary" disabled={!title.trim() || !dated || (!edit && (roomChoice.busy || labelMissing))} title="Ctrl+S" onClick={() => void create()}>{edit ? t("meeting.sendUpdate") : t("meeting.send")}</button>
+        <button type="button" className="bc-primary" disabled={!canSend} title="Ctrl+S" onClick={() => void create()}>{edit ? t("meeting.sendUpdate") : t("meeting.send")}</button>
       </div>
     </div>
   );

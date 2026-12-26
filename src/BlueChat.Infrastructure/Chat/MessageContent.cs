@@ -33,6 +33,9 @@ public sealed record MessageBody(string Html, string Text, IReadOnlyList<Message
     public IReadOnlyList<Guid> Stickers { get; init; } = [];
 }
 
+/// <summary>A shared note as a mail carries it (<see cref="MessageContent.Excerpt"/>); <c>Cut</c>: there is more of it.</summary>
+public sealed record NoteExcerpt(string Html, string Text, bool Cut);
+
 /// <summary>Turns what a client sends into a safe body (spec §1: HtmlSanitizer on the server). Rich text keeps a fixed
 /// set of formatting: bold, italic, underline, strike-through, colour, size, headings, lists, quotes, tables, links and
 /// code blocks with a language class. Mentions are <c>&lt;span data-type="mention" data-id="…"&gt;</c>, where the id is a
@@ -155,6 +158,77 @@ public static partial class MessageContent
             .Select(span => (Known: Guid.TryParse(span.GetAttribute("data-id"), out var id), Id: id, Line: LineOf(span)))
             .Where(mention => mention.Known).GroupBy(mention => mention.Id)
             .ToDictionary(group => group.Key, group => (IReadOnlyList<string>)[.. group.Select(mention => mention.Line)]);
+    }
+
+    /// <summary>
+    /// A stored note for a mail (T-991), at most about <paramref name="max"/> characters of it: formatting, links and tables stay, while what only
+    /// BlueChat can show becomes plain text (a tick is written out, a mention is the name). Whether anything was left out is told too.
+    /// </summary>
+    public static NoteExcerpt Excerpt(string noteHtml, int max)
+    {
+        using var document = NoteSanitizer.SanitizeDom(noteHtml);
+        var body = document.Body!;
+        foreach (var item in body.QuerySelectorAll(ChecklistItems).ToList())
+        {
+            var line = item.FirstElementChild is { LocalName: "p" } first ? first : item;
+            line.InsertBefore(document.CreateTextNode(item.GetAttribute("data-checked") == "true" ? "\u2611 " : "\u2610 "), line.FirstChild);
+            item.RemoveAttribute("data-checked");
+        }
+
+        foreach (var list in body.QuerySelectorAll("ul[data-type=\"taskList\"]").ToList())
+        {
+            list.SetAttribute("style", "list-style: none; padding-left: 0");
+        }
+
+        foreach (var element in body.QuerySelectorAll("[data-type], [data-id]").ToList())
+        {
+            element.RemoveAttribute("data-type");
+            element.RemoveAttribute("data-id");
+        }
+
+        var left = max;
+        var cut = Shorten(body, ref left);
+        var text = new StringBuilder();
+        AppendText(body, text);
+        return new NoteExcerpt(body.InnerHtml, BlankLines().Replace(text.ToString().Trim(), "\n\n"), cut);
+    }
+
+    [GeneratedRegex(@"\n\s*\n")]
+    private static partial Regex BlankLines();
+
+    /// <summary>Takes away what comes after the first <paramref name="left"/> characters; an element counts as one, so empty ones run out too.</summary>
+    private static bool Shorten(INode node, ref int left)
+    {
+        var cut = false;
+        foreach (var child in node.ChildNodes.ToList())
+        {
+            if (left <= 0)
+            {
+                cut |= !string.IsNullOrWhiteSpace(child.TextContent);
+                node.RemoveChild(child);
+            }
+            else if (child is IText words)
+            {
+                if (words.Data.Length > left)
+                {
+                    // At a space if there is one not far back, and never through a character of two halves.
+                    var space = words.Data.LastIndexOf(' ', left - 1);
+                    var end = space > left / 2 ? space : char.IsHighSurrogate(words.Data[left - 1]) ? left - 1 : left;
+                    words.Data = words.Data[..end].TrimEnd() + "\u2026";
+                    cut = true;
+                }
+
+                left -= words.Data.Length;
+                left = cut ? 0 : left;
+            }
+            else
+            {
+                left--;
+                cut |= Shorten(child, ref left);
+            }
+        }
+
+        return cut;
     }
 
     private static string LineOf(IElement span)

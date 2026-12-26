@@ -3345,3 +3345,18 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 - App Windows: `MainForm` và `PopOutForm` chỉ mở cửa sổ cho trang của máy chủ, một cửa sổ trống bị chặn. Muốn có ở đó phải trao cửa sổ mới cho WebView2
   (`NewWindow`) và đặt chống chụp cho nó; không thử được ở đây nên nút được ẩn thay vì hiện mà không chạy.
 - Ẩn trên thiết bị chỉ có cảm ứng (`hover: none` và `pointer: coarse`).
+
+## D152. Chương trình họp soạn khi đặt lịch (2026-12-26, T-991)
+
+- **Chính là ghi chú chung của cuộc họp** (`meeting.notes`, D144), không có bảng hay cột mới. `POST /meetings` nhận `agendaHtml` và ghi ghi chú trong cùng lần lưu
+  với cuộc họp, lời mời và hàng đợi thư; huỷ khi đang đặt thì chưa có gì được gửi đi. `PUT /meetings/{id}` nhận thêm `agendaVersion`: có người vừa lưu ghi chú
+  thì cả lần sửa bị từ chối (`note_changed`), giờ họp không đổi và không ai nhận thư. Chỉ khác dấu trong danh sách việc thì web tự ghép rồi gửi lại.
+- Cả chuỗi dùng chung một trang ghi chú, nên sửa riêng một buổi không có ô này.
+- **Ai nhận trong thư:** chỉ tài khoản đang hoạt động của tổ chức, tức người mở được ghi chú. Người mời bằng địa chỉ email và người của tổ chức khác nhận thư như
+  trước, không có chương trình và không có liên kết (tài liệu của Microsoft: "External attendees won't be able to access or edit meeting notes."). Webinar và
+  town hall không gửi, vì ghi chú ở đó là của ban tổ chức.
+- Cuộc họp "ngăn sao chép" (T-595, kể cả do nhãn hoặc mẫu đặt) chỉ gửi liên kết. Ẩn tên người dự thì chỉ nhắc được người tổ chức và người trình bày, như D144.
+- Thư mang ghi chú **tại lúc gửi đi**. Sửa ghi chú sau đó không gửi thư; lần cập nhật cuộc họp kế tiếp mang bản mới.
+- Tối đa khoảng 2.000 ký tự, cắt ở chỗ hết từ, kèm câu "còn tiếp" và liên kết `/calendar?notes=…`. Phần này nằm dưới thông tin tham gia để nút vào họp không bị đẩy
+  xuống. Dấu của danh sách việc thành ☑/☐, lời nhắc thành chữ. Bản chữ thường và mô tả trong tệp lịch dùng cùng nội dung.
+- Nhắc tên báo một lần, cùng giao dịch tạo cuộc họp; người vừa được mời trong chính lần gửi đó cũng nhắc được.
