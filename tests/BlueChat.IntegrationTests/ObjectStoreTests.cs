@@ -39,7 +39,7 @@ public sealed class GarageFixture : IAsyncLifetime
     private readonly IContainer _garage = new ContainerBuilder("dxflrs/garage:v2.5.0")
         .WithEnvironment("GARAGE_RPC_SECRET", "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90")
         .WithEnvironment("GARAGE_ADMIN_TOKEN", "test-admin-token")
-        .WithResourceMapping(Encoding.UTF8.GetBytes(File.ReadAllText(Path.Combine(RepositoryRoot(), "deploy", "garage", "garage.toml"))),
+        .WithResourceMapping(Encoding.UTF8.GetBytes(GarageConfiguration()),
             FilePath.Of("/etc/garage.toml"))
         .WithPortBinding(3900, true)
         // The image has no shell, so readiness comes from the log line rather than a port probe run inside it.
@@ -84,6 +84,14 @@ public sealed class GarageFixture : IAsyncLifetime
     {
         var result = await _garage.ExecAsync(["/garage", .. args]);
         result.ExitCode.Should().Be(0, $"garage {string.Join(' ', args)}: {result.Stderr}");
+    }
+
+    /// <summary>The deployment's own configuration. It listens on every IPv6 and IPv4 address; a host without IPv6 (some CI and cloud
+    /// machines) refuses that, so there Garage listens on IPv4 only.</summary>
+    private static string GarageConfiguration()
+    {
+        var text = File.ReadAllText(Path.Combine(RepositoryRoot(), "deploy", "garage", "garage.toml"));
+        return System.Net.Sockets.Socket.OSSupportsIPv6 ? text : text.Replace("[::]", "0.0.0.0", StringComparison.Ordinal);
     }
 
     private static string RepositoryRoot()
