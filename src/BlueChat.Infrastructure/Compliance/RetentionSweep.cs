@@ -233,7 +233,21 @@ public sealed class RetentionSweep(BlueChatDbContext db, ITenantContext tenant, 
             while (batch == BatchSize);
         }
 
+        await RemoveWordsBesideAsync(tenantId, ct);
         return removed;
+    }
+
+    /// <summary>The words kept beside a removed message go with it (BUG-340): a poll's question, answers and votes, a post's subject. Asked of
+    /// every removed message, so that a pass cut short, or one from before this was done, leaves nothing for good.</summary>
+    private async Task RemoveWordsBesideAsync(Guid tenantId, CancellationToken ct)
+    {
+        var purged = db.Messages.IgnoreQueryFilters().Where(m => m.TenantId == tenantId && m.PurgedAt != null);
+        var polls = db.Polls.IgnoreQueryFilters().Where(p => p.TenantId == tenantId && purged.Any(m => m.Id == p.MessageId));
+        await db.PollVotes.IgnoreQueryFilters().Where(v => v.TenantId == tenantId && polls.Any(p => p.Id == v.PollId)).ExecuteDeleteAsync(ct);
+        await polls.ExecuteDeleteAsync(ct);
+        await db.Conversations.IgnoreQueryFilters()
+            .Where(c => c.TenantId == tenantId && c.Type == ConversationType.ChannelThread && c.Title != null && purged.Any(m => m.ConversationId == c.Id && m.Sequence == 1))
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.Title, (string?)null), ct);
     }
 
     private async Task<int> RemoveFilesAsync(Guid tenantId, RetentionJob job, HashSet<Guid> heldUsers, HashSet<Guid> heldTeams, DateTimeOffset now,

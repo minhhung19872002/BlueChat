@@ -107,6 +107,49 @@ public sealed class RetentionTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task A_removed_messages_poll_and_subject_go_with_it_and_the_kept_ones_stay()
+    {
+        var tenant = "retp-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = await PersonAsync(tenant, "Ann");
+        var bob = await PersonAsync(tenant, "Bob");
+        var officer = await PersonAsync(tenant, "Officer", ["Chat.ComplianceReader"]);
+        var chat = (await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = bob.Id }))).GetProperty("id").GetGuid();
+        var team = await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/teams", new { name = "Ops", firstChannelName = "Chung" }));
+        var (teamId, channel) = (team.GetProperty("id").GetGuid(), team.GetProperty("channels")[0].GetProperty("id").GetGuid());
+        async Task AskAsync(string question) => await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/polls",
+            new { clientMessageId = Guid.CreateVersion7(), question, options = new[] { "Yes", "No" } }));
+        async Task PostAsync(string subject) => await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{teamId}/channels/{channel}/posts",
+            new { clientMessageId = Guid.NewGuid(), subject, text = "body" }));
+        await AskAsync("Old secret?");
+        await PostAsync("Old subject");
+        var tenantId = (await DataAsync(await officer.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        var (scope, db) = stack.Db(tenantId);
+        await using (scope)
+        {
+            var poll = await db.Polls.SingleAsync();
+            db.PollVotes.Add(new PollVote { TenantId = tenantId, PollId = poll.Id, UserId = bob.Id });
+            await db.SaveChangesAsync();
+            await db.Messages.IgnoreQueryFilters().Where(m => m.TenantId == tenantId).ExecuteUpdateAsync(s => s.SetProperty(m => m.CreatedAt, DateTimeOffset.UtcNow.AddDays(-40)));
+        }
+
+        await AskAsync("New question?");
+        await PostAsync("New subject");
+        await DataAsync(await officer.Client.PostAsJsonAsync("/api/v1/admin/compliance/retention", new
+        {
+            name = "30 days", locations = (int)(RetentionLocations.Chats | RetentionLocations.ChannelMessages), action = (int)RetentionAction.Delete, days = 30,
+        }));
+        await SweepAsync();
+        var (check, read) = stack.Db(tenantId);
+        await using (check)
+        {
+            (await read.Polls.IgnoreQueryFilters().Where(p => p.TenantId == tenantId).Select(p => p.Question).ToListAsync()).Should().Equal("New question?");
+            (await read.PollVotes.IgnoreQueryFilters().CountAsync(v => v.TenantId == tenantId)).Should().Be(0);
+            (await read.Conversations.IgnoreQueryFilters().Where(c => c.TenantId == tenantId && c.Title != null && c.Type == ConversationType.ChannelThread)
+                .Select(c => c.Title).ToListAsync()).Should().Equal("New subject");
+        }
+    }
+
+    [Fact]
     public async Task A_policy_scoped_to_people_removes_only_their_chats_and_the_organisation_wide_one_the_rest()
     {
         var tenant = "rets-" + Guid.NewGuid().ToString("N")[..10];
