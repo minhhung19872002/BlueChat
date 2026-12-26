@@ -8316,6 +8316,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<bool>("AllowForwarding")
+                        .HasColumnType("boolean")
+                        .HasColumnName("allow_forwarding");
+
                     b.Property<bool>("AllowGuests")
                         .HasColumnType("boolean")
                         .HasColumnName("allow_guests");

@@ -727,6 +727,124 @@ public sealed class ChannelPostsTests(StackFixture stack)
             .StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
+    private static object[] Sources(params (JsonElement Post, JsonElement Message)[] items) =>
+        items.Select(item => (object)new { conversationId = item.Post.GetProperty("postId").GetGuid(), messageId = item.Message.GetProperty("id").GetGuid() }).ToArray();
+
+    private static async Task<HttpResponseMessage> ForwardToChatAsync(Person person, Guid chat, object[] forward, string text = "") =>
+        await person.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new { clientMessageId = Guid.CreateVersion7(), text, forward });
+
+    private static async Task<JsonElement> ReplyAsync(Person person, Guid team, Guid channel, JsonElement post, string text) =>
+        await StackFixture.DataAsync(await person.Client.PostAsJsonAsync($"{Base(team, channel)}/posts/{post.GetProperty("postId").GetGuid()}/replies",
+            new { clientMessageId = Guid.CreateVersion7(), text }));
+
+    private static async Task<Guid> SelfChatAsync(Person person) =>
+        (await StackFixture.DataAsync(await person.Client.PostAsync("/api/v1/chats/self", null))).GetProperty("id").GetGuid();
+
+    [Fact]
+    public async Task A_post_and_a_reply_are_forwarded_to_a_chat_or_a_channel_without_naming_the_channel()
+    {
+        var (ann, ben, outsider, team, channel) = await TeamAsync();
+        var post = await PostAsync(ann, team, channel, "Kế hoạch", "Bản đầu");
+        var reply = await ReplyAsync(ann, team, channel, post, "Đã chốt");
+        var chat = (await StackFixture.DataAsync(await ben.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = outsider.Id }))).GetProperty("id").GetGuid();
+
+        // Ben only ever read the channel. The copies go in their original order under one note.
+        var sent = await StackFixture.DataAsync(await ForwardToChatAsync(ben, chat, Sources((post, reply), (post, post.GetProperty("post"))), "Xem nhé"));
+        sent.GetProperty("bodyText").GetString().Should().Be("Xem nhé");
+        var page = await StackFixture.DataAsync(await outsider.Client.GetAsync($"/api/v1/chats/{chat}/messages?beforeSequence=999999"));
+        var received = page.GetProperty("messages").EnumerateArray().Last();
+        var copies = received.GetProperty("forwarded").EnumerateArray().ToList();
+        copies.Select(copy => (copy.GetProperty("subject").GetString(), copy.GetProperty("bodyText").GetString(), copy.GetProperty("senderId").GetGuid()))
+            .Should().Equal(("Kế hoạch", "Bản đầu", ann.Id), (null, "Đã chốt", ann.Id));
+        copies[0].GetProperty("senderName").GetString().Should().NotBeNullOrEmpty();
+        // Someone who cannot open the channel learns neither its name nor its team's, nor their ids, and still cannot open the post.
+        received.GetRawText().Should().NotContain("Nhóm bài").And.NotContain("Chung").And.NotContain(team.ToString()).And.NotContain(channel.ToString());
+        await Expect(await outsider.Client.GetAsync($"{Base(team, channel)}/posts/{post.GetProperty("postId").GetGuid()}"), HttpStatusCode.NotFound, "team_not_found");
+
+        // To a channel: a new post. Forwarding on what one was only sent is not possible.
+        var elsewhere = await StackFixture.DataAsync(await ben.Client.PostAsJsonAsync("/api/v1/teams", new { name = "Khác", firstChannelName = "Tin", memberIds = Array.Empty<Guid>() }));
+        var target = Base(elsewhere.GetProperty("id").GetGuid(), elsewhere.GetProperty("channels")[0].GetProperty("id").GetGuid());
+        var made = await StackFixture.DataAsync(await ben.Client.PostAsJsonAsync($"{target}/posts",
+            new { clientMessageId = Guid.CreateVersion7(), text = "", forward = Sources((post, reply)) }));
+        made.GetProperty("post").GetProperty("forwarded")[0].GetProperty("bodyText").GetString().Should().Be("Đã chốt");
+        await Expect(await ForwardToChatAsync(outsider, chat, Sources((post, reply))), HttpStatusCode.BadRequest, "forward_source_invalid");
+        // Five at a time, as from a chat.
+        await Expect(await ForwardToChatAsync(ben, chat, Sources(Enumerable.Repeat((post, reply), 6).ToArray())), HttpStatusCode.BadRequest, null);
+    }
+
+    [Fact]
+    public async Task Only_who_reads_the_channel_now_forwards_from_it()
+    {
+        var (ann, ben, _, team, channel) = await TeamAsync();
+        var post = await PostAsync(ann, team, channel, null, "Trong nhóm");
+        var self = await SelfChatAsync(ben);
+        // Ben wrote in the post, so a member row of the post is his; it stays behind when he is removed (BUG-279).
+        await ReplyAsync(ben, team, channel, post, "Tôi đây");
+        await StackFixture.DataAsync(await ForwardToChatAsync(ben, self, Sources((post, post.GetProperty("post")))));
+        var hidden = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{team}/channels",
+            new { name = "Kín", type = (int)BlueChat.Domain.ChannelType.Private }))).GetProperty("id").GetGuid();
+        var secret = await PostAsync(ann, team, hidden, null, "Lương");
+        // In the team but not in its private channel.
+        await Expect(await ForwardToChatAsync(ben, self, Sources((secret, secret.GetProperty("post")))), HttpStatusCode.BadRequest, "forward_source_invalid");
+        await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{team}/channels/{hidden}/members", new { userIds = new[] { ben.Id } }));
+        await ReplyAsync(ben, team, hidden, secret, "Đã xem");
+        await StackFixture.DataAsync(await ForwardToChatAsync(ben, self, Sources((secret, secret.GetProperty("post")))));
+        await StackFixture.DataAsync(await ann.Client.DeleteAsync($"/api/v1/teams/{team}/channels/{hidden}/members/{ben.Id}"));
+        await Expect(await ForwardToChatAsync(ben, self, Sources((secret, secret.GetProperty("post")))), HttpStatusCode.BadRequest, "forward_source_invalid");
+
+        await StackFixture.DataAsync(await ann.Client.DeleteAsync($"/api/v1/teams/{team}/members/{ben.Id}"));
+        await Expect(await ForwardToChatAsync(ben, self, Sources((post, post.GetProperty("post")))), HttpStatusCode.BadRequest, "forward_source_invalid");
+    }
+
+    [Fact]
+    public async Task A_shared_channel_is_forwarded_from_by_its_people_outside_the_team_while_they_are_in_it()
+    {
+        var (ann, _, outsider, team, _) = await TeamAsync();
+        var shared = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{team}/channels",
+            new { name = "Chung tay", type = (int)BlueChat.Domain.ChannelType.Shared, memberIds = new[] { outsider.Id } }))).GetProperty("id").GetGuid();
+        var post = await PostAsync(ann, team, shared, null, "Cho cả hai");
+        var self = await SelfChatAsync(outsider);
+        await StackFixture.DataAsync(await ForwardToChatAsync(outsider, self, Sources((post, post.GetProperty("post")))));
+        await StackFixture.DataAsync(await ann.Client.DeleteAsync($"/api/v1/teams/{team}/channels/{shared}/members/{outsider.Id}"));
+        await Expect(await ForwardToChatAsync(outsider, self, Sources((post, post.GetProperty("post")))), HttpStatusCode.BadRequest, "forward_source_invalid");
+    }
+
+    [Fact]
+    public async Task A_deleted_post_is_not_forwarded_and_a_copy_never_opens_the_posts_files()
+    {
+        var (ann, ben, outsider, team, channel) = await TeamAsync();
+        var chat = (await StackFixture.DataAsync(await ben.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = outsider.Id }))).GetProperty("id").GetGuid();
+        var (file, _) = await FileUploadTests.UploadToChannelAsync(ann.Client, team, channel, "luong.txt", "bí mật"u8.ToArray());
+        var post = await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"{Base(team, channel)}/posts",
+            new { clientMessageId = Guid.CreateVersion7(), text = "Kèm tệp", attachmentIds = new[] { file } }));
+
+        var sent = await StackFixture.DataAsync(await ForwardToChatAsync(ben, chat, Sources((post, post.GetProperty("post")))));
+        sent.GetProperty("attachments").GetArrayLength().Should().Be(0);
+        sent.GetRawText().Should().NotContain(file.ToString()).And.NotContain("luong.txt");
+        (await ben.Client.GetAsync($"/api/v1/files/{file}/content")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await outsider.Client.GetAsync($"/api/v1/files/{file}/content")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        await StackFixture.DataAsync(await ann.Client.DeleteAsync($"{Base(team, channel)}/posts/{post.GetProperty("postId").GetGuid()}/messages/{post.GetProperty("post").GetProperty("id").GetGuid()}"));
+        await Expect(await ForwardToChatAsync(ben, chat, Sources((post, post.GetProperty("post")))), HttpStatusCode.BadRequest, "forward_source_invalid");
+    }
+
+    [Fact]
+    public async Task An_apps_post_is_forwarded_under_the_apps_name()
+    {
+        var (ann, ben, _, team, channel) = await TeamAsync();
+        var post = await PostAsync(ann, team, channel, null, "Máy in hết giấy");
+        var tenantId = (await StackFixture.DataAsync(await ann.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        var (scope, db) = stack.Db(tenantId);
+        await using (scope)
+        {
+            var id = post.GetProperty("post").GetProperty("id").GetGuid();
+            await db.Database.ExecuteSqlAsync($"UPDATE chat.messages SET via = 'Trạm in', by_app = true WHERE id = {id}");
+        }
+
+        var copy = (await StackFixture.DataAsync(await ForwardToChatAsync(ben, await SelfChatAsync(ben), Sources((post, post.GetProperty("post")))))).GetProperty("forwarded")[0];
+        (copy.GetProperty("senderName").GetString(), copy.GetProperty("byApp").GetBoolean()).Should().Be(("Trạm in", true));
+    }
+
     [Fact]
     public async Task The_channel_note_is_shared_sanitised_and_never_silently_overwritten()
     {

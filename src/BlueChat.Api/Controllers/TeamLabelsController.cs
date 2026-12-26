@@ -18,9 +18,9 @@ public sealed class TeamLabelsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<IReadOnlyList<TeamLabelDto>>> List(CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new GetTeamLabels(), ct));
 
     public sealed record LabelBody(string Name, string? Description, TeamVisibility? Privacy, bool AllowGuests = true, bool Discoverable = true,
-        TeamLabelSharing Sharing = TeamLabelSharing.Any, bool Default = false)
+        TeamLabelSharing Sharing = TeamLabelSharing.Any, bool Default = false, bool AllowForwarding = true)
     {
-        internal CreateTeamLabel ToRequest() => new(Name ?? "", Description, Privacy, AllowGuests, Discoverable, Sharing, Default);
+        internal CreateTeamLabel ToRequest() => new(Name ?? "", Description, Privacy, AllowGuests, Discoverable, Sharing, Default, AllowForwarding);
     }
 
     [HttpPost("admin/team-labels")]

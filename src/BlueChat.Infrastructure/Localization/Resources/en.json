@@ -63,6 +63,7 @@
   "error.team_label_privacy_locked": "The team's sensitivity label sets who can join. Change the label first.",
   "error.team_label_no_guests": "The team's sensitivity label doesn't allow guests.",
   "error.team_label_sharing": "The team's sensitivity label doesn't allow sharing the channel with this team.",
+  "error.team_label_forwarding_off": "The team's sensitivity label doesn't allow forwarding messages from its channels.",
   "error.team_label_required": "Choose a sensitivity label for the team. Your organization requires one.",
   "error.team_label_shared_channels": "The team has shared channels, so its sensitivity label can't be removed or replaced.",
   "error.file_preview_invalid": "This picture can't be used as the preview of the file.",

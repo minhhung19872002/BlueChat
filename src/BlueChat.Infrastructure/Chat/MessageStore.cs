@@ -127,9 +127,11 @@ public sealed record StoreMessageRequest(
 public sealed record ForwardSource(Guid ConversationId, Guid MessageId);
 
 /// <summary>A forwarded copy: who wrote it and when, with the body as it was when forwarded. The writer's name is kept too:
-/// people of the chat it goes to need not know the writer (BUG-102); copies made before it carry none.</summary>
+/// people of the chat it goes to need not know the writer (BUG-102); copies made before it carry none. An app's own message keeps the
+/// app's name, not that of the person who added it (<c>ByApp</c>). A channel post keeps its <c>Subject</c> (T-980), but never the team's
+/// or the channel's name: people the copy goes to may not know that the channel exists. Attached files do not go with a copy.</summary>
 public sealed record ForwardedMessage(Guid ConversationId, Guid MessageId, Guid SenderId, DateTimeOffset SentAt, string BodyHtml,
-    string BodyText, string? SenderName = null);
+    string BodyText, string? SenderName = null, string? Subject = null, bool ByApp = false);
 
 /// <summary>A file sent with a message; the bytes are fetched from <c>/api/v1/files/{FileId}/content</c>.</summary>
 public sealed record AttachmentView(Guid FileId, string Name, long Size, string ContentType, bool Inline, string? AltText = null);
@@ -371,7 +373,7 @@ public sealed class MessageStore(
 
         // Everything the message carries is checked, not only its text (BUG-086): forwarded copies, a poll's answers, a card.
         var checkedText = string.Join('\n', new[] { body.Text }
-            .Concat(forwarded?.Select(f => f.BodyText) ?? [])
+            .Concat(forwarded?.Select(f => f.Subject is null ? f.BodyText : f.Subject + '\n' + f.BodyText) ?? [])
             .Concat(request.Poll is { } drafted ? drafted.Options.Prepend(drafted.Question) : [])
             .Append(request.Card ?? "")
             .Concat(await AttachedTextAsync(attachments, ct))
@@ -632,24 +634,39 @@ public sealed class MessageStore(
 
     /// <summary>Copies the forwarded messages in their original order. Each must be a text message, not deleted, in a
     /// conversation where the sender may read it; anything else is refused without saying which, so forwarding cannot
-    /// probe other conversations.</summary>
+    /// probe other conversations. A channel's posts and replies (T-980) are read by whoever reads the channel now: a member row in a
+    /// post says nothing about that, since it comes and goes with writing there and stays behind when the person leaves (BUG-279).</summary>
     private async Task<IReadOnlyList<ForwardedMessage>> ForwardSnapshotAsync(IReadOnlyList<ForwardSource> sources, CancellationToken ct)
     {
         var conversationIds = sources.Select(source => source.ConversationId).Distinct().ToArray();
         var messageIds = sources.Select(source => source.MessageId).Distinct().ToArray();
         var windows = await db.ConversationMembers.AsNoTracking().Where(member => conversationIds.Contains(member.ConversationId)
-                && member.UserId == currentUser.UserId)
+                && member.UserId == currentUser.UserId
+                && db.Conversations.Any(c => c.Id == member.ConversationId && c.Type != ConversationType.ChannelThread))
             .ToDictionaryAsync(member => member.ConversationId, ct);
+        var channels = ChannelReaders.Readable(db, currentUser.UserId);
+        var posts = await db.Conversations.AsNoTracking().Where(c => conversationIds.Contains(c.Id) && c.Type == ConversationType.ChannelThread
+                && channels.Any(channel => channel.Id == c.ChannelId && channel.TeamId == c.TeamId))
+            .Select(c => new { c.Id, c.TeamId, c.Title }).ToDictionaryAsync(c => c.Id, ct);
         var rows = await db.Messages.AsNoTracking().Where(message => messageIds.Contains(message.Id)
                 && conversationIds.Contains(message.ConversationId) && message.Kind == MessageKind.Text && message.DeletedAt == null)
             .ToListAsync(ct);
-        var readable = rows.Where(message => windows.TryGetValue(message.ConversationId, out var window)
-                && message.Sequence >= window.HistoryFromSequence && message.Sequence <= (window.HistoryToSequence ?? long.MaxValue)
+        var readable = rows.Where(message => (posts.ContainsKey(message.ConversationId) || (windows.TryGetValue(message.ConversationId, out var window)
+                && message.Sequence >= window.HistoryFromSequence && message.Sequence <= (window.HistoryToSequence ?? long.MaxValue)))
                 && sources.Contains(new ForwardSource(message.ConversationId, message.Id)))
             .OrderBy(message => message.CreatedAt).ThenBy(message => message.Sequence).ToList();
         if (readable.Count != messageIds.Length || messageIds.Length != sources.Count)
         {
             throw AppException.BadRequest("forward_source_invalid");
+        }
+
+        // "If a team has sensitivity labels that block forwarding, you won't see the option to forward messages from channels in that team."
+        // (support.microsoft.com/en-us/teams/chat/forward-messages-in-microsoft-teams, read 2026-12-26). A shared channel follows its own team.
+        var teamIds = posts.Values.Select(post => post.TeamId).Distinct().ToArray();
+        if (teamIds.Length > 0 && await db.Teams.AnyAsync(team => teamIds.Contains(team.Id)
+                && db.TeamLabels.Any(label => label.Id == team.LabelId && !label.AllowForwarding), ct))
+        {
+            throw AppException.Forbidden("team_label_forwarding_off");
         }
 
         // A meeting whose organiser turned off forwarding (option "allowForwarding", T-148): its chat stays in the meeting.
@@ -664,7 +681,10 @@ public sealed class MessageStore(
         var names = await db.Users.AsNoTracking().Where(user => senderIds.Contains(user.Id))
             .ToDictionaryAsync(user => user.Id, user => user.DisplayName, ct);
         return readable.Select(message => new ForwardedMessage(message.ConversationId, message.Id, message.SenderId,
-            message.CreatedAt, message.BodyHtml, message.BodyText, names.GetValueOrDefault(message.SenderId))).ToList();
+            message.CreatedAt, message.BodyHtml, message.BodyText,
+            message.ByApp && message.Via is not null ? message.Via : names.GetValueOrDefault(message.SenderId),
+            message.Sequence == 1 && posts.TryGetValue(message.ConversationId, out var post) ? post.Title : null,
+            message.ByApp && message.Via is not null)).ToList();
     }
 
     /// <summary>Reads only the one option the store needs from a meeting's options (camelCase JSON, see MeetingOptionsDto).</summary>

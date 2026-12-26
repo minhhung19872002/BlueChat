@@ -265,4 +265,42 @@ public sealed class BarriersAndDlpTests(StackFixture stack)
     [InlineData("GB82 WEST 1234 5698 7654 33", false)]
     [InlineData("AB12 hello world 123456789", false)]
     public void Ibans_are_found_by_their_check_digits(string text, bool found) => DataLossPrevention.HasIban(text).Should().Be(found);
+
+    [Fact]
+    public async Task A_channel_post_is_not_forwarded_across_a_barrier_nor_past_dlp()
+    {
+        // T-980: what is forwarded from a channel meets the rules of the place it goes to, its headline too.
+        var tenant = "ib-" + Guid.NewGuid().ToString("N")[..10];
+        var trader = await PersonAsync(tenant, "Trader Tom");
+        var analyst = await PersonAsync(tenant, "Analyst Ann");
+        var officer = await PersonAsync(tenant, "Officer", ["Chat.ComplianceReader"]);
+        var old = (await DataAsync(await trader.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = analyst.Id }))).GetProperty("id").GetGuid();
+        var self = (await DataAsync(await trader.Client.PostAsync("/api/v1/chats/self", null))).GetProperty("id").GetGuid();
+        var team = await DataAsync(await trader.Client.PostAsJsonAsync("/api/v1/teams", new { name = "Desk", firstChannelName = "General", memberIds = Array.Empty<Guid>() }));
+        var posts = $"/api/v1/teams/{team.GetProperty("id").GetGuid()}/channels/{team.GetProperty("channels")[0].GetProperty("id").GetGuid()}/posts";
+        async Task<object> SourceAsync(string? subject, string text)
+        {
+            var post = await DataAsync(await trader.Client.PostAsJsonAsync(posts, new { clientMessageId = Guid.NewGuid(), subject, text }));
+            return new { conversationId = post.GetProperty("postId").GetGuid(), messageId = post.GetProperty("post").GetProperty("id").GetGuid() };
+        }
+
+        async Task<HttpResponseMessage> ForwardAsync(Guid chat, object source) => await trader.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages",
+            new { clientMessageId = Guid.NewGuid(), text = "", forward = new[] { source } });
+
+        var plain = await SourceAsync(null, "the position");
+        await DataAsync(await ForwardAsync(old, plain));
+        async Task<Guid> SegmentAsync(string name, Guid person) =>
+            (await DataAsync(await officer.Client.PostAsJsonAsync("/api/v1/admin/compliance/segments", new { name, userIds = new[] { person } }))).GetProperty("id").GetGuid();
+        await DataAsync(await officer.Client.PostAsJsonAsync("/api/v1/admin/compliance/barriers",
+            new { segmentA = await SegmentAsync("Trading", trader.Id), segmentB = await SegmentAsync("Research", analyst.Id) }));
+        (await RefusedAsync(await ForwardAsync(old, plain))).Should().Be((HttpStatusCode.Forbidden, "barrier_blocked"));
+
+        await DataAsync(await officer.Client.PostAsJsonAsync("/api/v1/admin/compliance/dlp", new
+        {
+            name = "Codenames", types = 0, keywords = new[] { "Bình Minh" }, locations = (int)RetentionLocations.Chats,
+        }));
+        (await RefusedAsync(await ForwardAsync(self, await SourceAsync(null, "Bình Minh plan")))).Should().Be(((HttpStatusCode)422, "dlp_blocked"));
+        (await RefusedAsync(await ForwardAsync(self, await SourceAsync("Bình Minh", "the plan")))).Should().Be(((HttpStatusCode)422, "dlp_blocked"));
+        await DataAsync(await ForwardAsync(self, plain));
+    }
 }

@@ -190,4 +190,44 @@ public sealed class TeamLabelsTests(StackFixture stack)
         // Teams made before keep going without one.
         LabelOf(await DataAsync(await ann.PutAsJsonAsync($"/api/v1/teams/{bare}", new { name = "Before 2" }))).Should().BeNull();
     }
+
+    [Fact]
+    public async Task A_label_keeps_the_messages_of_its_teams_channels_from_being_forwarded()
+    {
+        // T-980: "If a team has sensitivity labels that block forwarding, you won't see the option to forward messages from channels in that team."
+        var tenant = "tlabel-" + Guid.NewGuid().ToString("N")[..10];
+        var (admin, _) = await PersonAsync(tenant, "Admin", ["Chat.Admin"]);
+        var (ann, _) = await PersonAsync(tenant, "Ann");
+        var (ben, benId) = await PersonAsync(tenant, "Ben");
+        var label = await DataAsync(await admin.PostAsJsonAsync("/api/v1/admin/team-labels", new { name = "Closed", allowForwarding = false }));
+        label.GetProperty("allowForwarding").GetBoolean().Should().BeFalse();
+        var labelId = label.GetProperty("id").GetGuid();
+        var team = await DataAsync(await ann.PostAsJsonAsync("/api/v1/teams", new { name = "Plans", firstChannelName = "General", labelId }));
+        var posts = $"/api/v1/teams/{team.GetProperty("id").GetGuid()}/channels/{team.GetProperty("channels")[0].GetProperty("id").GetGuid()}/posts";
+        // A shared channel follows the label of the team it belongs to, also for people outside the team.
+        var shared = (await DataAsync(await ann.PostAsJsonAsync($"/api/v1/teams/{team.GetProperty("id").GetGuid()}/channels",
+            new { name = "Shared", type = (int)ChannelType.Shared, memberIds = new[] { benId } }))).GetProperty("id").GetGuid();
+        var sharedPosts = $"/api/v1/teams/{team.GetProperty("id").GetGuid()}/channels/{shared}/posts";
+        var self = (await DataAsync(await ann.PostAsync("/api/v1/chats/self", null))).GetProperty("id").GetGuid();
+        var benSelf = (await DataAsync(await ben.PostAsync("/api/v1/chats/self", null))).GetProperty("id").GetGuid();
+        static async Task<HttpResponseMessage> ForwardAsync(HttpClient who, string to, JsonElement post) => await who.PostAsJsonAsync(to, new
+        {
+            clientMessageId = Guid.NewGuid(), text = "",
+            forward = new[] { new { conversationId = post.GetProperty("postId").GetGuid(), messageId = post.GetProperty("post").GetProperty("id").GetGuid() } },
+        });
+
+        var post = await DataAsync(await ann.PostAsJsonAsync(posts, new { clientMessageId = Guid.NewGuid(), text = "inside" }));
+        var both = await DataAsync(await ann.PostAsJsonAsync(sharedPosts, new { clientMessageId = Guid.NewGuid(), text = "for both" }));
+        (await DataAsync(await ann.GetAsync(posts)))[0].GetProperty("forwardingOff").GetBoolean().Should().BeTrue();
+        (await DataAsync(await ben.GetAsync(sharedPosts)))[0].GetProperty("forwardingOff").GetBoolean().Should().BeTrue();
+        await Refused(await ForwardAsync(ann, $"/api/v1/chats/{self}/messages", post), HttpStatusCode.Forbidden, "team_label_forwarding_off");
+        await Refused(await ForwardAsync(ann, sharedPosts, post), HttpStatusCode.Forbidden, "team_label_forwarding_off");
+        await Refused(await ForwardAsync(ben, $"/api/v1/chats/{benSelf}/messages", both), HttpStatusCode.Forbidden, "team_label_forwarding_off");
+        // Someone who does not read the channel is not even told that a label is why.
+        await Refused(await ForwardAsync(ben, $"/api/v1/chats/{benSelf}/messages", post), HttpStatusCode.BadRequest, "forward_source_invalid");
+
+        await DataAsync(await admin.PutAsJsonAsync($"/api/v1/admin/team-labels/{labelId}", new { name = "Closed", allowForwarding = true }));
+        (await DataAsync(await ann.GetAsync(posts)))[0].GetProperty("forwardingOff").GetBoolean().Should().BeFalse();
+        await DataAsync(await ForwardAsync(ann, $"/api/v1/chats/{self}/messages", post));
+    }
 }
