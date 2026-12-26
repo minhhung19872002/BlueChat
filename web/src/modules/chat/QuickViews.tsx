@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { api } from "../../api/client";
 import type { ChannelDraft } from "../../api/channelDrafts";
-import { ActivityKind, ReminderStatus, type ActivityEntry, type Draft, type UserEvent, type UserSettings } from "../../api/types";
+import { ActivityKind, ReminderStatus, isFollowedActivity, type ActivityEntry, type Draft, type UserEvent, type UserSettings } from "../../api/types";
 import { onEvent } from "../../realtime/gateway";
 import { useSession } from "../../store/session";
 import { activityTarget } from "../../api/activityTarget";
@@ -58,6 +58,7 @@ function useCounts(drafts: Draft[], channelDrafts: ChannelDraft[]): Record<Quick
   const followed = useQuery({ queryKey: ["me", "followed-posts"], queryFn: api.followedPosts });
   const reminders = useReminders();
   useEffect(() => onEvent((event: UserEvent) => {
+    if (isFollowedActivity(event)) void queryClient.invalidateQueries({ queryKey: ["me", "followed-posts"] });
     if (event.type !== "activity.new") return;
     void queryClient.invalidateQueries({ queryKey: ["activity"] });
     void queryClient.invalidateQueries({ queryKey: ["me", "followed-posts"] });

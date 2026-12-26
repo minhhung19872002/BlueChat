@@ -571,7 +571,13 @@ export interface FollowedPost {
   authorId: string; lastActivityAt: string; unread: number;
   /** Others replied, so it can be marked as unread (T-972). */
   hasReplies?: boolean;
+  /** Followed through the channel's setting (T-981): its replies have no activity entries. */
+  byChannel?: boolean;
 }
+
+/** A post or reply in a channel whose new posts the person follows (T-981): the followed posts may have changed. */
+export const isFollowedActivity = (event: { type: string; payload?: unknown }) =>
+  event.type === "channel.activity" && (event.payload as { followed?: boolean } | null | undefined)?.followed === true;
 
 /** Status of a message reminder (T-046). */
 export const ReminderStatus = { Due: 0, Upcoming: 1, Completed: 2 } as const;
@@ -664,7 +670,8 @@ export interface TeamChannel {
   unread?: boolean;
   mentioned?: boolean;
   /** The user's notifications for this channel (T-082). */
-  notifications?: { newPosts: boolean; banner: boolean; includeThreadReplies: boolean; muted?: boolean; tagMentions?: boolean } | null;
+  notifications?: { newPosts: boolean; banner: boolean; includeThreadReplies: boolean; muted?: boolean; tagMentions?: boolean;
+    /** Every new post is followed, without activity entries (T-981). */ followNewPosts?: boolean } | null;
 }
 
 /** Channel type as the API numbers it. */

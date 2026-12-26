@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net;
+using BlueChat.Application.Features.Meetings;
 using BlueChat.Domain;
 using BlueChat.Infrastructure.Localization;
 using BlueChat.Infrastructure.Meetings;
@@ -41,7 +42,7 @@ public static class MeetingResponseEndpoints
                 HttpStatusCode.OK, meeting.CancelledAt is not null ? "invite.cancelled" : null);
         }).AllowAnonymous();
 
-        app.MapPost(Path, async (HttpContext http, MeetingResponseLinks links, BlueChatDbContext db, CancellationToken ct) =>
+        app.MapPost(Path, async (HttpContext http, MeetingResponseLinks links, InvitationAnswers answers, BlueChatDbContext db, CancellationToken ct) =>
         {
             var form = await http.Request.ReadFormAsync(ct);
             var (claim, meeting, culture) = await LoadAsync(form["t"], links, db, ct);
@@ -60,13 +61,11 @@ public static class MeetingResponseEndpoints
                 .Where(i => i.TenantId == claim!.TenantId && i.MeetingId == meeting.Id && i.DeletedAt == null
                     && (i.Email == claim.Email || db.Users.IgnoreQueryFilters().Any(u => u.Id == i.UserId && u.TenantId == claim.TenantId && u.Email != null && u.Email.ToLower() == claim.Email)))
                 .FirstOrDefaultAsync(ct);
-            if (invitee is null)
+            if (invitee is null || !await answers.RecordAsync(invitee, response, ct))
             {
                 return Page(culture, "invite.invalidTitle", "invite.notInvited", null, HttpStatusCode.NotFound);
             }
 
-            invitee.Response = response;
-            await db.SaveChangesAsync(ct);
             return Page(culture, $"invite.done.{response.ToString().ToLowerInvariant()}", null, $"<h1>{Html(meeting.Title)}</h1>", HttpStatusCode.OK);
         }).AllowAnonymous().DisableAntiforgery();
     }

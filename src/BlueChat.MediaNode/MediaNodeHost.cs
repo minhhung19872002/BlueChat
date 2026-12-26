@@ -576,12 +576,15 @@ public sealed class MediaNodeHost(MediaNodeSettings settings, BlueChat.Media.Tra
         }
     }
 
+    /// <summary>The largest page's offer (50 slots and my own sections) is about 190 KB in 7 000 lines, above the parser's defaults (BUG-273).</summary>
+    private static readonly SdpLimits OfferLimits = new() { MaxBytes = Signals.MaxSdpLength, MaxLines = 12_288 };
+
     private CallSession? Offer(CallRoom room, CallTicketClaims claims, CallSession? session, string sdp, string? screenMid, SocketChannel channel)
     {
         SdpSession offer;
         try
         {
-            offer = SdpParser.Parse(sdp);
+            offer = SdpParser.Parse(sdp, OfferLimits);
         }
         catch (SdpParseException)
         {
@@ -613,8 +616,9 @@ public sealed class MediaNodeHost(MediaNodeSettings settings, BlueChat.Media.Tra
         }
         else
         {
-            // Same connection: more tiles, or an ICE restart after a network change (RFC 8445 §9).
-            localIce = session.Transport.LocalIce.Ufrag == ufrag ? session.Transport.LocalIce : session.Transport.RestartIce(remoteIce);
+            // Same connection: more tiles keep its ICE credentials (BUG-274); new ones from the browser are an ICE restart after a
+            // network change (RFC 8445 §9).
+            localIce = session.Transport.RemoteIce == remoteIce ? session.Transport.LocalIce : session.Transport.RestartIce(remoteIce);
         }
 
         try

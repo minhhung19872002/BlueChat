@@ -8,8 +8,9 @@ const { followedPosts, markFollowedPost, followPost, popOutChannelPost } = vi.ho
 vi.mock("../../api/client", () => ({ api: { followedPosts, markFollowedPost, followPost } }));
 vi.mock("../../api/activityBadge", () => ({ TEAMS_BADGE_REFRESH: "badge" }));
 vi.mock("../../layout/popOut", () => ({ popOutChannelPost }));
-vi.mock("../../realtime/gateway", () => ({ onEvent: () => () => undefined }));
+vi.mock("../../realtime/gateway", () => ({ onEvent: (next: (event: unknown) => void) => { emit = next; return () => undefined; } }));
 
+let emit: (event: unknown) => void = () => undefined;
 const post = (id: number, unread = 0) => ({ teamId: "t", teamName: "Kho", channelId: "c", channelName: "Chung", postId: `p${id}`, subject: null, text: `Post ${id}`, authorId: "a", lastActivityAt: "2026-12-24T08:00:00Z", unread });
 const show = (onOpen = vi.fn()) => { render(<QueryClientProvider client={new QueryClient()}><FollowedThreads onOpen={onOpen} /></QueryClientProvider>); return onOpen; };
 afterEach(cleanup);
@@ -63,4 +64,16 @@ it("marks one as read or unread, opens it in a window and unfollows it from the 
   fireEvent.click(screen.getByRole("button", { name: "Unfollow thread" }));
   expect((await screen.findByRole("alert")).textContent).toBe("That did not work. Try again.");
   expect(followPost).toHaveBeenCalledWith("t", "c", "p3", false);
+});
+
+it("looks again when a channel whose new posts are followed has something new, not for any other (T-981)", async () => {
+  followedPosts.mockReset().mockResolvedValue([post(1)]);
+  show();
+  await screen.findByRole("button", { expanded: false });
+  followedPosts.mockResolvedValue([post(1, 2)]);
+  emit({ type: "channel.activity", payload: { postId: "p1" } });
+  await new Promise((done) => setTimeout(done, 20));
+  expect(followedPosts).toHaveBeenCalledTimes(1);
+  emit({ type: "channel.activity", payload: { postId: "p1", followed: true } });
+  expect(await screen.findByRole("img", { name: "1 followed posts with new replies" })).toBeTruthy();
 });

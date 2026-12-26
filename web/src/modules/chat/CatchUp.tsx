@@ -6,8 +6,8 @@ import { api } from "../../api/client";
 import { ActivityKind, ConversationType, type ActivityEntry, type Conversation, type FollowedPost } from "../../api/types";
 
 type Sort = "mentions" | "recent";
-/** A card's answer: for a followed thread, the activity items it marked read (to undo). */
-interface Step { id: string; read: boolean; items?: string[] }
+/** A card's answer: for a followed thread, the activity items it marked read (to undo), or that the post itself was marked (T-981). */
+interface Step { id: string; read: boolean; items?: string[]; marked?: boolean }
 
 /** Followed channel threads with new replies (T-521), most recent first. */
 export function followedDeck(posts: FollowedPost[]): FollowedPost[] {
@@ -74,6 +74,12 @@ export function CatchUp({ conversations, titleOf, nameOf, onOpen, onOpenPost, on
     void queryClient.invalidateQueries({ queryKey: ["activity"] });
   };
   const answer = (read: boolean) => {
+    if (post?.byChannel) {
+      setError(null);
+      setDone((steps) => [...steps, { id: post.postId, read, marked: read, items: [] }]);
+      if (read) void api.markFollowedPost(post.postId, true).then(refreshThreads).catch(fail);
+      return;
+    }
     if (post) {
       setError(null);
       const items = read ? replies.map((item: ActivityEntry) => item.id) : [];
@@ -93,7 +99,8 @@ export function CatchUp({ conversations, titleOf, nameOf, onOpen, onOpenPost, on
     const last = done[done.length - 1];
     if (!last) return;
     setDone((steps) => steps.slice(0, -1));
-    if (last.items) {
+    if (last.marked) void api.markFollowedPost(last.id, false).then(refreshThreads).catch(fail);
+    else if (last.items) {
       if (last.items.length > 0) void Promise.all(last.items.map((item) => api.activityRead(item, false))).then(refreshThreads).catch(fail);
     } else if (last.read) void api.listAction(last.id, "markUnread").then(refresh).catch(fail);
   };
@@ -133,6 +140,7 @@ export function CatchUp({ conversations, titleOf, nameOf, onOpen, onOpenPost, on
         <h3>{post.subject || post.text}</h3>
         <p>{t("chat.catchUp.followedIn", { channel: post.channelName, team: post.teamName })}</p>
         <div><button type="button" onClick={() => onOpenPost(post)}>{t("chat.catchUp.goToPost")}</button></div>
+        {replies.length === 0 && <p>{t("quickViews.newReplies", { count: post.unread })}</p>}
         <ol>{replies.map((item) => <li key={item.id}><strong>{item.actorName ?? ""}</strong> {item.preview ?? ""}</li>)}</ol>
       </article>
       <footer>

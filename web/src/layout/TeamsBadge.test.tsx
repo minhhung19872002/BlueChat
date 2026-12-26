@@ -21,5 +21,12 @@ describe("teams badge", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(500); });
     expect(teamsBadgeCount).toHaveBeenCalledTimes(2);
     expect(screen.queryByLabelText(/unread mentions/)).toBeNull();
+    // A reply in a channel whose new posts are followed counts (T-981); any other channel's activity asks nothing.
+    act(() => handler?.({ type: "channel.activity", payload: { postId: "p" } }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+    expect(teamsBadgeCount).toHaveBeenCalledTimes(2);
+    act(() => handler?.({ type: "channel.activity", payload: { postId: "p", followed: true } }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+    expect(teamsBadgeCount).toHaveBeenCalledTimes(3);
   });
 });

@@ -18,7 +18,9 @@
 @media (max-width: 860px) {
   .bc-admin-layout { grid-template-columns: minmax(0, 1fr); }
   .bc-admin-nav { display: none; }
-  .bc-admin label.bc-admin-pick { display: grid; gap: 0.2rem; }
+  .bc-admin { align-content: start; }
+  .bc-admin label.bc-admin-pick { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.2rem; margin: 0; }
+  .bc-admin .bc-admin-pick select { margin: 0; }
 }
 
 /* Plain controls in BlueChat's own look; :where() keeps them weaker than any rule of a single section. */

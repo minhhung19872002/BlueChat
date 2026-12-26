@@ -13,8 +13,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace BlueChat.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(BlueChatDbContext))]
-    [Migration("20261226090000_TeamLabelForwarding")]
-    partial class TeamLabelForwarding
+    [Migration("20261226043840_FollowNewPosts")]
+    partial class FollowNewPosts
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -2432,6 +2432,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("deleted_at");
 
+                    b.Property<DateTimeOffset?>("FollowNewPostsSince")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("follow_new_posts_since");
+
                     b.Property<bool>("Hidden")
                         .HasColumnType("boolean")
                         .HasColumnName("hidden");
@@ -2489,6 +2493,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("TenantId")
                         .HasDatabaseName("ix_channel_preferences_tenant_id");
+
+                    b.HasIndex("TenantId", "ChannelId")
+                        .HasDatabaseName("ix_channel_preferences_tenant_id_channel_id")
+                        .HasFilter("follow_new_posts_since IS NOT NULL AND deleted_at IS NULL");
 
                     b.HasIndex("TenantId", "UserId")
                         .HasDatabaseName("ix_channel_preferences_tenant_id_user_id");
@@ -4970,6 +4978,15 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("removed_from_calendar");
 
+                    b.Property<DateTimeOffset?>("RepliedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("replied_at");
+
+                    b.Property<string>("ReplyToken")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("reply_token");
+
                     b.Property<bool>("Required")
                         .HasColumnType("boolean")
                         .HasColumnName("required");
@@ -5343,6 +5360,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("OriginalStart")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("original_start");
+
+                    b.Property<DateTimeOffset?>("RepliedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("replied_at");
 
                     b.Property<int>("Response")
                         .HasColumnType("integer")
@@ -7050,6 +7071,70 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                     b.ToTable("post_follows", "team");
                 });
 
+            modelBuilder.Entity("BlueChat.Domain.PostReadMark", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ChannelId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("channel_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<DateTimeOffset>("MarkedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("marked_at");
+
+                    b.Property<Guid>("PostId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("post_id");
+
+                    b.Property<long>("ReadSequence")
+                        .HasColumnType("bigint")
+                        .HasColumnName("read_sequence");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_post_read_marks");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_post_read_marks_tenant_id");
+
+                    b.HasIndex("TenantId", "PostId", "UserId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_post_read_marks_tenant_id_post_id_user_id")
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.ToTable("post_read_marks", "team");
+                });
+
             modelBuilder.Entity("BlueChat.Domain.Praise", b =>
                 {
                     b.Property<Guid>("Id")
@@ -8318,10 +8403,6 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid")
                         .HasColumnName("id");
-
-                    b.Property<bool>("AllowForwarding")
-                        .HasColumnType("boolean")
-                        .HasColumnName("allow_forwarding");
 
                     b.Property<bool>("AllowGuests")
                         .HasColumnType("boolean")

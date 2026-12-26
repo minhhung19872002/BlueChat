@@ -7,6 +7,7 @@ import { useCalls } from "../../media/CallProvider";
 import { MEETING_CATEGORIES, MeetingResponse, meetingsApi, type Meeting, recapMeeting } from "../../api/meetings";
 import { holidaysApi, holidaysOn } from "../../api/holidays";
 import { localeWeekStart } from "../../format";
+import { describeRepeat } from "./repeat";
 import { onEvent } from "../../realtime/gateway";
 import { useSession } from "../../store/session";
 import { addDays, civilDayOf, civilToday, sameDay, startOfWeek, zonedInstant, addMonths, monthGrid } from "./calendarDates";
@@ -183,6 +184,13 @@ export function CalendarWorkspace() {
   const format = (date: Date, options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(i18n.language, { ...options, timeZone: "UTC" }).format(date);
   const fullDate = (date: Date) => format(date, { dateStyle: "full" });
   const clock = new Intl.DateTimeFormat(i18n.language, { timeStyle: "short", timeZone });
+  // How a series repeats, in words (T-979): by the days of its own zone, which is named where they are not the days seen here.
+  const repeatOf = (m: Meeting, rule: string) => {
+    const at = new Date(m.occurrenceStart ?? m.startAt);
+    const day = civilDayOf(at, m.timeZone);
+    const pattern = describeRepeat(rule, day, m.timeZone, t, i18n.language);
+    return day.getTime() === civilDayOf(at, timeZone).getTime() ? pattern : t("meeting.repeatInZone", { pattern, zone: m.timeZone });
+  };
 
   // The days the week strip shows: all seven, or Monday to Friday in the work week.
   const shown = view === "day" ? [selection]
@@ -556,7 +564,7 @@ export function CalendarWorkspace() {
                   {m.type === WEBINAR && <span className="bc-calendar-tag">{t("webinar.title")}</span>}
                   {m.type === TOWN_HALL && <span className="bc-calendar-tag">{t(m.eventStartedAt ? "townHall.live" : "townHall.title")}</span>}
                   {m.roomName && <span className="bc-calendar-tag">{t("meeting.inRoom", { name: m.roomName })}</span>}
-                  {m.recurrence && <span className="bc-calendar-tag">{t("meeting.repeats")}</span>}
+                  {m.recurrence && <span className="bc-calendar-tag bc-calendar-repeat">{repeatOf(m, m.recurrence)}</span>}
                   {m.cancelled && <span className="bc-calendar-tag">{t("meeting.cancelled")}</span>}
                   {!m.cancelled && m.organizerId !== me && m.myResponse !== null && <span className="bc-calendar-tag">{t(`meeting.response${m.myResponse}`)}</span>}
                 </div>

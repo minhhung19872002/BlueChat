@@ -338,7 +338,13 @@ describe("chat workspace", () => {
     fireEvent.click(screen.getByRole("button", { name: "chat.filter.muted" }));
     expect(screen.getByRole("button", { name: /Muted one/ })).toBeTruthy();
 
+    // A menu opened near the end of the list is scrolled to, not left below the edge (BUG-267).
+    const scrolled = vi.fn();
+    const before = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scrolled;
     fireEvent.click(screen.getByRole("button", { name: "chat.moreOptions" }));
+    expect(scrolled.mock.contexts).toContain(screen.getByRole("menu"));
+    Element.prototype.scrollIntoView = before;
     fireEvent.click(screen.getByRole("menuitem", { name: "chat.unmute" }));
     expect(onListAction).toHaveBeenCalledWith("m", "unmute");
     expect(screen.queryByRole("menu")).toBeNull();

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using BlueChat.Application.Features.Me;
 using BlueChat.Domain;
+using BlueChat.Infrastructure.Chat;
 using BlueChat.Infrastructure.Common;
 using BlueChat.Infrastructure.Identity;
 using BlueChat.Infrastructure.Persistence;
@@ -13,7 +14,8 @@ namespace BlueChat.Application.Features.Teams;
 /// the caller has not read yet (their unread reply entries in the activity feed).</summary>
 public sealed record FollowedPostDto(Guid TeamId, string TeamName, Guid ChannelId, string ChannelName, Guid PostId, string? Subject, string Text,
     Guid AuthorId, DateTimeOffset LastActivityAt, int Unread,
-    /* There are replies by others to mark as unread (T-972). */ bool HasReplies = false);
+    /* There are replies by others to mark as unread (T-972). */ bool HasReplies = false,
+    /* Followed through the channel's "follow all new posts" (T-981), not by a follow of its own. */ bool ByChannel = false);
 
 public sealed record GetFollowedPosts(int Limit = 50) : IRequest<IReadOnlyList<FollowedPostDto>>;
 
@@ -27,24 +29,43 @@ public sealed class GetFollowedPostsHandler(BlueChatDbContext db, ICurrentUser c
         var limit = Math.Clamp(request.Limit, 1, MaxLimit);
         var readable = ChannelReaders.Readable(db, me).Select(channel => channel.Id);
         var rows = await (
-            from follow in db.PostFollows
-            join post in db.Conversations on follow.PostId equals post.Id
+            from postId in PostFollowing.Ids(db, me)
+            join post in db.Conversations on postId equals post.Id
             join channel in db.Channels on post.ChannelId equals channel.Id
             join team in db.Teams on channel.TeamId equals team.Id
             join root in db.Messages on new { ConversationId = post.Id, Sequence = 1L } equals new { root.ConversationId, root.Sequence }
-            where follow.UserId == me && follow.Following && readable.Contains(channel.Id) && root.DeletedAt == null
+            where readable.Contains(channel.Id) && root.DeletedAt == null
             orderby post.LastMessageAt descending, post.Id descending
             select new
             {
-                team.Id, TeamName = team.Name, ChannelId = channel.Id, ChannelName = channel.Name, PostId = post.Id, post.Title, root.BodyText, root.SenderId,
+                team.Id, TeamName = team.Name, ChannelId = channel.Id, ChannelName = channel.Name, PostId = post.Id, post.Title, root.BodyText, root.ForwardedFrom, root.SenderId,
                 LastActivityAt = post.LastMessageAt ?? root.CreatedAt,
                 Unread = db.ActivityItems.Count(item => item.UserId == me && item.ConversationId == post.Id && item.ReadAt == null
                     && (item.Kind == ActivityKind.ThreadReply || item.Kind == ActivityKind.Reply)),
                 HasReplies = db.ActivityItems.Any(item => item.UserId == me && item.ConversationId == post.Id
                     && (item.Kind == ActivityKind.ThreadReply || item.Kind == ActivityKind.Reply)),
+                ByChannel = !db.PostFollows.Any(follow => follow.UserId == me && follow.PostId == post.Id),
             }).Take(limit).ToListAsync(ct);
+        var byChannel = rows.Where(row => row.ByChannel).Select(row => row.PostId).ToList();
+        var unread = byChannel.Count == 0 ? [] : await PostFollowing.UnreadByChannel(db, me).Where(reply => byChannel.Contains(reply.ConversationId))
+            .GroupBy(reply => reply.ConversationId).Select(group => new { group.Key, Count = group.Count() }).ToDictionaryAsync(item => item.Key, item => item.Count, ct);
+        var replied = byChannel.Count == 0 ? [] : (await PostFollowing.Replies(db, me).Where(reply => byChannel.Contains(reply.ConversationId))
+            .Select(reply => reply.ConversationId).Distinct().ToListAsync(ct)).ToHashSet();
         return rows.Select(row => new FollowedPostDto(row.Id, row.TeamName, row.ChannelId, row.ChannelName, row.PostId, row.Title,
-            row.BodyText.Length > 200 ? row.BodyText[..200] + "…" : row.BodyText, row.SenderId, row.LastActivityAt, row.Unread, row.HasReplies)).ToList();
+            Excerpt(row.BodyText, row.ForwardedFrom), row.SenderId, row.LastActivityAt,
+            row.ByChannel ? unread.GetValueOrDefault(row.PostId) : row.Unread, row.ByChannel ? replied.Contains(row.PostId) : row.HasReplies, row.ByChannel)).ToList();
+    }
+
+    /// <summary>The start of the post; one that only carries forwarded messages (T-980) is known by the first of them.</summary>
+    private static string Excerpt(string text, string? forwardedFrom)
+    {
+        if (string.IsNullOrWhiteSpace(text) && forwardedFrom is not null
+            && JsonSerializer.Deserialize<List<ForwardedMessage>>(forwardedFrom, JsonSerializerOptions.Web) is [var first, ..])
+        {
+            text = first.Subject ?? first.BodyText;
+        }
+
+        return text.Length > 200 ? text[..200] + "…" : text;
     }
 }
 
@@ -57,7 +78,10 @@ public sealed class MarkFollowedPostHandler(BlueChatDbContext db, ICurrentUser c
     public async Task Handle(MarkFollowedPost request, CancellationToken ct)
     {
         var me = currentUser.UserId;
-        if (!await db.PostFollows.AnyAsync(follow => follow.UserId == me && follow.PostId == request.PostId && follow.Following, ct))
+        var readable = ChannelReaders.Readable(db, me);
+        var byChannel = await PostFollowing.ByChannel(db, me).Where(post => post.Id == request.PostId && readable.Any(channel => channel.Id == post.ChannelId))
+            .Select(post => new { ChannelId = post.ChannelId!.Value, post.NextSequence }).FirstOrDefaultAsync(ct);
+        if (byChannel is null && !await db.PostFollows.AnyAsync(follow => follow.UserId == me && follow.PostId == request.PostId && follow.Following, ct))
         {
             throw AppException.NotFound("post_not_found");
         }
@@ -74,6 +98,17 @@ public sealed class MarkFollowedPostHandler(BlueChatDbContext db, ICurrentUser c
         {
             newest.ReadAt = null;
             await db.SaveChangesAsync(ct);
+        }
+
+        if (byChannel is not null)
+        {
+            // No entries to mark (T-981): how far the person read is kept on its own.
+            var newest = request.Read ? byChannel.NextSequence
+                : await PostFollowing.Replies(db, me).Where(reply => reply.ConversationId == request.PostId).MaxAsync(reply => (long?)reply.Sequence, ct);
+            if (newest is { } next)
+            {
+                await BlueChat.Infrastructure.Activity.PostReadMarks.SetAsync(db, currentUser.TenantId, request.PostId, byChannel.ChannelId, me, next - 1, now, ct);
+            }
         }
 
         await events.PublishAsync(new BlueChat.Infrastructure.Realtime.UserEvent(Guid.CreateVersion7(), currentUser.TenantId, me, "post.followed.changed",
@@ -128,7 +163,7 @@ public sealed class GetDiscoverFeedHandler(BlueChatDbContext db, ICurrentUser cu
                 team.Id, TeamName = team.Name, ChannelId = channel.Id, ChannelName = channel.Name, PostId = post.Id, post.Title, root.BodyText,
                 root.SenderId, AuthorName = author.DisplayName, Activity = activity,
                 Replies = db.Messages.Count(m => m.ConversationId == post.Id && m.Sequence > 1 && m.Kind == MessageKind.Text && m.DeletedAt == null),
-                Following = db.PostFollows.Any(f => f.PostId == post.Id && f.UserId == me && f.Following),
+                Following = PostFollowing.Ids(db, me).Contains(post.Id),
             }).Take(limit).ToListAsync(ct);
         return rows.Select(row => new DiscoverPostDto(row.Id, row.TeamName, row.ChannelId, row.ChannelName, row.PostId, row.Title,
             row.BodyText.Length > 400 ? row.BodyText[..400] + "…" : row.BodyText, row.SenderId, row.AuthorName, row.Activity, row.Replies,

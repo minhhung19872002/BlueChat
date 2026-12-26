@@ -97,7 +97,7 @@ export function WebinarPage({ signedIn, onSignIn }: { signedIn: boolean; onSignI
           <div><strong>{p.name}</strong>{p.title && <span>{p.title}</span>}{p.bio && <p>{p.bio}</p>}</div>
         </li>)}</ul>
       </section>}
-      {w.descriptionHtml && <SafeHtml html={w.descriptionHtml} className="bc-webinar-details" />}
+      {w.descriptionHtml && <SafeHtml html={w.descriptionHtml} className="bc-webinar-details bc-message-body" />}
       {w.cancelled && <p role="alert">{t("webinar.cancelled")}</p>}
       {w.draft && <p className="bc-webinar-draft" role="status">{t("webinar.draftPage")}</p>}
 

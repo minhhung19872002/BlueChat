@@ -80,7 +80,7 @@ export function PrintCalendarDialog({ from, to, timeZone, onClose }: { from: Dat
     }
   };
   return <>
-    <Modal open={!sheet} title={t("calendar.printTitle")} onCancel={onClose} onOk={() => void print()} okText={t("calendar.print")} cancelText={t("chat.cancel")}>
+    <Modal className="bc-calendar-form" open={!sheet} title={t("calendar.printTitle")} onCancel={onClose} onOk={() => void print()} okText={t("calendar.print")} cancelText={t("chat.cancel")}>
       <fieldset className="bc-calendar-print-options">
         <legend>{t("calendar.printCalendars")}</legend>
         <label><input type="checkbox" checked disabled />{t("calendar.mine")}</label>

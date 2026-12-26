@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { REPEATS, withEnd } from "./NewMeetingDialog";
+import { REPEATS, withEnd } from "./repeat";
 
 describe("how a series ends (T-141)", () => {
   it("ends after a number of meetings, kept within what the server takes", () => {

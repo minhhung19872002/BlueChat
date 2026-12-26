@@ -149,7 +149,11 @@ public sealed class GetTeamsBadgeHandler(BlueChatDbContext db, ICurrentUser curr
         var channels = await unread.Where(item => ActivityQueries.ChannelBadgeMentions.Contains(item.Kind)).Select(item => item.ChannelId).Distinct().CountAsync(ct);
         var threads = await unread.Where(item => ActivityQueries.PostReplies.Contains(item.Kind)
             && db.PostFollows.Any(follow => follow.UserId == currentUser.UserId && follow.PostId == item.ConversationId && follow.Following)).Select(item => item.ConversationId).Distinct().CountAsync(ct);
-        return channels + threads;
+        // Posts followed through their channel's setting (T-981) have no entries: their unread replies themselves, as the list shows them.
+        var byChannel = await PostFollowing.UnreadByChannel(db, currentUser.UserId).Select(reply => reply.ConversationId).Distinct()
+            .Where(postId => db.Conversations.Any(post => post.Id == postId && ChannelReaders.Readable(db, currentUser.UserId).Any(channel => channel.Id == post.ChannelId))
+                && db.Messages.Any(root => root.ConversationId == postId && root.Sequence == 1 && root.DeletedAt == null)).CountAsync(ct);
+        return channels + threads + byChannel;
     }
 }
 

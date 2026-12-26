@@ -14,6 +14,13 @@ describe("meeting layouts", () => {
     expect(arrange({ ...base, participants: ["a"] }).layers).toEqual([2]);
   });
 
+  it("asks for the half layer when a big page has wide tiles, and only then (T-978)", () => {
+    const nine = { ...base, participants: Array.from({ length: 9 }, (_, i) => `p${i}`), slots: 10, perPage: 9 };
+    expect(new Set(arrange({ ...nine, width: 1920 }).layers)).toEqual(new Set([1]));
+    expect(new Set(arrange({ ...nine, width: 1366 }).layers)).toEqual(new Set([0]));
+    expect(arrange({ ...nine, width: 1920, sharing: ["p0"] }).layers.slice(1).every((layer) => layer === 0)).toBe(true);
+  });
+
   it("keeps my signers on the stage on every page, at the full layer, in every layout (T-498)", () => {
     const signing = { ...base, signers: ["e", "f"] };
     expect(arrange(signing)).toMatchObject({ tiles: ["e", "f", "a", "b"], pages: 2, layers: [2, 2, 1, 1] });

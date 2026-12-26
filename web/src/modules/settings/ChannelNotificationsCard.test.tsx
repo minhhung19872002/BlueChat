@@ -39,5 +39,6 @@ describe("manage channel notifications in one place (T-828)", () => {
     expect(isCustomised(null)).toBe(false);
     expect(isCustomised(plain)).toBe(false);
     expect(isCustomised({ ...plain, banner: false })).toBe(true);
+    expect(isCustomised({ ...plain, followNewPosts: true })).toBe(true); // T-981
   });
 });

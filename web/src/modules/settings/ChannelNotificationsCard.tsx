@@ -9,14 +9,14 @@ type Notifications = NonNullable<TeamChannel["notifications"]>;
 type Level = "all" | "mentions" | "mute";
 
 /** What a channel nobody changed notifies (as the channel's own panel shows it, T-082). */
-const DEFAULTS: Notifications = { newPosts: false, banner: true, includeThreadReplies: false, muted: false, tagMentions: true };
+const DEFAULTS: Notifications = { newPosts: false, banner: true, includeThreadReplies: false, muted: false, tagMentions: true, followNewPosts: false };
 
 export const levelOf = (n: Notifications): Level => n.muted ? "mute" : n.newPosts ? "all" : "mentions";
 
 /** A channel whose notifications someone changed from the defaults. */
 export const isCustomised = (n: TeamChannel["notifications"]) => n != null
   && (n.newPosts !== DEFAULTS.newPosts || n.banner !== DEFAULTS.banner || n.includeThreadReplies !== DEFAULTS.includeThreadReplies
-    || (n.muted ?? false) !== DEFAULTS.muted || (n.tagMentions ?? true) !== DEFAULTS.tagMentions);
+    || (n.muted ?? false) !== DEFAULTS.muted || (n.tagMentions ?? true) !== DEFAULTS.tagMentions || (n.followNewPosts ?? false) !== DEFAULTS.followNewPosts);
 
 /**
  * All my channels' notifications in one place (T-828; Message Center MC1466307, updated 2026-11-03: "Settings > Notifications and activity >

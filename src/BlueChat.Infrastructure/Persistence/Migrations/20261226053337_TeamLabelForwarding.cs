@@ -10,6 +10,7 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            // Labels made before this setting keep allowing it.
             migrationBuilder.AddColumn<bool>(
                 name: "allow_forwarding",
                 schema: "team",

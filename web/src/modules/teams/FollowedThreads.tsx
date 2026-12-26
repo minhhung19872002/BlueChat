@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { BellOutlined, DownOutlined, MoreOutlined, RightOutlined } from "@ant-design/icons";
 import { TEAMS_BADGE_REFRESH } from "../../api/activityBadge";
 import { api } from "../../api/client";
-import type { FollowedPost, UserEvent } from "../../api/types";
+import { isFollowedActivity, type FollowedPost, type UserEvent } from "../../api/types";
 import { popOutChannelPost } from "../../layout/popOut";
 import { onEvent } from "../../realtime/gateway";
 
@@ -37,7 +37,7 @@ export function FollowedThreads({ onOpen }: { onOpen: (post: FollowedPost) => vo
   };
   useEffect(() => onEvent((event: UserEvent) => {
     if (event.type === "post.followed.changed") window.dispatchEvent(new Event(TEAMS_BADGE_REFRESH));
-    if (event.type === "activity.new" || event.type === "channel.read" || event.type === "post.followed.changed") void queryClient.invalidateQueries({ queryKey: KEY });
+    if (event.type === "activity.new" || event.type === "channel.read" || event.type === "post.followed.changed" || isFollowedActivity(event)) void queryClient.invalidateQueries({ queryKey: KEY });
   }), [queryClient]);
   const posts = followed.data ?? [];
   if (posts.length === 0) return null;

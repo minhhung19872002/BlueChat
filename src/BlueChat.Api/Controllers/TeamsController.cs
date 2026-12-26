@@ -64,7 +64,7 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
     [HttpPut("{teamId:guid}/channels/{channelId:guid}/preference")]
     public async Task<ApiResponse<ChannelDto>> ChannelPreference(Guid teamId, Guid channelId, ChannelPreferenceRequest request, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new SetChannelPreference(teamId, channelId, request.Hidden, request.Pinned, request.NotifyNewPosts,
-            request.NotifyBanner, request.IncludeThreadReplies, request.Muted, request.NotifyTagMentions), ct));
+            request.NotifyBanner, request.IncludeThreadReplies, request.Muted, request.NotifyTagMentions, request.FollowNewPosts), ct));
 
     [HttpPut("{teamId:guid}/channels/{channelId:guid}/posts/{postId:guid}/follow")]
     public async Task<ApiResponse<object>> FollowPost(Guid teamId, Guid channelId, Guid postId, CancellationToken ct)
@@ -661,7 +661,7 @@ public sealed record ChannelModerationRequest(bool Enabled, bool EveryoneExceptG
 public sealed record OrderRequest(IReadOnlyList<Guid>? Ids);
 
 public sealed record ChannelPreferenceRequest(bool? Hidden, bool? Pinned, bool? NotifyNewPosts = null, bool? NotifyBanner = null, bool? IncludeThreadReplies = null,
-    bool? Muted = null, bool? NotifyTagMentions = null);
+    bool? Muted = null, bool? NotifyTagMentions = null, bool? FollowNewPosts = null);
 
 /// <summary><c>DlpOverrideReason</c> (here and in replies and edits): why it goes out past a DLP policy that allows it (T-254).</summary>
 public sealed record ChannelPostRequest(Guid ClientMessageId, string? Subject, string? Text, string? Html, string? AnnouncementColor = null,

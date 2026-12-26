@@ -1052,7 +1052,7 @@ public sealed class MeetingRoomTests(StackFixture stack)
         var forAn = await DataAsync(await an.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
         Role(forAn).Should().Be(CallRole.Presenter);
         Permissions(forAn).Should().Be(CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare | CallPermissions.React | CallPermissions.RealTimeText | CallPermissions.Annotate
-            | CallPermissions.Spotlight);
+            | CallPermissions.Spotlight | CallPermissions.ShareTogether);
         var forDan = await DataAsync(await dan.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
         Role(forDan).Should().Be(CallRole.Attendee);
         Permissions(forDan).Should().Be(CallPermissions.Camera | CallPermissions.React | CallPermissions.RealTimeText | CallPermissions.Annotate);
@@ -1202,7 +1202,7 @@ public sealed class MeetingRoomTests(StackFixture stack)
         (await NextAsync(3)).Should().BeEquivalentTo(new[]
         {
             new NodeCommand(callId, NodeAction.Permissions, N(org),
-                CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare | CallPermissions.Moderate | CallPermissions.React | CallPermissions.RealTimeText | CallPermissions.Annotate),
+                CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare | CallPermissions.Moderate | CallPermissions.React | CallPermissions.RealTimeText | CallPermissions.Annotate | CallPermissions.ShareTogether),
             new NodeCommand(callId, NodeAction.Permissions, N(an), CallPermissions.Microphone | CallPermissions.React | CallPermissions.RealTimeText | CallPermissions.Annotate),
             new NodeCommand(callId, NodeAction.Permissions, N(dan), CallPermissions.Microphone | CallPermissions.React | CallPermissions.RealTimeText | CallPermissions.Annotate),
         });

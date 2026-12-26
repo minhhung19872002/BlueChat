@@ -175,8 +175,10 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
             description.Insert(0, details.Text.Trim() + Environment.NewLine + Environment.NewLine);
         }
 
+        // Where their calendar app sends the answer (T-977): their own reply address, else the organiser's as ever.
+        var replyTo = await ReplyAddressAsync(db, meeting, mail, ct);
         var e = new ICalendarEvent(meeting.IcsUid, mail.Sequence, start, end, meeting.TimeZone, meeting.Recurrence,
-            title, description.ToString().TrimEnd(), joinUrl, mail.JoinUrl is null ? organizer?.Email ?? settings.Smtp!.From : settings.Smtp!.From,
+            title, description.ToString().TrimEnd(), joinUrl, replyTo ?? (mail.JoinUrl is null ? organizer?.Email ?? settings.Smtp!.From : settings.Smtp!.From),
             organizer?.DisplayName, attendees,
             mail.OccurrenceStart, exceptions.Where(o => o.Cancelled).Select(o => o.OriginalStart).Order().ToList());
         var cancel = mail.Method == "CANCEL";
@@ -291,7 +293,38 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
         }
 
         await new SmtpSender(settings.Smtp!, clock).SendAsync(new MailMessage(mail.Email, subject, text.ToString(), html.ToString(), calendar, mail.Method,
-            template?.SenderName), ct);
+            template?.SenderName, replyTo), ct);
+    }
+
+    /// <summary>
+    /// The invitee's reply address (docs/00 D141); null without a reply domain and for a webinar registrant, who has no answer to give. It is chosen
+    /// with their first invitation and stays: a calendar app takes an update only from the ORGANIZER it knows, so those invited before the domain
+    /// was set up keep the organiser's own address.
+    /// </summary>
+    private async Task<string?> ReplyAddressAsync(BlueChatDbContext db, Meeting meeting, MeetingMail mail, CancellationToken ct)
+    {
+        if (settings.MeetingReplyDomain is not { } domain || mail.JoinUrl is not null)
+        {
+            return null;
+        }
+
+        var address = mail.Email.Trim().ToLowerInvariant();
+        // Someone taken off the meeting gets the cancellation from the same address.
+        var theirs = db.MeetingInvitees.IgnoreQueryFilters().AsNoTracking().Where(i => i.TenantId == meeting.TenantId && i.MeetingId == meeting.Id
+            && (i.Email == address || db.Users.IgnoreQueryFilters().Any(u => u.Id == i.UserId && u.TenantId == i.TenantId && u.Email != null && u.Email.ToLower() == address)))
+            .OrderByDescending(i => i.DeletedAt == null).ThenByDescending(i => i.CreatedAt).ThenBy(i => i.Id);
+        var invitee = await theirs.FirstOrDefaultAsync(ct);
+        if (invitee is { ReplyToken: null, DeletedAt: null } && mail.Method == "REQUEST"
+            && !await db.MeetingMails.IgnoreQueryFilters().AnyAsync(m => m.MeetingId == meeting.Id && m.Email.ToLower() == address && m.Method == "REQUEST"
+                && m.JoinUrl == null && m.SentAt != null && m.CreatedAt >= invitee.CreatedAt, ct))
+        {
+            // Another server may be sending them another mail of this meeting: the first token stays.
+            await db.MeetingInvitees.IgnoreQueryFilters().Where(i => i.Id == invitee.Id && i.ReplyToken == null)
+                .ExecuteUpdateAsync(set => set.SetProperty(i => i.ReplyToken, MeetingReplyAddresses.NewToken()), ct);
+            invitee = await theirs.FirstAsync(ct);
+        }
+
+        return invitee?.ReplyToken is null ? null : MeetingReplyAddresses.Address(invitee, domain);
     }
 
     /// <summary>The organiser's meeting policy's invitation languages (T-628), read within the meeting's organisation.</summary>

@@ -681,6 +681,48 @@ public sealed class MeetingsTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task A_series_whose_chosen_days_leave_out_the_start_day_begins_on_its_first_day_also_in_the_invitation()
+    {
+        // BUG-277: every weekday, scheduled on a Saturday. The calendar began on Monday, but the meeting and the invitation (DTSTART) said Saturday.
+        var org = await PersonAsync("meet-" + Guid.NewGuid().ToString("N")[..10], "Organiser");
+        var guest = $"first-{Guid.NewGuid():N}@example.com";
+        object[] invited = [new { email = guest, required = true }];
+        var saturday = new DateTimeOffset(2027, 1, 2, 2, 0, 0, TimeSpan.Zero); // 09:00 in Hanoi
+        var created = (await StackFixture.DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings",
+            Body("Stand-up", saturday, invited, "FREQ=DAILY;BYDAY=MO,TU,WE,TH,FR;COUNT=5")))).GetProperty("meeting");
+        var id = created.GetProperty("id").GetGuid();
+        created.GetProperty("startAt").GetDateTimeOffset().Should().Be(saturday.AddDays(2));
+        created.GetProperty("endAt").GetDateTimeOffset().Should().Be(saturday.AddDays(2).AddMinutes(30));
+        Calendar((await CalendarsTo(guest, 1)).Single()).Should().Contain("DTSTART;TZID=Asia/Ho_Chi_Minh:20270104T090000")
+            .And.Contain("RRULE:FREQ=DAILY;BYDAY=MO,TU,WE,TH,FR;COUNT=5");
+
+        // Changed to Tuesdays and Thursdays until a day: the first is Tuesday; the last day counts whole, written in UTC.
+        var updated = await StackFixture.DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}",
+            Body("Stand-up", saturday.AddDays(2), invited, "FREQ=WEEKLY;BYDAY=TU,TH;UNTIL=20270114")));
+        updated.GetProperty("startAt").GetDateTimeOffset().Should().Be(saturday.AddDays(3));
+        updated.GetProperty("recurrence").GetString().Should().Be("FREQ=WEEKLY;BYDAY=TU,TH;UNTIL=20270114T165959Z");
+        var listed = (await StackFixture.DataAsync(await org.Client.GetAsync(
+            $"/api/v1/meetings?from={Uri.EscapeDataString(saturday.ToString("O"))}&to={Uri.EscapeDataString(saturday.AddDays(30).ToString("O"))}"))).EnumerateArray();
+        listed.Select(m => m.GetProperty("startAt").GetDateTimeOffset()).Should().Equal(
+            saturday.AddDays(3), saturday.AddDays(5), saturday.AddDays(10), saturday.AddDays(12));
+        (await CalendarsTo(guest, 2)).Select(Calendar).Should().Contain(c => c.Contains("DTSTART;TZID=Asia/Ho_Chi_Minh:20270105T090000"));
+
+        // A rule that never meets is refused, new or changed.
+        foreach (var never in new[] { "FREQ=DAILY;UNTIL=20270101", "FREQ=DAILY;INTERVAL=7;BYDAY=TU" })
+        {
+            foreach (var response in new[]
+                     {
+                         await org.Client.PostAsJsonAsync("/api/v1/meetings", Body("Never", saturday, [], never)),
+                         await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}", Body("Never", saturday, [], never)),
+                     })
+            {
+                response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+                (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().Should().Be("meeting_recurrence_empty");
+            }
+        }
+    }
+
+    [Fact]
     public async Task One_occurrence_of_a_recurring_meeting_moves_or_is_cancelled_alone_and_invitees_get_that_occurrence_by_mail()
     {
         var tenant = "meet-" + Guid.NewGuid().ToString("N")[..10];
@@ -826,6 +868,15 @@ public sealed class MeetingsTests(StackFixture stack)
     [InlineData("FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,FR;UNTIL=20271231T000000Z", true)]
     [InlineData("FREQ=MONTHLY;BYDAY=2TU", true)]
     [InlineData("FREQ=MONTHLY;BYMONTHDAY=-1", true)]
+    [InlineData("FREQ=YEARLY;INTERVAL=2;BYDAY=2TU;BYMONTH=3", true)]
+    [InlineData("FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1", true)]
+    // What RFC 5545 reads differently from how the calendar would lay it out (BUG-277).
+    [InlineData("FREQ=WEEKLY;BYDAY=2TU", false)]
+    [InlineData("FREQ=WEEKLY;BYMONTHDAY=3", false)]
+    [InlineData("FREQ=MONTHLY;BYDAY=FR;BYMONTHDAY=13", false)]
+    [InlineData("FREQ=MONTHLY;BYSETPOS=1", false)]
+    [InlineData("FREQ=MONTHLY;BYMONTH=3", false)]
+    [InlineData("FREQ=DAILY;UNTIL=20270230", false)] // no such day
     [InlineData("BYDAY=MO", false)]
     [InlineData("FREQ=DAILY;COUNT=5;UNTIL=20271231", false)]
     [InlineData("FREQ=DAILY;FREQ=WEEKLY", false)]

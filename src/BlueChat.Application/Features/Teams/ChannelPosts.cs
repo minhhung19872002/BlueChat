@@ -340,9 +340,13 @@ public sealed class ChannelPostAccess(BlueChatDbContext db, ICurrentUser current
         // host named, so their open view of the channel follows at once.
         var homes = await SharedChannelGuests.HomesAsync(db, recipients, ct);
         var standIns = await db.Users.AsNoTracking().Where(u => recipients.Contains(u.Id) && u.ExternalTenantId != null).Select(u => u.Id).ToListAsync(ct);
+        // Those who follow the channel's new posts (T-981) hear by this alone that their followed posts may have a new reply.
+        var follows = (await db.ChannelPreferences.AsNoTracking().Where(item => item.ChannelId == channelId && item.FollowNewPostsSince != null && !item.Muted)
+            .Select(item => item.UserId).ToListAsync(ct)).ToHashSet();
+        var followed = JsonSerializer.SerializeToElement(new { teamId, channelId, postId, followed = true });
         var across = JsonSerializer.SerializeToElement(new { hostId = currentUser.TenantId, teamId, channelId, postId });
         await events.PublishManyAsync(recipients.Where(userId => !standIns.Contains(userId)).Select(userId =>
-                new UserEvent(Guid.CreateVersion7(), currentUser.TenantId, userId, "channel.activity", payload, now))
+                new UserEvent(Guid.CreateVersion7(), currentUser.TenantId, userId, "channel.activity", follows.Contains(userId) ? followed : payload, now))
             .Concat(homes.Values.Select(home =>
                 new UserEvent(Guid.CreateVersion7(), home.TenantId, home.UserId, "channel.external.activity", across, now))).ToList(), ct);
     }
@@ -367,8 +371,7 @@ public sealed class ChannelPostAccess(BlueChatDbContext db, ICurrentUser current
         }
 
         // Everyone in the team reads the whole post, so quotes are limited to the post itself.
-        var following = (await db.PostFollows.AsNoTracking().Where(item => ids.Contains(item.PostId) && item.UserId == currentUser.UserId && item.Following)
-            .Select(item => item.PostId).ToListAsync(ct)).ToHashSet();
+        var following = (await PostFollowing.Ids(db, currentUser.UserId).Where(id => ids.Contains(id)).ToListAsync(ct)).ToHashSet();
         // A post that announces a meeting (T-146): its meeting, and whether its room is open now.
         var meetings = await db.Meetings.AsNoTracking().Where(m => ids.Contains(m.ConversationId)).Select(m => new { m.ConversationId, m.Id, m.Options })
             .ToDictionaryAsync(m => m.ConversationId, ct);

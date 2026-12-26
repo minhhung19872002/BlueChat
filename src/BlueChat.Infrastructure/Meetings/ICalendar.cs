@@ -26,7 +26,7 @@ public sealed record ICalendarEvent(
 /// <summary>
 /// iCalendar invitations (RFC 5545) carried as iTIP messages (RFC 5546) by e-mail (iMIP, RFC 6047): METHOD:REQUEST for a
 /// new or changed meeting, METHOD:CANCEL with a higher SEQUENCE to cancel it. Times are written in the meeting's own zone
-/// (DTSTART;TZID=…) with a VTIMEZONE built from .NET's rules, so a recurring meeting keeps its wall-clock time across DST
+/// (DTSTART;TZID=…) with a VTIMEZONE built from the zone's clock changes, so a recurring meeting keeps its wall-clock time across DST
 /// in Outlook, Gmail and Apple Calendar. Lines end in CRLF and fold at 75 octets (§3.1); text is escaped (§3.3.11).
 /// </summary>
 public static class ICalendar
@@ -135,33 +135,47 @@ public static class ICalendar
         output.Append("\r\n");
     }
 
+    /// <summary>Years looked at for a zone's yearly rule: in twelve, a weekday falls on every one of its seven possible days of the month.</summary>
+    private const int RuleYears = 12;
+
+    /// <summary>A change of the zone's clock: when it happens on the clock before it, and the offsets on both sides.</summary>
+    private sealed record ClockChange(DateTime Local, TimeSpan From, TimeSpan To);
+
     /// <summary>
-    /// VTIMEZONE for the zone around <paramref name="at"/>: one STANDARD part without DST, else STANDARD and DAYLIGHT with the
-    /// yearly rule of the adjustment in force (RFC 5545 §3.6.5).
+    /// VTIMEZONE for the zone from the year of <paramref name="at"/> on (RFC 5545 §3.6.5): one STANDARD part without DST, else a part for
+    /// each yearly change. Built from the changes themselves: .NET's adjustment rules are yearly rules only on Windows; on Linux they are
+    /// the dates of single years, split at the changes (BUG-249). A zone whose changes follow no yearly rule (Morocco's follow Ramadan)
+    /// has them listed one by one.
     /// </summary>
     private static IEnumerable<string> TimeZoneLines(TimeZoneInfo zone, string tzid, DateTimeOffset at)
     {
         yield return "BEGIN:VTIMEZONE";
         yield return $"TZID:{tzid}";
-        var rule = zone.GetAdjustmentRules().FirstOrDefault(r => r.DateStart <= at.UtcDateTime && at.UtcDateTime <= r.DateEnd);
-        var standard = zone.BaseUtcOffset + (rule?.BaseUtcOffsetDelta ?? TimeSpan.Zero);
-        if (rule is null || rule.DaylightDelta == TimeSpan.Zero)
+        var first = TimeZoneInfo.ConvertTime(at, zone).Year;
+        var years = Enumerable.Range(first, RuleYears).Select(year => Changes(zone, year)).ToList();
+        var rules = years.TrueForAll(changes => changes.Count == years[0].Count)
+            ? Enumerable.Range(0, years[0].Count).Select(i => YearlyRule(years.ConvertAll(changes => changes[i]))).ToList()
+            : [null];
+        if (rules.Contains(null))
         {
-            yield return "BEGIN:STANDARD";
-            yield return "DTSTART:19700101T000000";
-            yield return $"TZOFFSETFROM:{Offset(standard)}";
-            yield return $"TZOFFSETTO:{Offset(standard)}";
-            yield return "END:STANDARD";
-        }
-        else
-        {
-            var daylight = standard + rule.DaylightDelta;
-            foreach (var line in Part("DAYLIGHT", rule.DaylightTransitionStart, standard, daylight))
+            var before = zone.GetUtcOffset(new DateTimeOffset(first, 1, 1, 0, 0, 0, TimeSpan.Zero));
+            foreach (var line in Part(new ClockChange(new DateTime(1970, 1, 1), before, before), null)
+                .Concat(years.SelectMany(changes => changes).SelectMany(change => Part(change, null))))
             {
                 yield return line;
             }
-
-            foreach (var line in Part("STANDARD", rule.DaylightTransitionEnd, daylight, standard))
+        }
+        else if (rules.Count == 0)
+        {
+            var offset = zone.GetUtcOffset(at);
+            foreach (var line in Part(new ClockChange(new DateTime(1970, 1, 1), offset, offset), null))
+            {
+                yield return line;
+            }
+        }
+        else
+        {
+            foreach (var line in rules.SelectMany(rule => Part(rule!.Value.First, rule.Value.Rule)))
             {
                 yield return line;
             }
@@ -170,24 +184,77 @@ public static class ICalendar
         yield return "END:VTIMEZONE";
     }
 
-    private static IEnumerable<string> Part(string kind, TimeZoneInfo.TransitionTime t, TimeSpan from, TimeSpan to)
+    /// <summary>The changes of a zone's offset in a year, found from the offsets a week apart and then to the minute.</summary>
+    private static List<ClockChange> Changes(TimeZoneInfo zone, int year)
     {
-        yield return $"BEGIN:{kind}";
-        yield return $"DTSTART:1970{t.Month:00}{(t.IsFixedDateRule ? t.Day : FloatingDay(1970, t)):00}T{t.TimeOfDay:HHmmss}";
-        yield return t.IsFixedDateRule
-            ? $"RRULE:FREQ=YEARLY;BYMONTH={t.Month};BYMONTHDAY={t.Day}"
-            : $"RRULE:FREQ=YEARLY;BYMONTH={t.Month};BYDAY={(t.Week == 5 ? -1 : t.Week)}{Day(t.DayOfWeek)}";
-        yield return $"TZOFFSETFROM:{Offset(from)}";
-        yield return $"TZOFFSETTO:{Offset(to)}";
-        yield return $"END:{kind}";
+        var changes = new List<ClockChange>();
+        var end = new DateTimeOffset(year + 1, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        for (var from = new DateTimeOffset(year, 1, 1, 0, 0, 0, TimeSpan.Zero); from < end;)
+        {
+            var to = from.AddDays(7) < end ? from.AddDays(7) : end;
+            var (before, after) = (zone.GetUtcOffset(from), zone.GetUtcOffset(to));
+            if (before != after)
+            {
+                var (low, high) = (0, (int)(to - from).TotalMinutes);
+                while (high - low > 1)
+                {
+                    var middle = (low + high) / 2;
+                    (low, high) = zone.GetUtcOffset(from.AddMinutes(middle)) == before ? (middle, high) : (low, middle);
+                }
+
+                changes.Add(new ClockChange(from.AddMinutes(high).UtcDateTime + before, before, after));
+            }
+
+            from = to;
+        }
+
+        return changes;
     }
 
-    /// <summary>The day of the month a "week n, weekday" rule falls on in a year (week 5 = the last such weekday).</summary>
-    private static int FloatingDay(int year, TimeZoneInfo.TransitionTime t)
+    /// <summary>The rule the same change follows every year, with its first date from 1970; null when there is none.</summary>
+    private static (ClockChange First, string Rule)? YearlyRule(List<ClockChange> changes)
     {
-        var first = (7 + (int)t.DayOfWeek - (int)new DateTime(year, t.Month, 1).DayOfWeek) % 7 + 1;
-        var day = first + (t.Week - 1) * 7;
-        return day > DateTime.DaysInMonth(year, t.Month) ? day - 7 : day;
+        var one = changes[0];
+        if (!changes.TrueForAll(c => c.Local.Month == one.Local.Month && c.Local.TimeOfDay == one.Local.TimeOfDay && c.From == one.From && c.To == one.To))
+        {
+            return null;
+        }
+
+        var month = one.Local.Month;
+        var (earliest, latest) = (changes.Min(c => c.Local.Day), changes.Max(c => c.Local.Day));
+        if (earliest == latest)
+        {
+            return (one with { Local = new DateTime(1970, month, earliest) + one.Local.TimeOfDay }, $"FREQ=YEARLY;BYMONTH={month};BYMONTHDAY={earliest}");
+        }
+
+        // The same weekday, always within the same seven days of the month.
+        if (latest - earliest != 6 || !changes.TrueForAll(c => c.Local.DayOfWeek == one.Local.DayOfWeek))
+        {
+            return null;
+        }
+
+        var weekday = Day(one.Local.DayOfWeek);
+        var days = latest == DateTime.DaysInMonth(1970, month) ? $"BYDAY=-1{weekday}"
+            : earliest % 7 == 1 ? $"BYDAY={(earliest / 7) + 1}{weekday}"
+            : $"BYDAY={weekday};BYMONTHDAY={string.Join(',', Enumerable.Range(earliest, 7))}";
+        var start = new DateTime(1970, month, earliest);
+        start = start.AddDays((7 + (int)one.Local.DayOfWeek - (int)start.DayOfWeek) % 7);
+        return (one with { Local = start + one.Local.TimeOfDay }, $"FREQ=YEARLY;BYMONTH={month};{days}");
+    }
+
+    private static IEnumerable<string> Part(ClockChange change, string? rule)
+    {
+        var kind = change.To > change.From ? "DAYLIGHT" : "STANDARD";
+        yield return $"BEGIN:{kind}";
+        yield return $"DTSTART:{change.Local.ToString("yyyyMMdd'T'HHmmss", CultureInfo.InvariantCulture)}";
+        if (rule is not null)
+        {
+            yield return $"RRULE:{rule}";
+        }
+
+        yield return $"TZOFFSETFROM:{Offset(change.From)}";
+        yield return $"TZOFFSETTO:{Offset(change.To)}";
+        yield return $"END:{kind}";
     }
 
     private static string Day(DayOfWeek day) => day switch

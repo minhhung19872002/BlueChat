@@ -42,8 +42,8 @@ public sealed class RecordingTap
 
     public long Packets { get; private set; }
 
-    /// <summary>Watches every camera and shared screen at the full layer; new people and screens are added at the end, so the
-    /// slots already carrying someone keep carrying them.</summary>
+    /// <summary>Watches every camera and shared screen at the full layer; slots already carrying someone keep carrying
+    /// them (the room sees to it).</summary>
     public void Refresh()
     {
         var people = _room.Sessions.Select(s => s.Participant.Id).Where(id => id != ParticipantId).Order(StringComparer.Ordinal).ToList();
@@ -56,15 +56,11 @@ public sealed class RecordingTap
 
     public void OnVideo(SlotForwarder slot, ReadOnlySpan<byte> packet)
     {
-        var index = _room.Room.EnsureVideoSlots(ParticipantId, 0).ToList().IndexOf(slot);
-        if (index < 0 || index >= _watching.Count)
+        // Whose packet it is comes from the stream the slot plays, not from the slot's place in the list.
+        if (_room.Room.PublicationOf(slot.Source) is { } publication)
         {
-            return;
+            Send(publication.IsScreen ? Screen : Camera, publication.Participant, packet);
         }
-
-        var tile = _watching[index];
-        var screen = tile.StartsWith(Room.ScreenPrefix, StringComparison.Ordinal);
-        Send(screen ? Screen : Camera, screen ? tile[Room.ScreenPrefix.Length..] : tile, packet);
     }
 
     public void OnAudio(string participantId, ReadOnlySpan<byte> packet) => Send(Audio, participantId, packet);
@@ -72,11 +68,10 @@ public sealed class RecordingTap
     /// <summary>The recorder lost a packet of this camera or screen and waits for a key frame: ask its sender (merged).</summary>
     public void KeyFrameFor(bool screen, string participantId)
     {
-        var index = _watching.ToList().IndexOf(screen ? Room.ScreenPrefix + participantId : participantId);
-        var slots = _room.Room.EnsureVideoSlots(ParticipantId, 0).ToList();
-        if (index >= 0 && index < slots.Count)
+        var tile = screen ? Room.ScreenPrefix + participantId : participantId;
+        if (_room.Room.EnsureVideoSlots(ParticipantId, 0).FirstOrDefault(slot => _room.Room.CarriedBy(slot) == tile) is { } carrying)
         {
-            _room.KeyFrameForSlot(slots[index]);
+            _room.KeyFrameForSlot(carrying);
         }
     }
 

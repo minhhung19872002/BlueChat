@@ -36,7 +36,7 @@ export function ShareCalendarDialog({ onClose }: { onClose: () => void }) {
     setFailed(false);
     void api.saveSettings({ ...settings, calendarShares: shares, calendarOrgAccess: orgAccess }).then((next) => { setSettings(next); onClose(); }).catch(() => setFailed(true));
   };
-  return <Modal open title={t("calendar.shareTitle")} onCancel={onClose} onOk={save} okText={t("calendar.share")} cancelText={t("chat.cancel")}>
+  return <Modal className="bc-calendar-form" open title={t("calendar.shareTitle")} onCancel={onClose} onOk={save} okText={t("calendar.share")} cancelText={t("chat.cancel")}>
     {ids.length > 0 && <ul className="bc-calendar-shares">{ids.map((id, index) => {
       const name = names[index]?.data?.displayName ?? t("app.loading");
       return <li key={id}>{name}
@@ -235,7 +235,7 @@ export function OtherCalendars({ from, to, timeZone, onDay, day, mine, grid = fa
   const picked = grid && chosen ? calendars.flatMap((c, index) => (events[index]?.data ?? []).filter((e) => eventKey(c.userId, e) === chosen).map((e) => ({ c, e })))[0] : undefined;
   const plain = all.length === 0 && groups.length === 0;
   return <section className="bc-calendar-others" aria-label={t("calendar.otherCalendars")}>
-    {grid ? <Modal open={!!editing || !!picked} footer={null} title={editing ? t("calendar.editEvent") : picked?.c.displayName}
+    {grid ? <Modal className="bc-calendar-form" open={!!editing || !!picked} footer={null} title={editing ? t("calendar.editEvent") : picked?.c.displayName}
       onCancel={() => { setEditing(null); onChosen?.(null); }}>
       {editor || (picked && <ul className="bc-calendar-combined bc-calendar-picked">{row(picked.c, picked.e, false)}</ul>)}
     </Modal> : editor}

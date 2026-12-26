@@ -3253,3 +3253,55 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 - Thư mục tạm nằm trên đĩa (volume `recorderwork`, thay tmpfs của D44): tmpfs tính vào giới hạn 1 GB bộ nhớ của container. Mỗi bộ ghi một thư mục con, xoá
   khi khởi động. Chưa cứu phần đã ghi của một bộ ghi bị sập.
 - Kiểm: `RecorderJobTests`, `RecordingTests`. Chưa thử tắt bộ ghi trong container thật.
+
+## D141. Nhận câu trả lời lời mời họp từ nút của ứng dụng lịch (2026-12-26, T-977, BUG-270)
+
+- **Địa chỉ trả lời.** Ứng dụng lịch gửi câu trả lời (iMIP `METHOD:REPLY`) tới ORGANIZER của lời mời. Khi có `BC_MEETING_REPLY_DOMAIN` và
+  `BC_INBOUND_MAIL_SECRET`, ORGANIZER và `Reply-To` trong thư của mỗi người là địa chỉ riêng của họ: `r-<mã người được mời>-<96 bit ngẫu nhiên>@<miền>`.
+  Tên hiển thị vẫn là người tổ chức. Thiếu một trong hai biến: thư mời y như trước. Cái giá: lịch của người được mời hiện địa chỉ này thay cho địa chỉ
+  thư của người tổ chức.
+- **Không dùng lại token của liên kết trả lời** (T-144): token Data Protection dài hơn 64 ký tự cho phép trước dấu @, phân biệt hoa thường và hết hạn.
+  Mã ngẫu nhiên nằm ở `meeting.invitees.reply_token`, có cùng ý nghĩa: ai giữ thư mời của một người thì trả lời được thay người đó. So sánh trong thời gian cố định.
+- **Địa chỉ không đổi giữa chừng.** Ứng dụng lịch chỉ nhận bản cập nhật từ đúng ORGANIZER nó đã biết. Địa chỉ được chọn ở thư mời đầu tiên; người đã được
+  mời trước khi khai miền giữ địa chỉ cũ. Vì thế cũng đừng đổi hay bỏ miền khi còn cuộc họp sắp tới.
+- **Giao thư.** Hệ thống thư gọi `POST /api/v1/inbound/meeting-reply?to=<người nhận trong phong bì>`, thân là thư thô, cùng khoá với thư vào kênh (T-754), tối đa
+  1 MB. Trả 4xx thì hệ thống thư trả thư lại cho người gửi; đã nhận nhưng không ghi (`Duplicate`, `Outdated`, `Cancelled`) vẫn là 200.
+- **Ai trả lời.** Chỉ địa chỉ nhận quyết định; `From` không được tin và không được xét. ATTENDEE phải đúng là người được mời: người được chuyển tiếp thư mời bị
+  từ chối, không bị tính thành câu trả lời của người được mời.
+- **Thư nào còn tính** (RFC 5546 mục 2.1.5): SEQUENCE thấp hơn thư mời mới nhất đã gửi cho người đó về đúng cuộc họp hoặc buổi đó thì bỏ. Không so với SEQUENCE của
+  cuộc họp, vì đổi một buổi làm số đó tăng mà các buổi khác không đổi. DTSTAMP (`replied_at`) xếp thứ tự các câu trả lời của một người: thư lặp hoặc đến trễ không
+  đè câu mới hơn; đồng hồ người gửi chạy trước quá 1 giờ thì tính là bây giờ. Thứ tự này chỉ giữa các thư với nhau, không so với câu trả lời trong ứng dụng. Hai
+  thư của một người được xử lý đúng cùng lúc thì không có khoá: thư ghi sau thắng.
+- **Một buổi của chuỗi** theo RECURRENCE-ID: người trong tổ chức thì ghi vào `meeting.occurrence_responses`. Bảng đó theo người dùng, nên khách ngoài không có chỗ
+  ghi: thư bị trả lại chứ không tính cho cả chuỗi. TZID lạ (Outlook dùng tên hiển thị) thì đọc theo múi giờ của cuộc họp.
+- **Ghi câu trả lời** ở một chỗ (`InvitationAnswers`) cho cả liên kết và thư: người trong tổ chức đi qua đúng lệnh trả lời trong ứng dụng (BUG-270).
+- Kiểm bằng thư tự viết theo hình dạng của Outlook (MS-OXCICAL) và Google Calendar (Google không công bố, viết theo hiểu biết). **Chưa thử với Outlook, Gmail
+  hay mail server thật.**
+
+## D142. Lưới lớn: cỡ trang tự động và khe video (2026-12-26, T-978)
+
+- Giao thức không đổi: máy khách thêm phần video chỉ nhận rồi gửi offer mới (D33). Máy khách cũ chạy với nút mới như trước.
+- Cỡ trang 4, 9, 16, 49. Tự động: 9 từ cửa sổ 640×400, 16 từ 960×480, 49 từ 1540×800 (và từ 10 camera bật, thiết bị từ 4 lõi, không mã hoá đầu cuối);
+  không lớn hơn mức cần cho số người. Người dùng chọn thì đó là mức tối đa: 9 từ 480×300, 16 từ 640×360, 49 từ 900×500; nhỏ hơn thì hạ xuống, nên
+  điện thoại luôn 4. Đang chia sẻ màn hình, bố cục khác lưới, chế độ tiết kiệm: tự động giữ 4. Cửa sổ thu nhỏ: luôn 4.
+- Khe: tự động chỉ đếm camera đang bật, theo bậc 4, 10, 17, 50 (một khe dành cho màn hình) để không phải offer lại với mỗi camera. Người tắt camera
+  không chiếm khe khi thiếu. Khe chỉ tăng; khe thừa để trống, không tốn băng thông.
+- Lớp simulcast: tới 4 ô như cũ; trang lớn hơn dùng lớp ¼, hoặc lớp ½ khi ô rộng từ 480 px. Bộ chia băng thông (D35) vẫn hạ hoặc tạm dừng ô khi thiếu.
+- Khe giữ người đang phát (BUG-276), nên người rời phòng không làm các ô khác chờ khung khoá.
+- Đo (2026-12-26), `tests/phase0/web-grid-lab.mjs`, CallLab và Chromium thật trên một máy 4 lõi: 12 camera giả (128–320 px, không simulcast) và một người
+  xem 1366×768. 12 ô đều chạy khoảng 20 khung/giây, đúng hình của từng người; có người rời, tối đa 9 và lật trang, cỡ điện thoại, nối lại, màn hình
+  chia sẻ, người chỉ xem ở nút biên (D62) đều đạt. Cuộc họp mã hoá đầu cuối ba người: tăng lên 17 khe vẫn giải mã nhau.
+- Chưa đo: 49 camera thật, camera 720p có simulcast trên trang lớn, mạng xấu với trang lớn, tải của nút khi nhiều người cùng xem trang lớn, Firefox.
+## D143. Theo dõi mọi bài đăng mới của kênh: tính khi đọc (2026-12-26, T-981)
+
+- Kênh có thể có 25.000 người, nên bài mới không ghi một dòng theo dõi cho mỗi người. `team.channel_preferences.follow_new_posts_since` giữ lúc bật (rỗng
+  là tắt). Bài được theo dõi theo kênh = bài tạo từ lúc đó trở đi mà người đó chưa có dòng `team.post_follows` nào; có dòng thì dòng đó quyết định, nên
+  bỏ theo dõi một bài luôn thắng. Luật nằm ở `PostFollowing`; danh sách, số trên nút Nhóm, bài trong kênh và Khám phá cùng dùng.
+- Dòng Hoạt động chỉ xét `team.post_follows` như trước, nên cài đặt này không thêm mục Hoạt động, thông báo hay thư, và người không bật không đổi gì.
+- Bài theo kênh không có mục Hoạt động để đánh dấu đã đọc: trả lời chưa đọc là trả lời của người khác sau lần cuối mở kênh. Tự đánh dấu đã đọc hoặc chưa
+  đọc một bài thì ghi `team.post_read_marks` (một dòng mỗi người mỗi bài, chỉ khi bấm); lần mở kênh sau đó lại được tính thay.
+- Tắt thì mọi bài theo kênh rời mục, bật lại thì tính từ lúc bật lại. Tắt tiếng kênh thì tạm ngừng, bỏ tắt tiếng thì có lại. Mất quyền đọc kênh thì bài không
+  hiện (`ChannelReaders.Readable`).
+- Sự kiện `channel.activity` gửi cho người bật cài đặt có thêm `followed: true`; chỉ những cửa sổ đó tải lại danh sách và số.
+- Dữ liệu: bảng mới chỉ có mã và số thứ tự, không có nội dung. Tin bị xoá, kể cả do hạn lưu giữ, không còn được đếm; xoá tổ chức thì xoá theo `tenant_id`.
+- Kiểm: `FollowNewPostsTests`. Chưa đo tốc độ với kênh rất lớn.

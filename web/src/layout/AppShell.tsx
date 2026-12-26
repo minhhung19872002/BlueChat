@@ -285,7 +285,7 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
               menu={{ items: more.map((a) => ({ key: a.key, icon: a.icon, label: t(`nav.${a.key}`), onClick: () => navigate(a.path) })) }}>
               <button type="button" className="bc-rail-link" aria-label={t("nav.more")}>
                 <span className="bc-rail-icon" aria-hidden="true"><EllipsisOutlined /></span>
-                <span className="bc-rail-label">{t(narrow ? "nav.moreShort" : "nav.more")}</span>
+                <span className="bc-rail-label">{t("nav.moreShort")}</span>
               </button>
             </Dropdown>
           </li>}

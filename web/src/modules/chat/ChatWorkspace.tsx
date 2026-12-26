@@ -15,6 +15,7 @@ import { ImageLightbox, LightboxContext, type LightboxImage } from "./Lightbox";
 import { ScheduledList, type ScheduledView } from "./ScheduledList";
 import type { MentionItem } from "./RichEditor";
 import { highlightMatches } from "./searchHighlight";
+import { intoView } from "./intoView";
 import "./ChatWorkspace.css";
 import type { TrustKind } from "./TrustBadge";
 import { ExternalRequestBar } from "./ExternalRequestBar";
@@ -478,7 +479,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
       </button>
       {onListAction && <>
         <button type="button" className="bc-chat-more" aria-label={t("chat.moreOptions", { title: conversation.title })} aria-haspopup="menu" aria-expanded={menuFor === conversation.id} onClick={() => setMenuFor((open) => open === conversation.id ? null : conversation.id)}><MoreOutlined aria-hidden="true" /></button>
-        {leaving?.id === conversation.id && <div className="bc-chat-menu bc-chat-leave" role="dialog" aria-label={t("chat.leaveTitle", { title: leaving.title })}>
+        {leaving?.id === conversation.id && <div ref={intoView} className="bc-chat-menu bc-chat-leave" role="dialog" aria-label={t("chat.leaveTitle", { title: leaving.title })}>
           <p>{t("chat.leaveText")}</p>
           <label><input type="checkbox" checked={leaving.removeHistory} disabled={!deleteChat}
             onChange={(event) => setLeaving({ ...leaving, removeHistory: event.target.checked })} /> {t("chat.leaveRemoveHistory")}</label>
@@ -486,7 +487,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
             void onListAction?.(id, removeHistory ? "leaveRemoveHistory" : "leave"); }}>{t("chat.leaveConfirmButton")}</button>
           <button type="button" onClick={() => setLeaving(null)}>{t("chat.cancel")}</button>
         </div>}
-        {menuFor === conversation.id && <div className="bc-chat-menu" role="menu">
+        {menuFor === conversation.id && <div ref={intoView} className="bc-chat-menu" role="menu">
           <button type="button" role="menuitem" onClick={() => act(conversation.id, conversation.pinned ? "unpin" : "pin")}><PushpinOutlined aria-hidden="true" /> {t(conversation.pinned ? "chat.unpin" : "chat.pin")}</button>
           {conversation.pinned && onMovePinned && pinnedIds.indexOf(conversation.id) > 0 &&
             <button type="button" role="menuitem" onClick={() => { setMenuFor(null); void onMovePinned(conversation.id, -1); }}>{t("chat.pinUp")}</button>}
@@ -807,7 +808,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
                   {onSectionAction && <button type="button" className="bc-chat-more" aria-label={t("chat.sections.options", { name: section.name })} aria-haspopup="menu" aria-expanded={sectionMenu === section.id}
                     onClick={() => setSectionMenu((open) => open === section.id ? null : section.id)}><MoreOutlined aria-hidden="true" /></button>}
                 </div>
-                {sectionMenu === section.id && <div className="bc-chat-menu" role="menu">
+                {sectionMenu === section.id && <div ref={intoView} className="bc-chat-menu" role="menu">
                   <button type="button" role="menuitem" onClick={() => sectionAct({ type: "rename", id: section.id })}>{t("chat.sections.rename")}</button>
                   {index > 0 && <button type="button" role="menuitem" onClick={() => sectionAct({ type: "move", id: section.id, direction: -1 })}>{t("chat.sections.up")}</button>}
                   {index < sections.length - 1 && <button type="button" role="menuitem" onClick={() => sectionAct({ type: "move", id: section.id, direction: 1 })}>{t("chat.sections.down")}</button>}

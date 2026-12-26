@@ -149,7 +149,7 @@ export function RecapDialog({ meeting, onAttendance, onClose, inPage = false }: 
         </section>}
         <section aria-label={t("meetingNotes.title")}>
           <h3>{t("meetingNotes.title")}</h3>
-          {r.notes && r.notes.text.trim() ? <SafeHtml className="bc-recap-notes" html={r.notes.html} /> : <p>{t("recap.noNotes")}</p>}
+          {r.notes && r.notes.text.trim() ? <SafeHtml className="bc-recap-notes bc-message-body" html={r.notes.html} /> : <p>{t("recap.noNotes")}</p>}
         </section>
         <section aria-label={t("qa.title")}>
           <h3>{t("qa.title")}</h3>

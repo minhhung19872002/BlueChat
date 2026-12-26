@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { customEmojiImage } from "../../api/customEmojis";
 import { stickerImage } from "../../api/stickers";
 import { usePersonCardOpener } from "../../presence/PersonCard";
+import "./RichEditor.css";
 
 const ALLOWED_TAGS = ["p", "br", "strong", "b", "em", "i", "u", "s", "strike", "del", "span", "h1", "h2", "h3", "ul", "ol", "li",
   "blockquote", "pre", "code", "a", "table", "thead", "tbody", "tr", "th", "td", "hr"];

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { TEAMS_BADGE_REFRESH, teamsBadgeCount } from "../api/activityBadge";
+import { isFollowedActivity } from "../api/types";
 import { onEvent } from "../realtime/gateway";
 
 /** The Teams app's count on the rail (T-092): channels with an unread @mention of me or my tag, and unread followed threads. */
@@ -18,7 +19,7 @@ export function TeamsBadge() {
       }, 400);
     };
     load();
-    const off = onEvent((event) => { if (event.type === "activity.new") load(); });
+    const off = onEvent((event) => { if (event.type === "activity.new" || isFollowedActivity(event)) load(); });
     window.addEventListener(TEAMS_BADGE_REFRESH, load);
     window.addEventListener("bc:connected", load); // what came while not connected (BUG-180)
     return () => { live = false; off(); window.removeEventListener(TEAMS_BADGE_REFRESH, load); window.removeEventListener("bc:connected", load); if (timer !== null) window.clearTimeout(timer); };

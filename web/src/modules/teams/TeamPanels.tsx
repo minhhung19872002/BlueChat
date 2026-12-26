@@ -114,8 +114,8 @@ export function CreateTeamPanel({ search, onCreate, onClose, ownedTeams = [], on
 }
 
 /** A channel's notifications for the user (T-082): every new post, "Activity" only or with a pop-up, every reply. */
-export type ChannelNotificationSettings = { newPosts: boolean; banner: boolean; includeThreadReplies: boolean; muted?: boolean; tagMentions?: boolean };
-export type ChannelNotificationChange = { notifyNewPosts?: boolean; notifyBanner?: boolean; includeThreadReplies?: boolean; muted?: boolean; notifyTagMentions?: boolean };
+export type ChannelNotificationSettings = { newPosts: boolean; banner: boolean; includeThreadReplies: boolean; muted?: boolean; tagMentions?: boolean; followNewPosts?: boolean };
+export type ChannelNotificationChange = { notifyNewPosts?: boolean; notifyBanner?: boolean; includeThreadReplies?: boolean; muted?: boolean; notifyTagMentions?: boolean; followNewPosts?: boolean };
 
 /**
  * A channel's notifications (T-082, T-096). T-524 (Microsoft Tech Community "What's new in Microsoft Teams | October - December 2026",
@@ -145,6 +145,10 @@ export function ChannelNotificationsPanel({ channelName, notifications, onChange
       onChange={(event) => void run(() => onChange({ includeThreadReplies: event.target.checked }))} />{t("teams.notifyAllReplies")}</label>
     <label className="bc-team-toggle"><input type="checkbox" checked={notifications.tagMentions !== false} disabled={busy || muted}
       onChange={(event) => void run(() => onChange({ notifyTagMentions: event.target.checked }))} />{t("teams.notifyTagMentions")}</label>
+    {/* T-981: every new post counts as followed; its replies show in the followed posts, never in Activity. */}
+    <label className="bc-team-toggle"><input type="checkbox" checked={notifications.followNewPosts === true} disabled={busy || muted} aria-describedby="bc-follow-new-hint"
+      onChange={(event) => void run(() => onChange({ followNewPosts: event.target.checked }))} />{t("teams.followNewPosts")}</label>
+    <small id="bc-follow-new-hint">{t("teams.followNewPostsHint", { view: t("quickViews.view.followed") })}</small>
     <fieldset className="bc-team-choice" disabled={muted}><legend>{t("teams.notifyWhere")}</legend>
       <label><input type="radio" name="bc-channel-banner" checked={notifications.banner} disabled={busy} onChange={() => void run(() => onChange({ notifyBanner: true }))} />{t("teams.notifyBanner")}</label>
       <label><input type="radio" name="bc-channel-banner" checked={!notifications.banner} disabled={busy} onChange={() => void run(() => onChange({ notifyBanner: false }))} />{t("teams.notifyFeedOnly")}</label>
