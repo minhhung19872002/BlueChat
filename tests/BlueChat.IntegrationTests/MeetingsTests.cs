@@ -101,6 +101,37 @@ public sealed class MeetingsTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task The_scheduler_gives_the_time_zone_people_set_and_never_guesses_one()
+    {
+        // T-983: the zone in their settings, else that of their work hours (both on their profile card); nothing set is null, not the organisation's.
+        var tenant = "meet-" + Guid.NewGuid().ToString("N")[..10];
+        var me = await PersonAsync(tenant, "Me");
+        var an = await PersonAsync(tenant, "An");
+        var binh = await PersonAsync(tenant, "Binh");
+        var chi = await PersonAsync(tenant, "Chi");
+        var dung = await PersonAsync(tenant, "Dung");
+        var hours = new { startMinute = 540, endMinute = 1020, days = 0b0111110, timeZone = "Europe/Paris" };
+        await StackFixture.DataAsync(await an.Client.PutAsJsonAsync("/api/v1/presence/work-hours", hours));
+        await StackFixture.DataAsync(await binh.Client.PutAsJsonAsync("/api/v1/presence/work-hours", hours));
+        var settings = (await StackFixture.DataAsync(await an.Client.GetAsync("/api/v1/me/settings"))).Deserialize<Dictionary<string, object?>>()!;
+        settings["timeZone"] = "Asia/Tokyo";
+        await StackFixture.DataAsync(await an.Client.PutAsJsonAsync("/api/v1/me/settings", settings));
+        // A usual week of work locations alone also stores a zone, which the profile card does not show: it stays private.
+        await StackFixture.DataAsync(await dung.Client.PutAsJsonAsync("/api/v1/presence/work-plan",
+            new { days = new int?[] { null, 1, 1, 1, 1, 1, null }, timeZone = "America/New_York" }));
+
+        var day = new DateTimeOffset(2027, 3, 1, 0, 0, 0, TimeSpan.Zero);
+        async Task<List<(Guid, string?)>> ZonesAsync(Person who) => (await StackFixture.DataAsync(await who.Client.PostAsJsonAsync("/api/v1/meetings/availability",
+            new { userIds = new[] { an.Id, binh.Id, chi.Id, dung.Id }, from = day, to = day.AddDays(1) }))).EnumerateArray()
+            .Select(p => (p.GetProperty("userId").GetGuid(), p.GetProperty("timeZone").GetString())).ToList();
+        (await ZonesAsync(me)).Should().Equal((an.Id, "Asia/Tokyo"), (binh.Id, "Europe/Paris"), (chi.Id, null), (dung.Id, null));
+        (await ZonesAsync(await PersonAsync("meet-" + Guid.NewGuid().ToString("N")[..10], "Elsewhere"))).Should().BeEmpty("people of another organisation are unknown");
+        var guest = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Gail") with { Guest = true }), "en");
+        (await guest.PostAsJsonAsync("/api/v1/meetings/availability", new { userIds = new[] { an.Id }, from = day, to = day.AddDays(1) }))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden, "guests do not see profiles either");
+    }
+
+    [Fact]
     public async Task The_scheduler_shows_when_people_are_busy_or_tentative_and_nothing_else()
     {
         // T-347: organiser and accepted = busy; tentative or unanswered = tentative; declined and cancelled = free; series expanded.

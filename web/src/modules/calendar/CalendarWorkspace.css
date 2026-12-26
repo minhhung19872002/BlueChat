@@ -148,7 +148,7 @@
 .bc-recaps-tags span { padding: 0 0.45rem; border-radius: 0.75rem; background: var(--bc-surfaceRaised); font-size: 0.85em; }
 
 /* The scheduler of a new meeting (T-347): busy and tentative shaded, free left plain, the meeting's time outlined. */
-.bc-scheduler { display: grid; gap: 0.4rem; }
+.bc-scheduler { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.4rem; }
 .bc-scheduler h3 { margin: 0; font-size: 1rem; }
 .bc-scheduler-scroll { overflow-x: auto; border: 1px solid var(--bc-border); border-radius: 0.5rem; }
 .bc-scheduler table { border-collapse: collapse; font-size: 0.8rem; }
@@ -162,11 +162,17 @@
   background: repeating-linear-gradient(45deg, var(--bc-primary) 0 3px, transparent 3px 6px); }
 .bc-scheduler td.is-chosen { outline: 2px solid var(--bc-text); outline-offset: -2px; }
 .bc-scheduler td button:focus-visible { outline: 2px solid var(--bc-text); outline-offset: -2px; }
-.bc-scheduler-legend { display: flex; align-items: center; gap: 0.35rem; margin: 0; font-size: 0.85rem; }
-.bc-scheduler-legend span { display: inline-block; inline-size: 0.9rem; block-size: 0.9rem; border: 1px solid var(--bc-border); border-radius: 0.15rem; }
-.bc-scheduler-legend span + span, .bc-scheduler-legend span:not(:first-child) { margin-inline-start: 0.6rem; }
+.bc-scheduler-legend { display: flex; flex-wrap: wrap; gap: 0.25rem 0.95rem; margin: 0; font-size: 0.85rem; }
+.bc-scheduler-legend span { display: inline-flex; align-items: center; gap: 0.35rem; }
+.bc-scheduler-legend i { inline-size: 0.9rem; block-size: 0.9rem; border: 1px solid var(--bc-border); border-radius: 0.15rem; }
 .bc-scheduler .is-away, .bc-scheduler-legend .is-away { background: var(--bc-danger); }
 .bc-scheduler .is-off, .bc-scheduler-legend .is-off { background: repeating-linear-gradient(135deg, var(--bc-border) 0 3px, transparent 3px 6px); }
+/* The chosen time where the attendees are (T-983). */
+.bc-attendee-times h4 { margin: 0.3rem 0 0.2rem; font-size: 0.9rem; }
+.bc-attendee-times ul { display: grid; gap: 0.3rem; margin: 0; padding: 0; list-style: none; font-size: 0.9rem; overflow-wrap: anywhere; }
+.bc-attendee-zone { color: var(--bc-textMuted); font-size: 0.8rem; }
+.bc-attendee-times .bc-meeting-hint { margin-block: 0.4rem 0; }
+.bc-attendee-night { margin-inline: 0.4rem 0.2rem; padding: 0 0.4rem; border: 1px solid var(--bc-danger); border-radius: 999px; font-size: 0.8rem; font-weight: 600; }
 .bc-calendar-showas { display: inline-flex; align-items: center; gap: 0.3rem; max-inline-size: 100%; }
 .bc-calendar-showas select { min-inline-size: 0; }
 /* Printing the calendar (T-400): only the range, the days and the meetings shown, without buttons for actions. */

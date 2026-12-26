@@ -3285,6 +3285,7 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   xem 1366×768. 12 ô đều chạy khoảng 20 khung/giây, đúng hình của từng người; có người rời, tối đa 9 và lật trang, cỡ điện thoại, nối lại, màn hình
   chia sẻ, người chỉ xem ở nút biên (D62) đều đạt. Cuộc họp mã hoá đầu cuối ba người: tăng lên 17 khe vẫn giải mã nhau.
 - Chưa đo: 49 camera thật, camera 720p có simulcast trên trang lớn, mạng xấu với trang lớn, tải của nút khi nhiều người cùng xem trang lớn, Firefox.
+
 ## D143. Theo dõi mọi bài đăng mới của kênh: tính khi đọc (2026-12-26, T-981)
 
 - Kênh có thể có 25.000 người, nên bài mới không ghi một dòng theo dõi cho mỗi người. `team.channel_preferences.follow_new_posts_since` giữ lúc bật (rỗng
@@ -3298,3 +3299,12 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 - Sự kiện `channel.activity` gửi cho người bật cài đặt có thêm `followed: true`; chỉ những cửa sổ đó tải lại danh sách và số.
 - Dữ liệu: bảng mới chỉ có mã và số thứ tự, không có nội dung. Tin bị xoá, kể cả do hạn lưu giữ, không còn được đếm; xoá tổ chức thì xoá theo `tenant_id`.
 - Kiểm: `FollowNewPostsTests`. Chưa đo tốc độ với kênh rất lớn.
+
+## D145. Múi giờ của người dự khi đặt cuộc họp (2026-12-26, T-983)
+
+- **Lấy từ đâu.** Múi giờ người đó chọn trong Cài đặt, không có thì múi giờ của giờ làm việc họ đặt (T-482). Cả hai đã hiện trên thẻ hồ sơ cho đúng những người
+  gọi được `POST /api/v1/meetings/availability`: cùng tổ chức, không phải khách, không bị rào cản thông tin. Không thêm cột nào.
+- **Không dùng múi giờ mặc định của tổ chức**, khác với thẻ hồ sơ (T-480): chưa có chỗ nào đặt `DefaultTimeZone`, nên nó luôn là UTC và người để "tự động" sẽ
+  hiện sai giờ. Ở đây sai giờ là mời nhầm lúc nửa đêm, nên ghi "Chưa biết múi giờ".
+- **Không dùng múi giờ của riêng kế hoạch nơi làm việc** (T-479): thẻ hồ sơ không cho ai thấy múi giờ đó.
+- **Tính ở trình duyệt** bằng `Intl` tại đúng thời điểm họp, nên đúng cả khi hai nơi đổi giờ khác ngày. Ban đêm là 22:00–07:00.

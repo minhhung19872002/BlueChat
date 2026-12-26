@@ -51,6 +51,11 @@ public sealed class BarriersAndDlpTests(StackFixture stack)
         (await trader.Client.GetAsync($"/api/v1/people/{analyst.Id}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await DataAsync(await neutral.Client.GetAsync($"/api/v1/people/{analyst.Id}"))).GetProperty("userId").GetGuid().Should().Be(analyst.Id);
 
+        // Nor when scheduling a meeting: neither their time nor their time zone (T-347, T-983).
+        var asked = new { userIds = new[] { analyst.Id }, from = DateTimeOffset.UtcNow, to = DateTimeOffset.UtcNow.AddDays(1) };
+        (await DataAsync(await trader.Client.PostAsJsonAsync("/api/v1/meetings/availability", asked))).GetArrayLength().Should().Be(0);
+        (await DataAsync(await neutral.Client.PostAsJsonAsync("/api/v1/meetings/availability", asked))).GetArrayLength().Should().Be(1);
+
         // The old chat stays readable but takes nothing new, not even a call; no new group puts them together.
         (await DataAsync(await analyst.Client.GetAsync($"/api/v1/chats/{old}/messages?beforeSequence=999999"))).GetProperty("messages").GetArrayLength().Should().BeGreaterThan(0);
         (await RefusedAsync(await analyst.Client.PostAsJsonAsync($"/api/v1/chats/{old}/messages", Text("hello?")))).Should().Be((HttpStatusCode.Forbidden, "barrier_blocked"));
