@@ -48,7 +48,7 @@ export function ChannelNotePanel({ note, loading, canEdit, nameOf, formatTime, o
         <button type="button" className="bc-people-primary" disabled={busy} onClick={() => void save()}>{t("teams.save")}</button>
       </div>
     </> : <>
-      {note.html ? <SafeHtml className="bc-post-body" html={note.html} /> : <p className="bc-teams-status">{t("notes.empty")}</p>}
+      {note.html ? <SafeHtml className="bc-post-body bc-message-body" html={note.html} /> : <p className="bc-teams-status">{t("notes.empty")}</p>}
       {canEdit && <button type="button" className="bc-people-primary" onClick={() => { setHtml(note.html); setEditing(true); }}>{t("notes.edit")}</button>}
     </>}
   </div>;

@@ -140,7 +140,7 @@ function Body({ message }: { message: ChatMessage }) {
   if (message.poll) return <PollCard poll={message.poll} />;
   // A bot's card sends its actions back to the bot (T-212).
   if (message.card) return <AdaptiveCard card={message.card} onAction={(action) => api.cardAction(message.conversationId, message.id, action)} />;
-  return message.bodyHtml ? <SafeHtml className="bc-post-body" html={message.bodyHtml} /> : <p className="bc-post-body">{message.bodyText}</p>;
+  return message.bodyHtml ? <SafeHtml className="bc-post-body bc-message-body" html={message.bodyHtml} /> : <p className="bc-post-body">{message.bodyText}</p>;
 }
 
 /** A notice the server posted (an org-wide team's automatic member changes, T-053): one line and its time, no replies. */

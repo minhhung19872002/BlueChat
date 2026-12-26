@@ -25,7 +25,8 @@
 .bc-chat-back { display: none; border: 0; background: transparent; color: var(--bc-text); font-size: 1.2rem; padding: 0.5rem; cursor: pointer; }
 .bc-chat-thread-body { flex: 1; overflow-y: auto; padding: 2rem clamp(1rem, 5vw, 4rem); }
 .bc-chat-intro, .bc-chat-no-selection { max-inline-size: 36rem; margin: 2rem auto; text-align: center; }.bc-chat-no-selection { margin: auto; padding: 2rem; }.bc-chat-intro-icon { inline-size: 4rem; block-size: 4rem; margin: 0 auto 1rem; font-size: 1.6rem; }.bc-chat-intro h3, .bc-chat-no-selection h2 { font-size: 1.4rem; margin: 0; }.bc-chat-intro p, .bc-chat-no-selection p { color: var(--bc-textMuted); }
-.bc-chat-messages { max-inline-size: 48rem; margin: 2rem auto 0; display: grid; justify-items: start; gap: 0.75rem; }.bc-chat-message { max-inline-size: min(80%, 30rem); border-radius: 1rem; padding: 0.8rem 1rem; background: var(--bc-surfaceRaised); color: var(--bc-text); overflow-wrap: anywhere; }.bc-chat-message.is-own { justify-self: end; background: var(--bc-selected); color: var(--bc-onSelected); }.bc-chat-message p { margin: 0.3rem 0 0; white-space: pre-wrap; }
+/* One column as wide as the list: a long line of code scrolls in its box instead of stretching every message past a phone's screen. */
+.bc-chat-messages { max-inline-size: 48rem; margin: 2rem auto 0; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: 0.75rem; }.bc-chat-message { max-inline-size: min(80%, 30rem); border-radius: 1rem; padding: 0.8rem 1rem; background: var(--bc-surfaceRaised); color: var(--bc-text); overflow-wrap: anywhere; }.bc-chat-message.is-own { justify-self: end; background: var(--bc-selected); color: var(--bc-onSelected); }.bc-chat-message p { margin: 0.3rem 0 0; white-space: pre-wrap; }
 .bc-chat-notice { justify-self: center; max-inline-size: 36rem; margin: 0.25rem 0; color: var(--bc-textMuted); font-size: 0.875rem; text-align: center; }
 .bc-chat-readonly { margin: 0; padding: 1rem 1.75rem; color: var(--bc-textMuted); background: var(--bc-surface); border-block-start: 1px solid var(--bc-border); }
 /* An external chat request (T-239): the message, then Accept / Block. */
@@ -59,7 +60,8 @@
 .bc-chat-forwarded figcaption { font-size: 0.75rem; color: var(--bc-textMuted); }
 .bc-chat-pinned, .bc-chat-replying { display: flex; align-items: center; gap: 0.6rem; padding: 0.6rem 1.75rem; background: var(--bc-surface); border-block-end: 1px solid var(--bc-border); font-size: 0.875rem; }
 .bc-chat-replying { border-block: 1px solid var(--bc-border); }
-.bc-chat-pinned span, .bc-chat-replying q { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Not the pin itself: it took half of the bar, and the message kept only the other half. */
+.bc-chat-pinned span:not(.anticon), .bc-chat-replying q { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bc-chat-forward-menu { position: static; margin-block-start: 0.4rem; }
 .bc-chat-saved-toggle { margin-block-end: 0.5rem; }
 .bc-chat-saved-item { display: flex; align-items: center; gap: 0.4rem; }
@@ -92,7 +94,7 @@
 /* High contrast: my own messages are marked by an outline, so muted text, links and cards inside keep the page's colours (BUG-161). */
 :root[data-theme="contrast"] .bc-chat-message.is-own { background: var(--bc-surfaceRaised); color: var(--bc-text); outline: 2px solid var(--bc-selected); }
 /* The slot spans the thread, so a bubble's 80% is of the thread and not of its own text (BUG-160). */
-.bc-chat-message-slot { display: grid; justify-self: stretch; justify-items: start; }
+.bc-chat-message-slot { display: grid; grid-template-columns: minmax(0, 1fr); justify-self: stretch; justify-items: start; }
 .bc-chat-message-slot:has(.is-own) { justify-items: end; }
 .bc-chat-message-slot:has(.bc-chat-notice) { justify-items: center; }
 .bc-chat-message-slot.is-focused > * { outline: 3px solid var(--bc-focus); outline-offset: 3px; border-radius: 1rem; }
@@ -176,6 +178,9 @@ button.bc-chat-status-mark { border: 0; background: transparent; cursor: pointer
 .bc-chat-tabs [role="tab"] { border: 0; border-block-end: 3px solid transparent; background: transparent; color: var(--bc-textMuted); padding: 0.55rem 0.75rem; font: inherit; cursor: pointer; }
 .bc-chat-tabs [role="tab"][aria-selected="true"] { color: var(--bc-text); border-block-end-color: var(--bc-primary); font-weight: 600; }
 .bc-chat-tabs [role="tab"]:focus-visible { outline: 3px solid var(--bc-focus); outline-offset: -3px; }
+/* A website or app tab stays on one line with its buttons, and "+" keeps its own size. */
+.bc-chat-tabs > :is(button, .bc-channel-site) { flex: none; white-space: nowrap; }
+.bc-chat-tabs > :is(.bc-chat-action, .bc-channel-site) { align-self: center; }
 .bc-chat-tabpanel { flex: 1; min-block-size: 0; overflow: auto; padding: 1rem 1.25rem; }
 .bc-chat-tabbody:not([hidden]) { display: contents; }
 .bc-chat-conversation-row[draggable="true"] { cursor: grab; }
@@ -218,7 +223,8 @@ button.bc-chat-status-mark { border: 0; background: transparent; cursor: pointer
 .bc-quick-views-list { display: flex; flex-wrap: wrap; gap: 0.3rem; }
 .bc-quick-views-unread { font-weight: 700; }
 .bc-quick-views-manage { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.4rem; border: 1px solid var(--bc-border); border-radius: 0.5rem; background: var(--bc-surface); }
-.bc-quick-views-row { display: grid; grid-template-columns: 1fr auto auto auto; align-items: center; gap: 0.3rem; font-size: 0.875rem; }
+.bc-quick-views-row { display: grid; grid-template-columns: 1fr minmax(0, auto) auto auto; align-items: center; gap: 0.3rem; font-size: 0.875rem; }
+.bc-quick-views-row select { min-inline-size: 0; max-inline-size: 100%; }
 /* Find-in-chat filters (T-312): sender, kind of file and dates wrap onto more lines on narrow screens. */
 .bc-chat-search-filters { flex-wrap: wrap; align-items: center; font-size: 0.875rem; }
 .bc-chat-search-filters select, .bc-chat-search-filters label input { border: 1px solid var(--bc-border); border-radius: 0.5rem; padding: 0.25rem 0.4rem; background: var(--bc-bg); color: var(--bc-text); font: inherit; }
@@ -356,8 +362,9 @@ button.bc-chat-status-mark { border: 0; background: transparent; cursor: pointer
   .bc-chat-thread-header:not(.is-more) .bc-narrow-extra, .bc-composer-actions:not(.is-more) .bc-narrow-extra { display: none; }
   .bc-chat-thread-header .bc-narrow-extra { order: 1; }
   .bc-chat-tabs { padding-inline: 0.5rem; overflow-x: auto; }
-  .bc-chat-tabs > button { flex: none; }
   .bc-chat-tabs:has(> form) { flex-wrap: wrap; }
+  /* Big enough for a finger (they were 27px high). */
+  .bc-chat-action, .bc-chat-filter { min-block-size: 2rem; min-inline-size: 2rem; }
   .bc-chat-tabs > form { flex: 1 0 100%; }
 }
 /* Who is typing: in line with the message box below it (BUG-187). */

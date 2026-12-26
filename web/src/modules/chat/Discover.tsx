@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { api } from "../../api/client";
+import { intoView } from "./intoView";
 import type { DiscoverPost, UserSettings } from "../../api/types";
 import { useSession } from "../../store/session";
 
@@ -94,7 +95,7 @@ export function DiscoverPanel() {
             <button type="button" className="bc-chat-action" aria-label={t("discover.more", { name: title })} aria-haspopup="menu"
               aria-expanded={menu === post.postId} onClick={() => setMenu((m) => m === post.postId ? null : post.postId)}><MoreOutlined aria-hidden="true" /></button>
           </header>
-          {menu === post.postId && <div className="bc-chat-menu" role="menu">
+          {menu === post.postId && <div ref={intoView} className="bc-chat-menu" role="menu">
             <button type="button" role="menuitem" onClick={() => hide("discoverHiddenPosts", post.postId, title)}>{t("discover.hidePost")}</button>
             <button type="button" role="menuitem" onClick={() => hide("discoverHiddenPeople", post.authorId, post.authorName)}>
               {t("discover.hidePerson", { name: post.authorName })}</button>

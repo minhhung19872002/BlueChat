@@ -10,14 +10,14 @@
 .bc-post-new-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.5rem; min-inline-size: 0; }
 .bc-post-new-actions > :is(button, label) { white-space: nowrap; }
 .bc-post-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.9rem; }
-.bc-post { padding: 0.9rem 1rem; border: 1px solid var(--bc-border); border-radius: 0.8rem; background: var(--bc-surface); display: grid; gap: 0.35rem; }
+.bc-post { padding: 0.9rem 1rem; border: 1px solid var(--bc-border); border-radius: 0.8rem; background: var(--bc-surface); display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.35rem; }
 .bc-post h3 { margin: 0; font-size: 1.05rem; }
 .bc-post-byline { margin: 0; font-size: 0.85rem; color: var(--bc-textMuted); }
 .bc-post-byline strong { color: var(--bc-text); }
 .bc-post-body { margin: 0; line-height: 1.5; overflow-wrap: anywhere; white-space: pre-wrap; }
 .bc-post-deleted { margin: 0; font-style: italic; color: var(--bc-textMuted); }
 .bc-post-reactions { margin: 0; font-size: 0.85rem; }
-.bc-post-replies { list-style: none; margin: 0.3rem 0 0; padding: 0 0 0 0.9rem; border-inline-start: 3px solid var(--bc-border); display: grid; gap: 0.55rem; }
+.bc-post-replies { list-style: none; margin: 0.3rem 0 0; padding: 0 0 0 0.9rem; border-inline-start: 3px solid var(--bc-border); display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.55rem; }
 /* Reply, follow and pin side by side; the open reply box takes the whole row (BUG-204). */
 .bc-post-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1.25rem; }
 .bc-post-foot > form { flex: 1 1 100%; min-inline-size: 0; }

@@ -1,4 +1,5 @@
 import { useSession } from "../../store/session";
+import { readFileSync } from "node:fs";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ChatMessage } from "../../api/types";
@@ -29,6 +30,19 @@ const posts: ChannelPostView[] = [
 const base = { loading: false, nameOf: (id: string) => id.toUpperCase(), formatTime: () => "today", canPost: true, onShowAllReplies: vi.fn(), onOrderChange: vi.fn() };
 
 describe("channel posts", () => {
+  it("draws code, quotes and highlights in a post and a reply as in a chat (BUG-269)", () => {
+    const style = document.head.appendChild(document.createElement("style"));
+    style.textContent = readFileSync("src/modules/chat/RichEditor.css", "utf8");
+    try {
+      const code = { bodyHtml: "<pre><code>a long line</code></pre>" };
+      render(<ChannelPosts {...base} posts={[{ postId: "p1", subject: "Plan", post: message("m1", "ann", "x", code), replyCount: 1, replies: [message("r2", "ben", "x", code)] }]}
+        newestFirst onPost={vi.fn()} onReply={vi.fn()} />);
+      const boxes = [...document.querySelectorAll("pre")];
+      expect(boxes).toHaveLength(2);
+      for (const box of boxes) expect(getComputedStyle(box).overflowX).toBe("auto");
+    } finally { style.remove(); }
+  });
+
   it("offers praise as a new post from the post composer (T-538)", () => {
     const onPraise = vi.fn();
     render(<ChannelPosts {...base} posts={posts} newestFirst onPost={vi.fn()} onReply={vi.fn()} onPraise={onPraise} />);

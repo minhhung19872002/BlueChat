@@ -16,7 +16,7 @@ export function MeetingDetails({ meeting }: { meeting: Meeting }) {
     <details className="bc-meeting-details">
       <summary><span>{t("meeting.viewDetails")}</span>{start && <span className="bc-meeting-details-start">{start}</span>}</summary>
       {meeting.organizerName && <p>{t("meeting.organizedBy", { name: meeting.organizerName })}</p>}
-      {html && start && <SafeHtml html={html} className="bc-meeting-details-text" />}
+      {html && start && <SafeHtml html={html} className="bc-meeting-details-text bc-message-body" />}
       {meeting.invitees.length > 0 && <>
         <h5>{t("meeting.attendees", { count: meeting.invitees.length })}</h5>
         <ul>{meeting.invitees.map((i) => <li key={i.userId ?? i.email}>
