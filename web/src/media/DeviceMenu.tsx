@@ -1,19 +1,24 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { CameraTouchChoices } from "./CameraTouchChoices";
+import type { Touch } from "./cameraTouch";
 import { canChooseSpeaker, readDevicePrefs } from "./devicePrefs";
 
 /**
  * The dropdowns beside Mic and Camera in a call (T-678; Microsoft Support "Use meeting controls in Microsoft Teams", read 2026-12-15:
  * "Select the dropdown arrow next to Mic to adjust your sound settings"; "Select the dropdown arrow next to Camera to preview your
  * video, change your background, and more"). Sound: the microphone, the speaker where the browser can route sound, and music mode.
- * Video: the camera and a preview of my own video. Background effects are out of scope (spec §11).
+ * Video: the camera, its touch-ups (T-989) and a preview of my own video. Background effects are out of scope (spec §11).
  */
-export function DeviceMenu({ kind, speaker, onMicrophone, onSpeaker, onCamera, musicMode, onMusicMode, musicLocked = false, preview, onClose }: {
+export function DeviceMenu({ kind, speaker, onMicrophone, onSpeaker, onCamera, onTouch, mirrored = true, musicMode, onMusicMode, musicLocked = false, preview, onClose }: {
   kind: "audio" | "video";
   speaker?: string;
   onMicrophone?: (deviceId: string) => void;
   onSpeaker?: (deviceId: string) => void;
   onCamera?: (deviceId: string) => void;
+  onTouch?: (touch: Touch) => void;
+  /** Whether I see myself as in a mirror (T-356). */
+  mirrored?: boolean;
   musicMode?: boolean;
   onMusicMode?: (on: boolean) => void;
   /** Music mode cannot change while my screen's sound is mixed into my microphone. */
@@ -67,8 +72,12 @@ export function DeviceMenu({ kind, speaker, onMicrophone, onSpeaker, onCamera, m
         setChosen((current) => ({ ...current, camera: deviceId }));
         onCamera?.(deviceId);
       })}
+      {onTouch && <CameraTouchChoices touch={chosen} onChange={({ brighten, soften }) => {
+        setChosen((current) => ({ ...current, brighten, soften }));
+        onTouch({ brighten, soften });
+      }} />}
       {preview && preview.getVideoTracks().length > 0
-        ? <video ref={video} className="bc-call-device-preview" aria-label={t("devices.preview")} autoPlay muted playsInline />
+        ? <video ref={video} className={`bc-call-device-preview${mirrored ? "" : " is-unmirrored"}`} aria-label={t("devices.preview")} autoPlay muted playsInline />
         : <p className="bc-call-device-note">{t("call.cameraOffPreview")}</p>}
     </>}
   </div>;

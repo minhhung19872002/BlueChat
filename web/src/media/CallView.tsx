@@ -1458,8 +1458,9 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
         <span className="bc-call-device">
           <button type="button" className="bc-call-device-toggle" aria-expanded={deviceMenu === "video"} aria-label={t("call.videoSettings")}
             onClick={() => setDeviceMenu((open) => open === "video" ? null : "video")}><DownOutlined aria-hidden="true" /></button>
-          {deviceMenu === "video" && <DeviceMenu kind="video" preview={snapshot.cameraOn ? local : null} onClose={() => setDeviceMenu(null)}
-            onCamera={(deviceId) => void connection.useCamera?.(deviceId).catch(() => undefined)} />}
+          {deviceMenu === "video" && <DeviceMenu kind="video" preview={snapshot.cameraOn ? local : null} mirrored={mirrored} onClose={() => setDeviceMenu(null)}
+            onCamera={(deviceId) => void connection.useCamera?.(deviceId).catch(() => undefined)}
+            onTouch={(touch) => void connection.setTouch?.(touch).catch(() => undefined)} />}
         </span>
         {/* In the spotlight, I may leave it myself (T-680). */}
         {snapshot.spotlight === connection.selfId && <button type="button" className="bc-call-exit-spotlight" onClick={() => connection.setSpotlight(null)}>

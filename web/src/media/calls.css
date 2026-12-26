@@ -372,6 +372,7 @@
 .bc-call-device-menu label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.25rem; font-size: 0.85rem; }
 .bc-call-device-menu label:has(> input[type="checkbox"]) { display: flex; align-items: center; gap: 0.4rem; }
 .bc-call-device-preview { inline-size: 100%; aspect-ratio: 16 / 9; border-radius: 0.5rem; background: #000; object-fit: cover; transform: scaleX(-1); }
+.bc-call-device-preview.is-unmirrored { transform: none; }
 .bc-call-device-note { margin: 0; font-size: 0.85rem; opacity: 0.8; }
 /* Not in the strip at the side, which is one column: two or four people were slivers there (BUG-237). */
 .bc-call:not([data-gallery-side]) .bc-call-grid:is([data-count="2"], [data-count="4"]):not([data-layout="speaker"]) {

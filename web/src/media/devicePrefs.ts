@@ -10,11 +10,13 @@ export interface DevicePrefs { microphone: string; camera: string; speaker: stri
   /** Spatial audio (T-587): voices from where their tiles are; off until turned on. */
   spatialAudio: boolean;
   /** "set one as your secondary ringer so it rings when a call comes in" (T-773): an output that rings too; empty for none. */
-  secondaryRinger: string }
+  secondaryRinger: string;
+  /** My camera brightened when the room is dark, and softened (T-989); off until turned on. */
+  brighten: boolean; soften: boolean }
 
 const KEY = "bc.devices";
 const DEFAULTS: DevicePrefs = { microphone: "", camera: "", speaker: "", noiseSuppression: true, musicMode: false, echoCancellation: true, spatialAudio: false,
-  secondaryRinger: "" };
+  secondaryRinger: "", brighten: false, soften: false };
 
 export function readDevicePrefs(): DevicePrefs {
   try {
@@ -28,6 +30,8 @@ export function readDevicePrefs(): DevicePrefs {
       echoCancellation: saved.echoCancellation !== false,
       spatialAudio: saved.spatialAudio === true,
       secondaryRinger: typeof saved.secondaryRinger === "string" ? saved.secondaryRinger : "",
+      brighten: saved.brighten === true,
+      soften: saved.soften === true,
     };
   } catch {
     return { ...DEFAULTS };

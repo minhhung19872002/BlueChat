@@ -1,4 +1,6 @@
 import { AudioMutedOutlined, AudioOutlined, VideoCameraOutlined } from "@ant-design/icons";
+import { CameraTouchChoices } from "./CameraTouchChoices";
+import { touchPrefs, useTouchedCamera, type Touch } from "./cameraTouch";
 import { useMirror } from "./mirror";
 import { MeetingThemeHeader } from "./MeetingThemeHeader";
 import { themeStyle } from "../api/meetingThemes";
@@ -78,9 +80,14 @@ export function PreJoin({ title, conversationId, onJoin, onCancel }: { title: st
     };
   }, [microphone, camera, cameraOn]);
 
+  // What the others will see (T-989). The call takes the camera's own track and touches it up itself.
+  const [touch, setTouchState] = useState<Touch>(touchPrefs);
+  const setTouch = (value: Touch) => { setTouchState(value); saveDevicePrefs({ brighten: value.brighten, soften: value.soften }); };
+  const opened = stream?.getVideoTracks()[0] ?? null;
+  const seen = useTouchedCamera(opened, touch);
   useEffect(() => {
-    if (video.current) video.current.srcObject = stream && stream.getVideoTracks().length > 0 ? stream : null;
-  }, [stream]);
+    if (video.current) video.current.srcObject = seen && seen !== opened ? new MediaStream([seen]) : opened ? stream : null;
+  }, [stream, opened, seen]);
 
   const join = () => {
     if (!stream) return;
@@ -105,6 +112,7 @@ export function PreJoin({ title, conversationId, onJoin, onCancel }: { title: st
       </fieldset>
       <div className="bc-prejoin-devices">
         <label className="bc-prejoin-check"><input type="checkbox" checked={mirrored} onChange={(event) => setMirrored(event.target.checked)} />{t("call.mirror")}</label>
+        <CameraTouchChoices touch={touch} onChange={setTouch} />
         <label>{t("call.microphone")}
           <select value={microphone} onChange={(event) => setMicrophone(event.target.value)}>
             <option value="">{t("call.defaultDevice")}</option>
