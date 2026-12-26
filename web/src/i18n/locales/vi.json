@@ -2248,6 +2248,7 @@
     "askedToJoin": "Đã mời",
     "videoFirst": "Ưu tiên người bật video",
     "perPage": "Số người mỗi trang",
+    "perPageAuto": "Tự động (theo cỡ cửa sổ)",
     "largeGallery": "Lưới lớn (49)",
     "perPageCount": "{count} người",
     "meetingOptions": "Tùy chọn cuộc họp",

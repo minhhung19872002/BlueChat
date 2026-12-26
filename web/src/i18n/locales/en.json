@@ -2248,6 +2248,7 @@
     "askedToJoin": "Asked",
     "videoFirst": "Put people with video first",
     "perPage": "People at a time",
+    "perPageAuto": "Automatic (by window size)",
     "largeGallery": "Large gallery (49)",
     "perPageCount": "{count} people",
     "meetingOptions": "Meeting options",

@@ -347,18 +347,66 @@ export class CallConnection {
     if (count <= this.tiles) return;
     const more = count - this.tiles;
     this.tiles = count;
-    if (!this.pc.localDescription) return; // not connected yet: connect() opens them all
+    if (!this.slotsOpened && !this.pc.localDescription) return; // not connecting yet: connect() opens them all
     for (let i = 0; i < more; i++) this.pc.addTransceiver("video", { direction: "recvonly" });
     this.secure();
-    await this.pc.setLocalDescription(await this.pc.createOffer());
-    this.send({ type: "offer", sdp: this.pc.localDescription?.sdp, screen: this.screenTransceiver?.mid ?? undefined });
+    await this.negotiate();
+    this.watch();
+  }
+
+  /** connect() has made the sections for {@link tiles} on this peer connection; more are added one by one from then on. */
+  private slotsOpened = false;
+  /** An offer is being made or waits for its answer, and whether another one is wanted after it. */
+  private offering = false;
+  private offerAgain = false;
+
+  /**
+   * One offer at a time (BUG-275): an answer fits only the offer it was made for, so what changes meanwhile (more slots, new ICE
+   * credentials) goes out in one more offer once the answer is in.
+   */
+  private async negotiate(): Promise<void> {
+    if (this.ws?.readyState !== WebSocket.OPEN) return; // connect() offers everything once the socket is open
+    if (this.offering) {
+      this.offerAgain = true;
+      return;
+    }
+    const pc = this.pc;
+    this.offering = true;
+    try {
+      await pc.setLocalDescription(await pc.createOffer());
+    } catch (failure) {
+      if (pc === this.pc) this.offering = false;
+      throw failure;
+    }
+    if (pc !== this.pc) return; // reconnecting on a new peer connection meanwhile
+    this.send({ type: "offer", sdp: pc.localDescription?.sdp, screen: this.screenTransceiver?.mid ?? undefined });
+  }
+
+  /** The offer was answered or refused: the next one, if something changed since. */
+  private async negotiated(): Promise<void> {
+    this.offering = false;
+    if (!this.offerAgain) return;
+    this.offerAgain = false;
+    await this.negotiate();
+  }
+
+  /**
+   * After a refused offer the slots it asked for have no section: they go, or every later offer (an ICE restart too) would ask for
+   * them and be refused again (BUG-275). A first offer that was refused keeps everything: there is nothing to go back to.
+   */
+  private dropRefusedSlots(): void {
+    if (!this.pc.remoteDescription) return;
+    for (const transceiver of this.pc.getTransceivers()) {
+      if (transceiver.mid !== null || transceiver.direction !== "recvonly" || transceiver.receiver.track.kind !== "video") continue;
+      transceiver.stop();
+      this.tiles--;
+    }
     this.watch();
   }
 
   private async restartIce(): Promise<void> {
     this.pc.restartIce();
-    await this.pc.setLocalDescription(await this.pc.createOffer());
-    this.send({ type: "offer", sdp: this.pc.localDescription?.sdp, screen: this.screenTransceiver?.mid ?? undefined });
+    await this.negotiate();
   }
 
   subscribe(listener: (s: CallSnapshot) => void): () => void {
@@ -402,6 +450,7 @@ export class CallConnection {
     this.cameraSender = cameraTransceiver.sender;
     if (this.camera) await this.cameraSender.replaceTrack(this.camera);
     for (let i = 1; i < this.tiles; i++) this.pc.addTransceiver("video", { direction: "recvonly" });
+    this.slotsOpened = true;
     // The shared screen: its own track (spec §6.5), sent only, empty until sharing starts (T-136).
     this.screenTransceiver = this.pc.addTransceiver("video", { direction: "sendonly" });
     this.secure();
@@ -419,8 +468,9 @@ export class CallConnection {
       void this.rejoin();
     };
     await new Promise<void>((resolve, reject) => { ws.onopen = () => resolve(); ws.onerror = () => reject(new Error("signal_unreachable")); });
-    await this.pc.setLocalDescription(await this.pc.createOffer());
-    this.send({ type: "offer", sdp: this.pc.localDescription?.sdp, screen: this.screenTransceiver.mid ?? undefined });
+    this.offering = false;
+    this.offerAgain = false;
+    await this.negotiate();
     this.sendState();
   }
 
@@ -456,6 +506,7 @@ export class CallConnection {
         }
         this.pc.close();
         this.pc = this.newPeer();
+        this.slotsOpened = false;
         this.slotTracks.clear();
         this.videoSlots = [];
         try {
@@ -953,11 +1004,13 @@ export class CallConnection {
   private async onSignal(message: Record<string, unknown>): Promise<void> {
     switch (message.type) {
       case "answer":
+        if (this.pc.signalingState === "stable") break; // its offer was taken back meanwhile
         // Music mode (T-499): my Opus encoder may use the music bitrate and stereo.
         // Opus may go up to the music rate (T-499); speech is capped near its usual rate on the sender (T-500), so music mode can come and go.
         await this.pc.setRemoteDescription({ type: "answer", sdp: withMusicBitrate(String(message.sdp)) });
         await this.capAudio();
         this.mapTracks();
+        await this.negotiated();
         break;
       case "roster": {
         // Names the meeting hides come empty (T-507); the call's view shows those as "Attendee".
@@ -1087,7 +1140,11 @@ export class CallConnection {
       }
       case "error":
         // An offer the node refused leaves no answer coming: take it back so the next one can go (T-375).
-        if (this.pc.signalingState === "have-local-offer") await this.pc.setLocalDescription({ type: "rollback" }).catch(() => undefined);
+        if (this.pc.signalingState === "have-local-offer") {
+          await this.pc.setLocalDescription({ type: "rollback" }).catch(() => undefined);
+          this.dropRefusedSlots();
+          await this.negotiated().catch((e: unknown) => console.warn("offer failed", e));
+        }
         this.update({ error: String(message.code) });
         break;
     }

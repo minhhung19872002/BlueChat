@@ -20,7 +20,7 @@ public sealed class SdpNegotiationException(string code, string message) : Excep
 
 /// <summary>
 /// Input limits (spec principle 8). Browser offers are about 4 KB a media section; a sixteen-tile page (about twenty video
-/// sections, T-375) stays well under the defaults.
+/// sections, T-375) stays well under the defaults; the media node allows more for a page of 49 (T-730).
 /// </summary>
 public sealed record SdpLimits
 {

@@ -2,6 +2,7 @@
 // Pure, so the call view and its tests share it; the connection then asks the node for exactly these tiles.
 
 import { layerFor } from "./callConnection";
+import { HALF_LAYER_WIDTH, gridColumns } from "./gridSize";
 
 /** Grid: everyone in equal tiles, page by page. Speaker: one large tile and a strip. Content: the shared screen and a strip. */
 export type Layout = "grid" | "speaker" | "content";
@@ -27,6 +28,8 @@ export interface ArrangeInput {
   videoFirst?: boolean;
   /** At most this many people on a page (T-375); the slots when not said. */
   perPage?: number;
+  /** The grid's width in CSS pixels when known: wide tiles of a big page get the half layer (T-978). */
+  width?: number;
   /** The person sharing shows their video beside the content (T-503): kept on the stage at the full layer, even with "Content only". */
   beside?: boolean;
   /** A town hall's audience with "Content only" (T-502): the shared screen and nobody else. */
@@ -85,6 +88,8 @@ export function arrange(input: ArrangeInput): Arrangement {
   const pages = Math.max(1, Math.ceil(others.length / roomLeft));
   const page = Math.min(Math.max(0, input.page), pages - 1);
   const tiles = [...fixed, ...others.slice(page * roomLeft, page * roomLeft + roomLeft)];
-  const layer = layerFor(tiles.length + 4 * screens.length);
+  // A big page on a big window has tiles the quarter layer is too coarse for (T-978); up to four tiles keep their layers.
+  const wide = tiles.length > 4 && screens.length === 0 && (input.width ?? 0) / gridColumns(tiles.length) >= HALF_LAYER_WIDTH;
+  const layer = wide ? 1 : layerFor(tiles.length + 4 * screens.length);
   return { screen, screens, beside, tiles, big: null, page, pages, layers: [...shared, ...tiles.map((id) => (signers.includes(id) ? 2 : layer))] };
 }

@@ -64,6 +64,7 @@ Remote: https://github.com/minhhung19872002/BlueChat (branch `main`). Commit per
   API → node commands go over Valkey `bc:media:control:{node}` (docs/00 D38).
 - Meeting features in real Chromium against CallLab: `dotnet run --project tools/CallLab -- --ip 127.0.0.1`, `cd web && npx vite --port 5391`,
   then `cd tests/phase0 && node web-meeting-lab.mjs` (web client from `web/preview/LabCall.tsx`; one browser and tone per person, or AEC eats the mic).
+- Bigger grids (T-978): CallLab and Vite as above, then `cd tests/phase0 && SENDERS=12 node web-grid-lab.mjs` (`EDGE_URL=…` adds a view-only attendee on an edge lab).
 - Music mode in a real call (T-499, T-500): CallLab and Vite as above, then `cd tests/phase0 && node web-music-lab.mjs` (Opus carries RED, so rates count double).
 - Cascading (docs/00 D62): two CallLabs sharing a key — `--key <pem> --node origin` and `--key <pem> --node edge --http 5299 --udp 50020
   --tcp 50021 --origin ws://127.0.0.1:5298 --origin-node origin` — then `cd tests/phase0 && SIMULCAST=1 VIEWERS=24 node cascade-browsers.mjs`.

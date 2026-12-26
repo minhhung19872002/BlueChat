@@ -55,7 +55,7 @@ const restartTownHall = vi.fn((_id: string) => Promise.resolve({}));
 vi.mock("../api/townhalls", () => ({ townHallsApi: { start: (id: string) => startTownHall(id), restart: (id: string) => restartTownHall(id) } }));
 // Every control on the bar, as someone may arrange it: these tests are about what the controls do (where they are: ArrangedControls.test.tsx).
 beforeEach(() => localStorage.setItem("bc.call.controls", JSON.stringify({ order: ["share"], unpinned: [], pinned: UNDER_MORE })));
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
+afterEach(() => { cleanup(); vi.clearAllMocks(); localStorage.removeItem("bc.call.perPage"); });
 
 const { CallView, HAND_LOWER_MS } = await import("./CallView");
 
@@ -1450,6 +1450,7 @@ describe("call view", () => {
   });
 
   it("puts people with video first when chosen, and remembers it on this device (T-376)", () => {
+    localStorage.setItem("bc.call.perPage", "4");
     localStorage.removeItem("bc.call.videoFirst");
     const setView = vi.fn();
     const watching = { ...connection, setView } as unknown as CallConnection;
@@ -1478,8 +1479,82 @@ describe("call view", () => {
     expect(toggle.disabled).toBe(true);
   });
 
+  describe("a page that follows the window and the people (T-978)", () => {
+    const windowOf = (width: number, height: number) => { vi.stubGlobal("innerWidth", width); vi.stubGlobal("innerHeight", height); };
+    const people = (count: number, cameras = count) => ({ ...snapshot, participants: Array.from({ length: count }, (_, i) => ({ id: `p${i}`, name: `P${i}` })),
+      states: Object.fromEntries(Array.from({ length: count }, (_, i) => [`p${i}`, { mic: true, camera: i >= count - cameras }])) }) as CallSnapshot;
+    const show = (given: CallSnapshot) => {
+      localStorage.removeItem("bc.call.perPage");
+      localStorage.setItem("bc.efficiencyMode", "never");
+      Object.defineProperty(navigator, "hardwareConcurrency", { value: 8, configurable: true });
+      const useTiles = vi.fn(() => Promise.resolve());
+      const setView = vi.fn();
+      const growing = { ...connection, useTiles, setView } as unknown as CallConnection;
+      const rendered = render(<CallView snapshot={given} connection={growing} callId="call-1" permissions={7} onHangUp={() => undefined} />);
+      return { useTiles, last: () => setView.mock.lastCall![0] as { screens: string[]; tiles: string[]; layers: number[] },
+        again: (next: CallSnapshot) => rendered.rerender(<CallView snapshot={next} connection={growing} callId="call-1" permissions={7} onHangUp={() => undefined} />) };
+    };
+    afterEach(() => { localStorage.removeItem("bc.efficiencyMode"); Reflect.deleteProperty(navigator, "hardwareConcurrency"); vi.unstubAllGlobals(); });
+
+    it("shows nine or sixteen on a laptop once there are that many, and leaves small calls as they were", () => {
+      windowOf(1366, 768);
+      const view = show(people(4));
+      expect(view.useTiles).toHaveBeenLastCalledWith(4);
+      expect(view.last()).toMatchObject({ layers: [1, 1, 1, 1] });
+      view.again(people(7));
+      expect(view.useTiles).toHaveBeenLastCalledWith(10);
+      expect(view.last()).toMatchObject({ layers: Array(7).fill(0) });
+      expect(screen.queryByText("1 / 2")).toBeNull();
+      view.again(people(20));
+      expect(view.useTiles).toHaveBeenLastCalledWith(17);
+      expect(view.last().tiles).toHaveLength(16);
+      expect(screen.getByText("1 / 2")).toBeTruthy();
+      // A shared screen: back to its place and three people under it, on the slots there are.
+      view.again({ ...people(20), sharing: ["p0"] });
+      expect(view.last()).toMatchObject({ screens: ["p0"], tiles: ["p0", "p1", "p2"] });
+    });
+
+    it("stays at four on a phone, also when more was chosen on it", () => {
+      windowOf(375, 812);
+      const view = show(people(20));
+      expect(view.useTiles).toHaveBeenLastCalledWith(4);
+      expect(view.last().tiles).toHaveLength(4);
+      fireEvent.click(screen.getByRole("button", { name: "View" }));
+      fireEvent.change(screen.getByLabelText("People at a time"), { target: { value: "16" } });
+      expect(view.last().tiles).toHaveLength(4);
+      expect(view.useTiles).toHaveBeenLastCalledWith(4);
+    });
+
+    it("shows forty-nine on a large window, in seven columns, and fewer when the person chooses so", () => {
+      windowOf(1920, 1080);
+      const view = show(people(60));
+      expect(view.useTiles).toHaveBeenLastCalledWith(50);
+      expect(view.last().tiles).toHaveLength(49);
+      const grid = document.querySelector<HTMLElement>(".bc-call-grid")!;
+      expect(grid.dataset.many).toBe("true");
+      expect(grid.style.getPropertyValue("--bc-grid-columns")).toBe("7");
+      fireEvent.click(screen.getByRole("button", { name: "View" }));
+      fireEvent.change(screen.getByLabelText("People at a time"), { target: { value: "9" } });
+      expect(view.last().tiles).toHaveLength(9);
+      expect(view.last().layers).toEqual(Array(9).fill(1)); // 640 pixels wide: the half layer
+      fireEvent.change(screen.getByLabelText("People at a time"), { target: { value: "auto" } });
+      expect(localStorage.getItem("bc.call.perPage")).toBeNull();
+      expect(view.last().tiles).toHaveLength(49);
+    });
+
+    it("opens slots only for cameras that are on, and asks for those first", () => {
+      windowOf(1366, 768);
+      const view = show(people(12, 5)); // the last five have their camera on
+      expect(view.useTiles).toHaveBeenLastCalledWith(10);
+      expect(view.last().tiles.slice(0, 5)).toEqual(["p7", "p8", "p9", "p10", "p11"]);
+      expect(document.querySelectorAll(".bc-call-grid .bc-call-tile")[0]?.getAttribute("data-participant")).toBe("p0"); // the page itself keeps its order
+      view.again(people(12, 3));
+      expect(view.useTiles).toHaveBeenLastCalledWith(4);
+    });
+  });
+
   it("shows more people at a time when chosen, asking the node for the slots (T-375)", () => {
-    localStorage.removeItem("bc.call.perPage");
+    localStorage.setItem("bc.call.perPage", "4");
     const useTiles = vi.fn(() => Promise.resolve());
     const growing = { ...connection, useTiles, setView: vi.fn() } as unknown as CallConnection;
     const ten = { ...snapshot, participants: Array.from({ length: 10 }, (_, i) => ({ id: `p${i}`, name: `P${i}` })) };
@@ -1542,6 +1617,7 @@ describe("call view", () => {
   });
 
   it("pages the grid, pins for me, spotlights for everyone, switches layouts and hides my video", () => {
+    localStorage.setItem("bc.call.perPage", "4");
     const many = { ...snapshot, participants: ["a", "b", "c", "d", "e"].map((id) => ({ id, name: id.toUpperCase() })), speaker: "c" };
     const view = connection.setView as ReturnType<typeof vi.fn>;
     const { rerender } = render(<CallView snapshot={many} connection={connection} callId="call-1" role={0} permissions={15} onHangUp={() => undefined} />);
