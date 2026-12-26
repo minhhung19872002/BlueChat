@@ -111,10 +111,10 @@ export function ChatPreview({ messages, onMessage }: { messages: ChatMessageView
     onSchedule={({ text }, sendAt) => setScheduled((current) => [...current, { id: crypto.randomUUID(), text, sendAt: sendAt.toISOString() }])}
     onUpdateScheduled={async (id, text, sendAt) => setScheduled((current) => current.map((item) => item.id === id ? { ...item, text, sendAt: sendAt.toISOString() } : item))}
     onCancelScheduled={(id) => setScheduled((current) => current.filter((item) => item.id !== id))}
-    onForward={(ids, _target, note) => {
+    onForward={(chosen, _target, note) => {
       // Sample data has one open chat, so the copy shows up here; a real client sends it to the chosen chat.
-      const copies = ids.map((id) => find(id)).filter((message): message is ChatMessageView => Boolean(message));
-      onMessage({ id: crypto.randomUUID(), author: "Bạn", text: note, files: [], own: true,
+      const copies = chosen.map(({ messageId }) => find(messageId)).filter((message): message is ChatMessageView => Boolean(message));
+      onMessage({ id: crypto.randomUUID(), author: "Bạn", text: note, files: [], attachments: copies.flatMap((copy) => copy.attachments ?? []), own: true,
         forwarded: copies.map((copy) => ({ author: copy.author, text: copy.text })) });
     }}
     onMovePinned={(id, direction) => setConversations((current) => {

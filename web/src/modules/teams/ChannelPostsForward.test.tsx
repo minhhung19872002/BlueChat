@@ -27,30 +27,30 @@ const show = (props: Partial<React.ComponentProps<typeof ChannelPosts>>) => rend
 const block = (id: string) => within(document.getElementById(`bc-post-msg-${id}`)!);
 
 describe("forwarding from a channel (T-980)", () => {
-  it("offers it on posts and replies with text, not on deleted ones, files alone, or where forwarding is off", () => {
+  it("offers it on posts and replies with text or files (T-1011), not on deleted ones or where forwarding is off", () => {
     const view = show({ forward: forwardWith() });
-    for (const id of ["m1", "r1"]) expect(block(id).getByRole("button", { name: "chat.forward" })).toBeTruthy();
-    for (const id of ["r2", "r3", "m2"]) expect(document.getElementById(`bc-post-msg-${id}`)!.querySelector("[data-action='forward']")).toBeNull();
+    for (const id of ["m1", "r1", "r3"]) expect(block(id).getByRole("button", { name: "chat.forward" })).toBeTruthy();
+    for (const id of ["r2", "m2"]) expect(document.getElementById(`bc-post-msg-${id}`)!.querySelector("[data-action='forward']")).toBeNull();
     view.unmount();
     show({});
     expect(screen.queryByRole("button", { name: "chat.forward" })).toBeNull();
   });
 
-  it("sends the chosen messages with a note to the chosen place, saying that files stay", async () => {
+  it("sends the chosen messages with a note to the chosen place, with their files (T-1011)", async () => {
     const forward = forwardWith();
     show({ forward });
     fireEvent.click(block("m1").getByRole("button", { name: "chat.forward" }));
     expect(forward.onStart).toHaveBeenCalled();
     const bar = within(screen.getByRole("group", { name: "chat.forward" }));
-    expect(bar.queryByText("chat.forwardNoFiles")).toBeNull();
+    expect(bar.queryByText(/chat.forwardFiles/)).toBeNull();
     // Only what may go can be chosen.
-    expect(document.querySelectorAll("#bc-post-msg-m2 input, #bc-post-msg-r3 input")).toHaveLength(0);
+    expect(document.querySelectorAll("#bc-post-msg-m2 input, #bc-post-msg-r2 input")).toHaveLength(0);
     fireEvent.click(block("r1").getByRole("checkbox", { name: "chat.forwardPick" }));
-    expect(bar.getByText("chat.forwardNoFiles")).toBeTruthy();
+    expect(bar.getByText(/chat.forwardFiles/)).toBeTruthy();
     fireEvent.change(bar.getByRole("combobox"), { target: { value: "channel:t2:k2" } });
     fireEvent.change(bar.getByRole("textbox"), { target: { value: " look " } });
     fireEvent.click(bar.getByRole("button", { name: "chat.forwardSend" }));
-    await waitFor(() => expect(forward.onSend).toHaveBeenCalledWith([{ conversationId: "p1", messageId: "m1" }, { conversationId: "p1", messageId: "r1" }], "channel:t2:k2", "look"));
+    await waitFor(() => expect(forward.onSend).toHaveBeenCalledWith([{ conversationId: "p1", messageId: "m1", fileIds: [] }, { conversationId: "p1", messageId: "r1", fileIds: [file.fileId] }], "channel:t2:k2", "look"));
     await waitFor(() => expect(screen.queryByRole("group", { name: "chat.forward" })).toBeNull());
   });
 

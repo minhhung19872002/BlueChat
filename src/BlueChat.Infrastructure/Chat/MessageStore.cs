@@ -133,7 +133,8 @@ public sealed record ForwardSource(Guid ConversationId, Guid MessageId);
 /// <summary>A forwarded copy: who wrote it and when, with the body as it was when forwarded. The writer's name is kept too:
 /// people of the chat it goes to need not know the writer (BUG-102); copies made before it carry none. An app's own message keeps the
 /// app's name, not that of the person who added it (<c>ByApp</c>). A channel post keeps its <c>Subject</c> (T-980), but never the team's
-/// or the channel's name: people the copy goes to may not know that the channel exists. Attached files do not go with a copy.</summary>
+/// or the channel's name: people the copy goes to may not know that the channel exists. Attached files are not in it: the sender attaches copies of
+/// them to the new message (T-1011).</summary>
 public sealed record ForwardedMessage(Guid ConversationId, Guid MessageId, Guid SenderId, DateTimeOffset SentAt, string BodyHtml,
     string BodyText, string? SenderName = null, string? Subject = null, bool ByApp = false);
 

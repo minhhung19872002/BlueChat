@@ -703,9 +703,9 @@ export default function ChatPage() {
     await api.setMessageSaved(conversationId, id, false);
     await queryClient.invalidateQueries({ queryKey: ["chat", "saved"] });
   }, [queryClient]);
-  const forward = useCallback(async (ids: string[], targetId: string, note: string) => {
+  const forward = useCallback(async (chosen: { messageId: string; fileIds: string[] }[], targetId: string, note: string) => {
     if (!selectedId) return;
-    const sources = ids.map((messageId) => ({ conversationId: selectedId, messageId }));
+    const sources = chosen.map((item) => ({ conversationId: selectedId, ...item }));
     await forwardMessages(sources, targetId, note, (title) => window.prompt(title || t("chat.dlpReason")));
     await queryClient.invalidateQueries({ queryKey: chatsKey });
   }, [queryClient, selectedId, t]);

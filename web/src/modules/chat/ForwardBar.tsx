@@ -5,12 +5,15 @@ import { ApiError } from "../../api/errors";
 /** Microsoft: "You can forward up to five messages at a time" (the server enforces the same limit). */
 export const MAX_FORWARD = 5;
 
-export function ForwardBar({ count, targets, onSend, onCancel, label, filesStay = false }: {
+/** Files one message carries (the server's limit). */
+const MAX_FILES = 10;
+
+export function ForwardBar({ count, targets, onSend, onCancel, label, files = 0 }: {
   count: number;
   /** In place of "n of 5 messages": what goes (one image, T-542). */
   label?: string;
-  /** Something chosen has attached files: they are not part of the copy. */
-  filesStay?: boolean;
+  /** How many attached files go with what is chosen (T-1011). */
+  files?: number;
   targets: { id: string; title: string }[];
   onSend: (targetConversationId: string, note: string) => Promise<void>;
   onCancel: () => void;
@@ -34,9 +37,10 @@ export function ForwardBar({ count, targets, onSend, onCancel, label, filesStay 
         {targets.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
       </select>
       <input aria-label={t("chat.forwardNote")} placeholder={t("chat.forwardNote")} value={note} maxLength={2000} onChange={(event) => setNote(event.target.value)} />
-      <button type="button" className="bc-chat-action" disabled={busy || count === 0 || !target} onClick={() => void send()}>{t("chat.forwardSend")}</button>
+      <button type="button" className="bc-chat-action" disabled={busy || count === 0 || !target || files > MAX_FILES} onClick={() => void send()}>{t("chat.forwardSend")}</button>
       <button type="button" className="bc-chat-action" onClick={onCancel}>{t("chat.cancel")}</button>
-      {filesStay && <small className="bc-forward-files">{t("chat.forwardNoFiles")}</small>}
+      {files > 0 && <small className="bc-forward-files" role={files > MAX_FILES ? "alert" : undefined}>{files > MAX_FILES
+        ? t("chat.forwardTooManyFiles", { max: MAX_FILES }) : t("chat.forwardFiles", { count: files })}</small>}
       {failed && <span role="alert" className="bc-composer-error">{failed}</span>}
     </div>
   );

@@ -182,7 +182,7 @@ describe("chat messages", () => {
     expect((screen.getByRole("checkbox", { name: "chat.forwardPick" }) as HTMLInputElement).checked).toBe(true);
     fireEvent.change(screen.getByRole("textbox", { name: "chat.forwardNote" }), { target: { value: " see this " } });
     fireEvent.click(screen.getByRole("button", { name: "chat.forwardSend" }));
-    await vi.waitFor(() => expect(onForward).toHaveBeenCalledWith(["m"], "c2", "see this"));
+    await vi.waitFor(() => expect(onForward).toHaveBeenCalledWith([{ messageId: "m", fileIds: [] }], "c2", "see this"));
     await vi.waitFor(() => expect(screen.queryByRole("group", { name: "chat.forward" })).toBeNull());
     fireEvent.click(screen.getByRole("button", { name: "chat.unpinMessage" }));
     expect(onUnpin).toHaveBeenCalled();
@@ -240,7 +240,7 @@ describe("chat messages", () => {
     for (const index of [0, 1, 2, 5]) fireEvent.click(boxes[index]!);
     expect(boxes[4]!.disabled).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "chat.forwardSend" }));
-    await vi.waitFor(() => expect(onForward).toHaveBeenCalledWith(["m0", "m1", "m2", "m3", "m5"], "c2", ""));
+    await vi.waitFor(() => expect(onForward).toHaveBeenCalledWith(["m0", "m1", "m2", "m3", "m5"].map((messageId) => ({ messageId, fileIds: [] })), "c2", ""));
   });
 
   it("offers channels after the chats as places to forward to (T-024)", async () => {
@@ -250,7 +250,7 @@ describe("chat messages", () => {
     fireEvent.click(screen.getByRole("button", { name: "chat.forward" }));
     fireEvent.change(screen.getByRole("combobox", { name: "chat.forwardTo" }), { target: { value: "channel:t1:ch1" } });
     fireEvent.click(screen.getByRole("button", { name: "chat.forwardSend" }));
-    await vi.waitFor(() => expect(onForward).toHaveBeenCalledWith(["m1"], "channel:t1:ch1", ""));
+    await vi.waitFor(() => expect(onForward).toHaveBeenCalledWith([{ messageId: "m1", fileIds: [] }], "channel:t1:ch1", ""));
   });
 
   it("filters saved messages by chats and channels and opens a channel message in its channel (T-027)", () => {

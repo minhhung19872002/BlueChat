@@ -16,5 +16,5 @@ export function ForwardedCopies({ copies }: { copies: ForwardedView[] }) {
   const { t } = useTranslation();
   return <>{copies.map((copy, index) => <figure className="bc-chat-forwarded" key={index}>
     <figcaption>{t("chat.forwardedFrom", { author: copy.author })}</figcaption>
-    {copy.subject && <strong>{copy.subject}</strong>}<p>{copy.text}</p></figure>)}</>;
+    {copy.subject && <strong>{copy.subject}</strong>}{copy.text && <p>{copy.text}</p>}</figure>)}</>;
 }

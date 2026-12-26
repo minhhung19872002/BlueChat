@@ -195,7 +195,7 @@ interface ChatWorkspaceProps extends MessageActions {
   sections?: { id: string; name: string; conversationIds: string[] }[];
   onSectionAction?: (action: SectionAction) => void | Promise<void>;
   /** Forwards the chosen messages (in chat order) to another chat with an optional note. */
-  onForward?: (ids: string[], targetConversationId: string, note: string) => void | Promise<void>;
+  onForward?: (chosen: { messageId: string; fileIds: string[] }[], targetConversationId: string, note: string) => void | Promise<void>;
   /** Shares one image of this chat to another chat or channel, as a copy with an optional note (T-542). */
   onShareImage?: (fileId: string, targetId: string, note: string) => Promise<void>;
   /** "Copy link" on a message (T-354). */
@@ -989,10 +989,10 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
           {sharingImage && onShareImage && <ForwardBar count={1} label={t("files.sharingImage", { name: sharingImage.name })} targets={forwardTargets}
             onCancel={() => setSharingImage(null)} onSend={async (target, note) => { await onShareImage(sharingImage.fileId, target, note); setSharingImage(null); }} />}
           {forwarding && onForward && <ForwardBar count={forwarding.length} targets={forwardTargets}
-            filesStay={messages.some((message) => forwarding.includes(message.id) && (message.attachments?.length ?? 0) > 0)} onCancel={() => setForwarding(null)}
+            files={messages.reduce((sum, message) => sum + (forwarding.includes(message.id) ? message.attachments?.length ?? 0 : 0), 0)} onCancel={() => setForwarding(null)}
             onSend={async (target, note) => {
               // Keep the order of the chat, not the order of picking.
-              const ordered = messages.filter((message) => forwarding.includes(message.id)).map((message) => message.id);
+              const ordered = messages.filter((message) => forwarding.includes(message.id)).map((message) => ({ messageId: message.id, fileIds: (message.attachments ?? []).map((file) => file.fileId) }));
               await onForward(ordered, target, note);
               setForwarding(null);
             }} />}

@@ -758,11 +758,11 @@ export function ChannelPosts(props: ChannelPostsProps) {
   const [beside, setBeside] = useState<BesideFile | null>(null);
   const [picked, setPicked] = useState<string[] | null>(null);
   const { forward } = props;
-  const offers = (postId: string, message: ChatMessage) => !message.isDeleted && message.kind === 0 && message.bodyText.trim() !== ""
+  const offers = (postId: string, message: ChatMessage) => !message.isDeleted && message.kind === 0 && (message.bodyText.trim() !== "" || message.attachments.length > 0)
     && props.posts.some((item) => item.postId === postId && !item.forwardingOff);
   // Only what is still there and may still go: a message deleted, or a label put on, while choosing takes it out of the choice.
   const chosen = picked ? props.posts.flatMap((item) => [item.post, ...item.replies].filter((message) => picked.includes(message.id) && offers(item.postId, message))
-    .map((message) => ({ conversationId: item.postId, messageId: message.id, files: message.attachments.length > 0 }))) : [];
+    .map((message) => ({ conversationId: item.postId, messageId: message.id, fileIds: message.attachments.map((file) => file.fileId) }))) : [];
   // The keyboard goes back to the message the choice began with.
   const stopForwarding = () => {
     const first = picked?.[0];
@@ -782,9 +782,9 @@ export function ChannelPosts(props: ChannelPostsProps) {
         <FileBesidePane key={beside.fileId} file={beside} onClose={() => setBeside(null)} />
       </div> : view}
     </FileBesideContext.Provider>
-    {forward && picked && <ForwardBar count={chosen.length} targets={forward.targets} filesStay={chosen.some((item) => item.files)} onCancel={stopForwarding}
+    {forward && picked && <ForwardBar count={chosen.length} targets={forward.targets} files={chosen.reduce((sum, item) => sum + item.fileIds.length, 0)} onCancel={stopForwarding}
       onSend={async (target, note) => {
-        await forward.onSend(chosen.map(({ conversationId, messageId }) => ({ conversationId, messageId })), target, note);
+        await forward.onSend(chosen, target, note);
         stopForwarding();
       }} />}
     {viewing && images.some((image) => image.fileId === viewing) && <ImageLightbox images={images} startId={viewing} onClose={() => setViewing(null)}

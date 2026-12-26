@@ -638,6 +638,16 @@ public sealed class ChannelPostsTests(StackFixture stack)
         (await StackFixture.DataAsync(await ben.Client.GetAsync($"{Base(team, channel)}/files"))).EnumerateArray()
             .Should().Contain(item => item.GetProperty("name").GetString() == "giá.txt");
 
+        // T-1011: the post with only a file is forwarded to someone outside the team, the file with it as a copy they can open.
+        var direct = (await StackFixture.DataAsync(await ben.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = outsider.Id }))).GetProperty("id").GetGuid();
+        var there = (await StackFixture.DataAsync(await ben.Client.PostAsJsonAsync($"/api/v1/chats/{direct}/files/copy", new { fileId = copyId }))).GetProperty("id").GetGuid();
+        var sent = await StackFixture.DataAsync(await ben.Client.PostAsJsonAsync($"/api/v1/chats/{direct}/messages", new { clientMessageId = Guid.CreateVersion7(), text = "",
+            forward = new[] { new { conversationId = post.GetProperty("postId").GetGuid(), messageId = post.GetProperty("post").GetProperty("id").GetGuid() } }, attachmentIds = new[] { there } }));
+        sent.GetProperty("forwarded")[0].GetProperty("subject").GetString().Should().Be("Giá");
+        sent.GetProperty("attachments")[0].GetProperty("name").GetString().Should().Be("giá.txt");
+        (await outsider.Client.GetByteArrayAsync($"/api/v1/files/{there}/content")).Should().Equal(bytes);
+        (await outsider.Client.GetAsync($"/api/v1/files/{copyId}/content")).StatusCode.Should().Be(HttpStatusCode.NotFound, "the original stays the channel's");
+
         // Only a file one may read, only into a channel one may post in.
         await Expect(await outsider.Client.PostAsJsonAsync($"{Base(team, channel)}/files/copy", new { fileId = copyId }), HttpStatusCode.NotFound, null);
         var (ownFile, _) = await FileUploadTests.UploadToChannelAsync(ann.Client, team, channel, "riêng.txt", "x"u8.ToArray());
