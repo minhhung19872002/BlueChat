@@ -12,7 +12,7 @@ import { useMeetingEnd } from "./useMeetingEnd";
 import { useResolvedTheme } from "../theme/systemTheme";
 import type { ShownReaction } from "../api/brandedReactions";
 import { useCalls } from "./CallProvider";
-import { BarChartOutlined, FontSizeOutlined, SafetyCertificateOutlined, ProfileOutlined, SwapOutlined, FieldTimeOutlined, AppstoreAddOutlined, LogoutOutlined, ArrowsAltOutlined, DashboardOutlined, ShrinkOutlined, CommentOutlined, CompressOutlined, DownOutlined, ExpandOutlined, HourglassOutlined, ReloadOutlined, LockOutlined, SettingOutlined, AppstoreOutlined, AudioMutedOutlined, AudioOutlined, DesktopOutlined, LeftOutlined, LikeOutlined, PushpinOutlined, RightOutlined, StarOutlined, MessageOutlined, PauseCircleOutlined, PhoneOutlined, StopOutlined, TeamOutlined, ApartmentOutlined, FileTextOutlined, QuestionCircleOutlined, VideoCameraAddOutlined, UserAddOutlined, VideoCameraOutlined, EyeOutlined, EyeInvisibleOutlined } from "@ant-design/icons";
+import { BarChartOutlined, FontSizeOutlined, SafetyCertificateOutlined, ProfileOutlined, SwapOutlined, FieldTimeOutlined, AppstoreAddOutlined, LogoutOutlined, ArrowsAltOutlined, DashboardOutlined, ShrinkOutlined, CommentOutlined, CompressOutlined, DownOutlined, ExpandOutlined, HourglassOutlined, ReloadOutlined, LockOutlined, SettingOutlined, AppstoreOutlined, AudioMutedOutlined, AudioOutlined, DesktopOutlined, ExportOutlined, LeftOutlined, LikeOutlined, PushpinOutlined, RightOutlined, StarOutlined, MessageOutlined, PauseCircleOutlined, PhoneOutlined, StopOutlined, TeamOutlined, ApartmentOutlined, FileTextOutlined, QuestionCircleOutlined, VideoCameraAddOutlined, UserAddOutlined, VideoCameraOutlined, EyeOutlined, EyeInvisibleOutlined } from "@ant-design/icons";
 import { StageTimer } from "./StageTimer";
 import { CallChat } from "./CallChat";
 import { ChatBubbles } from "./ChatBubbles";
@@ -47,6 +47,9 @@ import { messageReportsApi } from "../api/messageReports";
 import { ReportMessage } from "../modules/chat/ReportMessage";
 import { TrustBadge } from "../modules/chat/TrustBadge";
 import { MicLevel } from "./MicLevel";
+import { TrackVideo } from "./TrackVideo";
+import { SharedContentWindow, canOpenSharedWindow, useSharedWindows } from "./SharedContentWindow";
+import { useScreenZoom } from "./useScreenZoom";
 import { Watermark, type CallWatermark } from "./Watermark";
 import { choosableLanguages, INTERPRETATION_LANGUAGES, interpretingNow, languageName, voiceVolume, type MeetingInterpreter } from "./interpretation";
 import { ArrangedControls } from "./ArrangedControls";
@@ -111,14 +114,6 @@ function BrandedGlyph({ reaction }: { reaction?: ShownReaction }) {
 function HandBadge({ order }: { order: number }) {
   const { t } = useTranslation();
   return <span className="bc-call-hand" aria-label={t("call.handOrder", { order })}>✋ {order}</span>;
-}
-
-function TrackVideo({ track, muted = false, label }: { track: MediaStreamTrack | MediaStream; muted?: boolean; label: string }) {
-  const ref = useRef<HTMLVideoElement>(null);
-  useEffect(() => {
-    if (ref.current) ref.current.srcObject = track instanceof MediaStream ? track : new MediaStream([track]);
-  }, [track]);
-  return <video ref={ref} autoPlay playsInline muted={muted} aria-label={label} />;
 }
 
 /** Plays BlueChat's hold tone while everyone else has put me on hold (T-137). */
@@ -646,26 +641,8 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   // The code of the call I parked (T-535), to read out or copy to whoever picks it up.
   const [parkCode, setParkCode] = useState<string | null>(null);
   useEffect(() => { if (!call?.parked) setParkCode(null); }, [call?.parked]);
-  /** Zoom on the shared screen I watch (T-158): 1 fits, up to 3×; the tile scrolls to pan. */
-  const [zoom, setZoom] = useState(1);
-  const screenScroll = useRef<HTMLDivElement | null>(null);
-  // Pinch to zoom on a touchpad (T-826; Message Center MC1532242, updated 2026-11-24: "pinch-to-zoom using your touchpad",
-  // "Existing zoom controls remain available"): browsers send a pinch as a wheel turn with Ctrl held. Not passive, so the page itself
-  // does not zoom instead.
-  const unpinch = useRef<(() => void) | null>(null);
-  const attachScreenScroll = useCallback((node: HTMLDivElement | null) => {
-    unpinch.current?.();
-    unpinch.current = null;
-    screenScroll.current = node;
-    if (!node) return;
-    const pinch = (event: WheelEvent) => {
-      if (!event.ctrlKey) return;
-      event.preventDefault();
-      setZoom((z) => Math.min(3, Math.max(1, Math.round(z * Math.exp(-event.deltaY / 100) * 100) / 100)));
-    };
-    node.addEventListener("wheel", pinch, { passive: false });
-    unpinch.current = () => node.removeEventListener("wheel", pinch);
-  }, []);
+  // Zoom on the shared screen I watch (T-158); the tile scrolls to pan.
+  const { zoom, attach: attachScreenScroll, zoomIn, zoomOut, fit: zoomFit, onKey: onZoomKey, atMost: zoomedMost } = useScreenZoom();
   /**
    * How tall the shared screen is, in % of the window, set with the divider under it (T-321; Microsoft Support "What's new in Microsoft
    * Teams", April 2026, read 2026-12-13: drag the divider between shared content and the video gallery). Null keeps the layout's size.
@@ -737,15 +714,21 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
     : speakerLayout === "classic" ? "speaker" : speakerLayout === "dynamic" ? "grid" : layout;
   // While two people share (T-959) I may look at one screen alone, larger and with zoom; when that one ends the other shows.
   const [soloScreen, setSoloScreen] = useState<string | null>(null);
-  const sharing = soloScreen !== null && snapshot.sharing.includes(soloScreen) ? [soloScreen] : snapshot.sharing;
+  // Content opened in its own window (T-984) leaves this one to the people, laid out as if it were not shared; closed, it comes back here.
+  const shareWindows = useSharedWindows(snapshot.sharing);
+  const elsewhere = shareWindows.open.map((w) => w.sharer);
+  const sharedHere = snapshot.sharing.filter((id) => !elsewhere.includes(id));
+  const sharing = soloScreen !== null && sharedHere.includes(soloScreen) ? [soloScreen] : sharedHere;
   const others = snapshot.participants.filter((p) => !hideCameraOff || !cameraOff.has(p.id)).length;
   const pageSize = pageSizeFor({ max: maxGrid, space: mini ? { width: 0, height: 0 } : windowSize, people: others,
     large: largeGallery && (maxGrid !== "auto" || (navigator.hardwareConcurrency || 4) >= 4), alone: !mini && shownLayout === "grid" && sharing.length === 0,
     modest: efficiencyOn() });
   const slots = slotsNeeded(maxGrid, pageSize, snapshot.participants.filter((p) => !cameraOff.has(p.id)).length);
   useEffect(() => { void connection.useTiles?.(slots).catch((e: unknown) => console.warn("more video slots failed", e)); }, [connection, slots]);
-  const arrangement = arrange({ participants: snapshot.participants.map((p) => p.id), sharing, speaker: snapshot.speaker,
-    spotlight: snapshot.spotlight, pinned, hideCameraOff, videoFirst, cameraOff, layout: shownLayout, page, slots: slotsFor(pageSize), perPage: pageSize, width: windowSize.width, signers,
+  // An audience that is to see the content only (T-502) does not get the people instead when that content has its own window.
+  const contentAway = eventLayout === "contentOnly" && sharing.length === 0;
+  const arrangement = arrange({ participants: contentAway ? [] : snapshot.participants.map((p) => p.id), sharing, speaker: snapshot.speaker,
+    spotlight: snapshot.spotlight, pinned, hideCameraOff, videoFirst, cameraOff, layout: shownLayout, page, slots: slotsFor(pageSize) - elsewhere.length, perPage: pageSize, width: windowSize.width, signers,
     contentOnly: eventLayout === "contentOnly" || (eventLayout === null && focusContent && layout === "content"), beside: !!sharing[0] && snapshot.states[sharing[0]]?.beside === true });
   // A swap with the gallery lasts while the same screen is shared (T-677).
   const sharedOnScreen = Boolean(arrangement.screen && snapshot.video.get(`screen:${arrangement.screen}`));
@@ -756,11 +739,13 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   const [incomingOff, setIncomingOff] = useState(false);
   // With fewer slots than tiles (T-978: only cameras that are on get one) the people with a camera on are asked for first.
   const asked = arrangement.tiles.map((id, i) => ({ id, layer: arrangement.layers[i + arrangement.screens.length]! }));
-  if (asked.length + arrangement.screens.length > slots) asked.sort((a, b) => Number(cameraOff.has(a.id)) - Number(cameraOff.has(b.id)));
-  const screenLayers = arrangement.layers.slice(0, arrangement.screens.length);
+  if (asked.length + arrangement.screens.length + elsewhere.length > slots) asked.sort((a, b) => Number(cameraOff.has(a.id)) - Number(cameraOff.has(b.id)));
+  // One stream per shared screen, wherever it is drawn, at the full layer: a screen is sent in one size only.
+  const watchedScreens = [...elsewhere, ...arrangement.screens];
+  const screenLayers = [...elsewhere.map(() => 2), ...arrangement.layers.slice(0, arrangement.screens.length)];
   const viewKey = JSON.stringify(incomingOff
-    ? [arrangement.screens, [], screenLayers]
-    : [arrangement.screens, asked.map((tile) => tile.id), [...screenLayers, ...asked.map((tile) => tile.layer)]]);
+    ? [watchedScreens, [], screenLayers]
+    : [watchedScreens, asked.map((tile) => tile.id), [...screenLayers, ...asked.map((tile) => tile.layer)]]);
   // Re-sent only when what is shown changes (the key holds the arrangement's content).
   useEffect(() => {
     const [screens, tiles, layers] = JSON.parse(viewKey) as [string[], string[], number[]];
@@ -896,7 +881,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   const [spatialOn, setSpatialOn] = useState(() => readDevicePrefs().spatialAudio);
   const gallery = useRef<HTMLDivElement>(null);
   const spatial = !speakerOff && spatialApplies(spatialOn, snapshot.participants.length + 1, !arrangement.big && shownLayout === "grid"
-    && snapshot.sharing.length === 0, snapshot.musicMode === true);
+    && sharing.length === 0, snapshot.musicMode === true);
   useSpatialAudio(spatial && !snapshot.onHold, snapshot.audio, snapshot.audioOwners, speaker, gallery);
   const handNames = snapshot.hands.map((id) => id === connection.selfId ? t("call.you") : snapshot.participants.find((p) => p.id === id)?.name ?? "")
     .filter(Boolean).join(", ");
@@ -921,26 +906,13 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [connection, canMic, canCamera, canShare, handUp, snapshot.micOn, snapshot.cameraOn, snapshot.sharingScreen, onHangUp, handNames, t]); // callRoot is a ref
-  // The shared screen from the keyboard (Microsoft Support "Keyboard shortcuts for Microsoft Teams", read 2026-12-14): Alt+Shift+Plus /
-  // Minus / 0 zoom in, out and back (T-384); Alt+Shift+arrows pan a zoomed screen (T-385).
+  // The shared screen's zoom and pan from the keyboard (T-384, T-385).
   const watchingScreen = arrangement.screen !== null;
   useEffect(() => {
     if (!watchingScreen) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (!event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey) return;
-      const pan = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[event.code];
-      if (event.code === "Equal" || event.code === "NumpadAdd") setZoom((z) => Math.min(3, z + 0.5));
-      else if (event.code === "Minus" || event.code === "NumpadSubtract") setZoom((z) => Math.max(1, z - 0.5));
-      else if (event.code === "Digit0" || event.code === "Numpad0") setZoom(1);
-      else if (pan && screenScroll.current) {
-        const box = screenScroll.current;
-        box.scrollBy({ left: pan[0]! * box.clientWidth * 0.2, top: pan[1]! * box.clientHeight * 0.2 });
-      } else return;
-      event.preventDefault();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [watchingScreen]);
+    window.addEventListener("keydown", onZoomKey);
+    return () => window.removeEventListener("keydown", onZoomKey);
+  }, [watchingScreen, onZoomKey]);
   // Full screen (T-387; Microsoft Support "Keyboard shortcuts for Microsoft Teams", read 2026-12-14: "Toggle full screen." F11): the call
   // fills the screen, from F11 or the View menu; Esc (the browser's) or F11 again leaves.
   const callRoot = useRef<HTMLElement>(null);
@@ -1085,6 +1057,33 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   const managesRooms = runsMeeting(role) || breakoutState?.manages === true;
   const [choosing, setChoosing] = useState(false);
   const local = connection.localStream;
+  // What lies over a shared screen, here and in its own window: the marks, and the meeting's watermark.
+  const markedOn = (sharer: string, of: MediaStreamTrack) => snapshot.annotation === sharer && <ScreenMarks marks={snapshot.marks} aspect={aspectOf(of)} lasers={snapshot.lasers}
+    onPoint={canMark ? (at, color) => connection.point(at, color) : undefined}
+    onMark={canMark ? (markId, color, points) => connection.mark(markId, color, points) : undefined}
+    onClear={canClearMarks ? () => connection.clearMarks() : undefined} />;
+  const liveButton = (sharer: string, of: string) => {
+    const live = current === null || current.includes(`screen:${sharer}`);
+    return manages && <button type="button" className="bc-call-screen-live" aria-pressed={live}
+      aria-label={t(live ? "townHall.takeScreenOff" : "townHall.bringScreenOn", { name: of })}
+      onClick={() => toggleOnScreen(`screen:${sharer}`)}>{live ? <EyeOutlined aria-hidden="true" /> : <EyeInvisibleOutlined aria-hidden="true" />}</button>;
+  };
+  const sharedWatermark = watermark?.sharedContent && <Watermark text={watermark.text} opacity={watermark.sharedContentOpacity} pattern={watermark.sharedContentPattern} />;
+  const nameOf = (id: string | undefined) => snapshot.participants.find((p) => p.id === id)?.name ?? "";
+  const mayOpenWindow = useMemo(canOpenSharedWindow, []);
+  const windowButton = (sharer: string) => mayOpenWindow && <button type="button" className="bc-call-screen-window" data-sharer={sharer}
+    aria-label={t("call.shareWindowOf", { name: nameOf(sharer) })} title={t("call.shareWindow")}
+    onClick={() => shareWindows.show(sharer, t("call.screenOf", { name: nameOf(sharer) }))}><ExportOutlined aria-hidden="true" /></button>;
+  // Back from its window, the keyboard is on the button that opens it, unless it is already somewhere else.
+  const wasElsewhere = useRef<string[]>([]);
+  const elsewhereKey = elsewhere.join(",");
+  useEffect(() => {
+    const now = elsewhereKey ? elsewhereKey.split(",") : [];
+    const returned = wasElsewhere.current.find((id) => !now.includes(id));
+    wasElsewhere.current = now;
+    if (returned && document.activeElement === document.body)
+      callRoot.current?.querySelector<HTMLElement>(`.bc-call-screen-window[data-sharer="${returned}"]`)?.focus();
+  }, [elsewhereKey]);
   // Several people in the smaller window, unless content is shared: then the content.
   const miniPeople = miniMore && !sharedOnScreen;
   return (
@@ -1171,6 +1170,20 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
           : typeof call?.audience === "number" ? t("townHall.watching", { count: call.audience })
           : snapshot.participants.length === 0 ? t("call.waiting") : t("call.inCall", { count: snapshot.participants.length + 1 })}
       </p>
+      {shareWindows.open.map((shared) => {
+        const track = snapshot.video.get(`screen:${shared.sharer}`);
+        return <SharedContentWindow key={shared.sharer} shared={shared} track={track} name={nameOf(shared.sharer)} onBack={() => shareWindows.back(shared.sharer)}
+          over={track && <>{sharedWatermark}{markedOn(shared.sharer, track)}</>} />;
+      })}
+      {elsewhere.length > 0 && <div className="bc-call-elsewhere">
+        {elsewhere.map((id) => <p key={id}><span role="status">{t("call.shareWindowOpen", { name: nameOf(id) })}</span>
+          <button type="button" onClick={() => shareWindows.back(id)}>{t("call.shareWindowBack")}</button>
+          {liveButton(id, nameOf(id))}</p>)}
+      </div>}
+      {shareWindows.blocked && <div className="bc-call-notice" role="alert">
+        <span>{t("call.shareWindowBlocked")}</span>
+        <button type="button" onClick={shareWindows.forgetBlocked}>{t("call.dismiss")}</button>
+      </div>}
       {arrangement.screen && (() => {
         const id = arrangement.screen;
         const track = snapshot.video.get(`screen:${id}`);
@@ -1183,16 +1196,6 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
         const otherId = arrangement.screens[1];
         const other = otherId === undefined ? undefined : snapshot.video.get(`screen:${otherId}`);
         const otherName = snapshot.participants.find((p) => p.id === otherId)?.name ?? "";
-        const markedOn = (sharer: string, of: MediaStreamTrack) => snapshot.annotation === sharer && <ScreenMarks marks={snapshot.marks} aspect={aspectOf(of)} lasers={snapshot.lasers}
-          onPoint={canMark ? (at, color) => connection.point(at, color) : undefined}
-          onMark={canMark ? (markId, color, points) => connection.mark(markId, color, points) : undefined}
-          onClear={canClearMarks ? () => connection.clearMarks() : undefined} />;
-        const liveButton = (sharer: string, of: string) => {
-          const live = current === null || current.includes(`screen:${sharer}`);
-          return manages && <button type="button" className="bc-call-screen-live" aria-pressed={live}
-            aria-label={t(live ? "townHall.takeScreenOff" : "townHall.bringScreenOn", { name: of })}
-            onClick={() => toggleOnScreen(`screen:${sharer}`)}>{live ? <EyeOutlined aria-hidden="true" /> : <EyeInvisibleOutlined aria-hidden="true" />}</button>;
-        };
         const soloButton = (sharer: string) => <button type="button" className="bc-call-screen-solo" onClick={() => setSoloScreen(sharer)}>{t("call.onlyThisScreen")}</button>;
         return track && <><figure key={`screen-${id}`} className={`bc-call-tile bc-call-screen${other ? " bc-call-screen-two" : ""}${shownLayout === "content" ? " bc-call-screen-large" : ""}${arrangement.beside === id ? " bc-call-screen-beside" : ""}`}
           data-stage={eventLayout ?? undefined} data-side={placed?.side ?? undefined}
@@ -1204,31 +1207,31 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
           })()}
           <div className="bc-call-screen-scroll" data-zoomed={zoom > 1 && !other} ref={attachScreenScroll}>
             <div className="bc-call-screen-picture" style={{ inlineSize: `${other ? 100 : zoom * 100}%`, blockSize: `${other ? 100 : zoom * 100}%` }}><TrackVideo track={track} label={t("call.screenOf", { name })} muted />
-              {watermark?.sharedContent && <Watermark text={watermark.text} opacity={watermark.sharedContentOpacity}
-                pattern={watermark.sharedContentPattern} />}
+              {sharedWatermark}
               {markedOn(id, track)}</div>
           </div>
           <figcaption>{t("call.screenOf", { name })}</figcaption>
           {liveButton(id, name)}
           {other && otherId !== undefined && <>
-            {soloButton(id)}
+            <div className="bc-call-screen-tools">{soloButton(id)}{windowButton(id)}</div>
             <div className="bc-call-screen-other">
               <TrackVideo track={other} label={t("call.screenOf", { name: otherName })} muted />
-              {watermark?.sharedContent && <Watermark text={watermark.text} opacity={watermark.sharedContentOpacity} pattern={watermark.sharedContentPattern} />}
+              {sharedWatermark}
               {markedOn(otherId, other)}
               <span className="bc-call-screen-name">{t("call.screenOf", { name: otherName })}</span>
               {liveButton(otherId, otherName)}
-              {soloButton(otherId)}
+              <div className="bc-call-screen-tools">{soloButton(otherId)}{windowButton(otherId)}</div>
             </div>
           </>}
           {swapped ? <button type="button" className="bc-call-swap-back" aria-label={t("call.swapBack")} onClick={() => setSwapped(false)} />
           : !other && <div className="bc-call-zoom" role="group" aria-label={t("call.zoom")}>
-            {snapshot.sharing.length > 1 && <button type="button" onClick={() => setSoloScreen(null)}>{t("call.bothScreens")}</button>}
+            {sharedHere.length > 1 && <button type="button" onClick={() => setSoloScreen(null)}>{t("call.bothScreens")}</button>}
             <button type="button" onClick={() => setSwapped(true)}>{t("call.swapToVideos")}</button>
-            <button type="button" aria-label={t("call.zoomOut")} disabled={zoom <= 1} onClick={() => setZoom((z) => Math.max(1, z - 0.5))}>−</button>
+            <button type="button" aria-label={t("call.zoomOut")} disabled={zoom <= 1} onClick={zoomOut}>−</button>
             <span>{Math.round(zoom * 100)}%</span>
-            <button type="button" aria-label={t("call.zoomIn")} disabled={zoom >= 3} onClick={() => setZoom((z) => Math.min(3, z + 0.5))}>+</button>
-            {zoom > 1 && <button type="button" onClick={() => setZoom(1)}>{t("call.zoomFit")}</button>}
+            <button type="button" aria-label={t("call.zoomIn")} disabled={zoomedMost} onClick={zoomIn}>+</button>
+            {zoom > 1 && <button type="button" onClick={zoomFit}>{t("call.zoomFit")}</button>}
+            {windowButton(id)}
           </div>}
         </figure>
         {galleryAt === "bottom" && !swapped && <div className="bc-call-divider" role="separator" tabIndex={0} aria-orientation="horizontal" aria-label={t("call.shareDivider")}
