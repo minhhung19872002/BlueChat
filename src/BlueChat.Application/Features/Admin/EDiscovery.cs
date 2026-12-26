@@ -201,12 +201,21 @@ public sealed class ExportEDiscoveryHandler(BlueChatDbContext db, ICurrentUser u
         // Attached files of these messages, this organisation's only (T-252); deleted messages keep theirs while held.
         var attached = (await (from a in db.Attachments.IgnoreQueryFilters()
                                join f in db.Files.IgnoreQueryFilters() on a.FileId equals f.Id
-                               where ids.Contains(a.MessageId) && f.TenantId == user.TenantId && f.Status == FileStatus.Ready
+                               where ids.Contains(a.MessageId) && f.TenantId == user.TenantId
+                                   && (f.Status == FileStatus.Ready || f.Status == FileStatus.Kept)
                                orderby a.MessageId, f.Name
-                               select new { a.MessageId, f.Id, f.Name, f.Size, f.ContentType, f.ObjectKey }).ToListAsync(ct)).ToLookup(x => x.MessageId);
+                               select new { a.MessageId, f.Id, f.Name, f.Size, f.ContentType, f.ObjectKey, f.DeletedAt }).ToListAsync(ct)).ToLookup(x => x.MessageId);
+        // What each of them held before (T-122), also of a deleted file a hold keeps (BUG-341).
+        var attachedIds = attached.SelectMany(group => group).Select(x => x.Id).Distinct().ToList();
+        var earlier = (await db.Files.IgnoreQueryFilters().AsNoTracking()
+            .Where(f => f.TenantId == user.TenantId && f.VersionOf != null && attachedIds.Contains(f.VersionOf.Value) && (f.Status == FileStatus.Ready || f.Status == FileStatus.Kept))
+            .OrderBy(f => f.Version).Select(f => new { FileId = f.VersionOf!.Value, f.Id, f.Name, f.Size, f.ContentType, f.ObjectKey, f.Version, At = f.VersionAt ?? f.CreatedAt })
+            .ToListAsync(ct)).ToLookup(f => f.FileId);
         var included = new Dictionary<Guid, (string Path, byte[] Bytes)>();
         var budget = EDiscoveryRules.MaxAttachmentBytes;
-        foreach (var file in attached.SelectMany(group => group).DistinctBy(x => x.Id))
+        var contents = attached.SelectMany(group => group).DistinctBy(x => x.Id).Select(f => (f.Id, f.Name, f.Size, f.ObjectKey))
+            .Concat(earlier.SelectMany(group => group).Select(f => (f.Id, f.Name, f.Size, f.ObjectKey))).ToList();
+        foreach (var file in contents)
         {
             if (file.Size > budget)
             {
@@ -242,6 +251,7 @@ public sealed class ExportEDiscoveryHandler(BlueChatDbContext db, ICurrentUser u
             return copies;
         }
 
+        string? PathOf(Guid id) => included.TryGetValue(id, out var file) ? file.Path : null;
         var lines = new StringBuilder();
         foreach (var r in rows)
         {
@@ -258,7 +268,8 @@ public sealed class ExportEDiscoveryHandler(BlueChatDbContext db, ICurrentUser u
                 attachments = attached[r.m.Id].Select(f => new
                 {
                     fileId = f.Id, name = f.Name, size = f.Size, contentType = f.ContentType,
-                    path = included.TryGetValue(f.Id, out var file) ? file.Path : null,
+                    deletedAt = f.DeletedAt, path = PathOf(f.Id),
+                    versions = earlier[f.Id].Select(v => new { v.Version, fileId = v.Id, size = v.Size, contentType = v.ContentType, savedAt = v.At, path = PathOf(v.Id) }),
                 }),
             }, Json)).Append('\n');
         }
@@ -270,7 +281,7 @@ public sealed class ExportEDiscoveryHandler(BlueChatDbContext db, ICurrentUser u
             truncated = rows.Count == EDiscoveryRules.MaxExport,
             files = new[] { new { name = "messages.jsonl", bytes = (long)messages.Length, sha256 = Convert.ToHexStringLower(SHA256.HashData(messages)) } }
                 .Concat(included.Values.Select(f => new { name = f.Path, bytes = (long)f.Bytes.Length, sha256 = Convert.ToHexStringLower(SHA256.HashData(f.Bytes)) })),
-            attachmentsLeftOut = attached.SelectMany(group => group).DistinctBy(x => x.Id).Count(f => !included.ContainsKey(f.Id)),
+            attachmentsLeftOut = contents.Count(f => !included.ContainsKey(f.Id)),
         }, Indented);
 
         using var zip = new MemoryStream();

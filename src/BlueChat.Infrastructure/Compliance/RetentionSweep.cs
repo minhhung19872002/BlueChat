@@ -157,6 +157,31 @@ public static class RetentionRules
     /// eDiscovery", updated 2026-12-08, read 2026-12-25: a delay hold "delays the actual removal of the hold for 30 days").</summary>
     public static readonly TimeSpan DelayHold = TimeSpan.FromDays(30);
 
+    /// <summary>The files (deleted ones too) that people or teams under a hold keep, <see cref="Held"/> as for messages: shared in a chat a held
+    /// person is or was in, or in a channel of a held team, by a post or straight into its Files tab (BUG-341).</summary>
+    public static IQueryable<FileItem> HeldFiles(BlueChatDbContext db, Guid tenantId, IReadOnlyCollection<Guid> heldUsers, IReadOnlyCollection<Guid> heldTeams)
+    {
+        var (users, teams) = (heldUsers.ToList(), heldTeams.ToList());
+        return db.Files.IgnoreQueryFilters().Where(f => f.TenantId == tenantId
+            && (db.Channels.IgnoreQueryFilters().Any(ch => ch.Id == f.ChannelId && teams.Contains(ch.TeamId))
+                || db.Conversations.IgnoreQueryFilters().Any(c => c.Id == f.ConversationId && (c.Type == ConversationType.ChannelThread
+                    ? c.TeamId != null && teams.Contains(c.TeamId.Value)
+                    : db.ConversationMembers.IgnoreQueryFilters().Any(cm => cm.ConversationId == c.Id && users.Contains(cm.UserId))))));
+    }
+
+    /// <summary>Which of these files a hold of their organisation covers now.</summary>
+    public static async Task<HashSet<Guid>> HeldAmongAsync(BlueChatDbContext db, Guid tenantId, IReadOnlyCollection<Guid> fileIds, DateTimeOffset now, CancellationToken ct)
+    {
+        var (users, teams) = Held(await db.LegalHolds.IgnoreQueryFilters().AsNoTracking().Where(h => h.TenantId == tenantId && h.DeletedAt == null).ToListAsync(ct), now);
+        if (users.Count == 0 && teams.Count == 0)
+        {
+            return [];
+        }
+
+        var ids = fileIds.ToList();
+        return [.. await HeldFiles(db, tenantId, users, teams).Where(f => ids.Contains(f.Id)).Select(f => f.Id).ToListAsync(ct)];
+    }
+
     public static (HashSet<Guid> Users, HashSet<Guid> Teams) Held(IEnumerable<LegalHold> holds, DateTimeOffset now)
     {
         var users = new HashSet<Guid>();

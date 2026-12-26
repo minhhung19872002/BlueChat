@@ -843,6 +843,8 @@ public enum FileStatus
     Ready,
     /// <summary>Refused by the inspection (a program or script); the stored bytes are deleted.</summary>
     Blocked,
+    /// <summary>Deleted for people while a legal hold covered it (BUG-341): the bytes stay in the store until the hold is over.</summary>
+    Kept,
 }
 
 /// <summary>files.files: a file uploaded into a conversation. While <see cref="FileStatus.Uploading"/>, the upload state
