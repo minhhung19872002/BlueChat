@@ -35,8 +35,10 @@ Tất cả chỉ thêm bảng hoặc cột. Sao lưu cơ sở dữ liệu trư�
 
 ## Kết quả kiểm
 - `main` ở `164a8d2`: tsc sạch, vitest 1527/1527, CodeScan 16/16.
-- `wip/cloud-server` ở `e28597a`: nhóm test tích hợp liên quan 343/343 đạt.
-- `wip/cloud-server` bản mới nhất: toàn bộ vitest và trọn bộ test máy chủ **đang chạy, chưa có kết quả** lúc viết dòng này.
+- `wip/cloud-server` ở `35acdf5` (sau đó chỉ đổi tệp này): toàn bộ test máy chủ và media đạt: tích hợp 873/873, 12 bộ còn lại 611/611. Bỏ qua 2 test đo tải, chỉ
+  chạy khi `BC_LOAD=1`.
+- `wip/cloud-server` ở `0bc169c` (sau đó chỉ đổi tài liệu): vitest 1669/1669.
+- Không có test đỏ. Tất cả chạy với bản giả của gói BlueID.
 
 ## Chưa kiểm được trên cloud
 - **BlueID thật**: cả build lẫn chạy ở đây dùng bản giả của gói `BlueID.AspNetCore` (máy cloud không có `GITHUB_PACKAGES_TOKEN`). `main` thì workflow `images`
@@ -54,7 +56,7 @@ Tất cả chỉ thêm bảng hoặc cột. Sao lưu cơ sở dữ liệu trư�
 4. Đạt thì gộp `wip/cloud-server` vào `main`. Triển khai là quyết định của Hung.
 
 ## Dở dang và lỗi đã biết
-- **BUG-342, BUG-343** (quy tắc tự xoá theo nhóm bỏ sót tệp đưa thẳng vào tab Tệp; tệp đó chưa qua DLP): `docs/do-dang/BUG-342-343.patch`. Phần máy chủ **chưa
+- **BUG-342, BUG-343** (quy tắc tự xoá theo nhóm bỏ sót tệp đưa thẳng vào tab Tệp; tệp đó chưa qua DLP): `docs/do-dang/BUG-342-343.patch` (chỉ có trên `wip/cloud-server`). Phần máy chủ **chưa
   biên dịch**, test chưa chạy. Áp bằng `git apply -3`, xung đột nhỏ ở các tệp ngôn ngữ; xong thì xoá tệp này.
 - eDiscovery chưa tìm được tệp đưa thẳng vào tab Tệp; bản ghi cuộc họp vẫn hết hạn dù đang giữ pháp lý.
 - Đang có người chia sẻ mà mở Chat thì khung chat che bên phải hình (`media/calls.css`); ở 375 px nút phóng to che tên người chia sẻ; mất nút media thì biểu tượng
