@@ -577,6 +577,49 @@ public sealed class ChannelPostsTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task An_announcement_goes_to_several_channels_and_each_channels_readers_see_its_banner()
+    {
+        var (ann, ben, _, team, general) = await TeamAsync();
+        // A private channel that Ben does not read.
+        var secret = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{team}/channels", new { name = "Kín", type = (int)ChannelType.Private }))).GetProperty("id").GetGuid();
+        byte[] png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0];
+        var (image, _) = await FileUploadTests.UploadToChannelAsync(ann.Client, team, secret, "banner.png", png);
+        var (notes, _) = await FileUploadTests.UploadToChannelAsync(ann.Client, team, secret, "notes.txt", "ghi chú"u8.ToArray());
+        object Body(Guid client, Guid? banner, string? subject = "Tiệc", string? color = "teal") => new
+        {
+            clientMessageId = client, subject, text = "Mời cả nhà", announcementColor = color, announcementImageId = banner,
+            channels = new[] { secret, general }.Select(id => new { teamId = team, channelId = id }),
+        };
+        Task<HttpResponseMessage> Send(Person who, object body) => who.Client.PostAsJsonAsync("/api/v1/teams/cross-post", body);
+        await Expect(await Send(ann, Body(Guid.CreateVersion7(), notes)), HttpStatusCode.BadRequest, "announcement_image_invalid");
+        await Expect(await Send(ann, Body(Guid.CreateVersion7(), null, subject: " ")), HttpStatusCode.BadRequest, null);
+        await Expect(await Send(ann, Body(Guid.CreateVersion7(), image, color: null)), HttpStatusCode.BadRequest, null);
+        (await StackFixture.DataAsync(await ann.Client.GetAsync($"{Base(team, general)}/posts"))).GetArrayLength().Should().Be(0, "nothing refused was posted");
+
+        var client = Guid.CreateVersion7();
+        var posted = (await StackFixture.DataAsync(await Send(ann, Body(client, image)))).EnumerateArray().ToList();
+        posted.Should().HaveCount(2).And.OnlyContain(post => post.GetProperty("announcementColor").GetString() == "teal");
+        var banners = posted.Select(post => post.GetProperty("announcementImageId").GetGuid()).ToList();
+        banners[0].Should().Be(image!.Value);
+        banners[1].Should().NotBe(image.Value);
+        (await ben.Client.GetAsync($"/api/v1/files/{banners[0]}/content")).StatusCode.Should().Be(HttpStatusCode.NotFound, "it is the private channel's");
+        (await (await ben.Client.GetAsync($"/api/v1/files/{banners[1]}/content")).Content.ReadAsByteArrayAsync()).Should().Equal(png);
+        // Repeated, it is the same two posts with the same banners.
+        (await StackFixture.DataAsync(await Send(ann, Body(client, image)))).EnumerateArray().Select(post => (post.GetProperty("postId").GetGuid(), post.GetProperty("announcementImageId").GetGuid()))
+            .Should().Equal(posted.Select(post => (post.GetProperty("postId").GetGuid(), post.GetProperty("announcementImageId").GetGuid())));
+        // The image is used: another announcement needs its own.
+        await Expect(await Send(ann, Body(Guid.CreateVersion7(), image)), HttpStatusCode.BadRequest, "announcement_image_invalid");
+
+        // A channel added to it afterwards gets the banner too.
+        var news = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{team}/channels", new { name = "Tin" }))).GetProperty("id").GetGuid();
+        await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync($"{Base(team, secret)}/posts/{posted[0].GetProperty("postId").GetGuid()}/channels",
+            new { channels = new[] { secret, general, news }.Select(id => new { teamId = team, channelId = id }) }));
+        var added = (await StackFixture.DataAsync(await ben.Client.GetAsync($"{Base(team, news)}/posts"))).EnumerateArray().Single();
+        added.GetProperty("announcementColor").GetString().Should().Be("teal");
+        (await ben.Client.GetAsync($"/api/v1/files/{added.GetProperty("announcementImageId").GetGuid()}/content")).StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
     public async Task A_file_already_in_BlueChat_is_copied_into_a_channel_post()
     {
         var (ann, ben, outsider, team, channel) = await TeamAsync();

@@ -334,7 +334,7 @@ describe("channel posts", () => {
     await waitFor(() => expect(onPost).toHaveBeenCalledWith("Party", "Friday", "blue", [], [], "Friday", "img1"));
   });
 
-  it("cross-posts to chosen channels, but not an announcement", async () => {
+  it("cross-posts to chosen channels, an announcement too (T-1003)", async () => {
     const onPost = vi.fn().mockResolvedValue(undefined);
     render(<ChannelPosts {...base} posts={[]} newestFirst onPost={onPost} onReply={vi.fn()} otherChannels={[{ id: "c9", label: "News · Readers" }]} />);
     fireEvent.click(screen.getByRole("button", { name: "posts.start" }));
@@ -342,10 +342,40 @@ describe("channel posts", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: "News · Readers" }));
     fireEvent.change(screen.getByRole("textbox", { name: "posts.message" }), { target: { value: "Everywhere" } });
     fireEvent.click(screen.getByRole("checkbox", { name: "posts.announcement" }));
-    expect(screen.queryByRole("checkbox", { name: "News · Readers" })).toBeNull();
-    fireEvent.click(screen.getByRole("checkbox", { name: "posts.announcement" }));
+    // Microsoft Learn "Communicate in channels": "you can cross-post an announcement or message".
+    fireEvent.change(screen.getByRole("textbox", { name: "posts.headline" }), { target: { value: "Party" } });
+    fireEvent.click(screen.getByRole("button", { name: "posts.publish" }));
+    await waitFor(() => expect(onPost).toHaveBeenCalledWith("Party", "Everywhere", "blue", ["c9"], [], "Everywhere"));
+    await waitFor(() => fireEvent.click(screen.getByRole("button", { name: "posts.start" })));
+    fireEvent.click(screen.getByRole("checkbox", { name: "posts.crossPost" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "News · Readers" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "posts.message" }), { target: { value: "Everywhere" } });
     fireEvent.click(screen.getByRole("button", { name: "posts.publish" }));
     await waitFor(() => expect(onPost).toHaveBeenCalledWith(null, "Everywhere", null, ["c9"], [], "Everywhere"));
+  });
+
+  it("says that files do not go to several channels instead of leaving channels out (T-1003)", async () => {
+    const onPost = vi.fn().mockResolvedValue(undefined);
+    render(<ChannelPosts {...base} posts={[]} newestFirst onPost={onPost} onReply={vi.fn()} onUpload={vi.fn(async () => "f1")} otherChannels={[{ id: "c9", label: "News · Readers" }]} />);
+    fireEvent.click(screen.getByRole("button", { name: "posts.start" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "posts.crossPost" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "News · Readers" }));
+    fireEvent.change(document.querySelector<HTMLInputElement>(".bc-post-attach input")!, { target: { files: [new File(["x"], "plan.txt")] } });
+    expect(await screen.findByText("posts.crossPostNoFiles")).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "posts.publish" }).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("checkbox", { name: "posts.crossPost" }));
+    fireEvent.click(screen.getByRole("button", { name: "posts.publish" }));
+    await waitFor(() => expect(onPost).toHaveBeenCalledWith(null, "", null, [], ["f1"], ""));
+  });
+
+  it("offers a poll and praise in the threads layout and shows a headline there (T-1003)", () => {
+    const [onCreatePoll, onPraise] = [vi.fn(), vi.fn()];
+    render(<ChannelPosts {...base} layout="threads" newestFirst={false} posts={[{ ...posts[1]!, subject: "Party", announcementColor: "teal" }]} onPost={vi.fn()} onReply={vi.fn()} onCreatePoll={onCreatePoll} onPraise={onPraise} />);
+    fireEvent.click(screen.getByRole("button", { name: "poll.new" }));
+    fireEvent.click(screen.getByRole("button", { name: "praise.title" }));
+    expect(onCreatePoll).toHaveBeenCalledOnce();
+    expect(onPraise).toHaveBeenCalledOnce();
+    expect(screen.getByText("Party").className).toContain("bc-banner-teal");
   });
 
   it("posts while a file is still uploading and carries it once it is in; a failed upload says so (T-315)", async () => {

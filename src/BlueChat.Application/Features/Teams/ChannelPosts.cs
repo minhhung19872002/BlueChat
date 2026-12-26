@@ -89,6 +89,14 @@ internal static class ChannelPostValidation
     public static void Importance<T>(AbstractValidator<T> validator, System.Linq.Expressions.Expression<Func<T, MessageImportance>> importance) =>
         validator.RuleFor(importance).Must(value => value is MessageImportance.Normal or MessageImportance.Important).WithErrorCode("message_invalid");
 
+    /// <summary>An announcement has a headline and one of the palette's colours; an uploaded banner image belongs to one (its colour stays as the
+    /// fallback).</summary>
+    public static void Announcement<T>(AbstractValidator<T> validator, Func<T, string?> subject, Func<T, string?> color, Func<T, Guid?> image) =>
+        validator.RuleFor(request => request).Must(request => color(request) is { } chosen
+                ? AnnouncementColors.All.Contains(chosen) && !string.IsNullOrWhiteSpace(subject(request)) && image(request) != Guid.Empty
+                : image(request) is null)
+            .WithErrorCode("announcement_invalid");
+
     public static void Ids<T>(AbstractValidator<T> validator, Func<T, Guid> team, Func<T, Guid> channel)
     {
         validator.RuleFor(request => team(request)).NotEmpty();
@@ -142,14 +150,7 @@ public sealed class CreateChannelPostValidator : AbstractValidator<CreateChannel
         RuleFor(request => request.Forward).Must(sources => sources!.Count <= MessageLimits.MaxForwardedMessages
                 && sources.All(source => source.ConversationId != Guid.Empty && source.MessageId != Guid.Empty))
             .When(request => request.Forward is not null).WithErrorCode("forward_source_invalid");
-        // An announcement has a headline and one of the palette's colours.
-        RuleFor(request => request.AnnouncementColor).Must(color => color is null || AnnouncementColors.All.Contains(color)).WithErrorCode("announcement_invalid");
-        RuleFor(request => request.Subject).Must(subject => !string.IsNullOrWhiteSpace(subject)).When(request => request.AnnouncementColor is not null)
-            .WithErrorCode("announcement_invalid");
-        // An uploaded banner image belongs to an announcement (its colour stays as the fallback).
-        RuleFor(request => request.AnnouncementImageId).Must(image => image != Guid.Empty).When(request => request.AnnouncementImageId is not null)
-            .WithErrorCode("announcement_invalid");
-        RuleFor(request => request.AnnouncementColor).NotNull().When(request => request.AnnouncementImageId is not null).WithErrorCode("announcement_invalid");
+        ChannelPostValidation.Announcement(this, request => request.Subject, request => request.AnnouncementColor, request => request.AnnouncementImageId);
     }
 }
 

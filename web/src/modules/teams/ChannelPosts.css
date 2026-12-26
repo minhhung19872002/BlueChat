@@ -48,9 +48,9 @@
 .bc-post-tools button:focus-visible { outline: 3px solid var(--bc-focus); outline-offset: 1px; }
 .bc-banner-blue { --bc-banner: #1f4e8c; } .bc-banner-teal { --bc-banner: #0f6464; } .bc-banner-green { --bc-banner: #2b6330; }
 .bc-banner-amber { --bc-banner: #7d5200; } .bc-banner-red { --bc-banner: #9c2328; } .bc-banner-violet { --bc-banner: #563889; } .bc-banner-slate { --bc-banner: #3b4656; }
-.bc-post h3.bc-post-banner { display: grid; gap: 0.2rem; margin: -0.9rem -1rem 0.4rem; padding: 1.4rem 1rem 1.1rem; border-radius: 0.8rem 0.8rem 0 0; background: var(--bc-banner); color: #fff; font-size: 1.3rem; }
+:is(.bc-post, .bc-thread-panel) h3.bc-post-banner { display: grid; gap: 0.2rem; margin: -0.9rem -1rem 0.4rem; padding: 1.4rem 1rem 1.1rem; border-radius: 0.8rem 0.8rem 0 0; background: var(--bc-banner); color: #fff; font-size: 1.3rem; }
 .bc-post-banner small { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.9; }
-.bc-post h3.bc-post-banner-image { background-image: linear-gradient(rgb(0 0 0 / 0.35), rgb(0 0 0 / 0.35)), var(--bc-banner-image); background-size: cover; background-position: center; min-height: 6rem; align-content: end; }
+:is(.bc-post, .bc-thread-panel) h3.bc-post-banner-image { background-image: linear-gradient(rgb(0 0 0 / 0.35), rgb(0 0 0 / 0.35)), var(--bc-banner-image); background-size: cover; background-position: center; min-height: 6rem; align-content: end; }
 .bc-post-banner-upload { display: flex; align-items: center; gap: 0.6rem; margin: 0; }
 .bc-post-headline-input { background: var(--bc-banner) !important; color: #fff !important; font-size: 1.1rem; }
 .bc-post-headline-input::placeholder { color: rgb(255 255 255 / 80%); }
@@ -84,6 +84,7 @@
 .bc-thread-panel { inline-size: min(26rem, 45%); flex: none; display: flex; flex-direction: column; gap: 0.5rem; padding: 1rem; border-inline-start: 1px solid var(--bc-border); background: var(--bc-surface); overflow-y: auto; }
 .bc-thread-panel header { display: flex; align-items: center; justify-content: space-between; }
 .bc-thread-panel h3 { margin: 0; font-size: 1rem; }
+.bc-thread-panel > h3.bc-post-banner { margin: 0; border-radius: 0.6rem; }
 @media (max-width: 720px) { .bc-threads-main { padding: 0.75rem 1rem; } .bc-thread-panel { position: fixed; inset: 0; inline-size: auto; z-index: 20; } }
 .bc-channel-note { display: grid; gap: 0.6rem; max-inline-size: 52rem; }
 

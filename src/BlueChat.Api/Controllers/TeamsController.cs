@@ -96,7 +96,7 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<IReadOnlyList<ChannelPostDto>>> CrossPost(CrossPostRequest request, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new CrossPostChannels(request.ClientMessageId,
             (request.Channels ?? []).Select(channel => new ChannelRef(channel.TeamId, channel.ChannelId)).ToList(), request.Subject, request.Text ?? "", request.Html,
-            request.RepliesLimited, request.Importance), ct));
+            request.RepliesLimited, request.Importance, request.AnnouncementColor, request.AnnouncementImageId), ct));
 
     [HttpPost("{teamId:guid}/copy")]
     public async Task<ApiResponse<TeamDto>> Copy(Guid teamId, CopyTeamRequest request, CancellationToken ct) =>
@@ -686,8 +686,7 @@ public sealed record CrossPostTarget(Guid TeamId, Guid ChannelId);
 public sealed record CrossPostChannelsRequest(IReadOnlyList<CrossPostTarget>? Channels);
 
 public sealed record CrossPostRequest(Guid ClientMessageId, IReadOnlyList<CrossPostTarget>? Channels, string? Subject, string? Text, string? Html,
-    bool RepliesLimited = false,
-    MessageImportance Importance = MessageImportance.Normal);
+    bool RepliesLimited = false, MessageImportance Importance = MessageImportance.Normal, string? AnnouncementColor = null, Guid? AnnouncementImageId = null);
 
 public sealed record ChannelModerationRequest(bool Enabled, bool EveryoneExceptGuestsCanPost, bool? MembersCanReply, IReadOnlyList<Guid>? Moderators,
     bool? BotsCanPost = null, bool? ConnectorsCanPost = null, bool? MembersCanPin = null);

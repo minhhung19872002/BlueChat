@@ -297,7 +297,7 @@ export const api = {
   setPostChannels: (teamId: string, channelId: string, postId: string, channels: { teamId: string; channelId: string }[]) =>
     request<{ teamId: string; channelId: string }[]>("PUT", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}/channels`, { channels }),
   crossPost: (clientMessageId: string, channels: { teamId: string; channelId: string }[], subject: string | null, text: string, html: string | null = null,
-    options: { repliesLimited?: boolean; importance?: number } = {}) =>
+    options: { repliesLimited?: boolean; importance?: number; announcementColor?: string; announcementImageId?: string | null } = {}) =>
     request<ChannelPost[]>("POST", "/api/v1/teams/cross-post", { clientMessageId, channels, subject, text, html, ...options }),
   replyToPost: (teamId: string, channelId: string, postId: string, clientMessageId: string, text: string, html: string | null = null, dlpOverrideReason?: string,
     alsoToChannel = false, attachmentIds: string[] = []) =>

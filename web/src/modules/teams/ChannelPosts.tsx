@@ -790,6 +790,13 @@ export function ChannelPosts(props: ChannelPostsProps) {
   </ForwardContext.Provider></LightboxContext.Provider>;
 }
 
+/** A post's subject, or an announcement's headline on its banner. */
+function PostHeading({ item }: { item: ChannelPostView }) {
+  const { t } = useTranslation();
+  if (item.announcementColor) return <Banner color={item.announcementColor} imageId={item.announcementImageId}><small>{t("posts.announcement")}</small>{item.subject}</Banner>;
+  return item.subject ? <h3>{item.subject}</h3> : null;
+}
+
 /** The threads layout (T-078). Microsoft: "begin a new conversation by typing a message, then select Send"; "Reply in thread"
  * opens "the threaded conversation in a side panel"
  * (support.microsoft.com/en-us/teams/teams-channels/send-or-reply-to-a-channel-message-in-microsoft-teams, read 2026-11-29). */
@@ -797,7 +804,7 @@ export function ChannelPosts(props: ChannelPostsProps) {
 const mayReply = (item: ChannelPostView, canReply: boolean) => canReply && item.youMayReply !== false;
 
 function ChannelThreads({ posts, drafts, loading, nameOf, formatTime, trustOf, canPost, canReply = canPost, onUpload, cloudFiles, onPost, onReply, onShowAllReplies, currentUserId,
-  onEdit, onDelete, onOwnerDelete, onBotDelete, onReact, onSave, postLink, onOpenInWindow, mentionItems, onFollow, onPin, pinnedIds, otherChannels, postChannels, onJoinMeeting, newSince, scheduled, older, linked }: ChannelPostsProps) {
+  onEdit, onDelete, onOwnerDelete, onBotDelete, onReact, onSave, postLink, onOpenInWindow, mentionItems, onFollow, onPin, pinnedIds, otherChannels, postChannels, onCreatePoll, onPraise, onJoinMeeting, newSince, scheduled, older, linked }: ChannelPostsProps) {
   const { t } = useTranslation();
   const actions: MessageActions = { currentUserId, onEdit, onDelete, onOwnerDelete, onBotDelete, onReact, onSave, postLink, onOpenInWindow, nameOf, formatTime, mentionItems, otherChannels, postChannels, trustOf };
   const { body, setBody, editor, reset, start, open: openWith } = useBody();
@@ -839,6 +846,7 @@ function ChannelThreads({ posts, drafts, loading, nameOf, formatTime, trustOf, c
               onClick={() => { setOpen(item.repliedInPostId!); onShowAllReplies(item.repliedInPostId!); }}>{t("posts.repliedInThread")}</button>}
             {item.meetingId && <p className="bc-post-meeting"><span>{t(item.meetingLive ? "posts.meetingOn" : "posts.meetingOver")}</span>
               {item.meetingLive && onJoinMeeting && <button type="button" className="bc-people-primary" onClick={() => onJoinMeeting(item.postId)}>{t("meeting.join")}</button>}</p>}
+            <PostHeading item={item} />
             <MessageBlock postId={item.postId} message={item.post} actions={actions} root />
             {newLine.newRepliesNote(item)}
             <button type="button" className="bc-post-reply-link" aria-expanded={open === item.postId}
@@ -872,6 +880,8 @@ function ChannelThreads({ posts, drafts, loading, nameOf, formatTime, trustOf, c
               attachments.attach(chosen);
             }} /></label>}
           {cloudFiles && <CloudAttach cloud={cloudFiles} attachments={attachments} />}
+          {onCreatePoll && <button type="button" className="bc-chat-action" onClick={onCreatePoll}>{t("poll.new")}</button>}
+          {onPraise && <button type="button" className="bc-chat-action" onClick={onPraise}>{t("praise.title")}</button>}
           <button type="submit" className="bc-people-primary" disabled={busy || (!body.text.trim() && attachments.files.length === 0 && attachments.pending.length === 0)} aria-label={t(later.active ? "composer.schedule" : "posts.send")}><SendOutlined aria-hidden="true" /></button>
         </div>
         {emoji.picker}{sticker.picker}{clip.recorder}{choices.note}{later.field}
@@ -886,6 +896,7 @@ function ChannelThreads({ posts, drafts, loading, nameOf, formatTime, trustOf, c
         {onPin && <button type="button" className="bc-post-reply-link" aria-pressed={pinnedIds?.has(thread.postId) === true}
           onClick={() => void onPin(thread.postId, !pinnedIds?.has(thread.postId))}>{t(pinnedIds?.has(thread.postId) ? "posts.unpin" : "posts.pin")}</button>}
         <button type="button" className="bc-chat-more" aria-label={t("people.close")} onClick={() => setOpen(null)}><CloseOutlined aria-hidden="true" /></button></header>
+      <PostHeading item={thread} />
       <MessageBlock postId={thread.postId} message={thread.post} actions={actions} root />
       <ul className="bc-post-replies" aria-label={t("posts.replies")}>{thread.replies.map((reply) => <li key={reply.id}>
         <MessageBlock postId={thread.postId} message={reply} actions={actions} />
@@ -928,6 +939,8 @@ function ChannelPostList({ posts, drafts, loading, nameOf, formatTime, trustOf, 
   const emoji = useEmojiButton(editor);
   const [uploading, setUploading] = useState(false);
   const withFiles = attachments.files.length > 0 || attachments.pending.length > 0;
+  // Files stay in one channel (T-1003): Microsoft names only messages and announcements for several, and advises a link for a file.
+  const filesStay = withFiles && Boolean(alsoIn?.size);
   // A post for several channels goes now: each channel has its own rules, and one of them could refuse it later.
   const later = useSendLater(scheduled?.onSchedule !== undefined && alsoIn === null);
   const sendAt = useRef<string | null>(null);
@@ -935,7 +948,7 @@ function ChannelPostList({ posts, drafts, loading, nameOf, formatTime, trustOf, 
     const fileIds = await attachments.ready();
     if (sendAt.current) return scheduled!.onSchedule!({ postId: null, subject: subject.trim() || null, text: value, html, sendAt: sendAt.current, attachmentIds: fileIds,
       announcementColor: announcement, announcementImageId: announcement ? bannerImage?.id ?? null : null, ...choices.options });
-    return onPost(subject.trim() || null, value, announcement, announcement || fileIds.length > 0 ? [] : [...(alsoIn ?? [])],
+    return onPost(subject.trim() || null, value, announcement, [...(alsoIn ?? [])],
       fileIds, html, ...postExtras(announcement && bannerImage ? bannerImage.id : null, choices.options));
   });
   const sticker = useStickerButton((text, html) => onPost(null, text, null, [], [], html));
@@ -978,24 +991,25 @@ function ChannelPostList({ posts, drafts, loading, nameOf, formatTime, trustOf, 
         onChange={(html, text) => setBody({ html, text })} onSubmit={() => form.current?.requestSubmit()} {...shareContact.editorProps} />
       {shareContact.dialog}
       <AttachmentChips attachments={attachments} />
-      {alsoIn !== null && announcement === null && <fieldset className="bc-team-choice"><legend>{t("posts.crossPostTo")}</legend>
+      {alsoIn !== null && <fieldset className="bc-team-choice"><legend>{t("posts.crossPostTo")}</legend>
         {otherChannels.map((channel) => <label key={channel.id}><input type="checkbox" checked={alsoIn.has(channel.id)}
           onChange={(event) => setAlsoIn((current) => { const next = new Set(current); if (event.target.checked) next.add(channel.id); else next.delete(channel.id); return next; })} />{channel.label}</label>)}
       </fieldset>}
+      {filesStay && <p className="bc-composer-error" role="alert">{t("posts.crossPostNoFiles")}</p>}
       {choices.note}{later.field}
       <div className="bc-post-new-actions">
         {format.button}{emoji.button}{sticker.button}{clip.button}{later.button}{choices.buttons}
         {onUpload && <label className="bc-chat-action bc-post-attach"><PaperClipOutlined aria-hidden="true" />{t("posts.attach")}
           <input type="file" multiple className="bc-teams-sr" onChange={(event) => { attachments.attach(event.target.files ? Array.from(event.target.files) : null); event.target.value = ""; }} /></label>}
         {cloudFiles && <CloudAttach cloud={cloudFiles} attachments={attachments} />}
-        {otherChannels.length > 0 && announcement === null && !withFiles && !later.active && <label className="bc-team-toggle bc-post-cross"><input type="checkbox" checked={alsoIn !== null}
+        {otherChannels.length > 0 && (alsoIn !== null || !withFiles) && !later.active && <label className="bc-team-toggle bc-post-cross"><input type="checkbox" checked={alsoIn !== null}
           onChange={(event) => setAlsoIn(event.target.checked ? new Set() : null)} />{t("posts.crossPost")}</label>}
         {onCreatePoll && <button type="button" className="bc-chat-action" onClick={onCreatePoll}>{t("poll.new")}</button>}
         {onPraise && <button type="button" className="bc-chat-action" onClick={onPraise}>{t("praise.title")}</button>}
         {written && drafts && <button type="button" className="bc-chat-action" disabled={busy} onClick={startOver}>{t("posts.discardDraft")}</button>}
         {/* Closing keeps what is written: the editor opens with it again. */}
         <button type="button" className="bc-chat-action" disabled={busy} onClick={() => { openWith(body.html, body.text); setComposing(false); }}>{t(written && drafts ? "posts.closeDraft" : "posts.cancel")}</button>
-        <button type="submit" className="bc-people-primary" disabled={busy || uploading || (!body.text.trim() && !withFiles) || (announcement !== null && !subject.trim())}>{t(later.active ? "composer.schedule" : "posts.publish")}</button>
+        <button type="submit" className="bc-people-primary" disabled={busy || uploading || filesStay || (!body.text.trim() && !withFiles) || (announcement !== null && !subject.trim())}>{t(later.active ? "composer.schedule" : "posts.publish")}</button>
       </div>
       {emoji.picker}{sticker.picker}{clip.recorder}
       {(later.error || error || sticker.error || attachments.failed) && <p className="bc-composer-error" role="alert">{later.error ?? error ?? sticker.error ?? attachments.failed}</p>}
@@ -1013,8 +1027,7 @@ function ChannelPostList({ posts, drafts, loading, nameOf, formatTime, trustOf, 
       : <PostList newestFirst={newestFirst} className="bc-post-list">{!newestFirst && older?.more && older.gap === null && <OlderPosts key="older" older={older} loaded={posts.length} />}{ordered.map((item) => <Fragment key={item.postId}>
         {newestFirst && older?.more && older.gap === item.postId && <OlderPosts older={older} loaded={posts.length} />}<li>{item.postId === newLine.before && newLine.element}{isNotice(item.post) ? <Notice message={item.post} nameOf={nameOf} formatTime={formatTime} /> : <>
         <article className="bc-post" aria-label={item.subject ?? t("posts.untitled", { name: nameOf(item.post.senderId) })}>
-          {item.announcementColor ? <Banner color={item.announcementColor} imageId={item.announcementImageId}><small>{t("posts.announcement")}</small>{item.subject}</Banner>
-            : item.subject && <h3>{item.subject}</h3>}
+          <PostHeading item={item} />
           {item.meetingId && <p className="bc-post-meeting"><span>{t(item.meetingLive ? "posts.meetingOn" : "posts.meetingOver")}</span>
             {item.meetingLive && onJoinMeeting && <button type="button" className="bc-people-primary" onClick={() => onJoinMeeting(item.postId)}>{t("meeting.join")}</button>}</p>}
           <MessageBlock postId={item.postId} message={item.post} actions={actions} root />

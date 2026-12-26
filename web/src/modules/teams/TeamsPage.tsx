@@ -827,7 +827,8 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
           const team = list.find((item) => item.channels.some((channel) => channel.id === channelId))!;
           return { teamId: team.channels.find((channel) => channel.id === channelId)!.hostTeamId ?? team.id, channelId };
         })];
-        await withMessageId(["posts", targets, subject, text, html, options], (clientMessageId) => api.crossPost(clientMessageId, targets, subject, text, html ?? null, options));
+        await withMessageId(["posts", targets, subject, text, html, announcementColor, announcementImageId, options], (clientMessageId) => api.crossPost(clientMessageId, targets, subject,
+          text, html ?? null, { ...options, ...(announcementColor ? { announcementColor, announcementImageId: announcementImageId ?? null } : {}) }));
         await queryClient.invalidateQueries({ queryKey: ["teams"] });
         return;
       }
