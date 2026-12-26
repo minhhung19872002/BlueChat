@@ -150,6 +150,7 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
     public DbSet<PushMessage> PushMessages => Set<PushMessage>();
 
     public DbSet<PostFollow> PostFollows => Set<PostFollow>();
+    public DbSet<PostReadMark> PostReadMarks => Set<PostReadMark>();
 
     public DbSet<ActivityDigest> ActivityDigests => Set<ActivityDigest>();
 
@@ -966,6 +967,13 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 
+        b.Entity<PostReadMark>(e =>
+        {
+            e.ToTable("post_read_marks", "team");
+            e.HasIndex(x => new { x.TenantId, x.PostId, x.UserId }).IsUnique().HasFilter("deleted_at IS NULL");
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
         b.Entity<PushSubscription>(e =>
         {
             e.ToTable("subscriptions", "push");
@@ -1190,6 +1198,8 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
         b.Entity<ChannelPreference>(e =>
         {
             e.ToTable("channel_preferences", "team");
+            // Who follows a channel's new posts, asked at each post and reply (T-981).
+            e.HasIndex(x => new { x.TenantId, x.ChannelId }).HasFilter("follow_new_posts_since IS NOT NULL AND deleted_at IS NULL");
             e.HasIndex(x => new { x.UserId, x.ChannelId }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasIndex(x => new { x.TenantId, x.UserId });
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);

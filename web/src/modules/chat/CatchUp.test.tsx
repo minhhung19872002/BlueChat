@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../i18n";
 
 const api = { messages: vi.fn(), markConversationRead: vi.fn(), listAction: vi.fn(), sendMessage: vi.fn(),
-  followedPosts: vi.fn(() => Promise.resolve([] as unknown[])), activity: vi.fn(() => Promise.resolve([] as unknown[])), activityRead: vi.fn() };
+  followedPosts: vi.fn(() => Promise.resolve([] as unknown[])), activity: vi.fn(() => Promise.resolve([] as unknown[])), activityRead: vi.fn(), markFollowedPost: vi.fn() };
 vi.mock("../../api/client", () => ({ api }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
@@ -101,6 +101,23 @@ describe("Catch up (T-516)", () => {
     expect(await screen.findByText("You're all caught up.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     await waitFor(() => expect(api.activityRead).toHaveBeenCalledWith("a2", false));
+  });
+
+  it("marks the post itself when it is followed through its channel, which has no activity entries (T-981)", async () => {
+    api.followedPosts.mockResolvedValue([{ teamId: "t1", teamName: "Launch", channelId: "ch1", channelName: "General", postId: "p1", subject: "Release plan", text: "Plan",
+      authorId: "ann", lastActivityAt: "2026-12-14T10:00:00Z", unread: 2, byChannel: true }]);
+    api.activity.mockResolvedValue([]);
+    api.activityRead.mockClear();
+    api.markFollowedPost.mockResolvedValue({});
+    render(<QueryClientProvider client={new QueryClient()}>
+      <CatchUp conversations={[]} titleOf={(id) => id} nameOf={() => "Ann"} onOpen={() => undefined} onOpenPost={() => undefined} onClose={() => undefined} />
+    </QueryClientProvider>);
+    expect((await screen.findByRole("article", { name: "Release plan" })).textContent).toContain("2");
+    fireEvent.click(screen.getByRole("button", { name: "Mark as read" }));
+    await waitFor(() => expect(api.markFollowedPost).toHaveBeenCalledWith("p1", true));
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(api.markFollowedPost).toHaveBeenLastCalledWith("p1", false));
+    expect(api.activityRead).not.toHaveBeenCalled();
   });
 
   it("shows a dot when more arrives after everything was caught up, and deals it (T-522)", async () => {

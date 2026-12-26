@@ -512,6 +512,18 @@ public sealed class ActivityFeed(BlueChatDbContext db, ICurrentUser currentUser,
     }
 }
 
+/// <summary>Keeps how far a person marked a post read (T-981), in one statement so two windows never collide.</summary>
+public static class PostReadMarks
+{
+    public static Task SetAsync(BlueChatDbContext db, Guid tenantId, Guid postId, Guid channelId, Guid userId, long readSequence, DateTimeOffset now,
+        CancellationToken ct) => db.Database.ExecuteSqlAsync($"""
+            INSERT INTO team.post_read_marks (id, tenant_id, post_id, channel_id, user_id, read_sequence, marked_at, created_at, created_by, updated_at, updated_by)
+            VALUES ({Guid.CreateVersion7()}, {tenantId}, {postId}, {channelId}, {userId}, {readSequence}, {now}, {now}, {userId}, {now}, {userId})
+            ON CONFLICT (tenant_id, post_id, user_id) WHERE deleted_at IS NULL
+            DO UPDATE SET read_sequence = EXCLUDED.read_sequence, marked_at = EXCLUDED.marked_at, updated_at = EXCLUDED.updated_at, updated_by = EXCLUDED.updated_by
+            """, ct);
+}
+
 /// <summary>Writes a post follow without racing: INSERT … ON CONFLICT on the unique (tenant, post, user) of live rows.</summary>
 public static class PostFollows
 {

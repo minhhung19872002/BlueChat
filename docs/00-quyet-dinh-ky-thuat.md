@@ -3285,3 +3285,16 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   xem 1366×768. 12 ô đều chạy khoảng 20 khung/giây, đúng hình của từng người; có người rời, tối đa 9 và lật trang, cỡ điện thoại, nối lại, màn hình
   chia sẻ, người chỉ xem ở nút biên (D62) đều đạt. Cuộc họp mã hoá đầu cuối ba người: tăng lên 17 khe vẫn giải mã nhau.
 - Chưa đo: 49 camera thật, camera 720p có simulcast trên trang lớn, mạng xấu với trang lớn, tải của nút khi nhiều người cùng xem trang lớn, Firefox.
+## D143. Theo dõi mọi bài đăng mới của kênh: tính khi đọc (2026-12-26, T-981)
+
+- Kênh có thể có 25.000 người, nên bài mới không ghi một dòng theo dõi cho mỗi người. `team.channel_preferences.follow_new_posts_since` giữ lúc bật (rỗng
+  là tắt). Bài được theo dõi theo kênh = bài tạo từ lúc đó trở đi mà người đó chưa có dòng `team.post_follows` nào; có dòng thì dòng đó quyết định, nên
+  bỏ theo dõi một bài luôn thắng. Luật nằm ở `PostFollowing`; danh sách, số trên nút Nhóm, bài trong kênh và Khám phá cùng dùng.
+- Dòng Hoạt động chỉ xét `team.post_follows` như trước, nên cài đặt này không thêm mục Hoạt động, thông báo hay thư, và người không bật không đổi gì.
+- Bài theo kênh không có mục Hoạt động để đánh dấu đã đọc: trả lời chưa đọc là trả lời của người khác sau lần cuối mở kênh. Tự đánh dấu đã đọc hoặc chưa
+  đọc một bài thì ghi `team.post_read_marks` (một dòng mỗi người mỗi bài, chỉ khi bấm); lần mở kênh sau đó lại được tính thay.
+- Tắt thì mọi bài theo kênh rời mục, bật lại thì tính từ lúc bật lại. Tắt tiếng kênh thì tạm ngừng, bỏ tắt tiếng thì có lại. Mất quyền đọc kênh thì bài không
+  hiện (`ChannelReaders.Readable`).
+- Sự kiện `channel.activity` gửi cho người bật cài đặt có thêm `followed: true`; chỉ những cửa sổ đó tải lại danh sách và số.
+- Dữ liệu: bảng mới chỉ có mã và số thứ tự, không có nội dung. Tin bị xoá, kể cả do hạn lưu giữ, không còn được đếm; xoá tổ chức thì xoá theo `tenant_id`.
+- Kiểm: `FollowNewPostsTests`. Chưa đo tốc độ với kênh rất lớn.

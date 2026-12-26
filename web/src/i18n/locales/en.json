@@ -1146,6 +1146,8 @@
     "notifyMute": "Mute",
     "notifyLevel": "Notify me about",
     "notifyTagMentions": "Tag mentions",
+    "followNewPosts": "Follow all new posts",
+    "followNewPostsHint": "From now on, replies to every new post show under “{view}”. Nothing is added to Activity.",
     "notifyMuteHint": "Muted: nothing from this channel reaches you except an @mention of you by name.",
     "externalTitle": "Channels of other organisations",
     "externalHost": "hosted by {name}",
