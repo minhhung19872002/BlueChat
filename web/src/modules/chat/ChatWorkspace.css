@@ -224,7 +224,7 @@ button.bc-chat-status-mark { border: 0; background: transparent; cursor: pointer
 .bc-remind-menu { position: absolute; z-index: 5; inset-block-start: 100%; inset-inline-end: 0; display: flex; flex-direction: column; align-items: stretch; gap: 0.15rem;
   min-inline-size: 12rem; padding: 0.3rem; background: var(--bc-surface); border: 1px solid var(--bc-border); border-radius: 0.5rem; box-shadow: 0 4px 12px rgb(0 0 0 / 0.16); }
 /* Where the buttons stand under the message (touch), the menu opens from the message's edge: from its button it ran off the screen (BUG-286). */
-@media (hover: none), (max-width: 720px) {
+@media (max-width: 720px), (hover: none) {
   .bc-chat-actions .bc-remind { position: static; }
   .bc-chat-actions .bc-remind-menu { inset-inline: 0 auto; }
   .bc-chat-message.is-own .bc-chat-actions .bc-remind-menu { inset-inline: auto 0; }

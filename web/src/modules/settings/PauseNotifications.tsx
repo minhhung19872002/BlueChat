@@ -1,17 +1,13 @@
 import { Button, Form, Select } from "antd";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { dateFormat, readerTime } from "../../format";
 
 /** How long a pause lasts: minutes, or "tomorrow" (8:00 the next morning, local time). */
 export const PAUSE_CHOICES = ["30", "60", "120", "240", "tomorrow"] as const;
 
 export function pauseEnd(choice: (typeof PAUSE_CHOICES)[number], now = new Date()): string {
-  if (choice === "tomorrow") {
-    const end = new Date(now);
-    end.setDate(end.getDate() + 1);
-    end.setHours(8, 0, 0, 0);
-    return end.toISOString();
-  }
+  if (choice === "tomorrow") return readerTime(now, 1, 8 * 60).toISOString();
   return new Date(now.getTime() + Number(choice) * 60_000).toISOString();
 }
 
@@ -33,7 +29,7 @@ export function PauseNotifications({ until, onChange }: { until: string | null; 
   return <Form.Item label={t("settings.pauseAll")} htmlFor="bc-pause-all" extra={t("settings.pauseAllHelp")}>
     {paused
       ? <span className="bc-pause-all" role="status">
-        {t("settings.pausedUntil", { time: new Date(end).toLocaleString(i18n.language, { weekday: "short", hour: "2-digit", minute: "2-digit" }) })}{" "}
+        {t("settings.pausedUntil", { time: dateFormat(i18n.language, { weekday: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(end)) })}{" "}
         <Button size="small" onClick={() => onChange(null)}>{t("settings.resumeNotifications")}</Button>
       </span>
       : <Select id="bc-pause-all" value={null} placeholder={t("settings.pauseFor")} style={{ minWidth: 220 }}

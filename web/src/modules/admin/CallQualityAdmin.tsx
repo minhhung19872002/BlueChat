@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { dateFormat } from "../../format";
 import { reportsApi } from "../../api/reports";
 import { useSession } from "../../store/session";
 
@@ -26,7 +27,7 @@ export function CallQualityAdmin() {
   const summary = useQuery({ queryKey: ["admin-call-quality", days], queryFn: () => reportsApi.callQuality(from.toISOString(), to.toISOString()) });
   const [call, setCall] = useState<string | null>(null);
   const detail = useQuery({ queryKey: ["admin-call-quality-call", call], queryFn: () => reportsApi.callQualityOfCall(call!), enabled: call !== null });
-  const when = new Intl.DateTimeFormat(i18n.language, { dateStyle: "short", timeStyle: "short" });
+  const when = dateFormat(i18n.language, { dateStyle: "short", timeStyle: "short" });
   // A week is named by its Monday, a UTC date (the server groups in UTC).
   const week = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeZone: "UTC" });
   const s = summary.data;

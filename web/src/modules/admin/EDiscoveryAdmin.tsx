@@ -1,6 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { dateFormat } from "../../format";
 import { ApiError } from "../../api/client";
 import { ediscoveryApi, RetentionLocation, type EDiscoveryQuery } from "../../api/compliance";
 
@@ -26,7 +27,7 @@ export function EDiscoveryAdmin() {
       URL.revokeObjectURL(url);
     },
   });
-  const when = new Intl.DateTimeFormat(i18n.language, { dateStyle: "short", timeStyle: "short" });
+  const when = dateFormat(i18n.language, { dateStyle: "short", timeStyle: "short" });
   const failed = search.error ?? download.error;
   return (
     <section className="bc-admin-section" aria-label={t("admin.ediscovery.title")}>

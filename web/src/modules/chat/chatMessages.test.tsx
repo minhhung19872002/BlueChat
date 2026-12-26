@@ -123,6 +123,15 @@ describe("chat messages", () => {
     await vi.waitFor(() => expect(onEdit).toHaveBeenCalledWith("m1", "hello", expect.anything(), 0));
   });
 
+  it("Sent or Seen is the last line of a message, under what it forwards and its reactions (BUG-322)", () => {
+    const view = { ...toMessageView({ ...base, bodyText: "FYI", reactions: [{ emoji: "👍", userIds: ["u2"] }],
+      forwarded: [{ conversationId: "c0", messageId: "f", senderId: "u3", sentAt: base.sentAt, bodyHtml: "x", bodyText: "the plan" }] }, "me", t), status: "seen" as const };
+    render(<ChatWorkspace conversations={[{ id: "c1", title: "Group" }]} selectedId="c1" messages={[view]} onSend={vi.fn()} />);
+    const receipt = screen.getByText("chat.seen");
+    for (const above of [document.querySelector(".bc-chat-forwarded")!, document.querySelector(".bc-chat-reactions")!])
+      expect(above.compareDocumentPosition(receipt) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("offers no message actions in a chat the user has left", () => {
     render(<ChatWorkspace conversations={[{ id: "c1", title: "Group", readOnlyNotice: "chat.left" }]} selectedId="c1"
       messages={[{ id: "own", author: "you", text: "old", files: [], own: true }]} onEdit={vi.fn()} onDelete={vi.fn()} onReact={vi.fn()} />);

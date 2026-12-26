@@ -2,6 +2,7 @@ import { Modal } from "antd";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { dateFormat } from "../../format";
 import { ApiError } from "../../api/errors";
 import { PRAISE_BADGES, PRAISE_MAX_NOTE, PRAISE_MAX_PEOPLE, praiseApi, type NewPraise } from "../../api/praise";
 import "./PraiseDialog.css";
@@ -43,7 +44,7 @@ export function PraiseDialog({ open, people, onSend, onClose }: {
       setBusy(false);
     }
   };
-  const date = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium" });
+  const date = dateFormat(i18n.language, { dateStyle: "medium" });
   const glyph = (key: string) => PRAISE_BADGES.find((b) => b.key === key)?.glyph ?? "";
   return (
     <Modal open={open} title={t("praise.title")} onCancel={onClose} okText={previewing ? t("praise.send") : t("praise.preview")} cancelText={t("poll.cancel")}

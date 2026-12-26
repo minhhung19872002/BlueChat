@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ScheduledList, toLocalInput } from "./ScheduledList";
+import { localInput } from "../../format";
+import { ScheduledList } from "./ScheduledList";
 
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 
@@ -13,7 +14,7 @@ const items = [
 describe("ScheduledList", () => {
   afterEach(cleanup);
   it("formats a time for the local date-time field", () => {
-    const local = toLocalInput(future.toISOString());
+    const local = localInput(future);
     expect(new Date(local).getTime()).toBe(Math.floor(future.getTime() / 60_000) * 60_000);
   });
 
@@ -25,7 +26,7 @@ describe("ScheduledList", () => {
     fireEvent.click(screen.getByRole("button", { name: "chat.editScheduled" }));
     fireEvent.change(screen.getByRole("textbox", { name: "chat.scheduledText" }), { target: { value: " sooner " } });
     const at = new Date(Date.now() + 7_200_000);
-    fireEvent.change(screen.getByLabelText("composer.sendAt"), { target: { value: toLocalInput(at.toISOString()) } });
+    fireEvent.change(screen.getByLabelText("composer.sendAt"), { target: { value: localInput(at) } });
     fireEvent.click(screen.getByRole("button", { name: "chat.save" }));
     await vi.waitFor(() => expect(onUpdate).toHaveBeenCalledTimes(1));
     expect(onUpdate.mock.calls[0]![0]).toBe("s1");

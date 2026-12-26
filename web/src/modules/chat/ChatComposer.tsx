@@ -1,3 +1,4 @@
+import { dateFormat, fromLocalInput, localInput } from "../../format";
 import { useFileDrop } from "./useFileDrop";
 import { usePresence } from "../../presence/presenceStore";
 import { ClockCircleOutlined, CloudOutlined, CodeOutlined, FontSizeOutlined, PlusOutlined, PaperClipOutlined, SendOutlined, SmileOutlined, BarChartOutlined, TrophyOutlined, PictureOutlined, VideoCameraOutlined } from "@ant-design/icons";
@@ -212,7 +213,7 @@ export function ChatComposer({ chatId, onSend, onTyping, hint, attachmentsEnable
     inFlight.current = true;
     setSending(true);
     try {
-      const when = new Date(sendAt);
+      const when = fromLocalInput(sendAt);
       if (!sendAt || Number.isNaN(when.getTime()) || when.getTime() <= Date.now()) throw new Error("send_at_invalid");
       await onSchedule(message, when);
       setScheduling(false);
@@ -378,8 +379,8 @@ export function ChatComposer({ chatId, onSend, onTyping, hint, attachmentsEnable
       {showStickers && <StickerPicker disabled={sending} onClose={() => setShowStickers(false)} onPick={(sticker) => void sendSticker(sticker)} />}
       {suggestion && suggestScheduleFor && <div className="bc-composer-suggest" role="note">
         <span>{t("composer.suggestSchedule", { name: suggestScheduleFor.name,
-          time: suggestion.toLocaleString(i18n?.language, { weekday: "short", hour: "numeric", minute: "2-digit" }) })}</span>
-        <button type="button" onClick={() => { setSendAt(localInputValue(suggestion)); setScheduling(true); }}>{t("composer.suggestScheduleYes")}</button>
+          time: dateFormat(i18n?.language, { weekday: "short", hour: "numeric", minute: "2-digit" }).format(suggestion) })}</span>
+        <button type="button" onClick={() => { setSendAt(localInput(suggestion)); setScheduling(true); }}>{t("composer.suggestScheduleYes")}</button>
         <button type="button" aria-label={t("composer.suggestScheduleNo")} onClick={() => setSuggestionDismissed(true)}>×</button>
       </div>}
       {onTheWay > 0 && <p className="bc-composer-sending" role="status">{t("composer.sending")}</p>}
@@ -422,12 +423,6 @@ function textOf(html: string): string {
   const template = document.createElement("template");
   template.innerHTML = html;
   return template.content.textContent ?? "";
-}
-
-/** A time as a datetime-local field's value, in this computer's time zone. */
-export function localInputValue(when: Date): string {
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return `${when.getFullYear()}-${pad(when.getMonth() + 1)}-${pad(when.getDate())}T${pad(when.getHours())}:${pad(when.getMinutes())}`;
 }
 
 /** The server's reason for refusing a message (a 4xx with a title), or true when it simply failed. */

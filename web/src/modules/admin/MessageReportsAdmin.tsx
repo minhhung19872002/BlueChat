@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { dateFormat } from "../../format";
 import { ApiError } from "../../api/client";
 import { messageReportsApi, REPORT_REASONS, REPORT_STATUSES, type MessageReport } from "../../api/messageReports";
 import { csv, saveCsv } from "../../api/securityDetections";
@@ -29,7 +30,7 @@ export function MessageReportsAdmin({ canEdit }: { canEdit: boolean }) {
     mutationFn: ({ id, outcome }: { id: string; outcome: 1 | 2 }) => messageReportsApi.review(id, outcome, notes[id] ?? ""),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["admin", "message-reports"] }),
   });
-  const when = new Intl.DateTimeFormat(i18n.language, { dateStyle: "short", timeStyle: "short" });
+  const when = dateFormat(i18n.language, { dateStyle: "short", timeStyle: "short" });
   return <section className="bc-admin-section" aria-label={t("admin.reports.title")}>
     <h2>{t("admin.reports.title")}</h2>
     <p>{t("admin.reports.intro")}</p>

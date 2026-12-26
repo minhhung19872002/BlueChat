@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { dateFormat } from "../../format";
 import { ApiError } from "../../api/client";
 import { webhooksApi, type IncomingWebhook, type WebhookTarget } from "../../api/webhooks";
 import "../calendar/CalendarWorkspace.css";
@@ -18,7 +19,7 @@ export function WebhooksDialog({ target, onClose }: { target: WebhookTarget; onC
   const [name, setName] = useState("");
   const [created, setCreated] = useState<IncomingWebhook | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const when = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" });
+  const when = dateFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" });
   const run = (work: Promise<unknown>) => void work.then(() => queryClient.invalidateQueries({ queryKey: key }))
     .catch((e: unknown) => setError(e instanceof ApiError && e.title ? e.title : t("error.generic")));
   return (

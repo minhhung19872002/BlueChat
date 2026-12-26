@@ -3,6 +3,7 @@ import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
+import { dateFormat } from "../../format";
 import { api } from "../../api/client";
 import { intoView } from "./intoView";
 import type { DiscoverPost, UserSettings } from "../../api/types";
@@ -64,7 +65,7 @@ export function DiscoverPanel() {
       .then(() => queryClient.invalidateQueries({ queryKey: ["me", "followed-posts"] }))
       .catch(() => setFollowing((map) => ({ ...map, [post.postId]: !next })));
   };
-  const when = (at: string) => new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" }).format(new Date(at));
+  const when = (at: string) => dateFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" }).format(new Date(at));
   const names = labels();
   const hiddenRows = (["discoverHiddenPosts", "discoverHiddenPeople", "discoverHiddenChannels"] as const).flatMap((key) =>
     (settings[key] ?? []).map((id) => ({ key, id, name: names[id] ?? t("discover.unknown") })));

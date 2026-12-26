@@ -2,6 +2,7 @@ import { VideoCameraOutlined, AudioOutlined } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
+import { dateFormat } from "../../format";
 import { request } from "../../api/client";
 import { callDuration } from "../../media/duration";
 
@@ -18,8 +19,8 @@ export function ChatRecordings({ conversationId, channel }: { conversationId?: s
   const list = useQuery({ queryKey: ["recordings-list", url], queryFn: () => request<ChatRecording[]>("GET", url), retry: false });
   const items = list.data ?? [];
   if (items.length === 0) return null;
-  const date = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" });
-  const day = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium" });
+  const date = dateFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" });
+  const day = dateFormat(i18n.language, { dateStyle: "medium" });
   return <section className="bc-chat-recordings" aria-label={t("recording.inChat")}>
     <h3>{t("recording.inChat")}</h3>
     <ul>{items.map((r) => <li key={r.id}>

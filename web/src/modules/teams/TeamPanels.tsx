@@ -1,5 +1,6 @@
 import { CloseOutlined } from "@ant-design/icons";
 import { useEffect, useState, type ReactNode } from "react";
+import { dateFormat } from "../../format";
 import { PersonFace } from "../../presence/PersonPhoto";
 import { useTranslation } from "react-i18next";
 import { ApiError } from "../../api/client";
@@ -408,7 +409,7 @@ export function ChannelMembersPanel({ channelName, members, teamMembers, current
   const [teamOwner, setTeamOwner] = useState<Person[]>([]);
   const [ownerTeams, setOwnerTeams] = useState<{ id: string; name: string }[] | null>(null);
   const { i18n } = useTranslation();
-  const day = (iso: string) => new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium" }).format(new Date(iso));
+  const day = (iso: string) => dateFormat(i18n.language, { dateStyle: "medium" }).format(new Date(iso));
   const pickOwner = (people: Person[]) => {
     const last = people.slice(-1);
     setTeamOwner(last);
@@ -546,7 +547,7 @@ export function TeamManagePanel({ team, members, currentUserId, deleted, search,
   const { error, busy, run } = useAction();
   const canRestore = !team.archived && (owner || (team.myRole === TeamRole.Member && team.settings.membersCanDeleteRestoreChannels));
   const editable = owner && !team.archived;
-  const day = (iso: string) => new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium" }).format(new Date(iso));
+  const day = (iso: string) => dateFormat(i18n.language, { dateStyle: "medium" }).format(new Date(iso));
   return <Panel title={t("teams.manage", { name: team.name })} onClose={onClose}>
     {team.archived && <p className="bc-teams-archived" role="status">{t("teams.archivedNotice")}</p>}
     {onAnalytics && <button type="button" className="bc-chat-action" onClick={onAnalytics}>{t("teams.analytics.open")}</button>}

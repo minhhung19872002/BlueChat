@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
+import { dateFormat } from "../../format";
 import { externalChannelsApi, type ExternalChannel } from "../../api/externalChannels";
 import { ActivityKind, type ActivityEntry } from "../../api/types";
 
@@ -42,7 +43,7 @@ export function OtherOrgsActivity() {
   if (hosts.length === 0) return null;
   const orgs = activity.data ?? [];
   const unread = orgs.reduce((sum, org) => sum + org.entries.filter((entry) => !entry.read).length, 0);
-  const when = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" });
+  const when = dateFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" });
   return <section className="bc-activity-other-orgs" aria-label={t("activity.otherOrgs")}>
     <button type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
       {t("activity.otherOrgs")}{unread > 0 && <span className="bc-activity-other-count"> · {t("activity.otherOrgsUnread", { count: unread })}</span>}

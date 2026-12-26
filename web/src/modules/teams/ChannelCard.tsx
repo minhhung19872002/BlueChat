@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { dateFormat } from "../../format";
 import { api } from "../../api/client";
 
 /**
@@ -23,7 +24,7 @@ export function ChannelCard({ teamId, channelId, channelName, teamName, kind, la
 }) {
   const { t, i18n } = useTranslation();
   const details = useQuery({ queryKey: ["teams", teamId, "channel", channelId, "details"], queryFn: () => api.channelDetails(teamId, channelId) });
-  const when = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" });
+  const when = dateFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" });
   const data = details.data;
   const owners = data?.members.filter((person) => person.owner) ?? [];
   const others = data?.members.filter((person) => !person.owner) ?? [];

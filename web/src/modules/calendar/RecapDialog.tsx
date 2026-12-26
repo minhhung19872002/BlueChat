@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { dateFormat } from "../../format";
 import { PersonFace } from "../../presence/PersonPhoto";
 import { useNavigate } from "react-router-dom";
 import { meetingsApi, type Meeting } from "../../api/meetings";
@@ -31,7 +32,7 @@ export function RecapDialog({ meeting, onAttendance, onClose, inPage = false }: 
   const [roomCount, setRoomCount] = useState(50);
   const recap = useQuery({ queryKey: ["meeting-recap", meeting.id, roomCount], queryFn: () => meetingsApi.recap(meeting.id, roomCount === 50 ? undefined : roomCount),
     placeholderData: (previous) => previous });
-  const when = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" });
+  const when = dateFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" });
   const r = recap.data;
   // "the event recording, transcript, shared files, notes" (T-728; Microsoft Support "Recap in Microsoft Teams", read 2026-12-16): the files
   // shared in the meeting's chat that I may read; none when I am not in its chat.

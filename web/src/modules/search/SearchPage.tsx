@@ -5,7 +5,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../../api/client";
 import { searchApi, type SearchResults, type SearchFilters } from "../../api/search";
 import { ConversationType, type Team } from "../../api/types";
-import { formatShortDateTime } from "../../format";
+import { formatShortDateTime, fromLocalInput, readerTime } from "../../format";
 import { PersonFace } from "../../presence/PersonPhoto";
 import { useSession } from "../../store/session";
 import { usePeopleSearch } from "../calls/peopleSearch";
@@ -108,8 +108,8 @@ export default function SearchPage() {
     return { scope: kind, limit: PAGE, ...(onlyFiles && kind === "messages" ? { hasFile: true } : {}), ...(mentions && kind === "messages" ? { mentionsMe: true } : {}),
       ...(hideApps && kind === "messages" ? { hideApps: true } : {}),
       ...(dated && sender ? { from: sender.userId } : {}),
-      ...(dated && fromDay ? { after: new Date(`${fromDay}T00:00:00`).toISOString() } : {}),
-      ...(dated && toDay ? { before: new Date(`${toDay}T23:59:59.999`).toISOString() } : {}),
+      ...(dated && fromDay ? { after: fromLocalInput(`${fromDay}T00:00`).toISOString() } : {}),
+      ...(dated && toDay ? { before: new Date(readerTime(fromLocalInput(`${toDay}T12:00`), 1, 0).getTime() - 1).toISOString() } : {}),
       ...(placed && teamId ? { teamId } : {}), ...(placed && channelId ? { channelId } : {}), ...(placed && chatId ? { chatId } : {}),
       ...(dated && syntax.subject ? { subject: syntax.subject } : {}) };
   };

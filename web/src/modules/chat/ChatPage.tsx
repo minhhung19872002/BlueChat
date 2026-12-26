@@ -1,3 +1,4 @@
+import { dateFormat } from "../../format";
 import { withMessageId } from "../../api/messageId";
 import { useAskBeforeLeaving } from "./useAskBeforeLeaving";
 import { RemindersPanel, useReminders } from "./Reminders";
@@ -377,7 +378,7 @@ export default function ChatPage() {
       : { id: selectedChat.id, sequence: selectedChat.unreadCount > 0 ? selectedChat.lastReadSequence + 1 : null });
   }, [selectedChat]);
   const firstUnread = unreadAtOpen?.id === selectedId ? unreadAtOpen.sequence : null;
-  const formatWhen = useCallback((iso: string) => new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso)), [i18n.language]);
+  const formatWhen = useCallback((iso: string) => dateFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso)), [i18n.language]);
   const searchResults = useMemo(() => (search.data ?? []).map((message) => ({
     id: message.id, sequence: message.sequence, author: person(message.senderId), text: message.bodyText, when: formatWhen(message.sentAt),
     files: message.attachments.map((attachment) => attachment.name),

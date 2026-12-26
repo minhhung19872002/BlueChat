@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useMutation } from "@tanstack/react-query";
 import { Fragment, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { dateFormat, fromLocalInput, readerTime } from "../../format";
 import { auditApi, type AuditFilter, type AuditRow } from "../../api/audit";
 
 const PAGE = 100;
@@ -51,9 +52,9 @@ export function AuditAdmin() {
     getNextPageParam: (last) => (last.length === PAGE ? last[last.length - 1]!.id : undefined),
   });
   const verify = useMutation({ mutationFn: auditApi.verify });
-  const when = new Intl.DateTimeFormat(i18n.language, { dateStyle: "short", timeStyle: "medium" });
+  const when = dateFormat(i18n.language, { dateStyle: "short", timeStyle: "medium" });
   // Dates are whole days in the browser's zone, sent as instants.
-  const day = (value: string | undefined, end: boolean) => value ? new Date(`${value}T00:00:00`).getTime() + (end ? 86_400_000 : 0) : undefined;
+  const day = (value: string | undefined, end: boolean) => value ? readerTime(fromLocalInput(`${value}T12:00`), end ? 1 : 0, 0).getTime() : undefined;
   return (
     <section className="bc-admin-section" aria-label={t("admin.audit.title")}>
       <h2>{t("admin.audit.title")}</h2>

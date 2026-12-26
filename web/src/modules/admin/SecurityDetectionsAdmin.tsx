@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { dateFormat } from "../../format";
 import { ApiError } from "../../api/client";
 import { DETECTION_KINDS, detectionsCsv, saveCsv, securityDetectionsApi } from "../../api/securityDetections";
 
@@ -20,7 +21,7 @@ export function SecurityDetectionsAdmin() {
   // The end day is included: the period runs to the start of the next day.
   const end = to ? day(new Date(new Date(`${to}T00:00:00Z`).getTime() + 86_400_000)) : "";
   const list = useQuery({ queryKey: ["admin", "security-detections", kind, from, end], queryFn: () => securityDetectionsApi.list(kind, from, end) });
-  const when = new Intl.DateTimeFormat(i18n.language, { dateStyle: "short", timeStyle: "short" });
+  const when = dateFormat(i18n.language, { dateStyle: "short", timeStyle: "short" });
   const kindName = (value: number) => t(`admin.detections.kinds.${DETECTION_KINDS[value] ?? "blockedFile"}`);
   const download = () => saveCsv(detectionsCsv(list.data?.items ?? [], kindName), `security-detections-${from}-${to}.csv`);
   return <section className="bc-admin-section" aria-label={t("admin.detections.title")}>

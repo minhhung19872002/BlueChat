@@ -1,5 +1,8 @@
-import { describe, expect, it } from "vitest";
-import { formatDateTime, formatListTime, formatMessageTime, isKnownTimeZone, weekdayName } from "./format";
+import { afterEach, describe, expect, it } from "vitest";
+import { defaultSettings } from "./api/types";
+import { dateFormat, formatDateTime, formatListTime, formatMessageTime, fromLocalInput, isKnownTimeZone, localInput, readerTime, readerTimeZone, readerWeekday,
+  weekdayName } from "./format";
+import { useSession } from "./store/session";
 
 describe("format", () => {
   const instant = new Date(Date.UTC(2026, 10, 25, 1, 30));
@@ -33,5 +36,40 @@ describe("format", () => {
   it("knows IANA zones", () => {
     expect(isKnownTimeZone("Asia/Ho_Chi_Minh")).toBe(true);
     expect(isKnownTimeZone("Mars/Olympus")).toBe(false);
+  });
+});
+
+describe("the reader's clock (BUG-318)", () => {
+  afterEach(() => useSession.getState().clear());
+  // 20:30 on Friday 25 December in Honolulu is 06:30 on Saturday in London and 13:30 in Ho Chi Minh City.
+  const instant = new Date(Date.UTC(2026, 11, 26, 6, 30));
+
+  it("follows Settings on every screen, and the browser when nothing is chosen", () => {
+    useSession.getState().setSettings({ ...defaultSettings, timeZone: "Pacific/Honolulu", hourCycle: "h23" });
+    expect(dateFormat("en", { dateStyle: "medium", timeStyle: "short" }).format(instant)).toBe("Dec 25, 2026, 20:30");
+    useSession.getState().setSettings({ ...defaultSettings, timeZone: "Asia/Ho_Chi_Minh", hourCycle: "h12" });
+    expect(dateFormat("en", { timeStyle: "short" }).format(instant)).toMatch(/^1:30\sPM$/);
+    useSession.getState().clear();
+    expect(readerTimeZone()).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
+  });
+
+  it("a typed time means the same clock as the shown one", () => {
+    useSession.getState().setSettings({ ...defaultSettings, timeZone: "Pacific/Honolulu" });
+    expect(localInput(instant)).toBe("2026-12-25T20:30");
+    expect(fromLocalInput("2026-12-25T20:30").toISOString()).toBe(instant.toISOString());
+    expect(fromLocalInput("").getTime()).toBeNaN();
+    // Tomorrow at nine, and the day of the week, are the reader's too.
+    expect(readerTime(instant, 1, 9 * 60).toISOString()).toBe("2026-12-26T19:00:00.000Z");
+    expect(readerWeekday(instant)).toBe(5);
+  });
+
+  it("no screen formats a time in the browser's zone behind the reader's back", () => {
+    const sources = import.meta.glob<string>(["./**/*.tsx", "./**/*.ts", "!./**/*.test.*", "!./format.ts"], { query: "?raw", import: "default", eager: true });
+    // Guests have no settings; the meeting window, the files pages and compliance search are not moved over yet.
+    const later = /^\.\/(media|modules\/guest|modules\/files)\/|ComplianceAdmin/;
+    const bad = Object.entries(sources).filter(([path]) => !later.test(path)).flatMap(([path, text]) =>
+      [...text.matchAll(/new Intl\.DateTimeFormat\(([^;]*?)\}\)|toLocale(?:Time|Date)?String\(([^)]*(?:hour|dateStyle|timeStyle)[^)]*)\)/g)]
+        .filter((match) => /hour|day|month|dateStyle|timeStyle/.test(match[0]) && !match[0].includes("timeZone")).map((match) => `${path}: ${match[0].slice(0, 80)}`));
+    expect(bad).toEqual([]);
   });
 });
