@@ -67,7 +67,7 @@ const rows = [
     await until(async () => JSON.stringify((await api(a, 'GET', `/api/v1/teams/${x.teamId}/channels/${x.channelId}/posts/${listed.postId}`)).body.data.replies).includes(words),
       "the chat is in the post's thread", 20000);
     await callView(b).locator('.bc-call-chat').getByText(words).waitFor();
-    if (await callView(b).getByRole('alert').filter({ hasText: 'Không gửi được' }).count()) throw new Error('the chat says it could not send');
+    if (await callView(b).getByRole('alert').filter({ hasText: 'Chưa gửi được' }).count()) throw new Error('the chat says it could not send');
     for (const p of [b, a]) await control(p, 'Rời cuộc gọi').click();
     // The room closes once the media node has seen it empty for 30 s (docs/00 D34); the open channel hears of it (BUG-122).
     await post.getByText('Cuộc họp đã kết thúc').waitFor({ timeout: 120000 });

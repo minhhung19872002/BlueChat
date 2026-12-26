@@ -19,7 +19,7 @@ async function agenda(page) {
   const label = new Intl.DateTimeFormat('vi-VN', { day: 'numeric' }).format(new Date(Date.now() + 86400000));
   let day = days.getByRole('button', { name: new RegExp(`\\b${label}\\b`) });
   if (!(await day.count())) {
-    await page.getByRole('button', { name: 'Tuần tiếp theo' }).click();
+    await page.getByRole('button', { name: 'Tuần sau' }).click();
     day = days.getByRole('button', { name: new RegExp(`\\b${label}\\b`) });
   }
   await day.first().click();
@@ -34,7 +34,7 @@ async function newMeeting(page, { title, time = '09:00', repeat, people = [], ch
   await form.getByLabel('Ngày', { exact: true }).fill(tomorrow());
   await form.getByLabel('Bắt đầu', { exact: true }).fill(time);
   if (repeat) await form.locator('label', { hasText: /^Lặp lại/ }).locator('select').selectOption({ label: repeat.label });
-  if (repeat?.count) await form.getByRole('spinbutton', { name: 'Số lần họp' }).fill(String(repeat.count));
+  if (repeat?.count) await form.getByRole('spinbutton', { name: 'Số buổi họp' }).fill(String(repeat.count));
   for (const person of people) {
     await form.getByLabel('Người dự').first().fill(person.query);
     await form.locator('.bc-meeting-found').getByRole('button', { name: person.pick }).first().click();
@@ -115,8 +115,8 @@ const rows = [
     await item(a, titles.weekly).getByText('Lặp lại').waitFor();
     // One occurrence can be cancelled alone.
     a.once('dialog', (d) => d.accept());
-    await item(a, titles.weekly).getByRole('button', { name: 'Nút khác', expanded: false }).click(); // T-947
-    await item(a, titles.weekly).getByRole('button', { name: 'Huỷ lần này' }).click();
+    await item(a, titles.weekly).getByRole('button', { name: 'Tuỳ chọn khác', expanded: false }).click(); // T-947
+    await item(a, titles.weekly).getByRole('button', { name: 'Huỷ buổi này' }).click();
     await until(async () => (await meetingNamed(a, titles.weekly)).filter((m) => !m.cancelled).length === 2, 'one cancelled');
   } },
   { id: 'T-142', title: 'Họp trong kênh', async check(x) {
@@ -130,7 +130,7 @@ const rows = [
   { id: 'T-148', title: 'Tuỳ chọn cuộc họp', async check(x) {
     const { a, titles } = x;
     await agenda(a);
-    await item(a, titles.plain).getByRole('button', { name: 'Nút khác', expanded: false }).click(); // T-947
+    await item(a, titles.plain).getByRole('button', { name: 'Tuỳ chọn khác', expanded: false }).click(); // T-947
     await item(a, titles.plain).getByRole('button', { name: 'Tuỳ chọn cuộc họp' }).click();
     const options = dialog(a, 'Tuỳ chọn cuộc họp');
     await options.getByLabel('Ai được vào thẳng, không qua phòng chờ?').selectOption({ label: 'Chỉ người tổ chức' });
@@ -203,7 +203,7 @@ const rows = [
     const { a, b, titles } = x;
     await agenda(a);
     a.once('dialog', (d) => d.accept());
-    await item(a, titles.plain).getByRole('button', { name: 'Nút khác', expanded: false }).click(); // T-947
+    await item(a, titles.plain).getByRole('button', { name: 'Tuỳ chọn khác', expanded: false }).click(); // T-947
     await item(a, titles.plain).getByRole('button', { name: 'Huỷ cuộc họp' }).click();
     await until(async () => (await meetingNamed(b, titles.plain))[0]?.cancelled, 'cancelled for B');
     await agenda(b);

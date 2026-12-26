@@ -133,7 +133,7 @@ async function policiesTab(e, tab) {
   await until(async () => (await policies.getByRole('tab', { name: tab, exact: true }).getAttribute('aria-selected')) === 'true', `${tab} tab`);
   return policies;
 }
-const policyTypes = { 'Nhắn tin': 0, 'Cuộc họp': 1, 'Cuộc gọi': 2, 'Webinar và town hall': 3, 'Ứng dụng': 4, 'Thiết lập ứng dụng': 5, 'Truy cập của khách': 6, 'Nhóm': 8 };
+const policyTypes = { 'Nhắn tin': 0, 'Cuộc họp': 1, 'Cuộc gọi': 2, 'Webinar và họp toàn thể': 3, 'Ứng dụng': 4, 'Thiết lập ứng dụng': 5, 'Truy cập của khách': 6, 'Nhóm': 8 };
 /** The first policy of a type becomes the organisation's default (and cannot be deleted): a test policy must never be it, so an empty
  * "Global" (the platform's values, as before) becomes the default first; it is the organisation's, not the test's. */
 async function ensureDefault(e, tab) {
@@ -237,7 +237,7 @@ const rows = [
     await row.getByRole('button', { name: 'Kênh', exact: true }).click();
     const channels = row.getByRole('group', { name: `Kênh của ${name}` });
     const privateRow = channels.getByRole('row').filter({ hasText: secret });
-    await privateRow.getByText('Riêng', { exact: true }).waitFor();
+    await privateRow.getByText('Riêng tư', { exact: true }).waitFor();
     if (await channels.getByRole('row').filter({ hasText: 'Chung' }).getByRole('button', { name: 'Xoá' }).count()) throw new Error('the General channel can be deleted');
     // The private channel's own people, from outside it (B left it with the team): D, of the team, is added, made an owner, taken out.
     if (await channels.getByRole('row').filter({ hasText: 'Chung' }).getByRole('button', { name: 'Người', exact: true }).count()) throw new Error('a standard channel has people of its own');
@@ -397,19 +397,19 @@ const rows = [
   { id: 'T-234', title: 'Chính sách webinar và town hall: không tổ chức webinar, town hall chỉ trong tổ chức (không có lựa chọn công khai); về mặc định', shot: true, async check(x) {
     const { b, e, mb, size } = x;
     const name = `QT sự kiện ${run} ${size.name}`;
-    const { policies, row } = await newPolicy(e, 'Webinar và town hall', name, { 'Tổ chức webinar': 'Tắt', 'Ai được xem town hall': 'Chỉ tổ chức của tôi' });
+    const { policies, row } = await newPolicy(e, 'Webinar và họp toàn thể', name, { 'Tổ chức webinar': 'Tắt', 'Ai được xem buổi họp toàn thể': 'Chỉ tổ chức của tôi' });
     await adminFits(e);
     await assignPolicy(e, policies, row, name, mb.displayName, mb.email);
     const calendar = async () => {
       await b.goto(`${base}/calendar`);
       await b.getByRole('button', { name: 'Thêm công cụ lịch' }).click(); // T-948
-      await b.getByRole('button', { name: 'Town hall mới', exact: true }).waitFor();
+      await b.getByRole('button', { name: 'Họp toàn thể mới', exact: true }).waitFor();
     };
     await calendar();
     if (await b.getByRole('button', { name: 'Webinar mới', exact: true }).count()) throw new Error('a new webinar offered against the policy');
     // A town hall, kept to the organisation: anyone-with-the-link is not a choice.
-    await b.getByRole('button', { name: 'Town hall mới', exact: true }).click();
-    const dialog = b.getByRole('dialog', { name: 'Town hall mới' });
+    await b.getByRole('button', { name: 'Họp toàn thể mới', exact: true }).click();
+    const dialog = b.getByRole('dialog', { name: 'Họp toàn thể mới' });
     await dialog.getByRole('radio', { name: 'Chỉ người trong tổ chức' }).waitFor();
     const open = dialog.getByRole('radio', { name: 'Cả người không có tài khoản' });
     if (await open.count() && await open.isEnabled()) throw new Error('a public town hall offered against the policy');
@@ -424,12 +424,12 @@ const rows = [
     if (hall.status !== 403) throw new Error(`the API let B hold a public town hall (${hall.status})`);
 
     // Back to the default: both again.
-    await dropPolicy(e, 'Webinar và town hall', name, mb.displayName, mb.email, 'Webinar và town hall');
+    await dropPolicy(e, 'Webinar và họp toàn thể', name, mb.displayName, mb.email, 'Webinar và họp toàn thể');
     await calendar();
     await b.getByRole('button', { name: 'Webinar mới', exact: true }).waitFor();
-    await b.getByRole('button', { name: 'Town hall mới', exact: true }).click();
-    await b.getByRole('dialog', { name: 'Town hall mới' }).getByRole('radio', { name: 'Cả người không có tài khoản' }).waitFor();
-    await b.getByRole('dialog', { name: 'Town hall mới' }).getByRole('button', { name: 'Huỷ' }).click();
+    await b.getByRole('button', { name: 'Họp toàn thể mới', exact: true }).click();
+    await b.getByRole('dialog', { name: 'Họp toàn thể mới' }).getByRole('radio', { name: 'Cả người không có tài khoản' }).waitFor();
+    await b.getByRole('dialog', { name: 'Họp toàn thể mới' }).getByRole('button', { name: 'Huỷ' }).click();
   } },
   { id: 'T-235', title: 'Chính sách nhóm: không tạo nhóm, không tạo kênh riêng hay kênh chia sẻ (không có các lựa chọn đó); về mặc định', shot: true, async check(x) {
     const { b, e, mb, size, made } = x;
@@ -438,7 +438,7 @@ const rows = [
     const teamName = `Nhóm của B ${run} ${size.name}`;
     const team = (await api(b, 'POST', '/api/v1/teams', { name: teamName, firstChannelName: 'Chung', memberIds: [] })).body.data;
     made.push(team.id);
-    const { policies, row } = await newPolicy(e, 'Nhóm', name, { 'Tạo nhóm': 'Tắt', 'Tạo kênh riêng': 'Tắt', 'Tạo kênh chia sẻ': 'Tắt' });
+    const { policies, row } = await newPolicy(e, 'Nhóm', name, { 'Tạo nhóm': 'Tắt', 'Tạo kênh riêng tư': 'Tắt', 'Tạo kênh chia sẻ': 'Tắt' });
     await adminFits(e);
     await assignPolicy(e, policies, row, name, mb.displayName, mb.email);
     const teamList = b.getByRole('complementary', { name: 'Nhóm và kênh' });
@@ -484,7 +484,7 @@ const rows = [
     const form = policies.getByRole('form', { name: 'Cài đặt chính sách' });
     await form.getByRole('textbox', { name: 'Tên', exact: true }).fill(setupName);
     const order = form.getByRole('group', { name: 'Ứng dụng ghim trên thanh ứng dụng (theo thứ tự này)' });
-    for (const app of ['Trò chuyện', 'Lịch họp', 'Hoạt động']) await order.getByRole('checkbox', { name: app, exact: true }).check();
+    for (const app of ['Trò chuyện', 'Lịch', 'Hoạt động']) await order.getByRole('checkbox', { name: app, exact: true }).check();
     // Moved: activity first.
     await order.getByRole('button', { name: 'Đưa Hoạt động lên' }).click();
     await order.getByRole('button', { name: 'Đưa Hoạt động lên' }).click();
@@ -498,7 +498,7 @@ const rows = [
     const rail = (p) => p.getByRole('navigation', { name: 'Ứng dụng' });
     const pinned = async (p) => (await rail(p).locator('.bc-rail-apps .bc-rail-label').allInnerTexts()).map((t) => t.trim());
     await b.goto(`${base}/activity`);
-    await until(async () => (await pinned(b)).slice(0, 3).join('|') === 'Hoạt động|Trò chuyện|Lịch họp', 'the organisation\'s app bar', 20000);
+    await until(async () => (await pinned(b)).slice(0, 3).join('|') === 'Hoạt động|Trò chuyện|Lịch', 'the organisation\'s app bar', 20000);
     if ((await pinned(b)).includes('Tệp')) throw new Error('an app the organisation did not pin is on the bar');
     // The rest are under "more apps", and open from there.
     await rail(b).getByRole('button', { name: 'Ứng dụng khác' }).click();
@@ -550,7 +550,7 @@ const rows = [
     await a.goto(`${base}/chat`);
     await toList(a, x.size);
     await a.getByRole('button', { name: 'Chat mới' }).filter({ visible: true }).first().click();
-    const form = a.getByRole('form', { name: 'Người ngoài tổ chức (địa chỉ e-mail đầy đủ)' });
+    const form = a.getByRole('form', { name: 'Người ngoài tổ chức (địa chỉ email đầy đủ)' });
     const box = form.getByRole('textbox');
     await box.fill('aarav.kim@bluemail');
     if (await form.getByRole('button', { name: 'Mở chat' }).isEnabled()) throw new Error('an incomplete address can be sent');
@@ -573,7 +573,7 @@ const rows = [
     const list = e.getByRole('complementary', { name: 'Nhóm và kênh' });
     await list.getByRole('button', { name: `Quản lý ${teamName}`, exact: true }).click();
     const panel = e.getByRole('region', { name: `Quản lý ${teamName}`, exact: true });
-    await panel.getByRole('textbox', { name: 'Địa chỉ e-mail' }).fill(email);
+    await panel.getByRole('textbox', { name: 'Địa chỉ email' }).fill(email);
     await panel.getByRole('textbox', { name: 'Tên (không bắt buộc)' }).fill(guestName);
     await fits(e);
     await panel.getByRole('button', { name: 'Thêm khách', exact: true }).click();
@@ -754,7 +754,7 @@ const rows = [
     await row.waitFor();
     await row.getByText('Thành công').waitFor();
     if (await audit.getByRole('row').filter({ hasNot: e.getByRole('columnheader') }).filter({ hasNotText: 'policy.create' }).count()) throw new Error('the filter let other actions through');
-    await audit.getByRole('button', { name: 'Kiểm chuỗi' }).click();
+    await audit.getByRole('button', { name: 'Kiểm tra có bị sửa không' }).click();
     await audit.getByRole('status').getByText(/^Chuỗi nguyên vẹn/).waitFor({ timeout: 60000 });
     await adminFits(e);
     const [download] = await Promise.all([e.waitForEvent('download'), audit.getByRole('link', { name: 'Tải CSV' }).click()]);

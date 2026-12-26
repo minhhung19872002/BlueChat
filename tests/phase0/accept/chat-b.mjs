@@ -57,7 +57,7 @@ const rows = [
     await box(a).pressSequentially(' nghiêng');
     await toolbar.getByRole('button', { name: 'Nghiêng' }).click();
     await a.keyboard.press('Enter');
-    await toolbar.getByRole('button', { name: 'Danh sách dấu chấm' }).click();
+    await toolbar.getByRole('button', { name: 'Danh sách dấu đầu dòng' }).click();
     await box(a).pressSequentially('mục một');
     await a.keyboard.press('Enter');
     await a.keyboard.press('Enter');
@@ -109,8 +109,8 @@ const rows = [
   { id: 'T-019', title: 'Emoji, dán và kéo thả ảnh', shot: true, async check(x) {
     const { a } = x;
     // Emoji from the picker goes into the text.
-    await composer(a).getByRole('button', { name: 'Chọn biểu cảm' }).click();
-    const first = composer(a).getByRole('group', { name: 'Chọn biểu cảm' }).getByRole('button', { name: /^Chèn / }).first();
+    await composer(a).getByRole('button', { name: 'Chọn emoji' }).click();
+    const first = composer(a).getByRole('group', { name: 'Chọn emoji' }).getByRole('button', { name: /^Chèn / }).first();
     const picked = await first.innerText();
     await first.click();
     await box(a).pressSequentially(` emoji ${run}`);

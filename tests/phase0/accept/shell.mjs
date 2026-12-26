@@ -77,11 +77,11 @@ const rows = [
     await region.getByRole('form', { name: 'Họp ngay' }).getByRole('button', { name: 'Bắt đầu họp' }).click();
     await a.getByRole('region', { name: `Tham gia ${title}` }).getByRole('button', { name: 'Vào ngay' }).click();
     await callView(a).getByText('Bạn là người tổ chức').waitFor({ timeout: 30000 });
-    await control(a, 'Tắt tiếng').waitFor();
+    await control(a, 'Tắt micro').waitFor();
     await a.keyboard.press('Control+Shift+M');
-    await control(a, 'Bật tiếng').waitFor();
+    await control(a, 'Bật micro').waitFor();
     await a.keyboard.press('Control+Shift+M');
-    await control(a, 'Tắt tiếng').waitFor();
+    await control(a, 'Tắt micro').waitFor();
     await control(a, 'Tắt camera').waitFor();
     await a.keyboard.press('Control+Shift+O');
     await control(a, 'Bật camera').waitFor();

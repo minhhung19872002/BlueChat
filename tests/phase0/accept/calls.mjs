@@ -64,8 +64,8 @@ const rows = [
     await ringing(b).getByRole('button', { name: 'Nghe có video' }).click();
     await seesVideo(a);
     await seesVideo(b);
-    await control(a, 'Tắt tiếng').click();
-    await control(a, 'Bật tiếng').waitFor();
+    await control(a, 'Tắt micro').click();
+    await control(a, 'Bật micro').waitFor();
     await control(a, 'Tắt camera').click();
     await control(a, 'Bật camera').waitFor();
     await callView(b).getByLabel(`Micro của ${ma.displayName} đang tắt`).first().waitFor();
@@ -112,7 +112,7 @@ const rows = [
   } },
   { id: 'T-134', title: 'Thêm người vào cuộc gọi', async check(x) {
     const { a, b, c, mc, direct } = x;
-    if (!(await control(a, 'Thêm người').isVisible())) await control(a, 'Nút khác').click();
+    if (!(await control(a, 'Thêm người').isVisible())) await control(a, 'Tuỳ chọn khác').click();
     await control(a, 'Thêm người').click();
     const add = a.getByRole('dialog', { name: 'Thêm người' });
     await add.getByRole('textbox', { name: 'Tìm người' }).fill(mc.displayName);

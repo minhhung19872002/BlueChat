@@ -243,7 +243,7 @@ const rows = [
   { id: 'T-254', title: 'Ngăn rò rỉ dữ liệu: chính sách theo từ khoá chặn khi gửi và người gửi thấy lý do; chính sách cho gửi đè có lý do; lần khớp hiện cho quản trị', shot: true, async check(x) {
     const { a, k: e, mb, size } = x;
     const word = `mattinh${run}${size.name}`;
-    const s = await compliance(e, 'Rào thông tin và ngăn rò rỉ dữ liệu');
+    const s = await compliance(e, 'Rào chắn thông tin và ngăn rò rỉ dữ liệu');
     const form = s.getByRole('form', { name: 'Chính sách DLP mới' });
     const name = `NT DLP ${run} ${size.name}`;
     await form.getByRole('textbox', { name: 'Tên', exact: true }).fill(name);
@@ -272,7 +272,7 @@ const rows = [
     await form.getByRole('textbox', { name: 'Tên', exact: true }).fill(name);
     await form.getByRole('textbox', { name: 'Từ hoặc cụm từ (cách nhau bằng dấu phẩy)' }).fill(word);
     await form.getByRole('checkbox', { name: 'Chat', exact: true }).check();
-    await form.getByRole('checkbox', { name: 'Cho gửi đè nếu nêu lý do (có ghi kiểm toán)' }).check();
+    await form.getByRole('checkbox', { name: 'Cho phép vẫn gửi nếu nêu lý do (có ghi kiểm toán)' }).check();
     await form.getByRole('button', { name: 'Thêm chính sách DLP' }).click();
     await policy.waitFor();
     let asked = null;
@@ -287,12 +287,12 @@ const rows = [
 
     // The compliance officer sees both, without the text.
     await e.reload();
-    const matches = section(e, 'Rào thông tin và ngăn rò rỉ dữ liệu').getByRole('list', { name: 'Lần khớp DLP gần đây' });
+    const matches = section(e, 'Rào chắn thông tin và ngăn rò rỉ dữ liệu').getByRole('list', { name: 'Tin khớp chính sách DLP gần đây' });
     await matches.getByRole('listitem').filter({ hasText: 'Vẫn gửi' }).filter({ hasText: 'lý do: khách hàng yêu cầu' }).first().waitFor();
     await matches.getByRole('listitem').filter({ hasText: 'Bị chặn' }).filter({ hasText: name }).first().waitFor();
     if (await matches.getByText(word).count()) throw new Error('the matched text is shown to the officer');
     await adminFits(e);
-    await section(e, 'Rào thông tin và ngăn rò rỉ dữ liệu').locator('.bc-admin-list > li').filter({ hasText: name })
+    await section(e, 'Rào chắn thông tin và ngăn rò rỉ dữ liệu').locator('.bc-admin-list > li').filter({ hasText: name })
       .getByRole('button', { name: 'Xoá', exact: true }).click();
   } },
   { id: 'T-253', title: 'Rào thông tin: hai phân đoạn, rào giữa chúng; hai bên không tìm thấy nhau, không mở chat được; gỡ rào thì thấy lại', shot: true, async check(x) {
@@ -307,7 +307,7 @@ const rows = [
       const teamed = psql(`select count(*) from team.team_members a join team.team_members b on a.team_id = b.team_id
         where a.deleted_at is null and b.deleted_at is null and a.user_id = '${mf.userId}' and b.user_id = '${mg.userId}'`);
       if (together !== '0' || teamed !== '0') throw new Error(`${loginF} and ${loginG} share chats or teams: a barrier would take them out`);
-      const s = await compliance(e, 'Rào thông tin và ngăn rò rỉ dữ liệu');
+      const s = await compliance(e, 'Rào chắn thông tin và ngăn rò rỉ dữ liệu');
       const segment = async (name, login, person) => {
         const form = s.getByRole('form', { name: 'Phân đoạn mới' });
         await form.getByRole('textbox', { name: 'Tên', exact: true }).fill(name);
@@ -319,11 +319,11 @@ const rows = [
       const [sf, sg] = [`NT phân đoạn F ${run} ${size.name}`, `NT phân đoạn G ${run} ${size.name}`];
       await segment(sf, loginF, mf.displayName);
       await segment(sg, loginG, mg.displayName);
-      const barrier = s.getByRole('form', { name: 'Rào mới' });
+      const barrier = s.getByRole('form', { name: 'Rào chắn mới' });
       await barrier.getByRole('combobox', { name: 'Phân đoạn', exact: true }).selectOption({ label: sf });
       await barrier.getByRole('combobox', { name: 'không liên lạc với' }).selectOption({ label: sg });
       await adminFits(e);
-      await barrier.getByRole('button', { name: 'Thêm rào' }).click();
+      await barrier.getByRole('button', { name: 'Thêm rào chắn' }).click();
       const between = s.locator('.bc-admin-list > li').filter({ hasText: `${sf} ⟷ ${sg}` });
       await between.waitFor();
 

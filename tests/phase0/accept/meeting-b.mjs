@@ -154,18 +154,18 @@ const rows = [
   } },
   { id: 'T-167', title: 'Nhắc "mic đang tắt" khi đang nói', async check(x) {
     const { c } = x;
-    await control(c, 'Tắt tiếng').click();
+    await control(c, 'Tắt micro').click();
     await callView(c).getByText('Micro của bạn đang tắt. Bật micro để mọi người nghe (Ctrl+Shift+M).').waitFor({ timeout: 15000 });
-    await control(c, 'Bật tiếng').click();
+    await control(c, 'Bật micro').click();
     await callView(c).getByText('Micro của bạn đang tắt. Bật micro để mọi người nghe (Ctrl+Shift+M).').waitFor({ state: 'detached', timeout: 15000 });
   } },
   { id: 'T-164', title: 'Tắt mic tất cả, khoá mic/camera một người và theo tuỳ chọn', async check(x) {
     const { a, c, d, md, meeting } = x;
     await openPeople(a);
-    await people(a).getByRole('button', { name: 'Tắt micro tất cả' }).click();
+    await people(a).getByRole('button', { name: 'Tắt micro của tất cả' }).click();
     await callView(c).getByText('Một người trong cuộc họp đã tắt micro của bạn. Bật micro để nói.').waitFor({ timeout: 15000 });
-    await control(c, 'Bật tiếng').click();
-    await control(c, 'Tắt tiếng').waitFor();
+    await control(c, 'Bật micro').click();
+    await control(c, 'Tắt micro').waitFor();
     // One attendee's camera.
     await personRow(a, md.displayName).getByRole('button', { name: `Khoá camera của ${md.displayName}` }).click();
     await control(d, 'Camera của bạn bị tắt trong cuộc họp này').waitFor({ timeout: 15000 });
