@@ -2,6 +2,7 @@ import { CloseOutlined, ExportOutlined, SettingOutlined } from "@ant-design/icon
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
+import { openChildWindow, watchChildWindow, type ChildWindow } from "./childWindow";
 import { MAX_RTT_TEXT, type CallParticipant, type RttLine } from "./callConnection";
 
 /** How the feed's text looks (T-845; "Caption styles" changes "font style, size, and color"; settings "take effect immediately"). */
@@ -16,25 +17,6 @@ function readStyle(): RttStyle {
   } catch {
     return { size: "medium", color: "default" };
   }
-}
-
-/** A window of its own for the feed (T-845), with this page's styles; null when the browser refuses one. */
-function openWindow(title: string): { win: Window; root: HTMLElement } | null {
-  const win = window.open("", "bc-rtt", "popup,width=420,height=640");
-  if (!win) return null;
-  win.document.title = title;
-  win.document.head.innerHTML = "";
-  for (const node of Array.from(document.querySelectorAll("style, link[rel='stylesheet']"))) {
-    const copy = node.cloneNode(true) as HTMLElement;
-    // The new window is about:blank: stylesheet links go there by their full address.
-    if (node instanceof HTMLLinkElement) copy.setAttribute("href", node.href);
-    win.document.head.appendChild(copy);
-  }
-  win.document.body.innerHTML = "";
-  win.document.body.className = "bc-rtt-window";
-  const root = win.document.createElement("div");
-  win.document.body.appendChild(root);
-  return { win, root };
 }
 
 /** After this long without a keystroke, what I typed becomes a message in the feed. */
@@ -68,13 +50,10 @@ export function RttPanel({ feed, drafts, participants, selfId, canType, onType, 
   };
   const typing = Object.entries(drafts).filter(([, draft]) => draft);
   // "Next to the RTT feed, select Open RTT/Captions in new window"; "Close the RTT window to view the feed in the meeting window." (T-845)
-  const [popped, setPopped] = useState<{ win: Window; root: HTMLElement } | null>(null);
+  const [popped, setPopped] = useState<ChildWindow | null>(null);
   useEffect(() => {
     if (!popped) return;
-    const back = () => setPopped(null);
-    popped.win.addEventListener("pagehide", back);
-    const timer = window.setInterval(() => { if (popped.win.closed) back(); }, 500);
-    return () => { popped.win.removeEventListener("pagehide", back); window.clearInterval(timer); };
+    return watchChildWindow(popped, () => setPopped(null));
   }, [popped]);
   useEffect(() => () => { if (popped && !popped.win.closed) popped.win.close(); }, [popped]);
   const [style, setStyleState] = useState<RttStyle>(readStyle);
@@ -86,7 +65,7 @@ export function RttPanel({ feed, drafts, participants, selfId, canType, onType, 
       {popped
         ? <button type="button" aria-label={t("call.rttBack")} onClick={() => { popped.win.close(); setPopped(null); }}><CloseOutlined aria-hidden="true" /></button>
         : <>
-          <button type="button" aria-label={t("call.rttPopOut")} onClick={() => setPopped(openWindow(t("call.rtt")))}><ExportOutlined aria-hidden="true" /></button>
+          <button type="button" aria-label={t("call.rttPopOut")} onClick={() => setPopped(openChildWindow("bc-rtt", t("call.rtt"), "bc-rtt-window", 420, 640))}><ExportOutlined aria-hidden="true" /></button>
           <button type="button" aria-label={t("call.rttClose")} onClick={onClose}><CloseOutlined aria-hidden="true" /></button>
         </>}
     </header>

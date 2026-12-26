@@ -3285,3 +3285,17 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   xem 1366×768. 12 ô đều chạy khoảng 20 khung/giây, đúng hình của từng người; có người rời, tối đa 9 và lật trang, cỡ điện thoại, nối lại, màn hình
   chia sẻ, người chỉ xem ở nút biên (D62) đều đạt. Cuộc họp mã hoá đầu cuối ba người: tăng lên 17 khe vẫn giải mã nhau.
 - Chưa đo: 49 camera thật, camera 720p có simulcast trên trang lớn, mạng xấu với trang lớn, tải của nút khi nhiều người cùng xem trang lớn, Firefox.
+
+## D146. Nội dung chia sẻ ở cửa sổ riêng (2026-12-26, T-984)
+
+- Cửa sổ mới là trang trống (`about:blank`) do trang cuộc họp vẽ vào (React portal, `childWindow.ts`, dùng chung với RTT, T-845). Nó phát đúng track đã
+  nhận, nên không có kết nối, vé hay luồng thứ hai. Không chọn mở một trang BlueChat khác: trang đó phải vào phòng lần nữa.
+- Lớp hình: màn hình chia sẻ chỉ có một cỡ (không simulcast), nên nút media luôn được xin lớp đầy đủ, cửa sổ to hay nhỏ. Người trong cửa sổ họp được
+  xếp và xin lớp như khi không có nội dung, vì ô của họ to hơn; các màn hình ở cửa sổ riêng vẫn tính vào số khe.
+- Mỗi người chia sẻ một cửa sổ. Người đó thôi chia sẻ (kể cả bị người khác thay) thì cửa sổ đóng, và lần chia sẻ sau bắt đầu ở cửa sổ họp. Mất mạng rồi
+  nối lại thì cửa sổ giữ nguyên.
+- Bảo vệ nội dung: hình mờ (T-596) vẽ cả ở cửa sổ mới. Cuộc họp ngăn chụp màn hình (T-592) chỉ cho xem hình trong app Windows, mà ở đó không có nút này.
+  Người xem của sự kiện "chỉ nội dung" (T-502) không vì thế mà thấy người trình bày.
+- App Windows: `MainForm` và `PopOutForm` chỉ mở cửa sổ cho trang của máy chủ, một cửa sổ trống bị chặn. Muốn có ở đó phải trao cửa sổ mới cho WebView2
+  (`NewWindow`) và đặt chống chụp cho nó; không thử được ở đây nên nút được ẩn thay vì hiện mà không chạy.
+- Ẩn trên thiết bị chỉ có cảm ứng (`hover: none` và `pointer: coarse`).
