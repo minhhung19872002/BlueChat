@@ -67,8 +67,11 @@ try {
   check(await wait(bob.page, () => document.querySelector('.bc-call-rtt-typing')?.textContent?.includes('Xin chao') === true, undefined, 5000), 'Bob sees Ann\'s text as she types');
   check(await wait(bob.page, () => document.querySelector('.bc-call-rtt-feed')?.textContent?.includes('Xin chao') === true
     && document.querySelector('.bc-call-rtt-typing') === null, undefined, 5000), 'Ann\'s text joins Bob\'s feed when she stops typing');
-  await ann.page.locator('.bc-call-rtt header button').click();
-  await bob.page.locator('.bc-call-rtt header button').click();
+  // Its header also has the text style and the window of its own since T-845: the close button is the one with the cross.
+  for (const { page } of [ann, bob]) {
+    await page.locator('.bc-call-rtt header button').filter({ has: page.locator('.anticon-close') }).click();
+    check(await wait(page, () => document.querySelector('.bc-call-rtt') === null, undefined, 5000), 'the RTT panel closes');
+  }
 
   // Attendee chat (T-647): Ann writes one line; it reaches Bob through the node with her name, and she sees her own as hers.
   const commentsButton = (page) => page.locator('.bc-call-controls button').filter({ has: page.locator('.anticon-comment') });
@@ -127,7 +130,8 @@ try {
   const sections = () => bob.page.evaluate(() => (window.labConnection.pc.remoteDescription?.sdp.match(/^m=video/gm) ?? []).length);
   const sectionsBefore = await sections();
   await bob.page.locator('.bc-call-controls button').filter({ has: bob.page.locator('.anticon-appstore') }).click();
-  await bob.page.locator('.bc-call-view-menu select').selectOption('16');
+  // The menu has other lists too (where the gallery goes): this one offers page sizes.
+  await bob.page.locator('.bc-call-view-menu select:has(option[value="16"])').selectOption('16');
   check(await wait(bob.page, () => (window.labConnection.pc.remoteDescription?.sdp.match(/^m=video/gm) ?? []).length >= 18, undefined, 10000),
     'Bob\'s client offers more video slots and the node answers them');
   const framesBig = await frames();
