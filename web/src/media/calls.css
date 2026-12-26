@@ -415,14 +415,15 @@
   text-overflow: ellipsis; white-space: nowrap; padding: 0.1rem 0.5rem; border-radius: 0.4rem; background: rgb(0 0 0 / 0.55); color: #fff; font-size: 0.85rem; }
 /* At the far end: the pager stands in the middle, over the start of the second screen. */
 .bc-call-screen-name { inset-inline: auto 0.5rem; max-inline-size: calc(100% - 1rem); }
-.bc-call[data-swapped] :is(.bc-call-screen-solo, .bc-call-screen-name) { display: none; }
-.bc-call-screen-solo { position: absolute; inset-block-start: 0.5rem; inset-inline-end: 0.5rem; z-index: 2; border: 0; border-radius: 0.4rem; padding: 0.2rem 0.5rem;
+.bc-call[data-swapped] :is(.bc-call-screen-tools, .bc-call-screen-name) { display: none; }
+.bc-call-screen-tools { position: absolute; inset-block-start: 0.5rem; inset-inline-end: 0.5rem; z-index: 2; display: flex; gap: 0.25rem; }
+.bc-call-screen-tools button { cursor: pointer; border: 0; border-radius: 0.4rem; padding: 0.2rem 0.5rem;
   background: rgb(0 0 0 / 0.6); color: #fff; }
-.bc-call-screen-two > .bc-call-screen-solo { inset-inline-end: calc(50% + 0.75rem); }
+.bc-call-screen-two > .bc-call-screen-tools { inset-inline-end: calc(50% + 0.75rem); }
 @media (max-width: 720px) {
   .bc-call-screen-two { aspect-ratio: 8 / 9; grid-template: repeat(2, minmax(0, 1fr)) / minmax(0, 1fr); }
   .bc-call-screen-two > figcaption { inset-block-end: calc(50% + 0.65rem); max-inline-size: calc(100% - 1rem); }
-  .bc-call-screen-two > .bc-call-screen-solo { inset-inline-end: 0.5rem; }
+  .bc-call-screen-two > .bc-call-screen-tools { inset-inline-end: 0.5rem; }
 }
 /* The presenter's video beside their content (T-503): a column at the start, the content filling the rest. */
 .bc-call-screen-beside { display: grid; grid-template-columns: minmax(8rem, 28%) 1fr; align-items: center; gap: 0.5rem; }
@@ -918,3 +919,23 @@
   .bc-call-device-menu { inset-inline: 0.75rem; translate: none; inline-size: auto; } }
 /* A menu opened from the bar lies over the chat and people panels. */
 .bc-call-controls:has(.bc-call-more-panel, .bc-call-device-toggle[aria-expanded="true"]) { z-index: 7; }
+
+/* Shared content in its own window (T-984): the picture fills it, a bar under it; the meeting window says where it went. */
+.bc-share-window { margin: 0; block-size: 100vh; overflow: hidden; background: #000; color: #f4f7fb; }
+.bc-share-window > div { block-size: 100%; }
+.bc-share-window-main { block-size: 100%; display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); }
+.bc-share-window-wait { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; }
+.bc-share-window-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.4rem 1rem; padding: 0.4rem 0.75rem; background: #1c2a40; }
+.bc-share-window-bar h1 { margin: 0; min-inline-size: 0; font-size: 0.95rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bc-share-window-bar > div { display: flex; align-items: center; gap: 0.4rem; font-size: 0.85rem; }
+.bc-share-window-bar button, .bc-call-elsewhere button { border: 0; border-radius: 0.4rem; min-inline-size: 1.9rem; min-block-size: 1.9rem; padding: 0.2rem 0.7rem;
+  background: #2c3d58; color: #f4f7fb; font: inherit; cursor: pointer; }
+.bc-share-window-bar button:disabled { opacity: 0.5; cursor: default; }
+.bc-share-window-bar button:focus-visible, .bc-call-elsewhere button:focus-visible { outline: 3px solid #4fb3ff; outline-offset: 1px; }
+/* Under the call's status, in its row, so it is clear of the pictures in every layout. */
+.bc-call-elsewhere { grid-row: 1; grid-column: 1; align-self: end; justify-self: center; z-index: 1; display: flex; flex-wrap: wrap; justify-content: center; gap: 0.3rem 0.6rem; }
+.bc-call:has(> .bc-call-elsewhere) > .bc-call-status { margin-block-end: 2.8rem; }
+@media (max-width: 1000px) { .bc-call:has(> .bc-call-elsewhere > p + p) > .bc-call-status { margin-block-end: 5.4rem; } }
+.bc-call-elsewhere p { margin: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.3rem 0.75rem; padding: 0.25rem 0.4rem 0.25rem 0.9rem;
+  border-radius: 0.6rem; background: #1c2a40; font-size: 0.9rem; }
+.bc-call-elsewhere .bc-call-screen-live { position: static; }

@@ -71,6 +71,8 @@ export interface RttLine { participant: string; text: string }
 
 /** "RTT messages have a 2,000-character limit" (T-639). */
 export const MAX_RTT_TEXT = 2000;
+/** While I type, the node leaves out what comes within 50 ms of the last piece: mine go at least this far apart (BUG-299). */
+export const RTT_GAP_MS = 100;
 
 /** A comment of a town hall's attendee chat (T-647): numbered by the node; an attendee's name is empty where names are hidden. */
 export interface CommentLine { id: number; participant: string; name: string; text: string; at: number }
@@ -655,9 +657,20 @@ export class CallConnection {
     this.send({ type: "rtt" });
   }
 
+  private rttTimer: ReturnType<typeof setTimeout> | undefined;
+  private rttSentAt: number | undefined;
+
   /** What I am typing in real-time text, whole, as I type; done: I stopped and it joins the feed. */
   typeRtt(text: string, done: boolean): void {
     const whole = text.slice(0, MAX_RTT_TEXT);
+    // Letters typed fast after one another go together, the newest text always last (BUG-299).
+    clearTimeout(this.rttTimer);
+    const wait = (this.rttSentAt ?? 0) + RTT_GAP_MS - Date.now();
+    if (!done && wait > 0 && wait <= RTT_GAP_MS) {
+      this.rttTimer = setTimeout(() => this.typeRtt(whole, false), wait);
+      return;
+    }
+    this.rttSentAt = Date.now();
     this.send({ type: "rtttext", text: whole, done });
     if (done && whole.trim()) this.update({ rttFeed: [...(this.snapshot.rttFeed ?? []), { participant: this.self, text: whole }] });
   }
