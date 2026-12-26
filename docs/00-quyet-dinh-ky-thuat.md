@@ -1088,7 +1088,8 @@ phát đúng khuôn 1.18 (`typ at+jwt`, `iss` có `/`, `aud` là tài nguyên, `
   - `user.sessions_revoked` có `sessionIds`: chỉ những phiên đó (web và WebSocket).
   - `tenant.suspended`/`resumed` → trạng thái tenant, đóng WebSocket của cả tenant khi tạm ngừng.
   - `tenant.deleted` → `Deleting` (không bao giờ trở lại), `TenantPurgeWorker` xoá tệp S3 rồi mọi dòng của mọi bảng có
-    `tenant_id`, dòng tenant cuối cùng.
+    `tenant_id`, dòng tenant cuối cùng. Riêng nhật ký kiểm toán: xoá sạch nội dung nhưng giữ mắt xích (hai mã băm), vì mọi tổ chức
+    dùng chung một chuỗi; chuỗi ghi lại số dòng đã xoá (`tenant.purged`) nên tự xoá nội dung một dòng bằng tay vẫn bị phát hiện (BUG-350).
   - Đăng xuất kênh sau cũng đóng WebSocket của `sid` đó (lệnh `UserControl` mang `Session`).
   - `user.updated`, `user.license_changed`, `group.*`, `role.assignment_changed`, `tenant.domain_*`: không cần làm gì lúc
     này (vai trò và tên đi theo thẻ kế tiếp).

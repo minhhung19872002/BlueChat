@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using BlueChat.Domain;
 using BlueChat.Infrastructure.Audit;
 using BlueChat.Infrastructure.Common;
@@ -19,6 +20,8 @@ public sealed class DlpGate(BlueChatDbContext db, DataLossPrevention dlp, ICurre
     BcSettings settings)
 {
     public const int MaxReason = 500;
+
+    private static readonly JsonSerializerOptions WithoutNulls = new() { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
 
     /// <summary>The text of a message on its way into a chat or a channel.</summary>
     public Task RequireMessageAsync(string text, bool channel, Guid conversationId, string? overrideReason, CancellationToken ct) =>
@@ -54,7 +57,7 @@ public sealed class DlpGate(BlueChatDbContext db, DataLossPrevention dlp, ICurre
 
         AuditEntry Entry(string action, AuditResult result, string? reason) => new(action, result, currentUser.TenantId, currentUser.UserId,
             Entity: "conversation", EntityId: placeId.ToString(), NewValueJson: JsonSerializer.Serialize(new { policies = broken.Select(p => new { p.Id, p.Name }), reason, fileId },
-                new JsonSerializerOptions { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull }));
+                WithoutNulls));
 
         // Every policy broken lets people override with a reason (T-254): ask for one, or send and keep a record of it.
         if (!broken.All(p => p.AllowOverride))

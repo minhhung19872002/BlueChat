@@ -5,6 +5,7 @@ using BlueChat.Domain;
 using BlueChat.Infrastructure.Audit;
 using BlueChat.TestSupport;
 using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using static BlueChat.IntegrationTests.StackFixture;
 
@@ -41,7 +42,19 @@ public sealed class AdminAuditLogTests(StackFixture stack)
 
         var rows = (await DataAsync(await admin.GetAsync($"/api/v1/admin/audit?action={action}"))).EnumerateArray().ToList();
         rows.Select(r => r.GetProperty("ip").GetString()).Should().Equal(null, "203.0.113.7");
-        (await DataAsync(await admin.GetAsync("/api/v1/admin/audit/verify"))).GetProperty("valid").GetBoolean().Should().BeTrue();
+        // The chain is shared by every test of the run: name the row that broke it, whoever wrote it.
+        var verified = await DataAsync(await admin.GetAsync("/api/v1/admin/audit/verify"));
+        var broken = verified.GetProperty("firstBrokenId") is { ValueKind: JsonValueKind.Number } id ? await RowsAroundAsync(id.GetInt64()) : "";
+        verified.GetProperty("valid").GetBoolean().Should().BeTrue("the chain holds, not broken at {0}", broken);
+    }
+
+    private async Task<string> RowsAroundAsync(long id)
+    {
+        await using var scope = stack.Api.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<BlueChat.Infrastructure.Persistence.BlueChatDbContext>();
+        var rows = await db.AuditLogs.AsNoTracking().Where(a => a.Id <= id).OrderByDescending(a => a.Id).Take(2).ToListAsync();
+        return string.Join(" after ", rows.Select(a =>
+            $"[{a.Id} {a.Action} {a.OccurredAt:O} own hash {AuditWriter.ComputeHash(a).SequenceEqual(a.Hash)} prev {Convert.ToHexString(a.PrevHash)} hash {Convert.ToHexString(a.Hash)} old {a.OldValue} new {a.NewValue}]"));
     }
 
     [Fact]

@@ -1,3 +1,4 @@
+using System.Data;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -31,6 +32,29 @@ public sealed record AuditEntry(
 public sealed class AuditWriter(BlueChatDbContext db, IHttpContextAccessor? http = null)
 {
     private const long ChainLockKey = 0x426C756543686174; // "BlueChat"
+
+    /// <summary>What is left of a row whose organisation was deleted: its place in the chain, nothing it said (BUG-350).</summary>
+    public const string PurgedRow = "purged";
+
+    /// <summary>The row that says how many of a deleted organisation's rows were emptied.</summary>
+    public const string PurgeRecord = "tenant.purged";
+
+    /// <summary>
+    /// Empties the rows of an organisation being deleted. Every organisation shares the one chain, so its rows keep their hashes, or no
+    /// other organisation's log would verify again; the chain itself then records how many were emptied, so emptying one by hand shows.
+    /// Belongs to the caller's transaction.
+    /// </summary>
+    public async Task PurgeTenantAsync(Guid tenantId, CancellationToken ct = default)
+    {
+        await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock({0})", [ChainLockKey], ct);
+        var rows = await db.Database.ExecuteSqlAsync($"""
+            UPDATE audit.audit_logs SET tenant_id = NULL, user_id = NULL, actor = NULL, ip = NULL, user_agent = NULL, action = {PurgedRow}, entity = NULL,
+                entity_id = NULL, old_value = NULL, new_value = NULL, occurred_at = now()
+            WHERE tenant_id = {tenantId}
+            """, ct);
+        await WriteAsync(new AuditEntry(PurgeRecord, AuditResult.Success, Entity: "tenant", EntityId: tenantId.ToString("D"),
+            NewValueJson: JsonSerializer.Serialize(new { rows })), ct);
+    }
 
     public async Task WriteAsync(AuditEntry e, CancellationToken ct = default)
     {
@@ -165,25 +189,41 @@ public sealed record AuditVerification(bool Valid, long Checked, long? FirstBrok
 
 public sealed class AuditChainVerifier(BlueChatDbContext db)
 {
-    /// <summary>Walks the whole chain in id order and reports the first row whose links or content do not match.</summary>
+    /// <summary>
+    /// Walks the whole chain in id order and reports the first row whose links or content do not match. Rows emptied with their
+    /// organisation count as whole while the chain records at least as many (BUG-350); one more is reported at the last of them.
+    /// </summary>
     public async Task<AuditVerification> VerifyAsync(CancellationToken ct = default)
     {
+        // One view of the log for the whole walk: a purge in between would show its emptied rows without its record.
+        await using var view = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct) : null;
         byte[] prev = [];
-        long count = 0, lastId = 0;
+        long count = 0, lastId = 0, emptied = 0, recorded = 0, lastEmptied = 0;
         while (true)
         {
             var batch = await db.AuditLogs.AsNoTracking().Where(x => x.Id > lastId).OrderBy(x => x.Id).Take(1000).ToListAsync(ct);
             if (batch.Count == 0)
             {
-                return new AuditVerification(true, count, null);
+                return emptied > recorded ? new AuditVerification(false, count, lastEmptied) : new AuditVerification(true, count, null);
             }
 
             foreach (var row in batch)
             {
-                if (!CryptographicOperations.FixedTimeEquals(row.PrevHash, prev) ||
-                    !CryptographicOperations.FixedTimeEquals(AuditWriter.ComputeHash(row), row.Hash))
+                var whole = CryptographicOperations.FixedTimeEquals(AuditWriter.ComputeHash(row), row.Hash);
+                if (!CryptographicOperations.FixedTimeEquals(row.PrevHash, prev) || (!whole && !IsEmptied(row)))
                 {
                     return new AuditVerification(false, count, row.Id);
+                }
+
+                if (!whole)
+                {
+                    emptied++;
+                    lastEmptied = row.Id;
+                }
+                else if (row is { Action: AuditWriter.PurgeRecord, NewValue: { } value })
+                {
+                    using var record = JsonDocument.Parse(value);
+                    recorded += record.RootElement.GetProperty("rows").GetInt64();
                 }
 
                 prev = row.Hash;
@@ -192,4 +232,9 @@ public sealed class AuditChainVerifier(BlueChatDbContext db)
             }
         }
     }
+
+    private static bool IsEmptied(AuditLog row) => row is
+    {
+        Action: AuditWriter.PurgedRow, TenantId: null, UserId: null, Actor: null, Ip: null, UserAgent: null, Entity: null, EntityId: null, OldValue: null, NewValue: null,
+    };
 }

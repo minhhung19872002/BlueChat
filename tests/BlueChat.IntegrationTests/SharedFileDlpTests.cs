@@ -17,12 +17,12 @@ public sealed class SharedFileDlpTests(StackFixture stack)
     {
         var user = TestUser.New(tenant, name);
         var client = stack.Client(stack.BlueId.Token(roles is null ? user : user with { Roles = roles }), "en");
-        return (client, (await DataAsync(await client.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid());
+        return (client, (await DataAsync(client.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid());
     }
 
     private static async Task<(Guid Team, Guid Channel)> TeamAsync(HttpClient owner, string name)
     {
-        var team = await DataAsync(await owner.PostAsJsonAsync("/api/v1/teams", new { name, firstChannelName = "General" }));
+        var team = await DataAsync(owner.PostAsJsonAsync("/api/v1/teams", new { name, firstChannelName = "General" }));
         return (team.GetProperty("id").GetGuid(), team.GetProperty("channels")[0].GetProperty("id").GetGuid());
     }
 

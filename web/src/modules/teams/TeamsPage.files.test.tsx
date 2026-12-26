@@ -40,7 +40,7 @@ describe("uploading into a channel's Files tab (T-122)", () => {
     await upload("plan.TXT");
     fireEvent.click(await screen.findByRole("button", { name: "files.uploadNewVersion" }));
     await waitFor(() => expect(calls.some(([name]) => name === "addFileVersion")).toBe(true));
-    expect(calls.find(([name]) => name === "addFileVersion")![1]).toEqual(["f1", "up1"]);
+    expect(calls.find(([name]) => name === "addFileVersion")![1]).toEqual(["f1", "up1", undefined]);
     expect(calls.some(([name]) => name === "addChannelFile")).toBe(false);
   });
 

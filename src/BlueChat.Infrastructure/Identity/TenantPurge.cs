@@ -1,4 +1,5 @@
 using BlueChat.Domain;
+using BlueChat.Infrastructure.Audit;
 using BlueChat.Infrastructure.Configuration;
 using BlueChat.Infrastructure.Persistence;
 using BlueChat.Infrastructure.Storage;
@@ -13,9 +14,10 @@ namespace BlueChat.Infrastructure.Identity;
 /// <summary>
 /// Contract 7.2 (1.18), tenant.deleted: "Sản phẩm PHẢI xoá mọi dữ liệu của tenant này". A tenant marked
 /// <see cref="TenantStatus.Deleting"/> loses its stored files (S3) and then every row of every table that has a
-/// <c>tenant_id</c> (every business table has one, spec), the tenant row last. Safe to repeat and to run on several nodes.
+/// <c>tenant_id</c> (every business table has one, spec), the tenant row last. Its audit rows are emptied, not deleted: they are links of
+/// the chain every organisation shares (BUG-350). Safe to repeat and to run on several nodes.
 /// </summary>
-public sealed class TenantPurge(BlueChatDbContext db, IObjectStore store, BcSettings settings, ILogger<TenantPurge> log)
+public sealed class TenantPurge(BlueChatDbContext db, AuditWriter audit, IObjectStore store, BcSettings settings, ILogger<TenantPurge> log)
 {
     private const int FileBatch = 500;
     private const int MaxRounds = 20;
@@ -35,6 +37,7 @@ public sealed class TenantPurge(BlueChatDbContext db, IObjectStore store, BcSett
         }
 
         await DeleteFilesAsync(tenant.Id, ct);
+        await audit.PurgeTenantAsync(tenant.Id, ct);
         await DeleteRowsAsync(tenant.Id, ct);
         await transaction.CommitAsync(ct);
         log.LogInformation("Purged every row and file of tenant {TenantId} (BlueID tenant.deleted)", tenant.Id);

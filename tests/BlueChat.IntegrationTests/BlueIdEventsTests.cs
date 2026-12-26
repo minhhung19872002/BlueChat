@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using BlueChat.Domain;
+using BlueChat.Infrastructure.Audit;
 using BlueChat.Infrastructure.Identity;
 using BlueChat.Infrastructure.Realtime;
 using BlueChat.TestSupport;
@@ -191,6 +192,23 @@ public sealed class BlueIdEventsTests(StackFixture stack)
                     """).ToListAsync();
             leftovers.Should().AllBeEquivalentTo(0L);
             (await db.Tenants.IgnoreQueryFilters().CountAsync(t => t.BlueIdTenantId == other)).Should().Be(1, "only the deleted tenant goes");
+
+            // BUG-350: nothing the deleted organisation's audit rows said is left, yet the chain every other one shares still holds.
+            (await db.AuditLogs.CountAsync(a => a.TenantId == tenantId)).Should().Be(0);
+            (await db.AuditLogs.AsNoTracking().Where(a => a.NewValue != null).Select(a => a.NewValue!).ToListAsync()).Should().NotContain(v => v.Contains(tid));
+            var verifier = dbScope.ServiceProvider.GetRequiredService<AuditChainVerifier>();
+            (await verifier.VerifyAsync()).Should().Match<AuditVerification>(v => v.Valid);
+
+            // Emptying a row by hand, as a purge does, is still found: no purge recorded it.
+            var victim = await db.AuditLogs.AsNoTracking().Where(a => a.Action == "tenant.provisioned").OrderBy(a => a.Id).FirstAsync();
+            await using (await db.Database.BeginTransactionAsync())
+            {
+                await db.Database.ExecuteSqlAsync($"""
+                    UPDATE audit.audit_logs SET tenant_id = NULL, user_id = NULL, actor = NULL, ip = NULL, user_agent = NULL, action = 'purged', entity = NULL,
+                        entity_id = NULL, old_value = NULL, new_value = NULL WHERE id = {victim.Id}
+                    """);
+                (await verifier.VerifyAsync()).Valid.Should().BeFalse();
+            }
         }
     }
 
