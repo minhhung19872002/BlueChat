@@ -1,6 +1,7 @@
 using System.Text.Json;
 using BlueChat.Application.Features.Me;
 using BlueChat.Domain;
+using BlueChat.Infrastructure.Common;
 using BlueChat.Infrastructure.Identity;
 using BlueChat.Infrastructure.Persistence;
 using MediatR;
@@ -11,7 +12,8 @@ namespace BlueChat.Application.Features.Teams;
 /// <summary>A channel post the caller follows, for the "Followed threads" quick view (T-047): newest activity first, with the replies
 /// the caller has not read yet (their unread reply entries in the activity feed).</summary>
 public sealed record FollowedPostDto(Guid TeamId, string TeamName, Guid ChannelId, string ChannelName, Guid PostId, string? Subject, string Text,
-    Guid AuthorId, DateTimeOffset LastActivityAt, int Unread);
+    Guid AuthorId, DateTimeOffset LastActivityAt, int Unread,
+    /* There are replies by others to mark as unread (T-972). */ bool HasReplies = false);
 
 public sealed record GetFollowedPosts(int Limit = 50) : IRequest<IReadOnlyList<FollowedPostDto>>;
 
@@ -38,9 +40,44 @@ public sealed class GetFollowedPostsHandler(BlueChatDbContext db, ICurrentUser c
                 LastActivityAt = post.LastMessageAt ?? root.CreatedAt,
                 Unread = db.ActivityItems.Count(item => item.UserId == me && item.ConversationId == post.Id && item.ReadAt == null
                     && (item.Kind == ActivityKind.ThreadReply || item.Kind == ActivityKind.Reply)),
+                HasReplies = db.ActivityItems.Any(item => item.UserId == me && item.ConversationId == post.Id
+                    && (item.Kind == ActivityKind.ThreadReply || item.Kind == ActivityKind.Reply)),
             }).Take(limit).ToListAsync(ct);
         return rows.Select(row => new FollowedPostDto(row.Id, row.TeamName, row.ChannelId, row.ChannelName, row.PostId, row.Title,
-            row.BodyText.Length > 200 ? row.BodyText[..200] + "…" : row.BodyText, row.SenderId, row.LastActivityAt, row.Unread)).ToList();
+            row.BodyText.Length > 200 ? row.BodyText[..200] + "…" : row.BodyText, row.SenderId, row.LastActivityAt, row.Unread, row.HasReplies)).ToList();
+    }
+}
+
+/// <summary>Marks the replies in one followed post as read, or its newest one as unread, without opening it (T-972).</summary>
+public sealed record MarkFollowedPost(Guid PostId, bool Read) : IRequest;
+
+public sealed class MarkFollowedPostHandler(BlueChatDbContext db, ICurrentUser currentUser, BlueChat.Infrastructure.Realtime.IUserEventPublisher events, TimeProvider clock)
+    : IRequestHandler<MarkFollowedPost>
+{
+    public async Task Handle(MarkFollowedPost request, CancellationToken ct)
+    {
+        var me = currentUser.UserId;
+        if (!await db.PostFollows.AnyAsync(follow => follow.UserId == me && follow.PostId == request.PostId && follow.Following, ct))
+        {
+            throw AppException.NotFound("post_not_found");
+        }
+
+        var now = clock.GetUtcNow();
+        var replies = db.ActivityItems.Where(item => item.UserId == me && item.ConversationId == request.PostId
+            && (item.Kind == ActivityKind.ThreadReply || item.Kind == ActivityKind.Reply));
+        if (request.Read)
+        {
+            await replies.Where(item => item.ReadAt == null)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.ReadAt, now).SetProperty(item => item.UpdatedAt, now), ct);
+        }
+        else if (await replies.OrderByDescending(item => item.CreatedAt).ThenByDescending(item => item.Id).FirstOrDefaultAsync(ct) is { } newest)
+        {
+            newest.ReadAt = null;
+            await db.SaveChangesAsync(ct);
+        }
+
+        await events.PublishAsync(new BlueChat.Infrastructure.Realtime.UserEvent(Guid.CreateVersion7(), currentUser.TenantId, me, "post.followed.changed",
+            JsonSerializer.SerializeToElement(new { postId = request.PostId }), now), ct);
     }
 }
 

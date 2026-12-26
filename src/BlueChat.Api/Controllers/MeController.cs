@@ -73,6 +73,22 @@ public sealed class MeController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<IReadOnlyList<BlueChat.Application.Features.Teams.FollowedPostDto>>> FollowedPosts([FromQuery] int limit = 50, CancellationToken ct = default) =>
         ApiResponse.Ok(await mediator.Send(new BlueChat.Application.Features.Teams.GetFollowedPosts(limit), ct));
 
+    /// <summary>Marks the replies in a followed post as read without opening it (T-972).</summary>
+    [HttpPost("followed-posts/{postId:guid}/read")]
+    public async Task<ApiResponse<object>> FollowedPostRead(Guid postId, CancellationToken ct)
+    {
+        await mediator.Send(new BlueChat.Application.Features.Teams.MarkFollowedPost(postId, true), ct);
+        return ApiResponse.Ok<object>(new { });
+    }
+
+    /// <summary>Marks the newest reply in a followed post as unread (T-972).</summary>
+    [HttpPost("followed-posts/{postId:guid}/unread")]
+    public async Task<ApiResponse<object>> FollowedPostUnread(Guid postId, CancellationToken ct)
+    {
+        await mediator.Send(new BlueChat.Application.Features.Teams.MarkFollowedPost(postId, false), ct);
+        return ApiResponse.Ok<object>(new { });
+    }
+
     /// <summary>The organisation's custom app tiles from BlueAdmin (P-CHAT-15); an empty list when BlueAdmin has none or does not answer.</summary>
     [HttpGet("organisation-tiles")]
     public async Task<ApiResponse<IReadOnlyList<BlueChat.Infrastructure.Identity.OrganisationTile>>> OrganisationTiles(CancellationToken ct) =>

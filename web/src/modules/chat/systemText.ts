@@ -17,7 +17,7 @@ export function systemText(event: SystemEvent, person: (userId: string) => strin
     case "members.added": return t("chat.system.membersAdded", values);
     case "member.removed": return t("chat.system.memberRemoved", values);
     case "member.left": return t("chat.system.memberLeft", values);
-    case "conversation.renamed": return t("chat.system.renamed", values);
+    case "conversation.renamed": return t(event.title ? "chat.system.renamed" : "chat.system.nameRemoved", values);
     case "conversation.imageChanged": return t("chat.system.imageChanged", values);
     case "call.missed": return t(mine ? "chat.system.callUnanswered" : "chat.system.callMissed", values);
     case "call.declined": return t(mine ? "chat.system.callDeclinedMine" : "chat.system.callDeclined", values);

@@ -201,8 +201,17 @@ public sealed class ChatMembershipTests(StackFixture stack)
         notice.GetProperty("event").GetProperty("title").GetString().Should().Be("Release crew");
         var list = await StackFixture.DataAsync(await stack.Client(stack.BlueId.Token(group.Members[2].User)).GetAsync("/api/v1/chats"));
         list[0].GetProperty("title").GetString().Should().Be("Release crew");
+        list[0].GetProperty("unnamed").GetBoolean().Should().BeFalse();
+
+        // Without a name it is called after its people again (T-973).
+        var cleared = await StackFixture.DataAsync(await stack.Client(stack.BlueId.Token(group.Members[1].User))
+            .PutAsJsonAsync($"/api/v1/chats/{group.Id}/title", new { title = "   " }));
+        cleared.GetProperty("event").GetProperty("title").ValueKind.Should().Be(System.Text.Json.JsonValueKind.Null);
+        list = await StackFixture.DataAsync(await stack.Client(stack.BlueId.Token(group.Members[2].User)).GetAsync("/api/v1/chats"));
+        list[0].GetProperty("unnamed").GetBoolean().Should().BeTrue();
+        list[0].GetProperty("title").GetString().Should().NotBeNullOrEmpty().And.NotBe("Release crew");
         (await stack.Client(stack.BlueId.Token(group.Members[1].User))
-            .PutAsJsonAsync($"/api/v1/chats/{group.Id}/title", new { title = "   " })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+            .PutAsJsonAsync($"/api/v1/chats/{group.Id}/title", new { title = new string('x', 201) })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
     [Fact]

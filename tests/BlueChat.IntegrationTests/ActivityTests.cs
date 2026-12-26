@@ -125,6 +125,16 @@ public sealed class ActivityTests(StackFixture stack)
             .EnumerateArray().Count(item => item.GetProperty("unread").GetInt32() > 0);
         (await TeamsBadgeAsync(ann)).Should().Be(1);
         (await FollowedUnreadAsync(ann)).Should().Be(1);
+
+        // From the list itself (T-972): read, unread again; nobody marks a post they do not follow.
+        async Task<HttpStatusCode> MarkAsync(Person who, string how) => (await who.Client.PostAsync($"/api/v1/me/followed-posts/{post}/{how}", null)).StatusCode;
+        (await MarkAsync(ann, "read")).Should().Be(HttpStatusCode.OK);
+        (await FollowedUnreadAsync(ann)).Should().Be(0);
+        (await TeamsBadgeAsync(ann)).Should().Be(0);
+        (await MarkAsync(ann, "unread")).Should().Be(HttpStatusCode.OK);
+        (await FollowedUnreadAsync(ann)).Should().Be(1);
+        (await TeamsBadgeAsync(ann)).Should().Be(1);
+        (await MarkAsync(cat, "unread")).Should().Be(HttpStatusCode.NotFound);
         await StackFixture.DataAsync(await ann.Client.PostAsync($"/api/v1/activity/channels/{channel}/read", null));
         (await TeamsBadgeAsync(ann)).Should().Be(0);
         (await FollowedUnreadAsync(ann)).Should().Be(0);

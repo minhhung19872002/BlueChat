@@ -565,6 +565,8 @@ export interface DiscoverPost {
 export interface FollowedPost {
   teamId: string; teamName: string; channelId: string; channelName: string; postId: string; subject: string | null; text: string;
   authorId: string; lastActivityAt: string; unread: number;
+  /** Others replied, so it can be marked as unread (T-972). */
+  hasReplies?: boolean;
 }
 
 /** Status of a message reminder (T-046). */

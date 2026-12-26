@@ -4,8 +4,10 @@ import { afterEach, expect, it, vi } from "vitest";
 import "../../i18n";
 import { FollowedThreads } from "./FollowedThreads";
 
-const { followedPosts } = vi.hoisted(() => ({ followedPosts: vi.fn() }));
-vi.mock("../../api/client", () => ({ api: { followedPosts } }));
+const { followedPosts, markFollowedPost, followPost, popOutChannelPost } = vi.hoisted(() => ({ followedPosts: vi.fn(), markFollowedPost: vi.fn(), followPost: vi.fn(), popOutChannelPost: vi.fn() }));
+vi.mock("../../api/client", () => ({ api: { followedPosts, markFollowedPost, followPost } }));
+vi.mock("../../api/activityBadge", () => ({ TEAMS_BADGE_REFRESH: "badge" }));
+vi.mock("../../layout/popOut", () => ({ popOutChannelPost }));
 vi.mock("../../realtime/gateway", () => ({ onEvent: () => () => undefined }));
 
 const post = (id: number, unread = 0) => ({ teamId: "t", teamName: "Kho", channelId: "c", channelName: "Chung", postId: `p${id}`, subject: null, text: `Post ${id}`, authorId: "a", lastActivityAt: "2026-12-24T08:00:00Z", unread });
@@ -39,4 +41,26 @@ it("shows nothing without followed posts, and says so when none has new replies 
   show();
   await vi.waitFor(() => expect(followedPosts).toHaveBeenCalled());
   expect(screen.queryByRole("button")).toBeNull();
+});
+
+it("marks one as read or unread, opens it in a window and unfollows it from the list (T-972)", async () => {
+  followedPosts.mockResolvedValue([post(1, 2), { ...post(2), hasReplies: true }, post(3)]);
+  markFollowedPost.mockResolvedValue({});
+  followPost.mockRejectedValue(new Error("offline"));
+  show();
+  fireEvent.click(await screen.findByRole("button", { expanded: false, name: /posts/i }));
+  const act = async (id: number, name: string) => {
+    fireEvent.click(screen.getByRole("button", { name: `Options for Post ${id}` }));
+    fireEvent.click(screen.getByRole("button", { name }));
+  };
+  await act(1, "Mark as read");
+  await act(2, "Mark as unread");
+  await vi.waitFor(() => expect(markFollowedPost.mock.calls).toEqual([["p1", true], ["p2", false]]));
+  await act(3, "Open conversation in new window");
+  expect(popOutChannelPost).toHaveBeenCalledWith("t", "c", "p3");
+  fireEvent.click(screen.getByRole("button", { name: "Options for Post 3" }));
+  expect(screen.queryByRole("button", { name: /^Mark as/ })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Unfollow thread" }));
+  expect((await screen.findByRole("alert")).textContent).toBe("That did not work. Try again.");
+  expect(followPost).toHaveBeenCalledWith("t", "c", "p3", false);
 });

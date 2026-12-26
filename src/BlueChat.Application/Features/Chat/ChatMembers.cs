@@ -81,7 +81,7 @@ public sealed class RenameConversationValidator : AbstractValidator<RenameConver
     public RenameConversationValidator()
     {
         RuleFor(request => request.ConversationId).NotEmpty();
-        RuleFor(request => request.Title).NotNull().Must(title => title.Trim().Length is >= 1 and <= 200)
+        RuleFor(request => request.Title).NotNull().Must(title => title.Trim().Length <= 200)
             .WithErrorCode("title_invalid");
     }
 }
@@ -333,7 +333,8 @@ public sealed class RenameConversationHandler(BlueChatDbContext db, ICurrentUser
     public async Task<MessageDto> Handle(RenameConversation request, CancellationToken ct)
     {
         var conversation = await GroupMembership.RequireActiveGroupMemberAsync(db, currentUser, request.ConversationId, ct);
-        var title = request.Title.Trim();
+        // Without a name the chat is called after its people again (T-938, T-973).
+        var title = request.Title.Trim() is { Length: > 0 } named ? named : null;
         var stored = await store.StoreSystemAsync(conversation.Id,
             new SystemEvent(SystemEventTypes.Renamed, currentUser.UserId, [], title),
             async _ =>

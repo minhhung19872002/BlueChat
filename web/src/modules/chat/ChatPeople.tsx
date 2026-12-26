@@ -216,7 +216,7 @@ export function MembersPanel({ title, members, search, onAdd, onAddExternal, onR
       <header><h2>{t("people.members")}</h2><button type="button" className="bc-chat-more" aria-label={t("people.close")} onClick={onClose}><CloseOutlined aria-hidden="true" /></button></header>
       <div className="bc-people-row">
         <input aria-label={t("people.groupName")} placeholder={t("people.groupNameOptional")} value={name} maxLength={200} onChange={(event) => setName(event.target.value)} />
-        <button type="button" className="bc-chat-action" disabled={!name.trim() || name.trim() === title} onClick={() => void run(() => onRename(name.trim()), "people.renameFailed")}>{t("people.rename")}</button>
+        <button type="button" className="bc-chat-action" disabled={name.trim() === title} onClick={() => void run(() => onRename(name.trim()), "people.renameFailed")}>{t(title && !name.trim() ? "people.removeName" : "people.rename")}</button>
       </div>
       {onImage && <div className="bc-people-row">
         <label className="bc-chat-action">{t("people.image")}

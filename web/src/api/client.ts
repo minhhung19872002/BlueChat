@@ -357,6 +357,7 @@ export const api = {
     request<{ saved: boolean }>(saved ? "PUT" : "DELETE", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}/messages/${messageId}/saved`),
   reminders: () => request<MessageReminder[]>("GET", "/api/v1/me/reminders"),
   followedPosts: () => request<FollowedPost[]>("GET", "/api/v1/me/followed-posts"),
+  markFollowedPost: (postId: string, read: boolean) => request<unknown>("POST", `/api/v1/me/followed-posts/${postId}/${read ? "read" : "unread"}`),
   /** The Discover feed (T-840): older posts with `before`, the last one's activity time. */
   discover: (before?: string, limit = 20) => request<DiscoverPost[]>("GET",
     `/api/v1/me/discover?limit=${limit}${before ? `&before=${encodeURIComponent(before)}` : ""}`),
