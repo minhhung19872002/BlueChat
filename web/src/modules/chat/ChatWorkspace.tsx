@@ -202,8 +202,8 @@ interface ChatWorkspaceProps extends MessageActions {
   forwardChannels?: { id: string; title: string }[];
   /** Starts a new chat (shows the button in the list header). */
   onNewChat?: () => void;
-  /** Shown above the chat list, for example the new-chat panel. */
-  listPanel?: ReactNode;
+  /** "New chat" (T-993), in place of the conversation until the chat is started. */
+  newChatPane?: ReactNode;
   /** The combined view (T-015): teams and their channels under the chats. */
   channelsSection?: ReactNode;
   /** Shown in the main pane instead of a chat: a channel opened from the combined list (T-015). */
@@ -305,7 +305,7 @@ export function hasFilters(filters?: SearchFilters): boolean {
 /** The browser can let me pick a screen to share (not on most phones). */
 const canPickScreen = () => typeof navigator !== "undefined" && typeof navigator.mediaDevices?.getDisplayMedia === "function";
 
-export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onBack, onSend, workflowsOn, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, onShareImage, onCopyLink, onDeleteBot, onDeleteAny, copyOff = false, forwardChannels, findPeopleToShare, onToggleDetails, detailsOpen, onDeleteRequest, onListAction, onWorkflows, onWebhooks, onBots, onReorderPinned, onMovePinned, hiddenChats = [], onUnhide, onListSearching, pinnedMessage, onUnpin, onAnswerExternal, onBlockAndReport, replyingTo, onCancelReply, saved, reminders, quickViews, hasMoreSaved, onLoadMoreSaved, onToggleSaved, onUnsave, savedWhere = "All", onSavedWhereChange, draft, draftClearedSignal, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onPraise, onCreatePoll, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, channelsSection, mainOverride, sectionChannel, onDropChannel, uploadProgress, uploads = [], onMarkAllRead, onReport, onReadBy, onCardAction, onShowFiles, onPopOut, onShareScreen, onCall, tab = "chat", onTabChange, tabsExtra, tabContent, onShowMembers, composerCommands = [], threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, firstUnreadId, focusMessageId, search, onSearchChange, onSearchFilesChange, searchFilters = {}, onSearchFiltersChange, searchPeople = [], onJumpTo, unavailable = false, loadingMessages, loading = false, attachmentsEnabled = true, loadCloudFiles, typingText, previewHint, focusComposer = false }: ChatWorkspaceProps) {
+export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onBack, onSend, workflowsOn, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, onShareImage, onCopyLink, onDeleteBot, onDeleteAny, copyOff = false, forwardChannels, findPeopleToShare, onToggleDetails, detailsOpen, onDeleteRequest, onListAction, onWorkflows, onWebhooks, onBots, onReorderPinned, onMovePinned, hiddenChats = [], onUnhide, onListSearching, pinnedMessage, onUnpin, onAnswerExternal, onBlockAndReport, replyingTo, onCancelReply, saved, reminders, quickViews, hasMoreSaved, onLoadMoreSaved, onToggleSaved, onUnsave, savedWhere = "All", onSavedWhereChange, draft, draftClearedSignal, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onPraise, onCreatePoll, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, newChatPane, channelsSection, mainOverride, sectionChannel, onDropChannel, uploadProgress, uploads = [], onMarkAllRead, onReport, onReadBy, onCardAction, onShowFiles, onPopOut, onShareScreen, onCall, tab = "chat", onTabChange, tabsExtra, tabContent, onShowMembers, composerCommands = [], threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, firstUnreadId, focusMessageId, search, onSearchChange, onSearchFilesChange, searchFilters = {}, onSearchFiltersChange, searchPeople = [], onJumpTo, unavailable = false, loadingMessages, loading = false, attachmentsEnabled = true, loadCloudFiles, typingText, previewHint, focusComposer = false }: ChatWorkspaceProps) {
   const { t, i18n } = useTranslation();
   const [filter, setFilter] = useState("");
   const searching = filter.trim().length > 0;
@@ -731,7 +731,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
   }, []);
 
   return (
-    <div ref={root} className={`bc-chat ${mobileThread && (selected || mainOverride) ? "bc-chat-thread-open" : ""}${listPanel ? " bc-chat-has-panel" : ""}`}
+    <div ref={root} className={`bc-chat ${newChatPane || (mobileThread && (selected || mainOverride)) ? "bc-chat-thread-open" : ""}`}
       style={listWidth === null ? undefined : { ["--bc-chat-list-width" as string]: `${listWidth}rem` }}>
       <aside className="bc-chat-list" aria-label={t("chat.listLabel")} onKeyDown={onMarkAllRead ? (event) => {
         const typing = event.target instanceof HTMLElement && (event.target.matches("input, textarea, select") || event.target.isContentEditable);
@@ -743,7 +743,6 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
           {onMarkAllRead && <button type="button" className="bc-chat-more" aria-label={t("chat.markAllRead")} title={t("chat.markAllReadHint")} aria-keyshortcuts="Shift+Enter Shift+Escape"
             onClick={onMarkAllRead}><CheckOutlined aria-hidden="true" /></button>}
           {onNewChat && <button type="button" className="bc-chat-more" aria-label={t("people.newChat")} title="Ctrl+N / Alt+N" onClick={onNewChat}><EditOutlined aria-hidden="true" /></button>}</div>
-        {listPanel && <div className="bc-chat-list-panel">{listPanel}</div>}
         {quickViews?.section}
         {!quickViews && onToggleSaved && <button type="button" className="bc-chat-filter bc-chat-saved-toggle" aria-pressed={Boolean(saved)} onClick={onToggleSaved}>{t("chat.saved")}</button>}
         {!quickViews && reminders && <button type="button" className="bc-chat-filter bc-chat-saved-toggle" aria-pressed={reminders.open} onClick={reminders.onToggle}>
@@ -836,7 +835,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
       <PaneDivider ref={divider} className="bc-chat-divider" label={t("chat.listWidth")} width={listWidth} onWidth={setListWidth}
         pane={() => root.current?.querySelector<HTMLElement>(".bc-chat-list")} />
       <section className="bc-chat-thread" aria-label={mainOverride ? t("shell.content") : selected?.title ?? t("shell.content")}>
-        {mainOverride ? <>
+        {newChatPane ? newChatPane : mainOverride ? <>
           <header className="bc-chat-thread-header bc-chat-override-back"><button type="button" className="bc-chat-back" aria-label={t("chat.back")} onClick={() => setMobileThread(false)}><ArrowLeftOutlined aria-hidden="true" /></button></header>
           {mainOverride}
         </> : selected ? <>

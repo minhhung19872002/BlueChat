@@ -28,6 +28,10 @@ const { api } = vi.hoisted(() => ({
     saveSettings: vi.fn(),
     people: vi.fn().mockResolvedValue([]),
     directConversation: vi.fn(),
+    groupConversation: vi.fn(),
+    addExternalMember: vi.fn(),
+    allConversations: vi.fn().mockResolvedValue([]),
+    unhideConversation: vi.fn(),
   },
 }));
 
@@ -161,12 +165,68 @@ describe("chat page", () => {
     api.directConversation.mockResolvedValue({ id: "with-an" });
     render(<MemoryRouter><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ChatPage /></QueryClientProvider></MemoryRouter>);
     fireEvent.click(await screen.findByRole("button", { name: "people.newChat" }));
-    fireEvent.change(await screen.findByLabelText("people.search"), { target: { value: "An" } });
+    fireEvent.change(await screen.findByLabelText("people.to"), { target: { value: "An" } });
     fireEvent.click(within(await screen.findByRole("option", { name: /An/ })).getByRole("button"));
+    expect(api.directConversation).not.toHaveBeenCalled(); // not before the first message (T-993)
     api.conversations.mockResolvedValue([{ ...row, id: "with-an", type: 0, title: "An" }, { ...row, id: "self", type: 2, title: null }]);
-    fireEvent.click(screen.getAllByRole("button", { name: "people.openChat" })[0]!);
-    await waitFor(() => expect(api.directConversation).toHaveBeenCalledWith("u-an"));
+    fireEvent.change(screen.getByRole("textbox", { name: "composer.label" }), { target: { value: "Hi An" } });
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "composer.label" }), { key: "Enter" });
+    await waitFor(() => expect(api.sendMessage).toHaveBeenCalledWith("with-an", expect.any(String), "Hi An", expect.anything()));
+    expect(api.directConversation).toHaveBeenCalledWith("u-an");
     expect(await screen.findByRole("heading", { name: "An" })).toBeTruthy();
+  });
+
+  const row = { unreadCount: 0, lastReadSequence: 0, hasLeft: false, pinnedOrder: null, hidden: false, mutedUntil: null, markedUnread: false, imageVersion: null };
+  const page = () => render(<MemoryRouter><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ChatPage /></QueryClientProvider></MemoryRouter>);
+  const ready = () => {
+    session.settings = {};
+    api.selfConversation.mockResolvedValue({ id: "self", title: null });
+    api.messages.mockResolvedValue({ messages: [], hasMore: false, lastSequence: 0, changeCursor: 0, newestSequence: 0 });
+    api.markConversationRead.mockResolvedValue({ lastReadSequence: 0 });
+  };
+
+  it("opens a hidden chat someone asks for and brings it back to the list (BUG-331)", async () => {
+    window.history.replaceState(null, "", "/chat?c=old");
+    ready();
+    const [self, old] = [{ ...row, id: "self", type: 2, title: null }, { ...row, id: "old", type: 0, title: "Old friend" }];
+    api.conversations.mockResolvedValue([self]);
+    api.allConversations.mockResolvedValue([self, { ...old, hidden: true }]);
+    onTestFinished(() => { api.allConversations.mockResolvedValue([]); });
+    api.unhideConversation.mockImplementation(async () => { api.conversations.mockResolvedValue([old, self]); return old; });
+    page();
+    expect(await screen.findByRole("heading", { name: "Old friend" })).toBeTruthy();
+    expect(api.unhideConversation).toHaveBeenCalledWith("old");
+  });
+
+  it("starts the group these people do not have, finds the one they have, and makes no second one when sending fails (T-993)", async () => {
+    window.history.replaceState(null, "", "/chat");
+    ready();
+    const people = [{ userId: "u-an", displayName: "An", email: null }, { userId: "u-bo", displayName: "Bo", email: null }];
+    api.people.mockImplementation(async (query: string) => people.filter((one) => one.displayName === query));
+    const list = [{ ...row, id: "self", type: 2, title: null }, { ...row, id: "trio", type: 1, title: "Trio", lastMessageAt: "2026-12-02T00:00:00Z" }];
+    api.conversations.mockResolvedValue(list);
+    api.allConversations.mockResolvedValue(list);
+    api.members.mockImplementation(async () => [{ userId: "me" }, { userId: "u-an" }, { userId: "u-cy" }].map((one) => ({ ...one, displayName: "x" })));
+    onTestFinished(() => { api.members.mockReset().mockResolvedValue([]); api.people.mockReset().mockResolvedValue([]); api.allConversations.mockResolvedValue([]); });
+    page();
+    fireEvent.click(await screen.findByRole("button", { name: "people.newChat" }));
+    for (const one of ["An", "Bo"]) {
+      fireEvent.change(await screen.findByLabelText("people.to"), { target: { value: one } });
+      fireEvent.click(within(await screen.findByRole("option", { name: new RegExp(one) })).getByRole("button"));
+    }
+    await waitFor(() => expect(api.members).toHaveBeenCalledWith("trio"));
+    expect(screen.queryByText(/people.haveGroup/)).toBeNull(); // Trio is with someone else
+    api.groupConversation.mockResolvedValue({ id: "new" });
+    api.sendMessage.mockRejectedValueOnce(new Error("offline")).mockResolvedValue({ id: "m", conversationId: "new", sequence: 1, changeSequence: 1 });
+    const box = () => screen.getByRole("textbox", { name: "composer.label" });
+    fireEvent.change(box(), { target: { value: "Hello both" } });
+    fireEvent.keyDown(box(), { key: "Enter" });
+    await screen.findByText("composer.sendFailed");
+    api.conversations.mockResolvedValue([...list, { ...row, id: "new", type: 1, title: "An, Bo" }]);
+    fireEvent.keyDown(box(), { key: "Enter" });
+    expect(await screen.findByRole("heading", { name: "An, Bo" })).toBeTruthy();
+    expect(api.groupConversation.mock.calls).toEqual([["", ["u-an", "u-bo"]]]);
+    expect(api.sendMessage).toHaveBeenLastCalledWith("new", expect.any(String), "Hello both", expect.anything());
   });
 
   it("names someone added by another person, and asks a left chat for no tabs (BUG-184, BUG-186)", async () => {
@@ -306,13 +366,16 @@ describe("chat page", () => {
     const people = vi.fn().mockResolvedValue([{ userId: "u-ana", displayName: "Ana", email: null, isGuest: false }]);
     Object.assign(api, { people, directConversation: vi.fn().mockResolvedValue({ id: "ana" }) });
     render(<MemoryRouter><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ChatPage /></QueryClientProvider></MemoryRouter>);
-    const to = await screen.findByRole("textbox", { name: "people.search" });
+    api.allConversations.mockResolvedValue([{ ...row, id: "ana", title: "Ana", directUserOneId: "me", directUserTwoId: "u-ana" }]);
+    onTestFinished(() => { api.allConversations.mockResolvedValue([]); });
+    const to = await screen.findByRole("textbox", { name: "people.to" });
     await waitFor(() => expect(api.messages).toHaveBeenCalled()); // the first chat is chosen behind "New chat"
     expect(window.location.search).toBe("?new=1&popout=1");
     expect(document.title).toBe(title);
     fireEvent.change(to, { target: { value: "ana" } });
     await screen.findByRole("option", { name: /Ana/ });
     fireEvent.keyDown(to, { key: "Enter" });
+    await screen.findByText(/people.haveChat/); // they have a chat: it opens (T-993)
     fireEvent.keyDown(to, { key: "Enter" });
     expect(await screen.findByRole("heading", { name: "Ana" })).toBeTruthy();
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "composer.label" })));

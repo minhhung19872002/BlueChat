@@ -24,10 +24,17 @@ export async function chatOptions(page, size, title) {
 export async function pickPeople(page, names) {
   const panel = page.getByRole('region', { name: 'Chat mới' });
   for (const name of names) {
-    await panel.getByRole('textbox', { name: 'Tìm người' }).fill(name);
+    await panel.getByRole('textbox', { name: 'Đến', exact: true }).fill(name);
     await panel.getByRole('option', { name: new RegExp(name) }).first().click();
   }
   return panel;
+}
+/** The first message makes the chat (T-993); people who already have one get it as soon as the message box is reached. */
+export async function startChat(page, text) {
+  const panel = page.getByRole('region', { name: 'Chat mới' });
+  await panel.getByRole('textbox', { name: 'Soạn tin nhắn' }).click();
+  await panel.waitFor({ state: 'detached', timeout: 3000 }).catch(() => undefined);
+  await send(page, text);
 }
 export const send = async (page, text) => {
   const box = page.getByRole('form', { name: 'Soạn tin nhắn' }).getByRole('textbox', { name: 'Soạn tin nhắn' });

@@ -12,6 +12,7 @@ import { ApiError } from "../../api/client";
 import type { Person } from "../../api/types";
 import { TrustBadge, type TrustKind } from "./TrustBadge";
 import { useSession } from "../../store/session";
+import { isAddress, outsider } from "./newChat";
 
 /** A tag of one of the person's teams, offered where people are chosen (T-036): picking it adds everyone in it. */
 /** A team's tag (T-036) or, with `group`, a directory group (T-635): picking it adds its people. */
@@ -21,7 +22,7 @@ export interface TagChoice { id: string; name: string; place: string; people: Pe
 export const MAX_RECIPIENTS = 250;
 
 /** Finds people (and, with `searchTags`, tags) with a short pause after typing; shows the chosen ones as removable chips. */
-export function PeoplePicker({ search, searchTags, chosen, onChange, exclude = [], autoFocus = false, onDone }: {
+export function PeoplePicker({ search, searchTags, chosen, onChange, exclude = [], autoFocus = false, onDone, label, placeholder, outside = false, onQuery }: {
   search: (query: string) => Promise<Person[]>;
   searchTags?: (query: string) => Promise<TagChoice[]>;
   chosen: Person[];
@@ -31,6 +32,13 @@ export function PeoplePicker({ search, searchTags, chosen, onChange, exclude = [
   autoFocus?: boolean;
   /** Enter in the empty field once someone is chosen. */
   onDone?: () => void;
+  /** The field's name and hint, where they are not "Find people". */
+  label?: string;
+  placeholder?: string;
+  /** A full e-mail address nobody here has is offered as someone of another organisation (T-993). */
+  outside?: boolean;
+  /** What is typed and not picked yet. */
+  onQuery?: (query: string) => void;
 }) {
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
@@ -41,13 +49,16 @@ export function PeoplePicker({ search, searchTags, chosen, onChange, exclude = [
   const [foundFor, setFoundFor] = useState("");
   const field = useRef<HTMLInputElement>(null);
   const listId = useId();
+  const tell = useRef(onQuery);
+  tell.current = onQuery;
+  useEffect(() => tell.current?.(query.trim()), [query]);
   useEffect(() => {
     const text = query.trim();
     setAt(0);
     if (!text) { setFound([]); setTags([]); return; }
     let live = true;
     const timer = window.setTimeout(() => {
-      void search(text).then((people) => { if (live) { setFound(people); setFoundFor(text); } }).catch(() => { if (live) setFound([]); });
+      void search(text).then((people) => { if (live) { setFound(people); setFoundFor(text); } }).catch(() => { if (live) { setFound([]); setFoundFor(text); } });
       if (searchTags) void searchTags(text).then((list) => { if (live) setTags(list); }).catch(() => { if (live) setTags([]); });
     }, 250);
     return () => { live = false; window.clearTimeout(timer); };
@@ -64,7 +75,12 @@ export function PeoplePicker({ search, searchTags, chosen, onChange, exclude = [
   };
   const usefulTags = tags.filter((tag) => tag.people.some((person) => !hidden.has(person.userId)));
   const offered = found.filter((person) => !hidden.has(person.userId));
-  const choices = [...usefulTags.map((tag) => () => addTag(tag)), ...offered.map((person) => () => { onChange([...chosen, person]); clear(); })];
+  // Once the search has answered: a colleague is picked as themselves, not by their address.
+  const address = query.trim();
+  const asOutside = outside && isAddress(address) && foundFor === address && !hidden.has(outsider(address).userId)
+    && !found.some((person) => person.email?.toLowerCase() === address.toLowerCase()) ? outsider(address) : null;
+  const add = (person: Person) => () => { onChange([...chosen, person]); clear(); };
+  const choices = [...usefulTags.map((tag) => () => addTag(tag)), ...offered.map(add), ...(asOutside ? [add(asOutside)] : [])];
   const here = Math.min(at, choices.length - 1);
   // By keyboard alone (T-935): the arrows move over what was found, Enter picks it; in the empty field Enter goes on, Backspace takes the last one off.
   const onKey = (event: KeyboardEvent) => {
@@ -89,7 +105,7 @@ export function PeoplePicker({ search, searchTags, chosen, onChange, exclude = [
           <button type="button" aria-label={t("people.remove", { name: person.displayName })} onClick={() => onChange(chosen.filter((item) => item.userId !== person.userId))}><CloseOutlined aria-hidden="true" /></button>
         </li>)}
       </ul>}
-      <input ref={field} autoFocus={autoFocus} autoComplete="off" aria-label={t("people.search")} placeholder={t("people.searchPlaceholder")} value={query}
+      <input ref={field} autoFocus={autoFocus} autoComplete="off" aria-label={label ?? t("people.search")} placeholder={placeholder ?? t("people.searchPlaceholder")} value={query}
         aria-controls={choices.length > 0 ? listId : undefined} aria-activedescendant={here >= 0 ? `${listId}-${here}` : undefined}
         onChange={(event) => setQuery(event.target.value)} onKeyDown={onKey} />
       {choices.length > 0 && <ul id={listId} className="bc-people-results" role="listbox" aria-label={t("people.results")}>
@@ -104,68 +120,11 @@ export function PeoplePicker({ search, searchTags, chosen, onChange, exclude = [
             <strong><PersonFace userId={person.userId} name={person.displayName} />{person.displayName}</strong>{person.email && <span>{person.email}</span>}
           </button>
         </li>)}
+        {asOutside && <li id={`${listId}-${choices.length - 1}`} role="option" aria-selected={here === choices.length - 1}>
+          <button type="button" onClick={choices[choices.length - 1]}><strong>{asOutside.displayName}</strong><span>{t("people.outside")}</span></button>
+        </li>}
       </ul>}
     </div>
-  );
-}
-
-/** "New chat": one person opens (or reuses) the one-to-one chat; two or more create a group chat, with a name if one is given (T-938). */
-export function NewChatPanel({ search, searchTags, onCreate, onClose, onExternal, bots = [], onBot }: {
-  search: (query: string) => Promise<Person[]>;
-  searchTags?: (query: string) => Promise<TagChoice[]>;
-  onCreate: (people: Person[], title: string) => Promise<void>;
-  onClose: () => void;
-  /** A chat with someone of another organisation, by their full e-mail address (external access, D88). */
-  onExternal?: (address: string) => Promise<void>;
-  /** The organisation's bots a person may chat with (D91). */
-  bots?: { id: string; name: string; description: string | null }[];
-  onBot?: (botId: string) => Promise<void>;
-}) {
-  const { t } = useTranslation();
-  const [address, setAddress] = useState("");
-  const [people, setPeople] = useState<Person[]>([]);
-  const [title, setTitle] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const name = useRef<HTMLInputElement>(null);
-  const group = people.length > 1;
-  // One chat for one decision: Enter or the button again while the server answers would make a second group (BUG-183).
-  const creating = useRef(false);
-  const [busy, setBusy] = useState(false);
-  const create = async () => {
-    if (creating.current) return;
-    creating.current = true;
-    setBusy(true);
-    setError(null);
-    try { await onCreate(people, title.trim()); } catch (failure) { setError(failure instanceof ApiError ? failure.title : t("people.failed")); }
-    finally { creating.current = false; setBusy(false); }
-  };
-  return (
-    <section className="bc-people-panel" aria-label={t("people.newChat")}>
-      <header><h2>{t("people.newChat")}</h2><button type="button" className="bc-chat-more" aria-label={t("people.close")} onClick={onClose}><CloseOutlined aria-hidden="true" /></button></header>
-      <PeoplePicker search={search} searchTags={searchTags} chosen={people} onChange={setPeople} autoFocus
-        onDone={() => { if (group && !title.trim() && name.current) name.current.focus(); else void create(); }} />
-      {group && <input ref={name} aria-label={t("people.groupName")} placeholder={t("people.groupNameOptional")} value={title} maxLength={200} readOnly={busy} onChange={(event) => setTitle(event.target.value)}
-        onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); void create(); } }} />}
-      {error && <p className="bc-composer-error" role="alert">{error}</p>}
-      <button type="button" className="bc-people-primary" disabled={people.length === 0 || busy} aria-busy={busy} onClick={() => void create()}>
-        {t(group ? "people.createGroup" : "people.openChat")}
-      </button>
-      {onBot && bots.length > 0 && <section className="bc-people-bots" aria-label={t("bots.title")}>
-        <h3>{t("bots.title")}</h3>
-        <ul>{bots.map((bot) => <li key={bot.id}>
-          <button type="button" onClick={() => { setError(null); onBot(bot.id).catch((failure: unknown) => setError(failure instanceof ApiError ? failure.title : t("people.failed"))); }}>
-            {t("bots.chatWith", { name: bot.name })}</button>{bot.description && <span> · {bot.description}</span>}
-        </li>)}</ul>
-      </section>}
-      {onExternal && <form className="bc-people-external" aria-label={t("people.external")} onSubmit={(event) => {
-        event.preventDefault();
-        setError(null);
-        onExternal(address.trim()).catch((failure: unknown) => setError(failure instanceof ApiError ? failure.title : t("people.failed")));
-      }}>
-        <label>{t("people.external")}<input type="email" value={address} maxLength={320} placeholder="name@example.com" onChange={(event) => setAddress(event.target.value)} /></label>
-        <button type="submit" disabled={!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(address.trim())}>{t("people.openChat")}</button>
-      </form>}
-    </section>
   );
 }
 

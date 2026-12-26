@@ -698,10 +698,6 @@ a.bc-apps-item { color: var(--bc-text); text-decoration: none; }
 .bc-shell.is-popout > .bc-main { grid-column: 1; grid-row: 1; }
 .bc-shell.is-popout .bc-chat { grid-template-columns: minmax(0, 1fr); }
 .bc-shell.is-popout .bc-chat-divider { display: none; }
-/* A pop-out window starting a chat (T-451): "New chat" in the list column takes the window until the chat is started. */
-.bc-shell.is-popout .bc-chat.bc-chat-has-panel .bc-chat-list { display: block; }
-.bc-shell.is-popout .bc-chat.bc-chat-has-panel .bc-chat-list > :not(.bc-chat-list-panel) { display: none; }
-.bc-shell.is-popout .bc-chat.bc-chat-has-panel .bc-chat-thread { display: none; }
 .bc-shell.is-popout .bc-chat-thread { display: flex; }
 .bc-shell.is-popout .bc-chat-back { display: none; }
 

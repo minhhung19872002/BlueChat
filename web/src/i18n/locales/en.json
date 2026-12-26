@@ -1729,6 +1729,17 @@
     "joinFailed": "Could not join the chat."
   },
   "people": {
+    "to": "To",
+    "toPlaceholderOutside": "Name or e-mail address",
+    "outside": "Outside your organisation",
+    "startHint": "Choose people and write your message. The chat starts when you send it.",
+    "startGroup": "A new group chat starts when you send your message.",
+    "haveChat": "You already have a chat with {title}.",
+    "haveGroup": "These people already have a chat: {title}. Give the group a name to start another one.",
+    "toMissing": "Choose who the message is for.",
+    "toUnpicked": "Choose a person from the list, or clear the To field.",
+    "outsideGroup": "A group with someone outside your organisation needs at least two people from your organisation.",
+    "outsideFiles": "Files cannot be sent to someone outside your organisation. Remove the files to send the message.",
     "leaveRemoveHistory": "Also remove the chat history from my chat and search lists",
     "leaveConfirm": "Leave",
     "leaveCancel": "Cancel",

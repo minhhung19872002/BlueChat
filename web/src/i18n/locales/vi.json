@@ -1729,6 +1729,17 @@
     "joinFailed": "Không tham gia được chat."
   },
   "people": {
+    "to": "Đến",
+    "toPlaceholderOutside": "Tên hoặc địa chỉ e-mail",
+    "outside": "Ngoài tổ chức của bạn",
+    "startHint": "Chọn người và viết tin nhắn. Chat bắt đầu khi bạn gửi.",
+    "startGroup": "Chat nhóm mới bắt đầu khi bạn gửi tin nhắn.",
+    "haveChat": "Bạn đã có chat với {title}.",
+    "haveGroup": "Những người này đã có chat: {title}. Đặt tên nhóm để bắt đầu chat khác.",
+    "toMissing": "Hãy chọn người nhận tin nhắn.",
+    "toUnpicked": "Hãy chọn một người trong danh sách, hoặc xoá chữ trong ô Đến.",
+    "outsideGroup": "Nhóm có người ngoài tổ chức cần ít nhất hai người của tổ chức bạn.",
+    "outsideFiles": "Không gửi được tệp cho người ngoài tổ chức. Hãy bỏ tệp để gửi tin nhắn.",
     "leaveRemoveHistory": "Xoá luôn lịch sử chat khỏi danh sách chat và kết quả tìm của tôi",
     "leaveConfirm": "Rời",
     "leaveCancel": "Huỷ",

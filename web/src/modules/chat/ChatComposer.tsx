@@ -80,6 +80,10 @@ interface ChatComposerProps {
   /** Each new value puts the cursor in the box (BUG-176). */
   focusSignal?: number;
   searchPeople?: (query: string) => Promise<Person[]>;
+  /** Asked before anything is sent (T-993: a new chat needs people first); the caller says why not. */
+  canSend?: () => boolean;
+  /** What is written, at each change. */
+  onText?: (html: string, text: string, importance: number) => void;
 }
 
 /** At most this many files on one message (the server's limit). */
@@ -90,7 +94,7 @@ const DRAFT_SAVE_DELAY_MS = 800;
 const emojis = ["😀", "😊", "👍", "❤️", "🎉", "👀"];
 
 /** Reusable composer. The caller owns delivery; a failed delivery leaves the draft intact. */
-export function ChatComposer({ chatId, onSend, onTyping, hint, attachmentsEnabled = true, initialHtml = "", initialImportance = 0, draftClearedSignal = 0, onDraftChange, importanceEnabled = false, onSchedule, mentionItems, suggestScheduleFor, onCreatePoll, onPraise, commands = [], loadCloudFiles, searchPeople, autoFocus = false, focusSignal = 0 }: ChatComposerProps) {
+export function ChatComposer({ chatId, onSend, onTyping, hint, attachmentsEnabled = true, initialHtml = "", initialImportance = 0, draftClearedSignal = 0, onDraftChange, importanceEnabled = false, onSchedule, mentionItems, suggestScheduleFor, onCreatePoll, onPraise, commands = [], loadCloudFiles, searchPeople, autoFocus = false, focusSignal = 0, canSend, onText }: ChatComposerProps) {
   const [cloud, setCloud] = useState<CloudFile[]>(() => heldFiles(chatId).cloud);
   const [showCloud, setShowCloud] = useState(false);
   // A phone keeps emoji and files in the row and puts the other tools behind "More" (T-922).
@@ -144,6 +148,9 @@ export function ChatComposer({ chatId, onSend, onTyping, hint, attachmentsEnable
   const fileInput = useRef<HTMLInputElement>(null);
   const latest = useRef(body);
   latest.current = body;
+  const tellText = useRef(onText);
+  tellText.current = onText;
+  useEffect(() => tellText.current?.(body.html, body.text, importance), [body, importance]);
 
   const focusSeen = useRef(focusSignal);
   useEffect(() => {
@@ -204,6 +211,7 @@ export function ChatComposer({ chatId, onSend, onTyping, hint, attachmentsEnable
     const exact = exactCommand(text, allCommands);
     if (exact && files.length === 0) { runCommand(exact); return; }
     if (inFlight.current || (!text && (!attachmentsEnabled || files.length + cloud.length === 0))) return;
+    if (canSend && !canSend()) return;
     setFailed(false);
     const message = { text, html: text ? latest.current.html : "", files, ...(cloud.length ? { cloudFiles: cloud } : {}), importance, draftRevision: nextDraftRevision() };
     if (draftTimer.current) window.clearTimeout(draftTimer.current);
@@ -265,7 +273,7 @@ export function ChatComposer({ chatId, onSend, onTyping, hint, attachmentsEnable
 
   // A sticker goes at once, as a message of its own (docs/00 D82); what is being typed stays in the box.
   async function sendSticker(sticker: Sticker) {
-    if (inFlight.current) return;
+    if (inFlight.current || (canSend && !canSend())) return;
     inFlight.current = true;
     setSending(true);
     setFailed(false);

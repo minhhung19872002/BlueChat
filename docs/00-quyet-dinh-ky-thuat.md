@@ -3289,3 +3289,10 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   tìm khuôn mặt cần mô hình học máy (ngoài phạm vi, như T-302).
 - **Không ghép với nền mờ, nền ảo**: BlueChat không có hai thứ đó (T-302), nên không có đường xử lý nào để dùng chung.
 - **Lỗi thì gửi hình gốc.** Worker hỏng, định dạng lạ, camera đổi: cuộc gọi quay về track của camera. Tắt cả hai thì không có worker nào chạy.
+## D153. Chat mới một bước, lần đầu dùng, web trên điện thoại (2026-12-26, T-993 đến T-996)
+
+- **Chat mới (T-993).** Chat được tạo lúc gửi tin đầu, nên bỏ dở không để lại chat trống. Gửi lỗi sau khi nhóm đã tạo thì lần gửi lại vào đúng nhóm đó,
+  không tạo nhóm thứ hai. Chữ đang viết giữ trong bộ nhớ của trang, đóng "Chat mới" rồi mở lại vẫn còn; tải lại trang thì mất.
+- **Tìm chat đã có.** Chat một-một: có thì mở, kể cả đang ẩn. Chat nhóm: máy chủ không có câu hỏi "nhóm gồm đúng những người này", nên trang đọc thành viên
+  của 30 nhóm mới nhất. Đặt tên nhóm nghĩa là muốn nhóm mới. Địa chỉ ngoài tổ chức chỉ máy chủ biết là ai, nên chat cũ hiện ra sau khi gửi.
+- **Vào chat cũ khi chạm ô soạn tin**, không phải ngay khi chọn người: có thể người dùng còn chọn thêm người.
