@@ -733,7 +733,13 @@ public enum ScheduledMessageStatus
 /// sent. <c>ClientMessageId</c> is fixed when scheduling, so a send retried after a crash cannot create a second message.</summary>
 public sealed class ScheduledMessage : Entity
 {
+    /// <summary>The chat it goes to. For a channel (T-986): the post it replies to, or the channel itself for a new post.</summary>
     public Guid ConversationId { get; set; }
+
+    /// <summary>The channel of a scheduled post or reply (T-986) and the team it lives in; null for a chat message.</summary>
+    public Guid? ChannelId { get; set; }
+
+    public Guid? TeamId { get; set; }
 
     public Guid SenderId { get; set; }
 

@@ -114,14 +114,16 @@ export function InAppNotifications() {
   // A scheduled message that could not be sent (BUG-241): told wherever the person is, or it stays unnoticed in its chat.
   useEffect(() => onEvent((event) => {
     if (event.type !== "chat.scheduled.failed") return;
-    const payload = event.payload as { id?: string; conversationId?: string; text?: string } | undefined;
+    const payload = event.payload as { id?: string; conversationId?: string; text?: string; teamId?: string | null; channelId?: string | null } | undefined;
     if (!payload?.conversationId) return;
-    const body = [showText && payload.text ? `“${payload.text}”` : "", t("notify.scheduledFailedBody")].filter(Boolean).join(" ");
-    const path = `/chat?c=${payload.conversationId}`;
+    // In a channel (T-986): the page says why above the posts, or above the teams when the channel is no longer the person's to read.
+    const inChannel = Boolean(payload.teamId && payload.channelId);
+    const body = [showText && payload.text ? `“${payload.text}”` : "", t(inChannel ? "notify.scheduledPostFailedBody" : "notify.scheduledFailedBody")].filter(Boolean).join(" ");
+    const path = inChannel ? `/teams?team=${payload.teamId}&channel=${payload.channelId}` : `/chat?c=${payload.conversationId}`;
     const key = `scheduled:${payload.id ?? payload.conversationId}`;
-    notifyHost(t("notify.scheduledFailed"), body, path);
+    notifyHost(t(inChannel ? "notify.scheduledPostFailed" : "notify.scheduledFailed"), body, path);
     notification.error({
-      key, message: t("notify.scheduledFailed"), description: body, duration: 0,
+      key, message: t(inChannel ? "notify.scheduledPostFailed" : "notify.scheduledFailed"), description: body, duration: 0,
       onClick: () => { notification.destroy(key); navigate(path); },
     });
   }), [navigate, showText, t]);

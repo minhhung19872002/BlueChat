@@ -60,6 +60,8 @@ public static class ApplicationServices
         services.AddScoped<BlueChat.Application.Features.Admin.DeviceUsage>();
         services.AddScoped<BlueChat.Application.Features.Admin.NetworkSites>();
         services.AddScoped<BlueChat.Application.Features.Teams.ChannelPostAccess>();
+        services.AddScoped<BlueChat.Application.Features.Teams.ScheduledPosts>();
+        services.AddScoped<BlueChat.Infrastructure.Chat.IScheduledPostSender, BlueChat.Application.Features.Teams.ScheduledPostSender>();
         services.AddScoped<BlueChat.Application.Features.Teams.ChannelEmails>();
         services.AddScoped<BlueChat.Application.Features.Apps.OutgoingWebhookTrigger>();
         services.AddScoped<BlueChat.Application.Features.Apps.OutgoingWebhookDispatch>();

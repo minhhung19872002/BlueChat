@@ -45,7 +45,8 @@ BlueChat mở ở mục khác, hoạt động mới hiện thành thông báo nh
 
 - Tạo nhóm (trống, từ nhóm khác hoặc từ mẫu), riêng tư hay công khai; vào nhóm công khai hoặc bằng mã nhóm. Danh sách mẫu gồm
   mẫu có sẵn và mẫu của tổ chức, trừ những mẫu quản trị viên ẩn với bạn.
-- Kênh chuẩn, riêng tư (chỉ thành viên kênh), chia sẻ (cả người ngoài nhóm). Bài đăng có luồng trả lời; chuyển tiếp bài và trả lời sang chat hoặc kênh khác; thông báo kênh;
+- Kênh chuẩn, riêng tư (chỉ thành viên kênh), chia sẻ (cả người ngoài nhóm). Bài đăng có luồng trả lời; chuyển tiếp bài và trả lời sang chat hoặc kênh khác;
+  hẹn giờ gửi bài và trả lời (nút đồng hồ), sửa hoặc huỷ trong "Bài đã hẹn giờ"; thông báo kênh;
   đăng chéo nhiều kênh; điều tiết (ai được đăng/trả lời, ứng dụng và webhook đến có được đăng không); tab trang web; ghi chú
   kênh; tệp của kênh.
 - Chủ nhóm: thành viên và vai trò, thẻ (nhắc cả nhóm người theo thẻ), quyền của thành viên (cả "Thêm và gỡ ứng dụng") và của

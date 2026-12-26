@@ -1,5 +1,5 @@
-import { act, cleanup, render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { clearNotifications } from "../test/clearNotifications";
 import { notification } from "antd";
@@ -21,6 +21,8 @@ vi.mock("../store/session", () => {
   return { useSession: Object.assign((pick: (s: ReturnType<typeof state>) => unknown) => pick(state()), { getState: state }) };
 });
 afterEach(async () => { cleanup(); await clearNotifications(); vi.clearAllMocks(); });
+
+const Where = () => { const at = useLocation(); return <output data-testid="where">{at.pathname + at.search}</output>; };
 
 describe("in-app notifications", () => {
   it("show new activity with a sound outside the Activity page, and nothing on it", async () => {
@@ -140,6 +142,14 @@ describe("in-app notifications", () => {
     await act(async () => { handler.call({ type: "chat.scheduled.failed", payload: { id: "s1", conversationId: "c1", code: "x", text: "see you at 9" } }); await Promise.resolve(); });
     expect(await screen.findByText("notify.scheduledFailed")).toBeTruthy();
     expect(screen.getByText("“see you at 9” notify.scheduledFailedBody")).toBeTruthy();
+  });
+
+  it("say that a scheduled channel post was not sent, and lead to its channel (T-986)", async () => {
+    render(<MemoryRouter initialEntries={["/calendar"]}><InAppNotifications /><Where /></MemoryRouter>);
+    await act(async () => { handler.call({ type: "chat.scheduled.failed", payload: { id: "s1", conversationId: "ch1", teamId: "t1", channelId: "ch1", code: "x", text: "plan" } }); await Promise.resolve(); });
+    fireEvent.click(await screen.findByText("notify.scheduledPostFailed"));
+    expect(screen.getByText("“plan” notify.scheduledPostFailedBody")).toBeTruthy();
+    expect(screen.getByTestId("where").textContent).toBe("/teams?team=t1&channel=ch1");
   });
 
   it("ring again with each urgent reminder, with a pop-up outside Chat (T-032)", async () => {

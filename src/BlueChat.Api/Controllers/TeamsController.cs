@@ -294,6 +294,33 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
         return ApiResponse.Ok<object>(new { saved = true });
     }
 
+    /// <summary>The posts and replies I scheduled in channels (T-986) that wait or could not be sent, by send time.</summary>
+    [HttpGet("scheduled")]
+    public async Task<ApiResponse<IReadOnlyList<ScheduledPostDto>>> Scheduled(CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetMyScheduledPosts(), ct));
+
+    /// <summary>Schedules a new post, or a reply when <c>postId</c> is given.</summary>
+    [HttpPost("{teamId:guid}/channels/{channelId:guid}/scheduled")]
+    public async Task<ApiResponse<ScheduledPostDto>> Schedule(Guid teamId, Guid channelId, SchedulePostRequest request, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new ScheduleChannelPost(teamId, channelId, request.PostId, request.Text ?? "", request.SendAt, request.Html, request.Subject,
+            request.AnnouncementColor, request.AnnouncementImageId, request.AttachmentIds, request.AlsoToChannel), ct));
+
+    /// <summary>Changes the subject, the text and the time; one that could not be sent waits again.</summary>
+    [HttpPut("scheduled/{id:guid}")]
+    public async Task<ApiResponse<ScheduledPostDto>> UpdateScheduled(Guid id, UpdateScheduledPostRequest request, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new UpdateScheduledPost(id, request.Text ?? "", request.SendAt, request.Html, request.Subject), ct));
+
+    [HttpPost("scheduled/{id:guid}/send")]
+    public async Task<ApiResponse<object>> SendScheduledNow(Guid id, SendScheduledPostRequest request, CancellationToken ct) =>
+        ApiResponse.Ok<object>(new { messageId = await mediator.Send(new SendScheduledPostNow(id, request.DlpOverrideReason), ct) });
+
+    [HttpDelete("scheduled/{id:guid}")]
+    public async Task<ApiResponse<object>> DeleteScheduled(Guid id, CancellationToken ct)
+    {
+        await mediator.Send(new DeleteScheduledPost(id), ct);
+        return ApiResponse.Ok<object>(new { deleted = true });
+    }
+
     [HttpGet("{teamId:guid}/channels/{channelId:guid}/note")]
     public async Task<ApiResponse<ChannelNoteDto>> Note(Guid teamId, Guid channelId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new GetChannelNote(teamId, channelId), ct));
@@ -480,8 +507,8 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
 
     [HttpGet("{teamId:guid}/channels/{channelId:guid}/posts")]
     public async Task<ApiResponse<IReadOnlyList<ChannelPostDto>>> Posts(Guid teamId, Guid channelId, [FromQuery] DateTimeOffset? before,
-        [FromQuery] int limit = 20, CancellationToken ct = default) =>
-        ApiResponse.Ok(await mediator.Send(new GetChannelPosts(teamId, channelId, before, limit), ct));
+        [FromQuery] Guid? beforeId = null, [FromQuery] int limit = 20, CancellationToken ct = default) =>
+        ApiResponse.Ok(await mediator.Send(new GetChannelPosts(teamId, channelId, before, limit, beforeId), ct));
 
     [HttpPost("{teamId:guid}/channels/{channelId:guid}/posts")]
     public async Task<ApiResponse<ChannelPostDto>> CreatePost(Guid teamId, Guid channelId, ChannelPostRequest request, CancellationToken ct) =>
@@ -671,6 +698,13 @@ public sealed record ChannelPostRequest(Guid ClientMessageId, string? Subject, s
 /// <summary><c>AlsoToChannel</c>: "Thread and channel" in a threads layout channel (T-078).</summary>
 public sealed record ChannelReplyRequest(Guid ClientMessageId, string? Text, string? Html, IReadOnlyList<Guid>? AttachmentIds = null,
     string? DlpOverrideReason = null, bool AlsoToChannel = false);
+
+public sealed record SchedulePostRequest(DateTimeOffset SendAt, string? Text, string? Html = null, Guid? PostId = null, string? Subject = null,
+    string? AnnouncementColor = null, Guid? AnnouncementImageId = null, IReadOnlyList<Guid>? AttachmentIds = null, bool AlsoToChannel = false);
+
+public sealed record UpdateScheduledPostRequest(DateTimeOffset SendAt, string? Text, string? Html = null, string? Subject = null);
+
+public sealed record SendScheduledPostRequest(string? DlpOverrideReason = null);
 
 public sealed record ChannelEditRequest(string? Text, string? Html, string? DlpOverrideReason = null);
 

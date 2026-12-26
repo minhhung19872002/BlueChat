@@ -3368,3 +3368,14 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   gửi, người dùng phải tự chọn chat rồi bấm Gửi. Yêu cầu có nguồn là trang khác thì bị từ chối (nguồn có thể bị giấu, nên đây chỉ là lớp phụ).
 - **Nội dung chia sẻ** nằm trong bộ nhớ đệm `bc-shared`, mỗi lần một mã, tối đa năm lần gần nhất. Mã nằm trong địa chỉ nên đăng nhập xong quay lại đúng chỗ. Chọn chat thì
   chữ thành bản nháp của chat (lưu ở máy chủ như mọi bản nháp), tệp chờ trong trang tới khi bấm Gửi.
+## D148. Hẹn giờ đăng bài trong kênh (2026-12-26, T-986)
+- Dùng lại bảng `scheduled_messages` và `ScheduledSender` của chat (T-030): thêm `channel_id`, `team_id`. Bài mới giữ `conversation_id` là kênh, trả lời giữ
+  mã của bài. Đường API của chat không chạm tới bài của kênh và ngược lại (404).
+- Đến giờ, bài đi qua đúng lệnh đăng bài hoặc trả lời của người viết. Vì thế quyền vào kênh, lưu trữ, kiểm duyệt, DLP, rào chắn thông tin và @nhắc
+  được xét ở lúc gửi, không phải lúc hẹn. Lúc hẹn cũng xét một lần để từ chối sớm điều chắc chắn không gửi được; DLP chỉ xét lúc gửi.
+- Gửi đúng một lần khi có nhiều máy chủ: khoá dòng `FOR UPDATE SKIP LOCKED` và một `client_message_id` cố định. Máy chủ dừng giữa chừng thì lần sau thấy
+  bài đã có và chỉ đánh dấu đã gửi, kể cả khi người viết đã rời nhóm.
+- Bài không gửi được giữ lại với mã lỗi; người viết nhận `chat.scheduled.failed` và đọc lý do bằng ngôn ngữ của mình. Người đã mất quyền xem kênh
+  vẫn thấy bài của mình trên danh sách nhóm nhưng không thấy tên nhóm, tên kênh.
+- Tệp của bài đang chờ không bị dọn như tệp tải lên bỏ quên.
+- Đăng nhiều kênh cùng lúc không hẹn giờ được: mỗi kênh có luật riêng, một nửa có thể bị từ chối khi người viết không còn ở đó để quyết định.

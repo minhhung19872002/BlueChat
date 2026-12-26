@@ -7987,6 +7987,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<Guid?>("ChannelId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("channel_id");
+
                     b.Property<Guid>("ClientMessageId")
                         .HasColumnType("uuid")
                         .HasColumnName("client_message_id");
@@ -8035,6 +8039,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("status");
 
+                    b.Property<Guid?>("TeamId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("team_id");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")
                         .HasColumnName("tenant_id");
@@ -8056,6 +8064,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("TenantId")
                         .HasDatabaseName("ix_scheduled_messages_tenant_id");
+
+                    b.HasIndex("TenantId", "SenderId", "Status")
+                        .HasDatabaseName("ix_scheduled_messages_tenant_id_sender_id_status")
+                        .HasFilter("channel_id IS NOT NULL AND deleted_at IS NULL");
 
                     b.HasIndex("TenantId", "SenderId", "ConversationId", "Status")
                         .HasDatabaseName("ix_scheduled_messages_tenant_id_sender_id_conversation_id_stat");

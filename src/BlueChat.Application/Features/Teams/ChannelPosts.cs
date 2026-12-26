@@ -36,8 +36,9 @@ public static class ChannelPostLimits
     public const int MaxThreadReplies = 500;
 }
 
-/// <summary>Posts of a channel, most recently active first; <c>Before</c> pages back by last activity.</summary>
-public sealed record GetChannelPosts(Guid TeamId, Guid ChannelId, DateTimeOffset? Before, int Limit = 20) : IRequest<IReadOnlyList<ChannelPostDto>>;
+/// <summary>Posts of a channel, most recently active first; <c>Before</c> pages back by last activity, and <c>BeforeId</c> tells apart posts active
+/// at the same moment, so none is left out between two pages (BUG-334).</summary>
+public sealed record GetChannelPosts(Guid TeamId, Guid ChannelId, DateTimeOffset? Before, int Limit = 20, Guid? BeforeId = null) : IRequest<IReadOnlyList<ChannelPostDto>>;
 
 /// <summary>One post with all its replies, oldest first (up to <see cref="ChannelPostLimits.MaxThreadReplies"/>).</summary>
 public sealed record GetChannelPost(Guid TeamId, Guid ChannelId, Guid PostId) : IRequest<ChannelPostDto>;
@@ -405,7 +406,9 @@ public sealed class GetChannelPostsHandler(BlueChatDbContext db, ChannelPostAcce
             && conversation.TeamId == request.TeamId && conversation.ChannelId == request.ChannelId && conversation.NextSequence > 1);
         if (request.Before is { } before)
         {
-            posts = posts.Where(conversation => conversation.LastMessageAt < before);
+            posts = request.BeforeId is { } beforeId
+                ? posts.Where(conversation => conversation.LastMessageAt < before || (conversation.LastMessageAt == before && conversation.Id.CompareTo(beforeId) < 0))
+                : posts.Where(conversation => conversation.LastMessageAt < before);
         }
 
         var page = await posts.OrderByDescending(conversation => conversation.LastMessageAt).ThenByDescending(conversation => conversation.Id)

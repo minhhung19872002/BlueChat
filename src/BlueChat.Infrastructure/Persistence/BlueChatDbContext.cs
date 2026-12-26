@@ -1294,6 +1294,8 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             // The send worker scans pending rows of every tenant by time.
             e.HasIndex(x => x.SendAt).HasFilter("status = 'Pending' AND deleted_at IS NULL");
             e.HasIndex(x => new { x.TenantId, x.SenderId, x.ConversationId, x.Status });
+            // One person's scheduled channel posts, in every channel (T-986).
+            e.HasIndex(x => new { x.TenantId, x.SenderId, x.Status }).HasFilter("channel_id IS NOT NULL AND deleted_at IS NULL");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 
