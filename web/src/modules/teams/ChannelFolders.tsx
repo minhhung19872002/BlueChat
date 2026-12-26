@@ -7,7 +7,7 @@ import type { ChannelFolder } from "../../api/types";
  * Folders of a channel's Files tab (T-083: "New → Folder"): where the person is (a path back to the top), the folders here, a new
  * folder, and removing an empty one. The files of the open folder are listed below by the Files panel.
  */
-export function ChannelFolders({ folders, current, onOpen, onCreate, onDelete, onRename }: {
+export function ChannelFolders({ folders, current, onOpen, onCreate, onDelete, onRename, picked, onPick }: {
   folders: ChannelFolder[];
   current: string | null;
   onOpen: (folderId: string | null) => void;
@@ -15,6 +15,9 @@ export function ChannelFolders({ folders, current, onOpen, onCreate, onDelete, o
   onCreate?: (name: string) => Promise<void>;
   onDelete?: (folderId: string) => Promise<void>;
   onRename?: (folderId: string, name: string) => Promise<void>;
+  /** Folders chosen to move or copy (T-988), and choosing one or taking it back. */
+  picked?: ReadonlySet<string>;
+  onPick?: (folder: ChannelFolder) => void;
 }) {
   const { t } = useTranslation();
   const [adding, setAdding] = useState(false);
@@ -52,6 +55,8 @@ export function ChannelFolders({ folders, current, onOpen, onCreate, onDelete, o
     </form>}
     {error && <p className="bc-composer-error" role="alert">{error}</p>}
     {here.length > 0 && <ul className="bc-files-list" aria-label={t("files.folders")}>{here.map((folder) => <li key={folder.id} className="bc-channel-folder">
+      {onPick && <input type="checkbox" className="bc-file-pick" aria-label={t("files.pick", { name: folder.name })} checked={picked?.has(folder.id) ?? false}
+        onChange={() => onPick(folder)} />}
       <button type="button" className="bc-chat-action" onClick={() => onOpen(folder.id)}><FolderOutlined aria-hidden="true" /> {folder.name}</button>
       {onRename && <button type="button" className="bc-chat-action" aria-label={t("files.renameFolder", { name: folder.name })}
         onClick={() => { setError(null); setRenaming({ id: folder.id, name: folder.name }); }}><EditOutlined aria-hidden="true" /></button>}
@@ -61,26 +66,30 @@ export function ChannelFolders({ folders, current, onOpen, onCreate, onDelete, o
   </div>;
 }
 
-/** Where a file put straight into the Files tab is: pick another folder, or the top, to move it there. */
-export function MoveToFolder({ fileName, folders, current, onMove }: {
-  fileName: string; folders: ChannelFolder[]; current: string | null; onMove: (folderId: string | null) => Promise<void>;
-}) {
-  const { t } = useTranslation();
-  const [failed, setFailed] = useState(false);
+/** Every folder with its path from the top ("Plans / Q1"), in path order. */
+export function folderPaths(folders: ChannelFolder[]): [ChannelFolder, string][] {
   const byId = new Map(folders.map((folder) => [folder.id, folder]));
   const pathOf = (folder: ChannelFolder) => {
     const names: string[] = [];
     for (let at: ChannelFolder | undefined = folder; at && names.length < 64; at = at.parentId ? byId.get(at.parentId) : undefined) names.unshift(at.name);
     return names.join(" / ");
   };
+  return folders.map((folder): [ChannelFolder, string] => [folder, pathOf(folder)]).sort((a, b) => a[1].localeCompare(b[1]));
+}
+
+/** Where a file put straight into the Files tab is: pick another folder, or the top, to move it there. */
+export function MoveToFolder({ fileName, folders, current, onMove }: {
+  fileName: string; folders: ChannelFolder[]; current: string | null; onMove: (folderId: string | null) => Promise<void>;
+}) {
+  const { t } = useTranslation();
+  const [failed, setFailed] = useState(false);
   return <>
     <select aria-label={t("files.moveTo", { name: fileName })} value={current ?? ""} onChange={(event) => {
       setFailed(false);
       void onMove(event.target.value || null).catch(() => setFailed(true));
     }}>
       <option value="">{t("files.top")}</option>
-      {folders.map((folder) => [folder, pathOf(folder)] as const).sort((a, b) => a[1].localeCompare(b[1]))
-        .map(([folder, path]) => <option key={folder.id} value={folder.id}>{path}</option>)}
+      {folderPaths(folders).map(([folder, path]) => <option key={folder.id} value={folder.id}>{path}</option>)}
     </select>
     {failed && <span className="bc-composer-error" role="alert">{t("files.moveFailed")}</span>}
   </>;
