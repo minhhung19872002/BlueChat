@@ -205,13 +205,15 @@ export const api = {
     request<TeamChannel>("PUT", `/api/v1/teams/${teamId}/channels/${channelId}/preference`, notifications),
   followPost: (teamId: string, channelId: string, postId: string, following: boolean) =>
     request<unknown>(following ? "PUT" : "DELETE", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}/follow`),
-  renameFile: (fileId: string, name: string) => request<unknown>("PUT", `/api/v1/files/${fileId}/name`, { name }),
+  renameFile: (fileId: string, name: string, dlpOverrideReason?: string) => request<unknown>("PUT", `/api/v1/files/${fileId}/name`, { name, dlpOverrideReason }),
   /** An image's alt text (T-707), by its uploader; empty removes it. */
   setFileAltText: (fileId: string, altText: string) => request<unknown>("PUT", `/api/v1/files/${fileId}/alt-text`, { altText }),
   deleteFile: (fileId: string) => request<unknown>("DELETE", `/api/v1/files/${fileId}`),
   fileVersions: (fileId: string) => request<FileVersion[]>("GET", `/api/v1/files/${fileId}/versions`),
-  addFileVersion: (fileId: string, uploadId: string) => request<unknown>("POST", `/api/v1/files/${fileId}/versions`, { fileId: uploadId }),
-  restoreFileVersion: (fileId: string, versionId: string) => request<unknown>("POST", `/api/v1/files/${fileId}/versions/${versionId}/restore`),
+  addFileVersion: (fileId: string, uploadId: string, dlpOverrideReason?: string) =>
+    request<unknown>("POST", `/api/v1/files/${fileId}/versions`, { fileId: uploadId, dlpOverrideReason }),
+  restoreFileVersion: (fileId: string, versionId: string, dlpOverrideReason?: string) =>
+    request<unknown>("POST", `/api/v1/files/${fileId}/versions/${versionId}/restore`, { dlpOverrideReason }),
   /** I opened a file (T-708). */
   markFileOpened: (fileId: string) => request<unknown>("POST", `/api/v1/files/${fileId}/opened`),
   filesOverview: (view: "recent" | "sharedByMe" | "sharedWithMe" | "inTeams" | "recentlyOpened" | "favorites") => request<FileHit[]>("GET", `/api/v1/files/overview?view=${view}`),
@@ -273,8 +275,8 @@ export const api = {
   channelMentions: (teamId: string, channelId: string) => request<ChannelMentions>("GET", `/api/v1/teams/${teamId}/channels/${channelId}/mentions`),
   channelFiles: (teamId: string, channelId: string, folderId: string | null = null) =>
     request<SharedFile[]>("GET", `/api/v1/teams/${teamId}/channels/${channelId}/files${folderId ? `?folderId=${folderId}` : ""}`),
-  addChannelFile: (teamId: string, channelId: string, fileId: string, folderId: string | null = null) =>
-    request<SharedFile>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/files`, { fileId, folderId }),
+  addChannelFile: (teamId: string, channelId: string, fileId: string, folderId: string | null = null, dlpOverrideReason?: string) =>
+    request<SharedFile>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/files`, { fileId, folderId, dlpOverrideReason }),
   channelFolders: (teamId: string, channelId: string) => request<ChannelFolder[]>("GET", `/api/v1/teams/${teamId}/channels/${channelId}/folders`),
   createChannelFolder: (teamId: string, channelId: string, name: string, parentId: string | null) =>
     request<ChannelFolder>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/folders`, { name, parentId }),

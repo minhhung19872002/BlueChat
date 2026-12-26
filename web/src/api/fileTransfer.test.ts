@@ -43,6 +43,28 @@ describe("moving and copying files (T-988)", () => {
     expect(request).toHaveBeenLastCalledWith("POST", "/api/v1/files/transfer/empty-folders", { ...from, folderIds: ["d1", "d2"] });
   });
 
+  it("asks once why protected files go all the same, and sends them again with the reason before the emptied folders go (BUG-343)", async () => {
+    const answer = (_method: string, path: string, body: Sent & { dlpOverrideReason?: string }) => Promise.resolve(path.endsWith("empty-folders") ? { removed: 1 } : {
+      items: body.items.map((item) => (item.id === "f1" || item.id === "x") && !body.dlpOverrideReason
+        ? { ...done(item), status: TransferStatus.Failed, code: "file_dlp_override_needed", message: "Give a reason." } : done(item)),
+      next: body.items.some((item) => item.id === "d1") ? [{ fileId: "x", folderId: "new", name: "x.txt" }] : [],
+      leftFolders: body.items.some((item) => item.id === "d1") ? ["d1"] : [] });
+    request.mockImplementation(answer);
+    const items = [...files(3), { kind: TransferKind.Folder, id: "d1", name: "Plans" }];
+    const askReason = vi.fn().mockReturnValue(" the client asked ");
+    const seen: TransferProgress[] = [];
+    const outcome = await transferFiles({ from, to, copy: false, onClash: NameClash.Ask, items, fallback: "no", askReason, onProgress: (progress) => seen.push(progress) });
+    expect(askReason.mock.calls).toEqual([[["1.txt", "x.txt"]]]);
+    expect(outcome).toMatchObject({ done: 5, failed: [] });
+    expect(transfers().slice(2)).toMatchObject([{ dlpOverrideReason: "the client asked", onClash: NameClash.Ask, items: [{ id: "f1" }] },
+      { dlpOverrideReason: "the client asked", onClash: NameClash.KeepBoth, items: [{ id: "x", folderId: "new" }] }]);
+    expect(request.mock.calls.at(-1)![1]).toBe("/api/v1/files/transfer/empty-folders");
+    expect(seen.at(-1)).toEqual({ done: 5, total: 5 });
+    // Without a reason they stay, and it says so.
+    const kept = await transferFiles({ from, to, copy: true, onClash: NameClash.Ask, items: files(3), fallback: "no", askReason: () => null });
+    expect(kept).toMatchObject({ done: 2, failed: [{ name: "1.txt", message: "Give a reason." }] });
+  });
+
   it("goes on after a batch that failed, and stops when asked", async () => {
     request.mockRejectedValueOnce(new ApiError(403, "barrier_blocked", "You can't reach them."))
       .mockImplementation((_method: string, _path: string, body: Sent) => Promise.resolve({ items: body.items.map(done), next: [], leftFolders: [] }));

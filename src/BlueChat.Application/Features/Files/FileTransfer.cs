@@ -59,7 +59,7 @@ public sealed record TransferItem(TransferKind Kind, Guid Id, Guid? FolderId = n
 /// caller sends those the same way, so no request grows with the size of a folder.
 /// </summary>
 public sealed record TransferFiles(Guid TeamId, Guid ChannelId, Guid TargetTeamId, Guid TargetChannelId, Guid? TargetFolderId, bool Copy, NameClash OnClash,
-    IReadOnlyList<TransferItem> Items) : IRequest<TransferResultDto>;
+    IReadOnlyList<TransferItem> Items, string? DlpOverrideReason = null) : IRequest<TransferResultDto>;
 
 public sealed record TransferItemDto(TransferKind Kind, Guid Id, TransferStatus Status, string? Name, string? SavedAs, string? Code, string? Message);
 
@@ -131,7 +131,7 @@ public sealed class RemoveEmptyFoldersValidator : AbstractValidator<RemoveEmptyF
 }
 
 public sealed class TransferFilesHandler(BlueChatDbContext db, ICurrentUser currentUser, ChannelPostAccess access, TeamAccess teams, FileUploads uploads,
-    InformationBarriers barriers, DataLossPrevention dlp, IObjectStore store, BcSettings settings, AuditWriter audit, TimeProvider clock,
+    InformationBarriers barriers, DlpGate dlp, AuditWriter audit, TimeProvider clock,
     ILogger<TransferFilesHandler> log) : IRequestHandler<TransferFiles, TransferResultDto>
 {
     /// <summary>Where things come from and go to, once the caller's rights in both channels are known.</summary>
@@ -281,6 +281,8 @@ public sealed class TransferFilesHandler(BlueChatDbContext db, ICurrentUser curr
         if (!route.SameChannel)
         {
             await uploads.RequireAllowedTypeAsync(seen.Name, route.Target.Id, ct);
+            // A taken name is told first, so nobody gives a reason for a file that then stays.
+            await FreeFileNameAsync(route, folder, seen.Name, ct);
             await RequireNoSensitiveDataAsync(route, seen, ct);
         }
 
@@ -337,12 +339,16 @@ public sealed class TransferFilesHandler(BlueChatDbContext db, ICurrentUser curr
         if (!route.SameChannel)
         {
             await RequireMayLeaveMeetingAsync(file, ct);
-            await RequireNoSensitiveDataAsync(route, file, ct);
         }
 
         // Asked before any byte is copied, and settled again once the copy is there.
         await RequireFolderAsync(route.Target.Id, folder, ct);
         await FreeFileNameAsync(route, folder, file.Name, ct);
+        if (!route.SameChannel)
+        {
+            await RequireNoSensitiveDataAsync(route, file, ct);
+        }
+
         var copy = await uploads.CopyIntoChannelAsync(file, route.Target.TeamId, route.Target.Id, ct);
         try
         {
@@ -470,23 +476,9 @@ public sealed class TransferFilesHandler(BlueChatDbContext db, ICurrentUser curr
         }
     }
 
-    /// <summary>A file for other readers is checked as one sent in a post there would be (T-254). The compliance officers see the refusal.</summary>
-    private async Task RequireNoSensitiveDataAsync(Route route, FileItem file, CancellationToken ct)
-    {
-        if (!await db.DlpPolicies.AnyAsync(policy => policy.Enabled, ct)
-            || await AttachedFileText.ReadAsync(store, settings.FilesBucket, file.ObjectKey, file.Name, file.ContentType, file.Size, ct) is not { } text)
-        {
-            return;
-        }
-
-        var broken = await dlp.BrokenAsync(text, RetentionLocations.ChannelMessages, ct);
-        if (broken.Count > 0)
-        {
-            await audit.WriteAsync(new AuditEntry("dlp.blocked", AuditResult.Denied, currentUser.TenantId, currentUser.UserId, Entity: "conversation",
-                EntityId: route.Target.Id.ToString(), NewValueJson: JsonSerializer.Serialize(new { policies = broken.Select(p => new { p.Id, p.Name }) })), ct);
-            throw new AppException(422, "file_dlp_blocked");
-        }
-    }
+    /// <summary>A file for other readers is checked as one sent in a post there would be (T-254), and goes with a reason where that one would.</summary>
+    private Task RequireNoSensitiveDataAsync(Route route, FileItem file, CancellationToken ct) =>
+        dlp.RequireFileAsync(file, file.Name, channel: true, route.Target.Id, route.Request.DlpOverrideReason, ct);
 
     private Task LockFoldersAsync(Guid channelId, CancellationToken ct) => UserLock.AcquireAsync(db, currentUser.TenantId, channelId, "channel-folders", ct);
 

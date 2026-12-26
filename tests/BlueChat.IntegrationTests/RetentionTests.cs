@@ -58,6 +58,48 @@ public sealed class RetentionTests(StackFixture stack)
         (await ann.Client.GetAsync($"/api/v1/files/{library}/content")).StatusCode.Should().Be(System.Net.HttpStatusCode.NotFound);
     }
 
+    /// <summary>BUG-342: a policy that names teams reaches the files put straight into their Files tabs too, also where nobody has posted yet.</summary>
+    [Fact]
+    public async Task A_policy_on_the_files_of_some_teams_removes_those_put_straight_into_the_Files_tab()
+    {
+        var tenant = "rett-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = await PersonAsync(tenant, "Ann");
+        var officer = await PersonAsync(tenant, "Officer", ["Chat.ComplianceReader"]);
+        async Task<(Guid Team, Guid File)> TeamFileAsync(string name)
+        {
+            var team = await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/teams", new { name, firstChannelName = "General" }));
+            var (id, channel) = (team.GetProperty("id").GetGuid(), team.GetProperty("channels")[0].GetProperty("id").GetGuid());
+            var (file, _) = await FileUploadTests.UploadToChannelAsync(ann.Client, id, channel, name + ".txt", "old"u8.ToArray());
+            await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{id}/channels/{channel}/files", new { fileId = file }));
+            return (id, file!.Value);
+        }
+
+        var named = await TeamFileAsync("Named");
+        var kept = await TeamFileAsync("Kept");
+        var held = await TeamFileAsync("Held");
+        var other = await TeamFileAsync("Other");
+        var tenantId = (await DataAsync(await officer.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        var (scope, db) = stack.Db(tenantId);
+        await using (scope)
+        {
+            await db.Files.IgnoreQueryFilters().Where(f => f.TenantId == tenantId).ExecuteUpdateAsync(s => s.SetProperty(f => f.CreatedAt, DateTimeOffset.UtcNow.AddDays(-40)));
+        }
+
+        async Task PolicyAsync(string name, RetentionAction action, int days, params Guid[] teamIds) =>
+            await DataAsync(await officer.Client.PostAsJsonAsync("/api/v1/admin/compliance/retention",
+                new { name, locations = (int)RetentionLocations.ChannelFiles, action = (int)action, days, teamIds }));
+        await PolicyAsync("Three teams 30 days", RetentionAction.Delete, 30, named.Team, kept.Team, held.Team);
+        await PolicyAsync("One of them a year", RetentionAction.Retain, 365, kept.Team);
+        await DataAsync(await officer.Client.PostAsJsonAsync("/api/v1/admin/compliance/holds", new { name = "Case", userIds = Array.Empty<Guid>(), teamIds = new[] { held.Team } }));
+        (await DataAsync(await officer.Client.GetAsync("/api/v1/admin/compliance/retention/preview"))).GetProperty("channelFiles").GetInt32().Should().Be(1);
+        await SweepAsync();
+        async Task<HttpStatusCode> ReadAsync(Guid file) => (await ann.Client.GetAsync($"/api/v1/files/{file}/content")).StatusCode;
+        (await ReadAsync(named.File)).Should().Be(HttpStatusCode.NotFound);
+        (await ReadAsync(kept.File)).Should().Be(HttpStatusCode.OK, "keeping wins over deleting");
+        (await ReadAsync(held.File)).Should().Be(HttpStatusCode.OK, "a legal hold covers it");
+        (await ReadAsync(other.File)).Should().Be(HttpStatusCode.OK, "no policy names its team");
+    }
+
     [Fact]
     public async Task A_policy_on_chat_files_removes_old_files_shared_in_chats_and_leaves_messages_and_held_chats()
     {

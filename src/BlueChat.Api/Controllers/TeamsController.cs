@@ -553,7 +553,7 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
 
     [HttpPost("{teamId:guid}/channels/{channelId:guid}/files")]
     public async Task<ApiResponse<Application.Features.Files.SharedFileDto>> AddChannelFile(Guid teamId, Guid channelId, ChannelFileRequest request, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new AddChannelLibraryFile(teamId, channelId, request.FileId, request.FolderId), ct));
+        ApiResponse.Ok(await mediator.Send(new AddChannelLibraryFile(teamId, channelId, request.FileId, request.FolderId, request.DlpOverrideReason), ct));
 
     /// <summary>Links shared in this channel's posts and replies (T-345).</summary>
     [HttpGet("{teamId:guid}/channels/{channelId:guid}/links")]
@@ -661,7 +661,7 @@ public sealed record ChannelRequest(string Name, string? Description, ChannelTyp
 
 public sealed record TeamCodeRequest(string? Code);
 
-public sealed record ChannelFileRequest(Guid FileId, Guid? FolderId = null);
+public sealed record ChannelFileRequest(Guid FileId, Guid? FolderId = null, string? DlpOverrideReason = null);
 
 public sealed record ChannelFolderRequest(string? Name, Guid? ParentId);
 

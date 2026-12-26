@@ -140,6 +140,7 @@
   "error.file_in_post": "This file was sent in a post and stays with it. Copy it instead.",
   "error.file_kept": "Your organisation keeps this file in its team for now. Copy it instead.",
   "error.file_dlp_blocked": "This file contains information your organisation's policy doesn't allow to be shared there.",
+  "error.file_dlp_override_needed": "This file has information your organisation protects. Give a reason to share it there anyway.",
   "error.file_transfer_failed": "That didn't work. Try again.",
   "error.folder_into_itself": "A folder can't go into itself or a folder inside it.",
   "error.folder_too_large": "This folder has too many files to go at once. Move or copy its folders one at a time.",

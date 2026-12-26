@@ -1,4 +1,5 @@
 import { api } from "./client";
+import { dlpReasonOf, needsDlpReason } from "./dlp";
 import { ApiError } from "./errors";
 import type { ChannelPlace } from "./fileTransfer";
 import { uploadFile } from "./tus";
@@ -99,10 +100,11 @@ export type MadeFolders = Map<string, Promise<{ id: string } | null>>;
 /**
  * Puts the choice into the folder `into`, one file after another; one that fails doesn't stop the rest. Nothing already in the tab is
  * ever replaced: a taken name gets a number, becomes a new version (the content it had stays in the version history), or is left out.
+ * Files a DLP policy lets through with a reason (BUG-343) are put in last, all with one question: `askReason` gets their names.
  */
-export async function uploadAll({ place, into, choice, tab, answer, fallback, onRows, onStored, stop, made = new Map() }: {
+export async function uploadAll({ place, into, choice, tab, answer, fallback, onRows, onStored, stop, askReason, made = new Map() }: {
   place: ChannelPlace; into: string | null; choice: UploadChoice; tab: TabContent; answer: number; fallback: string;
-  onRows: (rows: UploadRow[]) => void; onStored?: () => void; stop: AbortSignal;
+  onRows: (rows: UploadRow[]) => void; onStored?: () => void; stop: AbortSignal; askReason?: (names: string[]) => string | null;
   /** The folders made so far: given again with what failed, so its files join the others. */
   made?: MadeFolders }): Promise<{ rows: UploadRow[]; failed: UploadChoice }> {
   const taken = new Set(tab.files.map((file) => file.name.toLowerCase()));
@@ -144,6 +146,12 @@ export async function uploadAll({ place, into, choice, tab, answer, fallback, on
     return making;
   };
 
+  // Already up, and waiting for a reason.
+  const waiting: { index: number; entry: UploadEntry; name: string; message: string; store: (reason?: string) => Promise<void> }[] = [];
+  const fail = (index: number, entry: UploadEntry, message: string) => {
+    failed.entries.push(entry);
+    set(index, { state: UploadState.Failed, message });
+  };
   onRows(rows);
   for (const [index, { file, folders }] of choice.entries.entries()) {
     if (stop.aborted) break;
@@ -160,15 +168,39 @@ export async function uploadAll({ place, into, choice, tab, answer, fallback, on
       set(index, { state: UploadState.Sending });
       const sent = name === file.name ? file : new File([file], name, { type: file.type, lastModified: file.lastModified });
       const id = await uploadFile(place, sent, ({ sent: bytes, total }) => set(index, { percent: total > 0 ? Math.floor((bytes / total) * 100) : 100 }), stop);
-      if (version) await api.addFileVersion(version, id);
-      else await api.addChannelFile(place.teamId, place.channelId, id, target.id);
-      if (folders.length === 0) taken.add(name.toLowerCase());
-      set(index, { state: UploadState.Done, percent: 100, savedAs: name === file.name ? null : name, newVersion: version !== undefined });
-      onStored?.();
+      const store = async (reason?: string) => {
+        if (version) await api.addFileVersion(version, id, reason);
+        else await api.addChannelFile(place.teamId, place.channelId, id, target.id, reason);
+        if (folders.length === 0) taken.add(name.toLowerCase());
+        set(index, { state: UploadState.Done, percent: 100, savedAs: name === file.name ? null : name, newVersion: version !== undefined });
+        onStored?.();
+      };
+      try {
+        await store();
+      } catch (error) {
+        if (!askReason || !needsDlpReason(error)) throw error;
+        if (folders.length === 0) taken.add(name.toLowerCase());
+        waiting.push({ index, entry: { file, folders }, name: file.name, message: reason(error), store });
+        set(index, { state: UploadState.Waiting });
+      }
     } catch (error) {
       if (stop.aborted) break;
-      failed.entries.push({ file, folders });
-      set(index, { state: UploadState.Failed, message: reason(error) });
+      fail(index, { file, folders }, reason(error));
+    }
+  }
+  if (waiting.length > 0 && !stop.aborted) {
+    const given = dlpReasonOf(askReason?.(waiting.map((item) => item.name)));
+    for (const item of waiting) {
+      if (stop.aborted) break;
+      if (!given) {
+        fail(item.index, item.entry, item.message);
+        continue;
+      }
+      try {
+        await item.store(given);
+      } catch (error) {
+        fail(item.index, item.entry, reason(error));
+      }
     }
   }
   for (const [at, path] of choice.empty.entries()) {

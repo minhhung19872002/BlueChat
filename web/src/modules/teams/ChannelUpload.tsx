@@ -6,6 +6,7 @@ import { ClashAnswer, MAX_UPLOAD_FILES, TooManyFiles, UploadState, chosenFiles, 
   type MadeFolders, type TabContent, type UploadChoice, type UploadRow, type UploadTop } from "../../api/channelUpload";
 import { api } from "../../api/client";
 import type { ChannelPlace } from "../../api/fileTransfer";
+import { askDlpReason } from "../files/askDlpReason";
 import "./ChannelUpload.css";
 
 /** Result rows shown at most; past it the rest is counted, so a thousand files don't make a thousand lines. */
@@ -39,6 +40,7 @@ export function ChannelUpload({ place, folder, disabled, children }: { place: Ch
     window.addEventListener("beforeunload", ask);
     let stored = 0;
     const result = await uploadAll({ place, into, choice, tab, answer, made, fallback: t("files.uploadFailed"), stop: stop.current.signal,
+      askReason: (names) => askDlpReason(t, names),
       onRows: (rows) => setStep({ name: "running", rows }), onStored: () => { if (++stored % 10 === 0) refresh(); } });
     window.removeEventListener("beforeunload", ask);
     busy.current.sending = false;

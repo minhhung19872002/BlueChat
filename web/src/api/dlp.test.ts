@@ -11,6 +11,12 @@ describe("sending past a DLP policy (T-254)", () => {
     expect(send).toHaveBeenLastCalledWith("the client asked");
   });
 
+  it("asks for a file as well (BUG-343)", async () => {
+    const send = vi.fn().mockRejectedValueOnce(new ApiError(422, "file_dlp_override_needed", "Give a reason")).mockResolvedValueOnce("in");
+    await expect(withDlpReason(send, () => "for the team")).resolves.toBe("in");
+    expect(send).toHaveBeenLastCalledWith("for the team");
+  });
+
   it("keeps it unsent without a reason, and never asks for other refusals", async () => {
     const needed = new ApiError(422, "dlp_override_needed", "Give a reason");
     await expect(withDlpReason(vi.fn().mockRejectedValue(needed), () => "  ")).rejects.toBe(needed);

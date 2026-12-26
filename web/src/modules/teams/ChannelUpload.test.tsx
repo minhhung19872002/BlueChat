@@ -58,6 +58,23 @@ describe("putting several files and folders into a channel's Files tab (T-1002)"
     await waitFor(() => expect(screen.queryByRole("list")).toBeNull());
   });
 
+  it("asks once why protected files go in all the same, without sending them again (BUG-343)", async () => {
+    api.channelFiles.mockResolvedValue([]);
+    api.addChannelFile.mockImplementation((_team: string, _channel: string, id: string, _folder: string | null, reason?: string) => id.startsWith("id:secret") && !reason
+      ? Promise.reject(new ApiError(422, "file_dlp_override_needed", "Give a reason.")) : Promise.resolve({}));
+    const prompt = vi.spyOn(window, "prompt").mockReturnValueOnce("the client asked").mockReturnValueOnce(null);
+    show();
+    choose([file("secret1.txt"), file("open.txt"), file("secret2.txt")]);
+    expect(await screen.findByText("files.uploadDone:3")).toBeTruthy();
+    expect(prompt.mock.calls).toEqual([["files.dlpReason:2"]]);
+    expect(api.addChannelFile.mock.calls.map((call) => [call[2], call[4]])).toEqual([["id:secret1.txt", undefined], ["id:open.txt", undefined], ["id:secret2.txt", undefined],
+      ["id:secret1.txt", "the client asked"], ["id:secret2.txt", "the client asked"]]);
+    expect(uploadFile).toHaveBeenCalledTimes(3);
+    choose([file("secret3.txt")]);
+    expect(await screen.findByText("Give a reason.")).toBeTruthy();
+    prompt.mockRestore();
+  });
+
   it("says when a single file failed, and leaves nothing behind once it is up (T-083)", async () => {
     uploadFile.mockRejectedValueOnce(new Error("offline"));
     show();
@@ -78,7 +95,7 @@ describe("putting several files and folders into a channel's Files tab (T-1002)"
     expect(await screen.findByText("files.uploadOneAs:PLAN (1).txt")).toBeTruthy();
     choose([file("Plan.txt")]);
     await click("files.uploadNewVersion:1");
-    await waitFor(() => expect(api.addFileVersion).toHaveBeenCalledWith("old", "id:Plan.txt"));
+    await waitFor(() => expect(api.addFileVersion).toHaveBeenCalledWith("old", "id:Plan.txt", undefined));
     uploadFile.mockClear();
     choose([file("Plan.txt"), file("c.txt")]);
     await click("files.transferSkip");

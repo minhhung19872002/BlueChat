@@ -706,7 +706,8 @@ public sealed class GetChannelFilesHandler(BlueChatDbContext db, ChannelPostAcce
 /// <summary>Puts a file the caller uploaded for this channel straight into its Files tab, without a post (T-083). Microsoft Support
 /// (add-content-and-notes-to-a-team-in-microsoft-teams, read 2026-12-06): "upload files or folders directly to the Files tab". Who may
 /// upload is who may post in the channel's team (not archived).</summary>
-public sealed record AddChannelLibraryFile(Guid TeamId, Guid ChannelId, Guid FileId, Guid? FolderId = null) : IRequest<BlueChat.Application.Features.Files.SharedFileDto>;
+public sealed record AddChannelLibraryFile(Guid TeamId, Guid ChannelId, Guid FileId, Guid? FolderId = null, string? DlpOverrideReason = null)
+    : IRequest<BlueChat.Application.Features.Files.SharedFileDto>;
 
 public sealed class AddChannelLibraryFileValidator : AbstractValidator<AddChannelLibraryFile>
 {
@@ -717,7 +718,8 @@ public sealed class AddChannelLibraryFileValidator : AbstractValidator<AddChanne
     }
 }
 
-public sealed class AddChannelLibraryFileHandler(BlueChatDbContext db, ICurrentUser currentUser, ChannelPostAccess access, TimeProvider clock)
+public sealed class AddChannelLibraryFileHandler(BlueChatDbContext db, ICurrentUser currentUser, ChannelPostAccess access, TimeProvider clock,
+    BlueChat.Infrastructure.Compliance.DlpGate dlp)
     : IRequestHandler<AddChannelLibraryFile, BlueChat.Application.Features.Files.SharedFileDto>
 {
     public async Task<BlueChat.Application.Features.Files.SharedFileDto> Handle(AddChannelLibraryFile request, CancellationToken ct)
@@ -734,6 +736,11 @@ public sealed class AddChannelLibraryFileHandler(BlueChatDbContext db, ICurrentU
         if (request.FolderId is { } folderId && !await db.ChannelFolders.AnyAsync(folder => folder.Id == folderId && folder.ChannelId == request.ChannelId, ct))
         {
             throw AppException.NotFound("folder_not_found");
+        }
+
+        if (file.LibraryAt is null)
+        {
+            await dlp.RequireFileAsync(file, file.Name, channel: true, request.ChannelId, request.DlpOverrideReason, ct);
         }
 
         file.LibraryAt ??= clock.GetUtcNow();

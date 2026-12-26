@@ -4,6 +4,8 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { api } from "../../api/client";
 import { previewUrl } from "../../api/filePreview";
+import { withDlpReason } from "../../api/dlp";
+import { ApiError } from "../../api/errors";
 import { fileObjectUrl, fileText } from "../../api/tus";
 
 /** Text files shown in place (T-121): small ones, as plain text. */
@@ -13,6 +15,7 @@ const TEXT_PREVIEW_MAX = 256 * 1024;
 const MEDIA_PREVIEW_MAX = 100 * 1024 * 1024;
 import { FilesWorkspace, type FileSummary } from "./FilesWorkspace";
 import { FileVersions } from "./FileVersions";
+import { askDlpReason } from "./askDlpReason";
 import { MarkdownDocument, besideKind } from "../chat/FileBeside";
 import { FILE_VIEWS, type FileView } from "./views";
 import { downloadFile } from "../../store/downloads";
@@ -90,7 +93,12 @@ export default function FilesPage() {
     const hit = hitOf(id);
     const name = hit && window.prompt(t("files.renamePrompt"), hit.name);
     if (!hit || !name || name.trim() === hit.name) return;
-    try { await api.renameFile(hit.fileId, name.trim()); await reload(); } catch { setNotice(t("files.renameFailed")); }
+    try {
+      await withDlpReason((reason) => api.renameFile(hit.fileId, name.trim(), reason), () => askDlpReason(t, [name.trim()]));
+      await reload();
+    } catch (error) {
+      setNotice(error instanceof ApiError && error.code.startsWith("file_dlp") ? error.title : t("files.renameFailed"));
+    }
   };
   /** Favorites (T-735): mark or unmark, then every view shows the new state. */
   const toggleFavorite = async (id: string) => {

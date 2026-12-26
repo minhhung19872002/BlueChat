@@ -108,14 +108,15 @@ public sealed class FilesController(IMediator mediator, FileUploads uploads) : C
         ApiResponse.Ok(await mediator.Send(new BlueChat.Application.Features.Files.GetFilesOverview(view), ct));
 
     public sealed record TransferBody(Guid TeamId, Guid ChannelId, Guid TargetTeamId, Guid TargetChannelId, Guid? TargetFolderId, bool Copy,
-        BlueChat.Application.Features.Files.NameClash OnClash, IReadOnlyList<BlueChat.Application.Features.Files.TransferItem>? Items);
+        BlueChat.Application.Features.Files.NameClash OnClash, IReadOnlyList<BlueChat.Application.Features.Files.TransferItem>? Items,
+        string? DlpOverrideReason = null);
 
     /// <summary>Moves or copies files and folders of a channel's Files tab to a folder of this or another channel (T-988); the answer says what
     /// became of each. A 200 can hold refused items.</summary>
     [HttpPost("transfer")]
     public async Task<ApiResponse<BlueChat.Application.Features.Files.TransferResultDto>> Transfer(TransferBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new BlueChat.Application.Features.Files.TransferFiles(body.TeamId, body.ChannelId, body.TargetTeamId, body.TargetChannelId,
-            body.TargetFolderId, body.Copy, body.OnClash, body.Items ?? []), ct));
+            body.TargetFolderId, body.Copy, body.OnClash, body.Items ?? [], body.DlpOverrideReason), ct));
 
     public sealed record EmptyFoldersBody(Guid TeamId, Guid ChannelId, IReadOnlyList<Guid>? FolderIds);
 
@@ -124,7 +125,7 @@ public sealed class FilesController(IMediator mediator, FileUploads uploads) : C
     public async Task<ApiResponse<object>> RemoveEmptyFolders(EmptyFoldersBody body, CancellationToken ct) =>
         ApiResponse.Ok<object>(new { removed = await mediator.Send(new BlueChat.Application.Features.Files.RemoveEmptyFolders(body.TeamId, body.ChannelId, body.FolderIds ?? []), ct) });
 
-    public sealed record RenameBody(string Name);
+    public sealed record RenameBody(string Name, string? DlpOverrideReason = null);
 
     public sealed record FavoriteBody(bool Favorite);
 
@@ -153,7 +154,7 @@ public sealed class FilesController(IMediator mediator, FileUploads uploads) : C
 
     [HttpPut("{fileId:guid}/name")]
     public async Task<ApiResponse<FileDto>> Rename(Guid fileId, RenameBody body, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new BlueChat.Application.Features.Files.RenameFile(fileId, body.Name ?? ""), ct));
+        ApiResponse.Ok(await mediator.Send(new BlueChat.Application.Features.Files.RenameFile(fileId, body.Name ?? "", body.DlpOverrideReason), ct));
 
     [HttpDelete("{fileId:guid}")]
     public async Task<ApiResponse<object>> Delete(Guid fileId, CancellationToken ct)
@@ -162,20 +163,23 @@ public sealed class FilesController(IMediator mediator, FileUploads uploads) : C
         return ApiResponse.Ok<object>(new { deleted = true });
     }
 
-    public sealed record VersionBody(Guid FileId);
+    public sealed record VersionBody(Guid FileId, string? DlpOverrideReason = null);
+
+    public sealed record RestoreBody(string? DlpOverrideReason = null);
 
     /// <summary>T-122: a finished upload becomes the file's new content; the content it had is kept as an earlier version.</summary>
     [HttpPost("{fileId:guid}/versions")]
     public async Task<ApiResponse<FileDto>> AddVersion(Guid fileId, VersionBody body, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new BlueChat.Application.Features.Files.AddFileVersion(fileId, body.FileId), ct));
+        ApiResponse.Ok(await mediator.Send(new BlueChat.Application.Features.Files.AddFileVersion(fileId, body.FileId, body.DlpOverrideReason), ct));
 
     [HttpGet("{fileId:guid}/versions")]
     public async Task<ApiResponse<IReadOnlyList<BlueChat.Application.Features.Files.FileVersionDto>>> Versions(Guid fileId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new BlueChat.Application.Features.Files.GetFileVersions(fileId), ct));
 
     [HttpPost("{fileId:guid}/versions/{versionId:guid}/restore")]
-    public async Task<ApiResponse<FileDto>> RestoreVersion(Guid fileId, Guid versionId, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new BlueChat.Application.Features.Files.RestoreFileVersion(fileId, versionId), ct));
+    public async Task<ApiResponse<FileDto>> RestoreVersion(Guid fileId, Guid versionId,
+        [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] RestoreBody? body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new BlueChat.Application.Features.Files.RestoreFileVersion(fileId, versionId, body?.DlpOverrideReason), ct));
 
     [HttpGet("{fileId:guid}")]
     public async Task<ApiResponse<FileDto>> Get(Guid fileId, CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new GetFile(fileId), ct));

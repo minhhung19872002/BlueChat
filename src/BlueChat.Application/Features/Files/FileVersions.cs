@@ -1,5 +1,6 @@
 using BlueChat.Domain;
 using BlueChat.Infrastructure.Common;
+using BlueChat.Infrastructure.Compliance;
 using BlueChat.Infrastructure.Identity;
 using BlueChat.Infrastructure.Persistence;
 using FluentValidation;
@@ -14,12 +15,12 @@ public sealed record FileVersionDto(Guid Id, int Version, long Size, string Cont
 
 /// <summary>T-122 (spec 8.7 "phiên bản"): a newly uploaded file becomes the new content of an existing one. The existing content is
 /// kept as an earlier version; the file keeps its id and name, so every message and the Files tab show the new content.</summary>
-public sealed record AddFileVersion(Guid FileId, Guid UploadId) : IRequest<FileDto>;
+public sealed record AddFileVersion(Guid FileId, Guid UploadId, string? DlpOverrideReason = null) : IRequest<FileDto>;
 
 public sealed record GetFileVersions(Guid FileId) : IRequest<IReadOnlyList<FileVersionDto>>;
 
 /// <summary>T-122: an earlier version becomes the content again, as a new version; the content it replaces is kept.</summary>
-public sealed record RestoreFileVersion(Guid FileId, Guid VersionId) : IRequest<FileDto>;
+public sealed record RestoreFileVersion(Guid FileId, Guid VersionId, string? DlpOverrideReason = null) : IRequest<FileDto>;
 
 public sealed class AddFileVersionValidator : AbstractValidator<AddFileVersion>
 {
@@ -106,7 +107,7 @@ internal static class FileVersioning
         await messages.RefreshAsync(await db.Attachments.Where(a => a.FileId == fileId).Select(a => a.MessageId).ToListAsync(ct), ct);
 }
 
-public sealed class AddFileVersionHandler(BlueChatDbContext db, ICurrentUser currentUser, TimeProvider clock, Infrastructure.Chat.IMessageStore messages)
+public sealed class AddFileVersionHandler(BlueChatDbContext db, ICurrentUser currentUser, TimeProvider clock, Infrastructure.Chat.IMessageStore messages, DlpGate dlp)
     : IRequestHandler<AddFileVersion, FileDto>
 {
     public async Task<FileDto> Handle(AddFileVersion request, CancellationToken ct)
@@ -131,6 +132,7 @@ public sealed class AddFileVersionHandler(BlueChatDbContext db, ICurrentUser cur
             throw AppException.Conflict("file_versions_full");
         }
 
+        await dlp.RequireSharedFileAsync(file, upload, file.Name, request.DlpOverrideReason, ct);
         upload.VersionAt = clock.GetUtcNow();
         upload.VersionBy = currentUser.UserId;
         FileVersioning.SwapContent(file, upload);
@@ -163,7 +165,7 @@ public sealed class GetFileVersionsHandler(BlueChatDbContext db, ICurrentUser cu
     }
 }
 
-public sealed class RestoreFileVersionHandler(BlueChatDbContext db, ICurrentUser currentUser, TimeProvider clock, Infrastructure.Chat.IMessageStore messages)
+public sealed class RestoreFileVersionHandler(BlueChatDbContext db, ICurrentUser currentUser, TimeProvider clock, Infrastructure.Chat.IMessageStore messages, DlpGate dlp)
     : IRequestHandler<RestoreFileVersion, FileDto>
 {
     public async Task<FileDto> Handle(RestoreFileVersion request, CancellationToken ct)
@@ -172,6 +174,7 @@ public sealed class RestoreFileVersionHandler(BlueChatDbContext db, ICurrentUser
         await FileVersioning.RequireChannelOpenAsync(db, file, ct);
         var version = await db.Files.FirstOrDefaultAsync(item => item.Id == request.VersionId && item.VersionOf == file.Id, ct)
             ?? throw AppException.NotFound("file_version_not_found");
+        await dlp.RequireSharedFileAsync(file, version, file.Name, request.DlpOverrideReason, ct);
 
         // The restored content becomes the newest version; the content it replaces takes the restored row's place in the list.
         FileVersioning.SwapContent(file, version);

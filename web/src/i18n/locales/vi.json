@@ -723,6 +723,7 @@
     "kind_videos": "Video",
     "versionsFailed": "Không tải được danh sách phiên bản. Hãy tải lại trang rồi thử lại.",
     "versionFailed": "Không lưu được phiên bản. Hãy thử lại.",
+    "dlpReason": "{names}: {count} tệp có thông tin mà tổ chức bảo vệ. Nêu lý do để vẫn chia sẻ",
     "versionSaved": "Đã lưu phiên bản.",
     "restoreVersion": "Khôi phục",
     "versionNumber": "Phiên bản {number} · {when}",
