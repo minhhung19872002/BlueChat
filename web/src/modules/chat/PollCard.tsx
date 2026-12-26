@@ -1,6 +1,7 @@
 import { BarChartOutlined } from "@ant-design/icons";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { PersonFace } from "../../presence/PersonPhoto";
 import { ApiError } from "../../api/errors";
 import { pollsApi, type PollInfo, type PollResults } from "../../api/polls";
 import { formatShortDateTime } from "../../format";
@@ -70,7 +71,7 @@ export function PollCard({ poll }: { poll: PollInfo }) {
     <p className="bc-poll-status">{t("poll.responses", { count: results?.responses ?? 0 })}{voted && !results?.counts ? ` · ${t("poll.voted")}` : ""}
       {closesAt && !closed && ` · ${t("poll.closesAt", { time: formatShortDateTime(new Date(closesAt), i18n.language, settings) })}`}</p>
     {results?.voters && results.voters.length > 0 && <details><summary>{t("poll.whoVoted")}</summary><ul>{results.voters.map((voter) =>
-      <li key={voter.userId}>{voter.displayName}: {voter.choices.map((choice) => poll.options.find((option) => option.id === choice)?.text).join(", ")}</li>)}</ul></details>}
+      <li key={voter.userId}><PersonFace userId={voter.displayName ? voter.userId : null} name={voter.displayName ?? ""} />{voter.displayName}: {voter.choices.map((choice) => poll.options.find((option) => option.id === choice)?.text).join(", ")}</li>)}</ul></details>}
     {results?.isCreator && !closed && <button type="button" className="bc-chat-action" disabled={busy} onClick={() => void run(() => pollsApi.close(poll.id))}>{t("poll.close")}</button>}
     {results?.isCreator && <button type="button" className="bc-chat-action" onClick={() => void download().catch(() => setError(t("people.failed")))}>{t("poll.export")}</button>}
     {error && <p className="bc-composer-error" role="alert">{error}</p>}

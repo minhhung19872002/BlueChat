@@ -91,6 +91,8 @@
 .bc-attendance thead th { font-weight: 600; }
 .bc-attendance tbody th { font-weight: 500; }
 .bc-attendance select { margin-inline-start: 0.5rem; }
+/* On a phone the columns stand closer, so the usual ones fit the dialog (T-975). */
+@media (max-width: 480px) { .bc-attendance table { font-size: 0.8rem; } .bc-attendance th, .bc-attendance td { padding-inline: 0.25rem; } .bc-attendance tbody th { min-inline-size: 5.5rem; } }
 
 /* Month view (T-145). */
 /* Searching the meetings of the days shown (T-401). */

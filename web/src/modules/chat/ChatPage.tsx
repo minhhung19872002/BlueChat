@@ -1058,7 +1058,7 @@ export function toMessageView(message: ChatMessage, currentUserId: string | unde
       emoji: reaction.emoji,
       count: reaction.userIds.length,
       mine: currentUserId !== undefined && reaction.userIds.includes(currentUserId),
-      people: reaction.userIds.map(person),
+      people: reaction.userIds.map(person), ids: reaction.userIds,
     })),
   };
 }

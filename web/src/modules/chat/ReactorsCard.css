@@ -1,6 +1,4 @@
 .bc-reactors { min-inline-size: 12rem; max-inline-size: 18rem; }
 .bc-reactors-title { margin: 0 0 0.4rem; color: var(--bc-textMuted, inherit); font-size: 0.85rem; }
 .bc-reactors ul { list-style: none; margin: 0; padding: 0; max-block-size: 16rem; overflow-y: auto; display: grid; gap: 0.35rem; }
-.bc-reactors li { display: flex; align-items: center; gap: 0.5rem; }
-.bc-reactors-avatar { display: inline-grid; place-items: center; inline-size: 1.6rem; block-size: 1.6rem; border-radius: 50%; flex: none;
-  background: var(--bc-selected); color: var(--bc-onSelected); font-size: 0.7rem; font-weight: 600; }
+.bc-reactors li { display: flex; align-items: center; }

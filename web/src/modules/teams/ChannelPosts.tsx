@@ -302,7 +302,7 @@ function MessageBlock({ postId, message, actions, root = false }: { postId: stri
       const who = reactorNames(people, (count) => t("chat.reactionMore", { count }));
       // A reaction is a button that adds or takes back one's own (T-424), when reacting is allowed.
       const label = t("posts.reactionCount", { emoji: reaction.emoji, count: reaction.userIds.length });
-      return <ReactorsCard key={reaction.emoji} emoji={reaction.emoji} people={people}>{onReact
+      return <ReactorsCard key={reaction.emoji} emoji={reaction.emoji} people={people} ids={reaction.userIds}>{onReact
         ? <button type="button" className="bc-post-reaction" aria-pressed={by} aria-label={who ? t("chat.reactionWho", { label, names: who }) : label}
           onClick={() => void onReact(postId, message.id, reaction.emoji, !by)}><EmojiGlyph value={reaction.emoji} /> {reaction.userIds.length}</button>
         : <span tabIndex={0} aria-label={who ? t("chat.reactionWho", { label, names: who }) : label}><EmojiGlyph value={reaction.emoji} /> {reaction.userIds.length}</span>}</ReactorsCard>;

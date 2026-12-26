@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { PersonFace } from "../../presence/PersonPhoto";
 import { ApiError } from "../../api/errors";
 import { meetingsApi, type Meeting } from "../../api/meetings";
 import { callDuration } from "../../media/duration";
@@ -56,7 +57,7 @@ export function AttendanceDialog({ meeting, onClose }: { meeting: Meeting; onClo
       {report.data?.identityOnly && <><p className="bc-meeting-note">{t("attendance.identityOnly")}</p><table>
         <thead><tr><th scope="col">{t("attendance.name")}</th><th scope="col">{t("attendance.email")}</th></tr></thead>
         <tbody>
-          {report.data.people.map((p) => <tr key={p.userId}><th scope="row">{p.hidden ? t("attendance.hidden") : p.displayName}</th><td>{p.email ?? ""}</td></tr>)}
+          {report.data.people.map((p) => <tr key={p.userId}><th scope="row">{p.hidden ? t("attendance.hidden") : <><PersonFace userId={p.userId} name={p.displayName ?? ""} />{p.displayName}</>}</th><td>{p.email ?? ""}</td></tr>)}
         </tbody>
       </table></>}
       {report.data && !report.data.identityOnly && <table>
@@ -67,7 +68,7 @@ export function AttendanceDialog({ meeting, onClose }: { meeting: Meeting; onClo
         <tbody>
           {report.data.people.map((p) => (
             <tr key={p.userId}>
-              <th scope="row">{p.hidden ? t("attendance.hidden") : p.displayName}</th>
+              <th scope="row">{p.hidden ? t("attendance.hidden") : <><PersonFace userId={p.userId} name={p.displayName ?? ""} />{p.displayName}</>}</th>
               <td>{p.role === null || p.role === undefined ? "" : t(ROLE_KEY[p.role] ?? "call.attendee")}</td>
               <td>{p.firstJoin ? time.format(new Date(p.firstJoin)) : ""}</td>
               <td>{p.lastLeave ? time.format(new Date(p.lastLeave)) : t("attendance.stillIn")}</td>

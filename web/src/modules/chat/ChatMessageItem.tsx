@@ -203,7 +203,7 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
           const who = reactorNames(reaction.people, (count) => t("chat.reactionMore", { count }));
           const label = t("chat.reactionLabel", { emoji: reaction.emoji, count: reaction.count });
           return (
-          <ReactorsCard key={reaction.emoji} emoji={reaction.emoji} people={reaction.people ?? []}>
+          <ReactorsCard key={reaction.emoji} emoji={reaction.emoji} people={reaction.people ?? []} ids={reaction.ids}>
           <button type="button" className="bc-chat-reaction" aria-pressed={reaction.mine}
             aria-label={who ? t("chat.reactionWho", { label, names: who }) : label}
             disabled={!onReact} onClick={() => void onReact?.(message.id, reaction.emoji, !reaction.mine)}>

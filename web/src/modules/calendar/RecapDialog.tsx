@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { PersonFace } from "../../presence/PersonPhoto";
 import { useNavigate } from "react-router-dom";
 import { meetingsApi, type Meeting } from "../../api/meetings";
 import { SafeHtml } from "../chat/SafeHtml";
@@ -108,7 +109,7 @@ export function RecapDialog({ meeting, onAttendance, onClose, inPage = false }: 
       </div>}
       {(requests.data?.length ?? 0) > 0 && <section aria-label={t("recap.accessRequests")}>
         <h3>{t("recap.accessRequests")}</h3>
-        <ul>{requests.data!.map((r) => <li key={r.userId}>{r.displayName}{" "}
+        <ul>{requests.data!.map((r) => <li key={r.userId}><PersonFace userId={r.userId} name={r.displayName} />{r.displayName}{" "}
           <button type="button" onClick={() => void answer(r.userId, true)}>{t("recap.approveAccess", { name: r.displayName })}</button>
           <button type="button" onClick={() => void answer(r.userId, false)}>{t("recap.declineAccess", { name: r.displayName })}</button></li>)}</ul>
       </section>}

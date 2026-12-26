@@ -49,3 +49,10 @@
 @media (max-width: 1000px) { .bc-calls-columns { grid-template-columns: minmax(0, 1fr); } }
 .bc-calls-more { margin-block-start: 0.5rem; padding: 0.4rem 0.9rem; border: 1px solid var(--bc-border); border-radius: 0.5rem; background: none; color: inherit; cursor: pointer; }
 .bc-calls-filter { align-items: center; }
+/* A picture stays with its name when the line wraps (T-975). */
+.bc-calls-names > span { display: inline-block; }
+/* A picture keeps its own letter size and strength among the lines' smaller, fainter words, and stands before the name (T-975). */
+.bc-calls .bc-calls-who .bc-person-face, .bc-calls .bc-calls-delegators .bc-person-face { font-size: 0.65rem; opacity: 1; color: var(--bc-text); }
+.bc-calls-who:has(> .bc-person-face) { display: flex; align-items: center; gap: 0; }
+.bc-calls-delegators li:has(> .bc-person-face) { align-items: center; }
+.bc-calls-delegators .bc-person-face { margin-inline-end: -0.35rem; }
