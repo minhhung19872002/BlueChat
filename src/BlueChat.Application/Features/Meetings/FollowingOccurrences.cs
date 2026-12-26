@@ -154,7 +154,7 @@ public sealed class ChangeFollowingHandler(BlueChatDbContext db, FollowingOccurr
         rest.RoomId = room;
         foreach (var shown in await db.MeetingShowAs.AsNoTracking().Where(s => s.MeetingId == meeting.Id && s.UserId == meeting.OrganizerId).ToListAsync(ct))
         {
-            db.MeetingShowAs.Add(new MeetingShowAsChoice { MeetingId = rest.Id, UserId = shown.UserId, ShowAs = shown.ShowAs });
+            db.MeetingShowAs.Add(new MeetingShowAsChoice { MeetingId = rest.Id, UserId = shown.UserId, ShowAs = shown.ShowAs, ReminderMinutes = shown.ReminderMinutes });
         }
 
         foreach (var mine in await db.MeetingCategoryChoices.AsNoTracking().Where(c => c.MeetingId == meeting.Id && c.UserId == meeting.OrganizerId).ToListAsync(ct))

@@ -51,6 +51,7 @@ import { eventKey, OtherCalendars, ShareCalendarDialog, type ShownCalendar } fro
 import { MiniMonth } from "./MiniMonth";
 import { useNarrow } from "../../layout/useNarrow";
 import { daysOf, spanText, type Spanned } from "./wholeDays";
+import { DEFAULT_REMINDER, REMINDERS } from "../../notify/reminderTimes";
 import { DayTimeline, TIME_SCALES, type OtherBlock, type TimeScale } from "./DayTimeline";
 import { PrintCalendarDialog } from "./PrintCalendarDialog";
 import { ExternalMeetingsSection } from "./ExternalMeetings";
@@ -89,6 +90,7 @@ export function CalendarWorkspace() {
   // Guests do not schedule meetings (docs/00 D65).
   const isGuest = useSession((s) => s.me?.isGuest) ?? false;
   const timeZone = useSession((s) => s.settings.timeZone) ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const usualReminder = useSession((s) => s.settings.meetingReminder) ?? DEFAULT_REMINDER;
   const configuredWeekStart = useSession((s) => s.settings.weekStart);
   const today = civilToday(new Date(), timeZone);
   const [selection, setSelection] = useState(() => civilToday(new Date(), timeZone));
@@ -643,6 +645,13 @@ export function CalendarWorkspace() {
                     {!m.cancelled && <label className="bc-calendar-showas">{t("meeting.showAs")}
                       <select value={m.myShowAs ?? 0} onChange={(event) => void meetingsApi.setShowAs(m.id, Number(event.target.value)).then(refresh).catch(() => undefined)}>
                         {SHOW_AS.map((name, value) => <option key={name} value={value}>{t(`meeting.showAs_${name}`)}</option>)}
+                      </select></label>}
+                    {/* When I am reminded of it (T-1005): a series as a whole, whole days only when chosen. */}
+                    {!m.cancelled && (m.organizerId === me || m.myResponse !== null) && <label className="bc-calendar-showas">{t("meeting.reminder")}
+                      <select value={m.myReminder ?? ""} onChange={(event) => void meetingsApi.setReminder(m.id, event.target.value === "" ? null : Number(event.target.value))
+                        .then(refresh).catch(() => undefined)}>
+                        <option value="">{t("meeting.reminderUsual", { time: t(`meeting.reminder_${m.allDay ? -1 : usualReminder}`) })}</option>
+                        {REMINDERS.map((minutes) => <option key={minutes} value={minutes}>{t(`meeting.reminder_${minutes}`)}</option>)}
                       </select></label>}
                     {/* "Category" (T-727): my own colour categories for this meeting, several at once. */}
                     {!m.cancelled && <span className="bc-calendar-categories" role="group" aria-label={t("meeting.category")}>

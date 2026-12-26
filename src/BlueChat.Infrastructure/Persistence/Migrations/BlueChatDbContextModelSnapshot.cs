@@ -5884,6 +5884,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("meeting_id");
 
+                    b.Property<int?>("ReminderMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("reminder_minutes");
+
                     b.Property<string>("ShowAs")
                         .IsRequired()
                         .HasMaxLength(20)

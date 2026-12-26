@@ -89,6 +89,8 @@ export interface UserSettings {
   bannerSize?: "comfy" | "compact";
   /** "Meeting start notifications" (T-566). */
   meetingStartNotifications?: boolean;
+  /** Minutes before a meeting that I am reminded of it (T-1005), -1 for never. */
+  meetingReminder?: number;
   /** "Meet now start notifications" (T-706). */
   meetNowStartNotifications?: boolean;
   /** The chat list's system sections (T-823): "Muted chats" (on by default) and "Meeting chats" (off by default), and their order. */

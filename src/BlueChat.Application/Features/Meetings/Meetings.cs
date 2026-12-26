@@ -42,6 +42,8 @@ public sealed record MeetingDto(
     Guid? TeamId = null,
     Guid? ChannelId = null,
     MeetingShowAs MyShowAs = MeetingShowAs.Busy,
+    // Minutes before it starts that I am reminded of it (T-1005), -1 for never; null as my settings say.
+    int? MyReminder = null,
     // This occurrence alone is cancelled, not the whole series (T-457): it cannot be removed from a calendar on its own.
     bool OccurrenceCancelled = false,
     // A webinar or town hall I run or present in: its event group chat is mine to open (T-497).
@@ -332,8 +334,8 @@ public sealed class MeetingAccess(BlueChatDbContext db, ICurrentUser currentUser
         var teams = channelIds.Count == 0 ? new Dictionary<Guid, Guid>()
             : await db.Channels.AsNoTracking().Where(c => channelIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id, c => c.TeamId, ct);
         var me = currentUser.UserId;
-        var showAs = await db.MeetingShowAs.AsNoTracking().Where(s => ids.Contains(s.MeetingId) && s.UserId == me)
-            .ToDictionaryAsync(s => s.MeetingId, s => s.ShowAs, ct);
+        var mineOf = await db.MeetingShowAs.AsNoTracking().Where(s => ids.Contains(s.MeetingId) && s.UserId == me)
+            .ToDictionaryAsync(s => s.MeetingId, ct);
         var categories = await db.MeetingCategoryChoices.AsNoTracking().Where(c => ids.Contains(c.MeetingId) && c.UserId == me)
             .ToDictionaryAsync(c => c.MeetingId, c => (IReadOnlyList<string>)c.Categories.Split(',', StringSplitOptions.RemoveEmptyEntries), ct);
         var roomIds = meetings.Where(m => m.RoomId is not null).Select(m => m.RoomId!.Value).Distinct().ToList();
@@ -355,7 +357,7 @@ public sealed class MeetingAccess(BlueChatDbContext db, ICurrentUser currentUser
                     i.UserId is { } id ? names.GetValueOrDefault(id) : null, i.Required, i.Response,
                     m.OrganizerId == me || i.UserId == me ? i.ProposedStart : null, m.OrganizerId == me || i.UserId == me ? i.ProposedEnd : null)).ToList(), EventStartedAt: m.EventStartedAt,
                 TeamId: m.ChannelId is { } channel && teams.TryGetValue(channel, out var team) ? team : null, ChannelId: m.ChannelId,
-                MyShowAs: showAs.GetValueOrDefault(m.Id, MeetingShowAs.Busy),
+                MyShowAs: mineOf.GetValueOrDefault(m.Id)?.ShowAs ?? MeetingShowAs.Busy, MyReminder: mineOf.GetValueOrDefault(m.Id)?.ReminderMinutes,
                 EventStaff: m.Type is MeetingType.Webinar or MeetingType.TownHall && OpenEventChatHandler.Staff(m).Contains(me),
                 RoomId: m.RoomId is { } room && rooms.ContainsKey(room) ? room : null, RoomName: m.RoomId is { } named ? rooms.GetValueOrDefault(named) : null,
                 GreenRoom: m.Type == MeetingType.Scheduled && MeetingOptionsDto.Read(m.Options).GreenRoom,
@@ -1994,6 +1996,39 @@ public sealed class SetMeetingShowAsHandler(BlueChatDbContext db, ICurrentUser c
             choice.ShowAs = request.ShowAs;
         }
 
+        await db.SaveChangesAsync(ct);
+        return await access.DtoAsync(meeting, ct);
+    }
+}
+
+/// <summary>When I am reminded of a meeting (T-1005; Microsoft Support "Change the default reminder time", read 2026-12-27: "you still have the choice
+/// to specify a custom reminder time for each calendar item"): mine only, for the whole series; null as my settings say.</summary>
+public sealed record SetMeetingReminder(Guid MeetingId, int? Minutes) : IRequest<MeetingDto>;
+
+public sealed class SetMeetingReminderValidator : AbstractValidator<SetMeetingReminder>
+{
+    public SetMeetingReminderValidator() => RuleFor(x => x.Minutes).Must(m => m is null || MeetingReminders.Choices.Contains(m.Value));
+}
+
+public sealed class SetMeetingReminderHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access) : IRequestHandler<SetMeetingReminder, MeetingDto>
+{
+    public async Task<MeetingDto> Handle(SetMeetingReminder request, CancellationToken ct)
+    {
+        var meeting = await access.RequireAsync(request.MeetingId, ct);
+        var me = currentUser.UserId;
+        if (meeting.OrganizerId != me && !await db.MeetingInvitees.AnyAsync(i => i.MeetingId == meeting.Id && i.UserId == me, ct))
+        {
+            throw AppException.Forbidden("meeting_not_invited");
+        }
+
+        var choice = await db.MeetingShowAs.FirstOrDefaultAsync(s => s.MeetingId == meeting.Id && s.UserId == me, ct);
+        if (choice is null)
+        {
+            choice = new MeetingShowAsChoice { MeetingId = meeting.Id, UserId = me, ShowAs = MeetingShowAs.Busy };
+            db.MeetingShowAs.Add(choice);
+        }
+
+        choice.ReminderMinutes = request.Minutes;
         await db.SaveChangesAsync(ct);
         return await access.DtoAsync(meeting, ct);
     }

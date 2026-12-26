@@ -1,3 +1,4 @@
+import { DEFAULT_REMINDER, REMINDERS } from "../../notify/reminderTimes";
 import { useQuery } from "@tanstack/react-query";
 import { setAvailabilityAlert, useAlertPeople } from "../../notify/AvailabilityAlerts";
 import { RINGTONES, startRing, type RingtoneName } from "../../media/ringtone";
@@ -472,6 +473,10 @@ function NotificationsCard({ settings, change }: { settings: UserSettings; chang
     </Form.Item>
     <Form.Item label={t("settings.meetingStartNotifications")} htmlFor="bc-meeting-start">
       <Switch id="bc-meeting-start" checked={settings.meetingStartNotifications !== false} onChange={(value) => change("meetingStartNotifications", value)} />
+    </Form.Item>
+    <Form.Item label={t("settings.meetingReminder")} htmlFor="bc-meeting-reminder" extra={t("settings.meetingReminderHelp")}>
+      <Select id="bc-meeting-reminder" value={settings.meetingReminder ?? DEFAULT_REMINDER} onChange={(value: number) => change("meetingReminder", value)}
+        options={REMINDERS.map((value) => ({ value: value as number, label: t(`meeting.reminder_${value}`) }))} />
     </Form.Item>
     <Form.Item label={t("settings.meetNowStartNotifications")} htmlFor="bc-meet-now-start">
       <Switch id="bc-meet-now-start" checked={settings.meetNowStartNotifications !== false} onChange={(value) => change("meetNowStartNotifications", value)} />

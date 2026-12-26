@@ -172,6 +172,16 @@ public sealed class MeetingsTests(StackFixture stack)
             .Should().Equal((day, 2));
         (await StackFixture.DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{morning}"))).GetProperty("myShowAs").GetInt32().Should().Be(0, "the organiser's own stays Busy");
 
+        // T-1005: each person's own reminder, which leaves their "Show as" alone; null is as their settings say, which is 15 minutes to begin with.
+        async Task<JsonElement> RemindAsync(int? minutes) => await StackFixture.DataAsync(await an.Client.PutAsJsonAsync($"/api/v1/meetings/{morning}/reminder", new { minutes }));
+        var reminded = await RemindAsync(60);
+        (reminded.GetProperty("myReminder").GetInt32(), reminded.GetProperty("myShowAs").GetInt32()).Should().Be((60, (int)MeetingShowAs.OutOfOffice));
+        (await StackFixture.DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{morning}"))).TryGetProperty("myReminder", out var theirs).Should().Be(theirs.ValueKind == JsonValueKind.Null, "it is An's own");
+        (await an.Client.PutAsJsonAsync($"/api/v1/meetings/{morning}/reminder", new { minutes = 7 })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await me.Client.PutAsJsonAsync($"/api/v1/meetings/{morning}/reminder", new { minutes = 15 })).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (!(await RemindAsync(null)).TryGetProperty("myReminder", out var usual) || usual.ValueKind == JsonValueKind.Null).Should().BeTrue();
+        (await StackFixture.DataAsync(await an.Client.GetAsync("/api/v1/me"))).GetRawText().Should().Contain("\"meetingReminder\":15");
+
         // T-727: each person files the meeting under their own colour categories.
         (await StackFixture.DataAsync(await an.Client.PutAsJsonAsync($"/api/v1/meetings/{morning}/categories", new { categories = new[] { "green", "red", "green" } })))
             .GetProperty("myCategories").EnumerateArray().Select(c => c.GetString()).Should().Equal("red", "green");

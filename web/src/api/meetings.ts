@@ -57,6 +57,8 @@ export interface Meeting {
   channelId?: string | null;
   /** My own "Show as" (T-349): 0 busy, 1 free, 2 tentative, 3 out of office. */
   myShowAs?: number;
+  /** Minutes before it starts that I am reminded of it (T-1005), -1 for never; null as my settings say. */
+  myReminder?: number | null;
   /** My own colour categories for this meeting (T-727), in palette order. */
   myCategories?: string[];
   /** Only this occurrence is cancelled, not the whole series (T-457). */
@@ -322,6 +324,7 @@ export const meetingsApi = {
   /** `rooms`: how many of the latest times it met to list (T-880, "Load more meetings"). */
   recap: (id: string, rooms?: number) => request<MeetingRecap>("GET", `/api/v1/meetings/${id}/recap${rooms ? `?rooms=${rooms}` : ""}`),
   /** My own "Show as" for a meeting (T-349). */
+  setReminder: (id: string, minutes: number | null) => request<Meeting>("PUT", `/api/v1/meetings/${id}/reminder`, { minutes }),
   setShowAs: (id: string, showAs: number) => request<Meeting>("PUT", `/api/v1/meetings/${id}/show-as`, { showAs }),
   setCategories: (id: string, categories: string[]) => request<Meeting>("PUT", `/api/v1/meetings/${id}/categories`, { categories }),
   /** The organisation's rooms (T-511); with a time, whether each is free then (the meeting being edited aside). */

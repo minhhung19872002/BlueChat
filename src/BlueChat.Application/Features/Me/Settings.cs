@@ -78,6 +78,9 @@ public sealed record UserSettingsDto
     /// <summary>T-571: "Play sound with incoming calls, requests to join, and meeting start notifications".</summary>
     public bool CallSounds { get; init; } = true;
 
+    /// <summary>T-1005: minutes before a meeting starts that I am reminded of it, unless the meeting says otherwise; -1 for never.</summary>
+    public int MeetingReminder { get; init; } = MeetingReminders.Default;
+
     /// <summary>The newest message's first words under each chat in the chat list (T-359).</summary>
     public bool ChatListPreviews { get; init; } = true;
 
@@ -479,6 +482,7 @@ public sealed class UpdateMySettingsValidator : AbstractValidator<UpdateMySettin
         RuleFor(x => x.Settings.TimeZone)
             .Must(tz => tz is null || (tz.Length <= 64 && TimeZoneInfo.TryFindSystemTimeZoneById(tz, out _)))
             .WithErrorCode("unknown_time_zone");
+        RuleFor(x => x.Settings.MeetingReminder).Must(m => MeetingReminders.Choices.Contains(m)).WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.HourCycle).Must(h => h is null or "h12" or "h23").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.WeekStart).InclusiveBetween(0, 6).When(x => x.Settings.WeekStart is not null)
             .WithErrorCode("settings_invalid");

@@ -2228,6 +2228,19 @@ public enum MeetingShowAs
     OutOfOffice,
 }
 
+/// <summary>When someone is reminded of a meeting (T-1005).</summary>
+public static class MeetingReminders
+{
+    public const int None = -1;
+
+    /// <summary>Microsoft Support "Change the default reminder time" (read 2026-12-27): "By default, reminders occur 15 minutes before the start of
+    /// these calendar items."</summary>
+    public const int Default = 15;
+
+    /// <summary>The times offered, in minutes before the start: ten minutes to a week. A meeting is announced five minutes before in any case (T-350).</summary>
+    public static readonly IReadOnlyList<int> Choices = [None, 10, 15, 30, 60, 120, 1440, 10080];
+}
+
 /// <summary>meeting.show_as: one person's own "Show as" for one meeting (organiser or invitee).</summary>
 public sealed class MeetingShowAsChoice : Entity
 {
@@ -2236,6 +2249,10 @@ public sealed class MeetingShowAsChoice : Entity
     public Guid UserId { get; set; }
 
     public MeetingShowAs ShowAs { get; set; }
+
+    /// <summary>How many minutes before it starts I am reminded of this meeting (T-1005), <see cref="MeetingReminders.None"/> for never; null as my
+    /// settings say.</summary>
+    public int? ReminderMinutes { get; set; }
 }
 
 /// <summary>

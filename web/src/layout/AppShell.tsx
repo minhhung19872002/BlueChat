@@ -18,6 +18,7 @@ import { PresenceDot } from "../presence/PresenceDot";
 import { usePersonPhoto } from "../presence/PersonPhoto";
 import { PresenceHeartbeat } from "../presence/PresenceHeartbeat";
 import { InAppNotifications } from "../notify/InAppNotifications";
+import { MeetingReminders } from "../notify/MeetingReminders";
 import { MeetingStartAlerts } from "../notify/MeetingStartAlerts";
 import { MeetingJoinBar, joinBarShown } from "../notify/MeetingJoinBar";
 import { useBannerStyle } from "../notify/bannerStyle";
@@ -265,6 +266,7 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
         {!preview && me && <PresenceHeartbeat />}
         {notices && <InAppNotifications />}
         {notices && !me.isGuest && settings.meetingStartNotifications !== false && <MeetingStartAlerts />}
+        {notices && !me.isGuest && <MeetingReminders />}
         {notices && !me.isGuest && joinBar && <MeetingJoinBar />}
         {notices && <AvailabilityAlerts />}
         {!preview && me && !me.isGuest && !isPopOutWindow() && <OrganisationMessageCard />}

@@ -39,6 +39,14 @@ public sealed class MeetingsController(IMediator mediator) : ControllerBase
 
     public sealed record ShowAsBody(MeetingShowAs ShowAs);
 
+    /// <param name="Minutes">Before the start; -1 never, null as my settings say.</param>
+    public sealed record ReminderBody(int? Minutes);
+
+    /// <summary>When I am reminded of a meeting (T-1005).</summary>
+    [HttpPut("{meetingId:guid}/reminder")]
+    public async Task<ApiResponse<MeetingDto>> Reminder(Guid meetingId, ReminderBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SetMeetingReminder(meetingId, body.Minutes), ct));
+
     /// <summary>My own "Show as" for this meeting (T-349).</summary>
     [HttpPut("{meetingId:guid}/show-as")]
     public async Task<ApiResponse<MeetingDto>> ShowAs(Guid meetingId, ShowAsBody body, CancellationToken ct) =>
