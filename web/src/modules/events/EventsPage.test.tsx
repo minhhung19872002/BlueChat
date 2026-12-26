@@ -9,10 +9,11 @@ const cancel = vi.hoisted(() => vi.fn());
 vi.mock("../../api/meetings", () => ({ meetingsApi: { list: (from: Date, to: Date) => list(from, to), cancel: (id: string) => cancel(id) } }));
 const duplicate = vi.hoisted(() => vi.fn());
 const saveTemplate = vi.hoisted(() => vi.fn());
+const templates = vi.hoisted(() => vi.fn(async () => [] as unknown[]));
 const discover = vi.hoisted(() => vi.fn(() => Promise.resolve([] as unknown[])));
 vi.mock("../../api/webinars", async (original) => ({
   ...(await original<typeof import("../../api/webinars")>()),
-  webinarsApi: { duplicate: (id: string) => duplicate(id), saveTemplate: (...args: unknown[]) => saveTemplate(...args), discover: () => discover() },
+  webinarsApi: { duplicate: (id: string) => duplicate(id), saveTemplate: (...args: unknown[]) => saveTemplate(...args), templates: () => templates(), discover: () => discover() },
 }));
 vi.mock("../../store/session", () => ({
   useSession: (select: (s: unknown) => unknown) => select({ me: { userId: "me" }, settings: { timeZone: "UTC" } }),
@@ -104,7 +105,7 @@ describe("save as template (T-862)", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Save as template" }));
     expect(screen.queryByRole("button", { name: "Duplicate" })).toBeNull();
     fireEvent.click(within(screen.getByRole("form", { name: "Save as template" })).getByRole("button", { name: "Save template" }));
-    await waitFor(() => expect(saveTemplate).toHaveBeenCalledWith("All hands", "All hands", "", true));
+    await waitFor(() => expect(saveTemplate).toHaveBeenCalledWith("All hands", "All hands", "", true, null));
   });
 
   it("names and describes the template, then says where to find it", async () => {
@@ -117,8 +118,22 @@ describe("save as template (T-862)", () => {
     fireEvent.change(within(form).getByLabelText("Template name"), { target: { value: "Launch kit" } });
     fireEvent.change(within(form).getByLabelText("Description"), { target: { value: "For launches" } });
     fireEvent.click(within(form).getByRole("button", { name: "Save template" }));
-    await waitFor(() => expect(saveTemplate).toHaveBeenCalledWith("Launch", "Launch kit", "For launches", false));
+    await waitFor(() => expect(saveTemplate).toHaveBeenCalledWith("Launch", "Launch kit", "For launches", false, null));
     expect((await screen.findByRole("status")).textContent).toContain("Launch kit");
+  });
+
+  it("can take the place of one of my templates of the same kind (T-974)", async () => {
+    list.mockResolvedValue([meeting("Launch", 4, 3, { organizerId: "me" })]);
+    templates.mockResolvedValue([{ id: "tp1", name: "Launch kit", description: "For launches", settings: {} }, { id: "tp2", name: "All hands", description: null, settings: null }]);
+    saveTemplate.mockResolvedValue({ id: "tp1", name: "Launch kit" });
+    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><EventsPage /></MemoryRouter></QueryClientProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: "Save as template" }));
+    const saveTo = await screen.findByLabelText("Save to");
+    expect(within(saveTo).getAllByRole("option").map((option) => option.textContent)).toEqual(["A new template", "Replace Launch kit"]);
+    fireEvent.change(saveTo, { target: { value: "tp1" } });
+    expect((screen.getByLabelText("Template name") as HTMLInputElement).value).toBe("Launch kit");
+    fireEvent.click(screen.getByRole("button", { name: "Save template" }));
+    await waitFor(() => expect(saveTemplate).toHaveBeenCalledWith("Launch", "Launch kit", "For launches", false, "tp1"));
   });
 });
 

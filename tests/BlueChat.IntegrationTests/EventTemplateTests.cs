@@ -49,6 +49,18 @@ public sealed class EventTemplateTests(StackFixture stack)
         (await DataAsync(await org.Client.GetAsync("/api/v1/me/event-templates"))).GetArrayLength().Should().Be(1);
         (await DataAsync(await other.Client.GetAsync("/api/v1/me/event-templates"))).GetArrayLength().Should().Be(0);
         var id = saved.GetProperty("id").GetGuid();
+
+        // The event saved over it (T-974): the same template with what the event is now; nobody else's, and not a town hall's.
+        var replaced = await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/meetings/{meetingId}/webinar/template", new { name = "Demo week", replaceId = id }));
+        (replaced.GetProperty("id").GetGuid(), replaced.GetProperty("name").GetString(), replaced.GetProperty("description").ValueKind)
+            .Should().Be((id, "Demo week", JsonValueKind.Null));
+        (await DataAsync(await org.Client.GetAsync("/api/v1/me/event-templates"))).GetArrayLength().Should().Be(1);
+        var hall = (await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/townhalls", new { title = "All hands", startAt = start, endAt = start.AddHours(1), timeZone = "UTC",
+            presenterIds = new[] { speaker.Id }, @public = false }))).GetProperty("id").GetGuid();
+        (await org.Client.PostAsJsonAsync($"/api/v1/meetings/{hall}/townhall/template", new { name = "x", replaceId = id })).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        var theirs = (await DataAsync(await other.Client.PostAsJsonAsync("/api/v1/webinars", new { title = "Theirs", startAt = start, endAt = start.AddHours(1), timeZone = "UTC",
+            presenterIds = Array.Empty<Guid>(), settings = new { capacity = 10, registrationOpen = true, questions = Array.Empty<object>() } }))).GetProperty("id").GetGuid();
+        (await other.Client.PostAsJsonAsync($"/api/v1/meetings/{theirs}/webinar/template", new { name = "x", replaceId = id })).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await other.Client.DeleteAsync($"/api/v1/me/event-templates/{id}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
         await DataAsync(await org.Client.DeleteAsync($"/api/v1/me/event-templates/{id}"));
         (await DataAsync(await org.Client.GetAsync("/api/v1/me/event-templates"))).GetArrayLength().Should().Be(0);

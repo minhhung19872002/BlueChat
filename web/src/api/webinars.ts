@@ -186,8 +186,8 @@ export const webinarsApi = {
   discover: () => request<DiscoverableEvent[]>("GET", "/api/v1/events/discover"),
   /** My saved event templates (T-862). */
   templates: () => request<EventTemplate[]>("GET", "/api/v1/me/event-templates"),
-  saveTemplate: (meetingId: string, name: string, description: string, townHall = false) =>
-    request<EventTemplate>("POST", `/api/v1/meetings/${meetingId}/${townHall ? "townhall" : "webinar"}/template`, { name, description: description.trim() || null }),
+  saveTemplate: (meetingId: string, name: string, description: string, townHall = false, replaceId: string | null = null) =>
+    request<EventTemplate>("POST", `/api/v1/meetings/${meetingId}/${townHall ? "townhall" : "webinar"}/template`, { name, description: description.trim() || null, replaceId }),
   removeTemplate: async (id: string) => { await request<unknown>("DELETE", `/api/v1/me/event-templates/${id}`); },
   /** "Duplicate" (T-861): a new draft webinar with the same details, presenters and settings. */
   duplicate: (meetingId: string) => request<Meeting>("POST", `/api/v1/meetings/${meetingId}/webinar/duplicate`),

@@ -41,8 +41,8 @@ public sealed record EventTemplateDto(Guid Id, string Name, string? Description,
 
 public sealed record GetMyEventTemplates : IRequest<IReadOnlyList<EventTemplateDto>>;
 
-/// <summary>From a webinar or a town hall one organises.</summary>
-public sealed record SaveEventAsTemplate(Guid MeetingId, string Name, string? Description) : IRequest<EventTemplateDto>;
+/// <summary>From a webinar or a town hall one organises; over one of one's own templates of the same kind with <c>ReplaceId</c> (T-974).</summary>
+public sealed record SaveEventAsTemplate(Guid MeetingId, string Name, string? Description, Guid? ReplaceId = null) : IRequest<EventTemplateDto>;
 
 public sealed record DeleteEventTemplate(Guid Id) : IRequest;
 
@@ -123,17 +123,32 @@ public sealed class SaveEventAsTemplateHandler(BlueChatDbContext db, MeetingAcce
             options.PresenterIds, settings, townHall);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await UserLock.AcquireAsync(db, user.TenantId, user.UserId, "event-template", ct);
-        if (await db.EventTemplates.CountAsync(t => t.OwnerId == user.UserId, ct) >= EventTemplateRules.MaxPerPerson)
+        EventTemplate? replaced = null;
+        if (request.ReplaceId is { } replaceId)
+        {
+            replaced = await db.EventTemplates.FirstOrDefaultAsync(t => t.Id == replaceId && t.OwnerId == user.UserId, ct)
+                ?? throw AppException.NotFound("event_template_not_found");
+            // A webinar's template stays a webinar's: the lists offer each kind where it can be used.
+            if (JsonSerializer.Deserialize<EventTemplateContent>(replaced.Content, EventTemplateRules.Json)!.TownHall is null != townHall is null)
+            {
+                throw AppException.NotFound("event_template_not_found");
+            }
+        }
+
+        if (replaced is null && await db.EventTemplates.CountAsync(t => t.OwnerId == user.UserId, ct) >= EventTemplateRules.MaxPerPerson)
         {
             throw AppException.BadRequest("event_templates_full");
         }
 
-        var template = new EventTemplate
+        var template = replaced ?? new EventTemplate { OwnerId = user.UserId, Name = "", Content = "" };
+        template.Name = request.Name.Trim();
+        template.Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim();
+        template.Content = JsonSerializer.Serialize(content, EventTemplateRules.Json);
+        if (replaced is null)
         {
-            OwnerId = user.UserId, Name = request.Name.Trim(), Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim(),
-            Content = JsonSerializer.Serialize(content, EventTemplateRules.Json),
-        };
-        db.EventTemplates.Add(template);
+            db.EventTemplates.Add(template);
+        }
+
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return (await EventTemplateDtos.OfAsync(db, [template], ct))[0];
