@@ -1450,6 +1450,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
             onMicrophone={(deviceId) => void connection.useMicrophone?.(deviceId).catch(() => undefined)}
             onSpeaker={(deviceId) => { saveDevicePrefs({ speaker: deviceId }); setSpeaker(deviceId); }}
             musicMode={snapshot.musicMode === true} musicLocked={snapshot.sharingSound}
+            onNoiseSuppression={(on) => void connection.setNoiseSuppression(on).catch(() => undefined)}
             onMusicMode={(on) => void connection.setMusicMode?.(on).catch(() => undefined)} />}
         </span>
         <button type="button" aria-pressed={!snapshot.cameraOn} disabled={!canCamera && !consent.needed} title={canCamera || consent.needed ? undefined : t("call.cameraLocked")}

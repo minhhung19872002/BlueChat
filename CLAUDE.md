@@ -66,6 +66,8 @@ Remote: https://github.com/minhhung19872002/BlueChat (branch `main`). Commit per
   then `cd tests/phase0 && node web-meeting-lab.mjs` (web client from `web/preview/LabCall.tsx`; one browser and tone per person, or AEC eats the mic).
 - Bigger grids (T-978): CallLab and Vite as above, then `cd tests/phase0 && SENDERS=12 node web-grid-lab.mjs` (`EDGE_URL=…` adds a view-only attendee on an edge lab).
 - Music mode in a real call (T-499, T-500): CallLab and Vite as above, then `cd tests/phase0 && node web-music-lab.mjs` (Opus carries RED, so rates count double).
+- My camera's touch-ups (T-989) and calls without a microphone (BUG-335): CallLab and Vite as above, then `cd tests/phase0 && node web-camera-lab.mjs`
+  and `node web-nodevices-lab.mjs` (the guest page's API is answered by the script).
 - Cascading (docs/00 D62): two CallLabs sharing a key — `--key <pem> --node origin` and `--key <pem> --node edge --http 5299 --udp 50020
   --tcp 50021 --origin ws://127.0.0.1:5298 --origin-node origin` — then `cd tests/phase0 && SIMULCAST=1 VIEWERS=24 node cascade-browsers.mjs`.
 - Town hall scale without browsers (T-189): CallLabs as above (more edges: `--node edgeN --http 53xx --udp …`), one presenter

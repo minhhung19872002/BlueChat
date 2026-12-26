@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CallConnection, type CallSnapshot } from "./callConnection";
+import { readDevicePrefs } from "./devicePrefs";
 
 const track = (kind: "audio" | "video", id = kind) => ({ kind, id, enabled: true, readyState: "live", stop: vi.fn(), onended: null }) as unknown as MediaStreamTrack;
 class FakeStream {
@@ -107,5 +108,30 @@ describe("in a call without a microphone (BUG-335)", () => {
     answers.video = null;
     await call.setCamera(true);
     expect(now()).toMatchObject({ cameraOn: true, cameraTrouble: null });
+  });
+});
+
+describe("noise suppression in a call (T-990)", () => {
+  it("opens the microphone again without it, muted if I was, and keeps the choice; with it again when that fails", async () => {
+    const { getUserMedia } = devices({ audio: null, video: null });
+    const { call, replaceTrack } = connection(false);
+    await call.join("wss://node", "ticket");
+    const first = call.localStream!.getAudioTracks()[0]! as MediaStreamTrack & { getSettings: unknown };
+    first.getSettings = () => ({ deviceId: "mic-2" });
+    first.enabled = false;
+    await call.setNoiseSuppression(false);
+    expect(getUserMedia.mock.lastCall![0].audio).toMatchObject({ noiseSuppression: false, echoCancellation: true, deviceId: { ideal: "mic-2" } });
+    const second = call.localStream!.getAudioTracks()[0]! as typeof first;
+    expect(first.stop).toHaveBeenCalled();
+    expect(second.enabled).toBe(false);
+    expect(replaceTrack).toHaveBeenLastCalledWith(second);
+    expect(readDevicePrefs().noiseSuppression).toBe(false);
+
+    second.getSettings = () => ({});
+    getUserMedia.mockImplementationOnce(() => Promise.reject(failure("NotReadableError")));
+    await call.setNoiseSuppression(true);
+    expect(getUserMedia.mock.lastCall![0].audio).toMatchObject({ noiseSuppression: false });
+    expect(readDevicePrefs().noiseSuppression).toBe(false);
+    expect(call.localStream!.getAudioTracks()).toHaveLength(1);
   });
 });

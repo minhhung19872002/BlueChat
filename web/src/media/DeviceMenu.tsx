@@ -10,7 +10,7 @@ import { canChooseSpeaker, readDevicePrefs } from "./devicePrefs";
  * video, change your background, and more"). Sound: the microphone, the speaker where the browser can route sound, and music mode.
  * Video: the camera, its touch-ups (T-989) and a preview of my own video. Background effects are out of scope (spec §11).
  */
-export function DeviceMenu({ kind, speaker, onMicrophone, onSpeaker, onCamera, onTouch, mirrored = true, musicMode, onMusicMode, musicLocked = false, preview, onClose }: {
+export function DeviceMenu({ kind, speaker, onMicrophone, onSpeaker, onCamera, onTouch, mirrored = true, musicMode, onMusicMode, onNoiseSuppression, musicLocked = false, preview, onClose }: {
   kind: "audio" | "video";
   speaker?: string;
   onMicrophone?: (deviceId: string) => void;
@@ -21,7 +21,9 @@ export function DeviceMenu({ kind, speaker, onMicrophone, onSpeaker, onCamera, o
   mirrored?: boolean;
   musicMode?: boolean;
   onMusicMode?: (on: boolean) => void;
-  /** Music mode cannot change while my screen's sound is mixed into my microphone. */
+  /** Noise suppression (T-990); music mode has none. */
+  onNoiseSuppression?: (on: boolean) => void;
+  /** Neither can change while my screen's sound is mixed into my microphone. */
   musicLocked?: boolean;
   /** My own video, shown while the camera menu is open. */
   preview?: MediaStream | null;
@@ -65,6 +67,11 @@ export function DeviceMenu({ kind, speaker, onMicrophone, onSpeaker, onCamera, o
         setChosen((current) => ({ ...current, speaker: deviceId }));
         onSpeaker?.(deviceId);
       })}
+      {onNoiseSuppression && <label><input type="checkbox" checked={chosen.noiseSuppression && musicMode !== true} disabled={musicLocked || musicMode === true}
+        onChange={(event) => {
+          setChosen((current) => ({ ...current, noiseSuppression: event.target.checked }));
+          onNoiseSuppression(event.target.checked);
+        }} />{t("devices.noiseSuppression")}</label>}
       {onMusicMode && <label><input type="checkbox" checked={musicMode === true} disabled={musicLocked}
         onChange={(event) => onMusicMode(event.target.checked)} />{t("devices.musicMode")}</label>}
     </> : <>
