@@ -3331,6 +3331,7 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   hiện sai giờ. Ở đây sai giờ là mời nhầm lúc nửa đêm, nên ghi "Chưa biết múi giờ".
 - **Không dùng múi giờ của riêng kế hoạch nơi làm việc** (T-479): thẻ hồ sơ không cho ai thấy múi giờ đó.
 - **Tính ở trình duyệt** bằng `Intl` tại đúng thời điểm họp, nên đúng cả khi hai nơi đổi giờ khác ngày. Ban đêm là 22:00–07:00.
+
 ## D146. Nội dung chia sẻ ở cửa sổ riêng (2026-12-26, T-984)
 
 - Cửa sổ mới là trang trống (`about:blank`) do trang cuộc họp vẽ vào (React portal, `childWindow.ts`, dùng chung với RTT, T-845). Nó phát đúng track đã
