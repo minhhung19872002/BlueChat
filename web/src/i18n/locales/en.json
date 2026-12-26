@@ -1815,6 +1815,9 @@
     "customDelete": "Delete :{name}:"
   },
   "posts": {
+    "limitReplies": "Only I and moderators can reply",
+    "repliesLimitedForMine": "Only you and the channel's moderators can reply to this post.",
+    "repliesLimited": "Only {name} and the channel's moderators can reply.",
     "loadOlder": "Load older posts",
     "gap": "The posts between this one and the newer ones are not shown yet.",
     "olderFailed": "Older posts could not be loaded.",

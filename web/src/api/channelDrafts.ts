@@ -19,6 +19,8 @@ export interface ChannelDraft {
   announcementColor?: string | null;
   banner?: { id: string; name: string } | null;
   alsoIn?: string[] | null;
+  /** Only the writer and moderators may reply (T-987). */
+  repliesLimited?: boolean;
 }
 
 export const CHANNEL_DRAFTS_KEY = ["channel-drafts"] as const;
@@ -27,8 +29,8 @@ export const channelDraftsApi = {
   list: () => request<ChannelDraft[]>("GET", "/api/v1/teams/drafts"),
   /** Without text, subject and files the draft is removed. */
   save: (teamId: string, channelId: string, postId: string | null, draft: { subject?: string | null; text: string; html?: string | null;
-    files?: { id: string }[]; color?: string | null; banner?: { id: string } | null; alsoIn?: string[] }) =>
+    files?: { id: string }[]; color?: string | null; banner?: { id: string } | null; alsoIn?: string[]; repliesLimited?: boolean }) =>
     request<{ saved: boolean }>("PUT", `/api/v1/teams/${teamId}/channels/${channelId}/draft`,
       { postId, subject: draft.subject || null, text: draft.text, html: draft.html || null, revision: nextDraftRevision(), device: DRAFT_DEVICE,
-        fileIds: draft.files?.map((file) => file.id), announcementColor: draft.color, bannerFileId: draft.banner?.id, alsoIn: draft.alsoIn }),
+        fileIds: draft.files?.map((file) => file.id), announcementColor: draft.color, bannerFileId: draft.banner?.id, alsoIn: draft.alsoIn, repliesLimited: draft.repliesLimited }),
 };

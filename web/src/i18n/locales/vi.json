@@ -1815,6 +1815,9 @@
     "customDelete": "Xoá :{name}:"
   },
   "posts": {
+    "limitReplies": "Chỉ tôi và người điều tiết được trả lời",
+    "repliesLimitedForMine": "Chỉ bạn và người điều tiết kênh trả lời được bài này.",
+    "repliesLimited": "Chỉ {name} và người điều tiết kênh trả lời được.",
     "loadOlder": "Tải bài cũ hơn",
     "gap": "Các bài nằm giữa bài này và những bài mới hơn chưa được hiện.",
     "olderFailed": "Chưa tải được bài cũ hơn.",

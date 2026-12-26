@@ -266,9 +266,9 @@ export const api = {
   channelPost: (teamId: string, channelId: string, postId: string) => request<ChannelPost>("GET", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}`),
   createPost: (teamId: string, channelId: string, clientMessageId: string, subject: string | null, text: string, announcementColor: string | null = null,
     attachmentIds: string[] = [], html: string | null = null, dlpOverrideReason?: string, forward?: { conversationId: string; messageId: string }[],
-    announcementImageId: string | null = null) =>
+    announcementImageId: string | null = null, options: { repliesLimited?: boolean } = {}) =>
     request<ChannelPost>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/posts`,
-      { clientMessageId, subject, text, announcementColor, attachmentIds, html, dlpOverrideReason, forward, announcementImageId }),
+      { clientMessageId, subject, text, announcementColor, attachmentIds, html, dlpOverrideReason, forward, announcementImageId, ...options }),
   channelMentions: (teamId: string, channelId: string) => request<ChannelMentions>("GET", `/api/v1/teams/${teamId}/channels/${channelId}/mentions`),
   channelFiles: (teamId: string, channelId: string, folderId: string | null = null) =>
     request<SharedFile[]>("GET", `/api/v1/teams/${teamId}/channels/${channelId}/files${folderId ? `?folderId=${folderId}` : ""}`),
@@ -295,8 +295,9 @@ export const api = {
     request<{ teamId: string; channelId: string }[]>("GET", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}/channels`),
   setPostChannels: (teamId: string, channelId: string, postId: string, channels: { teamId: string; channelId: string }[]) =>
     request<{ teamId: string; channelId: string }[]>("PUT", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}/channels`, { channels }),
-  crossPost: (clientMessageId: string, channels: { teamId: string; channelId: string }[], subject: string | null, text: string, html: string | null = null) =>
-    request<ChannelPost[]>("POST", "/api/v1/teams/cross-post", { clientMessageId, channels, subject, text, html }),
+  crossPost: (clientMessageId: string, channels: { teamId: string; channelId: string }[], subject: string | null, text: string, html: string | null = null,
+    options: { repliesLimited?: boolean } = {}) =>
+    request<ChannelPost[]>("POST", "/api/v1/teams/cross-post", { clientMessageId, channels, subject, text, html, ...options }),
   replyToPost: (teamId: string, channelId: string, postId: string, clientMessageId: string, text: string, html: string | null = null, dlpOverrideReason?: string,
     alsoToChannel = false, attachmentIds: string[] = []) =>
     request<ChatMessage>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}/replies`,

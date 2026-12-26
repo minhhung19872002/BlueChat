@@ -665,7 +665,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
       const others = (current ?? []).filter((item) => item.channelId !== at.channelId || item.postId !== postId);
       if (isBlank(draft)) return others;
       return [{ ...at, postId, teamName: place?.team.name ?? "", channelName: place?.channel.name ?? "", postTitle: null, subject: draft.subject || null,
-        text: draft.text, html: draft.html || null, updatedAt: new Date().toISOString(), files: draft.files, announcementColor: draft.color, banner: draft.banner, alsoIn: draft.alsoIn }, ...others];
+        text: draft.text, html: draft.html || null, updatedAt: new Date().toISOString(), files: draft.files, announcementColor: draft.color, banner: draft.banner, alsoIn: draft.alsoIn, repliesLimited: draft.repliesLimited }, ...others];
     });
     void channelDraftsApi.save(at.teamId, at.channelId, postId, draft).catch(() => undefined);
   };
@@ -758,7 +758,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
       of: (postId) => {
         const found = (channelDrafts.data ?? []).find((draft) => draft.channelId === selected.channelId && draft.postId === postId);
         return found ? { subject: found.subject ?? "", text: found.text, html: found.html ?? "", files: found.files ?? [], color: found.announcementColor,
-          banner: found.banner, alsoIn: found.alsoIn ?? [] } : null;
+          banner: found.banner, alsoIn: found.alsoIn ?? [], repliesLimited: found.repliesLimited } : null;
       },
       save: (postId, draft) => keepDraft(selected, postId, draft),
     }} newSince={visit?.channelId === selected.channelId ? visit.since : null} layout={locate(selected.teamId, selected.channelId)?.channel.layout === 1 ? "threads" : "posts"} loading={posts.isLoading} nameOf={nameOf} formatTime={formatTime} trustOf={trustOf}
@@ -820,19 +820,19 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
       },
     }}
     mentionItems={mentionItems}
-    onPost={async (subject, text, announcementColor, alsoIn, attachmentIds, html, announcementImageId) => {
+    onPost={async (subject, text, announcementColor, alsoIn, attachmentIds, html, announcementImageId, options) => {
       if (alsoIn.length > 0) {
         // Each channel gets its own post; the server checks every channel before posting any.
         const targets = [selected, ...alsoIn.map((channelId) => {
           const team = list.find((item) => item.channels.some((channel) => channel.id === channelId))!;
           return { teamId: team.channels.find((channel) => channel.id === channelId)!.hostTeamId ?? team.id, channelId };
         })];
-        await withMessageId(["posts", targets, subject, text, html], (clientMessageId) => api.crossPost(clientMessageId, targets, subject, text, html ?? null));
+        await withMessageId(["posts", targets, subject, text, html, options], (clientMessageId) => api.crossPost(clientMessageId, targets, subject, text, html ?? null, options));
         await queryClient.invalidateQueries({ queryKey: ["teams"] });
         return;
       }
-      await withMessageId(["post", selected.channelId, subject, text, html, attachmentIds], (clientMessageId) => withDlpReason((reason) => api.createPost(selected.teamId,
-        selected.channelId, clientMessageId, subject, text, announcementColor, attachmentIds, html ?? null, reason, undefined, announcementImageId ?? null), askDlp));
+      await withMessageId(["post", selected.channelId, subject, text, html, attachmentIds, options], (clientMessageId) => withDlpReason((reason) => api.createPost(selected.teamId,
+        selected.channelId, clientMessageId, subject, text, announcementColor, attachmentIds, html ?? null, reason, undefined, announcementImageId ?? null, options), askDlp));
       await posts.changed();
     }}
     currentUserId={currentUserId}

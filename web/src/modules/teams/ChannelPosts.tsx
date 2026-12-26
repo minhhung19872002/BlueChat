@@ -44,10 +44,14 @@ import { ReportMessage } from "../chat/ReportMessage";
 import { TrustBadge, type TrustKind } from "../chat/TrustBadge";
 import { useKeptDraft, type DraftFile, type PostDrafts } from "./useKeptDraft";
 import { OlderPosts, PostList, type OlderPostsSource } from "./OlderPosts";
+import { RepliesLimited, postExtras, usePostOptions, type PostOptions } from "./PostOptions";
 import { ScheduledPosts, useSendLater } from "./ScheduledPosts";
 import type { PostToSchedule, ScheduledPost } from "../../api/scheduledPosts";
 
 export interface ChannelPostView {
+  /** Only its writer and the moderators may reply (T-987); `youMayReply` says whether that includes the person. */
+  repliesLimited?: boolean;
+  youMayReply?: boolean;
   postId: string;
   subject: string | null;
   post: ChatMessage;
@@ -92,7 +96,7 @@ interface ChannelPostsProps {
   canReply?: boolean;
   /** `alsoIn`: other channels to post the same message in (cross-post); empty for one channel. */
   onPost: (subject: string | null, text: string, announcementColor: string | null, alsoIn: string[], attachmentIds: string[], html?: string | null,
-    announcementImageId?: string | null) => Promise<void>;
+    announcementImageId?: string | null, options?: PostOptions) => Promise<void>;
   /** People and groups (@team, @channel, tags) the composers offer after "@" (T-035, T-036, T-061). */
   mentionItems?: MentionItem[];
   /** Uploads a file for a new post; without it posts carry no files. */
@@ -785,13 +789,17 @@ export function ChannelPosts(props: ChannelPostsProps) {
 /** The threads layout (T-078). Microsoft: "begin a new conversation by typing a message, then select Send"; "Reply in thread"
  * opens "the threaded conversation in a side panel"
  * (support.microsoft.com/en-us/teams/teams-channels/send-or-reply-to-a-channel-message-in-microsoft-teams, read 2026-11-29). */
+/** Whether the person may reply in a post: the channel lets them, and so did its writer (T-987). */
+const mayReply = (item: ChannelPostView, canReply: boolean) => canReply && item.youMayReply !== false;
+
 function ChannelThreads({ posts, drafts, loading, nameOf, formatTime, trustOf, canPost, canReply = canPost, onUpload, cloudFiles, onPost, onReply, onShowAllReplies, currentUserId,
   onEdit, onDelete, onOwnerDelete, onBotDelete, onReact, onSave, postLink, onOpenInWindow, mentionItems, onFollow, onPin, pinnedIds, otherChannels, postChannels, onJoinMeeting, newSince, scheduled, older, linked }: ChannelPostsProps) {
   const { t } = useTranslation();
   const actions: MessageActions = { currentUserId, onEdit, onDelete, onOwnerDelete, onBotDelete, onReact, onSave, postLink, onOpenInWindow, nameOf, formatTime, mentionItems, otherChannels, postChannels, trustOf };
   const { body, setBody, editor, reset, start, open: openWith } = useBody();
   const attachments = useAttachments(onUpload, cloudFiles?.copy);
-  const kept = useKeptDraft(drafts, null, { subject: "", ...body, ...filesOf(attachments) }, (draft) => { openWith(draft.html, draft.text); attachments.restore(draft.files); });
+  const choices = usePostOptions();
+  const kept = useKeptDraft(drafts, null, { subject: "", ...body, ...filesOf(attachments), ...choices.options }, (draft) => { openWith(draft.html, draft.text); attachments.restore(draft.files); choices.restore(draft); });
   attachments.added.current = kept.added;
   const shareContact = useShareContact(editor, findPeople);
   const form = useRef<HTMLFormElement>(null);
@@ -801,7 +809,9 @@ function ChannelThreads({ posts, drafts, loading, nameOf, formatTime, trustOf, c
   const format = useFormatBar();
   const emoji = useEmojiButton(editor);
   const { error, busy, send } = useSendQueue(editor, attachments, async (value, html, fileIds, sendAt) => sendAt
-    ? later.keep(scheduled!.onSchedule!({ postId: null, subject: null, text: value, html, sendAt, attachmentIds: fileIds })) : onPost(null, value, null, [], fileIds, html), kept);
+    ? later.keep(scheduled!.onSchedule!({ postId: null, subject: null, text: value, html, sendAt, attachmentIds: fileIds, ...chosen.current })) : onPost(null, value, null, [], fileIds, html, ...postExtras(null, chosen.current)), kept);
+  // The choices go with the message that leaves the box; the next one starts without them.
+  const chosen = useRef(choices.options);
   const later = useSendLater(scheduled?.onSchedule !== undefined);
   const sticker = useStickerButton((text, html) => onPost(null, text, null, [], [], html));
   const clip = useClipButton(editor, onUpload ? attachments.attach : undefined);
@@ -829,7 +839,7 @@ function ChannelThreads({ posts, drafts, loading, nameOf, formatTime, trustOf, c
             {newLine.newRepliesNote(item)}
             <button type="button" className="bc-post-reply-link" aria-expanded={open === item.postId}
               onClick={() => { setOpen(item.postId); onShowAllReplies(item.postId); }}>
-              {item.replyCount > 0 ? t("posts.threadReplies", { count: item.replyCount }) : t("posts.replyInThread")}</button>
+              {item.replyCount > 0 ? t("posts.threadReplies", { count: item.replyCount }) : t(mayReply(item, canReply) ? "posts.replyInThread" : "posts.openThread")}</button>
           </article></>}
         </li>{older?.more && older.gap === item.postId && <OlderPosts older={older} loaded={posts.length} />}</Fragment>)}</PostList>}
       {scheduled && <ScheduledPosts {...scheduled} formatTime={formatTime} mentionItems={mentionItems} />}
@@ -838,7 +848,9 @@ function ChannelThreads({ posts, drafts, loading, nameOf, formatTime, trustOf, c
         if (commands.takeExact()) return;
         const sendAt = later.take();
         if (sendAt === false || (sendAt && !body.text.trim() && attachments.files.length === 0 && attachments.pending.length === 0)) return;
+        chosen.current = choices.options;
         send(body.text.trim(), body.html, sendAt);
+        choices.clear();
         later.close();
       }}>
         {commands.list}
@@ -848,7 +860,7 @@ function ChannelThreads({ posts, drafts, loading, nameOf, formatTime, trustOf, c
         {shareContact.dialog}
         <AttachmentChips attachments={attachments} />
         <div className="bc-post-new-actions">
-          {format.button}{emoji.button}{sticker.button}{clip.button}{later.button}
+          {format.button}{emoji.button}{sticker.button}{clip.button}{later.button}{choices.buttons}
           {onUpload && <label className="bc-chat-action bc-post-attach"><PaperClipOutlined aria-hidden="true" />{t("posts.attach")}
             <input type="file" multiple className="bc-teams-sr" onChange={(event) => {
               const chosen = Array.from(event.target.files ?? []);
@@ -858,7 +870,7 @@ function ChannelThreads({ posts, drafts, loading, nameOf, formatTime, trustOf, c
           {cloudFiles && <CloudAttach cloud={cloudFiles} attachments={attachments} />}
           <button type="submit" className="bc-people-primary" disabled={busy || (!body.text.trim() && attachments.files.length === 0 && attachments.pending.length === 0)} aria-label={t(later.active ? "composer.schedule" : "posts.send")}><SendOutlined aria-hidden="true" /></button>
         </div>
-        {emoji.picker}{sticker.picker}{clip.recorder}{later.field}
+        {emoji.picker}{sticker.picker}{clip.recorder}{choices.note}{later.field}
         {(later.error || error || sticker.error || attachments.failed) && <p className="bc-composer-error" role="alert">{later.error ?? error ?? sticker.error ?? attachments.failed}</p>}
       </form>}
     </div>
@@ -874,7 +886,8 @@ function ChannelThreads({ posts, drafts, loading, nameOf, formatTime, trustOf, c
       <ul className="bc-post-replies" aria-label={t("posts.replies")}>{thread.replies.map((reply) => <li key={reply.id}>
         <MessageBlock postId={thread.postId} message={reply} actions={actions} />
       </li>)}</ul>
-      {canReply && <ReplyBox key={thread.postId} postId={thread.postId} drafts={drafts} onReply={onReply} startOpen mentionItems={mentionItems} offerChannel={canPost}
+      {thread.repliesLimited && <RepliesLimited author={nameOf(thread.post.senderId)} />}
+      {mayReply(thread, canReply) && <ReplyBox key={thread.postId} postId={thread.postId} drafts={drafts} onReply={onReply} startOpen mentionItems={mentionItems} offerChannel={canPost}
         onUpload={onUpload} cloudFiles={cloudFiles} onSchedule={scheduled?.onSchedule} />}
     </aside>}
   </div>;
@@ -891,9 +904,10 @@ function ChannelPostList({ posts, drafts, loading, nameOf, formatTime, trustOf, 
   const [alsoIn, setAlsoIn] = useState<Set<string> | null>(null);
   const [bannerImage, setBannerImage] = useState<DraftFile | null>(null);
   const attachments = useAttachments(onUpload, cloudFiles?.copy);
-  const kept = useKeptDraft(drafts, null, { subject, ...body, ...filesOf(attachments), ...(announcement ? { color: announcement } : {}),
+  const choices = usePostOptions();
+  const kept = useKeptDraft(drafts, null, { subject, ...body, ...filesOf(attachments), ...choices.options, ...(announcement ? { color: announcement } : {}),
     ...(announcement && bannerImage ? { banner: bannerImage } : {}), ...(alsoIn?.size ? { alsoIn: [...alsoIn] } : {}) }, (draft) => {
-    setSubject(draft.subject); openWith(draft.html, draft.text); attachments.restore(draft.files);
+    setSubject(draft.subject); openWith(draft.html, draft.text); attachments.restore(draft.files); choices.restore(draft);
     setAnnouncement(draft.color ?? null); setBannerImage(draft.banner ?? null);
     // Only channels a post may still go to.
     const channels = (draft.alsoIn ?? []).filter((id) => otherChannels.some((channel) => channel.id === id));
@@ -902,7 +916,7 @@ function ChannelPostList({ posts, drafts, loading, nameOf, formatTime, trustOf, 
   });
   attachments.added.current = kept.added;
   const written = body.text.trim() || subject.trim() || attachments.files[0]?.name;
-  const startOver = () => { kept.forget(); setSubject(""); reset(); setAnnouncement(null); setBannerImage(null); setAlsoIn(null); attachments.clear(); setComposing(false); };
+  const startOver = () => { kept.forget(); setSubject(""); reset(); setAnnouncement(null); setBannerImage(null); setAlsoIn(null); choices.clear(); attachments.clear(); setComposing(false); };
   const shareContact = useShareContact(editor, findPeople);
   const form = useRef<HTMLFormElement>(null);
   const fileDrop = useFileDrop<HTMLFormElement>(onUpload ? attachments.attach : undefined);
@@ -916,9 +930,9 @@ function ChannelPostList({ posts, drafts, loading, nameOf, formatTime, trustOf, 
   const { error, busy, send } = useSend(async (value, html) => {
     const fileIds = await attachments.ready();
     if (sendAt.current) return scheduled!.onSchedule!({ postId: null, subject: subject.trim() || null, text: value, html, sendAt: sendAt.current, attachmentIds: fileIds,
-      announcementColor: announcement, announcementImageId: announcement ? bannerImage?.id ?? null : null });
+      announcementColor: announcement, announcementImageId: announcement ? bannerImage?.id ?? null : null, ...choices.options });
     return onPost(subject.trim() || null, value, announcement, announcement || fileIds.length > 0 ? [] : [...(alsoIn ?? [])],
-      fileIds, html, ...(announcement && bannerImage ? [bannerImage.id] : []));
+      fileIds, html, ...postExtras(announcement && bannerImage ? bannerImage.id : null, choices.options));
   });
   const sticker = useStickerButton((text, html) => onPost(null, text, null, [], [], html));
   const clip = useClipButton(editor, onUpload ? attachments.attach : undefined);
@@ -964,9 +978,9 @@ function ChannelPostList({ posts, drafts, loading, nameOf, formatTime, trustOf, 
         {otherChannels.map((channel) => <label key={channel.id}><input type="checkbox" checked={alsoIn.has(channel.id)}
           onChange={(event) => setAlsoIn((current) => { const next = new Set(current); if (event.target.checked) next.add(channel.id); else next.delete(channel.id); return next; })} />{channel.label}</label>)}
       </fieldset>}
-      {later.field}
+      {choices.note}{later.field}
       <div className="bc-post-new-actions">
-        {format.button}{emoji.button}{sticker.button}{clip.button}{later.button}
+        {format.button}{emoji.button}{sticker.button}{clip.button}{later.button}{choices.buttons}
         {onUpload && <label className="bc-chat-action bc-post-attach"><PaperClipOutlined aria-hidden="true" />{t("posts.attach")}
           <input type="file" multiple className="bc-teams-sr" onChange={(event) => { attachments.attach(event.target.files ? Array.from(event.target.files) : null); event.target.value = ""; }} /></label>}
         {cloudFiles && <CloudAttach cloud={cloudFiles} attachments={attachments} />}
@@ -1006,8 +1020,9 @@ function ChannelPostList({ posts, drafts, loading, nameOf, formatTime, trustOf, 
           {item.replies.length > 0 && <ul className="bc-post-replies" aria-label={t("posts.replies")}>{item.replies.map((reply) => <li key={reply.id}>
             <MessageBlock postId={item.postId} message={reply} actions={actions} />
           </li>)}</ul>}
+          {item.repliesLimited && <RepliesLimited author={nameOf(item.post.senderId)} />}
           <div className="bc-post-foot">
-          {canReply && <ReplyBox postId={item.postId} drafts={drafts} onReply={onReply} mentionItems={mentionItems} onUpload={onUpload} cloudFiles={cloudFiles}
+          {mayReply(item, canReply) && <ReplyBox postId={item.postId} drafts={drafts} onReply={onReply} mentionItems={mentionItems} onUpload={onUpload} cloudFiles={cloudFiles}
             onSchedule={scheduled?.onSchedule} />}
           {onFollow && <button type="button" className="bc-post-reply-link" aria-pressed={Boolean(item.following)}
             onClick={() => void onFollow(item.postId, !item.following)}>{t(item.following ? "posts.following" : "posts.follow")}</button>}

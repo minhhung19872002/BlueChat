@@ -22,6 +22,7 @@ export interface ScheduledPost {
   announcementColor: string | null;
   files: { id: string; name: string }[];
   alsoToChannel: boolean;
+  repliesLimited: boolean;
 }
 
 /** What the compose boxes hand over to be sent later. */
@@ -35,6 +36,8 @@ export interface PostToSchedule {
   announcementImageId?: string | null;
   attachmentIds?: string[];
   alsoToChannel?: boolean;
+  /** Only the writer and moderators may reply (T-987). */
+  repliesLimited?: boolean;
 }
 
 export const SCHEDULED_POSTS_KEY = ["scheduled-posts"] as const;

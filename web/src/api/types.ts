@@ -819,6 +819,9 @@ export interface ChannelPost {
   meetingLive?: boolean;
   /** The team's sensitivity label, or the meeting the post announces, keeps its messages from being forwarded (T-980). */
   forwardingOff?: boolean;
+  /** Only its writer and the channel's moderators may reply (T-987), and whether that includes the person. */
+  repliesLimited?: boolean;
+  youMayReply?: boolean;
   /** A channel message that is also a reply in that post's thread ("Thread and channel", T-078). */
   repliedInPostId?: string | null;
 }

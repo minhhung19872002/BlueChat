@@ -4,7 +4,7 @@ import { onLeaving } from "../../api/leaving";
 /** What is written in one box of a channel. */
 export interface PostDraft { subject: string; text: string; html: string;
   /** Attached files that are uploaded, and the choices of a new post: announcement colour, banner image, other channels (T-966). */
-  files?: DraftFile[]; color?: string | null; banner?: DraftFile | null; alsoIn?: string[] }
+  files?: DraftFile[]; color?: string | null; banner?: DraftFile | null; alsoIn?: string[]; repliesLimited?: boolean }
 export interface DraftFile { id: string; name: string }
 
 /** Where a channel's boxes keep what is not sent yet (T-943); `postId` is null for a new post. */
@@ -20,7 +20,7 @@ const EMPTY: PostDraft = { subject: "", text: "", html: "" };
 const isWritten = (draft: PostDraft) => Boolean(draft.text.trim() || draft.subject.trim());
 export const isBlank = (draft: PostDraft) => !isWritten(draft) && !draft.files?.length;
 const keyOf = (draft: PostDraft) => isBlank(draft) ? ""
-  : JSON.stringify([draft.subject, draft.text, draft.html, draft.files?.map((file) => file.id) ?? [], draft.color ?? null, draft.banner?.id ?? null, draft.alsoIn ?? []]);
+  : JSON.stringify([draft.subject, draft.text, draft.html, draft.files?.map((file) => file.id) ?? [], draft.color ?? null, draft.banner?.id ?? null, draft.alsoIn ?? [], draft.repliesLimited === true]);
 
 /**
  * Keeps what is typed in a box shortly after each change and when the box goes away, and gives it back once (`onFound`) when the box is
