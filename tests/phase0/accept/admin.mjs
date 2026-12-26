@@ -3,7 +3,7 @@
 //   PASSWORD=… node accept/admin.mjs
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { runGroup, signIn, api, base, until, fits, launch } from './lib.mjs';
+import { runGroup, signIn, api, base, until, fits, launch, inVietnamese } from './lib.mjs';
 import { loginA, loginB, loginD, allTools, openChat, send, showActions, teamTool, toList } from './chat-lib.mjs';
 
 const loginE = 'admin@acme.test';
@@ -87,7 +87,7 @@ async function guestSignIn(email, size) {
   }
   await page.waitForURL((url) => url.origin === new URL(base).origin && !url.pathname.startsWith('/signin'), { timeout: 30000 });
   await page.getByRole('navigation').first().waitFor({ timeout: 30000 });
-  return page;
+  return inVietnamese(page);
 }
 
 /** The admin page itself never scrolls sideways (BUG-132): only a wide table, inside its own section. */
@@ -576,8 +576,7 @@ const rows = [
     const team = (await api(e, 'POST', '/api/v1/teams', { name: teamName, firstChannelName: 'Chung', memberIds: [] })).body.data;
     made.push(team.id);
     await e.goto(`${base}/teams`);
-    const list = e.getByRole('complementary', { name: 'Nhóm và kênh' });
-    await list.getByRole('button', { name: `Quản lý ${teamName}`, exact: true }).click();
+    await teamTool(e, teamName, `Quản lý ${teamName}`);
     const panel = e.getByRole('region', { name: `Quản lý ${teamName}`, exact: true });
     await panel.getByRole('textbox', { name: 'Địa chỉ email' }).fill(email);
     await panel.getByRole('textbox', { name: 'Tên (không bắt buộc)' }).fill(guestName);
@@ -633,14 +632,14 @@ const rows = [
     if (await addChannel.count()) throw new Error('a guest is offered a new channel by default');
     // The owner lets guests create channels.
     await e.goto(`${base}/teams`);
-    await e.getByRole('complementary', { name: 'Nhóm và kênh' }).getByRole('button', { name: `Quản lý ${teamName}`, exact: true }).click();
+    await teamTool(e, teamName, `Quản lý ${teamName}`);
     const manage = e.getByRole('region', { name: `Quản lý ${teamName}`, exact: true });
     const allow = manage.getByRole('checkbox', { name: 'Khách được tạo và sửa kênh' });
     await allow.click(); // saved first, then shown checked
     await until(async () => (await api(e, 'GET', `/api/v1/teams/${team.id}`)).body.data.settings?.guestsCanCreateUpdateChannels === true, 'the setting saved');
     // The guest makes one.
     await g.goto(`${base}/teams`);
-    await addChannel.click();
+    await teamTool(g, teamName, `Thêm kênh vào ${teamName}`);
     const panel = g.getByRole('region', { name: 'Kênh mới' });
     const channel = `Khách lập ${run}`;
     await panel.getByRole('textbox', { name: 'Tên kênh' }).fill(channel);

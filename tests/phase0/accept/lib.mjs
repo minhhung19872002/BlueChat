@@ -61,7 +61,7 @@ export async function blueIdPortal(login, work, arg) {
 }
 
 /** The groups read the Vietnamese screens and hours, whatever language the person has now. */
-async function inVietnamese(page) {
+export async function inVietnamese(page) {
   await page.getByRole('navigation').first().waitFor({ timeout: 30000 });
   const settings = (await api(page, 'GET', '/api/v1/me/settings')).body.data;
   if (settings.language !== 'vi' || settings.timeZone !== 'Asia/Ho_Chi_Minh') {
