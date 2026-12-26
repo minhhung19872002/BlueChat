@@ -11,6 +11,7 @@ import { onEvent } from "../../realtime/gateway";
 import { useSession } from "../../store/session";
 import { OtherOrgsActivity } from "./OtherOrgsActivity";
 import { ActivityWorkspace, type ActivityItem, type ActivityKind as ViewKind } from "./ActivityWorkspace";
+import { InstallOffer } from "../../layout/InstallOffer";
 import { activityTarget, MEETING_KINDS } from "../../api/activityTarget";
 import { activityText } from "../../api/activityText";
 
@@ -37,6 +38,7 @@ export default function ActivityPage() {
   const feed = useQuery({ queryKey: activityKey, queryFn: api.activity });
   // Activity kept for me by other organisations (T-675); guests have no shared channels of their own elsewhere.
   const isGuest = useSession((state) => state.me?.isGuest) === true;
+  const chatAllowed = useSession((state) => state.me?.chat) !== false;
   useEffect(() => {
     void api.activitySeen().then(() => window.dispatchEvent(new Event(ACTIVITY_SEEN_EVENT))).catch(() => undefined);
   }, []);
@@ -59,7 +61,8 @@ export default function ActivityPage() {
   const reload = () => queryClient.invalidateQueries({ queryKey: activityKey });
   const personActions = usePersonActions();
   const markRead = async (id: string) => { await api.activityRead(id, true); await reload(); };
-  return <PersonCardProvider actions={personActions}>{!isGuest && <OtherOrgsActivity />}<ActivityWorkspace items={items} selectedId={selectedId} unavailable={feed.isError}
+  return <PersonCardProvider actions={personActions}><InstallOffer />{!isGuest && <OtherOrgsActivity />}<ActivityWorkspace items={items} selectedId={selectedId} unavailable={feed.isError} loading={feed.isPending}
+    onStartChat={chatAllowed ? () => navigate("/chat?new=1") : undefined}
     onSelect={(id) => { setSelectedId(id); if (!entries.find((entry) => entry.id === id)?.read) void markRead(id); }}
     onMarkRead={(id) => void markRead(id)}
     onMarkAllRead={() => void api.activityReadAll().then(reload)}

@@ -1,3 +1,4 @@
+import { useNarrow } from "../../layout/useNarrow";
 import { PaneDivider, usePaneWidth } from "../../layout/PaneDivider";
 import { SafetyCertificateOutlined, ArrowDownOutlined, BellOutlined, MailOutlined, ClockCircleOutlined, InboxOutlined, InfoCircleOutlined, LinkOutlined, ArrowLeftOutlined, ArrowUpOutlined, AuditOutlined, DeleteOutlined, ShareAltOutlined, DownOutlined, EditOutlined, EyeInvisibleOutlined, EyeOutlined, LockOutlined, PlusOutlined, PushpinOutlined, RightOutlined, SearchOutlined, SettingOutlined, TeamOutlined, UserOutlined, VideoCameraOutlined } from "@ant-design/icons";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -70,6 +71,9 @@ interface TeamsWorkspaceProps {
   followed?: (showChannel: () => void) => ReactNode;
   /** Buttons under the heading, such as creating or joining a team. */
   actions?: ReactNode;
+  /** What to do while there are no teams (T-995). */
+  firstUse?: ReactNode;
+  loading?: boolean;
   /** A form shown in place of the channel (create, join, manage). */
   panel?: ReactNode;
   onTeamAction?: (teamId: string, action: TeamAction) => void;
@@ -98,8 +102,10 @@ export function moveKey(event: Pick<KeyboardEvent, "ctrlKey" | "altKey" | "shift
   return at < 0 || next < 0 || next >= order.length ? null : order[next]!;
 }
 
-export function TeamsWorkspace({ teams, onMarkAllRead, selected, onSelect, unavailable = false, actions, followed, panel, onTeamAction, onMoveTeam, onMovePinned, onChannelAction, channelContent, channelCard }: TeamsWorkspaceProps) {
+export function TeamsWorkspace({ teams, onMarkAllRead, selected, onSelect, unavailable = false, actions, firstUse, loading = false, followed, panel, onTeamAction, onMoveTeam, onMovePinned, onChannelAction, channelContent, channelCard }: TeamsWorkspaceProps) {
   const { t, i18n } = useTranslation();
+  const narrow = useNarrow();
+  const first = teams.length === 0 && !unavailable && !loading ? firstUse : null;
   const [filter, setFilter] = useState("");
   const [cardOpen, setCardOpen] = useState(false);
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
@@ -260,7 +266,7 @@ export function TeamsWorkspace({ teams, onMarkAllRead, selected, onSelect, unava
             </>;
           })()}
           <p className="bc-teams-section">{t("teams.groups")}</p>
-          {groups.length === 0 ? <p className="bc-teams-status">{query ? t("teams.noResults") : t("empty.teams.title")}</p> : [...active, ...hiddenTeams, ...archived].map((team, index) => {
+          {groups.length === 0 ? (narrow && !query && first) || <p className="bc-teams-status">{loading ? t("app.loading") : query ? t("teams.noResults") : t("empty.teams.title")}</p> : [...active, ...hiddenTeams, ...archived].map((team, index) => {
             const expanded = Boolean(query) || !collapsed.has(team.id);
             const hiddenTeam = hiddenTeams.includes(team);
             const movable = Boolean(onMoveTeam) && !team.sharedOnly && !team.archived && !query && !hiddenTeam;
@@ -348,7 +354,7 @@ export function TeamsWorkspace({ teams, onMarkAllRead, selected, onSelect, unava
           {selectedChannel.description && <p className="bc-teams-channel-about">{selectedChannel.description}</p>}
           {selectedTeam.archived && <p className="bc-teams-archived" role="status">{t("teams.archivedNotice")}</p>}
           {channelContent ?? <div className="bc-teams-empty"><span className="bc-teams-empty-icon"><TeamOutlined aria-hidden="true" /></span><h3>{t("teams.channelUnavailableTitle")}</h3><p>{t("teams.channelUnavailableBody")}</p></div>}
-        </> : <div className="bc-teams-empty"><span className="bc-teams-empty-icon"><TeamOutlined aria-hidden="true" /></span><h2>{unavailable ? t("teams.unavailableTitle") : t("teams.selectTitle")}</h2><p>{unavailable ? t("teams.unavailable") : t("teams.selectBody")}</p></div>}
+        </> : (!narrow && first) || <div className="bc-teams-empty"><span className="bc-teams-empty-icon"><TeamOutlined aria-hidden="true" /></span><h2>{unavailable ? t("teams.unavailableTitle") : t("teams.selectTitle")}</h2><p>{unavailable ? t("teams.unavailable") : t("teams.selectBody")}</p></div>}
       </section>
     </div>
   );

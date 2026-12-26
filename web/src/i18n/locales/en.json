@@ -60,6 +60,34 @@
     "content": "Content",
     "guest": "Guest"
   },
+  "install": {
+    "title": "Install BlueChat",
+    "offer": "Put BlueChat on your home screen to open it like an app.",
+    "install": "Install",
+    "dismiss": "Do not offer again"
+  },
+  "share": {
+    "title": "Share to BlueChat",
+    "content": "What you are sharing",
+    "hint": "Choose a chat. Nothing is sent until you press Send there.",
+    "find": "Find a chat",
+    "places": "Chats",
+    "cancel": "Cancel",
+    "left": "{count, plural, one {# file was left out: a message takes ten.} other {# files were left out: a message takes ten.}}",
+    "tooLarge": "This is too large to share here. Open the chat in BlueChat and attach the files there.",
+    "failed": "BlueChat could not take what you shared. Try again.",
+    "gone": "There is nothing to share here any more. Share it again from the other app.",
+    "notReady": "It could not be put in the chat. Try again.",
+    "toChats": "Go to chats"
+  },
+  "firstUse": {
+    "activity": "When someone mentions you, replies to you or invites you, it shows up here.",
+    "chat": "Choose people, write a message and send it. Your chats are listed here.",
+    "chatOff": "Your organisation has turned chat off for you. Chats of meetings you are in are listed here.",
+    "teams": "A team is a group of people with channels for their posts and files. Create one, or join one you were given a code for.",
+    "teamsJoin": "A team is a group of people with channels for their posts and files. Join one with a code, or ask an owner to add you.",
+    "teamsGuest": "A team is a group of people with channels for their posts and files. It shows up here once an owner adds you."
+  },
   "empty": {
     "events": {
       "title": "No events yet",
@@ -1737,6 +1765,17 @@
     "joinFailed": "Could not join the chat."
   },
   "people": {
+    "to": "To",
+    "toPlaceholderOutside": "Name or e-mail address",
+    "outside": "Outside your organisation",
+    "startHint": "Choose people and write your message. The chat starts when you send it.",
+    "startGroup": "A new group chat starts when you send your message.",
+    "haveChat": "You already have a chat with {title}.",
+    "haveGroup": "These people already have a chat: {title}. Give the group a name to start another one.",
+    "toMissing": "Choose who the message is for.",
+    "toUnpicked": "Choose a person from the list, or clear the To field.",
+    "outsideGroup": "A group with someone outside your organisation needs at least two people from your organisation.",
+    "outsideFiles": "Files cannot be sent to someone outside your organisation. Remove the files to send the message.",
     "leaveRemoveHistory": "Also remove the chat history from my chat and search lists",
     "leaveConfirm": "Leave",
     "leaveCancel": "Cancel",

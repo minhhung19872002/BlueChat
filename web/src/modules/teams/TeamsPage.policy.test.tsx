@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import TeamsPage from "./TeamsPage";
 
@@ -41,6 +41,23 @@ describe("the teams policy (BUG-146)", () => {
     expect(screen.queryByRole("button", { name: "teams.create" })).toBeNull();
     expect(screen.queryByRole("radio", { name: /teams.privateChannel/ })).toBeNull();
     expect(screen.queryByRole("radio", { name: /teams.sharedChannel/ })).toBeNull();
+  });
+});
+
+describe("no teams yet (T-995)", () => {
+  const steps = async (who: Record<string, unknown>, text: string) => {
+    me.current = { userId: "me", blockedApps: [], ...who };
+    teams.current = [];
+    render(<QueryClientProvider client={new QueryClient()}><TeamsPage /></QueryClientProvider>);
+    const card = (await screen.findByText(text)).parentElement!;
+    return within(card).queryAllByRole("button").map((button) => button.textContent);
+  };
+  it("offers creating and joining as the person may", async () => {
+    expect(await steps({ isGuest: false }, "firstUse.teams")).toEqual(["teams.create", "teams.join"]);
+    cleanup();
+    expect(await steps({ isGuest: false, createTeams: false }, "firstUse.teamsJoin")).toEqual(["teams.join"]);
+    cleanup();
+    expect(await steps({ isGuest: true }, "firstUse.teamsGuest")).toEqual([]);
   });
 });
 

@@ -11,6 +11,7 @@ import type { UserSettings } from "./api/types";
 import { currentUser, SessionRefused } from "./api/session";
 import { isBlueIdConfigured, loadConfig, type RuntimeConfig } from "./config";
 import { applyLanguage, directionOf } from "./i18n";
+import { clearAppIcon } from "./layout/appIcon";
 import { AppShell } from "./layout/AppShell";
 import { ErrorPage, Loading, NotConfiguredPage, SignInPage } from "./pages/Pages";
 import { ConnectionNotice } from "./realtime/ConnectionNotice";
@@ -35,6 +36,7 @@ const FilesPage = lazy(() => import("./modules/files/FilesPage"));
 const AppsPage = lazy(() => import("./modules/apps/AppsPage"));
 const SettingsPage = lazy(() => import("./modules/settings/SettingsPage"));
 const AdminPage = lazy(() => import("./modules/admin/AdminPage"));
+const SharePage = lazy(() => import("./modules/share/SharePage"));
 const SearchPage = lazy(() => import("./modules/search/SearchPage"));
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } });
@@ -112,6 +114,10 @@ export default function App() {
     const timer = window.setTimeout(() => window.location.reload(), 10_000 + Math.random() * 10_000);
     return () => window.clearTimeout(timer);
   }, [again]);
+
+  // The installed app's icon counts nothing for nobody (T-996).
+  const signedOut = phase.kind === "signedOut";
+  useEffect(() => { if (signedOut) void clearAppIcon(); }, [signedOut]);
 
   // "system" follows the operating system's dark mode and high contrast as they change (T-729).
   const theme = useResolvedTheme(settings.theme);
@@ -194,6 +200,7 @@ function Body({ phase }: { phase: Phase }) {
               <Route path="/apps" element={<AppsPage />} />
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="/admin" element={<AdminPage />} />
+              <Route path="/share" element={<SharePage />} />
               <Route path="/search" element={<SearchPage />} />
               <Route path="*" element={<Navigate to="/activity" replace />} />
             </Routes>

@@ -10,7 +10,7 @@ import { TeamBotsSection } from "../teams/TeamBotsSection";
 // The bots dialog is drawn as a meeting dialog (BUG-130).
 import "../calendar/CalendarWorkspace.css";
 import { type QueryClient, useInfiniteQuery, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { MoreOutlined, VideoCameraOutlined } from "@ant-design/icons";
+import { MessageOutlined, MoreOutlined, VideoCameraOutlined } from "@ant-design/icons";
 import { WebhooksDialog } from "./WebhooksDialog";
 import { RunWorkflow, WorkflowPlaceContext } from "./RunWorkflow";
 import { WorkflowsDialog } from "./WorkflowsDialog";
@@ -23,23 +23,27 @@ import { channelTargets, forwardMessages } from "./forwarding";
 import { forwardedViews } from "./ForwardedCopies";
 import { nextDraftRevision } from "../../api/draftRevision";
 import { CHANNEL_DRAFTS_KEY, channelDraftsApi, type ChannelDraft } from "../../api/channelDrafts";
-import { ConversationType, Importance, MessageKind, ReminderStatus, type ChatSection, type Conversation, type Draft, type ChatMessage, type TeamTag, type UserEvent } from "../../api/types";
+import { ConversationType, Importance, MessageKind, ReminderStatus, type ChatSection, type Conversation, type Draft, type ChatMessage, type TeamTag, type Person, type UserEvent } from "../../api/types";
 import { onEvent } from "../../realtime/gateway";
 import { useSession } from "../../store/session";
 import { CHANNEL_DRAG, ChatWorkspace, hasFilters, type SearchFilters, type ChatTab, type ChatMessageView, type ConversationSummary, type ListAction, type SectionAction } from "./ChatWorkspace";
-import { useHeldNames } from "./heldFiles";
+import { heldFiles, useHeldNames } from "./heldFiles";
 import { useMessageThread } from "./useMessageThread";
 import { useLinkParams } from "../deepLink";
 import { AppTabFrame } from "../apps/AppTabFrame";
 import { uploadFile } from "../../api/tus";
 import { JoinChatDialog, JoinLinkSetting } from "./ChatJoinLink";
 import type { CloudFile } from "./CloudFilePicker";
-import { MembersPanel, NewChatPanel, type TagChoice } from "./ChatPeople";
+import type { ComposedMessage } from "./ChatComposer";
+import { MembersPanel, type TagChoice } from "./ChatPeople";
+import { NewChatPane } from "./NewChatPane";
+import { findExistingChat, forgetNewChat, isOutsider, NEW_CHAT, putInDraft, type Typed } from "./newChat";
 import { FilesPanel } from "./FilesPanel";
 import { ChatRecordings } from "./ChatRecordings";
 import { toggleListPreviews, useListPreviews } from "./listPreviews";
 import { LinksPanel } from "./LinksPanel";
 import { shortName } from "../../lib/shortName";
+import { FirstUse } from "../../layout/FirstUse";
 import { useNarrow } from "../../layout/useNarrow";
 import { isPopOutWindow, popOut, usePopOutTitle } from "../../layout/popOut";
 import { PollDialog } from "./PollDialog";
@@ -153,7 +157,7 @@ export default function ChatPage() {
   const [selectedId, setSelectedId] = useState<string | null>(link?.chat ?? null);
   // Combined layout (T-015, docs/00 D66): a channel opens right here in the chat pane, in place of a chat.
   const [openChannel, setOpenChannel] = useState<{ teamId: string; channelId: string } | null>(null);
-  const openChannelHere = useCallback((teamId: string, channelId: string) => setOpenChannel({ teamId, channelId }), []);
+  const openChannelHere = useCallback((teamId: string, channelId: string) => { setNewChat(false); setOpenChannel({ teamId, channelId }); }, []);
   const [webhooksFor, setWebhooksFor] = useState<string | null>(null);
   const [workflowsFor, setWorkflowsFor] = useState<string | null>(null);
   const [workflowFromMessage, setWorkflowFromMessage] = useState(false);
@@ -456,14 +460,35 @@ export default function ChatPage() {
     void api.saveDraft(selectedId, text, replyingTo, importance, html, revision).catch(() => undefined);
   }, [replyingTo, selectedId]);
 
+  // The chat last seen in the list, the one being looked for among the hidden ones, and the one that was.
+  const inList = useRef<string | null>(null);
+  const looking = useRef<string | null>(null);
+  const [looked, setLooked] = useState<string | null>(null);
   useEffect(() => {
     // Only once the list has loaded: before that it is empty, and a chat opened from a link would be dropped.
     if (!chats.isSuccess) return;
-    if (selectedId && conversations.some((conversation) => conversation.id === selectedId)) return;
+    if (inList.current !== selectedId) inList.current = null;
+    if (selectedId && conversations.some((conversation) => conversation.id === selectedId)) {
+      inList.current = selectedId;
+      looking.current = null;
+      setLooked(null);
+      return;
+    }
+    // A hidden chat someone asks for (a person's card, a search, "New chat") comes back to the list (BUG-331); one hidden while it is open goes.
+    if (selectedId && !inList.current && looked !== selectedId) {
+      if (looking.current === selectedId) return;
+      looking.current = selectedId;
+      void (async () => {
+        if (!(await api.allConversations()).some((chat) => chat.id === selectedId && chat.hidden)) return;
+        await api.unhideConversation(selectedId);
+        await queryClient.invalidateQueries({ queryKey: chatsKey });
+      })().catch(() => undefined).then(() => setLooked(selectedId));
+      return;
+    }
     // One pane at a time on a phone: the list is shown until a chat is chosen, which would otherwise count as read unseen (BUG-182).
     // A chat chosen since this was drawn stays chosen: the one just made was dropped with the list read again for it (BUG-214).
     setSelectedId((current) => current === selectedId ? (narrow ? null : conversations[0]?.id ?? null) : current);
-  }, [chats.isSuccess, conversations, narrow, selectedId]);
+  }, [chats.isSuccess, conversations, looked, narrow, queryClient, selectedId]);
 
   useEffect(() => {
     const unsubscribe = onEvent((event: UserEvent) => {
@@ -533,7 +558,7 @@ export default function ChatPage() {
   const atNewestRef = useRef(thread.atNewest);
   atNewestRef.current = thread.atNewest;
   useEffect(() => {
-    if (!selectedId || !newestShown) return;
+    if (!selectedId || !newestShown || newChat) return; // nothing is read behind "New chat"
     const readToNewest = atNewestRef.current;
     void api.markConversationRead(selectedId, newestShown)
       .then(({ lastReadSequence }) => {
@@ -547,16 +572,15 @@ export default function ChatPage() {
         }
       })
       .catch(() => undefined);
-  }, [newestShown, queryClient, selectedId, opened]);
+  }, [newestShown, queryClient, selectedId, opened, newChat]);
 
   // The files I opened lately first (T-708: "Select from the list of recently opened files"), then every file I can read.
   const loadCloudFiles = useCallback(async () => {
     const [opened, recent] = await Promise.all([api.filesOverview("recentlyOpened").catch(() => []), api.filesOverview("recent")]);
     return [...opened.slice(0, 20).map((hit) => ({ ...hit, recentlyOpened: true })), ...recent];
   }, []);
-  const send = useCallback(async ({ text, html, importance, files, cloudFiles = [], draftRevision }: { text: string; html: string; importance: number; files: File[];
+  const sendTo = useCallback(async (selectedId: string, replyingTo: string | null, { text, html, importance, files, cloudFiles = [], draftRevision }: { text: string; html: string; importance: number; files: File[];
     cloudFiles?: CloudFile[]; draftRevision: number }) => {
-    if (!selectedId) return;
     if (files.length > 0 || cloudFiles.length > 0) {
       // Files go up in the background (T-314; Microsoft Support "What's new in Microsoft Teams", August-September 2026, read 2026-12-13:
       // files upload in the background and appear in the conversation "as soon as they're ready"): the composer is free at once, and the
@@ -621,7 +645,8 @@ export default function ChatPage() {
     else thread.merge([sent]);
     // Not waited for: the next message in the queue goes as soon as this one is in (BUG-170).
     void queryClient.invalidateQueries({ queryKey: chatsKey });
-  }, [anchor, queryClient, replyingTo, selectedId, t, thread.merge]);
+  }, [anchor, queryClient, t, thread.merge]);
+  const send = useCallback(async (message: ComposedMessage) => { if (selectedId) await sendTo(selectedId, replyingTo, message); }, [replyingTo, selectedId, sendTo]);
 
   /** Replaces the cached copy of a message with the server's answer, unless the cache already holds a newer change. */
   const applyChange = useCallback((changed: ChatMessage) => thread.merge([changed]), [thread.merge]);
@@ -694,30 +719,49 @@ export default function ChatPage() {
     await queryClient.invalidateQueries({ queryKey: ["chat", selectedId ?? "none", "scheduled"] });
   }, [queryClient, selectedId]);
 
-  const createChat = useCallback(async (people: { userId: string }[], title: string) => {
-    const created = people.length === 1
-      ? await api.directConversation(people[0]!.userId)
-      : await api.groupConversation(title, people.map((person) => person.userId));
+  // Goes to a chat from "New chat", ready to write.
+  const enterChat = useCallback(async (id: string) => {
     await queryClient.invalidateQueries({ queryKey: chatsKey });
+    keepLeftAs(leftAs.current!, id, { ...(leftAs.current!.get(id) ?? { members: false }), tab: "chat" });
+    if (selectedRef.current === id) setTab("chat");
+    forgetNewChat();
+    setOpenChannel(null);
     setNewChat(false);
-    setStartedId(created.id);
-    setSelectedId(created.id);
+    setStartedId(id);
+    setSelectedId(id);
   }, [queryClient]);
+  const findExisting = useCallback(async (people: Person[], title: string) => {
+    const found = await findExistingChat(queryClient, people, title, currentUserId);
+    return found && { id: found.id, title: found.type === ConversationType.Self ? t("chat.self") : found.title ?? t("chat.conversation") };
+  }, [currentUserId, queryClient, t]);
+  const openExisting = useCallback(async (id: string, typed: Typed) => {
+    const held = heldFiles(NEW_CHAT);
+    await putInDraft(queryClient, id, typed, held.files, held.cloud);
+    await enterChat(id);
+  }, [enterChat, queryClient]);
+  // A group made whose first message was refused: sent again, it goes there and not to a second group (T-993).
+  const made = useRef<{ key: string; id: string; added: Set<string> } | null>(null);
+  const startChat = useCallback(async (people: Person[], title: string, message: ComposedMessage) => {
+    const inside = people.filter((person) => !isOutsider(person)).map((person) => person.userId);
+    const outside = people.filter(isOutsider).map((person) => person.email!);
+    const make = async () => {
+      if (people.length === 1) return (await (outside[0] ? api.externalConversation(outside[0]) : api.directConversation(inside[0]!))).id;
+      const key = JSON.stringify([title, ...inside].sort());
+      if (made.current?.key !== key) made.current = { key, id: (await api.groupConversation(title, inside)).id, added: new Set() };
+      const group = made.current;
+      for (const address of outside.filter((item) => !group.added.has(item))) {
+        await api.addExternalMember(group.id, address);
+        group.added.add(address);
+      }
+      return group.id;
+    };
+    const id = (people.length > 1 ? (await findExisting(people, title))?.id : undefined) ?? await make();
+    await sendTo(id, null, message);
+    made.current = null;
+    await enterChat(id);
+  }, [enterChat, findExisting, sendTo]);
   const bots = useQuery({ queryKey: ["bots", "available"], queryFn: botsApi.available, enabled: newChat && !isGuest });
-  const openBotChat = useCallback(async (botId: string) => {
-    const created = await botsApi.chat(botId);
-    await queryClient.invalidateQueries({ queryKey: chatsKey });
-    setNewChat(false);
-    setStartedId(created.id);
-    setSelectedId(created.id);
-  }, [queryClient]);
-  const createExternalChat = useCallback(async (address: string) => {
-    const created = await api.externalConversation(address);
-    await queryClient.invalidateQueries({ queryKey: chatsKey });
-    setNewChat(false);
-    setStartedId(created.id);
-    setSelectedId(created.id);
-  }, [queryClient]);
+  const openBotChat = useCallback(async (botId: string) => enterChat((await botsApi.chat(botId)).id), [enterChat]);
   const refreshMembers = useCallback(async () => {
     await queryClient.invalidateQueries({ queryKey: ["chat", selectedId ?? "none", "members"] });
     await queryClient.invalidateQueries({ queryKey: chatsKey });
@@ -868,8 +912,8 @@ export default function ChatPage() {
     </div>}
     <WorkflowPlaceContext.Provider value={workflowPlace}>
     <FileBesideContext.Provider value={openBeside}>
-    <ChatWorkspace conversations={conversations} selectedId={openChannel ? null : selectedId} messages={messageViews}
-    onSelect={(id) => { setOpenChannel(null); setSelectedId(id); setOpened((n) => n + 1); }} onWebhooks={webhooksAllowed ? setWebhooksFor : undefined} onWorkflows={workflowsAllowed ? setWorkflowsFor : undefined}
+    <ChatWorkspace conversations={conversations} selectedId={openChannel || newChat ? null : selectedId} messages={messageViews}
+    onSelect={(id) => { setOpenChannel(null); setNewChat(false); setSelectedId(id); setOpened((n) => n + 1); }} onWebhooks={webhooksAllowed ? setWebhooksFor : undefined} onWorkflows={workflowsAllowed ? setWorkflowsFor : undefined}
     workflowsOn={selectedId && workflowsAllowed ? (messageId) => <RunWorkflow conversationId={selectedId} messageId={messageId} /> : undefined}
     onBots={isGuest ? undefined : setBotsFor}
     mainOverride={combined && openChannel ? <Suspense fallback={<p className="bc-chat-status">{t("app.loading")}</p>}>
@@ -964,8 +1008,11 @@ export default function ChatPage() {
     onCardAction={(id, action) => selectedId ? api.cardAction(selectedId, id, action) : Promise.reject(new Error("no chat"))}
     sections={sections.data ?? []} onSectionAction={sectionAction}
     onNewChat={chatAllowed ? () => setNewChat((open) => !open) : undefined}
-    listPanel={newChat ? <NewChatPanel search={api.people} searchTags={searchTags} onCreate={createChat} onClose={() => { setNewChat(false); if (isPopOutWindow() && !selectedId) window.close(); /* a window opened to start a chat (T-454) */ }}
-      onExternal={isGuest ? undefined : createExternalChat} bots={bots.data ?? []} onBot={isGuest ? undefined : openBotChat} /> : null}
+    firstUse={chats.isSuccess && !newChat && conversations.every((chat) => chat.id === self.data?.id) && <FirstUse screen="chat" icon={<MessageOutlined />} note={chatAllowed ? undefined : t("firstUse.chatOff")}>
+      {chatAllowed && <button type="button" onClick={() => setNewChat(true)}>{t("people.newChat")}</button>}</FirstUse>}
+    newChatPane={newChat ? <NewChatPane search={api.people} searchTags={searchTags} findExisting={findExisting} onOpen={openExisting} onStart={startChat}
+      onClose={() => { setNewChat(false); if (isPopOutWindow() && !selectedId) window.close(); /* a window opened to start a chat (T-454) */ }}
+      allowOutside={!isGuest} bots={bots.data ?? []} onBot={isGuest ? undefined : openBotChat} loadCloudFiles={loadCloudFiles} /> : null}
     focusComposer={selectedId !== null && selectedId === startedId}
     onBack={narrow ? () => setSelectedId(null) : undefined}
     onShowMembers={() => setShowMembers((open) => !open)}

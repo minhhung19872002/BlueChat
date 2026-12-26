@@ -28,7 +28,8 @@ BlueChat mở ở mục khác, hoạt động mới hiện thành thông báo nh
 
 ## Chat
 
-- **Chat mới**: nút bút ở đầu danh sách; chọn một hay nhiều người (chat nhóm). Chat với chính mình để ghi chú.
+- **Chat mới**: nút bút ở đầu danh sách; nhập một hay nhiều người ở ô **Đến** (người ngoài tổ chức: nhập đủ địa chỉ e-mail, nếu tổ chức cho phép), viết tin rồi gửi; chat được tạo khi gửi. Đã có chat với những người đó thì chat cũ mở ra. Chat với chính mình để ghi chú.
+- **Chia sẻ từ điện thoại** (Android, khi đã cài BlueChat từ trình duyệt): trong ứng dụng khác chọn Chia sẻ → BlueChat, chọn chat, xem lại rồi bấm Gửi.
 - **Soạn**: định dạng, nhắc tên `@`, emoji (cả emoji riêng của tổ chức), tệp (kéo thả, tối đa theo chính sách), thăm dò (có
   hạn chót tự đóng; người tạo tải kết quả CSV), tin quan trọng/khẩn (khẩn nhắc
   người nhận 2 phút một lần tới khi đọc), hẹn giờ gửi. Nháp được giữ trên mọi thiết bị.

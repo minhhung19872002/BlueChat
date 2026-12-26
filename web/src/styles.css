@@ -698,10 +698,6 @@ a.bc-apps-item { color: var(--bc-text); text-decoration: none; }
 .bc-shell.is-popout > .bc-main { grid-column: 1; grid-row: 1; }
 .bc-shell.is-popout .bc-chat { grid-template-columns: minmax(0, 1fr); }
 .bc-shell.is-popout .bc-chat-divider { display: none; }
-/* A pop-out window starting a chat (T-451): "New chat" in the list column takes the window until the chat is started. */
-.bc-shell.is-popout .bc-chat.bc-chat-has-panel .bc-chat-list { display: block; }
-.bc-shell.is-popout .bc-chat.bc-chat-has-panel .bc-chat-list > :not(.bc-chat-list-panel) { display: none; }
-.bc-shell.is-popout .bc-chat.bc-chat-has-panel .bc-chat-thread { display: none; }
 .bc-shell.is-popout .bc-chat-thread { display: flex; }
 .bc-shell.is-popout .bc-chat-back { display: none; }
 
@@ -811,3 +807,25 @@ html[data-efficiency="on"] *, html[data-efficiency="on"] *::before, html[data-ef
   .bc-settings-nav { position: static; display: flex; overflow-x: auto; padding-block-end: 0.25rem; }
   .bc-settings-nav button { flex: none; }
 }
+
+/* The name of an icon button (T-994, layout/iconTips.ts). `popover` puts it above everything; the browser's own box for it is undone here. */
+.bc-icon-tip { position: fixed; inset: auto; z-index: 1100; margin: 0; padding: 0.25rem 0.5rem; max-inline-size: min(18rem, calc(100vw - 8px)); inline-size: max-content; border: 1px solid var(--bc-border); border-radius: 0.4rem;
+  background: var(--bc-text); color: var(--bc-surface); font-size: 0.8rem; line-height: 1.35; box-shadow: 0 4px 12px rgb(0 0 0 / 0.2); }
+.bc-icon-tip kbd { margin-inline-start: 0.5rem; font: inherit; opacity: 0.8; white-space: nowrap; }
+
+/* A screen with nothing in it yet (T-995). */
+.bc-first-use { margin: auto; padding: 2rem 1rem; max-inline-size: 30rem; text-align: center; }
+.bc-first-use-icon { display: grid; place-items: center; inline-size: 3.5rem; block-size: 3.5rem; margin: 0 auto 1rem; border-radius: 1rem; background: var(--bc-primary); color: var(--bc-onPrimary); font-size: 1.5rem; }
+.bc-first-use h2 { margin: 0; font-size: 1.2rem; }
+.bc-first-use p { color: var(--bc-textMuted); line-height: 1.5; }
+.bc-first-use-steps { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; }
+.bc-first-use-steps button { min-block-size: 2.5rem; padding: 0.4rem 1.1rem; border: 1px solid var(--bc-primary); border-radius: 0.6rem; background: var(--bc-surface); color: var(--bc-text); font: inherit; font-weight: 600; cursor: pointer; }
+.bc-first-use-steps button:first-child { background: var(--bc-primary); color: var(--bc-onPrimary); }
+.bc-first-use-steps button:focus-visible { outline: 3px solid var(--bc-focus); outline-offset: 2px; }
+
+/* "Install BlueChat" (T-996): one line above Activity on a phone. */
+.bc-install-offer { display: flex; align-items: center; gap: 0.6rem; padding: 0.4rem 0.5rem 0.4rem 1rem; border-block-end: 1px solid var(--bc-border); background: var(--bc-surfaceRaised); color: var(--bc-text); font-size: 0.9rem; }
+.bc-install-offer p { flex: 1; min-inline-size: 0; margin: 0; line-height: 1.35; }
+.bc-install-offer button { flex: none; min-block-size: 2.4rem; padding: 0.3rem 0.8rem; border: 1px solid var(--bc-border); border-radius: 0.6rem; background: var(--bc-surface); color: var(--bc-text); font: inherit; font-weight: 600; cursor: pointer; }
+.bc-install-offer .bc-install-close { min-inline-size: 2.4rem; padding: 0; border-color: transparent; background: transparent; }
+.bc-install-offer button:focus-visible { outline: 3px solid var(--bc-focus); outline-offset: 1px; }

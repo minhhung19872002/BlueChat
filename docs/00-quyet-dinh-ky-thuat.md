@@ -3351,3 +3351,20 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 - App Windows: `MainForm` và `PopOutForm` chỉ mở cửa sổ cho trang của máy chủ, một cửa sổ trống bị chặn. Muốn có ở đó phải trao cửa sổ mới cho WebView2
   (`NewWindow`) và đặt chống chụp cho nó; không thử được ở đây nên nút được ẩn thay vì hiện mà không chạy.
 - Ẩn trên thiết bị chỉ có cảm ứng (`hover: none` và `pointer: coarse`).
+
+## D153. Chat mới một bước, lần đầu dùng, web trên điện thoại (2026-12-26, T-993 đến T-996)
+
+- **Chat mới (T-993).** Chat được tạo lúc gửi tin đầu, nên bỏ dở không để lại chat trống. Gửi lỗi sau khi nhóm đã tạo thì lần gửi lại vào đúng nhóm đó,
+  không tạo nhóm thứ hai. Chữ đang viết giữ trong bộ nhớ của trang, đóng "Chat mới" rồi mở lại vẫn còn; tải lại trang thì mất.
+- **Tìm chat đã có.** Chat một-một: có thì mở, kể cả đang ẩn. Chat nhóm: máy chủ không có câu hỏi "nhóm gồm đúng những người này", nên trang đọc thành viên
+  của 30 nhóm mới nhất. Đặt tên nhóm nghĩa là muốn nhóm mới. Địa chỉ ngoài tổ chức chỉ máy chủ biết là ai, nên chat cũ hiện ra sau khi gửi.
+- **Vào chat cũ khi chạm ô soạn tin**, không phải ngay khi chọn người: có thể người dùng còn chọn thêm người.
+- **Số trên biểu tượng (T-996)** là số chat chưa đọc cộng số trên nút Nhóm. Không cộng Hoạt động, vì một lần nhắc tên sẽ bị đếm hai lần. Khi app đóng, service
+  worker đếm lại lúc có thông báo đẩy; nó chỉ làm khi app đã cài từng mở và đang có người đăng nhập (dấu là bộ nhớ đệm `bc-installed`), để trình duyệt thường không
+  phải đọc danh sách chat mỗi lần có thông báo. Không bật thông báo đẩy thì số chỉ đổi khi app đang mở.
+- **Service worker nay được đăng ký ngay khi mở trang**, không chờ bật thông báo: khay chia sẻ cần nó. Không có nó, POST `/share` tới máy chủ tệp tĩnh và báo lỗi.
+- **CSRF của `/share`.** Khay chia sẻ gửi một biểu mẫu POST không có tiêu đề `X-BlueChat-Csrf`, và trang web lạ cũng làm được như vậy. Nên yêu cầu này không bao giờ
+  tới API: service worker giữ nó trong trình duyệt và chuyển sang trang chọn chat. Việc xấu nhất một trang lạ làm được là mở trang đó với nội dung của họ; muốn
+  gửi, người dùng phải tự chọn chat rồi bấm Gửi. Yêu cầu có nguồn là trang khác thì bị từ chối (nguồn có thể bị giấu, nên đây chỉ là lớp phụ).
+- **Nội dung chia sẻ** nằm trong bộ nhớ đệm `bc-shared`, mỗi lần một mã, tối đa năm lần gần nhất. Mã nằm trong địa chỉ nên đăng nhập xong quay lại đúng chỗ. Chọn chat thì
+  chữ thành bản nháp của chat (lưu ở máy chủ như mọi bản nháp), tệp chờ trong trang tới khi bấm Gửi.

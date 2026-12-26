@@ -37,6 +37,18 @@ describe("activity workspace", () => {
     expect(onSettings).toHaveBeenCalledTimes(1);
   });
 
+  it("says what will be here and offers a chat while there is nothing yet, but not before it is known (T-995)", () => {
+    const onStartChat = vi.fn();
+    const { rerender } = render(<ActivityWorkspace items={[]} selectedId={null} loading onStartChat={onStartChat} />);
+    expect(screen.queryByText("firstUse.activity")).toBeNull();
+    rerender(<ActivityWorkspace items={[]} selectedId={null} onStartChat={onStartChat} />);
+    expect(screen.getByText("firstUse.activity")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "people.newChat" }));
+    expect(onStartChat).toHaveBeenCalled();
+    rerender(<ActivityWorkspace items={[]} selectedId={null} />); // someone who may not chat
+    expect(screen.queryByRole("button", { name: "people.newChat" })).toBeNull();
+  });
+
   it("shows an unavailable state without claiming the feed is empty", () => {
     render(<ActivityWorkspace items={[]} selectedId={null} unavailable />);
     expect(screen.getByRole("heading", { name: "activity.unavailableTitle" })).toBeTruthy();
