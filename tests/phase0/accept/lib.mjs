@@ -60,6 +60,18 @@ export async function blueIdPortal(login, work, arg) {
   }
 }
 
+/** The groups read the Vietnamese screens and hours, whatever language the person has now. */
+async function inVietnamese(page) {
+  await page.getByRole('navigation').first().waitFor({ timeout: 30000 });
+  const settings = (await api(page, 'GET', '/api/v1/me/settings')).body.data;
+  if (settings.language !== 'vi' || settings.timeZone !== 'Asia/Ho_Chi_Minh') {
+    await api(page, 'PUT', '/api/v1/me/settings', { ...settings, language: 'vi', timeZone: 'Asia/Ho_Chi_Minh' });
+    await page.reload();
+    await page.getByRole('navigation').first().waitFor({ timeout: 30000 });
+  }
+  return page;
+}
+
 /** Signs in through BlueID dev and returns a page on the web app. */
 export async function signIn(login, size = sizes[0]) {
   const context = await (await launch()).newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: 1,
@@ -69,17 +81,7 @@ export async function signIn(login, size = sizes[0]) {
   const page = await context.newPage();
   await page.goto(base);
   await page.getByRole('button', { name: /^(Sign in with BlueID|Đăng nhập bằng BlueID)$/ }).click();
-  if (testIssuer) {
-    await page.getByRole('navigation').first().waitFor({ timeout: 30000 });
-    // The groups read the Vietnamese screens and hours, which acme's people have in BlueID dev.
-    const settings = (await api(page, 'GET', '/api/v1/me/settings')).body.data;
-    if (settings.language !== 'vi' || settings.timeZone !== 'Asia/Ho_Chi_Minh') {
-      await api(page, 'PUT', '/api/v1/me/settings', { ...settings, language: 'vi', timeZone: 'Asia/Ho_Chi_Minh' });
-      await page.reload();
-      await page.getByRole('navigation').first().waitFor({ timeout: 30000 });
-    }
-    return page;
-  }
+  if (testIssuer) return inVietnamese(page);
   await page.waitForURL((url) => url.origin !== new URL(base).origin, { timeout: 30000 });
   await page.locator('input[type=email], input[name=username], input[autocomplete=username]').first().fill(login);
   const secret = page.locator('input[type=password]');
@@ -91,8 +93,7 @@ export async function signIn(login, size = sizes[0]) {
       await page.screenshot({ path: `${outDir}signin-${login.split('@')[0]}-${size.width}.png` });
       throw new Error(`${login} stayed at ${page.url()}`, { cause: error });
     });
-  await page.getByRole('navigation').first().waitFor({ timeout: 30000 });
-  return page;
+  return inVietnamese(page);
 }
 
 /** The API through the page's own session (BFF cookie + CSRF header), for setting up and reading back what the screen did. */

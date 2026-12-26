@@ -1,3 +1,4 @@
+import { useLayoutEffect } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { UNDER_MORE } from "./ArrangedControls";
@@ -1206,6 +1207,19 @@ describe("call view", () => {
     expect(screen.queryByRole("button", { name: "Mute everyone" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Lower all hands" })).toBeNull();
     vi.unstubAllGlobals();
+  });
+
+  it("turns the microphone back on when its shortcut is pressed again at once (BUG-351)", () => {
+    // Pressed as soon as the new state is on screen, before the page has settled.
+    const Press = ({ micOn }: { micOn: boolean }) => {
+      useLayoutEffect(() => { if (!micOn) window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyM", ctrlKey: true, shiftKey: true })); }, [micOn]);
+      return null;
+    };
+    const view = (micOn: boolean) => <><CallView snapshot={{ ...snapshot, micOn }} connection={connection} callId="call-1" permissions={7} onHangUp={() => undefined} />
+      <Press micOn={micOn} /></>;
+    const { rerender } = render(view(true));
+    rerender(view(false));
+    expect(connection.setMic).toHaveBeenLastCalledWith(true);
   });
 
   it("raises the hand in order, flies reactions and answers the meeting shortcuts", () => {

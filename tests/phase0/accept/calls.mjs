@@ -148,6 +148,7 @@ const rows = [
       await call(x, a, direct, mb.displayName, false, [b, b2]);
       await ringing(b).getByRole('button', { name: 'Nghe', exact: true }).click();
       await ringing(b2).waitFor({ state: 'detached', timeout: 15000 });
+      await callView(b).waitFor();
       await leave(b, a);
       await ended(a, direct);
       // Declined with a reply: the call ends and the words land in the chat.

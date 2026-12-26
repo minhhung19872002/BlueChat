@@ -66,8 +66,9 @@ const rows = [
     const form = guest.getByRole('main', { name: 'Join the meeting' });
     await form.getByLabel('Your name').fill(guestName);
     await form.getByLabel('Passcode').fill(x.passcode);
-    await form.getByRole('button', { name: 'Join now' }).click();
-    await form.getByText('Someone in the meeting will let you in soon.').waitFor({ timeout: 30000 });
+    await form.getByRole('button', { name: 'Continue' }).click();
+    await guest.getByRole('button', { name: 'Join now' }).click();
+    await guest.getByText('Someone in the meeting will let you in soon.').waitFor({ timeout: 30000 });
     const waiting = a.getByRole('complementary', { name: 'Đang chờ vào (1)' });
     await waiting.getByText(guestName).waitFor({ timeout: 20000 });
     await waiting.getByRole('button', { name: `Cho ${guestName} vào`, exact: true }).click();

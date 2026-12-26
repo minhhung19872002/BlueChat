@@ -889,11 +889,14 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   useSpatialAudio(spatial && !snapshot.onHold, snapshot.audio, snapshot.audioOwners, speaker, gallery);
   const handNames = snapshot.hands.map((id) => id === connection.selfId ? t("call.you") : snapshot.participants.find((p) => p.id === id)?.name ?? "")
     .filter(Boolean).join(", ");
+  // What is on right now: a second press may come before the listener below is set again, and would repeat the first (BUG-351).
+  const now = useRef(snapshot);
+  now.current = snapshot;
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (!event.ctrlKey || !event.shiftKey || event.altKey || event.metaKey) return;
-      if (event.code === "KeyM" && canMic) connection.setMic(!snapshot.micOn);
-      else if (event.code === "KeyO" && canCamera) void connection.setCamera(!snapshot.cameraOn).catch(() => undefined);
+      if (event.code === "KeyM" && canMic) connection.setMic(!now.current.micOn);
+      else if (event.code === "KeyO" && canCamera) void connection.setCamera(!now.current.cameraOn).catch(() => undefined);
       else if (event.code === "KeyK" && (canRaise || handUp)) connection.setHand(!handUp);
       else if (event.code === "KeyH") onHangUp();
       else if (event.code === "KeyU") setSpeakerOff((off) => !off);
@@ -909,7 +912,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [connection, canMic, canCamera, canShare, handUp, snapshot.micOn, snapshot.cameraOn, snapshot.sharingScreen, onHangUp, handNames, t]); // callRoot is a ref
+  }, [connection, canMic, canCamera, canShare, handUp, snapshot.sharingScreen, onHangUp, handNames, t]); // callRoot is a ref
   // The shared screen's zoom and pan from the keyboard (T-384, T-385).
   const watchingScreen = arrangement.screen !== null;
   useEffect(() => {
