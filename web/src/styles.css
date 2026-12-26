@@ -822,3 +822,10 @@ html[data-efficiency="on"] *, html[data-efficiency="on"] *::before, html[data-ef
 .bc-first-use-steps button { min-block-size: 2.5rem; padding: 0.4rem 1.1rem; border: 1px solid var(--bc-primary); border-radius: 0.6rem; background: var(--bc-surface); color: var(--bc-text); font: inherit; font-weight: 600; cursor: pointer; }
 .bc-first-use-steps button:first-child { background: var(--bc-primary); color: var(--bc-onPrimary); }
 .bc-first-use-steps button:focus-visible { outline: 3px solid var(--bc-focus); outline-offset: 2px; }
+
+/* "Install BlueChat" (T-996): one line above Activity on a phone. */
+.bc-install-offer { display: flex; align-items: center; gap: 0.6rem; padding: 0.4rem 0.5rem 0.4rem 1rem; border-block-end: 1px solid var(--bc-border); background: var(--bc-surfaceRaised); color: var(--bc-text); font-size: 0.9rem; }
+.bc-install-offer p { flex: 1; min-inline-size: 0; margin: 0; line-height: 1.35; }
+.bc-install-offer button { flex: none; min-block-size: 2.4rem; padding: 0.3rem 0.8rem; border: 1px solid var(--bc-border); border-radius: 0.6rem; background: var(--bc-surface); color: var(--bc-text); font: inherit; font-weight: 600; cursor: pointer; }
+.bc-install-offer .bc-install-close { min-inline-size: 2.4rem; padding: 0; border-color: transparent; background: transparent; }
+.bc-install-offer button:focus-visible { outline: 3px solid var(--bc-focus); outline-offset: 1px; }

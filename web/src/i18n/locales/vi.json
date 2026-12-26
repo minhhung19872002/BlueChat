@@ -60,6 +60,26 @@
     "content": "Nội dung",
     "guest": "Khách"
   },
+  "install": {
+    "title": "Cài BlueChat",
+    "offer": "Đặt BlueChat ra màn hình chính để mở như một ứng dụng.",
+    "install": "Cài đặt",
+    "dismiss": "Không gợi ý nữa"
+  },
+  "share": {
+    "title": "Chia sẻ vào BlueChat",
+    "content": "Nội dung bạn chia sẻ",
+    "hint": "Hãy chọn một chat. Chưa có gì được gửi cho tới khi bạn bấm Gửi ở đó.",
+    "find": "Tìm chat",
+    "places": "Các chat",
+    "cancel": "Huỷ",
+    "left": "{count, plural, other {# tệp bị bỏ lại: mỗi tin nhắn chỉ nhận mười tệp.}}",
+    "tooLarge": "Nội dung quá lớn để chia sẻ ở đây. Hãy mở chat trong BlueChat rồi đính kèm tệp ở đó.",
+    "failed": "BlueChat không nhận được nội dung bạn chia sẻ. Hãy thử lại.",
+    "gone": "Không còn gì để chia sẻ ở đây. Hãy chia sẻ lại từ ứng dụng kia.",
+    "notReady": "Chưa đưa được vào chat. Hãy thử lại.",
+    "toChats": "Tới trò chuyện"
+  },
   "firstUse": {
     "activity": "Khi có người nhắc tên, trả lời hoặc mời bạn, bạn sẽ thấy ở đây.",
     "chat": "Chọn người, viết tin nhắn rồi gửi. Các chat của bạn nằm ở đây.",

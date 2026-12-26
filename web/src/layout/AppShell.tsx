@@ -42,6 +42,8 @@ import { focusToast, moveSection } from "./sections";
 import { HistoryMenu } from "./HistoryMenu";
 import { downloadDiagnostics } from "../diagnostics";
 import { useNarrow } from "./useNarrow";
+import { clearAppIcon, install, useAppIconBadge, useInstallable } from "./appIcon";
+import { dropAllShared } from "../modules/share/shared";
 
 /**
  * Collaboration-app navigation (spec §7.1): app rail on the inline-start side, list pane, content. On narrow screens
@@ -94,6 +96,8 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
   const combined = useSession((s) => s.settings?.chatLayout) === "combined";
   const settings = useSession((s) => s.settings);
   const joinBar = useJoinBarShown();
+  useAppIconBadge(!preview && me != null);
+  const installable = useInstallable();
   useBannerStyle();
   // Notices come once, not from every popped-out window too (BUG-236).
   useEffect(() => preview ? undefined : shareVoice(), [preview]);
@@ -206,6 +210,7 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
     ...(inDesktopApp() ? [{ key: "keepOnTop", icon: keptOnTop ? <PushpinFilled /> : <PushpinOutlined />, label: t(keptOnTop ? "shell.unpinWindow" : "shell.pinWindow"),
       extra: "Ctrl+Shift+T", onClick: () => toggleKeepOnTopHost() }] : []),
     ...(desktopRelease ? [{ key: "get-desktop", icon: <DownloadOutlined />, label: t("settings.getDesktop"), onClick: () => window.location.assign(desktopRelease.url) }] : []),
+    ...(installable ? [{ key: "install", icon: <DownloadOutlined />, label: t("install.title"), onClick: () => void install().catch(() => undefined) }] : []),
     { key: "settings", icon: <SettingOutlined />, label: t("shell.settings"), onClick: () => navigate("/settings") },
     ...(isAdmin ? [{ key: "admin", icon: <SafetyOutlined />, label: t("nav.admin"), onClick: () => navigate("/admin") }] : []),
     { key: "help", label: t("help.title"), extra: inDesktopApp() ? "F1" : "Ctrl+F1", onClick: () => setHelpOpen(true) },
@@ -219,7 +224,10 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
       label: t("shell.signOut"),
       onClick: () => {
         // This browser stops getting the person's notifications before they leave (a shared computer must not show them).
-        void import("../push/webPush").then((push) => push.disablePush()).catch(() => undefined)
+        const cleared = Promise.all([import("../push/webPush").then((push) => push.disablePush()).catch(() => undefined),
+          // Nor what the phone shared and was not used, nor a count on the icon (T-996). A browser that does not answer keeps nobody signed in.
+          Promise.race([Promise.all([dropAllShared(), clearAppIcon()]).catch(() => undefined), new Promise((resolve) => window.setTimeout(resolve, 1500))])]);
+        void cleared
           .finally(() => { void disconnectGateway().then(() => signOut()); });
       },
     },
