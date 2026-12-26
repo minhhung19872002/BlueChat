@@ -47,6 +47,7 @@ import { searchApi } from "../../api/search";
 import { FilesPanel } from "../chat/FilesPanel";
 import { ChatRecordings } from "../chat/ChatRecordings";
 import { ChannelFolders, MoveToFolder } from "./ChannelFolders";
+import { ChannelUpload } from "./ChannelUpload";
 import { FileTransferBar, useFilePick } from "./FileTransfer";
 import { FileVersions } from "../files/FileVersions";
 import { uploadFile } from "../../api/tus";
@@ -689,7 +690,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
         setOpenPost(found.conversationId);
         window.setTimeout(() => document.querySelector(`[data-message-id="${CSS.escape(found.messageId)}"]`)?.scrollIntoView?.({ block: "center" }), 400);
       }} />}
-    files={<>
+    files={<ChannelUpload key={selected.channelId} place={{ teamId: selected.teamId, channelId: selected.channelId }} folder={folder} disabled={frozen}>
       <FileTransferBar pick={pick} from={{ teamId: selected.teamId, channelId: selected.channelId }} folder={folder} teams={teams.data ?? []} canMove={!frozen} />
       <ChannelFolders folders={channelFolders.data ?? []} current={folder} onOpen={setFolder} picked={pick.ids} onPick={pick.toggleFolder}
         onCreate={frozen ? undefined : async (name) => {
@@ -706,16 +707,6 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
         }} />
       {!folder && <ChatRecordings channel={{ teamId: selected.teamId, channelId: selected.channelId }} />}
       <FilesPanel photos={false} loading={channelFiles.isLoading} picked={pick.ids} onPick={pick.toggleFile}
-        onUpload={frozen ? undefined : async (file) => {
-          // A file of the same name already in this folder of the tab: offer to make the upload its new version (T-122).
-          const same = (channelFiles.data ?? []).find((item) => item.messageId === null
-            && item.name.toLocaleLowerCase() === file.name.toLocaleLowerCase());
-          const replace = !!same && window.confirm(t("files.replaceConfirm", { name: same.name }));
-          const fileId = await uploadFile({ teamId: selected.teamId, channelId: selected.channelId }, file);
-          if (replace) await api.addFileVersion(same!.fileId, fileId);
-          else await api.addChannelFile(selected.teamId, selected.channelId, fileId, folder);
-          await channelFiles.refetch();
-        }}
         actions={(file) => {
           // Only files put straight into the tab move, and anyone in the channel adds their versions (T-122); a file sent in a
           // post stays with it and only its sender changes it.
@@ -731,7 +722,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
               canEdit={!frozen && (inTab || item?.sentBy === currentUserId)} onChanged={() => channelFiles.refetch()} />
           </>;
         }}
-        files={(channelFiles.data ?? []).map((file) => ({ ...file, author: nameOf(file.sentBy), when: formatTime(file.sentAt) }))} /></>}
+        files={(channelFiles.data ?? []).map((file) => ({ ...file, author: nameOf(file.sentBy), when: formatTime(file.sentAt) }))} /></ChannelUpload>}
     posts={<ChannelPosts drafts={{
       ready: channelDrafts.isFetchedAfterMount,
       of: (postId) => {

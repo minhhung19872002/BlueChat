@@ -37,23 +37,21 @@ async function upload(name: string) {
 
 describe("uploading into a channel's Files tab (T-122)", () => {
   it("offers to make a file of the same name the new version of the one already there", async () => {
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     await upload("plan.TXT");
+    fireEvent.click(await screen.findByRole("button", { name: "files.uploadNewVersion" }));
     await waitFor(() => expect(calls.some(([name]) => name === "addFileVersion")).toBe(true));
-    expect(confirm).toHaveBeenCalledWith("files.replaceConfirm");
     expect(calls.find(([name]) => name === "addFileVersion")![1]).toEqual(["f1", "up1"]);
     expect(calls.some(([name]) => name === "addChannelFile")).toBe(false);
   });
 
   it("keeps both when the person declines, and asks nothing for a new name", async () => {
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     await upload("Plan.txt");
+    fireEvent.click(await screen.findByRole("button", { name: "files.transferKeepBoth" }));
     await waitFor(() => expect(calls.some(([name]) => name === "addChannelFile")).toBe(true));
     cleanup();
-    confirm.mockClear();
     await upload("Budget.txt");
     await waitFor(() => expect(calls.filter(([name]) => name === "addChannelFile")).toHaveLength(2));
-    expect(confirm).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "files.transferKeepBoth" })).toBeNull();
     expect(calls.some(([name]) => name === "addFileVersion")).toBe(false);
   });
 });
