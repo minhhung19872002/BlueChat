@@ -49,7 +49,7 @@ it("marks one as read or unread, opens it in a window and unfollows it from the 
   markFollowedPost.mockResolvedValue({});
   followPost.mockRejectedValue(new Error("offline"));
   show();
-  fireEvent.click(await screen.findByRole("button", { expanded: false, name: /posts/i }));
+  fireEvent.click(await screen.findByRole("button", { expanded: false, name: /followed post/i }));
   const act = async (id: number, name: string) => {
     fireEvent.click(screen.getByRole("button", { name: `Options for Post ${id}` }));
     fireEvent.click(screen.getByRole("button", { name }));

@@ -78,7 +78,7 @@ describe("retention and holds admin", () => {
     people.mockResolvedValue([{ userId: "u1", displayName: "Cy", email: null, isGuest: false }]);
     vi.spyOn(window, "confirm").mockReturnValue(true);
     render(<QueryClientProvider client={new QueryClient()}><ComplianceAdmin canEdit /></QueryClientProvider>);
-    expect(await screen.findByText(/Chats, Channel messages: Keep after 2555 days · everyone/)).toBeTruthy();
+    expect(await screen.findByText(/Chats, Channel messages: Keep after 2,555 days · everyone/)).toBeTruthy();
     expect(await screen.findByText(/Chats: removed after 365 days \(42 now\)\. Channel messages: never removed/)).toBeTruthy();
     expect(screen.getByText(/Files in chats: removed after 30 days \(5 now\)\. Files in channels: never removed/)).toBeTruthy();
 

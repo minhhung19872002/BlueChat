@@ -147,14 +147,14 @@ describe("meeting Q&A", () => {
     await waitFor(() => expect(moderateQuestion).toHaveBeenLastCalledWith(expect.any(String), "Dismiss"));
   });
 
-  it("shows written answers and lets the organiser answer as Organizer", async () => {
+  it("shows written answers and lets the organiser answer as organiser", async () => {
     questions.mockResolvedValue([q("q1", "When?", { replies: [{ id: "r1", authorId: "", authorName: "", asOrganizer: true, text: "Friday", repliedAt: "" }] })]);
     reply.mockResolvedValue(q("q1", "When?", { replies: [
       { id: "r1", authorId: "", authorName: "", asOrganizer: true, text: "Friday", repliedAt: "" },
       { id: "r2", authorId: "o", authorName: "Olga", asOrganizer: false, text: "At ten", repliedAt: "" }] }));
     render(<QaPanel meetingId="m1" organizer onClose={() => undefined} />);
     const answers = await screen.findByRole("list", { name: "Replies" });
-    expect(within(answers).getByText("Organizer")).toBeTruthy();
+    expect(within(answers).getByText("Organiser")).toBeTruthy();
     expect(within(answers).getByText("Friday")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Reply" }));
     fireEvent.change(screen.getByLabelText("Reply to: When?"), { target: { value: "At ten" } });

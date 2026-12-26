@@ -131,7 +131,7 @@ describe("teams admin", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Channels" }));
     const group = await screen.findByRole("group", { name: "Channels of Lonely" });
     expect(await screen.findByText("Private")).toBeTruthy();
-    expect(screen.getByText("2 people, 1 owners")).toBeTruthy();
+    expect(screen.getByText("2 people, 1 owner")).toBeTruthy();
     expect(screen.getAllByRole("button", { name: "Rename" })).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Rename" }));
     await waitFor(() => expect(teams.updateChannel).toHaveBeenCalledWith("t1", "s", "Plans", null));

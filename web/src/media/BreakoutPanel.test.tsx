@@ -238,7 +238,7 @@ describe("breakout rooms turned off by the organiser's meeting policy (T-615)", 
   it("says so instead of offering to create rooms", async () => {
     breakouts.mockResolvedValue({ meetingId: "m1", mainConversationId: "main", rooms: [], myRoomId: null, allowed: false } satisfies BreakoutState);
     render(<BreakoutPanel meetingId="m1" call={call} inConversation="main" onSwitch={() => undefined} onClose={() => undefined} />);
-    expect(await screen.findByText("Breakout rooms are turned off for this meeting by its organizer's meeting policy.")).toBeTruthy();
+    expect(await screen.findByText("Breakout rooms are turned off for this meeting by its organiser's meeting policy.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Create rooms" })).toBeNull();
   });
 });

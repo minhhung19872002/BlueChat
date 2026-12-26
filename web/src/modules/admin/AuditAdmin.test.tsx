@@ -45,6 +45,6 @@ describe("audit log admin", () => {
     await waitFor(() => expect(audit.list).toHaveBeenLastCalledWith({ action: "policy.", keyword: "10.0.0.7", from: undefined, to: undefined }, undefined));
     expect(screen.getByRole("link", { name: "Download CSV" }).getAttribute("href")).toContain("action=policy.");
     fireEvent.click(screen.getByRole("button", { name: "Check for tampering" }));
-    expect(await screen.findByText("The chain is intact (1234 rows checked).")).toBeTruthy();
+    expect(await screen.findByText("The log is intact (1,234 rows checked).")).toBeTruthy();
   });
 });
