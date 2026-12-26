@@ -54,6 +54,7 @@ import { Watermark, type CallWatermark } from "./Watermark";
 import { choosableLanguages, INTERPRETATION_LANGUAGES, interpretingNow, languageName, voiceVolume, type MeetingInterpreter } from "./interpretation";
 import { ArrangedControls } from "./ArrangedControls";
 import { DeviceMenu } from "./DeviceMenu";
+import { DeviceTroubles } from "./DeviceTroubles";
 import { LobbyChat } from "./LobbyChat";
 import { PanelSizer, usePanelWidth } from "./PanelSizer";
 import { PersonFace, PersonPhoto } from "../presence/PersonPhoto";
@@ -1632,6 +1633,9 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
       {(call?.recording || snapshot.recording) && <p className="bc-call-recording" role="status"><span aria-hidden="true" />{t("recording.banner")}</p>}
       {snapshot.talkingWhileMuted && !snapshot.mutedByOthers && <p className="bc-call-notice" role="status">{t("call.talkingWhileMuted")}</p>}
       {snapshot.deviceProblem && <p className="bc-call-error-inline" role="alert">{t(snapshot.deviceProblem === "microphone" ? "call.micStopped" : "call.cameraStopped")}</p>}
+      {/* The microphone or camera did not open (BUG-335): I am in all the same, and may try again. */}
+      <DeviceTroubles mic={canMic ? snapshot.micTrouble : null} camera={canCamera ? snapshot.cameraTrouble : null} onClose={() => connection.dismissTrouble()}
+        onRetry={() => { if (snapshot.micTrouble && canMic) connection.setMic(true); if (snapshot.cameraTrouble && canCamera) void connection.setCamera(true); }} />
       {/* A weak network for a while (T-342): say so, and offer to turn the camera off while it is on. */}
       {weakNetwork.shown && <div className="bc-call-notice" role="status">
         <span>{t(snapshot.cameraOn && canCamera ? "call.weakNetworkVideo" : "call.weakNetwork")}</span>

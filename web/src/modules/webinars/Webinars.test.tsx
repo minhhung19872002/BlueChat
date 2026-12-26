@@ -247,11 +247,16 @@ describe("webinar registration page", () => {
   it("joins from one's own link without a name or passcode, or cancels the registration", async () => {
     calls.page.mockResolvedValue(launch);
     guestJoin.mockResolvedValue({ pass: "p", state: 0, title: "Product launch", ticket: null });
+    vi.stubGlobal("MediaStream", class { getTracks() { return []; } getAudioTracks() { return []; } getVideoTracks() { return []; } });
     open("/webinar/123456789012?t=secret");
     fireEvent.click(await screen.findByRole("button", { name: "Join the webinar" }));
+    // The devices first, as anyone joining (BUG-335); none here, so to listen.
+    expect(await screen.findByText(/No microphone was found/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Join now" }));
     expect(await screen.findByText(/has not started yet/)).toBeTruthy();
     expect(guestJoin).toHaveBeenCalledWith("123456789012", "", "", "secret", false);
     cleanup();
+    vi.unstubAllGlobals();
 
     calls.cancel.mockResolvedValue(true);
     vi.spyOn(window, "confirm").mockReturnValue(true);

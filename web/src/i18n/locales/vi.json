@@ -2359,7 +2359,18 @@
     "acceptAudio": "Nghe",
     "decline": "Từ chối",
     "unreachable": "Không kết nối được dịch vụ gọi.",
-    "deviceFailed": "Không mở được micro hoặc camera.",
+    "trouble": {
+      "mic_refused": "Trình duyệt không cho trang này dùng micrô của bạn. Bạn vẫn vào nghe được, nhưng không ai nghe thấy bạn.",
+      "mic_missing": "Không tìm thấy micrô nào. Bạn vẫn vào nghe được; cắm micrô để nói.",
+      "mic_busy": "Không mở được micrô, có thể ứng dụng khác đang dùng. Bạn vẫn vào nghe được.",
+      "camera_refused": "Trình duyệt không cho trang này dùng camera của bạn.",
+      "camera_missing": "Không tìm thấy camera nào.",
+      "camera_busy": "Không mở được camera, có thể ứng dụng khác đang dùng.",
+      "allow": "Để cho phép, bấm biểu tượng cạnh địa chỉ trang, cho phép micrô và camera, rồi thử lại. Nếu ở đó đã cho phép, hãy xem cài đặt quyền riêng tư của máy.",
+      "retry": "Thử lại",
+      "waiting": "Đang mở micrô và camera. Nếu trình duyệt hỏi quyền, hãy cho phép, hoặc vào mà không dùng chúng.",
+      "without": "Vào mà không dùng"
+    },
     "failed": "Không bắt đầu được cuộc gọi.",
     "dismiss": "Đóng",
     "screenOf": "Màn hình của {name}",
@@ -3277,6 +3288,7 @@
     "failed": "Chưa ghi được. Hãy thử lại sau ít phút."
   },
   "guest": {
+    "next": "Tiếp tục",
     "verifyTitle": "Xác minh email",
     "verifyText": "Cuộc họp này yêu cầu khách xác minh email trước khi vào. Chúng tôi sẽ gửi cho bạn một mã dùng một lần.",
     "email": "Email",
@@ -3296,7 +3308,6 @@
     "otherEmail": "Dùng email khác",
     "title": "Tham gia cuộc họp",
     "name": "Tên của bạn",
-    "join": "Tham gia ngay",
     "signIn": "Đăng nhập",
     "unverified": "Bạn tham gia không cần tài khoản: người khác thấy tên bạn kèm nhãn \"Chưa xác minh\".",
     "notStarted": "Cuộc họp chưa bắt đầu. Bạn sẽ vào ngay khi có người của tổ chức bắt đầu cuộc họp.",

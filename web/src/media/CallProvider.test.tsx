@@ -27,6 +27,7 @@ vi.mock("../api/calls", async (original) => ({
     get: (id: string) => getCall(id), reportQuality: () => Promise.resolve(), history: () => Promise.resolve([]),
     lobbyMessages: () => Promise.resolve([{ id: "l1", senderId: "o", senderName: "Olga", text: "Five more minutes.", sentAt: "2026-12-16T05:00:00Z" }]) },
 }));
+const joinedWith = vi.fn();
 const connections: unknown[] = [];
 const listeners = new Map<unknown, (snapshot: unknown) => void>();
 vi.mock("./callConnection", () => ({
@@ -34,7 +35,7 @@ vi.mock("./callConnection", () => ({
   CallConnection: class {
     constructor() { connections.push(this); }
     subscribe(listener: (snapshot: unknown) => void) { listeners.set(this, listener); listener({ state: "connecting", participants: [], held: [], video: new Map() }); return () => undefined; }
-    join() { return joined(); }
+    join(...args: unknown[]) { joinedWith(...args); return joined(); }
     setVideoLimits = vi.fn();
     shareScreen = vi.fn(() => Promise.resolve());
     leave() { return undefined; }
@@ -437,5 +438,13 @@ describe("call provider", () => {
     await act(async () => { await share("chat-1"); });
     expect(started).not.toHaveBeenCalled();
     expect(connections).toHaveLength(0);
+  });
+
+  it("asks for no microphone where the meeting gives me none (BUG-335)", async () => {
+    ticket.mockResolvedValue({ callId: "call-1", participant: "p-me", signalUrl: "wss://node/ws", ticket: "t", role: 2, permissions: 0, meetingId: "m1" });
+    joined = () => Promise.resolve();
+    render(<CallProvider me="me"><Starter /></CallProvider>);
+    await waitFor(() => expect(joinedWith).toHaveBeenCalled(), { timeout: 5000 });
+    expect(joinedWith).toHaveBeenCalledWith("wss://node/ws", "t", undefined, false);
   });
 });

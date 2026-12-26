@@ -209,6 +209,8 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
   const joiningRef = useRef<string | null>(null);
   /** The next join starts with the microphone off (a breakout room, T-693). */
   const joinMuted = useRef(false);
+  /** ...and without asking for one or playing sound: I came with "Don't use audio" and have not unmuted since (BUG-335). */
+  const joinListening = useRef(false);
   /** When this window left each call. */
   const leftAt = useRef(new Map<string, number>());
   // The newest state of each room heard of: a change that comes while its ticket is fetched is not lost (BUG-128).
@@ -301,12 +303,14 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
       void callsApi.setE2eeKey(call.id, session.publicKey).then((info) => peerKey(info, session)).catch(() => undefined);
       peerKey(latestRef.current.get(call.id) ?? call, session);
     }
+    const quiet = prepared ? prepared.noAudio === true : joinListening.current;
+    joinListening.current = false;
     unsubscribeRef.current.set(call.id, connection.subscribe(setSnapshot));
-    setActive({ call: latestRef.current.get(call.id) ?? call, connection, role: ticket.role ?? null, permissions, meetingId: ticket.meetingId ?? null, speaker: prepared?.speaker ?? "", noAudio: prepared?.noAudio === true,
+    setActive({ call: latestRef.current.get(call.id) ?? call, connection, role: ticket.role ?? null, permissions, meetingId: ticket.meetingId ?? null, speaker: prepared?.speaker ?? "", noAudio: quiet,
       preventScreenCapture: ticket.preventScreenCapture === true, watermark: ticket.watermark ?? null, cartCaptions: ticket.cartCaptions === true, lobbyChat: ticket.lobbyChat !== false, viewOnly: ticket.viewOnly === true });
     setRinging(null);
     try {
-      await connection.join(ticket.signalUrl, ticket.ticket, prepared?.media);
+      await connection.join(ticket.signalUrl, ticket.ticket, prepared?.media, !quiet && (permissions & CallPermission.Microphone) !== 0);
       // Sharing from a chat (T-477) opens the call muted, as Microsoft describes it; unmuting is up to me.
       const muted = joinMuted.current;
       joinMuted.current = false;
@@ -318,7 +322,7 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
       dropScreen();
       connection.leave();
       setActive(null);
-      setError(failure instanceof Error && failure.message === "signal_unreachable" ? t("call.unreachable") : t("call.deviceFailed"));
+      setError(failure instanceof Error && failure.message === "signal_unreachable" ? t("call.unreachable") : t("call.failed"));
     }
   }
 
@@ -536,6 +540,7 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
     if (intoRoom && breakoutOf.current === null) cameraInMain.current = snapshotRef.current?.cameraOn ?? cameraRef.current;
     const video = intoRoom ? false : cameraInMain.current;
     joinMuted.current = intoRoom;
+    joinListening.current = current?.noAudio === true && !current.connection.localStream?.getAudioTracks().length;
     breakoutOf.current = parentMeeting;
     if (current) {
       current.connection.leave();
