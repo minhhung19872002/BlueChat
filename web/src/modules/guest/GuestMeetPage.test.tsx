@@ -224,7 +224,7 @@ describe("joining a meeting without an account", () => {
     joined.mockImplementationOnce(() => Promise.reject(new Error("signal_unreachable")));
     const view = show();
     await fill();
-    expect((await screen.findByRole("alert")).textContent).toBe("The call service cannot be reached.");
+    expect((await screen.findByRole("alert")).textContent).toBe("The call service cannot be reached. Check your network and try again.");
     expect(left).toHaveBeenCalled();
     view.unmount();
 
