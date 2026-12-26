@@ -3345,3 +3345,18 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 - App Windows: `MainForm` và `PopOutForm` chỉ mở cửa sổ cho trang của máy chủ, một cửa sổ trống bị chặn. Muốn có ở đó phải trao cửa sổ mới cho WebView2
   (`NewWindow`) và đặt chống chụp cho nó; không thử được ở đây nên nút được ẩn thay vì hiện mà không chạy.
 - Ẩn trên thiết bị chỉ có cảm ứng (`hover: none` và `pointer: coarse`).
+
+## D150. Chuyển và sao chép tệp, thư mục của kênh (2026-12-26, T-988, BUG-307)
+
+- Không có bảng hay cột mới. `POST /api/v1/files/transfer` nhận tối đa 100 mục và làm trong 15 giây; mục chưa kịp trả về `Pending` để web gửi lại. Web gửi
+  từng đợt 25 mục nên lượng lớn không hết giờ, dừng được giữa chừng, và mỗi mục có kết quả riêng.
+- Chuyển thư mục trong cùng kênh chỉ đổi thư mục cha. Sang kênh khác, hoặc sao chép, thì dựng lại cây thư mục ở đích rồi trả về danh sách tệp để gửi tiếp;
+  sau đó `POST /api/v1/files/transfer/empty-folders` xoá thư mục nguồn đã rỗng. Tệp nào không đi được thì ở lại cùng thư mục của nó. Tối đa 5000 tệp mỗi thư mục.
+- Trùng tên: `Ask` để nguyên và báo trùng, `KeepBoth` đặt "Kế hoạch (1).docx". Không có "thay thế": lịch sử phiên bản của hai tệp khác nhau sẽ lẫn vào nhau.
+- Chuyển giữ nguyên dòng dữ liệu: mã tệp, phiên bản, mục yêu thích, ngày tạo (nên thời hạn lưu giữ không tính lại). Sao chép chép dữ liệu thật trong
+  kho, nên xoá bản gốc không ảnh hưởng.
+- Quyền: đọc được kênh nguồn, đăng được ở kênh đích; chuyển thì cả hai kênh phải chưa lưu trữ. Tệp gửi trong bài đi theo bài (`file_in_post`).
+- Tuân thủ: chuyển sang nhóm khác bị từ chối (`file_kept`) khi nhóm nguồn đang bị giữ pháp lý hoặc có chính sách lưu giữ mà nhóm đích không có, vì các quy
+  tắc đó tính theo nhóm. SharePoint giữ một bản ở kho riêng; ở đây chọn không cho đi. Nhãn độ nhạy cấm chuyển tiếp thì tệp không rời nhóm. Rào cản thông tin
+  xét mọi người đọc kênh đích. DLP xét khi đổi kênh; muốn nêu lý do thì gửi tệp trong một bài. Chuyển và sao chép khác kênh ghi nhật ký kiểm tra.
+- BUG-307: thêm hoặc khôi phục phiên bản, đổi tên, xoá, sửa mô tả tệp trong kênh hay nhóm đã lưu trữ nay bị từ chối như các thay đổi khác.
