@@ -2,13 +2,16 @@
 // against the host-run dev stack signed in through BlueID dev (CLAUDE.md "Sign in through BlueID dev"), at 1366×768 and 375×812, checking
 // that nothing scrolls sideways. Each group file exports `rows` (T-ids with a check per row) and runs them at both sizes.
 //   WEB_URL=http://localhost:5173 PASSWORD=… node accept/<group>.mjs  → accept/out/<group>.json and screenshots (deviceScaleFactor 1)
+// Without a BlueID: TEST_ISSUER=http://127.0.0.1:5190 signs in through tools/TestBlueIdRunner instead (its people of acme.test; no
+// PASSWORD, and the groups that use BlueID's own portal cannot run). BC_CHROMIUM names an already installed Chromium.
 import { chromium } from 'playwright';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 export const base = process.env.WEB_URL ?? 'http://localhost:5173';
 export const password = process.env.PASSWORD;
-if (!password) throw new Error('PASSWORD is required (BlueID dev sample password, BlueID docs/12 section 5)');
+export const testIssuer = process.env.TEST_ISSUER;
+if (!password && !testIssuer) throw new Error('PASSWORD is required (BlueID dev sample password, BlueID docs/12 section 5)');
 export const outDir = fileURLToPath(new URL('./out/', import.meta.url));
 mkdirSync(outDir, { recursive: true });
 export const sizes = [{ name: 'laptop', width: 1366, height: 768 }, { name: 'phone', width: 375, height: 812 }];
@@ -31,7 +34,7 @@ export async function launch() {
   // Fake camera and microphone (a test pattern and a tone), and screen sharing without a picker, for the call groups.
   // FAKE_VOICE=1: the microphone hears a steady tone instead of Chromium's short beeps, long enough to count as speech.
   const voice = process.env.FAKE_VOICE === '1' ? [`--use-file-for-fake-audio-capture=${steadyTone()}`] : [];
-  browser ??= await chromium.launch({ headless: true, args: ['--ignore-certificate-errors', '--use-fake-device-for-media-stream',
+  browser ??= await chromium.launch({ headless: true, executablePath: process.env.BC_CHROMIUM, args: ['--ignore-certificate-errors', '--use-fake-device-for-media-stream',
     '--use-fake-ui-for-media-stream', '--auto-select-desktop-capture-source=Entire screen', '--autoplay-policy=no-user-gesture-required', ...voice] });
   return browser;
 }
@@ -61,9 +64,22 @@ export async function blueIdPortal(login, work, arg) {
 export async function signIn(login, size = sizes[0]) {
   const context = await (await launch()).newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: 1,
     hasTouch: size.width < 600, isMobile: size.width < 600, ignoreHTTPSErrors: true, locale: 'vi-VN', permissions: ['microphone', 'camera'] });
+  // The test issuer has no login form: its cookie names who signs in.
+  if (testIssuer) await context.addCookies([{ name: 'test_login', value: encodeURIComponent(login), url: testIssuer }]);
   const page = await context.newPage();
   await page.goto(base);
   await page.getByRole('button', { name: /^(Sign in with BlueID|Đăng nhập bằng BlueID)$/ }).click();
+  if (testIssuer) {
+    await page.getByRole('navigation').first().waitFor({ timeout: 30000 });
+    // The groups read the Vietnamese screens, which acme's people have in BlueID dev.
+    const settings = (await api(page, 'GET', '/api/v1/me/settings')).body.data;
+    if (settings.language !== 'vi') {
+      await api(page, 'PUT', '/api/v1/me/settings', { ...settings, language: 'vi' });
+      await page.reload();
+      await page.getByRole('navigation').first().waitFor({ timeout: 30000 });
+    }
+    return page;
+  }
   await page.waitForURL((url) => url.origin !== new URL(base).origin, { timeout: 30000 });
   await page.locator('input[type=email], input[name=username], input[autocomplete=username]').first().fill(login);
   const secret = page.locator('input[type=password]');
