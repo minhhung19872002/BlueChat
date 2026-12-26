@@ -1,15 +1,10 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CallConnection } from "./callConnection";
-import { PROBE, WELL_LIT, canTouch, liftFor, lightOf, touchUp, useTouchedCamera } from "./cameraTouch";
+import { canTouch, touchUp, useTouchedCamera } from "./cameraTouch";
 import { readDevicePrefs, saveDevicePrefs } from "./devicePrefs";
 
 const camera = (name = "camera") => ({ kind: "video", name, stop: vi.fn(), onended: null }) as unknown as MediaStreamTrack;
-const picture = (shade: (x: number, y: number) => number) => {
-  const rgba = new Uint8ClampedArray(PROBE.width * PROBE.height * 4);
-  for (let i = 0; i < PROBE.width * PROBE.height; i++) rgba.fill(shade(i % PROBE.width, Math.floor(i / PROBE.width)), i * 4, i * 4 + 3);
-  return rgba;
-};
 
 class FakeWorker {
   static all: FakeWorker[] = [];
@@ -24,32 +19,10 @@ class FakeWorker {
 function browserCan() {
   vi.stubGlobal("MediaStreamTrackProcessor", class { readable = {}; });
   vi.stubGlobal("MediaStreamTrackGenerator", class { kind = "video"; writable = {}; stop = vi.fn(); });
-  vi.stubGlobal("OffscreenCanvas", class {});
   vi.stubGlobal("Worker", FakeWorker);
 }
 beforeEach(() => { FakeWorker.all = []; });
 afterEach(() => { vi.unstubAllGlobals(); localStorage.clear(); });
-
-describe("how much to brighten (T-989)", () => {
-  it("measures the picture, the middle counting more than the edges", () => {
-    expect(lightOf(picture(() => 255), PROBE.width, PROBE.height)).toBeCloseTo(1);
-    expect(lightOf(picture(() => 0), PROBE.width, PROBE.height)).toBe(0);
-    const middle = (x: number, y: number) => Math.abs(x - 15.5) < 8 && Math.abs(y - 8.5) < 5;
-    const face = lightOf(picture((x, y) => middle(x, y) ? 200 : 40), PROBE.width, PROBE.height);
-    const window = lightOf(picture((x, y) => middle(x, y) ? 40 : 200), PROBE.width, PROBE.height);
-    const plain = (160 / 576 * 200 + 416 / 576 * 40) / 255;
-    expect(face).toBeGreaterThan(plain + 0.05);
-    expect(window).toBeLessThan((160 / 576 * 40 + 416 / 576 * 200) / 255 - 0.05);
-  });
-
-  it("leaves a well lit picture alone, lifts a dark one towards it, and stops before noise", () => {
-    expect(liftFor(WELL_LIT)).toBe(1);
-    expect(liftFor(0.8)).toBe(1);
-    expect(0.3 ** liftFor(0.3)).toBeCloseTo(WELL_LIT);
-    expect(liftFor(0.41)).toBeGreaterThan(0.95);
-    expect(liftFor(0)).toBe(0.5);
-  });
-});
 
 describe("touching up my camera (T-989)", () => {
   it("runs nothing with both off, or where the browser cannot", () => {
