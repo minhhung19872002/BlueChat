@@ -28,6 +28,6 @@ export function filterSettings(root: HTMLElement | null, query: string): number 
   return shown;
 }
 
-function fold(text: string): string {
+export function fold(text: string): string {
   return text.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/gi, "d").toLowerCase();
 }

@@ -60,6 +60,26 @@
     "content": "Content",
     "guest": "Guest"
   },
+  "install": {
+    "title": "Install BlueChat",
+    "offer": "Put BlueChat on your home screen to open it like an app.",
+    "install": "Install",
+    "dismiss": "Do not offer again"
+  },
+  "share": {
+    "title": "Share to BlueChat",
+    "content": "What you are sharing",
+    "hint": "Choose a chat. Nothing is sent until you press Send there.",
+    "find": "Find a chat",
+    "places": "Chats",
+    "cancel": "Cancel",
+    "left": "{count, plural, one {# file was left out: a message takes ten.} other {# files were left out: a message takes ten.}}",
+    "tooLarge": "This is too large to share here. Open the chat in BlueChat and attach the files there.",
+    "failed": "BlueChat could not take what you shared. Try again.",
+    "gone": "There is nothing to share here any more. Share it again from the other app.",
+    "notReady": "It could not be put in the chat. Try again.",
+    "toChats": "Go to chats"
+  },
   "firstUse": {
     "activity": "When someone mentions you, replies to you or invites you, it shows up here.",
     "chat": "Choose people, write a message and send it. Your chats are listed here.",
