@@ -651,7 +651,7 @@
     "uploadUnread": "Không đọc được các tệp này. Chưa có tệp nào được tải lên.",
     "uploadWait": "Hãy đợi các tệp đang tải lên xong.",
     "uploadClash": "Ở đây đã có {count} tên này. Không có gì bị ghi đè.",
-    "uploadNewVersion": "Tải lên làm phiên bản mới",
+    "uploadNewVersion": "{count, plural, other {Tải lên làm phiên bản mới}}",
     "uploadRun": "Đang tải lên: {done}/{total}",
     "uploadDone": "Đã tải lên {count} tệp.",
     "uploadNot": "{count} mục chưa được tải lên.",
