@@ -1,4 +1,12 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+
+/** The buttons of a message show while the pointer is on it, or after a tap on a phone. */
+const reach = async (message: Locator, mobile: boolean) => { if (mobile) await message.tap({ position: { x: 12, y: 12 } }); else await message.hover(); };
+/** A team's own buttons show while the pointer is on its row. */
+const onTeam = async (page: Page, team: string, button: string) => {
+  await page.locator(".bc-team-heading", { hasText: team }).hover();
+  await page.getByRole("button", { name: button }).click();
+};
 
 // The teams screens in a real browser, on the local preview page (sample data only, nothing is sent anywhere).
 test("a team is created, gets a channel that is renamed, deleted and restored", async ({ page }, testInfo) => {
@@ -21,7 +29,7 @@ test("a team is created, gets a channel that is renamed, deleted and restored", 
   await expect(page.getByRole("heading", { name: "Chung" })).toBeVisible();
 
   await toList();
-  await page.getByRole("button", { name: "Thêm kênh vào Kế hoạch 2027" }).click();
+  await onTeam(page, "Kế hoạch 2027", "Thêm kênh vào Kế hoạch 2027");
   await page.getByRole("textbox", { name: "Tên kênh" }).fill("Ngân sách");
   await page.getByRole("button", { name: "Lưu" }).click();
   await expect(page.getByRole("heading", { name: "Ngân sách" })).toBeVisible();
@@ -40,7 +48,7 @@ test("a team is created, gets a channel that is renamed, deleted and restored", 
   await page.getByRole("button", { name: "Xoá kênh Ngân sách quý" }).click();
   await expect(page.getByRole("button", { name: "Ngân sách quý" })).toHaveCount(0);
   await toList();
-  await page.getByRole("button", { name: "Quản lý Kế hoạch 2027" }).click();
+  await onTeam(page, "Kế hoạch 2027", "Quản lý Kế hoạch 2027");
   await page.getByRole("button", { name: "Khôi phục Ngân sách quý" }).click();
   await toList();
   await expect(page.getByRole("button", { name: "Ngân sách quý" })).toBeVisible();
@@ -68,6 +76,8 @@ test("a post is started with a subject and answered", async ({ page }, testInfo)
 
   // Own messages can be edited, deleted and restored; any message can be liked.
   const reply = post.getByRole("list", { name: "Trả lời" }).getByRole("listitem").last();
+  const mobile = testInfo.project.name === "mobile";
+  await reach(reply.locator(".bc-post-message").first(), mobile);
   await reply.getByRole("button", { name: "Sửa" }).click();
   await reply.getByRole("textbox", { name: "Sửa tin" }).fill("Tôi sẽ đến sớm");
   await reply.getByRole("button", { name: "Lưu" }).click();
@@ -78,6 +88,7 @@ test("a post is started with a subject and answered", async ({ page }, testInfo)
   await reply.getByRole("button", { name: "Hoàn tác xoá" }).click();
   await expect(reply).toContainText("Tôi sẽ đến sớm");
   const welcome = page.getByRole("article", { name: "Chào mừng" });
+  await reach(welcome.locator(".bc-post-message").first(), mobile);
   await welcome.getByRole("button", { name: "Thích" }).first().click();
   await expect(welcome.getByRole("button", { name: "Thích" }).first()).toHaveAttribute("aria-pressed", "true");
   await expect(welcome.getByRole("button", { name: "Sửa" })).toHaveCount(0);
@@ -88,14 +99,14 @@ test("an archived team can be read but not posted to, and is restored", async ({
   test.skip(testInfo.project.name === "mobile", "the list and detail flow on phones is covered by the first test");
   await page.goto("/preview.html");
   await page.getByRole("link", { name: "Nhóm" }).click();
-  await page.getByRole("button", { name: "Quản lý Dự án mẫu" }).click();
+  await onTeam(page, "Dự án mẫu", "Quản lý Dự án mẫu");
   await page.getByRole("button", { name: "Lưu trữ nhóm" }).click();
   await page.getByRole("button", { name: "Chung" }).first().click();
   await expect(page.getByRole("status")).toContainText("Nhóm đã lưu trữ");
   await expect(page.getByRole("article", { name: "Chào mừng" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Bắt đầu bài đăng" })).toHaveCount(0);
   await expect(page.getByText("NHÓM ĐÃ LƯU TRỮ", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Quản lý Dự án mẫu" }).click();
+  await onTeam(page, "Dự án mẫu", "Quản lý Dự án mẫu");
   await page.getByRole("button", { name: "Khôi phục nhóm" }).click();
   await page.getByRole("button", { name: "Chung" }).first().click();
   await expect(page.getByRole("button", { name: "Bắt đầu bài đăng" })).toBeVisible();
@@ -112,11 +123,11 @@ test("a channel is pinned, hidden and shown again, and teams are reordered", asy
   await page.getByRole("button", { name: "Chung" }).first().click();
   await expect(page.getByRole("button", { name: "Hiện 1 kênh đã ẩn" })).toBeVisible();
   await page.getByRole("button", { name: "Hiện 1 kênh đã ẩn" }).click();
-  await page.getByRole("button", { name: "Ý tưởng (đã ẩn)" }).click();
+  await page.getByRole("button", { name: /^Ý tưởng .*\(đã ẩn\)$/ }).click();
   await page.getByRole("button", { name: "Hiện kênh Ý tưởng trong danh sách của tôi" }).click();
   await expect(page.getByRole("button", { name: /kênh đã ẩn/ })).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Đưa Cộng đồng mẫu lên" }).click();
+  await onTeam(page, "Cộng đồng mẫu", "Đưa Cộng đồng mẫu lên");
   const headings = page.locator(".bc-team-heading strong");
   await expect(headings.first()).toHaveText("Cộng đồng mẫu");
 });
@@ -125,7 +136,7 @@ test("a private channel is created and shows its lock", async ({ page }, testInf
   test.skip(testInfo.project.name === "mobile", "the list and detail flow on phones is covered by the first test");
   await page.goto("/preview.html");
   await page.getByRole("link", { name: "Nhóm" }).click();
-  await page.getByRole("button", { name: "Thêm kênh vào Dự án mẫu" }).click();
+  await onTeam(page, "Dự án mẫu", "Thêm kênh vào Dự án mẫu");
   await page.getByRole("textbox", { name: "Tên kênh" }).fill("Ban điều hành");
   await page.getByRole("radio", { name: /Riêng tư/ }).check();
   await page.getByRole("button", { name: "Lưu" }).click();

@@ -1,4 +1,5 @@
 // Development-only visual preview. Vite's production build has only index.html as an entry point.
+import { markTappedMessage } from "../src/layout/tappedMessage";
 import { App as AntApp, ConfigProvider } from "antd";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -149,6 +150,7 @@ function GuestPreview() {
     <Route path="/meet/:code" element={<GuestMeetPage onSignIn={() => undefined} />} /></Routes></MemoryRouter></QueryClientProvider> : null;
 }
 const recordingId = new URLSearchParams(window.location.search).get("recording");
+markTappedMessage(document);
 createRoot(document.getElementById("root")!).render(recordingId ? <RecordingPreview id={recordingId} />
   : new URLSearchParams(window.location.search).has("lab") ? <LabCall />
   : new URLSearchParams(window.location.search).has("guest") ? <GuestPreview />

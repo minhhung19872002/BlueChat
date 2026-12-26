@@ -1,4 +1,9 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+
+/** The buttons of a message show while the pointer is on it, or after a tap on a phone. */
+const reach = async (message: Locator, mobile: boolean) => { if (mobile) await message.tap({ position: { x: 12, y: 12 } }); else await message.hover(); };
+/** On a phone the less used composer tools are behind one button. */
+const moreTools = async (page: Page, mobile: boolean) => { if (mobile) await page.getByRole("button", { name: "Thêm công cụ" }).click(); };
 
 // The real TipTap editor in a real browser, on the local preview page (sample data only, nothing is sent anywhere).
 test("markdown shortcuts format text and @ offers people to mention", async ({ page }) => {
@@ -38,8 +43,9 @@ test("a code block remembers the last language chosen (T-582)", async ({ page })
   await expect(editor.locator("pre code")).toHaveClass(/language-python/);
 });
 
-test("the format bar applies a code block that is shown with syntax colours", async ({ page }) => {
+test("the format bar applies a code block that is shown with syntax colours", async ({ page }, testInfo) => {
   await page.goto("/preview.html");
+  await moreTools(page, testInfo.project.name === "mobile");
   await page.getByRole("button", { name: "Định dạng" }).first().click();
   const editor = page.getByRole("textbox", { name: "Soạn tin nhắn" });
   await editor.click();
@@ -106,8 +112,9 @@ test("the chat list works from the keyboard alone", async ({ page }, testInfo) =
   await expect(page.locator(".bc-chat-conversation-row strong").nth(0)).toHaveText("Nhóm ra mắt");
 });
 
-test("messages are picked and forwarded with a note", async ({ page }) => {
+test("messages are picked and forwarded with a note", async ({ page }, testInfo) => {
   await page.goto("/preview.html");
+  await reach(page.locator(".bc-chat-message").first(), testInfo.project.name === "mobile");
   await page.getByRole("button", { name: "Chuyển tiếp" }).first().click();
   await expect(page.getByText("Đã chọn 1/5")).toBeVisible();
   await page.getByRole("checkbox", { name: "Chuyển tiếp" }).nth(1).check();
@@ -119,11 +126,12 @@ test("messages are picked and forwarded with a note", async ({ page }) => {
   await expect(sent.locator(".bc-chat-forwarded")).toHaveCount(2);
 });
 
-test("a message is scheduled, changed and cancelled", async ({ page }) => {
+test("a message is scheduled, changed and cancelled", async ({ page }, testInfo) => {
   await page.goto("/preview.html");
   const editor = page.getByRole("textbox", { name: "Soạn tin nhắn" });
   await editor.click();
   await editor.pressSequentially("Nhắc họp");
+  await moreTools(page, testInfo.project.name === "mobile");
   await page.getByRole("button", { name: "Gửi sau" }).click();
   const tomorrow = new Date(Date.now() + 86_400_000);
   const pad = (value: number) => String(value).padStart(2, "0");
@@ -143,8 +151,9 @@ test("a message is scheduled, changed and cancelled", async ({ page }) => {
   await expect(page.getByRole("list", { name: "Tin nhắn hẹn giờ" })).toHaveCount(0);
 });
 
-test("a reaction is chosen from the full emoji picker by its Vietnamese name", async ({ page }) => {
+test("a reaction is chosen from the full emoji picker by its Vietnamese name", async ({ page }, testInfo) => {
   await page.goto("/preview.html");
+  await reach(page.locator(".bc-chat-message").first(), testInfo.project.name === "mobile");
   await page.getByRole("button", { name: "Thả cảm xúc" }).first().click();
   await page.getByRole("button", { name: "Thêm…" }).click();
   await page.getByRole("searchbox", { name: "Tìm emoji" }).fill("ten lua");
@@ -163,6 +172,8 @@ test("the chat tabs switch with the arrow keys and keep the typed text", async (
   await expect(page.getByRole("tabpanel")).toContainText("ke-hoach-quy.pdf");
   await page.keyboard.press("ArrowRight");
   await expect(page.getByRole("tabpanel")).toContainText("Chưa có ảnh");
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("tab", { name: "Liên kết" })).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("ArrowRight");
   await expect(page.getByRole("tab", { name: "Trò chuyện" })).toHaveAttribute("aria-selected", "true");
   await expect(editor).toContainText("chưa gửi");
@@ -216,7 +227,7 @@ test("Ctrl+F finds messages without accents, marks the match and keeps only mess
 
 // BUG-095: as Teams ("Start new line: Shift+Enter"; "Send (expanded compose box): Ctrl+Enter"), Enter sends from the normal box and
 // Shift+Enter starts a new line; in the expanded box Enter starts a new line and Ctrl+Enter sends.
-test("Enter sends from the normal box, Shift+Enter starts a new line; the expanded box keeps Enter for new lines", async ({ page }) => {
+test("Enter sends from the normal box, Shift+Enter starts a new line; the expanded box keeps Enter for new lines", async ({ page }, testInfo) => {
   await page.goto("/preview.html");
   const editor = page.getByRole("textbox", { name: "Soạn tin nhắn" });
   const own = page.locator(".bc-chat-message.is-own .bc-message-body");
@@ -229,6 +240,7 @@ test("Enter sends from the normal box, Shift+Enter starts a new line; the expand
   await expect(own.last()).toContainText("dòng hai");
   await expect(editor).toHaveText("");
 
+  await moreTools(page, testInfo.project.name === "mobile");
   await page.getByRole("button", { name: "Định dạng" }).first().click();
   await editor.click();
   await editor.pressSequentially("đoạn một");
