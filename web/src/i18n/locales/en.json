@@ -60,6 +60,14 @@
     "content": "Content",
     "guest": "Guest"
   },
+  "firstUse": {
+    "activity": "When someone mentions you, replies to you or invites you, it shows up here.",
+    "chat": "Choose people, write a message and send it. Your chats are listed here.",
+    "chatOff": "Your organisation has turned chat off for you. Chats of meetings you are in are listed here.",
+    "teams": "A team is a group of people with channels for their posts and files. Create one, or join one you were given a code for.",
+    "teamsJoin": "A team is a group of people with channels for their posts and files. Join one with a code, or ask an owner to add you.",
+    "teamsGuest": "A team is a group of people with channels for their posts and files. It shows up here once an owner adds you."
+  },
   "empty": {
     "events": {
       "title": "No events yet",

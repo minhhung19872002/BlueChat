@@ -60,6 +60,14 @@
     "content": "Nội dung",
     "guest": "Khách"
   },
+  "firstUse": {
+    "activity": "Khi có người nhắc tên, trả lời hoặc mời bạn, bạn sẽ thấy ở đây.",
+    "chat": "Chọn người, viết tin nhắn rồi gửi. Các chat của bạn nằm ở đây.",
+    "chatOff": "Tổ chức đã tắt chat đối với bạn. Chat của các cuộc họp bạn tham gia nằm ở đây.",
+    "teams": "Nhóm là nơi nhiều người có chung các kênh để đăng bài và để tệp. Hãy tạo nhóm, hoặc tham gia bằng mã bạn nhận được.",
+    "teamsJoin": "Nhóm là nơi nhiều người có chung các kênh để đăng bài và để tệp. Hãy tham gia bằng mã, hoặc nhờ chủ sở hữu thêm bạn.",
+    "teamsGuest": "Nhóm là nơi nhiều người có chung các kênh để đăng bài và để tệp. Nhóm hiện ở đây khi chủ sở hữu thêm bạn."
+  },
   "empty": {
     "events": {
       "title": "Chưa có sự kiện",
