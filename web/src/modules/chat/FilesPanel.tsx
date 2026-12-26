@@ -16,7 +16,7 @@ export function FilesPanel({ files, photos, loading, actions, picked, onPick }: 
   const { t } = useTranslation();
   // A file list, not a message: no conversation to show beside the file (T-824; MC1562279).
   return <FileBesideContext.Provider value={null}>{loading ? <p className="bc-chat-status">{t("app.loading")}</p>
-    : files.length === 0 ? <p className="bc-chat-status">{t(photos ? "files.nonePhotos" : "files.none")}</p>
+    : files.length === 0 ? <p className="bc-chat-status">{t(photos ? "files.nonePhotos" : onPick ? "files.noneHere" : "files.none")}</p>
     : <ul className="bc-files-list" aria-label={t(photos ? "chat.tab.photos" : "chat.tab.files")}>{files.map((file) => <li key={file.fileId} className={onPick ? "bc-file-pickable" : undefined}>
       {onPick && <input type="checkbox" className="bc-file-pick" aria-label={t("files.pick", { name: file.name })} checked={picked?.has(file.fileId) ?? false}
         onChange={() => onPick(file)} />}

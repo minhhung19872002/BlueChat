@@ -3,9 +3,9 @@ import { App as AntApp } from "antd";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, api } from "../../api/client";
-import { downloadZip } from "../../api/tus";
 import { NameClash, TransferKind, transferFiles, type ChannelPlace, type TransferChoice, type TransferOutcome, type TransferProgress } from "../../api/fileTransfer";
 import type { ChannelFolder, SharedFile, Team } from "../../api/types";
+import { downloadZip } from "../../store/downloads";
 import { askDlpReason } from "../files/askDlpReason";
 import { folderPaths } from "./ChannelFolders";
 import "../calendar/CalendarWorkspace.css";
@@ -67,7 +67,11 @@ export function FileTransferBar({ pick, from, folder, teams, canMove }: { pick: 
   const save = () => {
     const ids = (kind: number) => pick.chosen.filter((item) => item.kind === kind).map((item) => item.id);
     setDownload("running");
-    void downloadZip(from, ids(TransferKind.File), ids(TransferKind.Folder)).then(() => setDownload("none"),
+    // The server names it the same way.
+    const [only] = pick.chosen;
+    const name = pick.chosen.length === 1 && only?.kind === TransferKind.Folder ? only.name
+      : teams.find((team) => team.id === from.teamId)?.channels.find((channel) => channel.id === from.channelId)?.name ?? t("chat.tab.files");
+    void downloadZip({ teamId: from.teamId, channelId: from.channelId, fileIds: ids(TransferKind.File), folderIds: ids(TransferKind.Folder) }, `${name}.zip`).then(() => setDownload("none"),
       (error: unknown) => setDownload({ failed: error instanceof ApiError ? error.message : t("files.downloadFailed") }));
   };
   useEffect(() => { if (all.current) all.current.indeterminate = count > 0 && !pick.all; }, [count, pick.all]);

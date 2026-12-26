@@ -2,11 +2,12 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const { fileObjectUrl } = vi.hoisted(() => ({ fileObjectUrl: vi.fn() }));
-vi.mock("../api/tus", () => ({ fileObjectUrl }));
+const { filesZipUrl } = vi.hoisted(() => ({ filesZipUrl: vi.fn() }));
+vi.mock("../api/tus", () => ({ fileObjectUrl, filesZipUrl }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }) }));
 afterEach(cleanup);
 const { DownloadsButton } = await import("./DownloadsButton");
-const { downloadFile, useDownloads } = await import("../store/downloads");
+const { downloadFile, downloadZip, useDownloads } = await import("../store/downloads");
 
 describe("download manager (T-323)", () => {
   it("lists downloads with their state, opens with Ctrl+Alt+D and downloads a failed one again", async () => {
@@ -29,6 +30,20 @@ describe("download manager (T-323)", () => {
     expect(screen.getByText("downloads.empty")).toBeTruthy();
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("lists a ZIP under the server's name and makes it again (T-1004)", async () => {
+    window.URL.revokeObjectURL = vi.fn();
+    const zip = { teamId: "t", channelId: "c", fileIds: ["f"], folderIds: [] };
+    filesZipUrl.mockRejectedValueOnce(new Error("gone")).mockResolvedValueOnce({ url: "blob:z", name: "General.zip" });
+    useDownloads.setState({ entries: [], open: true });
+    render(<DownloadsButton />);
+    await act(async () => { await downloadZip(zip, "Files.zip").catch(() => undefined); });
+    fireEvent.click(screen.getByRole("button", { name: "downloads.retry" }));
+    await waitFor(() => expect(screen.getByRole("listitem").textContent).toContain("General.zipdownloads.state.done"));
+    expect(filesZipUrl).toHaveBeenCalledTimes(2);
+    expect(filesZipUrl).toHaveBeenLastCalledWith(zip);
+    act(() => useDownloads.setState({ entries: [], open: false }));
   });
 
   it("keeps each person's list on the device; one cut off by leaving the page shows as failed", async () => {

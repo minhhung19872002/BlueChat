@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { fileObjectUrl } from "../api/tus";
+import { fileObjectUrl, filesZipUrl, type FilesZip } from "../api/tus";
 import { markFileOpened } from "../api/fileOpens";
 
 /**
@@ -8,7 +8,9 @@ import { markFileOpened } from "../api/fileOpens";
  * the person who downloaded (so it is still there after a reload, and not shown to someone else signing in there); the bytes are
  * fetched with the person's session and handed to the browser, which saves them.
  */
-export interface DownloadEntry { id: string; fileId: string; name: string; startedAt: number; state: "downloading" | "done" | "failed" }
+export interface DownloadEntry { id: string; fileId: string; name: string; startedAt: number; state: "downloading" | "done" | "failed";
+  /** Several files and folders as one ZIP (T-1004) instead of `fileId`, which is then empty. */
+  zip?: FilesZip }
 
 interface DownloadsState {
   entries: DownloadEntry[];
@@ -61,16 +63,31 @@ const update = (id: string, change: Partial<DownloadEntry>) =>
 /** Fetches a file and has the browser save it, listing it in the download manager; rejects when the file could not be fetched. */
 export async function downloadFile(fileId: string, name: string): Promise<void> {
   markFileOpened(fileId);
+  await save({ fileId, name }, async () => ({ url: await fileObjectUrl(fileId), name }));
+}
+
+/** Files and folders of a channel as one ZIP (T-1004), listed as `name` until the server says what it is called. */
+export async function downloadZip(zip: FilesZip, name: string): Promise<void> {
+  await save({ fileId: "", name, zip }, async () => {
+    const made = await filesZipUrl(zip);
+    return { url: made.url, name: made.name ?? name };
+  });
+}
+
+/** The same download once more. */
+export const downloadAgain = (entry: DownloadEntry) => entry.zip ? downloadZip(entry.zip, entry.name) : downloadFile(entry.fileId, entry.name);
+
+async function save(what: Pick<DownloadEntry, "fileId" | "name" | "zip">, fetched: () => Promise<{ url: string; name: string }>): Promise<void> {
   const id = crypto.randomUUID();
-  useDownloads.setState((state) => ({ entries: [{ id, fileId, name, startedAt: Date.now(), state: "downloading" as const }, ...state.entries].slice(0, MAX_DOWNLOADS) }));
+  useDownloads.setState((state) => ({ entries: [{ id, ...what, startedAt: Date.now(), state: "downloading" as const }, ...state.entries].slice(0, MAX_DOWNLOADS) }));
   try {
-    const url = await fileObjectUrl(fileId);
+    const { url, name } = await fetched();
     const link = document.createElement("a");
     link.href = url;
     link.download = name;
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    update(id, { state: "done" });
+    update(id, { state: "done", name });
   } catch (error) {
     update(id, { state: "failed" });
     throw error;

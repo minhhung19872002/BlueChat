@@ -791,6 +791,7 @@
     "uploadFailed": "Chưa tải được tệp lên. Hãy thử lại.",
     "uploadBusy": "Đang tải lên…",
     "none": "Chưa có tệp nào được chia sẻ trong chat này.",
+    "noneHere": "Chưa có tệp nào ở đây.",
     "play": "Phát {name}",
     "uploading": "Đang tải lên… {percent}%",
     "nonePhotos": "Chưa có ảnh nào được chia sẻ trong chat này.",

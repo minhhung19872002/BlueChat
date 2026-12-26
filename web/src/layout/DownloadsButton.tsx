@@ -2,7 +2,7 @@ import { CheckCircleOutlined, CloseOutlined, DownloadOutlined, ExclamationCircle
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { dateFormat } from "../format";
-import { downloadFile, keepDownloadsFor, useDownloads } from "../store/downloads";
+import { downloadAgain, keepDownloadsFor, useDownloads } from "../store/downloads";
 import { useSession } from "../store/session";
 
 /** Opens and closes the download manager: Ctrl+Alt+D (T-323). */
@@ -48,7 +48,7 @@ export function DownloadsButton() {
           {entry.state === "downloading" ? <LoadingOutlined aria-hidden="true" /> : entry.state === "done" ? <CheckCircleOutlined aria-hidden="true" /> : <ExclamationCircleOutlined aria-hidden="true" />}
           <span className="bc-downloads-copy"><strong>{entry.name}</strong>
             <span>{t(`downloads.state.${entry.state}`)} · {time(entry.startedAt)}</span></span>
-          {entry.state !== "downloading" && <button type="button" className="bc-chat-action" onClick={() => { remove(entry.id); void downloadFile(entry.fileId, entry.name).catch(() => undefined); }}>
+          {entry.state !== "downloading" && <button type="button" className="bc-chat-action" onClick={() => { remove(entry.id); void downloadAgain(entry).catch(() => undefined); }}>
             {t(entry.state === "failed" ? "downloads.retry" : "downloads.again")}</button>}
           {entry.state !== "downloading" && <button type="button" className="bc-chat-more" aria-label={t("downloads.remove", { name: entry.name })} onClick={() => remove(entry.id)}><CloseOutlined aria-hidden="true" /></button>}
         </li>)}</ul>}

@@ -102,18 +102,14 @@ export async function fileBlob(fileId: string, hostId?: string): Promise<Blob> {
   return response.blob();
 }
 
-/** Files and folders of a channel as one ZIP (T-1004), handed to the browser to save under the name the server gives it. */
-export async function downloadZip(place: { teamId: string; channelId: string }, fileIds: string[], folderIds: string[]): Promise<void> {
-  const response = await send(`${config().apiUrl}/api/v1/files/zip`, "POST", { "Content-Type": "application/json" },
-    new Blob([JSON.stringify({ ...place, fileIds, folderIds })]));
+/** Files and folders of a channel's Files tab, as one ZIP. */
+export interface FilesZip { teamId: string; channelId: string; fileIds: string[]; folderIds: string[] }
+
+/** The ZIP as an object URL (T-1004), with the name the server gives it. */
+export async function filesZipUrl(zip: FilesZip): Promise<{ url: string; name: string | null }> {
+  const response = await send(`${config().apiUrl}/api/v1/files/zip`, "POST", { "Content-Type": "application/json" }, new Blob([JSON.stringify(zip)]));
   const named = /filename\*=UTF-8''([^;]+)/i.exec(response.headers.get("Content-Disposition") ?? "")?.[1];
-  const url = URL.createObjectURL(await response.blob());
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = named ? decodeURIComponent(named) : "files.zip";
-  link.click();
-  // The browser reads the address after the click.
-  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  return { url: URL.createObjectURL(await response.blob()), name: named ? decodeURIComponent(named) : null };
 }
 
 /** The image of a group chat as an object URL. */

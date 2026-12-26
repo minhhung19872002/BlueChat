@@ -8,7 +8,7 @@ import type { SharedFile, Team } from "../../api/types";
 
 const { transferFiles, channelFolders } = vi.hoisted(() => ({ transferFiles: vi.fn(), channelFolders: vi.fn() }));
 const { downloadZip } = vi.hoisted(() => ({ downloadZip: vi.fn() }));
-vi.mock("../../api/tus", () => ({ downloadZip }));
+vi.mock("../../store/downloads", () => ({ downloadZip }));
 vi.mock("../../api/fileTransfer", async (original) => ({ ...await original<object>(), transferFiles }));
 vi.mock("../../api/client", () => ({ request: vi.fn(), ApiError: class ApiError extends Error {}, api: { channelFolders } }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string, values?: { count?: number; name?: string }) => values?.count !== undefined ? `${key}:${values.count}`
@@ -69,7 +69,7 @@ describe("moving and copying from a channel's Files tab (T-988)", () => {
     fireEvent.click(button("files.downloadSelected"));
     expect(button("files.downloadSelected").disabled).toBe(true);
     expect((await screen.findByRole("alert")).textContent).toBe("files.downloadFailed");
-    expect(downloadZip).toHaveBeenCalledWith({ teamId: "t1", channelId: "c1" }, ["f2"], ["a"]);
+    expect(downloadZip).toHaveBeenCalledWith({ teamId: "t1", channelId: "c1", fileIds: ["f2"], folderIds: ["a"] }, "General.zip");
     fireEvent.click(button("files.downloadSelected"));
     await waitFor(() => expect(button("files.downloadSelected").disabled).toBe(false));
     expect(screen.queryByRole("alert")).toBeNull();

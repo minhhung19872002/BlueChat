@@ -791,6 +791,7 @@
     "uploadFailed": "The file was not uploaded. Try again.",
     "uploadBusy": "Uploading…",
     "none": "No files have been shared in this chat.",
+    "noneHere": "No files here yet.",
     "play": "Play {name}",
     "uploading": "Uploading… {percent}%",
     "nonePhotos": "No photos have been shared in this chat.",
