@@ -1815,6 +1815,14 @@
     "customDelete": "Xoá :{name}:"
   },
   "posts": {
+    "scheduled": "Bài đã hẹn giờ",
+    "scheduledPost": "Bài mới",
+    "scheduledReply": "Trả lời bài: {post}",
+    "scheduledText": "Nội dung sẽ gửi",
+    "scheduledLost": "Những bài này được hẹn giờ trong kênh bạn không còn mở được.",
+    "scheduleReply": "Hẹn giờ gửi trả lời",
+    "scheduleTimeInvalid": "Hãy chọn một thời điểm trong tương lai.",
+    "sendNow": "Gửi ngay",
     "discardDraft": "Bỏ bản nháp",
     "closeDraft": "Đóng, giữ bản nháp",
     "continueDraft": "Nháp: {text}",
@@ -2092,6 +2100,8 @@
     "urgentReminder": "Có tin khẩn đang chờ bạn đọc",
     "reminderDue": "Lời nhắc",
     "scheduledFailed": "Một tin nhắn hẹn giờ chưa gửi được",
+    "scheduledPostFailed": "Một bài hẹn giờ chưa gửi được",
+    "scheduledPostFailedBody": "Mở kênh để xem lý do, hẹn giờ khác hoặc xoá bài.",
     "scheduledFailedBody": "Mở cuộc trò chuyện để xem lý do, hẹn giờ khác hoặc xoá tin.",
     "replyFailed": "Chưa gửi được câu trả lời của bạn"
   },

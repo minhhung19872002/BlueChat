@@ -26,6 +26,8 @@ import { useSession } from "../../store/session";
 import { ChannelPosts, revealPostMessage } from "./ChannelPosts";
 import { isBlank, type PostDraft } from "./useKeptDraft";
 import { CHANNEL_DRAFTS_KEY, channelDraftsApi, type ChannelDraft } from "../../api/channelDrafts";
+import { SCHEDULED_POSTS_KEY, scheduledPostsApi } from "../../api/scheduledPosts";
+import { ScheduledPosts } from "./ScheduledPosts";
 import { PollDialog } from "../chat/PollDialog";
 import { PraiseDialog } from "../chat/PraiseDialog";
 import { praiseApi } from "../../api/praise";
@@ -200,6 +202,9 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
   // What I have written in channels and not sent (T-943).
   const channelDrafts = useQuery({ queryKey: CHANNEL_DRAFTS_KEY, queryFn: channelDraftsApi.list });
   // Posts whose every reply the user asked to see, as last loaded.
+  const scheduledPosts = useQuery({ queryKey: SCHEDULED_POSTS_KEY, queryFn: scheduledPostsApi.list });
+  const reloadScheduled = () => queryClient.invalidateQueries({ queryKey: SCHEDULED_POSTS_KEY });
+  const deleteScheduled = async (id: string) => { await scheduledPostsApi.remove(id); await reloadScheduled(); };
   const [fullPosts, setFullPosts] = useState<Record<string, ChannelPost>>({});
   const [newestFirst, setNewestFirst] = useState(() => localStorage.getItem("bc.posts.newestFirst") !== "false");
 
@@ -215,6 +220,9 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
         channels: team.channels.map((channel) => channelId === null || channel.id === channelId ? { ...channel, unread: false, mentioned: false } : channel) })));
       window.dispatchEvent(new Event(TEAMS_BADGE_REFRESH));
     }
+    // Mine changed on another device, or the server sent one or could not (T-986).
+    if (event.type === "channel.scheduled.changed" || event.type === "chat.scheduled.sent" || event.type === "chat.scheduled.failed")
+      void queryClient.invalidateQueries({ queryKey: SCHEDULED_POSTS_KEY });
     if (event.type === "channel.draft.changed") void queryClient.invalidateQueries({ queryKey: CHANNEL_DRAFTS_KEY });
     if (event.type === "channel.activity") {
       void queryClient.invalidateQueries({ queryKey: ["teams", (event.payload as { teamId?: string }).teamId ?? "none", "channel"] });
@@ -767,6 +775,20 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
         void message.success(t("chat.forwardSent"));
         void queryClient.invalidateQueries({ queryKey: ["chats"] });
       } }}
+    scheduled={{
+      items: (scheduledPosts.data ?? []).filter((item) => item.channelId === selected.channelId && (windowPost === null || item.postId === windowPost)),
+      onDelete: deleteScheduled,
+      ...(frozen ? {} : {
+        onSchedule: async (post) => { await scheduledPostsApi.schedule(selected.teamId, selected.channelId, post); void reloadScheduled(); },
+        onUpdate: async (id, subject, text, html, sendAt) => { await scheduledPostsApi.update(id, subject, text, html, sendAt); await reloadScheduled(); },
+        onSendNow: async (id) => {
+          await withDlpReason((reason) => scheduledPostsApi.sendNow(id, reason), askDlp);
+          await Promise.all([reloadScheduled(), queryClient.invalidateQueries({ queryKey: postsKey })]);
+          const postId = scheduledPosts.data?.find((item) => item.id === id)?.postId;
+          if (postId && fullPosts[postId]) await loadFull(postId);
+        },
+      }),
+    }}
     postChannels={frozen ? undefined : {
       thisChannel: { id: selected.channelId, label: t("posts.thisChannel") },
       load: async (postId) => (await api.postChannels(selected.teamId, selected.channelId, postId)).map((ref) => ref.channelId),
@@ -858,6 +880,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     </div>;
   }
 
+  const lostScheduled = (scheduledPosts.data ?? []).filter((item) => item.channelName === null);
   // The channel card (T-739).
   const cardOf = selected ? locate(selected.teamId, selected.channelId) : undefined;
   const channelCard = selected && cardOf ? <ChannelCard key={selected.channelId} teamId={selected.teamId} channelId={selected.channelId}
@@ -878,9 +901,13 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
       ? <ExternalChannelsPanel channels={externalChannels.data ?? []} formatTime={formatTime} onClose={() => setShowExternal(false)}
         invites={<ExternalTeamInvites invites={externalInvites.data ?? []}
           ownedTeams={list.filter((team) => team.myRole === TeamRole.Owner && !team.sharedOnly).map((team) => ({ id: team.id, name: team.name }))} />} /> : panelView} onTeamAction={onTeamAction} onMoveTeam={onMoveTeam} onMovePinned={onMovePinned} onChannelAction={onChannelAction}
-    followed={(showChannel) => <FollowedThreads onOpen={(post) => { showChannel(); setPanel(null); setShowExternal(false); setSelected({ teamId: post.teamId, channelId: post.channelId }); setOpenPost(post.postId);
+    followed={(showChannel) => <>
+      {/* What was scheduled in a channel I no longer read has no other place to say why it was not sent (T-986). */}
+      {teams.isSuccess && lostScheduled.length > 0 && <div className="bc-teams-lost"><p>{t("posts.scheduledLost")}</p>
+        <ScheduledPosts items={lostScheduled} formatTime={formatTime} onDelete={deleteScheduled} /></div>}
+      <FollowedThreads onOpen={(post) => { showChannel(); setPanel(null); setShowExternal(false); setSelected({ teamId: post.teamId, channelId: post.channelId }); setOpenPost(post.postId);
       // Opening the channel reads its replies; when it is open already, opening the post does.
-      if (post.unread > 0 && selected?.channelId === post.channelId) void markChannelActivityRead(post.channelId).catch(() => undefined); }} />}
+      if (post.unread > 0 && selected?.channelId === post.channelId) void markChannelActivityRead(post.channelId).catch(() => undefined); }} /></>}
     onMarkAllRead={() => void markAllChannelActivityRead().catch(() => undefined)}
     actions={isGuest ? null : <>
       {createAllowed && <button type="button" onClick={() => setPanel({ kind: "create" })}><PlusOutlined aria-hidden="true" />{t("teams.create")}</button>}

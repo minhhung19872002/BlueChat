@@ -1815,6 +1815,14 @@
     "customDelete": "Delete :{name}:"
   },
   "posts": {
+    "scheduled": "Scheduled posts",
+    "scheduledPost": "New post",
+    "scheduledReply": "Reply to: {post}",
+    "scheduledText": "Text to send",
+    "scheduledLost": "These were scheduled in a channel you can no longer open.",
+    "scheduleReply": "Schedule reply",
+    "scheduleTimeInvalid": "Choose a time in the future.",
+    "sendNow": "Send now",
     "discardDraft": "Discard draft",
     "closeDraft": "Close and keep draft",
     "continueDraft": "Draft: {text}",
@@ -2092,6 +2100,8 @@
     "urgentReminder": "An urgent message is waiting for you",
     "reminderDue": "Reminder",
     "scheduledFailed": "A scheduled message was not sent",
+    "scheduledPostFailed": "A scheduled post was not sent",
+    "scheduledPostFailedBody": "Open the channel to see why, send it at another time or delete it.",
     "scheduledFailedBody": "Open the chat to see why, send it at another time or delete it.",
     "replyFailed": "Your reply was not sent"
   },

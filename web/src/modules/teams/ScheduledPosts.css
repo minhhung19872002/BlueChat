@@ -1,0 +1,20 @@
+/* My scheduled posts and replies in a channel (T-986). */
+.bc-scheduled-posts { display: grid; gap: 0.5rem; padding: 0.7rem 1rem; border: 1px dashed var(--bc-border); border-radius: 0.8rem; background: var(--bc-surface); color: var(--bc-text); }
+.bc-scheduled-posts h3 { margin: 0; font-size: 0.95rem; }
+.bc-scheduled-posts ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.6rem; }
+.bc-scheduled-posts li { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.25rem; }
+.bc-scheduled-posts li + li { padding-block-start: 0.6rem; border-block-start: 1px solid var(--bc-border); }
+.bc-scheduled-posts p { margin: 0; overflow-wrap: anywhere; }
+.bc-scheduled-when { font-size: 0.85rem; color: var(--bc-textMuted); }
+.bc-scheduled-when strong { color: var(--bc-text); }
+.bc-scheduled-posts li.is-failed .bc-scheduled-when strong { color: var(--bc-danger); }
+.bc-scheduled-subject { font-weight: 600; }
+.bc-scheduled-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; white-space: pre-wrap; }
+.bc-scheduled-files { font-size: 0.85rem; color: var(--bc-textMuted); }
+.bc-scheduled-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin-block-start: 0.2rem; }
+.bc-scheduled-posts form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
+.bc-scheduled-posts form > input { border: 1px solid var(--bc-border); border-radius: 0.5rem; padding: 0.45rem 0.6rem; background: var(--bc-bg); color: var(--bc-text); font: inherit; font-weight: 600; min-inline-size: 0; }
+.bc-post-later { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; font-size: 0.85rem; min-inline-size: 0; }
+.bc-post-later input { max-inline-size: 100%; border: 1px solid var(--bc-border); border-radius: 0.5rem; padding: 0.35rem 0.5rem; background: var(--bc-bg); color: var(--bc-text); font: inherit; color-scheme: inherit; }
+.bc-post-reply > .bc-post-later { grid-column: 1 / -1; }
+.bc-teams-lost { margin: 0.5rem; }
