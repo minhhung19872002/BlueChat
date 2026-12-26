@@ -15,10 +15,12 @@ namespace BlueChat.Application.Features.Teams;
 
 /// <summary>A post of a channel with its newest replies (docs/00 D19): message 1 of the post's conversation is the post.
 /// <c>AnnouncementColor</c> is set for an announcement (T-079), whose headline is <c>Subject</c>. <c>ForwardingOff</c>: the team's label or
-/// the meeting the post announces keeps its messages from being forwarded (T-980).</summary>
+/// the meeting the post announces keeps its messages from being forwarded (T-980).
+/// <c>RepliesLimited</c>: only its writer and the channel's moderators may reply (T-987); <c>YouMayReply</c> whether that lets the caller.</summary>
 public sealed record ChannelPostDto(Guid PostId, string? Subject, MessageDto Post, int ReplyCount, DateTimeOffset LastActivityAt,
     IReadOnlyList<MessageDto> Replies, string? AnnouncementColor = null, bool Following = false, Guid? MeetingId = null, bool MeetingLive = false,
-    Guid? RepliedInPostId = null, Guid? CrossPostId = null, Guid? AnnouncementImageId = null, bool ForwardingOff = false);
+    Guid? RepliedInPostId = null, Guid? CrossPostId = null, Guid? AnnouncementImageId = null, bool ForwardingOff = false,
+    bool RepliesLimited = false, bool YouMayReply = true);
 
 /// <summary>Announcement banner colours. Microsoft: announcements are "only in channels"; "type a headline", then "Color
 /// scheme" or "Upload an image" (support.microsoft.com/en-us/teams/teams-channels/send-an-announcement-to-a-channel-in-microsoft-teams,
@@ -47,7 +49,7 @@ public sealed record GetChannelPost(Guid TeamId, Guid ChannelId, Guid PostId) : 
 public sealed record CreateChannelPost(Guid TeamId, Guid ChannelId, Guid ClientMessageId, string? Subject, string Text, string? Html,
     string? AnnouncementColor = null, IReadOnlyList<Guid>? AttachmentIds = null, PollDraft? Poll = null, string? Card = null, string? Via = null,
     string? DlpOverrideReason = null, Guid? RepliedInPostId = null, IReadOnlyList<ForwardSource>? Forward = null, Guid? CrossPostId = null,
-    Guid? AnnouncementImageId = null, bool ByApp = false) : IRequest<ChannelPostDto>;
+    Guid? AnnouncementImageId = null, bool ByApp = false, bool RepliesLimited = false) : IRequest<ChannelPostDto>;
 
 public sealed record ReplyToChannelPost(Guid TeamId, Guid ChannelId, Guid PostId, Guid ClientMessageId, string Text, string? Html,
     IReadOnlyList<Guid>? AttachmentIds = null, string? Card = null, string? Via = null, string? DlpOverrideReason = null, bool AlsoToChannel = false,
@@ -197,6 +199,34 @@ public sealed class ChannelPostAccess(BlueChatDbContext db, ICurrentUser current
     {
         ChannelModeration.Parse(channel.Moderation).RequireMayWrite(await RoleInTeamAsync(teamId, ct), currentUser.UserId, reply, writer);
     }
+
+    /// <summary>Who may reply to this post (T-987). Microsoft Learn "Communicate in channels" (learn.microsoft.com/en-us/training/modules/
+    /// collaborate-teams-channels-microsoft-teams/2-communicate-channels, updated 2026-10-26, read 2026-12-26): "You can decide who can reply to
+    /// your message. Select Everyone can reply and change it to You and moderators can reply". A connector or workflow answers for its owner and
+    /// has no more right than they do; a bot is a writer of its own and may answer only below its own posts.</summary>
+    public async Task RequireMayReplyAsync(Channel channel, Conversation post, CancellationToken ct, ChannelWriter writer = ChannelWriter.Person, string? via = null)
+    {
+        if (!post.RepliesLimited)
+        {
+            return;
+        }
+
+        var root = await db.Messages.AsNoTracking().Where(message => message.ConversationId == post.Id && message.Sequence == 1)
+            .Select(message => new { message.SenderId, message.ByApp, message.Via }).FirstOrDefaultAsync(ct);
+        var allowed = writer == ChannelWriter.Bot
+            ? root is { ByApp: true } && root.SenderId == currentUser.UserId && root.Via == via
+            : (root is { ByApp: false } && root.SenderId == currentUser.UserId) || await ModeratesAsync(channel, ct);
+        if (!allowed)
+        {
+            throw AppException.Forbidden("post_replies_limited");
+        }
+    }
+
+    /// <summary>Team owners and the moderators the channel names; in a private or shared channel its own owners.</summary>
+    private async Task<bool> ModeratesAsync(Channel channel, CancellationToken ct) =>
+        ChannelModeration.Parse(channel.Moderation).IsModerator(await RoleInTeamAsync(channel.TeamId, ct), currentUser.UserId)
+        || (channel.Type != ChannelType.Standard && await db.ChannelMembers.AnyAsync(member => member.ChannelId == channel.Id
+            && member.UserId == currentUser.UserId && member.Role == ChannelMemberRole.Owner, ct));
 
     /// <summary>Editing or deleting one's own channel messages (T-059): owners always; members and guests while the team allows it.</summary>
     public async Task RequireTeamMessageRightAsync(Team team, Func<TeamSettings, bool> right, CancellationToken ct)
@@ -383,6 +413,16 @@ public sealed class ChannelPostAccess(BlueChatDbContext db, ICurrentUser current
             && Meetings.MeetingOptionsDto.Read(meeting.Options) is { AllowForwarding: false } or { PreventCopying: true });
         var live = (await db.Calls.AsNoTracking().Where(c => ids.Contains(c.ConversationId) && c.State != CallState.Ended).Select(c => c.ConversationId)
             .ToListAsync(ct)).ToHashSet();
+        // Among posts with limited replies, those the caller may still reply to although they did not write them.
+        var moderated = new HashSet<Guid>();
+        foreach (var channelId in posts.Where(post => post.RepliesLimited).Select(post => post.ChannelId!.Value).Distinct())
+        {
+            if (await ModeratesAsync(await db.Channels.AsNoTracking().SingleAsync(channel => channel.Id == channelId, ct), ct))
+            {
+                moderated.Add(channelId);
+            }
+        }
+
         var windows = ids.ToDictionary(id => id, _ => new MessageViews.ReadWindow(0, null));
         var views = (await MessageViews.LoadAsync(db, [.. roots, .. latest], ct, windows)).ToDictionary(view => view.Id);
         return posts.Where(post => roots.Any(root => root.ConversationId == post.Id)).Select(post =>
@@ -392,7 +432,8 @@ public sealed class ChannelPostAccess(BlueChatDbContext db, ICurrentUser current
                 post.LastMessageAt ?? root.CreatedAt,
                 latest.Where(message => message.ConversationId == post.Id).Select(message => SendMessageHandler.ToDto(views[message.Id])).ToList(),
                 post.AnnouncementColor, following.Contains(post.Id), meetings.TryGetValue(post.Id, out var announced) ? announced.Id : null,
-                live.Contains(post.Id), post.RepliedInPostId, post.CrossPostId, post.AnnouncementImageId, ForwardingOff(post));
+                live.Contains(post.Id), post.RepliedInPostId, post.CrossPostId, post.AnnouncementImageId, ForwardingOff(post), post.RepliesLimited,
+                !post.RepliesLimited || (root.SenderId == currentUser.UserId && !root.ByApp) || moderated.Contains(post.ChannelId!.Value));
         }).ToList();
     }
 }
@@ -458,7 +499,7 @@ public sealed class CreateChannelPostHandler(BlueChatDbContext db, ICurrentUser 
         {
             Type = ConversationType.ChannelThread, Title = string.IsNullOrWhiteSpace(request.Subject) ? null : request.Subject.Trim(),
             TeamId = request.TeamId, ChannelId = request.ChannelId, AnnouncementColor = request.AnnouncementColor, RepliedInPostId = request.RepliedInPostId,
-            CrossPostId = request.CrossPostId, AnnouncementImageId = request.AnnouncementImageId,
+            CrossPostId = request.CrossPostId, AnnouncementImageId = request.AnnouncementImageId, RepliesLimited = request.RepliesLimited,
         };
         db.Conversations.Add(post);
         db.ConversationMembers.Add(new ConversationMember { ConversationId = post.Id, UserId = currentUser.UserId, Role = ConversationMemberRole.Owner, JoinedAt = clock.GetUtcNow() });
@@ -511,7 +552,8 @@ public sealed class ReplyToChannelPostHandler(IMessageStore store, ChannelPostAc
             await access.RequireMayWriteAsync(request.TeamId, channel, reply: false, ct, writer);
         }
 
-        await access.RequirePostAsync(request.TeamId, request.ChannelId, request.PostId, ct);
+        var post = await access.RequirePostAsync(request.TeamId, request.ChannelId, request.PostId, ct);
+        await access.RequireMayReplyAsync(channel, post, ct, writer, request.Via);
         await access.EnsureMemberAsync(request.PostId, ct);
         await access.BindFilesAsync(request.ChannelId, request.PostId, request.AttachmentIds, ct);
         var stored = await store.StoreAsync(new StoreMessageRequest(request.PostId, request.ClientMessageId, request.Text, MessageImportance.Normal,

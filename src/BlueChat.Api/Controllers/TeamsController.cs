@@ -95,7 +95,8 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
     [HttpPost("cross-post")]
     public async Task<ApiResponse<IReadOnlyList<ChannelPostDto>>> CrossPost(CrossPostRequest request, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new CrossPostChannels(request.ClientMessageId,
-            (request.Channels ?? []).Select(channel => new ChannelRef(channel.TeamId, channel.ChannelId)).ToList(), request.Subject, request.Text ?? "", request.Html), ct));
+            (request.Channels ?? []).Select(channel => new ChannelRef(channel.TeamId, channel.ChannelId)).ToList(), request.Subject, request.Text ?? "", request.Html,
+            request.RepliesLimited), ct));
 
     [HttpPost("{teamId:guid}/copy")]
     public async Task<ApiResponse<TeamDto>> Copy(Guid teamId, CopyTeamRequest request, CancellationToken ct) =>
@@ -290,7 +291,7 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<object>> SaveDraft(Guid teamId, Guid channelId, ChannelDraftRequest request, CancellationToken ct)
     {
         await mediator.Send(new SaveChannelDraft(teamId, channelId, request.PostId, request.Subject, request.Text, request.Html, request.Revision, request.Device,
-            request.FileIds, request.AnnouncementColor, request.BannerFileId, request.AlsoIn), ct);
+            request.FileIds, request.AnnouncementColor, request.BannerFileId, request.AlsoIn, request.RepliesLimited), ct);
         return ApiResponse.Ok<object>(new { saved = true });
     }
 
@@ -303,7 +304,7 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
     [HttpPost("{teamId:guid}/channels/{channelId:guid}/scheduled")]
     public async Task<ApiResponse<ScheduledPostDto>> Schedule(Guid teamId, Guid channelId, SchedulePostRequest request, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new ScheduleChannelPost(teamId, channelId, request.PostId, request.Text ?? "", request.SendAt, request.Html, request.Subject,
-            request.AnnouncementColor, request.AnnouncementImageId, request.AttachmentIds, request.AlsoToChannel), ct));
+            request.AnnouncementColor, request.AnnouncementImageId, request.AttachmentIds, request.AlsoToChannel, request.RepliesLimited), ct));
 
     /// <summary>Changes the subject, the text and the time; one that could not be sent waits again.</summary>
     [HttpPut("scheduled/{id:guid}")]
@@ -514,7 +515,7 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<ChannelPostDto>> CreatePost(Guid teamId, Guid channelId, ChannelPostRequest request, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new CreateChannelPost(teamId, channelId, request.ClientMessageId, request.Subject, request.Text ?? "", request.Html,
             request.AnnouncementColor, request.AttachmentIds, DlpOverrideReason: request.DlpOverrideReason, Forward: request.Forward,
-            AnnouncementImageId: request.AnnouncementImageId), ct));
+            AnnouncementImageId: request.AnnouncementImageId, RepliesLimited: request.RepliesLimited), ct));
 
     public sealed record MeetNowBody(string? Title, bool Video);
 
@@ -667,7 +668,8 @@ public sealed record ChannelFileFolderRequest(Guid? FolderId);
 public sealed record TeamImageRequest(Guid? FileId, int? Avatar = null);
 
 public sealed record ChannelDraftRequest(string Text, Guid? PostId = null, string? Subject = null, string? Html = null, long Revision = 0, string? Device = null,
-    IReadOnlyList<Guid>? FileIds = null, string? AnnouncementColor = null, Guid? BannerFileId = null, IReadOnlyList<Guid>? AlsoIn = null);
+    IReadOnlyList<Guid>? FileIds = null, string? AnnouncementColor = null, Guid? BannerFileId = null, IReadOnlyList<Guid>? AlsoIn = null,
+    bool RepliesLimited = false);
 
 public sealed record ChannelNoteRequest(string? Html, int BaseVersion);
 
@@ -680,7 +682,8 @@ public sealed record CrossPostTarget(Guid TeamId, Guid ChannelId);
 
 public sealed record CrossPostChannelsRequest(IReadOnlyList<CrossPostTarget>? Channels);
 
-public sealed record CrossPostRequest(Guid ClientMessageId, IReadOnlyList<CrossPostTarget>? Channels, string? Subject, string? Text, string? Html);
+public sealed record CrossPostRequest(Guid ClientMessageId, IReadOnlyList<CrossPostTarget>? Channels, string? Subject, string? Text, string? Html,
+    bool RepliesLimited = false);
 
 public sealed record ChannelModerationRequest(bool Enabled, bool EveryoneExceptGuestsCanPost, bool? MembersCanReply, IReadOnlyList<Guid>? Moderators,
     bool? BotsCanPost = null, bool? ConnectorsCanPost = null, bool? MembersCanPin = null);
@@ -693,14 +696,15 @@ public sealed record ChannelPreferenceRequest(bool? Hidden, bool? Pinned, bool? 
 /// <summary><c>DlpOverrideReason</c> (here and in replies and edits): why it goes out past a DLP policy that allows it (T-254).</summary>
 public sealed record ChannelPostRequest(Guid ClientMessageId, string? Subject, string? Text, string? Html, string? AnnouncementColor = null,
     IReadOnlyList<Guid>? AttachmentIds = null, string? DlpOverrideReason = null, IReadOnlyList<BlueChat.Infrastructure.Chat.ForwardSource>? Forward = null,
-    Guid? AnnouncementImageId = null);
+    Guid? AnnouncementImageId = null, bool RepliesLimited = false);
 
 /// <summary><c>AlsoToChannel</c>: "Thread and channel" in a threads layout channel (T-078).</summary>
 public sealed record ChannelReplyRequest(Guid ClientMessageId, string? Text, string? Html, IReadOnlyList<Guid>? AttachmentIds = null,
     string? DlpOverrideReason = null, bool AlsoToChannel = false);
 
 public sealed record SchedulePostRequest(DateTimeOffset SendAt, string? Text, string? Html = null, Guid? PostId = null, string? Subject = null,
-    string? AnnouncementColor = null, Guid? AnnouncementImageId = null, IReadOnlyList<Guid>? AttachmentIds = null, bool AlsoToChannel = false);
+    string? AnnouncementColor = null, Guid? AnnouncementImageId = null, IReadOnlyList<Guid>? AttachmentIds = null, bool AlsoToChannel = false,
+    bool RepliesLimited = false);
 
 public sealed record UpdateScheduledPostRequest(DateTimeOffset SendAt, string? Text, string? Html = null, string? Subject = null);
 

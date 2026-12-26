@@ -371,6 +371,7 @@
   "error.channel_pin_forbidden": "Bạn không được ghim bài trong kênh này.",
   "error.channel_pins_full": "Kênh đã ghim đủ số bài tối đa.",
   "error.channel_posts_moderated": "Chỉ người điều tiết được bắt đầu bài trong kênh này.",
+  "error.post_replies_limited": "Chỉ người viết bài này và người điều tiết kênh được trả lời.",
   "error.channel_replies_moderated": "Chỉ người điều tiết được trả lời trong kênh này.",
   "error.channel_moderation_unavailable": "Điều tiết chỉ dùng cho kênh chuẩn, trừ kênh đầu tiên.",
   "error.announcement_invalid": "Thông báo cần dòng tiêu đề và một trong các màu có sẵn.",

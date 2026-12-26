@@ -371,6 +371,7 @@
   "error.channel_pin_forbidden": "You can't pin posts in this channel.",
   "error.channel_pins_full": "This channel has as many pinned posts as it can hold.",
   "error.channel_posts_moderated": "Only moderators start posts in this channel.",
+  "error.post_replies_limited": "Only the writer of this post and the channel's moderators can reply to it.",
   "error.channel_replies_moderated": "Only moderators reply in this channel.",
   "error.channel_moderation_unavailable": "Moderation is for standard channels other than the first one.",
   "error.announcement_invalid": "An announcement needs a headline and one of the offered colours.",

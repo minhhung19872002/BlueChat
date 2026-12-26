@@ -20,12 +20,13 @@ namespace BlueChat.Application.Features.Teams;
 /// time before it's posted." The names are null once the writer no longer reads the channel.</summary>
 public sealed record ScheduledPostDto(Guid Id, Guid TeamId, Guid ChannelId, Guid? PostId, string? TeamName, string? ChannelName, string? PostTitle,
     string? Subject, string Text, string? Html, DateTimeOffset SendAt, ScheduledMessageStatus Status, string? FailureCode, string? FailureReason,
-    string? AnnouncementColor, IReadOnlyList<DraftFileDto> Files, bool AlsoToChannel);
+    string? AnnouncementColor, IReadOnlyList<DraftFileDto> Files, bool AlsoToChannel, bool RepliesLimited);
 
 public sealed record GetMyScheduledPosts : IRequest<IReadOnlyList<ScheduledPostDto>>;
 
 public sealed record ScheduleChannelPost(Guid TeamId, Guid ChannelId, Guid? PostId, string Text, DateTimeOffset SendAt, string? Html = null, string? Subject = null,
-    string? AnnouncementColor = null, Guid? AnnouncementImageId = null, IReadOnlyList<Guid>? AttachmentIds = null, bool AlsoToChannel = false)
+    string? AnnouncementColor = null, Guid? AnnouncementImageId = null, IReadOnlyList<Guid>? AttachmentIds = null, bool AlsoToChannel = false,
+    bool RepliesLimited = false)
     : IRequest<ScheduledPostDto>;
 
 /// <summary>Changes the subject, text and time; the files and the other choices stay. One that could not be sent waits again.</summary>
@@ -48,6 +49,7 @@ public sealed class ScheduleChannelPostValidator : AbstractValidator<ScheduleCha
         RuleFor(request => request.AnnouncementColor).Null().When(request => request.PostId is not null).WithErrorCode("announcement_invalid");
         RuleFor(request => request.AnnouncementImageId).Null().When(request => request.PostId is not null).WithErrorCode("announcement_invalid");
         RuleFor(request => request.AlsoToChannel).Equal(false).When(request => request.PostId is null).WithErrorCode("message_invalid");
+        RuleFor(request => request.RepliesLimited).Equal(false).When(request => request.PostId is not null).WithErrorCode("message_invalid");
     }
 }
 
@@ -83,7 +85,8 @@ public sealed class ScheduledPosts(BlueChatDbContext db, ICurrentUser currentUse
             ? new ReplyToChannelPost(row.TeamId!.Value, row.ChannelId!.Value, row.ConversationId, row.ClientMessageId, draft.Text, draft.Html, post.AttachmentIds,
                 DlpOverrideReason: dlpOverrideReason, AlsoToChannel: post.AlsoToChannel)
             : new CreateChannelPost(row.TeamId!.Value, row.ChannelId!.Value, row.ClientMessageId, post.Subject, draft.Text, draft.Html, post.AnnouncementColor,
-                post.AttachmentIds, DlpOverrideReason: dlpOverrideReason, AnnouncementImageId: post.AnnouncementImageId);
+                post.AttachmentIds, DlpOverrideReason: dlpOverrideReason, AnnouncementImageId: post.AnnouncementImageId,
+                RepliesLimited: post.RepliesLimited);
     }
 
     /// <summary>Refuses now what would be refused for certain later: no right to write here, a post that is gone, a body or files that
@@ -106,7 +109,7 @@ public sealed class ScheduledPosts(BlueChatDbContext db, ICurrentUser currentUse
         await access.RequireMayWriteAsync(teamId, channel, reply2, ct);
         if (reply2)
         {
-            await access.RequirePostAsync(teamId, channelId, row.ConversationId, ct);
+            await access.RequireMayReplyAsync(channel, await access.RequirePostAsync(teamId, channelId, row.ConversationId, ct), ct);
             if (draft.Post?.AlsoToChannel == true)
             {
                 if (channel.Layout != ChannelLayout.Threads)
@@ -172,7 +175,7 @@ public sealed class ScheduledPosts(BlueChatDbContext db, ICurrentUser currentUse
                 row.FailureCode is { } code ? JsonStringLocalizerFactory.Get("error." + code, CultureInfo.CurrentUICulture) : null,
                 draft.Post?.AnnouncementColor,
                 [.. (draft.Post?.AttachmentIds ?? []).Where(files.ContainsKey).Select(id => new DraftFileDto(id, files[id]))],
-                draft.Post?.AlsoToChannel == true);
+                draft.Post?.AlsoToChannel == true, draft.Post?.RepliesLimited == true);
         }).ToList();
     }
 }
@@ -197,7 +200,7 @@ public sealed class ScheduleChannelPostHandler(BlueChatDbContext db, ICurrentUse
     {
         var draft = new ScheduledDraft(request.Text, MessageImportance.Normal, null, request.Html, new ScheduledPostDraft(
             string.IsNullOrWhiteSpace(request.Subject) ? null : request.Subject.Trim(), request.AnnouncementColor, request.AnnouncementImageId,
-            request.AttachmentIds is { Count: > 0 } files ? files : null, request.AlsoToChannel));
+            request.AttachmentIds is { Count: > 0 } files ? files : null, request.AlsoToChannel, request.RepliesLimited));
         var row = new ScheduledMessage
         {
             TeamId = request.TeamId, ChannelId = request.ChannelId, ConversationId = request.PostId ?? request.ChannelId, SenderId = currentUser.UserId,

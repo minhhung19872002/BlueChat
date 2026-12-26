@@ -125,6 +125,18 @@ public sealed class OutgoingWebhookTests(StackFixture stack) : IAsyncLifetime
             activity.GetProperty("conversation").GetProperty("id").GetString(), activity.GetProperty("channelData").GetProperty("team").GetProperty("name").GetString())
             .Should().Be(("message", "Member", postId.ToString("N"), "Ops"));
 
+        // T-987: where only the writer and moderators may reply, its answer is not posted, although a team owner made the webhook.
+        var limited = (await DataAsync(await member.Client.PostAsJsonAsync($"{channel}/posts",
+            new { clientMessageId = Guid.CreateVersion7(), text = "@Echo only read this", repliesLimited = true }))).GetProperty("postId").GetGuid();
+        for (var i = 0; i < 60 && _received.IsEmpty; i++)
+        {
+            await Task.Delay(200);
+        }
+
+        _received.TryDequeue(out _).Should().BeTrue("the service heard the mention");
+        await Task.Delay(1000);
+        (await RepliesAsync(member, channel, limited, 0)).Should().BeEmpty();
+
         // In a reply, mentioning the card one: a card answer. A message without a mention, or the answer itself, calls nothing.
         await DataAsync(await member.Client.PostAsJsonAsync($"{channel}/posts/{postId}/replies", new { clientMessageId = Guid.CreateVersion7(), text = "@card status?" }));
         replies = await RepliesAsync(member, channel, postId, 3);

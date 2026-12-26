@@ -265,6 +265,9 @@ public sealed class Conversation : Entity
     /// <summary>An announcement's uploaded banner image (T-079), a file of the post; shown instead of the colour.</summary>
     public Guid? AnnouncementImageId { get; set; }
 
+    /// <summary>Only the writer of this channel post and the channel's moderators may reply (T-987); chosen when it is posted.</summary>
+    public bool RepliesLimited { get; set; }
+
     /// <summary>A channel message that is also a reply in this thread ("Thread and channel", T-078): it leads back there.</summary>
     public Guid? RepliedInPostId { get; set; }
 

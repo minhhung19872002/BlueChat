@@ -19,7 +19,7 @@ public sealed record ScheduledDraft(string Text, MessageImportance Importance, G
 
 /// <summary>What else a scheduled channel post or reply carries (T-986). <c>AlsoToChannel</c>: a reply for "Thread and channel" (T-078).</summary>
 public sealed record ScheduledPostDraft(string? Subject = null, string? AnnouncementColor = null, Guid? AnnouncementImageId = null,
-    IReadOnlyList<Guid>? AttachmentIds = null, bool AlsoToChannel = false);
+    IReadOnlyList<Guid>? AttachmentIds = null, bool AlsoToChannel = false, bool RepliesLimited = false);
 
 /// <summary>Sends a scheduled channel post or reply as the current user, through the same requests as one written now (T-986).</summary>
 public interface IScheduledPostSender

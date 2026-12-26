@@ -3357,3 +3357,12 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   vẫn thấy bài của mình trên danh sách nhóm nhưng không thấy tên nhóm, tên kênh.
 - Tệp của bài đang chờ không bị dọn như tệp tải lên bỏ quên.
 - Đăng nhiều kênh cùng lúc không hẹn giờ được: mỗi kênh có luật riêng, một nửa có thể bị từ chối khi người viết không còn ở đó để quyết định.
+
+## D149. Bài đăng chỉ cho người viết và người điều tiết trả lời (2026-12-26, T-987)
+- Lưu ở bài (`conversations.replies_limited`), chọn lúc đăng và không đổi sau đó. Mọi câu trả lời trong kênh đều đi qua một lệnh nên luật chỉ đặt ở đó;
+  bài hẹn giờ xét thêm một lần lúc hẹn để từ chối sớm.
+- Được trả lời: người viết bài, chủ nhóm, người điều tiết ghi trong kênh (kể cả khi kênh chưa bật điều tiết), và chủ kênh của kênh riêng tư hoặc dùng chung.
+  Luật này chỉ siết thêm: kênh đã khoá trả lời thì người viết bài cũng không trả lời được.
+- Quy trình trả lời thay chủ của nó nên có đúng quyền của người đó. Bot và webhook đi là người viết riêng dù tin lưu dưới tên người thêm nó: chỉ trả lời
+  được dưới bài của chính nó. Nếu không, nhắc một webhook do chủ nhóm tạo sẽ là đường vòng qua luật.
+- Thư gửi tới kênh và tin chuyển tiếp luôn thành bài mới nên không liên quan.
