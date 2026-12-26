@@ -95,14 +95,18 @@
   color: #f4f7fb;
   box-shadow: 0 0.5rem 2rem rgb(0 0 0 / 35%);
   max-inline-size: 22rem;
+  /* All its lines and replies may be more than the screen: it scrolls, its buttons stay reachable (BUG-290). */
+  max-block-size: calc(100dvh - 5.5rem);
+  overflow-y: auto;
 }
 
 /* "Large window" for incoming calls (T-771): in the middle of the screen, bigger. */
 .bc-call-incoming-large {
   inset-inline: 0;
-  inset-block-start: 30%;
-  margin-inline: auto;
-  max-inline-size: 30rem;
+  inset-block: 4.5rem 1rem;
+  margin: auto;
+  block-size: fit-content;
+  max-inline-size: min(30rem, calc(100vw - 2rem));
   padding: 2rem;
   font-size: 1.15rem;
   text-align: center;
@@ -113,14 +117,14 @@
 .bc-call-incoming p { margin: 0 0 0.75rem; }
 .bc-call-incoming-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .bc-call-incoming-actions button { border: 0; border-radius: 0.5rem; padding: 0.4rem 0.8rem; cursor: pointer; color: #fff; }
-.bc-call-accept { background: #2f9e5b; }
-.bc-call-decline { background: #d64545; }
+.bc-call-accept { background: #24783f; }
+.bc-call-decline { background: #c23636; }
 .bc-call-reply { background: #2c3d58; }
-.bc-call-replies { display: grid; gap: 0.4rem; margin-block-start: 0.75rem; }
+.bc-call-replies { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.4rem; margin-block-start: 0.75rem; }
 .bc-call-replies > button { text-align: start; border: 0; border-radius: 0.5rem; padding: 0.4rem 0.6rem; background: #1c2a40; color: inherit; cursor: pointer; }
 .bc-call-replies form { display: flex; gap: 0.4rem; }
 .bc-call-replies input { flex: 1; min-inline-size: 0; padding: 0.35rem 0.5rem; border-radius: 0.4rem; border: 0; }
-.bc-call-replies form button { border: 0; border-radius: 0.4rem; padding: 0.35rem 0.7rem; background: #2f9e5b; color: #fff; cursor: pointer; }
+.bc-call-replies form button { border: 0; border-radius: 0.4rem; padding: 0.35rem 0.7rem; background: #24783f; color: #fff; cursor: pointer; }
 
 .bc-call-error {
   position: fixed;
@@ -783,7 +787,7 @@
 .bc-lobby-chat ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; max-block-size: 12rem; overflow: auto; }
 .bc-call-lobby-list .bc-lobby-chat li, .bc-lobby-chat li { display: block; }
 .bc-lobby-chat li p { margin: 0.1rem 0 0; overflow-wrap: anywhere; white-space: pre-wrap; }
-.bc-lobby-chat time { opacity: 0.7; font-size: 0.8em; }
+.bc-lobby-chat time { opacity: 0.8; font-size: 0.8em; }
 .bc-lobby-chat-empty { margin: 0; opacity: 0.75; font-size: 0.85rem; }
 .bc-lobby-chat form { display: flex; gap: 0.4rem; }
 .bc-lobby-chat input { flex: 1 1 auto; min-inline-size: 0; border-radius: 0.4rem; border: 1px solid currentColor; padding: 0.3rem 0.5rem; background: transparent; color: inherit; }
@@ -896,6 +900,11 @@
 /* Emojis on a question (T-873). */
 .bc-call-qa-reactions { display: inline-flex; flex-wrap: wrap; gap: 0.25rem; align-items: center; }
 .bc-call-qa-reactions [aria-pressed="true"] { outline: 1px solid currentColor; }
+.bc-call-qa-reactions > [role="menu"] { display: inline-flex; flex-wrap: wrap; gap: 0.25rem; }
+/* "Ask anonymously" on a line of its own, so the question's box keeps the width (BUG-289). */
+.bc-call-qa .bc-qa-anonymous { flex: 1 1 100%; display: flex; align-items: center; gap: 0.4rem; }
+.bc-call-qa .bc-qa-anonymous input { flex: none; margin: 0; }
+@media (max-width: 720px) { .bc-call-qa :is(button, .bc-qa-anonymous) { min-block-size: 2rem; } }
 /* Over the lobby notice: on a phone the choice opened behind it. */
 .bc-call-record-choice { position: relative; z-index: 3; padding: 0.6rem 0.75rem; border-radius: 0.75rem; background: #1c2a40; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.5rem; margin: 0.25rem auto; }
 .bc-call-record-choice label { display: flex; align-items: center; gap: 0.5rem; }
