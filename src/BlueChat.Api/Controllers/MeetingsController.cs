@@ -272,6 +272,22 @@ public sealed class MeetingsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<MeetingDto>> CancelOccurrence(Guid meetingId, [FromQuery] DateTimeOffset occurrence, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new CancelOccurrence(meetingId, occurrence), ct));
 
+    /// <summary>A series from one of its occurrences on (T-1009): what changing "this and all following" starts from.</summary>
+    [HttpGet("{meetingId:guid}/following")]
+    public async Task<ApiResponse<MeetingDto>> Following(Guid meetingId, [FromQuery] DateTimeOffset occurrence, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetFollowing(meetingId, occurrence), ct));
+
+    /// <summary>Change an occurrence and all after it (T-1009): they become a series of their own, which is returned; those before stay as they were.</summary>
+    [HttpPut("{meetingId:guid}/following")]
+    public async Task<ApiResponse<MeetingDto>> ChangeFollowing(Guid meetingId, [FromQuery] DateTimeOffset occurrence, MeetingBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new ChangeFollowing(meetingId, occurrence, new UpdateMeeting(meetingId, body.Title ?? "", body.DescriptionHtml, body.StartAt,
+            body.EndAt, body.TimeZone ?? "", body.Recurrence, body.Invitees ?? [], Location: body.Location, AllDay: body.AllDay)), ct));
+
+    /// <summary>Cancel an occurrence and all after it (T-1009): the series ends before it.</summary>
+    [HttpPost("{meetingId:guid}/following/cancel")]
+    public async Task<ApiResponse<MeetingDto>> CancelFollowing(Guid meetingId, [FromQuery] DateTimeOffset occurrence, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new CancelFollowing(meetingId, occurrence), ct));
+
     /// <summary>The meeting's Q&amp;A (T-172): published questions, plus my own waiting ones (all of them for the organiser).</summary>
     [HttpGet("{meetingId:guid}/questions")]
     public async Task<ApiResponse<IReadOnlyList<MeetingQuestionDto>>> Questions(Guid meetingId, CancellationToken ct) =>

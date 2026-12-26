@@ -33,7 +33,7 @@ function plainText(html: string | null): string {
   return (new DOMParser().parseFromString(html, "text/html").body.textContent ?? "").trim();
 }
 
-export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreated, initialChannel = "", owner, from, edit }: {
+export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreated, initialChannel = "", owner, from, edit, following }: {
   /** Minutes since midnight of the time chosen on the calendar's grid (T-957); 09:00 otherwise. */
   startMinute?: number;
   day: Date; timeZone: string; onClose: () => void; onCreated: (meeting: Meeting) => void;
@@ -52,6 +52,8 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
   edit?: Meeting;
   /** Scheduled on someone else's calendar I may edit (T-560): theirs, without a room; in one of my channels the owner is in too (T-833). */
   owner?: { userId: string; name: string };
+  /** With edit, a series from this occurrence on (T-1009): it and all after it are changed, those before stay. */
+  following?: string;
   /** "teamId/channelId": scheduled from that channel's calendar (T-547). */
   initialChannel?: string;
 }) {
@@ -167,13 +169,13 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
           onClose();
           return;
         }
-        const updated = await agenda.send((change) => meetingsApi.update(edit.id, {
+        const update = {
           title: title.trim(), descriptionHtml, ...(location.trim() !== (edit.location ?? "") ? { location: location.trim() } : {}), ...span, timeZone: when.zone, ...(when.allDay || edit.allDay ? { allDay: when.allDay } : {}),
           recurrence: repeat === "keep" || !series ? edit.recurrence : rule,
           invitees: invitees.map((i) => (i.userId ? { userId: i.userId, required: i.required } : { email: i.email, required: i.required })),
-          ...change,
-        }));
-        onCreated(updated);
+        };
+        onCreated(following ? await meetingsApi.changeFollowing(edit.id, following, update)
+          : await agenda.send((change) => meetingsApi.update(edit.id, { ...update, ...change })));
         onClose();
         return;
       }
@@ -222,12 +224,12 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
     );
   }
 
-  const heading = t(!edit ? "meeting.new" : series ? "meeting.editSeries" : one ? "meeting.editOne" : "meeting.editTitle");
+  const heading = t(!edit ? "meeting.new" : following ? "meeting.editFollowing" : series ? "meeting.editSeries" : one ? "meeting.editOne" : "meeting.editTitle");
   return (
     <div className="bc-meeting-dialog" role="dialog" aria-label={heading}>
       <h2>{heading}</h2>
       {one && <p className="bc-meeting-note">{t("meeting.editOneHint")}</p>}
-      {series && <p className="bc-meeting-note">{t("meeting.editSeriesHint")}</p>}
+      {series && <p className="bc-meeting-note">{t(following ? "meeting.editFollowingHint" : "meeting.editSeriesHint")}</p>}
       {!edit && (templates.data?.length ?? 0) > 0 && <label>{t("meeting.template")}
         <select value={template} onChange={(e) => setTemplate(e.target.value)}>
           <option value="">{t("meeting.templateNone")}</option>
@@ -304,7 +306,7 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
       </label>}
       <label>{t("meeting.location")}<input value={location} maxLength={256} title={t("meeting.locationHint")} onChange={(e) => setLocation(e.target.value)} /></label>
       <label>{t("meeting.details")}<textarea value={details} maxLength={4000} onChange={(e) => setDetails(e.target.value)} /></label>
-      {!one && (owner || notesAllowed) && agenda.field(named, invitees.some((i) => !i.userId), () => { if (canSend) void create(); })}
+      {!one && !following && (owner || notesAllowed) && agenda.field(named, invitees.some((i) => !i.userId), () => { if (canSend) void create(); })}
       {error && <p role="alert">{error}</p>}
       <div className="bc-meeting-actions">
         <button type="button" onClick={onClose}>{t("meeting.cancelEdit")}</button>

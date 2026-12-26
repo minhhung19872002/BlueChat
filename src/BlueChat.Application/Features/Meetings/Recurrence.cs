@@ -85,6 +85,32 @@ public static class Recurrence
     public static IReadOnlyList<DateTimeOffset> Occurrences(DateTimeOffset start, string timeZone, string rrule, DateTimeOffset from, DateTimeOffset to,
         int limit = 500) => [.. Starts(start, timeZone, Parse(rrule), to).Where(o => o >= from).Take(limit)];
 
+    /// <summary>How many occurrences come before the one that starts at <paramref name="occurrence"/>; null when the rule makes none then.</summary>
+    public static int? CountBefore(DateTimeOffset start, string timeZone, string rrule, DateTimeOffset occurrence)
+    {
+        var before = 0;
+        foreach (var at in Starts(start, timeZone, Parse(rrule), occurrence.AddMinutes(1)))
+        {
+            if (at == occurrence)
+            {
+                return before;
+            }
+
+            before++;
+        }
+
+        return null;
+    }
+
+    /// <summary>The rule from a later occurrence on (T-1009): one that ends after a number of them has those <paramref name="before"/> it less.</summary>
+    public static string Without(string rrule, int before) => string.Join(';', rrule.Split(';').Select(part => part.StartsWith("COUNT=", StringComparison.Ordinal)
+        ? "COUNT=" + (int.Parse(part[6..], CultureInfo.InvariantCulture) - before).ToString(CultureInfo.InvariantCulture) : part));
+
+    /// <summary>The rule ending at <paramref name="last"/> (T-1009) instead of where it did.</summary>
+    public static string Until(string rrule, DateTimeOffset last) => string.Join(';', rrule.Split(';')
+        .Where(part => !part.StartsWith("COUNT=", StringComparison.Ordinal) && !part.StartsWith("UNTIL=", StringComparison.Ordinal))
+        .Append("UNTIL=" + last.UtcDateTime.ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture)));
+
     /// <summary>Every occurrence start (UTC) before <paramref name="to"/>, in order.</summary>
     private static IEnumerable<DateTimeOffset> Starts(DateTimeOffset start, string timeZone, Rule rule, DateTimeOffset to)
     {

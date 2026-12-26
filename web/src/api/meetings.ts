@@ -426,6 +426,11 @@ export const meetingsApi = {
   /** One occurrence of a recurring meeting only (T-141). */
   cancelOccurrence: (id: string, occurrence: string) =>
     request<Meeting>("POST", `/api/v1/meetings/${id}/occurrences/cancel?occurrence=${encodeURIComponent(occurrence)}`),
+  /** The series from one occurrence on (T-1009), to change or cancel "this and all following"; changing them makes a series of its own. */
+  following: (id: string, occurrence: string) => request<Meeting>("GET", `/api/v1/meetings/${id}/following?occurrence=${encodeURIComponent(occurrence)}`),
+  changeFollowing: (id: string, occurrence: string, input: Pick<MeetingInput, "title" | "descriptionHtml" | "startAt" | "endAt" | "timeZone" | "recurrence" | "invitees" | "location" | "allDay">) =>
+    request<Meeting>("PUT", `/api/v1/meetings/${id}/following?occurrence=${encodeURIComponent(occurrence)}`, input),
+  cancelFollowing: (id: string, occurrence: string) => request<Meeting>("POST", `/api/v1/meetings/${id}/following/cancel?occurrence=${encodeURIComponent(occurrence)}`),
   moveOccurrence: (id: string, occurrence: string, startAt: Date, endAt: Date) =>
     request<Meeting>("PUT", `/api/v1/meetings/${id}/occurrences?occurrence=${encodeURIComponent(occurrence)}`,
       { startAt: startAt.toISOString(), endAt: endAt.toISOString() }),

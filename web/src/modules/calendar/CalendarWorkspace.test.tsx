@@ -30,8 +30,13 @@ vi.mock("../../api/meetings", async (original) => ({
     cancelOccurrence: (id: string, at: string) => cancelOccurrence(id, at),
     editOccurrence: (id: string, at: string, change: object) => editOccurrence(id, at, change),
     moveOccurrence: (id: string, at: string, start: Date, end: Date) => moveOccurrence(id, at, start, end),
+    following: (id: string, at: string) => following(id, at), changeFollowing: (id: string, at: string, body: unknown) => changeFollowing(id, at, body),
+    cancelFollowing: (id: string, at: string) => cancelFollowing(id, at),
     get: (id: string) => getMeeting(id), recap: (id: string) => getRecap(id) },
 }));
+const following = vi.fn((_id: string, _at: string): Promise<unknown> => Promise.reject(new Error("not found")));
+const changeFollowing = vi.fn((_id: string, _at: string, _body: unknown) => Promise.resolve({}));
+const cancelFollowing = vi.fn((_id: string, _at: string) => Promise.resolve({}));
 const joinInfo = vi.fn((_id: string) => Promise.resolve({ joinCode: "123456789012", link: "https://chat.test/meet/123456789012#k=S3cret", passcode: null, canRenew: false }));
 const getRecap = vi.fn((_id: string): Promise<unknown> => Promise.reject(new Error("not found")));
 const getMeeting = vi.fn((_id: string): Promise<unknown> => Promise.reject(new Error("forbidden")));
@@ -694,6 +699,36 @@ describe("calendar", () => {
     expect(details.querySelector("[onerror]")).toBeNull();
     // Each with their picture, here initials (T-970).
     expect(within(details).getAllByRole("listitem", { hidden: true }).map((li) => li.textContent)).toEqual(["MMe Accepted", "Gguest@example.com Not answered · Optional"]);
+    vi.useRealTimers();
+  });
+
+  it("lets the organiser edit or cancel an occurrence and all after it (T-1009)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-02T03:00:00Z") });
+    const row = meeting({ organizerId: "me", recurrence: "FREQ=WEEKLY;BYDAY=WE;COUNT=6", startAt: "2026-12-02T02:00:00Z", endAt: "2026-12-02T02:30:00Z",
+      occurrenceStart: "2026-12-02T02:00:00Z" });
+    list.mockResolvedValue([row]);
+    following.mockResolvedValue({ ...row, occurrenceStart: null, recurrence: "FREQ=WEEKLY;BYDAY=WE;COUNT=4" });
+    const confirmed = vi.fn(() => false);
+    vi.stubGlobal("confirm", confirmed);
+    renderCalendar();
+    await openMore("Sprint review");
+    fireEvent.click(await screen.findByRole("button", { name: "Cancel this and all following" }));
+    expect(confirmed).toHaveBeenCalledTimes(1);
+    expect(cancelFollowing).not.toHaveBeenCalled();
+    confirmed.mockReturnValue(true);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel this and all following" }));
+    await waitFor(() => expect(cancelFollowing).toHaveBeenCalledWith("m1", "2026-12-02T02:00:00Z"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit this and all following" }));
+    const form = await screen.findByRole("dialog", { name: "Edit this and all following" });
+    expect(following).toHaveBeenCalledWith("m1", "2026-12-02T02:00:00Z");
+    expect(within(form).getByText(/Earlier occurrences stay as they are/)).toBeTruthy();
+    fireEvent.change(within(form).getByLabelText("Title"), { target: { value: "Sprint review, new team" } });
+    update.mockClear();
+    fireEvent.click(within(form).getByRole("button", { name: "Send update" }));
+    await waitFor(() => expect(changeFollowing).toHaveBeenCalledWith("m1", "2026-12-02T02:00:00Z",
+      expect.objectContaining({ title: "Sprint review, new team", startAt: "2026-12-02T02:00:00.000Z", recurrence: "FREQ=WEEKLY;BYDAY=WE;COUNT=4" })));
+    expect(update).not.toHaveBeenCalled();
     vi.useRealTimers();
   });
 

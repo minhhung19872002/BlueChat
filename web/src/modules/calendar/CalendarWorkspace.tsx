@@ -131,6 +131,8 @@ export function CalendarWorkspace() {
   const [duplicating, setDuplicating] = useState<Meeting | null>(null);
   // "Send update" (T-796): editing one of my one-off meetings, or a meeting dragged to a new time waiting to be sent.
   const [editing, setEditing] = useState<Meeting | null>(null);
+  // The occurrence from which the series being edited is changed (T-1009).
+  const [editingFrom, setEditingFrom] = useState<string>();
   const [dragged, setDragged] = useState<{ meeting: Meeting; start: Date; end: Date; busy: string[] | null } | null>(null);
   // The meeting and events policies decide which kinds I may schedule (BUG-134).
   const policy = useSession((s) => s.me);
@@ -354,6 +356,12 @@ export function CalendarWorkspace() {
   const cancelOne = (m: Meeting) => {
     if (m.occurrenceStart && window.confirm(t("meeting.confirmCancelOne", { title: m.title }))) void meetingsApi.cancelOccurrence(m.id, m.occurrenceStart).then(refresh).catch(() => undefined);
   };
+  const cancelFollowing = (m: Meeting) => {
+    if (m.occurrenceStart && window.confirm(t("meeting.confirmCancelFollowing", { title: m.title })))
+      void meetingsApi.cancelFollowing(m.id, m.occurrenceStart).then(refresh, () => setNotice(t("meeting.failed")));
+  };
+  const editFollowing = (m: Meeting) => void meetingsApi.following(m.id, m.occurrenceStart!).then((rest) => { setEditingFrom(m.occurrenceStart!); setEditing(rest); },
+    () => setNotice(t("meeting.failed")));
   // Dropped on a new time (T-796): "You'll be notified of invitees' availability before you update the meeting time."
   const movable = (m: Meeting) => m.organizerId === me && m.type === 0 && !m.cancelled && !m.allDay && (m.recurrence === null || !!m.occurrenceStart);
   const dropped = (m: Meeting, minute: number, day: Date) => {
@@ -650,7 +658,9 @@ export function CalendarWorkspace() {
                     {m.organizerId === me && !m.cancelled && m.type !== TOWN_HALL
                       && <button type="button" onClick={() => setBreakoutsOf(m)}>{t("breakout.title")}</button>}
                     {m.organizerId === me && m.recurrence && m.occurrenceStart && <>
+                      {m.type === 0 && !m.cancelled && <button type="button" onClick={() => editFollowing(m)}>{t("meeting.editFollowing")}</button>}
                       <button type="button" onClick={() => cancelOne(m)}>{t("meeting.cancelOne")}</button>
+                      {m.type === 0 && !m.cancelled && <button type="button" onClick={() => cancelFollowing(m)}>{t("meeting.cancelFollowing")}</button>}
                     </>}
                     {!over(m) && <button type="button" onClick={() => setRecapOf(m)}>{t("recap.open")}</button>}
                     {/* An event's Q&A leading up to it and after (T-872). */}
@@ -685,7 +695,8 @@ export function CalendarWorkspace() {
       {joiningById && <JoinByIdDialog onClose={() => setJoiningById(false)} />}
       {managingTemplates && <PersonalTemplatesDialog onClose={() => setManagingTemplates(false)} />}
       {creating && <NewMeetingDialog day={selection} startMinute={newAt} timeZone={timeZone} onClose={() => { setCreating(false); setNewAt(undefined); }} onCreated={refresh} />}
-      {editing && <NewMeetingDialog day={selection} timeZone={editing.recurrence && !editing.occurrenceStart ? editing.timeZone : timeZone} edit={editing} onClose={() => setEditing(null)} onCreated={refresh} />}
+      {editing && <NewMeetingDialog day={selection} timeZone={editing.recurrence && !editing.occurrenceStart ? editing.timeZone : timeZone} edit={editing} following={editingFrom}
+        onClose={() => { setEditing(null); setEditingFrom(undefined); }} onCreated={refresh} />}
       {duplicating && <NewMeetingDialog day={selection} timeZone={timeZone} from={duplicating} onClose={() => setDuplicating(null)} onCreated={refresh} />}
     </div>
   );

@@ -1517,6 +1517,60 @@ public sealed class MeetingsTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task This_and_all_following_occurrences_are_changed_as_a_series_of_their_own_or_cancelled()
+    {
+        // T-1009: "the event you've selected in the calendar and all subsequent events in the series".
+        var tenant = "follow-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var binh = await PersonAsync(tenant, "Binh");
+        var first = new DateTimeOffset(2027, 3, 1, 9, 0, 0, TimeSpan.Zero);
+        static string At(DateTimeOffset at) => Uri.EscapeDataString(at.ToString("O"));
+        object Input(DateTimeOffset start, string title, string? recurrence, params Guid[] people) => new
+        {
+            title, startAt = start, endAt = start.AddHours(1), timeZone = "UTC", recurrence, invitees = people.Select(p => new { userId = p, required = true }),
+        };
+        async Task<List<(Guid Id, string Title, DateTimeOffset Start)>> SeenAsync(Person person) =>
+            [.. (await StackFixture.DataAsync(await person.Client.GetAsync("/api/v1/meetings?from=2027-02-25T00:00:00Z&to=2027-04-20T00:00:00Z"))).EnumerateArray()
+                .Where(m => !(m.TryGetProperty("occurrenceCancelled", out var gone) && gone.ValueKind == JsonValueKind.True))
+                .Select(m => (m.GetProperty("id").GetGuid(), m.GetProperty("title").GetString()!, m.GetProperty("startAt").GetDateTimeOffset())).OrderBy(m => m.Item3)];
+
+        // Six Mondays; the fifth is cancelled on its own.
+        var id = (await StackFixture.DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", Input(first, "Weekly", "FREQ=WEEKLY;COUNT=6", an.Id))))
+            .GetProperty("meeting").GetProperty("id").GetGuid();
+        await StackFixture.DataAsync(await org.Client.PostAsync($"/api/v1/meetings/{id}/occurrences/cancel?occurrence={At(first.AddDays(28))}", null));
+        var third = first.AddDays(14);
+        var form = await StackFixture.DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{id}/following?occurrence={At(third)}"));
+        form.GetProperty("startAt").GetDateTimeOffset().Should().Be(third);
+        form.GetProperty("recurrence").GetString().Should().Be("FREQ=WEEKLY;COUNT=4");
+
+        // Only its organiser, only an occurrence it has.
+        (await an.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/following?occurrence={At(third)}", Input(third, "Mine", null))).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/following?occurrence={At(third.AddDays(1))}", Input(third, "None", null))).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/following?occurrence={At(third)}", Input(third, "", null))).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        // From the third on an hour later, under another name and with one more person.
+        var rest = (await StackFixture.DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/following?occurrence={At(third)}",
+            Input(third.AddHours(1), "Weekly, later", "FREQ=WEEKLY;COUNT=4", an.Id, binh.Id)))).GetProperty("id").GetGuid();
+        rest.Should().NotBe(id);
+        (await SeenAsync(an)).Should().Equal((id, "Weekly", first), (id, "Weekly", first.AddDays(7)), (rest, "Weekly, later", third.AddHours(1)),
+            (rest, "Weekly, later", third.AddDays(7).AddHours(1)), (rest, "Weekly, later", third.AddDays(21).AddHours(1)));
+        (await SeenAsync(binh)).Select(m => m.Id).Distinct().Should().Equal(rest);
+        (await StackFixture.DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{id}"))).GetProperty("recurrence").GetString().Should().Be("FREQ=WEEKLY;UNTIL=20270315T085959Z");
+
+        // Cancelled from its second on, then from its first: the whole of it.
+        await StackFixture.DataAsync(await org.Client.PostAsync($"/api/v1/meetings/{rest}/following/cancel?occurrence={At(third.AddDays(7).AddHours(1))}", null));
+        (await SeenAsync(binh)).Should().Equal((rest, "Weekly, later", third.AddHours(1)));
+        (await StackFixture.DataAsync(await org.Client.PostAsync($"/api/v1/meetings/{rest}/following/cancel?occurrence={At(third.AddHours(1))}", null)))
+            .GetProperty("cancelled").GetBoolean().Should().BeTrue();
+        (await StackFixture.DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{id}"))).GetProperty("cancelled").GetBoolean().Should().BeFalse();
+
+        // From the first one, it is the series itself that changes.
+        (await StackFixture.DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/following?occurrence={At(first)}",
+            Input(first, "All of it", "FREQ=WEEKLY;COUNT=2", an.Id)))).GetProperty("id").GetGuid().Should().Be(id);
+    }
+
+    [Fact]
     public async Task A_meeting_policy_without_meeting_chat_lets_its_people_read_meeting_chats_but_not_write()
     {
         // T-623: MeetingChatEnabledType — "Specifies if users will be able to chat in meetings".
