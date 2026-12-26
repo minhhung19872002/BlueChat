@@ -3038,6 +3038,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("replied_in_post_id");
 
+                    b.Property<bool>("RepliesLimited")
+                        .HasColumnType("boolean")
+                        .HasColumnName("replies_limited");
+
                     b.Property<Guid?>("SelfUserId")
                         .HasColumnType("uuid")
                         .HasColumnName("self_user_id");
