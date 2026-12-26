@@ -171,6 +171,26 @@ public sealed class ChannelPreference : Entity
 
     /// <summary>When the person last opened the channel (T-471): posts and replies after it are new to them.</summary>
     public DateTimeOffset? LastVisitedAt { get; set; }
+
+    /// <summary>T-981 "follow all new posts": posts made from this moment on are followed (docs/00 D143); null while off.</summary>
+    public DateTimeOffset? FollowNewPostsSince { get; set; }
+}
+
+/// <summary>team.post_read_marks: how far a person marked a post read by hand (T-981), for posts followed through their channel's setting:
+/// those have no activity entries to mark. Written only when someone marks a post, never per member (docs/00 D143).</summary>
+public sealed class PostReadMark : Entity
+{
+    public Guid PostId { get; set; }
+
+    public Guid ChannelId { get; set; }
+
+    public Guid UserId { get; set; }
+
+    /// <summary>Replies up to this number are read.</summary>
+    public long ReadSequence { get; set; }
+
+    /// <summary>A later visit to the channel counts instead.</summary>
+    public DateTimeOffset MarkedAt { get; set; }
 }
 
 /// <summary>team.post_follows: someone follows (or chose not to follow) a channel post. Microsoft: "You'll automatically

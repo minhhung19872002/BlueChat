@@ -41,7 +41,7 @@ public static class ChannelPreferences
             // Any channel may be hidden, the first one too: "Hiding all of the channels in a team will also hide the team" (T-594).
             preference?.Hidden == true, preference?.PinnedOrder, channel.Type, role, channel.Layout,
             Notifications: new ChannelNotificationsDto(preference?.NotifyNewPosts ?? false, preference?.NotifyBanner ?? true, preference?.IncludeThreadReplies ?? false,
-                preference?.Muted ?? false, preference?.NotifyTagMentions ?? true),
+                preference?.Muted ?? false, preference?.NotifyTagMentions ?? true, preference?.FollowNewPostsSince is not null),
             LastVisitedAt: preference?.LastVisitedAt, Archived: channel.ArchivedAt is not null, Recommended: channel.Recommended);
     }
 }
@@ -49,7 +49,7 @@ public static class ChannelPreferences
 /// <summary>Hides or shows, pins or unpins a channel in the caller's own list; null leaves that part as it is.</summary>
 /// <summary>Null leaves a part as it is. The notification parts are T-082 (docs/00 D27).</summary>
 public sealed record SetChannelPreference(Guid TeamId, Guid ChannelId, bool? Hidden, bool? Pinned, bool? NotifyNewPosts = null, bool? NotifyBanner = null,
-    bool? IncludeThreadReplies = null, bool? Muted = null, bool? NotifyTagMentions = null) : IRequest<ChannelDto>;
+    bool? IncludeThreadReplies = null, bool? Muted = null, bool? NotifyTagMentions = null, bool? FollowNewPosts = null) : IRequest<ChannelDto>;
 
 /// <summary>Follows (or stops following) a channel post: its replies land in the person's feed.</summary>
 public sealed record FollowChannelPost(Guid TeamId, Guid ChannelId, Guid PostId, bool Following) : IRequest;
@@ -103,7 +103,7 @@ public sealed class ReorderPinnedChannelsValidator : AbstractValidator<ReorderPi
         .Must(ids => ids.Count <= ChannelPreferences.MaxPinned && ids.Distinct().Count() == ids.Count).WithErrorCode("teams_order_invalid");
 }
 
-public sealed class SetChannelPreferenceHandler(BlueChatDbContext db, ICurrentUser currentUser) : IRequestHandler<SetChannelPreference, ChannelDto>
+public sealed class SetChannelPreferenceHandler(BlueChatDbContext db, ICurrentUser currentUser, TimeProvider clock) : IRequestHandler<SetChannelPreference, ChannelDto>
 {
     public async Task<ChannelDto> Handle(SetChannelPreference request, CancellationToken ct)
     {
@@ -125,6 +125,12 @@ public sealed class SetChannelPreferenceHandler(BlueChatDbContext db, ICurrentUs
         preference.NotifyBanner = request.NotifyBanner ?? preference.NotifyBanner;
         preference.IncludeThreadReplies = request.IncludeThreadReplies ?? preference.IncludeThreadReplies;
         preference.NotifyTagMentions = request.NotifyTagMentions ?? preference.NotifyTagMentions;
+        // T-981: from now on; asking again while it is on keeps the moment it was turned on.
+        if (request.FollowNewPosts is { } follow)
+        {
+            preference.FollowNewPostsSince = follow ? preference.FollowNewPostsSince ?? clock.GetUtcNow() : null;
+        }
+
         // T-524: the three levels. Muting turns off all new posts; asking for all new posts unmutes.
         preference.Muted = request.Muted ?? (request.NotifyNewPosts == true ? false : preference.Muted);
         if (preference.Muted)
