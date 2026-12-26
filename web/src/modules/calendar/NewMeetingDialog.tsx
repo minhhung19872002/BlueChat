@@ -11,6 +11,8 @@ import { useSession } from "../../store/session";
 import { ChannelType } from "../../api/types";
 import { MEETING_CATEGORIES, meetingsApi, type Meeting } from "../../api/meetings";
 import { civilDayOf, zonedInstant } from "./calendarDates";
+import { RepeatForm } from "./RepeatForm";
+import { cadenceRule, customFrom, describeRepeat, firstDayOf, REPEATS, withEnd, type Cadence, type RepeatEnd } from "./repeat";
 import { Scheduler } from "./Scheduler";
 import { bookChosenRoom, formSpan, useRoomChoice } from "./RoomChoice";
 import { CopyMeetingLink, meetingLink } from "./CopyMeetingLink";
@@ -19,25 +21,6 @@ import "./CalendarWorkspace.css";
 interface Invitee { key: string; label: string; userId?: string; email?: string; required: boolean }
 
 const DURATIONS = [15, 30, 45, 60, 90, 120];
-
-/** Repeat choices (T-141) as RRULEs (RFC 5545), without their end. */
-export const REPEATS: Record<string, (day: Date) => string | null> = {
-  none: () => null,
-  weekdays: () => "FREQ=DAILY;BYDAY=MO,TU,WE,TH,FR",
-  weekly: (day) => `FREQ=WEEKLY;BYDAY=${["SU", "MO", "TU", "WE", "TH", "FR", "SA"][day.getUTCDay()]}`,
-  biweekly: (day) => `FREQ=WEEKLY;INTERVAL=2;BYDAY=${["SU", "MO", "TU", "WE", "TH", "FR", "SA"][day.getUTCDay()]}`,
-  monthly: () => "FREQ=MONTHLY",
-};
-
-/** How a series ends: after some meetings (COUNT, at most 999 as the server takes) or on a day (UNTIL, the end of that day in the zone, in UTC). */
-export type RepeatEnd = { kind: "count"; count: number } | { kind: "until"; day: string };
-
-export function withEnd(rule: string | null, end: RepeatEnd, timeZone: string): string | null {
-  if (rule === null) return null;
-  if (end.kind === "count") return `${rule};COUNT=${Math.min(999, Math.max(1, Math.round(end.count)))}`;
-  const last = zonedInstant(new Date(`${end.day}T00:00:00Z`), 24 * 60 - 1, timeZone);
-  return `${rule};UNTIL=${last.toISOString().replace(/[-:]/g, "").slice(0, 15)}Z`;
-}
 
 /**
  * A new meeting (T-140): title, day and time in the person's time zone, length, people from the organisation or by
@@ -77,7 +60,7 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
   /** "teamId/channelId": scheduled from that channel's calendar (T-547). */
   initialChannel?: string;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const source = edit ?? from;
   const [title, setTitle] = useState(source?.title ?? "");
   // "selecting Category at the top of the scheduling form" (T-727): my own categories, set once the meeting exists.
@@ -87,10 +70,18 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
   const [minutes, setMinutes] = useState(source ? Math.max(5, Math.round((new Date(source.endAt).getTime() - new Date(source.startAt).getTime()) / 60_000)) : 30);
   const one = edit?.recurrence ? edit.occurrenceStart ?? null : null;
   const series = !!edit?.recurrence && !one;
-  // Which of the offered patterns the series has, when it is one of them.
-  const pattern = Object.keys(REPEATS).find((key) => key !== "none" && REPEATS[key]!(civilDayOf(new Date(edit?.startAt ?? 0), timeZone)) === edit?.recurrence?.replace(/;(COUNT|UNTIL)=[^;]*/g, ""));
   const [repeat, setRepeat] = useState(series ? "keep" : "none");
   const [end, setEnd] = useState<RepeatEnd>({ kind: "count", count: 10 });
+  const [cadence, setCadence] = useState<Cadence>({ unit: "WEEKLY", every: 1, days: null });
+  // The rule the series has, in words; under the list too, where a phone has room for a long one.
+  const kept = series ? describeRepeat(edit!.recurrence!, civilDayOf(new Date(edit!.startAt), edit!.timeZone), edit!.timeZone, t, i18n.language) : "";
+  // The pattern chosen here (T-979), its first day (the day chosen may not be one of its weekdays) and whether it ends before that.
+  const repeats = repeat !== "none" && repeat !== "keep";
+  const chosenDay = new Date(`${date}T00:00:00Z`);
+  const pattern = !repeats || !date ? null : repeat === "custom" ? cadenceRule(cadence, chosenDay) : REPEATS[repeat]!(chosenDay);
+  const firstDay = pattern ? firstDayOf(pattern, chosenDay).toISOString().slice(0, 10) : date;
+  const neverMeets = repeats && end.kind === "until" && !(end.day >= firstDay);
+  const rule = neverMeets ? null : withEnd(pattern, end, timeZone);
   const [details, setDetails] = useState(() => plainText(source?.descriptionHtml ?? null));
   const [invitees, setInvitees] = useState<Invitee[]>(() => (source?.invitees ?? []).filter((i) => i.userId || i.email).map((i) => ({
     key: i.userId ?? i.email!, label: i.displayName ?? i.email ?? "", userId: i.userId ?? undefined, email: i.userId ? undefined : i.email ?? undefined, required: i.required })));
@@ -129,7 +120,7 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<{ meeting: Meeting; passcode: string } | null>(null);
   // A room of the organisation (T-511, T-513): each shows whether it is free at the chosen time, before the meeting is sent.
-  const span = formSpan(date, time, minutes, timeZone);
+  const span = formSpan(firstDay, time, minutes, timeZone);
   const roomChoice = useRoomChoice(span.from, span.to, invitees.length + 1);
   const room = roomChoice.room;
 
@@ -154,7 +145,7 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
     sending.current = true;
     setError(null);
     const [hours, mins] = time.split(":").map(Number);
-    const start = zonedInstant(new Date(`${date}T00:00:00Z`), (hours ?? 0) * 60 + (mins ?? 0), timeZone);
+    const start = zonedInstant(new Date(`${firstDay}T00:00:00Z`), (hours ?? 0) * 60 + (mins ?? 0), timeZone);
     try {
       if (edit) {
         // Details left as they were keep their formatting.
@@ -167,7 +158,7 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
         }
         const updated = await meetingsApi.update(edit.id, {
           title: title.trim(), descriptionHtml, startAt: start.toISOString(), endAt: new Date(start.getTime() + minutes * 60_000).toISOString(), timeZone,
-          recurrence: repeat === "keep" || !series ? edit.recurrence : withEnd(REPEATS[repeat]!(new Date(`${date}T00:00:00Z`)), end, timeZone),
+          recurrence: repeat === "keep" || !series ? edit.recurrence : rule,
           invitees: invitees.map((i) => (i.userId ? { userId: i.userId, required: i.required } : { email: i.email, required: i.required })),
         });
         onCreated(updated);
@@ -177,7 +168,7 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
       const input = {
         title: title.trim(), descriptionHtml: details.trim() ? `<p>${escapeHtml(details.trim())}</p>` : null,
         startAt: start.toISOString(), endAt: new Date(start.getTime() + minutes * 60_000).toISOString(), timeZone,
-        recurrence: withEnd(REPEATS[repeat]!(new Date(`${date}T00:00:00Z`)), end, timeZone),
+        recurrence: rule,
         invitees: invitees.map((i) => (i.userId ? { userId: i.userId, required: i.required } : { email: i.email, required: i.required })),
         ...(channel ? { teamId: channel.split("/")[0], channelId: channel.split("/")[1] } : {}),
         ...(template ? { templateId: template } : {}),
@@ -197,7 +188,8 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
   };
   // "Save or send meeting request." Ctrl+S (T-394), "Send a meeting." Ctrl+Enter and "Discard draft." Esc (T-397) (Microsoft Support
   // "Keyboard shortcuts for Microsoft Teams", read 2026-12-14). Discarding something typed asks first.
-  const ready = !created && title.trim().length > 0;
+  const dated = !!date && !!time && !neverMeets;
+  const ready = !created && title.trim().length > 0 && dated;
   const typed = title.trim().length > 0 || details.trim().length > 0 || invitees.length > 0;
   useSendShortcuts({ active: !created, ready, typed, send: create, onClose, discardPrompt: t("meeting.discardDraft") });
 
@@ -260,23 +252,22 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
         </label>
       </div>
       {(!edit || series) && <label>{t("meeting.repeat")}
-        <select value={repeat} onChange={(e) => setRepeat(e.target.value)}>
-          {series && <option value="keep">{pattern ? t("meeting.repeatKeepNamed", { pattern: t(`meeting.repeat_${pattern}`) }) : t("meeting.repeatKeep")}</option>}
-          {Object.keys(REPEATS).filter((key) => !series || key !== "none").map((key) => <option key={key} value={key}>{t(`meeting.repeat_${key}`)}</option>)}
+        <select value={repeat} onChange={(e) => {
+          // A series' custom repeat starts from the one it has.
+          if (e.target.value === "custom" && edit?.recurrence) {
+            const now = customFrom(edit.recurrence, timeZone);
+            setCadence(now.cadence);
+            setEnd(now.end);
+          }
+          setRepeat(e.target.value);
+        }}>
+          {series && <option value="keep">{t("meeting.repeatKeepNamed", { pattern: kept })}</option>}
+          {[...Object.keys(REPEATS), "custom"].filter((key) => !series || key !== "none").map((key) => <option key={key} value={key}>{t(`meeting.repeat_${key}`)}</option>)}
         </select>
       </label>}
-      {repeat !== "none" && repeat !== "keep" && <fieldset className="bc-meeting-repeat-end">
-        <legend>{t("meeting.repeatEnds")}</legend>
-        <label><input type="radio" name="bc-repeat-end" checked={end.kind === "count"} onChange={() => setEnd({ kind: "count", count: 10 })} />
-          {t("meeting.repeatAfter")}
-          <input type="number" min={1} max={999} aria-label={t("meeting.repeatCount")} disabled={end.kind !== "count"}
-            value={end.kind === "count" ? end.count : 10} onChange={(e) => setEnd({ kind: "count", count: Number(e.target.value) || 1 })} />
-          {t("meeting.repeatTimes")}</label>
-        <label><input type="radio" name="bc-repeat-end" checked={end.kind === "until"} onChange={() => setEnd({ kind: "until", day: date })} />
-          {t("meeting.repeatOn")}
-          <input type="date" aria-label={t("meeting.repeatUntil")} disabled={end.kind !== "until"} min={date}
-            value={end.kind === "until" ? end.day : date} onChange={(e) => setEnd({ kind: "until", day: e.target.value })} /></label>
-      </fieldset>}
+      {repeat === "keep" && <p className="bc-meeting-note">{kept}.</p>}
+      {repeats && <RepeatForm custom={repeat === "custom"} cadence={cadence} onCadence={setCadence} end={end} onEnd={setEnd} date={date} firstDay={firstDay}
+        rule={rule} neverMeets={neverMeets} timeZone={timeZone} />}
       <p className="bc-meeting-hint">{t("calendar.timeZone", { zone: timeZone })}</p>
       {!one && <label>{t("meeting.people")}
         <input value={query} placeholder={t("meeting.peopleHint")} onChange={(e) => setQuery(e.target.value)} />
@@ -296,7 +287,7 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
           </li>
         ))}
       </ul>}
-      <Scheduler date={date} timeZone={timeZone} time={time} minutes={minutes} onPick={setTime}
+      <Scheduler date={firstDay} timeZone={timeZone} time={time} minutes={minutes} onPick={setTime}
         people={schedulerPeople} except={edit?.id} />
       {!owner && !edit && roomChoice.view}
       {owner && <p>{t("calendar.onCalendarOf", { name: owner.name })}</p>}
@@ -312,7 +303,7 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
       {error && <p role="alert">{error}</p>}
       <div className="bc-meeting-actions">
         <button type="button" onClick={onClose}>{t("meeting.cancelEdit")}</button>
-        <button type="button" className="bc-primary" disabled={!title.trim() || (!edit && (roomChoice.busy || labelMissing))} title="Ctrl+S" onClick={() => void create()}>{edit ? t("meeting.sendUpdate") : t("meeting.send")}</button>
+        <button type="button" className="bc-primary" disabled={!title.trim() || !dated || (!edit && (roomChoice.busy || labelMissing))} title="Ctrl+S" onClick={() => void create()}>{edit ? t("meeting.sendUpdate") : t("meeting.send")}</button>
       </div>
     </div>
   );

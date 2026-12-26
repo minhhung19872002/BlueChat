@@ -190,7 +190,7 @@ describe("scheduling with a sensitivity label (T-610)", () => {
     </QueryClientProvider>);
     expect(screen.getByRole("dialog", { name: "Edit series" })).toBeTruthy();
     expect((screen.getByLabelText("Series starts") as HTMLInputElement).disabled).toBe(true);
-    expect(screen.getByRole("option", { name: "As it is now: Weekly" })).toBeTruthy();
+    expect(screen.getByRole("option", { name: "As it is now: Every week on Monday, 8 times" })).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Start"), { target: { value: "11:00" } });
     fireEvent.click(screen.getByRole("button", { name: "Send update" }));
     await waitFor(() => expect(update).toHaveBeenLastCalledWith("s1", expect.objectContaining({ startAt: "2027-03-01T11:00:00.000Z", recurrence: "FREQ=WEEKLY;BYDAY=MO;COUNT=8" })));
@@ -213,5 +213,81 @@ describe("a channel meeting for someone whose calendar I schedule on (T-833)", (
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Plan" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(createFor).toHaveBeenCalledWith("boss", expect.objectContaining({ teamId: "t1", channelId: "c1" })));
+  });
+});
+
+describe("how a meeting repeats (T-979)", () => {
+  const open = (props: object = {}) => {
+    bookableRooms.mockResolvedValue([]);
+    create.mockResolvedValue({ meeting, passcode: "abc123" });
+    render(<QueryClientProvider client={new QueryClient()}>
+      <NewMeetingDialog day={new Date("2027-03-01T00:00:00Z")} timeZone="Asia/Ho_Chi_Minh" onClose={() => undefined} onCreated={() => undefined} {...props} />
+    </QueryClientProvider>);
+    if (!("edit" in props)) fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Plan" } });
+  };
+  const repeat = (value: string) => fireEvent.change(screen.getByLabelText("Repeat"), { target: { value } });
+  const send = (name = "Send") => fireEvent.click(screen.getByRole("button", { name }));
+
+  it("offers daily and yearly, without an end when chosen", async () => {
+    open();
+    expect([...(screen.getByLabelText("Repeat") as HTMLSelectElement).options].map((o) => o.textContent)).toEqual(
+      ["Does not repeat", "Daily", "Every weekday", "Weekly", "Every two weeks", "Monthly", "Yearly", "Custom…"]);
+    repeat("yearly");
+    expect(screen.getByText("Every year on March 1, 10 times.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: "Never" }));
+    expect(screen.getByText("Every year on March 1.")).toBeTruthy();
+    send();
+    await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ recurrence: "FREQ=YEARLY", startAt: "2027-03-01T02:00:00.000Z" })));
+  });
+
+  it("repeats every few weeks on the chosen days until a day; the first meeting is on the first of those days", async () => {
+    open();
+    repeat("custom");
+    fireEvent.change(screen.getByLabelText("How many"), { target: { value: "2" } });
+    expect(screen.getByRole("button", { name: "Monday" }).getAttribute("aria-pressed")).toBe("true"); // 1 March 2027
+    fireEvent.click(screen.getByRole("button", { name: "Monday" })); // the only day stays
+    expect(screen.getByRole("button", { name: "Monday" }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Thursday" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tuesday" }));
+    fireEvent.click(screen.getByRole("button", { name: "Monday" }));
+    fireEvent.click(screen.getByRole("radio", { name: /^On/ }));
+    expect((screen.getByLabelText("Last day") as HTMLInputElement).value).toBe("2027-03-02");
+    fireEvent.change(screen.getByLabelText("Last day"), { target: { value: "2027-03-01" } });
+    expect(screen.getByRole("alert").textContent).toBe("The last day is before the first meeting.");
+    expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Last day"), { target: { value: "2027-04-30" } });
+    expect(screen.getByText("Every 2 weeks on Tuesday and Thursday, until Apr 30, 2027. The first meeting is on Tuesday, March 2.")).toBeTruthy();
+    send();
+    await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({
+      recurrence: "FREQ=WEEKLY;INTERVAL=2;BYDAY=TU,TH;UNTIL=20270430T165900Z", startAt: "2027-03-02T02:00:00.000Z" })));
+  });
+
+  it("says which months or years are left out, and lets a number be typed anew", () => {
+    open({ day: new Date("2027-03-31T00:00:00Z") });
+    repeat("custom");
+    fireEvent.change(screen.getByLabelText("Unit"), { target: { value: "MONTHLY" } });
+    const every = screen.getByLabelText("How many") as HTMLInputElement;
+    fireEvent.change(every, { target: { value: "" } });
+    expect(every.value).toBe("");
+    fireEvent.change(every, { target: { value: "3" } });
+    expect(screen.getByText("Every 3 months on day 31, 10 times. Months without day 31 are left out.")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2028-02-29" } });
+    repeat("yearly");
+    expect(screen.getByText(/29 February comes only in leap years/)).toBeTruthy();
+  });
+
+  it("keeps any rule a series has and says it; a custom repeat starts from it", async () => {
+    update.mockReset();
+    const series = { id: "s1", title: "Board", descriptionHtml: null, startAt: "2027-01-12T02:00:00Z", endAt: "2027-01-12T03:00:00Z",
+      timeZone: "Asia/Ho_Chi_Minh", recurrence: "FREQ=MONTHLY;INTERVAL=3;BYDAY=2TU;UNTIL=20281231T165900Z", type: 0, organizerId: "me", invitees: [] };
+    update.mockResolvedValue(series);
+    open({ edit: series });
+    expect(screen.getByRole("option", { name: "As it is now: Every 3 months on the second Tuesday, until Dec 31, 2028" })).toBeTruthy();
+    send("Send update");
+    await waitFor(() => expect(update).toHaveBeenLastCalledWith("s1", expect.objectContaining({ recurrence: series.recurrence })));
+    repeat("custom");
+    expect((screen.getByLabelText("How many") as HTMLInputElement).value).toBe("3");
+    expect((screen.getByLabelText("Unit") as HTMLSelectElement).value).toBe("MONTHLY");
+    expect((screen.getByLabelText("Last day") as HTMLInputElement).value).toBe("2028-12-31");
   });
 });
