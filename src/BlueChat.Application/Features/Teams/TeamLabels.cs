@@ -13,19 +13,20 @@ namespace BlueChat.Application.Features.Teams;
 /// <summary>
 /// A sensitivity label for teams (T-918; Microsoft Learn "Sensitivity labels for Microsoft Teams", updated 2026-07-21, and "Use sensitivity
 /// labels to protect collaborative workspaces", updated 2026-12-08, both read 2026-12-22): it sets the team's privacy and locks it, may keep
-/// guests out, may hide a private team from discovery, and says which other teams its shared channels may be shared with.
+/// guests out, may hide a private team from discovery, may keep the messages of its
+/// channels from being forwarded (T-980), and says which other teams its shared channels may be shared with.
 /// </summary>
 public sealed record TeamLabelDto(Guid Id, string Name, string? Description, TeamVisibility? Privacy, bool AllowGuests, bool Discoverable, TeamLabelSharing Sharing,
-    bool Default = false)
+    bool Default = false, bool AllowForwarding = true)
 {
     public static TeamLabelDto Of(TeamLabel label) =>
-        new(label.Id, label.Name, label.Description, label.Privacy, label.AllowGuests, label.Discoverable, label.Sharing, label.IsDefault);
+        new(label.Id, label.Name, label.Description, label.Privacy, label.AllowGuests, label.Discoverable, label.Sharing, label.IsDefault, label.AllowForwarding);
 }
 
 public sealed record GetTeamLabels : IRequest<IReadOnlyList<TeamLabelDto>>;
 
 public sealed record CreateTeamLabel(string Name, string? Description, TeamVisibility? Privacy, bool AllowGuests, bool Discoverable, TeamLabelSharing Sharing,
-    bool Default = false) : IRequest<TeamLabelDto>;
+    bool Default = false, bool AllowForwarding = true) : IRequest<TeamLabelDto>;
 
 /// <summary>Changes a label and every team that carries it (T-923; "wait at least 24 hours for the changes to replicate to all containers that have
 /// the label applied" — here at once). Guests already in a team stay: "The new setting applies to new users but not to existing users."</summary>
@@ -173,6 +174,7 @@ public sealed class CreateTeamLabelHandler(BlueChatDbContext db, ICurrentUser cu
         {
             Name = request.Name, Description = CreateTeamHandler.Clean(request.Description), Privacy = request.Privacy, AllowGuests = request.AllowGuests,
             Discoverable = request.Discoverable, Sharing = request.Sharing, IsDefault = request.Default,
+            AllowForwarding = request.AllowForwarding,
         };
         db.TeamLabels.Add(label);
         await db.SaveChangesAsync(ct);
@@ -210,6 +212,7 @@ public sealed class UpdateTeamLabelHandler(BlueChatDbContext db, ICurrentUser cu
         var before = JsonSerializer.Serialize(TeamLabelDto.Of(label));
         (label.Name, label.Description, label.Privacy) = (asked.Name, CreateTeamHandler.Clean(asked.Description), asked.Privacy);
         (label.AllowGuests, label.Discoverable, label.Sharing, label.IsDefault) = (asked.AllowGuests, asked.Discoverable, asked.Sharing, asked.Default);
+        label.AllowForwarding = asked.AllowForwarding;
         await db.SaveChangesAsync(ct);
         if (label.Privacy is { } set)
         {

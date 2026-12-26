@@ -1,13 +1,16 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ApiError } from "../../api/errors";
 
 /** Microsoft: "You can forward up to five messages at a time" (the server enforces the same limit). */
 export const MAX_FORWARD = 5;
 
-export function ForwardBar({ count, targets, onSend, onCancel, label }: {
+export function ForwardBar({ count, targets, onSend, onCancel, label, filesStay = false }: {
   count: number;
   /** In place of "n of 5 messages": what goes (one image, T-542). */
   label?: string;
+  /** Something chosen has attached files: they are not part of the copy. */
+  filesStay?: boolean;
   targets: { id: string; title: string }[];
   onSend: (targetConversationId: string, note: string) => Promise<void>;
   onCancel: () => void;
@@ -18,11 +21,11 @@ export function ForwardBar({ count, targets, onSend, onCancel, label }: {
   const target = targets.some((item) => item.id === chosen) ? chosen : targets[0]?.id ?? "";
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
   const send = async () => {
     setBusy(true);
-    setFailed(false);
-    try { await onSend(target, note.trim()); } catch { setFailed(true); } finally { setBusy(false); }
+    setFailed(null);
+    try { await onSend(target, note.trim()); } catch (error) { setFailed(error instanceof ApiError && error.title ? error.title : t("chat.forwardFailed")); } finally { setBusy(false); }
   };
   return (
     <div className="bc-chat-replying bc-forward-bar" role="group" aria-label={t("chat.forward")}>
@@ -33,7 +36,8 @@ export function ForwardBar({ count, targets, onSend, onCancel, label }: {
       <input aria-label={t("chat.forwardNote")} placeholder={t("chat.forwardNote")} value={note} maxLength={2000} onChange={(event) => setNote(event.target.value)} />
       <button type="button" className="bc-chat-action" disabled={busy || count === 0 || !target} onClick={() => void send()}>{t("chat.forwardSend")}</button>
       <button type="button" className="bc-chat-action" onClick={onCancel}>{t("chat.cancel")}</button>
-      {failed && <span role="alert" className="bc-composer-error">{t("chat.forwardFailed")}</span>}
+      {filesStay && <small className="bc-forward-files">{t("chat.forwardNoFiles")}</small>}
+      {failed && <span role="alert" className="bc-composer-error">{failed}</span>}
     </div>
   );
 }

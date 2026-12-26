@@ -12,6 +12,9 @@ import { useFileDrop } from "../chat/useFileDrop";
 import { RemindMe } from "../chat/RemindMe";
 import { ReadingView } from "../chat/ReadingView";
 import { RunWorkflow } from "../chat/RunWorkflow";
+import { ForwardBar, MAX_FORWARD } from "../chat/ForwardBar";
+import { ForwardedCopies, forwardedViews } from "../chat/ForwardedCopies";
+import type { ForwardSource, ForwardTarget } from "../chat/forwarding";
 import { CopyMessageLink, reactorNames, useQuickReactions } from "../chat/ChatMessageItem";
 import { effectiveShortcuts, shortcutKey } from "../chat/messageShortcuts";
 import { useSession } from "../../store/session";
@@ -20,7 +23,7 @@ import { EmojiPicker } from "../chat/EmojiPicker";
 import { PersonName } from "../../presence/PersonCard";
 import { PersonFace } from "../../presence/PersonPhoto";
 import { CloseOutlined, CloudOutlined, FontSizeOutlined, MessageOutlined, PictureOutlined, PaperClipOutlined, SendOutlined, SmileOutlined, VideoCameraOutlined } from "@ant-design/icons";
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, ApiError } from "../../api/client";
 import { fileObjectUrl } from "../../api/tus";
@@ -56,6 +59,8 @@ export interface ChannelPostView {
   meetingLive?: boolean;
   /** Also a reply in that post's thread ("Thread and channel", T-078). */
   repliedInPostId?: string | null;
+  /** The team's label or the post's meeting keeps its messages from being forwarded (T-980). */
+  forwardingOff?: boolean;
 }
 
 /** Announcement banner colours, matching the server's palette. */
@@ -118,6 +123,8 @@ interface ChannelPostsProps {
   onReact?: (postId: string, messageId: string, emoji: string, present: boolean) => Promise<void>;
   /** Saves a message for oneself (T-027); it then shows in the chat list's Saved view. */
   onSave?: (postId: string, messageId: string) => Promise<void>;
+  /** Forwards posts and replies to a chat or another channel with a note (T-980). `onStart`: the places are about to be needed. */
+  forward?: { targets: ForwardTarget[]; onStart: () => void; onSend: (sources: ForwardSource[], target: string, note: string) => Promise<void> };
   /** "Copy link" on a post (T-354): the address that opens the channel at it. */
   /** A link to a post, or to one of its replies (T-440). */
   postLink?: (postId: string, replyId?: string) => string;
@@ -134,13 +141,26 @@ interface ChannelPostsProps {
 /** The quick reaction offered under every message; the chat's full picker is reached from chats. */
 const QUICK_REACTION = "👍";
 
-function Body({ message }: { message: ChatMessage }) {
+/** Choosing messages of the channel to forward (T-980), as in a chat: up to five, then one place and a note. Null: not offered here. */
+interface ForwardChoice {
+  picked: readonly string[] | null;
+  /** Whether this post or reply can go: written text, in a post that may be forwarded. */
+  offers: (postId: string, message: ChatMessage) => boolean;
+  start: (messageId: string) => void;
+  toggle: (messageId: string) => void;
+}
+const ForwardContext = createContext<ForwardChoice | null>(null);
+
+function Body({ message, currentUserId, nameOf }: { message: ChatMessage; currentUserId?: string | null; nameOf: (id: string) => string }) {
   const { t } = useTranslation();
   if (message.isDeleted) return <p className="bc-post-deleted">{t(message.purged ? "chat.purged" : "posts.deleted")}</p>;
   if (message.poll) return <PollCard poll={message.poll} />;
   // A bot's card sends its actions back to the bot (T-212).
   if (message.card) return <AdaptiveCard card={message.card} onAction={(action) => api.cardAction(message.conversationId, message.id, action)} />;
-  return message.bodyHtml ? <SafeHtml className="bc-post-body bc-message-body" html={message.bodyHtml} /> : <p className="bc-post-body">{message.bodyText}</p>;
+  return <>
+    {message.bodyHtml ? <SafeHtml className="bc-post-body bc-message-body" html={message.bodyHtml} /> : message.bodyText && <p className="bc-post-body">{message.bodyText}</p>}
+    {message.forwarded && <ForwardedCopies copies={forwardedViews(message.forwarded, currentUserId, t("chat.you"), nameOf)} />}
+  </>;
 }
 
 /** A notice the server posted (an org-wide team's automatic member changes, T-053): one line and its time, no replies. */
@@ -223,6 +243,8 @@ function MessageBlock({ postId, message, actions, root = false }: { postId: stri
   const { currentUserId, onEdit, onDelete, onOwnerDelete, onBotDelete, onReact, onSave, postLink, onOpenInWindow, nameOf, formatTime, mentionItems, postChannels, otherChannels = [], trustOf } = actions;
   const [editing, setEditing] = useState(false);
   const [saved, setSaved] = useState(false);
+  const forwarding = useContext(ForwardContext);
+  const forwardable = forwarding?.offers(postId, message) === true;
   const [placing, setPlacing] = useState(false);
   // The reaction choice (T-424), as on a chat message: six quick ones and the whole emoji list; opened from the keyboard, its
   // first emoji takes the focus.
@@ -271,6 +293,7 @@ function MessageBlock({ postId, message, actions, root = false }: { postId: stri
       : is("edit") && own && onEdit && !message.isDeleted ? startEditing
       : is("delete") && own && onDelete && !message.isDeleted ? () => void onDelete(postId, message.id, true)
       : is("save") && onSave && !message.isDeleted && message.kind === 0 ? () => void onSave(postId, message.id).then(() => setSaved(true)).catch(() => undefined)
+      : is("forward") && forwardable ? () => forwarding!.start(message.id)
       : key === "ArrowUp" || key === "ArrowDown" ? () => {
         const all = [...document.querySelectorAll<HTMLElement>(".bc-post-message")];
         all[all.indexOf(event.currentTarget) + (key === "ArrowUp" ? -1 : 1)]?.focus();
@@ -284,8 +307,11 @@ function MessageBlock({ postId, message, actions, root = false }: { postId: stri
     if (!navigator.clipboard || !postLink) throw new Error("copy");
     await navigator.clipboard.writeText(postLink(postId, root ? undefined : message.id));
   };
-  return <div className="bc-post-message" tabIndex={0} onKeyDown={onKey} aria-keyshortcuts={[keys.reply, keys.edit, keys.delete, keys.save].filter(Boolean).map((k) => k.length === 1 ? k.toUpperCase() : k).concat("ArrowUp", "ArrowDown").join(" ")} data-root={root || undefined}
+  return <div className="bc-post-message" tabIndex={0} onKeyDown={onKey} aria-keyshortcuts={[keys.reply, keys.edit, keys.delete, keys.save, forwardable ? keys.forward : ""].filter(Boolean).map((k) => k.length === 1 ? k.toUpperCase() : k).concat("ArrowUp", "ArrowDown").join(" ")} data-root={root || undefined}
     id={`bc-post-msg-${message.id}`}>
+    {forwarding?.picked && forwardable && <label className="bc-forward-pick">
+      <input type="checkbox" autoFocus={forwarding.picked.length === 1 && forwarding.picked[0] === message.id} checked={forwarding.picked.includes(message.id)} disabled={!forwarding.picked.includes(message.id) && forwarding.picked.length >= MAX_FORWARD}
+        onChange={() => forwarding.toggle(message.id)} />{t("chat.forwardPick")}</label>}
     <Byline message={message} nameOf={nameOf} formatTime={formatTime} trustOf={trustOf} />
     {!editing && !message.isDeleted && message.attachments.length > 0 && <div data-message-id={message.id}><AttachmentList attachments={message.attachments} editAltText={own}
       onCopyLink={postLink ? copyLink : undefined} screenQr={!message.byApp && trustOf?.(message.senderId) !== undefined} /></div>}
@@ -295,7 +321,7 @@ function MessageBlock({ postId, message, actions, root = false }: { postId: stri
         onChange={(html, text) => setBody({ html, text })} onSubmit={() => form.current?.requestSubmit()} />
       <button type="submit" className="bc-people-primary" disabled={busy || !body.text.trim()}>{t("posts.saveEdit")}</button>
       {error && <p className="bc-composer-error" role="alert">{error}</p>}
-    </form> : <Body message={message} />}
+    </form> : <Body message={message} currentUserId={currentUserId} nameOf={nameOf} />}
     {!message.isDeleted && message.reactions.length > 0 && <p className="bc-post-reactions">{message.reactions.map((reaction) => {
       const by = reaction.userIds.includes(currentUserId ?? "");
       const people = reaction.userIds.map((id) => id === currentUserId ? t("chat.you") : nameOf(id));
@@ -307,12 +333,14 @@ function MessageBlock({ postId, message, actions, root = false }: { postId: stri
           onClick={() => void onReact(postId, message.id, reaction.emoji, !by)}><EmojiGlyph value={reaction.emoji} /> {reaction.userIds.length}</button>
         : <span tabIndex={0} aria-label={who ? t("chat.reactionWho", { label, names: who }) : label}><EmojiGlyph value={reaction.emoji} /> {reaction.userIds.length}</span>}</ReactorsCard>;
     })}</p>}
-    {!editing && (onReact || onSave || postLink || (!message.isDeleted && message.bodyText.trim() !== "") || (own && (onEdit || onDelete || postChannels)) || (!own && (onOwnerDelete || onBotDelete) && !message.isDeleted)) && <div className="bc-post-tools">
+    {/* While choosing what to forward, the buttons make way for the ticks they would cover. */}
+    {!editing && !forwarding?.picked && (onReact || onSave || postLink || forwardable || (!message.isDeleted && message.bodyText.trim() !== "") || (own && (onEdit || onDelete || postChannels)) || (!own && (onOwnerDelete || onBotDelete) && !message.isDeleted)) && <div className="bc-post-tools">
       {onReact && !message.isDeleted && <button type="button" aria-pressed={mine} aria-label={t("posts.like")} onClick={() => void onReact(postId, message.id, QUICK_REACTION, !mine)}>{QUICK_REACTION}</button>}
       {onReact && !message.isDeleted && <button type="button" data-action="react" aria-expanded={picking} aria-label={t("chat.addReaction")}
         onClick={(event) => { pickedByKey.current = event.detail === 0; setPicking((open) => !open); }}><SmileOutlined aria-hidden="true" /></button>}
       {onSave && !message.isDeleted && message.kind === 0 && <button type="button" disabled={saved}
         onClick={() => void onSave(postId, message.id).then(() => setSaved(true)).catch(() => undefined)}>{t(saved ? "posts.saved" : "posts.save")}</button>}
+      {forwardable && <button type="button" data-action="forward" onClick={() => forwarding!.start(message.id)}>{t("chat.forward")}</button>}
       {!message.isDeleted && message.kind === 0 && message.bodyText.trim() !== "" && <ReadingView author={message.senderId ? nameOf(message.senderId) : ""} text={message.bodyText} />}
       {postLink && !message.isDeleted && <CopyMessageLink asText onCopy={copyLink} />}
       {root && onOpenInWindow && !message.isDeleted && <button type="button" data-action="window" onClick={() => onOpenInWindow(postId)}>{t("posts.openInWindow")}</button>}
@@ -694,17 +722,40 @@ export function ChannelPosts(props: ChannelPostsProps) {
         screenQr: !message.byApp && props.trustOf?.(message.senderId) !== undefined })));
   // A PDF, HTML or Markdown file from a post opens beside the channel's conversation (T-824; MC1562279: "from a chat or channel message").
   const [beside, setBeside] = useState<BesideFile | null>(null);
+  const [picked, setPicked] = useState<string[] | null>(null);
+  const { forward } = props;
+  const offers = (postId: string, message: ChatMessage) => !message.isDeleted && message.kind === 0 && message.bodyText.trim() !== ""
+    && props.posts.some((item) => item.postId === postId && !item.forwardingOff);
+  // Only what is still there and may still go: a message deleted, or a label put on, while choosing takes it out of the choice.
+  const chosen = picked ? props.posts.flatMap((item) => [item.post, ...item.replies].filter((message) => picked.includes(message.id) && offers(item.postId, message))
+    .map((message) => ({ conversationId: item.postId, messageId: message.id, files: message.attachments.length > 0 }))) : [];
+  // The keyboard goes back to the message the choice began with.
+  const stopForwarding = () => {
+    const first = picked?.[0];
+    setPicked(null);
+    if (first) document.getElementById(`bc-post-msg-${first}`)?.focus();
+  };
+  const choice: ForwardChoice | null = forward ? {
+    picked: picked && chosen.map((item) => item.messageId), offers,
+    start: (id) => { forward.onStart(); setPicked((current) => current && current.length < MAX_FORWARD ? [...new Set([...current, id])] : current ?? [id]); },
+    toggle: (id) => setPicked((current) => current && (current.includes(id) ? current.filter((other) => other !== id) : [...current, id])),
+  } : null;
   const view = props.layout === "threads" ? <ChannelThreads {...props} /> : <ChannelPostList {...props} />;
-  return <LightboxContext.Provider value={setViewing}>
+  return <LightboxContext.Provider value={setViewing}><ForwardContext.Provider value={choice}>
     <FileBesideContext.Provider value={setBeside}>
       {beside ? <div className="bc-posts-beside">
         <div className="bc-posts-beside-main">{view}</div>
         <FileBesidePane key={beside.fileId} file={beside} onClose={() => setBeside(null)} />
       </div> : view}
     </FileBesideContext.Provider>
+    {forward && picked && <ForwardBar count={chosen.length} targets={forward.targets} filesStay={chosen.some((item) => item.files)} onCancel={stopForwarding}
+      onSend={async (target, note) => {
+        await forward.onSend(chosen.map(({ conversationId, messageId }) => ({ conversationId, messageId })), target, note);
+        stopForwarding();
+      }} />}
     {viewing && images.some((image) => image.fileId === viewing) && <ImageLightbox images={images} startId={viewing} onClose={() => setViewing(null)}
       onShowMessage={(id) => document.querySelector(`[data-message-id="${CSS.escape(id)}"]`)?.scrollIntoView?.({ block: "center" })} />}
-  </LightboxContext.Provider>;
+  </ForwardContext.Provider></LightboxContext.Provider>;
 }
 
 /** The threads layout (T-078). Microsoft: "begin a new conversation by typing a message, then select Send"; "Reply in thread"

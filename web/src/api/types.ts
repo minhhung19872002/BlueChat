@@ -500,6 +500,10 @@ export interface ForwardedMessage {
   bodyText: string;
   /** The writer's name when forwarded; the chat it went to may not know the writer (BUG-102). */
   senderName?: string | null;
+  /** The headline of a channel post (T-980). */
+  subject?: string | null;
+  /** An app wrote it; `senderName` is the app's. */
+  byApp?: boolean;
 }
 
 /** Message importance as numbered by the server. */
@@ -813,6 +817,8 @@ export interface ChannelPost {
   meetingId?: string | null;
   /** The meeting's room is open now. */
   meetingLive?: boolean;
+  /** The team's sensitivity label, or the meeting the post announces, keeps its messages from being forwarded (T-980). */
+  forwardingOff?: boolean;
   /** A channel message that is also a reply in that post's thread ("Thread and channel", T-078). */
   repliedInPostId?: string | null;
 }

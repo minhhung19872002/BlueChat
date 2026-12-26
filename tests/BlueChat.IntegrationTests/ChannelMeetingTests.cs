@@ -319,4 +319,37 @@ public sealed class ChannelMeetingTests(StackFixture stack)
         (await outsider.Client.GetAsync($"/api/v1/recordings/{recording.Id}")).IsSuccessStatusCode.Should().BeFalse();
         (await outsider.Client.GetAsync($"{channel}/recordings")).StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
+
+    [Fact]
+    public async Task A_channel_meeting_that_keeps_its_chat_is_not_forwarded_from()
+    {
+        // T-980: the meeting's own option (T-148) holds for its post in the channel too; other posts there still go.
+        var tenant = "chmeet-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = await PersonAsync(tenant, "Ann");
+        var ben = await PersonAsync(tenant, "Ben");
+        var team = await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/teams", new { name = "Team", firstChannelName = "General", memberIds = new[] { ben.Id } }));
+        var (teamId, channelId) = (team.GetProperty("id").GetGuid(), team.GetProperty("channels")[0].GetProperty("id").GetGuid());
+        var meeting = (await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Board", startAt = DateTimeOffset.UtcNow.AddHours(1), endAt = DateTimeOffset.UtcNow.AddHours(2), timeZone = "UTC", teamId, channelId,
+        }))).GetProperty("meeting");
+        await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{teamId}/channels/{channelId}/posts",
+            new { clientMessageId = Guid.CreateVersion7(), subject = (string?)null, text = "Lunch" }));
+        var options = System.Text.Json.Nodes.JsonNode.Parse((await DataAsync(await ann.Client.GetAsync($"/api/v1/meetings/{meeting.GetProperty("id").GetGuid()}/options"))).GetRawText())!;
+        options["allowForwarding"] = false;
+        await DataAsync(await ann.Client.PutAsJsonAsync($"/api/v1/meetings/{meeting.GetProperty("id").GetGuid()}/options", options));
+
+        var posts = (await DataAsync(await ben.Client.GetAsync($"/api/v1/teams/{teamId}/channels/{channelId}/posts"))).EnumerateArray().ToList();
+        var held = posts.Single(post => post.GetProperty("meetingId").ValueKind != JsonValueKind.Null);
+        var open = posts.Single(post => post.GetProperty("meetingId").ValueKind == JsonValueKind.Null);
+        (held.GetProperty("forwardingOff").GetBoolean(), open.GetProperty("forwardingOff").GetBoolean()).Should().Be((true, false));
+        var self = (await DataAsync(await ben.Client.PostAsync("/api/v1/chats/self", null))).GetProperty("id").GetGuid();
+        async Task<HttpResponseMessage> ForwardAsync(JsonElement post) => await ben.Client.PostAsJsonAsync($"/api/v1/chats/{self}/messages", new
+        {
+            clientMessageId = Guid.CreateVersion7(), text = "",
+            forward = new[] { new { conversationId = post.GetProperty("postId").GetGuid(), messageId = post.GetProperty("post").GetProperty("id").GetGuid() } },
+        });
+        await RefusedAsync(await ForwardAsync(held), HttpStatusCode.Forbidden, "meeting_forwarding_off");
+        await DataAsync(await ForwardAsync(open));
+    }
 }

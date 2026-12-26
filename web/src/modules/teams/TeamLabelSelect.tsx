@@ -22,6 +22,7 @@ export function TeamLabelRules({ label }: { label: TeamLabel }) {
     label.privacy !== null && `${t("teams.visibility")}: ${t(label.privacy === TeamVisibility.Public ? "teams.public" : "teams.private")}`,
     !label.allowGuests && t("teams.labels.noGuests"),
     !label.discoverable && t("teams.labels.hidden"),
+    label.allowForwarding === false && t("teams.labels.noForwarding"),
     label.sharing > 0 && t(`teams.labels.sharing${label.sharing}`),
   ].filter(Boolean);
   return <small>{parts.length > 0 ? parts.join(" · ") : t("teams.labels.nothingSet")}</small>;

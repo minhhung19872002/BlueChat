@@ -141,6 +141,30 @@ public sealed class FollowNewPostsTests(StackFixture stack)
         await MarkAsync(ben, post, "unread", HttpStatusCode.NotFound);
     }
 
+    /// <summary>Forwarding (T-980) goes by who reads the channel now: following through the channel neither gives nor takes the right. And a
+    /// post that only carries a forwarded message has no words of its own, so the list shows the copy's.</summary>
+    [Fact]
+    public async Task Followed_posts_are_forwarded_while_the_channel_is_readable_and_a_forwarded_one_shows_what_it_carries()
+    {
+        var (ann, ben, _, team, general) = await SetupAsync();
+        var secret = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{team}/channels",
+            new { name = "Kín", type = (int)ChannelType.Private, memberIds = new[] { ben.Id } }))).GetProperty("id").GetGuid();
+        await SetAsync(ben, Path(team, secret), new { followNewPosts = true });
+        await SetAsync(ben, Path(team, general), new { followNewPosts = true });
+        var post = await PostAsync(ann, Path(team, secret), "số liệu quý");
+        (await FollowedAsync(ben)).Select(Id).Should().Equal(post);
+        var message = (await StackFixture.DataAsync(await ben.Client.GetAsync($"{Path(team, secret)}/posts/{post}"))).GetProperty("post").GetProperty("id").GetGuid();
+        async Task<HttpResponseMessage> ForwardAsync() => await ben.Client.PostAsJsonAsync($"{Path(team, general)}/posts",
+            new { clientMessageId = Guid.CreateVersion7(), text = "", forward = new[] { new { conversationId = post, messageId = message } } });
+        var forwarded = Id(await StackFixture.DataAsync(await ForwardAsync()));
+        (await FollowedAsync(ben)).Single(item => Id(item) == forwarded).GetProperty("text").GetString().Should().Be("số liệu quý");
+
+        await StackFixture.DataAsync(await ann.Client.DeleteAsync($"{Path(team, secret)}/members/{ben.Id}"));
+        var refused = await ForwardAsync();
+        refused.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await refused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().Should().Be("forward_source_invalid");
+    }
+
     /// <summary>The followed list has no activity entry to refresh it, so the channel's own notice says whom it concerns; and the marks go
     /// with the organisation.</summary>
     [Fact]

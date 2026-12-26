@@ -19,6 +19,8 @@ import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { api } from "../../api/client";
 import { withDlpReason } from "../../api/dlp";
+import { channelTargets, forwardMessages } from "./forwarding";
+import { forwardedViews } from "./ForwardedCopies";
 import { nextDraftRevision } from "../../api/draftRevision";
 import { CHANNEL_DRAFTS_KEY, channelDraftsApi, type ChannelDraft } from "../../api/channelDrafts";
 import { ConversationType, Importance, MessageKind, ReminderStatus, type ChatSection, type Conversation, type Draft, type ChatMessage, type TeamTag, type UserEvent } from "../../api/types";
@@ -141,8 +143,7 @@ export default function ChatPage() {
     })) : [];
     return [...lists.flat().slice(0, 10), ...groups];
   }, [chatWithGroups, currentUserId, myTeams.data]);
-  const channelTargets = useMemo(() => (myTeams.data ?? []).filter((team) => !team.archived).flatMap((team) => team.channels
-    .map((channel) => ({ id: `channel:${team.id}:${channel.id}`, title: `# ${channel.name} · ${team.name}` }))), [myTeams.data]);
+  const channelPlaces = useMemo(() => channelTargets(myTeams.data ?? []), [myTeams.data]);
   // A link (from the activity feed) opens a chat at a message: ?c=<chat>&s=<sequence>&m=<message>.
   const params = useLinkParams();
   const [link] = useState(() => {
@@ -654,15 +655,9 @@ export default function ChatPage() {
   const forward = useCallback(async (ids: string[], targetId: string, note: string) => {
     if (!selectedId) return;
     const sources = ids.map((messageId) => ({ conversationId: selectedId, messageId }));
-    const [kind, teamId, channelId] = targetId.split(":");
-    if (kind === "channel" && teamId && channelId) {
-      // To a channel: a new post carrying the messages (T-024).
-      await api.createPost(teamId, channelId, crypto.randomUUID(), null, note, null, [], null, undefined, sources);
-      return;
-    }
-    await api.sendMessage(targetId, crypto.randomUUID(), note, { forward: sources });
+    await forwardMessages(sources, targetId, note, (title) => window.prompt(title || t("chat.dlpReason")));
     await queryClient.invalidateQueries({ queryKey: chatsKey });
-  }, [queryClient, selectedId]);
+  }, [queryClient, selectedId, t]);
 
   // One image to another chat or channel (T-542): a copy of the file there, sent with the note.
   const shareImage = useCallback(async (fileId: string, targetId: string, note: string) => {
@@ -862,7 +857,7 @@ export default function ChatPage() {
       setOpenChannel(null);
       setSelectedId(id);
     }} />}
-    {workflowsFor && <WorkflowsDialog start={workflowFromMessage ? 3 : 0} target={{ conversationId: workflowsFor }} places={[...conversations.filter((chat) => !chat.readOnlyNotice), ...channelTargets]} onClose={() => { setWorkflowsFor(null); setWorkflowFromMessage(false); }} />}
+    {workflowsFor && <WorkflowsDialog start={workflowFromMessage ? 3 : 0} target={{ conversationId: workflowsFor }} places={[...conversations.filter((chat) => !chat.readOnlyNotice), ...channelPlaces]} onClose={() => { setWorkflowsFor(null); setWorkflowFromMessage(false); }} />}
     {webhooksFor && <WebhooksDialog target={{ conversationId: webhooksFor }} onClose={() => setWebhooksFor(null)} />}
     {botsFor && <div className="bc-meeting-dialog" role="dialog" aria-label={t("bots.chatTitle")}>
       <h2>{t("bots.chatTitle")}</h2>
@@ -883,7 +878,7 @@ export default function ChatPage() {
       const found = (myTeams.data ?? []).flatMap((team) => team.archived ? [] : team.channels.map((channel) => ({ team, channel }))).find((entry) => entry.channel.id === id);
       return found ? <ChannelEntry team={found.team} channel={found.channel} sections={sections.data ?? []} onMove={moveChannel}
         onOpen={openChannelHere} open={openChannel?.channelId === found.channel.id} /> : null;
-    } : undefined} onDropChannel={combined ? moveChannel : undefined} forwardChannels={channelTargets}
+    } : undefined} onDropChannel={combined ? moveChannel : undefined} forwardChannels={channelPlaces}
     onSend={send} onTyping={notifyTyping} onEdit={canEditSent ? edit : undefined} onDelete={canDeleteSent ? remove : undefined} onRestore={canDeleteSent ? restore : undefined} onReact={react} onListAction={listAction} onMovePinned={movePinned} onReorderPinned={reorderPinned} hiddenChats={hiddenChats} onUnhide={unhide} onListSearching={setListSearching}
     onReply={setReplyingTo} onPin={(id) => pin(id)} onUnpin={() => pin(null)}
     onDeleteBot={canDeleteBot ? remove : undefined}
@@ -1052,7 +1047,7 @@ export function toMessageView(message: ChatMessage, currentUserId: string | unde
     importance: message.importance === Importance.Urgent ? "urgent" : message.importance === Importance.Important ? "important" : undefined,
     status: own && seenUpTo !== null && !message.isDeleted ? (message.sequence <= seenUpTo ? "seen" : "sent") : undefined,
     quote: message.replyTo ? { author: person(message.replyTo.senderId), text: message.replyTo.preview, deleted: message.replyTo.isDeleted } : undefined,
-    forwarded: message.forwarded?.map((copy) => ({ author: copy.senderId === currentUserId ? t("chat.you") : copy.senderName ?? person(copy.senderId), text: copy.bodyText })),
+    forwarded: message.forwarded ? forwardedViews(message.forwarded, currentUserId, t("chat.you"), person) : undefined,
     deleted: message.isDeleted,
     reactions: message.reactions.map((reaction) => ({
       emoji: reaction.emoji,

@@ -115,3 +115,13 @@
 .bc-channel-calendar ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.3rem; }
 .bc-channel-calendar li { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; }
 .bc-channel-calendar li.is-cancelled span:first-of-type { text-decoration: line-through; }
+
+/* Choosing posts to forward (T-980): the bar stays under the posts, and over the thread that fills a phone's screen. */
+.bc-post-message > .bc-forward-pick { justify-self: start; }
+.bc-channel-panel > .bc-forward-bar, .bc-posts ~ .bc-forward-bar, .bc-threads ~ .bc-forward-bar { flex: none; }
+.bc-post-message .bc-chat-forwarded { min-inline-size: 0; overflow-wrap: anywhere; }
+.bc-post-message .bc-chat-forwarded p { margin: 0; white-space: pre-wrap; }
+@media (max-width: 720px) {
+  .bc-threads ~ .bc-forward-bar { position: relative; z-index: 21; }
+  .bc-threads:has(~ .bc-forward-bar) .bc-thread-panel { padding-block-end: 17rem; }
+}

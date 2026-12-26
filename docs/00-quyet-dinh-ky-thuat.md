@@ -378,7 +378,14 @@ Không tìm thấy trang Microsoft hiện hành về trả lời trích dẫn tr
 - **Chuyển tiếp**: tối đa 5 tin, gộp vào **một** tin theo thứ tự gốc, ghi chú tuỳ chọn ở trên. Lưu **bản sao** vào
   `forwarded_from` jsonb (người gửi, thời điểm, thân lúc chuyển) vì người nhận có thể không được đọc chat nguồn; sửa gốc
   sau đó không đổi bản sao. Nguồn phải là tin chữ chưa xoá trong cửa sổ đọc của người chuyển; sai bất kỳ nguồn nào →
-  400 chung `forward_source_invalid` (không cho dò chat khác). Nhãn nhạy cảm chặn chuyển tiếp thuộc Phase 11.
+  400 chung `forward_source_invalid` (không cho dò chat khác). Nhãn độ nhạy chặn chuyển tiếp từ kênh: xem đoạn dưới.
+- **Chuyển tiếp từ kênh** (T-980, 2026-12-26): cùng đường gửi và cùng `forward` như chat (`IMessageStore`), nguồn là mã bài và mã tin.
+  Quyền xét bằng `ChannelReaders` lúc chuyển, không bằng dòng thành viên lười của bài (D19, BUG-279); không đọc được thì cùng lỗi
+  `forward_source_invalid`, kể cả khi nhãn cũng chặn. Nhãn của **nhóm chủ kênh** (`team.labels.allow_forwarding`, mặc định cho) chặn bằng
+  `team_label_forwarding_off`; cuộc họp kênh tắt chuyển tiếp chặn như chat cuộc họp. `ChannelPostDto.forwardingOff` cho giao diện ẩn nút.
+  DLP, rào chắn, quyền khách và chat ngoài tổ chức xét ở nơi đến như mọi tin; DLP đọc cả tiêu đề bài.
+  Bản sao giữ người viết (bài của ứng dụng: tên ứng dụng), giờ, tiêu đề và thân bài; **không** mang tên nhóm, tên kênh, mã nhóm, mã kênh
+  hay tệp, vì người nhận có thể không được biết kênh đó tồn tại. Mã bài và mã tin trong bản sao không mở được gì nếu không đọc được kênh.
 - **Ghim tin**: `chat.pins` với chỉ mục duy nhất theo chat (một tin mỗi chat). Mọi thành viên trừ khách ghim, thay, bỏ
   ghim được; thay đổi khoá hàng conversation (`SELECT … FOR UPDATE`) nên ghim song song luôn còn đúng một. Phát
   `chat.pin.changed` tới thành viên. Microsoft không nói có tin hệ thống nên không tạo.

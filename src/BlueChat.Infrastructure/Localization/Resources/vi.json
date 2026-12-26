@@ -63,6 +63,7 @@
   "error.team_label_privacy_locked": "Nhãn độ nhạy của nhóm quy định ai được tham gia. Hãy đổi nhãn trước.",
   "error.team_label_no_guests": "Nhãn độ nhạy của nhóm không cho phép khách.",
   "error.team_label_sharing": "Nhãn độ nhạy của nhóm không cho chia sẻ kênh với nhóm này.",
+  "error.team_label_forwarding_off": "Nhãn độ nhạy của nhóm không cho chuyển tiếp tin từ các kênh của nhóm.",
   "error.team_label_required": "Hãy chọn nhãn độ nhạy cho nhóm. Tổ chức yêu cầu nhóm phải có nhãn.",
   "error.team_label_shared_channels": "Nhóm có kênh chia sẻ nên không gỡ hay thay nhãn độ nhạy được.",
   "error.file_preview_invalid": "Không dùng được hình này làm ảnh xem trước của tệp.",

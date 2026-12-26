@@ -74,6 +74,9 @@ public sealed class TeamLabel : Entity
 
     public TeamLabelSharing Sharing { get; set; }
 
+    /// <summary>Whether posts and replies of the team's channels may be forwarded (T-980).</summary>
+    public bool AllowForwarding { get; set; } = true;
+
     /// <summary>Goes on new teams until their creator chooses another (T-923); one label of the organisation at most.</summary>
     public bool IsDefault { get; set; }
 }

@@ -31,7 +31,7 @@ describe("sensitivity labels for teams (T-918)", () => {
     fireEvent.change(screen.getByLabelText("Teams invited to shared channels"), { target: { value: "3" } });
     fireEvent.click(screen.getByLabelText("Owners can add guests"));
     fireEvent.click(screen.getByRole("button", { name: "Add label" }));
-    await waitFor(() => expect(api.create).toHaveBeenCalledWith({ name: "Board", description: null, privacy: 1, allowGuests: false, discoverable: true, sharing: 3, default: false }));
+    await waitFor(() => expect(api.create).toHaveBeenCalledWith({ name: "Board", description: null, privacy: 1, allowGuests: false, discoverable: true, sharing: 3, default: false, allowForwarding: true }));
   });
 
   it("changes a label and makes it the default for new teams (T-923)", async () => {

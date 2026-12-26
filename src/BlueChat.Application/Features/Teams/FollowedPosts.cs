@@ -1,6 +1,7 @@
 using System.Text.Json;
 using BlueChat.Application.Features.Me;
 using BlueChat.Domain;
+using BlueChat.Infrastructure.Chat;
 using BlueChat.Infrastructure.Common;
 using BlueChat.Infrastructure.Identity;
 using BlueChat.Infrastructure.Persistence;
@@ -37,7 +38,7 @@ public sealed class GetFollowedPostsHandler(BlueChatDbContext db, ICurrentUser c
             orderby post.LastMessageAt descending, post.Id descending
             select new
             {
-                team.Id, TeamName = team.Name, ChannelId = channel.Id, ChannelName = channel.Name, PostId = post.Id, post.Title, root.BodyText, root.SenderId,
+                team.Id, TeamName = team.Name, ChannelId = channel.Id, ChannelName = channel.Name, PostId = post.Id, post.Title, root.BodyText, root.ForwardedFrom, root.SenderId,
                 LastActivityAt = post.LastMessageAt ?? root.CreatedAt,
                 Unread = db.ActivityItems.Count(item => item.UserId == me && item.ConversationId == post.Id && item.ReadAt == null
                     && (item.Kind == ActivityKind.ThreadReply || item.Kind == ActivityKind.Reply)),
@@ -51,8 +52,20 @@ public sealed class GetFollowedPostsHandler(BlueChatDbContext db, ICurrentUser c
         var replied = byChannel.Count == 0 ? [] : (await PostFollowing.Replies(db, me).Where(reply => byChannel.Contains(reply.ConversationId))
             .Select(reply => reply.ConversationId).Distinct().ToListAsync(ct)).ToHashSet();
         return rows.Select(row => new FollowedPostDto(row.Id, row.TeamName, row.ChannelId, row.ChannelName, row.PostId, row.Title,
-            row.BodyText.Length > 200 ? row.BodyText[..200] + "…" : row.BodyText, row.SenderId, row.LastActivityAt,
+            Excerpt(row.BodyText, row.ForwardedFrom), row.SenderId, row.LastActivityAt,
             row.ByChannel ? unread.GetValueOrDefault(row.PostId) : row.Unread, row.ByChannel ? replied.Contains(row.PostId) : row.HasReplies, row.ByChannel)).ToList();
+    }
+
+    /// <summary>The start of the post; one that only carries forwarded messages (T-980) is known by the first of them.</summary>
+    private static string Excerpt(string text, string? forwardedFrom)
+    {
+        if (string.IsNullOrWhiteSpace(text) && forwardedFrom is not null
+            && JsonSerializer.Deserialize<List<ForwardedMessage>>(forwardedFrom, JsonSerializerOptions.Web) is [var first, ..])
+        {
+            text = first.Subject ?? first.BodyText;
+        }
+
+        return text.Length > 200 ? text[..200] + "…" : text;
     }
 }
 

@@ -9,6 +9,7 @@ import { ChatComposer, type ComposedMessage, type ComposerCommand } from "./Chat
 import { ChatMessageItem, type MessageActions } from "./ChatMessageItem";
 import { ChatAvatar } from "./ChatAvatar";
 import { ForwardBar, MAX_FORWARD } from "./ForwardBar";
+import type { ForwardedView } from "./ForwardedCopies";
 import { ImageShareContext } from "./Attachments";
 import { ImageLightbox, LightboxContext, type LightboxImage } from "./Lightbox";
 import { ScheduledList, type ScheduledView } from "./ScheduledList";
@@ -98,7 +99,7 @@ export interface ChatMessageView {
   poll?: import("../../api/polls").PollInfo | null;
   /** Delivery state of the user's own message when read receipts apply. */
   status?: "sent" | "seen";
-  forwarded?: { author: string; text: string }[];
+  forwarded?: ForwardedView[];
   /** An Adaptive Card shown instead of the body (T-042), and the app it came through (T-210). */
   card?: Record<string, unknown> | null;
   via?: string | null;
@@ -946,7 +947,8 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
             onShowMessage={(id) => { const slot = document.getElementById(`bc-msg-${id}`); slot?.scrollIntoView?.({ block: "center" }); slot?.querySelector<HTMLElement>("[tabindex], button")?.focus(); }} />}
           {sharingImage && onShareImage && <ForwardBar count={1} label={t("files.sharingImage", { name: sharingImage.name })} targets={forwardTargets}
             onCancel={() => setSharingImage(null)} onSend={async (target, note) => { await onShareImage(sharingImage.fileId, target, note); setSharingImage(null); }} />}
-          {forwarding && onForward && <ForwardBar count={forwarding.length} targets={forwardTargets} onCancel={() => setForwarding(null)}
+          {forwarding && onForward && <ForwardBar count={forwarding.length} targets={forwardTargets}
+            filesStay={messages.some((message) => forwarding.includes(message.id) && (message.attachments?.length ?? 0) > 0)} onCancel={() => setForwarding(null)}
             onSend={async (target, note) => {
               // Keep the order of the chat, not the order of picking.
               const ordered = messages.filter((message) => forwarding.includes(message.id)).map((message) => message.id);
