@@ -74,4 +74,81 @@ public sealed class ICalendarTests
         var series = Event("America/New_York", start, "FREQ=WEEKLY;BYDAY=MO;COUNT=6", sequence: 3) with { ExDates = [start.AddDays(14), start.AddDays(21)] };
         Lines(ICalendar.Request(series, Now)).Should().Contain("EXDATE;TZID=America/New_York:20260316T100000,20260323T100000");
     }
+
+    /// <summary>Every zone the machine knows, read back as a calendar app reads it, gives the offsets the zone really has (BUG-249).</summary>
+    [Fact]
+    public void The_zone_of_an_invitation_gives_the_real_offset_all_year_for_every_zone_and_the_coming_years()
+    {
+        var start = new DateTimeOffset(2026, 3, 2, 14, 0, 0, TimeSpan.Zero);
+        var wrong = new List<string>();
+        foreach (var zone in TimeZoneInfo.GetSystemTimeZones())
+        {
+            var parts = Observances(Lines(ICalendar.Request(Event(zone.Id, start, "FREQ=WEEKLY;BYDAY=MO"), Now)));
+            for (var at = start; at.Year < 2032; at = at.AddDays(5))
+            {
+                var read = parts.Where(p => p.At <= at.UtcDateTime).MaxBy(p => p.At).To;
+                if (read != zone.GetUtcOffset(at))
+                {
+                    wrong.Add($"{zone.Id} {at:yyyy-MM-dd}: {read}, really {zone.GetUtcOffset(at)}");
+                    break;
+                }
+            }
+        }
+
+        wrong.Should().BeEmpty();
+    }
+
+    /// <summary>The changes a VTIMEZONE describes up to 2032, in UTC, with the offset from then on.</summary>
+    private static List<(DateTime At, TimeSpan To)> Observances(List<string> lines)
+    {
+        var found = new List<(DateTime, TimeSpan)>();
+        var (start, from, rule) = (default(DateTime), default(TimeSpan), new Dictionary<string, string>());
+        foreach (var line in lines.TakeWhile(l => l != "END:VTIMEZONE"))
+        {
+            var (name, value) = (line[..line.IndexOf(':')], line[(line.IndexOf(':') + 1)..]);
+            switch (name)
+            {
+                case "BEGIN":
+                    rule = [];
+                    break;
+                case "DTSTART":
+                    start = DateTime.ParseExact(value, "yyyyMMdd'T'HHmmss", System.Globalization.CultureInfo.InvariantCulture);
+                    break;
+                case "RRULE":
+                    rule = value.Split(';').Select(p => p.Split('=')).ToDictionary(p => p[0], p => p[1]);
+                    break;
+                case "TZOFFSETFROM":
+                    from = Offset(value);
+                    break;
+                case "TZOFFSETTO":
+                    var dates = rule.Count == 0 ? [start.Date] : Enumerable.Range(1970, 62).SelectMany(year => Dates(year, rule)).ToList();
+                    dates.Should().Contain(start.Date, "the rule includes its own start");
+                    found.AddRange(dates.Select(date => (date + start.TimeOfDay - from, Offset(value))));
+                    break;
+            }
+        }
+
+        return found;
+
+        static TimeSpan Offset(string text) => (text[0] == '-' ? -1 : 1) * new TimeSpan(int.Parse(text[1..3]), int.Parse(text[3..5]), 0);
+    }
+
+    private static List<DateTime> Dates(int year, Dictionary<string, string> rule)
+    {
+        rule["FREQ"].Should().Be("YEARLY");
+        var month = int.Parse(rule["BYMONTH"]);
+        var days = Enumerable.Range(1, DateTime.DaysInMonth(year, month)).Select(day => new DateTime(year, month, day)).ToList();
+        if (rule.TryGetValue("BYMONTHDAY", out var monthDays))
+        {
+            days = days.Where(d => monthDays.Split(',').Contains(d.Day.ToString())).ToList();
+        }
+
+        if (rule.TryGetValue("BYDAY", out var byDay))
+        {
+            days = days.Where(d => d.DayOfWeek.ToString()[..2].Equals(byDay[^2..], StringComparison.OrdinalIgnoreCase)).ToList();
+            days = byDay[..^2] switch { "" => days, "-1" => [days[^1]], var n => [days[int.Parse(n) - 1]] };
+        }
+
+        return days;
+    }
 }
