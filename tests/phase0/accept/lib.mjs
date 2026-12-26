@@ -71,10 +71,10 @@ export async function signIn(login, size = sizes[0]) {
   await page.getByRole('button', { name: /^(Sign in with BlueID|Đăng nhập bằng BlueID)$/ }).click();
   if (testIssuer) {
     await page.getByRole('navigation').first().waitFor({ timeout: 30000 });
-    // The groups read the Vietnamese screens, which acme's people have in BlueID dev.
+    // The groups read the Vietnamese screens and hours, which acme's people have in BlueID dev.
     const settings = (await api(page, 'GET', '/api/v1/me/settings')).body.data;
-    if (settings.language !== 'vi') {
-      await api(page, 'PUT', '/api/v1/me/settings', { ...settings, language: 'vi' });
+    if (settings.language !== 'vi' || settings.timeZone !== 'Asia/Ho_Chi_Minh') {
+      await api(page, 'PUT', '/api/v1/me/settings', { ...settings, language: 'vi', timeZone: 'Asia/Ho_Chi_Minh' });
       await page.reload();
       await page.getByRole('navigation').first().waitFor({ timeout: 30000 });
     }
