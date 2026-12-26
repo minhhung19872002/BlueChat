@@ -109,7 +109,7 @@ function copyChecklist(event: React.ClipboardEvent) {
   event.preventDefault();
 }
 
-/** A note's checklist as it is read (T-982): <c>onTick</c> is left out for people who may only read; it answers whether the tick was kept. */
+/** A note's checklist as it is read (T-982): `onTick` is left out for people who may only read; it answers whether the tick was kept. */
 export interface Checklist { onTick?: (itemId: string, checked: boolean) => Promise<boolean> }
 
 export function SafeHtml({ html, className, checklist }: { html: string; className?: string; checklist?: Checklist }) {
