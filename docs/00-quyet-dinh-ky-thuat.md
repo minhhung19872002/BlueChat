@@ -3270,6 +3270,7 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 - **Ghi câu trả lời** ở một chỗ (`InvitationAnswers`) cho cả liên kết và thư: người trong tổ chức đi qua đúng lệnh trả lời trong ứng dụng (BUG-270).
 - Kiểm bằng thư tự viết theo hình dạng của Outlook (MS-OXCICAL) và Google Calendar (Google không công bố, viết theo hiểu biết). **Chưa thử với Outlook, Gmail
   hay mail server thật.**
+
 ## D142. Lưới lớn: cỡ trang tự động và khe video (2026-12-26, T-978)
 
 - Giao thức không đổi: máy khách thêm phần video chỉ nhận rồi gửi offer mới (D33). Máy khách cũ chạy với nút mới như trước.
