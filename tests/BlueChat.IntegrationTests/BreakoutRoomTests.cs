@@ -301,6 +301,12 @@ public sealed class BreakoutRoomTests(StackFixture stack)
         var control = $"/api/v1/meetings/{id}/breakouts/control";
         var rooms = $"/api/v1/meetings/{id}/breakouts/rooms";
 
+        // Whom the organiser can choose, already before the meeting (T-976); nobody else is told.
+        async Task<List<string?>> MayManageAsync(HttpClient client) => (await DataAsync(await client.GetAsync($"/api/v1/meetings/{id}/breakouts")))
+            .GetProperty("presenters").EnumerateArray().Select(p => p.GetProperty("displayName").GetString()).ToList();
+        (await MayManageAsync(org.Client)).Should().Equal("Pia", "Quy");
+        (await MayManageAsync(pia.Client)).Should().BeEmpty();
+
         // Only presenters, appointed by the organisers.
         await RefusedAsync(await org.Client.PutAsJsonAsync(managers, new { userIds = new[] { an.Id } }), HttpStatusCode.BadRequest, "breakout_manager_not_presenter");
         await RefusedAsync(await pia.Client.PutAsJsonAsync(managers, new { userIds = new[] { pia.Id } }), HttpStatusCode.Forbidden, "meeting_organizer_only");

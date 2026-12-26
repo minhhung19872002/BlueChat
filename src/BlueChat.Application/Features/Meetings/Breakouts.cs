@@ -32,7 +32,9 @@ public sealed record BreakoutRoomDto(Guid Id, int Number, string Name, Guid Conv
 /// <param name="Managers">The breakout room managers (T-714).</param>
 public sealed record BreakoutStateDto(Guid MeetingId, Guid MainConversationId, IReadOnlyList<BreakoutRoomDto> Rooms, Guid? MyRoomId, bool SelfSelect = false,
     bool Allowed = true, bool AutoMove = true, bool Manages = false, bool InControl = false, BreakoutPersonDto? Controller = null,
-    IReadOnlyList<BreakoutPersonDto>? Managers = null);
+    IReadOnlyList<BreakoutPersonDto>? Managers = null,
+    // For the organisers: the invited people who are presenters, whom they may make managers before the meeting too (T-976).
+    IReadOnlyList<BreakoutPersonDto>? Presenters = null);
 
 public sealed record GetBreakouts(Guid MeetingId) : IRequest<BreakoutStateDto>;
 
@@ -174,13 +176,23 @@ public sealed class Breakouts(BlueChatDbContext db, ICurrentUser currentUser, Me
         // Who runs the rooms and who is in control (T-714), for those who run them.
         var managing = runs ? meeting.BreakoutManagerIds.Append(meeting.BreakoutControllerId ?? Guid.Empty).Where(id => id != Guid.Empty).Distinct().ToList() : [];
         var managerNames = managing.Count == 0 ? [] : await db.Users.AsNoTracking().Where(u => managing.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.DisplayName, ct);
+        var presenters = new List<BreakoutPersonDto>();
+        if (Organizers.Includes(meeting, currentUser.UserId))
+        {
+            var options = MeetingOptionsDto.Read(meeting.Options);
+            presenters = (await db.MeetingInvitees.AsNoTracking().Where(i => i.MeetingId == meeting.Id && i.UserId != null)
+                    .Join(db.Users.AsNoTracking().Where(u => u.Status == UserStatus.Active), i => i.UserId, u => u.Id, (_, u) => new { u.Id, u.DisplayName })
+                    .OrderBy(u => u.DisplayName).ToListAsync(ct))
+                .Where(u => MeetingRooms.RoleOf(meeting, options, u.Id) == CallRole.Presenter).Select(u => new BreakoutPersonDto(u.Id, u.DisplayName)).ToList();
+        }
+
         var selfSelect = rooms.Count > 0 && rooms.All(r => r.SelfSelect);
         return new BreakoutStateDto(meeting.Id, meeting.ConversationId, rooms.Where(r => runs || r.Id == mine || (selfSelect && r.Open)).Select(r => new BreakoutRoomDto(r.Id, r.Number,
             r.Name, roomChats[r.RoomMeetingId], r.Open, r.ClosesAt,
             assignments.Where(a => a.RoomId == r.Id).Select(a => new BreakoutPersonDto(a.UserId, names.GetValueOrDefault(a.UserId, ""))).ToList())).ToList(), mine,
             selfSelect, !runs || await AllowedAsync(meeting, ct), !rooms.Any(r => r.ManualMove), runs, runs && InControl(meeting, currentUser.UserId),
             runs && meeting.BreakoutControllerId is { } controller ? new BreakoutPersonDto(controller, managerNames.GetValueOrDefault(controller, "")) : null,
-            runs ? meeting.BreakoutManagerIds.Select(id => new BreakoutPersonDto(id, managerNames.GetValueOrDefault(id, ""))).ToList() : []);
+            runs ? meeting.BreakoutManagerIds.Select(id => new BreakoutPersonDto(id, managerNames.GetValueOrDefault(id, ""))).ToList() : [], presenters);
     }
 
     /// <summary>Everyone in the meeting's chat and in the rooms' chats looks again ("meeting.breakout"); with a text, it is an announcement.</summary>

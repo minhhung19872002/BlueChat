@@ -175,6 +175,18 @@ describe("breakout rooms set up before the meeting (T-715)", () => {
     expect(screen.queryByRole("button", { name: "Open rooms" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Join" })).toBeNull();
   });
+
+  it("lets the organiser choose who will manage the rooms, among the invited presenters (T-976)", async () => {
+    const before = { ...rooms(false), manages: true, inControl: true, managers: [], presenters: [{ userId: "cy", displayName: "Cy" }] };
+    breakouts.mockResolvedValue(before);
+    setBreakoutManagers.mockResolvedValue({ ...before, managers: [{ userId: "cy", displayName: "Cy" }] });
+    render(<BreakoutPanel meetingId="m1" invitees={[{ userId: "an", displayName: "An" }, { userId: "cy", displayName: "Cy" }]} onClose={() => undefined} />);
+    const managers = await screen.findByRole("group", { name: "Presenters who manage rooms" });
+    expect(within(managers).queryByLabelText("An")).toBeNull();
+    fireEvent.click(within(managers).getByLabelText("Cy"));
+    await waitFor(() => expect(setBreakoutManagers).toHaveBeenCalledWith("m1", ["cy"]));
+    await waitFor(() => expect(within(screen.getByRole("group", { name: "Who goes where" })).queryByLabelText("Cy")).toBeNull());
+  });
 });
 
 describe("breakout room managers (T-714)", () => {
