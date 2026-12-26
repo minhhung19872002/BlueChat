@@ -337,7 +337,7 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
     /// can open them there: accounts of this organisation, never an address from outside or a registrant. A meeting that prevents copying sends
     /// the link alone. An event's notes are its staff's, not its audience's, so they are not sent.
     /// </summary>
-    private async Task<(Chat.NoteExcerpt? Agenda, string? Url)> AgendaAsync(BlueChatDbContext db, Meeting meeting, MeetingMail mail, IEnumerable<User> users,
+    private async Task<(Chat.NoteExcerpt? Agenda, string? Url)> AgendaAsync(BlueChatDbContext db, Meeting meeting, MeetingMail mail, IEnumerable<UserCache> users,
         CancellationToken ct)
     {
         if (mail.Method != "REQUEST" || mail.JoinUrl is not null || meeting.Type is MeetingType.Webinar or MeetingType.TownHall
