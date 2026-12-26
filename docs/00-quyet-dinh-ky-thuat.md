@@ -3270,3 +3270,12 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 - **Ghi câu trả lời** ở một chỗ (`InvitationAnswers`) cho cả liên kết và thư: người trong tổ chức đi qua đúng lệnh trả lời trong ứng dụng (BUG-270).
 - Kiểm bằng thư tự viết theo hình dạng của Outlook (MS-OXCICAL) và Google Calendar (Google không công bố, viết theo hiểu biết). **Chưa thử với Outlook, Gmail
   hay mail server thật.**
+
+## D145. Múi giờ của người dự khi đặt cuộc họp (2026-12-26, T-983)
+
+- **Lấy từ đâu.** Múi giờ người đó chọn trong Cài đặt, không có thì múi giờ của giờ làm việc họ đặt (T-482). Cả hai đã hiện trên thẻ hồ sơ cho đúng những người
+  gọi được `POST /api/v1/meetings/availability`: cùng tổ chức, không phải khách, không bị rào cản thông tin. Không thêm cột nào.
+- **Không dùng múi giờ mặc định của tổ chức**, khác với thẻ hồ sơ (T-480): chưa có chỗ nào đặt `DefaultTimeZone`, nên nó luôn là UTC và người để "tự động" sẽ
+  hiện sai giờ. Ở đây sai giờ là mời nhầm lúc nửa đêm, nên ghi "Chưa biết múi giờ".
+- **Không dùng múi giờ của riêng kế hoạch nơi làm việc** (T-479): thẻ hồ sơ không cho ai thấy múi giờ đó.
+- **Tính ở trình duyệt** bằng `Intl` tại đúng thời điểm họp, nên đúng cả khi hai nơi đổi giờ khác ngày. Ban đêm là 22:00–07:00.

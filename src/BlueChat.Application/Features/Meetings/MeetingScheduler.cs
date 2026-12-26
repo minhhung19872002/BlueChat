@@ -21,8 +21,10 @@ public enum BusyKind
 
 public sealed record BusySlotDto(DateTimeOffset StartAt, DateTimeOffset EndAt, BusyKind Kind);
 
-/// <summary>When one person is taken, and nothing else: no titles, no who with (T-347).</summary>
-public sealed record PersonAvailabilityDto(Guid UserId, IReadOnlyList<BusySlotDto> Busy);
+/// <summary>When one person is taken, and nothing else: no titles, no who with (T-347). <c>TimeZone</c> (T-983): the zone in the person's
+/// settings, else the one they set their work hours in, both of which their profile card shows the same callers; null when they set
+/// neither, as the organisation's zone would be a guess (docs/00 D145).</summary>
+public sealed record PersonAvailabilityDto(Guid UserId, IReadOnlyList<BusySlotDto> Busy, string? TimeZone = null);
 
 /// <summary>
 /// The scheduler of a new meeting (T-347): when the people to invite are busy or tentative in [From, To). Microsoft Support "Schedule a
@@ -122,8 +124,18 @@ public sealed class GetAvailabilityHandler(BlueChatDbContext db, ICurrentUser cu
             slots[setting.UserId].AddRange(OutsideWorkHours(setting, from, to));
         }
 
+        var zones = hours.Where(setting => setting.WorkPlanTimeZone != null).ToDictionary(setting => setting.UserId, setting => setting.WorkPlanTimeZone);
+        foreach (var item in await db.UserSettings.AsNoTracking().Where(item => people.Contains(item.UserId))
+            .Select(item => new { item.UserId, item.Settings }).ToListAsync(ct))
+        {
+            if (System.Text.Json.JsonSerializer.Deserialize<Me.UserSettingsDto>(item.Settings, Me.UserSettingsDto.Json)?.TimeZone is { } own)
+            {
+                zones[item.UserId] = own;
+            }
+        }
+
         return request.UserIds.Where(slots.ContainsKey)
-            .Select(id => new PersonAvailabilityDto(id, slots[id].OrderBy(slot => slot.StartAt).ThenBy(slot => slot.Kind).ToList())).ToList();
+            .Select(id => new PersonAvailabilityDto(id, slots[id].OrderBy(slot => slot.StartAt).ThenBy(slot => slot.Kind).ToList(), zones.GetValueOrDefault(id))).ToList();
     }
 
     /// <summary>The parts of [from, to) outside the person's work hours, in the time zone they set them in.</summary>

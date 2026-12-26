@@ -4792,6 +4792,11 @@
     "hasNotes": "Ghi chú"
   },
   "scheduler": {
+    "localTimes": "Giờ địa phương của người dự",
+    "night": "Ban đêm",
+    "nightFor": "Lúc này là ban đêm (22:00–07:00) với: {names}.",
+    "zoneUnknown": "Chưa biết múi giờ: {names}",
+    "localTimesFirst": "Đây là giờ của buổi họp đầu tiên; các buổi sau có thể khác ở nơi đổi giờ theo mùa.",
     "someoneOff": "Có người đang ngoài giờ làm việc vào lúc này.",
     "off": "Ngoài giờ làm việc",
     "away": "Vắng mặt",

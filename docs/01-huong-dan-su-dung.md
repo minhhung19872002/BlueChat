@@ -54,6 +54,7 @@ BlueChat mở ở mục khác, hoạt động mới hiện thành thông báo nh
 
 - **Cuộc họp mới**: tiêu đề, ngày giờ (theo múi giờ của bạn), lặp lại (hằng ngày, tuần, tháng, năm hoặc tuỳ chỉnh), người mời trong tổ chức hoặc theo email, gắn vào một
   kênh. Người mời nhận thư lịch (iCalendar). Mã và mật mã cuộc họp hiện một lần khi tạo.
+  Mời người ở múi giờ khác thì dưới Lịch rảnh có giờ địa phương của họ; ai chưa đặt múi giờ thì ghi là chưa biết.
 - **Tuỳ chọn cuộc họp**: ai vào thẳng, ai trình bày, mic/camera của người dự, chat, cảm xúc, tự ghi hình (bắt đầu khi người
   tổ chức hoặc người trình bày vào), khoá cuộc họp, người đồng tổ chức, người trình bày quản lý Hỏi & Đáp, thăm dò soạn trước
   (phát trong cuộc họp từ chat của cuộc gọi).

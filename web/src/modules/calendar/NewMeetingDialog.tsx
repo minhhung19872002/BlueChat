@@ -110,7 +110,7 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
   // The scheduler (T-347): me and the people of my organisation invited, once someone is.
   const myId = useSession((s) => s.me?.userId);
   const invitedPeople = invitees.filter((i) => i.userId).map((i) => ({ userId: i.userId!, label: i.label }));
-  const schedulerPeople = invitedPeople.length === 0 ? [] : [...(myId ? [{ userId: myId, label: t("chat.you") }] : []), ...invitedPeople];
+  const schedulerPeople = invitedPeople.length === 0 ? [] : [...(myId ? [{ userId: myId, label: t("chat.you"), self: true }] : []), ...invitedPeople];
   useEffect(() => {
     // For someone else's calendar their policy applies, which the server checks as them.
     if (!owner && !privateAllowed && !channel && channels[0]) setChannel(channels[0].key);
@@ -288,7 +288,7 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
         ))}
       </ul>}
       <Scheduler date={firstDay} timeZone={timeZone} time={time} minutes={minutes} onPick={setTime}
-        people={schedulerPeople} except={edit?.id} />
+        people={schedulerPeople} outside={invitees.filter((i) => !i.userId).map((i) => i.label)} repeats={repeats || repeat === "keep"} except={edit?.id} />
       {!owner && !edit && roomChoice.view}
       {owner && <p>{t("calendar.onCalendarOf", { name: owner.name })}</p>}
       {/* Delegates schedule channel meetings for the calendar's owner too (T-833; Message Center MC1509796, updated 2026-11-12:

@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Meeting } from "../../api/meetings";
 import "../../i18n";
 
 const bookableRooms = vi.fn();
@@ -30,6 +31,7 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); });
 beforeEach(() => { templates.mockResolvedValue([]); labels.mockResolvedValue([]); session.me = { userId: "me" }; teamList.value = []; });
 
 const { NewMeetingDialog } = await import("./NewMeetingDialog");
+const { meetingsApi } = await import("../../api/meetings");
 
 const meeting = { id: "m1", title: "Plan", joinCode: "123456789012", roomName: null };
 
@@ -289,5 +291,19 @@ describe("how a meeting repeats (T-979)", () => {
     expect((screen.getByLabelText("How many") as HTMLInputElement).value).toBe("3");
     expect((screen.getByLabelText("Unit") as HTMLSelectElement).value).toBe("MONTHLY");
     expect((screen.getByLabelText("Last day") as HTMLInputElement).value).toBe("2028-12-31");
+  });
+});
+
+describe("the attendees' local time (T-983)", () => {
+  it("shows the chosen time for the people invited, not for me, and says that a zone is unknown for someone outside", async () => {
+    vi.mocked(meetingsApi.availability).mockResolvedValue([{ userId: "me", busy: [], timeZone: "Asia/Tokyo" }, { userId: "an", busy: [], timeZone: "Europe/Paris" }]);
+    const from = { ...meeting, startAt: "2027-03-01T02:00:00Z", endAt: "2027-03-01T02:30:00Z", descriptionHtml: null, recurrence: null,
+      invitees: [{ userId: "an", email: null, displayName: "An", required: true }, { userId: null, email: "guest@partner.test", displayName: null, required: true }] };
+    render(<QueryClientProvider client={new QueryClient()}><NewMeetingDialog day={new Date("2027-03-01T00:00:00Z")} timeZone="Asia/Ho_Chi_Minh"
+      from={from as unknown as Meeting} onClose={vi.fn()} onCreated={vi.fn()} /></QueryClientProvider>);
+    const list = await screen.findByRole("list", { name: "Local time for attendees" });
+    await waitFor(() => expect(list.textContent).toBe("An: 03:00 AM–03:30 AM Night Europe/Paris (GMT+1)Time zone unknown: guest@partner.test"));
+    fireEvent.change(screen.getByLabelText("Start"), { target: { value: "15:00" } });
+    expect(list.textContent).toContain("An: 09:00 AM–09:30 AM Europe/Paris");
   });
 });

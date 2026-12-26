@@ -14,8 +14,8 @@ export interface MeetingInvitee {
   response: number;
 }
 
-/** When one person is taken (T-347): busy (0) or tentative (1), times only. */
-export interface PersonAvailability { userId: string; busy: { startAt: string; endAt: string; kind: number }[] }
+/** When one person is taken (T-347): busy (0) or tentative (1), times only; and the time zone they set, if any (T-983). */
+export interface PersonAvailability { userId: string; busy: { startAt: string; endAt: string; kind: number }[]; timeZone?: string | null }
 
 /** One past meeting in the recaps list (T-346). */
 export interface MeetingRecapItem { meetingId: string; title: string; type: number; organizerId: string; lastMetAt: string; attended: boolean;

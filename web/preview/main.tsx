@@ -105,7 +105,7 @@ useDownloads.setState({ entries: [
   { id: "d3", fileId: "f3", name: "anh-su-kien.zip", startedAt: Date.now() - 5_000, state: "downloading" },
 ] });
 // The scheduler of a new meeting with sample availability (T-347).
-const sampleBusy = (userIds: string[]) => Promise.resolve(userIds.map((userId, index) => ({ userId, busy: index === 0 ? [] : [
+const sampleBusy = (userIds: string[]) => Promise.resolve(userIds.map((userId, index) => ({ userId, timeZone: ["Asia/Ho_Chi_Minh", "Europe/Paris", "America/Los_Angeles"][index], busy: index === 0 ? [] : [
   { startAt: `2027-03-01T0${index + 1}:00:00Z`, endAt: `2027-03-01T0${index + 2}:30:00Z`, kind: 0 },
   { startAt: "2027-03-01T07:00:00Z", endAt: "2027-03-01T07:30:00Z", kind: index % 2 },
 ] })));
@@ -113,7 +113,7 @@ function SchedulerPreview() {
   const [time, setTime] = useState("09:00");
   useEffect(() => applyAppearance(resolveTheme(defaultSettings.theme), defaultSettings.density, defaultSettings.fontScale), []);
   return <div style={{ padding: 24, maxWidth: 760 }} className="bc-meeting-dialog"><Scheduler date="2027-03-01" timeZone="Asia/Ho_Chi_Minh" time={time} minutes={60}
-    onPick={setTime} load={sampleBusy} people={[{ userId: "me", label: "Bạn" }, { userId: "an", label: "An Nguyễn" }, { userId: "binh", label: "Bình Trần" }]} /></div>;
+    onPick={setTime} load={sampleBusy} outside={["guest@partner.test"]} repeats people={[{ userId: "me", label: "Bạn", self: true }, { userId: "an", label: "An Nguyễn" }, { userId: "binh", label: "Bình Trần" }]} /></div>;
 }
 const callQueries = new QueryClient();
 /** The call screen with the app's colours on the page, as the app sets them (marks use the theme's pens, T-366). */

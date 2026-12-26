@@ -4792,6 +4792,11 @@
     "hasNotes": "Notes"
   },
   "scheduler": {
+    "localTimes": "Local time for attendees",
+    "night": "Night",
+    "nightFor": "It is night (22:00–07:00) for: {names}.",
+    "zoneUnknown": "Time zone unknown: {names}",
+    "localTimesFirst": "These are the times of the first meeting; later ones can differ where the clocks change.",
     "someoneOff": "Someone is outside their work hours at this time.",
     "off": "Outside work hours",
     "away": "Out of office",
