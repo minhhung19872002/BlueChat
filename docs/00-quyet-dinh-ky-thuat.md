@@ -3345,3 +3345,22 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 - App Windows: `MainForm` và `PopOutForm` chỉ mở cửa sổ cho trang của máy chủ, một cửa sổ trống bị chặn. Muốn có ở đó phải trao cửa sổ mới cho WebView2
   (`NewWindow`) và đặt chống chụp cho nó; không thử được ở đây nên nút được ẩn thay vì hiện mà không chạy.
 - Ẩn trên thiết bị chỉ có cảm ứng (`hover: none` và `pointer: coarse`).
+
+## D154. Liên kết cuộc họp mang bí mật riêng (2026-12-26, T-1000, BUG-336, BUG-337, BUG-338)
+
+- **Dạng**: `/meet/{mã 12 số}#k={bí mật}`, bí mật 32 chữ và số (khoảng 190 bit), không có `-` hay `_` để phần mềm thư không cắt liên kết. Phần
+  sau `#` không được gửi tới máy chủ nào, nên không có trong log của proxy, log API hay Referer. Trang lấy nó ra và xoá khỏi thanh địa chỉ trước khi
+  ứng dụng chạy, giữ trong `sessionStorage` của thẻ (qua được đăng nhập và tải lại), gửi trong thân POST. **Còn hở**: trình duyệt có thể đã ghi địa
+  chỉ đầu tiên vào lịch sử của chính người mở; ai có thư mời hay liên kết thì dùng được, như với mật mã.
+- **Chỉ thay việc nhập mật mã.** Kiểm khoá họp, danh sách bị từ chối, phòng chờ, chính sách khách ẩn danh, đồng ý ghi hình, CAPTCHA, xác minh email
+  và ranh giới tổ chức chạy sau đó, không đổi. So sánh bằng thời gian cố định trên SHA-256.
+- **Lưu**: cột `link_hash` (SHA-256) để kiểm, `sealed_join` (mật mã + bí mật, Data Protection, mục đích gắn với id cuộc họp) để hiện lại. Khoá
+  nằm trong Valkey, nên chỉ có bản sao CSDL thì không dựng lại được liên kết. Mất khoá: liên kết đã gửi vẫn dùng (so bằng băm), nhưng không hiện lại
+  được cho tới khi đổi. Mật mã không còn nằm chờ dạng rõ trong hàng đợi thư: đọc lúc gửi, chỉ cho người còn được mời, không có trong thư huỷ.
+- **Ai nhận**: người tổ chức, đồng tổ chức được mã, mật mã, liên kết và quyền đổi; người được mời được liên kết, trừ khi tắt chuyển tiếp lời mời;
+  người khác thấy được cuộc họp chỉ nhận liên kết thường. Webinar (sẽ bỏ qua đăng ký), town hall, phòng nhóm và họp ngay trong kênh không có bí mật.
+- **Đổi** thay cả mã, mật mã và bí mật, gửi lời mời cập nhật, ghi nhật ký `meeting.link_renewed` không kèm giá trị. Người đang họp ở lại; khách không
+  tài khoản bị rớt cần liên kết mới.
+- **Cuộc họp có từ trước**: mật mã cũ còn dùng; liên kết được tạo khi cần lần đầu; mật mã không hiện lại được (chỉ có băm) cho tới khi đổi.
+- **Giới hạn**: liên kết sai chỉ đếm theo địa chỉ, không đếm cho cuộc họp, vì bí mật không đoán được và liên kết cũ không nên khoá cuộc họp với người
+  khác. Người đã đăng nhập: 10 mật mã sai trong 15 phút.

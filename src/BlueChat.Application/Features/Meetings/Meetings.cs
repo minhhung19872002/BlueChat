@@ -58,8 +58,8 @@ public sealed record MeetingDto(
     // Who organises it (T-961).
     string? OrganizerName = null);
 
-/// <summary>A new meeting and its passcode: shown to the organiser and put in the first invitations (only its hash is kept).</summary>
-public sealed record CreatedMeetingDto(MeetingDto Meeting, string Passcode);
+/// <summary>A new meeting, its passcode and the link to share (T-1000), which lets in without typing it; <see cref="GetMeetingJoinInfo"/> gives them again.</summary>
+public sealed record CreatedMeetingDto(MeetingDto Meeting, string Passcode, string Link);
 
 public static class MeetingRules
 {
@@ -327,7 +327,7 @@ public sealed class MeetingAccess(BlueChatDbContext db, ICurrentUser currentUser
 }
 
 public sealed class CreateMeetingHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access, IMediator mediator, TimeProvider clock,
-    BlueChat.Infrastructure.Policies.IPolicyResolver policies, BlueChat.Infrastructure.Activity.ActivityFeed activity, ExternalInvitees external)
+    BlueChat.Infrastructure.Policies.IPolicyResolver policies, BlueChat.Infrastructure.Activity.ActivityFeed activity, ExternalInvitees external, MeetingJoinSecrets secrets)
     : IRequestHandler<CreateMeeting, CreatedMeetingDto>
 {
     public async Task<CreatedMeetingDto> Handle(CreateMeeting request, CancellationToken ct)
@@ -436,6 +436,7 @@ public sealed class CreateMeetingHandler(BlueChatDbContext db, ICurrentUser curr
                 meeting.CartToken = Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
             }
 
+            var secret = secrets.Renew(meeting, passcode);
             db.Meetings.Add(meeting);
             var invitees = request.Invitees.Select(invitee => new MeetingInvitee
             {
@@ -445,7 +446,7 @@ public sealed class CreateMeetingHandler(BlueChatDbContext db, ICurrentUser curr
                 Required = invitee.Required,
             }).ToList();
             db.MeetingInvitees.AddRange(invitees);
-            await MeetingMails.EnqueueAsync(db, meeting, "REQUEST", invitees, passcode, now, ct);
+            await MeetingMails.EnqueueAsync(db, meeting, "REQUEST", invitees, now, ct);
             var invitedUsers = invitees.Where(i => i.UserId is not null).Select(i => i.UserId!.Value).Distinct().ToList();
             await activity.PrepareCalendarAsync(invitedUsers, "invites", ct);
             foreach (var userId in invitedUsers)
@@ -457,7 +458,7 @@ public sealed class CreateMeetingHandler(BlueChatDbContext db, ICurrentUser curr
             {
                 await db.SaveChangesAsync(ct);
                 await activity.PublishAsync(ct);
-                return new CreatedMeetingDto(await access.DtoAsync(meeting, ct), passcode);
+                return new CreatedMeetingDto(await access.DtoAsync(meeting, ct), passcode, secrets.Link(meeting, secret));
             }
             catch (DbUpdateException error) when (IdentityResolver.IsUniqueViolation(error) && attempt < 3)
             {
@@ -563,8 +564,8 @@ public sealed class UpdateMeetingHandler(BlueChatDbContext db, MeetingAccess acc
         var chat = await db.Conversations.FirstAsync(c => c.Id == meeting.ConversationId, ct);
         chat.Title = meeting.Title;
         // The changed meeting to everyone invited now; a cancellation to those no longer invited.
-        await MeetingMails.EnqueueAsync(db, meeting, "REQUEST", invited, null, now, ct);
-        await MeetingMails.EnqueueAsync(db, meeting, "CANCEL", dropped, null, now, ct);
+        await MeetingMails.EnqueueAsync(db, meeting, "REQUEST", invited, now, ct);
+        await MeetingMails.EnqueueAsync(db, meeting, "CANCEL", dropped, now, ct);
         // T-866 (Microsoft Support "Schedule a webinar in Microsoft Teams", read 2026-12-21): "Users who are registered, pending registration,
         // or waitlisted for the webinar will automatically receive an email detailing changes to the event date or time." People of the
         // organisation with a seat are invitees and have it above; others get the update with their own link; those without a seat are
@@ -766,7 +767,7 @@ public sealed class CancelMeetingHandler(BlueChatDbContext db, MeetingAccess acc
             meeting.CancelledAt = clock.GetUtcNow();
             meeting.IcsSequence++; // iTIP CANCEL carries a higher SEQUENCE than the last REQUEST
             var invitees = await db.MeetingInvitees.Where(i => i.MeetingId == meeting.Id).ToListAsync(ct);
-            await MeetingMails.EnqueueAsync(db, meeting, "CANCEL", invitees, null, meeting.CancelledAt.Value, ct);
+            await MeetingMails.EnqueueAsync(db, meeting, "CANCEL", invitees, meeting.CancelledAt.Value, ct);
             // Those of the organisation invited are told in Activity too, as each chose (T-567).
             var people = invitees.Where(i => i.UserId is not null).Select(i => i.UserId!.Value).Distinct().ToList();
             await activity.PrepareCalendarAsync(people, "cancellations", ct);
@@ -985,7 +986,7 @@ public sealed class ForwardMeetingHandler(BlueChatDbContext db, ICurrentUser cur
             var names = await db.Users.Where(u => request.UserIds.Contains(u.Id) && !already.Contains(u.Id)).Select(u => u.DisplayName).ToListAsync(ct);
             await activity.PrepareCalendarAsync([meeting.OrganizerId], "forwarded", ct);
             activity.MeetingForwarded(meeting.OrganizerId, meeting.ConversationId, meeting.Title, string.Join(", ", names.Order()));
-            await MeetingMails.EnqueueAsync(db, meeting, "REQUEST", added, null, now, ct);
+            await MeetingMails.EnqueueAsync(db, meeting, "REQUEST", added, now, ct);
         }
 
         await db.SaveChangesAsync(ct);
@@ -1004,8 +1005,9 @@ public sealed record MeetingLobbyDto(Guid Id, string Title, DateTimeOffset Start
 
 public sealed record GetMeetingByCode(string Code) : IRequest<MeetingLobbyDto>;
 
-/// <summary>Joins a meeting by its code: invitees and its chat's members at once, others of the organisation with the passcode.</summary>
-public sealed record JoinMeetingByCode(string Code, string? Passcode) : IRequest<MeetingDto>;
+/// <summary>Joins a meeting by its code: invitees and its chat's members at once, others of the organisation with the passcode or the secret of its
+/// link (T-1000).</summary>
+public sealed record JoinMeetingByCode(string Code, string? Passcode, string? LinkSecret = null) : IRequest<MeetingDto>;
 
 public sealed class MeetingCodes(BlueChatDbContext db, ICurrentUser currentUser)
 {
@@ -1062,8 +1064,8 @@ public sealed class GetMeetingByCodeHandler(BlueChatDbContext db, MeetingCodes c
     }
 }
 
-public sealed class JoinMeetingByCodeHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingCodes codes, MeetingAccess access, TimeProvider clock)
-    : IRequestHandler<JoinMeetingByCode, MeetingDto>
+public sealed class JoinMeetingByCodeHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingCodes codes, MeetingAccess access, TimeProvider clock,
+    BlueChat.Infrastructure.Calls.GuestJoinLimit limit) : IRequestHandler<JoinMeetingByCode, MeetingDto>
 {
     public async Task<MeetingDto> Handle(JoinMeetingByCode request, CancellationToken ct)
     {
@@ -1077,10 +1079,21 @@ public sealed class JoinMeetingByCodeHandler(BlueChatDbContext db, ICurrentUser 
         if (!await codes.IsInsiderAsync(meeting, ct))
         {
             // A town hall's link is its way in (T-189): an audience event, no passcode.
-            if (meeting.Type != MeetingType.TownHall
-                && (request.Passcode is not { Length: > 0 and <= 32 } passcode || !MeetingRules.PasscodeMatches(passcode.Trim(), meeting.PasscodeHash)))
+            if (meeting.Type != MeetingType.TownHall)
             {
-                throw AppException.Forbidden("meeting_passcode_wrong");
+                // Guessing is limited per person, as it is per address for people without an account (BUG-338).
+                var guesser = $"user:{currentUser.UserId:N}";
+                if (!await limit.MayTryAsync(guesser, null))
+                {
+                    throw new AppException(429, "rate_limited");
+                }
+
+                if (!(request.LinkSecret is { Length: > 0 and <= 64 } secret ? MeetingJoinSecrets.Matches(meeting, secret)
+                    : request.Passcode is { Length: > 0 and <= 32 } passcode && MeetingRules.PasscodeMatches(passcode.Trim(), meeting.PasscodeHash)))
+                {
+                    await limit.FailedAsync(guesser, null);
+                    throw AppException.Forbidden("meeting_passcode_wrong");
+                }
             }
 
             // In with the passcode: a member of the meeting's chat from now on (its call is the meeting room). A town hall's

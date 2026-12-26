@@ -28,6 +28,7 @@ public sealed class MeetingChangedBehavior<TRequest, TResponse>(BlueChatDbContex
             ForwardMeeting r => r.MeetingId,
             RespondToMeeting r => r.MeetingId,
             AnswerForGuest r => r.MeetingId,
+            RenewMeetingJoinInfo r => r.MeetingId,
             _ => null,
         };
         // Those an update takes off the list are told too, so they are read before it.

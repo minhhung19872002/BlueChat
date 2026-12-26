@@ -47,7 +47,9 @@ public sealed record GuestJoinDto(string Pass, GuestState State, string Title, C
 /// (with its pass) while it waits; each call answers where they stand and, once let in, gives a fresh ticket.
 /// </summary>
 public sealed record GuestJoinMeeting(string Code, string Name, string Passcode, string? Pass, string? WebinarToken = null, string? ClientAddress = null,
-    bool Consent = false, string? UserAgent = null, bool Automated = false, string? Email = null, string? EmailCode = null, string? Captcha = null)
+    bool Consent = false, string? UserAgent = null, bool Automated = false, string? Email = null, string? EmailCode = null, string? Captcha = null,
+    /// <summary>The secret of the meeting's link (T-1000): stands in for the passcode, and for nothing else.</summary>
+    string? LinkSecret = null)
     : IRequest<GuestJoinDto>;
 
 public sealed class GuestJoinMeetingValidator : AbstractValidator<GuestJoinMeeting>
@@ -59,6 +61,7 @@ public sealed class GuestJoinMeetingValidator : AbstractValidator<GuestJoinMeeti
         RuleFor(r => r.Name).Must(n => n is not null && n.Trim().Length is > 0 and <= 64).When(r => r.WebinarToken is null).WithErrorCode("guest_name_invalid");
         RuleFor(r => r.Passcode).NotNull().MaximumLength(32).When(r => r.WebinarToken is null);
         RuleFor(r => r.WebinarToken).MaximumLength(100);
+        RuleFor(r => r.LinkSecret).MaximumLength(64);
         RuleFor(r => r.Email).MaximumLength(320).EmailAddress().When(r => r.Email is not null).WithErrorCode("guest_email_invalid");
         RuleFor(r => r.EmailCode).MaximumLength(12);
         RuleFor(r => r.Captcha).MaximumLength(16);
@@ -83,17 +86,20 @@ public sealed class GuestJoinMeetingHandler(BlueChatDbContext db, ITenantContext
                 && r.MeetingId == meeting.Id && r.TokenHash == hash && r.Status == RegistrationStatus.Registered && r.DeletedAt == null, ct);
         }
 
-        // Guessing codes or passcodes is limited before any hashing (BUG-078).
-        if (!await limit.MayTryAsync(request.ClientAddress, meeting?.Id))
+        // Guessing codes or passcodes is limited before any hashing (BUG-078). A link's secret cannot be guessed, so wrong ones count for the
+        // address alone: old links opened after a renewal, or someone guessing passcodes, do not close the meeting to those with the right link.
+        var limited = request.LinkSecret is { Length: > 0 } ? null : meeting?.Id;
+        if (!await limit.MayTryAsync(request.ClientAddress, limited))
         {
             throw new AppException(429, "rate_limited");
         }
 
         // An unknown code costs the same hashing as a wrong passcode, so timing does not tell which codes exist.
-        var passcodeOk = MeetingRules.PasscodeMatches((request.Passcode ?? "").Trim(), meeting?.PasscodeHash ?? MeetingRules.UnknownPasscodeHash);
-        if (meeting is null || (registration is null && meeting.Type != MeetingType.TownHall && !passcodeOk))
+        var secretOk = request.LinkSecret is { Length: > 0 } secret ? BlueChat.Infrastructure.Meetings.MeetingJoinSecrets.Matches(meeting, secret)
+            : MeetingRules.PasscodeMatches((request.Passcode ?? "").Trim(), meeting?.PasscodeHash ?? MeetingRules.UnknownPasscodeHash);
+        if (meeting is null || (registration is null && meeting.Type != MeetingType.TownHall && !secretOk))
         {
-            await limit.FailedAsync(request.ClientAddress, meeting?.Id);
+            await limit.FailedAsync(request.ClientAddress, limited);
             throw AppException.NotFound("meeting_not_found"); // a wrong passcode or link reads like a wrong link
         }
 

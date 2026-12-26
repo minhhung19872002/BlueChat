@@ -27,7 +27,7 @@ Trong môi trường phát triển, OpenAPI (Swagger) có ở `/swagger`.
   BlueID 1.18), phạm vi `chat.read` / `chat.write`. Thẻ ứng dụng (`idtyp = app`) không gọi được API người dùng.
 - **Quyền quản trị** đến từ vai trò ứng dụng trong BlueID (`Chat.Admin` → quản trị tổ chức, `Chat.ComplianceReader` → tuân
   thủ). Endpoint quản trị ghi rõ quyền cần ở cột "Access" (`chat.admin.<nhóm>.<việc>`).
-- **Khách không tài khoản** vào cuộc họp: `POST /api/v1/guest/meetings/{code}/join` (tên + mật mã hoặc liên kết riêng của
+- **Khách không tài khoản** vào cuộc họp: `POST /api/v1/guest/meetings/{code}/join` (tên + mật mã, bí mật của liên kết họp `linkSecret`, hoặc liên kết riêng của
   webinar); thẻ khách trả về trong header `X-BC-Guest` ở các lần gọi sau.
 - **Webhook đến**: `POST /api/v1/hooks/{id}/{secret}` không cần đăng nhập; bí mật nằm trong URL.
 - **BlueID gọi vào** (`/blueid/events`, `/blueid/backchannel-logout`, `/blueid/tenants/{tid}/status`): không có phiên người

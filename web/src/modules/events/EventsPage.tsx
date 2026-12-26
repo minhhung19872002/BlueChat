@@ -6,7 +6,6 @@ import { Link } from "react-router-dom";
 import { meetingsApi, type Meeting } from "../../api/meetings";
 import { webinarLink, webinarsApi } from "../../api/webinars";
 import { useSession } from "../../store/session";
-import { meetingLink } from "../calendar/CopyMeetingLink";
 import { NewTownHallDialog } from "../webinars/NewTownHallDialog";
 import { NewWebinarDialog } from "../webinars/NewWebinarDialog";
 import "./EventsPage.css";
@@ -85,7 +84,7 @@ export default function EventsPage() {
       <span className="bc-event-when">{when(m)}</span>
       <span className="bc-event-actions">
         {!m.cancelled && <Link to={link}>{isPast ? t("events.revisit") : t("events.open")}</Link>}
-        {!m.cancelled && <button type="button" onClick={() => void navigator.clipboard?.writeText(webinar ? webinarLink(m.joinCode) : meetingLink(m.joinCode))}>
+        {!m.cancelled && <button type="button" onClick={() => void navigator.clipboard?.writeText(webinar ? webinarLink(m.joinCode) : `${window.location.origin}/meet/${m.joinCode}`)}>
           {t("events.copyLink")}</button>}
         {/* "More options > Duplicate" (T-861): the organiser's webinars, past ones too. */}
         {tab === "manage" && m.organizerId === me?.userId && <>

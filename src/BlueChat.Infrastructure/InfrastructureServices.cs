@@ -75,6 +75,7 @@ public static class InfrastructureServices
         services.AddSingleton<Activity.MissedDigest>();
         services.AddSingleton<Meetings.MeetingMails>();
         services.AddSingleton<Meetings.MeetingResponseLinks>();
+        services.AddSingleton<Meetings.MeetingJoinSecrets>();
         services.AddHttpClient<Push.PushSender>(client => client.Timeout = TimeSpan.FromSeconds(10));
         services.AddScoped<UrgentReminders>();
         services.AddScoped<Meetings.MeetingChatAccess>();

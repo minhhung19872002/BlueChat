@@ -47,11 +47,12 @@ beforeEach(() => {
       return Promise.resolve(new FakeStream(tracks));
     } } });
 });
-afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
+afterEach(() => { cleanup(); sessionStorage.clear(); forgetMeetingSecret("123456789012"); vi.clearAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 const { GuestMeetPage, GUEST_POLL_MS } = await import("./GuestMeetPage");
+const { forgetMeetingSecret } = await import("../calendar/meetingSecret");
 
-const show = (onSignIn = vi.fn()) => render(<MemoryRouter initialEntries={["/meet/123456789012"]}>
+const show = (onSignIn = vi.fn(), at = "/meet/123456789012") => render(<MemoryRouter initialEntries={[at]}>
   <Routes><Route path="/meet/:code" element={<GuestMeetPage onSignIn={onSignIn} />} /></Routes>
 </MemoryRouter>);
 
@@ -69,6 +70,43 @@ const enter = async () => {
 };
 
 describe("joining a meeting without an account", () => {
+  const secret = "Xy9".repeat(10);
+
+  it("asks only for a name when opened from a shared link, also after a reload (T-1000)", async () => {
+    guestJoin.mockResolvedValue({ pass: "p", state: 1, title: "Open day", ticket: null });
+    show(vi.fn(), `/meet/123456789012#k=${secret}`);
+    cleanup();
+    show();
+    expect(screen.queryByLabelText("Passcode")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Your name"), { target: { value: "Vy" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await enter();
+    expect(await screen.findByText("Open day")).toBeTruthy();
+    expect(guestJoin.mock.calls[0]!.slice(0, 3)).toEqual(["123456789012", "Vy", ""]);
+    expect(guestJoin.mock.calls[0]![5]).toMatchObject({ linkSecret: secret });
+  });
+
+  it("asks for the passcode when the link was renewed since (T-1000)", async () => {
+    guestJoin.mockRejectedValueOnce(new ApiError(404, "meeting_not_found", "There is no such meeting."));
+    show(vi.fn(), `/meet/123456789012#k=${secret}`);
+    fireEvent.change(screen.getByLabelText("Your name"), { target: { value: "Vy" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await enter();
+    expect((await screen.findByRole("alert")).textContent).toContain("This link no longer works");
+    expect(screen.getByLabelText("Passcode")).toBeTruthy();
+  });
+
+  it("lets someone go on without a passcode: a town hall's invitation has none (BUG-336)", async () => {
+    guestJoin.mockResolvedValue({ pass: "p", state: 0, title: "Town hall", ticket: null });
+    show();
+    fireEvent.change(screen.getByLabelText("Your name"), { target: { value: "Vy" } });
+    expect((screen.getByRole("button", { name: "Continue" }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByLabelText("Passcode") as HTMLInputElement).required).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await enter();
+    expect(await screen.findByText("Town hall")).toBeTruthy();
+  });
+
   it("waits for the meeting to start, then in the lobby, asking again every few seconds, until turned away", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     guestJoin.mockResolvedValueOnce({ pass: "p", state: 0, title: "Open day", ticket: null })

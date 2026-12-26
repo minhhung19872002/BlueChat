@@ -276,6 +276,7 @@
   "error.meeting_invite_forwarding_off": "Cuộc họp này không cho chuyển tiếp.",
   "error.meeting_not_cancelled": "Cuộc họp chưa bị huỷ.",
   "error.meeting_passcode_wrong": "Mật mã không đúng.",
+  "error.meeting_link_fixed": "Webinar và town hall giữ nguyên liên kết; chỉ liên kết của cuộc họp mới đổi được.",
   "error.meeting_options_invalid": "Các tuỳ chọn cuộc họp này không hợp lệ.",
   "error.role_last_admin": "Tổ chức phải còn ít nhất một quản trị viên.",
   "audit.chain_valid": "Nhật ký kiểm toán còn nguyên vẹn (đã kiểm {count} mục).",

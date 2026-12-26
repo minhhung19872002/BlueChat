@@ -276,6 +276,7 @@
   "error.meeting_invite_forwarding_off": "Forwarding this meeting is turned off.",
   "error.meeting_not_cancelled": "The meeting has not been cancelled.",
   "error.meeting_passcode_wrong": "The passcode is not right.",
+  "error.meeting_link_fixed": "A webinar or town hall keeps its link; only a meeting's can be renewed.",
   "error.meeting_options_invalid": "These meeting options are not valid.",
   "error.role_last_admin": "The organisation must keep at least one administrator.",
   "audit.chain_valid": "The audit log is intact ({count} entries checked).",

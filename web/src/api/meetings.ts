@@ -204,6 +204,9 @@ export interface MeetingQuestion {
 /** A written answer; "as Organizer" (or a hidden name) carries no person. */
 export interface MeetingQuestionReply { id: string; authorId: string; authorName: string; asOrganizer: boolean; text: string; repliedAt: string }
 
+/** How to share a meeting (T-1000): the link carries its secret for those who may share it; the passcode is its organisers'. */
+export interface MeetingJoinInfo { joinCode: string; link: string; passcode: string | null; canRenew: boolean }
+
 /** A meeting by its join code, before joining (T-147). */
 export interface MeetingLobby {
   id: string;
@@ -374,8 +377,13 @@ export const meetingsApi = {
     return response.blob();
   },
   byCode: (code: string) => request<MeetingLobby>("GET", `/api/v1/meetings/by-code/${encodeURIComponent(code)}`),
-  /** Joins by code; the passcode only when not invited. Returns the meeting, whose chat holds its call. */
-  join: (code: string, passcode: string | null) => request<Meeting>("POST", `/api/v1/meetings/by-code/${encodeURIComponent(code)}/join`, { passcode }),
+  /** Joins by code; the passcode or the link's secret (T-1000) only when not invited. Returns the meeting, whose chat holds its call. */
+  join: (code: string, passcode: string | null, linkSecret: string | null = null) =>
+    request<Meeting>("POST", `/api/v1/meetings/by-code/${encodeURIComponent(code)}/join`, { passcode, linkSecret }),
+  /** How to share a meeting (T-1000): what I may know of it. */
+  joinInfo: (id: string) => request<MeetingJoinInfo>("GET", `/api/v1/meetings/${id}/join-info`),
+  /** A new ID, passcode and link; the old ones stop working and everyone invited is sent the new. */
+  renewJoinInfo: (id: string) => request<MeetingJoinInfo>("POST", `/api/v1/meetings/${id}/join-info/renew`),
   /** A channel meeting into my own calendar (T-548). */
   addToCalendar: (meetingId: string) => request<Meeting>("POST", `/api/v1/meetings/${meetingId}/add-to-calendar`),
   /** A channel's calendar (T-547): its meetings that overlap [from, to). */
@@ -384,8 +392,8 @@ export const meetingsApi = {
   /** My meetings that overlap [from, to) (at most 62 days). */
   list: (from: Date, to: Date) =>
     request<Meeting[]>("GET", `/api/v1/meetings?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}`),
-  /** A new meeting and its passcode (shown once; only its hash is kept). */
-  create: (input: MeetingInput) => request<{ meeting: Meeting; passcode: string }>("POST", "/api/v1/meetings", input),
+  /** A new meeting, its passcode and the link to share. */
+  create: (input: MeetingInput) => request<{ meeting: Meeting; passcode: string; link: string }>("POST", "/api/v1/meetings", input),
   /** "Send update" (T-796): my meeting's new title, times, details and invitees; the invitees still invited are told it changed. */
   update: (id: string, input: Pick<MeetingInput, "title" | "descriptionHtml" | "startAt" | "endAt" | "timeZone" | "recurrence" | "invitees">) =>
     request<Meeting>("PUT", `/api/v1/meetings/${id}`, input),

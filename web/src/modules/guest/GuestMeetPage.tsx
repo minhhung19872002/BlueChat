@@ -9,6 +9,7 @@ import { CallView } from "../../media/CallView";
 import { dropDevices } from "../../media/openDevices";
 import { PreJoin, type PreJoinChoice } from "../../media/PreJoin";
 import { CallPermission } from "../../api/calls";
+import { useMeetingSecret } from "../calendar/meetingSecret";
 import "../../media/calls.css";
 import "./GuestMeetPage.css";
 
@@ -29,7 +30,8 @@ type Step =
   | { kind: "in"; connection: CallConnection; join: GuestJoin; speaker?: string; noAudio?: boolean };
 
 /**
- * Joining a meeting without an account (T-178, docs/00 D47): a name and the passcode, then waiting for the meeting to start
+ * Joining a meeting without an account (T-178, docs/00 D47): a name, and the passcode when they came by the ID
+ * alone (a shared link carries a secret instead, T-1000), then waiting for the meeting to start
  * and in its lobby until someone lets them in; then the call itself. Guests have no chat, notes or Q&A (as in Teams).
  * A webinar registrant's own link (T-187) stands in for name and passcode. Everyone sees and chooses their devices before joining, as
  * people with an account do, and joins without a microphone or camera when none opens (BUG-335).
@@ -37,11 +39,12 @@ type Step =
 export function GuestMeetPage({ onSignIn, webinarToken }: { onSignIn: () => void; webinarToken?: string }) {
   const { t } = useTranslation();
   const { code = "" } = useParams();
+  const [secret, forget] = useMeetingSecret(code);
   const [name, setName] = useState("");
   const [passcode, setPasscode] = useState("");
   const [step, setStep] = useState<Step>({ kind: webinarToken ? "devices" : "form" });
   const [snapshot, setSnapshot] = useState<CallSnapshot | null>(null);
-  const details = useRef({ name: "", passcode: "", consent: false, email: "", emailCode: "", captcha: "" });
+  const details = useRef({ name: "", passcode: "", linkSecret: null as string | null, consent: false, email: "", emailCode: "", captcha: "" });
   /** The devices chosen before joining, open while I wait to be let in; the call takes them. */
   const prepared = useRef<PreJoinChoice | null>(null);
   const closeDevices = () => { prepared.current?.media.getTracks().forEach((track) => track.stop()); prepared.current = null; };
@@ -53,11 +56,14 @@ export function GuestMeetPage({ onSignIn, webinarToken }: { onSignIn: () => void
   const [emailCode, setEmailCode] = useState("");
   const verifying = useRef<"verify" | "code" | null>(null);
 
+  const send = (captchaTyped?: string) => webinarToken ? guestJoin(code, "", "", webinarToken, details.current.consent)
+    : guestJoin(code, details.current.name, details.current.passcode, undefined, details.current.consent,
+      { email: details.current.email, emailCode: details.current.emailCode, captcha: captchaTyped,
+        ...(details.current.linkSecret ? { linkSecret: details.current.linkSecret } : {}) });
+
   const ask = async (): Promise<void> => {
     try {
-      const join = await (webinarToken ? guestJoin(code, "", "", webinarToken, details.current.consent)
-        : guestJoin(code, details.current.name, details.current.passcode, undefined, details.current.consent,
-        { email: details.current.email, emailCode: details.current.emailCode, captcha: details.current.captcha }));
+      const join = await send(details.current.captcha);
       // A wrong answer comes back with a new picture; once solved, the server remembers it.
       const answered = details.current.captcha !== "";
       details.current = { ...details.current, captcha: "" };
@@ -76,7 +82,12 @@ export function GuestMeetPage({ onSignIn, webinarToken }: { onSignIn: () => void
       // A wrong or old code keeps me where I was, to try again or ask for a new one.
       if (verifying.current === "code" && e instanceof ApiError && e.code.startsWith("guest_code_")) setStep({ kind: "code", error });
       else if (verifying.current === "verify" && e instanceof ApiError && e.code === "guest_email_invalid") setStep({ kind: "verify", error });
-      else { closeDevices(); setStep({ kind: "form", error }); }
+      // The organiser renewed the link since: the new link or the passcode is needed.
+      else if (details.current.linkSecret && e instanceof ApiError && e.code === "meeting_not_found") {
+        closeDevices();
+        forget();
+        setStep({ kind: "form", error: t("meeting.linkEnded") });
+      } else { closeDevices(); setStep({ kind: "form", error }); }
     }
   };
 
@@ -90,9 +101,7 @@ export function GuestMeetPage({ onSignIn, webinarToken }: { onSignIn: () => void
     if (choice && !mayShow) dropDevices(choice.media, "video");
     // Reconnecting asks for a fresh ticket the same way (the pass keeps the same guest).
     const connection = new CallConnection(ticket.participant, VIDEO_TILES, mayShow && choice?.cameraOn !== false, async () => {
-      const again = await (webinarToken ? guestJoin(code, "", "", webinarToken, details.current.consent)
-        : guestJoin(code, details.current.name, details.current.passcode, undefined, details.current.consent,
-        { email: details.current.email, emailCode: details.current.emailCode }));
+      const again = await send();
       if (!again.ticket) throw new Error("not admitted");
       return { signalUrl: again.ticket.signalUrl, ticket: again.ticket.ticket };
     });
@@ -148,15 +157,18 @@ export function GuestMeetPage({ onSignIn, webinarToken }: { onSignIn: () => void
       {step.kind === "asking" && <p role="status">{t("call.connecting")}</p>}
       {step.kind === "form" && !webinarToken && <form onSubmit={(e) => {
         e.preventDefault();
-        details.current = { name: name.trim(), passcode: passcode.trim(), consent: false, email: "", emailCode: "", captcha: "" };
+        details.current = { name: name.trim(), passcode: secret ? "" : passcode.trim(), linkSecret: secret, consent: false, email: "", emailCode: "", captcha: "" };
         setStep({ kind: "devices" });
       }}>
         <label>{t("guest.name")}<input value={name} maxLength={64} autoComplete="name" required onChange={(e) => setName(e.target.value)} /></label>
-        <label>{t("meeting.passcode")}<input value={passcode} maxLength={32} autoComplete="off" required onChange={(e) => setPasscode(e.target.value)} /></label>
+        {/* Not required: a town hall's invitation has none (BUG-336), and only the server may say which meetings those are. */}
+        {!secret && <><label>{t("meeting.passcode")}<input value={passcode} maxLength={32} autoComplete="off" aria-describedby="bc-guest-passcode"
+          onChange={(e) => setPasscode(e.target.value)} /></label>
+          <p id="bc-guest-passcode" className="bc-guest-note">{t("guest.passcodeHint")}</p></>}
         {step.error && <p role="alert">{step.error}</p>}
         <p className="bc-guest-note">{t("guest.unverified")}</p>
         <div className="bc-guest-actions">
-          <button type="submit" className="bc-primary" disabled={!name.trim() || !passcode.trim()}>{t("guest.next")}</button>
+          <button type="submit" className="bc-primary" disabled={!name.trim()}>{t("guest.next")}</button>
           <button type="button" onClick={onSignIn}>{t("guest.signIn")}</button>
         </div>
       </form>}

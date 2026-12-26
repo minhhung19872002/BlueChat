@@ -5,7 +5,10 @@ import "./i18n";
 import "./styles.css";
 import { startDiagnostics } from "./diagnostics";
 import { applyEfficiency } from "./media/efficiency";
+import { takeMeetingSecret } from "./modules/calendar/meetingSecret";
 import { markTappedMessage } from "./layout/tappedMessage";
+
+takeMeetingSecret();
 
 applyEfficiency();
 

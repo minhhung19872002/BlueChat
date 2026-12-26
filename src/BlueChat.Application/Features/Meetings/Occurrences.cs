@@ -76,7 +76,7 @@ public sealed class MeetingOccurrences(BlueChatDbContext db, MeetingAccess acces
         meeting.IcsSequence++;
         var invitees = await db.MeetingInvitees.Where(i => i.MeetingId == meeting.Id
             && (i.OnlyOccurrence == null || i.OnlyOccurrence == occurrence.OriginalStart)).ToListAsync(ct);
-        await MeetingMails.EnqueueAsync(db, meeting, method, invitees, null, now, ct, occurrence.OriginalStart);
+        await MeetingMails.EnqueueAsync(db, meeting, method, invitees, now, ct, occurrence.OriginalStart);
         var people = invitees.Where(i => i.UserId is not null).Select(i => i.UserId!.Value).Distinct().ToList();
         await activity.PrepareCalendarAsync(people, method == "CANCEL" ? "cancellations" : "updates", ct);
         foreach (var userId in people)

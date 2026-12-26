@@ -23,7 +23,7 @@ const update = vi.fn((_id: string, _body: unknown) => Promise.resolve({}));
 if (!("DragEvent" in window)) Object.defineProperty(window, "DragEvent", { value: class extends MouseEvent {}, configurable: true });
 vi.mock("../../api/meetings", async (original) => ({
   ...(await original<typeof import("../../api/meetings")>()),
-  meetingsApi: { setShowAs: (id: string, v: number) => setShowAs(id, v), setCategories: (id: string, c: string[]) => setCategories(id, c), availability: (ids: string[], from: string, to: string, except?: string) => availability(ids, from, to, except),
+  meetingsApi: { joinInfo: (id: string) => joinInfo(id), setShowAs: (id: string, v: number) => setShowAs(id, v), setCategories: (id: string, c: string[]) => setCategories(id, c), availability: (ids: string[], from: string, to: string, except?: string) => availability(ids, from, to, except),
     update: (id: string, body: unknown) => update(id, body), list: (from: Date, to: Date) => list(from, to), respond: (id: string, r: number, note?: string, occurrence?: string) => occurrence ? respond(id, r, note, occurrence) : note === undefined ? respond(id, r) : respond(id, r, note), create: (i: unknown) => create(i), cancel: (id: string) => cancelMeeting(id), removeFromCalendar: (id: string) => removeFromCalendar(id),
     forward: (id: string, ids: string[], note: string | null) => forward(id, ids, note),
     options: () => options(), setOptions: (id: string, o: unknown) => setOptions(id, o),
@@ -32,6 +32,7 @@ vi.mock("../../api/meetings", async (original) => ({
     moveOccurrence: (id: string, at: string, start: Date, end: Date) => moveOccurrence(id, at, start, end),
     get: (id: string) => getMeeting(id), recap: (id: string) => getRecap(id) },
 }));
+const joinInfo = vi.fn((_id: string) => Promise.resolve({ joinCode: "123456789012", link: "https://chat.test/meet/123456789012#k=S3cret", passcode: null, canRenew: false }));
 const getRecap = vi.fn((_id: string): Promise<unknown> => Promise.reject(new Error("not found")));
 const getMeeting = vi.fn((_id: string): Promise<unknown> => Promise.reject(new Error("forbidden")));
 vi.mock("./RecapDialog", () => ({ RecapDialog: ({ meeting, onClose }: { meeting: { id: string; title: string }; onClose: () => void }) =>
@@ -508,8 +509,9 @@ describe("calendar", () => {
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     renderCalendar();
     fireEvent.click(await screen.findByRole("button", { name: "Copy link" }));
-    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/meet/123456789012`);
     expect(await screen.findByText("Meeting link copied")).toBeTruthy();
+    expect(joinInfo).toHaveBeenCalledWith("m1");
+    expect(writeText).toHaveBeenCalledWith("https://chat.test/meet/123456789012#k=S3cret"); // with its secret (T-1000)
   });
 
   it("sets how a meeting shows in my availability (T-349)", async () => {
@@ -792,7 +794,7 @@ describe("calendar", () => {
 
   it("schedules a meeting at the chosen wall-clock time in the person's zone and shows its code and passcode", async () => {
     list.mockResolvedValue([]);
-    create.mockResolvedValue({ meeting: meeting({ organizerId: "me", joinCode: "987654321012" }), passcode: "Ab3dEf" });
+    create.mockResolvedValue({ meeting: meeting({ organizerId: "me", joinCode: "987654321012" }), passcode: "Ab3dEf", link: "https://chat.test/meet/987654321012#k=S3cret" });
     renderCalendar();
     fireEvent.click(await screen.findByRole("button", { name: /New meeting/ }));
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: " Kick-off " } });
