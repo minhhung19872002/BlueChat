@@ -1748,6 +1748,13 @@ describe("call view", () => {
     localStorage.clear();
   });
 
+  it("no longer calls the connection good while it is lost (BUG-348)", () => {
+    const { rerender } = render(<CallView snapshot={{ ...snapshot, quality: "good" }} connection={connection} callId="call-1" onHangUp={() => undefined} />);
+    expect(document.querySelector(".bc-call-quality-good")).not.toBeNull();
+    rerender(<CallView snapshot={{ ...snapshot, quality: "good", state: "reconnecting" }} connection={connection} callId="call-1" onHangUp={() => undefined} />);
+    expect(document.querySelector(".bc-call-quality")?.className).toContain("bc-call-quality-poor");
+  });
+
   it("shows my connection's quality, that I am talking into a muted mic, and a device that stopped", () => {
     const { rerender } = render(<CallView snapshot={{ ...snapshot, quality: "good" }} connection={connection} callId="call-1" onHangUp={() => undefined} />);
     expect(screen.getByLabelText("Connection: good")).toBeTruthy();

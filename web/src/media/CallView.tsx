@@ -623,6 +623,8 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   const [pinned, setPinned] = useState<string | null>(null);
   const [hideSelf, setHideSelf] = useState(false);
   const weakNetwork = useWeakNetwork(snapshot.quality);
+  // Measurements stop with the connection: while it is lost the last one no longer holds (BUG-348).
+  const linkQuality = snapshot.quality && snapshot.state === "reconnecting" ? "poor" : snapshot.quality;
   // The meeting's scheduled end coming up (T-352).
   const meetingEnd = useMeetingEnd(meetingId);
   const [hideCameraOff, setHideCameraOff] = useState(false);
@@ -1644,10 +1646,10 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
           {t("call.cameraOff")}</button>}
         <button type="button" onClick={weakNetwork.dismiss}>{t("call.dismiss")}</button>
       </div>}
-      {snapshot.quality && <p className={`bc-call-quality bc-call-quality-${snapshot.quality}`} role="status"
-        aria-label={t("call.quality", { quality: t(`call.quality_${snapshot.quality}`) })}>
+      {linkQuality && <p className={`bc-call-quality bc-call-quality-${linkQuality}`} role="status"
+        aria-label={t("call.quality", { quality: t(`call.quality_${linkQuality}`) })}>
         <span aria-hidden="true" /><span aria-hidden="true" /><span aria-hidden="true" />
-        {snapshot.quality !== "good" && <small>{t(`call.quality_${snapshot.quality}`)}</small>}
+        {linkQuality !== "good" && <small>{t(`call.quality_${linkQuality}`)}</small>}
       </p>}
       {optionsOf && <div className="bc-call-options"><MeetingOptionsDialog meeting={optionsOf} me={me}
         onClose={() => { setOptionsOf(null); setOptionsRead((n) => n + 1); }} /></div>}
