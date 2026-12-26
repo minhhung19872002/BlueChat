@@ -1,6 +1,5 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { TEAMS_BADGE_REFRESH, teamsBadgeCount, unreadChatCount } from "../api/activityBadge";
-import { isFollowedActivity } from "../api/types";
 import { inDesktopApp } from "../desktop/bridge";
 import { onEvent } from "../realtime/gateway";
 import { isPopOutWindow } from "./popOut";
@@ -33,7 +32,7 @@ export function useAppIconBadge(on: boolean): void {
     };
     load();
     const off = onEvent((event) => {
-      if (event.type === "chat.message.created" || event.type === "chat.list.changed" || event.type === "activity.new" || isFollowedActivity(event)) load();
+      if (event.type === "chat.message.created" || event.type === "chat.list.changed" || event.type === "activity.new") load();
     });
     // Coming back to the app too: what was read elsewhere meanwhile.
     const events: [EventTarget, string][] = [[window, TEAMS_BADGE_REFRESH], [window, "bc:connected"], [document, "visibilitychange"]];
