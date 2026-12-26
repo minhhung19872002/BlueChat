@@ -7,7 +7,7 @@ import { TeamVisibility } from "../../api/types";
 import { TeamLabelRules } from "../teams/TeamLabelSelect";
 
 const MAX_LABELS = 10;
-const EMPTY: Omit<TeamLabel, "id"> & { default: boolean } = { default: false, name: "", description: null, privacy: null, allowGuests: true, discoverable: true, sharing: TeamLabelSharing.Any };
+const EMPTY: Omit<TeamLabel, "id"> & { default: boolean } = { default: false, name: "", description: null, privacy: null, allowGuests: true, discoverable: true, sharing: TeamLabelSharing.Any, allowForwarding: true };
 
 /**
  * Sensitivity labels for teams (T-918; Microsoft Learn "Use sensitivity labels to protect collaborative workspaces", updated 2026-12-08,
@@ -58,6 +58,7 @@ export function TeamLabelsAdmin({ canEdit }: { canEdit: boolean }) {
         {Object.values(TeamLabelSharing).map((value) => <option key={value} value={value}>{t(value === 0 ? "admin.teamLabels.anyTeam" : `teams.labels.sharing${value}`)}</option>)}</select></label>
       <label><input type="checkbox" checked={draft.allowGuests} onChange={(event) => set({ allowGuests: event.target.checked })} />{t("admin.teamLabels.allowGuests")}</label>
       <label><input type="checkbox" checked={draft.discoverable} onChange={(event) => set({ discoverable: event.target.checked })} />{t("admin.teamLabels.discoverable")}</label>
+      <label><input type="checkbox" checked={draft.allowForwarding !== false} onChange={(event) => set({ allowForwarding: event.target.checked })} />{t("admin.teamLabels.allowForwarding")}</label>
       <label><input type="checkbox" checked={draft.default} onChange={(event) => set({ default: event.target.checked })} />{t("admin.teamLabels.makeDefault")}</label>
       {editing && <p className="bc-admin-hint">{t("admin.teamLabels.changeHint")}</p>}
       <div><button type="submit" className="bc-primary" disabled={!draft.name.trim()}>{t(editing ? "admin.policies.save" : "admin.meetingLabels.add")}</button>

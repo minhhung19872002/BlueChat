@@ -19,7 +19,8 @@ import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import { teamLabelsApi } from "../../api/teamLabels";
 import { withDlpReason } from "../../api/dlp";
-import { ChannelRole, ChannelType, TeamRole, type ChannelShare, type ChannelPost, type Team, type UserEvent } from "../../api/types";
+import { channelTargets, forwardMessages } from "../chat/forwarding";
+import { ChannelRole, ChannelType, ConversationType, TeamRole, type ChannelShare, type ChannelPost, type Team, type UserEvent } from "../../api/types";
 import { onEvent } from "../../realtime/gateway";
 import { useSession } from "../../store/session";
 import { ChannelPosts, revealPostMessage } from "./ChannelPosts";
@@ -102,6 +103,10 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
   const { t, i18n } = useTranslation();
   // A DLP policy that allows overriding asks why a post goes out anyway (T-254).
   const askDlp = (title: string) => window.prompt(title || t("chat.dlpReason"));
+  // The chats a post can be forwarded to (T-980), read once someone starts to forward; not one I left, blocked or have not accepted.
+  const [forwardStarted, setForwardStarted] = useState(false);
+  const chatAllowed = useSession((state) => state.me?.chat) !== false;
+  const chats = useQuery({ queryKey: ["chats"], queryFn: api.conversations, enabled: forwardStarted });
   const queryClient = useQueryClient();
   const currentUserId = useSession((state) => state.me?.userId) ?? null;
   // Guests neither create teams nor discover public ones (docs/00 D65).
@@ -748,6 +753,15 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
       await api.setPostMessageSaved(selected.teamId, selected.channelId, postId, messageId, true);
       await queryClient.invalidateQueries({ queryKey: ["chat", "saved"] });
     }}
+    forward={{ onStart: () => setForwardStarted(true),
+      targets: chats.isLoading ? [] : [...(chats.data ?? []).filter((chat) => !chat.hasLeft && !chat.externalState && (chatAllowed || chat.type === ConversationType.Self)).map((chat) => ({ id: chat.id,
+        title: chat.type === ConversationType.Self ? t("chat.self") : chat.external ? t("chat.externalTitle", { name: chat.title ?? "" }) : chat.title ?? t("chat.conversation") })),
+        ...channelTargets(teams.data ?? []).filter((place) => place.id !== `channel:${selected.teamId}:${selected.channelId}`)],
+      onSend: async (sources, target, note) => {
+        await forwardMessages(sources, target, note, askDlp);
+        void message.success(t("chat.forwardSent"));
+        void queryClient.invalidateQueries({ queryKey: ["chats"] });
+      } }}
     postChannels={frozen ? undefined : {
       thisChannel: { id: selected.channelId, label: t("posts.thisChannel") },
       load: async (postId) => (await api.postChannels(selected.teamId, selected.channelId, postId)).map((ref) => ref.channelId),
@@ -831,8 +845,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
   if (embedded) {
     const found = locate(embedded.teamId, embedded.channelId);
     return <div className="bc-chat-channel">
-      {workflows && <WorkflowsDialog start={workflows.fromMessage ? 3 : 0} target={{ teamId: workflows.teamId, channelId: workflows.channelId }} places={(teams.data ?? []).filter((team) => !team.archived).flatMap((team) => team.channels
-      .map((channel) => ({ id: `channel:${team.id}:${channel.id}`, title: `# ${channel.name} · ${team.name}` })))} onClose={() => setWorkflows(null)} />}
+      {workflows && <WorkflowsDialog start={workflows.fromMessage ? 3 : 0} target={{ teamId: workflows.teamId, channelId: workflows.channelId }} places={channelTargets(teams.data ?? [])} onClose={() => setWorkflows(null)} />}
     {webhooks && <WebhooksDialog target={webhooks} onClose={() => setWebhooks(null)} />}
       {found && <h2 className="bc-chat-channel-title"># {found.channel.name} <small>{found.team.name}</small></h2>}
       {teams.isLoading ? <p className="bc-chat-status">{t("app.loading")}</p> : found ? channelWithWorkflows : <p className="bc-chat-status">{t("chat.channelGone")}</p>}
@@ -853,8 +866,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
         () => message.error(t("teams.leaveChannelFailed")));
     } : undefined} /> : null;
   return <PersonCardProvider actions={personActions}>
-    {workflows && <WorkflowsDialog start={workflows.fromMessage ? 3 : 0} target={{ teamId: workflows.teamId, channelId: workflows.channelId }} places={(teams.data ?? []).filter((team) => !team.archived).flatMap((team) => team.channels
-      .map((channel) => ({ id: `channel:${team.id}:${channel.id}`, title: `# ${channel.name} · ${team.name}` })))} onClose={() => setWorkflows(null)} />}
+    {workflows && <WorkflowsDialog start={workflows.fromMessage ? 3 : 0} target={{ teamId: workflows.teamId, channelId: workflows.channelId }} places={channelTargets(teams.data ?? [])} onClose={() => setWorkflows(null)} />}
     {webhooks && <WebhooksDialog target={webhooks} onClose={() => setWebhooks(null)} />}
     <TeamsWorkspace teams={summaries} channelContent={channelWithWorkflows} channelCard={channelCard} selected={selected} onSelect={(selection) => { setPanel(null); setSelected(selection); }}
     unavailable={teams.isError} panel={showExternal && externalCount > 0

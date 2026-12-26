@@ -1,3 +1,4 @@
+import { ForwardedCopies } from "./ForwardedCopies";
 import { BookOutlined, DeleteOutlined, EditOutlined, PaperClipOutlined, PushpinOutlined, RollbackOutlined, SendOutlined, SmileOutlined, UndoOutlined, LinkOutlined } from "@ant-design/icons";
 import { ReadingView } from "./ReadingView";
 import { PersonName } from "../../presence/PersonCard";
@@ -191,9 +192,7 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
         {message.preview.title && <strong>{message.preview.title}</strong>}
         {message.preview.description && <span>{message.preview.description}</span>}
       </a>}
-      {message.forwarded?.map((copy, index) => (
-        <figure className="bc-chat-forwarded" key={index}><figcaption>{t("chat.forwardedFrom", { author: copy.author })}</figcaption><p>{copy.text}</p></figure>
-      ))}
+      {message.forwarded && <ForwardedCopies copies={message.forwarded} />}
       {message.files.map((file, index) => <p key={`${file}-${index}`}><PaperClipOutlined aria-hidden="true" /> {file}</p>)}
       {(message.attachments?.length ?? 0) > 0 && <AttachmentList attachments={message.attachments!} screenQr={message.authorTrust !== undefined} editAltText={message.own && !message.system}
         onCopyLink={actions.onCopyLink && !message.system ? () => actions.onCopyLink!(message.id) : undefined} />}
