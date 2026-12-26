@@ -57,7 +57,7 @@ export function AttendanceDialog({ meeting, onClose }: { meeting: Meeting; onClo
       {report.data?.identityOnly && <><p className="bc-meeting-note">{t("attendance.identityOnly")}</p><table>
         <thead><tr><th scope="col">{t("attendance.name")}</th><th scope="col">{t("attendance.email")}</th></tr></thead>
         <tbody>
-          {report.data.people.map((p) => <tr key={p.userId}><th scope="row">{p.hidden ? t("attendance.hidden") : <><PersonFace userId={p.userId} name={p.displayName ?? ""} />{p.displayName}</>}</th><td>{p.email ?? ""}</td></tr>)}
+          {report.data.people.map((p) => <tr key={p.userId}><th scope="row">{p.hidden ? t("attendance.hidden") : <><PersonFace userId={p.userId} name={p.displayName ?? ""} />{p.displayName}</>}</th><td data-label={t("attendance.email")}>{p.email ?? ""}</td></tr>)}
         </tbody>
       </table></>}
       {report.data && !report.data.identityOnly && <table>
@@ -69,15 +69,15 @@ export function AttendanceDialog({ meeting, onClose }: { meeting: Meeting; onClo
           {report.data.people.map((p) => (
             <tr key={p.userId}>
               <th scope="row">{p.hidden ? t("attendance.hidden") : <><PersonFace userId={p.userId} name={p.displayName ?? ""} />{p.displayName}</>}</th>
-              <td>{p.role === null || p.role === undefined ? "" : t(ROLE_KEY[p.role] ?? "call.attendee")}</td>
-              <td>{p.firstJoin ? time.format(new Date(p.firstJoin)) : ""}</td>
-              <td>{p.lastLeave ? time.format(new Date(p.lastLeave)) : t("attendance.stillIn")}</td>
-              <td>{callDuration(p.seconds)}</td>
+              <td data-label={t("attendance.role")}>{p.role === null || p.role === undefined ? "" : t(ROLE_KEY[p.role] ?? "call.attendee")}</td>
+              <td data-label={t("attendance.joined")}>{p.firstJoin ? time.format(new Date(p.firstJoin)) : ""}</td>
+              <td data-label={t("attendance.left")}>{p.lastLeave ? time.format(new Date(p.lastLeave)) : t("attendance.stillIn")}</td>
+              <td data-label={t("attendance.duration")}>{callDuration(p.seconds)}</td>
               {/* T-716: "which breakout room each person has joined, when they entered it, and when they left" */}
-              {breakouts && <td>{(p.rooms ?? []).map((v, i) => <div key={i}>{t("attendance.inRoom", { room: v.room,
+              {breakouts && <td data-label={t("attendance.breakoutRooms")}>{(p.rooms ?? []).map((v, i) => <div key={i}>{t("attendance.inRoom", { room: v.room,
                 from: time.format(new Date(v.joinedAt)), to: v.leftAt ? time.format(new Date(v.leftAt)) : t("attendance.stillIn") })}</div>)}</td>}
               {/* T-769: "The consent choice for each participant is included in the attendance report." */}
-              {consented && <td>{p.recordingConsent === true ? t("attendance.consentYes") : p.recordingConsent === false ? t("attendance.consentNo") : ""}</td>}
+              {consented && <td data-label={t("attendance.recordingConsent")}>{p.recordingConsent === true ? t("attendance.consentYes") : p.recordingConsent === false ? t("attendance.consentNo") : ""}</td>}
             </tr>
           ))}
         </tbody>

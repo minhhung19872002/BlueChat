@@ -16,6 +16,7 @@
 .bc-chat-details-item { display: flex; gap: 6px; align-items: baseline; }
 .bc-chat-details-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-inline-size: 0; flex: 1; }
 .bc-chat-details-item small { flex: none; }
+@media (max-width: 720px) { .bc-chat-details-item { align-items: center; min-block-size: 2rem; } .bc-chat-details .bc-link, .bc-chat-details li:has(> .bc-person-name) { min-block-size: 2rem; } }
 .bc-chat-details .bc-link { background: none; border: 0; padding: 0; color: var(--bc-primary); cursor: pointer; font: inherit; }
 .bc-chat-details .bc-link:hover { text-decoration: underline; }
 .bc-chat-details ul { grid-template-columns: minmax(0, 1fr); }

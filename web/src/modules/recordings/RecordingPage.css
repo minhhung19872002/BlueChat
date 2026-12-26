@@ -1,7 +1,9 @@
 /* The recording player (T-175). */
 .bc-recording { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; padding: 1.25rem; max-inline-size: 72rem; margin-inline: auto; }
 .bc-recording header h1 { margin: 0; }
-.bc-recording header p { margin: 0.2rem 0 0; opacity: 0.8; }
+.bc-recording header > p:not(.bc-recording-link) { margin: 0.2rem 0 0; opacity: 0.8; }
+.bc-recording header > .bc-recording-link { margin: 0.5rem 0 0; }
+.bc-recording > button { justify-self: start; }
 .bc-recording-stage { display: grid; gap: 0.5rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); background: #0f1a2b; padding: 0.5rem; border-radius: 0.75rem; }
 .bc-recording-stage.has-large { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .bc-recording-stage figure { position: relative; margin: 0; aspect-ratio: 16 / 9; background: #1c2a40; border-radius: 0.5rem; overflow: hidden; }
@@ -10,8 +12,9 @@
 .bc-recording-stage video { inline-size: 100%; block-size: 100%; object-fit: contain; }
 .bc-recording-stage figcaption { position: absolute; inset-block-end: 0.4rem; inset-inline-start: 0.4rem; padding: 0 0.4rem; border-radius: 0.3rem;
   background: rgb(0 0 0 / 0.55); color: #fff; font-size: 0.8rem; }
-.bc-recording-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
-.bc-recording-controls input[type="range"] { flex: 1 1 8rem; min-inline-size: 0; }
+/* Always on the screen: play was under the picture, past the bottom edge at 1366 × 768 (BUG-292). */
+.bc-recording-controls { position: sticky; inset-block-end: 0; z-index: 1; padding-block: 0.5rem; background: var(--bc-bg); display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
+.bc-recording-controls input[type="range"] { flex: 1 1 8rem; min-inline-size: 0; min-block-size: 2rem; }
 .bc-recording-controls button { padding: 0; border: 0; border-radius: 50%; inline-size: 2.4rem; block-size: 2.4rem; cursor: pointer; }
 .bc-recording-files ul { margin: 0.4rem 0 0; padding-inline-start: 1.2rem; }
 .bc-recording-controls label { display: flex; align-items: center; gap: 0.4rem; }

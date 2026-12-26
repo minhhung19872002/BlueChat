@@ -73,7 +73,7 @@ export function MeetingTemplatesAdmin({ canEdit }: { canEdit: boolean }) {
     }}>
       <label>{t("admin.meetingTemplates.name")}<input value={name} maxLength={64} onChange={(e) => setName(e.target.value)} /></label>
       <label>{t("admin.meetingTemplates.description")}<input value={description} maxLength={256} onChange={(e) => setDescription(e.target.value)} /></label>
-      <table className="bc-admin-table">
+      <table className="bc-admin-table bc-admin-template-options">
         <thead><tr><th>{t("admin.meetingTemplates.option")}</th><th>{t("admin.meetingTemplates.value")}</th><th>{t("admin.meetingTemplates.locked")}</th><th>{t("admin.meetingTemplates.hidden")}</th></tr></thead>
         <tbody>{keys.map((key) => {
           const r = row(key);

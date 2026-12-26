@@ -5,6 +5,7 @@ import { PersonFace } from "../../presence/PersonPhoto";
 import { lazy, Suspense, useRef, useState, useEffect, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
+import { intoView } from "./intoView";
 import { PreviewImage } from "./PreviewImage";
 import { EmojiPicker, withTone } from "./EmojiPicker";
 import { EmojiGlyph } from "./EmojiGlyph";
@@ -92,6 +93,7 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
   const quick = useQuickReactions();
   const picker = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    if (picking) intoView(picker.current);
     if (picking && pickerOpenedByKey.current) picker.current?.querySelector<HTMLElement>("button")?.focus();
     if (!picking) pickerOpenedByKey.current = false;
   }, [picking]);
@@ -173,7 +175,7 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
               {t(message.status === "seen" ? "chat.seen" : "chat.sent")}</button>
           : <span className={`bc-chat-status-mark is-${message.status}`}>{t(message.status === "seen" ? "chat.seen" : "chat.sent")}</span>)}
         {readers && <span className="bc-chat-edited" role="status">{readers.length ? t("chat.readBy", { names: readers.join(", ") }) : t("chat.readByNone")}</span>}
-      </> : <div className="bc-chat-edit" onKeyDown={(event) => { if (event.key === "Escape") stopEditing(); }}>
+      </> : <div ref={intoView} className="bc-chat-edit" onKeyDown={(event) => { if (event.key === "Escape") stopEditing(); }}>
         <RichEditor autoFocus label={t("chat.editLabel")} initialHtml={draft} mentionItems={mentionItems}
           onChange={(html, text) => { edited.current = { html, text }; }} onSubmit={() => void save()} />
         {message.importance !== "urgent" && <select className="bc-composer-importance" aria-label={t("composer.importance")} value={editImportance}

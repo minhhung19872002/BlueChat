@@ -2,6 +2,8 @@
 .bc-guest { max-inline-size: 28rem; margin: 10vh auto 0; padding: 1.5rem; display: grid; gap: 1rem; }
 .bc-guest form { display: grid; gap: 0.8rem; }
 .bc-guest label { display: grid; gap: 0.3rem; }
+/* What must be agreed to, with room under its last line and before the buttons (BUG-291). */
+.bc-guest .bc-call-consent-text { margin-block-end: 0.75rem; padding: 0.75rem 1rem; border-radius: 0.5rem; background: var(--bc-surfaceRaised); }
 .bc-guest-note { font-size: 0.85rem; opacity: 0.8; margin: 0; }
 .bc-guest-actions { display: flex; gap: 0.6rem; }
 
