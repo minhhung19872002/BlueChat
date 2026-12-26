@@ -8,7 +8,7 @@ const notes = vi.fn();
 const saveNotes = vi.fn();
 vi.mock("../../api/meetings", async (original) => ({
   ...(await original<typeof import("../../api/meetings")>()),
-  meetingsApi: { notes: (id: string) => notes(id), saveNotes: (id: string, html: string, base: number) => saveNotes(id, html, base) },
+  meetingsApi: { notePeople: () => Promise.resolve([]), notes: (id: string) => notes(id), saveNotes: (id: string, html: string, base: number) => saveNotes(id, html, base) },
 }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 

@@ -3300,6 +3300,22 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 - Dữ liệu: bảng mới chỉ có mã và số thứ tự, không có nội dung. Tin bị xoá, kể cả do hạn lưu giữ, không còn được đếm; xoá tổ chức thì xoá theo `tenant_id`.
 - Kiểm: `FollowNewPostsTests`. Chưa đo tốc độ với kênh rất lớn.
 
+## D144. Nhắc tên và danh sách việc trong ghi chú cuộc họp (2026-12-26, T-982, BUG-295)
+
+- Không có bảng hay cột mới. Danh sách việc nằm trong HTML của ghi chú: `<ul data-type="taskList"><li data-type="taskItem" data-checked data-id>`. Bộ lọc
+  có bản riêng cho ghi chú; tin nhắn vẫn không nhận các thuộc tính này. Máy chủ cấp `data-id` cho mục chưa có hoặc bị trùng khi lưu. Bản chữ thường ghi
+  "☑ " hoặc "☐ " trước mỗi mục.
+- Đánh dấu: `PUT /meetings/{id}/notes/items/{itemId}` sửa đúng một mục trên bản hiện tại, dưới cùng khoá với việc lưu, nên không cần phiên bản gốc và hai
+  người đánh dấu cùng lúc đều được giữ. Mỗi lần đổi tăng phiên bản.
+- Người đang soạn mà có người khác đánh dấu: web so hai bản đã lưu; chỉ khác dấu thì đưa dấu vào chữ đang soạn rồi lưu tiếp từ bản mới, khác chữ thì
+  vẫn là trùng (`note_changed`) như trước.
+- Ai nhắc được: `GET /meetings/{id}/notes/people`, đúng những người `MeetingAccess` cho mở (người tổ chức, người được mời, người trong chat họp), trừ
+  bot và tài khoản đã khoá hoặc xoá. Cả cuộc họp đọc chung một trang, nên webinar, town hall và cuộc họp ẩn tên chỉ cho nhắc người tổ chức và người
+  trình bày. Ẩn tên bật sau khi đã nhắc thì lời nhắc cũ còn tới lần lưu sau, và khi đó tên vẫn ở lại dạng chữ thường.
+- Báo cho người được nhắc: dùng lại `ActivityKind.Mention`, có `MeetingId` và không có tin nhắn, nên bộ lọc "Lượt nhắc" và thiết lập thông báo áp dụng như
+  cũ. "Một lần cho mỗi lời nhắc": so số lần nhắc từng người trước và sau khi lưu, tăng thì báo một mục. Xoá nội dung tổng kết thì xoá luôn dòng trích trong
+  các mục này.
+
 ## D145. Múi giờ của người dự khi đặt cuộc họp (2026-12-26, T-983)
 
 - **Lấy từ đâu.** Múi giờ người đó chọn trong Cài đặt, không có thì múi giờ của giờ làm việc họ đặt (T-482). Cả hai đã hiện trên thẻ hồ sơ cho đúng những người

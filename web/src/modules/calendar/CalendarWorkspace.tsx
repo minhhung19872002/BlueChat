@@ -177,6 +177,18 @@ export function CalendarWorkspace() {
     setRecapOf(null);
     if (linkedRecap) setSearchParams((params) => { params.delete("recap"); return params; }, { replace: true });
   };
+  // A mention in a meeting's notes (T-982): /calendar?notes=<meeting> opens them.
+  const linkedNotes = searchParams.get("notes");
+  useEffect(() => {
+    if (!linkedNotes) return;
+    let live = true;
+    meetingsApi.get(linkedNotes).then((m) => { if (live) setNotesOf(m); }, () => { if (live) setNotice(t("meetingNotes.noAccess")); });
+    return () => { live = false; };
+  }, [linkedNotes, t]);
+  const closeNotes = () => {
+    setNotesOf(null);
+    if (linkedNotes) setSearchParams((params) => { params.delete("notes"); return params; }, { replace: true });
+  };
   const [query, setQuery] = useState("");
   const searchBox = useRef<HTMLInputElement>(null);
   const firstDay = configuredWeekStart ?? localeWeekStart(i18n.language);
@@ -645,7 +657,7 @@ export function CalendarWorkspace() {
       {recapsOpen && <RecapsDialog onClose={() => setRecapsOpen(false)} onOpen={(meeting) => { setRecapsOpen(false); setRecapOf(meeting); }} />}
       {qaOf && <EventQaSheet meetingId={qaOf.id} organizer={qaOf.organizerId === me} onClose={() => setQaOf(null)} />}
       {recapOf && <RecapDialog meeting={recapOf} onClose={closeRecap} onAttendance={() => { setAttendanceOf(recapOf); closeRecap(); }} />}
-      {notesOf && <MeetingNotesDialog meeting={notesOf} onClose={() => setNotesOf(null)} />}
+      {notesOf && <MeetingNotesDialog key={notesOf.id} meeting={notesOf} onClose={closeNotes} />}
       {attendanceOf && <AttendanceDialog meeting={attendanceOf} onClose={() => setAttendanceOf(null)} />}
       {optionsOf && <MeetingOptionsDialog meeting={optionsOf} me={me} onClose={() => setOptionsOf(null)} />}
       {breakoutsOf && <BreakoutPanel meetingId={breakoutsOf.id} onClose={() => setBreakoutsOf(null)} frame="bc-meeting-dialog"

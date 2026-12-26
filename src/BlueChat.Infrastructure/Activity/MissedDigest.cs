@@ -32,7 +32,11 @@ public static class ActivityVisibility
             || (item.Kind == ActivityKind.RecapAccessRequested && db.MeetingRecapAccessRequests.Any(r => r.MeetingId == item.MeetingId && r.UserId == item.ActorId))
             // A recording shared with me (T-883): while the share stands.
             || (item.Kind == ActivityKind.RecordingShared && db.RecordingShares.Any(share => share.RecordingId == item.RecordingId && share.UserId == userId))
-            || (item.Kind != ActivityKind.RecapShared && item.Kind != ActivityKind.RecapAccessRequested && item.Kind != ActivityKind.RecordingShared && (item.MessageId == null || db.Messages.Any(message => message.Id == item.MessageId && message.DeletedAt == null))
+            // Mentioned in a meeting's notes (T-982): while the person can open them, in its chat or not.
+            || (item.Kind == ActivityKind.Mention && item.MeetingId != null && db.Meetings.Any(meeting => meeting.Id == item.MeetingId
+                && (meeting.OrganizerId == userId || db.MeetingInvitees.Any(i => i.MeetingId == meeting.Id && i.UserId == userId)
+                    || db.ConversationMembers.Any(m => m.ConversationId == meeting.ConversationId && m.UserId == userId && m.LeftAt == null))))
+            || (!(item.Kind == ActivityKind.Mention && item.MeetingId != null) && item.Kind != ActivityKind.RecapShared && item.Kind != ActivityKind.RecapAccessRequested && item.Kind != ActivityKind.RecordingShared && (item.MessageId == null || db.Messages.Any(message => message.Id == item.MessageId && message.DeletedAt == null))
             && (item.ChannelId != null
                 ? channels.Any(channel => channel.Id == item.ChannelId)
                 : item.ConversationId != null
@@ -42,6 +46,16 @@ public static class ActivityVisibility
                         && (item.MessageId == null || db.Messages.Any(message => message.Id == item.MessageId && message.Sequence >= member.HistoryFromSequence)))
                     : db.TeamMembers.Any(member => member.TeamId == item.TeamId && member.UserId == userId) && db.Teams.Any(team => team.Id == item.TeamId)))));
     }
+}
+
+/// <summary>A mention in a meeting's notes (T-982) is a mention with a meeting: how pushes and emails word it, and where it opens.</summary>
+public static class NoteMention
+{
+    public static bool Is(ActivityKind kind, Guid? meetingId) => kind == ActivityKind.Mention && meetingId is not null;
+
+    public static string TextKey(ActivityKind kind, Guid? meetingId) => Is(kind, meetingId) ? "push.notemention" : $"push.{kind.ToString().ToLowerInvariant()}";
+
+    public static string? Path(ActivityKind kind, Guid? meetingId) => Is(kind, meetingId) ? $"/calendar?notes={meetingId}" : null;
 }
 
 /// <summary>"Missed activity emails" (T-097). Microsoft Support (change-how-often-you-receive-missed-activity-emails,
@@ -145,7 +159,7 @@ public sealed class MissedDigest(IServiceScopeFactory scopes, BcSettings setting
                            orderby item.CreatedAt descending
                            select new
                            {
-                               item.Kind, item.CreatedAt, item.ConversationId, item.TeamId, item.ChannelId, item.MessageId, item.Detail, item.Preview, item.ActorId,
+                               item.Kind, item.CreatedAt, item.ConversationId, item.TeamId, item.ChannelId, item.MessageId, item.MeetingId, item.Detail, item.Preview, item.ActorId,
                                Actor = db.Users.Where(person => person.Id == item.ActorId).Select(person => person.DisplayName).FirstOrDefault(),
                                Text = db.Messages.Where(message => message.Id == item.MessageId).Select(message => message.BodyText).FirstOrDefault(),
                                Html = db.Messages.Where(message => message.Id == item.MessageId).Select(message => message.BodyHtml).FirstOrDefault(),
@@ -173,12 +187,13 @@ public sealed class MissedDigest(IServiceScopeFactory scopes, BcSettings setting
         foreach (var item in shown)
         {
             var actor = item.Actor ?? (item.ActorId is null ? "" : T("chat.hiddenAttendee"));
-            var line = string.Format(culture, T($"push.{item.Kind.ToString().ToLowerInvariant()}"), actor, item.Detail ?? "");
-            var place = item.Channel is not null ? $"{item.Team} · {item.Channel}" : item.Chat ?? item.Team;
+            var line = string.Format(culture, T(NoteMention.TextKey(item.Kind, item.MeetingId)), actor, item.Detail ?? "");
+            var place = NoteMention.Is(item.Kind, item.MeetingId) ? null : item.Channel is not null ? $"{item.Team} · {item.Channel}" : item.Chat ?? item.Team;
             var shownText = item.Text is null || item.ConversationId is not { } chat ? item.Text
                 : await Chat.MentionMasking.TextForAsync(senderMasks, chat, item.Text, item.Html ?? "", item.Mentions, userId, T("chat.hiddenAttendee"), ct);
             var preview = shownText is null ? item.Preview : shownText.Length == 0 && item.MessageId is { } only && files.TryGetValue(only, out var names) ? names : shownText.Length > 160 ? shownText[..160] + "…" : shownText;
             var url = settings.WebUrl + (item.Kind is ActivityKind.MeetingInvite or ActivityKind.MeetingForwarded or ActivityKind.MeetingResponse or ActivityKind.MeetingUpdated or ActivityKind.MeetingCancelled ? "/calendar"
+                : NoteMention.Path(item.Kind, item.MeetingId) is { } notes ? notes
                 : item.ChannelId is not null ? $"/teams?team={item.TeamId}&channel={item.ChannelId}&post={item.ConversationId}"
                 : item.ConversationId is not null ? $"/chat?c={item.ConversationId}&m={item.MessageId}" : $"/teams?team={item.TeamId}");
             text.Append("- ").Append(line).Append(place is null ? "" : $" ({place})").Append(preview is null ? "" : $": {preview}").Append("\r\n  ").Append(url).Append("\r\n");

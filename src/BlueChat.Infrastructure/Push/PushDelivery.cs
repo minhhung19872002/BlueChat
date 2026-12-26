@@ -255,13 +255,14 @@ public sealed class PushSender(BlueChatDbContext db, HttpClient http, BcSettings
         var text = await db.Messages.IgnoreQueryFilters().Where(item => item.Id == message.MessageId && item.DeletedAt == null)
             .Select(item => new { item.BodyText, item.BodyHtml, item.Mentions, item.ConversationId, item.Sequence }).FirstOrDefaultAsync(ct);
         var activity = message.ActivityId is { } id
-            ? await db.ActivityItems.IgnoreQueryFilters().Where(item => item.Id == id).Select(item => new { item.Kind, item.TeamId, item.ChannelId, item.ConversationId, item.Detail, item.Preview }).FirstOrDefaultAsync(ct)
+            ? await db.ActivityItems.IgnoreQueryFilters().Where(item => item.Id == id).Select(item => new { item.Kind, item.TeamId, item.ChannelId, item.ConversationId, item.MeetingId, item.Detail, item.Preview }).FirstOrDefaultAsync(ct)
             : null;
         var kind = message.Kind switch
         {
             PushKind.Call => "call",
             PushKind.UrgentReminder => "urgent",
             PushKind.Reminder => "reminder",
+            _ when activity is not null && Activity.NoteMention.Is(activity.Kind, activity.MeetingId) => "notemention",
             _ => (activity?.Kind.ToString() ?? "Message").ToLowerInvariant(),
         };
         // An app's notification (T-090) names the app and its reason; other entries ignore the second value.
@@ -283,6 +284,7 @@ public sealed class PushSender(BlueChatDbContext db, HttpClient http, BcSettings
             : reminderPost is not null ? $"/teams?team={reminderPost.TeamId}&channel={reminderPost.ChannelId}&post={text!.ConversationId}"
             : activity is { Kind: ActivityKind.MissedCall, ConversationId: { } missedChat } ? $"/chat?c={missedChat}"
             : activity is { Kind: ActivityKind.MeetingInvite or ActivityKind.MeetingForwarded or ActivityKind.MeetingResponse or ActivityKind.MeetingUpdated or ActivityKind.MeetingCancelled } ? "/calendar"
+            : activity is not null && Activity.NoteMention.Path(activity.Kind, activity.MeetingId) is { } notes ? notes
             : activity is { Kind: ActivityKind.AppNotification, ChannelId: null, ConversationId: { } appChat } ? $"/chat?c={appChat}"
             : activity is { ChannelId: { } channel, TeamId: { } team } ? $"/teams?team={team}&channel={channel}&post={activity.ConversationId}"
             : text is not null ? $"/chat?c={text.ConversationId}&s={text.Sequence}&m={message.MessageId}"

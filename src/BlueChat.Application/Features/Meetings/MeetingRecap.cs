@@ -111,6 +111,9 @@ public sealed class DeleteMeetingRecapHandler(BlueChatDbContext db, ICurrentUser
             note.Text = "";
             note.Version++;
             deleted++;
+            // A line of the notes shown with a mention (T-982) goes with them.
+            await db.ActivityItems.Where(item => item.MeetingId == meeting.Id && item.Kind == ActivityKind.Mention && item.Preview != null)
+                .ExecuteUpdateAsync(update => update.SetProperty(item => item.Preview, (string?)null), ct);
         }
 
         await db.SaveChangesAsync(ct);

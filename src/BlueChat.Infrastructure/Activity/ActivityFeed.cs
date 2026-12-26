@@ -124,6 +124,35 @@ public sealed class ActivityFeed(BlueChatDbContext db, ICurrentUser currentUser,
         }
     }
 
+    /// <summary>
+    /// Mentions in a meeting's notes (T-982): each person hears once of a mention that was not there before, not again with every save, as
+    /// their choice for mentions has it. The entry names the meeting and opens its notes; the line naming them is its preview.
+    /// </summary>
+    public async Task NoteMentionsAsync(Guid meetingId, Guid conversationId, string title, string before, string after, CancellationToken ct)
+    {
+        var had = MessageContent.NoteMentions(before);
+        var added = MessageContent.NoteMentions(after)
+            .Where(mention => mention.Key != currentUser.UserId && mention.Value.Count > (had.TryGetValue(mention.Key, out var lines) ? lines.Count : 0)).ToList();
+        if (added.Count == 0)
+        {
+            return;
+        }
+
+        await MaskAsync(conversationId, ct);
+        foreach (var (user, lines) in added)
+        {
+            var choice = await ChatChoiceAsync(user, "mentions", ct);
+            if (choice == "off")
+            {
+                continue;
+            }
+
+            var known = had.TryGetValue(user, out var old) ? old : [];
+            Add(new ActivityItem { UserId = user, Kind = ActivityKind.Mention, ActorId = currentUser.UserId, ConversationId = conversationId, MeetingId = meetingId,
+                Detail = Short(title), Preview = Clip(lines.FirstOrDefault(line => !known.Contains(line)) ?? lines[^1]) }, choice != "feed");
+        }
+    }
+
     /// <summary>Where a kind of chat and channel notification shows for a person (T-576; Microsoft Support "Manage notifications in
     /// Microsoft Teams", read 2026-12-15: "Next to each notification type, select the dropdown menu to choose where you want the
     /// notifications to appear or select Off"): "both" (the default), "feed" or "off".</summary>

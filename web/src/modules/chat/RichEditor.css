@@ -13,6 +13,23 @@
 .bc-rich-content table, .bc-message-body table { border-collapse: collapse; margin: 0.3rem 0; }
 .bc-rich-content td, .bc-rich-content th, .bc-message-body td, .bc-message-body th { border: 1px solid var(--bc-border); padding: 0.25rem 0.5rem; }
 .bc-rich-content span[data-type="mention"], .bc-message-body span[data-type="mention"] { color: var(--bc-primary); font-weight: 700; }
+/* A note's checklist (T-982): the checkbox beside its item, in the editor and when read. */
+.bc-rich-content ul[data-type="taskList"], .bc-message-body ul[data-type="taskList"] { list-style: none; margin: 0.3rem 0; padding: 0; }
+.bc-rich-content li[data-checked], .bc-message-body li[data-checked] { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 0.25rem; align-items: start; }
+.bc-message-body li[data-checked] > :not(.bc-task-box) { grid-column: 2; margin-block: 0; }
+.bc-rich-content li[data-checked] > div, .bc-message-body li[data-checked] > p { padding-block: 0.25rem; }
+.bc-message-body li[data-checked] > .bc-task-box { grid-area: 1 / 1; }
+.bc-rich-content li[data-checked] > label { position: relative; display: inline-flex; }
+.bc-rich-content li[data-checked] > label > input, .bc-task-box { inline-size: 1.15rem; block-size: 1.15rem; margin: 0.3rem 0.4rem; accent-color: var(--bc-primary); cursor: pointer; }
+.bc-rich-content li[data-checked] > label > input:focus-visible, .bc-task-box:focus-visible { outline: 3px solid var(--bc-focus); outline-offset: 2px; }
+.bc-task-box:disabled { cursor: default; }
+.bc-rich-content li[data-checked="true"] > div > p, .bc-message-body li[data-checked="true"] > p { color: var(--bc-textMuted); text-decoration: line-through; }
+.bc-task-mark { font-size: 0; }
+/* A finger needs more than the box itself. */
+@media (pointer: coarse), (max-width: 600px) {
+  .bc-rich-content li[data-checked] > label > input, .bc-task-box { inline-size: 1.4rem; block-size: 1.4rem; margin: 0.35rem 0.5rem; }
+  .bc-rich-content li[data-checked] > div, .bc-message-body li[data-checked] > p { padding-block: 0.4rem; }
+}
 /* A shared contact (T-750): the name as a card link, with a person glyph; no "@" because no one is notified. */
 .bc-rich-content span[data-type="contact"], .bc-message-body span[data-type="contact"] { color: var(--bc-primary); text-decoration: underline; cursor: pointer; white-space: nowrap; }
 .bc-rich-content span[data-type="contact"]::before, .bc-message-body span[data-type="contact"]::before { content: "👤 "; text-decoration: none; display: inline-block; }

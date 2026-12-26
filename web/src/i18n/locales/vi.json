@@ -783,6 +783,7 @@
     "badge": "{count} hoạt động mới",
     "text": {
       "mention": "{name} đã nhắc tới bạn",
+      "noteMention": "{name} đã nhắc tới bạn trong ghi chú cuộc họp {title}",
       "teamMention": "{name} đã nhắc cả nhóm",
       "channelMention": "{name} đã nhắc cả kênh",
       "tagMention": "{name} đã nhắc một nhãn của bạn",
@@ -1695,6 +1696,8 @@
       "heading2": "Tiêu đề 2",
       "heading3": "Tiêu đề 3",
       "bulletList": "Danh sách dấu chấm",
+      "checklist": "Danh sách việc cần làm",
+      "mention": "Nhắc tới ai đó",
       "orderedList": "Danh sách số",
       "quote": "Trích dẫn",
       "codeBlock": "Khối mã",
@@ -1919,6 +1922,7 @@
     "uploadFailed": "Không tải lên được {name}."
   },
   "notes": {
+    "item": "Đã xong: {text}",
     "edit": "Sửa ghi chú",
     "editor": "Ghi chú của kênh",
     "empty": "Chưa có ghi chú.",
@@ -3144,6 +3148,7 @@
     "note": "Cập nhật mỗi 15 giây. Ít khung hình chưa hẳn là cuộc gọi kém: hình ít thay đổi thì gửi ít khung hơn."
   },
   "meetingNotes": {
+    "noAccess": "Bạn không còn mở được ghi chú của cuộc họp này.",
     "popOut": "Mở trong cửa sổ mới",
     "title": "Ghi chú cuộc họp",
     "open": "Chương trình và ghi chú",

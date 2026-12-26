@@ -46,6 +46,8 @@ describe("activity page", () => {
     // A recording shared with me (T-883): its player.
     expect(activityTarget({ ...entry, kind: 25, conversationId: null, messageId: null, sequence: null, recordingId: "r7" })).toBe("/recordings/r7");
     // Someone asked for my recap (T-882): the recap, where I answer.
+    // Mentioned in a meeting's notes (T-982).
+    expect(activityTarget({ ...entry, kind: 0, conversationId: "c1", messageId: null, sequence: null, meetingId: "m9" })).toBe("/calendar?notes=m9");
     expect(activityTarget({ ...entry, kind: 24, conversationId: null, messageId: null, sequence: null, meetingId: "m9" })).toBe("/calendar?recap=m9");
   });
 

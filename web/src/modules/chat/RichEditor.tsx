@@ -1,4 +1,4 @@
-import { BoldOutlined, CodeOutlined, FontColorsOutlined, ItalicOutlined, LinkOutlined, OrderedListOutlined, StrikethroughOutlined, TableOutlined, UnderlineOutlined, UnorderedListOutlined } from "@ant-design/icons";
+import { BoldOutlined, CheckSquareOutlined, CodeOutlined, FontColorsOutlined, ItalicOutlined, LinkOutlined, OrderedListOutlined, StrikethroughOutlined, TableOutlined, UnderlineOutlined, UnorderedListOutlined } from "@ant-design/icons";
 import { useSession } from "../../store/session";
 import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
 import Mention from "@tiptap/extension-mention";
@@ -16,6 +16,7 @@ import { useTranslation } from "react-i18next";
 import "./RichEditor.css";
 import { CustomEmojiNode } from "./customEmojiNode";
 import { ContactNode } from "./contactNode";
+import { checklistExtensions, withoutTaskMarks, type Ticks } from "./checklist";
 import { searchEmoji, type EmojiSuggestion } from "./EmojiPicker";
 import { customEmojiImage, loadCustomEmojis } from "../../api/customEmojis";
 import { colourChannels, highlights, type HighlightName } from "../../theme/tokens";
@@ -100,6 +101,21 @@ export function teamsFormatKeys(linkPrompt: () => string) {
   });
 }
 
+/** A mention keeps the name it shows when a saved text is opened for editing: the server stores the name as the chip's text, not beside it,
+ * and without it the box showed the person's id (BUG-296). */
+export const MentionNode = Mention.extend({
+  addAttributes() {
+    const attributes = this.parent?.() as Record<string, object>;
+    return {
+      ...attributes,
+      label: {
+        ...attributes.label,
+        parseHTML: (element: HTMLElement) => element.getAttribute("data-label") ?? ((element.textContent ?? "").trim().replace(/^@/, "") || null),
+      },
+    };
+  },
+});
+
 export interface MentionItem { id: string; label: string }
 
 /**
@@ -122,6 +138,8 @@ export interface RichEditorHandle {
   codeBlock: () => void;
   /** Shared contacts (T-750), each a link to the person's card that notifies no one. */
   insertContacts?: (people: MentionItem[]) => void;
+  /** Ticks someone else made meanwhile in the page being edited (T-982); not part of this person's undo. */
+  setTicks?: (ticks: Ticks) => void;
 }
 
 interface RichEditorProps {
@@ -135,6 +153,8 @@ interface RichEditorProps {
   /** "Share someone's contact info" first in the @ list (T-750); called when it is chosen. */
   onShareContact?: () => void;
   shareContactLabel?: string;
+  /** A shared note (T-982): checklists, and toolbar buttons for them and for mentions. */
+  checklist?: boolean;
   /** Show the formatting toolbar ("expanded compose box"). */
   showToolbar?: boolean;
   onChange: (html: string, text: string) => void;
@@ -150,7 +170,7 @@ interface RichEditorProps {
  * - list, 1. list, > quote, ``` code block. The server sanitises whatever this produces. */
 export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEditor(
   { label, placeholder, initialHtml = "", disabled = false, autoFocus = false, mentionItems = [], showToolbar = false, onChange, onSubmit, onFiles, enterSends = false,
-    onShareContact, shareContactLabel }, ref) {
+    onShareContact, shareContactLabel, checklist = false }, ref) {
   const { t, i18n } = useTranslation();
   const items = useRef(mentionItems);
   items.current = mentionItems;
@@ -184,11 +204,12 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
       TextStyleKit.configure({ fontFamily: false, lineHeight: false }),
       TableKit.configure({ table: { resizable: false } }),
       Placeholder.configure({ placeholder: placeholder ?? "" }),
-      Mention.configure({ suggestion: mentionSuggestion(() => items.current, suggesting, share) }),
+      MentionNode.configure({ suggestion: mentionSuggestion(() => items.current, suggesting, share) }),
       ContactNode,
       emojiShortcuts(suggesting),
       CustomEmojiNode,
       teamsFormatKeys(() => t("composer.format.linkPrompt")),
+      ...(checklist ? checklistExtensions((text) => t("notes.item", { text })) : []),
     ],
     content: initialHtml,
     editable: !disabled,
@@ -196,6 +217,7 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
       // Spelling (T-688; Microsoft Support "Format a message in Microsoft Teams", read 2026-12-15: "Teams underlines spelling errors in red
       // as you type." / "Right-click the error to see a list of suggested corrections."): the browser's own checker, in the person's language.
       attributes: { "aria-label": label, role: "textbox", "aria-multiline": "true", class: "bc-rich-content", spellcheck: "true", lang: i18n.language },
+      ...(checklist ? { transformPastedHTML: withoutTaskMarks } : {}),
       // A pasted screenshot or a dropped file becomes an attachment instead of being inserted into the text.
       // The messaging policy may forbid pasting images copied from web pages (T-643); the paste then does nothing but say so.
       handlePaste: (_view, event) => {
@@ -249,6 +271,15 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
         ...(index > 0 ? [{ type: "text", text: ", " }] : []), { type: "contact", attrs: { id: person.id, label: person.label } }]).concat([{ type: "text", text: " " }])).run();
     },
     focus: () => { editor?.commands.focus(); },
+    setTicks: (ticks) => {
+      editor?.chain().command(({ tr }) => {
+        tr.doc.descendants((node, at) => {
+          const on = node.type.name === "taskItem" ? ticks.get(String(node.attrs.id)) : undefined;
+          if (on !== undefined && on !== node.attrs.checked) tr.setNodeAttribute(at, "checked", on);
+        });
+        return true;
+      }).setMeta("addToHistory", false).run();
+    },
     codeBlock: () => { editor?.chain().focus().setCodeBlock(codeAttributes()).run(); },
   }), [editor]);
 
@@ -265,7 +296,7 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
         editor?.commands.focus();
       }
     }}>
-      {showToolbar && editor && <Toolbar editor={editor} t={t} />}
+      {showToolbar && editor && <Toolbar editor={editor} t={t} checklist={checklist} />}
       <EditorContent editor={editor} />
       {blocked && <p className="bc-composer-error" role="alert">{t("composer.internetImageBlocked")}</p>}
     </div>
@@ -305,7 +336,7 @@ export function moveInToolbar(event: React.KeyboardEvent<HTMLElement>): void {
   items[next]!.focus();
 }
 
-function Toolbar({ editor, t }: { editor: Editor; t: (key: string) => string }) {
+function Toolbar({ editor, t, checklist }: { editor: Editor; t: (key: string) => string; checklist: boolean }) {
   const button = (key: string, icon: JSX.Element, active: boolean, run: () => void) => (
     <button key={key} type="button" className="bc-rich-tool" aria-label={t(`composer.format.${key}`)} aria-pressed={active}
       onMouseDown={(event) => event.preventDefault()} onClick={run}>{icon}</button>
@@ -349,6 +380,13 @@ function Toolbar({ editor, t }: { editor: Editor; t: (key: string) => string }) 
       </select>
       {button("bulletList", <UnorderedListOutlined />, editor.isActive("bulletList"), () => chain().toggleBulletList().run())}
       {button("orderedList", <OrderedListOutlined />, editor.isActive("orderedList"), () => chain().toggleOrderedList().run())}
+      {checklist && button("checklist", <CheckSquareOutlined />, editor.isActive("taskList"), () => chain().toggleTaskList().run())}
+      {checklist && button("mention", <span aria-hidden="true">@</span>, false, () => {
+        // Typing "@" opens the list of people; it needs a space before it unless it starts the line.
+        const { $from } = editor.state.selection;
+        const before = $from.parent.textBetween(0, $from.parentOffset, undefined, " ");
+        chain().insertContent(before === "" || /\s$/.test(before) ? "@" : " @").run();
+      })}
       {button("quote", <span aria-hidden="true">❝</span>, editor.isActive("blockquote"), () => chain().toggleBlockquote().run())}
       {button("codeBlock", <CodeOutlined />, editor.isActive("codeBlock"), () => chain().toggleCodeBlock(codeAttributes()).run())}
       {editor.isActive("codeBlock") && <select className="bc-rich-select" aria-label={t("composer.format.codeLanguage")}
@@ -436,6 +474,17 @@ export async function showEmojiPicture(option: HTMLElement, item: EmojiSuggestio
   }
 }
 
+/** Where a suggestion list goes (T-982): under the caret, moved in from the right edge of a narrow screen, and above the line when there is
+ * no room below it. */
+export function placeList(caret: { left: number; top: number; bottom: number }, list: { width: number; height: number }, screen: { width: number; height: number }) {
+  const [edge, gap] = [8, 4];
+  const above = caret.top - gap - list.height;
+  return {
+    left: Math.max(edge, Math.min(caret.left, screen.width - edge - list.width)),
+    top: caret.bottom + gap + list.height > screen.height - edge && above >= edge ? above : caret.bottom + gap,
+  };
+}
+
 /** A small list under the caret for a suggestion; arrows choose, Enter or Tab picks, Escape closes. */
 function suggestionList<T>(labelOf: (item: T) => string, pick: (props: SuggestionProps<T>, item: T) => void, open: { current: boolean },
   decorate?: (option: HTMLLIElement, item: T) => void) {
@@ -459,6 +508,10 @@ function suggestionList<T>(labelOf: (item: T) => string, pick: (props: Suggestio
       list.style.top = `${rect.bottom + window.scrollY + 4}px`;
     }
     list.hidden = current.items.length === 0;
+    if (!rect || list.hidden) return;
+    const at = placeList(rect, list.getBoundingClientRect(), { width: window.innerWidth, height: window.innerHeight });
+    list.style.left = `${at.left + window.scrollX}px`;
+    list.style.top = `${at.top + window.scrollY}px`;
   };
   return {
     onStart: (props: SuggestionProps<T>) => {
