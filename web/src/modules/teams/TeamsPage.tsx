@@ -442,7 +442,12 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     const channel = locate(teamId, channelId)?.channel;
     if (channel) panelView = <ChannelNotificationsPanel key={`notify-${channelId}`} channelName={channel.name} onClose={() => setPanel(null)}
       notifications={channel.notifications ?? { newPosts: false, banner: true, includeThreadReplies: false, muted: false, tagMentions: true }}
-      onChange={async (change) => { await api.setChannelNotifications(teamId, channelId, change); await refresh(); }} />;
+      onChange={async (change) => { await api.setChannelNotifications(teamId, channelId, change); await refresh();
+        // Followed posts come and go with the setting, and with muting it (T-981).
+        if (change.followNewPosts !== undefined || change.muted !== undefined) {
+          void queryClient.invalidateQueries({ queryKey: ["me", "followed-posts"] });
+          window.dispatchEvent(new Event(TEAMS_BADGE_REFRESH));
+        } }} />;
   } else if (panel?.kind === "find") {
     const { teamId, channelId } = panel;
     const channel = locate(teamId, channelId)?.channel;
@@ -799,7 +804,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     onReact={frozen ? undefined : async (postId, messageId, emoji, present) => { await api.reactToPostMessage(selected.teamId, selected.channelId, postId, messageId, emoji, present); await reloadPost(postId); }}
     onCreatePoll={pollsAllowed ? () => setPollOpen(true) : undefined}
     onPraise={() => setPraiseOpen(true)}
-    onFollow={async (postId, following) => { await api.followPost(selected.teamId, selected.channelId, postId, following); await reloadPost(postId); }}
+    onFollow={async (postId, following) => { await api.followPost(selected.teamId, selected.channelId, postId, following); void queryClient.invalidateQueries({ queryKey: ["me", "followed-posts"] }); await reloadPost(postId); }}
     pinnedIds={pinnedIds}
     onPin={!frozen && pins.data?.youMayPin ? async (postId, pinned) => { await api.setPostPinned(selected.teamId, selected.channelId, postId, pinned); await pins.refetch(); } : undefined}
     onReply={async (postId, text, html, alsoToChannel, attachmentIds) => {

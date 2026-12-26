@@ -1146,6 +1146,8 @@
     "notifyMute": "Tắt tiếng",
     "notifyLevel": "Báo cho tôi về",
     "notifyTagMentions": "Nhắc tới nhãn của tôi",
+    "followNewPosts": "Theo dõi mọi bài đăng mới",
+    "followNewPostsHint": "Từ giờ, trả lời của mọi bài đăng mới hiện trong mục “{view}”. Không thêm gì vào Hoạt động.",
     "notifyMuteHint": "Đã tắt tiếng: không gì từ kênh này báo cho bạn, trừ khi có người @nhắc đúng tên bạn.",
     "externalTitle": "Kênh của tổ chức khác",
     "externalHost": "do {name} tạo",

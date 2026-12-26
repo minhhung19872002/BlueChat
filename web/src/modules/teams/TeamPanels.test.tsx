@@ -332,6 +332,8 @@ describe("team panels", () => {
     await waitFor(() => expect(onChange).toHaveBeenCalledWith({ notifyBanner: false }));
     fireEvent.click(screen.getByRole("checkbox", { name: "teams.notifyTagMentions" }));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith({ notifyTagMentions: false }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "teams.followNewPosts" }));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith({ followNewPosts: true })); // T-981
     fireEvent.click(screen.getByRole("radio", { name: "teams.notifyMute" }));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith({ muted: true }));
   });
@@ -341,6 +343,7 @@ describe("team panels", () => {
       onChange={vi.fn()} onClose={vi.fn()} />);
     expect(screen.getByRole<HTMLInputElement>("radio", { name: "teams.notifyMute" }).checked).toBe(true);
     expect(screen.getByRole<HTMLInputElement>("checkbox", { name: "teams.notifyTagMentions" }).disabled).toBe(true);
+    expect(screen.getByRole<HTMLInputElement>("checkbox", { name: "teams.followNewPosts" }).disabled).toBe(true);
     expect(screen.getByText("teams.notifyMuteHint")).toBeTruthy();
   });
 
