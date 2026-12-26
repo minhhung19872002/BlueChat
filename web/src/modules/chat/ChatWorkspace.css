@@ -215,8 +215,7 @@ button.bc-chat-status-mark { border: 0; background: transparent; cursor: pointer
 @media (hover: none), (max-width: 720px) {
   .bc-chat-actions .bc-remind { position: static; }
   .bc-chat-actions .bc-remind-menu { inset-inline: 0 auto; }
-  .bc-chat-message.is-own .bc-chat-actions .bc-remind-menu { inset-inline: auto 0; }
-}
+  .bc-chat-message.is-own .bc-chat-actions .bc-remind-menu { inset-inline: auto 0; } }
 .bc-remind-menu .bc-chat-action { justify-content: flex-start; text-align: start; }
 .bc-remind-custom { display: flex; gap: 0.3rem; align-items: center; flex-wrap: wrap; }
 .bc-remind-status { font-size: 0.75rem; color: var(--bc-textMuted); white-space: nowrap; }
