@@ -1,16 +1,27 @@
 import { act } from "@testing-library/react";
-import { notification } from "antd";
+import { notification, unstableSetRender } from "antd";
+import { createRoot, type Root } from "react-dom/client";
+import { afterAll } from "vitest";
 
-const turn = globalThis.setImmediate; // the real one, also where a test has fake timers
+// antd draws its notifications in a React root of its own that nothing ever takes down. A render still queued there ran after the test page was
+// gone ("window is not defined", with every test passed). Here the root is made by us, so it can be unmounted with the file's last test.
+const roots = new Map<Element | DocumentFragment, Root>();
+unstableSetRender((node, container) => {
+  const root = roots.get(container) ?? createRoot(container);
+  roots.set(container, root);
+  root.render(node);
+  return async () => { root.unmount(); roots.delete(container); };
+});
+// A place of their own on the page: a test that empties the page takes the place away, not what React keeps in it.
+let place: HTMLElement | undefined;
+notification.config({ getContainer: () => {
+  if (!place?.isConnected) place = document.body.appendChild(document.createElement("div"));
+  return place;
+} });
+afterAll(async () => {
+  await act(async () => { for (const root of roots.values()) root.unmount(); });
+  roots.clear();
+});
 
-/**
- * Takes down antd's notifications, which cleanup() does not reach: they are drawn in a React tree of their own, made a moment after the first
- * one is asked for, and each closes itself after 4.5 seconds. Its timer, or a render still queued, outlived the test page ("window is not
- * defined", with every test passed). So: ask, let what is queued run, twice.
- */
-export async function clearNotifications(): Promise<void> {
-  for (let round = 0; round < 2; round++) {
-    await act(async () => { notification.destroy(); });
-    for (let i = 0; i < 5; i++) await act(() => new Promise<void>((resolve) => turn(() => resolve())));
-  }
-}
+/** Takes down the notifications a test left open; cleanup() does not reach them. */
+export const clearNotifications = () => act(async () => { notification.destroy(); });
