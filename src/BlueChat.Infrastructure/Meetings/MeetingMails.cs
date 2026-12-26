@@ -205,7 +205,7 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
         // Where people meet (T-1006): the place written and the organisation's room (T-511).
         var room = meeting.RoomId is { } roomId
             ? await db.BookableRooms.IgnoreQueryFilters().Where(r => r.Id == roomId && r.TenantId == meeting.TenantId && r.DeletedAt == null).Select(r => r.Name).FirstOrDefaultAsync(ct) : null;
-        var place = string.Join(", ", new[] { meeting.Location, room }.OfType<string>());
+        var place = string.Join(", ", new[] { occurrence?.Location ?? meeting.Location, room }.Where(part => !string.IsNullOrEmpty(part)));
 
         // Where their calendar app sends the answer (T-977): their own reply address, else the organiser's as ever.
         var replyTo = await ReplyAddressAsync(db, meeting, mail, ct);

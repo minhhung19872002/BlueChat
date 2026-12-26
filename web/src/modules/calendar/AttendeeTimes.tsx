@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { dateTimeFormat } from "../../dateFormats";
 import { isKnownTimeZone } from "../../format";
 import { useSession } from "../../store/session";
 
@@ -11,7 +12,7 @@ export interface ZoneTimes { zone: string; names: string[]; start: Date; otherTi
 
 /** What the clock and the calendar show in a zone at an instant, daylight saving included. */
 function wall(instant: Date, timeZone: string): { day: string; minute: number } {
-  const parts = new Intl.DateTimeFormat("en-US", { timeZone, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric" }).formatToParts(instant);
+  const parts = dateTimeFormat("en-US", { timeZone, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric" }).formatToParts(instant);
   const part = (type: string) => parts.find((entry) => entry.type === type)?.value ?? "";
   return { day: `${part("year")}-${part("month")}-${part("day")}`, minute: (Number(part("hour")) % 24) * 60 + Number(part("minute")) };
 }
@@ -50,9 +51,9 @@ export function AttendeeTimes({ times, minutes, repeats }: { times: ReturnType<t
     <h4 id="bc-attendee-times">{t("scheduler.localTimes")}</h4>
     <ul aria-labelledby="bc-attendee-times">
       {zones.map(({ zone, names, start, otherDay, night }) => {
-        const clock = new Intl.DateTimeFormat(i18n.language, { timeZone: zone, hour: "2-digit", minute: "2-digit", hourCycle });
-        const day = new Intl.DateTimeFormat(i18n.language, { timeZone: zone, weekday: "short", day: "numeric", month: "short" });
-        const offset = new Intl.DateTimeFormat("en", { timeZone: zone, timeZoneName: "shortOffset" }).formatToParts(start).find((part) => part.type === "timeZoneName")?.value;
+        const clock = dateTimeFormat(i18n.language, { timeZone: zone, hour: "2-digit", minute: "2-digit", hourCycle });
+        const day = dateTimeFormat(i18n.language, { timeZone: zone, weekday: "short", day: "numeric", month: "short" });
+        const offset = dateTimeFormat("en", { timeZone: zone, timeZoneName: "shortOffset" }).formatToParts(start).find((part) => part.type === "timeZoneName")?.value;
         return <li key={zone}>
           <span>{names.join(", ")}: </span>
           <strong>{clock.format(start)}–{clock.format(new Date(start.getTime() + minutes * 60_000))}{otherDay && `, ${day.format(start)}`}</strong>

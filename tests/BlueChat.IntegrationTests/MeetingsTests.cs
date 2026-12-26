@@ -297,6 +297,68 @@ public sealed class MeetingsTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task An_invitee_proposes_another_time_and_the_organiser_moves_the_meeting_to_it()
+    {
+        // T-1007.
+        var tenant = "meet-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var binh = await PersonAsync(tenant, "Binh");
+        var start = new DateTimeOffset(DateTime.UtcNow.Date.AddDays(3).AddHours(9), TimeSpan.Zero);
+        object[] people = [new { userId = an.Id, required = true }, new { userId = binh.Id, required = false }];
+        var id = (await StackFixture.DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", Body("Planning", start, people))))
+            .GetProperty("meeting").GetProperty("id").GetGuid();
+        Task<HttpResponseMessage> AnswerAsync(Person who, MeetingResponse response, DateTimeOffset? at, Guid? meeting = null) =>
+            who.Client.PostAsJsonAsync($"/api/v1/meetings/{meeting ?? id}/response",
+                new { response = (int)response, proposal = at is { } from ? new { startAt = from, endAt = from.AddMinutes(45) } : null });
+        async Task<JsonElement> SeenAsync(Person who, Guid invitee) => (await StackFixture.DataAsync(await who.Client.GetAsync($"/api/v1/meetings/{id}")))
+            .GetProperty("invitees").EnumerateArray().Single(i => i.GetProperty("userId").GetGuid() == invitee);
+        static DateTimeOffset? Proposed(JsonElement invitee) =>
+            invitee.TryGetProperty("proposedStartAt", out var at) && at.ValueKind == JsonValueKind.String ? at.GetDateTimeOffset() : null;
+
+        // With a tentative answer or a decline, never with yes, and never a time gone by.
+        var other = start.AddHours(5);
+        (await AnswerAsync(an, MeetingResponse.Accepted, other)).StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await AnswerAsync(an, MeetingResponse.Tentative, DateTimeOffset.UtcNow.AddHours(-1))).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        await StackFixture.DataAsync(await AnswerAsync(an, MeetingResponse.Tentative, other));
+        await StackFixture.DataAsync(await AnswerAsync(binh, MeetingResponse.Declined, other.AddHours(1)));
+        // The organiser sees both, each person their own.
+        Proposed(await SeenAsync(org, an.Id)).Should().Be(other);
+        Proposed(await SeenAsync(org, binh.Id)).Should().Be(other.AddHours(1));
+        Proposed(await SeenAsync(an, an.Id)).Should().Be(other);
+        Proposed(await SeenAsync(an, binh.Id)).Should().BeNull();
+        (await StackFixture.DataAsync(await org.Client.GetAsync("/api/v1/activity"))).EnumerateArray()
+            .Count(e => e.GetProperty("kind").GetInt32() == (int)ActivityKind.MeetingResponse && e.GetProperty("detail").GetString() == "5|Planning").Should().Be(2);
+        // The next answer without one takes it back; what the organiser still sees is then not taken.
+        await StackFixture.DataAsync(await AnswerAsync(binh, MeetingResponse.Accepted, null));
+        Proposed(await SeenAsync(org, binh.Id)).Should().BeNull();
+        Task<HttpResponseMessage> AcceptAsync(Person who, Guid proposer, DateTimeOffset at) =>
+            who.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/proposal/accept", new { userId = proposer, startAt = at });
+        (await AcceptAsync(org, binh.Id, other.AddHours(1))).StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await AcceptAsync(org, an.Id, other.AddHours(2))).StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await AcceptAsync(an, an.Id, other)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        var moved = await StackFixture.DataAsync(await AcceptAsync(org, an.Id, other));
+        moved.GetProperty("startAt").GetDateTimeOffset().Should().Be(other);
+        moved.GetProperty("endAt").GetDateTimeOffset().Should().Be(other.AddMinutes(45));
+        moved.GetProperty("title").GetString().Should().Be("Planning");
+        var row = await SeenAsync(org, an.Id);
+        Proposed(row).Should().BeNull();
+        row.GetProperty("response").GetInt32().Should().Be((int)MeetingResponse.None, "who proposed has not answered the new time");
+        (await SeenAsync(org, binh.Id)).GetProperty("response").GetInt32().Should().Be((int)MeetingResponse.Accepted);
+
+        // A series takes none, nor a meeting whose organiser turned it off.
+        var series = (await StackFixture.DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", Body("Weekly", start, people, "FREQ=WEEKLY;COUNT=3"))))
+            .GetProperty("meeting").GetProperty("id").GetGuid();
+        (await AnswerAsync(an, MeetingResponse.Tentative, other, series)).StatusCode.Should().Be(HttpStatusCode.Conflict);
+        var options = System.Text.Json.Nodes.JsonNode.Parse((await StackFixture.DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{id}/options"))).GetRawText())!;
+        options["allowTimeProposals"]!.GetValue<bool>().Should().BeTrue();
+        options["allowTimeProposals"] = false;
+        await StackFixture.DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", options));
+        (await AnswerAsync(an, MeetingResponse.Tentative, other.AddHours(3))).StatusCode.Should().Be(HttpStatusCode.Conflict);
+    }
+
+    [Fact]
     public async Task An_invitee_forwards_a_meeting_unless_the_organiser_turned_forwarding_off()
     {
         // T-458: forwarded people become optional invitees and join the chat; the organiser is told; the organiser can turn it off.
@@ -902,10 +964,18 @@ public sealed class MeetingsTests(StackFixture stack)
         changed.GetProperty("title").GetString().Should().Be("Weekly: demo day");
         (await ListAsync()).Should().Equal((first, "Weekly", series), (second, "Weekly: demo day", "<p>Bring your <b>demos</b></p>"), (first.AddDays(14), "Weekly", series));
 
+        // T-1006: its own place, for that day alone; the title and details sent without it stay.
+        async Task<List<string?>> PlacesAsync() => (await StackFixture.DataAsync(await an.Client.GetAsync($"/api/v1/meetings?from={At(first.AddDays(-1))}&to={At(first.AddDays(20))}")))
+            .EnumerateArray().Select(m => m.TryGetProperty("location", out var place) ? place.GetString() : null).ToList();
+        await StackFixture.DataAsync(await ChangeAsync(second, new { startAt = second, endAt = second.AddMinutes(30), location = " Demo hall " }));
+        (await PlacesAsync()).Should().Equal(null, "Demo hall", null);
+        (await ListAsync())[1].Item2.Should().Be("Weekly: demo day");
+        (await CalendarsTo(guest, 3)).Select(Calendar).Should().Contain(c => c.Contains("LOCATION:Demo hall"));
+
         // An's activity names that occurrence, and the guest's mail carries its title and details for it alone.
         (await StackFixture.DataAsync(await an.Client.GetAsync("/api/v1/activity?limit=100"))).GetRawText().Should().Contain("Weekly: demo day");
-        (await CalendarsTo(guest, 2)).Select(Calendar).Should().ContainSingle(c => c.Contains("RECURRENCE-ID;TZID=Asia/Ho_Chi_Minh:20270111T090000")
-            && c.Contains("SUMMARY:Weekly: demo day") && c.Contains("Bring your demos"));
+        (await CalendarsTo(guest, 3)).Select(Calendar).Where(c => c.Contains("RECURRENCE-ID;TZID=Asia/Ho_Chi_Minh:20270111T090000")
+            && c.Contains("SUMMARY:Weekly: demo day") && c.Contains("Bring your demos")).Should().HaveCount(2);
 
         // T-961: An's answer to that occurrence is on it for the organiser, the others keep An's answer to the series; and who organises it.
         await StackFixture.DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/response", new { response = 1 }));
@@ -920,6 +990,9 @@ public sealed class MeetingsTests(StackFixture stack)
         (await ListAsync())[1].Should().Be((second.AddHours(1), "Weekly: demo day", "<p>Bring your <b>demos</b></p>"));
         await StackFixture.DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}", Body("Weekly", first.AddHours(3), invited, weekly)));
         (await ListAsync())[1].Should().Be((second.AddHours(3), "Weekly: demo day", "<p>Bring your <b>demos</b></p>"));
+        (await PlacesAsync()).Should().Equal(null, "Demo hall", null);
+        await StackFixture.DataAsync(await ChangeAsync(second.AddHours(3), new { startAt = second.AddHours(3), endAt = second.AddHours(4), location = "" }));
+        (await PlacesAsync()).Should().Equal(null, null, null);
 
         // Given the series' own title and no details: it follows the title again and has no details.
         await StackFixture.DataAsync(await ChangeAsync(second.AddHours(3), new { startAt = second.AddHours(3), endAt = second.AddHours(4), title = "Weekly", descriptionHtml = "" }));

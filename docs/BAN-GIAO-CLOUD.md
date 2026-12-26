@@ -8,13 +8,12 @@ Không có mật khẩu, khoá hay token trong tệp này. Bản bàn giao gốc
 
 ## Migration
 Sáu migration của phiên cloud, chỉ thêm bảng hoặc cột: `InvitationReplies`, `FollowNewPosts`, `TeamLabelForwarding`, `ScheduledPosts`,
-`MeetingLinkSecrets`, `RepliesLimited`. Sau đó có thêm `MeetingLocation` (T-1006, một cột cho phép trống). Đã chạy trên CSDL dev có dữ liệu:
+`MeetingLinkSecrets`, `RepliesLimited`. Sau đó có thêm `MeetingLocation` (T-1006) và `MeetingProposalsAndOccurrencePlaces` (T-1006, T-1007): chỉ thêm cột cho phép trống. Đã chạy trên CSDL dev có dữ liệu:
 sáu migration đầu không làm đổi số dòng của 155 bảng có sẵn; `MeetingLocation` chạy sau, 264 cuộc họp còn nguyên.
 
 ## Kết quả kiểm trên máy của Hung, với gói BlueID.AspNetCore 1.26.0 thật
-- Trọn bộ test tích hợp chạy trước T-1006: 876 đạt, 1 bỏ qua, 1 đỏ do máy quá tải (chạy riêng thì đạt). Sau đó, với T-1006 và BUG-353…357, mới chạy
-  lại khoảng 185 test liên quan, đều đạt; **chưa chạy lại trọn bộ**.
-- Các bộ test khác (media, gateway, app máy tính…) đạt, chạy trước T-1006. Web trên mã hiện tại: 1684/1684.
+- Trọn bộ test tích hợp trên mã hiện tại (27/12, gồm T-1004, T-1006, T-1007 và BUG-353…357): 894 đạt, 1 bỏ qua, 0 đỏ.
+- Web trên mã hiện tại: 1688/1688. Các bộ test khác (media, gateway, app máy tính…) đạt, chạy trước T-1006.
 - Trình duyệt thật (`web/e2e`): Chromium khổ máy tính và điện thoại đạt; Firefox chưa chạy được.
 - Nghiệm thu qua BlueID dev (`tests/phase0/accept`, khổ máy tính và điện thoại): mọi nhóm đạt, trong đó có `meeting-link` mới. Các hàng từng đỏ
   đều do kịch bản cũ hơn giao diện, đã sửa. Chuỗi nhật ký kiểm toán trên dev kiểm nguyên vẹn (T-243).
@@ -40,13 +39,12 @@ máy này); cài và chia sẻ trên điện thoại thật; trình đọc màn 
   báo cáo phải hiện tên khách kèm dấu "không có tài khoản". Làm máy chủ trước, web sau.
 - **Sự kiện cả ngày, nhiều ngày**: cờ `all_day`, ngày thay cho giờ, iCalendar `VALUE=DATE`. Lớn nhất trong nhóm.
 - **Nhắc trước họp (T-1005)**: chưa tìm thấy trang Microsoft nào mô tả, chờ xem trên Teams hoặc Hung quyết. Dự tính: chọn số phút cho từng cuộc, mặc định 15, tác vụ nền chạy mỗi phút.
-- **Đề nghị giờ khác**: bảng đề nghị, người tổ chức nhận thì cập nhật cuộc họp; sau đó iTIP COUNTER.
+- Đề nghị giờ khác (T-1007 đã có) cho chuỗi lặp và cho người mời bằng e-mail (iTIP COUNTER).
 - **Sửa "lần này và các lần sau"**: tách chuỗi, giữ `split_from_id`.
-- Địa điểm riêng cho một buổi của chuỗi (T-1006 mới có cho cả chuỗi); tải nhiều tệp thành một ZIP (T-1004).
 - Hiện lịch Outlook hoặc Google trong BlueChat: chờ Hung quyết.
 
 ## Mã còn trống
-T-1007, BUG-358, D156. Các số nhỏ hơn không thấy trong sổ là bỏ trống; T-1001, T-1004 và T-1005 dành cho việc dở ở trên.
+T-1008, BUG-358, D156. Các số nhỏ hơn không thấy trong sổ là bỏ trống; T-1001 và T-1005 dành cho việc dở ở trên.
 
 ## Còn hiệu lực từ trước
 - `BlueID.AspNetCore` đang dùng 1.26.0, đã có bản mới hơn, chưa nâng.

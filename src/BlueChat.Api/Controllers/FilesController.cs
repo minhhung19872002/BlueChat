@@ -125,6 +125,23 @@ public sealed class FilesController(IMediator mediator, FileUploads uploads) : C
     public async Task<ApiResponse<object>> RemoveEmptyFolders(EmptyFoldersBody body, CancellationToken ct) =>
         ApiResponse.Ok<object>(new { removed = await mediator.Send(new BlueChat.Application.Features.Files.RemoveEmptyFolders(body.TeamId, body.ChannelId, body.FolderIds ?? []), ct) });
 
+    public sealed record ZipBody(Guid TeamId, Guid ChannelId, IReadOnlyList<Guid>? FileIds, IReadOnlyList<Guid>? FolderIds);
+
+    /// <summary>Files and folders of a channel's Files tab as one ZIP (T-1004), written as it is read.</summary>
+    [HttpPost("zip")]
+    public async Task<IActionResult> Zip(ZipBody body, [FromServices] BlueChat.Application.Features.Files.FilesZipWriter writer, CancellationToken ct)
+    {
+        var zip = await mediator.Send(new BlueChat.Application.Features.Files.GetFilesZip(body.TeamId, body.ChannelId, body.FileIds ?? [], body.FolderIds ?? []), ct);
+        Response.ContentType = "application/zip";
+        Response.Headers.XContentTypeOptions = "nosniff";
+        Response.Headers.CacheControl = "private, no-store";
+        var disposition = new ContentDispositionHeaderValue("attachment");
+        disposition.SetHttpFileName(zip.Name);
+        Response.Headers.ContentDisposition = disposition.ToString();
+        await writer.WriteAsync(zip, Response.Body, ct);
+        return new EmptyResult();
+    }
+
     public sealed record RenameBody(string Name, string? DlpOverrideReason = null);
 
     public sealed record FavoriteBody(bool Favorite);

@@ -1,4 +1,5 @@
 import type { TFunction } from "i18next";
+import { dateTimeFormat } from "../../dateFormats";
 import { addDays, civilDayOf, zonedInstant } from "./calendarDates";
 
 /** RFC 5545 weekday codes, from Monday (its weeks start there). */
@@ -82,7 +83,7 @@ export function firstDayOf(rule: string | null, start: Date): Date {
  */
 export function describeRepeat(rule: string, start: Date, timeZone: string, t: TFunction, language: string): string {
   const parts = partsOf(rule);
-  const date = (day: Date, options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(language, { ...options, timeZone: "UTC" }).format(day);
+  const date = (day: Date, options: Intl.DateTimeFormatOptions) => dateTimeFormat(language, { ...options, timeZone: "UTC" }).format(day);
   // 1 January 2024 was a Monday.
   const weekday = (code: string) => date(new Date(Date.UTC(2024, 0, 1 + WEEKDAYS.indexOf(code as Weekday))), { weekday: "long" });
   const list = (items: string[], type: "conjunction" | "disjunction" = "conjunction") => new Intl.ListFormat(language, { type }).format(items);

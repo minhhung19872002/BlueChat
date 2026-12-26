@@ -3,6 +3,7 @@ import { Popconfirm } from "antd";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
+import { dateTimeFormat } from "../../dateFormats";
 import { meetingsApi, type Meeting } from "../../api/meetings";
 import { webinarLink, webinarsApi } from "../../api/webinars";
 import { useSession } from "../../store/session";
@@ -51,7 +52,7 @@ export default function EventsPage() {
   const shown = (tab === "manage" ? mine : invited).filter((m) => !drafts.includes(m));
   const upcoming = shown.filter((m) => new Date(m.endAt) >= now).sort((a, b) => a.startAt.localeCompare(b.startAt));
   const past = shown.filter((m) => new Date(m.endAt) < now).sort((a, b) => b.startAt.localeCompare(a.startAt));
-  const when = (m: Meeting) => new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short", timeZone }).format(new Date(m.startAt));
+  const when = (m: Meeting) => dateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short", timeZone }).format(new Date(m.startAt));
   const cancel = async (m: Meeting) => { await meetingsApi.cancel(m.id); refresh(); };
   const [failed, setFailed] = useState<string | null>(null);
   // "More options > Save as template" (T-862): "Add a template name and description so you can identify it later."
@@ -140,7 +141,7 @@ export default function EventsPage() {
         {tab === "discover" && (() => {
           const known = new Set(all.map((m) => m.id));
           const more = (discoverable.data ?? []).filter((item) => !known.has(item.meetingId));
-          const format = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short", timeZone });
+          const format = dateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short", timeZone });
           return <section aria-label={t("events.moreEvents")}>
             <h2>{t("events.moreEvents")}</h2>
             {discoverable.isError ? <p role="alert">{t("events.failed")}</p> : more.length === 0 ? <p className="bc-event-none">{t("events.none")}</p>

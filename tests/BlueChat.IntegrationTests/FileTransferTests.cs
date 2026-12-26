@@ -106,6 +106,46 @@ public sealed class FileTransferTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Chosen_files_and_folders_come_as_one_zip_with_only_what_the_channel_shows()
+    {
+        // T-1004.
+        var tenant = NewTenant();
+        var ann = await PersonAsync(tenant, "Ann");
+        var ben = await PersonAsync(tenant, "Ben");
+        var out_ = await PersonAsync(tenant, "Outsider");
+        var place = await TeamAsync(ann, "Zip team", ben.Id);
+        var other = await ChannelAsync(ann, place.Team, "Other");
+        var plans = await FolderAsync(ann, place, "Plans");
+        var inner = await FolderAsync(ann, place, "Quý 1", plans);
+        await FolderAsync(ann, place, "Later", plans);
+        await FileAsync(ann, place, "deep.txt", "deep", inner);
+        await FileAsync(ann, place, "plan.txt", "plan", plans);
+        var top = await FileAsync(ann, place, "top.txt", "first");
+        var elsewhere = await FileAsync(ann, other, "secret.txt");
+        Task<HttpResponseMessage> ZipAsync(Person who, Guid[] files, Guid[] folders) =>
+            who.Client.PostAsJsonAsync("/api/v1/files/zip", new { teamId = place.Team, channelId = place.Channel, fileIds = files, folderIds = folders });
+
+        var answer = await ZipAsync(ben, [top], [plans]);
+        answer.StatusCode.Should().Be(HttpStatusCode.OK);
+        answer.Content.Headers.ContentType!.MediaType.Should().Be("application/zip");
+        answer.Content.Headers.ContentDisposition!.FileNameStar.Should().Be("General.zip");
+        using var zip = new System.IO.Compression.ZipArchive(new MemoryStream(await answer.Content.ReadAsByteArrayAsync()));
+        zip.Entries.Select(e => e.FullName).Should().BeEquivalentTo("Plans/Quý 1/deep.txt", "Plans/plan.txt", "Plans/Later/", "top.txt");
+        using var reader = new StreamReader(zip.GetEntry("Plans/Quý 1/deep.txt")!.Open());
+        (await reader.ReadToEndAsync()).Should().Be("deep");
+        // One folder gives the ZIP its name.
+        (await ZipAsync(ben, [], [plans])).Content.Headers.ContentDisposition!.FileNameStar.Should().Be("Plans.zip");
+
+        (await ZipAsync(out_, [top], [])).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await ZipAsync(ben, [elsewhere], [])).StatusCode.Should().Be(HttpStatusCode.NotFound, "a file of another channel is not of this one");
+        (await ZipAsync(ben, [], [])).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        await DataAsync(await ann.Client.DeleteAsync($"/api/v1/files/{top}"));
+        (await ZipAsync(ben, [top], [])).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        FilesZipRules.Part("..\\..\\up:\u0001.txt..").Should().Be(".._.._up__.txt");
+        FilesZipRules.Part("..").Should().Be("_");
+    }
+
+    [Fact]
     public async Task Several_files_and_folders_move_within_a_channel_and_each_says_what_became_of_it()
     {
         var tenant = NewTenant();

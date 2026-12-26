@@ -388,6 +388,9 @@ public sealed class ActivityFeed(BlueChatDbContext db, ICurrentUser currentUser,
         }
     }
 
+    /// <summary>The answer in the detail of an entry about a proposed time (T-1007), beside the <see cref="MeetingResponse"/> values.</summary>
+    public const int ProposedAnswer = 5;
+
     /// <summary>An invitee answered the organiser's meeting (T-549; "the organizer will be notified of your response"), with their note.</summary>
     public void MeetingResponded(Guid organizerId, Guid conversationId, string title, int response, string? note)
     {

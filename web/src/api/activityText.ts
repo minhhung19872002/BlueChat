@@ -24,6 +24,6 @@ export function activityText(entry: Pick<ActivityEntry, "kind" | "detail" | "pla
   if (entry.kind !== ActivityKind.MeetingResponse) return { key: `activity.text.${TEXT_KEYS[entry.kind] ?? "other"}`, values };
   // An answer to my meeting (T-549): "1|Title" — which answer, and the meeting's title.
   const [answer, ...rest] = detail.split("|");
-  const key = answer === "1" ? "meetingAccepted" : answer === "2" ? "meetingTentative" : answer === "3" ? "meetingDeclined" : answer === "4" ? "meetingFollowed" : "other";
+  const key = answer === "1" ? "meetingAccepted" : answer === "2" ? "meetingTentative" : answer === "3" ? "meetingDeclined" : answer === "4" ? "meetingFollowed" : answer === "5" ? "meetingProposed" : "other";
   return { key: `activity.text.${key}`, values: { ...values, title: rest.join("|") } };
 }

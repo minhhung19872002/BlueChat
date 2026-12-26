@@ -1,6 +1,7 @@
 import { LeftOutlined, RightOutlined } from "@ant-design/icons";
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { dateTimeFormat } from "../../dateFormats";
 import { addMonths, monthGrid, sameDay } from "./calendarDates";
 
 /**
@@ -15,7 +16,7 @@ export function MiniMonth({ selection, today, firstDay, onPick, children }: { se
   const [month, setMonth] = useState(selection);
   // Follows the main calendar when it moves to another month.
   useEffect(() => setMonth(selection), [selection]);
-  const format = (date: Date, options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(i18n.language, { ...options, timeZone: "UTC" }).format(date);
+  const format = (date: Date, options: Intl.DateTimeFormatOptions) => dateTimeFormat(i18n.language, { ...options, timeZone: "UTC" }).format(date);
   const grid = monthGrid(month, firstDay);
   const title = format(month, { month: "long", year: "numeric" });
   return <nav className="bc-minimonth" aria-label={t("calendar.navigationPane")}>

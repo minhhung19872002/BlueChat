@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { dateTimeFormat } from "../../dateFormats";
 import { ApiError } from "../../api/client";
 import type { CallTicket } from "../../api/calls";
 import { externalChannelsApi } from "../../api/externalChannels";
@@ -20,7 +21,7 @@ export function ExternalMeetingsSection({ timeZone }: { timeZone: string }) {
   const [error, setError] = useState<string | null>(null);
   // A meeting whose organiser is suspected of posing as someone else (T-518): "Join anyway" or "Cancel" first.
   const [warned, setWarned] = useState<string | null>(null);
-  const when = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short", timeZone });
+  const when = dateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short", timeZone });
   const run = async (action: () => Promise<void>) => {
     setError(null);
     try { await action(); } catch (problem) { setError(problem instanceof ApiError ? problem.title : t("calendar.externalFailed")); }

@@ -559,6 +559,23 @@ describe("when the meeting starts and ends (T-998)", () => {
       expect.objectContaining({ startAt: "2027-10-31T21:00:00.000Z", endAt: "2027-11-01T05:15:00.000Z" })));
   });
 
+  it("gives one occurrence a place of its own, and leaves it alone when unchanged (T-1006)", async () => {
+    const one = { id: "m1", title: "Weekly", descriptionHtml: null, location: "Room 1", startAt: "2027-03-01T09:00:00Z", endAt: "2027-03-01T10:00:00Z", timeZone: "UTC",
+      recurrence: "FREQ=WEEKLY;COUNT=3", occurrenceStart: "2027-03-01T09:00:00Z", invitees: [], joinCode: "1" } as unknown as Meeting;
+    editOccurrence.mockReset().mockResolvedValue(one);
+    show("UTC", { edit: one });
+    fireEvent.change(screen.getByLabelText("Location"), { target: { value: " Demo hall " } });
+    fireEvent.click(screen.getByRole("button", { name: "Send update" }));
+    await waitFor(() => expect(editOccurrence).toHaveBeenCalledWith("m1", one.startAt, expect.objectContaining({ location: "Demo hall" })));
+    cleanup();
+    editOccurrence.mockClear();
+    show("UTC", { edit: one });
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Weekly: demo" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send update" }));
+    await waitFor(() => expect(editOccurrence).toHaveBeenCalledTimes(1));
+    expect(editOccurrence.mock.calls[0]![2]).not.toHaveProperty("location");
+  });
+
   it("keeps the length when a suggested time is taken", async () => {
     show("UTC", { from: { id: "m0", title: "Plan", descriptionHtml: null, startAt: "2027-03-01T09:00:00Z", endAt: "2027-03-01T12:30:00Z", timeZone: "UTC", recurrence: null,
       invitees: [{ userId: "an", email: null, displayName: "An", required: true, response: 0 }], joinCode: "1" } as unknown as Meeting });

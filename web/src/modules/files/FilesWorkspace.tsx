@@ -1,6 +1,7 @@
 import { AppstoreOutlined, ArrowLeftOutlined, FileOutlined, SearchOutlined, UnorderedListOutlined } from "@ant-design/icons";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { dateTimeFormat } from "../../dateFormats";
 import { useSession } from "../../store/session";
 import "./FilesWorkspace.css";
 
@@ -84,7 +85,7 @@ export function FilesWorkspace({ files, selectedId, onSelect, unavailable = fals
 
   function dateLabel(value: string): string {
     const date = new Date(value);
-    return Number.isNaN(date.getTime()) ? t("files.unknown") : new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short", timeZone: timeZone ?? undefined, hourCycle: hourCycle ?? undefined }).format(date);
+    return Number.isNaN(date.getTime()) ? t("files.unknown") : dateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short", timeZone: timeZone ?? undefined, hourCycle: hourCycle ?? undefined }).format(date);
   }
   function sizeLabel(bytes: number): string {
     if (!Number.isFinite(bytes) || bytes < 0) return t("files.unknown");

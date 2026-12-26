@@ -2274,6 +2274,12 @@ public sealed class MeetingInvitee : Entity
 
     /// <summary>When their latest answer by calendar reply was written (its DTSTAMP): an older or repeated one changes nothing.</summary>
     public DateTimeOffset? RepliedAt { get; set; }
+
+    /// <summary>Another time they propose with their answer (T-1007): from here to <see cref="ProposedEnd"/>. Gone with their next answer, and when
+    /// the meeting moves.</summary>
+    public DateTimeOffset? ProposedStart { get; set; }
+
+    public DateTimeOffset? ProposedEnd { get; set; }
 }
 
 /// <summary>
@@ -2370,6 +2376,9 @@ public sealed class MeetingOccurrence : Entity
 
     /// <summary>This occurrence's own details (T-960): null follows the series, empty has none.</summary>
     public string? DescriptionHtml { get; set; }
+
+    /// <summary>This occurrence's own place (T-1006): null follows the series, empty has none.</summary>
+    public string? Location { get; set; }
 }
 
 /// <summary>meeting.occurrence_responses: an invitee's own answer to one occurrence of a recurring meeting (T-552), over their answer to

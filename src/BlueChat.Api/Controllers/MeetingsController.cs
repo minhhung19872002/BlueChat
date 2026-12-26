@@ -19,7 +19,11 @@ public sealed class MeetingsController(IMediator mediator) : ControllerBase
         string? Recurrence, IReadOnlyList<MeetingInviteeInput>? Invitees, Guid? TeamId = null, Guid? ChannelId = null, Guid? TemplateId = null,
         Guid? LabelId = null, bool Instant = false, string? AgendaHtml = null, int AgendaVersion = 0, string? Location = null);
 
-    public sealed record ResponseBody(MeetingResponse Response, string? Note = null, DateTimeOffset? OccurrenceStart = null);
+    /// <param name="Proposal">Another time (T-1007), with a tentative answer or a decline.</param>
+    public sealed record ResponseBody(MeetingResponse Response, string? Note = null, DateTimeOffset? OccurrenceStart = null, ProposedTime? Proposal = null);
+
+    /// <param name="StartAt">The proposed start as the organiser saw it.</param>
+    public sealed record AcceptProposalBody(Guid UserId, DateTimeOffset StartAt);
 
     [HttpPost]
     public async Task<ApiResponse<CreatedMeetingDto>> Create(MeetingBody body, CancellationToken ct) =>
@@ -255,12 +259,12 @@ public sealed class MeetingsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<BreakoutStateDto>> Announce(Guid meetingId, AnnounceBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new AnnounceToBreakouts(meetingId, body.Text), ct));
 
-    public sealed record OccurrenceBody(DateTimeOffset StartAt, DateTimeOffset EndAt, string? Title = null, string? DescriptionHtml = null);
+    public sealed record OccurrenceBody(DateTimeOffset StartAt, DateTimeOffset EndAt, string? Title = null, string? DescriptionHtml = null, string? Location = null);
 
-    /// <summary>Change one occurrence of a recurring meeting (T-141, T-960): its time, and its own title and details when given; <c>occurrence</c> is when the rule puts it (ISO 8601).</summary>
+    /// <summary>Change one occurrence of a recurring meeting (T-141, T-960): its time, and its own title, details and place when given; <c>occurrence</c> is when the rule puts it (ISO 8601).</summary>
     [HttpPut("{meetingId:guid}/occurrences")]
     public async Task<ApiResponse<MeetingDto>> ChangeOccurrence(Guid meetingId, [FromQuery] DateTimeOffset occurrence, OccurrenceBody body,
-        CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new ChangeOccurrence(meetingId, occurrence, body.StartAt, body.EndAt, body.Title, body.DescriptionHtml), ct));
+        CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new ChangeOccurrence(meetingId, occurrence, body.StartAt, body.EndAt, body.Title, body.DescriptionHtml, body.Location), ct));
 
     /// <summary>Cancel one occurrence of a recurring meeting (T-141).</summary>
     [HttpPost("{meetingId:guid}/occurrences/cancel")]
@@ -358,7 +362,12 @@ public sealed class MeetingsController(IMediator mediator) : ControllerBase
 
     [HttpPost("{meetingId:guid}/response")]
     public async Task<ApiResponse<MeetingDto>> Respond(Guid meetingId, ResponseBody body, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new RespondToMeeting(meetingId, body.Response, body.Note, body.OccurrenceStart), ct));
+        ApiResponse.Ok(await mediator.Send(new RespondToMeeting(meetingId, body.Response, body.Note, body.OccurrenceStart, Proposal: body.Proposal), ct));
+
+    /// <summary>The organiser moves the meeting to the time an invitee proposed (T-1007).</summary>
+    [HttpPost("{meetingId:guid}/proposal/accept")]
+    public async Task<ApiResponse<MeetingDto>> AcceptProposal(Guid meetingId, AcceptProposalBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new AcceptProposedTime(meetingId, body.UserId, body.StartAt), ct));
 }
 
 public sealed record ForwardMeetingRequest(IReadOnlyList<Guid>? UserIds, string? Note, DateTimeOffset? OccurrenceStart = null);

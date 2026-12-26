@@ -12,6 +12,9 @@ export interface MeetingInvitee {
   displayName: string | null;
   required: boolean;
   response: number;
+  /** The other time they propose (T-1007): told to the organiser and themselves. */
+  proposedStartAt?: string | null;
+  proposedEndAt?: string | null;
 }
 
 /** When one person is taken (T-347): busy (0) or tentative (1), times only; and the time zone they set, if any (T-983). */
@@ -67,6 +70,8 @@ export interface Meeting {
   roomName?: string | null;
   /** Where people meet, as the organiser wrote it (T-1006). */
   location?: string | null;
+  /** Invitees may propose another time with their answer (T-1007). */
+  timeProposals?: boolean;
 }
 
 /** One of the organisation's meeting rooms (T-511); `available` when asked for a time: whether no other meeting books it then. */
@@ -155,6 +160,8 @@ export interface MeetingOptions {
   allowForwarding: boolean;
   /** Invitees may forward the meeting to others (T-458). */
   allowInviteForwarding?: boolean;
+  /** Invitees may propose another time (T-1007). */
+  allowTimeProposals?: boolean;
   /** The organisers get an attendance report (T-369); older meetings may not say: on. */
   attendanceReport?: boolean;
   /** Q&A questions wait for the organiser (T-172). */
@@ -417,12 +424,15 @@ export const meetingsApi = {
   moveOccurrence: (id: string, occurrence: string, startAt: Date, endAt: Date) =>
     request<Meeting>("PUT", `/api/v1/meetings/${id}/occurrences?occurrence=${encodeURIComponent(occurrence)}`,
       { startAt: startAt.toISOString(), endAt: endAt.toISOString() }),
-  /** One occurrence's time, title and details (T-960); empty details are none. */
-  editOccurrence: (id: string, occurrence: string, change: { startAt: string; endAt: string; title: string; descriptionHtml: string }) =>
+  /** One occurrence's time, title, details (T-960) and place (T-1006); empty details or place are none. */
+  editOccurrence: (id: string, occurrence: string, change: { startAt: string; endAt: string; title: string; descriptionHtml: string; location?: string }) =>
     request<Meeting>("PUT", `/api/v1/meetings/${id}/occurrences?occurrence=${encodeURIComponent(occurrence)}`, change),
   /** An answer, with a note for the organiser when given ("RSVP with note", T-549). */
-  respond: (id: string, response: number, note?: string, occurrenceStart?: string) => request<Meeting>("POST", `/api/v1/meetings/${id}/response`,
-    { response, ...(note ? { note } : {}), ...(occurrenceStart ? { occurrenceStart } : {}) }),
+  respond: (id: string, response: number, note?: string, occurrenceStart?: string, proposal?: { startAt: string; endAt: string }) =>
+    request<Meeting>("POST", `/api/v1/meetings/${id}/response`,
+      { response, ...(note ? { note } : {}), ...(occurrenceStart ? { occurrenceStart } : {}), ...(proposal ? { proposal } : {}) }),
+  /** Moves my meeting to the time an invitee proposed (T-1007), as I saw it. */
+  acceptProposal: (id: string, userId: string, startAt: string) => request<Meeting>("POST", `/api/v1/meetings/${id}/proposal/accept`, { userId, startAt }),
   /** Forwards a meeting I was invited to (T-458): the people come as optional invitees. */
   /** occurrenceStart: just that occurrence of a recurring meeting (T-747); otherwise the whole series. */
   forward: (id: string, userIds: string[], note: string | null, occurrenceStart?: string | null) =>

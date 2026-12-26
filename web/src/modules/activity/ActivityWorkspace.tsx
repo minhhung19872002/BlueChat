@@ -1,4 +1,5 @@
 import { ArrowLeftOutlined, BellOutlined, CalendarOutlined, CommentOutlined, PhoneOutlined, SmileOutlined, TagOutlined } from "@ant-design/icons";
+import { dateTimeFormat } from "../../dateFormats";
 import { initials, toneOf } from "../../initials";
 import { PersonPhoto } from "../../presence/PersonPhoto";
 import { PersonName } from "../../presence/PersonCard";
@@ -95,7 +96,7 @@ export function ActivityWorkspace({ items, selectedId, onSelect, onMarkRead, onM
 
   function dateLabel(value: string): string {
     const date = new Date(value);
-    return Number.isNaN(date.getTime()) ? "" : new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short", timeZone: timeZone ?? undefined, hourCycle: hourCycle ?? undefined }).format(date);
+    return Number.isNaN(date.getTime()) ? "" : dateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short", timeZone: timeZone ?? undefined, hourCycle: hourCycle ?? undefined }).format(date);
   }
 
   return (

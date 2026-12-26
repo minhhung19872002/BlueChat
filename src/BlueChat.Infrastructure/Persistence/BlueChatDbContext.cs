@@ -518,6 +518,7 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
         {
             e.ToTable("occurrences", "meeting");
             e.Property(x => x.Title).HasMaxLength(256);
+            e.Property(x => x.Location).HasMaxLength(256);
             // One exception per occurrence: a constraint (lesson 1).
             e.HasIndex(x => new { x.TenantId, x.MeetingId, x.OriginalStart }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);

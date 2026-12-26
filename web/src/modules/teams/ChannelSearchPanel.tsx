@@ -1,6 +1,7 @@
 import { CloseOutlined, SearchOutlined } from "@ant-design/icons";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { dateTimeFormat } from "../../dateFormats";
 import type { SearchFilters, SearchResults } from "../../api/search";
 import { useSession } from "../../store/session";
 import { SEARCH_FILE_TYPES } from "../chat/ChatWorkspace";
@@ -57,7 +58,7 @@ export function ChannelSearchPanel({ teamId, channelId, channelName, people = []
     }
   }
 
-  const when = (value: string) => new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short", timeZone: timeZone ?? undefined })
+  const when = (value: string) => dateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short", timeZone: timeZone ?? undefined })
     .format(new Date(value));
   const title = t("teams.findInChannel", { name: channelName });
   return <section className="bc-people-panel bc-team-panel bc-channel-search" aria-label={title}>

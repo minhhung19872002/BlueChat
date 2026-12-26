@@ -4990,6 +4990,14 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("only_occurrence");
 
+                    b.Property<DateTimeOffset?>("ProposedEnd")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("proposed_end");
+
+                    b.Property<DateTimeOffset?>("ProposedStart")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("proposed_start");
+
                     b.Property<bool>("RemovedFromCalendar")
                         .HasColumnType("boolean")
                         .HasColumnName("removed_from_calendar");
@@ -5307,6 +5315,11 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("EndAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("end_at");
+
+                    b.Property<string>("Location")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("location");
 
                     b.Property<Guid>("MeetingId")
                         .HasColumnType("uuid")

@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { dateTimeFormat } from "../../dateFormats";
 import { ApiError } from "../../api/client";
 import type { WebhookTarget } from "../../api/webhooks";
 import { workflowsApi, type Workflow, type WorkflowDraft } from "../../api/workflows";
@@ -19,7 +20,7 @@ const WORK_DAYS = 0b0011111;
 const clock = (minute: number) => `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
 const minuteOf = (time: string) => { const [hour, minute] = time.split(":").map(Number); return (hour ?? 0) * 60 + (minute ?? 0); };
 /** 2024-01-01 was a Monday. */
-const weekdayName = (language: string, day: number) => new Intl.DateTimeFormat(language, { weekday: "short", timeZone: "UTC" }).format(Date.UTC(2024, 0, 1 + day));
+const weekdayName = (language: string, day: number) => dateTimeFormat(language, { weekday: "short", timeZone: "UTC" }).format(Date.UTC(2024, 0, 1 + day));
 
 /** Ready-made workflows to start from (T-915); their names and texts are in the language files. */
 const TEMPLATES: { key: string; part: Partial<WorkflowDraft>; toMyself?: boolean }[] = [
@@ -79,7 +80,7 @@ export function WorkflowsDialog({ target, places = [], start = 0, onClose }: { t
   };
   const others = editing ? mine.data?.find((item) => item.id === editing && item.ownerId !== myId) : undefined;
   const done = () => { setTemplate(""); setDraft(fresh); setEditing(null); };
-  const when = (zone: string) => new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short", timeZone: zone });
+  const when = (zone: string) => dateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short", timeZone: zone });
   const forwardTo = (item: WorkflowDraft) => item.forwardChannelId ? `channel:${item.forwardTeamId}:${item.forwardChannelId}` : item.forwardConversationId ?? "";
   const here = "conversationId" in target ? target.conversationId : `channel:${target.teamId}:${target.channelId}`;
   const destinations = [...(self.data ? [{ id: self.data.id, title: t("workflows.myself") }] : []), ...places.filter((place) => place.id !== self.data?.id && place.id !== here)];

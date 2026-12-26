@@ -264,6 +264,9 @@
 .bc-calendar-rsvp { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: end; gap: 0.5rem; }
 .bc-calendar-rsvp label { display: grid; gap: 0.25rem; }
 .bc-calendar-rsvp label:has(textarea) { flex: 1 1 14rem; }
+.bc-calendar-rsvp .bc-meeting-when { flex: 1 1 100%; }
+.bc-calendar-proposals { list-style: none; margin: 0.25rem 0 0; padding: 0; display: grid; gap: 0.25rem; }
+.bc-calendar-proposals li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .bc-print-sheet { display: none; }
 @media print {
   body:has(.bc-print-sheet) * { visibility: hidden !important; }

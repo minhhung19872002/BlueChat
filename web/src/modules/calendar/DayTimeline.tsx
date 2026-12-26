@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { dateTimeFormat } from "../../dateFormats";
 import type { Meeting } from "../../api/meetings";
 
 /** Minutes a timeline row stands for (T-562); 30 by default. */
@@ -10,7 +11,7 @@ const ROW_PX = 24;
 
 /** Minutes since local midnight of <paramref name="day"/> in the time zone, clamped to the day. */
 function minutesInto(instant: Date, day: Date, timeZone: string): number {
-  const parts = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+  const parts = dateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
     .formatToParts(instant);
   const part = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
   const local = Date.UTC(part("year"), part("month") - 1, part("day"));
@@ -86,7 +87,7 @@ export function DayTimeline({ meetingsOn, othersOn, onOther, name, days, today, 
   const first = useRef(0);
   first.current = showsToday ? Math.max(0, nowMinute - 60) : 8 * 60;
   useEffect(() => { if (box.current) box.current.scrollTop = first.current * px; }, [px, showsToday]);
-  const label = new Intl.DateTimeFormat(i18n.language, { hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
+  const label = dateTimeFormat(i18n.language, { hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
   const at = (minute: number) => label.format(new Date(Date.UTC(2000, 0, 1, 0, minute)));
   const rows = Array.from({ length: (24 * 60) / scale }, (_, index) => index * scale);
   const columns = { gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` };

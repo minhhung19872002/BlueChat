@@ -1,4 +1,5 @@
 import { CopyOutlined, MessageOutlined, PhoneOutlined, SoundOutlined, VideoCameraOutlined } from "@ant-design/icons";
+import { dateTimeFormat } from "../dateFormats";
 import { namePronunciationApi } from "../api/namePronunciation";
 import { setAvailabilityAlert, useAvailabilityAlert } from "../notify/AvailabilityAlerts";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
@@ -134,7 +135,7 @@ function OrgButton({ person, onOpen }: { person: OrgPerson; onOpen?: (userId: st
 /** Hours from my clock to theirs at `now`, e.g. 7 or -3.5 (T-480). */
 export function hoursAhead(timeZone: string, now = new Date()): number {
   const wall = (zone?: string) => {
-    const parts = new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric",
+    const parts = dateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric",
       hour: "numeric", minute: "numeric" }).formatToParts(now);
     const part = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
     return Date.UTC(part("year"), part("month") - 1, part("day"), part("hour"), part("minute"));

@@ -17,7 +17,9 @@ namespace BlueChat.Application.Features.Meetings;
 /// <summary>Someone invited: from the organisation (UserId) or outside it (Email).</summary>
 public sealed record MeetingInviteeInput(Guid? UserId, string? Email, bool Required = true);
 
-public sealed record MeetingInviteeDto(Guid? UserId, string? Email, string? DisplayName, bool Required, MeetingResponse Response);
+/// <param name="ProposedStartAt">The other time they propose (T-1007), for the organiser and themselves only.</param>
+public sealed record MeetingInviteeDto(Guid? UserId, string? Email, string? DisplayName, bool Required, MeetingResponse Response,
+    DateTimeOffset? ProposedStartAt = null, DateTimeOffset? ProposedEndAt = null);
 
 public sealed record MeetingDto(
     Guid Id,
@@ -58,7 +60,9 @@ public sealed record MeetingDto(
     // Who organises it (T-961).
     string? OrganizerName = null,
     // Where people meet (T-1006), beside the room it booked.
-    string? Location = null);
+    string? Location = null,
+    // Invitees may propose another time with their answer (T-1007).
+    bool TimeProposals = false);
 
 /// <summary>A new meeting, its passcode and the link to share (T-1000), which lets in without typing it; <see cref="GetMeetingJoinInfo"/> gives them again.</summary>
 public sealed record CreatedMeetingDto(MeetingDto Meeting, string Passcode, string Link);
@@ -68,6 +72,11 @@ public static class MeetingRules
     public const int MaxInvitees = 1000;
     public static readonly TimeSpan MaxLength = TimeSpan.FromHours(24);
     public static readonly TimeSpan MaxAhead = TimeSpan.FromDays(2 * 366);
+
+    /// <summary>Another time can be proposed (T-1007): a single meeting whose organiser has not turned it off. Not a series, where one time says too
+    /// little, nor an event people register for.</summary>
+    public static bool TakesProposals(Meeting meeting) => meeting is { Type: MeetingType.Scheduled, Recurrence: null, CancelledAt: null }
+        && MeetingOptionsDto.Read(meeting.Options).AllowTimeProposals;
 
     /// <summary>
     /// The RRULE subset BlueChat schedules (RFC 5545 §3.3.10): FREQ, INTERVAL, COUNT or UNTIL, BYDAY, BYMONTHDAY, BYSETPOS, BYMONTH —
@@ -210,9 +219,15 @@ public sealed record CancelMeeting(Guid MeetingId) : IRequest<MeetingDto>;
 
 /// <summary>Accept, tentative or decline; "RSVP with note" (T-549) adds a note the organiser reads with the answer.</summary>
 /// <summary>An answer to the meeting, or with <paramref name="OccurrenceStart"/> to that one occurrence of a series only (T-552).</summary>
+/// <param name="Proposal">Another time, with a tentative answer or a decline (T-1007).</param>
 public sealed record RespondToMeeting(Guid MeetingId, MeetingResponse Response, string? Note = null, DateTimeOffset? OccurrenceStart = null,
-    DateTimeOffset? RepliedAt = null)
+    DateTimeOffset? RepliedAt = null, ProposedTime? Proposal = null)
     : IRequest<MeetingDto>;
+
+public sealed record ProposedTime(DateTimeOffset StartAt, DateTimeOffset EndAt);
+
+/// <summary>The organiser moves the meeting to the time an invitee proposed (T-1007), as they saw it.</summary>
+public sealed record AcceptProposedTime(Guid MeetingId, Guid UserId, DateTimeOffset StartAt) : IRequest<MeetingDto>;
 
 public abstract class MeetingInputValidator<T> : AbstractValidator<T>
     where T : MeetingInput
@@ -323,7 +338,8 @@ public sealed class MeetingAccess(BlueChatDbContext db, ICurrentUser currentUser
                 m.ConversationId, m.JoinCode, m.IcsSequence, m.CancelledAt is not null,
                 m.OrganizerId == me ? MeetingResponse.Accepted : mine.FirstOrDefault(i => i.UserId == me)?.Response,
                 shown.OrderByDescending(i => i.Required).ThenBy(i => i.Email).Select(i => new MeetingInviteeDto(i.UserId, i.Email,
-                    i.UserId is { } id ? names.GetValueOrDefault(id) : null, i.Required, i.Response)).ToList(), EventStartedAt: m.EventStartedAt,
+                    i.UserId is { } id ? names.GetValueOrDefault(id) : null, i.Required, i.Response,
+                    m.OrganizerId == me || i.UserId == me ? i.ProposedStart : null, m.OrganizerId == me || i.UserId == me ? i.ProposedEnd : null)).ToList(), EventStartedAt: m.EventStartedAt,
                 TeamId: m.ChannelId is { } channel && teams.TryGetValue(channel, out var team) ? team : null, ChannelId: m.ChannelId,
                 MyShowAs: showAs.GetValueOrDefault(m.Id, MeetingShowAs.Busy),
                 EventStaff: m.Type is MeetingType.Webinar or MeetingType.TownHall && OpenEventChatHandler.Staff(m).Contains(me),
@@ -331,7 +347,7 @@ public sealed class MeetingAccess(BlueChatDbContext db, ICurrentUser currentUser
                 GreenRoom: m.Type == MeetingType.Scheduled && MeetingOptionsDto.Read(m.Options).GreenRoom,
                 ManagesAttendeeView: m.Type == MeetingType.Scheduled && MeetingOptionsDto.Read(m.Options).ManageAttendeeView,
                 MyCategories: categories.GetValueOrDefault(m.Id, []), EventDraft: drafts.Contains(m.Id), OrganizerName: names.GetValueOrDefault(m.OrganizerId),
-                Location: m.Location);
+                Location: m.Location, TimeProposals: MeetingRules.TakesProposals(m));
         }).ToList();
     }
 
@@ -539,6 +555,15 @@ public sealed class UpdateMeetingHandler(BlueChatDbContext db, MeetingAccess acc
         meeting.EndAt = request.EndAt.ToUniversalTime();
         meeting.TimeZone = request.TimeZone;
         meeting.Recurrence = request.Recurrence;
+        if (moved)
+        {
+            // Proposed against the time it had (T-1007).
+            await foreach (var proposal in db.MeetingInvitees.Where(i => i.MeetingId == meeting.Id && i.ProposedStart != null).AsAsyncEnumerable().WithCancellation(ct))
+            {
+                (proposal.ProposedStart, proposal.ProposedEnd) = (null, null);
+            }
+        }
+
         if (reshaped)
         {
             await SeriesExceptions.FollowAsync(db, meeting, clock.GetUtcNow(), ct);
@@ -690,7 +715,7 @@ internal static class SeriesExceptions
         foreach (var row in await db.MeetingOccurrences.Where(o => o.MeetingId == meeting.Id).ToListAsync(ct))
         {
             // Its own title and details (T-960) are that day's agenda: they stay too.
-            if ((row.Cancelled || row.Title is not null || row.DescriptionHtml is not null) && SameDay(row.OriginalStart) is { } start)
+            if ((row.Cancelled || row.Title is not null || row.DescriptionHtml is not null || row.Location is not null) && SameDay(row.OriginalStart) is { } start)
             {
                 (row.OriginalStart, row.StartAt, row.EndAt) = (start, start, start + length);
             }
@@ -846,11 +871,13 @@ public sealed class CancelMeetingHandler(BlueChatDbContext db, MeetingAccess acc
 
 public sealed class RespondToMeetingValidator : AbstractValidator<RespondToMeeting>
 {
-    public RespondToMeetingValidator()
+    public RespondToMeetingValidator(TimeProvider clock)
     {
         RuleFor(x => x.Response).Must(r => r is MeetingResponse.Accepted or MeetingResponse.Tentative or MeetingResponse.Declined or MeetingResponse.Follow)
             .WithErrorCode("meeting_response_invalid");
         RuleFor(x => x.Note).MaximumLength(500).WithErrorCode("meeting_response_invalid");
+        RuleFor(x => x.Proposal).Must(p => p is null || (p.EndAt > p.StartAt && p.EndAt - p.StartAt <= MeetingRules.MaxLength
+            && p.StartAt > clock.GetUtcNow() && p.StartAt < clock.GetUtcNow() + MeetingRules.MaxAhead)).WithErrorCode("meeting_time_invalid");
     }
 }
 
@@ -862,11 +889,19 @@ public sealed partial class RespondToMeetingHandler(BlueChatDbContext db, ICurre
         var meeting = await access.RequireAsync(request.MeetingId, ct);
         var invitee = await db.MeetingInvitees.FirstOrDefaultAsync(i => i.MeetingId == meeting.Id && i.UserId == currentUser.UserId, ct)
             ?? throw AppException.Forbidden("meeting_not_invited");
+        // Another time comes with a tentative answer or a decline (T-1007).
+        if (request.Proposal is not null && (request.OccurrenceStart is not null || !MeetingRules.TakesProposals(meeting)
+                || request.Response is not (MeetingResponse.Tentative or MeetingResponse.Declined)))
+        {
+            throw AppException.Conflict("meeting_proposal_not_allowed");
+        }
+
         // The organiser is told of a new answer, and of any answer with a note (T-549).
         var note = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim();
-        if (request.OccurrenceStart is not null || invitee.Response != request.Response || note is not null)
+        if (request.Proposal is not null || request.OccurrenceStart is not null || invitee.Response != request.Response || note is not null)
         {
-            activity.MeetingResponded(meeting.OrganizerId, meeting.ConversationId, meeting.Title, (int)request.Response, note);
+            activity.MeetingResponded(meeting.OrganizerId, meeting.ConversationId, meeting.Title,
+                request.Proposal is null ? (int)request.Response : BlueChat.Infrastructure.Activity.ActivityFeed.ProposedAnswer, note);
         }
 
         if (request.OccurrenceStart is { } occurrenceStart)
@@ -879,6 +914,7 @@ public sealed partial class RespondToMeetingHandler(BlueChatDbContext db, ICurre
 
         invitee.Response = request.Response;
         invitee.RepliedAt = request.RepliedAt ?? invitee.RepliedAt;
+        (invitee.ProposedStart, invitee.ProposedEnd) = (request.Proposal?.StartAt.ToUniversalTime(), request.Proposal?.EndAt.ToUniversalTime());
         // A new answer to the series replaces the answers to its single occurrences; a calendar reply that arrives late leaves those written after it.
         await db.MeetingOccurrenceResponses.Where(r => r.MeetingId == meeting.Id && r.UserId == currentUser.UserId
             && (request.RepliedAt == null || r.RepliedAt == null || r.RepliedAt <= request.RepliedAt)).ExecuteDeleteAsync(ct);
@@ -921,6 +957,29 @@ public sealed partial class RespondToMeetingHandler
         {
             await BlueChat.Infrastructure.Meetings.MeetingChatNotifications.ApplyAsync(db, meeting.ConversationId, currentUser.UserId, MeetingResponse.Tentative, ct);
         }
+    }
+}
+
+/// <summary>
+/// "The organizer can accept a proposal by adjusting the meeting time as appropriate" (T-1007; Microsoft Learn "Propose new meeting times",
+/// read 2026-12-27): the meeting moves, everyone gets the change, every proposal goes, and who proposed has not answered the new time yet.
+/// </summary>
+public sealed class AcceptProposedTimeHandler(BlueChatDbContext db, MeetingAccess access, IMediator mediator) : IRequestHandler<AcceptProposedTime, MeetingDto>
+{
+    public async Task<MeetingDto> Handle(AcceptProposedTime request, CancellationToken ct)
+    {
+        var meeting = await access.RequireOrganizerAsync(request.MeetingId, ct);
+        var invitees = await db.MeetingInvitees.Where(i => i.MeetingId == meeting.Id).ToListAsync(ct);
+        // The time they see is the time they take: a proposal changed or withdrawn meanwhile is not.
+        if (invitees.FirstOrDefault(i => i.UserId == request.UserId) is not { ProposedStart: { } start, ProposedEnd: { } end } proposer
+            || (start - request.StartAt).Duration() >= TimeSpan.FromMilliseconds(1))
+        {
+            throw AppException.Conflict("meeting_proposal_gone");
+        }
+
+        proposer.Response = MeetingResponse.None;
+        return await mediator.Send(new UpdateMeeting(meeting.Id, meeting.Title, meeting.DescriptionHtml, start, end, meeting.TimeZone, meeting.Recurrence,
+            [.. invitees.Select(i => new MeetingInviteeInput(i.UserId, i.UserId is null ? i.Email : null, i.Required))]), ct);
     }
 }
 
@@ -1420,6 +1479,10 @@ public sealed record MeetingOptionsDto
     /// 2026-12-14: "If the organizer turned off Allow forwarding in Response options, you won't be able to forward the meeting or series").
     /// Separate from <see cref="AllowForwarding"/>, which is about the meeting chat's messages.</summary>
     public bool AllowInviteForwarding { get; init; } = true;
+
+    /// <summary>Invitees may propose another time (T-1007; Microsoft Graph "event resource type", read 2026-12-27: allowNewTimeProposals,
+    /// "true if the meeting organizer allows invitees to propose a new time when responding"; "The default is true").</summary>
+    public bool AllowTimeProposals { get; init; } = true;
 
     /// <summary>The organisers get an attendance report (T-369; Microsoft Support "Meeting options in Microsoft Teams", read 2026-12-14:
     /// "Allow attendance report"). Off, the report is not offered; who was in is still recorded, so turning it on again shows it.</summary>

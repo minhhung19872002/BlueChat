@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Children, useState, useEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { dateTimeFormat } from "../../dateFormats";
 import { useCalls } from "../../media/CallProvider";
 import { MEETING_CATEGORIES, MeetingResponse, meetingsApi, type Meeting, recapMeeting } from "../../api/meetings";
 import { holidaysApi, holidaysOn } from "../../api/holidays";
@@ -23,6 +24,7 @@ import { RequestRecapAccess } from "./RequestRecapAccess";
 import { CopyMeetingLink } from "./CopyMeetingLink";
 import { MeetingJoinInfoButton } from "./MeetingJoinInfo";
 import { MeetingDetails } from "./MeetingDetails";
+import { ProposedTimes, ProposeTime } from "./ProposedTimes";
 import { NewMeetingDialog } from "./NewMeetingDialog";
 import { MeetNowDialog } from "./MeetNowDialog";
 import { JoinByIdDialog } from "./JoinByIdDialog";
@@ -196,9 +198,9 @@ export function CalendarWorkspace() {
   const searchBox = useRef<HTMLInputElement>(null);
   const firstDay = configuredWeekStart ?? localeWeekStart(i18n.language);
   const week = startOfWeek(selection, firstDay);
-  const format = (date: Date, options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(i18n.language, { ...options, timeZone: "UTC" }).format(date);
+  const format = (date: Date, options: Intl.DateTimeFormatOptions) => dateTimeFormat(i18n.language, { ...options, timeZone: "UTC" }).format(date);
   const fullDate = (date: Date) => format(date, { dateStyle: "full" });
-  const clock = new Intl.DateTimeFormat(i18n.language, { timeStyle: "short", timeZone });
+  const clock = dateTimeFormat(i18n.language, { timeStyle: "short", timeZone });
   // How a series repeats, in words (T-979): by the days of its own zone, which is named where they are not the days seen here.
   const repeatOf = (m: Meeting, rule: string) => {
     const at = new Date(m.occurrenceStart ?? m.startAt);
@@ -508,7 +510,7 @@ export function CalendarWorkspace() {
           {dayHeads}
         </div>}
         {onGrid && dragged && <div className="bc-calendar-move" role="alertdialog" aria-label={t("meeting.sendUpdate")}>
-          <p>{t("meeting.moveTo", { title: dragged.meeting.title, time: new Intl.DateTimeFormat(i18n.language, { timeZone, hour: "2-digit", minute: "2-digit" }).format(dragged.start) })}
+          <p>{t("meeting.moveTo", { title: dragged.meeting.title, time: dateTimeFormat(i18n.language, { timeZone, hour: "2-digit", minute: "2-digit" }).format(dragged.start) })}
             {" "}{dragged.busy === null ? t("meeting.moveChecking") : dragged.busy.length > 0 ? t("meeting.moveBusy", { names: dragged.busy.join(", ") }) : t("meeting.moveFree")}</p>
           <button type="button" onClick={() => setDragged(null)}>{t("meeting.cancelEdit")}</button>
           <button type="button" className="bc-primary" disabled={dragged.busy === null} onClick={sendMove}>{t("meeting.sendUpdate")}</button>
@@ -586,6 +588,7 @@ export function CalendarWorkspace() {
                   {!m.cancelled && m.organizerId !== me && m.myResponse !== null && <span className="bc-calendar-tag">{t(`meeting.response${m.myResponse}`)}</span>}
                 </div>
                 {(m.descriptionHtml || m.invitees.length > 0 || m.organizerId !== me) && <MeetingDetails meeting={m} />}
+                {!m.cancelled && <ProposedTimes meeting={m} me={me} timeZone={timeZone} onDone={refresh} />}
                 {removable(m) && <div className="bc-calendar-meeting-actions">
                   <button type="button" onClick={() => removeFromCalendar(m)}>{t("meeting.removeFromCalendar")}</button></div>}
                 {!m.cancelled && <div className="bc-calendar-meeting-actions">
@@ -597,6 +600,7 @@ export function CalendarWorkspace() {
                       {/* "Follow" (T-550): not attending, the meeting kept with its chat muted. */}
                       <button type="button" aria-pressed={m.myResponse === MeetingResponse.Follow} onClick={() => answer(m, MeetingResponse.Follow)}>{t("meeting.follow")}</button>
                       <RsvpWithNote meeting={m} onDone={refresh} />
+                      {m.timeProposals && !over(m) && <ProposeTime meeting={m} timeZone={timeZone} onDone={refresh} />}
                       {m.occurrenceStart && <label className="bc-calendar-occurrence-only"><input type="checkbox" checked={!!onlyOccurrence[rowKey(m)]}
                         onChange={(e) => setOnlyOccurrence((all) => ({ ...all, [rowKey(m)]: e.target.checked }))} />{t("meeting.onlyThisOccurrence")}</label>}
                     </>

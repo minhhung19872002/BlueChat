@@ -157,7 +157,7 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
         // Details left as they were keep their formatting.
         const descriptionHtml = details.trim() === plainText(edit.descriptionHtml) ? edit.descriptionHtml : details.trim() ? `<p>${escapeHtml(details.trim())}</p>` : null;
         if (one) {
-          onCreated(await meetingsApi.editOccurrence(edit.id, one, { title: title.trim(), descriptionHtml: descriptionHtml ?? "",
+          onCreated(await meetingsApi.editOccurrence(edit.id, one, { title: title.trim(), descriptionHtml: descriptionHtml ?? "", ...(location.trim() !== (edit.location ?? "") ? { location: location.trim() } : {}),
             startAt: start.toISOString(), endAt: new Date(start.getTime() + minutes * 60_000).toISOString() }));
           onClose();
           return;
@@ -297,7 +297,7 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
           {channels.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
         </select>
       </label>}
-      {!one && <label>{t("meeting.location")}<input value={location} maxLength={256} title={t("meeting.locationHint")} onChange={(e) => setLocation(e.target.value)} /></label>}
+      <label>{t("meeting.location")}<input value={location} maxLength={256} title={t("meeting.locationHint")} onChange={(e) => setLocation(e.target.value)} /></label>
       <label>{t("meeting.details")}<textarea value={details} maxLength={4000} onChange={(e) => setDetails(e.target.value)} /></label>
       {!one && (owner || notesAllowed) && agenda.field(named, invitees.some((i) => !i.userId), () => { if (canSend) void create(); })}
       {error && <p role="alert">{error}</p>}

@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Modal } from "antd";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { dateTimeFormat } from "../../dateFormats";
 import { calendarsApi, type SharedEvent } from "../../api/calendars";
 import { meetingsApi } from "../../api/meetings";
 import { addDays, addMonths, civilDayOf, monthGrid, sameDay, startOfWeek, zonedInstant } from "./calendarDates";
@@ -48,8 +49,8 @@ export function PrintCalendarDialog({ from, to, timeZone, onClose }: { from: Dat
     window.print();
     return () => window.removeEventListener("afterprint", done);
   }, [sheet, onClose]);
-  const time = new Intl.DateTimeFormat(i18n.language, { hour: "2-digit", minute: "2-digit", timeZone });
-  const dayName = new Intl.DateTimeFormat(i18n.language, { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+  const time = dateTimeFormat(i18n.language, { hour: "2-digit", minute: "2-digit", timeZone });
+  const dayName = dateTimeFormat(i18n.language, { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
   const print = async () => {
     setFailed(false);
     const chosen = new Date(`${start}T00:00:00Z`);

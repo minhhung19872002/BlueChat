@@ -7,8 +7,10 @@ import type { TransferOutcome } from "../../api/fileTransfer";
 import type { SharedFile, Team } from "../../api/types";
 
 const { transferFiles, channelFolders } = vi.hoisted(() => ({ transferFiles: vi.fn(), channelFolders: vi.fn() }));
+const { downloadZip } = vi.hoisted(() => ({ downloadZip: vi.fn() }));
+vi.mock("../../api/tus", () => ({ downloadZip }));
 vi.mock("../../api/fileTransfer", async (original) => ({ ...await original<object>(), transferFiles }));
-vi.mock("../../api/client", () => ({ request: vi.fn(), api: { channelFolders } }));
+vi.mock("../../api/client", () => ({ request: vi.fn(), ApiError: class ApiError extends Error {}, api: { channelFolders } }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string, values?: { count?: number; name?: string }) => values?.count !== undefined ? `${key}:${values.count}`
   : values?.name ? `${key}:${values.name}` : key, i18n: { language: "en" } }) }));
 import { FilesPanel } from "../chat/FilesPanel";
@@ -57,6 +59,20 @@ describe("moving and copying from a channel's Files tab (T-988)", () => {
     expect(screen.queryByText(/files\.picked/)).toBeNull();
     fireEvent.click(button("files.top"));
     expect(box("files.pick:one.txt").checked).toBe(false);
+  });
+
+  it("downloads what is chosen as one ZIP, also from a channel that is read only, and says when it failed (T-1004)", async () => {
+    downloadZip.mockRejectedValueOnce(new Error("network")).mockResolvedValueOnce(undefined);
+    show(false);
+    fireEvent.click(box("files.pick:two.txt"));
+    fireEvent.click(box("files.pick:Plans"));
+    fireEvent.click(button("files.downloadSelected"));
+    expect(button("files.downloadSelected").disabled).toBe(true);
+    expect((await screen.findByRole("alert")).textContent).toBe("files.downloadFailed");
+    expect(downloadZip).toHaveBeenCalledWith({ teamId: "t1", channelId: "c1" }, ["f2"], ["a"]);
+    fireEvent.click(button("files.downloadSelected"));
+    await waitFor(() => expect(button("files.downloadSelected").disabled).toBe(false));
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("offers each open channel once, a shared one through its own team, and no folder a chosen one would go into", async () => {

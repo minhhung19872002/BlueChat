@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { dateTimeFormat } from "../../dateFormats";
 import { civilDayOf, zonedInstant } from "./calendarDates";
 
 /** The lengths offered at a touch, in minutes; any other comes from the end time. */
@@ -9,7 +10,7 @@ export const MAX_MINUTES = 24 * 60;
 
 /** The wall-clock time ("HH:MM") of an instant in a time zone. */
 export function wallTime(instant: Date, timeZone: string): string {
-  const parts = new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(instant);
+  const parts = dateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(instant);
   return `${parts.find((p) => p.type === "hour")?.value ?? "09"}:${parts.find((p) => p.type === "minute")?.value ?? "00"}`;
 }
 

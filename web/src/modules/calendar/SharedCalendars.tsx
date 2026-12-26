@@ -1,4 +1,5 @@
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { dateTimeFormat } from "../../dateFormats";
 import { MeetingResponse } from "../../api/meetings";
 import { NewMeetingDialog } from "./NewMeetingDialog";
 import { zonedInstant } from "./calendarDates";
@@ -97,7 +98,7 @@ export function OtherCalendars({ from, to, timeZone, onDay, day, mine, grid = fa
   const [personQuery, setPersonQuery] = useState("");
   const personFound = usePeopleSearch(editing ? personQuery : "");
   const startEdit = (ownerId: string, e: SharedEvent) => {
-    const parts = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+    const parts = dateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
       .formatToParts(new Date(e.startAt));
     const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "00";
     const details = e.descriptionHtml ? new DOMParser().parseFromString(e.descriptionHtml, "text/html").body.textContent?.trim() ?? "" : "";
@@ -182,7 +183,7 @@ export function OtherCalendars({ from, to, timeZone, onDay, day, mine, grid = fa
   </span>;
   const events = useQueries({ queries: calendars.map((c) => ({
     queryKey: ["calendars", c.userId, from.toISOString(), to.toISOString()], queryFn: () => calendarsApi.events(c.userId, from, to) })) });
-  const time = new Intl.DateTimeFormat(i18n.language, { hour: "2-digit", minute: "2-digit", timeZone });
+  const time = dateTimeFormat(i18n.language, { hour: "2-digit", minute: "2-digit", timeZone });
   // Split or combined (T-561; Microsoft Support "View multiple calendars in Microsoft Teams", read 2026-12-15): "In split view, each
   // calendar appears side-by-side"; "In combined view, meetings and events from each calendar will be integrated in one calendar view";
   // "The calendars will appear in split view automatically."

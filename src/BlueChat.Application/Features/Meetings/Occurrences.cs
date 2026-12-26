@@ -10,9 +10,9 @@ using Microsoft.EntityFrameworkCore;
 namespace BlueChat.Application.Features.Meetings;
 
 /// <summary>Changes one occurrence of a recurring meeting, named by when the rule puts it: its time (T-141), and its own title and details
-/// (T-960) when given (null leaves them as they are, empty details are none).</summary>
+/// (T-960) and place (T-1006) when given (null leaves them as they are, empty details or place are none).</summary>
 public sealed record ChangeOccurrence(Guid MeetingId, DateTimeOffset OriginalStart, DateTimeOffset StartAt, DateTimeOffset EndAt,
-    string? Title = null, string? DescriptionHtml = null) : IRequest<MeetingDto>;
+    string? Title = null, string? DescriptionHtml = null, string? Location = null) : IRequest<MeetingDto>;
 
 /// <summary>Cancels one occurrence of a recurring meeting; the others stay (T-141).</summary>
 public sealed record CancelOccurrence(Guid MeetingId, DateTimeOffset OriginalStart) : IRequest<MeetingDto>;
@@ -23,6 +23,7 @@ public sealed class ChangeOccurrenceValidator : AbstractValidator<ChangeOccurren
     {
         RuleFor(x => x.Title).NotEmpty().MaximumLength(256).When(x => x.Title is not null);
         RuleFor(x => x.DescriptionHtml).MaximumLength(32_000);
+        RuleFor(x => x.Location).MaximumLength(MeetingRules.MaxLocation);
         RuleFor(x => x.EndAt).Must((x, end) => end > x.StartAt && end - x.StartAt <= MeetingRules.MaxLength).WithErrorCode("meeting_time_invalid");
         RuleFor(x => x.StartAt).Must(start => start < clock.GetUtcNow() + MeetingRules.MaxAhead).WithErrorCode("meeting_time_invalid");
     }
@@ -35,6 +36,7 @@ public sealed class MeetingOccurrences(BlueChatDbContext db, MeetingAccess acces
     {
         StartAt = occurrence.StartAt, EndAt = occurrence.EndAt, OccurrenceStart = occurrence.OriginalStart, Title = occurrence.Title ?? series.Title,
         DescriptionHtml = occurrence.DescriptionHtml is { } own ? own.Length > 0 ? own : null : series.DescriptionHtml,
+        Location = occurrence.Location is { } place ? place.Length > 0 ? place : null : series.Location,
     };
 
     /// <summary>The organiser's recurring meeting, and the exception row for that occurrence (new when it has none yet).</summary>
@@ -124,6 +126,12 @@ public sealed class ChangeOccurrenceHandler(MeetingOccurrences occurrences, Meet
         {
             var details = MeetingRules.CleanDescription(request.DescriptionHtml);
             occurrence.DescriptionHtml = details == meeting.DescriptionHtml ? null : details ?? "";
+        }
+
+        if (request.Location is not null)
+        {
+            var place = MeetingRules.CleanLocation(request.Location);
+            occurrence.Location = place == meeting.Location ? null : place ?? "";
         }
 
         await occurrences.NotifyAsync(meeting, occurrence, "REQUEST", clock.GetUtcNow(), ct);

@@ -2,7 +2,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { App as AntApp } from "antd";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { api } from "../../api/client";
+import { ApiError, api } from "../../api/client";
+import { downloadZip } from "../../api/tus";
 import { NameClash, TransferKind, transferFiles, type ChannelPlace, type TransferChoice, type TransferOutcome, type TransferProgress } from "../../api/fileTransfer";
 import type { ChannelFolder, SharedFile, Team } from "../../api/types";
 import { askDlpReason } from "../files/askDlpReason";
@@ -61,6 +62,14 @@ export function FileTransferBar({ pick, from, folder, teams, canMove }: { pick: 
   const opener = useRef<HTMLElement | null>(null);
   const all = useRef<HTMLInputElement | null>(null);
   const count = pick.chosen.length;
+  // One ZIP of what is chosen (T-1004).
+  const [download, setDownload] = useState<"none" | "running" | { failed: string }>("none");
+  const save = () => {
+    const ids = (kind: number) => pick.chosen.filter((item) => item.kind === kind).map((item) => item.id);
+    setDownload("running");
+    void downloadZip(from, ids(TransferKind.File), ids(TransferKind.Folder)).then(() => setDownload("none"),
+      (error: unknown) => setDownload({ failed: error instanceof ApiError ? error.message : t("files.downloadFailed") }));
+  };
   useEffect(() => { if (all.current) all.current.indeterminate = count > 0 && !pick.all; }, [count, pick.all]);
   if (!pick.any && !open) return null;
   const start = (copy: boolean) => (event: React.MouseEvent<HTMLElement>) => {
@@ -74,8 +83,11 @@ export function FileTransferBar({ pick, from, folder, teams, canMove }: { pick: 
         <span role="status">{t("files.picked", { count })}</span>
         {canMove && <button type="button" className="bc-chat-action" onClick={start(false)}>{t("files.moveSelected")}</button>}
         <button type="button" className="bc-chat-action" onClick={start(true)}>{t("files.copySelected")}</button>
+        <button type="button" className="bc-chat-action" disabled={download === "running"} onClick={save}>{t("files.downloadSelected")}</button>
         <button type="button" className="bc-chat-action" onClick={pick.clear}>{t("files.pickClear")}</button>
       </>}
+      {download === "running" && <span role="status">{t("files.downloading")}</span>}
+      {typeof download === "object" && <span role="alert">{download.failed}</span>}
     </div>
     {open && <FileTransferDialog {...open} from={from} folder={folder} teams={teams} onClose={(moved) => {
       setOpen(null);

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { dateTimeFormat } from "../../dateFormats";
 import { localeWeekStart } from "../../format";
 import { useSession } from "../../store/session";
 import { describeRepeat, UNITS, WEEKDAYS, weekdayOf, type Cadence, type RepeatEnd, type Unit, type Weekday } from "./repeat";
@@ -29,7 +30,7 @@ export function RepeatForm({ custom, cadence, onCadence, end, onEnd, date, first
 }) {
   const { t, i18n } = useTranslation();
   const weekStart = useSession((s) => s.settings.weekStart) ?? localeWeekStart(i18n.language);
-  const format = (day: Date, options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(i18n.language, { ...options, timeZone: "UTC" }).format(day);
+  const format = (day: Date, options: Intl.DateTimeFormatOptions) => dateTimeFormat(i18n.language, { ...options, timeZone: "UTC" }).format(day);
   const first = new Date(`${firstDay}T00:00:00Z`);
   const days: Weekday[] = cadence.days ?? (date ? [weekdayOf(new Date(`${date}T00:00:00Z`))] : []);
   const ordered = WEEKDAYS.map((_, i) => WEEKDAYS[(i + weekStart + 6) % 7]!);

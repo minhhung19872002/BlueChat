@@ -42,7 +42,7 @@ public sealed class CalendarsController(IMediator mediator) : ControllerBase
     /// <summary>"Can delegate" only: answer the owner's invitation for them.</summary>
     [HttpPost("{ownerId:guid}/meetings/{meetingId:guid}/response")]
     public async Task<ApiResponse<MeetingDto>> Respond(Guid ownerId, Guid meetingId, MeetingsController.ResponseBody body, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new RespondToMeetingFor(ownerId, new RespondToMeeting(meetingId, body.Response, body.Note, body.OccurrenceStart)), ct));
+        ApiResponse.Ok(await mediator.Send(new RespondToMeetingFor(ownerId, new RespondToMeeting(meetingId, body.Response, body.Note, body.OccurrenceStart, Proposal: body.Proposal)), ct));
 
     [HttpGet("{ownerId:guid}/events")]
     public async Task<ApiResponse<IReadOnlyList<SharedEventDto>>> Events(Guid ownerId, [FromQuery] DateTimeOffset from, [FromQuery] DateTimeOffset to,
