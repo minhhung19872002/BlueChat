@@ -674,7 +674,8 @@ describe("calendar", () => {
     expect(within(details).getByText("Organised by Lan")).toBeTruthy();
     expect(details.querySelector(".bc-meeting-details-text b")?.textContent).toBe("demos");
     expect(details.querySelector("[onerror]")).toBeNull();
-    expect(within(details).getAllByRole("listitem", { hidden: true }).map((li) => li.textContent)).toEqual(["Me Accepted", "guest@example.com Not answered · Optional"]);
+    // Each with their picture, here initials (T-970).
+    expect(within(details).getAllByRole("listitem", { hidden: true }).map((li) => li.textContent)).toEqual(["MMe Accepted", "Gguest@example.com Not answered · Optional"]);
     vi.useRealTimers();
   });
 

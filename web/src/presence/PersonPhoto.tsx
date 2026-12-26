@@ -7,6 +7,7 @@ import { initials, toneOf } from "../initials";
 type PhotoSize = 48 | 96 | 240;
 const ASK_AGAIN_MS = 10 * 60_000;
 const GATHER_MS = 50;
+const AFTER_FAILURE_MS = 30_000;
 const MOST_AT_ONCE = 100;
 const PERSON_ID = /^([0-9a-f]{8})-?([0-9a-f]{4})-?([0-9a-f]{4})-?([0-9a-f]{4})-?([0-9a-f]{12})$/i;
 
@@ -35,13 +36,15 @@ async function ask() {
   wanted.clear();
   for (let from = 0; from < ids.length; from += MOST_AT_ONCE) {
     const some = ids.slice(from, from + MOST_AT_ONCE);
-    // Initials stay when the photos cannot be read; the next screen asks again.
+    // Initials stay while the photos cannot be read; they are asked for again a little later if anyone is still on screen.
     try {
       const { api } = await import("../api/client");
       const found = new Map((await api.personPhotos(some)).map((photo) => [photo.userId, photo.version]));
       for (const id of some) known.set(id, { version: found.get(id) ?? null, at: Date.now() });
       listeners.forEach((listener) => listener());
-    } catch { /* see above */ }
+    } catch {
+      window.setTimeout(() => { if (listeners.size > 0) some.forEach(want); }, AFTER_FAILURE_MS);
+    }
   }
 }
 

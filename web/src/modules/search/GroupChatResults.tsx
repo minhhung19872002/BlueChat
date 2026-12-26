@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { api } from "../../api/client";
 import { ConversationType } from "../../api/types";
+import { PersonFace } from "../../presence/PersonPhoto";
 import { foldText } from "../chat/searchHighlight";
 import { usePeopleSearch } from "../calls/peopleSearch";
 
@@ -41,7 +42,7 @@ export function GroupChatResults({ words }: { words: string }) {
         <button type="button" aria-label={t("search.withPersonClear", { name: person.displayName })} onClick={() => { setPerson(null); setPersonQuery(""); }}>×</button></span>
         : <label>{t("search.person")}{" "}<input value={personQuery} onChange={(e) => setPersonQuery(e.target.value)} /></label>}
       {!person && found.length > 0 && <ul className="bc-meeting-found">{found.map((p) =>
-        <li key={p.userId}><button type="button" onClick={() => setPerson(p)}>{p.displayName}</button></li>)}</ul>}
+        <li key={p.userId}><button type="button" onClick={() => setPerson(p)}><PersonFace userId={p.userId} name={p.displayName} />{p.displayName}</button></li>)}</ul>}
     </div>
     {waiting && <p>{t("app.loading")}</p>}
     {!waiting && (wanted !== "" || person) && shown.length === 0 && <p>{t("search.none")}</p>}

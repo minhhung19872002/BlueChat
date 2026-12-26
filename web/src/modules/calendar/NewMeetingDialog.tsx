@@ -6,6 +6,7 @@ import { calendarsApi } from "../../api/calendars";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
+import { PersonFace } from "../../presence/PersonPhoto";
 import { useSession } from "../../store/session";
 import { ChannelType } from "../../api/types";
 import { MEETING_CATEGORIES, meetingsApi, type Meeting } from "../../api/meetings";
@@ -282,7 +283,7 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
       </label>}
       {(found.length > 0 || isEmail) && <ul className="bc-meeting-found">
         {found.filter((p) => !invitees.some((i) => i.userId === p.userId)).map((p) => (
-          <li key={p.userId}><button type="button" onClick={() => add({ key: p.userId, label: p.displayName, userId: p.userId, required: true })}>{p.displayName}</button></li>
+          <li key={p.userId}><button type="button" onClick={() => add({ key: p.userId, label: p.displayName, userId: p.userId, required: true })}><PersonFace userId={p.userId} name={p.displayName} />{p.displayName}</button></li>
         ))}
         {isEmail && <li><button type="button" onClick={() => add({ key: email.toLowerCase(), label: email, email, required: true })}>{t("meeting.inviteEmail", { email })}</button></li>}
       </ul>}

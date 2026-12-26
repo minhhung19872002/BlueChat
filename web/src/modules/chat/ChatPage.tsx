@@ -25,6 +25,7 @@ import { ConversationType, Importance, MessageKind, ReminderStatus, type ChatSec
 import { onEvent } from "../../realtime/gateway";
 import { useSession } from "../../store/session";
 import { CHANNEL_DRAG, ChatWorkspace, hasFilters, type SearchFilters, type ChatTab, type ChatMessageView, type ConversationSummary, type ListAction, type SectionAction } from "./ChatWorkspace";
+import { useHeldNames } from "./heldFiles";
 import { useMessageThread } from "./useMessageThread";
 import { useLinkParams } from "../deepLink";
 import { AppTabFrame } from "../apps/AppTabFrame";
@@ -266,8 +267,11 @@ export default function ChatPage() {
       && (searchTerm.trim().length >= 2 || ((searchFiles || hasFilters(searchFilters)) && searchTerm.trim().length === 0)),
   });
 
-  const draftOf = useMemo(() => new Map((drafts.data ?? []).filter((draft) => draft.text.trim())
-    .map((draft) => [draft.conversationId, draft.text.trim().slice(0, 60)])), [drafts.data]);
+  // Files attached and not sent count as a draft too (T-971); what was typed says more, so it comes first.
+  const heldNames = useHeldNames();
+  const draftOf = useMemo(() => new Map([...[...heldNames].map(([id, files]) => [id, files.slice(0, 60)] as const),
+    ...(drafts.data ?? []).filter((draft) => draft.text.trim()).map((draft) => [draft.conversationId, draft.text.trim().slice(0, 60)] as const)]),
+  [drafts.data, heldNames]);
   // The newest message under each chat (T-359): "You: …" for mine, the sender's first name in a group, the text alone one-on-one.
   const listPreviews = useListPreviews();
   const listPreview = useCallback((conversation: Conversation) => {
@@ -307,7 +311,7 @@ export default function ChatPage() {
     // A request from a colleague under priority account chat control (T-743).
     requestFromColleague: conversation.externalState !== undefined && conversation.externalState !== 0 && conversation.external !== true,
     blockable: conversation.type === ConversationType.OneOnOne && (conversation.external === true || priorityChatControl),
-  })), [chats.data, chatAllowed, currentUserId, draftOf, self.data?.id, t, priorityChatControl]);
+  })), [chats.data, chatAllowed, currentUserId, draftOf, listPreview, listPreviews, self.data?.id, t, priorityChatControl]);
   // People who left or were removed are named from the former members (BUG-096), current members win.
   const formerMembers = useQuery({ queryKey: ["chat", selectedId ?? "none", "former-members", members.data?.length], queryFn: () => api.formerMembers(selectedId!),
     enabled: selectedId !== null && members.data !== undefined });

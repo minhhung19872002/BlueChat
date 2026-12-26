@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
 const personPhotos = vi.fn();
@@ -24,11 +24,19 @@ it("asks once for everyone on screen, shows photos where there are some and init
   expect(personPhotoUrl.mock.calls).toEqual([[id(1), "v1", 96]]);
 });
 
-it("keeps the initials when the photos cannot be read (T-968)", async () => {
-  personPhotos.mockReset().mockRejectedValue(new Error("offline"));
-  render(<PersonPhoto userId={id(3)}><b>CC</b></PersonPhoto>);
-  await waitFor(() => expect(personPhotos).toHaveBeenCalled());
-  expect(screen.getByText("CC")).toBeTruthy();
+it("keeps the initials when the photos cannot be read, and asks again later (T-968)", async () => {
+  vi.useFakeTimers();
+  try {
+    personPhotos.mockReset().mockRejectedValueOnce(new Error("offline")).mockResolvedValue([{ userId: id(3), version: "v3" }]);
+    personPhotoUrl.mockResolvedValue("blob:three");
+    const view = render(<PersonPhoto userId={id(3)}><b>CC</b></PersonPhoto>);
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(personPhotos).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("CC")).toBeTruthy();
+    await act(() => vi.advanceTimersByTimeAsync(31_000));
+    expect(personPhotos).toHaveBeenCalledTimes(2);
+    expect(view.container.querySelector("img[src='blob:three']")).toBeTruthy();
+  } finally { vi.useRealTimers(); }
 });
 
 it("puts initials before a name for someone without a photo, unseen by screen readers (T-969)", () => {

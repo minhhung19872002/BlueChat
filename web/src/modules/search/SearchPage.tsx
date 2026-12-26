@@ -6,6 +6,7 @@ import { api } from "../../api/client";
 import { searchApi, type SearchResults, type SearchFilters } from "../../api/search";
 import { ConversationType, type Team } from "../../api/types";
 import { formatShortDateTime } from "../../format";
+import { PersonFace } from "../../presence/PersonPhoto";
 import { useSession } from "../../store/session";
 import { usePeopleSearch } from "../calls/peopleSearch";
 import { GroupChatResults } from "./GroupChatResults";
@@ -157,7 +158,7 @@ export default function SearchPage() {
             <button type="button" aria-label={t("search.filter.clearFrom")} onClick={() => { setSender(null); setSenderQuery(""); }}>×</button></span>
             : <label>{t("search.filter.from")}{" "}<input value={senderQuery} onChange={(e) => setSenderQuery(e.target.value)} /></label>}
           {!sender && senderFound.length > 0 && <ul className="bc-meeting-found">{senderFound.map((p) =>
-            <li key={p.userId}><button type="button" onClick={() => setSender(p)}>{p.displayName}</button></li>)}</ul>}
+            <li key={p.userId}><button type="button" onClick={() => setSender(p)}><PersonFace userId={p.userId} name={p.displayName} />{p.displayName}</button></li>)}</ul>}
           <label>{t("search.filter.after")}{" "}<input type="date" value={fromDay} max={toDay || undefined} onChange={(e) => setFromDay(e.target.value)} /></label>
           <label>{t("search.filter.before")}{" "}<input type="date" value={toDay} min={fromDay || undefined} onChange={(e) => setToDay(e.target.value)} /></label>
         </>}
@@ -184,10 +185,10 @@ export default function SearchPage() {
       {results && <ul className={`bc-search-page-list${kind === "files" && fileLayout === "grid" ? " is-grid" : ""}`} role="tabpanel">
         {kind === "messages" && results.messages.map((h) => <li key={h.messageId}><button type="button"
           onClick={() => navigate(h.channelId && h.teamId && h.postId ? post(h.teamId, h.channelId, h.postId) : chat(h.conversationId, h.sequence, h.messageId))}>
-          <strong>{h.senderName}</strong>{h.place && <small> · {h.place}</small>} <small>{formatShortDateTime(new Date(h.sentAt), i18n.language, settings)}</small><span>{h.text}</span></button></li>)}
+          <strong><PersonFace userId={h.senderId} name={h.senderName ?? ""} />{h.senderName}</strong>{h.place && <small> · {h.place}</small>} <small>{formatShortDateTime(new Date(h.sentAt), i18n.language, settings)}</small><span>{h.text}</span></button></li>)}
         {kind === "people" && results.people.map((h) => <li key={h.userId}><button type="button"
           onClick={() => void searchApi.chatWith(h.userId).then((found) => navigate(`/chat?c=${found.id}`))}>
-          <strong>{h.displayName}</strong>{h.email && <small> · {h.email}</small>}</button></li>)}
+          <strong><PersonFace userId={h.userId} name={h.displayName} />{h.displayName}</strong>{h.email && <small> · {h.email}</small>}</button></li>)}
         {kind === "teams" && results.teams.map((h) => <li key={`${h.teamId}-${h.channelId ?? ""}`}><button type="button"
           onClick={() => navigate(h.channelId ? `/teams?team=${h.teamId}&channel=${h.channelId}` : `/teams?team=${h.teamId}`)}>
           <strong>{h.channelName ?? h.teamName}</strong>{h.channelName && <small> · {h.teamName}</small>}</button></li>)}

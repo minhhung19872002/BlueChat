@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import type { Meeting } from "../../api/meetings";
+import { PersonFace } from "../../presence/PersonPhoto";
 import { SafeHtml } from "../chat/SafeHtml";
 
 /**
@@ -19,7 +20,7 @@ export function MeetingDetails({ meeting }: { meeting: Meeting }) {
       {meeting.invitees.length > 0 && <>
         <h5>{t("meeting.attendees", { count: meeting.invitees.length })}</h5>
         <ul>{meeting.invitees.map((i) => <li key={i.userId ?? i.email}>
-          <span>{i.displayName ?? i.email}</span>{" "}
+          <span><PersonFace userId={i.userId} name={i.displayName ?? i.email ?? ""} />{i.displayName ?? i.email}</span>{" "}
           <small>{t(`meeting.response${i.response}`)}{i.required ? "" : ` · ${t("meeting.optional")}`}</small>
         </li>)}</ul>
       </>}
