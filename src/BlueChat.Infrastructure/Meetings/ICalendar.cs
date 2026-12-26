@@ -23,7 +23,8 @@ public sealed record ICalendarEvent(
     DateTimeOffset? RecurrenceId = null,
     IReadOnlyList<DateTimeOffset>? ExDates = null,
     string? Location = null,
-    bool AllDay = false);
+    bool AllDay = false,
+    bool TakesProposals = true);
 
 /// <summary>
 /// iCalendar invitations (RFC 5545) carried as iTIP messages (RFC 5546) by e-mail (iMIP, RFC 6047): METHOD:REQUEST for a
@@ -105,6 +106,13 @@ public static class ICalendar
 
         lines.Add($"STATUS:{(cancelled ? "CANCELLED" : "CONFIRMED")}");
         lines.Add("TRANSP:OPAQUE");
+        // "Specifies whether or not the organizer is willing to receive counter-proposals" (MS-OXCICAL "Property: X-MICROSOFT-DISALLOW-COUNTER",
+        // read 2026-12-27): Outlook then does not offer another time (T-1010).
+        if (!e.TakesProposals)
+        {
+            lines.Add("X-MICROSOFT-DISALLOW-COUNTER:TRUE");
+        }
+
         lines.Add("END:VEVENT");
         lines.Add("END:VCALENDAR");
         var output = new StringBuilder();

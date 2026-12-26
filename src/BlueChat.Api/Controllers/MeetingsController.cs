@@ -24,7 +24,7 @@ public sealed class MeetingsController(IMediator mediator) : ControllerBase
     public sealed record ResponseBody(MeetingResponse Response, string? Note = null, DateTimeOffset? OccurrenceStart = null, ProposedTime? Proposal = null);
 
     /// <param name="StartAt">The proposed start as the organiser saw it.</param>
-    public sealed record AcceptProposalBody(Guid UserId, DateTimeOffset StartAt);
+    public sealed record AcceptProposalBody(Guid? UserId, DateTimeOffset StartAt, string? Email = null);
 
     [HttpPost]
     public async Task<ApiResponse<CreatedMeetingDto>> Create(MeetingBody body, CancellationToken ct) =>
@@ -392,7 +392,7 @@ public sealed class MeetingsController(IMediator mediator) : ControllerBase
     /// <summary>The organiser moves the meeting to the time an invitee proposed (T-1007).</summary>
     [HttpPost("{meetingId:guid}/proposal/accept")]
     public async Task<ApiResponse<MeetingDto>> AcceptProposal(Guid meetingId, AcceptProposalBody body, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new AcceptProposedTime(meetingId, body.UserId, body.StartAt), ct));
+        ApiResponse.Ok(await mediator.Send(new AcceptProposedTime(meetingId, body.UserId, body.Email, body.StartAt), ct));
 }
 
 public sealed record ForwardMeetingRequest(IReadOnlyList<Guid>? UserIds, string? Note, DateTimeOffset? OccurrenceStart = null);

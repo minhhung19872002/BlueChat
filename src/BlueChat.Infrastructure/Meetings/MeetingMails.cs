@@ -212,7 +212,8 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
         var e = new ICalendarEvent(meeting.IcsUid, mail.Sequence, start, end, meeting.TimeZone, meeting.Recurrence,
             title, description.ToString().TrimEnd(), joinUrl, replyTo ?? (mail.JoinUrl is null ? organizer?.Email ?? settings.Smtp!.From : settings.Smtp!.From),
             organizer?.DisplayName, attendees,
-            mail.OccurrenceStart, exceptions.Where(o => o.Cancelled).Select(o => o.OriginalStart).Order().ToList(), place, meeting.AllDay);
+            mail.OccurrenceStart, exceptions.Where(o => o.Cancelled).Select(o => o.OriginalStart).Order().ToList(), place, meeting.AllDay,
+            meeting is { Type: MeetingType.Scheduled, Recurrence: null } && !IsFalse(meeting.Options, "allowTimeProposals"));
         var cancel = mail.Method == "CANCEL";
         var calendar = cancel ? ICalendar.Cancel(e, now) : ICalendar.Request(e, now);
         var zone = TimeZoneInfo.FindSystemTimeZoneById(meeting.TimeZone);
@@ -387,6 +388,13 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
         }
 
         return (PreventsCopying(meeting.Options) ? null : agenda, $"{settings.WebUrl}/calendar?notes={meeting.Id}");
+    }
+
+    /// <summary>An option that is on unless it was turned off.</summary>
+    private static bool IsFalse(string options, string name)
+    {
+        using var document = System.Text.Json.JsonDocument.Parse(string.IsNullOrWhiteSpace(options) ? "{}" : options);
+        return document.RootElement.TryGetProperty(name, out var value) && value.ValueKind == System.Text.Json.JsonValueKind.False;
     }
 
     private static bool PreventsCopying(string options)

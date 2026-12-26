@@ -445,7 +445,7 @@ export const meetingsApi = {
     request<Meeting>("POST", `/api/v1/meetings/${id}/response`,
       { response, ...(note ? { note } : {}), ...(occurrenceStart ? { occurrenceStart } : {}), ...(proposal ? { proposal } : {}) }),
   /** Moves my meeting to the time an invitee proposed (T-1007), as I saw it. */
-  acceptProposal: (id: string, userId: string, startAt: string) => request<Meeting>("POST", `/api/v1/meetings/${id}/proposal/accept`, { userId, startAt }),
+  acceptProposal: (id: string, who: { userId: string } | { email: string }, startAt: string) => request<Meeting>("POST", `/api/v1/meetings/${id}/proposal/accept`, { ...who, startAt }),
   /** Forwards a meeting I was invited to (T-458): the people come as optional invitees. */
   /** occurrenceStart: just that occurrence of a recurring meeting (T-747); otherwise the whole series. */
   forward: (id: string, userIds: string[], note: string | null, occurrenceStart?: string | null) =>

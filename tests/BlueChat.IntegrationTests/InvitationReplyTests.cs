@@ -51,6 +51,85 @@ public sealed partial class InvitationReplyTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Another_time_proposed_in_a_calendar_app_reaches_the_organiser_who_moves_the_meeting_to_it()
+    {
+        // T-1010.
+        var (org, an, _) = await PeopleAsync();
+        var (guest, other) = (Guest(), Guest());
+        var id = await MeetingAsync(org, [new { email = guest }, new { userId = an.Id }, new { email = other }]);
+        var invitation = await InvitationAsync(guest);
+        invitation.Calendar.Should().NotContain("X-MICROSOFT-DISALLOW-COUNTER");
+        async Task<DateTimeOffset?> ProposedAsync(string address) => (await StackFixture.DataAsync(await org.GetAsync($"/api/v1/meetings/{id}"))).GetProperty("invitees").EnumerateArray()
+            .Where(i => i.GetProperty("email").GetString() == address || address == an.Email && i.GetProperty("userId").ValueKind == JsonValueKind.String)
+            .Select(i => i.TryGetProperty("proposedStartAt", out var at) && at.ValueKind == JsonValueKind.String ? at.GetDateTimeOffset() : (DateTimeOffset?)null).Single();
+
+        var asked = Monday.AddDays(1).AddHours(3);
+        (await ResultAsync(await Deliver(invitation.Organizer, Counter(invitation, guest, asked)))).Should().Be("Recorded");
+        (await ProposedAsync(guest)).Should().Be(asked);
+        (await InviteesAsync(org, id, i => i.GetProperty("email").GetString() is not null))[guest].Should().Be(MeetingResponse.Tentative);
+        var told = (await StackFixture.DataAsync(await org.GetAsync("/api/v1/activity"))).EnumerateArray()
+            .Single(e => e.GetProperty("kind").GetInt32() == (int)ActivityKind.MeetingResponse);
+        told.GetProperty("detail").GetString().Should().Be("5|Planning");
+        told.GetProperty("preview").GetString().Should().Be(guest);
+        // Only the organiser and whoever asked know.
+        (await StackFixture.DataAsync(await an.Client.GetAsync($"/api/v1/meetings/{id}"))).GetProperty("invitees").EnumerateArray()
+            .Should().OnlyContain(i => i.GetProperty("proposedStartAt").ValueKind == JsonValueKind.Null);
+
+        // Someone of the organisation, from their own calendar app; a time given as a length.
+        var mine = await InvitationAsync(an.Email);
+        (await ResultAsync(await Deliver(mine.Organizer, Counter(mine, an.Email, asked.AddHours(2), end: "DURATION:PT1H")))).Should().Be("Recorded");
+        (await ProposedAsync(an.Email)).Should().Be(asked.AddHours(2));
+
+        // Not a proposal: a yes, two attendees, no end, an end before the start, a time gone by.
+        foreach (var bad in new[]
+        {
+            Counter(invitation, guest, asked, partStat: "ACCEPTED"), Counter(invitation, guest, asked, more: $"ATTENDEE;PARTSTAT=TENTATIVE:mailto:{other}"),
+            Counter(invitation, guest, asked, end: "PRIORITY:5"), Counter(invitation, guest, asked, end: $"DTEND:{Utc(asked.AddHours(-1))}"),
+            Counter(invitation, guest, asked, end: "DURATION:P99999999D"),
+        })
+        {
+            await RefusedAsync(await Deliver(invitation.Organizer, bad), HttpStatusCode.BadRequest, "meeting_reply_invalid");
+        }
+
+        (await Deliver(invitation.Organizer, Counter(invitation, guest, DateTimeOffset.UtcNow.AddDays(-1), stamp: DateTimeOffset.UtcNow.AddSeconds(3)))).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await ProposedAsync(guest)).Should().Be(asked, "a refused mail changes nothing");
+
+        // The organiser takes the guest's: everyone gets the new time, no proposal is left.
+        (await org.PostAsJsonAsync($"/api/v1/meetings/{id}/proposal/accept", new { email = other, startAt = asked })).StatusCode.Should().Be(HttpStatusCode.Conflict);
+        var moved = await StackFixture.DataAsync(await org.PostAsJsonAsync($"/api/v1/meetings/{id}/proposal/accept", new { email = guest, startAt = asked }));
+        moved.GetProperty("startAt").GetDateTimeOffset().Should().Be(asked);
+        (await ProposedAsync(guest)).Should().BeNull();
+        (await ProposedAsync(an.Email)).Should().BeNull();
+        var again = await InvitationAsync(guest, 1);
+        // The old invitation's proposal comes too late; the next answer without one takes a proposal back.
+        (await ResultAsync(await Deliver(invitation.Organizer, Counter(invitation, guest, asked.AddDays(1))))).Should().Be("Outdated");
+        (await ResultAsync(await Deliver(again.Organizer, Counter(again, guest, asked.AddDays(1), stamp: DateTimeOffset.UtcNow.AddSeconds(5))))).Should().Be("Recorded");
+        (await ResultAsync(await Deliver(again.Organizer, Outlook(again, guest, "ACCEPTED", stamp: DateTimeOffset.UtcNow.AddMinutes(1))))).Should().Be("Recorded");
+        (await ProposedAsync(guest)).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task A_series_and_a_meeting_whose_organiser_turned_it_off_take_no_other_time_by_mail()
+    {
+        // T-1010: Outlook does not offer it, and one sent all the same goes back to its sender.
+        var (org, _, _) = await PeopleAsync();
+        var guest = Guest();
+        await MeetingAsync(org, [new { email = guest }], Weekly);
+        var series = await InvitationAsync(guest);
+        series.Calendar.Should().Contain("X-MICROSOFT-DISALLOW-COUNTER:TRUE");
+        await RefusedAsync(await Deliver(series.Organizer, Counter(series, guest, Monday.AddDays(1))), HttpStatusCode.Conflict, "meeting_proposal_not_allowed");
+
+        var closed = Guest();
+        var id = await MeetingAsync(org, [new { email = closed }]);
+        var invitation = await InvitationAsync(closed);
+        var options = System.Text.Json.Nodes.JsonNode.Parse((await StackFixture.DataAsync(await org.GetAsync($"/api/v1/meetings/{id}/options"))).GetRawText())!;
+        options["allowTimeProposals"] = false;
+        await StackFixture.DataAsync(await org.PutAsJsonAsync($"/api/v1/meetings/{id}/options", options));
+        await RefusedAsync(await Deliver(invitation.Organizer, Counter(invitation, closed, Monday.AddDays(1))), HttpStatusCode.Conflict, "meeting_proposal_not_allowed");
+        (await InviteesAsync(org, id))[closed].Should().Be(MeetingResponse.None);
+    }
+
+    [Fact]
     public async Task Without_the_reply_domain_invitations_are_as_before_and_stay_so_for_those_already_invited()
     {
         var (org, _, orgEmail) = await PeopleAsync();
@@ -296,8 +375,8 @@ public sealed partial class InvitationReplyTests(StackFixture stack)
         (await StackFixture.DataAsync(await organiser.PostAsJsonAsync("/api/v1/meetings", Body("Planning", Monday, invitees, rrule))))
             .GetProperty("meeting").GetProperty("id").GetGuid();
 
-    private static async Task<Dictionary<string, MeetingResponse>> InviteesAsync(HttpClient organiser, Guid id) =>
-        (await StackFixture.DataAsync(await organiser.GetAsync($"/api/v1/meetings/{id}"))).GetProperty("invitees").EnumerateArray()
+    private static async Task<Dictionary<string, MeetingResponse>> InviteesAsync(HttpClient organiser, Guid id, Func<JsonElement, bool>? only = null) =>
+        (await StackFixture.DataAsync(await organiser.GetAsync($"/api/v1/meetings/{id}"))).GetProperty("invitees").EnumerateArray().Where(only ?? (_ => true))
             .ToDictionary(i => i.GetProperty("email").GetString()!, i => (MeetingResponse)i.GetProperty("response").GetInt32());
 
     /// <summary>The invitation (or cancellation) with that SEQUENCE as it arrived at the address.</summary>
@@ -371,6 +450,26 @@ public sealed partial class InvitationReplyTests(StackFixture stack)
 
     private static byte[] Outlook(Invitation to, string from, string partStat, DateTimeOffset? occurrence = null, string? zone = null, DateTimeOffset? stamp = null) =>
         OutlookMail(to, from, OutlookCalendar(to, from, partStat, occurrence, zone, stamp ?? DateTimeOffset.UtcNow));
+
+    /// <summary>A proposal as MS-OXCICAL describes it: the time asked for in DTSTART and DTEND, the meeting's own in X-MS-OLK-ORIGINALSTART and -END.</summary>
+    private static byte[] Counter(Invitation to, string from, DateTimeOffset start, string partStat = "TENTATIVE", string? end = null, string? more = null, DateTimeOffset? stamp = null)
+    {
+        var now = Utc(stamp ?? DateTimeOffset.UtcNow);
+        List<string> lines =
+        [
+            "BEGIN:VCALENDAR", "PRODID:-//Microsoft Corporation//Outlook 16.0 MIMEDIR//EN", "VERSION:2.0", "METHOD:COUNTER", "BEGIN:VEVENT",
+            $"ATTENDEE;PARTSTAT={partStat}:mailto:{from}", "CLASS:PUBLIC", $"DTSTAMP:{now}", $"DTSTART:{Utc(start)}", end ?? $"DTEND:{Utc(start.AddMinutes(30))}",
+            $"SEQUENCE:{to.Sequence}", "SUMMARY:New Time Proposed: Planning", $"UID:{to.Uid}", $"X-MS-OLK-ORIGINALEND:{Utc(Monday.AddMinutes(30))}",
+            $"X-MS-OLK-ORIGINALSTART:{Utc(Monday)}",
+        ];
+        if (more is not null)
+        {
+            lines.Add(more);
+        }
+
+        lines.AddRange(["END:VEVENT", "END:VCALENDAR"]);
+        return OutlookMail(to, from, Calendar(lines, '\t'));
+    }
 
     /// <summary>No ORGANIZER, the attendee's address alone, the occurrence in the zone's quoted display name.</summary>
     private static byte[] OutlookCalendar(Invitation to, string from, string partStat, DateTimeOffset? occurrence, string? zone, DateTimeOffset stamp)

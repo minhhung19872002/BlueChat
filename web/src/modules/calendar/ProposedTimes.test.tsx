@@ -40,6 +40,14 @@ describe("another time for a meeting (T-1007)", () => {
     rerender(<ProposedTimes meeting={meeting(proposal)} me="org" timeZone={zone} onDone={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Move to this time" }));
     expect(await screen.findByRole("alert")).toBeTruthy();
-    expect(acceptProposal).toHaveBeenCalledWith("m1", "an", "2030-05-06T07:00:00Z");
+    expect(acceptProposal).toHaveBeenCalledWith("m1", { userId: "an" }, "2030-05-06T07:00:00Z");
+  });
+
+  it("of someone invited by e-mail is under their address (T-1010)", async () => {
+    render(<ProposedTimes meeting={meeting({ userId: null, email: "guest@partner.test", displayName: null, proposedStartAt: "2030-05-06T07:00:00Z", proposedEndAt: "2030-05-06T07:30:00Z" })}
+      me="org" timeZone={zone} onDone={vi.fn()} />);
+    expect(screen.getByText(/^guest@partner\.test proposed /)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Move to this time" }));
+    await waitFor(() => expect(acceptProposal).toHaveBeenCalledWith("m1", { email: "guest@partner.test" }, "2030-05-06T07:00:00Z"));
   });
 });

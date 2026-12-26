@@ -4,13 +4,18 @@ using BlueChat.Domain;
 
 namespace BlueChat.Infrastructure.Meetings;
 
-/// <summary>One answer in an iTIP REPLY: to the whole meeting, or to the occurrence named by <c>Occurrence</c> (its original start, UTC).</summary>
-public sealed record ICalendarAnswer(string Uid, int Sequence, DateTimeOffset Stamp, string Attendee, MeetingResponse Response, DateTimeOffset? Occurrence);
+/// <summary>One answer in an iTIP REPLY: to the whole meeting, or to the occurrence named by <c>Occurrence</c> (its original start, UTC). A COUNTER
+/// (T-1010) has the time it asks for too.</summary>
+public sealed record ICalendarAnswer(string Uid, int Sequence, DateTimeOffset Stamp, string Attendee, MeetingResponse Response, DateTimeOffset? Occurrence,
+    (DateTimeOffset StartAt, DateTimeOffset EndAt)? Proposed = null);
 
 /// <summary>
 /// Reads the REPLY (RFC 5546 §3.2.3) a calendar app sends the organiser when its Accept, Tentative or Decline button is pressed. Only what an answer
 /// needs is read: UID, SEQUENCE, DTSTAMP, RECURRENCE-ID and the one ATTENDEE with its PARTSTAT. ORGANIZER is not asked for, as Outlook leaves it out
-/// (MS-OXCICAL, "Attendee's Meeting Acceptance"). Anything that is not such a reply is a <see cref="FormatException"/>.
+/// (MS-OXCICAL, "Attendee's Meeting Acceptance"). Another time comes as a COUNTER (RFC 5546 §3.2.7, T-1010), with
+/// "exactly one ATTENDEE property and exactly one such PARTSTAT parameter" (MS-OXCICAL "Property: METHOD", read 2026-12-27) and the time asked for in
+/// DTSTART and DTEND ("If the item is a counter proposal, this is the proposed start time of the meeting", "Property: DTSTART"). Anything else is a
+/// <see cref="FormatException"/>.
 /// </summary>
 public static class ICalendarReply
 {
@@ -31,7 +36,7 @@ public static class ICalendarReply
 
         var open = new Stack<string>();
         string? method = null;
-        var answers = new List<ICalendarAnswer>();
+        var events = new List<List<Line>>();
         var current = new List<Line>();
         foreach (var raw in Unfold(text))
         {
@@ -59,12 +64,12 @@ public static class ICalendarReply
 
                     if (InEvent(open))
                     {
-                        if (answers.Count == MaxAnswers)
+                        if (events.Count == MaxAnswers)
                         {
                             throw new FormatException("Too many events.");
                         }
 
-                        answers.Add(Answer(current, zone));
+                        events.Add([.. current]);
                     }
 
                     open.Pop();
@@ -83,17 +88,19 @@ public static class ICalendarReply
             }
         }
 
-        if (open.Count != 0 || answers.Count == 0 || !string.Equals(method, "REPLY", StringComparison.OrdinalIgnoreCase))
+        // METHOD may stand after the events, so they are read once it is known.
+        var counter = string.Equals(method, "COUNTER", StringComparison.OrdinalIgnoreCase);
+        if (open.Count != 0 || events.Count == 0 || (counter ? events.Count > 1 : !string.Equals(method, "REPLY", StringComparison.OrdinalIgnoreCase)))
         {
             throw new FormatException("Not a reply.");
         }
 
-        return answers;
+        return [.. events.Select(e => Answer(e, zone, counter))];
     }
 
     private static bool InEvent(Stack<string> open) => open.Count == 2 && open.Peek() == "VEVENT";
 
-    private static ICalendarAnswer Answer(List<Line> lines, TimeZoneInfo zone)
+    private static ICalendarAnswer Answer(List<Line> lines, TimeZoneInfo zone, bool counter)
     {
         Line? One(string name)
         {
@@ -124,7 +131,7 @@ public static class ICalendarReply
 
         var response = attendee.Parameters.GetValueOrDefault("PARTSTAT")?.ToUpperInvariant() switch
         {
-            "ACCEPTED" => MeetingResponse.Accepted,
+            "ACCEPTED" when !counter => MeetingResponse.Accepted,
             "TENTATIVE" => MeetingResponse.Tentative,
             "DECLINED" => MeetingResponse.Declined,
             _ => throw new FormatException("Not an answer."),
@@ -136,7 +143,27 @@ public static class ICalendarReply
         }
 
         return new ICalendarAnswer(uid, sequence, Time(stamp, TimeZoneInfo.Utc), address[7..].Trim().ToLowerInvariant(), response,
-            occurrence is null ? null : Time(occurrence, zone));
+            occurrence is null ? null : Time(occurrence, zone), counter ? Proposed(One("DTSTART"), One("DTEND"), One("DURATION"), zone) : null);
+    }
+
+    /// <summary>DTSTART with DTEND or DURATION, never both (§3.2.7).</summary>
+    private static (DateTimeOffset StartAt, DateTimeOffset EndAt) Proposed(Line? start, Line? end, Line? duration, TimeZoneInfo zone)
+    {
+        if (start is null || end is null == duration is null)
+        {
+            throw new FormatException("A proposal needs its start and its end.");
+        }
+
+        var from = Time(start, zone);
+        try
+        {
+            var to = end is not null ? Time(end, zone) : from + System.Xml.XmlConvert.ToTimeSpan(duration!.Value.Trim());
+            return to > from ? (from, to) : throw new FormatException("A proposal ends before it starts.");
+        }
+        catch (Exception error) when (error is OverflowException or ArgumentOutOfRangeException)
+        {
+            throw new FormatException("DURATION is out of range.", error);
+        }
     }
 
     /// <summary>A DATE (the start of that day in <paramref name="zone"/>), or a DATE-TIME (§3.3.5) in UTC: "…Z", or local to its TZID (an IANA or Windows name), or to <paramref name="zone"/>.</summary>

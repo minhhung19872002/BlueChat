@@ -401,6 +401,11 @@ public sealed class ActivityFeed(BlueChatDbContext db, ICurrentUser currentUser,
         }
     }
 
+    /// <summary>Someone invited by e-mail asks for another time (T-1010): they have no account to be the actor, so the entry says their address.</summary>
+    public void GuestProposed(Guid tenantId, Guid organizerId, Guid conversationId, string title, string email) =>
+        Add(new ActivityItem { TenantId = tenantId, UserId = organizerId, Kind = ActivityKind.MeetingResponse, ConversationId = conversationId,
+            Detail = $"{ProposedAnswer}|{(title.Length > 61 ? title[..60] + "…" : title)}", Preview = Clip(email) });
+
     private readonly Dictionary<(Guid User, string Kind), string> _calendar = [];
 
     /// <summary>Calendar notifications as each person chose (T-567): "both", "feed" or "off"; loaded before the meeting entries are added.</summary>
@@ -490,7 +495,8 @@ public sealed class ActivityFeed(BlueChatDbContext db, ICurrentUser currentUser,
 
     private void Add(ActivityItem item, bool banner = true)
     {
-        item.TenantId = currentUser.TenantId;
+        // Set already when nobody is signed in (someone invited by e-mail).
+        item.TenantId = item.TenantId == Guid.Empty ? currentUser.TenantId : item.TenantId;
         // A hidden attendee reaches another attendee as their stand-in, whose name nobody can look up (T-508).
         if (_mask is { } mask && item.ConversationId == mask.Conversation && item.ActorId == currentUser.UserId)
         {

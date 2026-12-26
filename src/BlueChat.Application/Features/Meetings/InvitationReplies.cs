@@ -6,6 +6,7 @@ using BlueChat.Infrastructure.Identity;
 using BlueChat.Infrastructure.Mail;
 using BlueChat.Infrastructure.Meetings;
 using BlueChat.Infrastructure.Persistence;
+using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -21,7 +22,7 @@ public sealed class InvitationAnswers(JobIdentity identity, IMediator mediator)
     /// longer active.
     /// </summary>
     public async Task<bool> RecordAsync(MeetingInvitee invitee, MeetingResponse response, CancellationToken ct, DateTimeOffset? occurrence = null,
-        DateTimeOffset? repliedAt = null)
+        DateTimeOffset? repliedAt = null, ProposedTime? proposal = null)
     {
         if (invitee.UserId is { } userId)
         {
@@ -30,7 +31,7 @@ public sealed class InvitationAnswers(JobIdentity identity, IMediator mediator)
                 return false;
             }
 
-            await mediator.Send(new RespondToMeeting(invitee.MeetingId, response, OccurrenceStart: occurrence, RepliedAt: repliedAt), ct);
+            await mediator.Send(new RespondToMeeting(invitee.MeetingId, response, OccurrenceStart: occurrence, RepliedAt: repliedAt, Proposal: proposal), ct);
             return true;
         }
 
@@ -39,23 +40,45 @@ public sealed class InvitationAnswers(JobIdentity identity, IMediator mediator)
             return false;
         }
 
-        await mediator.Send(new AnswerForGuest(invitee.MeetingId, invitee.Id, response, repliedAt), ct);
+        await mediator.Send(new AnswerForGuest(invitee.MeetingId, invitee.Id, response, repliedAt, proposal), ct);
         return true;
     }
 }
 
 /// <summary>The answer of someone invited by e-mail address, who has no account to answer with. Only <see cref="InvitationAnswers"/> sends it, after
 /// the mail's link or reply address proved who answers.</summary>
-public sealed record AnswerForGuest(Guid MeetingId, Guid InviteeId, MeetingResponse Response, DateTimeOffset? RepliedAt) : IRequest;
+public sealed record AnswerForGuest(Guid MeetingId, Guid InviteeId, MeetingResponse Response, DateTimeOffset? RepliedAt,
+    ProposedTime? Proposal = null) : IRequest;
 
-public sealed class AnswerForGuestHandler(BlueChatDbContext db) : IRequestHandler<AnswerForGuest>
+public sealed class AnswerForGuestValidator : AbstractValidator<AnswerForGuest>
+{
+    public AnswerForGuestValidator(TimeProvider clock) =>
+        RuleFor(x => x.Proposal).Must(p => MeetingRules.CanPropose(p, clock.GetUtcNow())).WithErrorCode("meeting_time_invalid");
+}
+
+public sealed class AnswerForGuestHandler(BlueChatDbContext db, BlueChat.Infrastructure.Activity.ActivityFeed activity) : IRequestHandler<AnswerForGuest>
 {
     public async Task Handle(AnswerForGuest request, CancellationToken ct)
     {
         var invitee = await db.MeetingInvitees.FirstAsync(i => i.Id == request.InviteeId && i.MeetingId == request.MeetingId && i.UserId == null, ct);
+        (DateTimeOffset StartAt, DateTimeOffset EndAt)? proposed = null;
+        if (request.Proposal is { } other)
+        {
+            var meeting = await db.Meetings.FirstAsync(m => m.Id == request.MeetingId, ct);
+            if (!MeetingRules.TakesProposals(meeting))
+            {
+                throw AppException.Conflict("meeting_proposal_not_allowed");
+            }
+
+            proposed = SeriesTimes.Of(other.StartAt, other.EndAt, meeting.TimeZone, meeting.AllDay);
+            activity.GuestProposed(meeting.TenantId, meeting.OrganizerId, meeting.ConversationId, meeting.Title, invitee.Email!);
+        }
+
         invitee.Response = request.Response;
         invitee.RepliedAt = request.RepliedAt ?? invitee.RepliedAt;
+        (invitee.ProposedStart, invitee.ProposedEnd) = (proposed?.StartAt.ToUniversalTime(), proposed?.EndAt.ToUniversalTime());
         await db.SaveChangesAsync(ct);
+        await activity.PublishAsync(ct);
     }
 }
 
@@ -140,7 +163,8 @@ public sealed class DeliverMeetingReplyHandler(BlueChatDbContext db, BcSettings 
                 continue;
             }
 
-            if (!await answers.RecordAsync(invitee, answer.Response, ct, answer.Occurrence, stamp))
+            if (!await answers.RecordAsync(invitee, answer.Response, ct, answer.Occurrence, stamp,
+                    answer.Proposed is { } other ? new ProposedTime(other.StartAt, other.EndAt) : null))
             {
                 throw AppException.NotFound("meeting_reply_not_found");
             }

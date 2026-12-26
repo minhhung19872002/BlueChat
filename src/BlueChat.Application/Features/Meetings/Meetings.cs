@@ -82,6 +82,10 @@ public static class MeetingRules
     public static bool TakesProposals(Meeting meeting) => meeting is { Type: MeetingType.Scheduled, Recurrence: null, CancelledAt: null }
         && MeetingOptionsDto.Read(meeting.Options).AllowTimeProposals;
 
+    /// <summary>No other time, or one still to come and as long as a meeting can be.</summary>
+    public static bool CanPropose(ProposedTime? other, DateTimeOffset now) => other is null || (other.EndAt > other.StartAt
+        && other.EndAt - other.StartAt <= TimeSpan.FromDays(WholeDays.Max) && other.StartAt > now && other.StartAt < now + MaxAhead);
+
     /// <summary>
     /// The RRULE subset BlueChat schedules (RFC 5545 §3.3.10): FREQ, INTERVAL, COUNT or UNTIL, BYDAY, BYMONTHDAY, BYSETPOS, BYMONTH —
     /// what Teams offers (daily, weekdays, weekly on days, monthly by date or by nth weekday, yearly). Only combinations <see cref="Recurrence"/>
@@ -241,8 +245,9 @@ public sealed record RespondToMeeting(Guid MeetingId, MeetingResponse Response, 
 
 public sealed record ProposedTime(DateTimeOffset StartAt, DateTimeOffset EndAt);
 
-/// <summary>The organiser moves the meeting to the time an invitee proposed (T-1007), as they saw it.</summary>
-public sealed record AcceptProposedTime(Guid MeetingId, Guid UserId, DateTimeOffset StartAt) : IRequest<MeetingDto>;
+/// <summary>The organiser moves the meeting to the time an invitee proposed (T-1007), as they saw it; someone invited by e-mail is named by their
+/// address (T-1010).</summary>
+public sealed record AcceptProposedTime(Guid MeetingId, Guid? UserId, string? Email, DateTimeOffset StartAt) : IRequest<MeetingDto>;
 
 public abstract class MeetingInputValidator<T> : AbstractValidator<T>
     where T : MeetingInput
@@ -892,8 +897,7 @@ public sealed class RespondToMeetingValidator : AbstractValidator<RespondToMeeti
         RuleFor(x => x.Response).Must(r => r is MeetingResponse.Accepted or MeetingResponse.Tentative or MeetingResponse.Declined or MeetingResponse.Follow)
             .WithErrorCode("meeting_response_invalid");
         RuleFor(x => x.Note).MaximumLength(500).WithErrorCode("meeting_response_invalid");
-        RuleFor(x => x.Proposal).Must(p => p is null || (p.EndAt > p.StartAt && p.EndAt - p.StartAt <= TimeSpan.FromDays(WholeDays.Max)
-            && p.StartAt > clock.GetUtcNow() && p.StartAt < clock.GetUtcNow() + MeetingRules.MaxAhead)).WithErrorCode("meeting_time_invalid");
+        RuleFor(x => x.Proposal).Must(p => MeetingRules.CanPropose(p, clock.GetUtcNow())).WithErrorCode("meeting_time_invalid");
     }
 }
 
@@ -989,7 +993,8 @@ public sealed class AcceptProposedTimeHandler(BlueChatDbContext db, MeetingAcces
         var meeting = await access.RequireOrganizerAsync(request.MeetingId, ct);
         var invitees = await db.MeetingInvitees.Where(i => i.MeetingId == meeting.Id).ToListAsync(ct);
         // The time they see is the time they take: a proposal changed or withdrawn meanwhile is not.
-        if (invitees.FirstOrDefault(i => i.UserId == request.UserId) is not { ProposedStart: { } start, ProposedEnd: { } end } proposer
+        if (invitees.FirstOrDefault(i => request.UserId is { } id ? i.UserId == id
+                : i.UserId is null && string.Equals(i.Email, request.Email, StringComparison.OrdinalIgnoreCase)) is not { ProposedStart: { } start, ProposedEnd: { } end } proposer
             || (start - request.StartAt).Duration() >= TimeSpan.FromMilliseconds(1))
         {
             throw AppException.Conflict("meeting_proposal_gone");

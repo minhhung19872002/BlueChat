@@ -57,7 +57,7 @@ export function ProposedTimes({ meeting, me, timeZone, onDone }: { meeting: Meet
   const { t, i18n } = useTranslation();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  const proposed = meeting.invitees.filter((i) => i.userId && i.proposedStartAt && i.proposedEndAt);
+  const proposed = meeting.invitees.filter((i) => (i.userId || i.email) && i.proposedStartAt && i.proposedEndAt);
   if (proposed.length === 0) return null;
   const range = dateFormat(i18n.language, { timeZone, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   const mine = meeting.organizerId === me;
@@ -65,12 +65,12 @@ export function ProposedTimes({ meeting, me, timeZone, onDone }: { meeting: Meet
     {proposed.map((i) => {
       const time = meeting.allDay ? datesText({ startAt: i.proposedStartAt!, endAt: i.proposedEndAt!, allDay: true, timeZone: meeting.timeZone }, timeZone, i18n.language)
         : range.formatRange(new Date(i.proposedStartAt!), new Date(i.proposedEndAt!));
-      return <li key={i.userId}>
-        <span>{i.userId === me ? t("meeting.youProposed", { time }) : t("meeting.someoneProposed", { name: i.displayName ?? "", time })}</span>
+      return <li key={i.userId ?? i.email}>
+        <span>{i.userId && i.userId === me ? t("meeting.youProposed", { time }) : t("meeting.someoneProposed", { name: i.displayName ?? i.email ?? "", time })}</span>
         {mine && new Date(i.proposedStartAt!) > new Date() && <button type="button" disabled={busy} onClick={() => {
           setBusy(true);
           setFailed(false);
-          void meetingsApi.acceptProposal(meeting.id, i.userId!, i.proposedStartAt!).then(onDone, () => { setFailed(true); onDone(); }).finally(() => setBusy(false));
+          void meetingsApi.acceptProposal(meeting.id, i.userId ? { userId: i.userId } : { email: i.email! }, i.proposedStartAt!).then(onDone, () => { setFailed(true); onDone(); }).finally(() => setBusy(false));
         }}>{t("meeting.useProposed")}</button>}
       </li>;
     })}
