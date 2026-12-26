@@ -164,7 +164,7 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
   return (
     <div ref={root} className={`bc-chat-message ${message.own ? "is-own" : ""}`} tabIndex={0} onKeyDown={onKey}
       aria-keyshortcuts={[...Object.values(keys).filter(Boolean).map((key) => key === "Delete" ? key : key.toUpperCase()), "ArrowUp", "ArrowDown"].join(" ")}>
-      {!message.own && !message.byApp && <PersonFace userId={message.authorId} name={message.author} />}<PersonName userId={message.authorId} name={message.author} />{message.authorTrust && <> <TrustBadge kind={message.authorTrust} /></>}{message.via && <span className="bc-msg-via">{message.byApp ? t("chat.appBadge") : t("chat.via", { app: message.via })}</span>}
+      {!message.own && !message.byApp && <PersonFace userId={message.authorId} name={message.author} />}<PersonName userId={message.authorId} name={message.author} />{message.authorTrust && <> <TrustBadge kind={message.authorTrust} /></>}{message.guest && <span className="bc-msg-via">{t("chat.noAccount")}</span>}{message.via && <span className="bc-msg-via">{message.byApp ? t("chat.appBadge") : t("chat.via", { app: message.via })}</span>}
       {message.sentAt && <MessageTime at={message.sentAt} />}
       {message.importance && <span className={`bc-chat-importance is-${message.importance}`}>{t(message.importance === "urgent" ? "chat.urgentLabel" : "chat.importantLabel")}</span>}
       {message.quote && <blockquote className="bc-chat-quote"><span>{message.quote.author}</span>{message.quote.deleted ? t("chat.deleted") : message.quote.text}</blockquote>}

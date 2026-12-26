@@ -88,6 +88,8 @@ export interface ChatMessageView {
   sentAt?: string;
   /** The author is a guest or from another organisation (T-329). */
   authorTrust?: TrustKind;
+  /** Written in a meeting by someone without an account (T-1001). */
+  guest?: boolean;
   /** Sanitised rich body; when absent the text is shown as is. */
   html?: string;
   /** Files sent with the message. */

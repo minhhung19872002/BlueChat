@@ -396,6 +396,10 @@ public sealed class ChatMessage : Entity
     /// T-211): stored under the person who added the app, shown as the app's, and not theirs to edit or delete.</summary>
     public bool ByApp { get; set; }
 
+    /// <summary>Written in a meeting's chat by someone without an account (T-1001): the name they gave. <see cref="SenderId"/> is then
+    /// their pass's id, not a person of the directory.</summary>
+    public string? GuestName { get; set; }
+
     /// <summary>Removed by a retention policy (T-250): body, card and versions are gone for good; readers no longer see it.</summary>
     public DateTimeOffset? PurgedAt { get; set; }
 }
@@ -2479,6 +2483,9 @@ public sealed class CallParticipant : Entity
     public bool ViewOnly { get; set; }
 
     public string? GuestName { get; set; }
+
+    /// <summary>The meeting chat's next message when this guest was let in (T-1001): they read from it on.</summary>
+    public long? ChatFromSequence { get; set; }
 
     /// <summary>The guest's browser showed signs of being driven by a program (T-515): kept apart in the lobby and marked in the meeting
     /// until an organiser says it is not a bot.</summary>

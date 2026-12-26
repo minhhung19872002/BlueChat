@@ -55,7 +55,8 @@ public sealed class DlpGate(BlueChatDbContext db, DataLossPrevention dlp, ICurre
             return;
         }
 
-        AuditEntry Entry(string action, AuditResult result, string? reason) => new(action, result, currentUser.TenantId, currentUser.UserId,
+        AuditEntry Entry(string action, AuditResult result, string? reason) => new(action, result, currentUser.IsResolved ? currentUser.TenantId : db.CurrentTenantId,
+            currentUser.IsResolved ? currentUser.UserId : null, // a guest without an account has none (T-1001)
             Entity: "conversation", EntityId: placeId.ToString(), NewValueJson: JsonSerializer.Serialize(new { policies = broken.Select(p => new { p.Id, p.Name }), reason, fileId },
                 WithoutNulls));
 

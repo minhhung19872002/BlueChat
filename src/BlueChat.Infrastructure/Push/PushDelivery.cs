@@ -251,6 +251,8 @@ public sealed class PushSender(BlueChatDbContext db, HttpClient http, BcSettings
         var culture = CultureInfo.GetCultureInfo(language ?? "en");
         // An actor nobody can look up is a hidden attendee's stand-in in a meeting chat (T-508).
         var actor = await db.Users.IgnoreQueryFilters().Where(user => user.Id == message.ActorId).Select(user => user.DisplayName).FirstOrDefaultAsync(ct)
+            // Someone without an account in a meeting's chat (T-1001) is named as they named themselves.
+            ?? await db.Messages.IgnoreQueryFilters().Where(item => item.Id == message.MessageId && item.SenderId == message.ActorId).Select(item => item.GuestName).FirstOrDefaultAsync(ct)
             ?? (message.ActorId is null ? "" : JsonStringLocalizerFactory.Get("chat.hiddenAttendee", culture));
         var text = await db.Messages.IgnoreQueryFilters().Where(item => item.Id == message.MessageId && item.DeletedAt == null)
             .Select(item => new { item.BodyText, item.BodyHtml, item.Mentions, item.ConversationId, item.Sequence }).FirstOrDefaultAsync(ct);

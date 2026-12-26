@@ -1641,6 +1641,7 @@
       "failed": "Không gửi được. Hãy thử lại.",
       "required": "Bắt buộc"
     },
+    "noAccount": "Không có tài khoản",
     "appBadge": "Ứng dụng",
     "via": "qua {app}",
     "purged": "Tin này đã bị xoá theo chính sách lưu giữ của tổ chức.",
@@ -3468,6 +3469,8 @@
     "failed": "Chưa ghi được. Hãy thử lại sau ít phút."
   },
   "guest": {
+    "chatEmpty": "Tin nhắn gửi trong lúc bạn ở trong cuộc họp sẽ hiện ở đây.",
+    "chatFiles": "Tệp: {names} (đăng nhập để mở)",
     "next": "Tiếp tục",
     "verifyTitle": "Xác minh email",
     "verifyText": "Cuộc họp này yêu cầu khách xác minh email trước khi vào. Chúng tôi sẽ gửi cho bạn một mã dùng một lần.",
@@ -3983,6 +3986,7 @@
         "passcodeComplexity": "Mật mã cuộc họp",
         "allowPrivateMeetNow": "Họp ngay trong cuộc họp riêng",
         "meetingChatEnabled": "Chat trong cuộc họp",
+        "anonymousMeetingChat": "Người không có tài khoản chat được trong cuộc họp",
         "autoRecording": "Người tổ chức được tự động ghi cuộc họp",
         "whoCanRecordAndTranscribeDefaultOption": "Ai được ghi theo mặc định",
         "whoCanRecordAndTranscribeAllowOverride": "Người tổ chức được đổi ai được ghi",

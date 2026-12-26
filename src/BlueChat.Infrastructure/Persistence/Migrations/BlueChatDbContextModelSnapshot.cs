@@ -1183,6 +1183,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("camera_disabled");
 
+                    b.Property<long?>("ChatFromSequence")
+                        .HasColumnType("bigint")
+                        .HasColumnName("chat_from_sequence");
+
                     b.Property<bool>("ConsentNeeded")
                         .HasColumnType("boolean")
                         .HasColumnName("consent_needed");
@@ -2706,6 +2710,11 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                     b.Property<string>("ForwardedFrom")
                         .HasColumnType("jsonb")
                         .HasColumnName("forwarded_from");
+
+                    b.Property<string>("GuestName")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("guest_name");
 
                     b.Property<string>("Importance")
                         .IsRequired()

@@ -300,6 +300,7 @@
   "praise.badge.growth": "Keeps growing",
   "praise.badge.finisher": "Gets it done",
   "praise.badge.kindness": "Kindness",
+  "chat.guestSender": "{0} (no account)",
   "chat.hiddenAttendee": "Attendee",
   "chat.mention.everyone": "everyone",
   "error.team_not_found": "This team is unavailable.",

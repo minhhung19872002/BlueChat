@@ -1105,8 +1105,9 @@ export function toMessageView(message: ChatMessage, currentUserId: string | unde
   return {
     id: message.id,
     sentAt: message.sentAt,
-    author: byApp ? message.via! : person(message.senderId),
-    ...(byApp || own || !message.senderId ? {} : { authorId: message.senderId }),
+    author: byApp ? message.via! : message.guestName ?? person(message.senderId),
+    ...(message.guestName ? { guest: true } : {}),
+    ...(byApp || own || message.guestName || !message.senderId ? {} : { authorId: message.senderId }),
     text: message.bodyText,
     html: message.bodyHtml || undefined,
     attachments: message.attachments,
@@ -1120,7 +1121,7 @@ export function toMessageView(message: ChatMessage, currentUserId: string | unde
     edited: message.editedAt !== null,
     importance: message.importance === Importance.Urgent ? "urgent" : message.importance === Importance.Important ? "important" : undefined,
     status: own && seenUpTo !== null && !message.isDeleted ? (message.sequence <= seenUpTo ? "seen" : "sent") : undefined,
-    quote: message.replyTo ? { author: person(message.replyTo.senderId), text: message.replyTo.preview, deleted: message.replyTo.isDeleted } : undefined,
+    quote: message.replyTo ? { author: message.replyTo.guestName ?? person(message.replyTo.senderId), text: message.replyTo.preview, deleted: message.replyTo.isDeleted } : undefined,
     forwarded: message.forwarded ? forwardedViews(message.forwarded, currentUserId, t("chat.you"), person) : undefined,
     deleted: message.isDeleted,
     reactions: message.reactions.map((reaction) => ({

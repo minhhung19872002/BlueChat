@@ -135,6 +135,99 @@ public sealed class GuestJoinTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task A_guest_reads_and_writes_the_meetings_chat_while_in_the_meeting_and_colleagues_see_the_name_they_gave()
+    {
+        // T-1001: "On for everyone": "All participants can read and send chat messages"; anonymous participants have no chat before and after the meeting.
+        var tenant = "guest-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-guest-chat");
+        var created = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Supplier talk", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC",
+            invitees = new object[] { new { userId = an.Id, required = true } },
+        }));
+        var meeting = created.GetProperty("meeting");
+        var (id, chat, code, passcode) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("conversationId").GetGuid(),
+            meeting.GetProperty("joinCode").GetString()!, created.GetProperty("passcode").GetString()!);
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", new
+        {
+            lobbyBypass = "Everyone", presenters = "Everyone", presenterIds = Array.Empty<Guid>(), attendeeMic = true, attendeeCamera = true,
+            chat = "On", reactions = true, recordAutomatically = false, locked = false, hideAttendeeNames = false, allowForwarding = true,
+        }));
+        async Task<JsonElement> SayAsync(string text) =>
+            await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new { clientMessageId = Guid.NewGuid(), text }));
+        await SayAsync("Our price limit is secret");
+        var callId = (await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }))).GetProperty("id").GetGuid();
+        await DataAsync(await org.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+
+        var web = stack.Client(language: "en");
+        var guest = new Guest(web, code, passcode, "Nam");
+        var joined = await guest.JoinAsync();
+        joined.GetProperty("chat").GetBoolean().Should().BeTrue();
+        async Task<HttpResponseMessage> AskAsync(HttpMethod method, object? body = null, long after = 0, string? pass = null)
+        {
+            using var request = new HttpRequestMessage(method, $"/api/v1/guest/calls/{callId}/chat" + (method == HttpMethod.Get ? $"?after={after}" : ""));
+            request.Headers.Add(GuestPasses.Header, pass ?? guest.Pass);
+            request.Content = body is null ? null : JsonContent.Create(body);
+            return await web.SendAsync(request);
+        }
+
+        static string[] Texts(JsonElement page) => [.. page.GetProperty("messages").EnumerateArray().Select(m => m.GetProperty("text").GetString()!)];
+        var hello = await SayAsync("Welcome, Nam");
+        var page = await DataAsync(await AskAsync(HttpMethod.Get));
+        Texts(page).Should().Equal(["Welcome, Nam"], "what was written before they came is not theirs");
+        page.GetProperty("messages")[0].GetProperty("senderName").GetString().Should().Be("Organiser");
+
+        // The same message sent again after a lost answer is stored once.
+        var message = new { clientMessageId = Guid.NewGuid(), text = "  Good morning <b>all</b>  " };
+        var sent = await DataAsync(await AskAsync(HttpMethod.Post, message));
+        (await DataAsync(await AskAsync(HttpMethod.Post, message))).GetProperty("id").GetGuid().Should().Be(sent.GetProperty("id").GetGuid());
+        (sent.GetProperty("mine").GetBoolean(), sent.GetProperty("guest").GetBoolean(), sent.GetProperty("text").GetString()).Should().Be((true, true, "Good morning <b>all</b>"));
+
+        var seen = (await DataAsync(await an.Client.GetAsync($"/api/v1/chats/{chat}/messages?limit=20"))).GetProperty("messages").EnumerateArray()
+            .Single(m => m.GetProperty("id").GetGuid() == sent.GetProperty("id").GetGuid());
+        seen.GetProperty("guestName").GetString().Should().Be("Nam");
+        seen.GetProperty("bodyHtml").GetString().Should().NotContain("<b>");
+        var listed = (await DataAsync(await an.Client.GetAsync("/api/v1/chats"))).EnumerateArray().Single(c => c.GetProperty("id").GetGuid() == chat);
+        listed.GetProperty("lastSenderName").GetString().Should().Be("Nam");
+        var found = await DataAsync(await an.Client.GetAsync("/api/v1/search?scope=messages&q=morning"));
+        found.GetRawText().Should().Contain("\"senderName\":\"Nam\"");
+
+        // Only what is new or changed since the last answer: an edited message comes again.
+        var cursor = (await DataAsync(await AskAsync(HttpMethod.Get))).GetProperty("cursor").GetInt64();
+        Texts(await DataAsync(await AskAsync(HttpMethod.Get, after: cursor))).Should().BeEmpty();
+        (await org.Client.PutAsJsonAsync($"/api/v1/chats/{chat}/messages/{hello.GetProperty("id").GetGuid()}", new { text = "Welcome, everyone" })).EnsureSuccessStatusCode();
+        Texts(await DataAsync(await AskAsync(HttpMethod.Get, after: cursor))).Should().Equal("Welcome, everyone");
+
+        await RefusedAsync(await AskAsync(HttpMethod.Post, new { clientMessageId = Guid.NewGuid(), text = " " }), HttpStatusCode.BadRequest, "validation_failed");
+        await RefusedAsync(await AskAsync(HttpMethod.Get, pass: "made-up"), HttpStatusCode.NotFound, "call_not_found");
+        HttpResponseMessage last = null!;
+        for (var i = 0; i < GuestChats.MaxInWindow; i++)
+        {
+            last = await AskAsync(HttpMethod.Post, new { clientMessageId = Guid.NewGuid(), text = "again " + i });
+        }
+
+        await RefusedAsync(last, HttpStatusCode.TooManyRequests, "rate_limited");
+
+        // The organiser's policy "On for everyone but anonymous users": they "can't read or send any messages".
+        var admin = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Admin") with { Roles = ["Chat.Admin"] }), "en");
+        var policy = await DataAsync(await admin.PostAsJsonAsync("/api/v1/admin/policies",
+            new { type = (int)PolicyType.Meeting, name = "No guests in chat", settings = new { anonymousMeetingChat = false } }));
+        await RefusedAsync(await AskAsync(HttpMethod.Get), HttpStatusCode.Forbidden, "meeting_chat_off");
+        await RefusedAsync(await AskAsync(HttpMethod.Post, new { clientMessageId = Guid.NewGuid(), text = "hello?" }), HttpStatusCode.Forbidden, "meeting_chat_off");
+        (await guest.JoinAsync()).GetProperty("chat").GetBoolean().Should().BeFalse();
+        (await admin.PutAsJsonAsync($"/api/v1/admin/policies/{policy.GetProperty("id").GetGuid()}",
+            new { type = (int)PolicyType.Meeting, name = "Guests in chat", settings = new { anonymousMeetingChat = true } })).EnsureSuccessStatusCode();
+        (await AskAsync(HttpMethod.Get)).EnsureSuccessStatusCode();
+
+        // Removed from the meeting: the chat is closed to them.
+        var guestId = Guid.ParseExact(joined.GetProperty("ticket").GetProperty("participant").GetString()!, "N");
+        await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/moderate", new { action = "Remove", userIds = new[] { guestId } }));
+        await RefusedAsync(await AskAsync(HttpMethod.Get), HttpStatusCode.NotFound, "call_not_found");
+    }
+
+    [Fact]
     public async Task An_anonymous_person_starts_the_meeting_when_the_organisers_meeting_policy_allows_it()
     {
         // T-645: AllowAnonymousUsersToStartMeeting "Determines whether anonymous users can initiate a meeting".

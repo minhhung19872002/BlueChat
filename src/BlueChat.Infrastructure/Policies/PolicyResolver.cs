@@ -316,8 +316,13 @@ public sealed record MeetingPolicySettings
 
     /// <summary>"MeetingChatEnabledType" (T-623): "Specifies if users will be able to chat in meetings" (Set-CsTeamsMeetingPolicy); "Meeting chat"
     /// — "Controls which meeting attendees can participate in the meeting chat" (settings reference). Disabled: this person reads meetings'
-    /// chats but writes nothing there. (Teams' third value, EnabledExceptAnonymous, is not offered: BlueChat's anonymous guests have no chat.)</summary>
+    /// chats but writes nothing there. Teams' value EnabledExceptAnonymous is <see cref="AnonymousMeetingChat"/>.</summary>
     public bool MeetingChatEnabled { get; init; } = true;
+
+    /// <summary>Whether people without an account read and write the chat of this person's meetings while in them (T-1001; Microsoft Learn "Manage
+    /// chat in Teams meetings", updated 2026-07-09, read 2026-12-27: "On for everyone", or "On for everyone but anonymous users" who "can't read
+    /// or send any messages"). The organiser's policy decides.</summary>
+    public bool AnonymousMeetingChat { get; init; } = true;
 
     /// <summary>"AutoRecording" (T-624; Set-CsTeamsMeetingPolicy): "If you disable this setting, Record and transcribe automatically is hidden,
     /// preventing organizers from setting any meetings to be auto-recorded."</summary>

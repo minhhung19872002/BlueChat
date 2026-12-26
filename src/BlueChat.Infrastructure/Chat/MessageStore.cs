@@ -18,6 +18,10 @@ public interface IMessageStore
 {
     Task<StoredMessage> StoreAsync(StoreMessageRequest request, CancellationToken ct = default);
 
+    /// <summary>A message in a meeting's chat from someone without an account (T-1001): plain text under the name they gave. The caller has
+    /// checked that they are in the meeting and may write.</summary>
+    Task<StoredMessage> StoreGuestAsync(Guid conversationId, Guid guestId, string guestName, Guid clientMessageId, string text, CancellationToken ct = default);
+
     /// <summary>Writes a system message and, in the same transaction, the state change it reports. <paramref name="apply"/>
     /// receives the allocated sequence and changes tracked entities of the shared unit of work; it must not save.</summary>
     Task<StoredMessage> StoreSystemAsync(Guid conversationId, SystemEvent systemEvent, Func<long, Task> apply,
@@ -137,7 +141,7 @@ public sealed record ForwardedMessage(Guid ConversationId, Guid MessageId, Guid 
 public sealed record AttachmentView(Guid FileId, string Name, long Size, string ContentType, bool Inline, string? AltText = null);
 
 /// <summary>The message a reply answers, as it is now: edits show, a deleted original shows as deleted.</summary>
-public sealed record QuotedMessage(Guid Id, long Sequence, Guid SenderId, string Preview, bool IsDeleted);
+public sealed record QuotedMessage(Guid Id, long Sequence, Guid SenderId, string Preview, bool IsDeleted, string? GuestName = null);
 
 public sealed record ReactionSummary(string Emoji, IReadOnlyList<Guid> UserIds);
 
@@ -166,7 +170,8 @@ public sealed record StoredMessage(
     JsonElement? Card = null,
     string? Via = null,
     bool Purged = false,
-    bool ByApp = false);
+    bool ByApp = false,
+    string? GuestName = null);
 
 /// <summary>A poll as it is sent (T-041); the application layer has checked it.</summary>
 public sealed record PollDraft(string Question, IReadOnlyList<string> Options, bool MultipleSelections, bool RecordNames, bool ShareResults,
@@ -407,6 +412,57 @@ public sealed class MessageStore(
         return stored;
     }
 
+    public async Task<StoredMessage> StoreGuestAsync(Guid conversationId, Guid guestId, string guestName, Guid clientMessageId, string text,
+        CancellationToken ct = default)
+    {
+        async Task<StoredMessage?> ReplayAsync() => await db.Messages.AsNoTracking().FirstOrDefaultAsync(m => m.SenderId == guestId
+                && m.ClientMessageId == clientMessageId, ct) is { } existing
+            ? EnsureSameConversation((await MessageViews.LoadAsync(db, [existing], ct))[0], conversationId) : null;
+
+        if (await ReplayAsync() is { } replay)
+        {
+            return replay;
+        }
+
+        var body = MessageContent.FromPlainText(text);
+        await dlp.RequireMessageAsync(body.Text, channel: false, conversationId, null, ct);
+        var sentAt = clock.GetUtcNow();
+        ChatMessage message;
+        await using (var transaction = await db.Database.BeginTransactionAsync(ct))
+        {
+            try
+            {
+                var (sequence, change) = await AllocateSequenceAsync(conversationId, sentAt, ct);
+                message = new ChatMessage
+                {
+                    ConversationId = conversationId, Sequence = sequence, ChangeSequence = change, SenderId = guestId, GuestName = guestName,
+                    ClientMessageId = clientMessageId, BodyText = body.Text, BodyHtml = body.Html,
+                };
+                db.Messages.Add(message);
+                await QueuePushesAsync(message, sentAt, ct);
+                await SaveMessagesAsync(ct);
+                // A hidden chat comes back with a new message, as for anyone's.
+                await db.ConversationMembers.Where(member => member.ConversationId == conversationId && member.Hidden
+                        && member.RsvpMuted != BlueChat.Infrastructure.Meetings.MeetingChatNotifications.Hidden)
+                    .ExecuteUpdateAsync(update => update.SetProperty(member => member.Hidden, false).SetProperty(member => member.UpdatedAt, sentAt), ct);
+                await transaction.CommitAsync(ct);
+            }
+            catch (DbUpdateException error) when (IdentityResolver.IsUniqueViolation(error))
+            {
+                await transaction.RollbackAsync(ct);
+                db.ChangeTracker.Clear();
+                return await ReplayAsync() ?? throw AppException.Conflict("message_invalid");
+            }
+        }
+
+        var stored = MessageViews.ToStored(message, []);
+        await PublishAsync(stored, "chat.message.created", ct);
+        return stored;
+    }
+
+    /// <summary>The organisation written in: that of the person signed in, or of the meeting a guest without an account is in (T-1001).</summary>
+    private Guid TenantId => currentUser.IsResolved ? currentUser.TenantId : db.CurrentTenantId!.Value;
+
     /// <summary>The only saves allowed to add or change chat messages (see <see cref="MessageWriteScope"/>).</summary>
     public async Task RefreshAsync(IReadOnlyCollection<Guid> messageIds, CancellationToken ct = default)
     {
@@ -533,7 +589,7 @@ public sealed class MessageStore(
 
         var reached = activity.Reached(message.Id);
         var recipients = await db.ConversationMembers.AsNoTracking().Where(member => member.ConversationId == message.ConversationId
-                && member.LeftAt == null && member.UserId != currentUser.UserId && (member.MutedUntil == null || member.MutedUntil <= now)
+                && member.LeftAt == null && member.UserId != message.SenderId && (member.MutedUntil == null || member.MutedUntil <= now)
                 // "You'll no longer receive their messages" (T-743): no notice for someone who blocked the sender.
                 && member.ExternalState != ExternalChatState.Blocked)
             .Select(member => member.UserId).ToListAsync(ct);
@@ -541,7 +597,7 @@ public sealed class MessageStore(
         var seenAs = await SeenAsAsync(message.ConversationId, message.SenderId, ct);
         foreach (var recipient in recipients.Where(user => !reached.Contains(user)))
         {
-            push.Enqueue(currentUser.TenantId, recipient, PushKind.Message, seenAs?.Invoke(recipient) ?? currentUser.UserId, null, message.Id);
+            push.Enqueue(TenantId, recipient, PushKind.Message, seenAs?.Invoke(recipient) ?? message.SenderId, null, message.Id);
         }
     }
 
@@ -957,9 +1013,9 @@ public sealed class MessageStore(
         command.Transaction = db.Database.CurrentTransaction!.GetDbTransaction();
         command.CommandText = sql;
         AddParameter(command, "@now", now);
-        AddParameter(command, "@user_id", currentUser.UserId);
+        AddParameter(command, "@user_id", currentUser.IsResolved ? currentUser.UserId : DBNull.Value);
         AddParameter(command, "@conversation_id", conversationId);
-        AddParameter(command, "@tenant_id", currentUser.TenantId);
+        AddParameter(command, "@tenant_id", TenantId);
         return command;
     }
 
@@ -991,9 +1047,9 @@ public sealed class MessageStore(
         // camelCase like every API response. A new or edited text message carries the chat list's short preview (T-359) and who
         // sent it, so lists update in place: at most a hundred characters, far below the event limit.
         var listPreview = message.Kind == MessageKind.Text && !message.IsDeleted;
-        var senderName = listPreview
+        var senderName = listPreview && message.GuestName is null
             ? await db.Users.AsNoTracking().IgnoreQueryFilters().Where(user => user.Id == message.SenderId).Select(user => user.DisplayName).FirstOrDefaultAsync(ct)
-            : null;
+            : listPreview ? message.GuestName : null;
         var payload = JsonSerializer.SerializeToElement(new
         {
             conversationId = message.ConversationId,
@@ -1028,8 +1084,14 @@ public sealed class MessageStore(
                 },
             }, JsonSerializerOptions.Web)
             : payload;
-        await events.PublishManyAsync(recipients.Select(recipientId => new UserEvent(Guid.CreateVersion7(), currentUser.TenantId, recipientId, type,
+        await events.PublishManyAsync(recipients.Select(recipientId => new UserEvent(Guid.CreateVersion7(), TenantId, recipientId, type,
             PayloadFor(recipientId), now)).ToList(), ct);
+        // Bots, workflows and what else follows messages answer people of the organisation, not someone without an account (T-1001).
+        if (message.GuestName is not null && !currentUser.IsResolved)
+        {
+            return;
+        }
+
         foreach (var listener in listeners)
         {
             await listener.ChangedAsync(message, type == "chat.message.created" ? "created" : message.IsDeleted ? "deleted" : "updated", ct);
@@ -1150,7 +1212,7 @@ public static class MessageViews
             text = text[..length] + "…";
         }
 
-        return new QuotedMessage(original.Id, original.Sequence, original.SenderId, text, deleted);
+        return new QuotedMessage(original.Id, original.Sequence, original.SenderId, text, deleted, original.GuestName);
     }
 
     internal static StoredMessage ToStored(ChatMessage message, IReadOnlyList<ReactionSummary> reactions, QuotedMessage? replyTo = null,
@@ -1163,6 +1225,6 @@ public static class MessageViews
             message.ClientMessageId, message.Kind, deleted ? string.Empty : message.BodyHtml, deleted ? string.Empty : message.BodyText,
             message.Importance, ReadEvent(message.EventData), deleted ? [] : reactions, message.CreatedAt, message.EditedAt, deleted,
             deleted ? null : replyTo, forwarded, deleted ? [] : ReadMentions(message.Mentions), deleted ? [] : attachments ?? [], deleted ? null : poll,
-            deleted || message.Card is null ? null : JsonDocument.Parse(message.Card).RootElement.Clone(), message.Via, message.PurgedAt is not null, message.ByApp);
+            deleted || message.Card is null ? null : JsonDocument.Parse(message.Card).RootElement.Clone(), message.Via, message.PurgedAt is not null, message.ByApp, message.GuestName);
     }
 }

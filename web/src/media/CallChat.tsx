@@ -346,8 +346,8 @@ function ChatBody({ conversationId, meetingId = null, canPoll = false, runsMeeti
       <ol ref={list} onScroll={scrolled}>
         {shown.map((m) => (
           <li key={m.id}>
-            <div className="bc-call-chat-who"><strong>{names.get(m.senderId) ?? ""}</strong> <time dateTime={m.sentAt}>{sentTime(m.sentAt, i18n.language)}</time></div>
-            {m.replyTo && <blockquote className="bc-chat-quote"><span>{names.get(m.replyTo.senderId) ?? ""}</span>{m.replyTo.isDeleted ? t("chat.deleted") : m.replyTo.preview}</blockquote>}
+            <div className="bc-call-chat-who"><strong>{m.guestName ?? names.get(m.senderId) ?? ""}</strong>{m.guestName && <> <small>{t("chat.noAccount")}</small></>} <time dateTime={m.sentAt}>{sentTime(m.sentAt, i18n.language)}</time></div>
+            {m.replyTo && <blockquote className="bc-chat-quote"><span>{m.replyTo.guestName ?? names.get(m.replyTo.senderId) ?? ""}</span>{m.replyTo.isDeleted ? t("chat.deleted") : m.replyTo.preview}</blockquote>}
             {editing?.id === m.id ? <form className="bc-call-chat-edit" onSubmit={(event) => { event.preventDefault(); void saveEdit(m); }}>
               <input autoFocus aria-label={t("chat.edit")} value={editing.text} maxLength={4000} onChange={(event) => setEditing({ id: m.id, text: event.target.value })}
                 onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); setEditing(null); } }} />
@@ -361,11 +361,11 @@ function ChatBody({ conversationId, meetingId = null, canPoll = false, runsMeeti
               {m.reactions.map((r) => { const mine = me !== undefined && r.userIds.includes(me);
                 return <button key={r.emoji} type="button" aria-pressed={mine} aria-label={t("call.chatReaction", { emoji: r.emoji, count: r.userIds.length })}
                   onClick={() => react(m, r.emoji, !mine)}><EmojiGlyph value={r.emoji} /> {r.userIds.length}</button>; })}
-              {!m.reactions.some((r) => r.emoji === LIKE) && <button type="button" className="bc-call-chat-like" aria-label={t("call.chatLike", { name: names.get(m.senderId) ?? "" })}
+              {!m.reactions.some((r) => r.emoji === LIKE) && <button type="button" className="bc-call-chat-like" aria-label={t("call.chatLike", { name: m.guestName ?? names.get(m.senderId) ?? "" })}
                 onClick={() => react(m, LIKE, true)}>{LIKE}</button>}
-              <button type="button" className="bc-call-chat-like" aria-label={t("call.chatReact", { name: names.get(m.senderId) ?? "" })} title={t("chat.addReaction")}
+              <button type="button" className="bc-call-chat-like" aria-label={t("call.chatReact", { name: m.guestName ?? names.get(m.senderId) ?? "" })} title={t("chat.addReaction")}
                 aria-expanded={reacting?.id === m.id} onClick={() => setReacting(reacting?.id === m.id ? null : { id: m.id, all: false })}><SmileOutlined aria-hidden="true" /></button>
-              {thread === null && !chatOff && <button type="button" className="bc-call-chat-like" aria-label={t("call.chatAnswer", { name: names.get(m.senderId) ?? "" })} title={t("chat.reply")}
+              {thread === null && !chatOff && <button type="button" className="bc-call-chat-like" aria-label={t("call.chatAnswer", { name: m.guestName ?? names.get(m.senderId) ?? "" })} title={t("chat.reply")}
                 onClick={() => { setAnswering(m); box.current?.focus(); }}><RollbackOutlined aria-hidden="true" /></button>}
               {canEdit && !chatOff && m.senderId === me && m.bodyText.trim() && isPlain(m.bodyHtml) && <button type="button" className="bc-call-chat-like" aria-label={t("chat.edit")} title={t("chat.edit")}
                 onClick={() => setEditing({ id: m.id, text: m.bodyText })}><EditOutlined aria-hidden="true" /></button>}
@@ -384,7 +384,7 @@ function ChatBody({ conversationId, meetingId = null, canPoll = false, runsMeeti
         : <form onSubmit={(event) => { event.preventDefault(); void send(); }} onDragOver={(event) => { if (event.dataTransfer.types.includes("Files")) event.preventDefault(); }}
           onDrop={(event) => { if (event.dataTransfer.files.length) { event.preventDefault(); add([...event.dataTransfer.files]); } }}
           onPaste={(event) => { if (event.clipboardData.files.length) { event.preventDefault(); add([...event.clipboardData.files]); } }}>
-          {answering && <p className="bc-call-chat-answering"><span>{t("chat.replyingTo", { author: names.get(answering.senderId) ?? "" })}: {answering.bodyText || answering.attachments[0]?.name}</span>
+          {answering && <p className="bc-call-chat-answering"><span>{t("chat.replyingTo", { author: answering.guestName ?? names.get(answering.senderId) ?? "" })}: {answering.bodyText || answering.attachments[0]?.name}</span>
             <button type="button" aria-label={t("call.chatAnswerCancel")} onClick={() => setAnswering(null)}><CloseOutlined aria-hidden="true" /></button></p>}
           {tooMany && <p role="alert">{t("call.chatTooManyFiles", { count: MAX_FILES })}</p>}
           {sending !== null && <p role="status">{t("call.chatSendingFiles", { percent: sending })}</p>}

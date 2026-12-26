@@ -73,7 +73,9 @@ public sealed record MessageDto(
     System.Text.Json.JsonElement? Card = null,
     string? Via = null,
     bool Purged = false,
-    bool ByApp = false);
+    bool ByApp = false,
+    /// <summary>Written by someone without an account in a meeting (T-1001): the name they gave.</summary>
+    string? GuestName = null);
 
 /// <summary><c>ChangeCursor</c> is read before the page, so asking for changes after it never misses an edit made while
 /// the page was read.</summary>
@@ -227,18 +229,18 @@ public sealed class GetMyConversationsHandler(BlueChatDbContext db, ICurrentUser
                     && message.DeletedAt == null && message.Sequence >= member.HistoryFromSequence
                     && (member.HistoryToSequence == null || message.Sequence <= member.HistoryToSequence))
                 .OrderByDescending(message => message.Sequence)
-                .Select(message => new { message.SenderId, Text = message.BodyText.Substring(0, BlueChat.Infrastructure.Chat.MessageStore.ChatPreviewLength),
+                .Select(message => new { message.SenderId, message.GuestName, Text = message.BodyText.Substring(0, BlueChat.Infrastructure.Chat.MessageStore.ChatPreviewLength),
                     Card = message.Card != null })
                 .FirstOrDefault()
             where last != null
-            select new { member.ConversationId, last.SenderId, last.Text, last.Card })
+            select new { member.ConversationId, last.SenderId, last.GuestName, last.Text, last.Card })
             .ToListAsync(ct);
         var newestOf = newest.ToDictionary(item => item.ConversationId);
         var senders = newest.Select(item => item.SenderId).Distinct().ToList();
         var senderNames = await db.Users.AsNoTracking().IgnoreQueryFilters().Where(user => senders.Contains(user.Id))
             .Select(user => new { user.Id, user.DisplayName }).ToDictionaryAsync(user => user.Id, user => user.DisplayName, ct);
         list = list.Select(c => newestOf.TryGetValue(c.Id, out var item)
-            ? c with { LastSenderId = item.SenderId, LastSenderName = senderNames.GetValueOrDefault(item.SenderId), LastPreview = BlueChat.Infrastructure.Chat.MessageStore.ListPreview(item.Text),
+            ? c with { LastSenderId = item.SenderId, LastSenderName = item.GuestName ?? senderNames.GetValueOrDefault(item.SenderId), LastPreview = BlueChat.Infrastructure.Chat.MessageStore.ListPreview(item.Text),
                 LastCard = item.Card }
             : c).ToList();
         var meetingChats = list.Where(c => c.Type == ConversationType.Meeting).Select(c => c.Id).ToList();
@@ -588,7 +590,7 @@ public sealed class SendMessageHandler(IMessageStore store, BlueChatDbContext db
     internal static MessageDto ToDto(StoredMessage stored) => new(stored.Id, stored.ConversationId, stored.Sequence,
         stored.ChangeSequence, stored.SenderId, stored.ClientMessageId, stored.Kind, stored.BodyHtml, stored.BodyText,
         stored.Importance, stored.Event, stored.Reactions, stored.SentAt, stored.EditedAt, stored.IsDeleted, stored.ReplyTo,
-        stored.Forwarded, stored.Mentions ?? [], stored.Attachments ?? [], stored.Poll, stored.Card, stored.Via, stored.Purged, stored.ByApp);
+        stored.Forwarded, stored.Mentions ?? [], stored.Attachments ?? [], stored.Poll, stored.Card, stored.Via, stored.Purged, stored.ByApp, stored.GuestName);
 }
 
 public sealed class MarkConversationReadHandler(BlueChatDbContext db, ICurrentUser currentUser, ReadReceipts receipts, ChatListEvents listEvents,

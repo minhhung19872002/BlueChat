@@ -1,4 +1,5 @@
 using System.Text.Json;
+using BlueChat.Application.Features.Calls;
 using BlueChat.Domain;
 using BlueChat.Infrastructure.Audit;
 using BlueChat.Infrastructure.Common;
@@ -81,8 +82,14 @@ internal static class MessageReportViews
         var ids = reports.SelectMany(report => new[] { report.ReporterId, report.SenderId ?? Guid.Empty }.Concat(report.ReportedUserIds))
             .Where(id => id != Guid.Empty).Distinct().ToList();
         var names = await db.Users.AsNoTracking().Where(user => ids.Contains(user.Id)).ToDictionaryAsync(user => user.Id, user => user.DisplayName, ct);
+        // Someone without an account in a meeting's chat (T-1001).
+        var unnamed = reports.Where(report => report.MessageId is not null && report.SenderId is { } id && !names.ContainsKey(id)).Select(report => report.MessageId!.Value).ToList();
+        var guests = unnamed.Count == 0 ? []
+            : (await db.Messages.AsNoTracking().IgnoreQueryFilters().Where(message => unnamed.Contains(message.Id) && message.GuestName != null)
+                .Select(message => new { message.SenderId, message.GuestName }).ToListAsync(ct)).DistinctBy(message => message.SenderId)
+                .ToDictionary(message => message.SenderId, message => GuestSender.Shown(message.GuestName!));
         return reports.Select(report => new MessageReportDto(report.Id, report.ConversationId, report.MessageId, report.ReporterId,
-            names.GetValueOrDefault(report.ReporterId), report.SenderId, report.SenderId is { } sender ? names.GetValueOrDefault(sender) : null,
+            names.GetValueOrDefault(report.ReporterId), report.SenderId, report.SenderId is { } sender ? names.GetValueOrDefault(sender) ?? guests.GetValueOrDefault(sender) : null,
             report.Reason, report.Note, report.Text, report.Status, report.CreatedAt, report.ReviewedBy, report.ReviewedAt, report.ReviewNote, report.CallId,
             report.ReportedUserIds.Select(id => new MessageReportPersonDto(id, names.GetValueOrDefault(id))).ToList())).ToList();
     }

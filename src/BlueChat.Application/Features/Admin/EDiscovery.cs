@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using BlueChat.Application.Features.Calls;
 using BlueChat.Application.Features.Search;
 using BlueChat.Domain;
 using BlueChat.Infrastructure.Audit;
@@ -178,7 +179,7 @@ public sealed class SearchEDiscoveryHandler(BlueChatDbContext db, ICurrentUser u
                             {
                                 m.Id, m.ConversationId, m.SenderId, m.CreatedAt, m.BodyText, Deleted = m.DeletedAt != null, m.ForwardedFrom, m.Card, m.Sequence,
                                 Channel = c.Type == ConversationType.ChannelThread, c.Title,
-                                Sender = db.Users.IgnoreQueryFilters().Where(u => u.Id == m.SenderId).Select(u => u.DisplayName).FirstOrDefault() ?? "",
+                                Sender = db.Users.IgnoreQueryFilters().Where(u => u.Id == m.SenderId).Select(u => u.DisplayName).FirstOrDefault(), m.GuestName,
                                 Versions = db.MessageVersions.IgnoreQueryFilters().Count(v => v.MessageId == m.Id),
                             }).ToListAsync(ct);
         var ids = newest.Select(m => m.Id).ToList();
@@ -219,7 +220,7 @@ public sealed class SearchEDiscoveryHandler(BlueChatDbContext db, ICurrentUser u
             }
         }
 
-        var first = newest.Select(m => new EDiscoveryHitDto(m.Id, m.ConversationId, m.Channel ? "channel" : "chat", m.SenderId, m.Sender, m.CreatedAt, m.BodyText,
+        var first = newest.Select(m => new EDiscoveryHitDto(m.Id, m.ConversationId, m.Channel ? "channel" : "chat", m.SenderId, m.GuestName is { } guest ? GuestSender.Shown(guest) : m.Sender ?? "", m.CreatedAt, m.BodyText,
             m.Deleted, m.Versions, [.. Parts(m.Id, m.BodyText, m.Channel && m.Sequence == 1 ? m.Title : null, m.ForwardedFrom, m.Card)])).ToList();
         var library = EDiscoveryRules.LibraryFiles(db, user.TenantId, request.Query);
         var filesTotal = await library.CountAsync(ct);
@@ -316,7 +317,7 @@ public sealed class ExportEDiscoveryHandler(BlueChatDbContext db, ICurrentUser u
             {
                 id = r.m.Id, conversationId = r.m.ConversationId, location = r.Type == ConversationType.ChannelThread ? "channel" : "chat",
                 conversationTitle = r.Title, teamId = r.TeamId, channelId = r.ChannelId, sequence = r.m.Sequence,
-                sender = new { id = r.m.SenderId, name = sender?.DisplayName, email = sender?.Email }, sentAt = r.m.CreatedAt, editedAt = r.m.EditedAt,
+                sender = new { id = r.m.SenderId, name = r.m.GuestName ?? sender?.DisplayName, email = sender?.Email, withoutAccount = r.m.GuestName is not null }, sentAt = r.m.CreatedAt, editedAt = r.m.EditedAt,
                 deletedAt = r.m.DeletedAt, text = r.m.BodyText, html = r.m.BodyHtml, card = r.m.Card, via = r.m.Via, byApp = r.m.ByApp,
                 forwarded = Forwarded(r.m.ForwardedFrom),
                 poll = polls.TryGetValue(r.m.Id, out var poll) ? new { question = poll.Question, options = EDiscoveryRules.Options(poll) } : null,

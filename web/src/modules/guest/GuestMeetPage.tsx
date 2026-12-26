@@ -141,7 +141,7 @@ export function GuestMeetPage({ onSignIn, webinarToken }: { onSignIn: () => void
 
   if (step.kind === "in" && snapshot && snapshot.state !== "closed") {
     return <CallView snapshot={snapshot} connection={step.connection} callId={step.join.ticket!.callId} role={step.join.ticket!.role ?? null}
-      permissions={step.join.ticket!.permissions ?? 0} speaker={step.speaker} noAudio={step.noAudio} onHangUp={() => leave(step)} />;
+      permissions={step.join.ticket!.permissions ?? 0} speaker={step.speaker} noAudio={step.noAudio} guestCode={step.join.chat ? code : null} onHangUp={() => leave(step)} />;
   }
 
   if (step.kind === "devices") {

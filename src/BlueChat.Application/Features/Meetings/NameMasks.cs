@@ -77,7 +77,8 @@ public sealed class NameMask
     private MessageDto Masked(MessageDto message) => message with
     {
         SenderId = Id(message.SenderId),
-        ReplyTo = message.ReplyTo is { } quoted ? quoted with { SenderId = Id(quoted.SenderId) } : null,
+        GuestName = Hides(message.SenderId) ? null : message.GuestName,
+        ReplyTo = message.ReplyTo is { } quoted ? quoted with { SenderId = Id(quoted.SenderId), GuestName = Hides(quoted.SenderId) ? null : quoted.GuestName } : null,
         Reactions = [.. message.Reactions.Select(reaction => reaction with { UserIds = [.. reaction.UserIds.Select(Id)] })],
         Mentions = [.. message.Mentions.Select(mention => mention.UserId is { } named ? mention with { UserId = Id(named) } : mention)],
         Event = message.Event is { } happened ? happened with { ActorId = Id(happened.ActorId), UserIds = [.. happened.UserIds.Select(Id)] } : null,

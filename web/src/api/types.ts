@@ -415,6 +415,8 @@ export interface ChatMessage {
   byApp?: boolean;
   /** Removed by a retention policy (T-250): gone for good, it cannot be restored. */
   purged?: boolean;
+  /** Written in a meeting by someone without an account (T-1001): the name they gave; `senderId` is then nobody of the directory. */
+  guestName?: string | null;
 }
 
 /** A file shared in a chat, for its Files tab. */
@@ -489,6 +491,8 @@ export interface QuotedMessage {
   senderId: string;
   preview: string;
   isDeleted: boolean;
+  /** Written by someone without an account (T-1001): the name they gave. */
+  guestName?: string | null;
 }
 
 export interface ForwardedMessage {

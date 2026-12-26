@@ -1641,6 +1641,7 @@
       "failed": "Couldn't send. Try again.",
       "required": "Required"
     },
+    "noAccount": "No account",
     "appBadge": "App",
     "via": "via {app}",
     "purged": "This message was removed by your organisation's retention policy.",
@@ -3468,6 +3469,8 @@
     "failed": "Recording could not start. Try again in a moment."
   },
   "guest": {
+    "chatEmpty": "Messages sent while you are in the meeting appear here.",
+    "chatFiles": "Files: {names} (sign in to open)",
     "next": "Continue",
     "verifyTitle": "Verify your email",
     "verifyText": "This meeting asks guests to verify their email before joining. We'll send you a one-time code.",
@@ -3983,6 +3986,7 @@
         "passcodeComplexity": "Meeting passcodes",
         "allowPrivateMeetNow": "Meet now in private meetings",
         "meetingChatEnabled": "Chat in meetings",
+        "anonymousMeetingChat": "People without an account can chat in meetings",
         "autoRecording": "Organisers can record meetings automatically",
         "whoCanRecordAndTranscribeDefaultOption": "Who can record by default",
         "whoCanRecordAndTranscribeAllowOverride": "Organisers can change who can record",

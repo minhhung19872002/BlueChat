@@ -10,7 +10,8 @@ public sealed record GuestPass(Guid TenantId, Guid MeetingId, Guid GuestId, stri
 /// <summary>
 /// Passes for people without an account who join a meeting by its link (docs/00 D47): sealed with ASP.NET Data Protection
 /// (the same keys as sessions and ticket keys), sent by the browser in a header — no cookie, so nothing to forge across sites.
-/// A pass names one meeting; it cannot read any chat, file or person.
+/// A pass names one meeting; it reads and writes that meeting's chat while its guest is in the
+/// meeting (T-1001), and no other chat, file or person.
 /// </summary>
 public sealed class GuestPasses(IDataProtectionProvider protection, TimeProvider clock)
 {

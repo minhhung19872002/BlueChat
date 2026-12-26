@@ -354,6 +354,20 @@ public sealed class CallsController(IMediator mediator) : ControllerBase
         return ApiResponse.Ok(true);
     }
 
+    public sealed record GuestMessageBody(Guid ClientMessageId, string? Text);
+
+    /// <summary>The meeting's chat for a guest without an account (T-1001), by their pass in the X-BC-Guest header: what is new or changed since <c>after</c>.</summary>
+    [AllowAnonymous]
+    [HttpGet("guest/calls/{callId:guid}/chat")]
+    public async Task<ApiResponse<GuestChatDto>> GuestChat(Guid callId, CancellationToken ct, [FromQuery] long after = 0) =>
+        ApiResponse.Ok(await mediator.Send(new GetGuestChat(Request.Headers[GuestPasses.Header].FirstOrDefault(), callId, after), ct));
+
+    /// <summary>A guest writes in the meeting's chat (T-1001): plain text.</summary>
+    [AllowAnonymous]
+    [HttpPost("guest/calls/{callId:guid}/chat")]
+    public async Task<ApiResponse<GuestChatMessageDto>> GuestSend(Guid callId, GuestMessageBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SendGuestMessage(Request.Headers[GuestPasses.Header].FirstOrDefault(), callId, body.ClientMessageId, body.Text ?? ""), ct));
+
     /// <summary>The same from a guest without an account (T-242), by their pass in the X-BC-Guest header.</summary>
     [AllowAnonymous]
     [HttpPost("guest/calls/{callId:guid}/quality")]

@@ -232,7 +232,7 @@ public sealed class GlobalSearchHandler(BlueChatDbContext db, ICurrentUser curre
                           select new
                           {
                               message.Id, message.ConversationId, message.Sequence, conversation.TeamId, conversation.ChannelId, message.SenderId, message.BodyText, message.ForwardedFrom, message.CreatedAt,
-                              Sender = db.Users.Where(user => user.Id == message.SenderId).Select(user => user.DisplayName).FirstOrDefault(),
+                              Sender = message.GuestName ?? db.Users.Where(user => user.Id == message.SenderId).Select(user => user.DisplayName).FirstOrDefault(),
                               Team = db.Teams.Where(team => team.Id == conversation.TeamId).Select(team => team.Name).FirstOrDefault(),
                               Channel = db.Channels.Where(channel => channel.Id == conversation.ChannelId).Select(channel => channel.Name).FirstOrDefault(),
                               conversation.Title,

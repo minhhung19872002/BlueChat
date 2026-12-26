@@ -89,7 +89,7 @@ export const POLICY_FIELDS: Record<number, Field[]> = {
     { key: "allowedUsersForMeetingDetails", kind: "choice", options: ["UsersAllowedToByPassTheLobby", "Everyone", "None"] },
     { key: "copyRestriction", kind: "bool" }, { key: "qnAEngagementMode", kind: "choice", options: ["Enabled", "Disabled"] },
     { key: "passcodeComplexity", kind: "choice", options: ["Default", "NumericOnly"] }, { key: "allowPrivateMeetNow", kind: "bool" },
-    { key: "meetingChatEnabled", kind: "bool" }, { key: "autoRecording", kind: "bool" },
+    { key: "meetingChatEnabled", kind: "bool" }, { key: "anonymousMeetingChat", kind: "bool" }, { key: "autoRecording", kind: "bool" },
     { key: "whoCanRecordAndTranscribeDefaultOption", kind: "choice", options: ["OrganizersAndPresentersOnly", "OrganizersAndCoOrganizersOnly"] },
     { key: "whoCanRecordAndTranscribeAllowOverride", kind: "bool" }, { key: "attendeeIdentityMasking", kind: "bool" },
     { key: "allowWatermarkForScreenSharing", kind: "bool" }, { key: "allowWatermarkForCameraVideo", kind: "bool" },
