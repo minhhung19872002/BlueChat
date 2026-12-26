@@ -15,6 +15,14 @@ describe("files and photos tabs", () => {
     expect(screen.getByText("Ann · today")).toBeTruthy();
   });
 
+  it("names an image among the files, not among the photos (BUG-354)", () => {
+    const files = [{ fileId: "f", name: "stage.png", size: 2048, contentType: "image/png", inline: true, author: "Ann", when: "today" }];
+    const { rerender } = render(<FilesPanel photos={false} loading={false} files={files} />);
+    expect(screen.getByText("stage.png")).toBeTruthy();
+    rerender(<FilesPanel photos loading={false} files={files} />);
+    expect(screen.queryByText("stage.png")).toBeNull();
+  });
+
   it("says when nothing was shared", () => {
     render(<FilesPanel photos loading={false} files={[]} />);
     expect(screen.getByText("files.nonePhotos")).toBeTruthy();

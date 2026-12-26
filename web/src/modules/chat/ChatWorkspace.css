@@ -180,6 +180,7 @@
 .bc-attachment-file { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; padding: 0.3rem 0.5rem; border: 1px solid var(--bc-border); border-radius: 0.5rem; background: var(--bc-bg); color: var(--bc-text); }
 .bc-attachment-size { color: var(--bc-textMuted); font-size: 0.75rem; white-space: nowrap; }
 .bc-files-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+.bc-files-list-name { color: var(--bc-text); font-weight: 600; overflow-wrap: anywhere; }
 /* Links shared in a chat or channel (T-345). */
 .bc-links-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .bc-link-main { display: grid; flex: 1 1 16rem; min-inline-size: 0; }

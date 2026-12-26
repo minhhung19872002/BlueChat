@@ -6,7 +6,7 @@ import { AttachmentList } from "./Attachments";
 export interface SharedFileView { fileId: string; name: string; size: number; contentType: string; inline: boolean; author: string; when: string }
 
 /** The Files and Photos tabs of a chat (T-043): every file sent here that the user can read, or only the photos. A channel's Files tab
- * has more: choosing files (T-988), and what each of them offers. */
+ * has more: choosing files (T-988), and what each of them offers. Among files an image has its name too: the picture alone does not say it (BUG-354). */
 export function FilesPanel({ files, photos, loading, actions, picked, onPick }: { files: SharedFileView[]; photos: boolean; loading: boolean;
   /** More for one file (a channel's Files tab: move it to a folder). */
   actions?: (file: SharedFileView) => ReactNode;
@@ -21,7 +21,7 @@ export function FilesPanel({ files, photos, loading, actions, picked, onPick }: 
       {onPick && <input type="checkbox" className="bc-file-pick" aria-label={t("files.pick", { name: file.name })} checked={picked?.has(file.fileId) ?? false}
         onChange={() => onPick(file)} />}
       <AttachmentList attachments={[file]} />
-      <span className="bc-attachment-size">{file.author} · {file.when}</span>
+      <span className="bc-attachment-size">{!photos && file.inline && file.contentType.startsWith("image/") && <><span className="bc-files-list-name">{file.name}</span> · </>}{file.author} · {file.when}</span>
       {actions?.(file)}
     </li>)}</ul>}</FileBesideContext.Provider>;
 }
