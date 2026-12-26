@@ -1815,6 +1815,9 @@
     "customDelete": "Xoá :{name}:"
   },
   "posts": {
+    "loadOlder": "Tải bài cũ hơn",
+    "gap": "Các bài nằm giữa bài này và những bài mới hơn chưa được hiện.",
+    "olderFailed": "Chưa tải được bài cũ hơn.",
     "scheduled": "Bài đã hẹn giờ",
     "scheduledPost": "Bài mới",
     "scheduledReply": "Trả lời bài: {post}",

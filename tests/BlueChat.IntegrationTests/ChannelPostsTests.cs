@@ -13,6 +13,40 @@ namespace BlueChat.IntegrationTests;
 public sealed class ChannelPostsTests(StackFixture stack)
 {
     [Fact]
+    public async Task Pages_leave_out_and_repeat_no_post_also_with_the_same_moment_and_an_answer_in_between()
+    {
+        var (ann, ben, _, team, channel) = await TeamAsync();
+        var made = new List<Guid>();
+        for (var i = 0; i < 7; i++)
+        {
+            made.Add((await PostAsync(ann, team, channel, null, $"bài {i}")).GetProperty("postId").GetGuid());
+        }
+
+        // The first five were active at the very same moment: a page may end in the middle of them.
+        var same = DateTimeOffset.UtcNow.AddHours(-1);
+        var (scope, db) = stack.Db();
+        await using (scope)
+        {
+            await db.Conversations.IgnoreQueryFilters().Where(post => made.Take(5).Contains(post.Id)).ExecuteUpdateAsync(update => update.SetProperty(post => post.LastMessageAt, same));
+        }
+
+        async Task<List<JsonElement>> PageAsync(JsonElement? below) => (await StackFixture.DataAsync(await ben.Client.GetAsync($"{Base(team, channel)}/posts?limit=3"
+            + (below is { } last ? $"&before={Uri.EscapeDataString(last.GetProperty("lastActivityAt").GetString()!)}&beforeId={last.GetProperty("postId").GetGuid()}" : "")))).EnumerateArray().ToList();
+        var pages = new List<JsonElement>(await PageAsync(null));
+        // An answer to one not reached yet moves it to the top; the pages below stay as they were.
+        await StackFixture.DataAsync(await ben.Client.PostAsJsonAsync($"{Base(team, channel)}/posts/{made[0]}/replies", new { clientMessageId = Guid.CreateVersion7(), text = "lên đầu" }));
+        while (true)
+        {
+            var page = await PageAsync(pages[^1]);
+            pages.AddRange(page);
+            if (page.Count < 3) break;
+        }
+
+        pages.Select(post => post.GetProperty("postId").GetGuid()).Should().OnlyHaveUniqueItems().And.BeEquivalentTo(made.Skip(1));
+        (await PageAsync(null))[0].GetProperty("postId").GetGuid().Should().Be(made[0]);
+    }
+
+    [Fact]
     public async Task Team_members_post_reply_edit_and_react_and_the_newest_activity_comes_first()
     {
         var (ann, ben, _, team, channel) = await TeamAsync();

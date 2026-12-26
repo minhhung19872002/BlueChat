@@ -260,7 +260,9 @@ export const api = {
   /** Join a channel meeting from its post (joins the post's thread first). */
   joinChannelMeeting: (teamId: string, channelId: string, postId: string) =>
     request<{ postId: string; meetingId: string; title: string }>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}/join-meeting`),
-  channelPosts: (teamId: string, channelId: string) => request<ChannelPost[]>("GET", `/api/v1/teams/${teamId}/channels/${channelId}/posts?limit=50`),
+  /** Most recently active first, 50 at a time: from the newest, or below the given post. */
+  channelPosts: (teamId: string, channelId: string, below?: Pick<ChannelPost, "lastActivityAt" | "postId">) =>
+    request<ChannelPost[]>("GET", `/api/v1/teams/${teamId}/channels/${channelId}/posts?limit=50${below ? `&before=${encodeURIComponent(below.lastActivityAt)}&beforeId=${below.postId}` : ""}`),
   channelPost: (teamId: string, channelId: string, postId: string) => request<ChannelPost>("GET", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}`),
   createPost: (teamId: string, channelId: string, clientMessageId: string, subject: string | null, text: string, announcementColor: string | null = null,
     attachmentIds: string[] = [], html: string | null = null, dlpOverrideReason?: string, forward?: { conversationId: string; messageId: string }[],

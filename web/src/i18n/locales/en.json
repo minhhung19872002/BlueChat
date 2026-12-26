@@ -1815,6 +1815,9 @@
     "customDelete": "Delete :{name}:"
   },
   "posts": {
+    "loadOlder": "Load older posts",
+    "gap": "The posts between this one and the newer ones are not shown yet.",
+    "olderFailed": "Older posts could not be loaded.",
     "scheduled": "Scheduled posts",
     "scheduledPost": "New post",
     "scheduledReply": "Reply to: {post}",

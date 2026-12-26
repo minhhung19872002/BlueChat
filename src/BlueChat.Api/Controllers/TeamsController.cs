@@ -507,8 +507,8 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
 
     [HttpGet("{teamId:guid}/channels/{channelId:guid}/posts")]
     public async Task<ApiResponse<IReadOnlyList<ChannelPostDto>>> Posts(Guid teamId, Guid channelId, [FromQuery] DateTimeOffset? before,
-        [FromQuery] int limit = 20, CancellationToken ct = default) =>
-        ApiResponse.Ok(await mediator.Send(new GetChannelPosts(teamId, channelId, before, limit), ct));
+        [FromQuery] Guid? beforeId = null, [FromQuery] int limit = 20, CancellationToken ct = default) =>
+        ApiResponse.Ok(await mediator.Send(new GetChannelPosts(teamId, channelId, before, limit, beforeId), ct));
 
     [HttpPost("{teamId:guid}/channels/{channelId:guid}/posts")]
     public async Task<ApiResponse<ChannelPostDto>> CreatePost(Guid teamId, Guid channelId, ChannelPostRequest request, CancellationToken ct) =>

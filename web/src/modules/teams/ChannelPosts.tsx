@@ -23,7 +23,7 @@ import { EmojiPicker } from "../chat/EmojiPicker";
 import { PersonName } from "../../presence/PersonCard";
 import { PersonFace } from "../../presence/PersonPhoto";
 import { CloseOutlined, CloudOutlined, FontSizeOutlined, MessageOutlined, PictureOutlined, PaperClipOutlined, SendOutlined, SmileOutlined, VideoCameraOutlined } from "@ant-design/icons";
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, Fragment, useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, ApiError } from "../../api/client";
 import { fileObjectUrl } from "../../api/tus";
@@ -43,6 +43,7 @@ import { messageReportsApi } from "../../api/messageReports";
 import { ReportMessage } from "../chat/ReportMessage";
 import { TrustBadge, type TrustKind } from "../chat/TrustBadge";
 import { useKeptDraft, type DraftFile, type PostDrafts } from "./useKeptDraft";
+import { OlderPosts, PostList, type OlderPostsSource } from "./OlderPosts";
 import { ScheduledPosts, useSendLater } from "./ScheduledPosts";
 import type { PostToSchedule, ScheduledPost } from "../../api/scheduledPosts";
 
@@ -70,6 +71,10 @@ export const ANNOUNCEMENT_COLORS = ["blue", "teal", "green", "amber", "red", "vi
 
 interface ChannelPostsProps {
   posts: ChannelPostView[];
+  /** Older posts than those shown (BUG-334). */
+  older?: OlderPostsSource;
+  /** A post or reply opened from a link: the threads layout opens its thread for a reply. */
+  linked?: { postId: string; reply: string | null } | null;
   /** Keeps what is written and not sent, for new posts and replies (T-943). */
   drafts?: PostDrafts;
   /** When the person last opened the channel before now (T-471): a "New messages" line goes above the posts since. */
@@ -781,7 +786,7 @@ export function ChannelPosts(props: ChannelPostsProps) {
  * opens "the threaded conversation in a side panel"
  * (support.microsoft.com/en-us/teams/teams-channels/send-or-reply-to-a-channel-message-in-microsoft-teams, read 2026-11-29). */
 function ChannelThreads({ posts, drafts, loading, nameOf, formatTime, trustOf, canPost, canReply = canPost, onUpload, cloudFiles, onPost, onReply, onShowAllReplies, currentUserId,
-  onEdit, onDelete, onOwnerDelete, onBotDelete, onReact, onSave, postLink, onOpenInWindow, mentionItems, onFollow, onPin, pinnedIds, otherChannels, postChannels, onJoinMeeting, newSince, scheduled }: ChannelPostsProps) {
+  onEdit, onDelete, onOwnerDelete, onBotDelete, onReact, onSave, postLink, onOpenInWindow, mentionItems, onFollow, onPin, pinnedIds, otherChannels, postChannels, onJoinMeeting, newSince, scheduled, older, linked }: ChannelPostsProps) {
   const { t } = useTranslation();
   const actions: MessageActions = { currentUserId, onEdit, onDelete, onOwnerDelete, onBotDelete, onReact, onSave, postLink, onOpenInWindow, nameOf, formatTime, mentionItems, otherChannels, postChannels, trustOf };
   const { body, setBody, editor, reset, start, open: openWith } = useBody();
@@ -791,6 +796,7 @@ function ChannelThreads({ posts, drafts, loading, nameOf, formatTime, trustOf, c
   const shareContact = useShareContact(editor, findPeople);
   const form = useRef<HTMLFormElement>(null);
   const [open, setOpen] = useState<string | null>(null);
+  useEffect(() => { if (linked?.reply) setOpen(linked.postId); }, [linked]);
   const fileDrop = useFileDrop<HTMLFormElement>(onUpload ? attachments.attach : undefined);
   const format = useFormatBar();
   const emoji = useEmojiButton(editor);
@@ -813,7 +819,7 @@ function ChannelThreads({ posts, drafts, loading, nameOf, formatTime, trustOf, c
         {onJoinMeeting && <button type="button" className="bc-people-primary" onClick={() => onJoinMeeting(item.postId)}>{t("meeting.join")}</button>}
       </li>)}</ul>}
       {loading ? <p className="bc-teams-status">{t("app.loading")}</p> : posts.length === 0 ? <div className="bc-teams-empty"><h3>{t("posts.emptyTitle")}</h3><p>{t("posts.emptyThreads")}</p></div>
-        : <ol className="bc-post-list">{ordered.map((item) => <li key={item.postId}>{item.postId === newLine.before && newLine.element}{isNotice(item.post) ? <Notice message={item.post} nameOf={nameOf} formatTime={formatTime} /> : <>
+        : <PostList newestFirst={false} className="bc-post-list">{older?.more && older.gap === null && <OlderPosts key="older" older={older} loaded={posts.length} />}{ordered.map((item) => <Fragment key={item.postId}><li>{item.postId === newLine.before && newLine.element}{isNotice(item.post) ? <Notice message={item.post} nameOf={nameOf} formatTime={formatTime} /> : <>
           <article className={`bc-post bc-thread-root${open === item.postId ? " is-open" : ""}`} aria-label={t("posts.untitled", { name: nameOf(item.post.senderId) })}>
             {item.repliedInPostId && posts.some((other) => other.postId === item.repliedInPostId) && <button type="button" className="bc-post-replied-in"
               onClick={() => { setOpen(item.repliedInPostId!); onShowAllReplies(item.repliedInPostId!); }}>{t("posts.repliedInThread")}</button>}
@@ -825,7 +831,7 @@ function ChannelThreads({ posts, drafts, loading, nameOf, formatTime, trustOf, c
               onClick={() => { setOpen(item.postId); onShowAllReplies(item.postId); }}>
               {item.replyCount > 0 ? t("posts.threadReplies", { count: item.replyCount }) : t("posts.replyInThread")}</button>
           </article></>}
-        </li>)}</ol>}
+        </li>{older?.more && older.gap === item.postId && <OlderPosts older={older} loaded={posts.length} />}</Fragment>)}</PostList>}
       {scheduled && <ScheduledPosts {...scheduled} formatTime={formatTime} mentionItems={mentionItems} />}
       {canPost && <form ref={form} className={`bc-thread-compose${fileDrop.over ? " bc-file-over" : ""}`} aria-label={t("posts.new")} {...fileDrop.props} onKeyDown={(event) => { format.onKeyDown(event); clip.onKeyDown(event); }} onSubmit={(event) => {
         event.preventDefault();
@@ -875,7 +881,7 @@ function ChannelThreads({ posts, drafts, loading, nameOf, formatTime, trustOf, c
 }
 
 function ChannelPostList({ posts, drafts, loading, nameOf, formatTime, trustOf, canPost, canReply = canPost, otherChannels = [], onUpload, cloudFiles, onPost, onReply, onShowAllReplies, newestFirst, onOrderChange, currentUserId,
-  onEdit, onDelete, onOwnerDelete, onBotDelete, onReact, onSave, postLink, onOpenInWindow, mentionItems, onFollow, onPin, pinnedIds, onCreatePoll, onPraise, onJoinMeeting, postChannels, newSince, scheduled }: ChannelPostsProps) {
+  onEdit, onDelete, onOwnerDelete, onBotDelete, onReact, onSave, postLink, onOpenInWindow, mentionItems, onFollow, onPin, pinnedIds, onCreatePoll, onPraise, onJoinMeeting, postChannels, newSince, scheduled, older }: ChannelPostsProps) {
   const { t } = useTranslation();
   const actions: MessageActions = { currentUserId, onEdit, onDelete, onOwnerDelete, onBotDelete, onReact, onSave, postLink, onOpenInWindow, nameOf, formatTime, mentionItems, otherChannels, postChannels, trustOf };
   const [composing, setComposing] = useState(false);
@@ -986,7 +992,8 @@ function ChannelPostList({ posts, drafts, loading, nameOf, formatTime, trustOf, 
     {newestFirst && composer}
     {scheduled && <ScheduledPosts {...scheduled} formatTime={formatTime} mentionItems={mentionItems} />}
     {loading ? <p className="bc-teams-status">{t("app.loading")}</p> : posts.length === 0 ? <div className="bc-teams-empty"><h3>{t("posts.emptyTitle")}</h3><p>{t("posts.emptyBody")}</p></div>
-      : <ol className="bc-post-list">{ordered.map((item) => <li key={item.postId}>{item.postId === newLine.before && newLine.element}{isNotice(item.post) ? <Notice message={item.post} nameOf={nameOf} formatTime={formatTime} /> : <>
+      : <PostList newestFirst={newestFirst} className="bc-post-list">{!newestFirst && older?.more && older.gap === null && <OlderPosts key="older" older={older} loaded={posts.length} />}{ordered.map((item) => <Fragment key={item.postId}>
+        {newestFirst && older?.more && older.gap === item.postId && <OlderPosts older={older} loaded={posts.length} />}<li>{item.postId === newLine.before && newLine.element}{isNotice(item.post) ? <Notice message={item.post} nameOf={nameOf} formatTime={formatTime} /> : <>
         <article className="bc-post" aria-label={item.subject ?? t("posts.untitled", { name: nameOf(item.post.senderId) })}>
           {item.announcementColor ? <Banner color={item.announcementColor} imageId={item.announcementImageId}><small>{t("posts.announcement")}</small>{item.subject}</Banner>
             : item.subject && <h3>{item.subject}</h3>}
@@ -1009,7 +1016,8 @@ function ChannelPostList({ posts, drafts, loading, nameOf, formatTime, trustOf, 
             onClick={() => void onPin(item.postId, !pinnedIds?.has(item.postId))}>{t(pinnedIds?.has(item.postId) ? "posts.unpin" : "posts.pin")}</button>}
           </div>
         </article></>}
-      </li>)}</ol>}
+      </li>{!newestFirst && older?.more && older.gap === item.postId && <OlderPosts older={older} loaded={posts.length} />}</Fragment>)}
+        {newestFirst && older?.more && older.gap === null && <OlderPosts key="older" older={older} loaded={posts.length} />}</PostList>}
     {!newestFirst && composer}
   </div>;
 }

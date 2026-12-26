@@ -1,3 +1,4 @@
+import { ApiError } from "../../api/errors";
 import { withMessageId } from "../../api/messageId";
 import { BarChartOutlined, PlusOutlined, UsergroupAddOutlined, CheckOutlined } from "@ant-design/icons";
 import { App as AntApp } from "antd";
@@ -24,6 +25,7 @@ import { ChannelRole, ChannelType, ConversationType, TeamRole, type ChannelShare
 import { onEvent } from "../../realtime/gateway";
 import { useSession } from "../../store/session";
 import { ChannelPosts, revealPostMessage } from "./ChannelPosts";
+import { channelPostsKey, useChannelPosts } from "./useChannelPosts";
 import { isBlank, type PostDraft } from "./useKeptDraft";
 import { CHANNEL_DRAFTS_KEY, channelDraftsApi, type ChannelDraft } from "../../api/channelDrafts";
 import { SCHEDULED_POSTS_KEY, scheduledPostsApi } from "../../api/scheduledPosts";
@@ -190,8 +192,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     enabled: channelMembersId !== null && (teams.data ?? []).some((team) => team.channels.some((channel) => channel.id === channelMembersId.channelId && channel.type === ChannelType.Shared)) });
   const channelPeople = useQuery({ queryKey: ["teams", channelMembersId?.teamId ?? "none", "channel", channelMembersId?.channelId ?? "none", "people"],
     queryFn: () => api.channelMembers(channelMembersId!.teamId, channelMembersId!.channelId), enabled: channelMembersId !== null });
-  const postsKey = ["teams", selected?.teamId ?? "none", "channel", selected?.channelId ?? "none", "posts"] as const;
-  const posts = useQuery({ queryKey: postsKey, queryFn: () => api.channelPosts(selected!.teamId, selected!.channelId), enabled: selected !== null });
+  const posts = useChannelPosts(selected?.teamId, selected?.channelId);
   const moderation = useQuery({ queryKey: ["teams", selected?.teamId ?? "none", "channel", selected?.channelId ?? "none", "moderation"],
     queryFn: () => api.channelModeration(selected!.teamId, selected!.channelId), enabled: selected !== null });
   const people = useQuery({ queryKey: ["teams", selected?.teamId ?? "none", "members"], queryFn: () => api.teamMembers(selected!.teamId), enabled: selected !== null });
@@ -211,6 +212,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
   const refresh = useCallback(async () => { await queryClient.invalidateQueries({ queryKey: teamsKey }); }, [queryClient]);
   // "Attach files" from the cloud in channel posts (T-338): the same list as in chats, kept stable for the picker.
   const loadCloudFiles = useCallback(() => api.filesOverview("recent"), []);
+  const openChannel = useRef<{ channelId?: string; reload: (postId: string) => Promise<void> }>({ reload: async () => undefined });
   useEffect(() => onEvent((event: UserEvent) => {
     if (event.type === "team.changed") void refresh();
     if (event.type === "channel.read") {
@@ -225,12 +227,18 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
       void queryClient.invalidateQueries({ queryKey: SCHEDULED_POSTS_KEY });
     if (event.type === "channel.draft.changed") void queryClient.invalidateQueries({ queryKey: CHANNEL_DRAFTS_KEY });
     if (event.type === "channel.activity") {
-      void queryClient.invalidateQueries({ queryKey: ["teams", (event.payload as { teamId?: string }).teamId ?? "none", "channel"] });
+      const { teamId, channelId, postId } = event.payload as { teamId?: string; channelId?: string; postId?: string };
+      // The open channel's posts are not read again from the start for one of them.
+      const shown = postId && channelId === openChannel.current.channelId ? JSON.stringify(channelPostsKey(teamId, channelId)) : null;
+      void queryClient.invalidateQueries({ queryKey: ["teams", teamId ?? "none", "channel"], predicate: (query) => JSON.stringify(query.queryKey) !== shown });
+      if (shown) openChannel.current.reload(postId!).catch(() => undefined);
       // The list's "meeting going on" marks follow a meeting starting or ending in a post (T-326).
       void queryClient.invalidateQueries({ queryKey: teamsKey, exact: true });
     }
   }), [queryClient, refresh]);
-  useEffect(() => setFullPosts({}), [selected?.teamId, selected?.channelId]);
+  // The post opened from a link, a pin or a search; with a new object each time it is opened.
+  const [linked, setLinked] = useState<{ postId: string; reply: string | null } | null>(null);
+  useEffect(() => { setFullPosts({}); setLinked(null); }, [selected?.teamId, selected?.channelId]);
 
   const list = teams.data ?? [];
   /** A channel by the team it lives in, with the team it is listed under (they differ for a channel shared with one of ours). */
@@ -581,9 +589,9 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
   // Read only: the team or this channel is archived (T-066, T-738).
   const frozen = Boolean(selectedTeam?.archived || (selected ? locate(selected.teamId, selected.channelId)?.channel.archived : false));
   const loadFull = async (postId: string) => {
-    if (!selected) return;
-    const full = await api.channelPost(selected.teamId, selected.channelId, postId);
+    const full = await api.channelPost(selected!.teamId, selected!.channelId, postId);
     setFullPosts((current) => ({ ...current, [postId]: full }));
+    return full;
   };
   // "/workflows" typed in this channel (T-911).
   useEffect(() => {
@@ -599,12 +607,21 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     setPostsAsked((times) => times + 1);
     const reply = linkedReply.current;
     linkedReply.current = null;
-    void loadFull(openPost).then(() => { if (reply) revealPostMessage(reply); });
+    const postId = openPost;
+    const { channelId } = selected;
+    void loadFull(postId).then((full) => {
+      if (openChannel.current.channelId !== channelId) return;
+      setLinked({ postId, reply });
+      revealPostMessage(reply ?? full.post.id);
+    }).catch((failure: unknown) => { void message.error(failure instanceof ApiError ? failure.title : t("people.failed")); });
   }, [openPost, selected]);
   const reloadPost = async (postId: string) => {
     if (fullPosts[postId]) await loadFull(postId);
-    await queryClient.invalidateQueries({ queryKey: postsKey });
+    await posts.changed(postId);
   };
+  openChannel.current = { channelId: selected?.channelId, reload: reloadPost };
+  // An opened post older than those loaded stands below them, until they reach it.
+  const furtherDown = linked && fullPosts[linked.postId] && !posts.isLoading && !posts.posts.some((post) => post.postId === linked.postId) ? fullPosts[linked.postId]! : null;
   const [showFiles, setShowFiles] = useState(false);
   const [showLinks, setShowLinks] = useState(false);
   const [showNotes, setShowNotes] = useState(false);
@@ -748,7 +765,8 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     postLink={(postId, replyId) => `${window.location.origin}/teams?team=${encodeURIComponent(selected.teamId)}&channel=${encodeURIComponent(selected.channelId)}&post=${encodeURIComponent(postId)}${replyId ? `&reply=${encodeURIComponent(replyId)}` : ""}`}
     onJoinMeeting={(postId) => void api.joinChannelMeeting(selected.teamId, selected.channelId, postId)
       .then((m) => calls.prepare(m.postId, m.title)).catch(() => undefined)}
-    posts={(posts.data ?? []).filter((post) => windowPost === null || post.postId === windowPost)
+    linked={linked} older={windowPost === null ? { more: posts.more, onLoad: posts.older, gap: furtherDown?.postId ?? null } : undefined}
+    posts={[...posts.posts, ...(furtherDown ? [furtherDown] : [])].filter((post) => windowPost === null || post.postId === windowPost)
       .map((post) => fullPosts[post.postId] && fullPosts[post.postId]!.replyCount >= post.replyCount ? fullPosts[post.postId]! : post)}
     onOpenInWindow={windowPost === null ? (postId) => popOutChannelPost(selected.teamId, selected.channelId, postId) : undefined}
     // Standard channels without moderation: "anyone can post, react, and reply" (moderation is T-081).
@@ -783,9 +801,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
         onUpdate: async (id, subject, text, html, sendAt) => { await scheduledPostsApi.update(id, subject, text, html, sendAt); await reloadScheduled(); },
         onSendNow: async (id) => {
           await withDlpReason((reason) => scheduledPostsApi.sendNow(id, reason), askDlp);
-          await Promise.all([reloadScheduled(), queryClient.invalidateQueries({ queryKey: postsKey })]);
-          const postId = scheduledPosts.data?.find((item) => item.id === id)?.postId;
-          if (postId && fullPosts[postId]) await loadFull(postId);
+          await Promise.all([reloadScheduled(), reloadPost(scheduledPosts.data?.find((item) => item.id === id)?.postId ?? "")]);
         },
       }),
     }}
@@ -817,7 +833,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
       }
       await withMessageId(["post", selected.channelId, subject, text, html, attachmentIds], (clientMessageId) => withDlpReason((reason) => api.createPost(selected.teamId,
         selected.channelId, clientMessageId, subject, text, announcementColor, attachmentIds, html ?? null, reason, undefined, announcementImageId ?? null), askDlp));
-      await queryClient.invalidateQueries({ queryKey: postsKey });
+      await posts.changed();
     }}
     currentUserId={currentUserId}
     // Editing and deleting one's posts and replies, as the messaging policy (BUG-133) and the team's settings allow (T-059).
@@ -848,19 +864,18 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
         selected.channelId, postId, clientMessageId, text, html ?? null, reason, alsoToChannel === true, attachmentIds ?? []), askDlp));
       // The reply is in: reading the thread again is not waited for, and its failure is not the reply's (BUG-173).
       void (async () => {
-        if (fullPosts[postId]) await loadFull(postId);
-        await queryClient.invalidateQueries({ queryKey: postsKey });
+        await reloadPost(postId);
       })().catch(() => undefined);
     }} />} /> : undefined;
   const pollDialog = selected && <>
     <PollDialog open={pollOpen} onClose={() => setPollOpen(false)} onCreate={async (poll) => {
       await pollsApi.createInChannel(selected.teamId, selected.channelId, poll);
-      await queryClient.invalidateQueries({ queryKey: postsKey });
+      await posts.changed();
     }} />
     {praiseOpen && praiseReaders.isSuccess && <PraiseDialog open people={praiseReaders.data.filter((person) => person.userId !== currentUserId)}
       onClose={() => setPraiseOpen(false)} onSend={async (praise, clientMessageId) => {
         await praiseApi.inChannel(selected.teamId, selected.channelId, praise, clientMessageId);
-        await queryClient.invalidateQueries({ queryKey: postsKey });
+        await posts.changed();
       }} />}
   </>;
 
