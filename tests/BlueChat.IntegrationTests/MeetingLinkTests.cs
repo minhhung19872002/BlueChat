@@ -235,7 +235,8 @@ public sealed class MeetingLinkTests(StackFixture stack)
         State(await DataAsync(await GuestAsync(code, passcode: passcode))).Should().Be(GuestState.NotStarted);
         await DataAsync(await JoinAsync(carol, code, SecretOf(link)));
 
-        (await MailsAsync(stays, 4)).Should().ContainSingle(m => m.Contains(link, StringComparison.Ordinal) && m.Contains(passcode, StringComparison.Ordinal));
+        // Four mails, the renewal's own among them; the update before it, if it was still queued, carries what is valid when it leaves too.
+        (await MailsAsync(stays, 4)).Should().Contain(m => m.Contains(link, StringComparison.Ordinal) && m.Contains(passcode, StringComparison.Ordinal));
         // The cancellation of someone taken off may leave after the renewal: it tells them nothing new.
         (await MailsAsync(dropped, 3)).Should().NotContain(m => m.Contains(SecretOf(link)!, StringComparison.Ordinal) || m.Contains(passcode, StringComparison.Ordinal));
 
