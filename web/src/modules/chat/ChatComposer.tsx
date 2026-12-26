@@ -25,6 +25,7 @@ import { ApiError } from "../../api/errors";
 import "./ChatComposer.css";
 import { CloudFilePicker, type CloudFile } from "./CloudFilePicker";
 import type { FileHit, Person } from "../../api/types";
+import { modifierKey, named } from "../../layout/iconTips";
 
 export interface ComposedMessage {
   /** Plain text of the message (what search, previews and quotes use). */
@@ -394,16 +395,16 @@ export function ChatComposer({ chatId, onSend, onTyping, hint, attachmentsEnable
       {failed && <p className="bc-composer-error" role="alert">{typeof failed === "string" ? `${failed} ${t("composer.draftKept")}` : t("composer.sendFailed")}</p>}
       <div className="bc-composer-footer">
         <div className={`bc-composer-actions${toolsMore ? " is-more" : ""}`}>
-          {mode === "rich" && <button className="bc-composer-icon bc-narrow-extra" type="button" disabled={sending} aria-label={t("composer.format.toggle")} aria-pressed={expanded} onClick={() => setExpanded((value) => !value)}><FontSizeOutlined aria-hidden="true" /></button>}
+          {mode === "rich" && <button className="bc-composer-icon bc-narrow-extra" type="button" disabled={sending} {...named(t("composer.format.toggle"), `${modifierKey}+Shift+X`)} aria-pressed={expanded} onClick={() => setExpanded((value) => !value)}><FontSizeOutlined aria-hidden="true" /></button>}
           <button className="bc-composer-icon bc-composer-mode bc-narrow-extra" type="button" disabled={sending} onClick={() => setMode(mode === "markdown" ? "rich" : "markdown")}
-            aria-label={t(mode === "markdown" ? "composer.markdown.toRich" : "composer.markdown.toMarkdown")}
-            aria-pressed={mode === "markdown"} title={t(mode === "markdown" ? "composer.markdown.toRich" : "composer.markdown.toMarkdown")}><CodeOutlined aria-hidden="true" /></button>
-          <button className="bc-composer-icon" type="button" disabled={sending} aria-label={t("composer.chooseEmoji")} aria-expanded={showEmoji} onClick={() => setShowEmoji((value) => !value)}><SmileOutlined aria-hidden="true" /></button>
-          {!onSchedule || !scheduling ? <button className="bc-composer-icon bc-narrow-extra" type="button" disabled={sending} aria-label={t("sticker.title")} aria-expanded={showStickers} onClick={() => setShowStickers((value) => !value)}><PictureOutlined aria-hidden="true" /></button> : null}
-          {attachmentsEnabled && <><button className="bc-composer-icon" type="button" disabled={sending} aria-label={t("composer.chooseFile")} onClick={() => fileInput.current?.click()}><PaperClipOutlined aria-hidden="true" /></button>
-          {clips && <button className="bc-composer-icon bc-narrow-extra" type="button" disabled={sending} aria-label={t("clip.title")} title="Alt+Shift+E" aria-expanded={recordingClip}
+            {...named(t(mode === "markdown" ? "composer.markdown.toRich" : "composer.markdown.toMarkdown"))}
+            aria-pressed={mode === "markdown"}><CodeOutlined aria-hidden="true" /></button>
+          <button className="bc-composer-icon" type="button" disabled={sending} {...named(t("composer.chooseEmoji"))} aria-expanded={showEmoji} onClick={() => setShowEmoji((value) => !value)}><SmileOutlined aria-hidden="true" /></button>
+          {!onSchedule || !scheduling ? <button className="bc-composer-icon bc-narrow-extra" type="button" disabled={sending} {...named(t("sticker.title"))} aria-expanded={showStickers} onClick={() => setShowStickers((value) => !value)}><PictureOutlined aria-hidden="true" /></button> : null}
+          {attachmentsEnabled && <><button className="bc-composer-icon" type="button" disabled={sending} {...named(t("composer.chooseFile"), "Alt+Shift+O")} onClick={() => fileInput.current?.click()}><PaperClipOutlined aria-hidden="true" /></button>
+          {clips && <button className="bc-composer-icon bc-narrow-extra" type="button" disabled={sending} {...named(t("clip.title"), "Alt+Shift+E")} aria-expanded={recordingClip}
             onClick={() => setRecordingClip((open) => !open)}><VideoCameraOutlined aria-hidden="true" /></button>}
-          {loadCloudFiles && !scheduling && <button className="bc-composer-icon bc-narrow-extra" type="button" disabled={sending} aria-label={t("composer.cloudFiles")} aria-expanded={showCloud}
+          {loadCloudFiles && !scheduling && <button className="bc-composer-icon bc-narrow-extra" type="button" disabled={sending} {...named(t("composer.cloudFiles"))} aria-expanded={showCloud}
             onClick={() => setShowCloud((open) => !open)}><CloudOutlined aria-hidden="true" /></button>}
           <input ref={fileInput} type="file" multiple className="bc-visually-hidden" aria-label={t("composer.files")} disabled={sending} onChange={(event) => { const chosen = Array.from(event.currentTarget.files ?? []); setFiles((current) => [...current, ...chosen]); event.currentTarget.value = ""; }} /></>}
           {importanceEnabled && <select className={`bc-composer-importance${importance ? "" : " bc-narrow-extra"}`} aria-label={t("composer.importance")} value={importance} disabled={sending}
@@ -412,11 +413,11 @@ export function ChatComposer({ chatId, onSend, onTyping, hint, attachmentsEnable
             <option value={1}>{t("composer.important")}</option>
             {urgentAllowed && <option value={2}>{t("composer.urgent")}</option>}
           </select>}
-          {onCreatePoll && <button className="bc-composer-icon bc-narrow-extra" type="button" disabled={sending} aria-label={t("poll.new")} onClick={onCreatePoll}><BarChartOutlined aria-hidden="true" /></button>}
-          {onPraise && <button className="bc-composer-icon bc-narrow-extra" type="button" disabled={sending} aria-label={t("praise.title")} onClick={onPraise}><TrophyOutlined aria-hidden="true" /></button>}
-          {onSchedule && <button className={`bc-composer-icon${scheduling ? "" : " bc-narrow-extra"}`} type="button" disabled={sending} aria-label={t("composer.sendLater")} aria-pressed={scheduling} onClick={() => setScheduling((value) => !value)}><ClockCircleOutlined aria-hidden="true" /></button>}
+          {onCreatePoll && <button className="bc-composer-icon bc-narrow-extra" type="button" disabled={sending} {...named(t("poll.new"))} onClick={onCreatePoll}><BarChartOutlined aria-hidden="true" /></button>}
+          {onPraise && <button className="bc-composer-icon bc-narrow-extra" type="button" disabled={sending} {...named(t("praise.title"))} onClick={onPraise}><TrophyOutlined aria-hidden="true" /></button>}
+          {onSchedule && <button className={`bc-composer-icon${scheduling ? "" : " bc-narrow-extra"}`} type="button" disabled={sending} {...named(t("composer.sendLater"))} aria-pressed={scheduling} onClick={() => setScheduling((value) => !value)}><ClockCircleOutlined aria-hidden="true" /></button>}
           {scheduling && <input className="bc-composer-importance" type="datetime-local" aria-label={t("composer.sendAt")} value={sendAt} disabled={sending} onChange={(event) => setSendAt(event.target.value)} />}
-          <button className="bc-composer-icon bc-narrow-more" type="button" aria-label={t("composer.moreTools")} aria-expanded={toolsMore} onClick={() => setToolsMore((open) => !open)}><PlusOutlined aria-hidden="true" /></button>
+          <button className="bc-composer-icon bc-narrow-more" type="button" {...named(t("composer.moreTools"))} aria-expanded={toolsMore} onClick={() => setToolsMore((open) => !open)}><PlusOutlined aria-hidden="true" /></button>
           {hint && <span>{hint}</span>}
         </div>
         <button className="bc-composer-send" type="submit" disabled={sending || (!body.text.trim() && (!attachmentsEnabled || files.length + cloud.length === 0))}><SendOutlined aria-hidden="true" /> {t(scheduling ? "composer.schedule" : "composer.send")}</button>

@@ -2,6 +2,7 @@ import { FlagOutlined } from "@ant-design/icons";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSession } from "../../store/session";
+import { named as iconName } from "../../layout/iconTips";
 import { intoView } from "./intoView";
 
 /** Reasons in the server's order (T-324); kept here so this component needs no API import. */
@@ -30,7 +31,7 @@ export function ReportMessage({ onReport, call = false, people = [] }: {
   const [state, setState] = useState<"idle" | "sending" | "sent" | "failed">("idle");
   if (reasons.length === 0) return null;
   return <span className="bc-report">
-    <button type="button" className="bc-chat-action" aria-label={t(call ? "report.openCall" : "report.open")} aria-expanded={open} onClick={() => { setOpen((value) => !value); setState("idle"); }}>
+    <button type="button" className="bc-chat-action" {...iconName(t(call ? "report.openCall" : "report.open"))} aria-expanded={open} onClick={() => { setOpen((value) => !value); setState("idle"); }}>
       <FlagOutlined aria-hidden="true" /></button>
     {open && <form ref={intoView} className="bc-report-form" aria-label={t(call ? "report.titleCall" : "report.title")} onSubmit={(event) => {
       event.preventDefault();
