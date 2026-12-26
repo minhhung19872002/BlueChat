@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import { NameClash, TransferKind, transferFiles, type ChannelPlace, type TransferChoice, type TransferOutcome, type TransferProgress } from "../../api/fileTransfer";
 import type { ChannelFolder, SharedFile, Team } from "../../api/types";
+import { askDlpReason } from "../files/askDlpReason";
 import { folderPaths } from "./ChannelFolders";
 import "../calendar/CalendarWorkspace.css";
 import "./FileTransfer.css";
@@ -137,7 +138,7 @@ export function FileTransferDialog({ copy, items, posted, from, folder, teams, o
     stop.current = new AbortController();
     setStep({ name: "running", progress: { done: 0, total: what.length } });
     const now = await transferFiles({ from, to: { teamId: chosen.teamId, channelId: chosen.channelId, folderId: into || null }, copy, onClash, items: what,
-      stop: stop.current.signal, fallback: t("files.transferError"), onProgress: (progress) => setStep({ name: "running", progress }) });
+      stop: stop.current.signal, fallback: t("files.transferError"), askReason: (names) => askDlpReason(t, names), onProgress: (progress) => setStep({ name: "running", progress }) });
     const outcome: TransferOutcome = before === null ? now : { ...now, done: before.done + now.done, failed: [...before.failed, ...now.failed],
       renamed: [...before.renamed, ...now.renamed], stopped: before.stopped || now.stopped };
     for (const place of same ? [from] : [from, chosen]) void queryClient.invalidateQueries({ queryKey: ["teams", place.teamId, "channel", place.channelId] });

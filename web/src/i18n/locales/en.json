@@ -723,6 +723,7 @@
     "kind_videos": "Videos",
     "versionsFailed": "The versions could not be loaded. Reload the page and try again.",
     "versionFailed": "The version could not be saved. Try again.",
+    "dlpReason": "{count, plural, one {This file has information your organisation protects: {names}. Give a reason to share it anyway} other {These # files have information your organisation protects: {names}. Give a reason to share them anyway}}",
     "versionSaved": "Version saved.",
     "restoreVersion": "Restore",
     "versionNumber": "Version {number} · {when}",

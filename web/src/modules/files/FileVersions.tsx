@@ -2,7 +2,10 @@ import { dateFormat } from "../../format";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
+import { withDlpReason } from "../../api/dlp";
+import { ApiError } from "../../api/errors";
 import { uploadFile } from "../../api/tus";
+import { askDlpReason } from "./askDlpReason";
 import type { FileVersion } from "../../api/types";
 import "./FilesWorkspace.css";
 import { downloadFile } from "../../store/downloads";
@@ -32,8 +35,8 @@ export function FileVersions({ fileId, name, target, canEdit, onChanged }: { fil
       await onChanged?.();
       if (versions) await load();
       setNotice(t("files.versionSaved"));
-    } catch {
-      setNotice(t("files.versionFailed"));
+    } catch (error) {
+      setNotice(error instanceof ApiError && error.title ? error.title : t("files.versionFailed"));
     } finally {
       setBusy(false);
     }
@@ -47,14 +50,17 @@ export function FileVersions({ fileId, name, target, canEdit, onChanged }: { fil
       <input type="file" className="bc-visually-hidden" disabled={busy} aria-label={t("files.newVersionOf", { name })} onChange={(event) => {
         const file = event.currentTarget.files?.[0];
         event.currentTarget.value = "";
-        if (file) void run(async () => api.addFileVersion(fileId, await uploadFile(target, file)));
+        if (file) void run(async () => {
+          const uploaded = await uploadFile(target, file);
+          await withDlpReason((reason) => api.addFileVersion(fileId, uploaded, reason), () => askDlpReason(t, [file.name]));
+        });
       }} /></label>}
     <button type="button" aria-expanded={versions !== null} onClick={() => versions ? setVersions(null) : void load()}>{t("files.versions")}</button>
     {versions && <ol className="bc-file-versions-list" aria-label={t("files.versionsOf", { name })}>{versions.map((version) => <li key={version.id}>
       <span>{t(version.current ? "files.versionCurrent" : "files.versionNumber", { number: version.version, when: when(version.at) })}</span>
       <button type="button" onClick={() => void download(version)}>{t("files.downloadAction")}</button>
       {canEdit && !version.current && <button type="button" disabled={busy}
-        onClick={() => void run(() => api.restoreFileVersion(fileId, version.id))}>{t("files.restoreVersion")}</button>}
+        onClick={() => void run(() => withDlpReason((reason) => api.restoreFileVersion(fileId, version.id, reason), () => askDlpReason(t, [name])))}>{t("files.restoreVersion")}</button>}
     </li>)}</ol>}
     {notice && <p role="status">{notice}</p>}
   </div>;

@@ -187,9 +187,7 @@ public sealed class MessageStore(
     Activity.ActivityFeed activity,
     Push.PushOutbox push,
     Compliance.InformationBarriers barriers,
-    Compliance.DataLossPrevention dlp,
-    Audit.AuditWriter audit,
-    IServiceScopeFactory scopes,
+    Compliance.DlpGate dlp,
     Storage.IObjectStore objects,
     Configuration.BcSettings settings,
     IEnumerable<IMessageChangeListener> listeners,
@@ -239,34 +237,7 @@ public sealed class MessageStore(
             }
         }
 
-        var broken = await dlp.BrokenAsync(text, type == ConversationType.ChannelThread ? RetentionLocations.ChannelMessages : RetentionLocations.Chats, ct);
-        if (broken.Count == 0)
-        {
-            return;
-        }
-
-        // Every policy broken lets people override with a reason (T-254): ask for one, or send and keep a record of it.
-        if (!broken.All(p => p.AllowOverride))
-        {
-            // A match for the compliance officers (T-254), as Purview lists DLP matches: who, where, which policies — never the
-            // text itself. Written on its own connection, since the refusal rolls back whatever this request had begun.
-            await using var scope = scopes.CreateAsyncScope();
-            await scope.ServiceProvider.GetRequiredService<Audit.AuditWriter>()
-                .WriteAsync(new Audit.AuditEntry("dlp.blocked", AuditResult.Denied, currentUser.TenantId, currentUser.UserId,
-                    Entity: "conversation", EntityId: conversationId.ToString(),
-                    NewValueJson: JsonSerializer.Serialize(new { policies = broken.Select(p => new { p.Id, p.Name }) })), CancellationToken.None);
-            throw new AppException(422, "dlp_blocked");
-        }
-
-        var reason = overrideReason?.Trim();
-        if (reason is not { Length: > 0 and <= 500 })
-        {
-            throw new AppException(422, "dlp_override_needed");
-        }
-
-        await audit.WriteAsync(new Audit.AuditEntry("dlp.override", AuditResult.Success, currentUser.TenantId, currentUser.UserId,
-            Entity: "conversation", EntityId: conversationId.ToString(),
-            NewValueJson: JsonSerializer.Serialize(new { policies = broken.Select(p => new { p.Id, p.Name }), reason })), ct);
+        await dlp.RequireMessageAsync(text, type == ConversationType.ChannelThread, conversationId, overrideReason, ct);
     }
 
     public async Task PurgeAsync(Guid tenantId, IReadOnlyList<Guid> messageIds, DateTimeOffset now, CancellationToken ct = default)

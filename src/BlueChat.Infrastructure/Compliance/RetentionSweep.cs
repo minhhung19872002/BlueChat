@@ -9,11 +9,10 @@ using Microsoft.Extensions.Logging;
 
 namespace BlueChat.Infrastructure.Compliance;
 
-/// <summary>When messages of a location become removable under an organisation's policies, or never.</summary>
-/// <summary>One removal pass: a location, its period, and either the conversations it is limited to or those it leaves to
+/// <summary>One removal pass: a location, its period, and either what it is limited to (chats, or teams for channels) or what it leaves to
 /// scoped policies (their people's chats, their teams' channels).</summary>
 public sealed record RetentionJob(RetentionLocations Location, int Days, IReadOnlyList<Guid>? Conversations, IReadOnlyList<Guid> ExceptUsers,
-    IReadOnlyList<Guid> ExceptTeams);
+    IReadOnlyList<Guid> ExceptTeams, IReadOnlyList<Guid>? Teams = null);
 
 public static class RetentionRules
 {
@@ -76,11 +75,10 @@ public static class RetentionRules
                 continue;
             }
 
-            // The conversations a scoped policy reaches, each with the policies that apply to it.
+            // What the scoped policies reach: the named teams, or the chats the named people are or were in; each with the policies that apply to
+            // it. Teams rather than their channels' conversations: a file put straight into a Files tab is in none (BUG-342).
             var reached = channel
-                ? (await db.Conversations.IgnoreQueryFilters().Where(c => c.TenantId == tenantId && c.Type == ConversationType.ChannelThread
-                        && c.TeamId != null && scopedTeams.Contains(c.TeamId.Value)).Select(c => new { c.Id, Key = c.TeamId!.Value }).ToListAsync(ct))
-                    .GroupBy(c => c.Id).Select(g => (Id: g.Key, Keys: g.Select(x => x.Key).ToHashSet())).ToList()
+                ? scopedTeams.Select(team => (Id: team, Keys: new HashSet<Guid> { team })).ToList()
                 : (await (from m in db.ConversationMembers.IgnoreQueryFilters()
                           join c in db.Conversations.IgnoreQueryFilters() on m.ConversationId equals c.Id
                           where c.TenantId == tenantId && c.Type != ConversationType.ChannelThread && scopedUsers.Contains(m.UserId)
@@ -92,7 +90,8 @@ public static class RetentionRules
                 var applying = scoped.Where(p => group.Key.Contains(p.Id.ToString(), StringComparison.Ordinal)).Concat(orgWide);
                 if (RemoveAfterDays(applying, location) is { } scopedDays)
                 {
-                    jobs.Add(new RetentionJob(location, scopedDays, group.Select(c => c.Id).ToList(), [], []));
+                    var ids = group.Select(c => c.Id).ToList();
+                    jobs.Add(new RetentionJob(location, scopedDays, channel ? null : ids, [], [], channel ? ids : null));
                 }
             }
         }
@@ -109,14 +108,15 @@ public static class RetentionRules
         var users = heldUsers.Concat(job.ExceptUsers).ToList();
         var teams = heldTeams.Concat(job.ExceptTeams).ToList();
         var only = job.Conversations?.ToList();
+        var onlyTeams = job.Teams?.ToList();
         return from m in db.Messages.IgnoreQueryFilters()
                join c in db.Conversations.IgnoreQueryFilters() on m.ConversationId equals c.Id
                where m.TenantId == tenantId && m.PurgedAt == null && m.Kind == MessageKind.Text && m.CreatedAt < cutoff
                      && (channel ? c.Type == ConversationType.ChannelThread : c.Type != ConversationType.ChannelThread)
                      && (only == null || only.Contains(c.Id))
+                     && (onlyTeams == null || (c.TeamId != null && onlyTeams.Contains(c.TeamId.Value)))
                      && !(channel && c.TeamId != null && teams.Contains(c.TeamId.Value))
                      && !(!channel && db.ConversationMembers.IgnoreQueryFilters().Any(cm => cm.ConversationId == c.Id && users.Contains(cm.UserId)))
-                     && !(only != null && channel && c.TeamId != null && heldTeams.Contains(c.TeamId.Value))
                select m;
     }
 
@@ -130,16 +130,17 @@ public static class RetentionRules
         var users = heldUsers.Concat(job.ExceptUsers).ToList();
         var teams = heldTeams.Concat(job.ExceptTeams).ToList();
         var only = job.Conversations?.ToList();
+        var onlyTeams = job.Teams?.ToList();
         var posted = from f in db.Files.IgnoreQueryFilters()
                join c in db.Conversations.IgnoreQueryFilters() on f.ConversationId equals c.Id
                where f.TenantId == tenantId && f.DeletedAt == null && f.Status != FileStatus.Uploading && f.CreatedAt < cutoff
                      && (channel ? c.Type == ConversationType.ChannelThread : c.Type != ConversationType.ChannelThread)
                      && (only == null || only.Contains(c.Id))
+                     && (onlyTeams == null || (c.TeamId != null && onlyTeams.Contains(c.TeamId.Value)))
                      && !(channel && c.TeamId != null && teams.Contains(c.TeamId.Value))
                      && !(!channel && db.ConversationMembers.IgnoreQueryFilters().Any(cm => cm.ConversationId == c.Id && users.Contains(cm.UserId)))
-                     && !(only != null && channel && c.TeamId != null && heldTeams.Contains(c.TeamId.Value))
                select f;
-        if (!channel || only != null)
+        if (!channel)
         {
             return posted;
         }
@@ -148,7 +149,7 @@ public static class RetentionRules
         var library = from f in db.Files.IgnoreQueryFilters()
                       join ch in db.Channels.IgnoreQueryFilters() on f.ChannelId equals ch.Id
                       where f.TenantId == tenantId && f.DeletedAt == null && f.LibraryAt != null && f.Status != FileStatus.Uploading && f.CreatedAt < cutoff
-                            && !teams.Contains(ch.TeamId)
+                            && !teams.Contains(ch.TeamId) && (onlyTeams == null || onlyTeams.Contains(ch.TeamId))
                       select f;
         return posted.Concat(library);
     }

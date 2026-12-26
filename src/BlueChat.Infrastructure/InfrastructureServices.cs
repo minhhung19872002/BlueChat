@@ -107,6 +107,7 @@ public static class InfrastructureServices
             services.AddScoped<BlueChat.Infrastructure.Compliance.RetentionSweep>();
             services.AddScoped<BlueChat.Infrastructure.Compliance.InformationBarriers>();
             services.AddScoped<BlueChat.Infrastructure.Compliance.DataLossPrevention>();
+            services.AddScoped<BlueChat.Infrastructure.Compliance.DlpGate>();
             services.AddScoped<TenantPurge>();
         }
         services.AddSingleton<LinkPreviewFetcher>();

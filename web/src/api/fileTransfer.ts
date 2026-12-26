@@ -1,4 +1,5 @@
 import { request } from "./client";
+import { FILE_REASON_NEEDED, dlpReasonOf } from "./dlp";
 import { ApiError } from "./errors";
 
 // Moving and copying files and folders of a channel's Files tab (T-988). The server takes a batch at a time and says what became of each
@@ -41,25 +42,27 @@ const BATCH = 25;
 const FOLDERS = 500;
 
 export const fileTransferApi = {
-  send: (from: ChannelPlace, to: TransferTarget, copy: boolean, onClash: number, items: TransferEntry[]) =>
+  send: (from: ChannelPlace, to: TransferTarget, copy: boolean, onClash: number, items: TransferEntry[], dlpOverrideReason?: string) =>
     request<TransferAnswer>("POST", "/api/v1/files/transfer", {
-      ...from, targetTeamId: to.teamId, targetChannelId: to.channelId, targetFolderId: to.folderId, copy, onClash,
+      ...from, targetTeamId: to.teamId, targetChannelId: to.channelId, targetFolderId: to.folderId, copy, onClash, dlpOverrideReason,
       items: items.map(({ kind, id, folderId }) => ({ kind, id, folderId })),
     }),
   removeEmptyFolders: (from: ChannelPlace, folderIds: string[]) =>
     request<{ removed: number }>("POST", "/api/v1/files/transfer/empty-folders", { ...from, folderIds }),
 };
 
-/** Runs the whole transfer, batch after batch. A batch that fails is told for each of its items and the rest still goes. */
+/** Runs the whole transfer, batch after batch. A batch that fails is told for each of its items and the rest still goes. Files a DLP policy
+ * lets through with a reason (BUG-343) come last, all with one question: `askReason` gets their names. */
 export async function transferFiles(options: { from: ChannelPlace; to: TransferTarget; copy: boolean; onClash: number; items: TransferChoice[];
-  onProgress?: (progress: TransferProgress) => void; stop?: AbortSignal; fallback: string }): Promise<TransferOutcome> {
-  const { from, to, copy, items, onProgress, stop, fallback } = options;
+  onProgress?: (progress: TransferProgress) => void; stop?: AbortSignal; fallback: string; askReason?: (names: string[]) => string | null }): Promise<TransferOutcome> {
+  const { from, to, copy, items, onProgress, stop, fallback, askReason } = options;
   const outcome: TransferOutcome = { done: 0, clashes: [], failed: [], renamed: [], stopped: false };
   let total = items.length;
   let settled = 0;
   const left = new Set<string>();
   const inside: TransferEntry[] = [];
-  const run = async (queue: TransferEntry[], onClash: number) => {
+  const protectedItems: { entry: TransferEntry; onClash: number; message: string }[] = [];
+  const run = async (queue: TransferEntry[], onClash: number, reason?: string) => {
     while (queue.length > 0) {
       if (stop?.aborted) {
         outcome.stopped = true;
@@ -68,7 +71,7 @@ export async function transferFiles(options: { from: ChannelPlace; to: TransferT
       const batch = queue.splice(0, BATCH);
       let answer: TransferAnswer;
       try {
-        answer = await fileTransferApi.send(from, to, copy, onClash, batch);
+        answer = await fileTransferApi.send(from, to, copy, onClash, batch, reason);
       } catch (error) {
         const message = error instanceof ApiError && error.title ? error.title : fallback;
         outcome.failed.push(...batch.map((item) => ({ name: item.name, message })));
@@ -81,6 +84,10 @@ export async function transferFiles(options: { from: ChannelPlace; to: TransferT
         const sent = batch[index]!;
         if (item.status === TransferStatus.Pending) {
           later.push(sent);
+          return;
+        }
+        if (item.code === FILE_REASON_NEEDED && askReason && !reason) {
+          protectedItems.push({ entry: sent, onClash, message: item.message ?? fallback });
           return;
         }
         settled++;
@@ -101,6 +108,14 @@ export async function transferFiles(options: { from: ChannelPlace; to: TransferT
   await run([...items], options.onClash);
   // The folders just made are new, so two files of one name there both came from the same folder: both are kept.
   await run(inside, NameClash.KeepBoth);
+  if (protectedItems.length > 0 && !outcome.stopped) {
+    const reason = dlpReasonOf(askReason?.(protectedItems.map((item) => item.entry.name)));
+    if (reason) {
+      for (const onClash of new Set(protectedItems.map((item) => item.onClash))) {
+        await run(protectedItems.filter((item) => item.onClash === onClash).map((item) => item.entry), onClash, reason);
+      }
+    } else outcome.failed.push(...protectedItems.map((item) => ({ name: item.entry.name, message: item.message })));
+  }
   // Folders that moved to another channel go from here once empty; one that still holds something stays.
   const emptied = [...left];
   for (let at = 0; at < emptied.length; at += FOLDERS) {

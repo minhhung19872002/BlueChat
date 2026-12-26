@@ -139,7 +139,7 @@ public sealed class SetFileFavoriteHandler(BlueChatDbContext db, ICurrentUser cu
 
 /// <summary>T-122: the uploader renames a file. The name is cleaned like an upload's, and may not end in a program's
 /// extension. The content type stays what the bytes said.</summary>
-public sealed record RenameFile(Guid FileId, string Name) : IRequest<BlueChat.Application.Features.Files.FileDto>;
+public sealed record RenameFile(Guid FileId, string Name, string? DlpOverrideReason = null) : IRequest<BlueChat.Application.Features.Files.FileDto>;
 
 /// <summary>The caller opened a file they may read (T-708): viewing, playing, opening or downloading it.</summary>
 public sealed record MarkFileOpened(Guid FileId) : IRequest;
@@ -228,7 +228,8 @@ public sealed class DeleteFileValidator : AbstractValidator<DeleteFile>
     public DeleteFileValidator() => RuleFor(request => request.FileId).NotEmpty();
 }
 
-public sealed class RenameFileHandler(BlueChatDbContext db, ICurrentUser currentUser, BlueChat.Infrastructure.Chat.IMessageStore messages)
+public sealed class RenameFileHandler(BlueChatDbContext db, ICurrentUser currentUser, BlueChat.Infrastructure.Chat.IMessageStore messages,
+    BlueChat.Infrastructure.Compliance.DlpGate dlp)
     : IRequestHandler<RenameFile, FileDto>
 {
     public async Task<FileDto> Handle(RenameFile request, CancellationToken ct)
@@ -242,6 +243,7 @@ public sealed class RenameFileHandler(BlueChatDbContext db, ICurrentUser current
             throw BlueChat.Infrastructure.Common.AppException.BadRequest("file_name_invalid");
         }
 
+        await dlp.RequireSharedFileAsync(file, file, name, request.DlpOverrideReason, ct);
         file.Name = name;
         await db.SaveChangesAsync(ct);
         // Chats open on a message carrying the file show the new name at once.
