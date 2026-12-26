@@ -4,7 +4,10 @@ import type { CallInfo } from "../src/api/calls";
 import type { ScreenMark, CallConnection, CallSnapshot } from "../src/media/callConnection";
 import { CallView } from "../src/media/CallView";
 
-const people = ["Minh", "Lan", "Hùng", "Thu", "Quân", "Vy"].map((name, i) => ({ id: `p${i}`, name }));
+// ?call&people=49: that many people, for the bigger grids (T-978).
+const names = ["Minh", "Lan", "Hùng", "Thu", "Quân", "Vy"];
+const people = Array.from({ length: Number(new URLSearchParams(window.location.search).get("people") ?? names.length) },
+  (_, i) => ({ id: `p${i}`, name: names[i] ?? `${names[i % names.length]} ${i + 1}` }));
 
 const snapshot: CallSnapshot = {
   state: "connected", participants: people, video: new Map(), audio: [], speaker: "p1", micOn: true, cameraOn: false, error: null,

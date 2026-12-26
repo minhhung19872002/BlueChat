@@ -142,22 +142,81 @@ public sealed class ModerationTests : IAsyncLifetime
         // the offer is far above the 32 KB the node once took.
         var call = Guid.NewGuid();
         var ann = await JoinAsync(call, "Ann");
-        var sdp = (await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Corpus", "chromium-audio-video.sdp"))).ReplaceLineEndings("\r\n");
-        var lines = sdp.Split("\r\n").ToList();
-        var start = lines.FindIndex(l => l.StartsWith("m=video", StringComparison.Ordinal));
-        var end = lines.FindIndex(start, l => l.StartsWith("a=ssrc", StringComparison.Ordinal));
-        var section = lines.GetRange(start, end - start).Where(l => !l.StartsWith("a=msid:", StringComparison.Ordinal)).ToList();
-        var more = Enumerable.Range(2, 19).SelectMany(mid => section.Select(l =>
-            l == "a=mid:1" ? $"a=mid:{mid}" : l == "a=sendrecv" ? "a=recvonly" : l));
-        var offer = string.Join("\r\n", lines.Where(l => l.Length > 0)
-            .Select(l => l == "a=group:BUNDLE 0 1" ? "a=group:BUNDLE " + string.Join(' ', Enumerable.Range(0, 21)) : l)
-            .Concat(more)) + "\r\n";
+        var offer = await OfferAsync(20);
         Encoding.UTF8.GetByteCount(offer).Should().BeGreaterThan(64 * 1024);
 
         await SendAsync(ann.Socket, new { v = 1, type = "offer", sdp = offer });
         var answer = (await NextAsync(ann.Socket, "answer")).GetProperty("sdp").GetString()!;
         answer.Split("\r\n").Count(l => l.StartsWith("m=video", StringComparison.Ordinal) && !l.StartsWith("m=video 0 ", StringComparison.Ordinal))
             .Should().Be(20);
+    }
+
+    /// <summary>Chromium's offer with this many video sections, all but the first receive-only.</summary>
+    private static async Task<string> OfferAsync(int videoSections)
+    {
+        var sdp = (await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Corpus", "chromium-audio-video.sdp"))).ReplaceLineEndings("\r\n");
+        var lines = sdp.Split("\r\n").ToList();
+        var start = lines.FindIndex(l => l.StartsWith("m=video", StringComparison.Ordinal));
+        var end = lines.FindIndex(start, l => l.StartsWith("a=ssrc", StringComparison.Ordinal));
+        var section = lines.GetRange(start, end - start).Where(l => !l.StartsWith("a=msid:", StringComparison.Ordinal)).ToList();
+        var more = Enumerable.Range(2, videoSections - 1).SelectMany(mid => section.Select(l =>
+            l == "a=mid:1" ? $"a=mid:{mid}" : l == "a=sendrecv" ? "a=recvonly" : l));
+        return string.Join("\r\n", lines.Where(l => l.Length > 0)
+            .Select(l => l == "a=group:BUNDLE 0 1" ? "a=group:BUNDLE " + string.Join(' ', Enumerable.Range(0, videoSections + 1)) : l)
+            .Concat(more)) + "\r\n";
+    }
+
+    private static string IceUfrag(string sdp) =>
+        sdp.Split("\r\n").First(l => l.StartsWith("a=ice-ufrag:", StringComparison.Ordinal))["a=ice-ufrag:".Length..];
+
+    [Fact]
+    public async Task The_largest_page_with_a_shared_screen_gets_fifty_slots_and_may_watch_them_all()
+    {
+        // BUG-273: this offer was above the SDP parser's limits, so the large gallery never got its slots.
+        var call = Guid.NewGuid();
+        var ann = await JoinAsync(call, "Ann");
+        await SendAsync(ann.Socket, new { v = 1, type = "offer", sdp = await OfferAsync(50) });
+        await NextAsync(ann.Socket, "answer");
+        ParticipantOf(call, ann).VideoSlotList.Should().HaveCount(50);
+
+        var room = Host.Rooms.Single(r => r.CallId == call).Room;
+        var people = Enumerable.Range(0, 49).Select(_ => Guid.NewGuid().ToString("N")).ToList();
+        foreach (var id in people)
+        {
+            room.Join(id, CallPermissions.Camera | CallPermissions.ScreenShare);
+        }
+
+        await SendAsync(ann.Socket, new { v = 1, type = "watch", participants = people.Prepend("screen:" + people[0]), layers = Enumerable.Repeat(0, 50) });
+        await EventuallyAsync(() => ParticipantOf(call, ann).Watching.Count == 50);
+    }
+
+    [Fact]
+    public void Forty_nine_people_and_a_shared_screen_are_one_watch_message()
+    {
+        // BUG-273: fifty tiles; the node took 49 and refused the whole message.
+        static byte[] Watch(int tiles) => JsonSerializer.SerializeToUtf8Bytes(new { v = 1, type = "watch",
+            participants = Enumerable.Range(0, tiles).Select(_ => Guid.NewGuid().ToString("N")), layers = Enumerable.Repeat(0, tiles) });
+        Signals.Parse(Watch(50), out var error)!.Participants.Should().HaveCount(50);
+        error.Should().BeNull();
+        Signals.Parse(Watch(51), out error).Should().BeNull();
+        error.Should().Be("bad_message");
+    }
+
+    [Fact]
+    public async Task Asking_for_more_slots_keeps_the_connection_and_only_new_credentials_restart_ice()
+    {
+        // BUG-274: an offer for more tiles got new ICE credentials every time, so the media path was set up again for each bigger page.
+        var call = Guid.NewGuid();
+        var ann = await JoinAsync(call, "Ann");
+        var offer = await OfferAsync(10);
+        await SendAsync(ann.Socket, new { v = 1, type = "offer", sdp = offer });
+        var before = IceUfrag((await NextAsync(ann.Socket, "answer")).GetProperty("sdp").GetString()!);
+        var more = await OfferAsync(17);
+        await SendAsync(ann.Socket, new { v = 1, type = "offer", sdp = more });
+        IceUfrag((await NextAsync(ann.Socket, "answer")).GetProperty("sdp").GetString()!).Should().Be(before);
+
+        await SendAsync(ann.Socket, new { v = 1, type = "offer", sdp = more.Replace("a=ice-ufrag:" + IceUfrag(more), "a=ice-ufrag:abcd", StringComparison.Ordinal) });
+        IceUfrag((await NextAsync(ann.Socket, "answer")).GetProperty("sdp").GetString()!).Should().NotBe(before, "a real ICE restart (RFC 8445 §9)");
     }
 
     [Fact]

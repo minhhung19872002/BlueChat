@@ -79,6 +79,8 @@ public sealed class IceLiteAgent
 
     public IceCredentials Local => _local;
 
+    public IceCredentials Remote => _remote;
+
     public IceState State { get; private set; } = IceState.New;
 
     public IceEndpoint? Selected { get; private set; }

@@ -3246,3 +3246,18 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 - Thư mục tạm nằm trên đĩa (volume `recorderwork`, thay tmpfs của D44): tmpfs tính vào giới hạn 1 GB bộ nhớ của container. Mỗi bộ ghi một thư mục con, xoá
   khi khởi động. Chưa cứu phần đã ghi của một bộ ghi bị sập.
 - Kiểm: `RecorderJobTests`, `RecordingTests`. Chưa thử tắt bộ ghi trong container thật.
+
+## D142. Lưới lớn: cỡ trang tự động và khe video (2026-12-26, T-978)
+
+- Giao thức không đổi: máy khách thêm phần video chỉ nhận rồi gửi offer mới (D33). Máy khách cũ chạy với nút mới như trước.
+- Cỡ trang 4, 9, 16, 49. Tự động: 9 từ cửa sổ 640×400, 16 từ 960×480, 49 từ 1540×800 (và từ 10 camera bật, thiết bị từ 4 lõi, không mã hoá đầu cuối);
+  không lớn hơn mức cần cho số người. Người dùng chọn thì đó là mức tối đa: 9 từ 480×300, 16 từ 640×360, 49 từ 900×500; nhỏ hơn thì hạ xuống, nên
+  điện thoại luôn 4. Đang chia sẻ màn hình, bố cục khác lưới, chế độ tiết kiệm: tự động giữ 4. Cửa sổ thu nhỏ: luôn 4.
+- Khe: tự động chỉ đếm camera đang bật, theo bậc 4, 10, 17, 50 (một khe dành cho màn hình) để không phải offer lại với mỗi camera. Người tắt camera
+  không chiếm khe khi thiếu. Khe chỉ tăng; khe thừa để trống, không tốn băng thông.
+- Lớp simulcast: tới 4 ô như cũ; trang lớn hơn dùng lớp ¼, hoặc lớp ½ khi ô rộng từ 480 px. Bộ chia băng thông (D35) vẫn hạ hoặc tạm dừng ô khi thiếu.
+- Khe giữ người đang phát (BUG-276), nên người rời phòng không làm các ô khác chờ khung khoá.
+- Đo (2026-12-26), `tests/phase0/web-grid-lab.mjs`, CallLab và Chromium thật trên một máy 4 lõi: 12 camera giả (128–320 px, không simulcast) và một người
+  xem 1366×768. 12 ô đều chạy khoảng 20 khung/giây, đúng hình của từng người; có người rời, tối đa 9 và lật trang, cỡ điện thoại, nối lại, màn hình
+  chia sẻ, người chỉ xem ở nút biên (D62) đều đạt. Cuộc họp mã hoá đầu cuối ba người: tăng lên 17 khe vẫn giải mã nhau.
+- Chưa đo: 49 camera thật, camera 720p có simulcast trên trang lớn, mạng xấu với trang lớn, tải của nút khi nhiều người cùng xem trang lớn, Firefox.

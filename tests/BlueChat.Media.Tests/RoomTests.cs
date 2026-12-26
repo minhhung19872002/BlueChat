@@ -346,6 +346,72 @@ public sealed class RoomTests
         room.Publish("binh", 0xA1, MediaKind.Audio).Should().BeTrue("the SSRC is free again");
     }
 
+    [Fact]
+    public void Someone_leaving_keeps_everyone_else_on_the_slot_they_play_on()
+    {
+        // BUG-276: the tiles after the one who left all moved up a slot, so each waited for a key frame and meanwhile showed another
+        // person's picture under its name.
+        var room = NewRoom();
+        var inbox = new Inbox();
+        room.Join("me", Everything);
+        string[] others = ["an", "binh", "chi", "dung", "em"];
+        uint Camera(string who) => 0xA0u + (uint)Array.IndexOf(others, who);
+        foreach (var who in others)
+        {
+            room.Join(who, Everything);
+            room.Publish(who, Camera(who), MediaKind.Video);
+        }
+
+        var slots = room.Subscribe("me", ["an", "binh", "chi", "dung"]);
+        foreach (var who in others)
+        {
+            room.OnRtp(who, Packet(Camera(who), 1, 3000, vp8Key: true), true, true, -1, inbox.Deliver);
+        }
+
+        slots.Select(s => s.Source).Should().Equal(Camera("an"), Camera("binh"), Camera("chi"), Camera("dung"));
+        room.Leave("an");
+        slots.Select(s => s.Source).Should().Equal(0u, Camera("binh"), Camera("chi"), Camera("dung"));
+        slots.Should().OnlyContain(s => s.PendingSource == 0);
+
+        // The next person takes the free slot; the others play on.
+        room.Subscribe("me", ["binh", "chi", "dung", "em"]);
+        slots.Select(room.CarriedBy).Should().Equal("em", "binh", "chi", "dung");
+        slots[0].PendingSource.Should().Be(Camera("em"));
+
+        // Another page: nobody of the old one is sent any more, not even until the new pictures start.
+        room.Subscribe("me", ["em"]);
+        inbox.Got.Clear();
+        foreach (var who in new[] { "binh", "chi", "dung" })
+        {
+            room.OnRtp(who, Packet(Camera(who), 2, 6000), false, true, -1, inbox.Deliver);
+        }
+
+        inbox.Got.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void A_slot_given_to_another_person_stops_the_old_picture_at_once()
+    {
+        // BUG-276: until the new person's key frame the slot, already named after them, went on showing the one before.
+        var room = NewRoom();
+        var inbox = new Inbox();
+        room.Join("me", Everything);
+        room.Join("an", Everything);
+        room.Join("binh", Everything);
+        room.Publish("an", 0xA2, MediaKind.Video);
+        room.Publish("binh", 0xB2, MediaKind.Video);
+        var slot = room.Subscribe("me", ["an"])[0];
+        room.OnRtp("an", Packet(0xA2, 1, 3000, vp8Key: true), true, true, -1, inbox.Deliver);
+        inbox.Got.Should().ContainSingle();
+
+        room.Subscribe("me", ["binh"]);
+        room.CarriedBy(slot).Should().Be("binh");
+        room.OnRtp("an", Packet(0xA2, 2, 6000), false, true, -1, inbox.Deliver);
+        inbox.Got.Should().ContainSingle("an is not on the page any more");
+        room.OnRtp("binh", Packet(0xB2, 700, 1, vp8Key: true), true, true, -1, inbox.Deliver);
+        inbox.Got.Should().HaveCount(2);
+    }
+
     private sealed class ManualClock : TimeProvider
     {
         private long _ticks = TimeSpan.TicksPerSecond;

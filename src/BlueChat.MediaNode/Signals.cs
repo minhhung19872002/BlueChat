@@ -78,7 +78,9 @@ public static class Signals
     // A large gallery of 49 tiles (T-730) means about 55 video sections; Chromium writes about 4 KB for each (T-375).
     public const int MaxMessageBytes = 360 * 1024;
     public const int MaxSdpLength = 320 * 1024;
-    public const int MaxWatching = 49;
+
+    /// <summary>The largest page of the grid and a shared screen (T-730, BUG-273).</summary>
+    public const int MaxWatching = 50;
 
     /// <summary>"RTT messages have a 2,000-character limit" (T-639).</summary>
     public const int MaxRttText = 2000;

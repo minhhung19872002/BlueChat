@@ -43,6 +43,9 @@ public sealed class PeerTransport : IDisposable
 
     public IceCredentials LocalIce => Ice.Local;
 
+    /// <summary>The peer's credentials: an offer that repeats them keeps this connection, new ones restart ICE (RFC 8445 §9).</summary>
+    public IceCredentials RemoteIce => Ice.Remote;
+
     public TransportState State { get; private set; } = TransportState.New;
 
     public string? FailureReason { get; private set; }

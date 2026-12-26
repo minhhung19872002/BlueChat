@@ -38,8 +38,10 @@ import { TownHallPollsPanel, useNewPollOpens, useTownHallPolls } from "./TownHal
 import { CallPermission, CallResponse, CallRole, callsApi, runsMeeting, type CallInfo } from "../api/calls";
 import { useCallContext } from "./callContext";
 import { useTranslation } from "react-i18next";
-import { BESIDE_DEFAULT, BESIDE_MAX, BESIDE_MIN, LARGE_GALLERY, LARGE_GALLERY_CAMERAS, PAGE_SIZES, REACTIONS, SPEAKER_LAYOUTS, STAGE_LAYOUTS, namedRoster, slotsFor, type BesideSide, type CallConnection, type CallSnapshot, type PageSize } from "./callConnection";
+import { BESIDE_DEFAULT, BESIDE_MAX, BESIDE_MIN, LARGE_GALLERY, LARGE_GALLERY_CAMERAS, PAGE_SIZES, REACTIONS, SPEAKER_LAYOUTS, STAGE_LAYOUTS, namedRoster, slotsFor, type BesideSide, type CallConnection, type CallSnapshot } from "./callConnection";
 import { arrange, type Layout } from "./layout";
+import { gridColumns, pageSizeFor, readMaxGridSize, slotsNeeded, type MaxGridSize } from "./gridSize";
+import { efficiencyOn } from "./efficiency";
 import { onHost, offWhenLocked } from "../desktop/bridge";
 import { messageReportsApi } from "../api/messageReports";
 import { ReportMessage } from "../modules/chat/ReportMessage";
@@ -71,6 +73,16 @@ export const WEAK_NETWORK_MS = 6000;
  * connectivity, with suggestions such as turning video off): shown once the quality has been poor for {@link WEAK_NETWORK_MS};
  * dismissed, it stays away until the connection is good again.
  */
+function useWindowSize() {
+  const [size, setSize] = useState(() => ({ width: window.innerWidth, height: window.innerHeight }));
+  useEffect(() => {
+    const measure = () => setSize({ width: window.innerWidth, height: window.innerHeight });
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, []);
+  return size;
+}
+
 function useWeakNetwork(quality: string | null) {
   const [poorSince, setPoorSince] = useState<boolean>(false);
   const [dismissed, setDismissed] = useState(false);
@@ -697,17 +709,17 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
     setStripSize(size);
     localStorage.setItem("bc.call.strip", String(size));
   };
-  // How many people a page of the grid shows (T-375; Microsoft Support "Use meeting controls in Microsoft Teams", read 2026-12-14: View
-  // "See more or fewer participants at a time"), kept on this device; a bigger page asks the node for more slots.
-  const [perPage, setPerPage] = useState<PageSize>(() => {
-    const kept = Number(localStorage.getItem("bc.call.perPage"));
-    return (PAGE_SIZES as readonly number[]).includes(kept) ? kept as PageSize : 4;
-  });
+  // The most people a page of the grid shows (T-375, T-978; Microsoft Support "Customize your meeting view in Microsoft Teams", read
+  // 2026-12-26: "Select max gallery size and choose how many people you want to see"), kept on this device; by itself the page follows
+  // the window and the number of people. A bigger page asks the node for more slots.
+  const [maxGrid, setMaxGrid] = useState<MaxGridSize>(() => readMaxGridSize(localStorage.getItem("bc.call.perPage")));
+  const windowSize = useWindowSize();
+  // Shrunk to the corner (T-695, below): no more than its four pictures are asked for.
+  const [mini, setMini] = useState(false);
   const cameraOff = useMemo(() => new Set(Object.entries(snapshot.states).filter(([, s]) => !s.camera).map(([id]) => id)), [snapshot.states]);
-  // The large gallery needs ten cameras on (T-730); with fewer it shows sixteen until there are enough again.
-  const largeGallery = snapshot.participants.filter((p) => !cameraOff.has(p.id)).length + (snapshot.cameraOn ? 1 : 0) >= LARGE_GALLERY_CAMERAS;
-  const pageSize: PageSize = perPage === LARGE_GALLERY && !largeGallery ? 16 : perPage;
-  useEffect(() => { void connection.useTiles?.(slotsFor(pageSize)).catch((e: unknown) => console.warn("more video slots failed", e)); }, [connection, pageSize]);
+  // The large gallery needs ten cameras on (T-730); with fewer it shows sixteen until there are enough again. Not in an end-to-end
+  // encrypted meeting.
+  const largeGallery = !call?.endToEnd && snapshot.participants.filter((p) => !cameraOff.has(p.id)).length + (snapshot.cameraOn ? 1 : 0) >= LARGE_GALLERY_CAMERAS;
   // Sign language mode (T-498): my preferred signers with their camera on, the first two to join, stay on the stage.
   const signers = useMemo(() => {
     if (!signLanguage || !preferredSigners?.length) return [];
@@ -726,8 +738,14 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   // While two people share (T-959) I may look at one screen alone, larger and with zoom; when that one ends the other shows.
   const [soloScreen, setSoloScreen] = useState<string | null>(null);
   const sharing = soloScreen !== null && snapshot.sharing.includes(soloScreen) ? [soloScreen] : snapshot.sharing;
+  const others = snapshot.participants.filter((p) => !hideCameraOff || !cameraOff.has(p.id)).length;
+  const pageSize = pageSizeFor({ max: maxGrid, space: mini ? { width: 0, height: 0 } : windowSize, people: others,
+    large: largeGallery && (maxGrid !== "auto" || (navigator.hardwareConcurrency || 4) >= 4), alone: !mini && shownLayout === "grid" && sharing.length === 0,
+    modest: efficiencyOn() });
+  const slots = slotsNeeded(maxGrid, pageSize, snapshot.participants.filter((p) => !cameraOff.has(p.id)).length);
+  useEffect(() => { void connection.useTiles?.(slots).catch((e: unknown) => console.warn("more video slots failed", e)); }, [connection, slots]);
   const arrangement = arrange({ participants: snapshot.participants.map((p) => p.id), sharing, speaker: snapshot.speaker,
-    spotlight: snapshot.spotlight, pinned, hideCameraOff, videoFirst, cameraOff, layout: shownLayout, page, slots: slotsFor(pageSize), perPage: pageSize, signers,
+    spotlight: snapshot.spotlight, pinned, hideCameraOff, videoFirst, cameraOff, layout: shownLayout, page, slots: slotsFor(pageSize), perPage: pageSize, width: windowSize.width, signers,
     contentOnly: eventLayout === "contentOnly" || (eventLayout === null && focusContent && layout === "content"), beside: !!sharing[0] && snapshot.states[sharing[0]]?.beside === true });
   // A swap with the gallery lasts while the same screen is shared (T-677).
   const sharedOnScreen = Boolean(arrangement.screen && snapshot.video.get(`screen:${arrangement.screen}`));
@@ -736,9 +754,13 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   // "Turn off incoming video" (T-373; Microsoft Support "Use meeting controls in Microsoft Teams", read 2026-12-14: More actions > Turn off
   // incoming video): nobody's camera is asked for, a shared screen still is. For this meeting only.
   const [incomingOff, setIncomingOff] = useState(false);
+  // With fewer slots than tiles (T-978: only cameras that are on get one) the people with a camera on are asked for first.
+  const asked = arrangement.tiles.map((id, i) => ({ id, layer: arrangement.layers[i + arrangement.screens.length]! }));
+  if (asked.length + arrangement.screens.length > slots) asked.sort((a, b) => Number(cameraOff.has(a.id)) - Number(cameraOff.has(b.id)));
+  const screenLayers = arrangement.layers.slice(0, arrangement.screens.length);
   const viewKey = JSON.stringify(incomingOff
-    ? [arrangement.screens, [], arrangement.layers.slice(0, arrangement.screens.length)]
-    : [arrangement.screens, arrangement.tiles, arrangement.layers]);
+    ? [arrangement.screens, [], screenLayers]
+    : [arrangement.screens, asked.map((tile) => tile.id), [...screenLayers, ...asked.map((tile) => tile.layer)]]);
   // Re-sent only when what is shown changes (the key holds the arrangement's content).
   useEffect(() => {
     const [screens, tiles, layers] = JSON.parse(viewKey) as [string[], string[], number[]];
@@ -1044,10 +1066,9 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
   // The stage timer's controls (T-746), for those who run the meeting or present.
   const [timing, setTiming] = useState(false);
   const mayTime = runsMeeting(role) || role === CallRole.Presenter;
-  // The smaller meeting window (T-695; Microsoft Support "Multitask during a Microsoft Teams meeting", read 2026-12-15: "a smaller meeting
+  // The smaller meeting window (T-695, `mini` above; Microsoft Support "Multitask during a Microsoft Teams meeting", read 2026-12-15: "a smaller meeting
   // window will appear in the corner of your screen" … "You can also control your mic and camera, share content, and leave the meeting."):
   // the call shrinks to a corner, the app behind it works as usual, and the call goes on (its sound keeps playing).
-  const [mini, setMini] = useState(false);
   // In it, "Show only active speaker" or "Show more people" (T-696; same page): one picture, or up to four people, speaker first.
   const [miniMore, setMiniMore] = useState(() => localStorage.getItem("bc.call.miniMore") === "on");
   const toggleMiniMore = () => setMiniMore((on) => { localStorage.setItem("bc.call.miniMore", on ? "off" : "on"); return !on; });
@@ -1252,9 +1273,9 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
           window.addEventListener("pointerup", up);
         }} />}
       <div ref={gallery} className="bc-call-grid" data-count={Math.max(1, arrangement.tiles.length)} data-layout={arrangement.big ? "speaker" : layout}
-        data-speakers={speakerLayout ?? undefined}
+        data-speakers={speakerLayout ?? undefined} data-many={!arrangement.big && arrangement.tiles.length > 16 ? true : undefined}
         data-top={galleryTop && arrangement.big ? true : undefined}
-        style={{ "--bc-call-strip": `${stripSize}rem`,
+        style={{ "--bc-call-strip": `${stripSize}rem`, "--bc-grid-columns": gridColumns(arrangement.tiles.length),
           // Above the speaker: the strip's rows first, the speaker in the rest.
           ...(galleryTop && arrangement.big ? { gridTemplateRows: `repeat(${Math.max(1, Math.ceil((arrangement.tiles.length - 1) / 3))}, auto) minmax(0, 1fr)` } : {}),
         } as CSSProperties}>
@@ -1388,12 +1409,13 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
           if (e.target.checked) localStorage.setItem("bc.call.videoFirst", "on"); else localStorage.removeItem("bc.call.videoFirst");
         }} />{t("call.videoFirst")}</label>
         <label><input type="checkbox" checked={incomingOff} onChange={(e) => setIncomingOff(e.target.checked)} />{t("call.incomingVideoOff")}</label>
-        <label>{t("call.perPage")}<select value={perPage} onChange={(e) => {
-          const value = Number(e.target.value) as PageSize;
-          setPerPage(value);
+        <label>{t("call.perPage")}<select value={maxGrid} onChange={(e) => {
+          const value = readMaxGridSize(e.target.value);
+          setMaxGrid(value);
           setPage(0);
-          localStorage.setItem("bc.call.perPage", String(value));
-        }}>{PAGE_SIZES.filter((size) => size !== LARGE_GALLERY || (!call?.endToEnd && (largeGallery || perPage === LARGE_GALLERY))).map((size) => <option key={size} value={size}>
+          if (value === "auto") localStorage.removeItem("bc.call.perPage"); else localStorage.setItem("bc.call.perPage", String(value));
+        }}><option value="auto">{t("call.perPageAuto")}</option>
+          {PAGE_SIZES.filter((size) => size !== LARGE_GALLERY || (!call?.endToEnd && (largeGallery || maxGrid === LARGE_GALLERY))).map((size) => <option key={size} value={size}>
           {size === LARGE_GALLERY ? t("call.largeGallery") : t("call.perPageCount", { count: size })}</option>)}</select></label>
         {conversationId && <label><input type="checkbox" checked={!bubbles} onChange={(e) => {
           setBubbles(!e.target.checked);
