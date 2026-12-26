@@ -807,3 +807,8 @@ html[data-efficiency="on"] *, html[data-efficiency="on"] *::before, html[data-ef
   .bc-settings-nav { position: static; display: flex; overflow-x: auto; padding-block-end: 0.25rem; }
   .bc-settings-nav button { flex: none; }
 }
+
+/* The name of an icon button (T-994, layout/iconTips.ts). `popover` puts it above everything; the browser's own box for it is undone here. */
+.bc-icon-tip { position: fixed; inset: auto; z-index: 1100; margin: 0; padding: 0.25rem 0.5rem; max-inline-size: min(18rem, calc(100vw - 8px)); inline-size: max-content; border: 1px solid var(--bc-border); border-radius: 0.4rem;
+  background: var(--bc-text); color: var(--bc-surface); font-size: 0.8rem; line-height: 1.35; box-shadow: 0 4px 12px rgb(0 0 0 / 0.2); }
+.bc-icon-tip kbd { margin-inline-start: 0.5rem; font: inherit; opacity: 0.8; white-space: nowrap; }

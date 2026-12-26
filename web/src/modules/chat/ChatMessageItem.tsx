@@ -11,6 +11,7 @@ import { EmojiPicker, withTone } from "./EmojiPicker";
 import { EmojiGlyph } from "./EmojiGlyph";
 import { ReactorsCard } from "./ReactorsCard";
 import { useSession } from "../../store/session";
+import { named } from "../../layout/iconTips";
 import { effectiveShortcuts, shortcutKey } from "./messageShortcuts";
 import type { ChatMessageView } from "./ChatWorkspace";
 import { RichEditor, type MentionItem } from "./RichEditor";
@@ -214,23 +215,23 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
         })}
       </div>}
       {draft === null && <div className="bc-chat-actions">
-        {onReact && <button type="button" className="bc-chat-action" data-action="react" aria-expanded={picking} aria-label={t("chat.addReaction")}
+        {onReact && <button type="button" className="bc-chat-action" data-action="react" aria-expanded={picking} {...named(t("chat.addReaction"))}
           onClick={(event) => { pickerOpenedByKey.current = event.detail === 0; setPicking((open) => !open); }}><SmileOutlined aria-hidden="true" /></button>}
-        {onReply && <button type="button" className="bc-chat-action" data-action="reply" aria-label={t("chat.reply")} onClick={() => onReply(message.id)}><RollbackOutlined aria-hidden="true" /></button>}
-        {onStartForward && <button type="button" className="bc-chat-action" aria-label={t("chat.forward")} onClick={() => onStartForward(message.id)}><SendOutlined aria-hidden="true" /></button>}
-        {onPin && <button type="button" className="bc-chat-action" aria-label={t("chat.pinMessage")} onClick={() => void onPin(message.id)}><PushpinOutlined aria-hidden="true" /></button>}
-        {onSave && <button type="button" className="bc-chat-action" aria-label={t("chat.saveMessage")} onClick={() => void onSave(message.id)}><BookOutlined aria-hidden="true" /></button>}
+        {onReply && <button type="button" className="bc-chat-action" data-action="reply" {...named(t("chat.reply"), keys.reply)} onClick={() => onReply(message.id)}><RollbackOutlined aria-hidden="true" /></button>}
+        {onStartForward && <button type="button" className="bc-chat-action" {...named(t("chat.forward"), keys.forward)} onClick={() => onStartForward(message.id)}><SendOutlined aria-hidden="true" /></button>}
+        {onPin && <button type="button" className="bc-chat-action" {...named(t("chat.pinMessage"))} onClick={() => void onPin(message.id)}><PushpinOutlined aria-hidden="true" /></button>}
+        {onSave && <button type="button" className="bc-chat-action" {...named(t("chat.saveMessage"), keys.save)} onClick={() => void onSave(message.id)}><BookOutlined aria-hidden="true" /></button>}
         {!message.system && !message.deleted && message.text.trim() !== "" && <ReadingView author={message.author} text={message.text} />}
         {actions.onCopyLink && !message.system && <CopyMessageLink onCopy={() => actions.onCopyLink!(message.id)} />}
         {actions.onRemind && !message.poll && <RemindMe onSet={(at) => actions.onRemind!(message.id, at)} />}
         {!message.system && actions.workflowsOn?.(message.id)}
         {actions.onReport && !message.own && !message.system && <ReportMessage onReport={(reason, note) => actions.onReport!(message.id, reason, note)} />}
-        {message.own && onEdit && <button type="button" className="bc-chat-action" aria-label={t("chat.edit")} onClick={startEditing}><EditOutlined aria-hidden="true" /></button>}
-        {message.own && onDelete && <button type="button" className="bc-chat-action" aria-label={t("chat.delete")} onClick={() => void onDelete(message.id)}><DeleteOutlined aria-hidden="true" /></button>}
-        {!message.own && message.byApp && !message.deleted && actions.onDeleteBot && <button type="button" className="bc-chat-action" aria-label={t("chat.delete")}
+        {message.own && onEdit && <button type="button" className="bc-chat-action" {...named(t("chat.edit"), message.card ? "" : keys.edit)} onClick={startEditing}><EditOutlined aria-hidden="true" /></button>}
+        {message.own && onDelete && <button type="button" className="bc-chat-action" {...named(t("chat.delete"), keys.delete)} onClick={() => void onDelete(message.id)}><DeleteOutlined aria-hidden="true" /></button>}
+        {!message.own && message.byApp && !message.deleted && actions.onDeleteBot && <button type="button" className="bc-chat-action" {...named(t("chat.delete"))}
           onClick={() => void actions.onDeleteBot!(message.id)}><DeleteOutlined aria-hidden="true" /></button>}
         {!message.own && !message.system && !message.deleted && !(message.byApp && actions.onDeleteBot) && actions.onDeleteAny
-          && <button type="button" className="bc-chat-action" aria-label={t("chat.delete")}
+          && <button type="button" className="bc-chat-action" {...named(t("chat.delete"))}
             onClick={() => void actions.onDeleteAny!(message.id)}><DeleteOutlined aria-hidden="true" /></button>}
       </div>}
       {picking && onReact && <div ref={picker} className="bc-chat-reaction-picker" role="group" aria-label={t("chat.addReaction")}>
@@ -264,7 +265,7 @@ export function CopyMessageLink({ onCopy, asText = false }: { onCopy: () => Prom
   }, [state]);
   return <>
     {asText ? <button type="button" onClick={() => void onCopy().then(() => setState("copied"), () => setState("failed"))}>{t("chat.copyLink")}</button>
-      : <button type="button" className="bc-chat-action" aria-label={t("chat.copyLink")}
+      : <button type="button" className="bc-chat-action" {...named(t("chat.copyLink"))}
         onClick={() => void onCopy().then(() => setState("copied"), () => setState("failed"))}><LinkOutlined aria-hidden="true" /></button>}
     {state !== "idle" && <span role="status" className="bc-chat-action-status">{t(state === "copied" ? "chat.linkCopied" : "chat.linkCopyFailed")}</span>}
   </>;
