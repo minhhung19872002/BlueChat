@@ -8,6 +8,8 @@
 .bc-calls-who span.bc-calls-names, .bc-calls-who .bc-calls-names span { font-size: inherit; opacity: 1; }
 @media (max-width: 720px) { .bc-calls-list li { flex-wrap: wrap; justify-content: flex-end; gap: 0.3rem; padding-inline: 0; } .bc-calls-who { min-inline-size: 8rem; } .bc-calls-list .bc-calls-actions { gap: 0.3rem; } }
 .bc-calls-missed .bc-calls-who strong, .bc-calls-missed .bc-calls-who span { color: var(--bc-danger, #c62828); }
+/* Fainter, the red was too weak to read on the page. */
+.bc-calls-missed .bc-calls-who span { opacity: 1; }
 .bc-calls-actions { display: flex; gap: 0.5rem; }
 .bc-calls-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; padding: 0; inline-size: 2.25rem; block-size: 2.25rem; border-radius: 50%; border: 1px solid currentColor; background: none; cursor: pointer; }
 .bc-calls h2 { font-size: 1.05rem; margin: 1.25rem 0 0.5rem; }
@@ -23,7 +25,7 @@
 .bc-calls-group-tools { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-block: 0.25rem; }
 .bc-calls-group-tools form { display: flex; gap: 0.4rem; }
 .bc-calls-delegators { list-style: none; margin: 0; padding: 0; }
-.bc-calls-delegators li { display: flex; gap: 0.75rem; align-items: baseline; padding: 0.35rem 0; }
+.bc-calls-delegators li { display: flex; gap: 0.75rem; align-items: baseline; padding: 0.35rem 0; flex-wrap: wrap; }
 .bc-calls-delegators li span { color: var(--bc-text); opacity: 0.75; font-size: 0.9rem; }
 .bc-calls-park { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin: 0.75rem 0; }
 .bc-calls-park input { width: 7rem; letter-spacing: 0.15em; }

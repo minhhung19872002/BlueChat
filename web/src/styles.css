@@ -167,7 +167,7 @@ button.bc-rail-link {
 }
 
 .bc-rail-link:hover {
-  color: var(--bc-onRail);
+  color: var(--bc-onRailActive);
   background: var(--bc-railActive);
 }
 
@@ -627,7 +627,8 @@ html[data-density="compact"] .bc-page {
 .bc-search-page .bc-content { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; padding: 1.5rem; gap: 1rem;
   min-inline-size: 0; max-inline-size: 56rem; }
 .bc-search-page .bc-search-filters { gap: 0.5rem 1rem; }
-.bc-search-page .bc-search-filters label { display: inline-flex; align-items: center; gap: 0.35rem; }
+.bc-search-page .bc-search-filters label { display: inline-flex; align-items: center; gap: 0.35rem; max-inline-size: 100%; }
+.bc-search-page .bc-search-filters label > :is(input, select):not([type="checkbox"]) { min-inline-size: 0; }
 .bc-search-page-form { display: flex; gap: 0.5rem; }
 .bc-search-page-form input { flex: 1; }
 /* File results as a grid (T-690). */
@@ -779,7 +780,7 @@ html[data-efficiency="on"] *, html[data-efficiency="on"] *::before, html[data-ef
 }
 
 /* Menus and hints float over the page: a line around them shows where they end when both are black (T-934). */
-.ant-dropdown .ant-dropdown-menu, .ant-popover .ant-popover-inner { border: 1px solid var(--bc-border); }
+.ant-dropdown .ant-dropdown-menu, .ant-popover .ant-popover-inner, .ant-modal .ant-modal-content { border: 1px solid var(--bc-border); }
 /* A person's own tone (T-950), each at least 4.5:1 with white; high contrast keeps its two colours. */
 :root:not([data-theme="contrast"]) [class][data-tone="0"] { color: #fff; background: #0b5d8f; }
 :root:not([data-theme="contrast"]) [class][data-tone="1"] { color: #fff; background: #7a3e9d; }

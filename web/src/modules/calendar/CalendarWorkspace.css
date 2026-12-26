@@ -56,11 +56,14 @@
 .bc-calendar-meetings li > :nth-child(n + 3) { grid-column: 2; }
 @media (max-width: 720px) { .bc-calendar-meetings li { grid-template-columns: minmax(0, 1fr); } .bc-calendar-meetings li > :nth-child(n + 3) { grid-column: 1; } }
 .bc-calendar-meeting-actions { display: flex; gap: 0.35rem; flex-wrap: wrap; }
-.bc-calendar-meeting-more { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; padding-block-start: 0.35rem; }
+.bc-calendar-meeting-more { min-inline-size: 0; flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; padding-block-start: 0.35rem; }
 .bc-calendar-meeting-actions button[aria-pressed="true"] { font-weight: 600; }
 .bc-meeting-dialog { position: fixed; inset-block-start: 5vh; inset-inline: 0; margin-inline: auto; inline-size: min(34rem, 94vw); max-block-size: 90vh; overflow: auto; z-index: 900; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.6rem; padding: 1.25rem; border-radius: 0.75rem; background: var(--bc-surface, #fff); box-shadow: 0 1rem 3rem rgb(0 0 0 / 25%); }
+/* A line round it: black on black in high contrast, its words ran on into the page behind. */
+.bc-meeting-dialog { border: 1px solid var(--bc-border); }
 .bc-meeting-dialog h2 { margin: 0; font-size: 1.2rem; }
-.bc-meeting-dialog label { display: grid; gap: 0.25rem; }
+/* One column no wider than the dialog: a list with a long choice (a room, a channel) ran past the dialog's edge on a phone. */
+.bc-meeting-dialog label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.25rem; }
 /* A tick stands before its words, not above them (BUG-195). */
 .bc-meeting-dialog label:where(:has(> input:is([type="checkbox"], [type="radio"]))) { display: flex; align-items: center; gap: 0.5rem; }
 .bc-meeting-dialog input, .bc-meeting-dialog select, .bc-meeting-dialog textarea { padding: 0.4rem 0.5rem; border: 1px solid var(--bc-border, #c9d2dd); border-radius: 0.4rem; font: inherit; color: inherit; background: none; }
@@ -108,7 +111,8 @@
 .bc-calendar-month-head { padding: 0.25rem; font-size: 0.8rem; text-align: center; opacity: 0.75; }
 .bc-calendar-month-day { min-block-size: 5.5rem; display: flex; flex-direction: column; align-items: stretch; gap: 0.15rem; padding: 0.3rem;
   text-align: start; border: 1px solid var(--bc-border, #d9dde3); border-radius: 0.35rem; background: var(--bc-surface, #fff); cursor: pointer; }
-.bc-calendar-month-day.is-outside { opacity: 0.55; }
+.bc-calendar-month-day.is-outside { color: var(--bc-textMuted); }
+.bc-calendar-month-day.is-outside .bc-calendar-month-more { opacity: 1; }
 .bc-calendar-month-day.is-selected { outline: 2px solid var(--bc-primary); }
 .bc-calendar-month-day.is-today strong { color: var(--bc-primary); }
 .bc-calendar-month-item { font-size: 0.75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -154,7 +158,8 @@
 .bc-scheduler-legend span + span, .bc-scheduler-legend span:not(:first-child) { margin-inline-start: 0.6rem; }
 .bc-scheduler .is-away, .bc-scheduler-legend .is-away { background: var(--bc-danger); }
 .bc-scheduler .is-off, .bc-scheduler-legend .is-off { background: repeating-linear-gradient(135deg, var(--bc-border) 0 3px, transparent 3px 6px); }
-.bc-calendar-showas { display: inline-flex; align-items: center; gap: 0.3rem; }
+.bc-calendar-showas { display: inline-flex; align-items: center; gap: 0.3rem; max-inline-size: 100%; }
+.bc-calendar-showas select { min-inline-size: 0; }
 /* Printing the calendar (T-400): only the range, the days and the meetings shown, without buttons for actions. */
 @media print {
   body:has(.bc-calendar) * { visibility: hidden; }
@@ -216,6 +221,15 @@
   background: var(--bc-surface, #fff); border: 1px solid var(--bc-border, #c9d2dd); border-radius: 0.5rem; box-shadow: 0 6px 18px rgb(0 0 0 / 12%); }
 .bc-calendar-filter-menu label { display: flex; gap: 0.4rem; align-items: center; }
 /* The print sheet (T-563): only it is printed while it is there. */
+/* Print, share and edit an event: one field under the other with its name above it, instead of names and fields run together in one line. */
+.bc-calendar-form :is(.ant-modal-body, .bc-calendar-edit-event, label) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.6rem; }
+.bc-calendar-form label { gap: 0.25rem; }
+.bc-calendar-form label:has(> input:is([type="checkbox"], [type="radio"])) { display: flex; align-items: center; gap: 0.5rem; }
+.bc-calendar-form .bc-calendar-print-options { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; margin: 0; border: 1px solid var(--bc-border); border-radius: 0.5rem; }
+.bc-calendar-form ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem; }
+.bc-calendar-rsvp { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: end; gap: 0.5rem; }
+.bc-calendar-rsvp label { display: grid; gap: 0.25rem; }
+.bc-calendar-rsvp label:has(textarea) { flex: 1 1 14rem; }
 .bc-print-sheet { display: none; }
 @media print {
   body:has(.bc-print-sheet) * { visibility: hidden !important; }
@@ -248,6 +262,7 @@
 li[data-category], .bc-calendar-timeline-event[data-category] { border-inline-start: 4px solid var(--bc-cat); }
 .bc-calendar-categories { display: inline-flex; gap: 0.25rem; align-items: center; }
 .bc-calendar-category { inline-size: 1.1rem; block-size: 1.1rem; border-radius: 50%; border: 2px solid transparent; background: var(--bc-cat); padding: 0; }
+@media (max-width: 720px) { .bc-calendar-categories { flex-wrap: wrap; gap: 0.4rem; } .bc-calendar-category { inline-size: 2rem; block-size: 2rem; } }
 .bc-calendar-category[aria-pressed="true"] { border-color: currentColor; box-shadow: 0 0 0 1px var(--bc-cat); }
 
 /* Navigation pane with a mini month (T-778). */
@@ -286,6 +301,8 @@ h2 .bc-calendar-holiday { display: inline-block; margin-inline-start: 0.5rem; ve
 .bc-minimonth-calendars label { display: flex; gap: 0.35rem; align-items: center; margin-block-start: 0.25rem; }
 .bc-recap-occurrence { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem; font-size: 0.875rem; }
 .bc-recap > button, .bc-recap-share > button { justify-self: start; }
+/* Buttons in a line of the recap stood edge to edge, and on each other where they wrap. */
+.bc-recap-page > button, .bc-recap li > button { margin-block: 0.2rem; margin-inline-end: 0.4rem; }
 .bc-recap-share { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; margin: 0.5rem 0; }
 /* The calendar on a phone (BUG-156): compact controls that wrap, menus inside the screen. */
 @media (max-width: 720px) {
@@ -293,7 +310,7 @@ h2 .bc-calendar-holiday { display: inline-block; margin-inline-start: 0.5rem; ve
   .bc-calendar-controls { gap: 0.35rem; }
   .bc-calendar-controls button { min-inline-size: 2.4rem; block-size: 2.4rem; padding-inline: 0.65rem; font-size: 0.875rem; }
   .bc-calendar-nav { flex: 0 1 auto; flex-wrap: wrap; }
-  .bc-calendar-saved-views { position: static; }
+  .bc-calendar-saved-views, .bc-calendar-filter { position: static; }
   .bc-calendar-controls { position: relative; }
   .bc-calendar-controls:not(.is-more) .bc-narrow-extra, .bc-calendar-kicker { display: none; }
   .bc-calendar-header h1 { margin: 0; font-size: 1.25rem; }
@@ -305,6 +322,7 @@ h2 .bc-calendar-holiday { display: inline-block; margin-inline-start: 0.5rem; ve
   .bc-calendar > * { min-inline-size: 0; }
   .bc-calendar > .bc-calendar-body { inline-size: 100%; margin: 0; box-sizing: border-box; }
   .bc-calendar > .bc-calendar-others { order: 1; }
-  .bc-calendar-saved-views .bc-calendar-filter-menu { inset-block-start: auto; }
+  /* Under its button, from the edge of the controls. */
+  .bc-calendar-filter-menu { inset-block-start: auto; align-self: start; margin-block-start: 2.6rem; }
   .bc-calendar-others { padding-inline: 1rem; }
 }
