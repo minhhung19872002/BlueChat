@@ -662,6 +662,20 @@
 .bc-call-grid:not([data-layout="speaker"]):is([data-count="5"], [data-count="6"], [data-count="7"], [data-count="8"], [data-count="9"], [data-count="10"],
   [data-count="11"], [data-count="12"], [data-count="13"], [data-count="14"], [data-count="15"], [data-count="16"]) .bc-call-tile { aspect-ratio: auto; min-block-size: 0; }
 
+/* The large gallery (T-978): up to seven columns and rows, all on the page at once; small names and faces for small tiles. */
+.bc-call-grid[data-many] {
+  gap: 0.25rem;
+  grid-template-columns: repeat(var(--bc-grid-columns, 7), minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+  align-content: stretch;
+}
+/* The page buttons lie over the grid's bottom edge: a row of their own, or they cover a small tile's name. */
+.bc-call:has(> .bc-call-pager) .bc-call-grid[data-many] { padding-block-end: 2.25rem; }
+.bc-call-grid[data-many] .bc-call-tile { aspect-ratio: auto; min-block-size: 0; border-radius: 0.4rem; }
+.bc-call-grid[data-many] .bc-call-tile figcaption { font-size: 0.75rem; }
+.bc-call-grid[data-many] .bc-call-initials { font-size: 1.25rem; }
+.bc-call-grid[data-many] .bc-call-initials .bc-person-photo { inline-size: 2.75rem; block-size: 2.75rem; }
+
 /* A reaction on the sender's own tile (T-379), for as long as it flies. */
 .bc-call-tile-reaction {
   position: absolute;

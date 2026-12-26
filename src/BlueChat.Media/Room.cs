@@ -33,7 +33,7 @@ public sealed class Participant
 
     public IReadOnlyList<SlotForwarder> VideoSlotList => VideoSlots;
 
-    /// <summary>Whose video this participant wants, one per video slot, in tile order (spec §6.5 "Last-N, phân trang ô").</summary>
+    /// <summary>Whose video this participant wants, in tile order (spec §6.5 "Last-N, phân trang ô"); which slot carries whom: <see cref="Room.CarriedBy"/>.</summary>
     public IReadOnlyList<string> Watching { get; internal set; } = [];
 
     /// <summary>The simulcast layer wanted for each watched tile (from its size on screen), same order as <see cref="Watching"/>.</summary>
@@ -652,16 +652,73 @@ public sealed class Room
             }
         }
 
-        for (var i = 0; i < receiver.VideoSlots.Count; i++)
+        // A tile stays on the slot that plays it: someone leaving, or an order that changes, moves nobody else (each move costs a key
+        // frame). The other tiles take the free slots in order; tiles beyond the slots wait for a renegotiation.
+        var slots = receiver.VideoSlots;
+        var shown = Math.Min(watching.Count, slots.Count);
+        Span<int> tileOf = slots.Count <= 128 ? stackalloc int[slots.Count] : new int[slots.Count];
+        Span<bool> placed = shown <= 128 ? stackalloc bool[shown] : new bool[shown];
+        tileOf.Fill(-1);
+        placed.Clear();
+        for (var s = 0; s < slots.Count; s++)
         {
-            var layer = i < layers.Count ? layers[i] : MaxLayer;
-            if (receiver.Allocated is { } allocated && i < allocated.Count)
+            for (var i = 0; i < shown && tileOf[s] < 0; i++)
             {
-                layer = allocated[i]; // −1: no room for this tile on their downlink now
+                if (!placed[i] && Shows(slots[s].Source, watching[i]))
+                {
+                    tileOf[s] = i;
+                    placed[i] = true;
+                }
+            }
+        }
+
+        var next = 0;
+        for (var s = 0; s < slots.Count; s++)
+        {
+            if (tileOf[s] < 0)
+            {
+                while (next < shown && placed[next])
+                {
+                    next++;
+                }
+
+                tileOf[s] = next < shown ? next++ : -1;
+                if (slots[s].Source != 0)
+                {
+                    // It carried someone not shown any more: their picture ends now, not when the next one's key frame comes.
+                    slots[s].SetSource(0);
+                }
             }
 
-            receiver.VideoSlots[i].SetSource(i < watching.Count && layer >= 0 ? SourceFor(watching[i], layer) : 0);
+            var tile = tileOf[s];
+            if (tile < 0)
+            {
+                slots[s].SetSource(0);
+                continue;
+            }
+
+            var layer = tile < layers.Count ? layers[tile] : MaxLayer;
+            if (receiver.Allocated is { } allocated && tile < allocated.Count)
+            {
+                layer = allocated[tile]; // −1: no room for this tile on their downlink now
+            }
+
+            slots[s].SetSource(layer >= 0 ? SourceFor(watching[tile], layer) : 0);
         }
+    }
+
+    /// <summary>Whether a stream is the one a tile shows: that person's camera (any layer), or their screen.</summary>
+    private bool Shows(uint ssrc, string tile)
+    {
+        if (ssrc == 0 || !_bySsrc.TryGetValue(ssrc, out var publication))
+        {
+            return false;
+        }
+
+        return publication.IsScreen
+            ? tile.Length == ScreenPrefix.Length + publication.Participant.Length && tile.StartsWith(ScreenPrefix, StringComparison.Ordinal)
+              && tile.EndsWith(publication.Participant, StringComparison.Ordinal)
+            : tile == publication.Participant;
     }
 
     private static bool Allowed(Participant participant, MediaKind kind, bool isScreen) =>
