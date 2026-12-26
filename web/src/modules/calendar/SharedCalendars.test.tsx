@@ -33,11 +33,11 @@ describe("shared calendars (T-557)", () => {
     const onClose = vi.fn();
     wrap(<ShareCalendarDialog onClose={onClose} />);
     expect(await screen.findByText("Binh")).toBeTruthy();
-    fireEvent.change(screen.getByRole("textbox", { name: "Share with someone in your organization" }), { target: { value: "Ch" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Share with someone in your organisation" }), { target: { value: "Ch" } });
     fireEvent.click(screen.getByRole("button", { name: "Add Chi" }));
     fireEvent.change(await screen.findByRole("combobox", { name: "Access for Chi" }), { target: { value: "details" } });
     fireEvent.click(screen.getByRole("button", { name: "Stop sharing with Binh" }));
-    fireEvent.change(screen.getByRole("combobox", { name: "People in my organization" }), { target: { value: "titles" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "People in my organisation" }), { target: { value: "titles" } });
     fireEvent.click(screen.getByRole("button", { name: "Share" }));
     await waitFor(() => expect(saveSettings).toHaveBeenCalledWith(expect.objectContaining({ calendarShares: { u3: "details" }, calendarOrgAccess: "titles" })));
     await waitFor(() => expect(onClose).toHaveBeenCalled());

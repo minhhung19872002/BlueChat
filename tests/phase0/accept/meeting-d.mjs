@@ -13,11 +13,11 @@ const LEAVE = /^(Rời cuộc gọi|Leave the call)$/;
 const control = (page, name) => callView(page).getByRole('button', { name, exact: true }).last();
 const people = (page) => page.getByRole('complementary', { name: 'Người tham gia' });
 const item = (page, title) => page.locator('.bc-calendar-meetings li').filter({ hasText: title }).first();
-/** One of a meeting's actions, also one kept behind "Nút khác" (T-947). */
+/** One of a meeting's actions, also one kept behind "Tuỳ chọn khác" (T-947). */
 async function pressAction(page, title, name) {
   await item(page, title).waitFor();
   const button = item(page, title).getByRole('button', { name, exact: true });
-  if (!(await button.isVisible())) await item(page, title).getByRole('button', { name: 'Nút khác', expanded: false }).click();
+  if (!(await button.isVisible())) await item(page, title).getByRole('button', { name: 'Tuỳ chọn khác', expanded: false }).click();
   await button.click();
 }
 async function seesVideo(page, name, what) {
@@ -122,12 +122,12 @@ const rows = [
     await until(async () => {
       if (await recap.isVisible().catch(() => false)) await recap.getByRole('button', { name: 'Đóng' }).click();
       await pressAction(a, x.title, 'Tổng kết');
-      await recap.getByRole('region', { name: 'Các lần họp' }).waitFor();
+      await recap.getByRole('region', { name: 'Các buổi họp' }).waitFor();
       return recap.getByRole('button', { name: 'Xem bản ghi' }).isVisible();
     }, 'the recording is ready', 120000);
-    await recap.getByRole('region', { name: 'Các lần họp' }).getByText('3 người').waitFor();
+    await recap.getByRole('region', { name: 'Các buổi họp' }).getByText('3 người').waitFor();
     await recap.getByRole('region', { name: 'Chat' }).waitFor();
-    await recap.getByRole('region', { name: 'Hỏi & đáp' }).waitFor();
+    await recap.getByRole('region', { name: 'Hỏi đáp' }).waitFor();
   } },
   { id: 'T-175', title: 'Trình phát bản ghi nhiều luồng', async check(x) {
     const { a } = x;

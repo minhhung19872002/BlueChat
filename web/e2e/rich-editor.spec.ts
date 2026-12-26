@@ -81,7 +81,7 @@ test("a pinned chat dragged onto another takes its place", async ({ page }, test
 test("on a narrow screen a pinned chat moves up from its menu", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "mobile", "the narrow layout only");
   await page.goto("/preview.html");
-  await page.getByRole("button", { name: "Trở lại danh sách trò chuyện" }).click();
+  await page.getByRole("button", { name: "Trở lại danh sách chat" }).click();
   const titles = page.locator(".bc-chat-conversation-row strong");
   await expect(titles.nth(1)).toHaveText("Nhóm ra mắt");
   await page.getByRole("button", { name: "Tuỳ chọn khác cho Nhóm ra mắt" }).click();

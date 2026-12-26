@@ -2,12 +2,12 @@
 import { api, until } from './lib.mjs';
 
 export const [loginA, loginB, loginC, loginD] = ['ana.nguyen@acme.test', 'ana.wang@acme.test', 'chloe.le@acme.test', 'aroha.nguyen@acme.test'];
-export const list = (page) => page.getByRole('complementary', { name: 'Danh sách trò chuyện' });
+export const list = (page) => page.getByRole('complementary', { name: 'Danh sách chat' });
 export const phone = (size) => size.width < 600;
 /** On a phone the open chat covers the list: back to it. */
 export async function toList(page, size) {
   if (!phone(size)) return;
-  const back = page.getByRole('button', { name: 'Trở lại danh sách trò chuyện' }).filter({ visible: true });
+  const back = page.getByRole('button', { name: 'Trở lại danh sách chat' }).filter({ visible: true });
   const newChat = page.getByRole('button', { name: 'Chat mới' }).filter({ visible: true });
   await back.or(newChat).first().waitFor();
   if (await back.count()) await back.first().click();
@@ -64,11 +64,11 @@ export async function teamTool(page, team, name) {
   await row.hover();
   await row.getByRole('button', { name }).click();
 }
-/** Presses one of the call's controls, also one kept behind "Nút khác". */
+/** Presses one of the call's controls, also one kept behind "Tuỳ chọn khác". */
 export async function pressControl(page, name) {
   const call = page.getByRole('region', { name: 'Cuộc gọi' });
   const button = call.getByRole('button', { name, exact: true }).last();
-  if (!(await button.isVisible())) await call.getByRole('button', { name: 'Nút khác', exact: true }).last().click();
+  if (!(await button.isVisible())) await call.getByRole('button', { name: 'Tuỳ chọn khác', exact: true }).last().click();
   await button.click();
 }
 /** Opens a chat from the list by its title. */
@@ -94,7 +94,7 @@ export async function members(page) {
     if (await panel.isVisible().catch(() => false)) return true;
     const button = page.getByRole('button', { name: 'Người trong chat' });
     // A phone keeps it behind "more" (T-922).
-    if (!(await button.isVisible())) await page.getByRole('button', { name: 'Thêm cho cuộc trò chuyện này' }).click();
+    if (!(await button.isVisible())) await page.getByRole('button', { name: 'Tuỳ chọn khác cho chat này' }).click();
     await button.click();
     return panel.waitFor({ timeout: 3000 }).then(() => true, () => false);
   }, 'people panel open', 30000);

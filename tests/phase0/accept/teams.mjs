@@ -207,8 +207,8 @@ const rows = [
     const self = (await api(a, 'POST', '/api/v1/chats/self')).body.data.id;
     await a.goto(`${base}/chat?c=${self}`);
     const form = a.getByRole('form', { name: 'Soạn tin nhắn' });
-    await form.getByRole('button', { name: 'Chọn biểu cảm' }).click();
-    await form.getByRole('group', { name: 'Chọn biểu cảm' }).getByRole('button', { name: /Thêm|Xem thêm|Tất cả/ }).last().click();
+    await form.getByRole('button', { name: 'Chọn emoji' }).click();
+    await form.getByRole('group', { name: 'Chọn emoji' }).getByRole('button', { name: /Thêm|Xem thêm|Tất cả/ }).last().click();
     await a.getByRole('button', { name: 'Của tổ chức' }).click();
     const add = a.getByRole('group', { name: 'Thêm emoji' });
     await add.getByRole('textbox', { name: /Tên/ }).fill(name);

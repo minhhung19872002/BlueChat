@@ -41,8 +41,8 @@ const rows = [
     // A schedules it from the calendar: organisation only, C presents.
     await a.goto(`${base}/calendar`);
     await a.getByRole('button', { name: 'Thêm công cụ lịch' }).click(); // T-948
-    await a.getByRole('button', { name: 'Town hall mới', exact: true }).click();
-    const dialog = a.getByRole('dialog', { name: 'Town hall mới' });
+    await a.getByRole('button', { name: 'Họp toàn thể mới', exact: true }).click();
+    const dialog = a.getByRole('dialog', { name: 'Họp toàn thể mới' });
     await dialog.getByRole('textbox', { name: 'Tiêu đề' }).fill(title);
     await dialog.getByLabel('Ngày').fill(localDate(start));
     await dialog.getByLabel('Bắt đầu').fill(localTime(start));
@@ -50,8 +50,8 @@ const rows = [
     await dialog.getByRole('button', { name: x.mc.displayName, exact: true }).click();
     await dialog.getByRole('list', { name: 'Người trình bày' }).getByText(x.mc.displayName).waitFor();
     await dialog.getByRole('button', { name: 'Lên lịch', exact: true }).click();
-    const done = a.getByRole('dialog', { name: 'Đã lên lịch town hall' });
-    const link = await done.getByRole('textbox', { name: 'Liên kết tới town hall' }).inputValue();
+    const done = a.getByRole('dialog', { name: 'Đã lên lịch họp toàn thể' });
+    const link = await done.getByRole('textbox', { name: 'Liên kết tới buổi họp toàn thể' }).inputValue();
     await done.getByRole('button', { name: 'Xong' }).click();
     const code = new URL(link).pathname.split('/').pop();
     const card = cardOf(a, title);
@@ -80,7 +80,7 @@ const rows = [
       throw new Error('an attendee is in before the start');
     }
     // A starts it from the green room; the attendees come in.
-    await callView(a).getByRole('button', { name: 'Bắt đầu town hall' }).click();
+    await callView(a).getByRole('button', { name: 'Bắt đầu họp toàn thể' }).click();
     for (const p of [b, d]) await callView(p).getByText('Bạn là người dự').waitFor({ timeout: 45000 });
     // An attendee watches: microphone and camera locked, reactions open; sees the stage, not the other attendee.
     const mic = control(b, 'Micro của bạn bị tắt trong cuộc họp này');
@@ -106,7 +106,7 @@ const rows = [
     const asked = `Lộ trình quý tới ${run} ${size.name}?`;
     const hidden = `Câu hỏi lạc đề ${run} ${size.name}`;
     // B asks: it waits for moderation and only B (as theirs) and the organiser see it.
-    const bQa = await open(b, 'Hỏi & đáp');
+    const bQa = await open(b, 'Hỏi đáp');
     // With the reactions open as well, the question box and its button are not covered (BUG-144: on a phone they were).
     if (!(await callView(b).getByRole('toolbar', { name: 'Cảm xúc' }).isVisible())) await control(b, 'Cảm xúc').click();
     for (const target of [bQa.getByRole('textbox', { name: 'Đặt câu hỏi' }), bQa.getByRole('button', { name: 'Hỏi', exact: true })]) {
@@ -120,12 +120,12 @@ const rows = [
     await bQa.getByRole('textbox', { name: 'Đặt câu hỏi' }).fill(asked);
     await bQa.getByRole('button', { name: 'Hỏi', exact: true }).click();
     await bQa.getByText('Câu hỏi của bạn đang chờ duyệt').first().waitFor({ timeout: 15000 });
-    const dQa = await open(d, 'Hỏi & đáp');
+    const dQa = await open(d, 'Hỏi đáp');
     await dQa.getByRole('textbox', { name: 'Đặt câu hỏi' }).fill(hidden);
     await dQa.getByRole('button', { name: 'Hỏi', exact: true }).click();
     await dQa.getByText('Câu hỏi của bạn đang chờ duyệt').first().waitFor({ timeout: 15000 });
     if (await dQa.getByText(asked).count()) throw new Error("an attendee sees another's question waiting for moderation");
-    const aQa = await open(a, 'Hỏi & đáp');
+    const aQa = await open(a, 'Hỏi đáp');
     const waiting = aQa.getByRole('region', { name: 'Chờ duyệt' });
     await waiting.getByText(asked).waitFor({ timeout: 20000 });
     await waiting.getByText(hidden).waitFor({ timeout: 20000 });
@@ -135,7 +135,7 @@ const rows = [
     const item = dQa.getByRole('listitem').filter({ hasText: asked }).first();
     await item.waitFor({ timeout: 20000 });
     // The presenter sees it too; D votes.
-    const cQa = await open(c, 'Hỏi & đáp');
+    const cQa = await open(c, 'Hỏi đáp');
     await cQa.getByText(asked).first().waitFor({ timeout: 20000 });
     await item.getByRole('button', { name: 'Bình chọn câu hỏi này (0)' }).click();
     await item.getByRole('button', { name: 'Bỏ bình chọn (1)' }).waitFor({ timeout: 15000 });
@@ -144,7 +144,7 @@ const rows = [
     await aItem.getByRole('button', { name: 'Trả lời', exact: true }).click();
     const answer = `Có trong thư tuần sau ${run}`;
     await aQa.getByRole('textbox', { name: `Trả lời: ${asked}` }).fill(answer);
-    await aQa.getByRole('checkbox', { name: 'Trả lời với tư cách Người tổ chức' }).check();
+    await aQa.getByRole('checkbox', { name: 'Trả lời với tư cách người tổ chức' }).check();
     await aQa.getByRole('button', { name: 'Gửi', exact: true }).click();
     await aItem.getByRole('button', { name: 'Đánh dấu đã trả lời' }).click();
     const bItem = bQa.getByRole('listitem').filter({ hasText: asked }).first();

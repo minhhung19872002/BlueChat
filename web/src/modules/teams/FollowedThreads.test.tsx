@@ -49,7 +49,7 @@ it("marks one as read or unread, opens it in a window and unfollows it from the 
   markFollowedPost.mockResolvedValue({});
   followPost.mockRejectedValue(new Error("offline"));
   show();
-  fireEvent.click(await screen.findByRole("button", { expanded: false, name: /posts/i }));
+  fireEvent.click(await screen.findByRole("button", { expanded: false, name: /followed post/i }));
   const act = async (id: number, name: string) => {
     fireEvent.click(screen.getByRole("button", { name: `Options for Post ${id}` }));
     fireEvent.click(screen.getByRole("button", { name }));
@@ -57,12 +57,12 @@ it("marks one as read or unread, opens it in a window and unfollows it from the 
   await act(1, "Mark as read");
   await act(2, "Mark as unread");
   await vi.waitFor(() => expect(markFollowedPost.mock.calls).toEqual([["p1", true], ["p2", false]]));
-  await act(3, "Open conversation in new window");
+  await act(3, "Open post in new window");
   expect(popOutChannelPost).toHaveBeenCalledWith("t", "c", "p3");
   fireEvent.click(screen.getByRole("button", { name: "Options for Post 3" }));
   expect(screen.queryByRole("button", { name: /^Mark as/ })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Unfollow thread" }));
-  expect((await screen.findByRole("alert")).textContent).toBe("That did not work. Try again.");
+  expect((await screen.findByRole("alert")).textContent).toBe("That didn't work. Try again.");
   expect(followPost).toHaveBeenCalledWith("t", "c", "p3", false);
 });
 
@@ -75,5 +75,5 @@ it("looks again when a channel whose new posts are followed has something new, n
   await new Promise((done) => setTimeout(done, 20));
   expect(followedPosts).toHaveBeenCalledTimes(1);
   emit({ type: "channel.activity", payload: { postId: "p1", followed: true } });
-  expect(await screen.findByRole("img", { name: "1 followed posts with new replies" })).toBeTruthy();
+  expect(await screen.findByRole("img", { name: "1 followed post with new replies" })).toBeTruthy();
 });

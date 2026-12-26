@@ -59,7 +59,7 @@ describe("call quality admin", () => {
       insideCorp: true, publicIp: null }]);
     reports.uploadBuildingData.mockResolvedValue({ networks: 0, problems: [{ line: 2, problem: "overlap", otherLine: 1 }] });
     render(<QueryClientProvider client={new QueryClient()}><CallQualityAdmin /></QueryClientProvider>);
-    expect(await screen.findByText("1 networks in 1 buildings.")).toBeTruthy();
+    expect(await screen.findByText("1 network in 1 building.")).toBeTruthy();
     const file = new File(["10.1.0.0,a,22,A,,,,,,,,,1,0\n10.1.2.0,b,24,B,,,,,,,,,1,0\n"], "buildings.csv", { type: "text/csv" });
     fireEvent.change(screen.getByLabelText("Upload a file"), { target: { files: [file] } });
     expect(await screen.findByText("Line 2: overlaps the network on line 1.")).toBeTruthy();

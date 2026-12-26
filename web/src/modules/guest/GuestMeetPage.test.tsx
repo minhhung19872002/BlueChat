@@ -111,7 +111,7 @@ describe("joining a meeting without an account", () => {
   it("verifies my email with a mailed code when the meeting asks, keeping me there after a wrong code (T-605)", async () => {
     guestJoin.mockResolvedValueOnce({ pass: "p", state: 5, title: "Open day", ticket: null })
       .mockResolvedValueOnce({ pass: "p", state: 6, title: "Open day", ticket: null })
-      .mockRejectedValueOnce(new ApiError(400, "guest_code_invalid", "That code isn't right. Check the mail and try again."))
+      .mockRejectedValueOnce(new ApiError(400, "guest_code_invalid", "That code isn't right. Check the email and try again."))
       .mockResolvedValueOnce({ pass: "p", state: 1, title: "Open day", ticket: null });
     show();
     await fill();
@@ -122,7 +122,7 @@ describe("joining a meeting without an account", () => {
     fireEvent.change(screen.getByLabelText("Code"), { target: { value: "12a3456" } });
     expect((screen.getByLabelText("Code") as HTMLInputElement).value).toBe("123456");
     fireEvent.click(screen.getByRole("button", { name: "Verify and join" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("That code isn't right. Check the mail and try again.");
+    expect((await screen.findByRole("alert")).textContent).toBe("That code isn't right. Check the email and try again.");
     expect(screen.getByRole("button", { name: "Send a new code" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Verify and join" }));
     expect(await screen.findByText("Someone in the meeting will let you in soon.")).toBeTruthy();

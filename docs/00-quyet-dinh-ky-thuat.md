@@ -3420,3 +3420,39 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   tìm khuôn mặt cần mô hình học máy (ngoài phạm vi, như T-302).
 - **Không ghép với nền mờ, nền ảo**: BlueChat không có hai thứ đó (T-302), nên không có đường xử lý nào để dùng chung.
 - **Lỗi thì gửi hình gốc.** Worker hỏng, định dạng lạ, camera đổi: cuộc gọi quay về track của camera. Tắt cả hai thì không có worker nào chạy.
+## Bảng từ dùng chung trong giao diện (2026-12-26, T-992)
+
+Áp dụng cho `web/src/i18n/locales/{en,vi}.json` và `src/BlueChat.Infrastructure/Localization/Resources/{en,vi}.json`. Thêm chữ mới thì dùng đúng từ ở đây;
+`web/src/conventions.test.ts` chặn các cách viết đã bỏ. Tiếng Anh viết theo kiểu Anh (organisation, organiser, colour, favourite); "email", không "e-mail".
+
+| Tiếng Anh | Tiếng Việt | Không dùng |
+|---|---|---|
+| Chat (mục trên thanh ứng dụng, tab đầu của một chat) | Trò chuyện | |
+| a chat, group chat, meeting chat | chat, chat nhóm, chat cuộc họp | cuộc trò chuyện, hội thoại, nhóm chat; "conversation" |
+| 1-on-1 | 1-1 | 1:1, một-một |
+| team, team owner | nhóm, chủ nhóm | chủ sở hữu |
+| channel, private channel | kênh, kênh riêng tư | kênh riêng |
+| post, reply, thread | bài đăng, trả lời, luồng | phản hồi, chuỗi (chuỗi chỉ dùng cho họp lặp lại) |
+| tab / card / tag / sensitivity label | tab / thẻ / nhãn / nhãn độ nhạy | thẻ cho tab hay nhãn |
+| reaction, emoji, sticker | cảm xúc, emoji, sticker | biểu cảm, nhãn dán |
+| mention | nhắc tới | nhắc đến |
+| mute a chat or channel | tắt thông báo, bật thông báo | tắt tiếng |
+| mute, unmute (trong cuộc gọi); microphone | tắt micro, bật micro; micro | tắt tiếng, micrô, mic |
+| banner (thông báo nổi) / banner image (sự kiện) | thông báo bật lên / ảnh bìa | biểu ngữ, banner |
+| Activity | Hoạt động | "feed" |
+| moderation, moderator | kiểm duyệt, người kiểm duyệt | điều tiết |
+| meeting, occurrence, series | cuộc họp, buổi, chuỗi | lần họp |
+| organiser, co-organiser, presenter, attendee, guest | người tổ chức, đồng tổ chức, người trình bày, người dự, khách | khán giả |
+| lobby, green room, breakout room | phòng chờ, phòng chuẩn bị, phòng nhóm | phòng xanh, phòng nhóm nhỏ |
+| Q&A | Hỏi đáp | Hỏi & Đáp |
+| webinar, town hall | webinar, họp toàn thể (một buổi: buổi họp toàn thể) | hội thảo trực tuyến; để nguyên "town hall" |
+| tentative (câu trả lời / tình trạng lịch) | Có thể / Chưa chắc | dự kiến |
+| meeting theme (hình ảnh của tổ chức) | giao diện cuộc họp | chủ đề cuộc họp (dễ nhầm với nội dung họp) |
+| hold / park a call | giữ máy / cho vào chỗ chờ | park |
+| information barrier | rào chắn thông tin | rào |
+| link, menu, organisation | liên kết, menu, tổ chức | link, trình đơn |
+| optional | không bắt buộc | tuỳ chọn |
+
+- Chính tả: xoá, khoá, hoá, huỷ, tuỳ, uỷ.
+- Báo lỗi: câu đầu nói việc gì không được, câu sau nói làm gì tiếp ("Hãy thử lại.", "Hãy tải lại trang rồi thử lại.", "Hãy kiểm tra quyền của trình duyệt cho trang này."). Có dấu chấm cuối câu.
+- Tiếng Anh có số đếm thì viết đủ số ít và số nhiều bằng `{count, plural, one {…} other {…}}`. Chữ của máy chủ không có số nhiều: viết "Tên việc: {0}".

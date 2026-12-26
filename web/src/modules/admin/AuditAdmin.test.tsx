@@ -26,7 +26,7 @@ describe("audit log admin", () => {
     expect(screen.getByText("owners").closest("tr")!.textContent).toBe('owners["a"]');
   });
 
-  it("filters by action, loads older pages, offers the CSV and checks the chain", async () => {
+  it("filters by action, loads older pages, offers the CSV and checks for tampering", async () => {
     audit.list.mockImplementation((_f: unknown, before?: number) => Promise.resolve(before ? [row(1, "policy.create")]
       : Array.from({ length: 100 }, (_, i) => row(200 - i, "policy.update"))));
     audit.verify.mockResolvedValue({ valid: true, checked: 1234, firstBrokenId: null });
@@ -44,7 +44,7 @@ describe("audit log admin", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show" }));
     await waitFor(() => expect(audit.list).toHaveBeenLastCalledWith({ action: "policy.", keyword: "10.0.0.7", from: undefined, to: undefined }, undefined));
     expect(screen.getByRole("link", { name: "Download CSV" }).getAttribute("href")).toContain("action=policy.");
-    fireEvent.click(screen.getByRole("button", { name: "Check the chain" }));
-    expect(await screen.findByText("The chain is intact (1234 rows checked).")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Check for tampering" }));
+    expect(await screen.findByText("The log is intact (1,234 rows checked).")).toBeTruthy();
   });
 });

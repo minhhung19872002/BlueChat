@@ -32,7 +32,7 @@ describe("prepared polls", () => {
     pollsApi.launchDraft.mockResolvedValue(draft("d1", "Mood?", true));
     render(<PollDrafts meetingId="m1" mode="launch" />);
     expect(screen.queryByText("Done")).toBeNull();
-    fireEvent.click(await screen.findByRole("button", { name: "Launch" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Start" }));
     await waitFor(() => expect(pollsApi.launchDraft).toHaveBeenCalledWith("m1", "d1"));
     await waitFor(() => expect(screen.queryByText("Mood?")).toBeNull());
   });

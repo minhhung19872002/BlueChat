@@ -236,13 +236,13 @@ const rows = [
     await b.goto(`${base}/activity`);
     await b.getByText(new RegExp(`gọi nhãn ${run}`)).first().waitFor();
   } },
-  { id: 'T-081', title: 'Điều tiết kênh', async check(x) {
+  { id: 'T-081', title: 'Kiểm duyệt kênh', async check(x) {
     const { a, b } = x;
     let region = await channel(a, x, 'Kế hoạch');
-    await region.getByRole('button', { name: 'Điều tiết kênh Kế hoạch' }).click();
-    const panel = a.getByRole('region', { name: 'Điều tiết kênh Kế hoạch' });
-    await panel.getByRole('checkbox', { name: 'Điều tiết kênh này' }).check();
-    await panel.getByRole('radio', { name: 'Chỉ người điều tiết' }).check();
+    await region.getByRole('button', { name: 'Kiểm duyệt kênh Kế hoạch' }).click();
+    const panel = a.getByRole('region', { name: 'Kiểm duyệt kênh Kế hoạch' });
+    await panel.getByRole('checkbox', { name: 'Kiểm duyệt kênh này' }).check();
+    await panel.getByRole('radio', { name: 'Chỉ người kiểm duyệt' }).check();
     await panel.getByRole('button', { name: 'Lưu', exact: true }).click();
     await panel.waitFor({ state: 'detached' });
     region = await channel(b, x, 'Kế hoạch');

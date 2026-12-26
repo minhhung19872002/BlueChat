@@ -50,7 +50,7 @@ describe("joining a meeting by its link", () => {
       organizerName: "Boss", cancelled: false, needsPasscode: false, conversationId: "chat-m1" };
     byCode.mockResolvedValue({ ...lobby, peopleIn: 3, organizerIn: false });
     show();
-    expect((await screen.findByRole("status")).textContent).toBe("In the meeting: 3 · The organizer hasn't joined yet");
+    expect((await screen.findByRole("status")).textContent).toBe("In the meeting: 3 · The organiser hasn't joined yet");
     cleanup();
     byCode.mockResolvedValue({ ...lobby, peopleIn: null, organizerIn: null });
     show();

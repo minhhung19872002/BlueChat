@@ -133,15 +133,15 @@ const rows = [
     await close(a, 'Trò chuyện');
     await close(b, 'Trò chuyện');
   } },
-  { id: 'T-172', title: 'Hỏi & đáp có kiểm duyệt, bình chọn, đã trả lời', async check(x) {
+  { id: 'T-172', title: 'Hỏi đáp có kiểm duyệt, bình chọn, đã trả lời', async check(x) {
     const { a, b, c } = x;
     const question = `Khi nào có tài liệu ${run} ${x.size.name}?`;
-    const cQa = await open(c, 'Hỏi & đáp');
+    const cQa = await open(c, 'Hỏi đáp');
     await cQa.getByRole('textbox', { name: 'Đặt câu hỏi' }).fill(question);
     await cQa.getByRole('button', { name: 'Hỏi', exact: true }).click();
     await cQa.getByText('Câu hỏi của bạn đang chờ duyệt').first().waitFor({ timeout: 15000 });
-    const bQa = await open(b, 'Hỏi & đáp');
-    const aQa = await open(a, 'Hỏi & đáp');
+    const bQa = await open(b, 'Hỏi đáp');
+    const aQa = await open(a, 'Hỏi đáp');
     const waiting = aQa.getByRole('region', { name: 'Chờ duyệt' });
     await waiting.getByText(question).waitFor({ timeout: 20000 });
     if (await bQa.getByText(question).count()) throw new Error('an attendee sees a question waiting for moderation');
@@ -152,7 +152,7 @@ const rows = [
     await item.getByRole('button', { name: 'Bỏ bình chọn (1)' }).waitFor({ timeout: 15000 });
     await aQa.getByRole('listitem').filter({ hasText: question }).first().getByRole('button', { name: 'Đánh dấu đã trả lời' }).click();
     await item.getByText('Đã trả lời').waitFor({ timeout: 20000 });
-    for (const p of [a, b, c]) await close(p, 'Hỏi & đáp');
+    for (const p of [a, b, c]) await close(p, 'Hỏi đáp');
   } },
   { id: 'T-173', title: 'Ghi chú cuộc họp soạn chung', shot: true, async check(x) {
     const { a, b, meeting } = x;

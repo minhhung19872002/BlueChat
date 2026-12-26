@@ -110,9 +110,9 @@ const rows = [
     const { b } = x;
     await callView(b).click({ position: { x: 5, y: 5 } });
     await b.keyboard.press('Control+Shift+M');
-    await control(b, 'Bật tiếng').waitFor();
+    await control(b, 'Bật micro').waitFor();
     await b.keyboard.press('Control+Shift+M');
-    await control(b, 'Tắt tiếng').waitFor();
+    await control(b, 'Tắt micro').waitFor();
     await b.keyboard.press('Control+Shift+O');
     await control(b, 'Bật camera').waitFor();
     await b.keyboard.press('Control+Shift+O');
@@ -120,13 +120,13 @@ const rows = [
   } },
   { id: 'T-157', title: 'Người tham gia: tên, vai trò, mic tắt', async check(x) {
     const { a, b, c, ma, mb, mc } = x;
-    await control(c, 'Tắt tiếng').click();
+    await control(c, 'Tắt micro').click();
     await openPeople(a);
     await personRow(a, ma.displayName).getByText('Người tổ chức').waitFor();
     await personRow(a, mc.displayName).getByText('Người dự').waitFor();
     await personRow(a, mc.displayName).getByLabel(`Micro của ${mc.displayName} đang tắt`).waitFor({ timeout: 15000 });
     await personRow(a, mb.displayName).waitFor();
-    await control(c, 'Bật tiếng').click();
+    await control(c, 'Bật micro').click();
     await closePeople(a);
     void b;
   } },

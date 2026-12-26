@@ -14,7 +14,7 @@ describe("copy a link to a message (T-354)", () => {
     expect((await screen.findByRole("status")).textContent).toBe("Link copied");
     expect(onCopyLink).toHaveBeenCalledWith("m1");
     fireEvent.click(screen.getByRole("button", { name: "Copy link" }));
-    expect((await screen.findByText("Couldn't copy the link")).getAttribute("role")).toBe("status");
+    expect((await screen.findByText("Couldn't copy the link. Try again.")).getAttribute("role")).toBe("status");
     rerender(<ChatMessageItem message={{ id: "m2", author: "", text: "Ann joined", files: [], own: false, system: true }} actions={{ onCopyLink }} />);
     expect(screen.queryByRole("button", { name: "Copy link" })).toBeNull();
   });

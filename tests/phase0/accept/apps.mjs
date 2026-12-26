@@ -88,7 +88,7 @@ const rows = [
     const save = form.getByRole('button', { name: /Lưu/ });
     if (await save.isEnabled()) throw new Error('an http tab page can be saved');
     await form.getByRole('textbox', { name: 'Trang của tab (https)' }).fill(`${host}/tab.html`);
-    await form.getByRole('textbox', { name: 'Miền hợp lệ (mỗi dòng một miền)' }).fill('login.example.test');
+    await form.getByRole('textbox', { name: 'Tên miền hợp lệ (mỗi dòng một tên miền)' }).fill('login.example.test');
     await fits(e);
     await save.click();
     const row = s.locator('.bc-admin-list > li').filter({ hasText: appName });

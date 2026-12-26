@@ -220,7 +220,7 @@ describe("settings persistence", () => {
     fireEvent.click(help);
     await waitFor(() => expect(save).toHaveBeenCalled());
     expect(save.mock.calls.at(-1)![0].mutedApps).toEqual(["b2", "b1"]);
-    // T-575: an app on shows where it may notify: Activity and banner, or only Activity.
+    // T-575: an app on shows where it may notify: Banner and Activity, or only Activity.
     useSession.getState().setSettings({ ...defaultSettings, mutedApps: ["b2"] });
     expect(await screen.findAllByText("settings.calendarShow_both")).toBeTruthy();
   });

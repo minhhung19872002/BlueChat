@@ -157,7 +157,7 @@ const rows = [
     await b.getByRole('status').filter({ hasText: 'Người tổ chức sẽ xem đăng ký của bạn' }).waitFor();
     const g3 = await stranger(size);
     await g3.goto(`${base}/webinar/${closed.joinCode}`);
-    await g3.getByRole('alert').filter({ hasText: 'only people of its organization' }).waitFor();
+    await g3.getByRole('alert').filter({ hasText: 'only people of its organisation' }).waitFor();
     await g3.context().close();
     const card2 = await calendarCard(a, closed.title);
     await card2.getByRole('button', { name: 'Đăng ký', exact: true }).click();
@@ -193,7 +193,7 @@ const rows = [
       }
       await callView(a).getByText('Bạn là người tổ chức').waitFor({ timeout: 30000 });
       await callView(c).getByText('Bạn là người trình bày').waitFor({ timeout: 30000 });
-      await control(c, 'Tắt tiếng').waitFor();
+      await control(c, 'Tắt micro').waitFor();
       // The stranger joins with the private link: no passcode, through the lobby.
       await g.goto(await linkFor(mail, title));
       await g.getByRole('button', { name: 'Join the webinar' }).click();
@@ -252,7 +252,7 @@ const rows = [
     // Attendance of the meeting: everyone who came, with their role and times.
     const past = await calendarCard(a, title);
     const attended = past.getByRole('button', { name: 'Điểm danh', exact: true });
-    if (!(await attended.isVisible())) await past.getByRole('button', { name: 'Nút khác', expanded: false }).click(); // T-947
+    if (!(await attended.isVisible())) await past.getByRole('button', { name: 'Tuỳ chọn khác', expanded: false }).click(); // T-947
     await attended.click();
     const attendance = a.getByRole('dialog', { name: `Điểm danh · ${title}` });
     for (const name of ['Khách Xem', ma.displayName, mc.displayName]) await attendance.getByRole('row').filter({ hasText: name }).first().waitFor();

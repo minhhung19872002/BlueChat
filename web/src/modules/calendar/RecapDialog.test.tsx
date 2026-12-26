@@ -91,7 +91,7 @@ describe("meeting recap", () => {
     fireEvent.change(within(panel).getByRole("textbox"), { target: { value: "cat" } });
     fireEvent.click(await within(panel).findByText("Cat Tran"));
     fireEvent.click(within(panel).getByRole("button", { name: "Share" }));
-    expect(await screen.findByText("Shared. 1 new people can open the recap.")).toBeTruthy();
+    expect(await screen.findByText("Shared. 1 new person can open the recap.")).toBeTruthy();
     expect(shareRecap).toHaveBeenCalledWith("m1", ["u-cat"]);
   });
 

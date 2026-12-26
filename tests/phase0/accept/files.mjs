@@ -83,7 +83,7 @@ const rows = [
     await back(b);
     await item(b, names.pdf).click();
     await detail(b, names.pdf).getByRole('button', { name: 'Xem trước', exact: true }).click();
-    await detail(b, names.pdf).locator(`iframe[title="Bản xem của ${names.pdf}"]`).waitFor();
+    await detail(b, names.pdf).locator(`iframe[title="Bản xem trước của ${names.pdf}"]`).waitFor();
     await back(b);
     await item(b, names.audio).click();
     await detail(b, names.audio).getByRole('button', { name: 'Xem trước', exact: true }).click();
@@ -143,7 +143,7 @@ const rows = [
     await item(a, renamed).click();
     a.once('dialog', (dialog) => dialog.accept(`chay-${run}.exe`));
     await detail(a, renamed).getByRole('button', { name: 'Đổi tên', exact: true }).click();
-    await a.getByRole('status').getByText('Tên này không được phép.').waitFor();
+    await a.getByRole('status').getByText('Không đổi được tên tệp. Hãy thử tên khác.').waitFor();
     a.once('dialog', (dialog) => dialog.accept());
     await detail(a, renamed).getByRole('button', { name: 'Xoá', exact: true }).click();
     await until(async () => { await filesScreen(b); return (await item(b, renamed).count()) === 0; }, 'gone for B', 30000);
@@ -152,7 +152,7 @@ const rows = [
     const { a } = x;
     await sendFiles(x, [{ name: `cai-dat-${run}.exe`, mimeType: 'application/octet-stream', buffer: Buffer.from('MZ\x90\x00\x03\x00\x00\x00') }], `chương trình ${run}`);
     // Said above the compose box, with "Thử lại" and "Bỏ".
-    await a.getByText(`Không gửi được cai-dat-${run}.exe`).waitFor({ timeout: 30000 });
+    await a.getByText(`Chưa gửi được cai-dat-${run}.exe`).waitFor({ timeout: 30000 });
     const messages = (await api(a, 'GET', `/api/v1/chats/${x.direct}/messages`)).body.data.messages;
     if (messages.some((m) => JSON.stringify(m).includes(`cai-dat-${run}.exe`))) throw new Error('the program was sent');
     await a.getByRole('button', { name: 'Bỏ', exact: true }).first().click();

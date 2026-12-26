@@ -202,7 +202,7 @@ const rows = [
       await until(async () => (await api(a, 'GET', '/api/v1/me/settings')).body.data.chatLayout === (label.startsWith('Gộp') ? 'combined' : 'separate'), 'layout saved');
     };
     try {
-      await layout('Gộp chung trong Chat');
+      await layout('Gộp chung trong Trò chuyện');
       await a.goto(`${base}/chat`);
       const nav = a.getByRole('navigation', { name: 'Ứng dụng' });
       await nav.getByRole('link', { name: 'Trò chuyện' }).waitFor();
@@ -212,7 +212,7 @@ const rows = [
       await list(a).getByText(team).first().waitFor();
       await a.screenshot({ path: `${(await import('./lib.mjs')).outDir}chat-a-T-015-combined-${size.name}.png` });
     } finally {
-      await layout('Tách riêng (Chat và Nhóm)');
+      await layout('Tách riêng (Trò chuyện và Nhóm)');
       await a.goto(`${base}/chat`);
     }
     await a.getByRole('navigation', { name: 'Ứng dụng' }).getByRole('link', { name: 'Nhóm', exact: true }).waitFor({ timeout: 15000 });
