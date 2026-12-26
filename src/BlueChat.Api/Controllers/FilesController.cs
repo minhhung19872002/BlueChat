@@ -107,6 +107,23 @@ public sealed class FilesController(IMediator mediator, FileUploads uploads) : C
         [FromQuery] BlueChat.Application.Features.Files.FilesView view = BlueChat.Application.Features.Files.FilesView.Recent, CancellationToken ct = default) =>
         ApiResponse.Ok(await mediator.Send(new BlueChat.Application.Features.Files.GetFilesOverview(view), ct));
 
+    public sealed record TransferBody(Guid TeamId, Guid ChannelId, Guid TargetTeamId, Guid TargetChannelId, Guid? TargetFolderId, bool Copy,
+        BlueChat.Application.Features.Files.NameClash OnClash, IReadOnlyList<BlueChat.Application.Features.Files.TransferItem>? Items);
+
+    /// <summary>Moves or copies files and folders of a channel's Files tab to a folder of this or another channel (T-988); the answer says what
+    /// became of each. A 200 can hold refused items.</summary>
+    [HttpPost("transfer")]
+    public async Task<ApiResponse<BlueChat.Application.Features.Files.TransferResultDto>> Transfer(TransferBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new BlueChat.Application.Features.Files.TransferFiles(body.TeamId, body.ChannelId, body.TargetTeamId, body.TargetChannelId,
+            body.TargetFolderId, body.Copy, body.OnClash, body.Items ?? []), ct));
+
+    public sealed record EmptyFoldersBody(Guid TeamId, Guid ChannelId, IReadOnlyList<Guid>? FolderIds);
+
+    /// <summary>After folders moved to another channel: removes those of the list that are empty now (T-988).</summary>
+    [HttpPost("transfer/empty-folders")]
+    public async Task<ApiResponse<object>> RemoveEmptyFolders(EmptyFoldersBody body, CancellationToken ct) =>
+        ApiResponse.Ok<object>(new { removed = await mediator.Send(new BlueChat.Application.Features.Files.RemoveEmptyFolders(body.TeamId, body.ChannelId, body.FolderIds ?? []), ct) });
+
     public sealed record RenameBody(string Name);
 
     public sealed record FavoriteBody(bool Favorite);

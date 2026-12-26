@@ -93,6 +93,28 @@ public sealed class FileUploads(
         return await CopyAsync(source, channelId, channelId, ct);
     }
 
+    /// <summary>Refuses a file type the organisation blocks (T-493), and notes it on the detections report.</summary>
+    public async Task RequireAllowedTypeAsync(string name, Guid conversationId, CancellationToken ct)
+    {
+        if ((await policies.MessagingAsync(currentUser.UserId, ct)).Blocks(name))
+        {
+            await BlockedAsync(name, conversationId, ct);
+            throw AppException.BadRequest("file_type_blocked");
+        }
+    }
+
+    /// <summary>Takes back a copy that found no place: its bytes and its row go at once instead of waiting for the cleanup.</summary>
+    public async Task DiscardAsync(FileItem copy, CancellationToken ct)
+    {
+        await store.DeleteAsync(Bucket, copy.ObjectKey, ct);
+        if (copy.HasPreview)
+        {
+            await store.DeleteAsync(Bucket, copy.PreviewKey, ct);
+        }
+
+        await db.Files.Where(file => file.Id == copy.Id).ExecuteUpdateAsync(set => set.SetProperty(file => file.DeletedAt, clock.GetUtcNow()), ct);
+    }
+
     /// <summary>A refused file goes on the detections report (T-525), saved on its own since the request then fails.</summary>
     private async Task BlockedAsync(string name, Guid conversationId, CancellationToken ct)
     {

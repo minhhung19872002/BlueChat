@@ -64,6 +64,30 @@ internal static class FileVersioning
         throw AppException.NotFound("file_not_found");
     }
 
+    /// <summary>BUG-307: the files of an archived channel or team are read only, like everything else in it (T-738); the checks on
+    /// uploading and moving did not reach changing a file that is already there.</summary>
+    public static async Task RequireChannelOpenAsync(BlueChatDbContext db, FileItem file, CancellationToken ct)
+    {
+        if (file.ChannelId is not { } channelId)
+        {
+            return;
+        }
+
+        var place = await (from channel in db.Channels.IgnoreQueryFilters()
+                           join team in db.Teams.IgnoreQueryFilters() on channel.TeamId equals team.Id
+                           where channel.TenantId == file.TenantId && team.TenantId == file.TenantId && channel.Id == channelId
+                           select new { Team = team.ArchivedAt, Channel = channel.ArchivedAt }).FirstOrDefaultAsync(ct);
+        if (place?.Team is not null)
+        {
+            throw AppException.BadRequest("team_archived");
+        }
+
+        if (place?.Channel is not null)
+        {
+            throw AppException.BadRequest("channel_archived");
+        }
+    }
+
     /// <summary>Exchanges the content of two rows: the bytes, their type and who put them in when.</summary>
     public static void SwapContent(FileItem a, FileItem b)
     {
@@ -88,6 +112,7 @@ public sealed class AddFileVersionHandler(BlueChatDbContext db, ICurrentUser cur
     public async Task<FileDto> Handle(AddFileVersion request, CancellationToken ct)
     {
         var file = await FileVersioning.RequireEditableAsync(db, currentUser, request.FileId, ct);
+        await FileVersioning.RequireChannelOpenAsync(db, file, ct);
 
         // The new content: the caller's own finished upload, not sent, not in a Files tab, not a version, uploaded where the file
         // is: the same chat, or the same channel (an unsent channel upload carries the channel's id).
@@ -144,6 +169,7 @@ public sealed class RestoreFileVersionHandler(BlueChatDbContext db, ICurrentUser
     public async Task<FileDto> Handle(RestoreFileVersion request, CancellationToken ct)
     {
         var file = await FileVersioning.RequireEditableAsync(db, currentUser, request.FileId, ct);
+        await FileVersioning.RequireChannelOpenAsync(db, file, ct);
         var version = await db.Files.FirstOrDefaultAsync(item => item.Id == request.VersionId && item.VersionOf == file.Id, ct)
             ?? throw AppException.NotFound("file_version_not_found");
 

@@ -196,6 +196,7 @@ public sealed class SetFileAltTextHandler(BlueChatDbContext db, ICurrentUser cur
     {
         var file = await db.Files.FirstOrDefaultAsync(item => item.Id == request.FileId && item.UploadedBy == currentUser.UserId && item.VersionOf == null, ct)
             ?? throw BlueChat.Infrastructure.Common.AppException.NotFound("file_not_found");
+        await FileVersioning.RequireChannelOpenAsync(db, file, ct);
         if (!file.ContentType.StartsWith("image/", StringComparison.Ordinal))
         {
             throw BlueChat.Infrastructure.Common.AppException.BadRequest("alt_text_images_only");
@@ -233,6 +234,7 @@ public sealed class RenameFileHandler(BlueChatDbContext db, ICurrentUser current
     {
         var file = await db.Files.FirstOrDefaultAsync(item => item.Id == request.FileId && item.UploadedBy == currentUser.UserId
             && item.Status == FileStatus.Ready && item.VersionOf == null, ct) ?? throw BlueChat.Infrastructure.Common.AppException.NotFound("file_not_found");
+        await FileVersioning.RequireChannelOpenAsync(db, file, ct);
         var name = BlueChat.Infrastructure.Files.FileUploads.CleanName(request.Name);
         if (BlueChat.Infrastructure.Files.FileInspector.IsBlockedName(name))
         {
@@ -254,6 +256,7 @@ public sealed class DeleteFileHandler(BlueChatDbContext db, ICurrentUser current
     {
         var file = await db.Files.FirstOrDefaultAsync(item => item.Id == request.FileId && item.UploadedBy == currentUser.UserId && item.VersionOf == null, ct)
             ?? throw BlueChat.Infrastructure.Common.AppException.NotFound("file_not_found");
+        await FileVersioning.RequireChannelOpenAsync(db, file, ct);
         file.DeletedAt = clock.GetUtcNow();
         await db.SaveChangesAsync(ct);
         await store.DeleteAsync(settings.FilesBucket, file.ObjectKey, ct);
