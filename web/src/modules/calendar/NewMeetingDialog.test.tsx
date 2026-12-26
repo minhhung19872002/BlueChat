@@ -372,6 +372,21 @@ describe("the agenda in the scheduling form (T-991)", () => {
     expect(create.mock.calls[0]![0]).not.toHaveProperty("agendaHtml");
   });
 
+  it("sends where people meet, and an emptied place takes it away (T-1006)", async () => {
+    show();
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Plan" } });
+    fireEvent.change(screen.getByLabelText("Location"), { target: { value: " 12 Lotus Street " } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ location: "12 Lotus Street" })));
+    cleanup();
+    update.mockResolvedValue(existing);
+    show({ edit: { ...existing, location: "Old hall" } });
+    expect((screen.getByLabelText("Location") as HTMLInputElement).value).toBe("Old hall");
+    fireEvent.change(screen.getByLabelText("Location"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send update" }));
+    await waitFor(() => expect(update).toHaveBeenCalledWith("m1", expect.objectContaining({ location: "" })));
+  });
+
   it("leaves Esc to a list open in the editor", () => {
     const onClose = show();
     fireEvent.click(screen.getByRole("button", { name: "Add an agenda" }));

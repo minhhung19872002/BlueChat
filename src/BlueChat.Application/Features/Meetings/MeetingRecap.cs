@@ -77,7 +77,8 @@ public sealed class GetMeetingRecapHandler(BlueChatDbContext db, ICurrentUser cu
 /// </summary>
 public sealed record DeleteMeetingRecap(Guid MeetingId) : IRequest<int>;
 
-public sealed class DeleteMeetingRecapHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access, IObjectStore store, BcSettings settings)
+public sealed class DeleteMeetingRecapHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access, IObjectStore store, BcSettings settings,
+    TimeProvider clock)
     : IRequestHandler<DeleteMeetingRecap, int>
 {
     public async Task<int> Handle(DeleteMeetingRecap request, CancellationToken ct)
@@ -98,7 +99,7 @@ public sealed class DeleteMeetingRecapHandler(BlueChatDbContext db, ICurrentUser
         foreach (var recording in recordings.Where(r => r.Status is RecordingStatus.Ready or RecordingStatus.Failed or RecordingStatus.Trashed
             || r is { Status: RecordingStatus.Expired, TrashedAt: not null }))
         {
-            await RecordingExpiry.DeleteFilesAsync(store, settings, recording, ct);
+            await RecordingExpiry.DropFilesAsync(db, store, settings, recording, clock.GetUtcNow(), ct);
             recording.Status = RecordingStatus.Deleted;
             deleted++;
         }

@@ -4787,6 +4787,11 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("bytea")
                         .HasColumnName("link_hash");
 
+                    b.Property<string>("Location")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("location");
+
                     b.Property<Guid?>("LogoFileId")
                         .HasColumnType("uuid")
                         .HasColumnName("logo_file_id");

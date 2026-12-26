@@ -202,20 +202,37 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
             description.AppendLine().Append(agendaText);
         }
 
+        // Where people meet (T-1006): the place written and the organisation's room (T-511).
+        var room = meeting.RoomId is { } roomId
+            ? await db.BookableRooms.IgnoreQueryFilters().Where(r => r.Id == roomId && r.TenantId == meeting.TenantId && r.DeletedAt == null).Select(r => r.Name).FirstOrDefaultAsync(ct) : null;
+        var place = string.Join(", ", new[] { meeting.Location, room }.OfType<string>());
+
         // Where their calendar app sends the answer (T-977): their own reply address, else the organiser's as ever.
         var replyTo = await ReplyAddressAsync(db, meeting, mail, ct);
         var e = new ICalendarEvent(meeting.IcsUid, mail.Sequence, start, end, meeting.TimeZone, meeting.Recurrence,
             title, description.ToString().TrimEnd(), joinUrl, replyTo ?? (mail.JoinUrl is null ? organizer?.Email ?? settings.Smtp!.From : settings.Smtp!.From),
             organizer?.DisplayName, attendees,
-            mail.OccurrenceStart, exceptions.Where(o => o.Cancelled).Select(o => o.OriginalStart).Order().ToList());
+            mail.OccurrenceStart, exceptions.Where(o => o.Cancelled).Select(o => o.OriginalStart).Order().ToList(), place);
         var cancel = mail.Method == "CANCEL";
         var calendar = cancel ? ICalendar.Cancel(e, now) : ICalendar.Request(e, now);
         var zone = TimeZoneInfo.FindSystemTimeZoneById(meeting.TimeZone);
         var when = TimeZoneInfo.ConvertTime(start, zone).ToString("f", culture) + " (" + meeting.TimeZone + ")";
+        // What the calendar part says to a calendar, said to the person too (BUG-353); one occurrence, or a reminder of one, does not repeat.
+        var repeats = meeting.Recurrence is { } rule && mail.OccurrenceStart is null && mail.Method != "REMINDER" ? RecurrenceText.Of(rule, meeting.StartAt, zone, culture) : null;
         var template = await TemplateAsync(db, meeting, MeetingMailMethods.TemplateKind(mail.Method, mail.Sequence, mail.JoinUrl is not null), ct);
         var subject = template?.Subject ?? L(cancel ? "meetingMail.cancelSubject" : mail.Method == "REMINDER" ? "meetingMail.reminderSubject"
             : mail.Sequence == 0 ? "meetingMail.subject" : "meetingMail.updateSubject", title);
         var text = new StringBuilder().AppendLine(subject).AppendLine(when);
+        if (repeats is not null)
+        {
+            text.AppendLine(repeats);
+        }
+
+        if (place.Length > 0)
+        {
+            text.AppendLine(L("meetingMail.place", place));
+        }
+
         // The meeting's sensitivity label (T-611): "Recipients in your organization see the sensitivity label"; outside people do not.
         var sensitivity = mail.JoinUrl is null && users.Values.Any(u => string.Equals(u.Email, mail.Email, StringComparison.OrdinalIgnoreCase))
             && LabelId(meeting.Options) is { } labelId
@@ -251,6 +268,16 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
         var linkStyle = themed && meeting.ThemeColor is { } colour
             ? $" style=\"display:inline-block;padding:8px 16px;border-radius:4px;background:{colour};color:#ffffff;text-decoration:none\"" : "";
         html.Append("<p><strong>").Append(WebUtility.HtmlEncode(subject)).Append("</strong><br>").Append(WebUtility.HtmlEncode(when));
+        if (repeats is not null)
+        {
+            html.Append("<br>").Append(WebUtility.HtmlEncode(repeats));
+        }
+
+        if (place.Length > 0)
+        {
+            html.Append("<br>").Append(WebUtility.HtmlEncode(L("meetingMail.place", place)));
+        }
+
         if (sensitivity is not null)
         {
             html.Append("<br>").Append(WebUtility.HtmlEncode(L("meetingMail.sensitivity", sensitivity)));

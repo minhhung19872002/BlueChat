@@ -118,7 +118,7 @@ public sealed class GetSharedCalendarHandler(BlueChatDbContext db, ICurrentUser 
         var titles = access is "titles" or "details" or "edit" or "delegate";
         var details = access is "details" or "edit" or "delegate";
         var editing = access is "edit" or "delegate";
-        return shown.Select(m => new SharedEventDto(m.StartAt, m.EndAt, m.MyShowAs, titles ? m.Title : null, titles ? m.RoomName : null,
+        return shown.Select(m => new SharedEventDto(m.StartAt, m.EndAt, m.MyShowAs, titles ? m.Title : null, titles && string.Join(", ", new[] { m.Location, m.RoomName }.OfType<string>()) is { Length: > 0 } place ? place : null,
             details ? m.DescriptionHtml : null,
             details ? m.Invitees.Select(i => i.DisplayName ?? i.Email ?? "").Where(n => n.Length > 0).ToList() : null,
             editing ? m.Id : null, editing && m.OrganizerId == request.OwnerId, access == "delegate" ? m.MyResponse : null,

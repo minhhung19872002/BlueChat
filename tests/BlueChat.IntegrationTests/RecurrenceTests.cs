@@ -1,4 +1,6 @@
+using System.Globalization;
 using BlueChat.Application.Features.Meetings;
+using BlueChat.Infrastructure.Meetings;
 
 namespace BlueChat.IntegrationTests;
 
@@ -132,5 +134,28 @@ public sealed class RecurrenceTests
             JoinCode = "", PasscodeHash = "", IcsUid = "",
         };
         (Recurrence.EndOf(series) is { } last ? last.UtcDateTime.ToString("yyyy-MM-dd HH:mm") : null).Should().Be(end);
+    }
+
+    [Theory]
+    [InlineData("FREQ=DAILY", "Every day", "Mỗi ngày")]
+    [InlineData("FREQ=DAILY;INTERVAL=2;BYDAY=MO", "Every 2 days, only on Monday", "Mỗi 2 ngày, chỉ vào Thứ Hai")]
+    [InlineData("FREQ=DAILY;BYDAY=MO,TU,WE,TH,FR", "Every weekday", "Mỗi ngày làm việc")]
+    [InlineData("FREQ=WEEKLY", "Every week on Tuesday", "Mỗi tuần vào Thứ Ba")]
+    [InlineData("FREQ=WEEKLY;INTERVAL=2;BYDAY=FR,MO,WE;COUNT=6", "Every 2 weeks on Monday, Wednesday and Friday, 6 times", "Mỗi 2 tuần vào Thứ Hai, Thứ Tư và Thứ Sáu, 6 lần")]
+    [InlineData("FREQ=MONTHLY;COUNT=1", "Every month on day 12, once", "Mỗi tháng vào ngày 12, một lần")]
+    [InlineData("FREQ=MONTHLY;BYMONTHDAY=-1", "Every month on the last day", "Mỗi tháng vào ngày cuối cùng")]
+    [InlineData("FREQ=MONTHLY;BYDAY=2TU,-1FR", "Every month on the second Tuesday and the last Friday", "Mỗi tháng vào Thứ Ba lần thứ 2 và Thứ Sáu cuối cùng")]
+    [InlineData("FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1", "Every month on the last weekday", "Mỗi tháng vào ngày làm việc cuối cùng")]
+    [InlineData("FREQ=YEARLY", "Every year on January 12", "Mỗi năm vào 12 tháng 1")]
+    [InlineData("FREQ=YEARLY;INTERVAL=2;BYDAY=2TU;BYMONTH=3", "Every 2 years on the second Tuesday of March", "Mỗi 2 năm vào Thứ Ba lần thứ 2 của tháng 3")]
+    // Until the end of 30 June in New York, which is 1 July in UTC.
+    [InlineData("FREQ=DAILY;UNTIL=20270701T035900Z", "Every day, until Wednesday, June 30, 2027", "Mỗi ngày, đến Thứ Tư, 30 tháng 6, 2027")]
+    public void A_rule_is_said_in_words_in_the_invitation(string rule, string english, string vietnamese)
+    {
+        // Tuesday 12 January 2027, 21:00 in New York: already the 13th in UTC.
+        string Say(string language) => RecurrenceText.Of(rule, new DateTimeOffset(2027, 1, 13, 2, 0, 0, TimeSpan.Zero), TimeZoneInfo.FindSystemTimeZoneById("America/New_York"),
+            CultureInfo.GetCultureInfo(language));
+        Say("en").Should().Be(english);
+        Say("vi").ToLowerInvariant().Should().Be(vietnamese.ToLowerInvariant());
     }
 }

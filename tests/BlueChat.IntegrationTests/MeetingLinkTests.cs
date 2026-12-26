@@ -324,4 +324,27 @@ public sealed class MeetingLinkTests(StackFixture stack)
         await RefusedAsync(await JoinAsync(carol, meeting.Code, passcode: meeting.Passcode), HttpStatusCode.TooManyRequests, "rate_limited");
         await DataAsync(await JoinAsync(dan, meeting.Code, meeting.Secret));
     }
+
+    [Fact]
+    public async Task Where_people_meet_is_in_the_invitation_and_stays_until_it_is_changed()
+    {
+        // T-1006.
+        var tenant = "place-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var guest = $"place-{Guid.NewGuid():N}@example.com";
+        object WithPlace(string? location) => new
+        {
+            title = "Visit", startAt = DateTimeOffset.UtcNow.AddDays(1), endAt = DateTimeOffset.UtcNow.AddDays(1).AddHours(1), timeZone = "UTC", location,
+            invitees = new[] { new { email = guest, required = true } },
+        };
+        var made = (await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", WithPlace("12 Lotus Street,\n floor 3")))).GetProperty("meeting");
+        made.GetProperty("location").GetString().Should().Be("12 Lotus Street, floor 3", "a place is one line");
+        var path = $"/api/v1/meetings/{made.GetProperty("id").GetGuid()}";
+        var mail = (await MailsAsync(guest, 1)).Single();
+        mail.Should().Contain("Location: 12 Lotus Street, floor 3").And.Contain("LOCATION:12 Lotus Street\\, floor 3");
+
+        (await DataAsync(await org.Client.PutAsJsonAsync(path, WithPlace(null)))).GetProperty("location").GetString().Should().Be("12 Lotus Street, floor 3", "not said: left as it is");
+        (await DataAsync(await org.Client.PutAsJsonAsync(path, WithPlace("")))).GetProperty("location").ValueKind.Should().Be(JsonValueKind.Null);
+        (await org.Client.PutAsJsonAsync(path, WithPlace(new string('x', 257)))).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
 }

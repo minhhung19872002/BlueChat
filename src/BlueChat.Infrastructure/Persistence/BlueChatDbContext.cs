@@ -780,6 +780,7 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
         {
             e.ToTable("meetings", "meeting");
             e.Property(x => x.Title).HasMaxLength(256);
+            e.Property(x => x.Location).HasMaxLength(256);
             e.Property(x => x.DescriptionHtml).HasMaxLength(32_000);
             e.Property(x => x.TimeZone).HasMaxLength(64);
             e.Property(x => x.Recurrence).HasMaxLength(512);

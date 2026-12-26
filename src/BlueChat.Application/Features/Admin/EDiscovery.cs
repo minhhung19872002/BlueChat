@@ -25,11 +25,16 @@ public sealed record EDiscoveryPartDto(string Kind, string Text, string? Subject
 public sealed record EDiscoveryHitDto(Guid MessageId, Guid ConversationId, string Where, Guid SenderId, string SenderName, DateTimeOffset SentAt, string Text,
     bool Deleted, int Versions, IReadOnlyList<EDiscoveryPartDto> Parts);
 
-public sealed record EDiscoveryResultDto(int Total, IReadOnlyList<EDiscoveryHitDto> First);
+/// <summary>A file put straight into a channel's Files tab, without a post (BUG-356).</summary>
+public sealed record EDiscoveryFileDto(Guid FileId, Guid TeamId, string TeamName, Guid ChannelId, string ChannelName, Guid AuthorId, string AuthorName, DateTimeOffset SavedAt,
+    string Name, long Size, bool Deleted, int Versions);
+
+public sealed record EDiscoveryResultDto(int Total, IReadOnlyList<EDiscoveryHitDto> First, int FilesTotal, IReadOnlyList<EDiscoveryFileDto> Files);
 
 public sealed record SearchEDiscovery(EDiscoveryQuery Query) : IRequest<EDiscoveryResultDto>;
 
-/// <summary>A ZIP: messages.jsonl (every hit with its earlier versions and attachments), the attached files under files/, and
+/// <summary>A ZIP: messages.jsonl (every hit with its earlier versions and attachments), files.jsonl when files of channels' Files tabs were
+/// found (BUG-356), the files of both under files/, and
 /// manifest.json (the query, counts, SHA-256 of each file). Attachments beyond <see cref="EDiscoveryRules.MaxAttachmentBytes"/>
 /// in all are listed but left out (T-252).</summary>
 public sealed record ExportEDiscovery(EDiscoveryQuery Query) : IRequest<byte[]>;
@@ -92,6 +97,47 @@ public static class EDiscoveryRules
 
         return rows;
     }
+
+    /// <summary>The files put straight into a channel's Files tab (BUG-356) of which some content, the present or an earlier one, has the words in its
+    /// name, was put in by one of the people and in the period. A deleted one while a legal hold keeps it; what retention removed is gone.</summary>
+    internal static IQueryable<FileItem> LibraryFiles(BlueChatDbContext db, Guid tenantId, EDiscoveryQuery q)
+    {
+        var channels = (q.Locations & (RetentionLocations.ChannelMessages | RetentionLocations.ChannelFiles)) != 0;
+        var contents = db.Files.IgnoreQueryFilters().Where(f => f.TenantId == tenantId);
+        if (!string.IsNullOrWhiteSpace(q.Text))
+        {
+            var pattern = LikePattern.Contains(q.Text.Trim());
+            contents = contents.Where(f => EF.Functions.Like(BlueChatDbContext.Fold(f.Name), BlueChatDbContext.Fold(pattern), LikePattern.EscapeCharacter));
+        }
+
+        if (q.SenderIds is { Count: > 0 } senders)
+        {
+            contents = contents.Where(f => senders.Contains(f.VersionBy ?? f.UploadedBy));
+        }
+
+        if (q.From is { } from)
+        {
+            contents = contents.Where(f => (f.VersionAt ?? f.CreatedAt) >= from);
+        }
+
+        if (q.To is { } to)
+        {
+            contents = contents.Where(f => (f.VersionAt ?? f.CreatedAt) < to);
+        }
+
+        var found = contents.Select(f => f.VersionOf ?? f.Id);
+        return db.Files.IgnoreQueryFilters().AsNoTracking().Where(f => channels && f.TenantId == tenantId && f.LibraryAt != null && f.ChannelId != null && f.VersionOf == null
+            && (f.Status == FileStatus.Kept || (f.Status == FileStatus.Ready && f.DeletedAt == null)) && found.Contains(f.Id));
+    }
+
+    /// <summary>These files with where they are and who put their present content in.</summary>
+    internal static IQueryable<EDiscoveryFileDto> Described(BlueChatDbContext db, IQueryable<FileItem> files) =>
+        from f in files
+        join ch in db.Channels.IgnoreQueryFilters() on f.ChannelId equals ch.Id
+        join t in db.Teams.IgnoreQueryFilters() on ch.TeamId equals t.Id
+        select new EDiscoveryFileDto(f.Id, t.Id, t.Name, ch.Id, ch.Name, f.VersionBy ?? f.UploadedBy,
+            db.Users.IgnoreQueryFilters().Where(u => u.Id == (f.VersionBy ?? f.UploadedBy)).Select(u => u.DisplayName).FirstOrDefault() ?? "",
+            f.VersionAt ?? f.CreatedAt, f.Name, f.Size, f.DeletedAt != null, db.Files.IgnoreQueryFilters().Count(v => v.VersionOf == f.Id));
 
     internal static async Task<Dictionary<Guid, Poll>> PollsAsync(BlueChatDbContext db, Guid tenantId, List<Guid> messageIds, CancellationToken ct) =>
         await db.Polls.IgnoreQueryFilters().AsNoTracking().Where(p => p.TenantId == tenantId && messageIds.Contains(p.MessageId)).ToDictionaryAsync(p => p.MessageId, ct);
@@ -175,10 +221,13 @@ public sealed class SearchEDiscoveryHandler(BlueChatDbContext db, ICurrentUser u
 
         var first = newest.Select(m => new EDiscoveryHitDto(m.Id, m.ConversationId, m.Channel ? "channel" : "chat", m.SenderId, m.Sender, m.CreatedAt, m.BodyText,
             m.Deleted, m.Versions, [.. Parts(m.Id, m.BodyText, m.Channel && m.Sequence == 1 ? m.Title : null, m.ForwardedFrom, m.Card)])).ToList();
+        var library = EDiscoveryRules.LibraryFiles(db, user.TenantId, request.Query);
+        var filesTotal = await library.CountAsync(ct);
+        var firstFiles = filesTotal == 0 ? [] : await EDiscoveryRules.Described(db, library.OrderByDescending(f => f.VersionAt ?? f.CreatedAt).Take(100)).ToListAsync(ct);
         // Searching other people's messages is itself audited.
         await audit.WriteAsync(new AuditEntry("ediscovery.search", AuditResult.Success, user.TenantId, user.UserId, Entity: "ediscovery",
-            NewValueJson: JsonSerializer.Serialize(new { request.Query, total })), ct);
-        return new EDiscoveryResultDto(total, first);
+            NewValueJson: JsonSerializer.Serialize(new { request.Query, total, filesTotal })), ct);
+        return new EDiscoveryResultDto(total, first, filesTotal, [.. firstFiles.OrderByDescending(f => f.SavedAt)]);
     }
 }
 
@@ -205,16 +254,23 @@ public sealed class ExportEDiscoveryHandler(BlueChatDbContext db, ICurrentUser u
                                    && (f.Status == FileStatus.Ready || f.Status == FileStatus.Kept)
                                orderby a.MessageId, f.Name
                                select new { a.MessageId, f.Id, f.Name, f.Size, f.ContentType, f.ObjectKey, f.DeletedAt }).ToListAsync(ct)).ToLookup(x => x.MessageId);
+        // Files put straight into a channel's Files tab (BUG-356).
+        var library = await EDiscoveryRules.LibraryFiles(db, user.TenantId, request.Query).OrderBy(f => f.CreatedAt).Take(EDiscoveryRules.MaxExport).ToListAsync(ct);
+        var libraryIds = library.Select(f => f.Id).ToList();
+        var described = libraryIds.Count == 0 ? []
+            : await EDiscoveryRules.Described(db, db.Files.IgnoreQueryFilters().Where(f => libraryIds.Contains(f.Id))).ToDictionaryAsync(f => f.FileId, ct);
         // What each of them held before (T-122), also of a deleted file a hold keeps (BUG-341).
-        var attachedIds = attached.SelectMany(group => group).Select(x => x.Id).Distinct().ToList();
+        var attachedIds = attached.SelectMany(group => group).Select(x => x.Id).Concat(libraryIds).Distinct().ToList();
         var earlier = (await db.Files.IgnoreQueryFilters().AsNoTracking()
             .Where(f => f.TenantId == user.TenantId && f.VersionOf != null && attachedIds.Contains(f.VersionOf.Value) && (f.Status == FileStatus.Ready || f.Status == FileStatus.Kept))
-            .OrderBy(f => f.Version).Select(f => new { FileId = f.VersionOf!.Value, f.Id, f.Name, f.Size, f.ContentType, f.ObjectKey, f.Version, At = f.VersionAt ?? f.CreatedAt })
+            .OrderBy(f => f.Version).Select(f => new { FileId = f.VersionOf!.Value, f.Id, f.Name, f.Size, f.ContentType, f.ObjectKey, f.Version, At = f.VersionAt ?? f.CreatedAt,
+                By = f.VersionBy ?? f.UploadedBy })
             .ToListAsync(ct)).ToLookup(f => f.FileId);
         var included = new Dictionary<Guid, (string Path, byte[] Bytes)>();
         var budget = EDiscoveryRules.MaxAttachmentBytes;
         var contents = attached.SelectMany(group => group).DistinctBy(x => x.Id).Select(f => (f.Id, f.Name, f.Size, f.ObjectKey))
-            .Concat(earlier.SelectMany(group => group).Select(f => (f.Id, f.Name, f.Size, f.ObjectKey))).ToList();
+            .Concat(library.Select(f => (f.Id, f.Name, f.Size, f.ObjectKey)))
+            .Concat(earlier.SelectMany(group => group).Select(f => (f.Id, f.Name, f.Size, f.ObjectKey))).DistinctBy(f => f.Id).ToList();
         foreach (var file in contents)
         {
             if (file.Size > budget)
@@ -275,11 +331,33 @@ public sealed class ExportEDiscoveryHandler(BlueChatDbContext db, ICurrentUser u
         }
 
         var messages = Encoding.UTF8.GetBytes(lines.ToString());
+        var listed = new List<(string Name, byte[] Bytes)> { ("messages.jsonl", messages) };
+        if (library.Count > 0)
+        {
+            var fileLines = new StringBuilder();
+            foreach (var f in library)
+            {
+                var at = described.GetValueOrDefault(f.Id);
+                fileLines.Append(JsonSerializer.Serialize(new
+                {
+                    fileId = f.Id, name = f.Name, size = f.Size, contentType = f.ContentType, teamId = at?.TeamId, teamName = at?.TeamName, channelId = f.ChannelId,
+                    channelName = at?.ChannelName, folderId = f.FolderId, version = f.Version, savedBy = new { id = f.VersionBy ?? f.UploadedBy, name = at?.AuthorName },
+                    savedAt = f.VersionAt ?? f.CreatedAt, deletedAt = f.DeletedAt, path = PathOf(f.Id),
+                    versions = earlier[f.Id].Select(v => new
+                    {
+                        v.Version, fileId = v.Id, name = v.Name, size = v.Size, contentType = v.ContentType, savedBy = new { id = v.By }, savedAt = v.At, path = PathOf(v.Id),
+                    }),
+                }, Json)).Append('\n');
+            }
+
+            listed.Add(("files.jsonl", Encoding.UTF8.GetBytes(fileLines.ToString())));
+        }
+
         var manifest = JsonSerializer.SerializeToUtf8Bytes(new
         {
             createdAt = clock.GetUtcNow(), createdBy = user.UserId, tenantId = user.TenantId, query = request.Query, messages = rows.Count,
-            truncated = rows.Count == EDiscoveryRules.MaxExport,
-            files = new[] { new { name = "messages.jsonl", bytes = (long)messages.Length, sha256 = Convert.ToHexStringLower(SHA256.HashData(messages)) } }
+            libraryFiles = library.Count, truncated = rows.Count == EDiscoveryRules.MaxExport || library.Count == EDiscoveryRules.MaxExport,
+            files = listed.Select(f => new { name = f.Name, bytes = (long)f.Bytes.Length, sha256 = Convert.ToHexStringLower(SHA256.HashData(f.Bytes)) })
                 .Concat(included.Values.Select(f => new { name = f.Path, bytes = (long)f.Bytes.Length, sha256 = Convert.ToHexStringLower(SHA256.HashData(f.Bytes)) })),
             attachmentsLeftOut = contents.Count(f => !included.ContainsKey(f.Id)),
         }, Indented);
@@ -287,7 +365,7 @@ public sealed class ExportEDiscoveryHandler(BlueChatDbContext db, ICurrentUser u
         using var zip = new MemoryStream();
         using (var archive = new ZipArchive(zip, ZipArchiveMode.Create, leaveOpen: true))
         {
-            foreach (var (name, bytes) in new[] { ("messages.jsonl", messages) }.Concat(included.Values.Select(f => (f.Path, f.Bytes))).Append(("manifest.json", manifest)))
+            foreach (var (name, bytes) in listed.Concat(included.Values.Select(f => (f.Path, f.Bytes))).Append(("manifest.json", manifest)))
             {
                 var entry = archive.CreateEntry(name, CompressionLevel.Optimal);
                 await using var stream = entry.Open();
@@ -296,7 +374,7 @@ public sealed class ExportEDiscoveryHandler(BlueChatDbContext db, ICurrentUser u
         }
 
         await audit.WriteAsync(new AuditEntry("ediscovery.export", AuditResult.Success, user.TenantId, user.UserId, Entity: "ediscovery",
-            NewValueJson: JsonSerializer.Serialize(new { request.Query, messages = rows.Count, sha256 = Convert.ToHexStringLower(SHA256.HashData(messages)) })), ct);
+            NewValueJson: JsonSerializer.Serialize(new { request.Query, messages = rows.Count, libraryFiles = library.Count, sha256 = Convert.ToHexStringLower(SHA256.HashData(messages)) })), ct);
         return zip.ToArray();
     }
 

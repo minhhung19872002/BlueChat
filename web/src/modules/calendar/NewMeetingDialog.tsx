@@ -81,6 +81,8 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
   const neverMeets = repeats && end.kind === "until" && !(end.day >= firstDay);
   const rule = neverMeets ? null : withEnd(pattern, end, timeZone);
   const [details, setDetails] = useState(() => plainText(source?.descriptionHtml ?? null));
+  // Where people meet (T-1006): the series' own, so not asked for one occurrence.
+  const [location, setLocation] = useState(source?.location ?? "");
   const [invitees, setInvitees] = useState<Invitee[]>(() => (source?.invitees ?? []).filter((i) => i.userId || i.email).map((i) => ({
     key: i.userId ?? i.email!, label: i.displayName ?? i.email ?? "", userId: i.userId ?? undefined, email: i.userId ? undefined : i.email ?? undefined, required: i.required })));
   // "Add channel" (T-142): one standard or shared channel of a team I am in; private channels cannot hold meetings.
@@ -161,7 +163,7 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
           return;
         }
         const updated = await agenda.send((change) => meetingsApi.update(edit.id, {
-          title: title.trim(), descriptionHtml, startAt: start.toISOString(), endAt: new Date(start.getTime() + minutes * 60_000).toISOString(), timeZone,
+          title: title.trim(), descriptionHtml, ...(location.trim() !== (edit.location ?? "") ? { location: location.trim() } : {}), startAt: start.toISOString(), endAt: new Date(start.getTime() + minutes * 60_000).toISOString(), timeZone,
           recurrence: repeat === "keep" || !series ? edit.recurrence : rule,
           invitees: invitees.map((i) => (i.userId ? { userId: i.userId, required: i.required } : { email: i.email, required: i.required })),
           ...change,
@@ -172,6 +174,7 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
       }
       const input = {
         title: title.trim(), descriptionHtml: details.trim() ? `<p>${escapeHtml(details.trim())}</p>` : null,
+        ...(location.trim() ? { location: location.trim() } : {}),
         startAt: start.toISOString(), endAt: new Date(start.getTime() + minutes * 60_000).toISOString(), timeZone,
         recurrence: rule,
         invitees: invitees.map((i) => (i.userId ? { userId: i.userId, required: i.required } : { email: i.email, required: i.required })),
@@ -196,7 +199,7 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
   const dated = !!date && !!time && !when.problem && !neverMeets;
   const ready = !created && title.trim().length > 0 && dated;
   const canSend = ready && (!!edit || (!roomChoice.busy && !labelMissing));
-  const typed = title.trim().length > 0 || details.trim().length > 0 || invitees.length > 0 || agenda.changed;
+  const typed = title.trim().length > 0 || details.trim().length > 0 || location.trim().length > 0 || invitees.length > 0 || agenda.changed;
   useSendShortcuts({ active: !created, ready, typed, send: create, onClose, discardPrompt: t("meeting.discardDraft") });
 
   if (created) {
@@ -206,6 +209,7 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
         <p>{created.meeting.title}</p>
         {error && <p role="alert">{error}</p>}
         <MeetingJoinFacts meetingId={created.meeting.id} joinCode={created.meeting.joinCode} passcode={created.passcode} link={created.link} />
+        {created.meeting.location && <dl><dt>{t("meeting.location")}</dt><dd>{created.meeting.location}</dd></dl>}
         {created.meeting.roomName && <dl><dt>{t("meeting.room")}</dt><dd>{created.meeting.roomName}</dd></dl>}
         <p className="bc-meeting-hint">{t("meeting.joinInfoLater")}</p>
         <button type="button" onClick={onClose}>{t("meeting.done")}</button>
@@ -293,6 +297,7 @@ export function NewMeetingDialog({ day, startMinute, timeZone, onClose, onCreate
           {channels.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
         </select>
       </label>}
+      {!one && <label>{t("meeting.location")}<input value={location} maxLength={256} title={t("meeting.locationHint")} onChange={(e) => setLocation(e.target.value)} /></label>}
       <label>{t("meeting.details")}<textarea value={details} maxLength={4000} onChange={(e) => setDetails(e.target.value)} /></label>
       {!one && (owner || notesAllowed) && agenda.field(named, invitees.some((i) => !i.userId), () => { if (canSend) void create(); })}
       {error && <p role="alert">{error}</p>}

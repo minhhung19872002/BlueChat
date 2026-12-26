@@ -2105,6 +2105,9 @@ public sealed class Meeting : Entity
 
     public string? DescriptionHtml { get; set; }
 
+    /// <summary>Where people meet, as the organiser wrote it (T-1006); a booked room (<see cref="RoomId"/>) is kept apart.</summary>
+    public string? Location { get; set; }
+
     public DateTimeOffset StartAt { get; set; }
 
     public DateTimeOffset EndAt { get; set; }

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using BlueChat.Domain;
+using BlueChat.Infrastructure.Compliance;
 using BlueChat.Infrastructure.Configuration;
 using BlueChat.Infrastructure.Persistence;
 using BlueChat.Infrastructure.Storage;
@@ -16,7 +17,7 @@ namespace BlueChat.Infrastructure.Calls;
 /// notice says it has expired). Its owner is mailed and may recover it for <see cref="ExpiredRecoveryDays"/> days (T-886; Microsoft Support
 /// "Start, stop, and find meeting recordings in Microsoft Teams", read 2026-12-21: "The owner of the recording will get an email when it
 /// expires. At that point, they'll have up to 90 days to recover it from the recycle bin."); then every file and the manifest are deleted
-/// from the recordings bucket. Rows are claimed with SKIP LOCKED, so several API nodes can run it.
+/// from the recordings bucket, unless a legal hold covers the recording (BUG-355): then they stay, seen by no one, until none does. Rows are claimed with SKIP LOCKED, so several API nodes can run it.
 /// </summary>
 public sealed class RecordingExpiry(BlueChatDbContext db, IObjectStore store, BcSettings settings, TimeProvider clock,
     ILogger<RecordingExpiry> log)
@@ -59,7 +60,7 @@ public sealed class RecordingExpiry(BlueChatDbContext db, IObjectStore store, Bc
                 """).IgnoreQueryFilters().ToListAsync(ct);
         foreach (var recording in stale)
         {
-            await DeleteFilesAsync(store, settings, recording, ct);
+            await DropFilesAsync(db, store, settings, recording, now, ct);
             recording.TrashedAt = null;
         }
 
@@ -74,7 +75,7 @@ public sealed class RecordingExpiry(BlueChatDbContext db, IObjectStore store, Bc
                 """).IgnoreQueryFilters().ToListAsync(ct);
         foreach (var recording in trashed)
         {
-            await DeleteFilesAsync(store, settings, recording, ct);
+            await DropFilesAsync(db, store, settings, recording, now, ct);
             recording.Status = RecordingStatus.Deleted;
         }
 
@@ -85,7 +86,31 @@ public sealed class RecordingExpiry(BlueChatDbContext db, IObjectStore store, Bc
             await MailOwnerAsync(recording, now, ct);
         }
 
-        return Math.Max(Math.Max(rows.Count, trashed.Count), stale.Count);
+        return Math.Max(Math.Max(Math.Max(rows.Count, trashed.Count), stale.Count), await RemoveReleasedAsync(now, ct));
+    }
+
+    /// <summary>Recordings gone while a hold covered them, now that none does: their files go (BUG-355). Such a row still names its files.</summary>
+    private async Task<int> RemoveReleasedAsync(DateTimeOffset now, CancellationToken ct)
+    {
+        var most = 0;
+        var kept = db.Recordings.IgnoreQueryFilters().Where(r => r.DeletedAt == null && r.Manifest != "{}"
+            && (r.Status == RecordingStatus.Deleted || (r.Status == RecordingStatus.Expired && r.TrashedAt == null)));
+        foreach (var tenantId in await kept.Select(r => r.TenantId).Distinct().ToListAsync(ct))
+        {
+            var (users, teams) = RetentionRules.Held(await db.LegalHolds.IgnoreQueryFilters().AsNoTracking()
+                .Where(hold => hold.TenantId == tenantId && hold.DeletedAt == null).ToListAsync(ct), now);
+            var held = RetentionRules.HeldRecordings(db, tenantId, users, teams).Select(r => r.Id);
+            var released = await kept.Where(r => r.TenantId == tenantId && !held.Contains(r.Id)).OrderBy(r => r.Id).Take(BatchSize).ToListAsync(ct);
+            foreach (var recording in released)
+            {
+                await DeleteFilesAsync(store, settings, recording, ct);
+            }
+
+            await db.SaveChangesAsync(ct);
+            most = Math.Max(most, released.Count);
+        }
+
+        return most;
     }
 
     /// <summary>"The owner of the recording will get an email when it expires" (T-886): the meeting's organiser, or who recorded a call.</summary>
@@ -126,8 +151,18 @@ public sealed class RecordingExpiry(BlueChatDbContext db, IObjectStore store, Bc
         }
     }
 
-    /// <summary>Every file of a recording and its manifest, out of the recordings bucket (expiry, and deleting a recap, T-340).</summary>
-    public static async Task DeleteFilesAsync(IObjectStore store, BcSettings settings, Recording recording, CancellationToken ct)
+    /// <summary>The files of a recording that is gone for its people (expiry, and deleting a recap, T-340): deleted, or left where they are while
+    /// a legal hold covers it.</summary>
+    public static async Task DropFilesAsync(BlueChatDbContext db, IObjectStore store, BcSettings settings, Recording recording, DateTimeOffset now, CancellationToken ct)
+    {
+        if (!await RetentionRules.HoldsAsync(db, recording, now, ct))
+        {
+            await DeleteFilesAsync(store, settings, recording, ct);
+        }
+    }
+
+    /// <summary>Every file of a recording and its manifest, out of the recordings bucket.</summary>
+    private static async Task DeleteFilesAsync(IObjectStore store, BcSettings settings, Recording recording, CancellationToken ct)
     {
         foreach (var file in Files(recording.Manifest).Append(RecordingSession.ManifestFile))
         {

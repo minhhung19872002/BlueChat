@@ -21,7 +21,8 @@ public sealed record ICalendarEvent(
     string? OrganizerName,
     IReadOnlyList<ICalendarAttendee> Attendees,
     DateTimeOffset? RecurrenceId = null,
-    IReadOnlyList<DateTimeOffset>? ExDates = null);
+    IReadOnlyList<DateTimeOffset>? ExDates = null,
+    string? Location = null);
 
 /// <summary>
 /// iCalendar invitations (RFC 5545) carried as iTIP messages (RFC 5546) by e-mail (iMIP, RFC 6047): METHOD:REQUEST for a
@@ -79,7 +80,12 @@ public static class ICalendar
         if (e.Url is { Length: > 0 } url)
         {
             lines.Add($"URL:{url}");
-            lines.Add($"LOCATION:{Text(url)}");
+        }
+
+        // Where people meet (T-1006); an online meeting's place is its link.
+        if ((e.Location is { Length: > 0 } ? e.Location : e.Url) is { Length: > 0 } place)
+        {
+            lines.Add($"LOCATION:{Text(place)}");
         }
 
         lines.Add($"ORGANIZER{Cn(e.OrganizerName)}:mailto:{e.OrganizerEmail}");

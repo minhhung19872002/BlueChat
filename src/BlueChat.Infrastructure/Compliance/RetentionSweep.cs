@@ -170,6 +170,24 @@ public static class RetentionRules
                     : db.ConversationMembers.IgnoreQueryFilters().Any(cm => cm.ConversationId == c.Id && users.Contains(cm.UserId))))));
     }
 
+    /// <summary>The recordings (deleted and expired ones too) that people or teams under a hold keep, by the chat of their call as for files (BUG-355).</summary>
+    public static IQueryable<Recording> HeldRecordings(BlueChatDbContext db, Guid tenantId, IReadOnlyCollection<Guid> heldUsers, IReadOnlyCollection<Guid> heldTeams)
+    {
+        var (users, teams) = (heldUsers.ToList(), heldTeams.ToList());
+        return db.Recordings.IgnoreQueryFilters().Where(r => r.TenantId == tenantId
+            && db.Conversations.IgnoreQueryFilters().Any(c => c.Id == r.ConversationId && (c.Type == ConversationType.ChannelThread
+                ? c.TeamId != null && teams.Contains(c.TeamId.Value)
+                : db.ConversationMembers.IgnoreQueryFilters().Any(cm => cm.ConversationId == c.Id && users.Contains(cm.UserId)))));
+    }
+
+    /// <summary>Whether a hold of its organisation covers this recording now.</summary>
+    public static async Task<bool> HoldsAsync(BlueChatDbContext db, Recording recording, DateTimeOffset now, CancellationToken ct)
+    {
+        var (users, teams) = Held(await db.LegalHolds.IgnoreQueryFilters().AsNoTracking()
+            .Where(h => h.TenantId == recording.TenantId && h.DeletedAt == null).ToListAsync(ct), now);
+        return (users.Count > 0 || teams.Count > 0) && await HeldRecordings(db, recording.TenantId, users, teams).AnyAsync(r => r.Id == recording.Id, ct);
+    }
+
     /// <summary>Which of these files a hold of their organisation covers now.</summary>
     public static async Task<HashSet<Guid>> HeldAmongAsync(BlueChatDbContext db, Guid tenantId, IReadOnlyCollection<Guid> fileIds, DateTimeOffset now, CancellationToken ct)
     {

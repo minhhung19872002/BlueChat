@@ -56,7 +56,9 @@ public sealed record MeetingDto(
     // A webinar not published yet (T-860): its organiser's draft.
     bool EventDraft = false,
     // Who organises it (T-961).
-    string? OrganizerName = null);
+    string? OrganizerName = null,
+    // Where people meet (T-1006), beside the room it booked.
+    string? Location = null);
 
 /// <summary>A new meeting, its passcode and the link to share (T-1000), which lets in without typing it; <see cref="GetMeetingJoinInfo"/> gives them again.</summary>
 public sealed record CreatedMeetingDto(MeetingDto Meeting, string Passcode, string Link);
@@ -118,6 +120,12 @@ public static class MeetingRules
         return $"pbkdf2${Iterations}${Convert.ToBase64String(salt)}${Convert.ToBase64String(hash)}";
     }
 
+    public const int MaxLocation = 256;
+
+    /// <summary>A place on one line, as every calendar shows it; none when nothing is left.</summary>
+    public static string? CleanLocation(string? location) =>
+        string.Join(' ', (location ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)) is { Length: > 0 } place ? place : null;
+
     /// <summary>The same allow-list as message bodies (a webinar's description is shown to anyone with its link, BUG-078).</summary>
     public static string? CleanDescription(string? html) => string.IsNullOrWhiteSpace(html) ? null
         : BlueChat.Infrastructure.Chat.MessageContent.FromHtml(html, new Dictionary<Guid, string?>()).Html is { Length: > 0 } clean ? clean : null;
@@ -169,9 +177,11 @@ public sealed record CreateMeeting(
     Guid? TemplateId = null,
     Guid? LabelId = null,
     bool Instant = false,
-    string? AgendaHtml = null)
+    string? AgendaHtml = null,
+    string? Location = null)
     : MeetingInput(Title, DescriptionHtml, StartAt, EndAt, TimeZone, Recurrence, Invitees), IRequest<CreatedMeetingDto>;
 
+/// <param name="Location">Where people meet (T-1006): null leaves it as it is, empty takes it away.</param>
 public sealed record UpdateMeeting(
     Guid MeetingId,
     string Title,
@@ -182,7 +192,8 @@ public sealed record UpdateMeeting(
     string? Recurrence,
     IReadOnlyList<MeetingInviteeInput> Invitees,
     string? AgendaHtml = null,
-    int AgendaVersion = 0)
+    int AgendaVersion = 0,
+    string? Location = null)
     : MeetingInput(Title, DescriptionHtml, StartAt, EndAt, TimeZone, Recurrence, Invitees), IRequest<MeetingDto>;
 
 public sealed record GetMeeting(Guid MeetingId) : IRequest<MeetingDto>;
@@ -230,6 +241,7 @@ public sealed class CreateMeetingValidator : MeetingInputValidator<CreateMeeting
         // One channel, given whole (team and channel), or none.
         RuleFor(x => x).Must(x => (x.TeamId is null) == (x.ChannelId is null)).WithErrorCode("meeting_channel_invalid");
         RuleFor(x => x.AgendaHtml).MaximumLength(BlueChat.Infrastructure.Chat.MessageContent.MaxHtmlLength).WithErrorCode("note_invalid");
+        RuleFor(x => x.Location).MaximumLength(MeetingRules.MaxLocation);
     }
 }
 
@@ -238,6 +250,7 @@ public sealed class UpdateMeetingValidator : MeetingInputValidator<UpdateMeeting
     public UpdateMeetingValidator(TimeProvider clock) : base(clock)
     {
         RuleFor(x => x.AgendaHtml).MaximumLength(BlueChat.Infrastructure.Chat.MessageContent.MaxHtmlLength).WithErrorCode("note_invalid");
+        RuleFor(x => x.Location).MaximumLength(MeetingRules.MaxLocation);
         RuleFor(x => x.AgendaVersion).GreaterThanOrEqualTo(0);
     }
 }
@@ -317,7 +330,8 @@ public sealed class MeetingAccess(BlueChatDbContext db, ICurrentUser currentUser
                 RoomId: m.RoomId is { } room && rooms.ContainsKey(room) ? room : null, RoomName: m.RoomId is { } named ? rooms.GetValueOrDefault(named) : null,
                 GreenRoom: m.Type == MeetingType.Scheduled && MeetingOptionsDto.Read(m.Options).GreenRoom,
                 ManagesAttendeeView: m.Type == MeetingType.Scheduled && MeetingOptionsDto.Read(m.Options).ManageAttendeeView,
-                MyCategories: categories.GetValueOrDefault(m.Id, []), EventDraft: drafts.Contains(m.Id), OrganizerName: names.GetValueOrDefault(m.OrganizerId));
+                MyCategories: categories.GetValueOrDefault(m.Id, []), EventDraft: drafts.Contains(m.Id), OrganizerName: names.GetValueOrDefault(m.OrganizerId),
+                Location: m.Location);
         }).ToList();
     }
 
@@ -424,6 +438,7 @@ public sealed class CreateMeetingHandler(BlueChatDbContext db, ICurrentUser curr
                 OrganizerId = currentUser.UserId,
                 Title = request.Title.Trim(),
                 DescriptionHtml = MeetingRules.CleanDescription(request.DescriptionHtml),
+                Location = MeetingRules.CleanLocation(request.Location),
                 StartAt = request.StartAt.ToUniversalTime(), // timestamptz holds UTC; the time zone is kept apart
                 EndAt = request.EndAt.ToUniversalTime(),
                 TimeZone = request.TimeZone,
@@ -515,6 +530,11 @@ public sealed class UpdateMeetingHandler(BlueChatDbContext db, MeetingAccess acc
         var reshaped = meeting.Recurrence is not null && (moved || meeting.Recurrence != request.Recurrence || meeting.TimeZone != request.TimeZone);
         meeting.Title = request.Title.Trim();
         meeting.DescriptionHtml = MeetingRules.CleanDescription(request.DescriptionHtml);
+        if (request.Location is not null)
+        {
+            meeting.Location = MeetingRules.CleanLocation(request.Location);
+        }
+
         meeting.StartAt = request.StartAt.ToUniversalTime();
         meeting.EndAt = request.EndAt.ToUniversalTime();
         meeting.TimeZone = request.TimeZone;

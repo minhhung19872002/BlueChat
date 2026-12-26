@@ -579,6 +579,7 @@ export function CalendarWorkspace() {
                   <strong>{m.title}</strong>
                   {m.type === WEBINAR && <span className="bc-calendar-tag">{t("webinar.title")}</span>}
                   {m.type === TOWN_HALL && <span className="bc-calendar-tag">{t(m.eventStartedAt ? "townHall.live" : "townHall.title")}</span>}
+                  {m.location && <span className="bc-calendar-tag">{t("meeting.atPlace", { name: m.location })}</span>}
                   {m.roomName && <span className="bc-calendar-tag">{t("meeting.inRoom", { name: m.roomName })}</span>}
                   {m.recurrence && <span className="bc-calendar-tag bc-calendar-repeat">{repeatOf(m, m.recurrence)}</span>}
                   {m.cancelled && <span className="bc-calendar-tag">{t("meeting.cancelled")}</span>}

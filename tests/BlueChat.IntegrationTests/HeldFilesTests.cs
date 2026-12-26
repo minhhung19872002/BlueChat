@@ -4,10 +4,12 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using BlueChat.Domain;
+using BlueChat.Infrastructure.Calls;
 using BlueChat.Infrastructure.Compliance;
 using BlueChat.Infrastructure.Configuration;
 using BlueChat.Infrastructure.Files;
 using BlueChat.Infrastructure.Storage;
+using BlueChat.Media.Recording;
 using BlueChat.TestSupport;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -198,5 +200,126 @@ public sealed class HeldFilesTests(StackFixture stack)
         await PassHoldAsync(officer, hold);
         await CleanAsync(DateTimeOffset.UtcNow);
         (await StoredAsync(ann.Tenant, held)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Recordings_gone_from_a_held_persons_chat_keep_their_files_until_the_hold_is_over()
+    {
+        // BUG-355: deleted from the recycle bin, or past the days to recover an expired one.
+        var tenant = "held-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = await PersonAsync(tenant, "Ann");
+        var ben = await PersonAsync(tenant, "Ben");
+        var cy = await PersonAsync(tenant, "Cy");
+        var officer = await PersonAsync(tenant, "Olga", ["Chat.ComplianceReader"]);
+        var held = (await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = ben.Id }))).GetProperty("id").GetGuid();
+        var free = (await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = cy.Id }))).GetProperty("id").GetGuid();
+        var hold = await HoldAsync(officer, [ben.Id], []);
+        var now = DateTimeOffset.UtcNow;
+
+        Recording New(Guid chat, RecordingStatus status, int daysGone) => new()
+        {
+            CallId = Guid.NewGuid(), ConversationId = chat, StartedBy = ann.Id, RecorderId = "rec-0", Status = status, EndedAt = now, DurationMs = 1000,
+            TrashedAt = now.AddDays(-daysGone), Manifest = """{"version":1,"durationMs":1000,"streams":[{"file":"audio-a.webm","kind":"audio"}]}""",
+        };
+        var binned = New(held, RecordingStatus.Trashed, RecordingExpiry.TrashDays + 1);
+        var expired = New(held, RecordingStatus.Expired, RecordingExpiry.ExpiredRecoveryDays + 1);
+        var other = New(free, RecordingStatus.Trashed, RecordingExpiry.TrashDays + 1);
+        Recording[] all = [binned, expired, other];
+        var (scope, db) = stack.Db(ann.Tenant);
+        await using var _ = scope;
+        var store = scope.ServiceProvider.GetRequiredService<IObjectStore>();
+        var bucket = scope.ServiceProvider.GetRequiredService<BcSettings>().RecordingsBucket;
+        string Key(Recording r) => RecorderProtocol.ObjectKey(ann.Tenant, r.Id, "audio-a.webm");
+        db.Calls.AddRange(all.Select(r => new Call { Id = r.CallId, ConversationId = r.ConversationId, StartedBy = ann.Id, NodeId = "node-held", State = CallState.Ended, EndedAt = now }));
+        db.Recordings.AddRange(all);
+        await db.SaveChangesAsync();
+        foreach (var recording in all)
+        {
+            await store.PutAsync(bucket, Key(recording), "sound"u8.ToArray(), "audio/webm", CancellationToken.None);
+        }
+
+        async Task<bool> StoredFileAsync(Recording r)
+        {
+            await using var stored = await store.GetAsync(bucket, Key(r), CancellationToken.None);
+            return stored is not null;
+        }
+
+        async Task ExpireAsync()
+        {
+            await using var run = stack.Api.Services.CreateAsyncScope();
+            await run.ServiceProvider.GetRequiredService<RecordingExpiry>().RunAsync(DateTimeOffset.UtcNow, CancellationToken.None);
+        }
+
+        await ExpireAsync();
+        (await StoredFileAsync(other)).Should().BeFalse("no hold covers that chat");
+        (await StoredFileAsync(binned)).Should().BeTrue();
+        (await StoredFileAsync(expired)).Should().BeTrue();
+        // For its people it is as gone as any other, and does not say what is kept.
+        foreach (var (recording, status) in new[] { (binned, RecordingStatus.Deleted), (expired, RecordingStatus.Expired) })
+        {
+            var seen = await DataAsync(await ann.Client.GetAsync($"/api/v1/recordings/{recording.Id}"));
+            ((RecordingStatus)seen.GetProperty("status").GetInt32()).Should().Be(status);
+            seen.GetProperty("manifest").TryGetProperty("streams", out var _).Should().BeFalse();
+            (await ann.Client.GetAsync($"/api/v1/recordings/{recording.Id}/files/audio-a.webm")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+            (await ann.Client.PostAsync($"/api/v1/recordings/{recording.Id}/restore", null)).StatusCode.Should().Be(HttpStatusCode.Conflict);
+        }
+
+        await DataAsync(await officer.Client.PostAsync($"/api/v1/admin/compliance/holds/{hold}/release", null));
+        await ExpireAsync();
+        (await StoredFileAsync(binned)).Should().BeTrue("a released hold still keeps for its delay");
+        await PassDelayAsync(ann.Tenant, hold);
+        await ExpireAsync();
+        (await StoredFileAsync(binned)).Should().BeFalse();
+        (await StoredFileAsync(expired)).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task A_search_finds_files_put_straight_into_a_channels_files_tab_and_the_export_carries_them()
+    {
+        // BUG-356: such a file has no message, so a search of messages never met it.
+        var tenant = "held-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = await PersonAsync(tenant, "Ann");
+        var officer = await PersonAsync(tenant, "Olga", ["Chat.ComplianceReader"]);
+        var place = await TeamAsync(ann, "Legal");
+        var file = await LibraryAsync(ann, place, "Merger terms.txt", "first");
+        await LibraryAsync(ann, place, "Lunch.txt", "soup");
+        const RetentionLocations Where = RetentionLocations.Chats | RetentionLocations.ChannelMessages;
+        async Task<JsonElement> SearchAsync(object query) =>
+            await DataAsync(await officer.Client.PostAsJsonAsync("/api/v1/admin/compliance/ediscovery/search", query));
+
+        var found = await SearchAsync(new { text = "MERGER", locations = (int)Where });
+        found.GetProperty("total").GetInt32().Should().Be(0);
+        found.GetProperty("filesTotal").GetInt32().Should().Be(1);
+        var hit = found.GetProperty("files").EnumerateArray().Single();
+        hit.GetProperty("fileId").GetGuid().Should().Be(file);
+        hit.GetProperty("teamName").GetString().Should().Be("Legal");
+        hit.GetProperty("channelName").GetString().Should().Be("General");
+        hit.GetProperty("authorName").GetString().Should().Be("Ann");
+        (await SearchAsync(new { text = "merger", locations = (int)RetentionLocations.Chats })).GetProperty("filesTotal").GetInt32().Should().Be(0, "only chats were asked for");
+        (await SearchAsync(new { senderIds = new[] { ann.Id }, locations = (int)Where })).GetProperty("filesTotal").GetInt32().Should().Be(2);
+        (await SearchAsync(new { senderIds = new[] { officer.Id }, locations = (int)Where })).GetProperty("filesTotal").GetInt32().Should().Be(0);
+        (await SearchAsync(new { text = "merger", to = DateTimeOffset.UtcNow.AddDays(-1), locations = (int)Where })).GetProperty("filesTotal").GetInt32().Should().Be(0);
+
+        // Deleted: gone for a search too, unless a hold keeps it.
+        await HoldAsync(officer, [], [place.Team]);
+        await DataAsync(await ann.Client.DeleteAsync($"/api/v1/files/{file}"));
+        await CleanAsync(DateTimeOffset.UtcNow.AddDays(1));
+        (await SearchAsync(new { text = "merger", locations = (int)Where })).GetProperty("files").EnumerateArray().Single().GetProperty("deleted").GetBoolean().Should().BeTrue();
+
+        var bytes = await (await officer.Client.PostAsJsonAsync("/api/v1/admin/compliance/ediscovery/export", new { text = "merger", locations = (int)Where })).Content.ReadAsByteArrayAsync();
+        using var zip = new ZipArchive(new MemoryStream(bytes));
+        async Task<string> ReadAsync(string name)
+        {
+            await using var stream = zip.GetEntry(name)!.Open();
+            return await new StreamReader(stream).ReadToEndAsync();
+        }
+
+        var line = JsonDocument.Parse((await ReadAsync("files.jsonl")).Trim()).RootElement;
+        line.GetProperty("name").GetString().Should().Be("Merger terms.txt");
+        line.GetProperty("deletedAt").ValueKind.Should().Be(JsonValueKind.String);
+        (await ReadAsync(line.GetProperty("path").GetString()!)).Should().Be("first");
+        var manifest = JsonDocument.Parse(await ReadAsync("manifest.json")).RootElement;
+        manifest.GetProperty("libraryFiles").GetInt32().Should().Be(1);
+        manifest.GetProperty("files").EnumerateArray().Select(f => f.GetProperty("name").GetString()).Should().Contain("files.jsonl");
     }
 }

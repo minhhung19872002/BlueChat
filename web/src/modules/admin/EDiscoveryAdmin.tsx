@@ -38,7 +38,7 @@ export function EDiscoveryAdmin() {
         <label><input type="checkbox" checked={chats} onChange={(e) => setChats(e.target.checked)} />{t("admin.compliance.chats")}</label>
         <label><input type="checkbox" checked={channels} onChange={(e) => setChannels(e.target.checked)} />{t("admin.compliance.channels")}</label>
         <button type="submit" disabled={!text.trim() || (!chats && !channels)}>{t("admin.ediscovery.search")}</button>
-        <button type="button" disabled={!search.data || search.data.total === 0} onClick={() => download.mutate(query())}>{t("admin.ediscovery.export")}</button>
+        <button type="button" disabled={!search.data || search.data.total + (search.data.filesTotal ?? 0) === 0} onClick={() => download.mutate(query())}>{t("admin.ediscovery.export")}</button>
       </form>
       {failed && <p role="alert">{failed instanceof ApiError && failed.title ? failed.title : t("error.generic")}</p>}
       {search.data && <>
@@ -53,6 +53,17 @@ export function EDiscoveryAdmin() {
                 ? t("admin.ediscovery.forwardedFrom", { name: part.writerName }) : t(`admin.ediscovery.part.${part.kind}`)}:</small> {[part.subject, part.text].filter(Boolean).join(" · ")}</div>)}</td>
           </tr>)}</tbody>
         </table>
+        {(search.data.files ?? []).length > 0 && <>
+          <p role="status">{t("admin.ediscovery.foundFiles", { count: search.data.filesTotal ?? 0 })}</p>
+          <table className="bc-admin-table">
+            <thead><tr><th>{t("admin.audit.time")}</th><th>{t("admin.ediscovery.savedBy")}</th><th>{t("admin.ediscovery.where")}</th><th>{t("admin.ediscovery.part.file")}</th></tr></thead>
+            <tbody>{search.data.files!.map((f) => <tr key={f.fileId}>
+              <td>{when.format(new Date(f.savedAt))}</td><td>{f.authorName}</td><td>{f.teamName} · {f.channelName}</td>
+              <td>{f.name}{f.deleted && <> <span className="bc-admin-badge">{t("admin.ediscovery.deleted")}</span></>}
+                {f.versions > 0 && <> <span className="bc-admin-badge">{t("admin.ediscovery.versions", { count: f.versions })}</span></>}</td>
+            </tr>)}</tbody>
+          </table>
+        </>}
       </>}
     </section>
   );

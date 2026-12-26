@@ -35,6 +35,9 @@ export const complianceApi = {
 };
 
 export interface EDiscoveryQuery { text?: string; senderIds?: string[]; from?: string; to?: string; locations: number }
+/** A file put straight into a channel's Files tab, without a post (BUG-356). */
+export interface EDiscoveryFile { fileId: string; teamId: string; teamName: string; channelId: string; channelName: string; authorId: string; authorName: string;
+  savedAt: string; name: string; size: number; deleted: boolean; versions: number }
 export interface EDiscoveryHit { messageId: string; conversationId: string; where: string; senderId: string; senderName: string; sentAt: string; text: string;
   deleted: boolean; versions: number;
   /** What the message carries beside its own text (BUG-301): a post's subject, forwarded copies, poll answers, card words, file names. */
@@ -42,7 +45,7 @@ export interface EDiscoveryHit { messageId: string; conversationId: string; wher
 export interface EDiscoveryPart { kind: "subject" | "forwarded" | "poll" | "card" | "file"; text: string; subject?: string | null; writerName?: string | null; sentAt?: string | null }
 
 export const ediscoveryApi = {
-  search: (q: EDiscoveryQuery) => request<{ total: number; first: EDiscoveryHit[] }>("POST", "/api/v1/admin/compliance/ediscovery/search", q),
+  search: (q: EDiscoveryQuery) => request<{ total: number; first: EDiscoveryHit[]; filesTotal?: number; files?: EDiscoveryFile[] }>("POST", "/api/v1/admin/compliance/ediscovery/search", q),
   /** The export is a ZIP: fetched as bytes (a POST carries the query and the session's CSRF header). */
   export: async (q: EDiscoveryQuery): Promise<Blob> => {
     const res = await fetch(`${config().apiUrl}/api/v1/admin/compliance/ediscovery/export`, {

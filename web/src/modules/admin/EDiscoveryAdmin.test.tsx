@@ -44,4 +44,16 @@ describe("eDiscovery admin", () => {
     expect(rows[0]).toBe("Forwarded from Bob: Merger · keep the merger quiet");
     expect(rows[1]).toContain("Poll answers: Merger town · Home");
   });
+
+  it("lists files of channels' Files tabs and exports them without any message (BUG-356)", async () => {
+    ediscovery.search.mockResolvedValue({ total: 0, first: [], filesTotal: 1, files: [{ fileId: "f", teamId: "t", teamName: "Legal", channelId: "c", channelName: "Deals",
+      authorId: "u", authorName: "Bob", savedAt: "2026-12-06T08:00:00Z", name: "merger.docx", size: 10, deleted: true, versions: 2 }] });
+    render(<QueryClientProvider client={new QueryClient()}><EDiscoveryAdmin /></QueryClientProvider>);
+    fireEvent.change(screen.getByLabelText("Words"), { target: { value: "merger" } });
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    expect(await screen.findByText("1 file found in channels' Files tabs (the newest 100 shown).")).toBeTruthy();
+    const row = screen.getByText("Legal · Deals").closest("tr")!;
+    expect(row.lastElementChild!.textContent).toBe("merger.docx deleted 2 earlier versions");
+    expect((screen.getByRole("button", { name: "Download results" }) as HTMLButtonElement).disabled).toBe(false);
+  });
 });

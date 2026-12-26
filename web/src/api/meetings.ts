@@ -65,6 +65,8 @@ export interface Meeting {
   /** The organisation's room it booked (T-511). */
   roomId?: string | null;
   roomName?: string | null;
+  /** Where people meet, as the organiser wrote it (T-1006). */
+  location?: string | null;
 }
 
 /** One of the organisation's meeting rooms (T-511); `available` when asked for a time: whether no other meeting books it then. */
@@ -90,6 +92,8 @@ export interface MeetingInput {
   /** The agenda (T-991): the meeting's shared notes, saved with it; when changing a meeting, with the version of the notes it was written from. */
   agendaHtml?: string;
   agendaVersion?: number;
+  /** Where people meet (T-1006); when changing a meeting, empty takes it away. */
+  location?: string;
 }
 
 /** Meeting options (T-148); enums as the server names them. */
@@ -400,7 +404,7 @@ export const meetingsApi = {
   /** A new meeting, its passcode and the link to share. */
   create: (input: MeetingInput) => request<{ meeting: Meeting; passcode: string; link: string }>("POST", "/api/v1/meetings", input),
   /** "Send update" (T-796): my meeting's new title, times, details and invitees; the invitees still invited are told it changed. */
-  update: (id: string, input: Pick<MeetingInput, "title" | "descriptionHtml" | "startAt" | "endAt" | "timeZone" | "recurrence" | "invitees">) =>
+  update: (id: string, input: Pick<MeetingInput, "title" | "descriptionHtml" | "startAt" | "endAt" | "timeZone" | "recurrence" | "invitees" | "location">) =>
     request<Meeting>("PUT", `/api/v1/meetings/${id}`, input),
   options: (id: string) => request<MeetingOptions>("GET", `/api/v1/meetings/${id}/options`),
   /** "Provide CART captions" > "Copy link" (T-793): the captioner's link, null while the option is off. */

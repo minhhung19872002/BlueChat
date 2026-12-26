@@ -845,6 +845,18 @@ public sealed class MeetingsTests(StackFixture stack)
         calendars.Should().Contain(c => c.Contains("METHOD:CANCEL") && c.Contains("RECURRENCE-ID;TZID=Asia/Ho_Chi_Minh:20270111T090000"));
         calendars.Should().Contain(c => c.Contains("METHOD:REQUEST") && c.Contains("RECURRENCE-ID;TZID=Asia/Ho_Chi_Minh:20270118T090000")
             && c.Contains("DTSTART;TZID=Asia/Ho_Chi_Minh:20270119T100000"));
+
+        // The series' mail says how it repeats, in words (BUG-353); those about one occurrence do not.
+        using var mailbox = new HttpClient { BaseAddress = stack.MailApi };
+        var found = await mailbox.GetFromJsonAsync<JsonElement>($"/api/v1/search?query={Uri.EscapeDataString("to:" + guest)}");
+        var said = new List<string>();
+        foreach (var mail in found.GetProperty("messages").EnumerateArray())
+        {
+            var message = await mailbox.GetFromJsonAsync<JsonElement>($"/api/v1/message/{mail.GetProperty("ID").GetString()}");
+            said.Add(message.GetProperty("Text").GetString() + message.GetProperty("HTML").GetString());
+        }
+
+        said.Should().ContainSingle(m => m.Contains("Every week on Monday, 4 times")).Which.Split("Every week on Monday, 4 times").Should().HaveCount(3, "in the text and in the page");
     }
 
     [Fact]

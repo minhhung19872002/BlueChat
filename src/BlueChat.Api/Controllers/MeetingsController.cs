@@ -14,9 +14,10 @@ public sealed class MeetingsController(IMediator mediator) : ControllerBase
 {
     /// <param name="AgendaHtml">The agenda (T-991): the meeting's shared notes, from the start or changed with the meeting; null leaves them alone.</param>
     /// <param name="AgendaVersion">When changing a meeting: the version of the notes the agenda was written from.</param>
+    /// <param name="Location">Where people meet (T-1006); when changing a meeting, null leaves it as it is and empty takes it away.</param>
     public sealed record MeetingBody(string Title, string? DescriptionHtml, DateTimeOffset StartAt, DateTimeOffset EndAt, string TimeZone,
         string? Recurrence, IReadOnlyList<MeetingInviteeInput>? Invitees, Guid? TeamId = null, Guid? ChannelId = null, Guid? TemplateId = null,
-        Guid? LabelId = null, bool Instant = false, string? AgendaHtml = null, int AgendaVersion = 0);
+        Guid? LabelId = null, bool Instant = false, string? AgendaHtml = null, int AgendaVersion = 0, string? Location = null);
 
     public sealed record ResponseBody(MeetingResponse Response, string? Note = null, DateTimeOffset? OccurrenceStart = null);
 
@@ -24,7 +25,7 @@ public sealed class MeetingsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<CreatedMeetingDto>> Create(MeetingBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new CreateMeeting(body.Title ?? "", body.DescriptionHtml, body.StartAt, body.EndAt, body.TimeZone ?? "",
             body.Recurrence, body.Invitees ?? [], body.TeamId, body.ChannelId, body.TemplateId, body.LabelId,
-            body.Instant, body.AgendaHtml), ct));
+            body.Instant, body.AgendaHtml, body.Location), ct));
 
     /// <summary>My meetings that overlap [from, to) (at most 62 days).</summary>
     [HttpGet]
@@ -102,7 +103,7 @@ public sealed class MeetingsController(IMediator mediator) : ControllerBase
     [HttpPut("{meetingId:guid}")]
     public async Task<ApiResponse<MeetingDto>> Update(Guid meetingId, MeetingBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new UpdateMeeting(meetingId, body.Title ?? "", body.DescriptionHtml, body.StartAt, body.EndAt,
-            body.TimeZone ?? "", body.Recurrence, body.Invitees ?? [], body.AgendaHtml, body.AgendaVersion), ct));
+            body.TimeZone ?? "", body.Recurrence, body.Invitees ?? [], body.AgendaHtml, body.AgendaVersion, body.Location), ct));
 
     /// <summary>"Delete recap content" (T-340): the meeting's recordings and notes, for its organisers; how many parts were deleted.</summary>
     [HttpDelete("{meetingId:guid}/recap")]

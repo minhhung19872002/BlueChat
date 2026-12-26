@@ -359,9 +359,11 @@ public sealed class GetRecordingHandler(BlueChatDbContext db, CallAccess access,
             throw AppException.Forbidden("recording_guest_not_shared");
         }
 
-        using var manifest = JsonDocument.Parse(recording.Manifest);
         // In the recycle bin (T-884): those who manage it see it there, to restore it; for everyone else it is deleted.
         var status = recording.Status == RecordingStatus.Trashed && !manages ? RecordingStatus.Deleted : recording.Status;
+        // Gone for good: a legal hold may still keep its files (BUG-355), which is not for its people to see.
+        var gone = status == RecordingStatus.Deleted || recording is { Status: RecordingStatus.Expired, TrashedAt: null };
+        using var manifest = JsonDocument.Parse(gone ? "{}" : recording.Manifest);
         return new RecordingDto(recording.Id, recording.CallId, recording.ConversationId, recording.StartedBy, status, recording.CreatedAt,
             recording.EndedAt, recording.DurationMs, manifest.RootElement.Clone(), recording.ExpiresAt, recording.Label,
             await DownloadableAsync(meeting, ct), manages, recording.TrashedAt, recording.AudioOnly);
