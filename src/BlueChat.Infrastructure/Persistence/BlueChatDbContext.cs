@@ -872,6 +872,7 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
         {
             e.ToTable("invitees", "meeting");
             e.Property(x => x.Email).HasMaxLength(320);
+            e.Property(x => x.ReplyToken).HasMaxLength(32);
             e.Property(x => x.Response).HasConversion<string>().HasMaxLength(20);
             e.HasIndex(x => new { x.TenantId, x.MeetingId, x.UserId }).IsUnique().HasFilter("user_id IS NOT NULL AND deleted_at IS NULL");
             e.HasIndex(x => new { x.TenantId, x.MeetingId, x.Email }).IsUnique().HasFilter("email IS NOT NULL AND deleted_at IS NULL");

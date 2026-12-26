@@ -180,7 +180,8 @@ public sealed record CancelMeeting(Guid MeetingId) : IRequest<MeetingDto>;
 
 /// <summary>Accept, tentative or decline; "RSVP with note" (T-549) adds a note the organiser reads with the answer.</summary>
 /// <summary>An answer to the meeting, or with <paramref name="OccurrenceStart"/> to that one occurrence of a series only (T-552).</summary>
-public sealed record RespondToMeeting(Guid MeetingId, MeetingResponse Response, string? Note = null, DateTimeOffset? OccurrenceStart = null)
+public sealed record RespondToMeeting(Guid MeetingId, MeetingResponse Response, string? Note = null, DateTimeOffset? OccurrenceStart = null,
+    DateTimeOffset? RepliedAt = null)
     : IRequest<MeetingDto>;
 
 public abstract class MeetingInputValidator<T> : AbstractValidator<T>
@@ -798,15 +799,17 @@ public sealed partial class RespondToMeetingHandler(BlueChatDbContext db, ICurre
 
         if (request.OccurrenceStart is { } occurrenceStart)
         {
-            await AnswerOccurrenceAsync(meeting, occurrenceStart.ToUniversalTime(), request.Response, ct);
+            await AnswerOccurrenceAsync(meeting, occurrenceStart.ToUniversalTime(), request.Response, request.RepliedAt, ct);
             await db.SaveChangesAsync(ct);
             await activity.PublishAsync(ct);
             return await access.DtoAsync(meeting, ct);
         }
 
         invitee.Response = request.Response;
-        // A new answer to the series replaces the answers to its single occurrences.
-        await db.MeetingOccurrenceResponses.Where(r => r.MeetingId == meeting.Id && r.UserId == currentUser.UserId).ExecuteDeleteAsync(ct);
+        invitee.RepliedAt = request.RepliedAt ?? invitee.RepliedAt;
+        // A new answer to the series replaces the answers to its single occurrences; a calendar reply that arrives late leaves those written after it.
+        await db.MeetingOccurrenceResponses.Where(r => r.MeetingId == meeting.Id && r.UserId == currentUser.UserId
+            && (request.RepliedAt == null || r.RepliedAt == null || r.RepliedAt <= request.RepliedAt)).ExecuteDeleteAsync(ct);
         await BlueChat.Infrastructure.Meetings.MeetingChatNotifications.ApplyAsync(db, meeting.ConversationId, currentUser.UserId, request.Response, ct);
         await db.SaveChangesAsync(ct);
         await activity.PublishAsync(ct);
@@ -821,7 +824,7 @@ public sealed partial class RespondToMeetingHandler
     /// chat will be muted unless you send a message or join the meeting" (Microsoft Support "Chat in Microsoft Teams meetings", read
     /// 2026-12-14).
     /// </summary>
-    private async Task AnswerOccurrenceAsync(Meeting meeting, DateTimeOffset original, MeetingResponse response, CancellationToken ct)
+    private async Task AnswerOccurrenceAsync(Meeting meeting, DateTimeOffset original, MeetingResponse response, DateTimeOffset? repliedAt, CancellationToken ct)
     {
         if (meeting.Recurrence is null)
         {
@@ -841,6 +844,7 @@ public sealed partial class RespondToMeetingHandler
         }
 
         row.Response = response;
+        row.RepliedAt = repliedAt ?? row.RepliedAt;
         if (response == MeetingResponse.Declined)
         {
             await BlueChat.Infrastructure.Meetings.MeetingChatNotifications.ApplyAsync(db, meeting.ConversationId, currentUser.UserId, MeetingResponse.Tentative, ct);

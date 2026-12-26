@@ -63,6 +63,7 @@ public sealed class StackFixture : IAsyncLifetime
         Environment.SetEnvironmentVariable("BC_MAIL_FROM", "no-reply@bluechat.test");
         Environment.SetEnvironmentVariable("BC_CHANNEL_EMAIL_DOMAIN", "channels.bluechat.test");
         Environment.SetEnvironmentVariable("BC_INBOUND_MAIL_SECRET", "inbound-test-secret");
+        Environment.SetEnvironmentVariable("BC_MEETING_REPLY_DOMAIN", "replies.bluechat.test");
         // Program reads BC_* at the top of Main: environment variables are visible there.
         Environment.SetEnvironmentVariable("BC_DB_CONNECTION", _postgres.GetConnectionString());
         Environment.SetEnvironmentVariable("BC_VALKEY", ValkeyConnection);

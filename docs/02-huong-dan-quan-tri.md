@@ -107,3 +107,29 @@ proxy đó chuyển `X-Forwarded-For`.
 | Gọi không có tiếng/hình | `BC_MEDIA_PUBLIC_IP` sai, cổng `BC_MEDIA_PORT` UDP/TCP chưa mở; mạng chặn UDP thì cần `turn` (docs/04) |
 | Không ghi hình | Có `recorder` sống (`docker compose ps`), chính sách cuộc họp cho ghi hình, bucket `bc-recordings` đã tạo |
 | Khách báo "Tổ chức này đã tắt quyền truy cập của khách" | Chính sách "Truy cập của khách" mặc định đang tắt |
+
+## 10. Nhận câu trả lời lời mời họp từ Outlook, Gmail
+
+Không bắt buộc. Chưa khai thì người được mời vẫn trả lời bằng các liên kết trong thư; nút Chấp nhận / Có thể / Từ chối của ứng dụng lịch gửi thư tới người
+tổ chức và BlueChat không biết. Muốn BlueChat nhận câu trả lời từ các nút đó (docs/00 D141):
+
+1. Chọn một tên miền con **chỉ dùng cho việc này**, ví dụ `replies.chat.<tên miền>`, và trỏ bản ghi MX của nó về máy chủ thư của bạn.
+2. Trong `deploy/.env`: `BC_MEETING_REPLY_DOMAIN=replies.chat.<tên miền>` và `BC_INBOUND_MAIL_SECRET` (sinh bằng `openssl rand -hex 32`; dùng chung với email vào
+   kênh nếu đã có). Phải có cả hai. Khởi động lại `api`.
+3. Cho máy chủ thư chuyển **mọi địa chỉ** của miền đó thành một lời gọi HTTPS, thân là thư nguyên gốc, `to` là người nhận trong phong bì (không lấy từ tiêu đề
+   `To`):
+
+   ```
+   curl --silent --output /dev/null --write-out '%{http_code}' --data-binary @- \
+     -H "Authorization: Bearer $BC_INBOUND_MAIL_SECRET" -H "Content-Type: message/rfc822" \
+     "https://chat.<tên miền>/api/v1/inbound/meeting-reply?to=<người nhận, mã hoá URL>"
+   ```
+
+   Với Postfix là một dịch vụ `pipe` trong `master.cf` và một dòng `transport_maps` cho miền. Mã `200`: đã nhận. Mã `4xx`: trả thư lại cho người gửi (thoát với
+   mã 67); riêng `429`, mã `5xx` hoặc không kết nối được: giữ lại gửi sau (thoát với mã 75).
+4. Giới hạn thư của miền này ở 1 MB. Giữ lọc thư rác như các miền khác. Không ghi địa chỉ người nhận đầy đủ vào nhật ký nhiều người đọc được: ai có địa chỉ đó
+   thì trả lời được thay người được mời.
+5. Thử: mời một địa chỉ ngoài, bấm Chấp nhận trong ứng dụng lịch, rồi xem người được mời trong chi tiết cuộc họp ở Lịch.
+
+Người đã được mời trước khi khai miền vẫn dùng cách cũ. Đừng đổi hoặc bỏ miền khi còn cuộc họp sắp tới: ứng dụng lịch của người được mời có thể không nhận bản
+cập nhật. Phần này mới thử bằng thư tự viết, **chưa thử với Outlook, Gmail và máy chủ thư thật**.

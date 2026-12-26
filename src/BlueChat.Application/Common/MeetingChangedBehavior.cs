@@ -27,6 +27,7 @@ public sealed class MeetingChangedBehavior<TRequest, TResponse>(BlueChatDbContex
             CancelOccurrence r => r.MeetingId,
             ForwardMeeting r => r.MeetingId,
             RespondToMeeting r => r.MeetingId,
+            AnswerForGuest r => r.MeetingId,
             _ => null,
         };
         // Those an update takes off the list are told too, so they are read before it.
@@ -46,8 +47,12 @@ public sealed class MeetingChangedBehavior<TRequest, TResponse>(BlueChatDbContex
         }
 
         people.Add(meeting.OrganizerId);
-        people.Add(currentUser.UserId);
-        if (request is not RespondToMeeting)
+        if (request is not AnswerForGuest)
+        {
+            people.Add(currentUser.UserId);
+        }
+
+        if (request is not (RespondToMeeting or AnswerForGuest))
         {
             people.UnionWith(await InvitedAsync(meetingId, cancellationToken));
         }
