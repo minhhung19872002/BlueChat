@@ -50,12 +50,12 @@ export function ChannelEmailPanel({ teamId, channelId, channelName, onClose }: {
           {t("channelEmail.copy")}</button>
       </div>
       <p className="bc-meeting-note">{t("channelEmail.replyNote")}</p>
-      {data.youMayManage && <fieldset>
+      {data.youMayManage && <fieldset className="bc-channel-email-senders">
         <legend>{t("channelEmail.whoMaySend")}</legend>
         {(["Anyone", "Organization", "Domains"] as const).map((value) => <label key={value}>
           <input type="radio" name={`channel-email-${channelId}`} checked={senders === value} onChange={() => setSenders(value)} />{t(`channelEmail.senders${value}`)}
         </label>)}
-        {senders === "Domains" && <label>{t("channelEmail.domains")}
+        {senders === "Domains" && <label className="bc-channel-email-domains">{t("channelEmail.domains")}
           <input value={domains} placeholder="example.com, partner.vn" onChange={(event) => setDomains(event.target.value)} /></label>}
         <button type="button" onClick={() => void run(() => channelEmailApi.setSenders(teamId, channelId, senders,
           senders === "Domains" ? domains.split(/[\s,;]+/).map((d) => d.trim()).filter(Boolean) : []), t("channelEmail.saved"))}>{t("channelEmail.save")}</button>

@@ -2,6 +2,7 @@ import { FlagOutlined } from "@ant-design/icons";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSession } from "../../store/session";
+import { intoView } from "./intoView";
 
 /** Reasons in the server's order (T-324); kept here so this component needs no API import. */
 const REASONS = ["spam", "phishing", "harmful", "other"] as const;
@@ -31,7 +32,7 @@ export function ReportMessage({ onReport, call = false, people = [] }: {
   return <span className="bc-report">
     <button type="button" className="bc-chat-action" aria-label={t(call ? "report.openCall" : "report.open")} aria-expanded={open} onClick={() => { setOpen((value) => !value); setState("idle"); }}>
       <FlagOutlined aria-hidden="true" /></button>
-    {open && <form className="bc-report-form" aria-label={t(call ? "report.titleCall" : "report.title")} onSubmit={(event) => {
+    {open && <form ref={intoView} className="bc-report-form" aria-label={t(call ? "report.titleCall" : "report.title")} onSubmit={(event) => {
       event.preventDefault();
       setState("sending");
       void onReport(reason, note, named.filter((id) => people.some((p) => p.userId === id)))

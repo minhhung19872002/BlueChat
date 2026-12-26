@@ -32,7 +32,7 @@
 .bc-post-replied-in { justify-self: start; border: 0; background: transparent; color: var(--bc-textMuted); font: inherit; font-size: 0.85rem; padding: 0; cursor: pointer; text-decoration: underline; }
 .bc-post-reply-where { display: flex; gap: 0.4rem; align-items: center; font-size: 0.85rem; grid-column: 1 / -1; }
 .bc-post-replied-in:focus-visible, .bc-post-start:focus-visible, .bc-post-reply-link:focus-visible { outline: 3px solid var(--bc-focus); outline-offset: 2px; }
-@media (max-width: 720px) { .bc-channel-tabs { padding-inline: 0.5rem; overflow-x: auto; } .bc-channel-tabs > button { flex: none; white-space: nowrap; } .bc-posts { padding: 0.75rem 1rem; } .bc-posts > *, .bc-post > *, .bc-post-replies > li { min-inline-size: 0; } }
+@media (max-width: 720px) { .bc-channel-tabs { padding-inline: 0.5rem; overflow-x: auto; } .bc-channel-tabs ~ .bc-channel-addtab { padding-inline: 1rem; } .bc-post-reply-link, .bc-posts select { min-block-size: 2rem; min-inline-size: 2rem; } .bc-channel-tabs > button { flex: none; white-space: nowrap; } .bc-posts { padding: 0.75rem 1rem; } .bc-posts > *, .bc-post > *, .bc-post-replies > li { min-inline-size: 0; } }
 .bc-post-tools { display: flex; flex-wrap: wrap; gap: 0.25rem; }
 /* As on a chat message, a post's buttons appear on hover or keyboard focus, over its top edge, and stay while one of their menus is open (T-936). */
 .bc-post-message > .bc-post-tools { position: absolute; inset-inline-end: 0; inset-block-end: calc(100% - 1.5rem); z-index: 2; max-inline-size: 100%; padding: 0.15rem; border: 1px solid var(--bc-border); border-radius: 0.75rem;
@@ -60,7 +60,7 @@
 .bc-post-cross { margin-inline-end: auto; }
 .bc-post-attach { display: inline-flex; align-items: center; gap: 0.3rem; cursor: pointer; position: relative; }
 .bc-post-attach:focus-within { outline: 3px solid var(--bc-focus); outline-offset: 2px; }
-.bc-channel-tabs { display: flex; gap: 0.25rem; padding: 0 1.75rem; border-block-end: 1px solid var(--bc-border); }
+.bc-channel-tabs { display: flex; flex: none; gap: 0.25rem; padding: 0 1.75rem; border-block-end: 1px solid var(--bc-border); }
 .bc-channel-tabs button { border: 0; border-block-end: 3px solid transparent; background: transparent; color: var(--bc-textMuted); font: inherit; padding: 0.6rem 0.8rem; cursor: pointer; }
 .bc-channel-tabs button[aria-selected="true"] { color: var(--bc-text); border-block-end-color: var(--bc-primary); font-weight: 600; }
 .bc-channel-tabs button:focus-visible { outline: 3px solid var(--bc-focus); outline-offset: -3px; }
@@ -83,7 +83,7 @@
 .bc-post-reactions { display: flex; gap: 0.75rem; }
 
 .bc-channel-site { display: inline-flex; align-items: center; gap: 0.15rem; margin-inline-start: 0.5rem; }
-.bc-channel-addtab { display: flex; flex-wrap: wrap; gap: 0.5rem; padding: 0.5rem 0; }
+.bc-channel-addtab { display: flex; flex-wrap: wrap; gap: 0.5rem; padding: 0.5rem 1.75rem; }
 .bc-channel-addtab input { min-inline-size: 12rem; }
 
 /* A post announcing a channel meeting (T-146). */

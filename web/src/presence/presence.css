@@ -16,6 +16,8 @@
 
 /* A person's profile card (T-344). */
 .bc-person-name { all: unset; cursor: pointer; border-radius: 0.25rem; }
+/* A name as high as a finger on a phone, the line it stands in unchanged (BUG-288). */
+@media (max-width: 720px) { .bc-person-name { position: relative; } .bc-person-name::after { content: ""; position: absolute; z-index: 1; inset: -0.35rem 0; } }
 .bc-person-name:hover strong, .bc-person-name:focus-visible strong { text-decoration: underline; }
 .bc-person-name:focus-visible { outline: 2px solid var(--bc-primary); outline-offset: 2px; }
 .bc-person-card { position: fixed; inset-block-start: 5rem; inset-inline-end: 1.5rem; z-index: 40; inline-size: min(22rem, calc(100vw - 2rem));

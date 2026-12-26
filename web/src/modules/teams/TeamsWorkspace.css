@@ -65,6 +65,7 @@
 .bc-channel-pinned button { padding-inline-start: 0.65rem; }
 .bc-channel-pinned small, .bc-channel-hidden { color: var(--bc-textMuted); font-weight: 400; }
 .bc-channel-more { margin: 0 0 0.5rem 2.5rem; border: 0; background: transparent; color: var(--bc-primary); font: inherit; font-size: 0.85rem; cursor: pointer; padding: 0.2rem 0; }
+@media (max-width: 720px) { .bc-channel-more { min-block-size: 2rem; } }
 .bc-channel-more:focus-visible { outline: 3px solid var(--bc-focus); outline-offset: 2px; }
 .bc-team-avatar { overflow: hidden; }
 .bc-team-avatar img { inline-size: 100%; block-size: 100%; object-fit: cover; }
@@ -140,6 +141,11 @@
 
 /* Channel e-mail address (T-754). */
 .bc-channel-email-address { display: flex; gap: 0.5rem; }
+/* Who may send: one choice under another, the domains under theirs (BUG-283). */
+.bc-channel-email-senders { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: 0.5rem; min-inline-size: 0; margin: 0; padding: 0.5rem 0.75rem 0.75rem; border: 1px solid var(--bc-border); border-radius: 0.5rem; }
+.bc-channel-email-senders label:has(> input[type="radio"]) { display: flex; align-items: center; gap: 0.5rem; }
+.bc-channel-email-senders input[type="radio"] { flex: none; margin: 0; }
+.bc-channel-email-domains { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.25rem; inline-size: 100%; }
 .bc-channel-email-address input { flex: 1; min-inline-size: 0; font-family: ui-monospace, monospace; }
 /* A team's sensitivity label (T-918): in the channel's header, and its choice in the team forms. */
 .bc-team-label { display: inline-flex; flex: none; align-items: center; gap: 0.35rem; max-inline-size: 14rem; padding: 0.15rem 0.6rem; border: 1px solid var(--bc-border); border-radius: 1rem; color: var(--bc-textMuted); font-size: 0.8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -80,7 +80,7 @@
 .bc-chat-status-mark.is-seen { color: var(--bc-primary); font-weight: 600; }
 .bc-chat-urgent { display: flex; align-items: center; gap: 0.6rem; padding: 0.6rem 1.75rem; background: var(--bc-danger); color: var(--bc-onPrimary); font-weight: 600; }
 .bc-chat-urgent span { flex: 1; }
-.bc-chat-importance { display: inline-block; margin-block-start: 0.2rem; font-size: 0.72rem; font-weight: 800; letter-spacing: 0.04em; color: var(--bc-danger); }
+.bc-chat-importance { display: inline-block; margin-block-start: 0.2rem; margin-inline-start: 0.4rem; font-size: 0.72rem; font-weight: 800; letter-spacing: 0.04em; color: var(--bc-danger); }
 .bc-chat-scheduled { list-style: none; margin: 0; padding: 0.4rem 1.75rem; display: grid; gap: 0.3rem; font-size: 0.85rem; border-block-start: 1px solid var(--bc-border); background: var(--bc-surface); }
 .bc-chat-scheduled li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .bc-chat-scheduled textarea { flex: 1 1 14rem; min-inline-size: 0; max-inline-size: 100%; }
@@ -117,7 +117,7 @@
 .bc-chat-search-filter[aria-pressed="true"] { background: var(--bc-selected); color: var(--bc-onSelected); border-color: transparent; }
 .bc-chat-search-filter:focus-visible { outline: 3px solid var(--bc-focus); outline-offset: 2px; }
 .bc-chat-list-title { display: flex; align-items: center; justify-content: space-between; }
-.bc-people-panel { display: grid; gap: 0.5rem; margin-block: 0.75rem; padding: 0.8rem; border: 1px solid var(--bc-border); border-radius: 0.75rem; background: var(--bc-surfaceRaised); }
+.bc-people-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; margin-block: 0.75rem; padding: 0.8rem; border: 1px solid var(--bc-border); border-radius: 0.75rem; background: var(--bc-surfaceRaised); }
 .bc-chat-thread .bc-people-panel { margin: 0.75rem 1.75rem; max-block-size: 50vh; overflow-y: auto; }
 .bc-people-panel header { display: flex; align-items: center; justify-content: space-between; }
 .bc-people-panel h2 { margin: 0; font-size: 1rem; }
@@ -174,7 +174,7 @@ button.bc-chat-status-mark { border: 0; background: transparent; cursor: pointer
 .bc-emoji-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(2.2rem, 1fr)); max-block-size: 14rem; overflow-y: auto; }
 .bc-emoji-grid button { border: 0; background: transparent; font-size: 1.35rem; line-height: 1; padding: 0.3rem; border-radius: 0.35rem; cursor: pointer; }
 .bc-emoji-grid button:hover, .bc-emoji-grid button:focus-visible { background: var(--bc-bg); outline: 2px solid var(--bc-focus); }
-.bc-chat-tabs { display: flex; gap: 0.25rem; padding: 0 1.25rem; border-block-end: 1px solid var(--bc-border); background: var(--bc-surface); }
+.bc-chat-tabs { display: flex; flex: none; gap: 0.25rem; padding: 0 1.25rem; border-block-end: 1px solid var(--bc-border); background: var(--bc-surface); }
 .bc-chat-tabs [role="tab"] { border: 0; border-block-end: 3px solid transparent; background: transparent; color: var(--bc-textMuted); padding: 0.55rem 0.75rem; font: inherit; cursor: pointer; }
 .bc-chat-tabs [role="tab"][aria-selected="true"] { color: var(--bc-text); border-block-end-color: var(--bc-primary); font-weight: 600; }
 .bc-chat-tabs [role="tab"]:focus-visible { outline: 3px solid var(--bc-focus); outline-offset: -3px; }
@@ -211,6 +211,12 @@ button.bc-chat-status-mark { border: 0; background: transparent; cursor: pointer
 .bc-remind { position: relative; display: inline-flex; align-items: center; gap: 0.3rem; }
 .bc-remind-menu { position: absolute; z-index: 5; inset-block-start: 100%; inset-inline-end: 0; display: flex; flex-direction: column; align-items: stretch; gap: 0.15rem;
   min-inline-size: 12rem; padding: 0.3rem; background: var(--bc-surface); border: 1px solid var(--bc-border); border-radius: 0.5rem; box-shadow: 0 4px 12px rgb(0 0 0 / 0.16); }
+/* Where the buttons stand under the message (touch), the menu opens from the message's edge: from its button it ran off the screen (BUG-286). */
+@media (hover: none), (max-width: 720px) {
+  .bc-chat-actions .bc-remind { position: static; }
+  .bc-chat-actions .bc-remind-menu { inset-inline: 0 auto; }
+  .bc-chat-message.is-own .bc-chat-actions .bc-remind-menu { inset-inline: auto 0; }
+}
 .bc-remind-menu .bc-chat-action { justify-content: flex-start; text-align: start; }
 .bc-remind-custom { display: flex; gap: 0.3rem; align-items: center; flex-wrap: wrap; }
 .bc-remind-status { font-size: 0.75rem; color: var(--bc-textMuted); white-space: nowrap; }
@@ -365,7 +371,14 @@ button.bc-chat-status-mark { border: 0; background: transparent; cursor: pointer
   .bc-chat-tabs:has(> form) { flex-wrap: wrap; }
   /* Big enough for a finger (they were 27px high). */
   .bc-chat-action, .bc-chat-filter { min-block-size: 2rem; min-inline-size: 2rem; }
+  label.bc-chat-action { display: inline-flex; align-items: center; }
   .bc-chat-tabs > form { flex: 1 0 100%; }
+  .bc-chat-pinned-link, .bc-chat-reaction, .bc-composer .bc-composer-importance, .bc-chat-edit .bc-composer-importance { min-block-size: 2rem; }
+  button.bc-chat-status-mark { position: relative; }
+  button.bc-chat-status-mark::after { content: ""; position: absolute; inset: -0.45rem -0.25rem; }
+  /* The chat's people: a row that does not fit goes on below, not past the edge (BUG-287). */
+  .bc-people-row { flex-wrap: wrap; justify-content: flex-start; }
+  .bc-people-row input:not(.bc-visually-hidden) { flex: 1 1 10rem; }
 }
 /* Who is typing: in line with the message box below it (BUG-187). */
 .bc-chat-typing { margin: 0 auto 0.35rem; padding-inline: 0.5rem; inline-size: min(48rem, calc(100% - 2rem)); color: var(--bc-textMuted); font-size: 0.85rem; }
