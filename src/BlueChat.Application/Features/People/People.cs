@@ -67,7 +67,8 @@ public sealed record OrgPersonDto(Guid UserId, string DisplayName, string? JobTi
 /// March 2026 (read 2026-12-13): profile cards gain "Navigate to org chart". Managers and reports follow the same visibility rules as the
 /// person (active, this organisation, not across an information barrier).
 /// </summary>
-/// <para><c>TimeZone</c> (T-480): the person's own time zone (Settings), else their organisation's, so the card shows their local time.
+/// <para><c>TimeZone</c> (T-480): the person's own time zone (Settings), else the one of the work hours they set, so the card shows their local time;
+/// null when neither says: a guess would be wrong for most (BUG-303, docs/00 D145).
 /// Microsoft Support "Show your hybrid-work location, availability to meet, work hours, and more" (read 2026-12-14): the card's local
 /// time follows the cardholder's time zone setting.</para>
 public sealed record PersonProfileDto(Guid UserId, string DisplayName, string? Email, bool IsGuest, string? Department, string? JobTitle,
@@ -122,13 +123,13 @@ public sealed class GetPersonHandler(BlueChatDbContext db, ICurrentUser currentU
             .Select(user => new OrgPersonDto(user.Id, user.DisplayName, user.JobTitle)).ToListAsync(ct);
         var settings = await db.UserSettings.AsNoTracking().Where(item => item.UserId == person.Id).Select(item => item.Settings).FirstOrDefaultAsync(ct);
         var own = settings is null ? null : System.Text.Json.JsonSerializer.Deserialize<Me.UserSettingsDto>(settings, Me.UserSettingsDto.Json)?.TimeZone;
-        var zone = own ?? await db.Tenants.AsNoTracking().Where(tenant => tenant.Id == currentUser.TenantId).Select(tenant => tenant.DefaultTimeZone).SingleOrDefaultAsync(ct);
         var hours = await db.PresenceSettings.AsNoTracking().Where(item => item.UserId == person.Id && item.WorkDays != null)
             .Select(item => new { item.WorkStartMinute, item.WorkEndMinute, item.WorkDays, item.WorkPlanTimeZone, item.WorkHoursByDay }).FirstOrDefaultAsync(ct);
         var workHours = hours is { WorkStartMinute: { } start, WorkEndMinute: { } end, WorkDays: { } days }
             ? new WorkHoursDto(start, end, days, hours.WorkPlanTimeZone ?? "UTC",
                 BlueChat.Application.Features.Presence.PresenceRules.ReadHoursByDay(new PresenceSettings { WorkHoursByDay = hours.WorkHoursByDay }))
             : null;
+        var zone = own ?? (workHours is null ? null : hours!.WorkPlanTimeZone);
         // A recording of how they say their name (T-751), while the organisation has name pronunciation on.
         var pronunciation = await NamePronunciationRules.OnAsync(db, ct) && await db.NamePronunciations.AnyAsync(item => item.UserId == person.Id, ct);
         return new PersonProfileDto(person.Id, person.DisplayName, person.Email, person.IsGuest, person.Department, person.JobTitle, managers, reports, zone,

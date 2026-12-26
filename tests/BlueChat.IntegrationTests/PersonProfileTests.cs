@@ -64,19 +64,34 @@ public sealed class PersonProfileTests(StackFixture stack)
     }
 
     [Fact]
-    public async Task A_profile_gives_the_persons_time_zone_or_else_their_organisations()
+    public async Task A_profile_gives_the_persons_time_zone_only_when_it_is_known()
     {
-        // T-480: the card shows the person's local time from their own time zone setting.
+        // T-480: the card shows the person's local time from their own time zone setting. BUG-303: left on "automatic" with no work hours it is
+        // unknown, not the organisation's default (which nothing sets, so always UTC); the work hours' zone counts next (docs/00 D145).
         var tenant = "tz-" + Guid.NewGuid().ToString("N")[..10];
         var lan = await PersonAsync(tenant, "Lan");
         var viewer = await PersonAsync(tenant, "Viewer");
-        (await StackFixture.DataAsync(await viewer.Client.GetAsync($"/api/v1/people/{lan.Id}"))).GetProperty("timeZone").GetString().Should().Be("UTC");
+        async Task<string?> ZoneAsync() => (await StackFixture.DataAsync(await viewer.Client.GetAsync($"/api/v1/people/{lan.Id}"))).GetProperty("timeZone").GetString();
+        (await ZoneAsync()).Should().BeNull();
+
+        // Where they work each day has a time zone too, but the card shows it to nobody.
+        await StackFixture.DataAsync(await lan.Client.PutAsJsonAsync("/api/v1/presence/work-plan",
+            new { days = new int?[] { null, 1, 1, 1, 1, 1, null }, timeZone = "Europe/Paris" }));
+        (await ZoneAsync()).Should().BeNull();
+
+        await StackFixture.DataAsync(await lan.Client.PutAsJsonAsync("/api/v1/presence/work-hours",
+            new { startMinute = 540, endMinute = 1020, days = 0b0111110, timeZone = "Asia/Tokyo" }));
+        (await ZoneAsync()).Should().Be("Asia/Tokyo");
 
         var settings = await StackFixture.DataAsync(await lan.Client.GetAsync("/api/v1/me/settings"));
         var mine = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(settings.GetRawText())!;
         mine["timeZone"] = JsonSerializer.SerializeToElement("Asia/Ho_Chi_Minh");
         await StackFixture.DataAsync(await lan.Client.PutAsJsonAsync("/api/v1/me/settings", mine));
-        (await StackFixture.DataAsync(await viewer.Client.GetAsync($"/api/v1/people/{lan.Id}"))).GetProperty("timeZone").GetString().Should().Be("Asia/Ho_Chi_Minh");
+        (await ZoneAsync()).Should().Be("Asia/Ho_Chi_Minh");
+
+        // Another organisation's people do not see the profile at all.
+        var outsider = await PersonAsync("tz-" + Guid.NewGuid().ToString("N")[..10], "Outsider");
+        (await outsider.Client.GetAsync($"/api/v1/people/{lan.Id}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
     [Fact]
