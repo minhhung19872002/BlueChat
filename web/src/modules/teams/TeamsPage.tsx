@@ -1,5 +1,5 @@
 import { withMessageId } from "../../api/messageId";
-import { BarChartOutlined, PlusOutlined, UsergroupAddOutlined, CheckOutlined } from "@ant-design/icons";
+import { BarChartOutlined, PlusOutlined, TeamOutlined, UsergroupAddOutlined, CheckOutlined } from "@ant-design/icons";
 import { App as AntApp } from "antd";
 import { OutgoingWebhooksSection } from "./OutgoingWebhooksSection";
 import { TeamBotsSection } from "./TeamBotsSection";
@@ -30,6 +30,7 @@ import { PraiseDialog } from "../chat/PraiseDialog";
 import { praiseApi } from "../../api/praise";
 import { pollsApi } from "../../api/polls";
 import { useLinkParams } from "../deepLink";
+import { FirstUse } from "../../layout/FirstUse";
 import { isPopOutWindow, popOutChannelPost, usePopOutTitle } from "../../layout/popOut";
 import { ChannelView } from "./ChannelView";
 import { useCalls } from "../../media/CallProvider";
@@ -865,6 +866,9 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
       // Opening the channel reads its replies; when it is open already, opening the post does.
       if (post.unread > 0 && selected?.channelId === post.channelId) void markChannelActivityRead(post.channelId).catch(() => undefined); }} />}
     onMarkAllRead={() => void markAllChannelActivityRead().catch(() => undefined)}
+    loading={teams.isPending} firstUse={<FirstUse screen="teams" icon={<TeamOutlined />} note={isGuest ? t("firstUse.teamsGuest") : createAllowed ? undefined : t("firstUse.teamsJoin")}>
+      {!isGuest && <>{createAllowed && <button type="button" onClick={() => setPanel({ kind: "create" })}>{t("teams.create")}</button>}
+        <button type="button" onClick={() => setPanel({ kind: "join" })}>{t("teams.join")}</button></>}</FirstUse>}
     actions={isGuest ? null : <>
       {createAllowed && <button type="button" onClick={() => setPanel({ kind: "create" })}><PlusOutlined aria-hidden="true" />{t("teams.create")}</button>}
       <button type="button" onClick={() => setPanel({ kind: "join" })}><UsergroupAddOutlined aria-hidden="true" />{t("teams.join")}</button>

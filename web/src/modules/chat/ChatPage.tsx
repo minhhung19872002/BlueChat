@@ -10,7 +10,7 @@ import { TeamBotsSection } from "../teams/TeamBotsSection";
 // The bots dialog is drawn as a meeting dialog (BUG-130).
 import "../calendar/CalendarWorkspace.css";
 import { type QueryClient, useInfiniteQuery, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { MoreOutlined, VideoCameraOutlined } from "@ant-design/icons";
+import { MessageOutlined, MoreOutlined, VideoCameraOutlined } from "@ant-design/icons";
 import { WebhooksDialog } from "./WebhooksDialog";
 import { RunWorkflow, WorkflowPlaceContext } from "./RunWorkflow";
 import { WorkflowsDialog } from "./WorkflowsDialog";
@@ -41,6 +41,7 @@ import { ChatRecordings } from "./ChatRecordings";
 import { toggleListPreviews, useListPreviews } from "./listPreviews";
 import { LinksPanel } from "./LinksPanel";
 import { shortName } from "../../lib/shortName";
+import { FirstUse } from "../../layout/FirstUse";
 import { useNarrow } from "../../layout/useNarrow";
 import { isPopOutWindow, popOut, usePopOutTitle } from "../../layout/popOut";
 import { PollDialog } from "./PollDialog";
@@ -1010,6 +1011,8 @@ export default function ChatPage() {
     onCardAction={(id, action) => selectedId ? api.cardAction(selectedId, id, action) : Promise.reject(new Error("no chat"))}
     sections={sections.data ?? []} onSectionAction={sectionAction}
     onNewChat={chatAllowed ? () => setNewChat((open) => !open) : undefined}
+    firstUse={chats.isSuccess && !newChat && conversations.every((chat) => chat.id === self.data?.id) && <FirstUse screen="chat" icon={<MessageOutlined />} note={chatAllowed ? undefined : t("firstUse.chatOff")}>
+      {chatAllowed && <button type="button" onClick={() => setNewChat(true)}>{t("people.newChat")}</button>}</FirstUse>}
     newChatPane={newChat ? <NewChatPane search={api.people} searchTags={searchTags} findExisting={findExisting} onOpen={openExisting} onStart={startChat}
       onClose={() => { setNewChat(false); if (isPopOutWindow() && !selectedId) window.close(); /* a window opened to start a chat (T-454) */ }}
       allowOutside={!isGuest} bots={bots.data ?? []} onBot={isGuest ? undefined : openBotChat} loadCloudFiles={loadCloudFiles} /> : null}

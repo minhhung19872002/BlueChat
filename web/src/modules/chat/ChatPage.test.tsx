@@ -198,6 +198,23 @@ describe("chat page", () => {
     expect(api.unhideConversation).toHaveBeenCalledWith("old");
   });
 
+  it("offers a first chat while there is only the chat with oneself, not once there is another (T-995)", async () => {
+    window.history.replaceState(null, "", "/chat");
+    ready();
+    api.selfConversation.mockResolvedValue({ id: "self", title: null });
+    api.conversations.mockResolvedValue([{ ...row, id: "self", type: 2, title: null }]);
+    page();
+    const card = (await screen.findByText("firstUse.chat")).parentElement!;
+    fireEvent.click(within(card).getByRole("button", { name: "people.newChat" }));
+    expect(await screen.findByLabelText("people.to")).toBeTruthy();
+    expect(screen.queryByText("firstUse.chat")).toBeNull();
+    cleanup();
+    api.conversations.mockResolvedValue([{ ...row, id: "self", type: 2, title: null }, { ...row, id: "an", type: 0, title: "An" }]);
+    page();
+    await screen.findAllByText("An");
+    expect(screen.queryByText("firstUse.chat")).toBeNull();
+  });
+
   it("starts the group these people do not have, finds the one they have, and makes no second one when sending fails (T-993)", async () => {
     window.history.replaceState(null, "", "/chat");
     ready();
