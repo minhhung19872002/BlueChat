@@ -1,7 +1,7 @@
 // Acceptance group "chat-a" (docs/doi-chieu-teams.md 8.1, T-001…T-015) through the web app against BlueID dev, at both sizes.
 //   PASSWORD=… node accept/chat-a.mjs   (A, B, C: sample members of acme.test; nothing of a real company)
 import { runGroup, signIn, api, base, clearDrafts, until } from './lib.mjs';
-import { loginA, loginB, loginC, loginD, list, phone, toList, chatOptions, pickPeople, send, openChat, members, composerClear, chatsOf, messagesOf } from './chat-lib.mjs';
+import { loginA, loginB, loginC, loginD, list, phone, toList, chatOptions, pickPeople, startChat, send, openChat, members, composerClear, chatsOf, messagesOf } from './chat-lib.mjs';
 
 const run = Date.now() % 100000;
 async function setup(size) {
@@ -22,10 +22,9 @@ const rows = [
     const { a, mb } = x;
     await toList(a, size);
     await a.getByRole('button', { name: 'Chat mới' }).click();
-    const panel = await pickPeople(a, [mb.displayName]);
-    await panel.getByRole('button', { name: 'Mở chat' }).first().click();
+    await pickPeople(a, [mb.displayName]);
+    await startChat(a, `Chào ${run} ${size.name}`);
     await a.getByRole('heading', { name: mb.displayName, exact: true }).waitFor();
-    await send(a, `Chào ${run} ${size.name}`);
     // The same chat again, never a second one.
     const direct = (await api(a, 'GET', '/api/v1/chats')).body.data.filter((c) => c.type === 0 && c.title === mb.displayName);
     if (direct.length !== 1) throw new Error(`${direct.length} one-to-one chats with B`);
@@ -37,9 +36,8 @@ const rows = [
     await a.getByRole('button', { name: 'Chat mới' }).click();
     const panel = await pickPeople(a, [mb.displayName, mc.displayName]);
     await panel.getByRole('textbox', { name: 'Tên nhóm' }).fill(x.group);
-    await panel.getByRole('button', { name: 'Tạo chat nhóm' }).click();
+    await startChat(a, `Chào cả nhóm ${run}`);
     await a.getByRole('heading', { name: x.group }).waitFor();
-    await send(a, `Chào cả nhóm ${run}`);
   } },
   { id: 'T-003', title: 'Đặt tên chat nhóm', async check(x, size) {
     const { a, b } = x;

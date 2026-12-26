@@ -332,7 +332,7 @@ const rows = [
         await f.goto(`${base}/chat`);
         await toList(f, size);
         await f.getByRole('button', { name: 'Chat mới' }).filter({ visible: true }).first().click();
-        await f.getByRole('textbox', { name: /Tìm người/ }).first().fill(loginG);
+        await f.getByRole('textbox', { name: 'Đến', exact: true }).fill(loginG);
         await f.waitForTimeout(1500);
         return f.getByRole('button', { name: new RegExp(`^${mg.displayName}`) }).count();
       };

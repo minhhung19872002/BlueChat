@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ChatDetailsPane } from "../src/modules/chat/ChatDetailsPane";
-import { NewChatPanel } from "../src/modules/chat/ChatPeople";
+import { NewChatPane } from "../src/modules/chat/NewChatPane";
 import { PersonCardProvider } from "../src/presence/PersonCard";
 
 // The profile card with sample data (T-344): nothing is sent anywhere.
@@ -85,9 +85,9 @@ export function ChatPreview({ messages, onMessage }: { messages: ChatMessageView
     detailsOpen={details} onToggleDetails={() => setDetails((open) => !open)}
     threadPanel={details ? <QueryClientProvider client={detailsQueries}><ChatDetailsPane conversationId="notes" members={detailsPeople}
       onClose={() => setDetails(false)} onSeeShared={() => setDetails(false)} onJump={() => undefined} /></QueryClientProvider> : undefined}
-    // ?new=1 (T-451): the "New chat" panel, as a window opened with Ctrl+Shift+N shows it.
-    listPanel={startingChat ? <NewChatPanel search={async () => [{ userId: "00000000-0000-7000-8000-000000000001", displayName: "Minh", email: "minh@acme.test", isGuest: false }]}
-      onCreate={async () => setStartingChat(false)} onClose={() => setStartingChat(false)} /> : undefined}
+    // ?new=1 (T-451): "New chat", as a window opened with Ctrl+Shift+N shows it.
+    newChatPane={startingChat ? <NewChatPane search={async () => [{ userId: "00000000-0000-7000-8000-000000000001", displayName: "Minh", email: "minh@acme.test", isGuest: false }]}
+      findExisting={async () => null} onOpen={async () => setStartingChat(false)} onStart={async () => setStartingChat(false)} allowOutside onClose={() => setStartingChat(false)} /> : undefined}
     mentionItems={[{ id: "everyone", label: "Mọi người" }, { id: "00000000-0000-7000-8000-000000000001", label: "Minh" }]}
     onSend={({ text, html, files }) => {
       onMessage({ id: crypto.randomUUID(), author: "Bạn", text, html: html || undefined, files: files.map((file) => file.name), own: true,

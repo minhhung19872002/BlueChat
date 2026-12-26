@@ -3345,3 +3345,11 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 - App Windows: `MainForm` và `PopOutForm` chỉ mở cửa sổ cho trang của máy chủ, một cửa sổ trống bị chặn. Muốn có ở đó phải trao cửa sổ mới cho WebView2
   (`NewWindow`) và đặt chống chụp cho nó; không thử được ở đây nên nút được ẩn thay vì hiện mà không chạy.
 - Ẩn trên thiết bị chỉ có cảm ứng (`hover: none` và `pointer: coarse`).
+
+## D153. Chat mới một bước, lần đầu dùng, web trên điện thoại (2026-12-26, T-993 đến T-996)
+
+- **Chat mới (T-993).** Chat được tạo lúc gửi tin đầu, nên bỏ dở không để lại chat trống. Gửi lỗi sau khi nhóm đã tạo thì lần gửi lại vào đúng nhóm đó,
+  không tạo nhóm thứ hai. Chữ đang viết giữ trong bộ nhớ của trang, đóng "Chat mới" rồi mở lại vẫn còn; tải lại trang thì mất.
+- **Tìm chat đã có.** Chat một-một: có thì mở, kể cả đang ẩn. Chat nhóm: máy chủ không có câu hỏi "nhóm gồm đúng những người này", nên trang đọc thành viên
+  của 30 nhóm mới nhất. Đặt tên nhóm nghĩa là muốn nhóm mới. Địa chỉ ngoài tổ chức chỉ máy chủ biết là ai, nên chat cũ hiện ra sau khi gửi.
+- **Vào chat cũ khi chạm ô soạn tin**, không phải ngay khi chọn người: có thể người dùng còn chọn thêm người.

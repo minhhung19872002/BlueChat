@@ -1,4 +1,4 @@
-import { within, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Person } from "../../api/types";
 
@@ -15,103 +15,13 @@ vi.mock("../../store/session", () => ({ useSession: (pick: (s: typeof session) =
 afterEach(cleanup);
 
 const { ApiError } = await import("../../api/client");
-const { MembersPanel, NewChatPanel } = await import("./ChatPeople");
+const { MembersPanel } = await import("./ChatPeople");
 
 const ann: Person = { userId: "a", displayName: "Ann", email: "ann@x.test", isGuest: false };
 const bob: Person = { userId: "b", displayName: "Bob", email: null, isGuest: false };
 const search = vi.fn(async (query: string) => [ann, bob].filter((person) => person.displayName.toLowerCase().includes(query.toLowerCase())));
 
 describe("people panels", () => {
-  it("opens a one-to-one chat for one person and a group chat for more, named or not (T-938)", async () => {
-    const onCreate = vi.fn().mockResolvedValue(undefined);
-    render(<NewChatPanel search={search} onCreate={onCreate} onClose={vi.fn()} />);
-    fireEvent.change(screen.getByRole("textbox", { name: "people.search" }), { target: { value: "an" } });
-    fireEvent.click(await screen.findByRole("button", { name: /Ann/ }));
-    expect(screen.getByRole("button", { name: "people.openChat" })).toBeTruthy();
-
-    fireEvent.change(screen.getByRole("textbox", { name: "people.search" }), { target: { value: "bo" } });
-    fireEvent.click(await screen.findByRole("button", { name: /Bob/ }));
-    const create = screen.getByRole("button", { name: "people.createGroup" }) as HTMLButtonElement;
-    expect(create.disabled).toBe(false);
-    fireEvent.click(create);
-    await waitFor(() => expect(onCreate).toHaveBeenLastCalledWith([ann, bob], ""));
-    fireEvent.change(screen.getByRole("textbox", { name: "people.groupName" }), { target: { value: " Team " } });
-    fireEvent.click(create);
-    await waitFor(() => expect(onCreate).toHaveBeenLastCalledWith([ann, bob], "Team"));
-  });
-
-  it("makes one group however often it is asked while the server answers (BUG-183)", async () => {
-    let answer: () => void = () => undefined;
-    const onCreate = vi.fn().mockImplementation(() => new Promise<void>((resolve) => { answer = resolve; }));
-    render(<NewChatPanel search={search} onCreate={onCreate} onClose={vi.fn()} />);
-    for (const [query, who] of [["an", /Ann/], ["bo", /Bob/]] as const) {
-      fireEvent.change(screen.getByRole("textbox", { name: "people.search" }), { target: { value: query } });
-      fireEvent.click(await screen.findByRole("button", { name: who }));
-    }
-    const name = screen.getByRole("textbox", { name: "people.groupName" }) as HTMLInputElement;
-    fireEvent.keyDown(name, { key: "Enter" });
-    fireEvent.keyDown(name, { key: "Enter" });
-    const button = screen.getByRole("button", { name: "people.createGroup" }) as HTMLButtonElement;
-    expect([onCreate.mock.calls.length, button.disabled, name.readOnly]).toEqual([1, true, true]);
-    answer();
-    await waitFor(() => expect(button.disabled).toBe(false));
-  });
-
-  it("chooses people and opens the chat with the keyboard alone (T-935)", async () => {
-    const onCreate = vi.fn().mockResolvedValue(undefined);
-    const both = vi.fn(async (query: string) => query === "b" ? [bob] : [bob, ann]);
-    render(<NewChatPanel search={both} onCreate={onCreate} onClose={vi.fn()} />);
-    const field = screen.getByRole("textbox", { name: "people.search" });
-    expect(document.activeElement).toBe(field);
-    fireEvent.change(field, { target: { value: "b" } });
-    await screen.findByRole("option", { name: /Bob/ });
-    fireEvent.keyDown(field, { key: "Enter" });
-    expect(document.activeElement).toBe(field);
-    fireEvent.keyDown(field, { key: "Backspace" });
-    fireEvent.keyDown(field, { key: "Enter" });
-    expect(onCreate).not.toHaveBeenCalled(); // no one chosen
-
-    // Two found: the arrow goes to the second one.
-    fireEvent.change(field, { target: { value: "n" } });
-    fireEvent.keyDown(field, { key: "Enter" });
-    expect(screen.queryByRole("list", { name: "people.chosen" })).toBeNull(); // not searched yet
-    await screen.findByRole("option", { name: /Ann/ });
-    fireEvent.keyDown(field, { key: "ArrowDown" });
-    expect(screen.getByRole("option", { name: /Ann/ }).getAttribute("aria-selected")).toBe("true");
-    fireEvent.keyDown(field, { key: "Enter" });
-    fireEvent.keyDown(field, { key: "Enter" });
-    await waitFor(() => expect(onCreate).toHaveBeenCalledWith([ann], ""));
-  });
-
-  it("adds everyone in a tag picked in the To field (T-036)", async () => {
-    const onCreate = vi.fn().mockResolvedValue(undefined);
-    const cat: Person = { userId: "c", displayName: "Cat", email: null, isGuest: false };
-    const searchTags = vi.fn().mockResolvedValue([{ id: "t1", name: "Designers", place: "Product", people: [ann, cat] }]);
-    render(<NewChatPanel search={search} searchTags={searchTags} onCreate={onCreate} onClose={vi.fn()} />);
-    fireEvent.change(screen.getByRole("textbox", { name: "people.search" }), { target: { value: "an" } });
-    fireEvent.click(await screen.findByRole("button", { name: /Ann/ }));
-    fireEvent.change(screen.getByRole("textbox", { name: "people.search" }), { target: { value: "des" } });
-    fireEvent.click(await screen.findByText("people.tag"));
-    expect(searchTags).toHaveBeenCalledWith("des");
-    fireEvent.change(screen.getByRole("textbox", { name: "people.groupName" }), { target: { value: "Design" } });
-    fireEvent.click(screen.getByRole("button", { name: "people.createGroup" }));
-    // Ann was already chosen: she is not added twice.
-    await waitFor(() => expect(onCreate).toHaveBeenCalledWith([ann, cat], "Design"));
-  });
-
-  it("adds a directory group's people, at most 250 recipients (T-635)", async () => {
-    const onCreate = vi.fn().mockResolvedValue(undefined);
-    const many: Person[] = Array.from({ length: 260 }, (_, index) => ({ userId: `u${index}`, displayName: `Person ${index}`, email: null, isGuest: false }));
-    const searchTags = vi.fn().mockResolvedValue([{ id: "group:g1", name: "Everyone", place: "", people: many, group: true }]);
-    render(<NewChatPanel search={vi.fn().mockResolvedValue([])} searchTags={searchTags} onCreate={onCreate} onClose={vi.fn()} />);
-    fireEvent.change(screen.getByRole("textbox", { name: "people.search" }), { target: { value: "every" } });
-    fireEvent.click(await screen.findByText("people.directoryGroup"));
-    fireEvent.change(screen.getByRole("textbox", { name: "people.groupName" }), { target: { value: "All" } });
-    fireEvent.click(screen.getByRole("button", { name: "people.createGroup" }));
-    await waitFor(() => expect(onCreate).toHaveBeenCalled());
-    expect(onCreate.mock.calls[0]![0]).toHaveLength(250);
-  });
-
   it("adds people with a history choice, cannot remove oneself and shows the server's reason on failure", async () => {
     const onAdd = vi.fn().mockResolvedValue(undefined);
     const onRemove = vi.fn().mockRejectedValue(new ApiError(403, "policy_denied", "Not allowed by policy"));
@@ -204,19 +114,4 @@ describe("people panels", () => {
     expect((illustrationImage.mock.calls[0]![1] as Element).tagName.toLowerCase()).toBe("svg");
   });
 
-  it("opens a chat with someone of another organisation by full address and shows why it was refused (D88)", async () => {
-    const onExternal = vi.fn().mockRejectedValueOnce(new (await import("../../api/client")).ApiError(403, "external_access_blocked", "Not allowed"))
-      .mockResolvedValue(undefined);
-    render(<NewChatPanel search={vi.fn().mockResolvedValue([])} onCreate={vi.fn()} onClose={vi.fn()} onExternal={onExternal} />);
-    const form = screen.getByRole("form", { name: "people.external" });
-    const input = within(form).getByLabelText("people.external");
-    const open = within(form).getByRole("button", { name: "people.openChat" });
-    fireEvent.change(input, { target: { value: "ben@south" } });
-    expect((open as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.change(input, { target: { value: " ben@south.test " } });
-    fireEvent.click(open);
-    expect(await screen.findByRole("alert")).toHaveProperty("textContent", "Not allowed");
-    fireEvent.click(open);
-    await waitFor(() => expect(onExternal).toHaveBeenLastCalledWith("ben@south.test"));
-  });
 });
