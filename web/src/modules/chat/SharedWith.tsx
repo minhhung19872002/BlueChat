@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { PersonFace } from "../../presence/PersonPhoto";
 import "./SharedWith.css";
 
 export interface SharedPerson { userId: string; displayName: string }
@@ -28,7 +29,7 @@ export function SharedWith({ queryKey, load, remove }: {
   };
   return <section className="bc-shared-with" aria-label={t("sharedWith.title")}>
     <h3>{t("sharedWith.title")} ({people.length})</h3>
-    <ul>{people.map((person) => <li key={person.userId}><span>{person.displayName}</span>
+    <ul>{people.map((person) => <li key={person.userId}><span><PersonFace userId={person.userId} name={person.displayName} />{person.displayName}</span>
       <button type="button" disabled={busy} aria-label={t("sharedWith.removeName", { name: person.displayName })} onClick={() => end(person.userId)}>
         {t("sharedWith.remove")}</button></li>)}</ul>
     {people.length > 1 && <button type="button" disabled={busy} onClick={() => end(null)}>{t("sharedWith.removeAll")}</button>}

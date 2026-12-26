@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { PersonFace } from "../../presence/PersonPhoto";
 import { meetingsApi, type PersonAvailability } from "../../api/meetings";
 import { zonedInstant } from "./calendarDates";
 
@@ -80,7 +81,7 @@ export function Scheduler({ date, timeZone, time, minutes, people, onPick, load 
             {slots.filter((slot) => slot % 60 === 0).map((slot) => <th key={slot} scope="col" colSpan={60 / SLOT}>{clock(slot)}</th>)}</tr></thead>
           <tbody>
             {people.map((person) => <tr key={person.userId}>
-              <th scope="row">{person.label}</th>
+              <th scope="row"><PersonFace userId={person.userId} name={person.label} />{person.label}</th>
               {slots.map((slot) => {
                 const state = stateOf(person.userId, slot);
                 const inMeeting = slot >= chosen && slot < chosen + minutes;

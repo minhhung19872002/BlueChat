@@ -49,3 +49,5 @@
 @media (max-width: 1000px) { .bc-calls-columns { grid-template-columns: minmax(0, 1fr); } }
 .bc-calls-more { margin-block-start: 0.5rem; padding: 0.4rem 0.9rem; border: 1px solid var(--bc-border); border-radius: 0.5rem; background: none; color: inherit; cursor: pointer; }
 .bc-calls-filter { align-items: center; }
+/* A picture stays with its name when the line wraps (T-975). */
+.bc-calls-names > span { display: inline-block; }

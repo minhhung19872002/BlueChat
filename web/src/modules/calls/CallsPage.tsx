@@ -1,5 +1,6 @@
 import { useSession } from "../../store/session";
 import { PersonCardProvider, PersonName } from "../../presence/PersonCard";
+import { PersonFace } from "../../presence/PersonPhoto";
 import { usePersonActions } from "../../presence/usePersonActions";
 import { CloseOutlined, StarOutlined, DeleteOutlined, EyeInvisibleOutlined, EyeOutlined, PhoneOutlined, PlayCircleOutlined, UsergroupAddOutlined, VideoCameraOutlined } from "@ant-design/icons";
 import { voicemailApi } from "../../api/voicemail";
@@ -91,7 +92,7 @@ function ContactGroupItem({ group, canCall, onCall, nameTaken, onRename, onDelet
     </div>
     <ul className="bc-calls-list">
       {group.people.map((p) => <li key={p.userId}>
-        <div className="bc-calls-who"><PersonName userId={p.userId} name={p.displayName} /></div>
+        <div className="bc-calls-who"><PersonFace userId={p.userId} name={p.displayName} /><PersonName userId={p.userId} name={p.displayName} /></div>
         <div className="bc-calls-actions">
           {canCall && <>
             <button type="button" aria-label={t("calls.callBackAudio", { name: p.displayName })} onClick={() => onCall(p.userId, false)}><PhoneOutlined aria-hidden="true" /></button>
@@ -105,7 +106,7 @@ function ContactGroupItem({ group, canCall, onCall, nameTaken, onRename, onDelet
     {group.people.length < MAX_GROUP_PEOPLE && <div className="bc-calls-add">
       <input aria-label={t("calls.contactGroupAdd", { group: group.name })} placeholder={t("calls.contactGroupAdd", { group: group.name })} value={query}
         onChange={(event) => setQuery(event.target.value)} />
-      {found.length > 0 && <ul>{found.map((p) => <li key={p.userId}><button type="button" onClick={() => { onAdd(p.userId); setQuery(""); }}>{p.displayName}</button></li>)}</ul>}
+      {found.length > 0 && <ul>{found.map((p) => <li key={p.userId}><button type="button" onClick={() => { onAdd(p.userId); setQuery(""); }}><PersonFace userId={p.userId} name={p.displayName} />{p.displayName}</button></li>)}</ul>}
     </div>}
   </details>;
 }
@@ -142,7 +143,7 @@ function MakeCall() {
       {chosen.length < MAX_CALL_PEOPLE - 1 && <div className="bc-calls-add">
         <input aria-label={t("calls.typeName")} placeholder={t("calls.typeName")} value={query} onChange={(event) => setQuery(event.target.value)} />
         {found.length > 0 && <ul>{found.map((p) => <li key={p.userId}>
-          <button type="button" onClick={() => { setChosen((c) => [...c, { userId: p.userId, displayName: p.displayName }]); setQuery(""); }}>{p.displayName}</button>
+          <button type="button" onClick={() => { setChosen((c) => [...c, { userId: p.userId, displayName: p.displayName }]); setQuery(""); }}><PersonFace userId={p.userId} name={p.displayName} />{p.displayName}</button>
         </li>)}</ul>}
       </div>}
       <div className="bc-calls-actions">
@@ -176,7 +177,7 @@ function SpeedDial() {
       <ul className="bc-calls-list">
         {people.map((p) => (
           <li key={p.userId}>
-            <div className="bc-calls-who"><PersonName userId={p.userId} name={p.displayName} /></div>
+            <div className="bc-calls-who"><PersonFace userId={p.userId} name={p.displayName} /><PersonName userId={p.userId} name={p.displayName} /></div>
             <div className="bc-calls-actions">
               {<>
                 <button type="button" aria-label={t("calls.callBackAudio", { name: p.displayName })} onClick={() => call(p.userId, false)}><PhoneOutlined aria-hidden="true" /></button>
@@ -192,7 +193,7 @@ function SpeedDial() {
         <input aria-label={t("calls.speedDialAdd")} placeholder={t("calls.speedDialAdd")} value={query} onChange={(event) => setQuery(event.target.value)} />
         {found.filter((p) => !ids.includes(p.userId)).length > 0 && <ul>
           {found.filter((p) => !ids.includes(p.userId)).map((p) => (
-            <li key={p.userId}><button type="button" onClick={() => { save.mutate([...ids, p.userId]); setQuery(""); }}>{p.displayName}</button></li>
+            <li key={p.userId}><button type="button" onClick={() => { save.mutate([...ids, p.userId]); setQuery(""); }}><PersonFace userId={p.userId} name={p.displayName} />{p.displayName}</button></li>
           ))}
         </ul>}
       </div>}
@@ -235,7 +236,7 @@ function Delegators() {
       <ul className="bc-calls-delegators">
         {list.data.map((person) => (
           <li key={person.userId}>
-            <PersonName userId={person.userId} name={person.displayName} />
+            <PersonFace userId={person.userId} name={person.displayName} /><PersonName userId={person.userId} name={person.displayName} />
             <span>{person.onCallWith
               ? person.onCallWith.length ? t("calls.onCallWith", { names: person.onCallWith.map((p) => p.displayName).join(", ") }) : t("calls.onCall")
               : t("calls.notOnCall")}</span>
@@ -438,7 +439,7 @@ export default function CallsPage() {
           <li key={entry.callId} className={entry.myResponse === CallResponse.Missed ? "bc-calls-missed" : undefined}>
             <div className="bc-calls-who">
               {entry.others.length === 0 ? <strong>{t("calls.nobody")}</strong>
-                : <span className="bc-calls-names">{entry.others.map((p, index) => <span key={p.userId}>{index > 0 && ", "}<PersonName userId={p.userId} name={p.displayName} /></span>)}</span>}
+                : <span className="bc-calls-names">{entry.others.map((p, index) => <span key={p.userId}><PersonFace userId={p.userId} name={p.displayName} /><PersonName userId={p.userId} name={p.displayName} />{index < entry.others.length - 1 && ","}&nbsp;</span>)}</span>}
               <span>{t(describe(entry), { duration: entry.durationSeconds !== null ? callDuration(entry.durationSeconds) : "" })}</span>
               {entry.onBehalfOf && <span className="bc-calls-behalf">{t("calls.forWhom", { name: entry.onBehalfOf.displayName })}</span>}
               {entry.answeredBy && <span className="bc-calls-behalf">{t("calls.answeredBy", { name: entry.answeredBy.displayName })}</span>}
