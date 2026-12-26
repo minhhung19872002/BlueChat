@@ -54,6 +54,7 @@ import { Watermark, type CallWatermark } from "./Watermark";
 import { choosableLanguages, INTERPRETATION_LANGUAGES, interpretingNow, languageName, voiceVolume, type MeetingInterpreter } from "./interpretation";
 import { ArrangedControls } from "./ArrangedControls";
 import { DeviceMenu } from "./DeviceMenu";
+import { DeviceTroubles } from "./DeviceTroubles";
 import { LobbyChat } from "./LobbyChat";
 import { PanelSizer, usePanelWidth } from "./PanelSizer";
 import { PersonFace, PersonPhoto } from "../presence/PersonPhoto";
@@ -1449,6 +1450,7 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
             onMicrophone={(deviceId) => void connection.useMicrophone?.(deviceId).catch(() => undefined)}
             onSpeaker={(deviceId) => { saveDevicePrefs({ speaker: deviceId }); setSpeaker(deviceId); }}
             musicMode={snapshot.musicMode === true} musicLocked={snapshot.sharingSound}
+            onNoiseSuppression={(on) => void connection.setNoiseSuppression(on).catch(() => undefined)}
             onMusicMode={(on) => void connection.setMusicMode?.(on).catch(() => undefined)} />}
         </span>
         <button type="button" aria-pressed={!snapshot.cameraOn} disabled={!canCamera && !consent.needed} title={canCamera || consent.needed ? undefined : t("call.cameraLocked")}
@@ -1459,8 +1461,9 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
         <span className="bc-call-device">
           <button type="button" className="bc-call-device-toggle" aria-expanded={deviceMenu === "video"} aria-label={t("call.videoSettings")}
             onClick={() => setDeviceMenu((open) => open === "video" ? null : "video")}><DownOutlined aria-hidden="true" /></button>
-          {deviceMenu === "video" && <DeviceMenu kind="video" preview={snapshot.cameraOn ? local : null} onClose={() => setDeviceMenu(null)}
-            onCamera={(deviceId) => void connection.useCamera?.(deviceId).catch(() => undefined)} />}
+          {deviceMenu === "video" && <DeviceMenu kind="video" preview={snapshot.cameraOn ? local : null} mirrored={mirrored} onClose={() => setDeviceMenu(null)}
+            onCamera={(deviceId) => void connection.useCamera?.(deviceId).catch(() => undefined)}
+            onTouch={(touch) => void connection.setTouch?.(touch).catch(() => undefined)} />}
         </span>
         {/* In the spotlight, I may leave it myself (T-680). */}
         {snapshot.spotlight === connection.selfId && <button type="button" className="bc-call-exit-spotlight" onClick={() => connection.setSpotlight(null)}>
@@ -1631,6 +1634,9 @@ export function CallView({ snapshot: given, connection, callId, conversationId, 
       {(call?.recording || snapshot.recording) && <p className="bc-call-recording" role="status"><span aria-hidden="true" />{t("recording.banner")}</p>}
       {snapshot.talkingWhileMuted && !snapshot.mutedByOthers && <p className="bc-call-notice" role="status">{t("call.talkingWhileMuted")}</p>}
       {snapshot.deviceProblem && <p className="bc-call-error-inline" role="alert">{t(snapshot.deviceProblem === "microphone" ? "call.micStopped" : "call.cameraStopped")}</p>}
+      {/* The microphone or camera did not open (BUG-335): I am in all the same, and may try again. */}
+      <DeviceTroubles mic={canMic ? snapshot.micTrouble : null} camera={canCamera ? snapshot.cameraTrouble : null} onClose={() => connection.dismissTrouble()}
+        onRetry={() => { if (snapshot.micTrouble && canMic) connection.setMic(true); if (snapshot.cameraTrouble && canCamera) void connection.setCamera(true); }} />
       {/* A weak network for a while (T-342): say so, and offer to turn the camera off while it is on. */}
       {weakNetwork.shown && <div className="bc-call-notice" role="status">
         <span>{t(snapshot.cameraOn && canCamera ? "call.weakNetworkVideo" : "call.weakNetwork")}</span>

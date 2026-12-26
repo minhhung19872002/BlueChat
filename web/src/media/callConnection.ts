@@ -3,9 +3,11 @@
 // others, one video slot per visible tile). The node says which participant each slot carries; tiles follow that.
 
 import type { VideoLimits } from "../api/calls";
-import { micConstraints, readDevicePrefs, saveDevicePrefs, withMusicBitrate } from "./devicePrefs";
+import { micConstraints, readDevicePrefs, saveDevicePrefs, withMusicBitrate, type DevicePrefs } from "./devicePrefs";
+import { touchPrefs, touchUp, type CameraTouch, type Touch } from "./cameraTouch";
 import { efficiencyOn } from "./efficiency";
 import { frameTransform, type E2eeSession } from "./e2ee";
+import { openDevices, troubleOf, type DeviceTrouble } from "./openDevices";
 
 /** The browser runs frame transforms in a worker (RTCRtpScriptTransform); otherwise Chromium's encoded streams (T-790). */
 declare const RTCRtpScriptTransform: { new (worker: Worker, options: unknown): unknown } | undefined;
@@ -211,6 +213,9 @@ export interface CallSnapshot {
   comments?: CommentLine[];
   /** A device stopped working during the call (unplugged, taken by another app) (T-167). */
   deviceProblem: "microphone" | "camera" | null;
+  /** Why my microphone or camera did not open when asked for (BUG-335), until it does or I close the notice. */
+  micTrouble?: DeviceTrouble | null;
+  cameraTrouble?: DeviceTrouble | null;
   error: string | null;
 }
 
@@ -244,7 +249,11 @@ export class CallConnection {
   private snapshot: CallSnapshot;
   private cameraSender: RTCRtpSender | null = null;
   private screenTransceiver: RTCRtpTransceiver | null = null;
+  /** My camera as it is sent: its own track, or that track touched up (T-989). */
   private camera: MediaStreamTrack | null = null;
+  /** My camera's own track, the one that is opened and stopped. */
+  private openedCamera: MediaStreamTrack | null = null;
+  private touch: CameraTouch | null = null;
   private screen: MediaStreamTrack | null = null;
   private plan = videoPlan(null);
 
@@ -417,17 +426,25 @@ export class CallConnection {
     return () => this.listeners.delete(listener);
   }
 
-  /** Opens the camera/microphone and joins through the node's signalling WebSocket. */
-  async join(signalUrl: string, ticket: string, media?: MediaStream): Promise<void> {
+  /**
+   * Opens the camera/microphone and joins through the node's signalling WebSocket. Neither has to open (BUG-335): I listen and watch,
+   * and turning one on later opens it then.
+   * @param media what was opened before joining, with or without either.
+   * @param microphone false: do not ask for one (not mine to use in this meeting).
+   */
+  async join(signalUrl: string, ticket: string, media?: MediaStream, microphone = true): Promise<void> {
     // Echo cancellation, noise suppression and gain control are the browser's (spec §6.8).
-    this.media = media ?? await navigator.mediaDevices.getUserMedia({
-      audio: micConstraints(readDevicePrefs()),
-      video: this.snapshot.cameraOn ? this.plan.camera : false,
-    });
+    const opened = media ? { media, mic: null, camera: null }
+      : await openDevices(microphone && micConstraints(readDevicePrefs()), this.snapshot.cameraOn && this.plan.camera);
+    this.media = opened.media;
     const audio = this.media.getAudioTracks()[0];
-    this.camera = this.media.getVideoTracks()[0] ?? null;
+    const camera = this.media.getVideoTracks()[0] ?? null;
     // A camera opened before joining follows the call's limits.
-    if (media && this.camera) await this.camera.applyConstraints(this.plan.camera).catch(() => undefined);
+    if (media && camera) await camera.applyConstraints(this.plan.camera).catch(() => undefined);
+    this.takeCamera(camera);
+    // Left while the browser was still asking.
+    if (this.leaving) { this.takeCamera(null); audio?.stop(); return; }
+    this.update({ micOn: this.snapshot.micOn && audio !== undefined, cameraOn: this.camera !== null, micTrouble: opened.mic, cameraTrouble: opened.camera });
     await this.connect(signalUrl, ticket);
     this.watchHealth(audio ?? null);
   }
@@ -436,7 +453,8 @@ export class CallConnection {
   private async connect(signalUrl: string, ticket: string): Promise<void> {
     const media = this.media!;
     const audio = media.getAudioTracks()[0];
-    this.audioSender = this.pc.addTransceiver(audio ?? "audio", { direction: audio ? "sendrecv" : "recvonly", streams: [media] }).sender;
+    // Sending even without a microphone, as the camera's section does: turning one on later needs no renegotiation (BUG-335).
+    this.audioSender = this.pc.addTransceiver(audio ?? "audio", { direction: "sendrecv", streams: [media] }).sender;
     this.pc.addTransceiver("audio", { direction: "recvonly" });
     this.pc.addTransceiver("audio", { direction: "recvonly" });
     // Simulcast (RFC 8853): quarter, half and full size, smallest first; each tile receives the layer its size needs. The
@@ -551,7 +569,6 @@ export class CallConnection {
         if (summary) this.onQuality?.(summary);
       }).catch(() => undefined);
     }, 2000);
-    if (this.camera) this.camera.onended = () => this.update({ deviceProblem: "camera" });
     this.watchMic(mic);
   }
 
@@ -722,13 +739,25 @@ export class CallConnection {
    * mode"): the microphone opens again with or without the speech filters and the bitrate cap follows. Muted stays muted.
    */
   async setMusicMode(on: boolean): Promise<void> {
-    const prefs = saveDevicePrefs({ musicMode: on });
+    if (!await this.reopenMicrophone({ musicMode: on }, { musicMode: !on })) on = !on;
+    this.update({ musicMode: on });
+    await this.capAudio();
+  }
+
+  /**
+   * Noise suppression during the call (T-990; Microsoft Support "Reduce background noise in Microsoft Teams meetings", read 2026-12-26:
+   * it can be changed in a meeting's audio settings). Kept as the choice on this device, as in Settings > Devices.
+   */
+  async setNoiseSuppression(on: boolean): Promise<void> {
+    await this.reopenMicrophone({ noiseSuppression: on }, { noiseSuppression: !on });
+    this.update({});
+  }
+
+  /** Opens my microphone again with a changed choice; when that fails, as it was, and says so with false. */
+  private async reopenMicrophone(change: Partial<DevicePrefs>, back: Partial<DevicePrefs>): Promise<boolean> {
+    const prefs = saveDevicePrefs(change);
     const old = this.media?.getAudioTracks()[0];
-    if (!this.media || !old || !this.audioSender || this.screenSound) {
-      this.update({ musicMode: on });
-      await this.capAudio();
-      return;
-    }
+    if (!this.media || !old || !this.audioSender || this.screenSound) return true; // for the next time it opens
     const device = old.getSettings().deviceId ?? prefs.microphone;
     const enabled = old.enabled;
     // The old capture (and its meter copy) closes first: Chrome opens a device already in use with the processing it already has
@@ -736,21 +765,21 @@ export class CallConnection {
     this.watchMic(null);
     old.stop();
     let track: MediaStreamTrack;
+    let changed = true;
     try {
       track = (await navigator.mediaDevices.getUserMedia({ audio: micConstraints(prefs, device) })).getAudioTracks()[0]!;
     } catch (failure) {
-      const previous = saveDevicePrefs({ musicMode: !on });
+      const previous = saveDevicePrefs(back);
       track = (await navigator.mediaDevices.getUserMedia({ audio: micConstraints(previous, device) })).getAudioTracks()[0]!;
-      on = !on;
-      console.warn("music mode microphone failed", failure);
+      changed = false;
+      console.warn("microphone with the changed settings failed", failure);
     }
     track.enabled = enabled;
     await this.audioSender.replaceTrack(track);
     this.media.removeTrack(old);
     this.media.addTrack(track);
     this.watchMic(track);
-    this.update({ musicMode: on });
-    await this.capAudio();
+    return changed;
   }
 
   /**
@@ -784,20 +813,53 @@ export class CallConnection {
   /** Another camera during the call (T-678, the dropdown next to Camera): kept as the choice; an open camera switches to it. */
   async useCamera(deviceId: string): Promise<void> {
     saveDevicePrefs({ camera: deviceId });
-    if (!this.camera) return;
+    if (!this.openedCamera) return;
     const stream = await navigator.mediaDevices.getUserMedia({ video: { ...this.plan.camera, ...(deviceId ? { deviceId: { exact: deviceId } } : {}) } });
     const track = stream.getVideoTracks()[0];
     if (!track) return;
-    const old = this.camera;
-    await this.cameraSender?.replaceTrack(track);
-    this.media?.removeTrack(old);
-    this.media?.addTrack(track);
-    old.stop();
-    this.camera = track;
+    // Turned off while the other one was opening.
+    if (!this.openedCamera) { track.stop(); return; }
+    this.takeCamera(track);
+    await this.cameraSender?.replaceTrack(this.camera);
     this.update({});
   }
 
+  /** Brighten or soften my camera from now on (T-989): kept as the choice; nothing is renegotiated. */
+  async setTouch(touch: Touch): Promise<void> {
+    saveDevicePrefs({ brighten: touch.brighten, soften: touch.soften });
+    if (this.touch && (touch.brighten || touch.soften)) { this.touch.set(touch); return; }
+    if (!this.openedCamera) return;
+    this.takeCamera(this.openedCamera);
+    await this.cameraSender?.replaceTrack(this.camera);
+    this.update({});
+  }
+
+  /** Makes this my camera (null for none), touched up as I chose; the one before is closed. The sender is the caller's to tell. */
+  private takeCamera(track: MediaStreamTrack | null, touch: Touch = touchPrefs()): void {
+    const [sent, opened, before] = [this.camera, this.openedCamera, this.touch];
+    this.openedCamera = track;
+    this.touch = track && touchUp(track, touch, () => {
+      // The browser could not do it after all: the camera goes out as it is.
+      if (this.openedCamera !== track) return;
+      this.takeCamera(track, { brighten: false, soften: false });
+      void this.cameraSender?.replaceTrack(this.camera).catch(() => undefined);
+      this.update({});
+    });
+    this.camera = this.touch?.track ?? track;
+    if (track) track.onended = () => this.update({ deviceProblem: "camera" });
+    for (const old of [sent, track]) if (old && old !== this.camera) this.media?.removeTrack(old);
+    if (this.camera && !this.media?.getTracks().includes(this.camera)) this.media?.addTrack(this.camera);
+    before?.stop();
+    if (opened !== track) opened?.stop();
+  }
+
   setMic(on: boolean): void {
+    this.micWanted = on;
+    // None yet, or it stopped (unplugged): opened now, and on once it is (BUG-335).
+    if (on && this.media && !this.media.getAudioTracks().some((track) => track.readyState !== "ended")) {
+      void this.openMicrophone();
+      return;
+    }
     this.media?.getAudioTracks().forEach((track) => { track.enabled = on; });
     // Muted by someone else: the node forwards my microphone again only once I say so.
     if (on && this.snapshot.mutedByOthers) this.send({ type: "unmute" });
@@ -805,20 +867,50 @@ export class CallConnection {
     this.sendState();
   }
 
+  private micWanted = true;
+  private openingMic = false;
+
+  private async openMicrophone(): Promise<void> {
+    if (this.openingMic) return;
+    this.openingMic = true;
+    try {
+      const track = (await navigator.mediaDevices.getUserMedia({ audio: micConstraints(readDevicePrefs()) })).getAudioTracks()[0]!;
+      if (this.leaving || !this.media) { track.stop(); return; }
+      for (const old of [...this.media.getAudioTracks()]) this.media.removeTrack(old);
+      this.media.addTrack(track);
+      // With my screen's sound going out, the microphone joins it in the mix.
+      if (this.screenSound) await this.mixScreenSound(this.screenSound.system);
+      else await this.audioSender?.replaceTrack(track);
+      this.watchMic(track);
+      await this.capAudio();
+      this.update({ micTrouble: null, deviceProblem: this.snapshot.deviceProblem === "microphone" ? null : this.snapshot.deviceProblem });
+      this.setMic(this.micWanted);
+    } catch (failure) {
+      this.update({ micOn: false, micTrouble: troubleOf(failure) });
+    } finally {
+      this.openingMic = false;
+    }
+  }
+
+  /** Closes the notice about a microphone or camera that did not open. */
+  dismissTrouble(): void { this.update({ micTrouble: null, cameraTrouble: null }); }
+
   /** Camera on or off at any time in the call (T-135): off stops sending (the others see the name), on opens it again. */
   async setCamera(on: boolean): Promise<void> {
-    if (on && !this.camera) {
+    if (on && !this.openedCamera) {
       // The camera chosen in the dropdown (T-678) or before joining.
       const camera = readDevicePrefs().camera;
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { ...this.plan.camera, ...(camera ? { deviceId: { ideal: camera } } : {}) } });
-      this.camera = stream.getVideoTracks()[0] ?? null;
-      if (this.camera) this.media?.addTrack(this.camera);
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { ...this.plan.camera, ...(camera ? { deviceId: { ideal: camera } } : {}) } });
+        if (this.leaving) { stream.getTracks().forEach((track) => track.stop()); return; }
+        this.takeCamera(stream.getVideoTracks()[0] ?? null);
+      } catch (failure) {
+        this.update({ cameraTrouble: troubleOf(failure) });
+        return;
+      }
+      this.update({ cameraTrouble: null, deviceProblem: this.snapshot.deviceProblem === "camera" ? null : this.snapshot.deviceProblem });
     }
-    if (!on && this.camera) {
-      this.media?.removeTrack(this.camera);
-      this.camera.stop();
-      this.camera = null;
-    }
+    if (!on) this.takeCamera(null);
     await this.cameraSender?.replaceTrack(this.camera);
     this.update({ cameraOn: this.camera !== null });
     this.sendState();
@@ -854,17 +946,22 @@ export class CallConnection {
       }
     }
     const system = stream.getAudioTracks()[0];
-    const mic = this.media?.getAudioTracks()[0];
-    const AudioContextClass = window.AudioContext as typeof AudioContext | undefined;
-    if (system && mic && this.audioSender && AudioContextClass) {
-      const mix = mixAudio([mic, system], AudioContextClass);
-      this.screenSound = { system, mix };
-      await this.audioSender.replaceTrack(mix.track);
+    if (system && this.audioSender && typeof AudioContext !== "undefined") {
+      await this.mixScreenSound(system);
     } else {
       system?.stop();
     }
     this.send({ type: "share", on: true });
     this.update({ shareTakenBy: null, sharingScreen: true, sharingSound: this.screenSound !== null, canShareSound: this.screenSound !== null });
+  }
+
+  /** My screen's sound goes out on my microphone's track, with my voice when I have a microphone (BUG-335). */
+  private async mixScreenSound(system: MediaStreamTrack): Promise<void> {
+    const before = this.screenSound?.mix;
+    const mix = mixAudio([...(this.media?.getAudioTracks() ?? []), system], AudioContext);
+    this.screenSound = { system, mix };
+    await this.audioSender?.replaceTrack(mix.track);
+    before?.close();
   }
 
   /**
@@ -1003,6 +1100,7 @@ export class CallConnection {
     this.meter = null;
     this.ws?.close();
     this.pc.close();
+    this.takeCamera(null);
     this.media?.getTracks().forEach((track) => track.stop());
     this.screen?.stop();
     this.screenSound?.system.stop();

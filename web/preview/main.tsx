@@ -24,6 +24,7 @@ import type { Meeting } from "../src/api/meetings";
 import "../src/media/calls.css";
 import { CalendarWorkspace } from "../src/modules/calendar/CalendarWorkspace";
 import SettingsPage from "../src/modules/settings/SettingsPage";
+import { GuestMeetPage } from "../src/modules/guest/GuestMeetPage";
 import RecordingPage from "../src/modules/recordings/RecordingPage";
 import { loadConfig } from "../src/config";
 import type { ChatMessageView } from "../src/modules/chat/ChatWorkspace";
@@ -137,9 +138,20 @@ function WebinarPreview() {
   return <QueryClientProvider client={webinarQueries}><RegistrationsDialog onClose={() => undefined} meeting={{ id: "w1", title: "Ra mắt sản phẩm",
     joinCode: "123456789012", startAt: "2027-03-01T02:00:00Z", endAt: "2027-03-01T03:00:00Z" } as Meeting} /></QueryClientProvider>;
 }
+/** The guest page (BUG-335); its API is answered by tests/phase0/web-nodevices-lab.mjs. */
+function GuestPreview() {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    applyAppearance(resolveTheme(defaultSettings.theme), defaultSettings.density, defaultSettings.fontScale);
+    void loadConfig().then(() => setReady(true));
+  }, []);
+  return ready ? <QueryClientProvider client={callQueries}><MemoryRouter initialEntries={["/meet/123456789012"]}><Routes>
+    <Route path="/meet/:code" element={<GuestMeetPage onSignIn={() => undefined} />} /></Routes></MemoryRouter></QueryClientProvider> : null;
+}
 const recordingId = new URLSearchParams(window.location.search).get("recording");
 createRoot(document.getElementById("root")!).render(recordingId ? <RecordingPreview id={recordingId} />
   : new URLSearchParams(window.location.search).has("lab") ? <LabCall />
+  : new URLSearchParams(window.location.search).has("guest") ? <GuestPreview />
   : new URLSearchParams(window.location.search).has("scheduler") ? <SchedulerPreview />
   : new URLSearchParams(window.location.search).has("webinar") ? <WebinarPreview />
   : new URLSearchParams(window.location.search).has("call") ? <ThemedCallPreview /> : <Preview />);

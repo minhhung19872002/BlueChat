@@ -10,6 +10,7 @@ function track(kind: "audio" | "video") {
 function stream(tracks: MediaStreamTrack[]) {
   return {
     getTracks: () => tracks, getAudioTracks: () => tracks.filter((t) => t.kind === "audio"), getVideoTracks: () => tracks.filter((t) => t.kind === "video"),
+    removeTrack: (t: MediaStreamTrack) => { tracks.splice(tracks.indexOf(t), 1); },
   } as unknown as MediaStream;
 }
 
@@ -80,5 +81,67 @@ describe("before joining a meeting", () => {
     expect((asked.audio as MediaTrackConstraints).deviceId).toEqual({ ideal: "mic-9" });
     expect((asked.audio as MediaTrackConstraints).noiseSuppression).toBe(false);
     expect((asked.video as MediaTrackConstraints).deviceId).toEqual({ ideal: "cam-9" });
+  });
+
+  const refused = (name = "NotAllowedError") => Object.assign(new Error(name), { name });
+  const join = () => screen.getByRole("button", { name: "Join now" }) as HTMLButtonElement;
+
+  it.each([["NotAllowedError", /doesn't let this site use your microphone/], ["NotFoundError", /No microphone was found/], ["NotReadableError", /microphone couldn't be opened/]])(
+    "lets me join to listen when no device opens (%s), and says why (BUG-335)", async (name, words) => {
+      vi.stubGlobal("MediaStream", class { getTracks() { return []; } getAudioTracks() { return []; } getVideoTracks() { return []; } });
+      vi.stubGlobal("navigator", { mediaDevices: { getUserMedia: vi.fn(() => Promise.reject(refused(name))), enumerateDevices: () => Promise.resolve([]) } });
+      const onJoin = vi.fn();
+      render(<PreJoin title="Standup" onJoin={onJoin} onCancel={() => undefined} />);
+      expect((await screen.findByRole("alert")).textContent).toMatch(words);
+      expect(join().disabled).toBe(false);
+      expect(screen.getByRole("button", { name: "Unmute" })).toBeTruthy();
+      fireEvent.click(join());
+      expect(onJoin).toHaveBeenCalledWith(expect.objectContaining({ micOn: false, cameraOn: false }));
+    });
+
+  it("opens the microphone once it is allowed, from its button (BUG-335)", async () => {
+    vi.stubGlobal("MediaStream", class { getTracks() { return []; } getAudioTracks() { return []; } getVideoTracks() { return []; } });
+    let allowed = false;
+    vi.stubGlobal("navigator", { mediaDevices: { getUserMedia: vi.fn((c: MediaStreamConstraints) => allowed && !c.video ? Promise.resolve(stream([track("audio")])) : Promise.reject(refused())),
+      enumerateDevices: () => Promise.resolve([]) } });
+    const onJoin = vi.fn();
+    render(<PreJoin title="Standup" onJoin={onJoin} onCancel={() => undefined} />);
+    await screen.findByText(/use your microphone/);
+    allowed = true;
+    fireEvent.click(screen.getByRole("button", { name: "Unmute" }));
+    expect(await screen.findByRole("button", { name: "Mute" })).toBeTruthy();
+    expect(screen.queryByText(/use your microphone/)).toBeNull();
+    fireEvent.click(join());
+    expect(onJoin).toHaveBeenCalledWith(expect.objectContaining({ micOn: true, cameraOn: false }));
+  });
+
+  it("asks for no microphone with Don't use audio, and for nothing with the camera off too (BUG-335)", async () => {
+    vi.stubGlobal("MediaStream", class { getTracks() { return []; } getAudioTracks() { return []; } getVideoTracks() { return []; } });
+    const mic = track("audio");
+    const getUserMedia = vi.fn((c: MediaStreamConstraints) => Promise.resolve(stream([...(c.audio ? [mic] : []), ...(c.video ? [track("video")] : [])])));
+    vi.stubGlobal("navigator", { mediaDevices: { getUserMedia, enumerateDevices: () => Promise.resolve([]) } });
+    const onJoin = vi.fn();
+    render(<PreJoin title="Standup" onJoin={onJoin} onCancel={() => undefined} />);
+    await waitFor(() => expect(join().disabled).toBe(false));
+    fireEvent.click(screen.getByRole("radio", { name: "Don't use audio" }));
+    expect(mic.stop).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Turn camera off" }));
+    await waitFor(() => expect(join().disabled).toBe(false));
+    expect(getUserMedia).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(join());
+    const choice = onJoin.mock.calls[0]![0] as { media: MediaStream; noAudio: boolean };
+    expect(choice.noAudio).toBe(true);
+    expect(choice.media.getTracks()).toHaveLength(0);
+  });
+
+  it("does not leave me stuck while the browser still asks (BUG-335)", async () => {
+    vi.stubGlobal("MediaStream", class { getTracks() { return []; } getAudioTracks() { return []; } getVideoTracks() { return []; } });
+    vi.stubGlobal("navigator", { mediaDevices: { getUserMedia: () => new Promise(() => undefined), enumerateDevices: () => Promise.resolve([]) } });
+    const onJoin = vi.fn();
+    render(<PreJoin title="Standup" onJoin={onJoin} onCancel={() => undefined} />);
+    expect(join().disabled).toBe(true);
+    fireEvent.click(await screen.findByRole("button", { name: "Join without them" }, { timeout: 4000 }));
+    expect(onJoin).toHaveBeenCalledWith(expect.objectContaining({ micOn: false, cameraOn: false }));
   });
 });

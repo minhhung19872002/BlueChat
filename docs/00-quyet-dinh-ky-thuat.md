@@ -3407,3 +3407,16 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 - Tối đa khoảng 2.000 ký tự, cắt ở chỗ hết từ, kèm câu "còn tiếp" và liên kết `/calendar?notes=…`. Phần này nằm dưới thông tin tham gia để nút vào họp không bị đẩy
   xuống. Dấu của danh sách việc thành ☑/☐, lời nhắc thành chữ. Bản chữ thường và mô tả trong tệp lịch dùng cùng nội dung.
 - Nhắc tên báo một lần, cùng giao dịch tạo cuộc họp; người vừa được mời trong chính lần gửi đó cũng nhắc được.
+## D151. Làm sáng và làm mịn hình của mình (2026-12-26, T-989)
+
+- **Đường đi của hình.** Camera → `MediaStreamTrackProcessor` → worker → `MediaStreamTrackGenerator` → cuộc gọi. Khung hình do camera đẩy tới, không theo
+  hẹn giờ hay `requestAnimationFrame`, nên về lý thuyết không đứng khi thẻ cuộc họp ở nền (chưa đo). Chỉ Chromium có đủ hai API này; trình duyệt khác không hiện hai ô.
+  Không chọn canvas trong trang: thẻ ở nền thì hình người khác thấy sẽ đứng.
+- **Tính trên chính các mặt phẳng Y, U, V của camera, bằng CPU.** Bản đầu dùng WebGL: đúng hình nhưng máy không có card đồ hoạ chỉ còn 4–7 khung/giây, và màu phải đổi
+  sang RGB rồi đổi lại. Bản này khoảng 21 ms CPU một khung 1280×720; đo với camera giả trong cuộc gọi thật qua CallLab: người nhận thấy 30 khung/giây khi tắt và 30 khi bật cả hai (máy đang bận nặng thì cả hai đều tụt).
+- **Làm sáng.** Đo độ sáng ở 32×18 điểm, giữa khung nặng gấp ba mép, 8 khung một lần, đổi từ từ để hình không nháy. Dưới 0,42 thì nâng bằng đường cong mũ (mũ
+  nhỏ nhất 0,5); đủ sáng thì khung gốc đi thẳng. Màu tăng theo độ sáng để hình không xám.
+- **Làm mịn.** Bộ lọc có dẫn (guided filter) trên kênh sáng, hệ số tính ở nửa cỡ. Mức mịn theo độ sáng tại chỗ, nên da sẫm và da sáng được xử lý như nhau. Áp cho cả khung hình:
+  tìm khuôn mặt cần mô hình học máy (ngoài phạm vi, như T-302).
+- **Không ghép với nền mờ, nền ảo**: BlueChat không có hai thứ đó (T-302), nên không có đường xử lý nào để dùng chung.
+- **Lỗi thì gửi hình gốc.** Worker hỏng, định dạng lạ, camera đổi: cuộc gọi quay về track của camera. Tắt cả hai thì không có worker nào chạy.

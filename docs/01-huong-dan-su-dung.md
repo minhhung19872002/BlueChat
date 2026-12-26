@@ -60,6 +60,8 @@ BlueChat mở ở mục khác, hoạt động mới hiện thành thông báo nh
 - **Tuỳ chọn cuộc họp**: ai vào thẳng, ai trình bày, mic/camera của người dự, chat, cảm xúc, tự ghi hình (bắt đầu khi người
   tổ chức hoặc người trình bày vào), khoá cuộc họp, người đồng tổ chức, người trình bày quản lý Hỏi & Đáp, thăm dò soạn trước
   (phát trong cuộc họp từ chat của cuộc gọi).
+- **Trước khi vào**: xem trước camera, chọn thiết bị, làm sáng hoặc làm mịn hình của bạn (Chrome, Edge). Không có micro, hoặc trình duyệt không cho dùng, thì vẫn
+  vào nghe được; cho phép rồi bật micro ngay trong cuộc họp, không phải vào lại.
 - **Trong cuộc họp**: phòng chờ (có âm báo khi có người chờ), giơ tay (`Ctrl+Shift+K`; người trình bày hạ tay người khác),
   cảm xúc, chia sẻ màn hình, bố cục, làm nổi bật, khoá mic/camera từng người, phòng nhóm nhỏ (đặt tên, hẹn giờ với đồng hồ
   đếm ngược), thăm dò, Hỏi & Đáp (kiểm duyệt, trả lời bằng chữ, trả lời với tư cách Người tổ chức), ghi chú cuộc họp, ghi
